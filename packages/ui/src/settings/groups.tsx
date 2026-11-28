@@ -742,7 +742,7 @@ const nextStepOf = (github: LocalGitHubState): GitHubStep | undefined =>
         : undefined;
 
 /**
- * Saving projects to GitHub on the server on this computer (design O4 of AnimaQuill Cloud, 4):
+ * Saving projects to GitHub on the server on this computer:
  * three steps, one after the other, each with how it stands: making a GitHub App of one's own
  * (on GitHub, by its manifest; the server starts again with it), installing it on the accounts
  * where the repositories are to be, and connecting one's account of GitHub. The step that is next

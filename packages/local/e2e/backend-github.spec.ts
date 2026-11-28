@@ -1,5 +1,5 @@
 /**
- * `npx animaquill` with its backend, saving to GitHub (design O4 of AnimaQuill Cloud, 4), against
+ * `npx animaquill` with its backend, saving to GitHub, against
  * the fake GitHub of `@animaquill/server` (src/test/fake-github-server.ts), in Chrome and Firefox:
  * "设置 › 服务器" makes a GitHub App by its manifest, which comes back through 127.0.0.1 to the
  * editor's site; its credentials go into the data folder for this user alone, and the API starts

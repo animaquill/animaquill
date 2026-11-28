@@ -6,9 +6,9 @@ import { BACK_PATHS } from "./github-paths.ts";
 export { BACK_PATHS };
 
 /**
- * The GitHub App of the backend of `npx animaquill` (design O4 of AnimaQuill Cloud, 4), which
+ * The GitHub App of the backend of `npx animaquill`, which
  * people make for themselves from "设置 › 服务器", by GitHub's flow of an App from a manifest
- * (https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest):
+ * (GitHub's documentation, "Registering a GitHub App from a manifest"):
  * the page posts the manifest to GitHub (`settings/apps/new`, or an organization's), people create
  * it there, and GitHub comes back to `redirect_url` with a code, which the server turns into the
  * App's credentials (`POST /app-manifests/{code}/conversions`, within an hour) and keeps in the data

@@ -4,8 +4,8 @@ import type { GitHubAppCredentials } from "@animaquill/server/local/github.ts";
 import { writePrivate } from "./data-dir.ts";
 
 /**
- * The GitHub App people made for the backend of `npx animaquill` from "设置 › 服务器" (design O4 of
- * AnimaQuill Cloud, 4; local/github.ts of `@animaquill/server`), in the data folder, for its user
+ * The GitHub App people made for the backend of `npx animaquill` from "设置 › 服务器"
+ * (local/github.ts of `@animaquill/server`), in the data folder, for its user
  * alone (600): its private key in `github-app.pem`, and the rest in `github-app.json`, written last,
  * which is what says there is one. As the server's settings take them (`githubSettingsOf`).
  */

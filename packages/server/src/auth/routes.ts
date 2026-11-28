@@ -59,7 +59,7 @@ export interface AuthRoutesOptions {
   /** Where projects are saved for this person, see `RepositoryService.savesTo`: GitHub unless said. */
   readonly savesTo?: (signedIn: SignedIn) => SavesTo;
   /**
-   * The backend of `npx animaquill` (design O4 of AnimaQuill Cloud, 4): nobody signs in through
+   * The backend of `npx animaquill`: nobody signs in through
    * GitHub there, the person of this machine only connects an account (`Accounts.startConnect`).
    * Leaving to sign in is refused; coming back says how it went in `GITHUB_PARAM`; and coming back
    * from installing the App asks GitHub where it is installed now (`installed`), as no webhook

@@ -26,7 +26,7 @@ import { localRoutes, type LocalGitHubHooks } from "./routes.ts";
 import { OneTimeTokens } from "./tokens.ts";
 
 /**
- * The GitHub App of the backend of `npx animaquill` (design O4 of AnimaQuill Cloud, 4): its
+ * The GitHub App of the backend of `npx animaquill`: its
  * manifest, the state that ties GitHub's way back to the browser that set out (once, for an hour,
  * with its cookie), the code turned into credentials, connecting the account of GitHub to the
  * person of this machine (who stays that person, and keeps what only they may), coming back from
