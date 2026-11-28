@@ -997,6 +997,10 @@
           "name": "旧版本的数据库",
           "keywords": "old database upgrade 旧 数据库 升级 删除 空间"
         },
+        "github": {
+          "name": "存到 GitHub",
+          "keywords": "github app 安装 连接 账号 仓库 存档 同步 install connect repository"
+        },
         "backup": {
           "name": "备份和搬家",
           "help": "在终端里运行，导出时 AnimaQuill 可以开着。导出不含主密钥，导入要用 --master-key 给它。",
@@ -1190,7 +1194,51 @@
       "oldDelete": "删除",
       "oldDeleteTitle": "删除 PostgreSQL {{major}} 的旧数据库？",
       "oldDeleteMessage": "升级时留下的 {{name}} 会从数据目录里删掉，删了不能恢复。数据已经在新的数据库里，确认在线模式一切正常再删。",
-      "oldDeleteFailed": "旧数据库没能删除。"
+      "oldDeleteFailed": "旧数据库没能删除。",
+      "github": {
+        "help": "项目存到你自己的 GitHub 仓库。在这之前，项目存在数据目录的本机仓库里。",
+        "doneHelp": "新建的项目存到 GitHub。之前存在本机仓库的项目留在原处。",
+        "step": {
+          "app": "建一个自己的 GitHub App",
+          "install": "装到放仓库的账号上",
+          "connect": "连接 GitHub 账号"
+        },
+        "make": "去 GitHub 创建",
+        "inOrganization": "建在组织下",
+        "organization": "组织名",
+        "makeFailed": "没能去 GitHub 创建，稍后再试。",
+        "starting": "正在接上 App，服务马上回来…",
+        "restartFailed": "App 已经建好，但服务没能带着它重新启动：{{problem}}。在终端里按 Ctrl+C 关掉 AnimaQuill，再运行一次 npx animaquill。",
+        "appMade": "{{slug}}，在你的账号 {{owner}} 下",
+        "appOfOrg": "{{slug}}，在组织 {{owner}} 下",
+        "onGitHub": "在 GitHub 上设置",
+        "install": "去 GitHub 安装",
+        "installedAlready": "已经装好了",
+        "installedOn": "装在 {{accounts}}",
+        "manage": "管理",
+        "checkAgain": "重新查一次",
+        "checkFailed": "没能向 GitHub 查到装在哪里，稍后再试。",
+        "leaveFailed": "没能去 GitHub，稍后再试。",
+        "connect": "连接 GitHub 账号",
+        "connectFailed": "没能去 GitHub 连接，稍后再试。",
+        "connectedAs": "已连接 {{login}}",
+        "outcome": {
+          "cancelled": "你在 GitHub 上没有同意，再点一次重新开始。",
+          "failed": "GitHub 没认这次的结果，再试一次。",
+          "expired": "这次已经过期或用过了，再点一次重新开始。",
+          "busy": "试得太频繁了，过几分钟再试。",
+          "unavailable": "这次没能连上 GitHub，稍后再试。",
+          "disabled": "这个账号已被停用。",
+          "taken": "这个 GitHub 账号已经属于这台服务器上的另一个人。",
+          "app": {
+            "failed": "GitHub 没认这次创建的结果（可能超过了一小时），再点一次重新创建。",
+            "taken": "这台服务器已经有一个 GitHub App 了。"
+          },
+          "install": {
+            "unavailable": "没能向 GitHub 确认装好了没有。装好了的话点“已经装好了”。"
+          }
+        }
+      }
     },
     "clear": {
       "button": "清掉这台电脑上的数据…",

@@ -263,6 +263,24 @@ function sayRefused(error: unknown, logFile: string | undefined, offerOffline = 
 }
 
 /** Why there is no backend here at all, so that only the offline mode starts: undefined if there is. */
+/**
+ * GitHub, for the App people make in "设置 › 服务器", where the environment says other than
+ * github.com: `AQ_GITHUB_URL` and `AQ_GITHUB_API_URL` (a GitHub of a company, or of tests);
+ * `AQ_GITHUB_BACK=editor` has GitHub come back to the editor's site itself in place of 127.0.0.1
+ * (see local/github.ts of `@animaquill/server`); `AQ_GITHUB_POLL_SECONDS`, how often the branches of
+ * open projects are asked about (60 unless said).
+ */
+function githubFromEnvironment() {
+  const env = process.env;
+  const seconds = Number(env["AQ_GITHUB_POLL_SECONDS"]);
+  return {
+    ...(env["AQ_GITHUB_URL"] && { webUrl: env["AQ_GITHUB_URL"] }),
+    ...(env["AQ_GITHUB_API_URL"] && { apiUrl: env["AQ_GITHUB_API_URL"] }),
+    ...(env["AQ_GITHUB_BACK"] === "editor" && { back: "editor" as const }),
+    ...(Number.isFinite(seconds) && seconds >= 1 && { pollMs: seconds * 1000 }),
+  };
+}
+
 async function noBackendHere(database: string | undefined): Promise<string | undefined> {
   if (process.platform !== "win32" && process.getuid?.() === 0 && database === undefined)
     return "现在是 root 用户：只启动离线模式（项目存在浏览器里或文件夹里）。要用在线模式，请换普通用户运行，或者用 --database 接自己的 PostgreSQL，或者用 Docker 部署。";
@@ -494,6 +512,7 @@ async function main(argv: readonly string[]): Promise<number> {
       scenePage: readFileSync(built("scene.html"), "utf8"),
       database,
       say: (line) => console.log(line),
+      github: githubFromEnvironment(),
     });
   } catch (error) {
     sayRefused(error, undefined);

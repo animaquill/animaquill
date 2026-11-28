@@ -32,6 +32,8 @@ export interface CallOptions {
   readonly mediaType?: string;
   /** Stops the call, along with its own time, as a piece of work that ran out of its time. */
   readonly signal?: AbortSignal | undefined;
+  /** Headers besides, such as `if-none-match` for a conditional request. */
+  readonly headers?: Readonly<Record<string, string>> | undefined;
 }
 
 const USER_AGENT = "AnimaQuill";
@@ -103,6 +105,7 @@ export class GitHubRest {
           ...(media === undefined && { "x-github-api-version": "2022-11-28" }),
           ...(authorization !== undefined && { authorization }),
           ...(options.body !== undefined && { "content-type": media ?? "application/json" }),
+          ...options.headers,
         },
         ...(options.body !== undefined && { body: JSON.stringify(options.body) }),
         redirect: "manual",

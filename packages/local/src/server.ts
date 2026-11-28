@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, isAbsolute, join, relative } from "node:path";
 import { SCENE_PAGE_PATH, scenePage } from "@animaquill/scene/policy";
+import { BACK_PATHS } from "@animaquill/server/local/github-paths.ts";
 import {
   CACHE,
   COMPOSITOR_PAGE,
@@ -203,13 +204,37 @@ async function sendFile(
 
 /** Answers the requests of all sites. */
 export function localHandler(options: LocalServerOptions, sites: Sites = localSites(options.port)) {
-  const headers = siteHeaders(sites);
+  // With the backend, the picture of the account of GitHub people connect, as the account shows it.
+  const headers = siteHeaders(
+    sites,
+    options.backend ? { images: ["https://avatars.githubusercontent.com"] } : {},
+  );
   const scene = scenePage(options.scenePage, [sites.editor]);
   return (request: IncomingMessage, response: ServerResponse): void => {
     const destination = destinationOf(request.headers.host, sites);
     if (!destination) {
       answer(response, 421, "This server only answers for the editor on this computer");
       return;
+    }
+    // GitHub's way back on 127.0.0.1 (see local/github.ts of `@animaquill/server`): on to the
+    // route of the editor's site it stands for, with the query as it came, and nothing else. It
+    // never answers anything of the API itself, nor knows of sessions.
+    if (destination.site === "loopback" && options.backend) {
+      const { pathname, search } = new URL(request.url ?? "/", "http://x");
+      const way = Object.values(BACK_PATHS).find((each) => each.at === pathname);
+      if (way) {
+        if (request.method !== "GET" || search.length > 8192) {
+          answer(response, 400, "Bad request");
+          return;
+        }
+        const target = `${sites.editor}${way.to}${search}`;
+        answer(response, 303, "See the editor", {
+          Location: target,
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        });
+        return;
+      }
     }
     if (options.backend && isApi(request.url)) {
       // Only the editor's own name: the others of this computer lead there, never in place.

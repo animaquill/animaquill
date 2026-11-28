@@ -41,7 +41,8 @@ export const githubNumber = (name: string) => bigint(name, { mode: "number" });
 /**
  * Who a person is: `github`, known by the number of their GitHub account (the login can change);
  * or `local`, the one person of a backend of `npx animaquill` on its own machine, who signs in by
- * having started it, and has no number of GitHub, at most one such.
+ * having started it, at most one such: without a number of GitHub, until they connect an account
+ * of GitHub to it, which gives them its number (and its login) and keeps them `local`.
  */
 export type UserKind = "github" | "local";
 
@@ -53,7 +54,10 @@ export const users = pgTable(
       .primaryKey()
       .default(sql`uuidv7()`),
     kind: text("kind").$type<UserKind>().notNull().default("github"),
-    /** The number of the GitHub account: there exactly where `kind` is `github`. */
+    /**
+     * The number of the GitHub account: always there where `kind` is `github`; for the person of
+     * this machine, there once they connected an account of GitHub, and null until then.
+     */
     githubId: githubNumber("github_id").unique(),
     /** As GitHub had it at the last sign-in, for showing only. */
     login: text("login").notNull(),
@@ -69,10 +73,7 @@ export const users = pgTable(
   },
   (table) => [
     check("users_kind", sql`${table.kind} in ('github', 'local')`),
-    check(
-      "users_kind_github_id",
-      sql`(${table.kind} = 'github') = (${table.githubId} is not null)`,
-    ),
+    check("users_github_has_id", sql`${table.kind} = 'local' or ${table.githubId} is not null`),
     uniqueIndex("users_one_local")
       .on(table.kind)
       .where(sql`${table.kind} = 'local'`),
@@ -127,6 +128,11 @@ export const loginAttempts = pgTable(
     verifier: bytes("verifier").notNull(),
     /** Where in the editor the browser goes back to: a path of this site. */
     returnTo: text("return_to").notNull(),
+    /**
+     * Not a sign-in: the account of GitHub that comes back is connected to this person, the one of
+     * this machine (`UserKind` "local"), who is signed in already. Null for a sign-in.
+     */
+    connectUserId: uuid("connect_user_id").references(() => users.id, { onDelete: "cascade" }),
     createdAt: moment("created_at").notNull().defaultNow(),
     expiresAt: moment("expires_at").notNull(),
   },

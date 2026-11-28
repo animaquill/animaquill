@@ -104,3 +104,22 @@ export const installationEvent = async (
   }
   return false;
 };
+
+/**
+ * Every installation of the App, as GitHub says by the App's own key, is how it is: each is kept,
+ * and one it does not have any more is gone. For a server whose App is its own, which hears of
+ * none by webhooks: the backend of `npx animaquill`.
+ */
+export const syncAppInstallations = async (
+  db: Executor,
+  all: readonly GitHubInstallation[],
+  now = new Date(),
+) => {
+  await db.transaction(async (tx) => {
+    for (const installation of all) await keepInstallation(tx, installation, now);
+    const ids = all.map((installation) => installation.id);
+    await tx
+      .delete(installations)
+      .where(ids.length > 0 ? notInArray(installations.id, ids) : undefined);
+  });
+};

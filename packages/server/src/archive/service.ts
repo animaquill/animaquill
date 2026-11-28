@@ -590,6 +590,16 @@ export class RepositoryService {
     return this.#options.local ? "local" : "none";
   }
 
+  /**
+   * Where a person's new projects are saved: as `savesTo`, but to repositories of the server's own
+   * for someone without an account of GitHub, where the server keeps those: the person of this
+   * machine, until they connect one.
+   */
+  savesToFor(user: { readonly githubId: number | null }): "github" | "local" | "none" {
+    if (this.#options.host && user.githubId !== null) return "github";
+    return this.#options.local ? "local" : this.#options.host ? "github" : "none";
+  }
+
   /** The policy of access the service goes by, which the routes have to go by too (app.ts). */
   get access(): AccessPolicy {
     return this.#options.access ?? OWNER_ONLY;

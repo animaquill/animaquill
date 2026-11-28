@@ -7,6 +7,7 @@ import type {
   CoverStore,
   DiagnosticsSink,
   ChatImageStore,
+  LocalGitHubOutcome,
   LocalServerAccess,
   ChatStore,
   Host,
@@ -553,6 +554,11 @@ export class Workbench {
   readonly chatImages: ChatImageStore | undefined;
   /** The server on this computer, for "设置 › 服务器": only with `npx animaquill`'s backend. */
   readonly localServer: LocalServerAccess | undefined;
+  /**
+   * How the step of setting up GitHub that brought this page back here ended, for "设置 › 服务器"
+   * to say where that step is, once (`takeGitHubOutcome`).
+   */
+  #githubOutcome: LocalGitHubOutcome | undefined;
   #changingProject = false;
 
   constructor(options: WorkbenchOptions) {
@@ -2195,6 +2201,16 @@ export class Workbench {
     await this.#openForAiFromAddress();
     // Who is signed in comes when it comes: the editor does not wait for it.
     if (this.account) void this.#followAccount(this.account);
+    // Back from GitHub, in the middle of setting it up: where that stands, in its settings.
+    this.#githubOutcome = this.localServer?.takeGitHubOutcome();
+    if (this.#githubOutcome) this.openSettings({ group: "server", depth: 1 });
+  }
+
+  /** How the step of setting up GitHub that brought this page back ended: once, for its settings. */
+  takeGitHubOutcome(): LocalGitHubOutcome | undefined {
+    const taken = this.#githubOutcome;
+    this.#githubOutcome = undefined;
+    return taken;
   }
 
   /**

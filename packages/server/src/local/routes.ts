@@ -1,12 +1,23 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ServerParts } from "../app.ts";
 import { SESSION_MS } from "../auth/accounts.ts";
 import { fromThisSite } from "../auth/guard.ts";
+import { readCookies } from "../auth/cookies.ts";
 import { bindingOf } from "../auth/local-credentials.ts";
-import { Limits } from "../auth/limits.ts";
+import { clientOf, Limits } from "../auth/limits.ts";
 import { signedInWith } from "../auth/signed-in.ts";
 import { describeError } from "../database.ts";
+import { HOME, safeReturnTo, withGitHubOutcome } from "../auth/return-to.ts";
+import { installations } from "../schema.ts";
+import {
+  ManifestStates,
+  manifestOf,
+  manifestPage,
+  MANIFEST_MS,
+  ORGANIZATION,
+  type GitHubBack,
+} from "./github.ts";
 import type { OneTimeTokens } from "./tokens.ts";
 
 /**
@@ -29,6 +40,14 @@ import type { OneTimeTokens } from "./tokens.ts";
  *   `POST master-key/saved` `{fingerprint}` (people said they saved it); `DELETE old/:name` (a
  *   folder of a version of PostgreSQL before). What changes, and the key, only from pages of this
  *   site.
+ * - `/api/local/github/`: saving to GitHub with an App of people's own (local/github.ts), to the
+ *   person of this machine: `POST manifest` `{organization?, returnTo?}` (a state in a cookie of this
+ *   browser, and `go`); `GET manifest/go` (the page that posts the manifest of that state to
+ *   GitHub, with a policy of its own that lets the form go there alone); `GET manifest/back` (GitHub's way back,
+ *   with the code and that state: the App is made, and the server starts again with it);
+ *   `POST connect` `{returnTo?}` (where to authorize the App, which comes back to the callback of
+ *   signing in, auth/routes.ts, and connects the account to this person); `POST installations`
+ *   (asks GitHub where the App is installed now).
  */
 
 /** How the server of this machine stands, as its settings show it. */
@@ -56,6 +75,59 @@ export interface LocalServerState {
   }[];
   /** The upgrade to a new version of PostgreSQL did not go as this start began: why. */
   readonly upgradeFailed?: { readonly from: number; readonly to: number; readonly reason: string };
+  /** Saving projects to GitHub, with an App of people's own, see `LocalGitHubState`. */
+  readonly github?: LocalGitHubState;
+}
+
+/**
+ * How saving to GitHub stands on the server of this machine: the App people made for it (local/
+ * github.ts), whether the server runs with it, where it is installed, and the account of GitHub of
+ * the person of this machine.
+ */
+export interface LocalGitHubState {
+  /** The App, once made; undefined until then. */
+  readonly app?: {
+    readonly slug: string;
+    /** The account that has the App: the person's own, or an organization. */
+    readonly owner: { readonly login: string; readonly type: string };
+    /** Where its settings are on GitHub. */
+    readonly settingsUrl: string;
+  };
+  /**
+   * Whether the server runs with the App: "starting" just after it was made, "failed" where the
+   * server did not start again with it (`problem` says why), and "on".
+   */
+  readonly running: "off" | "starting" | "on" | "failed";
+  readonly problem?: string;
+  /** The accounts it is installed on, of what the server knows. */
+  readonly installations: readonly {
+    readonly account: string;
+    readonly type: string;
+    readonly suspended: boolean;
+  }[];
+  /** Where people install it, and manage its installations. */
+  readonly installUrl?: string;
+  /** The account of GitHub of the person of this machine, once connected. */
+  readonly connected?: { readonly login: string };
+  /** Where GitHub comes back to, see local/github.ts. */
+  readonly back: GitHubBack;
+}
+
+/** What the routes of setting up GitHub do, given by the backend of `npx animaquill`. */
+export interface LocalGitHubHooks {
+  /** How it stands, but what the database knows (installations, the account). */
+  state(): Promise<Omit<LocalGitHubState, "installations" | "connected">>;
+  /** Where GitHub comes back to. */
+  readonly back: GitHubBack;
+  /** GitHub's web site, where the manifest goes. */
+  readonly webUrl: string;
+  /**
+   * The App of a manifest's code, into the data folder: "taken" where there is one already,
+   * "refused" where GitHub does not take the code.
+   */
+  make(code: string): Promise<"made" | "taken" | "refused" | "unavailable">;
+  /** Starts the API and the worker again, with the App: the database goes on as it is. */
+  restart(): void;
 }
 
 /** What the routes of the server's state do, given by the backend of `npx animaquill`. */
@@ -67,6 +139,8 @@ export interface LocalServerHooks {
   masterKey(): Promise<string | undefined>;
   /** Takes a folder of `old` away. */
   removeOld(name: string): Promise<"removed" | "notFound">;
+  /** Saving to GitHub with an App of people's own: not there unless said. */
+  readonly github?: LocalGitHubHooks;
 }
 
 export interface LocalRoutesOptions {
@@ -94,6 +168,10 @@ export interface LocalRoutesOptions {
    */
   readonly exportData?:
     ((dir: string) => Promise<Readonly<Record<string, unknown>> | string>) | undefined;
+  /** The states of manifests on their way to GitHub, which outlast a start of the API. */
+  readonly manifests?: ManifestStates | undefined;
+  /** Asks GitHub where the App is installed now, see `AuthRoutesOptions.connectOnly`. */
+  readonly installations?: (() => Promise<boolean>) | undefined;
 }
 
 export const ADMIN_PREFIX = "/api/local/admin";
@@ -205,10 +283,41 @@ export const localRoutes =
     const route = { config: { access: { none: "the server of this machine" } } } as const;
     const fromHere = { ...route, preHandler: fromThisSite(editor) } as const;
 
+    /** How saving to GitHub stands, with what the database knows of it. */
+    const githubState = async (person: {
+      readonly githubId: number | null;
+      readonly login: string;
+    }): Promise<LocalGitHubState | undefined> => {
+      const github = hooks.github;
+      if (!github) return undefined;
+      const db = parts.db();
+      const installed = db
+        ? await db
+            .select({
+              account: installations.accountLogin,
+              type: installations.accountType,
+              suspendedAt: installations.suspendedAt,
+            })
+            .from(installations)
+            .orderBy(installations.accountLogin)
+        : [];
+      return {
+        ...(await github.state()),
+        installations: installed.map((each) => ({
+          account: each.account,
+          type: each.type,
+          suspended: each.suspendedAt !== null,
+        })),
+        ...(person.githubId !== null && { connected: { login: person.login } }),
+      };
+    };
+
     app.get("/api/local/server", route, async (request, reply) => {
-      if (!(await ofThisMachine(request, reply))) return reply;
+      const user = await ofThisMachine(request, reply);
+      if (!user) return reply;
       reply.header("cache-control", "no-store");
-      return hooks.state();
+      const github = await githubState(user);
+      return { ...(await hooks.state()), ...(github && { github }) };
     });
 
     app.post("/api/local/server/master-key", fromHere, async (request, reply) => {
@@ -244,6 +353,157 @@ export const localRoutes =
         if (!(await ofThisMachine(request, reply))) return reply;
         const done = await hooks.removeOld(request.params.name);
         if (done === "notFound") return reply.code(404).send({ error: "notFound" });
+        return reply.code(204).send();
+      },
+    );
+
+    const github = hooks.github;
+    const manifests = options.manifests;
+    if (!github || !manifests) return;
+    /** The cookie that ties a manifest's state to this browser: GitHub's way back has to bring it. */
+    const MANIFEST_COOKIE = "aq_local_github";
+    const manifestCookie = (value: string, seconds: number) =>
+      `${MANIFEST_COOKIE}=${value}; Path=/api/local/github/; Max-Age=${seconds}; HttpOnly; SameSite=Lax`;
+    const navigation = new Limits({ perClient: 30, perOwn: 30, ceiling: 300 }, 10 * 60_000);
+    const back = (
+      reply: FastifyReply,
+      returnTo: string,
+      outcome: Parameters<typeof withGitHubOutcome>[1],
+    ) =>
+      reply
+        .header("set-cookie", manifestCookie("", 0))
+        .header("cache-control", "no-store")
+        .redirect(withGitHubOutcome(returnTo, outcome, editor), 303);
+
+    app.post<{ Body: { organization?: unknown; returnTo?: unknown } | undefined }>(
+      "/api/local/github/manifest",
+      { ...fromHere, bodyLimit: 4096 },
+      async (request, reply) => {
+        if (!(await ofThisMachine(request, reply))) return reply;
+        const organization = request.body?.organization;
+        if (
+          organization !== undefined &&
+          organization !== "" &&
+          (typeof organization !== "string" || !ORGANIZATION.test(organization))
+        )
+          return reply.code(400).send({ error: "invalid" });
+        if ((await github.state()).app) return reply.code(409).send({ error: "made" });
+        const state = manifests.issue(safeReturnTo(request.body?.returnTo, editor), (issued) => {
+          const made = manifestOf({
+            editor,
+            back: github.back,
+            webUrl: github.webUrl,
+            organization: organization === "" ? undefined : (organization as string | undefined),
+            state: issued,
+          });
+          return { action: made.action, manifest: JSON.stringify(made.manifest) };
+        });
+        return reply
+          .header("set-cookie", manifestCookie(state, MANIFEST_MS / 1000))
+          .header("cache-control", "no-store")
+          .send({ go: "/api/local/github/manifest/go" });
+      },
+    );
+
+    // The page that posts the manifest to GitHub, for the browser whose cookie has its state.
+    app.get(
+      "/api/local/github/manifest/go",
+      { config: { access: { none: "leaving to make the GitHub App" } } },
+      async (request, reply) => {
+        const form = manifests.formOf(readCookies(request.headers.cookie)[MANIFEST_COOKIE]);
+        if (!form) return back(reply, HOME, "expired");
+        const page = manifestPage(form, randomBytes(18).toString("base64url"), editor);
+        return reply
+          .header("content-type", "text/html; charset=utf-8")
+          .header("content-security-policy", page.policy)
+          .header("referrer-policy", "no-referrer")
+          .header("x-content-type-options", "nosniff")
+          .header("cache-control", "no-store")
+          .send(page.html);
+      },
+    );
+
+    // GitHub's way back, with the code of the manifest: a navigation of this browser, which brings
+    // the cookie of its state (Lax), not its session (Strict), nor its key. The state is what says
+    // it is the way back of what this person began here, once.
+    app.get<{ Querystring: Record<string, unknown> }>(
+      "/api/local/github/manifest/back",
+      { config: { access: { none: "the way back from making the GitHub App" } } },
+      async (request, reply) => {
+        if (!navigation.take(clientOf(request.ip), undefined)) return back(reply, HOME, "busy");
+        const cookie = readCookies(request.headers.cookie)[MANIFEST_COOKIE];
+        const taken = manifests.take(request.query["state"], cookie);
+        if (!taken) {
+          request.log.warn({}, "a way back from making the GitHub App that is not one of ours");
+          return back(reply, HOME, "expired");
+        }
+        const code = request.query["code"];
+        if (typeof code !== "string") return back(reply, taken.returnTo, "failed");
+        const made = await github.make(code).catch((error: unknown) => {
+          request.log.error({ err: describeError(error) }, "the GitHub App was not made");
+          return "unavailable" as const;
+        });
+        request.log.info({ made }, "back from making the GitHub App");
+        // Once the browser has its answer: the API it came through stops for a moment.
+        if (made === "made") {
+          let once = false;
+          const restart = () => {
+            if (once) return;
+            once = true;
+            github.restart();
+          };
+          reply.raw.once("finish", restart);
+          reply.raw.once("close", restart);
+        }
+        return back(
+          reply,
+          taken.returnTo,
+          made === "made"
+            ? "created"
+            : made === "refused"
+              ? "failed"
+              : made === "taken"
+                ? "taken"
+                : "unavailable",
+        );
+      },
+    );
+
+    app.post<{ Body: { returnTo?: unknown } | undefined }>(
+      "/api/local/github/connect",
+      { ...fromHere, bodyLimit: 4096 },
+      async (request, reply) => {
+        const user = await ofThisMachine(request, reply);
+        if (!user) return reply;
+        const work = parts.accounts();
+        if (!work?.withGitHub) return reply.code(409).send({ error: "noApp" });
+        let started: Awaited<ReturnType<typeof work.startConnect>>;
+        try {
+          started = await work.startConnect(
+            user.userId,
+            safeReturnTo(request.body?.returnTo, editor),
+          );
+        } catch (error) {
+          request.log.error({ err: describeError(error) }, "connecting GitHub could not start");
+          return reply.code(503).send({ error: "unavailable" });
+        }
+        return reply
+          .header(
+            "set-cookie",
+            parts.credentials.setCookie("login", started.state, started.maxAgeSeconds),
+          )
+          .header("cache-control", "no-store")
+          .send({ url: started.url });
+      },
+    );
+
+    app.post(
+      "/api/local/github/installations",
+      { ...fromHere, bodyLimit: 1024 },
+      async (request, reply) => {
+        if (!(await ofThisMachine(request, reply))) return reply;
+        const known = (await options.installations?.()) ?? false;
+        if (!known) return reply.code(503).send({ error: "unavailable" });
         return reply.code(204).send();
       },
     );

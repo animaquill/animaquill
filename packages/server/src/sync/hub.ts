@@ -472,9 +472,11 @@ export interface SyncHubOptions {
   readonly merged?: ((projectId: string) => Promise<void>) | undefined;
   /**
    * New projects are saved to repositories of the server's own (archive/local/), linked as they
-   * are made: where the server keeps those and is not set up for GitHub.
+   * are made: where the server keeps those and is not set up for GitHub; where it is set up for
+   * both, for whom this says, in the transaction that makes the project (the person of this machine
+   * without an account of GitHub).
    */
-  readonly linkLocal?: boolean | undefined;
+  readonly linkLocal?: boolean | ((tx: Tx, userId: string) => Promise<boolean>) | undefined;
 }
 
 /**
@@ -960,7 +962,7 @@ export class SyncHub {
   readonly #personLimits: PersonLimits;
   readonly #access: AccessPolicy;
   readonly #lookAgain: ((projectId: string) => Promise<void>) | undefined;
-  readonly #linkLocal: boolean;
+  readonly #linkLocal: boolean | ((tx: Tx, userId: string) => Promise<boolean>);
   readonly #rebuild: ((projectId: string) => Promise<void>) | undefined;
   readonly #merged: ((projectId: string) => Promise<void>) | undefined;
 
@@ -974,7 +976,7 @@ export class SyncHub {
     this.#access = options.access ?? OWNER_ONLY;
     this.#lookAgain = options.lookAgain;
     this.#rebuild = options.rebuild;
-    this.#linkLocal = options.linkLocal === true;
+    this.#linkLocal = options.linkLocal ?? false;
     this.#merged = options.merged;
     this.#limits = { ...SYNC_HUB_LIMITS, ...limits };
     this.#copies = new WorkingCopies({
@@ -1070,6 +1072,14 @@ export class SyncHub {
       const now = [...this.#queues.values(), ...[...this.#connections].map((each) => each.work)];
       if (now.length === busy.length && now.every((work, index) => work === busy[index])) return;
     }
+  }
+
+  /** The projects some window has open now. */
+  watched(): string[] {
+    const ids: string[] = [];
+    for (const project of this.#projects.values())
+      if (project.connections.size > 0) ids.push(project.id);
+    return ids;
   }
 
   /** How many connections are open, how many projects are known, and how many are in memory. */
@@ -3162,7 +3172,11 @@ export class SyncHub {
           madeAt: at,
           createdAt: at,
         });
-        if (this.#linkLocal)
+        const local =
+          typeof this.#linkLocal === "function"
+            ? await this.#linkLocal(tx, connection.who.userId)
+            : this.#linkLocal;
+        if (local)
           await linkLocal(tx, { projectId: message.project, userId: connection.who.userId, at });
       }, READ_COMMITTED);
     } catch (error) {

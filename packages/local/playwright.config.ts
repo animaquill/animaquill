@@ -33,12 +33,12 @@ export default defineConfig({
     trace: process.env["CI"] ? "retain-on-failure" : "off",
   },
   projects: [
-    { name: "editor", testIgnore: /backend\.spec\.ts/ },
+    { name: "editor", testIgnore: /backend(-[a-z]+)?\.spec\.ts/ },
     // The backend, with servers of its own (e2e/backend-support.ts), in both browsers.
-    { name: "backend-chromium", testMatch: /backend\.spec\.ts/ },
+    { name: "backend-chromium", testMatch: /backend(-[a-z]+)?\.spec\.ts/ },
     {
       name: "backend-firefox",
-      testMatch: /backend\.spec\.ts/,
+      testMatch: /backend(-[a-z]+)?\.spec\.ts/,
       use: {
         ...devices["Desktop Firefox"],
         viewport: { width: 1440, height: 900 },

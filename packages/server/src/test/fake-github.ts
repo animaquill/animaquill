@@ -273,11 +273,32 @@ const isGoodPath = (path: string) =>
 export class FakeGitHub {
   /** Calls of the compare API so far. */
   compared = 0;
+  /** Conditional requests of a branch that found nothing new (304), see `If-None-Match`. */
+  notModified = 0;
   readonly clientId: string;
   readonly clientSecret: string;
   readonly appId: number;
   readonly appSlug: string;
-  readonly callbackUrl: string;
+  /** Where authorizing comes back to: as the options say, or as the manifest of the App said. */
+  callbackUrl: string;
+  /**
+   * Where installing comes back to without authorizing, once a manifest said so (`setup_url`
+   * without `request_oauth_on_install`); undefined: to `callbackUrl` with a code, as before.
+   */
+  setupUrl: string | undefined;
+  /** The manifests the App was made from, in order: see `POST /settings/apps/new`. */
+  readonly manifests: Record<string, unknown>[] = [];
+  /** Codes of manifests, until they are turned into the App's credentials. */
+  readonly #manifestCodes = new Map<
+    string,
+    {
+      readonly manifest: Record<string, any>;
+      readonly owner: FakeUser;
+      readonly org?: string;
+      readonly at: number;
+      used: boolean;
+    }
+  >();
   accessSeconds: number;
   /** Who is signed in to GitHub in "the browser". */
   user: FakeUser = { id: 70000001, login: "octo" };
@@ -351,6 +372,7 @@ export class FakeGitHub {
     this.appId = options.appId ?? 1000001;
     this.appSlug = options.appSlug ?? "animaquill";
     this.callbackUrl = options.callbackUrl ?? "https://editor.example.com/api/auth/github/callback";
+    this.setupUrl = undefined;
     this.accessSeconds = options.accessSeconds ?? 28800;
     const key = keyOfTheApp();
     this.privateKey = key.privateKey;
@@ -755,7 +777,12 @@ export class FakeGitHub {
     if (request.method === "POST" && path === "/login/oauth/access_token")
       return this.#token(request);
     if (request.method === "GET" && path === `/apps/${this.appSlug}/installations/new`)
-      return this.#installPage(browser);
+      return this.#installPage(browser, url);
+    const newApp = /^(?:\/organizations\/([^/]+))?\/settings\/apps\/new$/.exec(path);
+    if (request.method === "POST" && newApp)
+      return this.#manifestPage(request, url, browser, newApp[1]);
+    const conversion = /^\/api\/app-manifests\/([^/]+)\/conversions$/.exec(path);
+    if (request.method === "POST" && conversion) return this.#convert(conversion[1]!);
     if (request.method === "DELETE" && path === `/api/applications/${this.clientId}/token`)
       return this.#revokeToken(request);
     if (path.startsWith("/api/")) return this.#api(request, path.slice(4), url);
@@ -791,9 +818,94 @@ export class FakeGitHub {
     return new Response(null, { status: 302, headers: { location: back.href } });
   }
 
-  /** Installing on the page, and back to the callback without a state, as GitHub does. */
-  #installPage(browser: FakeUser): Response {
+  /**
+   * The page of a new App from a manifest, as the browser posts it: people say yes, and it comes
+   * back to `redirect_url` with a code and the state of the address. GitHub wants a homepage, and
+   * an address for the webhook, whether it is on or not.
+   */
+  async #manifestPage(
+    request: Request,
+    url: URL,
+    browser: FakeUser,
+    org: string | undefined,
+  ): Promise<Response> {
+    const form = new URLSearchParams(await request.text());
+    let manifest: Record<string, any>;
+    try {
+      manifest = JSON.parse(form.get("manifest") ?? "") as Record<string, any>;
+    } catch {
+      return new Response("Invalid manifest", { status: 422 });
+    }
+    if (
+      typeof manifest.url !== "string" ||
+      typeof manifest.redirect_url !== "string" ||
+      (manifest.hook_attributes !== undefined && typeof manifest.hook_attributes?.url !== "string")
+    )
+      return new Response("Invalid manifest", { status: 422 });
+    const code = randomBytes(20).toString("hex");
+    this.#manifestCodes.set(code, {
+      manifest,
+      owner: browser,
+      ...(org !== undefined && { org: decodeURIComponent(org) }),
+      at: Date.now(),
+      used: false,
+    });
+    const back = new URL(manifest.redirect_url);
+    back.searchParams.set("code", code);
+    const state = url.searchParams.get("state");
+    if (state !== null) back.searchParams.set("state", state);
+    return new Response(null, { status: 302, headers: { location: back.href } });
+  }
+
+  /** The code of a manifest into the App's credentials, once, within an hour: this App's own. */
+  #convert(code: string): Response {
+    const made = this.#manifestCodes.get(code);
+    if (!made || made.used || Date.now() - made.at > 3600_000)
+      return Response.json({ message: "Not Found" }, { status: 404 });
+    made.used = true;
+    const { manifest } = made;
+    this.manifests.push(manifest);
+    if (Array.isArray(manifest.callback_urls) && typeof manifest.callback_urls[0] === "string")
+      this.callbackUrl = manifest.callback_urls[0];
+    this.setupUrl =
+      typeof manifest.setup_url === "string" && manifest.request_oauth_on_install !== true
+        ? manifest.setup_url
+        : undefined;
+    const owner = made.org
+      ? { login: made.org, id: 90000001, type: "Organization" }
+      : { login: made.owner.login, id: made.owner.id, type: "User" };
+    return Response.json(
+      {
+        id: this.appId,
+        slug: this.appSlug,
+        name: typeof manifest.name === "string" ? manifest.name : this.appSlug,
+        client_id: this.clientId,
+        client_secret: this.clientSecret,
+        webhook_secret: "webhook-secret-of-the-manifest",
+        pem: this.privateKey,
+        owner,
+        html_url: `https://github.com/apps/${this.appSlug}`,
+        permissions: manifest.default_permissions ?? {},
+        events: manifest.default_events ?? [],
+      },
+      { status: 201 },
+    );
+  }
+
+  /**
+   * Installing on the page: back to the setup URL with the number, without a code, where the
+   * manifest said so; else back to the callback with a code and without a state, as GitHub does.
+   */
+  #installPage(browser: FakeUser, url?: URL): Response {
     const id = this.install(browser);
+    if (this.setupUrl !== undefined) {
+      const back = new URL(this.setupUrl);
+      back.searchParams.set("installation_id", String(id));
+      back.searchParams.set("setup_action", "install");
+      const state = url?.searchParams.get("state");
+      if (state) back.searchParams.set("state", state);
+      return new Response(null, { status: 302, headers: { location: back.href } });
+    }
     const back = new URL(this.callbackUrl);
     back.searchParams.set("code", this.newCode(browser, this.callbackUrl));
     back.searchParams.set("installation_id", String(id));
@@ -1670,7 +1782,15 @@ export class FakeGitHub {
         if (repo.refs.size === 0) return json({ message: "Git Repository is empty." }, 409);
         const sha = repo.refs.get(branch);
         if (!sha) return notFound();
-        return json({ ref: `refs/heads/${branch}`, object: { sha, type: "commit" } });
+        // Conditional, as GitHub's: the same ETag again is a 304, which counts against no limit.
+        const etag = `"${createHash("sha256").update(`${repo.id}:${branch}:${sha}`).digest("hex")}"`;
+        if (request.headers.get("if-none-match") === etag) {
+          this.notModified += 1;
+          return new Response(null, { status: 304, headers: { etag } });
+        }
+        return json({ ref: `refs/heads/${branch}`, object: { sha, type: "commit" } }, 200, {
+          etag,
+        });
       }
       if (method === "PATCH" && route.startsWith("refs/")) {
         const body = (await request.json().catch(() => ({}))) as { sha?: unknown; force?: unknown };

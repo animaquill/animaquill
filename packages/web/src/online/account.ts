@@ -30,6 +30,9 @@ const OUTCOMES: Readonly<Record<string, SignInOutcome>> = {
 const OUTCOME_PARAM = "signIn";
 /** Coming back to the window asks again, but not more often than this. */
 const ASK_AGAIN_MS = 30_000;
+/** A server that is starting answers 503: asked again this often, as many times. */
+const STARTING_TRIES = 20;
+const STARTING_WAIT_MS = 1500;
 /** How long the platform has to say who is signed in: a line that hangs keeps nobody waiting. */
 const ASK_TIMEOUT_MS = 15_000;
 
@@ -137,10 +140,19 @@ export function serverAccount(options: ServerAccountOptions = {}): AccountAccess
 
   const ask = async () => {
     try {
-      const response = await request("/api/auth/session", {
+      let response = await request("/api/auth/session", {
         cache: "no-store",
         signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
       });
+      // Starting (again), as a server of one's own does once its GitHub App is made: soon there.
+      for (let tries = 1; response.status === 503 && tries < STARTING_TRIES; tries++) {
+        await response.body?.cancel().catch(() => {});
+        await new Promise((done) => setTimeout(done, STARTING_WAIT_MS));
+        response = await request("/api/auth/session", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+        });
+      }
       if (!response.ok) throw new Error(`The platform answered ${response.status}`);
       show(describeSession(await response.json(), pictures));
     } catch (error) {

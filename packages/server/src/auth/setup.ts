@@ -36,6 +36,7 @@ export const setUpAccounts = (
     events,
     people,
     withoutGitHub = false,
+    callbackUrl = callbackUrlOf(config),
   }: {
     readonly fetch?: typeof globalThis.fetch;
     readonly log?: Logger;
@@ -48,6 +49,8 @@ export const setUpAccounts = (
      * (`Accounts.localSession`), as the backend of `npx animaquill` does. Only GitHub then.
      */
     readonly withoutGitHub?: boolean;
+    /** Where GitHub comes back to: `<PUBLIC_ORIGIN>/api/auth/github/callback` unless said. */
+    readonly callbackUrl?: string;
   } = {},
 ): AccountsSetup => {
   const { github } = config;
@@ -76,7 +79,7 @@ export const setUpAccounts = (
           db,
           sealer,
           github: client,
-          callbackUrl: callbackUrlOf(config),
+          callbackUrl,
           ...(log && { log }),
           ...(people && { people }),
         })

@@ -2,14 +2,16 @@ import type {
   AccountSpace,
   ChatImageUsage,
   LeftOverContents,
+  LocalGitHubOutcome,
+  LocalGitHubState,
   LocalServerState,
   UndoUsage,
 } from "@animaquill/host";
 import { TOOL_CALL_LIMITS } from "@animaquill/agent";
 import type { VideoCodecName } from "@animaquill/media";
 import type { TFunction } from "i18next";
-import { Copy, ExternalLink, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Check, Copy, ExternalLink, Loader, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { GitHubRow, useAccount } from "../cloud/CloudParts.tsx";
@@ -593,6 +595,7 @@ export function ServerGroup() {
   return (
     <GroupPage title={t("settings.groups.server")}>
       <MasterKeyRow state={state} onChange={read} />
+      {state.github && <GitHubSetup github={state.github} onChange={read} />}
       <RowsHeading>{t("settings.localServer.data")}</RowsHeading>
       <SettingRow
         id="server.dataDir"
@@ -721,6 +724,285 @@ function MasterKeyRow(props: { readonly state: LocalServerState; readonly onChan
         </Button>
       </span>
     </SettingRow>
+  );
+}
+
+/** The steps of saving to GitHub with an App of people's own, in their order. */
+type GitHubStep = "app" | "install" | "connect";
+const GITHUB_STEPS: readonly GitHubStep[] = ["app", "install", "connect"];
+
+/** Which step is next: undefined once all are done. */
+const nextStepOf = (github: LocalGitHubState): GitHubStep | undefined =>
+  !github.app || github.running !== "on"
+    ? "app"
+    : github.installations.length === 0
+      ? "install"
+      : !github.connected
+        ? "connect"
+        : undefined;
+
+/**
+ * Saving projects to GitHub on the server on this computer (design O4 of AnimaQuill Cloud, 4):
+ * three steps, one after the other, each with how it stands: making a GitHub App of one's own
+ * (on GitHub, by its manifest; the server starts again with it), installing it on the accounts
+ * where the repositories are to be, and connecting one's account of GitHub. The step that is next
+ * has its button; what came back from GitHub, and what went wrong, is said at the step it is of.
+ */
+function GitHubSetup(props: { readonly github: LocalGitHubState; readonly onChange: () => void }) {
+  const workbench = useWorkbench();
+  const { localServer } = workbench;
+  const { t } = useTranslation();
+  const { github, onChange } = props;
+  const next = nextStepOf(github);
+  // What brought this page back, once: said at the step that is next now.
+  const [outcome, setOutcome] = useState<LocalGitHubOutcome | undefined>(() =>
+    workbench.takeGitHubOutcome(),
+  );
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [organization, setOrganization] = useState<string>();
+  // Back from GitHub without an answer (its page left with Back): the buttons work again.
+  useEffect(() => {
+    const again = () => setBusy(false);
+    window.addEventListener("pageshow", again);
+    return () => window.removeEventListener("pageshow", again);
+  }, []);
+  // While the server starts again with the App, how it stands is asked again.
+  useEffect(() => {
+    if (github.running !== "starting") return;
+    const timer = setTimeout(onChange, 1500);
+    return () => clearTimeout(timer);
+  }, [github, onChange]);
+  if (!localServer) return null;
+
+  const run = async (step: () => Promise<void> | void, failed: string) => {
+    setBusy(true);
+    setProblem(undefined);
+    setOutcome(undefined);
+    try {
+      await step();
+    } catch (error) {
+      console.warn("A step of setting up GitHub did not go", error);
+      setProblem(failed);
+      setBusy(false);
+    }
+  };
+  const orgInvalid =
+    organization !== undefined &&
+    organization !== "" &&
+    !/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(organization);
+  const check = () =>
+    run(async () => {
+      await localServer.checkInstallations();
+      setBusy(false);
+      onChange();
+    }, t("settings.localServer.github.checkFailed"));
+
+  /** What came back, or went wrong, at the step it is of: the one that is next. */
+  const said = (step: GitHubStep) => {
+    if (step !== next) return null;
+    const text =
+      problem ??
+      (outcome && outcome !== "created" && outcome !== "installed" && outcome !== "connected"
+        ? t(`settings.localServer.github.outcome.${step}.${outcome}`, {
+            defaultValue: t(`settings.localServer.github.outcome.${outcome}`),
+          })
+        : undefined);
+    if (!text) return null;
+    return (
+      <span className={styles.warning} data-testid="github-step-problem">
+        <TriangleAlert size={13} aria-hidden />
+        {text}
+      </span>
+    );
+  };
+
+  const summary: Record<GitHubStep, ReactNode> = {
+    app: github.app ? (
+      <>
+        {t(
+          github.app.owner.type === "Organization"
+            ? "settings.localServer.github.appOfOrg"
+            : "settings.localServer.github.appMade",
+          { slug: github.app.slug, owner: github.app.owner.login },
+        )}
+        <a className={styles.link} href={github.app.settingsUrl} target="_blank" rel="noreferrer">
+          {t("settings.localServer.github.onGitHub")}
+          <ExternalLink size={12} aria-hidden />
+        </a>
+      </>
+    ) : null,
+    install:
+      github.installations.length > 0 ? (
+        <>
+          {t("settings.localServer.github.installedOn", {
+            accounts: github.installations.map((each) => each.account).join("、"),
+          })}
+          {github.installUrl && (
+            <a className={styles.link} href={github.installUrl} target="_blank" rel="noreferrer">
+              {t("settings.localServer.github.manage")}
+              <ExternalLink size={12} aria-hidden />
+            </a>
+          )}
+          <button
+            type="button"
+            className={styles.link}
+            disabled={busy}
+            onClick={() => void check()}
+          >
+            {t("settings.localServer.github.checkAgain")}
+          </button>
+        </>
+      ) : null,
+    connect: github.connected
+      ? t("settings.localServer.github.connectedAs", { login: github.connected.login })
+      : null,
+  };
+
+  const action: Record<GitHubStep, ReactNode> = {
+    app:
+      github.running === "starting" ? (
+        <span className={styles.status} data-testid="github-starting">
+          <Loader size={13} className={styles.spin} aria-hidden />
+          {t("settings.localServer.github.starting")}
+        </span>
+      ) : github.running === "failed" ? null : (
+        <span className={styles.stepAction}>
+          {organization === undefined ? (
+            <button type="button" className={styles.link} onClick={() => setOrganization("")}>
+              {t("settings.localServer.github.inOrganization")}
+            </button>
+          ) : (
+            <input
+              className={`${styles.input} ${styles.organization}`}
+              value={organization}
+              placeholder={t("settings.localServer.github.organization")}
+              aria-label={t("settings.localServer.github.organization")}
+              aria-invalid={orgInvalid}
+              spellCheck={false}
+              autoFocus
+              onChange={(event) => setOrganization(event.target.value.trim())}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setOrganization(undefined);
+              }}
+            />
+          )}
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primary}`}
+            data-testid="github-make-app"
+            disabled={busy || orgInvalid}
+            onClick={() =>
+              void run(
+                () => localServer.makeGitHubApp(organization || undefined),
+                t("settings.localServer.github.makeFailed"),
+              )
+            }
+          >
+            {t("settings.localServer.github.make")}
+          </button>
+        </span>
+      ),
+    install: (
+      <span className={styles.stepAction}>
+        {(outcome === "unavailable" || github.installations.length === 0) && github.app && (
+          <button
+            type="button"
+            className={styles.link}
+            disabled={busy}
+            onClick={() => void check()}
+          >
+            {t("settings.localServer.github.installedAlready")}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`${styles.button} ${styles.primary}`}
+          data-testid="github-install"
+          disabled={busy}
+          onClick={() =>
+            void run(
+              () => localServer.installGitHubApp(),
+              t("settings.localServer.github.leaveFailed"),
+            )
+          }
+        >
+          {t("settings.localServer.github.install")}
+        </button>
+      </span>
+    ),
+    connect: (
+      <button
+        type="button"
+        className={`${styles.button} ${styles.primary}`}
+        data-testid="github-connect"
+        disabled={busy}
+        onClick={() =>
+          void run(
+            () => localServer.connectGitHub(),
+            t("settings.localServer.github.connectFailed"),
+          )
+        }
+      >
+        {t("settings.localServer.github.connect")}
+      </button>
+    ),
+  };
+
+  return (
+    <>
+      <RowsHeading>GitHub</RowsHeading>
+      <SettingRow
+        id="server.github"
+        wide
+        help={
+          next === undefined
+            ? t("settings.localServer.github.doneHelp")
+            : t("settings.localServer.github.help")
+        }
+        below={
+          <ol className={styles.steps} data-testid="github-steps">
+            {GITHUB_STEPS.map((step, index) => {
+              const done = next === undefined || GITHUB_STEPS.indexOf(next) > index;
+              const current = step === next;
+              return (
+                <li
+                  key={step}
+                  className={styles.step}
+                  data-step={step}
+                  data-state={done ? "done" : current ? "current" : "later"}
+                  aria-current={current ? "step" : undefined}
+                >
+                  <span className={styles.stepMark} aria-hidden>
+                    {done ? <Check size={12} strokeWidth={3} /> : index + 1}
+                  </span>
+                  <span className={styles.stepWords}>
+                    <span className={styles.stepName}>
+                      {t(`settings.localServer.github.step.${step}`)}
+                    </span>
+                    {done && summary[step] && (
+                      <span className={styles.status} data-testid={`github-${step}-done`}>
+                        {summary[step]}
+                      </span>
+                    )}
+                    {current && step === "app" && github.running === "failed" && (
+                      <span className={styles.warning} data-testid="github-restart-failed">
+                        <TriangleAlert size={13} aria-hidden />
+                        {t("settings.localServer.github.restartFailed", {
+                          problem: github.problem ?? "",
+                        })}
+                      </span>
+                    )}
+                    {said(step)}
+                  </span>
+                  {current && <span className={styles.stepControl}>{action[step]}</span>}
+                </li>
+              );
+            })}
+          </ol>
+        }
+      />
+    </>
   );
 }
 

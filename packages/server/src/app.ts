@@ -9,7 +9,7 @@ import { repositoryRoutes } from "./archive/routes.ts";
 import type { RepositoryService } from "./archive/service.ts";
 import type { Accounts } from "./auth/accounts.ts";
 import { HOSTED_CREDENTIALS, type SessionCredentials } from "./auth/credentials.ts";
-import { authRoutes, type AdminHandoff } from "./auth/routes.ts";
+import { authRoutes, type AdminHandoff, type AuthRoutesOptions } from "./auth/routes.ts";
 import type { Config } from "./config.ts";
 import { describeError, type Db } from "./database.ts";
 import { webhookRoutes, type GitHubEventHandler } from "./github/webhook.ts";
@@ -106,6 +106,12 @@ export interface Platform {
   readonly ownAccess?: readonly { readonly prefix: string; readonly why: string }[] | undefined;
   /** How much each person may have, see limits.ts: nothing is limited unless said. */
   readonly limits?: PersonLimits | undefined;
+  /**
+   * Nobody signs in through GitHub, the person of this machine only connects an account, see
+   * `AuthRoutesOptions.connectOnly`: the backend of `npx animaquill`. Sign-ins as everywhere else
+   * unless said.
+   */
+  readonly connectOnly?: AuthRoutesOptions["connectOnly"];
   /** Only tests: the time of the routes' limits, and of what they say. */
   readonly now?: () => number;
   /** Only tests: where the open catalog of models is taken from, see ai/catalog.ts. */
@@ -253,7 +259,9 @@ export const buildApp = (
       relaying.closeSession(session);
     },
     admin: platform.handoff,
-    savesTo: () => (platform.ready() ? (platform.repositories?.()?.savesTo ?? "none") : "github"),
+    savesTo: (signedIn) =>
+      platform.ready() ? (platform.repositories?.()?.savesToFor(signedIn) ?? "none") : "github",
+    ...(platform.connectOnly && { connectOnly: platform.connectOnly }),
   });
 
   // Syncing projects.

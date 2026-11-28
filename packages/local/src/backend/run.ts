@@ -28,6 +28,21 @@ import {
 } from "./postgres.ts";
 import { serverState } from "./server-state.ts";
 import {
+  githubSettingsOf,
+  readGitHubApp,
+  writeGitHubApp,
+  type KeptGitHubApp,
+} from "./github-app.ts";
+import {
+  backAddresses,
+  convertManifest,
+  ManifestRefused,
+  ManifestStates,
+  type GitHubAppCredentials,
+  type GitHubBack,
+} from "@animaquill/server/local/github.ts";
+import type { LocalGitHubHooks } from "@animaquill/server/local/routes.ts";
+import {
   madeFolders,
   settleFolders,
   upgradePostgres,
@@ -40,8 +55,10 @@ import {
  * the site (server.ts of this package), the API (`startServer`) and the worker (`startWorker`) of
  * `@animaquill/server`, and PostgreSQL as a program of its own (postgres.ts), for the person who
  * started it alone, without signing in: see `@animaquill/server`'s local/ and
- * auth/local-credentials.ts. Projects are saved to repositories in the data folder, as nothing of
- * GitHub is set up. What the terminal says, `say` says; the rest goes to the log.
+ * auth/local-credentials.ts. Projects are saved to repositories in the data folder until people
+ * make a GitHub App of their own in "设置 › 服务器" (github-app.ts), with which the API and the
+ * worker start again, and connect their account of GitHub: then to GitHub. What the terminal says,
+ * `say` says; the rest goes to the log.
  */
 
 export interface BackendOptions {
@@ -56,6 +73,19 @@ export interface BackendOptions {
   readonly say: (line: string) => void;
   /** Only tests: the step after which an upgrade of PostgreSQL fails, see upgrade.ts. */
   readonly upgradeFault?: UpgradeFault | undefined;
+  /**
+   * GitHub, for its App: github.com unless said (a GitHub of a company, or of tests); where it comes
+   * back to (127.0.0.1 unless said, see local/github.ts of `@animaquill/server`); how often the
+   * branches of open projects are asked about.
+   */
+  readonly github?: {
+    readonly webUrl?: string | undefined;
+    readonly apiUrl?: string | undefined;
+    readonly back?: GitHubBack | undefined;
+    readonly pollMs?: number | undefined;
+    /** Only tests: how GitHub is reached for the code of a manifest. */
+    readonly fetch?: typeof fetch;
+  };
 }
 
 /** The data folder has the database of a newer PostgreSQL than this version brings. */
@@ -97,6 +127,8 @@ export interface StartedBackend {
   stopNow(): Promise<void>;
   /** The data of the server into `dir`, as `server export` asks through the admin routes. */
   exportData(dir: string): Promise<Readonly<Record<string, unknown>> | string>;
+  /** Starts the API and the worker again, as after the GitHub App was made. */
+  restartApi(): Promise<void>;
 }
 
 /** Another start of the same data folder answers: what to open of it, signed in, where it said. */
@@ -260,7 +292,8 @@ async function start(
     await check.close().catch(() => {});
   }
 
-  const config: Config = {
+  /** The settings of the server: with the App of the data folder, where people made one. */
+  const settingsWith = (app: KeptGitHubApp | undefined): Config => ({
     ...loadConfig(
       {
         ...database,
@@ -270,12 +303,27 @@ async function start(
         PLATFORM_MASTER_KEY_FILE: join(dataDir, "master.key"),
         // A computer of people's own: room for files of assets while a few GiB are free.
         LFS_MIN_FREE_GB: "2",
+        // Repositories of its own stay, also once projects are saved to GitHub: what was saved
+        // there before stays there.
+        AQ_LOCAL_REPOS: "on",
+        ...(options.github?.webUrl !== undefined && { GITHUB_URL: options.github.webUrl }),
+        ...(options.github?.apiUrl !== undefined && { GITHUB_API_URL: options.github.apiUrl }),
+        ...(app && githubSettingsOf(dataDir, app)),
       },
       readIfThere,
     ),
     // Nothing in front of it: whoever connects is who they are.
     trustedProxies: [],
-  };
+  });
+  let githubApp: KeptGitHubApp | undefined;
+  let githubProblem: string | undefined;
+  try {
+    githubApp = await readGitHubApp(dataDir);
+  } catch (error) {
+    githubProblem = (error as Error).message;
+    log.warn({ err: githubProblem }, "the GitHub App of the data folder is not read");
+  }
+  let config = settingsWith(githubApp);
   for (const problem of config.problems) log.info({}, `settings: ${problem}`);
   const masterKey = config.masterKeys?.[0];
   if (!masterKey) throw new Error(`${join(dataDir, "master.key")} is not a master key`);
@@ -317,7 +365,7 @@ async function start(
     exporting = true;
     paused = true;
     try {
-      backend.closeSyncing();
+      running.server.closeSyncing();
       // What was on its way as it began lands first; the export is of one moment anyway.
       await new Promise((done) => setTimeout(done, 500));
       const summary = await exportServer(connection, dir, { dataDir, version });
@@ -332,73 +380,191 @@ async function start(
     }
   };
 
-  const backend = startServer(config, {
-    withoutGitHub: true,
-    chatImagesIn: dataDir,
-    build: (settings, platform) =>
-      buildApp(
-        settings,
-        {
-          ...platform,
-          credentials: localCredentials(bindingSecret),
-          extend: localRoutes({
-            editor,
-            tokens,
-            bindingSecret,
-            adminKey,
-            instance: lock.note.instance,
-            version,
-            open: issue,
-            server: serverState({
-              dataDir,
-              version,
-              major: postgres?.major,
-              madeAgain,
-              ...(upgradeFailed && { upgradeFailed }),
-              // The folder it runs on is never one of those before; this keeps it so.
-              running: (name) => postgres !== undefined && name === folderOf(postgres.major),
-            }),
-            exportData: (dir) => exportWhileRunning(dir),
-          }),
-        },
-        { level: "info", stream: logs.stream },
-      ),
-    serve: async (app) => {
-      await app.ready();
-      const upgrade = upgradeOf(app);
-      api = {
-        request: (request, response) => {
-          if (paused && !request.url?.startsWith(`${ADMIN_PREFIX}/`)) {
-            response.writeHead(503, {
-              "content-type": "application/json; charset=utf-8",
-              "retry-after": "2",
-              "cache-control": "no-store",
-            });
-            response.end(JSON.stringify({ error: "unavailable" }));
-            return;
-          }
-          app.routing(request, response);
-        },
-        upgrade: (request, socket, head) => {
-          if (upgrade && !paused) upgrade(request, socket, head);
-          else socket.destroy();
-        },
+  const back: GitHubBack = options.github?.back ?? "loopback";
+  const githubBack = backAddresses(editor, back);
+  const manifests = new ManifestStates();
+  /** "starting" while the API starts again with the App, "failed" where it did not. */
+  let githubRunning: "starting" | "failed" | undefined;
+
+  /** What "设置 › 服务器" shows and does of the App. */
+  const githubHooks: LocalGitHubHooks = {
+    back,
+    webUrl: config.github.webUrl,
+    async state() {
+      const app = githubApp;
+      const on = config.github.privateKey !== undefined && config.github.clientId !== undefined;
+      return {
+        ...(app && {
+          app: {
+            slug: app.slug,
+            owner: app.owner,
+            settingsUrl:
+              app.owner.type === "Organization"
+                ? `${config.github.webUrl}/organizations/${encodeURIComponent(app.owner.login)}/settings/apps/${app.slug}`
+                : `${config.github.webUrl}/settings/apps/${app.slug}`,
+          },
+        }),
+        running: githubRunning ?? (app ? (on ? "on" : "failed") : "off"),
+        ...(githubProblem !== undefined && { problem: githubProblem }),
+        ...(app && { installUrl: `${config.github.webUrl}/apps/${app.slug}/installations/new` }),
+        back,
       };
     },
-  });
-  const worker = startWorker(config, { log: fileLogger(logs.stream, "worker") });
-  const stopBoth = () =>
+    async make(code) {
+      if (githubApp) return "taken";
+      let credentials: GitHubAppCredentials;
+      try {
+        credentials = await convertManifest(code, {
+          apiUrl: config.github.apiUrl,
+          ...(options.github?.fetch && { fetch: options.github.fetch }),
+        });
+      } catch (error) {
+        log.warn({ err: (error as Error).message }, "the code of the manifest was not taken");
+        return error instanceof ManifestRefused ? "refused" : "unavailable";
+      }
+      const written = await writeGitHubApp(dataDir, credentials, editor);
+      if (written === "taken") return "taken";
+      githubApp = await readGitHubApp(dataDir);
+      githubRunning = "starting";
+      log.info(
+        { app: credentials.slug, owner: credentials.owner.login },
+        "the GitHub App was made",
+      );
+      return "made";
+    },
+    restart: () => void restart(),
+  };
+
+  /** The API and the worker, with the settings as they are now: what a restart makes again. */
+  const launch = () => {
+    const withGitHub =
+      config.github.privateKey !== undefined && config.github.clientId !== undefined;
+    const started = startServer(config, {
+      withoutGitHub: true,
+      connectOnly: true,
+      githubCallbackUrl: githubBack.callback,
+      ...(withGitHub && {
+        withoutWebhooks: { everyMs: options.github?.pollMs },
+      }),
+      chatImagesIn: dataDir,
+      build: (settings, platform) =>
+        buildApp(
+          settings,
+          {
+            ...platform,
+            credentials: localCredentials(bindingSecret),
+            extend: localRoutes({
+              editor,
+              tokens,
+              bindingSecret,
+              adminKey,
+              instance: lock.note.instance,
+              version,
+              open: issue,
+              server: {
+                ...serverState({
+                  dataDir,
+                  version,
+                  major: postgres?.major,
+                  madeAgain,
+                  ...(upgradeFailed && { upgradeFailed }),
+                  // The folder it runs on is never one of those before; this keeps it so.
+                  running: (name) => postgres !== undefined && name === folderOf(postgres.major),
+                }),
+                github: githubHooks,
+              },
+              exportData: (dir) => exportWhileRunning(dir),
+              manifests,
+              ...(platform.connectOnly && { installations: platform.connectOnly.installed }),
+            }),
+          },
+          { level: "info", stream: logs.stream },
+        ),
+      serve: async (app) => {
+        await app.ready();
+        const upgrade = upgradeOf(app);
+        api = {
+          request: (request, response) => {
+            if (paused && !request.url?.startsWith(`${ADMIN_PREFIX}/`)) {
+              response.writeHead(503, {
+                "content-type": "application/json; charset=utf-8",
+                "retry-after": "2",
+                "cache-control": "no-store",
+              });
+              response.end(JSON.stringify({ error: "unavailable" }));
+              return;
+            }
+            app.routing(request, response);
+          },
+          upgrade: (request, socket, head) => {
+            if (upgrade && !paused) upgrade(request, socket, head);
+            else socket.destroy();
+          },
+        };
+      },
+    });
+    const work = startWorker(config, { log: fileLogger(logs.stream, "worker") });
+    return { server: started, work };
+  };
+  let running = launch();
+  const stopBoth = (both = running) =>
     Promise.race([
-      Promise.allSettled([backend.stop(), worker.stop()]),
+      Promise.allSettled([both.server.stop(), both.work.stop()]),
       new Promise((done) => setTimeout(done, 2500)),
     ]);
   undo.push(async () => {
     api = undefined;
     await stopBoth();
   });
-  await backend.listen();
+  await running.server.listen();
   await lock.announce({ version, port: options.port, origin: editor, adminKey });
-  await backend.whenReady();
+  await running.server.whenReady();
+
+  /**
+   * The API and the worker again, with the App the data folder has now: PostgreSQL, the sites and
+   * the sessions go on. Windows find the API gone for a moment (503), and come back by themselves.
+   */
+  let restarting: Promise<void> | undefined;
+  const restart = () => {
+    restarting ??= (async () => {
+      githubRunning = "starting";
+      try {
+        const app = await readGitHubApp(dataDir);
+        githubApp = app;
+        githubProblem = undefined;
+        api = undefined;
+        await stopBoth();
+        config = settingsWith(app);
+        for (const problem of config.github.problems) log.warn({}, `GitHub App: ${problem}`);
+        running = launch();
+        await running.server.listen();
+        await Promise.race([
+          running.server.whenReady(),
+          new Promise((_, fail) =>
+            setTimeout(() => fail(new Error("the API did not get ready again")), 60_000).unref(),
+          ),
+        ]);
+        githubRunning = config.github.problems.length > 0 ? "failed" : undefined;
+        if (githubRunning) githubProblem = config.github.problems.join("; ");
+        log.info({ app: app?.slug ?? null }, "started again with the GitHub App");
+        say(app ? `已接上 GitHub App ${app.slug}。` : "服务已重新启动。");
+      } catch (error) {
+        githubRunning = "failed";
+        githubProblem = (error as Error).message;
+        log.error({ err: githubProblem }, "the API did not start again");
+        // Something to answer with all the same: the settings say what went wrong.
+        if (api === undefined) {
+          try {
+            running = launch();
+            await running.server.listen();
+          } catch {}
+        }
+      } finally {
+        restarting = undefined;
+      }
+    })();
+    return restarting;
+  };
 
   let stopping: Promise<void> | undefined;
   return {
@@ -430,6 +596,7 @@ async function start(
       await lock.release().catch(() => {});
     },
     exportData: exportWhileRunning,
+    restartApi: restart,
   };
 }
 

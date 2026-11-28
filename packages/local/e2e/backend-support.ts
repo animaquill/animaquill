@@ -33,8 +33,12 @@ export class Backend {
   #child: ChildProcess | undefined;
   output = "";
 
-  constructor(port: number) {
+  /** What its environment has besides, as a GitHub of tests (`AQ_GITHUB_URL`). */
+  readonly env: Readonly<Record<string, string>>;
+
+  constructor(port: number, env: Readonly<Record<string, string>> = {}) {
     this.port = port;
+    this.env = env;
     this.dataDir = join(tmpdir(), `animaquill-e2e-backend-${port}`);
     this.editor = `http://animaquill.localhost:${port}`;
   }
@@ -50,7 +54,7 @@ export class Backend {
       [CLI, "--no-open", "--port", String(this.port), "--data-dir", this.dataDir],
       {
         stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env, ...(user && { HOME: user.home }), AQ_DATA_DIR: "" },
+        env: { ...process.env, ...(user && { HOME: user.home }), AQ_DATA_DIR: "", ...this.env },
         ...(user && { uid: user.uid, gid: user.gid }),
       },
     );

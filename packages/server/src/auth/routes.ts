@@ -8,6 +8,7 @@ import {
   type Accounts,
   type LoginResult,
   type SavesTo,
+  type SignedIn,
 } from "./accounts.ts";
 import { ourValue } from "./cookies.ts";
 import type { SessionCredentials } from "./credentials.ts";
@@ -18,6 +19,7 @@ import {
   HOME,
   OUTCOME_PARAM,
   safeReturnTo,
+  withGitHubOutcome,
   withOutcome,
   type SignInOutcome,
 } from "./return-to.ts";
@@ -54,8 +56,19 @@ export interface AuthRoutesOptions {
   readonly signedOut?: (session: string) => void;
   /** The way into the admin site, when there is one. */
   readonly admin?: AdminHandoff | undefined;
-  /** Where projects are saved, see `RepositoryService.savesTo`: GitHub unless said. */
-  readonly savesTo?: () => SavesTo;
+  /** Where projects are saved for this person, see `RepositoryService.savesTo`: GitHub unless said. */
+  readonly savesTo?: (signedIn: SignedIn) => SavesTo;
+  /**
+   * The backend of `npx animaquill` (design O4 of AnimaQuill Cloud, 4): nobody signs in through
+   * GitHub there, the person of this machine only connects an account (`Accounts.startConnect`).
+   * Leaving to sign in is refused; coming back says how it went in `GITHUB_PARAM`; and coming back
+   * from installing the App asks GitHub where it is installed now (`installed`), as no webhook
+   * says it there, in place of signing in.
+   */
+  readonly connectOnly?: {
+    /** Resolves to whether GitHub said where the App is installed now. Never rejects. */
+    readonly installed: () => Promise<boolean>;
+  };
   readonly now?: () => number;
 }
 
@@ -150,6 +163,7 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
   const allowed = (request: FastifyRequest, limit: Limits, own: string | undefined) =>
     limit.take(clientOf(request.ip), ownOf(own));
 
+  const connectOnly = options.connectOnly;
   const goBack = (
     reply: FastifyReply,
     returnTo: string,
@@ -157,7 +171,12 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
     cookies: readonly string[] = [],
   ) => {
     if (cookies.length > 0) reply.header("set-cookie", cookies);
-    return reply.redirect(withOutcome(returnTo, outcome, origin), 303);
+    return reply.redirect(
+      connectOnly
+        ? withGitHubOutcome(returnTo, outcome === "ok" ? "connected" : outcome, origin)
+        : withOutcome(returnTo, outcome, origin),
+      303,
+    );
   };
 
   const busy = (
@@ -202,7 +221,7 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
       const own = credentials.sessionOf(request);
       if (!allowed(request, limits.navigation, own)) return goBack(reply, returnTo, "busy");
       const work = accounts();
-      if (!work?.withGitHub) return goBack(reply, returnTo, "unavailable");
+      if (!work?.withGitHub || connectOnly) return goBack(reply, returnTo, "unavailable");
       return leaveToSignIn(request, reply, work, returnTo);
     },
   );
@@ -247,6 +266,18 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
       // of who they are here.
       if (query.setup_action !== undefined && state === undefined) {
         request.log.info({ setupAction: one(query.setup_action) ?? null }, "back from installing");
+        // Without a sign-in to find out who: what GitHub says of the App's installations, by the
+        // App's own key, is what counts, never the number in the address (anyone can send that).
+        if (connectOnly) {
+          const known = await connectOnly.installed();
+          const returnTo = installing === undefined ? HOME : safeReturnTo(installing, origin);
+          const clear = installing === undefined ? [] : [credentials.clearCookie("install")];
+          if (clear.length > 0) reply.header("set-cookie", clear);
+          return reply.redirect(
+            withGitHubOutcome(returnTo, known ? "installed" : "unavailable", origin),
+            303,
+          );
+        }
         if (installing === undefined) return reply.redirect(HOME, 303);
         const returnTo = safeReturnTo(installing, origin);
         const clear = [credentials.clearCookie("install")];
@@ -274,6 +305,8 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
         "back from GitHub",
       );
       if (result.kind === "failed") return goBack(reply, result.returnTo, result.outcome, [clear]);
+      // Connected to the person who is signed in already: their session stays as it is.
+      if (result.kind === "connected") return goBack(reply, result.returnTo, "ok", [clear]);
       if (result.kind === "signup") {
         return reply
           .header("set-cookie", [
@@ -313,7 +346,7 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
         const seconds = (signedIn.expiresAt.getTime() - now()) / 1000;
         reply.header("set-cookie", credentials.setCookie("session", id, seconds));
       }
-      return describeSignedIn(signedIn, options.savesTo?.() ?? "github");
+      return describeSignedIn(signedIn, options.savesTo?.(signedIn) ?? "github");
     },
   );
 

@@ -190,6 +190,33 @@ export class GitHubApp {
     return undefined;
   }
 
+  /**
+   * Every installation of the App, as GitHub has them now, by the App's own key: for a server that
+   * hears of none by webhooks (the backend of `npx animaquill`, whose App is its own).
+   */
+  async installations(): Promise<GitHubInstallation[]> {
+    const bearer = this.#jwt();
+    const found: GitHubInstallation[] = [];
+    for (let page = 1; page <= INSTALLATION_PAGES; page++) {
+      const what = "GET /app/installations";
+      const answer = await this.#rest.call(`/app/installations?per_page=100&page=${page}`, {
+        bearer,
+      });
+      const later = GitHubRest.unavailable(what, answer);
+      if (later) throw later;
+      if (answer.status !== 200 || !Array.isArray(answer.json))
+        throw new GitHubUnavailable(`${what}: ${answer.status} ${messageOf(answer)}`.trim());
+      const items: unknown[] = answer.json;
+      for (const item of items) {
+        const installation = installationFrom(item);
+        if (installation) found.push(installation);
+      }
+      if (items.length < 100) return found;
+    }
+    // More than any App of one person has: what it found is not all of them.
+    throw new GitHubUnavailable("GET /app/installations: too many");
+  }
+
   #keep(key: string, token: string, expiresAt: number): void {
     if (this.#tokens.size >= MOST_TOKENS) {
       const now = this.#now();

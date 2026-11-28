@@ -29,7 +29,7 @@ AnimaQuill 0.4.0
 
 ## 数据目录
 
-默认 Windows 是 `%LOCALAPPDATA%\AnimaQuill\server\`，macOS 和 Linux 是 `~/.animaquill/server/`，可以用 `--data-dir` 或环境变量 `AQ_DATA_DIR` 换。里面有数据库（`pg18/`）、项目的仓库（`repos/`）、大文件、对话里的图片（`chat-images/`）、日志（`logs/`）和主密钥 `master.key`。主密钥加密存着的 AI key：**请另存一份**（编辑器的“设置 › 服务器”里可以另存），丢了以后 AI 模型的设置里会标“要重新填”。
+默认 Windows 是 `%LOCALAPPDATA%\AnimaQuill\server\`，macOS 和 Linux 是 `~/.animaquill/server/`，可以用 `--data-dir` 或环境变量 `AQ_DATA_DIR` 换。里面有数据库（`pg18/`）、项目的仓库（`repos/`）、大文件、对话里的图片（`chat-images/`）、日志（`logs/`）、主密钥 `master.key`，建了 GitHub App 以后还有 `github-app.json`、`github-app.pem`。主密钥加密存着的 AI key：**请另存一份**（编辑器的“设置 › 服务器”里可以另存），丢了以后 AI 模型的设置里会标“要重新填”。
 
 在 macOS 和 Linux 上，这个目录只有你能访问（700，文件 600）；别的用户能改它时 AnimaQuill 不启动，并告诉你怎么改回来。在 Windows 上，每次启动都把它设成只有你能访问（去掉继承的权限）；数据目录不在你的用户目录里、或者设不成时会提醒。
 
@@ -47,7 +47,9 @@ AnimaQuill 0.4.0
 
 ## 不能做什么
 
-还不能连 GitHub、不能多人用、没有云端 AI。错误报告和运行情况报告不上传，可以在编辑器里查看、复制或保存成文件。
+要把项目存到自己的 GitHub：在“设置 › 服务器”的 GitHub 一栏照三步走——建一个你自己的 GitHub App（在 GitHub 上点一下创建，可以建在组织下）、装到放仓库的账号上、连接 GitHub 账号。App 的凭据存在数据目录的 `github-app.json` 和 `github-app.pem` 里，只有你能读。连上以后新建的项目存到 GitHub，之前存在本机仓库的项目留在原处。GitHub 连不到你的电脑，所以不用 webhook：AnimaQuill 每分钟问一次打开着的项目在 GitHub 上有没有别人推的提交。GitHub 回来的地址默认是 `http://127.0.0.1:7651/aq-github/…`（GitHub 文档写明支持 127.0.0.1 的回调），设环境变量 `AQ_GITHUB_BACK=editor` 改成直接回 `http://animaquill.localhost:7651`；GitHub 企业版用 `AQ_GITHUB_URL`、`AQ_GITHUB_API_URL`。备份（`server export`）里还没有这两个文件，换电脑时要自己拷过去。
+
+还不能多人用、没有云端 AI。错误报告和运行情况报告不上传，可以在编辑器里查看、复制或保存成文件。
 
 ## 选项
 
@@ -126,11 +128,11 @@ Codex 默认只等服务器启动 10 秒，第一次要下载时可能来不及�
 
 编辑器、合成器和每个场景各在一个单独的地址上运行，彼此是不同的来源，项目里的代码碰不到编辑器存的项目和 key：
 
-| 地址 | 内容 |
-| --- | --- |
-| `http://animaquill.localhost:7651` | 编辑器 |
-| `http://animaquill-sandbox.localhost:7651` | 合成器（沙箱） |
-| `http://animaquill-scene-0.localhost:7651` … `scene-7` | 场景（沙箱） |
+| 地址                                                   | 内容           |
+| ------------------------------------------------------ | -------------- |
+| `http://animaquill.localhost:7651`                     | 编辑器         |
+| `http://animaquill-sandbox.localhost:7651`             | 合成器（沙箱） |
+| `http://animaquill-scene-0.localhost:7651` … `scene-7` | 场景（沙箱）   |
 
 Chrome 和 Edge 把 `*.localhost` 当成这台电脑，并当作安全的地址，不需要改 hosts 文件。服务器只监听本机回环地址（127.0.0.1 和 ::1），只回答这几个名字，别的网站借不到它。后端（`/api`）只在编辑器的地址上回答，场景和合成器的地址碰不到它；会话要 cookie 加上只存在这个端口的页面里的绑定密钥两样都对，同一台电脑上别的用户、别的程序拿不到。数据库只听 127.0.0.1、要密码，不开 Unix socket。
 

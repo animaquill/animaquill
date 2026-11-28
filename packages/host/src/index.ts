@@ -1088,11 +1088,66 @@ export interface LocalServerState {
   }[];
   /** The upgrade to a new PostgreSQL did not go as the server started: it runs on the one before. */
   readonly upgradeFailed?: { readonly from: number; readonly to: number; readonly reason: string };
+  /** Saving projects to GitHub, with a GitHub App of people's own: see `LocalGitHubState`. */
+  readonly github?: LocalGitHubState;
 }
+
+/**
+ * How saving to GitHub stands on the server on this computer: the App people made for it, whether
+ * the server runs with it, where it is installed, and the account of GitHub connected.
+ */
+export interface LocalGitHubState {
+  readonly app?: {
+    readonly slug: string;
+    readonly owner: { readonly login: string; readonly type: string };
+    /** Its settings on GitHub. */
+    readonly settingsUrl: string;
+  };
+  /** "starting": the server starts again with the App just made; "failed": it did not (`problem`). */
+  readonly running: "off" | "starting" | "on" | "failed";
+  readonly problem?: string;
+  readonly installations: readonly {
+    readonly account: string;
+    readonly type: string;
+    readonly suspended: boolean;
+  }[];
+  /** Where people install the App, and manage where it is installed. */
+  readonly installUrl?: string;
+  readonly connected?: { readonly login: string };
+}
+
+/**
+ * How a step of setting up GitHub ended, as the address the page came back to says it: the App
+ * made, installed, the account connected, or how it did not go.
+ */
+export type LocalGitHubOutcome =
+  | "created"
+  | "installed"
+  | "connected"
+  | "cancelled"
+  | "failed"
+  | "expired"
+  | "busy"
+  | "unavailable"
+  | "disabled"
+  | "taken";
 
 /** The server on this computer, for its settings. Rejects where it cannot be reached. */
 export interface LocalServerAccess {
   read(): Promise<LocalServerState>;
+  /**
+   * Leaves for GitHub to make the App, on the person's account or on `organization`'s: the page
+   * comes back with how it went (`takeGitHubOutcome`).
+   */
+  makeGitHubApp(organization?: string): Promise<void>;
+  /** Leaves for GitHub to install the App, and comes back. */
+  installGitHubApp(): void;
+  /** Leaves for GitHub to connect the person's account, and comes back. */
+  connectGitHub(): Promise<void>;
+  /** Asks GitHub where the App is installed now. */
+  checkInstallations(): Promise<void>;
+  /** How the step of GitHub that brought this page here ended, once: taken out of the address. */
+  takeGitHubOutcome(): LocalGitHubOutcome | undefined;
   /** The master key as its file has it, to save a copy. */
   masterKey(): Promise<string>;
   /** People saved a copy of the key of this digest. */

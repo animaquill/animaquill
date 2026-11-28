@@ -27,6 +27,10 @@ import {
   type MigrationSet,
 } from "./database.ts";
 import { GitHubApp } from "./github/app.ts";
+import { BranchPoller } from "./github/poll.ts";
+import { syncAppInstallations } from "./auth/installations.ts";
+import { users } from "./schema.ts";
+import { eq } from "drizzle-orm";
 import type { ProjectHolds } from "./holds.ts";
 import { scheduleCleanup, startJobs, type Jobs } from "./jobs.ts";
 import { LfsDownloads } from "./lfs/downloads.ts";
@@ -110,6 +114,19 @@ export interface ServerParts {
    */
   readonly chatImagesIn?: string | undefined;
   /**
+   * GitHub is asked, as no webhook can reach this server (the backend of `npx animaquill`): the
+   * branches of projects that are open (github/poll.ts), and where the App is installed, also as
+   * people come back from installing it. Webhooks unless said.
+   */
+  readonly withoutWebhooks?: { readonly everyMs?: number | undefined } | undefined;
+  /**
+   * Nobody signs in through GitHub here: the person of this machine connects an account, see
+   * `AuthRoutesOptions.connectOnly`. Only with `withoutGitHub`.
+   */
+  readonly connectOnly?: boolean | undefined;
+  /** Where GitHub comes back to after authorizing: `<PUBLIC_ORIGIN>/api/auth/github/callback` unless said. */
+  readonly githubCallbackUrl?: string | undefined;
+  /**
    * Where the app takes requests: `app.listen` on the host and port of the settings unless said.
    * The backend of `npx animaquill` has servers of its own, which hand the app what is for it.
    */
@@ -169,6 +186,20 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
 
   /** The pages that hear at once what changed of their person's list, see me/events.ts. */
   const events = new PersonEvents();
+  let poller: BranchPoller | undefined;
+
+  /** Where the App is installed now, as GitHub says by its own key: see `withoutWebhooks`. */
+  const askInstallations = async (): Promise<boolean> => {
+    const githubApp = appOf();
+    if (!githubApp || !ready) return false;
+    try {
+      await syncAppInstallations(database.db, await githubApp.installations());
+      return true;
+    } catch (error) {
+      log.warn({ err: describeError(error) }, "where the App is installed is not known now");
+      return false;
+    }
+  };
   const app = (parts.build ?? buildApp)(config, {
     access,
     events,
@@ -187,6 +218,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
     rebuild,
     limits,
     ...(switches && { switches }),
+    ...(parts.connectOnly && { connectOnly: { installed: askInstallations } }),
   });
   const log: Logger = app.log;
   const database = createDatabase(config.database, log, "animaquill-api", parts.migrations ?? []);
@@ -194,6 +226,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
     log,
     ...(parts.people && { people: parts.people }),
     ...(parts.withoutGitHub && { withoutGitHub: true }),
+    ...(parts.githubCallbackUrl !== undefined && { callbackUrl: parts.githubCallbackUrl }),
     events: {
       async onArchives(wanted) {
         for (const job of wanted)
@@ -314,8 +347,21 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
           rebuild,
           // A merge from the repository changed the project: it goes back with the next archive.
           merged: (project) => enqueue({ project, kind: "auto" }),
-          // Without GitHub every new project is saved to a repository of the server's own.
-          linkLocal: local !== undefined && github === undefined,
+          // Without GitHub every new project is saved to a repository of the server's own; with
+          // both, those of someone without an account of GitHub (the person of this machine,
+          // until they connect one). What was saved there stays there.
+          linkLocal:
+            local === undefined
+              ? false
+              : github === undefined
+                ? true
+                : async (tx, userId) => {
+                    const [person] = await tx
+                      .select({ githubId: users.githubId })
+                      .from(users)
+                      .where(eq(users.id, userId));
+                    return person?.githubId === null;
+                  },
         });
         // Changes in repositories that the worker found, merged into the working copies here.
         await workRepoMerges(jobs, hub, log);
@@ -417,6 +463,23 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
           }).catch((error: unknown) => {
             log.warn({ err: describeError(error) }, "repositories will not be asked about again");
           });
+        // Without webhooks: GitHub is asked instead.
+        await poller?.stop();
+        poller =
+          parts.withoutWebhooks && githubApp
+            ? new BranchPoller({
+                db: database.db,
+                app: githubApp,
+                apiUrl: config.github.apiUrl,
+                log,
+                watched: () => hub.watched(),
+                enqueue,
+                ...(parts.withoutWebhooks.everyMs !== undefined && {
+                  everyMs: parts.withoutWebhooks.everyMs,
+                }),
+              })
+            : undefined;
+        poller?.start();
         const work = accounts.accounts;
         const cleanUp = parts.cleanUp;
         // Tidying up can wait for the next start; signing in cannot wait for it.
@@ -459,6 +522,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
     async stop() {
       if (stopping) return;
       stopping = true;
+      await poller?.stop();
       await app.close().catch(() => {});
       await people?.stop().catch(() => {});
       await agents?.stop().catch(() => {});

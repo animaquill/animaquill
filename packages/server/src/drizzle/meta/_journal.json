@@ -43,6 +43,13 @@
       "when": 1795849931160,
       "tag": "0005_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795900591286,
+      "tag": "0006_local_github",
+      "breakpoints": true
     }
   ]
 }

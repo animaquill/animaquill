@@ -54,8 +54,10 @@ describe.skipIf(!TEST_DATABASE)("a database of the version before", () => {
   let folder: string;
   /** The rows of Git LFS before the migrations, for 0003. */
   let lfsBefore: { objects: unknown[]; uploads: unknown[] } | undefined;
-  /** The people before the migrations, for 0004. */
+  /** The people before the migrations, for 0004 and 0006. */
   let usersBefore: unknown[] | undefined;
+  /** The sign-ins on their way before the migrations, for 0006. */
+  let attemptsBefore: unknown[] | undefined;
 
   beforeAll(async () => {
     name = `aq_test_${randomBytes(6).toString("hex")}`;
@@ -156,6 +158,11 @@ describe.skipIf(!TEST_DATABASE)("a database of the version before", () => {
         values ('0190a000-0000-7000-8000-000000000003', 103, 'hedy', 'https://example.com/h.png',
           '2026-11-01T08:00:00Z', '2026-11-20T10:00:00Z', '滥用')`);
     usersBefore = await rowsOf("users");
+    // A sign-in on its way, as the platform has them, for 0006.
+    await direct.query(`
+      insert into login_attempts (state_hash, verifier, return_to, created_at, expires_at)
+        values ('\\x0102', '\\x0304', '/p/one', '2026-11-20T10:00:00Z', '2026-11-20T10:10:00Z')`);
+    attemptsBefore = await rowsOf("login_attempts");
 
     await database.migrate();
 
@@ -279,8 +286,8 @@ describe.skipIf(!TEST_DATABASE)("a database of the version before", () => {
     expect(await fails(person(undefined, "101"))).toBe("23505");
     expect(await fails(person(undefined, "null"))).toBe("23514");
     expect(await fails(person("github", "null"))).toBe("23514");
-    // The person of this machine has none; nor is there anyone else of any other kind.
-    expect(await fails(person("local", "104"))).toBe("23514");
+    // Nor is there anyone of any other kind. (The person of this machine may have a number since
+    // 0006, see below.)
     expect(await fails(person("gitlab", "null"))).toBe("23514");
     expect(await fails(person("gitlab", "104"))).toBe("23514");
     expect(await fails(person(undefined, "104"))).toBeUndefined();
@@ -290,6 +297,49 @@ describe.skipIf(!TEST_DATABASE)("a database of the version before", () => {
     expect(
       await fails("update users set kind = 'local', github_id = null where github_id = 101"),
     ).toBe("23505");
+    await direct.query("rollback");
+  });
+
+  test("0006_local_github: everyone and every sign-in stay as they were; the person of this machine may have a number of GitHub, as nobody of GitHub may lack one", async () => {
+    expect(await rowsOf("users", ["kind"])).toEqual(usersBefore);
+    expect(await rowsOf("login_attempts", ["connect_user_id"])).toEqual(attemptsBefore);
+    const connects = await direct.query("select connect_user_id from login_attempts");
+    expect(connects.rows).toEqual([{ connect_user_id: null }]);
+    const fails = async (text: string) => {
+      await direct.query("savepoint attempt");
+      const error = await direct.query(text).then(
+        () => undefined,
+        (failed: unknown) => failed as { code?: string },
+      );
+      await direct.query("rollback to savepoint attempt");
+      return error?.code;
+    };
+    await direct.query("begin");
+    // Of GitHub: never without a number.
+    expect(await fails("insert into users (github_id, login) values (null, 'x')")).toBe("23514");
+    expect(await fails("update users set github_id = null where github_id = 101")).toBe("23514");
+    // The person of this machine: without one, and then with one, which is nobody else's.
+    await direct.query(
+      "insert into users (id, kind, github_id, login) values ('0190a000-0000-7000-8000-0000000000f1', 'local', null, '本机')",
+    );
+    expect(await fails("update users set github_id = 101 where kind = 'local'")).toBe("23505");
+    expect(
+      await fails("update users set github_id = 105, login = 'me' where kind = 'local'"),
+    ).toBeUndefined();
+    await direct.query("update users set github_id = 105, login = 'me' where kind = 'local'");
+    expect(
+      await fails("insert into users (kind, github_id, login) values ('local', null, 'x')"),
+    ).toBe("23505");
+    expect(
+      await fails("insert into users (kind, github_id, login) values ('gitlab', 106, 'x')"),
+    ).toBe("23514");
+    // A connecting that is on its way goes with the person.
+    await direct.query(`
+      insert into login_attempts (state_hash, verifier, return_to, connect_user_id, expires_at)
+        values ('\\x0506', '\\x0708', '/', '0190a000-0000-7000-8000-0000000000f1', now())`);
+    await direct.query("delete from users where kind = 'local'");
+    const left = await direct.query("select count(*)::int as n from login_attempts");
+    expect(left.rows[0].n).toBe(1);
     await direct.query("rollback");
   });
 });

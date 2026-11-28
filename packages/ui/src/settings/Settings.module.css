@@ -764,3 +764,106 @@
   color: var(--aq-text);
   background: var(--aq-bg-hover);
 }
+
+/* The steps of setting up GitHub on the server on this computer: done, the one that is next, and
+   those after it. */
+.steps {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+
+.step[data-state="current"] {
+  background: var(--aq-bg-input);
+  border-color: var(--aq-border);
+}
+
+.stepMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--aq-border);
+  border-radius: 50%;
+}
+
+.step[data-state="current"] .stepMark {
+  color: var(--aq-on-accent);
+  background: var(--aq-accent);
+  border-color: var(--aq-accent);
+}
+
+.step[data-state="done"] .stepMark {
+  color: var(--aq-success);
+  border-color: var(--aq-success);
+}
+
+.stepWords {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  line-height: 22px;
+}
+
+.stepName {
+  color: var(--aq-text-strong);
+}
+
+.step[data-state="later"] .stepName {
+  color: var(--aq-text-muted);
+}
+
+.stepWords .status,
+.stepWords .warning {
+  margin-top: 0;
+  line-height: 1.6;
+}
+
+.stepControl {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+}
+
+.stepAction {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.organization {
+  width: 140px;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

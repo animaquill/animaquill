@@ -74,7 +74,10 @@ export interface SignedIn {
   readonly userId: string;
   /** Who they are: through GitHub, or the person of this machine (`UserKind`). */
   readonly kind: UserKind;
-  /** Null for the person of this machine (`UserKind` "local"), who has no account of GitHub here. */
+  /**
+   * Null for the person of this machine (`UserKind` "local") until they connect an account of
+   * GitHub, see `startConnect`.
+   */
   readonly githubId: number | null;
   readonly login: string;
   readonly avatarUrl: string | null;
@@ -99,6 +102,8 @@ export interface GoneTokens {
 
 export type LoginResult =
   | { readonly kind: "signedIn"; readonly sessionId: string; readonly returnTo: string }
+  /** The account of GitHub is the person's now, who was signed in already: see `startConnect`. */
+  | { readonly kind: "connected"; readonly userId: string; readonly returnTo: string }
   | { readonly kind: "signup"; readonly signupId: string; readonly returnTo: string }
   | { readonly kind: "failed"; readonly outcome: SignInOutcome; readonly returnTo: string };
 
@@ -200,36 +205,92 @@ export const createAccounts = ({
     returnTo,
   });
 
+  /** Leaving for GitHub: for a sign-in, or to connect an account to `connectUserId`. */
+  const start = async (returnTo: string, connectUserId: string | null) => {
+    const github = gitHub();
+    const state = randomToken();
+    const verifier = randomToken(48);
+    const at = now();
+    const stateHash = hashOf(state);
+    // Sign-ins that never came back go as new ones start.
+    await db.delete(loginAttempts).where(lt(loginAttempts.expiresAt, at));
+    await db.insert(loginAttempts).values({
+      stateHash,
+      verifier: sealer.seal(verifier, "login-verifier", stateHash.toString("hex")),
+      returnTo,
+      connectUserId,
+      createdAt: at,
+      expiresAt: later(at, LOGIN_MS),
+    });
+    return {
+      state,
+      url: github.authorizeUrl({
+        state,
+        codeChallenge: verifierChallenge(verifier),
+        redirectUri: callbackUrl,
+      }),
+      maxAgeSeconds: LOGIN_MS / 1000,
+    };
+  };
+
+  /**
+   * The account of GitHub `person` connected to the person of this machine `userId`, with these
+   * tokens, in place of one connected before: its number and its login are theirs from now on, and
+   * the installations its token sees are noted. Nobody new, and no session: the browser has one.
+   */
+  const connect = async (
+    userId: string,
+    person: GitHubUser,
+    tokens: GitHubTokens,
+    seen: readonly GitHubInstallation[] | undefined,
+    returnTo: string,
+  ): Promise<LoginResult> => {
+    const at = now();
+    try {
+      return await db.transaction(async (tx): Promise<LoginResult> => {
+        // Locked as a sign-in locks it, see `finishLogin`.
+        const [user] = await tx
+          .select({ id: users.id, kind: users.kind, disabledAt: users.disabledAt })
+          .from(users)
+          .where(eq(users.id, userId))
+          .for("update");
+        if (!user || user.kind !== "local") return failed("failed", returnTo);
+        if (user.disabledAt) return failed("disabled", returnTo);
+        // Someone of GitHub here already is that account: it is theirs, never taken over.
+        const [other] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.githubId, person.id));
+        if (other && other.id !== userId) return failed("taken", returnTo);
+        await tx
+          .update(users)
+          .set({ githubId: person.id, login: person.login, avatarUrl: person.avatarUrl ?? null })
+          .where(eq(users.id, userId));
+        await storeTokens(tx, sealer, userId, tokens, at);
+        if (seen) await syncOwnInstallations(tx, person.id, seen, at);
+        return { kind: "connected", userId, returnTo };
+      });
+    } catch (error) {
+      // Made someone of GitHub at this very moment: theirs, as above.
+      if (isUniqueViolation(error)) return failed("taken", returnTo);
+      throw error;
+    }
+  };
+
   return {
     /** Whether people sign in through GitHub here: without, only `localSession` gives a session. */
     withGitHub: maybeGitHub !== undefined,
 
     /** A new sign-in: where to send the browser, and the state it has to keep in a cookie. */
-    async startLogin(returnTo: string) {
-      const github = gitHub();
-      const state = randomToken();
-      const verifier = randomToken(48);
-      const at = now();
-      const stateHash = hashOf(state);
-      // Sign-ins that never came back go as new ones start.
-      await db.delete(loginAttempts).where(lt(loginAttempts.expiresAt, at));
-      await db.insert(loginAttempts).values({
-        stateHash,
-        verifier: sealer.seal(verifier, "login-verifier", stateHash.toString("hex")),
-        returnTo,
-        createdAt: at,
-        expiresAt: later(at, LOGIN_MS),
-      });
-      return {
-        state,
-        url: github.authorizeUrl({
-          state,
-          codeChallenge: verifierChallenge(verifier),
-          redirectUri: callbackUrl,
-        }),
-        maxAgeSeconds: LOGIN_MS / 1000,
-      };
-    },
+    startLogin: (returnTo: string) => start(returnTo, null),
+
+    /**
+     * Connecting an account of GitHub to the person of this machine (`UserKind` "local"), who is
+     * signed in: the same way through GitHub as a sign-in, whose way back (`finishLogin`) gives the
+     * tokens and the number of the account that comes back to this person, and no new session nor
+     * anyone new. Only for the backend of `npx animaquill`, from a page signed in as that person.
+     */
+    startConnect: (userId: string, returnTo: string) => start(returnTo, userId),
 
     /**
      * The way back from GitHub. The state has to be the one in this browser's cookie, so that nobody
@@ -285,6 +346,13 @@ export const createAccounts = ({
         seen = await github.installations(tokens.accessToken);
       } catch (problem) {
         if (!isGitHub(problem)) throw problem;
+      }
+
+      if (attempt.connectUserId !== null) {
+        const connected = await connect(attempt.connectUserId, person, tokens, seen, returnTo);
+        // GitHub does not keep what it just gave, where nothing here keeps it either.
+        if (connected.kind === "failed") await revokeNow(tokens.accessToken);
+        return connected;
       }
 
       const at = now();
@@ -462,6 +530,13 @@ export const createAccounts = ({
           .where(and(eq(sessions.userId, session.userId), gt(sessions.expiresAt, now())))
           .limit(1);
         if (other) return [];
+        // The person of this machine keeps the account of GitHub they connected: their next session
+        // comes from the terminal, not through GitHub, and finds it there (see `connect`).
+        const [person] = await tx
+          .select({ kind: users.kind })
+          .from(users)
+          .where(eq(users.id, session.userId));
+        if (person?.kind === "local") return [];
         return tx
           .delete(githubTokens)
           .where(eq(githubTokens.userId, session.userId))
@@ -588,7 +663,8 @@ export const createAccounts = ({
     /**
      * Takes away what is over: sign-ins that never came back, sign-ups without a code, sessions
      * nobody used for 30 days or that reached their longest life, deliveries of webhooks a week
-     * old, and the GitHub tokens of people with no session left, which are taken back on GitHub.
+     * old, and the GitHub tokens of people with no session left (but the person of this machine),
+     * which are taken back on GitHub.
      * Tokens stored in the last minutes stay: a sign-in stores them just before its session.
      */
     async cleanUp() {
@@ -602,9 +678,20 @@ export const createAccounts = ({
         .select({ one: sql`1` })
         .from(sessions)
         .where(and(eq(sessions.userId, githubTokens.userId), gt(sessions.expiresAt, at)));
+      // ...but those of the person of this machine, as in `logout`.
+      const local = db
+        .select({ one: sql`1` })
+        .from(users)
+        .where(and(eq(users.id, githubTokens.userId), eq(users.kind, "local")));
       const gone = await db
         .delete(githubTokens)
-        .where(and(lt(githubTokens.updatedAt, later(at, -TOKEN_GRACE_MS)), notExists(live)))
+        .where(
+          and(
+            lt(githubTokens.updatedAt, later(at, -TOKEN_GRACE_MS)),
+            notExists(live),
+            notExists(local),
+          ),
+        )
         .returning({ userId: githubTokens.userId, accessToken: githubTokens.accessToken });
       const deliveries = await db
         .delete(webhookDeliveries)

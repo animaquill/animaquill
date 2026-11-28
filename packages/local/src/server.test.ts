@@ -239,6 +239,95 @@ describe("the server", () => {
   });
 });
 
+describe("GitHub's way back on 127.0.0.1", () => {
+  let folder: string;
+  let server: Server;
+  let port: number;
+  const reached: string[] = [];
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "animaquill-local-"));
+    writeFileSync(join(folder, "index.html"), "<!doctype html><title>AnimaQuill</title>");
+    server = createServer(
+      localHandler({
+        site: folder,
+        scenePage: TEMPLATE,
+        port: PORT,
+        backend: () => ({
+          request: (incoming, outgoing) => {
+            reached.push(`${incoming.headers.host} ${incoming.url}`);
+            outgoing.writeHead(200);
+            outgoing.end("api");
+          },
+          upgrade: (_request, socket) => socket.destroy(),
+        }),
+      }),
+    );
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await new Promise((done) => server.close(done));
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  const ask = (host: string, path: string, method = "GET") =>
+    new Promise<{ status: number; headers: Record<string, unknown>; body: string }>(
+      (done, fail) => {
+        const sent = request(
+          { host: "127.0.0.1", port, path, method, headers: { host } },
+          (response) => {
+            let body = "";
+            response.setEncoding("utf8");
+            response.on("data", (part: string) => (body += part));
+            response.on("end", () =>
+              done({ status: response.statusCode ?? 0, headers: response.headers, body }),
+            );
+          },
+        );
+        sent.on("error", fail);
+        sent.end();
+      },
+    );
+
+  test("goes on to the route of the editor's site, with the query as it came, and answers nothing itself", async () => {
+    for (const host of ["127.0.0.1:7651", "localhost:7651", "[::1]:7651"]) {
+      const manifest = await ask(host, "/aq-github/manifest?code=abc&state=xyz");
+      expect(manifest.status).toBe(303);
+      expect(manifest.headers["location"]).toBe(
+        "http://animaquill.localhost:7651/api/local/github/manifest/back?code=abc&state=xyz",
+      );
+      expect(manifest.headers["referrer-policy"]).toBe("no-referrer");
+      const callback = await ask(host, "/aq-github/callback?code=c&state=s&x=%2F");
+      expect(callback.headers["location"]).toBe(
+        "http://animaquill.localhost:7651/api/auth/github/callback?code=c&state=s&x=%2F",
+      );
+    }
+    expect(reached).toEqual([]);
+  });
+
+  test("leaves the rest of the API where it was: nowhere but on the editor's site", async () => {
+    expect((await ask("127.0.0.1:7651", "/api/local/github/manifest/back?code=a")).status).toBe(
+      421,
+    );
+    expect((await ask("127.0.0.1:7651", "/api/auth/github/callback?code=a")).status).toBe(421);
+    expect((await ask("127.0.0.1:7651", "/aq-github/manifest", "POST")).status).toBe(400);
+    // Other paths lead to the editor's page, as before; never to the API.
+    const other = await ask("127.0.0.1:7651", "/aq-github/manifest/x?code=a");
+    expect(other.headers["location"]).toBe(
+      "http://animaquill.localhost:7651/aq-github/manifest/x?code=a",
+    );
+    // Not a way back on any other site.
+    expect(
+      (await ask("animaquill-scene-5.localhost:7651", "/aq-github/manifest?code=a")).status,
+    ).toBe(404);
+    expect((await ask("evil.example:7651", "/aq-github/manifest?code=a")).status).toBe(421);
+    expect(reached).toEqual([]);
+    expect((await ask("animaquill.localhost:7651", "/api/x")).body).toBe("api");
+  });
+});
+
 describe("startLocalServer", () => {
   test("says when the port is taken, and leaves nothing open", async () => {
     const other = createServer();
