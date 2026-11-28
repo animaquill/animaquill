@@ -216,6 +216,11 @@ test("the way back on 127.0.0.1 only sends on; a state of another browser or use
   expect(hop.status).toBe(303);
   // ...which leads to nothing made: the state is not this browser's.
   await page.goto(await backend.addressToOpen());
+  await expect(page.locator("[data-cloud-list]").first()).toHaveAttribute(
+    "data-cloud-list",
+    "ready",
+    { timeout: 30_000 },
+  );
   await page.goto(
     `http://127.0.0.1:${backend.port}/aq-github/manifest?code=abc&state=${"x".repeat(43)}`,
   );
