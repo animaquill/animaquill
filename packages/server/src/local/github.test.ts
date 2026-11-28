@@ -356,6 +356,18 @@ describe.skipIf(!TEST_DATABASE)("setting up GitHub on the backend of this machin
     const start = await post("/api/local/github/manifest", person, { returnTo: "/p/abc" });
     const state = cookieOf(start, "aq_local_github")!;
     const url = await createOnGitHub(start);
+    // Another site sends this browser to the way back, with what it likes: the wizard on its way
+    // keeps its cookie, and goes on.
+    for (const query of [
+      "?x",
+      "?code=theirs&state=" + "y".repeat(43),
+      "?state=" + state.split("=")[1]!.slice(0, 10),
+    ]) {
+      const sent = await back(new URL(`${EDITOR}/api/local/github/manifest/back${query}`), state);
+      expect(sent.headers.location).toBe("/?aq-github=expired");
+      expect(sent.headers["set-cookie"]).toBeUndefined();
+    }
+    expect(made).toHaveLength(0);
     const done = await back(url, state);
     expect(done.statusCode).toBe(303);
     expect(done.headers.location).toBe("/p/abc?aq-github=created");

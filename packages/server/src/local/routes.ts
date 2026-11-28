@@ -365,15 +365,22 @@ export const localRoutes =
     const manifestCookie = (value: string, seconds: number) =>
       `${MANIFEST_COOKIE}=${value}; Path=/api/local/github/; Max-Age=${seconds}; HttpOnly; SameSite=Lax`;
     const navigation = new Limits({ perClient: 30, perOwn: 30, ceiling: 300 }, 10 * 60_000);
+    /**
+     * Back to the editor with how it went. The cookie of the state goes only with the way back
+     * that was its own: anything else (another site can send this browser here) leaves a wizard
+     * that is on its way as it was.
+     */
     const back = (
       reply: FastifyReply,
       returnTo: string,
       outcome: Parameters<typeof withGitHubOutcome>[1],
-    ) =>
-      reply
-        .header("set-cookie", manifestCookie("", 0))
+      ended = false,
+    ) => {
+      if (ended) reply.header("set-cookie", manifestCookie("", 0));
+      return reply
         .header("cache-control", "no-store")
         .redirect(withGitHubOutcome(returnTo, outcome, editor), 303);
+    };
 
     app.post<{ Body: { organization?: unknown; returnTo?: unknown } | undefined }>(
       "/api/local/github/manifest",
@@ -438,7 +445,7 @@ export const localRoutes =
           return back(reply, HOME, "expired");
         }
         const code = request.query["code"];
-        if (typeof code !== "string") return back(reply, taken.returnTo, "failed");
+        if (typeof code !== "string") return back(reply, taken.returnTo, "failed", true);
         const made = await github.make(code).catch((error: unknown) => {
           request.log.error({ err: describeError(error) }, "the GitHub App was not made");
           return "unavailable" as const;
@@ -465,6 +472,7 @@ export const localRoutes =
               : made === "taken"
                 ? "taken"
                 : "unavailable",
+          true,
         );
       },
     );

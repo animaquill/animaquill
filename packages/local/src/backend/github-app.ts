@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { GitHubAppCredentials } from "@animaquill/server/local/github.ts";
+import { ManifestRefused, type GitHubAppCredentials } from "@animaquill/server/local/github.ts";
 import { writePrivate } from "./data-dir.ts";
 
 /**
@@ -100,3 +100,52 @@ export const githubSettingsOf = (dataDir: string, app: KeptGitHubApp): Record<st
   ...(app.webhookSecret !== "" && { GITHUB_WEBHOOK_SECRET: app.webhookSecret }),
   GITHUB_APP_PRIVATE_KEY_FILE: join(dataDir, KEY_FILE),
 });
+
+export interface AppMakerOptions {
+  readonly dataDir: string;
+  /** The editor's site the App is made for. */
+  readonly origin: string;
+  /** The code of a manifest into the App's credentials, see `convertManifest`. */
+  readonly convert: (code: string) => Promise<GitHubAppCredentials>;
+  readonly log: {
+    warn(fields: object, message: string): void;
+    info(fields: object, message: string): void;
+  };
+}
+
+/**
+ * Makes the App of a manifest's code into the data folder, one at a time: two ways back at once
+ * (two wizards) make one App, and the second hears there is one ("taken"), never the key of one App
+ * beside the settings of another. "refused": GitHub does not take the code; "unavailable": GitHub
+ * could not be asked.
+ */
+export class AppMaker {
+  readonly #options: AppMakerOptions;
+  #queue: Promise<unknown> = Promise.resolve();
+
+  constructor(options: AppMakerOptions) {
+    this.#options = options;
+  }
+
+  make(code: string): Promise<"made" | "taken" | "refused" | "unavailable"> {
+    const made = this.#queue.then(() => this.#make(code));
+    this.#queue = made.catch(() => {});
+    return made;
+  }
+
+  async #make(code: string): Promise<"made" | "taken" | "refused" | "unavailable"> {
+    const { dataDir, origin, log } = this.#options;
+    // One there already (or one this version cannot read): never written over.
+    if ((await readGitHubApp(dataDir).catch(() => "broken")) !== undefined) return "taken";
+    let credentials: GitHubAppCredentials;
+    try {
+      credentials = await this.#options.convert(code);
+    } catch (error) {
+      log.warn({ err: (error as Error).message }, "the code of the manifest was not taken");
+      return error instanceof ManifestRefused ? "refused" : "unavailable";
+    }
+    if ((await writeGitHubApp(dataDir, credentials, origin)) === "taken") return "taken";
+    log.info({ app: credentials.slug, owner: credentials.owner.login }, "the GitHub App was made");
+    return "made";
+  }
+}

@@ -27,18 +27,12 @@ import {
   type Programs,
 } from "./postgres.ts";
 import { serverState } from "./server-state.ts";
-import {
-  githubSettingsOf,
-  readGitHubApp,
-  writeGitHubApp,
-  type KeptGitHubApp,
-} from "./github-app.ts";
+import { Restarts, StillStopping, Stopping } from "./restarts.ts";
+import { AppMaker, githubSettingsOf, readGitHubApp, type KeptGitHubApp } from "./github-app.ts";
 import {
   backAddresses,
   convertManifest,
-  ManifestRefused,
   ManifestStates,
-  type GitHubAppCredentials,
   type GitHubBack,
 } from "@animaquill/server/local/github.ts";
 import type { LocalGitHubHooks } from "@animaquill/server/local/routes.ts";
@@ -362,22 +356,26 @@ async function start(
   };
   const exportWhileRunning = async (dir: string) => {
     if (exporting) return "an export runs already";
-    exporting = true;
-    paused = true;
-    try {
-      running.server.closeSyncing();
-      // What was on its way as it began lands first; the export is of one moment anyway.
-      await new Promise((done) => setTimeout(done, 500));
-      const summary = await exportServer(connection, dir, { dataDir, version });
-      log.info({ tables: summary.tables, rows: summary.rows }, "the data was exported");
-      return { ...summary };
-    } catch (error) {
-      log.warn({ err: (error as Error).message }, "the data was not exported");
-      return (error as Error).message;
-    } finally {
-      paused = false;
-      exporting = false;
-    }
+    const run = async () => {
+      exporting = true;
+      paused = true;
+      try {
+        restarts.running?.server.closeSyncing();
+        // What was on its way as it began lands first; the export is of one moment anyway.
+        await new Promise((done) => setTimeout(done, 500));
+        const summary = await exportServer(connection, dir, { dataDir, version });
+        log.info({ tables: summary.tables, rows: summary.rows }, "the data was exported");
+        return { ...summary };
+      } catch (error) {
+        log.warn({ err: (error as Error).message }, "the data was not exported");
+        return (error as Error).message;
+      } finally {
+        paused = false;
+        exporting = false;
+      }
+    };
+    // Not while the API starts again: what is exported has to be of one moment.
+    return restarts.export(run) ?? "the server starts again just now: try again in a moment";
   };
 
   const back: GitHubBack = options.github?.back ?? "loopback";
@@ -386,6 +384,16 @@ async function start(
   /** "starting" while the API starts again with the App, "failed" where it did not. */
   let githubRunning: "starting" | "failed" | undefined;
 
+  const maker = new AppMaker({
+    dataDir,
+    origin: editor,
+    convert: (code) =>
+      convertManifest(code, {
+        apiUrl: config.github.apiUrl,
+        ...(options.github?.fetch && { fetch: options.github.fetch }),
+      }),
+    log,
+  });
   /** What "设置 › 服务器" shows and does of the App. */
   const githubHooks: LocalGitHubHooks = {
     back,
@@ -410,31 +418,18 @@ async function start(
         back,
       };
     },
-    async make(code) {
-      if (githubApp) return "taken";
-      let credentials: GitHubAppCredentials;
-      try {
-        credentials = await convertManifest(code, {
-          apiUrl: config.github.apiUrl,
-          ...(options.github?.fetch && { fetch: options.github.fetch }),
-        });
-      } catch (error) {
-        log.warn({ err: (error as Error).message }, "the code of the manifest was not taken");
-        return error instanceof ManifestRefused ? "refused" : "unavailable";
+    // One at a time: two ways back at once (two wizards) make one App, and the second hears that
+    // there is one, never a key of one App beside the settings of another.
+    make: async (code) => {
+      const made = await maker.make(code);
+      if (made === "made") {
+        githubApp = await readGitHubApp(dataDir);
+        githubRunning = "starting";
       }
-      const written = await writeGitHubApp(dataDir, credentials, editor);
-      if (written === "taken") return "taken";
-      githubApp = await readGitHubApp(dataDir);
-      githubRunning = "starting";
-      log.info(
-        { app: credentials.slug, owner: credentials.owner.login },
-        "the GitHub App was made",
-      );
-      return "made";
+      return made;
     },
     restart: () => void restart(),
   };
-
   /** The API and the worker, with the settings as they are now: what a restart makes again. */
   const launch = () => {
     const withGitHub =
@@ -504,66 +499,67 @@ async function start(
       },
     });
     const work = startWorker(config, { log: fileLogger(logs.stream, "worker") });
-    return { server: started, work };
+    return {
+      server: started,
+      work,
+      // Both, all the way: the work they were doing finishes first (the worker's, within 10 s).
+      stop: async () => {
+        await Promise.allSettled([started.stop(), work.stop()]);
+      },
+    };
   };
-  let running = launch();
-  const stopBoth = (both = running) =>
-    Promise.race([
-      Promise.allSettled([both.server.stop(), both.work.stop()]),
-      new Promise((done) => setTimeout(done, 2500)),
-    ]);
+  const first = launch();
+  /** What a start that did not get through stops: as when the backend stops, within 2.5 s. */
   undo.push(async () => {
     api = undefined;
-    await stopBoth();
+    await Promise.race([first.stop(), new Promise((done) => setTimeout(done, 2500))]);
   });
-  await running.server.listen();
+  await first.server.listen();
   await lock.announce({ version, port: options.port, origin: editor, adminKey });
-  await running.server.whenReady();
+  await first.server.whenReady();
 
   /**
    * The API and the worker again, with the App the data folder has now: PostgreSQL, the sites and
    * the sessions go on. Windows find the API gone for a moment (503), and come back by themselves.
+   * One at a time, never side by side with the ones before, see restarts.ts.
    */
-  let restarting: Promise<void> | undefined;
-  const restart = () => {
-    restarting ??= (async () => {
-      githubRunning = "starting";
-      try {
-        const app = await readGitHubApp(dataDir);
-        githubApp = app;
-        githubProblem = undefined;
-        api = undefined;
-        await stopBoth();
-        config = settingsWith(app);
-        for (const problem of config.github.problems) log.warn({}, `GitHub App: ${problem}`);
-        running = launch();
-        await running.server.listen();
-        await Promise.race([
-          running.server.whenReady(),
-          new Promise((_, fail) =>
-            setTimeout(() => fail(new Error("the API did not get ready again")), 60_000).unref(),
-          ),
-        ]);
-        githubRunning = config.github.problems.length > 0 ? "failed" : undefined;
-        if (githubRunning) githubProblem = config.github.problems.join("; ");
-        log.info({ app: app?.slug ?? null }, "started again with the GitHub App");
-        say(app ? `已接上 GitHub App ${app.slug}。` : "服务已重新启动。");
-      } catch (error) {
-        githubRunning = "failed";
-        githubProblem = (error as Error).message;
-        log.error({ err: githubProblem }, "the API did not start again");
-        // Something to answer with all the same: the settings say what went wrong.
-        if (api === undefined) {
-          try {
-            running = launch();
-            await running.server.listen();
-          } catch {}
-        }
-      } finally {
-        restarting = undefined;
-      }
-    })();
-    return restarting;
+  const restarts = new Restarts({
+    first,
+    launch: async () => {
+      const next = launch();
+      await next.server.listen();
+      return next;
+    },
+  });
+  const restart = async () => {
+    githubRunning = "starting";
+    try {
+      const app = await readGitHubApp(dataDir);
+      githubApp = app;
+      githubProblem = undefined;
+      api = undefined;
+      config = settingsWith(app);
+      for (const problem of config.github.problems) log.warn({}, `GitHub App: ${problem}`);
+      await restarts.restart();
+      await Promise.race([
+        restarts.running?.server.whenReady(),
+        new Promise((_, fail) =>
+          setTimeout(() => fail(new Error("the API did not get ready again")), 60_000).unref(),
+        ),
+      ]);
+      githubRunning = config.github.problems.length > 0 ? "failed" : undefined;
+      if (githubRunning) githubProblem = config.github.problems.join("; ");
+      log.info({ app: app?.slug ?? null }, "started again with the GitHub App");
+      say(app ? `已接上 GitHub App ${app.slug}。` : "服务已重新启动。");
+    } catch (error) {
+      if (error instanceof Stopping) return;
+      githubRunning = "failed";
+      githubProblem =
+        error instanceof StillStopping
+          ? "the service before did not stop in time"
+          : (error as Error).message;
+      log.error({ err: (error as Error).message }, "the API did not start again");
+    }
   };
 
   let stopping: Promise<void> | undefined;
@@ -581,7 +577,8 @@ async function start(
         // No new requests; then the WebSockets, the work behind, and PostgreSQL last.
         server.stopTaking();
         api = undefined;
-        await stopBoth();
+        // A restart that runs starts nothing more; what runs then stops.
+        await restarts.stop(2500);
         await server.close();
         if (postgres) await postgres.stop(Math.max(1000, until - Date.now()));
         await pages.removeAll().catch(() => {});
