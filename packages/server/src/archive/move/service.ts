@@ -20,6 +20,7 @@ import type { LocalGitRepoHost } from "../local/host.ts";
 import { RepoPaused, type GitHubPlace, type RepoHost } from "../repo-host.ts";
 import type { RepositoryChoice, RepositoryService } from "../service.ts";
 import { RepositoryRefused } from "../service.ts";
+import { inUseOf } from "./in-use.ts";
 import { planMove, readHistory } from "./plan.ts";
 
 /**
@@ -50,11 +51,15 @@ export interface MoveStatus {
     };
   };
   readonly percent?: number;
-  /** The repository on GitHub it goes to. */
-  readonly target?: { readonly fullName: string; readonly url: string };
+  /** The repository on GitHub it goes to, and whether the move made it, or people had it. */
+  readonly target?: {
+    readonly fullName: string;
+    readonly url: string;
+    readonly createdHere?: boolean;
+  };
   readonly retryAt?: number;
-  /** For a stop over a large file ("tooLarge"): which. */
-  readonly file?: MoveFile;
+  /** For a stop over large files the project uses ("tooLarge"): which. */
+  readonly files?: readonly MoveFile[];
   /**
    * Once done, the repository here as it was, which stays until people take it away: how large it
    * is on the disk.
@@ -211,12 +216,13 @@ export class MoveService {
           target: {
             fullName: `${row.ownerLogin}/${row.name}`,
             url: `${web}/${row.ownerLogin}/${row.name}`,
+            ...(row.createdHere !== null && { createdHere: row.createdHere }),
           },
         }),
       ...(row.phase === "waiting" && row.nextAttemptAt && { retryAt: row.nextAttemptAt.getTime() }),
       ...(row.phase === "stopped" &&
         row.reason === "tooLarge" &&
-        row.progress.stoppedOn && { file: row.progress.stoppedOn }),
+        Array.isArray(row.progress.stoppedOn) && { files: row.progress.stoppedOn }),
       ...(copy !== undefined && { copy }),
     };
   }
@@ -234,7 +240,13 @@ export class MoveService {
         .select({ oid: lfsObjects.oid, size: lfsObjects.size })
         .from(lfsObjects)
         .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, link.repoId)));
-      ({ plan } = await planMove(history, known, (objects) => local.lfsSizes(place, objects)));
+      const inUse = await inUseOf(this.#options.db, projectId, link.repoId, history.atHead);
+      ({ plan } = await planMove(
+        history,
+        known,
+        (objects) => local.lfsSizes(place, objects),
+        inUse,
+      ));
     } catch (error) {
       if (error instanceof RepoPaused) throw new RepositoryRefused("localBroken", 409);
       if (error instanceof GitHubUnavailable) throw new RepositoryRefused("unavailable", 503);

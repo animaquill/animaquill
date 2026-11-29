@@ -25,7 +25,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { githubAbout, githubText } from "../cloud/github-status.ts";
-import { fileNamerOf } from "../cloud/move-text.ts";
+import { fileNamerOf, moveLiveText } from "../cloud/move-text.ts";
 import {
   cloudPanel,
   panelInputOf,
@@ -824,6 +824,12 @@ function SaveStatuses({
             </Tip>
           )}
         </>
+      )}
+      {/* How a move to GitHub goes, as it changes, to whoever reads the page aloud. */}
+      {moving && (
+        <span className={styles.srOnly} role="status" aria-live="polite">
+          {moveLiveText(moving.getSnapshot().status, t)}
+        </span>
       )}
       {open && panel && (
         <CloudPanelBubble

@@ -19,7 +19,7 @@ const plain = { interpolation: { escapeValue: false } } as const;
 /**
  * "搬到 GitHub" (the design of moving to GitHub, 2.2): where on GitHub, what goes (the archives, the
  * repository, the large files, as counting found them, with what the large files cost), what stays
- * behind, and what keeps it from moving where something does, alone, with what helps. The move
+ * behind, and what keeps it from moving where something does, all of it, each with what helps. The move
  * goes on in the background once people start it: the dialog closes, and editing goes on.
  */
 export function MoveDialog({ request }: { request: MoveRequest }) {
@@ -43,7 +43,8 @@ export function MoveDialog({ request }: { request: MoveRequest }) {
   const plan = status?.plan;
   const working = stage === "starting";
   const counting = stage === "counting";
-  const blocker = blockers[0];
+  // Everything that keeps it back at once, each with what helps: not one after another.
+  const blocked = blockers.length > 0;
   const { notInstalled } = picked;
   const answer = (started: boolean) => dialogs.answer(started);
   const dismiss = () => {
@@ -53,6 +54,8 @@ export function MoveDialog({ request }: { request: MoveRequest }) {
     if (await flow.start()) answer(true);
   };
   const lfs = plan?.lfs;
+  // What goes, all of it: the history and the large files.
+  const total = plan === undefined ? 0 : plan.gitBytes + plan.lfs.bytes;
   const hasArchives = plan === undefined || plan.head !== undefined;
   const historyOnly = lfs?.tooLargeHistory ?? [];
 
@@ -85,14 +88,19 @@ export function MoveDialog({ request }: { request: MoveRequest }) {
           </p>
         )}
 
-        {blocker ? (
-          <Blocked
-            blocker={blocker}
-            file={request.file}
-            {...(request.reveal && { reveal: request.reveal })}
-            {...(request.showArchive && { showArchive: request.showArchive })}
-            close={() => answer(false)}
-          />
+        {blocked ? (
+          <div className={styles.blockers} role="alert">
+            {blockers.map((each) => (
+              <Blocked
+                key={each.code}
+                blocker={each}
+                file={request.file}
+                {...(request.reveal && { reveal: request.reveal })}
+                {...(request.showArchive && { showArchive: request.showArchive })}
+                close={() => answer(false)}
+              />
+            ))}
+          </div>
         ) : notInstalled ? (
           <div className={repositoryStyles.install} role="status">
             <p className={repositoryStyles.strong}>{t("repository.notInstalled")}</p>
@@ -218,17 +226,17 @@ export function MoveDialog({ request }: { request: MoveRequest }) {
         )}
 
         <div className={styles.footer}>
-          {!blocker && !notInstalled && <span>{t("move.dialog.footer")}</span>}
+          {!blocked && !notInstalled && <span>{t("move.dialog.footer")}</span>}
           <div className={host.buttons}>
             <button type="button" onClick={dismiss} disabled={working}>
-              {t(blocker ? "dialog.close" : "dialog.cancel")}
+              {t(blocked ? "dialog.close" : "dialog.cancel")}
             </button>
-            {!blocker && !notInstalled && (
+            {!blocked && !notInstalled && (
               <button type="submit" className={host.primary} disabled={!flow.canStart}>
                 {working
                   ? t("move.dialog.starting")
-                  : lfs && lfs.bytes > 0
-                    ? t("move.dialog.startSize", { size: formatSize(lfs.bytes) })
+                  : total > 0
+                    ? t("move.dialog.startSize", { size: formatSize(total) })
                     : t("move.dialog.start")}
               </button>
             )}
@@ -239,7 +247,7 @@ export function MoveDialog({ request }: { request: MoveRequest }) {
   );
 }
 
-/** The one thing that keeps the project from moving now, with what helps. */
+/** One thing that keeps the project from moving now, with what helps. */
 function Blocked({
   blocker,
   file,
@@ -264,7 +272,7 @@ function Blocked({
         })
       : [];
   return (
-    <div className={styles.blocked} role="alert" data-move-blocker={blocker.code}>
+    <div className={styles.blocked} data-move-blocker={blocker.code}>
       <AlertTriangle size={14} aria-hidden="true" />
       <div>
         <p className={styles.blockedText}>{blockerText(blocker, file, t)}</p>

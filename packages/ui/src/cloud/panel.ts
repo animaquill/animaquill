@@ -498,15 +498,13 @@ export function cloudPanel(input: PanelInput, given: TFunction): CloudPanel {
           ],
           tone: moving.attention ? "attention" : "plain",
           actions: moving.ways.map((id, index) => ({
-            ...action(id, index === 0 && moving.attention ? { kind: "primary" } : {}),
+            ...action(id, index === 0 && moving.main ? { kind: "primary" } : {}),
             // One thing at a time: what was asked has to be answered first.
             enabled: asking === undefined,
             ...(asking !== undefined && asked[asking] === id && { label: t("move.asking") }),
           })),
         }),
-        ...(input.move?.status?.percent !== undefined && {
-          progress: Math.min(1, input.move.status.percent / 100),
-        }),
+        progress: moving.percent / 100,
       });
     } else if (repository && isLocal) {
       const isStale = watch.trouble !== undefined && watch.trouble !== "signedOut";

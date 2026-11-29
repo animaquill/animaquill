@@ -3070,11 +3070,21 @@ export class Workbench {
     const sent = status?.progress?.lfs.doneBytes ?? 0;
     const sure = await this.dialogs.confirm({
       title: t("move.cancel.title"),
-      message: t(sent > 0 ? "move.cancel.message" : "move.cancel.messageNothing", {
-        repo: target,
-        size: formatSize(sent),
-        interpolation: { escapeValue: false },
-      }),
+      // A repository people had is theirs as it was: said so, as nothing of it goes.
+      message: t(
+        status?.target?.createdHere === false
+          ? sent > 0
+            ? "move.cancel.messageExisting"
+            : "move.cancel.messageExistingNothing"
+          : sent > 0
+            ? "move.cancel.message"
+            : "move.cancel.messageNothing",
+        {
+          repo: target,
+          size: formatSize(sent),
+          interpolation: { escapeValue: false },
+        },
+      ),
       confirm: t("move.cancel.confirm"),
       cancel: t("move.cancel.keep"),
       keep: true,

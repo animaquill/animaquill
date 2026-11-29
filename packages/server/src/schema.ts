@@ -997,8 +997,8 @@ export interface MoveProgress {
   readonly rounds?: number;
   /** Pushes refused in a row for a ref that was not where the move found it. */
   readonly refused?: number;
-  /** For a move that stopped over a large file ("tooLarge"): which, for people. */
-  readonly stoppedOn?: MoveFile;
+  /** For a move that stopped over large files ("tooLarge"): which, for people. */
+  readonly stoppedOn?: readonly MoveFile[];
 }
 
 /**

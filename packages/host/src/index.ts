@@ -2071,12 +2071,19 @@ export interface MoveStatus {
   };
   /** About how far, from 0 to 100. */
   readonly percent?: number;
-  /** The repository on GitHub it goes to, once chosen. */
-  readonly target?: { readonly fullName: string; readonly url: string };
+  /**
+   * The repository on GitHub it goes to, once chosen: made for it (`createdHere`), or one people
+   * had, which a move never takes away.
+   */
+  readonly target?: {
+    readonly fullName: string;
+    readonly url: string;
+    readonly createdHere?: boolean;
+  };
   /** For "waiting": when it tries again, milliseconds since 1970. */
   readonly retryAt?: number;
-  /** For a stop over a large file ("tooLarge"): which. */
-  readonly file?: MoveFile;
+  /** For a stop over large files the project uses ("tooLarge"): which, as far as the server says. */
+  readonly files?: readonly MoveFile[];
   /** For "done": the repository here as it was, which stays until people take it away. */
   readonly copy?: { readonly bytes: number };
 }

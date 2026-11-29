@@ -130,6 +130,8 @@ export class MoveWatch {
   #samples: { readonly at: number; readonly done: number }[] = [];
   /** It was seen on its way: once it is done, that is news. */
   #sawMoving = false;
+  /** Bytes a millisecond, as smoothed, see `#leftMs`. */
+  #rate: number | undefined;
 
   constructor(options: MoveWatchOptions) {
     this.project = options.project;
@@ -228,11 +230,16 @@ export class MoveWatch {
   #leftMs(status: MoveStatus, now: number): number | undefined {
     const first = this.#samples[0];
     const bytes = moveBytes(status);
-    if (!first || !bytes || now - first.at < this.#timing.rateAfterMs) return undefined;
+    if (!first || !bytes || now - first.at < this.#timing.rateAfterMs) {
+      this.#rate = undefined;
+      return undefined;
+    }
     const went = bytes.done - first.done;
     if (went <= 0) return undefined;
+    // Smoothed, so that one quick or slow file does not make the guess jump.
     const rate = went / (now - first.at);
-    return Math.max(0, (bytes.total - bytes.done) / rate);
+    this.#rate = this.#rate === undefined ? rate : this.#rate * 0.7 + rate * 0.3;
+    return Math.max(0, (bytes.total - bytes.done) / this.#rate);
   }
 
   #schedule(): void {

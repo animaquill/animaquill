@@ -7,7 +7,8 @@ import { CloudPanelBody } from "../app/CloudPanel.tsx";
 import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { cloudOf, storedOf } from "../app/StatusBar.tsx";
 import { cloudPanel, panelInputOf, type PanelActionId } from "../cloud/panel.ts";
-import { isMoving, type MoveWatchSnapshot } from "../cloud/move.ts";
+import type { MoveWatchSnapshot } from "../cloud/move.ts";
+import { fileNameOf, moveLine } from "../cloud/move-text.ts";
 import settings from "../settings/Settings.module.css";
 import { formatSize } from "../transfer/transfer.ts";
 import { Facts, Group, Heading, Row, Small, length, moment } from "./parts.tsx";
@@ -237,6 +238,7 @@ export function StorageGroup({
                                 <MovableRepository
                                   key="repository"
                                   move={move}
+                                  now={now}
                                   canMove={cloud?.canMove === true}
                                   onMove={() => {
                                     workbench.projectNav.close();
@@ -528,22 +530,34 @@ function MovableRepository({
   move,
   canMove,
   onMove,
+  now,
 }: {
+  /** Milliseconds since 1970, as the group was opened. */
+  readonly now: number;
   readonly move: MoveWatchSnapshot | undefined;
   readonly canMove: boolean;
   readonly onMove: () => void;
 }) {
   const t = useRepositoryT();
   const status = move?.status;
-  const going = isMoving(status);
+  // As the status bar and the panel say it: how far, paused, waiting for people, stopped.
+  const line = moveLine(
+    status,
+    { leftMs: undefined, now, file: (file) => ({ name: fileNameOf(file) }) },
+    t,
+  );
   return (
-    <span className={styles.listRow} data-move={going ? status?.phase : undefined}>
-      <span>
-        {going
-          ? t("move.properties.going", { percent: status?.percent ?? 0 })
+    <span
+      className={styles.listRow}
+      data-move={line ? status?.phase : undefined}
+      data-tone={line?.attention ? "attention" : undefined}
+    >
+      <span className={line?.attention ? styles.attention : undefined}>
+        {line
+          ? t("move.properties.value", { state: line.bar, interpolation: { escapeValue: false } })
           : t("projectProps.storage.localRepository")}
       </span>
-      {!going && canMove && <Small onClick={onMove}>{t("move.action")}</Small>}
+      {!line && canMove && <Small onClick={onMove}>{t("move.action")}</Small>}
     </span>
   );
 }

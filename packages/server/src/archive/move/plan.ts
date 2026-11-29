@@ -178,19 +178,21 @@ export interface LfsToMove {
 
 /**
  * What a move takes: the history, and the objects of Git LFS of its pointers and of those the
- * platform noted for the repository (`known`, `lfs_objects`: uploads not archived yet), each
- * looked for in the repository (`sizesHere`).
+ * platform noted for the repository (`known`, `lfs_objects`: uploads not archived yet, and files
+ * assets had before), each looked for in the repository (`sizesHere`). `inUse`: what the project
+ * uses now (in-use.ts), whose files larger than GitHub takes keep it from moving; the others stay
+ * behind. Without it, the head and everything noted, which keeps back more than it has to.
  */
 export const planMove = async (
   history: History,
   known: readonly LfsObject[],
   sizesHere: (objects: readonly LfsObject[]) => Promise<readonly (number | undefined)[]>,
+  inUse: ReadonlySet<string> = new Set([...history.atHead, ...known.map((object) => object.oid)]),
   lfsObjectMost = LFS_OBJECT_MOST,
 ): Promise<{ readonly plan: MovePlan; readonly lfs: LfsToMove }> => {
   const wanted = new Map<string, number>();
   for (const [oid, { size }] of history.pointers) wanted.set(oid, size);
   for (const object of known) wanted.set(object.oid, object.size);
-  const inUse = new Set([...history.atHead, ...known.map((object) => object.oid)]);
   const all = [...wanted].map(([oid, size]) => ({ oid, size }));
   const sizes: (number | undefined)[] = [];
   for (let at = 0; at < all.length; at += 500)

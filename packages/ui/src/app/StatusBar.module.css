@@ -253,3 +253,13 @@
   background: var(--aq-danger);
   border-radius: 50%;
 }
+
+/* Said to whoever reads the page aloud, and shown nowhere: as how a move to GitHub goes. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}

@@ -107,6 +107,7 @@ describe.skipIf(!hasGit)("counting what a move takes", () => {
       history,
       [],
       async (asked) => asked.map((object) => object.size),
+      undefined,
       15,
     );
     expect(used.plan.lfs.tooLargeInUse.map((object) => object.oid)).toContain(oid(3));

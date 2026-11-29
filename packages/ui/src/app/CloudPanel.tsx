@@ -103,6 +103,7 @@ function Rows({
   readonly rows: readonly PanelRow[];
   readonly run: (id: PanelActionId) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <>
       <dl className={styles.rows}>
@@ -113,7 +114,8 @@ function Rows({
             <div key={row.id} className={styles.row} data-cloud-row={row.id} data-tone={row.tone}>
               <dt>{row.label}</dt>
               <dd>
-                <p className={styles.text} role="status">
+                {/* A row with a bar says how far as the bar does, not again at every step. */}
+                <p className={styles.text} {...(row.progress === undefined && { role: "status" })}>
                   {row.text}
                   {row.link && address && (
                     <a
@@ -132,7 +134,8 @@ function Rows({
                     className={styles.progress}
                     value={row.progress}
                     max={1}
-                    aria-label={row.text}
+                    aria-label={t("move.progressLabel")}
+                    aria-valuetext={`${Math.round(row.progress * 100)}%`}
                   />
                 )}
                 {row.notes.map((note) => (

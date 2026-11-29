@@ -551,7 +551,7 @@ describe("moving a repository of the server's own to GitHub", () => {
         },
         percent: 37,
         target: { fullName: "ada/my-trailer", url: "https://github.com/ada/my-trailer" },
-        file: { oid: "e".repeat(64), size: 2_300_000_000, path: "assets/end.mov" },
+        files: [{ oid: "e".repeat(64), size: 2_300_000_000, path: "assets/end.mov" }],
       });
     });
     const moves = access.move!;
@@ -562,7 +562,7 @@ describe("moving a repository of the server's own to GitHub", () => {
       reason: "tooLarge",
       percent: 37,
       target: { fullName: "ada/my-trailer" },
-      file: { oid: "e".repeat(64), size: 2_300_000_000, path: "assets/end.mov" },
+      files: [{ oid: "e".repeat(64), size: 2_300_000_000, path: "assets/end.mov" }],
     });
     expect(status.progress?.lfs).toEqual({
       count: 37,

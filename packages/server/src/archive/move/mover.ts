@@ -26,6 +26,7 @@ import {
   type RepoInfo,
   type RepoSession,
 } from "../repo-host.ts";
+import { inUseOf } from "./in-use.ts";
 import { writePack } from "./pack.ts";
 import { nextChunk, objectOf, planMove, readHistory, type History } from "./plan.ts";
 import {
@@ -144,14 +145,30 @@ type MoveRow = typeof repoMoves.$inferSelect;
 class MoveStopped extends Error {
   override name = "MoveStopped";
   readonly reason: string;
-  /** The large file it stopped over, for people ("tooLarge"). */
-  readonly file: MoveFile | undefined;
-  constructor(reason: string, detail = reason, file?: MoveFile) {
+  /** The large files it stopped over, for people ("tooLarge"). */
+  readonly files: readonly MoveFile[] | undefined;
+  constructor(reason: string, detail = reason, files?: readonly MoveFile[]) {
     super(detail);
     this.reason = reason;
-    this.file = file;
+    this.files = files;
   }
 }
+
+/** A stop over large files the project uses that GitHub does not take, with which, for people. */
+const tooLargeStop = (history: History, objects: readonly LfsObject[], why: string) => {
+  const files = objects.slice(0, 20).map((object) => {
+    const path = history.pointers.get(object.oid)?.path;
+    return { oid: object.oid, size: object.size, ...(path !== undefined && { path }) };
+  });
+  return new MoveStopped(
+    "tooLarge",
+    `${files.map((file) => `${file.path ?? file.oid} (${file.size} bytes)`).join(", ")}: ${why}`.slice(
+      0,
+      300,
+    ),
+    files,
+  );
+};
 
 /** The move waits for something of the project, and looks again after `ms`. */
 class MoveWaits extends Error {
@@ -256,7 +273,7 @@ export class RepoMover {
         error.message,
       );
     if (stopped) {
-      if (stopped.file) await this.#progress(row.projectId, { stoppedOn: stopped.file });
+      if (stopped.files) await this.#progress(row.projectId, { stoppedOn: stopped.files });
       log.warn(
         { project: row.projectId, reason: stopped.reason, detail: stopped.message.slice(0, 200) },
         "moving to GitHub stopped",
@@ -523,20 +540,20 @@ export class RepoMover {
       .select({ oid: lfsObjects.oid, size: lfsObjects.size })
       .from(lfsObjects)
       .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, row.fromRepoId)));
-    const { lfs } = await planMove(history, known, (objects) => local.lfsSizes(place, objects));
-    // What the project has now (the pointers of the head, and what the platform noted here) has
-    // to go, all of it: one GitHub does not take stops the move, never left behind.
-    const inUse = new Set([...history.atHead, ...known.map((object) => object.oid)]);
-    const tooLarge = (object: LfsObject, why: string) => {
-      const path = history.pointers.get(object.oid)?.path;
-      return new MoveStopped(
-        "tooLarge",
-        `${path ?? object.oid} (${object.size} bytes): ${why}`.slice(0, 300),
-        { oid: object.oid, size: object.size, ...(path !== undefined && { path }) },
-      );
-    };
-    const used = lfs.tooLarge.find((object) => object.inUse);
-    if (used) throw tooLarge(used, "larger than GitHub takes");
+    // What the project uses now (in-use.ts) has to go, all of it: one GitHub does not take stops
+    // the move, never left behind. Any other GitHub does not take stays here, as only the history
+    // names it.
+    const inUse = await inUseOf(db, row.projectId, row.fromRepoId, history.atHead);
+    const { lfs } = await planMove(
+      history,
+      known,
+      (objects) => local.lfsSizes(place, objects),
+      inUse,
+    );
+    const tooLarge = (objects: readonly LfsObject[], why: string) =>
+      tooLargeStop(history, objects, why);
+    const used = lfs.tooLarge.filter((object) => object.inUse);
+    if (used.length > 0) throw tooLarge(used, "larger than GitHub takes");
     const upsert = async (
       objects: readonly LfsObject[],
       state: "waiting" | "missing" | "tooLarge",
@@ -601,7 +618,7 @@ export class RepoMover {
         else if (said?.kind === "refused") {
           if (said.code === 413 || said.code === 422) {
             if (inUse.has(object.oid))
-              throw tooLarge(object, `GitHub said ${said.code} ${said.message}`);
+              throw tooLarge([object], `GitHub said ${said.code} ${said.message}`);
             await mark([object.oid], "tooLarge");
           } else throw new MoveStopped("lfsRefused", `${said.code} ${said.message}`.slice(0, 200));
         }
@@ -855,8 +872,21 @@ export class RepoMover {
           });
         } catch (error) {
           if (error instanceof NotSwitched) {
-            if (error.why === "tooLargeInUse")
-              throw new MoveStopped("tooLarge", "a large file the project has now did not go");
+            if (error.why === "tooLargeInUse") {
+              const sizes = new Map(
+                (
+                  await db
+                    .select({ oid: repoMoveObjects.oid, size: repoMoveObjects.size })
+                    .from(repoMoveObjects)
+                    .where(eq(repoMoveObjects.projectId, row.projectId))
+                ).map((object) => [object.oid, object.size]),
+              );
+              throw tooLargeStop(
+                history,
+                error.oids.map((oid) => ({ oid, size: sizes.get(oid) ?? 0 })),
+                "a large file the project uses now did not go",
+              );
+            }
             return error.why;
           }
           // What PostgreSQL said, however the driver wraps it.

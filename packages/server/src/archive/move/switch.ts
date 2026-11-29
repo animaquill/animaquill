@@ -15,6 +15,7 @@ import {
 import { lockProject } from "../../sync/hub.ts";
 import { notifyLink } from "../links.ts";
 import type { LfsObject } from "../repo-host.ts";
+import { inUseOf } from "./in-use.ts";
 
 /**
  * The one transaction that switches a project from its repository of the server's own to the one
@@ -53,7 +54,7 @@ export interface Verified {
   readonly tip: string | undefined;
   /** The objects of Git LFS found on GitHub, each as large as it is. */
   readonly objects: readonly LfsObject[];
-  /** The objects the pointers of the head name: what the project has now. */
+  /** The objects the pointers of the head name, of what the project uses now (in-use.ts). */
   readonly atHead: ReadonlySet<string>;
 }
 
@@ -61,9 +62,12 @@ export interface Verified {
 export class NotSwitched extends Error {
   override name = "NotSwitched";
   readonly why: string;
-  constructor(why: string) {
+  /** For "tooLargeInUse": which objects. */
+  readonly oids: readonly string[];
+  constructor(why: string, oids: readonly string[] = []) {
     super(why);
     this.why = why;
+    this.oids = oids;
   }
 }
 
@@ -155,15 +159,19 @@ export const switchToGitHub = async (
     select o.oid from ${lfsObjects} o
     left join repo_move_objects m on m.project_id = ${projectId} and m.oid = o.oid
     where o.provider = 'local' and o.repo_id = ${from.repoId}
-      and (m.state is null or m.state = 'waiting' or m.state = 'tooLarge')`);
+      and (m.state is null or m.state = 'waiting')`);
   if (left.rows.length > 0) throw new NotSwitched("objectsLeft");
-  // Nor one the project has now that GitHub did not take.
+  // Nor one the project uses now that GitHub did not take (in-use.ts), as it is now, in here: one
+  // only the history names stays behind, in the repository here.
   const refused = await tx
     .select({ oid: repoMoveObjects.oid })
     .from(repoMoveObjects)
     .where(and(eq(repoMoveObjects.projectId, projectId), eq(repoMoveObjects.state, "tooLarge")));
-  if (refused.some((object) => verified.atHead.has(object.oid)))
-    throw new NotSwitched("tooLargeInUse");
+  if (refused.length > 0) {
+    const inUse = await inUseOf(tx, projectId, from.repoId, verified.atHead);
+    const used = refused.filter((object) => inUse.has(object.oid)).map((object) => object.oid);
+    if (used.length > 0) throw new NotSwitched("tooLargeInUse", used);
+  }
   for (const object of known)
     if (found.has(object.oid) && found.get(object.oid) !== object.size)
       throw new NotSwitched("objectsLeft");

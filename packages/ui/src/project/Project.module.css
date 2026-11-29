@@ -343,3 +343,8 @@ textarea.text {
   flex-basis: 100%;
   justify-content: flex-end;
 }
+
+/* What needs people, said in a line of facts: a move to GitHub that stopped. */
+.attention {
+  color: var(--aq-warning-text);
+}

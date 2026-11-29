@@ -825,11 +825,12 @@ describe("moving a repository of the server's own to GitHub", () => {
       t,
     );
     expect(repositoryRow(panel)).toBe(
-      "仓库  正在搬到 GitHub：大文件 12 / 37（2.1 GB / 6.2 GB），还要约 20 分钟 · 搬的时候照常编辑，存档照常存进本机仓库；关掉页面也会接着搬。 · 搬到 ada/my-trailer。 [暂停] [取消搬家…]",
+      "仓库  正在搬到 GitHub 34%：大文件 12 / 37（2.1 GB / 6.2 GB），还要约 20 分钟 · 搬的时候照常编辑，存档照常存进本机仓库；关掉页面也会接着搬。 · 搬到 ada/my-trailer。 [暂停] [取消搬家…]",
     );
-    expect(rowOf(panel, "repository").progress).toBeCloseTo(0.37);
+    // The bar, the line and the status bar by the same bytes: 2.148 GB of 6.248 GB.
+    expect(rowOf(panel, "repository").progress).toBeCloseTo(0.34);
     expect(panel.github).toMatchObject({ kind: "pending", cause: "moving", local: true });
-    expect(githubText(panel.github!, t)).toBe("正在搬到 GitHub 37%");
+    expect(githubText(panel.github!, t)).toBe("正在搬到 GitHub 34%");
     // Not before it went for a while.
     expect(repositoryRow(cloudPanel(local(moving()), t))).toContain("（2.1 GB / 6.2 GB） ·");
     // The history first; and not to be paused or cancelled while it switches.
@@ -840,13 +841,18 @@ describe("moving a repository of the server's own to GitHub", () => {
             moving({
               phase: "pushing",
               percent: 4,
-              progress: { ...moving().progress!, pushed: false, gitBytes: 12_000_000 },
+              progress: {
+                ...moving().progress!,
+                pushed: false,
+                gitBytes: 12_000_000,
+                lfs: { ...moving().progress!.lfs, done: 0, doneBytes: 0 },
+              },
             }),
           ),
           t,
         ),
       ),
-    ).toContain("正在搬到 GitHub：存档历史 12.0 MB / 48.0 MB");
+    ).toContain("正在搬到 GitHub 0%：存档历史 12.0 MB / 48.0 MB");
     const switching = cloudPanel(local(moving({ phase: "switching", percent: 99 })), t);
     expect(repositoryRow(switching)).toContain("马上好");
     expect(rowOf(switching, "repository").actions).toEqual([]);
@@ -870,7 +876,12 @@ describe("moving a repository of the server's own to GitHub", () => {
 
   it("paused: goes on from where it stopped, or is cancelled", () => {
     const panel = cloudPanel(local(moving({ phase: "paused" })), t);
-    expect(repositoryRow(panel)).toContain("搬到 GitHub 已暂停：大文件 12 / 37");
+    expect(repositoryRow(panel)).toContain("搬到 GitHub 已暂停（34%）：大文件 12 / 37");
+    // Going on is what it waits for.
+    expect(rowOf(panel, "repository").actions[0]).toMatchObject({
+      id: "resumeMove",
+      kind: "primary",
+    });
     expect(ids(panel).rows["repository"]).toEqual(["resumeMove", "cancelMove"]);
     expect(githubText(panel.github!, t)).toBe("搬到 GitHub 已暂停");
     expect(panel.github?.kind).toBe("pending");
@@ -884,7 +895,7 @@ describe("moving a repository of the server's own to GitHub", () => {
     expect(repositoryRow(panel)).toContain("连不上 GitHub，3 分钟后自动再试。");
     expect(rowOf(panel, "repository").tone).toBe("plain");
     expect(panel.github?.kind).toBe("pending");
-    expect(githubText(panel.github!, t)).toBe("正在搬到 GitHub 37%");
+    expect(githubText(panel.github!, t)).toBe("正在搬到 GitHub 34%");
   });
 
   it("stopped for people: why, what helps, the ways out, and the status bar stands out", () => {
@@ -908,17 +919,27 @@ describe("moving a repository of the server's own to GitHub", () => {
     expect(ids(other).rows["repository"]).toEqual(["resumeMove", "cancelMove"]);
   });
 
-  it("a large file GitHub does not take: which one, and whether the project uses it", () => {
+  it("large files of the project GitHub does not take: which, by what the project calls them", () => {
     const file = { oid: "b".repeat(64), size: 2_300_000_000, path: "assets/片尾.mov" };
-    const stopped = moving({ phase: "stopped", reason: "tooLarge", file });
+    const stopped = moving({ phase: "stopped", reason: "tooLarge", files: [file] });
     const used = cloudPanel(local(stopped, { moveFile: () => ({ name: "片尾", asset: "a1" }) }), t);
     expect(repositoryRow(used)).toContain("项目里的「片尾」有 2.3 GB，GitHub 不收");
     expect(repositoryRow(used)).toContain("先在项目里换成小一点的文件，再点“接着搬”");
     expect(ids(used).rows["repository"]).toEqual(["resumeMove", "cancelMove"]);
-    // One of before, which the project does not use now: its name in the history.
-    const before = cloudPanel(local(stopped), t);
-    expect(repositoryRow(before)).toContain("以前用过的「片尾.mov」有 2.3 GB");
-    expect(ids(before).rows["repository"]).toEqual(["cancelMove"]);
+    // Not found in the project (an upload on its way): its name in the history.
+    expect(repositoryRow(cloudPanel(local(stopped), t))).toContain("项目里的「片尾.mov」有 2.3 GB");
+    // Several, each by name.
+    const two = moving({
+      phase: "stopped",
+      reason: "tooLarge",
+      files: [file, { oid: "c".repeat(64), size: 2_400_000_000, path: "assets/开场.mov" }],
+    });
+    expect(repositoryRow(cloudPanel(local(two), t))).toContain(
+      "项目里的「片尾.mov」、「开场.mov」这 2 个大文件 GitHub 不收",
+    );
+    // Which, the server could not say: where to look.
+    const some = cloudPanel(local(moving({ phase: "stopped", reason: "tooLarge" })), t);
+    expect(repositoryRow(some)).toContain("到资源里找大于 2 GB 的文件");
   });
 
   it("archiving paused meanwhile: what archiving needs comes first", () => {

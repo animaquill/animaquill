@@ -5558,9 +5558,9 @@
       "waits": "搬到 GitHub 在等"
     },
     "line": {
-      "going": "正在搬到 GitHub：{{progress}}{{left}}",
+      "going": "正在搬到 GitHub {{percent}}%：{{progress}}{{left}}",
       "left": "，还要{{left}}",
-      "paused": "搬到 GitHub 已暂停：{{progress}}",
+      "paused": "搬到 GitHub 已暂停（{{percent}}%）：{{progress}}",
       "stopped": "搬到 GitHub 停下了：{{reason}}"
     },
     "left": {
@@ -5591,9 +5591,9 @@
       "archive": "等这一次存档存完再切换。"
     },
     "stopped": {
-      "tooLargeInUse": "项目里的「{{name}}」有 {{size}}，GitHub 不收（单个文件最大 2 GB）",
-      "tooLargeHistory": "以前用过的「{{name}}」有 {{size}}，GitHub 不收（单个文件最大 2 GB）",
-      "tooLargeSome": "项目里有一个超过 2 GB 的大文件，GitHub 不收",
+      "tooLargeInUse": "项目里的{{name}}有 {{size}}，GitHub 不收（单个文件最大 2 GB）",
+      "tooLargeMany": "项目里的{{names}}这 {{count}} 个大文件 GitHub 不收（单个文件最大 2 GB）",
+      "tooLargeSome": "项目里有超过 2 GB 的大文件，GitHub 不收",
       "githubQuota": "GitHub 的大文件额度满了",
       "repoTouched": "搬的时候 GitHub 上的 {{repo}} 被推进了别的东西，没有切换",
       "pushRefused": "GitHub 拒收了推到 {{repo}} 的存档历史",
@@ -5614,7 +5614,7 @@
     },
     "fix": {
       "tooLargeInUse": "先在项目里换成小一点的文件，再点“接着搬”。项目照旧存在本机仓库。",
-      "tooLargeHistory": "项目现在没用到它，但它还在上传记录里，这次没法跳过。可以取消搬家，项目照旧存在本机仓库。",
+      "tooLargeSome": "不知道是哪一个：到资源里找大于 2 GB 的文件换成小一点的，再点“接着搬”。项目照旧存在本机仓库。",
       "githubQuota": "在 GitHub 上加了额度以后点“接着搬”，已经传上去的不重传；或者取消搬家。项目照旧存在本机仓库，照常编辑存档。",
       "repoTouched": "可以换一个空仓库再搬；已经传上去的大文件留在原来那个仓库里。项目照旧存在本机仓库。",
       "pushRefused": "看一下这个仓库在 GitHub 上的设置（比如分支保护规则），改好以后点“接着搬”；或者换一个仓库。",
@@ -5634,7 +5634,7 @@
       "other": "点“接着搬”再试一次；还不行就取消搬家，项目照旧存在本机仓库。"
     },
     "properties": {
-      "going": "本机仓库，正在搬到 GitHub {{percent}}%"
+      "value": "本机仓库，{{state}}"
     },
     "copy": {
       "name": "搬之前的本机仓库",
@@ -5644,6 +5644,8 @@
       "title": "取消搬到 GitHub？",
       "message": "项目照旧存在本机仓库。GitHub 上的 {{repo}} 和已经传上去的 {{size}} 留着——大文件不能单独删，不要的话在 GitHub 上删掉整个仓库。以后再搬到同一个仓库会接着搬，不重传。",
       "messageNothing": "项目照旧存在本机仓库。GitHub 上的 {{repo}} 留着，不要的话在 GitHub 上删掉它。",
+      "messageExisting": "项目照旧存在本机仓库。你原来的仓库 {{repo}} 不会被删，已经传上去的 {{size}} 留在里面——大文件不能单独删。以后再搬到同一个仓库会接着搬，不重传。",
+      "messageExistingNothing": "项目照旧存在本机仓库。你原来的仓库 {{repo}} 不会被删。",
       "confirm": "取消搬家",
       "keep": "接着搬",
       "done": "已取消搬家，项目照旧存在本机仓库。"
@@ -5656,6 +5658,14 @@
     "started": "开始搬到 GitHub：{{repo}}。搬的时候照常编辑，进度在状态栏。",
     "startedElsewhere": "「{{name}}」开始搬到 GitHub：{{repo}}。",
     "done": "「{{name}}」已搬到 GitHub：{{repo}}",
+    "progressLabel": "搬到 GitHub 的进度",
+    "live": {
+      "going": "正在搬到 GitHub",
+      "paused": "搬到 GitHub 已暂停",
+      "stopped": "搬到 GitHub 停下了",
+      "waits": "搬到 GitHub 在等你处理",
+      "done": "已搬到 GitHub"
+    },
     "failure": {
       "unavailable": "服务器暂时没有回答，请再试一次。",
       "busy": "操作太频繁，请稍后再试。",

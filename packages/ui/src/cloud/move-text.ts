@@ -2,7 +2,7 @@ import type { MoveBlocker, MoveFile, MoveStatus } from "@animaquill/host";
 import { hexDigestOf } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import { formatSize } from "../transfer/transfer.ts";
-import { isMoving } from "./move.ts";
+import { isMoving, moveBytes } from "./move.ts";
 import { pathList } from "./repository-text.ts";
 
 /**
@@ -40,6 +40,10 @@ export interface MoveLine {
   readonly notes: readonly string[];
   /** People have to do something. */
   readonly attention: boolean;
+  /** The first way is what people most likely want now: going on, where it waits for them. */
+  readonly main: boolean;
+  /** How far, from 0 to 100, see `movePercent`. */
+  readonly percent: number;
   readonly ways: readonly MoveWay[];
   /** The word of the status bar. */
   readonly bar: string;
@@ -52,12 +56,28 @@ export type FileNamer = (file: MoveFile) => MoveFileShown;
 export const fileNameOf = (file: MoveFile): string =>
   file.path === undefined ? file.oid.slice(0, 12) : file.path.slice(file.path.lastIndexOf("/") + 1);
 
-/** "约 20 分钟", "不到 1 分钟", "约 2 小时": how long a move still takes. */
+/**
+ * "不到 1 分钟", "约 7 分钟", "约 20 分钟", "约 1 小时", "约 3 小时": how long a move still takes, as
+ * coarse as such a guess is good for: by the minute under ten, by five minutes under the hour.
+ */
 export function leftText(ms: number, t: TFunction): string {
   const minutes = Math.ceil(ms / 60_000);
   if (minutes <= 1) return t("move.left.underMinute");
-  if (minutes < 90) return t("move.left.minutes", { count: minutes });
-  return t("move.left.hours", { count: Math.round(minutes / 60) });
+  if (minutes < 10) return t("move.left.minutes", { count: minutes });
+  if (minutes < 55) return t("move.left.minutes", { count: Math.round(minutes / 5) * 5 });
+  return t("move.left.hours", { count: Math.max(1, Math.round(minutes / 60)) });
+}
+
+/**
+ * How far a move got, from 0 to 100, by the bytes it sent of all it sends (the history and the
+ * large files together): what the bar, the line and the status bar all say. 100 only once done.
+ */
+export function movePercent(status: MoveStatus): number {
+  if (status.phase === "done") return 100;
+  const bytes = moveBytes(status);
+  if (!bytes) return Math.min(99, status.percent ?? 0);
+  if (bytes.total === 0) return status.progress?.pushed ? 99 : 0;
+  return Math.min(99, Math.floor((bytes.done / bytes.total) * 100));
 }
 
 /** In how many minutes something tries again, from now. */
@@ -102,25 +122,31 @@ function stoppedLine(
   const words = { repo, ...plain };
   switch (status.reason) {
     case "tooLarge": {
-      if (!status.file)
+      // Only what the project uses stops a move: one only the history names stays behind.
+      const files = status.files ?? [];
+      if (files.length === 0)
         return {
           reason: t("move.stopped.tooLargeSome"),
-          fix: t("move.fix.tooLargeInUse"),
+          fix: t("move.fix.tooLargeSome"),
           ways: ["resumeMove", "cancelMove"],
         };
-      const shown = file(status.file);
-      const size = formatSize(status.file.size);
-      return shown.asset !== undefined
-        ? {
-            reason: t("move.stopped.tooLargeInUse", { name: shown.name, size, ...plain }),
-            fix: t("move.fix.tooLargeInUse"),
-            ways: ["resumeMove", "cancelMove"],
-          }
-        : {
-            reason: t("move.stopped.tooLargeHistory", { name: shown.name, size, ...plain }),
-            fix: t("move.fix.tooLargeHistory"),
-            ways: ["cancelMove"],
-          };
+      const names = files.map((each) => `「${file(each).name}」`);
+      return {
+        reason:
+          files.length === 1
+            ? t("move.stopped.tooLargeInUse", {
+                name: names[0],
+                size: formatSize(files[0]!.size),
+                ...plain,
+              })
+            : t("move.stopped.tooLargeMany", {
+                names: pathList(names),
+                count: files.length,
+                ...plain,
+              }),
+        fix: t("move.fix.tooLargeInUse"),
+        ways: ["resumeMove", "cancelMove"],
+      };
     }
     case "githubQuota":
       return {
@@ -241,7 +267,7 @@ export function moveLine(
   t: TFunction,
 ): MoveLine | undefined {
   if (!status || !isMoving(status)) return undefined;
-  const percent = status.percent ?? 0;
+  const percent = movePercent(status);
   const going = t("move.bar.going", { percent });
   if (status.phase === "stopped") {
     const { reason, fix, ways } = stoppedLine(status, options.file, t);
@@ -249,15 +275,19 @@ export function moveLine(
       text: t("move.line.stopped", { reason, ...plain }),
       notes: [fix],
       attention: true,
+      main: true,
+      percent,
       ways,
       bar: t("move.bar.stopped"),
     };
   }
   if (status.phase === "paused")
     return {
-      text: t("move.line.paused", { progress: progressText(status, t), ...plain }),
+      text: t("move.line.paused", { percent, progress: progressText(status, t), ...plain }),
       notes: [t("move.note.paused")],
       attention: false,
+      main: true,
+      percent,
       ways: ["resumeMove", "cancelMove"],
       bar: t("move.bar.paused"),
     };
@@ -266,7 +296,7 @@ export function moveLine(
     options.leftMs !== undefined && status.phase !== "waiting"
       ? t("move.line.left", { left: leftText(options.leftMs, t) })
       : "";
-  const text = t("move.line.going", { progress, left, ...plain });
+  const text = t("move.line.going", { percent, progress, left, ...plain });
   // Until the project is switched over people may pause it or let it go; not while it switches.
   const ways: MoveWay[] = status.phase === "switching" ? [] : ["pauseMove", "cancelMove"];
   const behind = leftBehind(status, t);
@@ -276,11 +306,21 @@ export function moveLine(
       text,
       notes: [note, ...behind],
       attention,
+      main: attention,
+      percent,
       ways,
       bar: attention ? t("move.bar.waits") : going,
     };
   }
-  return { text, notes: [t("move.note.editing"), ...behind], attention: false, ways, bar: going };
+  return {
+    text,
+    notes: [t("move.note.editing"), ...behind],
+    attention: false,
+    main: false,
+    percent,
+    ways,
+    bar: going,
+  };
 }
 
 /**
@@ -354,3 +394,21 @@ export const fileNamerOf =
         };
     return { name: fileNameOf(file) };
   };
+
+/**
+ * What a reader of the page hears of a move as it changes: where it is, never how far (that would
+ * be every few seconds), and that it is done. Empty where nothing is to be said.
+ */
+export function moveLiveText(status: MoveStatus | undefined, t: TFunction): string {
+  if (!status) return "";
+  if (status.phase === "done") return t("move.live.done");
+  const line = moveLine(
+    status,
+    { now: Date.now(), file: (file) => ({ name: fileNameOf(file) }) },
+    t,
+  );
+  if (!line) return "";
+  if (status.phase === "paused") return t("move.live.paused");
+  if (status.phase === "stopped") return t("move.live.stopped");
+  return line.attention ? t("move.live.waits") : t("move.live.going");
+}

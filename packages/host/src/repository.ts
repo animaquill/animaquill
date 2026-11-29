@@ -330,7 +330,7 @@ export const moveStatusOf = (value: unknown): MoveStatus => {
   const lfs = isObject(progress?.lfs) ? progress.lfs : {};
   const target = isObject(value.target) ? value.target : undefined;
   const fullName = text(target?.fullName);
-  const file = isObject(value.file) ? moveFilesOf([value.file])[0] : undefined;
+  const files = Array.isArray(value.files) ? moveFilesOf(value.files) : undefined;
   const copy = isObject(value.copy) ? count(value.copy.bytes) : undefined;
   return {
     phase: text(value.phase) ?? "none",
@@ -353,10 +353,14 @@ export const moveStatusOf = (value: unknown): MoveStatus => {
     }),
     ...optional("percent", count(value.percent)),
     ...(fullName !== undefined && {
-      target: { fullName, url: text(target?.url) ?? "" },
+      target: {
+        fullName,
+        url: text(target?.url) ?? "",
+        ...(typeof target?.createdHere === "boolean" && { createdHere: target.createdHere }),
+      },
     }),
     ...optional("retryAt", count(value.retryAt)),
-    ...optional("file", file),
+    ...(files && files.length > 0 && { files }),
     ...(copy !== undefined && { copy: { bytes: copy } }),
   };
 };

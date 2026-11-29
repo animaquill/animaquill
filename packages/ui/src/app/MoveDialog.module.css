@@ -82,12 +82,17 @@
   margin: 2px 0 0;
 }
 
-/* The one thing that keeps the project from moving, and what helps. */
+/* What keeps the project from moving, each with what helps. */
+.blockers {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+
 .blocked {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 4px 0 14px;
   padding: 10px 12px;
   background: var(--aq-warning-soft);
   border: 1px solid var(--aq-warning-line);

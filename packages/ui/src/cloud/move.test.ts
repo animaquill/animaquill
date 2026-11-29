@@ -9,7 +9,8 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { TestTime } from "./cloud-support.ts";
 import { MoveFlow, MoveWatch, archiveBlockers, moveBytes } from "./move.ts";
-import { fileNamerOf } from "./move-text.ts";
+import type { TFunction } from "i18next";
+import { fileNamerOf, leftText, moveLiveText, movePercent } from "./move-text.ts";
 import { RepositoryPicker } from "./repository-picker.ts";
 import { FakeRepositories, TestWindow } from "./repository-support.ts";
 
@@ -382,12 +383,13 @@ describe("MoveWatch", () => {
     expect(watch.status).toBe(moves.now);
     expect(watch.getSnapshot().leftMs).toBeUndefined();
     await time.advance(15 * SECOND);
-    // 300 MB in 30 seconds: 10 MB a second; 5,248 MB left of history and files.
+    // As it was asked at half a minute: 150 MB in 30 seconds, 5 MB a second. Then 300 MB in 30
+    // seconds, 10 MB a second, which moves the guess only part of the way: 6.5 MB a second.
     moves.now = at(1_300_000_000);
     watch.take(moves.now);
     const total = moveBytes(moves.now)!;
     expect(watch.getSnapshot().leftMs).toBeCloseTo(
-      ((total.total - total.done) / 10_000_000) * 1000,
+      ((total.total - total.done) / 6_500_000) * 1000,
       -3,
     );
     // GitHub away: no guess.
@@ -434,5 +436,44 @@ describe("what the project calls a large file of a move", () => {
     expect(namer({ oid: "ef".repeat(32), size: 1, path: "media/旧.mov" })).toEqual({
       name: "旧.mov",
     });
+  });
+});
+
+describe("how a move is said", () => {
+  const t = ((key: string, options?: { count?: number }) =>
+    options?.count === undefined ? key : `${key}:${options.count}`) as unknown as TFunction;
+  it("says how long it still takes coarsely: by the minute under ten, by five under the hour", () => {
+    const minute = 60_000;
+    expect(leftText(30_000, t)).toBe("move.left.underMinute");
+    expect(leftText(7 * minute, t)).toBe("move.left.minutes:7");
+    expect(leftText(18 * minute, t)).toBe("move.left.minutes:20");
+    expect(leftText(52 * minute, t)).toBe("move.left.minutes:50");
+    expect(leftText(58 * minute, t)).toBe("move.left.hours:1");
+    expect(leftText(170 * minute, t)).toBe("move.left.hours:3");
+  });
+
+  it("goes by the bytes sent of all it sends, and is 100 only once done", () => {
+    expect(movePercent({ ...going(), phase: "uploading" })).toBe(34);
+    expect(movePercent({ phase: "done" })).toBe(100);
+    const all = going({
+      progress: {
+        ...going().progress!,
+        lfs: { ...going().progress!.lfs, doneBytes: PLAN.lfs.bytes },
+      },
+    });
+    expect(movePercent({ ...all, phase: "switching" })).toBe(99);
+  });
+
+  it("tells a reader of the page where it is, never how far", () => {
+    expect(moveLiveText(going(), t)).toBe("move.live.going");
+    expect(moveLiveText(going({ phase: "paused" }), t)).toBe("move.live.paused");
+    expect(moveLiveText(going({ phase: "stopped", reason: "githubQuota" }), t)).toBe(
+      "move.live.stopped",
+    );
+    expect(moveLiveText(going({ phase: "waiting", reason: "archivePaused:manifest" }), t)).toBe(
+      "move.live.waits",
+    );
+    expect(moveLiveText({ phase: "done" }, t)).toBe("move.live.done");
+    expect(moveLiveText({ phase: "none" }, t)).toBe("");
   });
 });

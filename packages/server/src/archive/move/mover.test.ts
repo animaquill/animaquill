@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -987,10 +995,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
       t: "ack",
     });
     expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
-    // Only the history has it now, and the platform does not count it as the project's.
-    await t.db
-      .delete(lfsObjects)
-      .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.oid, oidOf(old))));
+    // Only the history uses it now; the platform still notes it, as it was uploaded once.
     const known = async () =>
       (
         await t.db
@@ -999,7 +1004,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
           .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, m.place.repoId)))
       ).toSorted((a, b) => a.oid.localeCompare(b.oid));
     const before = await known();
-    expect(before.map((row) => row.oid)).toContain(oidOf(used));
+    expect(before.map((row) => row.oid)).toEqual(expect.arrayContaining([oidOf(used), oidOf(old)]));
     // GitHub takes nothing above 30,000 bytes: the one in use does not go.
     w.github.faults.lfsMaxBytes = 30_000;
     const { repo } = await startMove(m);
@@ -1009,7 +1014,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     expect(await service().moves.status(user(), m.project)).toMatchObject({
       phase: "stopped",
       reason: "tooLarge",
-      file: { oid: oidOf(used), size: used.length, path: "media/used.mov" },
+      files: [{ oid: oidOf(used), size: used.length, path: "media/used.mov" }],
     });
     expect(await linkRow(m.project)).toMatchObject({ provider: "local", movedFrom: null });
     expect(await known()).toEqual(before);
@@ -1017,7 +1022,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     // Taking 55 MB: the one in use goes, the one only the history has stays behind, here.
     w.github.faults.lfsMaxBytes = 55 * 1024 * 1024;
     // Going on, it is no longer said.
-    expect((await service().moves.resume(user(), m.project)).file).toBeUndefined();
+    expect((await service().moves.resume(user(), m.project)).files).toBeUndefined();
     expect((await runMove(m)).at(-1)).toEqual({ kind: "done" });
     expect(repo.lfs.has(oidOf(used))).toBe(true);
     expect(repo.lfs.has(oidOf(old))).toBe(false);
@@ -1026,6 +1031,67 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
       .from(repoMoveObjects)
       .where(eq(repoMoveObjects.projectId, m.project));
     expect(states.find((row) => row.oid === oidOf(old))?.state).toBe("tooLarge");
+    expect(await linkRow(m.project)).toMatchObject({ provider: "github" });
+  });
+
+  test("a file an asset had before it was replaced, larger than GitHub takes, stays behind: the move is done", async () => {
+    const m = await made();
+    const now = randomBytes(1024 * 1024);
+    await asset(m, "a", "media/now.mov", now, m.here, true);
+    await archived(m, "code/a.js", "a\n");
+    // 2.5 GB the asset had before it was replaced: on the disk here, noted, and named by nothing
+    // the project has now (a file of holes, as nothing reads it).
+    const before = "ab".repeat(32);
+    const size = 2_500_000_000;
+    const target = lfsPathOf(m.gitdir, before);
+    mkdirSync(join(target, ".."), { recursive: true });
+    writeFileSync(target, "");
+    truncateSync(target, size);
+    await t.db
+      .insert(lfsObjects)
+      .values({ provider: "local", repoId: m.place.repoId, oid: before, size });
+    // Counting says it stays behind, and nothing keeps the project back.
+    const counted = await service().moves.plan(user(), m.project);
+    expect(counted.plan?.lfs.tooLargeHistory.map((object) => object.oid)).toEqual([before]);
+    expect(counted.plan?.lfs.tooLargeInUse).toEqual([]);
+    expect(counted.plan?.blockers).toEqual([]);
+    const { repo } = await startMove(m);
+    expect((await runMove(m)).at(-1)).toEqual({ kind: "done" });
+    expect(await linkRow(m.project)).toMatchObject({ provider: "github" });
+    expect(repo.lfs.has(oidOf(now))).toBe(true);
+    expect(repo.lfs.has(before)).toBe(false);
+    // It stays in the repository here, and noted there.
+    expect(existsSync(target)).toBe(true);
+    const states = await t.db
+      .select({ oid: repoMoveObjects.oid, state: repoMoveObjects.state })
+      .from(repoMoveObjects)
+      .where(eq(repoMoveObjects.projectId, m.project));
+    expect(states.find((row) => row.oid === before)?.state).toBe("tooLarge");
+  });
+
+  test("a file the working copy uses, not archived yet, that GitHub does not take stops the move", async () => {
+    const m = await made();
+    const fresh = randomBytes(1024 * 1024);
+    // In the project, uploaded here, and not in any archive yet.
+    await asset(m, "f", "media/fresh.mov", fresh, m.here, true);
+    expect(git(m.gitdir, "ls-tree", "-r", "--name-only", "main")).not.toContain("fresh");
+    w.github.faults.lfsMaxBytes = 30_000;
+    const { repo } = await startMove(m);
+    expect(await mover().run(m.project)).toEqual({ kind: "stopped", reason: "tooLarge" });
+    expect(await service().moves.status(user(), m.project)).toMatchObject({
+      phase: "stopped",
+      reason: "tooLarge",
+      files: [{ oid: oidOf(fresh), size: fresh.length }],
+    });
+    expect(await linkRow(m.project)).toMatchObject({ provider: "local", movedFrom: null });
+    expect(repo.lfs.has(oidOf(fresh))).toBe(false);
+    // Taken out of the project meanwhile: nothing uses it, and the move goes on to the end.
+    expect(await m.window.change({ type: "asset.remove", params: { asset: "f" } })).toMatchObject({
+      t: "ack",
+    });
+    await service().moves.resume(user(), m.project);
+    expect((await runMove(m)).at(-1)).toEqual({ kind: "done" });
+    expect(await linkRow(m.project)).toMatchObject({ provider: "github" });
   });
 
   test("a switch that a dead worker left behind keeps uploads waiting a few minutes at most", async () => {
