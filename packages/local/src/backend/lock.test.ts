@@ -1,8 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import {
+  HEARTBEAT_STALE_MS,
   STARTING_MS,
   UNREADABLE_MS,
   takeOver,
@@ -81,7 +83,7 @@ describe("the lock", () => {
     // In a container started again the process has the number it had before, alive: this one.
     const dir = folder();
     const time = clock();
-    lockOf(dir, { pid: process.pid, instance: "before", startedAt: time.now() });
+    lockOf(dir, { pid: process.pid, instance: "before", startedAt: time.now(), host: hostname() });
     const waited: number[] = [];
     const lock = (await takeLock(dir, {
       ...time,
@@ -94,6 +96,56 @@ describe("the lock", () => {
     backendOf(dir, { instance: lock.note.instance, port: 7651, adminKey: "k", origin: "x" });
     const found = await takeLock(dir, { ...time, ping: async () => "ours" });
     expect(found).toMatchObject({ kind: "running" });
+    await lock.release();
+  });
+
+  test("of this process's number on another computer or container that keeps it fresh is not taken", async () => {
+    // A container on the same volume, whose process has this one's number as well: nothing to ask.
+    const dir = folder();
+    const time = clock();
+    lockOf(dir, { pid: process.pid, instance: "there", startedAt: time.now(), host: "box-a" });
+    const path = join(dir, LOCK_FILE);
+    const fresh = (at: number) => utimesSync(path, at / 1000, at / 1000);
+    fresh(time.now());
+    const held = takeLock(dir, {
+      now: time.now,
+      host: "box-b",
+      // It keeps its lock fresh meanwhile, as it runs.
+      wait: async (ms) => {
+        await time.wait(ms);
+        fresh(time.now());
+      },
+      ping: async () => "refused",
+    });
+    await expect(held).rejects.toMatchObject({ name: "LockHeld", pid: process.pid, host: "box-a" });
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ instance: "there" });
+  });
+
+  test("of another computer or container that nobody keeps fresh is taken over", async () => {
+    const dir = folder();
+    const time = clock();
+    lockOf(dir, { pid: process.pid, instance: "left", startedAt: 0, host: "box-a" });
+    const path = join(dir, LOCK_FILE);
+    // Fresh just now, then never again: a container made again after a crash.
+    utimesSync(path, time.now() / 1000, time.now() / 1000);
+    const lock = (await takeLock(dir, {
+      ...time,
+      host: "box-b",
+      ping: async () => "refused",
+    })) as HeldLock;
+    expect(lock.note).toMatchObject({ pid: process.pid, host: "box-b" });
+    expect(time.now()).toBeGreaterThan(1_000_000 + HEARTBEAT_STALE_MS);
+    await lock.release();
+  });
+
+  test("is written with the name of this computer, and kept fresh while held", async () => {
+    const dir = folder();
+    const lock = (await takeLock(dir, { heartbeatMs: 20 })) as HeldLock;
+    const path = join(dir, LOCK_FILE);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ host: hostname() });
+    utimesSync(path, 1000, 1000);
+    await new Promise((done) => setTimeout(done, 200));
+    expect(statSync(path).mtimeMs).toBeGreaterThan(Date.now() - 60_000);
     await lock.release();
   });
 

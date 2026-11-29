@@ -1,8 +1,8 @@
 # AnimaQuill for a team, in Docker: see README.md here. The settings come from .env next to this
-# file (.env.example says what each is). With the profile `caddy`, Caddy gets the certificates
-# of every site and passes the requests on to the API; without it, a proxy of your own does.
-#   docker compose up -d --build                  # a proxy of your own in front of 127.0.0.1:7651
-#   docker compose --profile caddy up -d --build  # Caddy on ports 80 and 443
+# file (.env.example says what each is). With COMPOSE_PROFILES=caddy there, Caddy gets the
+# certificates of every site and passes the requests on to the API; without it, a proxy of your
+# own does, in front of 127.0.0.1:7651.
+#   docker compose up -d --build
 
 x-server: &server
   build:
@@ -25,10 +25,15 @@ x-server: &server
     GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?GITHUB_CLIENT_ID is not set, see .env.example}
     GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?GITHUB_CLIENT_SECRET is not set, see .env.example}
     GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github-app.pem
-    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    # The proxy in front, whose X-Forwarded-For counts: Caddy where its profile is on
+    # (COMPOSE_PROFILES=caddy), else none unless said.
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-${COMPOSE_PROFILES:-}}
   volumes:
     - data:/data
-    - ${GITHUB_APP_KEY_FILE:-./github-app.pem}:/run/secrets/github-app.pem:ro
+  # A file, or compose stops and says so (a missing one is never made a folder).
+  secrets:
+    - source: github-app-key
+      target: github-app.pem
   networks: [inside]
 
 services:
@@ -108,6 +113,10 @@ services:
       api:
         condition: service_healthy
     networks: [inside]
+
+secrets:
+  github-app-key:
+    file: ${GITHUB_APP_KEY_FILE:-./github-app.pem}
 
 volumes:
   postgres:

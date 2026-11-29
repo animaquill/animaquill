@@ -246,6 +246,12 @@ function sayRefused(error: unknown, logFile: string | undefined, offerOffline = 
     if (error.reason === "writable") console.error(`运行 chmod 700 "${error.path}" 后再试。`);
     if (error.reason === "owner" || error.reason === "link")
       console.error("用 --data-dir 换一个只有你能用的文件夹，或者改回来后再试。");
+  } else if (error instanceof LockHeld && error.host !== undefined) {
+    console.error(
+      `这个数据目录正被另一台电脑或另一个容器（${error.host}）上的 AnimaQuill 用着（进程 ${error.pid}），为了不同时写坏数据，没有启动。` +
+        "在 Docker 里要对正在运行的服务执行命令，用 docker compose exec，不要用 docker compose run（它会另起一个容器）；" +
+        "确实没有在运行的话，等 1 分钟后再试（锁 1 分钟没更新就算留下来的）。",
+    );
   } else if (error instanceof LockHeld) {
     console.error(
       `AnimaQuill 好像已经在运行（进程 ${error.pid}），但 10 秒没有回应。关掉它（或者结束进程 ${error.pid}）后再试。`,

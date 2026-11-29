@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { link, mkdir, open, readFile, rm, stat } from "node:fs/promises";
+import { link, mkdir, open, readFile, rm, stat, utimes } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
 import { writePrivate } from "./data-dir.ts";
@@ -22,6 +23,12 @@ export interface LockNote {
   readonly pid: number;
   readonly instance: string;
   readonly startedAt: number;
+  /**
+   * The name of the computer the process runs on, or of its container (its id, in Docker):
+   * process numbers say something only of processes of the same one. Missing in locks of versions
+   * before, which are taken as of this one.
+   */
+  readonly host?: string;
 }
 
 export interface BackendNote {
@@ -53,15 +60,32 @@ export interface Running {
   readonly backend: BackendNote;
 }
 
-/** Another start has the folder, and does not answer. */
+/**
+ * Another start has the folder, and does not answer; or one on another computer or in another
+ * container (`host`), whose lock is kept fresh (`HEARTBEAT_MS`): it runs, and nothing here can ask it.
+ */
 export class LockHeld extends Error {
   override name = "LockHeld";
   readonly pid: number;
-  constructor(pid: number) {
-    super(`the data folder is held by process ${pid}, which does not answer`);
+  readonly host: string | undefined;
+  constructor(pid: number, host?: string) {
+    super(
+      host === undefined
+        ? `the data folder is held by process ${pid}, which does not answer`
+        : `the data folder is held by process ${pid} on ${host}, which keeps its lock fresh`,
+    );
     this.pid = pid;
+    this.host = host;
   }
 }
+
+/**
+ * How often a start that holds the lock says it is still there, by the time of the lock's file;
+ * and how long one of another computer or container is given since, before its lock counts as
+ * left behind (as by a container that was made again after a crash).
+ */
+export const HEARTBEAT_MS = 10_000;
+export const HEARTBEAT_STALE_MS = 60_000;
 
 /**
  * How long a start that holds the lock has to answer, from its start: the first start makes the
@@ -80,6 +104,10 @@ export interface LockOptions {
   readonly waiting?: ((pid: number) => void) | undefined;
   /** Asks a backend who it is: `ping` unless said. */
   readonly ping?: (backend: BackendNote) => Promise<"ours" | "other" | "refused">;
+  /** The name of this computer or container: `os.hostname()` unless said. */
+  readonly host?: string;
+  /** How often the lock is kept fresh while held: `HEARTBEAT_MS` unless said. */
+  readonly heartbeatMs?: number;
 }
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -113,11 +141,12 @@ export async function takeLock(
   const ask = options.ping ?? ping;
   const lockPath = join(dir, LOCK_FILE);
   const backendPath = join(dir, BACKEND_FILE);
+  const host = options.host ?? hostname();
   for (let round = 0; round < 20; round++) {
-    const note: LockNote = { pid: process.pid, instance: newInstance(), startedAt: now() };
+    const note: LockNote = { pid: process.pid, instance: newInstance(), startedAt: now(), host };
     if (await makeLock(lockPath, note)) {
       madeHere.add(note.instance);
-      return held(note, lockPath, backendPath);
+      return held(note, lockPath, backendPath, options.heartbeatMs ?? HEARTBEAT_MS);
     }
     const seen = await readFile(lockPath, "utf8").catch(() => undefined);
     if (seen === undefined) continue;
@@ -134,6 +163,15 @@ export async function takeLock(
       if ((await readFile(lockPath, "utf8").catch(() => undefined)) !== seen) continue;
       await takeOver(lockPath, seen, wait);
       continue;
+    }
+    if (other.host !== undefined && other.host !== host) {
+      // Of another computer or container on the same folder (a volume, a share): its process is
+      // none to look at here, nor its admin routes to ask. Only a lock nobody keeps fresh goes.
+      if (await heartbeatStopped(lockPath, seen, { now, wait })) {
+        await takeOver(lockPath, seen, wait);
+        continue;
+      }
+      throw new LockHeld(other.pid, other.host);
     }
     if (
       !Number.isInteger(other.pid) ||
@@ -271,7 +309,54 @@ async function answerOf(
   }
 }
 
-function held(note: LockNote, lockPath: string, backendPath: string): HeldLock {
+/** The time the lock's file was last kept fresh, or undefined where it is not that lock any more. */
+async function freshAt(lockPath: string, seen: string): Promise<number | undefined> {
+  const [text, found] = await Promise.all([
+    readFile(lockPath, "utf8").catch(() => undefined),
+    stat(lockPath).catch(() => undefined),
+  ]);
+  return text === seen && found ? found.mtimeMs : undefined;
+}
+
+/**
+ * Whether a lock of another computer or container is left behind: not kept fresh for
+ * `HEARTBEAT_STALE_MS`. One that looks fresh is watched until it is kept fresh again (it runs) or
+ * goes stale (it was left by a crash just now); a lock that changed meanwhile is looked at again.
+ */
+async function heartbeatStopped(
+  lockPath: string,
+  seen: string,
+  { now, wait }: { now: () => number; wait: (ms: number) => Promise<void> },
+): Promise<boolean> {
+  const first = await freshAt(lockPath, seen);
+  if (first === undefined) return false;
+  for (;;) {
+    const at = await freshAt(lockPath, seen);
+    if (at === undefined) return false;
+    if (at > first) return false;
+    if (now() - at > HEARTBEAT_STALE_MS) return true;
+    await wait(1000);
+  }
+}
+
+function held(
+  note: LockNote,
+  lockPath: string,
+  backendPath: string,
+  heartbeatMs: number,
+): HeldLock {
+  // Kept fresh while held, as starts on other computers or containers tell a running one by it;
+  // only while it is still this start's lock.
+  const beat = setInterval(() => {
+    void readJson<LockNote>(lockPath)
+      .then(async (lock) => {
+        if (lock?.instance !== note.instance) return;
+        const at = new Date();
+        await utimes(lockPath, at, at);
+      })
+      .catch(() => {});
+  }, heartbeatMs);
+  beat.unref();
   return {
     note,
     async announce(backend) {
@@ -285,6 +370,7 @@ function held(note: LockNote, lockPath: string, backendPath: string): HeldLock {
       await writePrivate(backendPath, `${JSON.stringify(full, null, 2)}\n`);
     },
     async release() {
+      clearInterval(beat);
       const backend = await readJson<BackendNote>(backendPath);
       if (backend?.instance === note.instance) await rm(backendPath, { force: true });
       const lock = await readJson<LockNote>(lockPath);

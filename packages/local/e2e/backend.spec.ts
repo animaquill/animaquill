@@ -157,7 +157,11 @@ test("a project made online is there after a restart", async ({ page }) => {
   await expect(page.getByText("本机的片子").first()).toBeVisible();
   expect(
     problems.filter(
-      (each) => !/WebSocket|Failed to load resource|ERR_CONNECTION_REFUSED|NetworkError/.test(each),
+      // Firefox says a WebSocket that finds the server away in words of its own.
+      (each) =>
+        !/WebSocket|Failed to load resource|ERR_CONNECTION_REFUSED|NetworkError|can’t establish a connection to the server at ws:/.test(
+          each,
+        ),
     ),
   ).toEqual([]);
 });

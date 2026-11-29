@@ -7,7 +7,7 @@
 - `postgres`：数据库（PostgreSQL 18）。
 - `api`：编辑器的网页和 API，都在容器的 7651 端口上，按访问的域名区分是哪个站点。
 - `worker`：后台任务（存档到 GitHub、大文件），和 `api` 是同一个镜像、同一份设置。
-- `caddy`（可选，profile `caddy`）：申请 HTTPS 证书，把请求原样转给 `api`。已经有自己的反向代理就不用它。
+- `caddy`（默认开着，`.env` 里的 `COMPOSE_PROFILES=caddy`）：申请 HTTPS 证书，把请求原样转给 `api`。已经有自己的反向代理就把这一项清空。
 
 镜像由这个仓库的 `deploy/Dockerfile` 构建，进程用普通用户（uid 1000）运行。
 
@@ -67,26 +67,21 @@ cp .env.example .env
 | `AQ_ALLOW` | 名单，GitHub 用户名用逗号隔开，第一个是部署的人 |
 | `GITHUB_APP_ID`、`GITHUB_APP_SLUG`、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | 上一节记下的 |
 | `GITHUB_APP_KEY_FILE` | 私钥文件，默认 `./github-app.pem` |
-| `TRUSTED_PROXIES` | 用 Caddy 时填 `caddy`；用自己的反向代理时填 API 看到的代理地址（见下面）；都不用就空着 |
+| `COMPOSE_PROFILES` | 默认 `caddy`（用 Caddy）；用自己的反向代理就清空 |
+| `TRUSTED_PROXIES` | 用 Caddy 时空着（自动是 `caddy`）；用自己的反向代理时填 API 看到的代理地址（见下面） |
 | `AQ_CADDY_EMAIL` | 用 Caddy 时可选：Let's Encrypt 发证书相关通知的邮箱 |
 
 `.env` 里有密码和密钥，不要提交到 Git（仓库的 `.gitignore` 已经忽略它和 `*.pem`）。
 
 ## 启动
 
-用 Caddy（它申请证书、监听 80 和 443）：
-
-```bash
-docker compose --profile caddy up -d --build
-```
-
-用自己的反向代理：
-
 ```bash
 docker compose up -d --build
 ```
 
-这时 API 只在这台电脑的 `127.0.0.1:7651` 上（`AQ_BIND`、`AQ_PORT` 可以改）。反向代理要：
+`.env` 里 `COMPOSE_PROFILES=caddy`（默认）时 Caddy 一起起来，申请证书、监听 80 和 443，API 也自动信任它转来的访问者地址。
+
+用自己的反向代理时，把 `.env` 里的 `COMPOSE_PROFILES` 清空。这时 API 只在这台电脑的 `127.0.0.1:7651` 上（`AQ_BIND`、`AQ_PORT` 可以改）。反向代理要：
 
 - 把编辑器、合成器和 8 个场景的名字都转到 `127.0.0.1:7651`，**保留原来的 `Host`**（API 按它区分站点，不认识的名字一律回 421）；
 - 支持 WebSocket（`/api/sync` 等）；
@@ -110,7 +105,7 @@ API 启动时会打印 GitHub App 要填的回调地址；合成器或场景和�
 ```bash
 git pull                         # 或者 git checkout 到新的发布版本
 cd deploy
-docker compose --profile caddy up -d --build    # 不用 Caddy 时去掉 --profile caddy
+docker compose up -d --build
 ```
 
 数据库结构在 API 启动时自动更新。更新过的数据库，旧版本打不开（API 会拒绝启动并说明），所以不能直接退回旧版本，要退回就用升级前的备份。
@@ -149,13 +144,16 @@ docker compose up -d --wait postgres
 docker compose run --rm --no-deps \
   --volume "$PWD/backup-2026-01-31:/backup:ro" --volume "$PWD/master.key.backup:/master.key:ro" \
   api server import /backup --master-key /master.key
-docker compose --profile caddy up -d --build
+docker compose up -d --build
 ```
 
 导入完会逐表核对，并说有多少加密的 key 用这个主密钥能打开。
 
+不要在 api 还在运行时对同一个数据卷 `docker compose run` 另一个 api 容器（它会另起一个后端）：对正在运行的服务执行命令要用 `docker compose exec`。数据目录被另一个容器占着时，新起的会拒绝启动并说明。
+
 ## 常见问题
 
+- **启动时说 secret 文件不存在**：`GITHUB_APP_KEY_FILE`（默认 `deploy/github-app.pem`）这个文件还没放好。
 - **打开网址是 421**：访问的名字不是 `AQ_SITE_*` 里的，或者反向代理没有保留 `Host`。
 - **用 GitHub 登录后回不来**：GitHub App 的 Callback URL 里没有 `<编辑器网址>/api/auth/github/callback`。
 - **api 一直不 healthy**：`docker compose logs api` 看原因。少了设置时它会一次说全缺什么后退出。
