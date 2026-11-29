@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { ProjectStore, STORAGE, type CommandCall } from "@animaquill/core";
 import { createProject, readLfsPointer } from "@animaquill/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { SignedIn } from "../../auth/accounts.ts";
 import { NO_LIMITS } from "../../limits.ts";
@@ -1067,6 +1067,93 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
       .from(repoMoveObjects)
       .where(eq(repoMoveObjects.projectId, m.project));
     expect(states.find((row) => row.oid === before)?.state).toBe("tooLarge");
+  });
+
+  test("once moved, a file only the repository here has, used again, comes from there; one nowhere is missing", async () => {
+    const m = await made();
+    const now = randomBytes(20_000);
+    const before = randomBytes(60_000);
+    await asset(m, "a", "media/now.mov", now, m.here, true);
+    await asset(m, "b", "media/before.mov", before, m.here, true);
+    await archived(m, "code/a.js", "a\n");
+    // Replaced: only the history names it, and GitHub does not take it.
+    expect(await m.window.change({ type: "asset.remove", params: { asset: "b" } })).toMatchObject({
+      t: "ack",
+    });
+    expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
+    w.github.faults.lfsMaxBytes = 50_000;
+    const { repo } = await startMove(m);
+    expect((await runMove(m)).at(-1)).toEqual({ kind: "done" });
+    expect(await linkRow(m.project)).toMatchObject({ provider: "github" });
+    expect(repo.lfs.has(oidOf(before))).toBe(false);
+    // GitHub says of an object it does not have that it does not have it, whatever its size.
+    w.github.faults.lfsMaxBytes = 2 * 1024 ** 3;
+    // Used again, as an undo or a late change of a page brings it back, by its old place.
+    expect(
+      await m.window.change({
+        type: "asset.add",
+        params: {
+          id: "b",
+          asset: {
+            kind: "video",
+            path: "media/before.mov",
+            hash: hashOf(before),
+            size: before.length,
+          },
+        },
+      }),
+    ).toMatchObject({ t: "ack" });
+    const object = { oid: oidOf(before), size: before.length };
+    const looked = await l.lookup(m.project, [object, { oid: oidOf(now), size: now.length }]);
+    expect(looked.json).toEqual({
+      objects: [
+        { oid: oidOf(before), state: "ready" },
+        { oid: oidOf(now), state: "ready" },
+      ],
+    });
+    const got = await l.download(m.project, before, "bytes=0-");
+    expect(got.status).toBe(206);
+    expect(oidOf(got.body)).toBe(oidOf(before));
+    // Neither on GitHub nor here: missing, as ever.
+    const nowhere = randomBytes(1000);
+    expect(
+      (await l.lookup(m.project, [{ oid: oidOf(nowhere), size: nowhere.length }])).json,
+    ).toEqual({ objects: [{ oid: oidOf(nowhere), state: "missing" }] });
+    expect((await l.download(m.project, nowhere, "bytes=0-")).status).toBe(410);
+    // Gone from the repository here too: missing, as ever.
+    rmSync(lfsPathOf(m.gitdir, oidOf(before)));
+    expect((await l.lookup(m.project, [object])).json).toEqual({
+      objects: [{ oid: oidOf(before), state: "missing" }],
+    });
+    expect((await l.download(m.project, before, "bytes=0-")).status).toBe(410);
+  });
+
+  test("a working copy that does not read whole: everything noted here counts as in use, and keeps the switch back", async () => {
+    const m = await made();
+    const now = randomBytes(20_000);
+    const before = randomBytes(60_000);
+    await asset(m, "a", "media/now.mov", now, m.here, true);
+    await asset(m, "b", "media/before.mov", before, m.here, true);
+    await archived(m, "code/a.js", "a\n");
+    expect(await m.window.change({ type: "asset.remove", params: { asset: "b" } })).toMatchObject({
+      t: "ack",
+    });
+    expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
+    // An update of the working copy gone: the head says one more than there is, a gap in its
+    // numbers, and it does not read (what it has is as it was, so the test is not of that).
+    await t.db
+      .update(projects)
+      .set({ head: sql`${projects.head} + 1` })
+      .where(eq(projects.id, m.project));
+    w.github.faults.lfsMaxBytes = 50_000;
+    const { repo } = await startMove(m);
+    // The one replaced counts as in use, as nothing says otherwise: the move stops over it.
+    expect(await mover().run(m.project)).toEqual({ kind: "stopped", reason: "tooLarge" });
+    expect(
+      (await service().moves.status(user(), m.project)).files?.map((file) => file.oid),
+    ).toEqual([oidOf(before)]);
+    expect(await linkRow(m.project)).toMatchObject({ provider: "local", movedFrom: null });
+    expect(repo.lfs.has(oidOf(before))).toBe(false);
   });
 
   test("a file the working copy uses, not archived yet, that GitHub does not take stops the move", async () => {

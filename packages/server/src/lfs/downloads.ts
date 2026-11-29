@@ -309,6 +309,19 @@ export class LfsDownloads {
     return link;
   }
 
+  /**
+   * For a project whose repository on GitHub one of the server's own was moved to (archive/move/),
+   * that one, as it stays until people take it away, where the server still keeps repositories of
+   * its own: what GitHub does not have of it (a file only the history named, which GitHub did not
+   * take, and which an undo or a late change of a page brought back) comes from there, read only.
+   */
+  #oldOf(link: RepoRow & { readonly movedFrom?: { repoId: number; dir: string } | null }) {
+    const moved = link.movedFrom;
+    if (link.provider !== "github" || !moved || !this.#options.hosts?.has("local"))
+      return undefined;
+    return { provider: "local" as const, repoId: moved.repoId, dir: moved.dir };
+  }
+
   /** What GitHub is asked: what it cannot say now is said in the editor's words. */
   async #asking<T>(projectId: string, ask: () => Promise<T>): Promise<T> {
     try {
@@ -400,6 +413,19 @@ export class LfsDownloads {
     const unique = [...new Map(objects.map((object) => [object.oid, object])).values()];
     const states = await this.#ask(projectId, link, unique);
     const answerOf = new Map(unique.map((object, index) => [object.oid, states[index]]));
+    // Not on GitHub, and in the repository here it was moved from: from there.
+    const old = this.#oldOf(link);
+    const notThere = unique.filter((object) => answerOf.get(object.oid)?.state === "absent");
+    if (old && notThere.length > 0) {
+      const haves = await this.#asking(projectId, () =>
+        (this.#options.hosts as RepoHosts).open(old).lfsHave(notThere, "download"),
+      ).catch(() => []);
+      for (const [index, object] of notThere.entries()) {
+        const have = haves[index];
+        if (have?.kind === "present" && (have.size === undefined || have.size === object.size))
+          answerOf.set(object.oid, { state: "ready", size: object.size });
+      }
+    }
     const absent = unique.filter((object) => answerOf.get(object.oid)?.state === "absent");
     const coming = new Map(
       absent.length === 0
@@ -503,7 +529,16 @@ export class LfsDownloads {
       const start = range.start;
       const end = Math.min(range.end, start + this.#limits.mostBytes - 1, object.size - 1);
       const session = (this.#options.hosts as RepoHosts).open(placeOf(link));
-      const read = await this.#asking(projectId, () => session.lfsRead(object, { start, end }));
+      const old = this.#oldOf(link);
+      const read = await this.#asking(projectId, async () => {
+        try {
+          return await session.lfsRead(object, { start, end });
+        } catch (error) {
+          // Not on GitHub: from the repository here it was moved from, where that has it.
+          if (!(error instanceof LfsAbsent) || !old) throw error;
+          return (this.#options.hosts as RepoHosts).open(old).lfsRead(object, { start, end });
+        }
+      });
       if (read.size !== object.size) {
         read.body.destroy();
         throw new DownloadRefused("changed", 409);
