@@ -2617,6 +2617,15 @@ export type AccountSnapshot =
       readonly repositories?: "github" | "local" | "none";
     };
 
+/** How trying again to be let in went, see `AccountAccess.tryAgain`. */
+export type TryAgainOutcome = "signedIn" | "notYet" | "expired" | "failed" | TryLater;
+
+/** Asked too often: again once `retryAfterMs` is over, where the host says how long. */
+export interface TryLater {
+  readonly kind: "busy";
+  readonly retryAfterMs?: number;
+}
+
 /** Who waits to be let in, see `AccountSnapshot`. */
 export interface AccountWaiting {
   /** Their name on GitHub, as they would give it to be let in. */
@@ -2660,10 +2669,11 @@ export interface AccountAccess {
    * Whoever waits to be let in (`AccountSnapshot.waiting`) tries again: "signedIn", and the page
    * goes where they set out for; "notYet" where they still may not; "expired" where what GitHub
    * gave is too old, or was tried too often, and they sign in again; "busy" where the host asks to
-   * wait a while first, as it was asked too often; "failed" where something went wrong there.
-   * Rejects where the host could not be reached. Missing where nobody waits on this host's pages.
+   * wait a while first, as it was asked too often (`TryLater`); "failed" where something went
+   * wrong there. Rejects where the host could not be reached. Missing where nobody waits on this
+   * host's pages.
    */
-  tryAgain?(): Promise<"signedIn" | "notYet" | "expired" | "busy" | "failed">;
+  tryAgain?(): Promise<TryAgainOutcome>;
   /** Whoever waits gives up, and the page is as for anybody who is not signed in. */
   stopWaiting?(): Promise<void>;
   /** Rejects when the host could not be reached: people are then still signed in. */

@@ -54,6 +54,13 @@ export interface ChoiceOptions {
    * as the primary choice.
    */
   readonly done?: boolean;
+  /**
+   * Only a choice closes it: Escape and a click beside it do nothing, as where closing it would
+   * leave something behind that one of the choices takes along.
+   */
+  readonly staysOpen?: boolean;
+  /** The choice that has the keys at first, by its id: the primary one where `done`, unless said. */
+  readonly focus?: string;
 }
 
 export interface DialogPicture {

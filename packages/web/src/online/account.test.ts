@@ -110,13 +110,18 @@ describe("the account on the server", () => {
   it("says how trying again went: not yet, asked too often, gone wrong there, or out of reach", async () => {
     for (const [status, outcome] of [
       [400, "notYet"],
-      [429, "busy"],
       [500, "failed"],
       [503, "failed"],
     ] as const) {
       const { access } = account(() => Response.json({ error: "x" }, { status }));
       expect(await access.tryAgain!(), String(status)).toBe(outcome);
     }
+    // Asked too often: for how long, where the server says.
+    const busy = (headers: Record<string, string>) =>
+      account(() => Response.json({ error: "busy" }, { status: 429, headers })).access.tryAgain!();
+    expect(await busy({ "retry-after": "150" })).toEqual({ kind: "busy", retryAfterMs: 150_000 });
+    expect(await busy({})).toEqual({ kind: "busy" });
+    expect(await busy({ "retry-after": "soon" })).toEqual({ kind: "busy" });
     const { access } = account(() => Promise.reject(new TypeError("Failed to fetch")));
     await expect(access.tryAgain!()).rejects.toThrow("Failed to fetch");
   });

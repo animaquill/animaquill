@@ -252,8 +252,9 @@ function followAccount(
  * in, over the editor as it is. Changes of the open project that the server does not have yet stay
  * in this browser (its log, see `CloudSession`), and go on syncing once the person is on the list
  * again and signs in; until then nothing here opens them, so the way to take them along is offered
- * first: a copy in a folder. Signing in again leads to the page that waits to be let in, or into
- * the editor where they are on it again. Closed otherwise: the entry page, which says it as well.
+ * first: a copy in a folder, and then only signing in again closes it. Signing in again leads to
+ * the page that waits to be let in, or into the editor where they are on it again. Without such
+ * changes, closing it is as a reload: the entry page, which says it as well.
  */
 async function sayOffList(
   workbench: Workbench,
@@ -286,6 +287,9 @@ async function sayOffList(
         { id: "signIn", label: t("entry.offListDialog.signIn"), kind: "primary" as const },
       ],
       done: true,
+      // What only this computer has is not left behind by a key pressed by chance: only signing
+      // in again goes, and taking it along is where the keys are.
+      ...(unsynced && { staysOpen: true, focus: "saveToFolder" }),
     });
     if (answer === "saveToFolder") {
       await workbench.saveToFolder().catch((error: unknown) => {
@@ -294,10 +298,25 @@ async function sayOffList(
       continue;
     }
     if (answer === "signIn") account.signIn();
-    else location.reload();
+    else if (unsynced) {
+      // Another dialog took its place: it comes again once that one is answered.
+      await untilNoDialog(dialogs);
+      continue;
+    } else location.reload();
     return;
   }
 }
+
+/** Resolves once no dialog is open. */
+const untilNoDialog = (dialogs: Workbench["dialogs"]) =>
+  new Promise<void>((done) => {
+    if (!dialogs.getSnapshot()) return done();
+    const stop = dialogs.subscribe(() => {
+      if (dialogs.getSnapshot()) return;
+      stop();
+      done();
+    });
+  });
 
 /**
  * What the editor kept before there were modes goes (docs/design/online-offline.md of AnimaQuill

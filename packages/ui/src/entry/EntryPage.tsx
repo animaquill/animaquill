@@ -1,4 +1,4 @@
-import type { AccountWaiting, SignInOutcome } from "@animaquill/host";
+import type { AccountWaiting, SignInOutcome, TryAgainOutcome } from "@animaquill/host";
 import type { TFunction } from "i18next";
 import { Check, Copy, Feather, LogIn, MonitorOff, RotateCw } from "lucide-react";
 import { useRef, useState } from "react";
@@ -159,9 +159,6 @@ export function EntryPage({
   );
 }
 
-/** How trying again ended, as `AccountAccess.tryAgain` says it. */
-type TryAgainOutcome = "signedIn" | "notYet" | "expired" | "busy" | "failed";
-
 /** The keys that copy, as this computer has them. */
 const copyKeys = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘C" : "Ctrl+C");
 
@@ -189,6 +186,8 @@ function Waiting({
   const [state, setState] = useState<
     "idle" | "trying" | "notYet" | "busy" | "failed" | "unreachable" | "leaving"
   >("idle");
+  /** How long the server asked to wait, where it was asked too often: in minutes. */
+  const [waitMinutes, setWaitMinutes] = useState<number>();
   const [copied, setCopied] = useState<boolean>();
   // A picture that does not come shows the initial, as where there is none.
   const [pictureFailed, setPictureFailed] = useState(false);
@@ -206,7 +205,14 @@ function Waiting({
       const outcome = await tryAgain();
       // Signed in: the page goes on by itself. Too old: as anybody who is not signed in.
       if (outcome === "expired") location.reload();
-      else if (outcome !== "signedIn") setState(outcome);
+      else if (typeof outcome === "object") {
+        setWaitMinutes(
+          outcome.retryAfterMs === undefined
+            ? undefined
+            : Math.max(1, Math.ceil(outcome.retryAfterMs / 60_000)),
+        );
+        setState("busy");
+      } else if (outcome !== "signedIn") setState(outcome);
     } catch (error) {
       console.warn("Whether this account is let in now is not known", error);
       setState("unreachable");
@@ -282,7 +288,9 @@ function Waiting({
         </p>
         {problem && (
           <p className={styles["problem"]} role="alert" data-testid="entry-waiting-not-yet">
-            {t(`entry.waiting.${problem}`)}
+            {problem === "busy" && waitMinutes !== undefined
+              ? t("entry.waiting.busyFor", { count: waitMinutes })
+              : t(`entry.waiting.${problem}`)}
           </p>
         )}
         <div className={styles["ways"]}>

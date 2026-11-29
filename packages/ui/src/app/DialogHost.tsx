@@ -180,7 +180,10 @@ function Dialog({ request }: { request: QuestionRequest }) {
   const confirm = () => {
     if (canConfirm) dialogs.answer(isPrompt ? value.trim() : true);
   };
-  const dismiss = () => dialogs.answer(isConfirm ? false : undefined);
+  const dismiss = () => {
+    if (request.kind === "choice" && request.staysOpen) return;
+    dialogs.answer(isConfirm ? false : undefined);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     // During composition Enter belongs to the input method.
@@ -198,6 +201,12 @@ function Dialog({ request }: { request: QuestionRequest }) {
       onCancel={(event) => {
         event.preventDefault();
         dismiss();
+      }}
+      // The browser closes it by itself on an Escape it does not let the page stop (pressed again
+      // without anything else in between): one that only a choice closes comes back at once.
+      onClose={(event) => {
+        const element = event.currentTarget;
+        if (request.kind === "choice" && request.staysOpen && !element.open) element.showModal();
       }}
       // The inner element fills the dialog, so what reaches the dialog itself is the backdrop.
       onPointerDown={(event) => {
@@ -290,7 +299,11 @@ function Dialog({ request }: { request: QuestionRequest }) {
                 {...(kind ? { className: styles[kind] } : {})}
                 // With nothing to cancel, what people most likely want is where the keys are.
                 // oxlint-disable-next-line jsx-a11y/no-autofocus
-                autoFocus={request.done === true && kind === "primary"}
+                autoFocus={
+                  request.focus === undefined
+                    ? request.done === true && kind === "primary"
+                    : request.focus === id
+                }
                 onClick={() => dialogs.answer(id)}
               >
                 {label}

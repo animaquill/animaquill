@@ -242,7 +242,12 @@ export function serverAccount(options: ServerAccountOptions = {}): AccountAccess
       if (!response.ok) {
         await response.body?.cancel().catch(() => {});
         console.warn(`Whether this account is let in now: the server answered ${response.status}`);
-        return response.status === 429 ? "busy" : "failed";
+        if (response.status !== 429) return "failed";
+        const seconds = Number(response.headers.get("retry-after"));
+        return {
+          kind: "busy",
+          ...(Number.isFinite(seconds) && seconds > 0 && { retryAfterMs: seconds * 1000 }),
+        };
       }
       const { returnTo } = (await response.json()) as { returnTo?: unknown };
       location.assign(

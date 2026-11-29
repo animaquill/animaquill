@@ -487,6 +487,13 @@ test("someone not on the list is told who to ask and the name to give; added, th
     await expect(told).toContainText("“卡萝离线改的”还有改动没同步到服务器，留在这台电脑上");
     await expect(told.getByRole("button", { name: "保存到文件夹…" })).toBeVisible();
     await expect(told.getByRole("button", { name: "重新登录" })).toBeVisible();
+    // A key pressed by chance leaves nothing behind: taking it along has the keys, and Escape (even
+    // twice, which the browser does not let a page stop) closes nothing.
+    await expect(told.getByRole("button", { name: "保存到文件夹…" })).toBeFocused();
+    await carol.page.keyboard.press("Escape");
+    await carol.page.keyboard.press("Escape");
+    await expect(told).toBeVisible();
+    await expect(carol.page).toHaveTitle("卡萝离线改的 - AnimaQuill");
     await expect(carol.page).toHaveTitle("卡萝离线改的 - AnimaQuill");
     if (info.project.name === "backend-chromium")
       for (const colorScheme of ["light", "dark"] as const) {
