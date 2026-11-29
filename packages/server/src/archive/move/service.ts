@@ -11,6 +11,7 @@ import {
   repoMoveObjects,
   repoMoves,
   userPrefs,
+  type MoveFile,
   type MovePhase,
   type MovePlan,
 } from "../../schema.ts";
@@ -52,6 +53,13 @@ export interface MoveStatus {
   /** The repository on GitHub it goes to. */
   readonly target?: { readonly fullName: string; readonly url: string };
   readonly retryAt?: number;
+  /** For a stop over a large file ("tooLarge"): which. */
+  readonly file?: MoveFile;
+  /**
+   * Once done, the repository here as it was, which stays until people take it away: how large it
+   * is on the disk.
+   */
+  readonly copy?: { readonly bytes: number };
 }
 
 export interface MoveServiceOptions {
@@ -163,6 +171,14 @@ export class MoveService {
     }
     const percent = percentOf(row, doneBytes);
     const web = this.#options.webUrl ?? "https://github.com";
+    // What is left of the repository here, which people may want to know the size of.
+    const copy =
+      row.phase === "done" && row.copyRemovedAt === null && local
+        ? await local
+            .summaryOf({ dir: row.fromDir })
+            .then(({ bytes }) => (bytes > 0 ? { bytes } : undefined))
+            .catch(() => undefined)
+        : undefined;
     return {
       phase: row.phase,
       ...(row.reason !== null && { reason: row.reason }),
@@ -198,6 +214,10 @@ export class MoveService {
           },
         }),
       ...(row.phase === "waiting" && row.nextAttemptAt && { retryAt: row.nextAttemptAt.getTime() }),
+      ...(row.phase === "stopped" &&
+        row.reason === "tooLarge" &&
+        row.progress.stoppedOn && { file: row.progress.stoppedOn }),
+      ...(copy !== undefined && { copy }),
     };
   }
 
@@ -351,7 +371,7 @@ export class MoveService {
           progress:
             row?.repoId !== target.repo.id
               ? {}
-              : sql`${repoMoves.progress} || '{"refused":0}'::jsonb`,
+              : sql`(${repoMoves.progress} - 'stoppedOn') || '{"refused":0}'::jsonb`,
         };
         if (row) await tx.update(repoMoves).set(values).where(eq(repoMoves.projectId, projectId));
         else await tx.insert(repoMoves).values({ projectId, ...values, createdAt: now });
@@ -394,7 +414,7 @@ export class MoveService {
           failures: 0,
           nextAttemptAt: null,
           // Going on, as people say: what was refused before counts no more.
-          progress: sql`${repoMoves.progress} || '{"refused":0}'::jsonb`,
+          progress: sql`(${repoMoves.progress} - 'stoppedOn') || '{"refused":0}'::jsonb`,
         }),
       })
       .where(and(eq(repoMoves.projectId, projectId), inArray(repoMoves.phase, [...from])))

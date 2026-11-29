@@ -967,12 +967,22 @@ export interface MovePlan {
     readonly bytes: number;
     /** Objects pointers name that the repository does not have. */
     readonly missing: number;
-    /** Larger than GitHub takes, only in the history, or used by the project now. */
-    readonly tooLargeHistory: readonly { readonly oid: string; readonly size: number }[];
-    readonly tooLargeInUse: readonly { readonly oid: string; readonly size: number }[];
+    /**
+     * Larger than GitHub takes, only in the history, or used by the project now; with a path of
+     * the history that names it, where there is one.
+     */
+    readonly tooLargeHistory: readonly MoveFile[];
+    readonly tooLargeInUse: readonly MoveFile[];
   };
   /** What keeps it from moving at all, see `MoveBlocker`. */
   readonly blockers: readonly { readonly code: string; readonly paths?: readonly string[] }[];
+}
+
+/** A large file of a move, and a path of the history that names it, where one does. */
+export interface MoveFile {
+  readonly oid: string;
+  readonly size: number;
+  readonly path?: string;
 }
 
 /** How far a move got, see `repoMoves.progress`. */
@@ -987,6 +997,8 @@ export interface MoveProgress {
   readonly rounds?: number;
   /** Pushes refused in a row for a ref that was not where the move found it. */
   readonly refused?: number;
+  /** For a move that stopped over a large file ("tooLarge"): which, for people. */
+  readonly stoppedOn?: MoveFile;
 }
 
 /**

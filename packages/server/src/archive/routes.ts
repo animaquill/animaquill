@@ -152,6 +152,8 @@ export const repositoryRoutes = async (app: FastifyInstance, options: Repository
   const limits = {
     read: new Limits({ perClient: 300, perOwn: 120, ceiling: 6000 }, TEN_MINUTES, now),
     change: new Limits({ perClient: 60, perOwn: 30, ceiling: 600 }, TEN_MINUTES, now),
+    // How a move goes, which a window asks every few seconds while people watch it: a few rows.
+    progress: new Limits({ perClient: 900, perOwn: 400, ceiling: 9000 }, TEN_MINUTES, now),
   };
   /** "Archive now" of a project at most once a minute, and "check again" too. */
   const archiveNow = new RateLimit(1, 60_000, now);
@@ -523,7 +525,7 @@ export const repositoryRoutes = async (app: FastifyInstance, options: Repository
     "/api/projects/:id/repository/move",
     manage,
     async (request, reply) => {
-      const who = await signedIn(request, reply, limits.read);
+      const who = await signedIn(request, reply, limits.progress);
       if (!who) return reply;
       return answer(reply, () => who.service.moves.status(who.user, request.params.id));
     },

@@ -8,6 +8,7 @@ import { ConflictsDialog } from "./ConflictsDialog.tsx";
 import { ReconcileDialog } from "./ReconcileDialog.tsx";
 import styles from "./DialogHost.module.css";
 import { RepositoryDialog } from "./RepositoryDialog.tsx";
+import { MoveDialog } from "./MoveDialog.tsx";
 import { PlacesDialog } from "../storage/PlacesDialog.tsx";
 import { PlatformFullDialog } from "../storage/PlatformFullDialog.tsx";
 
@@ -65,6 +66,7 @@ type QuestionRequest = Exclude<
   | ProgressRequest
   | FormRequest
   | RepositoryRequest
+  | Extract<DialogRequest, { kind: "move" }>
   | ConnectRequest
   | CreateRequest
   | ReconcileRequest
@@ -334,6 +336,7 @@ export function DialogHost() {
   if (request.kind === "progress") return <Progress key={request.id} request={request} />;
   if (request.kind === "form") return <Form key={request.id} request={request} />;
   if (request.kind === "repository") return <RepositoryDialog key={request.id} request={request} />;
+  if (request.kind === "move") return <MoveDialog key={request.id} request={request} />;
   if (request.kind === "create") return <NewProjectDialog key={request.id} request={request} />;
   if (request.kind === "openRepository")
     return <OpenRepositoryDialog key={request.id} request={request} />;

@@ -4851,7 +4851,9 @@
       "setCover": "设置封面…",
       "autoCover": "恢复自动封面",
       "saveToFolder": "保存到文件夹…",
-      "renameOffline": "连上以后才能改"
+      "renameOffline": "连上以后才能改",
+      "moveToGitHub": "搬到 GitHub…",
+      "showMove": "看搬家进度"
     },
     "cover": {
       "notPicture": "“{{file}}”不是图片。请选 JPEG、PNG、WebP、GIF 或 AVIF 图片。",
@@ -5179,7 +5181,13 @@
         "saveToFolder": "保存到文件夹…",
         "recreateLocal": "重新建一个",
         "restartLocal": "从项目重新开始存档",
-        "copyClone": "复制克隆命令"
+        "copyClone": "复制克隆命令",
+        "moveToGitHub": "搬到 GitHub…",
+        "pauseMove": "暂停",
+        "resumeMove": "接着搬",
+        "cancelMove": "取消搬家…",
+        "retargetMove": "换一个仓库再搬…",
+        "seeQuota": "在 GitHub 上看我的额度"
       }
     },
     "onlyHere": {
@@ -5391,6 +5399,7 @@
       "hasProject": "根目录已经有项目的文件：{{files}}",
       "notFound": "找不到了，可能已删除或不在授权范围里",
       "linkedProject": "已经是在线项目“{{name}}”的仓库",
+      "notEmpty": "已经有存档（提交）了，搬家要一个完全空的仓库",
       "restoreLater": "可以从这个仓库恢复成一个新的在线项目"
     },
     "openLinked": "打开那个项目",
@@ -5492,6 +5501,173 @@
     "cloneCopied": "克隆命令已复制。要在放着服务器数据的那台机器上运行。",
     "cloneFailed": "没能复制。克隆命令是：{{command}}",
     "cloneWhere": "克隆命令要在放着服务器数据的那台机器上运行；服务器在 Docker 里时，把路径换成数据卷挂载出来的路径。"
+  },
+  "move": {
+    "title": "搬到 GitHub",
+    "action": "搬到 GitHub…",
+    "asking": "正在处理…",
+    "dialog": {
+      "intro": "存档历史和大文件一起搬过去，搬完以后这个项目存进 GitHub。",
+      "replacing": "这次搬到 {{repo}} 的搬家会先取消，那个仓库和已经传上去的大文件留在 GitHub 上。",
+      "mustBeEmpty": "搬家要一个完全空的仓库：有存档（提交）的仓库不能用",
+      "history": "历史",
+      "historyValue": "{{count}} 次存档",
+      "git": "仓库",
+      "gitValue": "约 {{size}}",
+      "lfs": "大文件",
+      "lfsValue": "{{count}} 个，共 {{size}}",
+      "lfsNone": "没有",
+      "missing": "另有 {{count}} 个大文件本机仓库里就没有，搬不过去，搬完也照样缺。",
+      "counting": "正在清点…",
+      "noArchive": "还没有存档，搬过去以后第一次存档直接存进 GitHub。",
+      "countFailed": "没能清点要搬的东西：{{why}}",
+      "whyUnavailable": "服务器暂时没有回答。",
+      "whySignedOut": "登录已失效，请重新登录。",
+      "whyBroken": "本机仓库读不出来了。",
+      "countAgain": "再清点一次",
+      "tooLargeHistory": "历史里 {{count}} 个旧文件超过 2 GB（共 {{size}}），GitHub 不收，留在本机仓库里。项目现在没用到它们。",
+      "showFile": "在项目里找到「{{name}}」",
+      "showArchive": "看存档的问题",
+      "footer": "搬的时候照常编辑。",
+      "start": "搬到 GitHub",
+      "startSize": "搬到 GitHub（{{size}}）",
+      "starting": "正在开始…"
+    },
+    "blocked": {
+      "archivePaused": "存档暂停着，先处理存档的问题再搬。",
+      "merging": "还有没合并完的仓库改动或冲突，先处理完再搬。",
+      "moving": "这个项目已经在搬了。",
+      "largeFile": "历史里有超过 100 MB 的普通文件，GitHub 不收：{{files}}",
+      "workflows": "历史里有 .github/workflows/ 下的文件，GitHub 不让 AnimaQuill 写这种文件：{{files}}",
+      "lfsTooLarge": "项目里的{{files}}超过 2 GB，GitHub 不收。",
+      "other": "现在不能搬（{{code}}）。"
+    },
+    "blockedFix": {
+      "archivePaused": "在面板里照存档那一行的说明处理好以后，再点“搬到 GitHub…”。",
+      "merging": "在面板里处理完以后，再点“搬到 GitHub…”。",
+      "moving": "进度在面板的仓库那一行，可以暂停或取消。",
+      "largeFile": "这些文件是往本机仓库推进来的。改写历史会让所有存档都变样，所以不能搬；项目照旧存在本机仓库。",
+      "workflows": "这种历史现在不能搬；项目照旧存在本机仓库。",
+      "lfsTooLarge": "先在项目里换成小一点的文件，再搬。",
+      "other": "过一会儿再试；项目照旧存在本机仓库。"
+    },
+    "bar": {
+      "going": "正在搬到 GitHub {{percent}}%",
+      "paused": "搬到 GitHub 已暂停",
+      "stopped": "搬到 GitHub 停下了",
+      "waits": "搬到 GitHub 在等"
+    },
+    "line": {
+      "going": "正在搬到 GitHub：{{progress}}{{left}}",
+      "left": "，还要{{left}}",
+      "paused": "搬到 GitHub 已暂停：{{progress}}",
+      "stopped": "搬到 GitHub 停下了：{{reason}}"
+    },
+    "left": {
+      "underMinute": "不到 1 分钟",
+      "minutes": "约 {{count}} 分钟",
+      "hours": "约 {{count}} 小时"
+    },
+    "progress": {
+      "history": "存档历史 {{done}} / {{total}}",
+      "historyOnly": "存档历史",
+      "lfs": "大文件 {{done}} / {{count}}（{{doneSize}} / {{size}}）",
+      "catchingUp": "补上搬的时候的新改动",
+      "switching": "马上好"
+    },
+    "note": {
+      "editing": "搬的时候照常编辑，存档照常存进本机仓库；关掉页面也会接着搬。",
+      "paused": "项目照旧存在本机仓库。点“接着搬”从停下的地方继续，已经传上去的不重传。",
+      "target": "搬到 {{repo}}。",
+      "bad": "有 {{count}} 个大文件在本机仓库里坏了，没搬过去，已挪到一边。",
+      "missing": "有 {{count}} 个大文件本机仓库里本来就没有，搬过去也照样缺。"
+    },
+    "waiting": {
+      "unavailable": "连不上 GitHub，{{count}} 分钟后自动再试。",
+      "archivePaused": "存档暂停着，等存档的问题处理好再接着搬。",
+      "conflicts": "有冲突等你处理，处理完再接着搬。",
+      "merging": "等仓库里的改动合并完再切换。",
+      "keepsChanging": "一直有新素材进来，等它们传完再切换。",
+      "archive": "等这一次存档存完再切换。"
+    },
+    "stopped": {
+      "tooLargeInUse": "项目里的「{{name}}」有 {{size}}，GitHub 不收（单个文件最大 2 GB）",
+      "tooLargeHistory": "以前用过的「{{name}}」有 {{size}}，GitHub 不收（单个文件最大 2 GB）",
+      "tooLargeSome": "项目里有一个超过 2 GB 的大文件，GitHub 不收",
+      "githubQuota": "GitHub 的大文件额度满了",
+      "repoTouched": "搬的时候 GitHub 上的 {{repo}} 被推进了别的东西，没有切换",
+      "pushRefused": "GitHub 拒收了推到 {{repo}} 的存档历史",
+      "workflows": "历史里有 .github/workflows/ 下的文件，GitHub 不让 AnimaQuill 写",
+      "defaultBranch": "GitHub 上 {{repo}} 的默认分支被改成了别的",
+      "notThere": "GitHub 上的 {{repo}} 核对下来缺东西，没有切换",
+      "lfsRefused": "GitHub 大文件存储拒收了文件",
+      "lfsChanged": "GitHub 上的 {{repo}} 里已经有一个同名但大小不同的大文件",
+      "linkedElsewhere": "{{repo}} 已经是另一个在线项目的仓库",
+      "archived": "GitHub 上的 {{repo}} 已归档，只能读",
+      "gone": "找不到 GitHub 上的 {{repo}} 了（被删了，或者不在 App 的授权范围里）",
+      "uninstalled": "GitHub App 被卸载了",
+      "suspended": "GitHub App 被暂停了",
+      "transferred": "GitHub 上的 {{repo}} 转到了别的账号",
+      "localBroken": "本机仓库读不出来了",
+      "linkChanged": "项目的仓库在搬的时候换了",
+      "other": "没能接着搬（{{reason}}）"
+    },
+    "fix": {
+      "tooLargeInUse": "先在项目里换成小一点的文件，再点“接着搬”。项目照旧存在本机仓库。",
+      "tooLargeHistory": "项目现在没用到它，但它还在上传记录里，这次没法跳过。可以取消搬家，项目照旧存在本机仓库。",
+      "githubQuota": "在 GitHub 上加了额度以后点“接着搬”，已经传上去的不重传；或者取消搬家。项目照旧存在本机仓库，照常编辑存档。",
+      "repoTouched": "可以换一个空仓库再搬；已经传上去的大文件留在原来那个仓库里。项目照旧存在本机仓库。",
+      "pushRefused": "看一下这个仓库在 GitHub 上的设置（比如分支保护规则），改好以后点“接着搬”；或者换一个仓库。",
+      "workflows": "这种历史现在不能搬，项目照旧存在本机仓库。",
+      "defaultBranch": "在 GitHub 的仓库设置里把默认分支改回项目的分支后点“接着搬”，或者换一个仓库。",
+      "notThere": "点“接着搬”会补齐再核对一次；还不行就换一个仓库。",
+      "lfsRefused": "过一会儿点“接着搬”；还不行就换一个仓库，或者取消搬家。",
+      "lfsChanged": "换一个仓库再搬。",
+      "linkedElsewhere": "换一个仓库再搬。",
+      "archived": "在 GitHub 上取消归档后点“接着搬”，或者换一个仓库。",
+      "gone": "换一个仓库再搬；或者把它放回 App 的授权范围以后点“接着搬”。",
+      "uninstalled": "重新安装 GitHub App 以后点“接着搬”。",
+      "suspended": "在 GitHub 上恢复 App 以后点“接着搬”。",
+      "transferred": "换一个仓库再搬。",
+      "localBroken": "先在存档那一行“从项目重新开始存档”，再重新搬。",
+      "linkChanged": "取消这次搬家，再重新开始。",
+      "other": "点“接着搬”再试一次；还不行就取消搬家，项目照旧存在本机仓库。"
+    },
+    "properties": {
+      "going": "本机仓库，正在搬到 GitHub {{percent}}%"
+    },
+    "copy": {
+      "name": "搬之前的本机仓库",
+      "value": "还在服务器上留着一份（{{size}}）"
+    },
+    "cancel": {
+      "title": "取消搬到 GitHub？",
+      "message": "项目照旧存在本机仓库。GitHub 上的 {{repo}} 和已经传上去的 {{size}} 留着——大文件不能单独删，不要的话在 GitHub 上删掉整个仓库。以后再搬到同一个仓库会接着搬，不重传。",
+      "messageNothing": "项目照旧存在本机仓库。GitHub 上的 {{repo}} 留着，不要的话在 GitHub 上删掉它。",
+      "confirm": "取消搬家",
+      "keep": "接着搬",
+      "done": "已取消搬家，项目照旧存在本机仓库。"
+    },
+    "connect": {
+      "message": "搬到 GitHub 要先连接你的 GitHub 账号：仓库建在你的账号下。连接好以后回到这里接着选仓库。",
+      "elsewhere": "搬到 GitHub 要先连接你的 GitHub 账号。请找部署这个服务器的人在“设置 › 服务器”里连接。",
+      "action": "连接 GitHub 账号"
+    },
+    "started": "开始搬到 GitHub：{{repo}}。搬的时候照常编辑，进度在状态栏。",
+    "startedElsewhere": "「{{name}}」开始搬到 GitHub：{{repo}}。",
+    "done": "「{{name}}」已搬到 GitHub：{{repo}}",
+    "failure": {
+      "unavailable": "服务器暂时没有回答，请再试一次。",
+      "busy": "操作太频繁，请稍后再试。",
+      "signedOut": "登录已失效，请重新登录。",
+      "notMoving": "这次搬家已经结束了。",
+      "switched": "已经切换到 GitHub 了，不能再取消。",
+      "notLocal": "这个项目已经不存在本机仓库里了。",
+      "localBroken": "本机仓库读不出来了，先在面板里“从项目重新开始存档”。",
+      "linkedElsewhere": "这个仓库已经是另一个在线项目的仓库。",
+      "alreadyLinked": "这个仓库已经是另一个在线项目的仓库。",
+      "other": "没能开始（{{code}}），请再试一次。"
+    }
   },
   "storage": {
     "download": {

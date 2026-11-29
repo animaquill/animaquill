@@ -72,6 +72,9 @@ const SAID_OF_REPOSITORIES = [
 /** What only GitHub has, which a server without it never shows. */
 const ONLY_GITHUB = new Set([
   "cloud.panel.action.openOnGitHub",
+  // Moving a repository here to GitHub: what it goes to, and its quota.
+  "cloud.panel.action.moveToGitHub",
+  "cloud.panel.action.seeQuota",
   "cloud.panel.action.reauthorize",
   "cloud.panel.action.reinstall",
   "cloud.panel.action.restoreApp",

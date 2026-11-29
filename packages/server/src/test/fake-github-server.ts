@@ -43,7 +43,7 @@ import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
  * - `GET /_fake/pack?repo=<number>` is a pack of everything its default branch reaches, for a real
  *   Git to read (`git index-pack`), with the commit of the branch in `x-fake-tip`.
  * - `POST /_fake/faults?<name>=<number>` sets those of its `faults` that are numbers, as
- *   `lfsDelayMs`; `GET /_fake/calls` is every call of the API, of Git and of Git LFS so far.
+ *   `lfsDelayMs`, and those that are yes or no (`1` for yes), as `lfsQuota`; `GET /_fake/calls` is every call of the API, of Git and of Git LFS so far.
  */
 
 const port = Number(process.env["PORT"] ?? "8400");
@@ -244,6 +244,7 @@ const server = createServer(async (incoming, outgoing) => {
           const faults = fake.faults as unknown as Record<string, unknown>;
           for (const [key, value] of url.searchParams)
             if (typeof faults[key] === "number") faults[key] = Number(value);
+            else if (typeof faults[key] === "boolean") faults[key] = value === "1";
           response = new Response(null, { status: 204 });
           break;
         }

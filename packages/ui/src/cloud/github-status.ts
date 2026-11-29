@@ -32,6 +32,7 @@ import type { TFunction } from "i18next";
 import { keptText, pauseDetail, pauseText } from "./repository-text.ts";
 import { unusableFix, unusableTitle } from "./unusable.ts";
 import { placedT } from "../i18n/i18n.ts";
+import type { MoveLine } from "./move-text.ts";
 
 /** An archive failing this long for GitHub's or the platform's sake is an error for people too. */
 export const FAILING_LONG_MS = 60 * 60_000;
@@ -56,7 +57,12 @@ export type GitHubCause =
   /** A repository of the server's own: its disk is full, and archives wait. */
   | "diskFull"
   /** ...or the folder of its repositories cannot be read, as a volume that is not mounted. */
-  | "reposUnreachable";
+  | "reposUnreachable"
+  /**
+   * A repository of the server's own on its way to GitHub (`MoveLine`): an error only where it
+   * stopped for people, and archiving goes on into it meanwhile.
+   */
+  | "moving";
 
 export interface GitHubState {
   readonly kind: GitHubKind;
@@ -106,13 +112,26 @@ export interface StatusInput {
   readonly unusable?: RepositoryUnusable;
   /** Connecting stopped before the project was on the platform, see `CloudPanel`. */
   readonly unfinished?: boolean;
+  /** Its repository here is moving to GitHub, as `moveLine` says it. */
+  readonly move?: MoveLine;
   /** Milliseconds since 1970. */
   readonly now: number;
 }
 
 /** How the open project stands with its repository, by what the platform says of it. */
 export function githubOfStatus(input: StatusInput, given: TFunction): GitHubState {
-  const state = githubOf(input, given);
+  const base = githubOf(input, given);
+  // What archiving needs people for comes first: a move waits for it too.
+  const { move } = input;
+  const state: GitHubState =
+    move && base.kind !== "error"
+      ? {
+          kind: move.attention ? "error" : "pending",
+          cause: "moving",
+          reason: move.bar,
+          fix: `${move.text}。${move.notes.join("")}`,
+        }
+      : base;
   return input.status?.repository?.place === "local" ? { ...state, local: true } : state;
 }
 
@@ -222,7 +241,8 @@ export function githubText(state: GitHubState, given: TFunction): string {
     state.cause === "noRepository" ||
     state.cause === "unfinished" ||
     state.cause === "diskFull" ||
-    state.cause === "reposUnreachable"
+    state.cause === "reposUnreachable" ||
+    state.cause === "moving"
   )
     return state.reason ?? t("github.text.error");
   if (state.cause === "conflicts" && state.count !== undefined && state.count > 0)
@@ -236,6 +256,7 @@ export function githubText(state: GitHubState, given: TFunction): string {
  */
 export function githubAbout(state: GitHubState, given: TFunction): string {
   const t = placedT(given, state.local ? "local" : undefined);
+  if (state.cause === "moving") return state.fix ?? state.reason ?? "";
   if (state.kind === "error")
     return t("github.about.error", {
       reason: (state.reason ?? "").replace(/。$/, ""),

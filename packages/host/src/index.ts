@@ -809,6 +809,10 @@ export interface CloudProjectSummary {
     readonly url: string;
     /** "local": a repository of the server's own. Missing: on GitHub. */
     readonly place?: "local";
+    /** See `RepositoryStatus.repository.movedFrom`: `local:<number>`. */
+    readonly movedFrom?: string;
+    /** It is being moved to GitHub, see `RepositoryMoves`. */
+    readonly moving?: true;
     readonly state: "ready" | "paused";
     /** Why archiving paused, see `RepositoryPause`. */
     readonly reason?: string;
@@ -1699,6 +1703,25 @@ export const repoHereOf = (repository: {
   readonly id: number;
 }): string => (repository.place === "local" ? `local:${repository.id}` : String(repository.id));
 
+/**
+ * Where a project's repository is, as places of assets go (`Here` of the core library): its name
+ * (`repoHereOf`), and the name of the repository of the server's own it was moved from, where it
+ * was (`movedFrom`): the same objects went along, so what was put there counts as here, also as it
+ * is still written so by pages that heard nothing of the move.
+ */
+export const hereOfRepository = (repository: {
+  readonly place?: RepositoryPlace | undefined;
+  readonly id: number;
+  readonly movedFrom?: { readonly repo: string } | string | undefined;
+}): { readonly repo: string; readonly alsoRepos?: readonly string[] } => {
+  const repo = repoHereOf(repository);
+  const moved =
+    typeof repository.movedFrom === "string" ? repository.movedFrom : repository.movedFrom?.repo;
+  return repository.place !== "local" && moved !== undefined && moved !== repo
+    ? { repo, alsoRepos: [moved] }
+    : { repo };
+};
+
 export const gitHubUrlOf = (
   repository: RepositoryStatus["repository"] | undefined,
 ): string | undefined =>
@@ -1720,6 +1743,21 @@ export interface RepositoryStatus {
     readonly clone?: string;
     readonly createdHere: boolean;
     readonly linkedAt: number;
+    /**
+     * For one on GitHub that a repository of the server's own was moved to (`RepositoryMoves`):
+     * what that one was called where places of assets say it (`local:<number>`), which counts as
+     * this one, see `hereOfRepository`.
+     */
+    readonly movedFrom?: { readonly repo: string };
+  };
+  /**
+   * The repository is being moved to GitHub, see `RepositoryMoves`: how far, and why it waits or
+   * stopped. Missing where it is not.
+   */
+  readonly move?: {
+    readonly phase: MovePhase;
+    readonly percent?: number;
+    readonly reason?: string;
   };
   /** "none": no repository; "ready": archiving goes as it should; "paused": see `reason`. */
   readonly state: "none" | "ready" | "paused";
@@ -1927,6 +1965,149 @@ export interface RepositoryAccess {
    * any other, "busy" while an archive runs).
    */
   restart?(project: string): Promise<RepositoryStatus>;
+  /**
+   * Moving a project's repository of the server's own to GitHub, its history and its large files
+   * with it, see `RepositoryMoves`. Missing where the platform does not do that.
+   */
+  readonly move?: RepositoryMoves;
+}
+
+/**
+ * How a move of a repository of the server's own to GitHub goes (`MoveStatus.phase`): "none",
+ * never asked for; "planned", counted, nothing chosen yet; then "pushing" the history, "uploading"
+ * the large files, "catchingUp" with what came meanwhile, "switching" the project over, which ends
+ * "done". "waiting" tries again by itself (`MoveStatus.retryAt`), "paused" and "stopped" wait for
+ * people, "cancelled" ended it before the project was switched. A newer platform may say others.
+ */
+export type MovePhase =
+  | "none"
+  | "planning"
+  | "planned"
+  | "pushing"
+  | "uploading"
+  | "catchingUp"
+  | "switching"
+  | "waiting"
+  | "paused"
+  | "stopped"
+  | "cancelled"
+  | "done"
+  | (string & {});
+
+/** The phases of a move that is on its way: past counting, neither done nor cancelled. */
+export const MOVING_PHASES: ReadonlySet<string> = new Set([
+  "pushing",
+  "uploading",
+  "catchingUp",
+  "switching",
+  "waiting",
+  "paused",
+  "stopped",
+]);
+
+/** A large file of a move, by its oid, with a path of the history that has it where known. */
+export interface MoveFile {
+  readonly oid: string;
+  readonly size: number;
+  readonly path?: string;
+}
+
+/**
+ * What keeps a project from moving at all, as counting found it or the platform says: archiving
+ * paused ("archivePaused", `paths` its reason), a merge or conflicts wait ("merging"), the history
+ * has a file larger than GitHub takes ("largeFile"), files under `.github/workflows/`, which the
+ * App may not write ("workflows"), or a large file the project uses now larger than GitHub's large
+ * file storage takes ("lfsTooLarge"). `paths`: which, some of them.
+ */
+export interface MoveBlocker {
+  readonly code:
+    "archivePaused" | "merging" | "largeFile" | "workflows" | "lfsTooLarge" | (string & {});
+  readonly paths?: readonly string[];
+}
+
+/** What moving a project takes, as last counted, see `RepositoryMoves.plan`. */
+export interface MovePlan {
+  /** The commit of the branch it was counted at; missing for a repository without an archive. */
+  readonly head?: string;
+  readonly commits: number;
+  /** The objects of Git, compressed, as they go. */
+  readonly gitBytes: number;
+  readonly lfs: {
+    /** Large files that go, and their bytes: those GitHub has already do not count. */
+    readonly count: number;
+    readonly bytes: number;
+    /** Files pointers name that the repository here does not have, which stay missing. */
+    readonly missing: number;
+    /** Larger than GitHub takes: only in the history (they stay behind), or used now. */
+    readonly tooLargeHistory: readonly MoveFile[];
+    readonly tooLargeInUse: readonly MoveFile[];
+  };
+  readonly blockers: readonly MoveBlocker[];
+  /** The branch moved since it was counted. */
+  readonly stale: boolean;
+}
+
+/** How a move goes, see `RepositoryMoves.status`. */
+export interface MoveStatus {
+  readonly phase: MovePhase;
+  /** Why it waits or stopped, a code, see the editor's words of it. */
+  readonly reason?: string;
+  /** What the platform said besides, for people who run it: GitHub's own words of a refusal. */
+  readonly detail?: string;
+  readonly plan?: MovePlan;
+  readonly progress?: {
+    /** The history is all there. */
+    readonly pushed: boolean;
+    readonly gitBytes: number;
+    readonly lfs: {
+      readonly count: number;
+      readonly bytes: number;
+      readonly done: number;
+      readonly doneBytes: number;
+      /** Not in the repository here, or not itself there: not moved. */
+      readonly missing: number;
+      readonly bad: number;
+    };
+  };
+  /** About how far, from 0 to 100. */
+  readonly percent?: number;
+  /** The repository on GitHub it goes to, once chosen. */
+  readonly target?: { readonly fullName: string; readonly url: string };
+  /** For "waiting": when it tries again, milliseconds since 1970. */
+  readonly retryAt?: number;
+  /** For a stop over a large file ("tooLarge"): which. */
+  readonly file?: MoveFile;
+  /** For "done": the repository here as it was, which stays until people take it away. */
+  readonly copy?: { readonly bytes: number };
+}
+
+/** A repository on GitHub a project moves to: a new private one, or one of theirs without a commit. */
+export type MoveChoice =
+  | { readonly create: { readonly name: string } }
+  | { readonly existing: { readonly id: number }; readonly confirmPublic?: boolean };
+
+/**
+ * Moving the repository of the server's own a project is saved to, to GitHub, as it is: every
+ * archive (the same commits), and the large files. The platform does it in the background; the
+ * project is edited and archived here meanwhile, and saved to GitHub once all of it is there.
+ * Refusals as `RepositoryAccess` has them, and: "notLocal" (not saved to a repository here),
+ * "localBroken", "blocked" (`RepositoryRefused.blockers`), "notAcknowledged" (large files whose cost
+ * people did not say they know), "notEmpty" (one of theirs that has commits), "moving" (on its way
+ * already), "notMoving", "switched" (cancelled too late: it is on GitHub).
+ */
+export interface RepositoryMoves {
+  status(project: string): Promise<MoveStatus>;
+  /** Counts what moving takes, as it is now (a few seconds, more for a long history). */
+  plan(project: string): Promise<MoveStatus>;
+  start(
+    project: string,
+    choice: MoveChoice,
+    options?: { readonly acknowledged?: boolean },
+  ): Promise<MoveStatus>;
+  pause(project: string): Promise<MoveStatus>;
+  resume(project: string): Promise<MoveStatus>;
+  /** Only until the project is switched over: it stays here, and what went to GitHub stays there. */
+  cancel(project: string): Promise<MoveStatus>;
 }
 
 /** A repository of the server's own that no project is saved to, see `localRepositories`. */
@@ -2066,7 +2247,16 @@ export type RepositoryRefusal =
   /** The history on GitHub is not rewritten (any more), see `RepositoryAccess.mergeNow`. */
   | "notRewritten"
   | "noCommonBase"
-  | "notUndoable";
+  | "notUndoable"
+  /** Moving to GitHub, see `RepositoryMoves`. */
+  | "notLocal"
+  | "localBroken"
+  | "blocked"
+  | "notAcknowledged"
+  | "notEmpty"
+  | "moving"
+  | "notMoving"
+  | "switched";
 
 /**
  * The platform did not do what was asked: always one of the codes of `RepositoryRefusal`, also where
@@ -2087,6 +2277,8 @@ export class RepositoryRefused extends Error {
   readonly why: string | undefined;
   /** For "quota": what is full, the number of projects ("count") or the bytes ("storage"). */
   readonly detail: "count" | "storage" | undefined;
+  /** For "blocked" (a move): what keeps the project from moving. */
+  readonly blockers: readonly MoveBlocker[] | undefined;
   constructor(
     code: RepositoryRefusal,
     more: {
@@ -2096,6 +2288,7 @@ export class RepositoryRefused extends Error {
       readonly retryAfter?: number;
       readonly why?: string;
       readonly detail?: "count" | "storage";
+      readonly blockers?: readonly MoveBlocker[];
     } = {},
   ) {
     super(`The platform refused: ${code}`);
@@ -2106,6 +2299,7 @@ export class RepositoryRefused extends Error {
     this.retryAfter = more.retryAfter;
     this.why = more.why;
     this.detail = more.detail;
+    this.blockers = more.blockers;
   }
 }
 
@@ -2404,6 +2598,8 @@ export interface CloudLinkRepository {
   readonly fullName: string;
   /** "local": a repository of the server's own. Missing: on GitHub. */
   readonly place?: "local";
+  /** One of the server's own it was moved from, see `RepositoryStatus.repository.movedFrom`. */
+  readonly movedFrom?: string;
 }
 
 /** How a link moves forward, and what it remembers from now on, see `CloudLinks.update`. */

@@ -1,3 +1,4 @@
+import type { ProjectStore } from "@animaquill/core";
 import {
   Circle,
   CircleAlert,
@@ -24,6 +25,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { githubAbout, githubText } from "../cloud/github-status.ts";
+import { fileNamerOf } from "../cloud/move-text.ts";
 import {
   cloudPanel,
   panelInputOf,
@@ -465,17 +467,24 @@ export const cloudOf = (workbench: {
         canDelete: boolean;
         takeBack: PanelInput["takeBack"];
         copyProblem: PanelInput["copyProblem"];
+        move: { getSnapshot(): NonNullable<PanelInput["move"]> } | undefined;
+        canMove: boolean;
       }
     | undefined;
+  session: { readonly store: ProjectStore | undefined };
 }) => {
   const unusable = workbench.cloud?.unusable;
   const takeBack = workbench.cloud?.takeBack;
   const copyProblem = workbench.cloud?.copyProblem;
+  const move = workbench.cloud?.move?.getSnapshot();
   return {
     ...(unusable && { unusable }),
     ...(workbench.cloud?.canDelete && { canDelete: true }),
     ...(takeBack && { takeBack }),
     ...(copyProblem && { copyProblem }),
+    ...(move && { move }),
+    ...(workbench.cloud?.canMove && { canMove: true }),
+    moveFile: fileNamerOf(workbench.session.store?.getState()?.assets),
   };
 };
 const noSnapshot = () => undefined;
@@ -516,17 +525,20 @@ function CloudPanelBubble({
   const isCounting = repository?.getSnapshot().archiveAt !== undefined;
 
   const session = snapshot.kind === "linked" ? snapshot.session : undefined;
+  const moving = snapshot.kind === "linked" ? snapshot.move : undefined;
   // The time moves on with the clock, and with every word from the platform: what it says
   // happened just now must not look as if it were still to come.
   useEffect(() => {
     const move = () => setNow(Date.now());
     const timer = setInterval(move, isCounting ? SECOND_MS : TICK_MS);
-    const stops = [repository?.subscribe(move), session?.subscribe(move)];
+    const stops = [repository?.subscribe(move), session?.subscribe(move), moving?.subscribe(move)];
     return () => {
       clearInterval(timer);
       for (const stop of stops) stop?.();
     };
-  }, [isCounting, repository, session]);
+  }, [isCounting, repository, session, moving]);
+  // A move to GitHub that people look at is asked about every few seconds.
+  useEffect(() => moving?.look(), [moving]);
   // Only as it opens.
   useEffect(() => {
     if (!repository) return;
@@ -616,6 +628,9 @@ function SaveStatuses({
   );
   // ...and how taking it back onto a copy made again goes, which is no part of the snapshot.
   useSyncExternalStore(cloud?.subscribe ?? noSubscription, () => cloud?.takeBack);
+  // ...and how moving its repository to GitHub goes.
+  const moving = outer.kind === "linked" ? outer.move : undefined;
+  useSyncExternalStore(moving?.subscribe ?? noSubscription, moving?.getSnapshot ?? noSnapshot);
   const open = useSyncExternalStore(shown.subscribe, shown.getSnapshot);
   // Until the project was looked at, nothing says how it stands.
   const known = useSyncExternalStore(

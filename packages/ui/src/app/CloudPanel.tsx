@@ -127,6 +127,14 @@ function Rows({
                     </a>
                   )}
                 </p>
+                {row.progress !== undefined && (
+                  <progress
+                    className={styles.progress}
+                    value={row.progress}
+                    max={1}
+                    aria-label={row.text}
+                  />
+                )}
                 {row.notes.map((note) => (
                   <p key={note} className={styles.note}>
                     {note}

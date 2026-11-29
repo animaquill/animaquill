@@ -14,6 +14,10 @@ import {
 import {
   CloudSignedOut,
   RepositoryRefused,
+  type MoveBlocker,
+  type MoveFile,
+  type MovePlan,
+  type MoveStatus,
   type PlatformBatchNext,
   type PlatformBatchState,
   type PlatformBatchTaken,
@@ -49,6 +53,9 @@ import {
  *   for a repository of the server's own: 201 or 202 with `{ project: { id, name }, copy }`
  * - `GET  <api>/local-repositories`, `POST <api>/projects/<project>/repository/restart`:
  *   repositories of the server's own
+ * - `GET  <api>/projects/<project>/repository/move`, `POST .../move/plan`, `POST .../move` with
+ *   `{ choice, acknowledged? }`, `POST .../move/pause`, `POST .../move/resume`, `DELETE .../move`:
+ *   moving one of them to GitHub
  *
  * What comes back is read field by field: a platform of another version can say more, or less.
  * A platform that does not answer for a while is "unavailable", like one that is not there: what
@@ -216,8 +223,14 @@ export const statusOf = (value: unknown): RepositoryStatus => {
           ...optional("clone", text(repository.clone)),
           createdHere: repository.createdHere === true,
           linkedAt: count(repository.linkedAt) ?? 0,
+          ...(repository.place !== "local" &&
+            isObject(repository.movedFrom) &&
+            text(repository.movedFrom.repo) !== undefined && {
+              movedFrom: { repo: text(repository.movedFrom.repo) as string },
+            }),
         },
       }),
+    ...optional("move", moveSummaryOf(value.move)),
     state,
     ...optional("reason", text(value.reason)),
     ...optional("gone", goneOf(value.gone)),
@@ -255,6 +268,96 @@ export const statusOf = (value: unknown): RepositoryStatus => {
     ...optional("generation", count(value.generation)),
     ...optional("copyProblem", copyProblemOf(value.copyProblem)),
     ...optional("rebuiltFrom", rebuiltFromOf(value.rebuiltFrom)),
+  };
+};
+
+/** How a move goes, as `RepositoryStatus.move` says it. */
+const moveSummaryOf = (value: unknown): RepositoryStatus["move"] => {
+  if (!isObject(value)) return undefined;
+  const phase = text(value.phase);
+  if (phase === undefined) return undefined;
+  return {
+    phase,
+    ...optional("percent", count(value.percent)),
+    ...optional("reason", text(value.reason)),
+  };
+};
+
+const moveFilesOf = (value: unknown): MoveFile[] =>
+  Array.isArray(value)
+    ? value.slice(0, 1000).flatMap((each) => {
+        if (!isObject(each)) return [];
+        const oid = text(each.oid);
+        const size = count(each.size);
+        return oid === undefined || size === undefined
+          ? []
+          : [{ oid, size, ...optional("path", text(each.path)) }];
+      })
+    : [];
+
+export const blockersOf = (value: unknown): MoveBlocker[] | undefined =>
+  Array.isArray(value)
+    ? value.slice(0, 100).flatMap((each) => {
+        const code = isObject(each) ? text(each.code) : undefined;
+        if (!isObject(each) || code === undefined) return [];
+        return [{ code, ...optional("paths", texts(each.paths)) }];
+      })
+    : undefined;
+
+const planOf = (value: unknown): MovePlan | undefined => {
+  if (!isObject(value) || !isObject(value.lfs)) return undefined;
+  const { lfs } = value;
+  return {
+    ...optional("head", text(value.head)),
+    commits: count(value.commits) ?? 0,
+    gitBytes: count(value.gitBytes) ?? 0,
+    lfs: {
+      count: count(lfs.count) ?? 0,
+      bytes: count(lfs.bytes) ?? 0,
+      missing: count(lfs.missing) ?? 0,
+      tooLargeHistory: moveFilesOf(lfs.tooLargeHistory),
+      tooLargeInUse: moveFilesOf(lfs.tooLargeInUse),
+    },
+    blockers: blockersOf(value.blockers) ?? [],
+    stale: value.stale === true,
+  };
+};
+
+/** How a move goes, as the platform said it, read field by field. */
+export const moveStatusOf = (value: unknown): MoveStatus => {
+  if (!isObject(value)) throw new Error("The platform's answer is not how a move goes");
+  const progress = isObject(value.progress) ? value.progress : undefined;
+  const lfs = isObject(progress?.lfs) ? progress.lfs : {};
+  const target = isObject(value.target) ? value.target : undefined;
+  const fullName = text(target?.fullName);
+  const file = isObject(value.file) ? moveFilesOf([value.file])[0] : undefined;
+  const copy = isObject(value.copy) ? count(value.copy.bytes) : undefined;
+  return {
+    phase: text(value.phase) ?? "none",
+    ...optional("reason", text(value.reason)),
+    ...optional("detail", text(value.detail)),
+    ...optional("plan", planOf(value.plan)),
+    ...(progress && {
+      progress: {
+        pushed: progress.pushed === true,
+        gitBytes: count(progress.gitBytes) ?? 0,
+        lfs: {
+          count: count(lfs.count) ?? 0,
+          bytes: count(lfs.bytes) ?? 0,
+          done: count(lfs.done) ?? 0,
+          doneBytes: count(lfs.doneBytes) ?? 0,
+          missing: count(lfs.missing) ?? 0,
+          bad: count(lfs.bad) ?? 0,
+        },
+      },
+    }),
+    ...optional("percent", count(value.percent)),
+    ...(fullName !== undefined && {
+      target: { fullName, url: text(target?.url) ?? "" },
+    }),
+    ...optional("retryAt", count(value.retryAt)),
+    ...optional("file", file),
+    ...(copy !== undefined && { copy: { bytes: copy } }),
   };
 };
 
@@ -303,6 +406,14 @@ const CODES: ReadonlySet<string> = new Set<RepositoryRefusal>([
   "notRewritten",
   "noCommonBase",
   "notUndoable",
+  "notLocal",
+  "localBroken",
+  "blocked",
+  "notAcknowledged",
+  "notEmpty",
+  "moving",
+  "notMoving",
+  "switched",
 ]);
 
 /**
@@ -379,7 +490,7 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
   const changeMs = options.changeTimeoutMs ?? CHANGE_TIMEOUT_MS;
 
   const call = async (
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "DELETE",
     path: string,
     body?: unknown,
     timeoutMs = lookMs,
@@ -395,6 +506,7 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
             headers: { ...options.changeHeaders, "content-type": "application/json" },
             body: JSON.stringify(body ?? {}),
           }),
+          ...(method === "DELETE" && { headers: { ...options.changeHeaders } }),
           signal,
         });
         return [answered, await answered.json().catch(() => undefined)] as const;
@@ -425,6 +537,7 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
         "retryAfter",
         Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
       ),
+      ...optional("blockers", blockersOf(answer.blockers)),
     });
   };
 
@@ -499,6 +612,42 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
     },
     async restart(project) {
       return statusOf(await call("POST", projectPath(project, "repository/restart"), {}, changeMs));
+    },
+    move: {
+      async status(project) {
+        return moveStatusOf(await call("GET", projectPath(project, "repository/move")));
+      },
+      async plan(project) {
+        // Counting a long history takes a while: as long as what changes something may.
+        return moveStatusOf(
+          await call("POST", projectPath(project, "repository/move/plan"), {}, changeMs),
+        );
+      },
+      async start(project, choice, how = {}) {
+        return moveStatusOf(
+          await call(
+            "POST",
+            projectPath(project, "repository/move"),
+            { choice, ...(how.acknowledged === true && { acknowledged: true }) },
+            changeMs,
+          ),
+        );
+      },
+      async pause(project) {
+        return moveStatusOf(
+          await call("POST", projectPath(project, "repository/move/pause"), {}, changeMs),
+        );
+      },
+      async resume(project) {
+        return moveStatusOf(
+          await call("POST", projectPath(project, "repository/move/resume"), {}, changeMs),
+        );
+      },
+      async cancel(project) {
+        return moveStatusOf(
+          await call("DELETE", projectPath(project, "repository/move"), undefined, changeMs),
+        );
+      },
     },
     async archiveNow(project, archive = {}) {
       return statusOf(

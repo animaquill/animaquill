@@ -440,9 +440,15 @@ export type CardAction =
   /** Back to the cover the editor makes. */
   | "autoCover"
   /** Lets go of its working copy on the platform, to have room there, see `Workbench.releasePlatform`. */
-  | "releasePlatform";
+  | "releasePlatform"
+  /** Its repository of the server's own to GitHub, see `Workbench.moveToGitHub`. */
+  | "moveToGitHub"
+  /** ...and how that goes, once it is on its way: the project open, with its panel. */
+  | "showMove";
 
 export interface CardContext {
+  /** The server moves repositories of its own to GitHub, see `CloudProjects.serverHasGitHub`. */
+  readonly moves?: boolean;
   /** How its folder is, where it has one and that is known. */
   readonly folder: FolderStatus | undefined;
   /** Bytes of copies of its files that this browser keeps and can let go of, see `releaseCopies`. */
@@ -494,6 +500,13 @@ export function cardActions(card: ProjectCard, context: CardContext): CardAction
   // What the platform has of it to copy, or what this browser has: not once both are gone.
   const hasContent = platform?.copy === "live" || card.key !== undefined;
   const savable = when(platform !== undefined && hasContent, "saveToFolder");
+  // A repository of the server's own goes to GitHub where the server has GitHub: the way to it,
+  // or how it goes once it is on its way. What keeps it back the dialog says.
+  const repository = platform?.repository;
+  const movable: CardAction[] =
+    context.moves === true && repository?.place === "local" && platform?.copy === "live"
+      ? [repository.moving ? "showMove" : "moveToGitHub"]
+      : [];
   const common: CardAction[] = [
     "open",
     // One that this browser has nothing of changes on the platform only, where that renames. One
@@ -525,9 +538,9 @@ export function cardActions(card: ProjectCard, context: CardContext): CardAction
       case "local":
         return [common, [...folderGone, ...kept], ["removeFromList"]];
       case "cloudHere":
-        return [common, [...savable, ...github], deletable];
+        return [common, [...savable, ...movable, ...github], deletable];
       case "cloudRemote":
-        return [common, [...savable, ...github], deletable];
+        return [common, [...savable, ...movable, ...github], deletable];
       case "onlyHere":
         return [common, ["saveCopy"], ["delete"]];
     }

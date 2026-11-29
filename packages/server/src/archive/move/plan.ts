@@ -204,6 +204,11 @@ export const planMove = async (
       tooLarge.push({ ...object, inUse: inUse.has(object.oid) });
     else moving.push(object);
   }
+  // A path of the history that names it, for people: one not archived yet has none.
+  const withPath = (object: LfsObject) => {
+    const path = history.pointers.get(object.oid)?.path;
+    return path === undefined ? object : { ...object, path };
+  };
   const blockers: { code: string; paths?: string[] }[] = [];
   if (history.largeFiles.length > 0)
     blockers.push({ code: "largeFile", paths: [...history.largeFiles] });
@@ -228,8 +233,8 @@ export const planMove = async (
         missing: missing.length,
         tooLargeHistory: tooLarge
           .filter((object) => !object.inUse)
-          .map(({ oid, size }) => ({ oid, size })),
-        tooLargeInUse: used.map(({ oid, size }) => ({ oid, size })),
+          .map(({ oid, size }) => withPath({ oid, size })),
+        tooLargeInUse: used.map(({ oid, size }) => withPath({ oid, size })),
       },
       blockers,
     },

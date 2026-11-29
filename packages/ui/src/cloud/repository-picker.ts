@@ -138,6 +138,8 @@ const KEEPS_OUT: ReadonlySet<string> = new Set<RepositoryRefusal>([
   "linkedElsewhere",
   "notPushable",
   "notFound",
+  // A move takes only a repository without any commit.
+  "notEmpty",
 ]);
 
 export class RepositoryPicker {
@@ -484,6 +486,21 @@ export class RepositoryPicker {
    * it refused shows in the snapshot, and the dialog stays.
    */
   async submit(): Promise<RepositoryStatus | undefined> {
+    const status = await this.submitWith((project, choice) => this.#access.link(project, choice));
+    if (status) this.#set({ linked: status });
+    return status;
+  }
+
+  /**
+   * Gives what people chose to `send`, in place of linking it, as moving a project there does: a
+   * repository the platform turns away shows in the list as one that cannot be chosen, a name that
+   * is taken at the name, as for linking. What else it refuses `takes` may take care of (true),
+   * or the snapshot says it (`failure`). Resolves to what `send` did, or undefined where it did not.
+   */
+  async submitWith<T>(
+    send: (project: string, choice: RepositoryLink) => Promise<T>,
+    takes?: (error: unknown) => boolean,
+  ): Promise<T | undefined> {
     if (!this.canSubmit) return undefined;
     const snapshot = this.#snapshot;
     const project = typeof this.#project === "function" ? this.#project() : this.#project;
@@ -495,7 +512,7 @@ export class RepositoryPicker {
     this.#checkTurn += 1;
     this.#set({ working: true, checking: false, failure: undefined });
     try {
-      const status = await this.#access.link(
+      const done = await send(
         project,
         choice
           ? {
@@ -505,10 +522,14 @@ export class RepositoryPicker {
             }
           : { create: { name: snapshot.name.trim() }, ...instead },
       );
-      this.#set({ working: false, linked: status });
-      return status;
+      this.#set({ working: false });
+      return done;
     } catch (error) {
       const code = codeOf(error);
+      if (!(choice && KEEPS_OUT.has(code)) && code !== "notInstalled" && takes?.(error)) {
+        this.#set({ working: false });
+        return undefined;
+      }
       if (choice && KEEPS_OUT.has(code)) {
         const refused = new Map(this.#snapshot.refused);
         refused.set(choice.id, {

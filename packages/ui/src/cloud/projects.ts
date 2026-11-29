@@ -15,6 +15,7 @@ import {
   type ProjectLog,
   type CloudRemoval,
   type CloudRemoveOptions,
+  type MoveStatus,
   type RepositoryStatus,
   type RepositoryUnusable,
   type IncomingProject,
@@ -24,7 +25,7 @@ import {
   type StoragePersistence,
   type WindowMemory,
   type LocalRepository,
-  repoHereOf,
+  hereOfRepository,
 } from "@animaquill/host";
 import { isSameHash } from "@animaquill/media";
 import type { TFunction } from "i18next";
@@ -36,6 +37,8 @@ import type { ProjectSession } from "../workbench/session.ts";
 import { loadProject, type CopySource, type LoadedProject } from "../folder/copies.ts";
 import { DownloadFailed, download, type Downloaded } from "./download.ts";
 import { RepositoryPicker } from "./repository-picker.ts";
+import { MoveWatch, isMoving } from "./move.ts";
+import { leftBehind } from "./move-text.ts";
 import {
   BRANCH_MENDS,
   connectRepositoryName,
@@ -101,6 +104,11 @@ export type CloudProjectsSnapshot =
       readonly made: boolean;
       /** How saving it to GitHub goes, where the platform does that. */
       readonly repository: RepositoryWatch | undefined;
+      /**
+       * How moving its repository of the server's own to GitHub goes, where the platform does
+       * that, see `MoveWatch`: also after it moved, for what is left of the one here.
+       */
+      readonly move?: MoveWatch | undefined;
     };
 
 /** What a project of the platform is like, as whoever opens it from a list knows it. */
@@ -308,7 +316,10 @@ const sameRepository = (
 ): boolean =>
   a === b ||
   (a !== null && a !== undefined && b !== null && b !== undefined
-    ? a.id === b.id && a.fullName === b.fullName && a.place === b.place
+    ? a.id === b.id &&
+      a.fullName === b.fullName &&
+      a.place === b.place &&
+      a.movedFrom === b.movedFrom
     : false);
 
 export class CloudProjects {
@@ -659,6 +670,17 @@ export class CloudProjects {
           environment: this.#options.repositoryEnvironment,
         }),
       });
+    const moves = access?.move;
+    const move =
+      moves &&
+      new MoveWatch({
+        moves,
+        project: link.project,
+        ...(this.#options.repositoryEnvironment && {
+          environment: this.#options.repositoryEnvironment,
+        }),
+        onDone: (status) => this.#moved(link, status, repository),
+      });
     this.#remembered = { name: link.name, owner: link.owner, repository: link.repository };
     this.#arriving = undefined;
     const stopSync = sync.subscribe(() => {
@@ -716,6 +738,8 @@ export class CloudProjects {
         this.#heardUnusable.delete(sync);
         sync.resume();
       }
+      // A move the status of archiving says goes on is followed from here on.
+      move?.heard(status.move);
       const { repository: saved } = status;
       // What a list says about it while the platform cannot be asked.
       if (saved)
@@ -724,14 +748,18 @@ export class CloudProjects {
             id: saved.id,
             fullName: saved.fullName,
             ...(saved.place === "local" && { place: "local" as const }),
+            ...(saved.movedFrom && { movedFrom: saved.movedFrom.repo }),
           },
         });
       else if (status.state === "none") this.#remember(link, { repository: null });
     });
+    const stopMove = move?.subscribe(() => this.#emitter.emit());
     this.#stopSession = () => {
       stopSync();
       stopRepository?.();
       repository?.close();
+      stopMove?.();
+      move?.close();
       this.#remember(link, { name: store.getState().manifest.name });
     };
     this.#set({
@@ -740,6 +768,7 @@ export class CloudProjects {
       link,
       made: !link.creating,
       repository,
+      move,
     });
     this.#remember(link, { name });
     void this.#keepStored();
@@ -1181,6 +1210,72 @@ export class CloudProjects {
    * of the start page, 5.1. What the platform said of the repository last tells more, as when the
    * project goes; syncing tells first.
    */
+  /** How moving the open project's repository to GitHub goes, see `MoveWatch`. */
+  get move(): MoveWatch | undefined {
+    const snapshot = this.#snapshot;
+    return snapshot.kind === "linked" ? snapshot.move : undefined;
+  }
+
+  /**
+   * Whether people can move the open project's repository to GitHub now: it is one of the server's
+   * own, the server has GitHub, and archiving into it has not lost it ("gone", "broken"). Who is
+   * not connected to GitHub yet connects first, see `Workbench.moveToGitHub`.
+   */
+  get canMove(): boolean {
+    const snapshot = this.#snapshot;
+    if (snapshot.kind !== "linked" || !snapshot.move || !this.serverHasGitHub) return false;
+    const status = snapshot.repository?.status;
+    if (status?.repository?.place !== "local") return false;
+    if (status.state === "paused" && (status.reason === "gone" || status.reason === "broken"))
+      return false;
+    return !isMoving(snapshot.move.status) && status.move === undefined;
+  }
+
+  /** Whether the server saves projects to GitHub, for anybody: who is not connected can connect. */
+  get serverHasGitHub(): boolean {
+    const who = this.#options.account?.getSnapshot();
+    return (
+      who?.status === "signedIn" &&
+      (who.repositories === undefined ||
+        who.repositories === "github" ||
+        who.githubConfigured === true)
+    );
+  }
+
+  /**
+   * The open project's repository moved to GitHub, as this window saw it go: what the platform says
+   * of the repository now, and people are told, with the way to it.
+   */
+  #moved(link: CloudLink, status: MoveStatus, repository: RepositoryWatch | undefined): void {
+    void repository?.refresh();
+    const { notifications } = this.#options;
+    const t = this.#t;
+    const target = status.target;
+    const name = this.#options.session.store?.getState().manifest.name ?? link.name ?? "";
+    notifications.push(
+      t("move.done", {
+        name,
+        repo: target?.fullName ?? "",
+        interpolation: { escapeValue: false },
+      }),
+      {
+        stays: true,
+        // What did not go along, once: the panel says nothing of the move any more.
+        ...(leftBehind(status, t).length > 0 && {
+          warning: { text: leftBehind(status, t).join("") },
+        }),
+        ...(target?.url && {
+          actions: [
+            {
+              label: t("cloud.panel.action.openOnGitHub"),
+              run: () => void window.open(target.url, "_blank", "noopener,noreferrer"),
+            },
+          ],
+        }),
+      },
+    );
+  }
+
   get unusable(): RepositoryUnusable | undefined {
     const snapshot = this.#snapshot;
     if (snapshot.kind !== "linked") return undefined;
@@ -2372,8 +2467,11 @@ export class CloudProjects {
    */
   #hereOf(link: CloudLink): Here {
     const who = this.#options.account?.getSnapshot();
+    // A repository on GitHub that one of the server's own was moved to is called that too.
+    const repository = link.repository ? hereOfRepository(link.repository) : undefined;
     return {
-      repo: link.repository ? repoHereOf(link.repository) : undefined,
+      repo: repository?.repo,
+      ...(repository?.alsoRepos && { alsoRepos: repository.alsoRepos }),
       owner: link.owner ?? (who?.status === "signedIn" ? who.id : undefined),
     };
   }

@@ -21,6 +21,8 @@ import { githubOfStatus, type GitHubState } from "./github-status.ts";
 import type { RepositoryWatchSnapshot } from "./repository-watch.ts";
 import type { CloudProblem, CloudSnapshot, CloudState } from "./session.ts";
 import { unusableFix, unusableKind, unusableLine, unusableWays } from "./unusable.ts";
+import type { MoveWatchSnapshot } from "./move.ts";
+import { fileNameOf, moveLine, type FileNamer, type MoveLine } from "./move-text.ts";
 
 /**
  * The one place in a project that says how it stands with the platform, see the design of the
@@ -95,6 +97,14 @@ export type PanelActionId =
   | "saveCopy"
   /** Copies what clones a repository of the server's own (`git clone …`). */
   | "copyClone"
+  /** Moves a repository of the server's own to GitHub, history and large files, see `MoveFlow`. */
+  | "moveToGitHub"
+  /** ...and what people can do while it goes, see `MoveWay`. */
+  | "pauseMove"
+  | "resumeMove"
+  | "cancelMove"
+  | "retargetMove"
+  | "seeQuota"
   /** Archiving starts over into a new repository of the server's own, one gone or broken. */
   | "recreateLocal"
   | "restartLocal";
@@ -122,6 +132,8 @@ export interface PanelRow {
   /** Where people see it, as the repository on GitHub. */
   readonly link?: { readonly label: string; readonly url: string };
   readonly actions: readonly PanelAction[];
+  /** How far something on its way got, from 0 to 1, as a move to GitHub. */
+  readonly progress?: number;
 }
 
 export interface CloudPanel {
@@ -185,6 +197,12 @@ export interface PanelInput {
    * while the window waits for it to try again, see `CloudProjects.copyProblem`.
    */
   readonly copyProblem?: CloudCopyProblem;
+  /** For "linked": how moving its repository of the server's own to GitHub goes, see `MoveWatch`. */
+  readonly move?: Pick<MoveWatchSnapshot, "status" | "leftMs" | "asking">;
+  /** For "linked": people can move it to GitHub now, see `CloudProjects.canMove`. */
+  readonly canMove?: boolean;
+  /** What the project calls a large file of the move, see `FileNamer`. */
+  readonly moveFile?: FileNamer;
   /** Milliseconds since 1970. */
   readonly now: number;
 }
@@ -217,6 +235,9 @@ export function panelInputOf(
     | "canDelete"
     | "takeBack"
     | "copyProblem"
+    | "move"
+    | "canMove"
+    | "moveFile"
   >,
 ): PanelInput {
   if (snapshot.kind === "none") return { kind: "none", ...more };
@@ -394,6 +415,19 @@ export function cloudPanel(input: PanelInput, given: TFunction): CloudPanel {
   const isAway = state === "offline" || state === "reconnecting";
   const { unusable } = input;
   // The third status: how it stands with its repository.
+  // Its repository here moving to GitHub: how far, why it waits or stopped, and what helps.
+  const moving: MoveLine | undefined =
+    isLocal && input.move
+      ? moveLine(
+          input.move.status,
+          {
+            leftMs: input.move.leftMs,
+            now,
+            file: input.moveFile ?? ((file) => ({ name: fileNameOf(file) })),
+          },
+          t,
+        )
+      : undefined;
   const github =
     watch || unusable
       ? githubOfStatus(
@@ -401,6 +435,7 @@ export function cloudPanel(input: PanelInput, given: TFunction): CloudPanel {
             status,
             ...(unusable && { unusable }),
             ...(isUnfinished && { unfinished: true }),
+            ...(moving && { move: moving }),
             now,
           },
           t,
@@ -447,6 +482,32 @@ export function cloudPanel(input: PanelInput, given: TFunction): CloudPanel {
           tone: "attention",
         }),
       );
+    } else if (repository && isLocal && moving) {
+      const asking = input.move?.asking;
+      const asked: Record<string, PanelActionId> = {
+        pause: "pauseMove",
+        resume: "resumeMove",
+        cancel: "cancelMove",
+      };
+      const target = input.move?.status?.target;
+      rows.push({
+        ...row("repository", moving.text, {
+          notes: [
+            ...moving.notes,
+            ...(target ? [t("move.note.target", { repo: target.fullName, ...plain })] : []),
+          ],
+          tone: moving.attention ? "attention" : "plain",
+          actions: moving.ways.map((id, index) => ({
+            ...action(id, index === 0 && moving.attention ? { kind: "primary" } : {}),
+            // One thing at a time: what was asked has to be answered first.
+            enabled: asking === undefined,
+            ...(asking !== undefined && asked[asking] === id && { label: t("move.asking") }),
+          })),
+        }),
+        ...(input.move?.status?.percent !== undefined && {
+          progress: Math.min(1, input.move.status.percent / 100),
+        }),
+      });
     } else if (repository && isLocal) {
       const isStale = watch.trouble !== undefined && watch.trouble !== "signedOut";
       rows.push(
@@ -455,7 +516,10 @@ export function cloudPanel(input: PanelInput, given: TFunction): CloudPanel {
             ...(isStale ? [t("cloud.panel.repository.stale")] : []),
             ...(repository.clone ? [t("repository.cloneWhere")] : []),
           ],
-          actions: repository.clone ? [action("copyClone")] : [],
+          actions: [
+            ...(input.canMove ? [action("moveToGitHub")] : []),
+            ...(repository.clone ? [action("copyClone")] : []),
+          ],
         }),
       );
     } else if (repository) {
@@ -581,7 +645,8 @@ export function cloudPanel(input: PanelInput, given: TFunction): CloudPanel {
       const kept = keptText(status, t);
       const isBusy = status.archiving || watch.archiveAt !== undefined;
       const detail = isFailing ? pauseDetail(status, t) : undefined;
-      const isError = github?.kind === "error";
+      // A move that stopped says so on the row of the repository, not again here.
+      const isError = github?.kind === "error" && github.cause !== "moving";
       const archived = archiveText(status, watch.archiveAt, now, t);
       // A merge of what changed on GitHub lately says so first (the design, 10).
       const merged =

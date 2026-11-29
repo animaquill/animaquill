@@ -69,6 +69,8 @@ const repositoryOf = (value: unknown): Repository | undefined => {
     private: value.private === true,
     url: text(value.url) ?? "",
     ...(value.place === "local" && { place: "local" as const }),
+    ...(value.place !== "local" && optional("movedFrom", text(value.movedFrom))),
+    ...(value.moving === true && { moving: true as const }),
     state: value.state === "paused" ? "paused" : "ready",
     ...optional("reason", text(value.reason)),
     ...optional("checkedAt", count(value.checkedAt)),

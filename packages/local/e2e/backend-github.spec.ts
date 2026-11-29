@@ -5,10 +5,11 @@
  * editor's site; its credentials go into the data folder for this user alone, and the API starts
  * again with them while the page waits; then installing it, and connecting the account, which
  * the person of this machine stays; a new project is saved to GitHub; and a commit someone pushes
- * there is found by asking, as no webhook reaches this computer. Then each step gone back on: the
- * account disconnected and connected again, the App deleted on GitHub and found again, the server on
- * another port than the App has on GitHub, another App in place of this one (its files kept), and
- * an App the server cannot start with.
+ * there is found by asking, as no webhook reaches this computer. A project made before connecting
+ * stays in a repository here, and moving it to GitHub connects first and comes back to that. Then
+ * each step gone back on: the account disconnected and connected again, the App deleted on GitHub
+ * and found again, the server on another port than the App has on GitHub, another App in place of
+ * this one (its files kept), and an App the server cannot start with.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
@@ -135,7 +136,7 @@ const openSignedIn = async (page: Page) => {
 test("from the settings: the App made, installed and the account connected; projects go to GitHub, and what others push there is found", async ({
   page,
 }, info) => {
-  test.setTimeout(360_000);
+  test.setTimeout(540_000);
   const problems = watch(page);
   await page.goto(await backend.addressToOpen());
   await expect(page.locator("[data-cloud-list]").first()).toHaveAttribute(
@@ -185,11 +186,49 @@ test("from the settings: the App made, installed and the account connected; proj
     timeout: 30_000,
   });
   await expect(installed.locator('[data-step="connect"]')).toHaveAttribute("data-state", "current");
+  await page.keyboard.press("Escape");
 
-  // Connecting the account: the person of this machine, with the account of GitHub.
-  await installed.getByTestId("github-connect").click();
-  await expect(page).toHaveURL(`${backend.editor}/`, { timeout: 30_000 });
-  const connected = (await openServerSettings(page, true)).getByTestId("github-steps");
+  // Not connected yet: a new project is saved here, and moving it to GitHub connects first, and
+  // comes back to the dialog of the move.
+  await page.getByRole("button", { name: "新建项目" }).first().click();
+  const makingHere = page.locator("dialog[data-create-phase]");
+  await makingHere.getByRole("textbox", { name: "项目名称" }).fill("先存在本机的片子");
+  await makingHere.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(makingHere).toHaveAttribute("data-create-phase", "done", { timeout: 60_000 });
+  await makingHere.getByRole("button", { name: "完成" }).click();
+  const repositoryStatus = page.locator('footer [data-save-status="github"]');
+  await expect(repositoryStatus).toContainText("本机仓库", { timeout: 60_000 });
+  await expect(repositoryStatus).toContainText("已同步", { timeout: 90_000 });
+  await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "项目属性…", exact: true }).click();
+  const properties = page.getByTestId("project-properties");
+  await properties
+    .getByRole("navigation", { name: "项目属性的分组" })
+    .getByRole("button", { name: "存放和同步" })
+    .click();
+  await properties.getByRole("button", { name: "搬到 GitHub…" }).click();
+  const connectFirst = page.getByRole("dialog", { name: "搬到 GitHub" });
+  await expect(connectFirst).toContainText("要先连接你的 GitHub 账号");
+  await connectFirst.getByRole("button", { name: "连接 GitHub 账号" }).click();
+  // Back from GitHub: the dialog of the move, as people left it, counted.
+  const move = page.getByRole("dialog", { name: "搬到 GitHub" });
+  await expect(move).toHaveAttribute("data-move-stage", "ready", { timeout: 60_000 });
+  await expect(move.locator('[data-move-fact="history"]')).toHaveText(/^\d+ 次存档$/);
+  if (info.project.name === "backend-chromium")
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await move.screenshot({ path: info.outputPath(`move-after-connect-${colorScheme}.png`) });
+    }
+  await page.emulateMedia({ colorScheme: null });
+  await move.getByRole("textbox", { name: "仓库名" }).fill("moved-here");
+  await move.getByRole("button", { name: /^搬到 GitHub/ }).click();
+  await expect(page.getByText("「先存在本机的片子」已搬到 GitHub：octo/moved-here")).toBeVisible({
+    timeout: 180_000,
+  });
+  await expect(repositoryStatus).toContainText("GitHub 仓库", { timeout: 60_000 });
+
+  // Connected: the person of this machine, with the account of GitHub.
+  const connected = (await openServerSettings(page)).getByTestId("github-steps");
   await expect(connected.getByTestId("github-connect-done")).toContainText("已连接 octo", {
     timeout: 30_000,
   });
@@ -211,7 +250,9 @@ test("from the settings: the App made, installed and the account connected; proj
   await expect(making).toHaveAttribute("data-create-phase", "done", { timeout: 60_000 });
   await making.getByRole("button", { name: "完成" }).click();
   const listed = await api(page, "/api/projects");
-  const id = listed.projects[0].id as string;
+  const id = (listed.projects as { id: string; name: string }[]).find(
+    (each) => each.name === "存到 GitHub 的片子",
+  )!.id;
   const status = await api(page, `/api/projects/${id}/repository`);
   expect(status.repository).toMatchObject({ place: "github" });
   const repo = status.repository.id as number;

@@ -177,10 +177,14 @@ import { CURRENT_FORMAT_VERSION } from "@animaquill/schema";
  * project that does not fit the format, refusing the commands of the project properties; 0.3.143 keeps
  * messages of other conversations in a conversation (a turn they start is a message of people
  * marked `from`, one read in the middle of a task an entry of its own), which an older page takes
- * for words of people, or drops. Undefined: every editor. An editor that is not a release ("dev")
+ * for words of people, or drops; 0.3.157 moves projects of repositories of the server's own to
+ * GitHub, after which the places of their assets still name the repository here (`local:<number>`)
+ * and count only for a page that knows the repository on GitHub by that name too, as an older page
+ * does not: it takes those files for missing, and sends them again or leaves them out of what it
+ * downloads. Undefined: every editor. An editor that is not a release ("dev")
  * is as new as the code.
  */
-export const OLDEST_EDITOR: string | undefined = "0.3.143";
+export const OLDEST_EDITOR: string | undefined = "0.3.157";
 
 const VERSION = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/;
 

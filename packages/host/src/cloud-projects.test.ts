@@ -70,6 +70,20 @@ describe("the list of projects of the platform", () => {
     expect(projectSummaryOf({ ...FULL, somethingNew: true })).toEqual(FULL);
   });
 
+  test("reads a repository moved here from one of the server's own, and one on its way", () => {
+    const moved = { ...FULL.repository, movedFrom: "local:3" };
+    expect(projectSummaryOf({ ...FULL, repository: moved })?.repository?.movedFrom).toBe("local:3");
+    const going = { ...FULL.repository, place: "local", moving: true, movedFrom: "local:2" };
+    expect(projectSummaryOf({ ...FULL, repository: going })?.repository).toMatchObject({
+      place: "local",
+      moving: true,
+    });
+    // Moved from nowhere: one of the server's own is no name of another.
+    expect(projectSummaryOf({ ...FULL, repository: going })?.repository).not.toHaveProperty(
+      "movedFrom",
+    );
+  });
+
   test("reads when the copy is let go of, and when it was", () => {
     expect(
       projectSummaryOf({ id: "p1", name: "a", updatedAt: 5, releaseAt: 99, openedAt: 7 }),

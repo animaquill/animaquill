@@ -3,9 +3,11 @@ import { desc, eq } from "drizzle-orm";
 import type { Db } from "../database.ts";
 import { deleteAtOf, unusableReasonOf } from "../archive/links.ts";
 import {
+  MOVING_PHASES,
   projectCovers,
   projectRepos,
   projects,
+  repoMoves,
   type CopyProblem,
   type CopyState,
   type PauseReason,
@@ -79,6 +81,13 @@ export interface ProjectSummary {
     readonly private: boolean;
     /** Which provider it is on: missing for GitHub, as before there was another. */
     readonly place?: "local";
+    /**
+     * For one on GitHub that a repository of the server's own was moved to (archive/move/): what
+     * that was called where places of assets say it (`local:<number>`), which counts as this one.
+     */
+    readonly movedFrom?: string;
+    /** It is being moved to GitHub now, see archive/move/. */
+    readonly moving?: true;
     /** Where people see it: only on GitHub. */
     readonly url?: string;
     readonly state: "ready" | "paused";
@@ -209,6 +218,8 @@ export const listProjects = async (
       archivedSeq: projectRepos.archivedSeq,
       nextAttemptAt: projectRepos.nextAttemptAt,
       transientSince: projectRepos.transientSince,
+      movedFrom: projectRepos.movedFrom,
+      movePhase: repoMoves.phase,
       coverEtag: projectCovers.etag,
       coverAt: projectCovers.updatedAt,
       coverChosen: projectCovers.chosen,
@@ -217,6 +228,7 @@ export const listProjects = async (
     .from(projects)
     .leftJoin(projectRepos, eq(projectRepos.projectId, projects.id))
     .leftJoin(projectCovers, eq(projectCovers.projectId, projects.id))
+    .leftJoin(repoMoves, eq(repoMoves.projectId, projects.id))
     .where((options.access ?? OWNER_ONLY).visible(userId))
     .orderBy(desc(projects.updatedAt))
     .limit(MOST);
@@ -284,6 +296,10 @@ export const listProjects = async (
         ...(row.provider === "local"
           ? { place: "local" as const }
           : { url: `${options.webUrl}/${row.ownerLogin}/${row.repoName}` }),
+        ...(row.provider === "github" &&
+          row.movedFrom !== null && { movedFrom: `local:${row.movedFrom.repoId}` }),
+        ...(row.movePhase !== null &&
+          MOVING_PHASES.includes(row.movePhase) && { moving: true as const }),
         state,
         ...(state === "paused" && row.pauseReason && { reason: row.pauseReason }),
         ...(checkedAt !== undefined && { checkedAt }),

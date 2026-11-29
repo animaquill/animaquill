@@ -180,7 +180,7 @@ export interface ChoiceRefusal {
 }
 
 export type UnusableReason =
-  "current" | "notPushable" | "archived" | "linked" | "hasProject" | "notFound";
+  "current" | "notPushable" | "archived" | "linked" | "hasProject" | "notFound" | "notEmpty";
 
 /**
  * Why a repository cannot be chosen, or undefined where it can: as the list says, and as the
@@ -197,6 +197,7 @@ export function unusableReason(
   if (choice.linked || refusal?.code === "linkedElsewhere") return "linked";
   if (refusal?.code === "hasProject") return "hasProject";
   if (refusal?.code === "notFound") return "notFound";
+  if (refusal?.code === "notEmpty") return "notEmpty";
   return undefined;
 }
 

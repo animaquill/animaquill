@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CloudSignedOut, gitHubUrlOf, RepositoryRefused } from "./index.ts";
+import { CloudSignedOut, gitHubUrlOf, hereOfRepository, RepositoryRefused } from "./index.ts";
 import { browserRepository, statusOf } from "./repository.ts";
 
 /** Saving projects to repositories through a platform's API, as a browser does it. */
@@ -509,5 +509,125 @@ describe("repositories through the platform", () => {
       ["POST", "/projects/p1/batches/m1/undo"],
       ["POST", "/projects/p1/batches/m2/undo"],
     ]);
+  });
+});
+
+describe("moving a repository of the server's own to GitHub", () => {
+  const PLAN = {
+    head: "c".repeat(40),
+    commits: 326,
+    gitBytes: 48_000_000,
+    lfs: {
+      count: 37,
+      bytes: 6_200_000_000,
+      missing: 1,
+      tooLargeHistory: [{ oid: "d".repeat(64), size: 2_300_000_000, path: "assets/old.mov" }],
+      tooLargeInUse: [],
+    },
+    blockers: [],
+    stale: false,
+  };
+
+  test("counts, starts, pauses, goes on and cancels, and reads how it goes field by field", async () => {
+    const { access, sent } = platform((request) => {
+      if (request.method === "POST" && request.url.endsWith("/move"))
+        return Response.json(
+          {
+            error: "blocked",
+            blockers: [{ code: "workflows", paths: [".github/workflows/ci.yml"] }, { nope: 1 }],
+          },
+          { status: 409 },
+        );
+      if (request.url.endsWith("/move/plan"))
+        return Response.json({ phase: "planned", plan: PLAN, later: "what a newer one says" });
+      return Response.json({
+        phase: request.method === "DELETE" ? "cancelled" : "stopped",
+        reason: "tooLarge",
+        plan: PLAN,
+        progress: {
+          pushed: true,
+          gitBytes: 48_000_000,
+          lfs: { count: 37, bytes: 6_200_000_000, done: 12, doneBytes: 2_100_000_000 },
+        },
+        percent: 37,
+        target: { fullName: "ada/my-trailer", url: "https://github.com/ada/my-trailer" },
+        file: { oid: "e".repeat(64), size: 2_300_000_000, path: "assets/end.mov" },
+      });
+    });
+    const moves = access.move!;
+    expect(await moves.plan("p1")).toEqual({ phase: "planned", plan: PLAN });
+    const status = await moves.status("p1");
+    expect(status).toMatchObject({
+      phase: "stopped",
+      reason: "tooLarge",
+      percent: 37,
+      target: { fullName: "ada/my-trailer" },
+      file: { oid: "e".repeat(64), size: 2_300_000_000, path: "assets/end.mov" },
+    });
+    expect(status.progress?.lfs).toEqual({
+      count: 37,
+      bytes: 6_200_000_000,
+      done: 12,
+      doneBytes: 2_100_000_000,
+      missing: 0,
+      bad: 0,
+    });
+    const refused = await moves
+      .start("p1", { create: { name: "my-trailer" } }, { acknowledged: true })
+      .catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(RepositoryRefused);
+    expect(refused).toMatchObject({
+      code: "blocked",
+      blockers: [{ code: "workflows", paths: [".github/workflows/ci.yml"] }],
+    });
+    await moves.pause("p1");
+    await moves.resume("p1");
+    expect((await moves.cancel("p1")).phase).toBe("cancelled");
+    expect(sent.map(({ method, url, body }) => [method, url.slice(28), body])).toEqual([
+      ["POST", "/projects/p1/repository/move/plan", {}],
+      ["GET", "/projects/p1/repository/move", undefined],
+      [
+        "POST",
+        "/projects/p1/repository/move",
+        { choice: { create: { name: "my-trailer" } }, acknowledged: true },
+      ],
+      ["POST", "/projects/p1/repository/move/pause", {}],
+      ["POST", "/projects/p1/repository/move/resume", {}],
+      ["DELETE", "/projects/p1/repository/move", undefined],
+    ]);
+    // What changes something says so, as every request that does.
+    expect(sent.at(-1)?.headers).toEqual({ "x-animaquill": "1" });
+  });
+
+  test("the status says where a repository on GitHub was moved from, and a move on its way", () => {
+    const read = statusOf({
+      ...STATUS,
+      repository: { ...STATUS.repository, movedFrom: { repo: "local:3" } },
+      move: { phase: "uploading", percent: 37, reason: 5 },
+    });
+    expect(read.repository?.movedFrom).toEqual({ repo: "local:3" });
+    expect(read.move).toEqual({ phase: "uploading", percent: 37 });
+    // One of the server's own was moved from nothing.
+    expect(
+      statusOf({
+        ...STATUS,
+        repository: { ...STATUS.repository, place: "local", movedFrom: { repo: "local:3" } },
+      }).repository?.movedFrom,
+    ).toBeUndefined();
+  });
+
+  test("a repository on GitHub that one here was moved to is called that too, as places go", () => {
+    expect(hereOfRepository({ place: "github", id: 7, movedFrom: { repo: "local:3" } })).toEqual({
+      repo: "7",
+      alsoRepos: ["local:3"],
+    });
+    expect(hereOfRepository({ id: 7, movedFrom: "local:3" })).toEqual({
+      repo: "7",
+      alsoRepos: ["local:3"],
+    });
+    expect(hereOfRepository({ place: "github", id: 7 })).toEqual({ repo: "7" });
+    expect(hereOfRepository({ place: "local", id: 3, movedFrom: "local:2" })).toEqual({
+      repo: "local:3",
+    });
   });
 });

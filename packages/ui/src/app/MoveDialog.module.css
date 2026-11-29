@@ -1,0 +1,157 @@
+/* What goes, as counting found it: a word on the left, its value and what to know under it. */
+.facts {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 12px;
+  padding: 10px 12px;
+  background: var(--aq-bg-input);
+  border-radius: 4px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.fact dt {
+  color: var(--aq-text-muted);
+}
+
+.fact dd {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  color: var(--aq-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts[aria-busy="true"] .fact dd {
+  color: var(--aq-text-muted);
+}
+
+.cost {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.cost a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--aq-link);
+}
+
+.problem {
+  color: var(--aq-warning-text);
+}
+
+/* Something that stays behind, which people should know of: not something that keeps them back. */
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 7px 10px;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  background: var(--aq-warning-soft);
+  border: 1px solid var(--aq-warning-line);
+  border-radius: 4px;
+}
+
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--aq-warning-text);
+}
+
+.knows {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 12px;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  cursor: pointer;
+}
+
+.knows input[type] {
+  width: auto;
+  margin: 2px 0 0;
+}
+
+/* The one thing that keeps the project from moving, and what helps. */
+.blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  background: var(--aq-warning-soft);
+  border: 1px solid var(--aq-warning-line);
+  border-radius: 4px;
+}
+
+.blocked > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--aq-warning-text);
+}
+
+.content p.blockedText,
+p.blockedText[class] {
+  margin: 0 0 4px;
+  color: var(--aq-text-strong);
+}
+
+p.blockedFix[class] {
+  margin: 0;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.blockedWays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.link {
+  padding: 0;
+  color: var(--aq-link);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+p.replacing[class] {
+  margin: -4px 0 12px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.footer > span {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.footer > div {
+  margin-left: auto;
+}

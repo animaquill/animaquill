@@ -7,6 +7,7 @@ import { CloudPanelBody } from "../app/CloudPanel.tsx";
 import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { cloudOf, storedOf } from "../app/StatusBar.tsx";
 import { cloudPanel, panelInputOf, type PanelActionId } from "../cloud/panel.ts";
+import { isMoving, type MoveWatchSnapshot } from "../cloud/move.ts";
 import settings from "../settings/Settings.module.css";
 import { formatSize } from "../transfer/transfer.ts";
 import { Facts, Group, Heading, Row, Small, length, moment } from "./parts.tsx";
@@ -81,6 +82,13 @@ export function StorageGroup({
   useSyncExternalStore(session?.subscribe ?? noSubscription, session?.getSnapshot ?? nothing);
   const repository = outer?.kind === "linked" ? outer.repository : undefined;
   useSyncExternalStore(repository?.subscribe ?? noSubscription, repository?.getSnapshot ?? nothing);
+  // ...and how moving it to GitHub goes, asked often while the group is open.
+  const moving = outer?.kind === "linked" ? outer.move : undefined;
+  const move = useSyncExternalStore(
+    moving?.subscribe ?? noSubscription,
+    moving?.getSnapshot ?? nothing,
+  );
+  useEffect(() => moving?.look(), [moving]);
   const known = useSyncExternalStore(
     workbench.cloudKnown.subscribe,
     workbench.cloudKnown.getSnapshot,
@@ -104,12 +112,29 @@ export function StorageGroup({
             name: state.manifest.name,
             ...storedOf(workbench),
             ...cloudOf(workbench),
+            // The way to GitHub is on the row of the repository above, once.
+            canMove: false,
             now,
           }),
           t,
         )
       : undefined;
   const assets = summary?.size?.assets;
+  // The repository as the platform says it now (it follows a move to GitHub), else as the list did.
+  const live = repository?.status?.repository;
+  const saved = live
+    ? {
+        place: live.place,
+        private: live.private,
+        fullName: live.fullName,
+        moved: live.movedFrom !== undefined,
+      }
+    : summary?.repository && {
+        place: summary.repository.place ?? "github",
+        private: summary.repository.private,
+        fullName: summary.repository.fullName,
+        moved: summary.repository.movedFrom !== undefined,
+      };
   /** What a fact of the platform says: still being asked, not said, or what it is. */
   const said = (value: string | undefined): string =>
     summary === undefined
@@ -117,7 +142,8 @@ export function StorageGroup({
       : (value ?? t("projectProps.storage.notSaid"));
   /** What people press of the panel: what asks something or leaves goes on without the properties. */
   const run = (id: PanelActionId) => {
-    if (id !== "archiveNow" && id !== "retry" && id !== "recheck") workbench.projectNav.close();
+    if (!["archiveNow", "retry", "recheck", "pauseMove", "resumeMove"].includes(id))
+      workbench.projectNav.close();
     workbench.runCloudAction(id);
   };
   /** Ways out, as the panel of the platform has them: the properties close first. */
@@ -203,23 +229,42 @@ export function StorageGroup({
                         summary?.createdAt === undefined ? undefined : moment(summary.createdAt),
                       ),
                     ],
-                    ...(summary?.repository
+                    ...(saved
                       ? ([
-                          summary.repository.place === "local"
+                          saved.place === "local"
                             ? ([
                                 placedT(t, "local")("projectProps.storage.repository"),
-                                t("projectProps.storage.localRepository"),
+                                <MovableRepository
+                                  key="repository"
+                                  move={move}
+                                  canMove={cloud?.canMove === true}
+                                  onMove={() => {
+                                    workbench.projectNav.close();
+                                    workbench.runCloudAction("moveToGitHub");
+                                  }}
+                                />,
                               ] as const)
                             : ([
                                 t("projectProps.storage.repository"),
                                 t(
-                                  summary.repository.private
+                                  saved.private
                                     ? "projectProps.storage.repositoryPrivate"
                                     : "projectProps.storage.repositoryPublic",
-                                  { name: summary.repository.fullName },
+                                  { name: saved.fullName },
                                 ),
                               ] as const),
-                          [t("projectProps.storage.archivedAt"), moment(summary.archive?.at)],
+                          // What is left of the repository here a project moved to GitHub from.
+                          ...(saved.place !== "local" && saved.moved && move?.status?.copy
+                            ? ([
+                                [
+                                  t("move.copy.name"),
+                                  t("move.copy.value", {
+                                    size: formatSize(move.status.copy.bytes),
+                                  }),
+                                ],
+                              ] as const)
+                            : []),
+                          [t("projectProps.storage.archivedAt"), moment(summary?.archive?.at)],
                         ] as const)
                       : []),
                   ]}
@@ -471,5 +516,34 @@ function DefaultStorageRows({
         }}
       />
     </Row>
+  );
+}
+
+/**
+ * The repository here a project is saved to, in its properties: the way to GitHub where the server
+ * has GitHub ("搬到 GitHub…"), and how far that is while it goes: what people can do about it is on
+ * the row of the repository under "同步", as in the panel.
+ */
+function MovableRepository({
+  move,
+  canMove,
+  onMove,
+}: {
+  readonly move: MoveWatchSnapshot | undefined;
+  readonly canMove: boolean;
+  readonly onMove: () => void;
+}) {
+  const t = useRepositoryT();
+  const status = move?.status;
+  const going = isMoving(status);
+  return (
+    <span className={styles.listRow} data-move={going ? status?.phase : undefined}>
+      <span>
+        {going
+          ? t("move.properties.going", { percent: status?.percent ?? 0 })
+          : t("projectProps.storage.localRepository")}
+      </span>
+      {!going && canMove && <Small onClick={onMove}>{t("move.action")}</Small>}
+    </span>
   );
 }

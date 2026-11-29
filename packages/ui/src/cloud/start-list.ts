@@ -90,6 +90,8 @@ export interface CloudRow {
         readonly url: string | undefined;
         /** "local": one of the server's own, which what the card says is of. Missing: GitHub. */
         readonly place?: "local";
+        /** It is being moved to GitHub, see `CloudProjectSummary.repository.moving`. */
+        readonly moving?: true;
       }
     | undefined;
   /** When it last changed: as the platform says, and where it does not, as this browser knows. */
@@ -297,6 +299,7 @@ export function composeStartList(input: StartInput): StartLists {
         fullName: summary.repository.fullName,
         url: summary.repository.url || undefined,
         ...(summary.repository.place === "local" && { place: "local" as const }),
+        ...(summary.repository.moving && { moving: true as const }),
       },
       updatedAt: summary.updatedAt,
       key: copy?.link.key,
@@ -448,7 +451,10 @@ type Remembered = Pick<CloudLinkChange, "name" | "repository" | "owner">;
 const sameRepository = (a: CloudLink["repository"], b: CloudLink["repository"]): boolean =>
   a === b ||
   (a !== null && a !== undefined && b !== null && b !== undefined
-    ? a.id === b.id && a.fullName === b.fullName
+    ? a.id === b.id &&
+      a.fullName === b.fullName &&
+      a.place === b.place &&
+      a.movedFrom === b.movedFrom
     : false);
 
 export class StartList {
@@ -605,7 +611,14 @@ export class StartList {
         continue;
       }
       const repository = summary.repository
-        ? { id: summary.repository.id, fullName: summary.repository.fullName }
+        ? {
+            id: summary.repository.id,
+            fullName: summary.repository.fullName,
+            ...(summary.repository.place === "local" && { place: "local" as const }),
+            ...(summary.repository.movedFrom !== undefined && {
+              movedFrom: summary.repository.movedFrom,
+            }),
+          }
         : summary.attention === "noRepository"
           ? null
           : undefined;

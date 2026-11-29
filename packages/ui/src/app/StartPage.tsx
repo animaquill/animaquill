@@ -966,6 +966,7 @@ function CardItem({
     coverChosen: covers.get(card.id)?.chosen === true,
     renamesOnline,
     releasable: kept?.limit != null && use?.state === "live",
+    moves: workbench.repositories?.move !== undefined && workbench.cloud?.serverHasGitHub === true,
   });
   const menu = (): MenuItem[][] =>
     groups.map((group) =>
@@ -1377,6 +1378,13 @@ function useCardActions(
         case "switchRepository":
           if (card.project !== undefined && cloud)
             run(() => cloud.switchRepositoryOf(card.project as string, card.name));
+          return;
+        case "moveToGitHub":
+          if (card.project !== undefined)
+            run(() => workbench.moveToGitHub({ id: card.project as string, name: card.name }));
+          return;
+        case "showMove":
+          thenOpen(card, async () => workbench.cloudPanel.set(true));
           return;
         case "rename":
           setRenaming(card.id);

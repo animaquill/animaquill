@@ -10,6 +10,7 @@ import {
   repoMerges,
   repoMoveObjects,
   repoMoves,
+  type MoveFile,
   type MovePhase,
   type MoveProgress,
 } from "../../schema.ts";
@@ -143,9 +144,12 @@ type MoveRow = typeof repoMoves.$inferSelect;
 class MoveStopped extends Error {
   override name = "MoveStopped";
   readonly reason: string;
-  constructor(reason: string, detail = reason) {
+  /** The large file it stopped over, for people ("tooLarge"). */
+  readonly file: MoveFile | undefined;
+  constructor(reason: string, detail = reason, file?: MoveFile) {
     super(detail);
     this.reason = reason;
+    this.file = file;
   }
 }
 
@@ -252,6 +256,7 @@ export class RepoMover {
         error.message,
       );
     if (stopped) {
+      if (stopped.file) await this.#progress(row.projectId, { stoppedOn: stopped.file });
       log.warn(
         { project: row.projectId, reason: stopped.reason, detail: stopped.message.slice(0, 200) },
         "moving to GitHub stopped",
@@ -522,14 +527,14 @@ export class RepoMover {
     // What the project has now (the pointers of the head, and what the platform noted here) has
     // to go, all of it: one GitHub does not take stops the move, never left behind.
     const inUse = new Set([...history.atHead, ...known.map((object) => object.oid)]);
-    const tooLarge = (object: LfsObject, why: string) =>
-      new MoveStopped(
+    const tooLarge = (object: LfsObject, why: string) => {
+      const path = history.pointers.get(object.oid)?.path;
+      return new MoveStopped(
         "tooLarge",
-        `${history.pointers.get(object.oid)?.path ?? object.oid} (${object.size} bytes): ${why}`.slice(
-          0,
-          300,
-        ),
+        `${path ?? object.oid} (${object.size} bytes): ${why}`.slice(0, 300),
+        { oid: object.oid, size: object.size, ...(path !== undefined && { path }) },
       );
+    };
     const used = lfs.tooLarge.find((object) => object.inUse);
     if (used) throw tooLarge(used, "larger than GitHub takes");
     const upsert = async (

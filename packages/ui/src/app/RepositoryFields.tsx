@@ -19,6 +19,7 @@ export function RepositoryFields({
   onOpenProject,
   onRestore,
   only,
+  purpose,
 }: {
   readonly picker: RepositoryPicker;
   /**
@@ -46,6 +47,11 @@ export function RepositoryFields({
     | undefined;
   /** Only a new repository, as for a new project, which has nothing to choose between. */
   readonly only?: "create" | undefined;
+  /**
+   * What the repository is for: a move takes only one without any commit, which is what the
+   * dialog says of a repository that may have some, in place of what linking keeps of it.
+   */
+  readonly purpose?: "move" | undefined;
 }) {
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(picker.subscribe, picker.getSnapshot);
@@ -55,7 +61,14 @@ export function RepositoryFields({
   // An empty box is not wrong yet: it says so only once there was something in it.
   const showProblem = problem !== undefined && !(problem === "empty" && name === "");
   const isBusy = disabled || snapshot.working;
-  const note = choice && !picker.unusable(choice) ? choiceNote(choice, t) : undefined;
+  const note =
+    choice && !picker.unusable(choice)
+      ? purpose === "move"
+        ? choice.empty
+          ? undefined
+          : t("move.dialog.mustBeEmpty")
+        : choiceNote(choice, t)
+      : undefined;
 
   return (
     <>

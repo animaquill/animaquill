@@ -64,7 +64,7 @@ import {
   memoryChatImages,
   memoryKeys,
   newSyncId,
-  repoHereOf,
+  hereOfRepository,
   type LeftOver,
   type DownloadStore,
   type ProjectSummary,
@@ -245,6 +245,31 @@ import { cloudMarksKey } from "../start/cards.ts";
 import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
 import { OnlineNames } from "../start/online-names.ts";
 import { PanelRegistry, type PanelDefinition } from "./panels.ts";
+import { RepositoryPicker } from "../cloud/repository-picker.ts";
+import { connectRepositoryName } from "../cloud/repository-text.ts";
+import { MoveFlow, rememberMoveAfterConnect, takeMoveAfterConnect } from "../cloud/move.ts";
+import { fileNamerOf } from "../cloud/move-text.ts";
+
+/** What people press in the panel that shows how it goes right there: the panel stays. */
+const STAYS_IN_PANEL: ReadonlySet<PanelActionId> = new Set([
+  "archiveNow",
+  "retry",
+  "recheck",
+  "pauseMove",
+  "resumeMove",
+]);
+
+/** Refusals of a move that have words of their own, see `move.failure`. */
+const MOVE_REFUSALS: ReadonlySet<string> = new Set([
+  "unavailable",
+  "busy",
+  "signedOut",
+  "notMoving",
+  "switched",
+  "notLocal",
+  "localBroken",
+  "linkedElsewhere",
+]);
 
 /** What every window of the editor is in, as a project, see `Workbench.clearThisComputer`. */
 const THIS_PAGE = "~page";
@@ -331,12 +356,14 @@ export class Workbench {
       cloud?.kind === "linked" ? cloud.repository?.getSnapshot().status?.repository : undefined;
     if (repository === undefined) return undefined;
     // The same object while it is the same, as what is worked out from it is kept by it, and as
-    // the server says it (`local:<number>` for a repository of its own).
-    const repo = repoHereOf(repository);
-    if (this.#here?.repo !== repo) this.#here = { repo };
+    // the server says it (`local:<number>` for a repository of its own). A repository on GitHub
+    // that one of the server's own was moved to is called that too: what was put there went along.
+    const here = hereOfRepository(repository);
+    if (this.#here?.repo !== here.repo || this.#here.alsoRepos?.[0] !== here.alsoRepos?.[0])
+      this.#here = here;
     return this.#here;
   };
-  #here: { readonly repo: string } | undefined;
+  #here: { readonly repo: string; readonly alsoRepos?: readonly string[] } | undefined;
   /**
    * The files of assets of the open project on their way into the large file storage of its
    * repository, see `AssetUploads`.
@@ -2211,9 +2238,23 @@ export class Workbench {
     await this.#openForAiFromAddress();
     // Who is signed in comes when it comes: the editor does not wait for it.
     if (this.account) void this.#followAccount(this.account);
-    // Back from GitHub, in the middle of setting it up: where that stands, in its settings.
+    // Back from GitHub, in the middle of setting it up: where that stands, in its settings. Where
+    // people connected to move a project there, that dialog again.
     this.#githubOutcome = this.localServer?.takeGitHubOutcome();
-    if (this.#githubOutcome) this.openSettings({ group: "server", depth: 1 });
+    const moving = takeMoveAfterConnect();
+    if (this.#githubOutcome === "connected" && moving) {
+      this.#githubOutcome = undefined;
+      void this.#moveOnceSignedIn(moving);
+    } else if (this.#githubOutcome) this.openSettings({ group: "server", depth: 1 });
+  }
+
+  /** The dialog of a move that people connected GitHub for, once the account says who they are. */
+  async #moveOnceSignedIn(moving: { readonly project: string; readonly name: string }) {
+    const account = this.account;
+    if (!account) return;
+    await account.refresh(true);
+    if (account.getSnapshot().status !== "signedIn") return;
+    await this.moveToGitHub({ id: moving.project, name: moving.name });
   }
 
   /** How the step of setting up GitHub that brought this page back ended: once, for its settings. */
@@ -2910,7 +2951,7 @@ export class Workbench {
     }
     if (!cloud) return;
     // These show how they go in the panel itself; the others ask something, or leave.
-    if (id !== "archiveNow" && id !== "retry" && id !== "recheck") this.cloudPanel.set(false);
+    if (!STAYS_IN_PANEL.has(id)) this.cloudPanel.set(false);
     switch (id) {
       case "switchRepository":
         void cloud.switchRepository();
@@ -2971,7 +3012,194 @@ export class Workbench {
       case "copyClone":
         void this.copyCloneCommand();
         break;
+      case "moveToGitHub":
+        void this.moveToGitHub();
+        break;
+      case "pauseMove":
+        void this.#askMove("pause");
+        break;
+      case "resumeMove":
+        void this.#askMove("resume");
+        break;
+      case "cancelMove":
+        void this.cancelMove();
+        break;
+      case "retargetMove": {
+        const target = cloud.move?.status?.target?.fullName;
+        void this.moveToGitHub(undefined, target === undefined ? {} : { replacing: target });
+        break;
+      }
+      case "seeQuota":
+        window.open(GITHUB_BILLING, "_blank", "noopener,noreferrer");
+        break;
     }
+  }
+
+  /** Pauses or goes on with the move of the open project to GitHub, saying what did not go. */
+  async #askMove(what: "pause" | "resume"): Promise<void> {
+    const move = this.cloud?.move;
+    if (!move) return;
+    const outcome = await move[what]();
+    if (outcome.kind === "refused") this.#moveRefused(outcome.code);
+  }
+
+  #moveRefused(code: string): void {
+    const { t } = this;
+    this.notifications.push(
+      t(
+        (MOVE_REFUSALS.has(code)
+          ? `move.failure.${code}`
+          : "move.failure.other") as "move.failure.other",
+        {
+          code,
+        },
+      ),
+    );
+  }
+
+  /**
+   * "取消搬家": only until the project is switched over. It stays saved here, as it is; what went
+   * to GitHub stays there, which only deleting the repository there takes away.
+   */
+  async cancelMove(): Promise<void> {
+    const { t } = this;
+    const move = this.cloud?.move;
+    if (!move) return;
+    const status = move.status;
+    const target = status?.target?.fullName ?? "";
+    const sent = status?.progress?.lfs.doneBytes ?? 0;
+    const sure = await this.dialogs.confirm({
+      title: t("move.cancel.title"),
+      message: t(sent > 0 ? "move.cancel.message" : "move.cancel.messageNothing", {
+        repo: target,
+        size: formatSize(sent),
+        interpolation: { escapeValue: false },
+      }),
+      confirm: t("move.cancel.confirm"),
+      cancel: t("move.cancel.keep"),
+      keep: true,
+    });
+    if (!sure) return;
+    const outcome = await move.cancel();
+    if (outcome.kind === "refused") this.#moveRefused(outcome.code);
+    else this.notifications.push(t("move.cancel.done"));
+  }
+
+  /**
+   * "搬到 GitHub…" (the design of moving, 2.1): the open project's repository of the server's own,
+   * or `project`'s from the start page, with its history and large files. Someone not connected
+   * to GitHub connects first, and comes back to this dialog (`MOVE_AFTER_CONNECT`). Resolves to
+   * whether the move started.
+   */
+  async moveToGitHub(
+    project?: { readonly id: string; readonly name: string },
+    options: { readonly replacing?: string } = {},
+  ): Promise<boolean> {
+    const { t, cloud, dialogs, account } = this;
+    const moves = this.repositories?.move;
+    const access = this.repositories;
+    if (!cloud || !moves || !access || !account) return false;
+    const open = cloud.getSnapshot();
+    const id = project?.id ?? (open.kind === "linked" ? open.link.project : undefined);
+    if (id === undefined) return false;
+    const name = project?.name ?? this.session.store?.getState().manifest.name ?? "";
+    await account.refresh();
+    const who = account.getSnapshot();
+    if (who.status !== "signedIn") {
+      void this.signIn();
+      return false;
+    }
+    // Not connected to GitHub yet, on a server that has it: connect, and come back to this.
+    if (who.repositories === "local" && who.githubConfigured === true) {
+      const connect = this.localServer?.connectGitHub.bind(this.localServer);
+      const answer = await dialogs.choose({
+        title: t("move.title"),
+        message: t(connect ? "move.connect.message" : "move.connect.elsewhere"),
+        choices: connect
+          ? [{ id: "connect", label: t("move.connect.action"), kind: "primary" }]
+          : [],
+      });
+      if (answer !== "connect" || !connect) return false;
+      rememberMoveAfterConnect({ project: id, name });
+      if (!(await this.leavePage())) {
+        rememberMoveAfterConnect(undefined);
+        return false;
+      }
+      try {
+        await connect();
+      } catch (error) {
+        console.warn("Connecting GitHub did not start", error);
+        rememberMoveAfterConnect(undefined);
+        this.notifications.push(t("settings.localServer.github.connectFailed"));
+      }
+      return false;
+    }
+    const isOpen = open.kind === "linked" && open.link.project === id;
+    const archive = isOpen ? open.repository?.status : undefined;
+    const picker = new RepositoryPicker({
+      access,
+      project: id,
+      name: connectRepositoryName(undefined, name),
+      precheck: {},
+      owner: who.name,
+      appInstalled: who.appInstalled,
+    });
+    void picker.refresh();
+    const state = isOpen ? this.session.store?.getState() : undefined;
+    const namer = fileNamerOf(state?.assets);
+    const flow = new MoveFlow({
+      moves,
+      project: id,
+      picker,
+      acknowledged: () => this.lfsAccount.acknowledged,
+      archive,
+      ...(options.replacing !== undefined && { replacing: true }),
+    });
+    void this.lfsAccount.refresh();
+    void flow.count();
+    const started = await dialogs.move({
+      title: t("move.title"),
+      flow,
+      installApp: () => void this.installApp(),
+      // A file of the history, by what the project calls it where it uses it now.
+      file: (path) =>
+        namer(
+          flow.getSnapshot().status?.plan?.lfs.tooLargeInUse.find((each) => each.path === path) ?? {
+            oid: "",
+            size: 0,
+            path,
+          },
+        ),
+      ...(isOpen && {
+        reveal: (asset: string) => {
+          const manifest = this.session.store?.getState().manifest.id;
+          if (manifest !== undefined)
+            this.revealResource(projectResourceId(manifest, "asset", asset));
+        },
+        showArchive: () => this.cloudPanel.set(true),
+      }),
+      ...(options.replacing !== undefined && { replacing: options.replacing }),
+    });
+    const status = flow.getSnapshot().status;
+    flow.close();
+    if (!started || !status) return false;
+    // What it said of the account counts for uploads too.
+    void this.lfsAccount.refresh();
+    // The project open now follows it from here on (also one that opened meanwhile).
+    const now = cloud.getSnapshot();
+    const followed = now.kind === "linked" && now.link.project === id;
+    if (followed) {
+      now.move?.take(status);
+      void now.repository?.refresh();
+    }
+    this.notifications.push(
+      t(followed ? "move.started" : "move.startedElsewhere", {
+        name,
+        repo: status.target?.fullName ?? "",
+        interpolation: { escapeValue: false },
+      }),
+    );
+    return true;
   }
 
   /**

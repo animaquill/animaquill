@@ -3,6 +3,8 @@ import type { ConflictList } from "../cloud/conflicts.ts";
 import type { CloudCreate } from "../cloud/create.ts";
 import type { OpeningAction, OpeningRow, RepositoryOpening } from "../cloud/open-repository.ts";
 import type { RepositoryPicker } from "../cloud/repository-picker.ts";
+import type { MoveFlow } from "../cloud/move.ts";
+import type { MoveFileShown } from "../cloud/move-text.ts";
 import { Emitter } from "./emitter.ts";
 
 export interface PromptOptions {
@@ -116,6 +118,24 @@ export interface RepositoryDialogOptions {
   readonly picker: RepositoryPicker;
   /** Leaves the page to install the GitHub App, where it is not on the account. */
   readonly installApp?: () => void;
+}
+
+/**
+ * "搬到 GitHub": a project's repository of the server's own, its history and large files, into a
+ * repository people choose on GitHub, see `MoveFlow`. Answers true once the move started.
+ */
+export interface MoveDialogOptions {
+  readonly title: string;
+  readonly flow: MoveFlow;
+  /** Leaves the page to install the GitHub App, where it is not on the account. */
+  readonly installApp?: () => void;
+  /** What the project calls a large file of the move, and the way to it in the project. */
+  readonly file: (path: string) => MoveFileShown;
+  readonly reveal?: (asset: string) => void;
+  /** Where archiving waits for people: the panel, which says what helps. */
+  readonly showArchive?: () => void;
+  /** Another repository for a move that stopped: the one it went to, which it leaves as it is. */
+  readonly replacing?: string;
 }
 
 /** Making a new project: of this computer, or of the platform, see `CloudCreate`. */
@@ -263,6 +283,7 @@ export type DialogRequest =
   | ({ readonly kind: "choice"; readonly id: number } & ChoiceOptions)
   | ({ readonly kind: "form"; readonly id: number } & FormOptions)
   | ({ readonly kind: "repository"; readonly id: number } & RepositoryDialogOptions)
+  | ({ readonly kind: "move"; readonly id: number } & MoveDialogOptions)
   | ({ readonly kind: "create"; readonly id: number } & CreateDialogOptions)
   | ({ readonly kind: "openRepository"; readonly id: number } & OpenRepositoryDialogOptions)
   | ({ readonly kind: "reconcile"; readonly id: number } & ReconcileDialogOptions)
@@ -332,6 +353,11 @@ export class Dialogs {
    */
   async repository(options: RepositoryDialogOptions): Promise<boolean> {
     return (await this.#ask({ kind: "repository", id: this.#nextId++, ...options })) === true;
+  }
+
+  /** Resolves to whether the move started, see `MoveDialogOptions`. */
+  async move(options: MoveDialogOptions): Promise<boolean> {
+    return (await this.#ask({ kind: "move", id: this.#nextId++, ...options })) === true;
   }
 
   /**

@@ -21,6 +21,7 @@ import {
   repoMoves,
 } from "../../schema.ts";
 import { SyncHub } from "../../sync/hub.ts";
+import { listProjects } from "../../sync/list.ts";
 import { API, WEB_URL, clock, quiet, world, type World } from "../../test/archive-support.ts";
 import { createTestDatabase, TEST_DATABASE, type TestDatabase } from "../../test/database.ts";
 import { git, hasGit } from "../../test/git-http.ts";
@@ -404,7 +405,16 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
         movedFrom: { repo: m.here },
       });
       expect(status.move).toBeUndefined();
-      expect((await service().moves.status(user(), m.project)).phase).toBe("done");
+      const moved = await service().moves.status(user(), m.project);
+      expect(moved.phase).toBe("done");
+      // What is left of the repository here, which people can see the size of.
+      expect(moved.copy?.bytes).toBeGreaterThan(0);
+      // The list says so too, for the places of assets bound to the old name.
+      const listed = (
+        await listProjects(t.db, w.userId, { webUrl: WEB_URL, now: Date.now() })
+      ).projects.find((each) => each.id === m.project);
+      expect(listed?.repository).toMatchObject({ movedFrom: m.here });
+      expect(listed?.repository?.moving).toBeUndefined();
 
       // The old one says where it went, and takes no push.
       const row = (await moveRow(m.project))!;
@@ -995,12 +1005,19 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     const { repo } = await startMove(m);
     expect(await mover().run(m.project)).toEqual({ kind: "stopped", reason: "tooLarge" });
     expect((await moveRow(m.project))!.detail).toContain("media/used.mov");
+    // Which file, for people: the editor says what the project calls it.
+    expect(await service().moves.status(user(), m.project)).toMatchObject({
+      phase: "stopped",
+      reason: "tooLarge",
+      file: { oid: oidOf(used), size: used.length, path: "media/used.mov" },
+    });
     expect(await linkRow(m.project)).toMatchObject({ provider: "local", movedFrom: null });
     expect(await known()).toEqual(before);
     expect(repo.lfs.has(oidOf(used))).toBe(false);
     // Taking 55 MB: the one in use goes, the one only the history has stays behind, here.
     w.github.faults.lfsMaxBytes = 55 * 1024 * 1024;
-    await service().moves.resume(user(), m.project);
+    // Going on, it is no longer said.
+    expect((await service().moves.resume(user(), m.project)).file).toBeUndefined();
     expect((await runMove(m)).at(-1)).toEqual({ kind: "done" });
     expect(repo.lfs.has(oidOf(used))).toBe(true);
     expect(repo.lfs.has(oidOf(old))).toBe(false);
