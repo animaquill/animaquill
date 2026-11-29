@@ -253,6 +253,7 @@ export const platformSpaceOf = (value: unknown): PlatformSpace | undefined => {
       name,
       bytes,
       state,
+      ...(each.place === "local" && { place: "local" as const }),
       ...(each.releasable === true && why === undefined && { releasable: true as const }),
       ...optional("why", why),
     });

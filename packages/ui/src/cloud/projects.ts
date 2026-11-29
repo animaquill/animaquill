@@ -28,7 +28,7 @@ import {
 } from "@animaquill/host";
 import { isSameHash } from "@animaquill/media";
 import type { TFunction } from "i18next";
-import { placedT } from "../i18n/i18n.ts";
+import { followingT, placedT, type RepositoryWords } from "../i18n/i18n.ts";
 import type { Dialogs } from "../workbench/dialogs.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { Notifications } from "../workbench/notifications.ts";
@@ -108,6 +108,8 @@ export interface CloudProjectAbout {
   readonly name?: string;
   /** See `CloudProjectSummary.copy`. */
   readonly copy?: string;
+  /** Where its repository is, for the words of opening it: see `CloudProjectSummary.repository`. */
+  readonly place?: RepositoryWords | undefined;
 }
 
 /** What a closed window can leave on a project, see `CloudProjectsOptions.leftBehind`. */
@@ -334,8 +336,12 @@ export class CloudProjects {
   /** Waiting for the open project to be on the platform, by its id there, see `#whenOnline`. */
   #arriving: { readonly project: string; readonly arrived: Promise<boolean> } | undefined;
 
+  /** The words of the open project: of the place of its repository, see `place`. */
+  readonly #t: TFunction;
+
   constructor(options: CloudProjectsOptions) {
     this.#options = options;
+    this.#t = followingT(options.t, () => this.place);
     options.account?.subscribe(() => {
       const session = this.session;
       if (options.account?.getSnapshot().status !== "signedIn" || !session) return;
@@ -359,6 +365,23 @@ export class CloudProjects {
   /** How saving the open project to GitHub goes, where it syncs and the platform does that. */
   get repository(): RepositoryWatch | undefined {
     return this.#snapshot.kind === "linked" ? this.#snapshot.repository : undefined;
+  }
+
+  /**
+   * Where the repository of the open project is, for what is said of it (`placedT`): as its status
+   * says, and until there is one, as its link remembers. Undefined: GitHub, none, or not known.
+   */
+  get place(): "local" | undefined {
+    const snapshot = this.#snapshot;
+    if (snapshot.kind !== "linked") return undefined;
+    const said = snapshot.repository?.status?.repository;
+    if (said) return said.place === "local" ? "local" : undefined;
+    return snapshot.link.repository?.place;
+  }
+
+  /** The words of a project whose repository is at `place`, whichever project is open. */
+  #tOf(place: RepositoryWords | undefined): TFunction {
+    return placedT(this.#options.t, place);
   }
 
   /** The sync of the open project, where it has one. */
@@ -553,7 +576,8 @@ export class CloudProjects {
   }
 
   #tellOnlyHere(key: string, name: string): void {
-    const { notifications, t } = this.#options;
+    const { notifications } = this.#options;
+    const t = this.#t;
     if (this.#told().includes(key)) return;
     this.noteToldOnlyHere(key);
     // The status bar and the panel say it for as long as it is so: this one is for the first time.
@@ -579,7 +603,8 @@ export class CloudProjects {
    * it once, and the panel says it.
    */
   async #keepStored(): Promise<void> {
-    const { persistence, notifications, t } = this.#options;
+    const { persistence, notifications } = this.#options;
+    const t = this.#t;
     if (!persistence || this.#askedToKeep) return;
     this.#askedToKeep = true;
     // Once for this browser, whichever page asked: people heard what it said then.
@@ -773,11 +798,11 @@ export class CloudProjects {
     const snapshot = this.#snapshot;
     if (snapshot.kind !== "linked") return;
     const { link, session } = snapshot;
-    const woke = await this.#wake(link.project, true);
+    const woke = await this.#wake(link.project, true, this.#t);
     if (woke === undefined) return;
     if (woke.copy === "released") {
       const name = this.#options.session.store?.getState().manifest.name ?? link.name ?? "";
-      await this.#notWoken(name, woke, { once: true });
+      await this.#notWoken(name, woke, this.#t, { once: true });
       void snapshot.repository?.refresh();
       return;
     }
@@ -829,7 +854,8 @@ export class CloudProjects {
    * is, and people can try again. Only the window that syncs does this, with its turn.
    */
   async #takeBack(sync: CloudSession, link: CloudLink): Promise<void> {
-    const { cloud, projects, session, notifications, t } = this.#options;
+    const { cloud, projects, session, notifications } = this.#options;
+    const t = this.#t;
     const repository = cloud.repository;
     this.#takingBack.add(sync);
     const run = ++this.#takeBackRun;
@@ -974,7 +1000,8 @@ export class CloudProjects {
     key: string,
     updates: readonly Uint8Array[],
   ): Promise<"carried" | "declined" | "failed"> {
-    const { cloud, projects, dialogs, notifications, t, window } = this.#options;
+    const { cloud, projects, dialogs, notifications, window } = this.#options;
+    const t = this.#t;
     const name = this.#options.session.store?.getState().manifest.name ?? "";
     const plain = { name, interpolation: { escapeValue: false } } as const;
     const link = await cloud.links.get(key).catch(() => undefined);
@@ -1097,7 +1124,8 @@ export class CloudProjects {
   async #unmade(sync: CloudSession, link: CloudLink): Promise<void> {
     if (this.session !== sync || this.#refused.has(sync)) return;
     this.#refused.add(sync);
-    const { cloud, notifications, t } = this.#options;
+    const { cloud, notifications } = this.#options;
+    const t = this.#t;
     let kept: CloudLink | undefined;
     try {
       kept = await cloud.links.get(link.key);
@@ -1123,7 +1151,8 @@ export class CloudProjects {
   async #deletedElsewhere(sync: CloudSession, link: CloudLink): Promise<void> {
     if (this.session !== sync || this.#deleted.has(sync)) return;
     this.#deleted.add(sync);
-    const { cloud, notifications, session, t } = this.#options;
+    const { cloud, notifications, session } = this.#options;
+    const t = this.#t;
     let kept: CloudLink | undefined;
     try {
       kept = await cloud.links.get(link.key);
@@ -1169,7 +1198,8 @@ export class CloudProjects {
    * syncing goes on. People hear what came of it. Resolves to the status then, or undefined.
    */
   async recheck(project?: string): Promise<RepositoryStatus | undefined> {
-    const { cloud, notifications, t } = this.#options;
+    const { cloud, notifications } = this.#options;
+    const t = this.#t;
     const access = cloud.repository;
     const snapshot = this.#snapshot;
     const open = snapshot.kind === "linked" ? snapshot : undefined;
@@ -1197,9 +1227,11 @@ export class CloudProjects {
     const watch = open?.link.project === id ? open.repository : undefined;
     watch?.take(status);
     if (status.unusable) {
+      // Of the project asked about, which need not be the open one.
+      const said = this.#tOf(status.repository?.place === "local" ? "local" : undefined);
       notifications.push(
-        t("cloud.recheck.still", {
-          what: unusableTitle(status.unusable, t),
+        said("cloud.recheck.still", {
+          what: unusableTitle(status.unusable, said),
           interpolation: { escapeValue: false },
         }),
       );
@@ -1249,7 +1281,8 @@ export class CloudProjects {
 
   /** Makes sure someone is signed in, or asks people to. Resolves to whether someone is. */
   async #signedIn(title: string): Promise<boolean> {
-    const { account, dialogs, t } = this.#options;
+    const { account, dialogs } = this.#options;
+    const t = this.#t;
     if (!account) return false;
     await account.refresh();
     if (account.getSnapshot().status === "signedIn") return true;
@@ -1404,7 +1437,8 @@ export class CloudProjects {
    * chosen where it is made, see `CloudCreate`.
    */
   async switchRepository(): Promise<void> {
-    const { cloud, session, notifications, t } = this.#options;
+    const { cloud, session, notifications } = this.#options;
+    const t = this.#t;
     const snapshot = this.#snapshot;
     const access = cloud.repository;
     const store = session.store;
@@ -1437,7 +1471,8 @@ export class CloudProjects {
    * Resolves to whether it has one now.
    */
   async switchRepositoryOf(project: string, name: string): Promise<boolean> {
-    const { cloud, notifications, t } = this.#options;
+    const { cloud, notifications } = this.#options;
+    const t = this.#t;
     const access = cloud.repository;
     if (!access) return false;
     if (!(await this.#signedIn(t("repository.switchTitle")))) return false;
@@ -1478,7 +1513,8 @@ export class CloudProjects {
       readonly name: string;
     },
   ): Promise<RepositoryStatus | undefined> {
-    const { cloud, dialogs, account, t } = this.#options;
+    const { cloud, dialogs, account } = this.#options;
+    const t = this.#t;
     const access = cloud.repository;
     if (!access) return undefined;
     const who = account?.getSnapshot();
@@ -1518,7 +1554,8 @@ export class CloudProjects {
    * own, for one gone or broken. Says how it went.
    */
   async restartArchive(): Promise<void> {
-    const { notifications, t } = this.#options;
+    const { notifications } = this.#options;
+    const t = this.#t;
     const repository = this.repository;
     if (!repository) return;
     const outcome = await repository.restart();
@@ -1547,7 +1584,8 @@ export class CloudProjects {
    * goes on top of what GitHub has. Never forced: GitHub's version stays in the history.
    */
   async continueWithEditor(): Promise<void> {
-    const { session, dialogs, notifications, t } = this.#options;
+    const { session, dialogs, notifications } = this.#options;
+    const t = this.#t;
     const repository = this.repository;
     const status = repository?.status;
     const store = session.store;
@@ -1581,7 +1619,8 @@ export class CloudProjects {
 
   /** What people should hear about "archive now": nothing where it started. */
   #tellArchive(outcome: ArchiveNowOutcome): void {
-    const { notifications, t } = this.#options;
+    const { notifications } = this.#options;
+    const t = this.#t;
     if (outcome.kind === "waiting") {
       const seconds = Math.max(1, Math.ceil((outcome.at - Date.now()) / 1000));
       notifications.push(t("repository.archiveWait", { count: seconds }));
@@ -1613,7 +1652,8 @@ export class CloudProjects {
    * does, right in the press.
    */
   async resolveStuck(): Promise<"saveToFolder" | undefined> {
-    const { dialogs, t, session } = this.#options;
+    const { dialogs, session } = this.#options;
+    const t = this.#t;
     const key = session.key;
     const snapshot = this.#snapshot;
     if (!key || snapshot.kind !== "linked") return undefined;
@@ -1671,7 +1711,8 @@ export class CloudProjects {
    * own here. Resolves to whether it is open.
    */
   async openCloudProject(project: string, about: CloudProjectAbout = {}): Promise<boolean> {
-    const { notifications, t } = this.#options;
+    const { notifications } = this.#options;
+    const t = this.#tOf(about.place);
     let here: CloudLink | undefined;
     try {
       [here] = await this.#copiesOf(project);
@@ -1683,7 +1724,7 @@ export class CloudProjects {
     if (here) return this.#open(here.key);
     if (!(await this.#signedIn(t("cloud.openTitle")))) return false;
     if (!(await this.#whenLive(project, about))) return false;
-    const downloaded = await this.#download(project);
+    const downloaded = await this.#download(project, t);
     if (!downloaded) return false;
     const key = await this.#keep(project, downloaded);
     return key !== undefined && this.#open(key);
@@ -1704,7 +1745,8 @@ export class CloudProjects {
    * from coming, to take the branch as it is once they put that right on GitHub.
    */
   async #whenLive(project: string, about: CloudProjectAbout): Promise<boolean> {
-    const { cloud, dialogs, notifications, t } = this.#options;
+    const { cloud, dialogs, notifications } = this.#options;
+    const t = this.#tOf(about.place);
     let copy = about.copy ?? "live";
     if (copy === "live") return true;
     // Let go of as nobody opened it for long: people hear why it takes a moment.
@@ -1713,15 +1755,15 @@ export class CloudProjects {
     const environment = this.#options.environment ?? pageEnvironment();
     for (let asked = 0; asked < 10; asked++) {
       if (copy === "released") {
-        const woke = await this.#wake(project, false);
+        const woke = await this.#wake(project, false, t);
         if (woke === undefined) return false;
         if (woke.copy === "released") {
-          const again = await this.#notWoken(name, woke);
+          const again = await this.#notWoken(name, woke, t);
           if (again === undefined) return false;
-          const retried = await this.#wake(project, again === "fromBranch");
+          const retried = await this.#wake(project, again === "fromBranch", t);
           if (retried === undefined) return false;
           if (retried.copy === "released") {
-            await this.#notWoken(name, retried, { once: true });
+            await this.#notWoken(name, retried, t, { once: true });
             return false;
           }
           copy = retried.copy;
@@ -1778,16 +1820,16 @@ export class CloudProjects {
       }
       // It went back to "released": making it failed, and the list says why.
       if (copy === "released" && typeof found === "object" && found.copyProblem) {
-        const again = await this.#notWoken(name, {
-          copy: "released",
-          refused: "busy",
-          copyProblem: found.copyProblem,
-        });
+        const again = await this.#notWoken(
+          name,
+          { copy: "released", refused: "busy", copyProblem: found.copyProblem },
+          t,
+        );
         if (again === undefined) return false;
-        const retried = await this.#wake(project, again === "fromBranch");
+        const retried = await this.#wake(project, again === "fromBranch", t);
         if (retried === undefined) return false;
         if (retried.copy === "released") {
-          await this.#notWoken(name, retried, { once: true });
+          await this.#notWoken(name, retried, t, { once: true });
           return false;
         }
         copy = retried.copy;
@@ -1819,9 +1861,11 @@ export class CloudProjects {
       readonly asked?: boolean;
     } = {},
   ): Promise<boolean> {
-    const { cloud, dialogs, t } = this.#options;
+    const { cloud, dialogs } = this.#options;
     const access = cloud.repository;
     const local = "dir" in repository;
+    // Of the repository it comes from, whichever project is open.
+    const t = this.#tOf(local ? "local" : "github");
     const restore = local
       ? access?.restoreLocal && ((dir: string) => access.restoreLocal!(dir))
       : access?.restore;
@@ -1845,7 +1889,7 @@ export class CloudProjects {
     let made: { readonly id: string; readonly name: string } | undefined;
     let failure: string | undefined;
     for (;;) {
-      const full = await this.#restoreOnce(repository, environment);
+      const full = await this.#restoreOnce(repository, environment, t);
       if (full === "stopped") return false;
       if ("detail" in full) {
         // No room on the platform: nothing was made. Once people made room, again, at once; where
@@ -1870,7 +1914,11 @@ export class CloudProjects {
       });
       return false;
     }
-    return this.openCloudProject(made.id, { name: made.name, copy: "live" });
+    return this.openCloudProject(made.id, {
+      name: made.name,
+      copy: "live",
+      ...(local && { place: "local" as const }),
+    });
   }
 
   /**
@@ -1882,12 +1930,13 @@ export class CloudProjects {
       | { readonly id: number; readonly fullName: string; readonly public?: boolean }
       | { readonly dir: string; readonly fullName: string; readonly public?: undefined },
     environment: CloudEnvironment,
+    t: TFunction,
   ): Promise<
     | "stopped"
     | { readonly made?: { readonly id: string; readonly name: string }; readonly failure?: string }
     | { readonly detail: "count" | "storage"; readonly failure: string }
   > {
-    const { cloud, dialogs, notifications, t } = this.#options;
+    const { cloud, dialogs, notifications } = this.#options;
     const access = cloud.repository!;
     const progress = dialogs.progress({
       title: t("cloud.restore.running"),
@@ -1959,8 +2008,8 @@ export class CloudProjects {
   }
 
   /** Asks the platform for the working copy of a project, see `CloudAccess.wake`. */
-  async #wake(project: string, fromBranch: boolean): Promise<CloudWake | undefined> {
-    const { cloud, notifications, t } = this.#options;
+  async #wake(project: string, fromBranch: boolean, t: TFunction): Promise<CloudWake | undefined> {
+    const { cloud, notifications } = this.#options;
     if (!cloud.wake) {
       notifications.push(t("cloud.open.notLive"));
       return undefined;
@@ -1993,9 +2042,10 @@ export class CloudProjects {
   async #notWoken(
     name: string,
     woke: Extract<CloudWake, { copy: "released" }>,
+    t: TFunction,
     { once = false } = {},
   ): Promise<"retry" | "fromBranch" | undefined> {
-    const { dialogs, t } = this.#options;
+    const { dialogs } = this.#options;
     const environment = this.#options.environment ?? pageEnvironment();
     const plain = { interpolation: { escapeValue: false } } as const;
     const problem = woke.copyProblem;
@@ -2042,8 +2092,8 @@ export class CloudProjects {
   }
 
   /** All of a project from the platform, with people watching, who can stop it. */
-  async #download(project: string): Promise<Downloaded | undefined> {
-    const { cloud, dialogs, notifications, t } = this.#options;
+  async #download(project: string, t: TFunction): Promise<Downloaded | undefined> {
+    const { cloud, dialogs, notifications } = this.#options;
     const progress = dialogs.progress({
       title: t("cloud.downloading"),
       cancel: t("dialog.cancel"),
@@ -2089,7 +2139,8 @@ export class CloudProjects {
       readonly received?: { readonly key: string; readonly incoming: IncomingProject };
     } = {},
   ): Promise<string | undefined> {
-    const { cloud, projects, account, t } = this.#options;
+    const { cloud, projects, account } = this.#options;
+    const t = this.#t;
     const notifications = quietly ? { push: () => {} } : this.#options.notifications;
     const { store } = ProjectStore.fromUpdates([downloaded.state]);
     if (!store) {
@@ -2211,7 +2262,8 @@ export class CloudProjects {
     signal: AbortSignal,
     mediaOf: (key: string) => Pick<MediaStore, "get">,
   ): Promise<CopySource | undefined> {
-    const { session, notifications, t } = this.#options;
+    const { session, notifications } = this.#options;
+    const t = this.#t;
     const snapshot = this.#snapshot;
     const store = session.store;
     if (snapshot.kind === "linked" && snapshot.link.project === project && store) {
@@ -2506,7 +2558,7 @@ export class CloudProjects {
 
   /** What is only here, in words, see `unsavedHere`. */
   #onlyHereText(found: OnlyHere | undefined): string {
-    const { t } = this.#options;
+    const t = this.#t;
     const said: string[] = [];
     // First what there is no doubt about: the platform does not have the project at all.
     if (found?.cloud === "gone") said.push(t("cloud.remove.gone"));
@@ -2558,7 +2610,9 @@ export class CloudProjects {
    * Resolves to whether it is gone.
    */
   async deleteFromCloud(project: string, name: string): Promise<boolean> {
-    const { cloud, dialogs, notifications, t } = this.#options;
+    const { cloud, dialogs, notifications } = this.#options;
+    // Nothing of a repository until the list says which it is.
+    let t = this.#options.t;
     if (!cloud.remove) return false;
     const words = { name, interpolation: { escapeValue: false } };
     const title = t("cloud.delete.title", words);
@@ -2583,6 +2637,8 @@ export class CloudProjects {
       return false;
     }
     const repository = summary.repository;
+    // Said of the repository it is saved to, which may be on GitHub or here.
+    t = this.#tOf(repository?.place);
     const unusable = repository?.unusable;
     const archives = repository !== undefined && unusable === undefined;
     const message = [
@@ -2614,10 +2670,10 @@ export class CloudProjects {
     // A copy whose repository cannot be used cannot sync: what it has stays with it, see below.
     if (!unusable) {
       for (const link of copies) {
-        if (!(await this.#sendUp(link, name))) return false;
+        if (!(await this.#sendUp(link, name, t))) return false;
       }
     }
-    const outcome = await this.#takeAwayArchived(project, name, { archives });
+    const outcome = await this.#takeAwayArchived(project, name, { archives, t });
     if (outcome === "stopped") return false;
     const said = [t("cloud.delete.done", words)];
     for (const link of copies) {
@@ -2648,9 +2704,9 @@ export class CloudProjects {
   async #takeAwayArchived(
     project: string,
     name: string,
-    { archives }: { readonly archives: boolean },
+    { archives, t }: { readonly archives: boolean; readonly t: TFunction },
   ): Promise<"archived" | "removed" | "stopped"> {
-    const { notifications, t } = this.#options;
+    const { notifications } = this.#options;
     const words = { name, interpolation: { escapeValue: false } };
     let stopped = false;
     const goOn = (): "stopped" => {
@@ -2666,7 +2722,7 @@ export class CloudProjects {
     let condition: CloudRemoveOptions | undefined = archives ? undefined : {};
     for (let round = 1; ; round++) {
       if (condition === undefined) {
-        const archived = await this.#archiveFor(project, name);
+        const archived = await this.#archiveFor(project, name, t);
         if (archived === "cancelled") return goOn();
         condition = archived;
       }
@@ -2689,7 +2745,7 @@ export class CloudProjects {
       if (outcome === "hasRepository") {
         // A repository after all, or one that cannot be used where the platform does not take
         // such projects away by themselves yet: it cannot be archived either way just now.
-        const discard = await this.#askDiscard(name, t("cloud.delete.cannotArchive"));
+        const discard = await this.#askDiscard(name, t("cloud.delete.cannotArchive"), t);
         if (!discard) return goOn();
         condition = { discard: true };
         continue;
@@ -2698,6 +2754,7 @@ export class CloudProjects {
         const discard = await this.#askDiscard(
           name,
           t("cloud.delete.uploading", { count: outcome.uploads }),
+          t,
         );
         if (!discard) return goOn();
         condition = { discard: true };
@@ -2712,7 +2769,7 @@ export class CloudProjects {
         outcome.state === "paused"
           ? pauseText({ ...(outcome.reason !== undefined && { reason: outcome.reason }) }, t).reason
           : t("cloud.delete.keepsChanging");
-      if (!(await this.#askDiscard(name, reason))) return goOn();
+      if (!(await this.#askDiscard(name, reason, t))) return goOn();
       condition = { discard: true };
     }
   }
@@ -2723,8 +2780,12 @@ export class CloudProjects {
    * to, to `discard` where it could not be archived and people let go of what is not, or to
    * "cancelled".
    */
-  async #archiveFor(project: string, name: string): Promise<CloudRemoveOptions | "cancelled"> {
-    const { cloud, dialogs, t } = this.#options;
+  async #archiveFor(
+    project: string,
+    name: string,
+    t: TFunction,
+  ): Promise<CloudRemoveOptions | "cancelled"> {
+    const { cloud, dialogs } = this.#options;
     const access = cloud.repository;
     // A platform that saves no projects to repositories: what it says about one comes as an answer.
     if (!access) return {};
@@ -2804,15 +2865,15 @@ export class CloudProjects {
     } finally {
       progress.close();
     }
-    return (await this.#askDiscard(name, why)) ? { discard: true } : "cancelled";
+    return (await this.#askDiscard(name, why, t)) ? { discard: true } : "cancelled";
   }
 
   /**
    * Asks whether a project goes all the same, without what its repository does not have. Resolves
    * to whether people said so.
    */
-  async #askDiscard(name: string, why: string): Promise<boolean> {
-    const { dialogs, t } = this.#options;
+  async #askDiscard(name: string, why: string, t: TFunction): Promise<boolean> {
+    const { dialogs } = this.#options;
     const answer = await dialogs.choose({
       title: t(`cloud.delete.title`, { name, interpolation: { escapeValue: false } }),
       // Why says it in a sentence of its own sometimes: one full stop is enough.
@@ -2830,8 +2891,8 @@ export class CloudProjects {
    * nothing else has them. One that is not open opens for that, and goes back to where people
    * were. Resolves to whether all of it is there, after saying why where it is not.
    */
-  async #sendUp(link: CloudLink, name: string): Promise<boolean> {
-    const { session, dialogs, notifications, t } = this.#options;
+  async #sendUp(link: CloudLink, name: string, t: TFunction): Promise<boolean> {
+    const { session, dialogs, notifications } = this.#options;
     const words = { name, interpolation: { escapeValue: false } };
     const wasOpen = session.key === link.key;
     if (!wasOpen) {

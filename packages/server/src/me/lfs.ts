@@ -11,14 +11,21 @@ import { lockPrefs } from "./cloud.ts";
  * assets there by themselves.
  *
  * Only what the platform knows: GitHub keeps the room and the traffic of the account, and the
- * editor links there for that. A repository has one project of the platform at most.
+ * editor links there for that. A repository has one project of the platform at most. The
+ * repositories of the server's own are listed too, as such: their objects are on its disk, which is
+ * nobody's account on GitHub (archive/local/lfs.ts).
  */
 
 export interface LfsRepositoryUse {
-  /** The repository, by its number on GitHub, and its names as last seen. */
+  /**
+   * The repository, by its number on GitHub, and its names as last seen. One of the server's own
+   * (`place`): by its number here, its folder's name, and no page.
+   */
   readonly repo: number;
   readonly fullName: string;
   readonly url: string;
+  /** "local": a repository of the server's own, whose objects are on its disk. Missing: GitHub. */
+  readonly place?: "local";
   readonly project: { readonly id: string; readonly name: string };
   readonly files: number;
   readonly bytes: number;
@@ -63,6 +70,7 @@ export const readLfs = async (
     .where(eq(userPrefs.userId, userId));
   const rows = await db
     .select({
+      provider: projectRepos.provider,
       repo: projectRepos.repoId,
       owner: projectRepos.ownerLogin,
       name: projectRepos.name,
@@ -73,18 +81,16 @@ export const readLfs = async (
     })
     .from(projects)
     .innerJoin(projectRepos, eq(projectRepos.projectId, projects.id))
-    // Repositories on GitHub only: the storage page is of the GitHub account's room. The objects
-    // of the server's own repositories are on its disk, see archive/local/lfs.ts.
     .innerJoin(
       lfsObjects,
       and(
         eq(lfsObjects.provider, projectRepos.provider),
         eq(lfsObjects.repoId, projectRepos.repoId),
-        eq(projectRepos.provider, "github"),
       ),
     )
     .where(access.visible(userId))
     .groupBy(
+      projectRepos.provider,
       projectRepos.repoId,
       projectRepos.ownerLogin,
       projectRepos.name,
@@ -92,10 +98,14 @@ export const readLfs = async (
       projects.name,
     );
   const repositories = rows
-    .map((row) => ({
+    .map((row): LfsRepositoryUse => ({
       repo: row.repo,
-      fullName: `${row.owner}/${row.name}`,
-      url: `https://github.com/${encodeURIComponent(row.owner)}/${encodeURIComponent(row.name)}`,
+      ...(row.provider === "local"
+        ? { fullName: row.name, url: "", place: "local" as const }
+        : {
+            fullName: `${row.owner}/${row.name}`,
+            url: `https://github.com/${encodeURIComponent(row.owner)}/${encodeURIComponent(row.name)}`,
+          }),
       project: { id: row.project, name: row.projectName },
       files: Number(row.files),
       bytes: Number(row.bytes),

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useTranslation } from "react-i18next";
 import { placedT } from "../i18n/i18n.ts";
 import { CloudPanelBody } from "../app/CloudPanel.tsx";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { cloudOf, storedOf } from "../app/StatusBar.tsx";
 import { cloudPanel, panelInputOf, type PanelActionId } from "../cloud/panel.ts";
 import settings from "../settings/Settings.module.css";
@@ -69,7 +69,7 @@ export function StorageGroup({
 }) {
   const workbench = useWorkbench();
   const { cloud, projectFolders, proxies, dialogs, notifications } = workbench;
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const state = useProject(store);
   const { save } = useSession();
   const outer = useSyncExternalStore(
@@ -320,7 +320,7 @@ export function StorageGroup({
  */
 function PreferRow({ prefer }: { readonly prefer: "editor" | "github" | undefined }) {
   const workbench = useWorkbench();
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const [chosen, setChosen] = useState<"editor" | "github">();
   const [busy, setBusy] = useState(false);
   const value = chosen ?? prefer ?? "editor";

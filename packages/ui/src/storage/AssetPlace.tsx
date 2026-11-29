@@ -1,8 +1,7 @@
 import { placedAsset } from "@animaquill/core";
 import { CircleAlert, Cloud, Download, ExternalLink, HardDrive, Upload } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { httpsLink } from "../app/links.ts";
 import type { CloudProjectsSnapshot } from "../cloud/projects.ts";
 import { downloadFix, downloadPhaseText, downloadProblemText } from "./download-text.ts";
@@ -31,7 +30,7 @@ export function AssetPlace({ asset }: { asset: string }) {
   const workbench = useWorkbench();
   const { uploads, downloads, cloud, missingFiles, newAssets } = workbench;
   const waiting = useSyncExternalStore(newAssets.subscribe, newAssets.getSnapshot);
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store } = useSession();
   const state = useProject(store);
   const snapshot = useSyncExternalStore(uploads.subscribe, uploads.getSnapshot);

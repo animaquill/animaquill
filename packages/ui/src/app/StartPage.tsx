@@ -1,6 +1,6 @@
 import { StorageSpace } from "../storage/StorageSpace.tsx";
 import * as platformUse from "../storage/platform-space.ts";
-import { OFFLINE_HINT_KEY, type FolderStatus } from "@animaquill/host";
+import { OFFLINE_HINT_KEY, type AccountSnapshot, type FolderStatus } from "@animaquill/host";
 import {
   ChevronDown,
   Clock,
@@ -32,12 +32,15 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { sizeOf, type UnfinishedExport } from "../export/video.ts";
 import {
   cardActions,
   cardPlace,
+  cardRepositoryPlace,
   cardStatus,
+  cardT,
   cloudMarksKey,
   isCloudKind,
   composeCards,
@@ -98,6 +101,10 @@ const plain = { interpolation: { escapeValue: false } } as const;
  * What the page knows of where it runs, which decides what it offers (docs/design/
  * online-offline.md of AnimaQuill Cloud, 1.2 and 1.3).
  */
+/** Whether people open projects from GitHub's repositories and from the server's own. */
+const opensEither = (who: AccountSnapshot | undefined): boolean =>
+  who?.status === "signedIn" && who.repositories !== "local" && who.localRepositories === true;
+
 interface Situation {
   readonly mode: "online" | "offline";
   /** This browser can write folders. */
@@ -106,6 +113,8 @@ interface Situation {
   readonly canGoOnline: boolean;
   /** Online: projects can be opened from repositories, see `Workbench.opensRepositories`. */
   readonly opensRepositories?: boolean;
+  /** ...from GitHub's and from the server's own, which keeps some projects there besides. */
+  readonly opensEither?: boolean;
 }
 
 /** What exports that stopped halfway take on this device, which people can clear, see 6.1. */
@@ -765,7 +774,11 @@ function NewCards({
               "openRepository",
               FolderGit2,
               t("start.new.openRepository"),
-              t("start.new.openRepositoryAbout"),
+              t(
+                situation.opensEither
+                  ? "start.new.openRepositoryAboutEither"
+                  : "start.new.openRepositoryAbout",
+              ),
             )}
           {card("import", FolderInput, t("start.new.import"), t("start.new.importAbout"))}
         </>
@@ -880,7 +893,10 @@ function CardItem({
   const status = pending
     ? {
         ...cardStatus(card, folder, t, now),
-        text: t(pending.state === "waking" ? "start.card.waking" : "start.card.renaming"),
+        text: cardT(
+          card,
+          t,
+        )(pending.state === "waking" ? "start.card.waking" : "start.card.renaming"),
         tone: "busy" as const,
         hint: undefined,
       }
@@ -907,7 +923,7 @@ function CardItem({
     card.project === undefined
       ? undefined
       : kept?.projects.find((each) => each.id === card.project);
-  const releaseWhy = use?.why && platformUse.releaseBlockShort(use.why, t);
+  const releaseWhy = use?.why && platformUse.releaseBlockShort(use.why, cardT(card, t));
   const groups = cardActions(card, {
     folder,
     copies: card.key === undefined ? 0 : (copies.get(card.key) ?? 0),
@@ -984,7 +1000,7 @@ function CardItem({
           return true;
         }
         // Said once, where people typed it.
-        setProblem(t(`start.rename.${outcome}`));
+        setProblem(cardT(card, t)(`start.rename.${outcome}`));
         return false;
       }}
     />
@@ -1212,8 +1228,11 @@ function useCardActions(
     if (source.kind === "cloud") {
       const { row } = source;
       return (
-        cloud?.openCloudProject(row.project, { name: row.name, copy: row.copy }) ??
-        Promise.resolve()
+        cloud?.openCloudProject(row.project, {
+          name: row.name,
+          copy: row.copy,
+          place: row.repository?.place,
+        }) ?? Promise.resolve()
       );
     }
     return workbench.openProject(source.summary.id);
@@ -1223,7 +1242,13 @@ function useCardActions(
    * card shows the new name; where the platform does not take it, the old one is back and people
    * are told why, with a way to try again. Without a network nothing goes: said where they typed.
    */
-  const renameOnline = async (project: string, was: string, name: string) => {
+  const renameOnline = async (
+    project: string,
+    was: string,
+    name: string,
+    // Of the repository it comes back from to be renamed.
+    said: TFunction,
+  ) => {
     const wanted = name.trim();
     if (wanted === was) return "unchanged" as const;
     void workbench.onlineNames.rename(project, wanted).then((outcome) => {
@@ -1232,11 +1257,11 @@ function useCardActions(
       workbench.notifications.push(
         // Not reached: as everything else that changes something online says it.
         outcome === "unreachable"
-          ? t("online.readOnly")
-          : t("start.rename.notice", {
+          ? said("online.readOnly")
+          : said("start.rename.notice", {
               from: was,
               name: wanted,
-              why: t(
+              why: said(
                 outcome === "failed" ? "start.rename.serverFailed" : `start.rename.${outcome}`,
               ),
               ...plain,
@@ -1246,8 +1271,8 @@ function useCardActions(
           ...((outcome === "failed" || outcome === "notBack" || outcome === "unreachable") && {
             actions: [
               {
-                label: t("start.rename.retry"),
-                run: () => void renameOnline(project, was, wanted),
+                label: said("start.rename.retry"),
+                run: () => void renameOnline(project, was, wanted, said),
               },
             ],
           }),
@@ -1273,7 +1298,7 @@ function useCardActions(
       // A project of the platform is renamed there: the card shows the new name at once, and the
       // old one again, with why, where the platform does not take it.
       if (isCloudKind(card.kind) && card.project !== undefined && workbench.onlineNames.available)
-        return renameOnline(card.project, card.name, name);
+        return renameOnline(card.project, card.name, name, cardT(card, t));
       if (card.key === undefined) return "failed";
       return workbench.renameUnopened(card.key, name);
     },
@@ -1336,7 +1361,11 @@ function useCardActions(
           return;
         case "releasePlatform":
           if (card.project !== undefined)
-            run(() => workbench.releasePlatform(card.project as string, card.name));
+            run(() =>
+              workbench.releasePlatform(card.project as string, card.name, {
+                place: cardRepositoryPlace(card),
+              }),
+            );
           return;
         case "findAgain":
           if (record && projectFolders) run(() => projectFolders.findAgain(record));
@@ -1443,6 +1472,7 @@ export function StartPage() {
     canFolders: workbench.canFolders,
     canGoOnline: workbench.canGoOnline,
     opensRepositories: workbench.opensRepositories,
+    opensEither: opensEither(workbench.account?.getSnapshot()),
   };
   const cards = useMemo(() => composeCards(lists, organized), [lists, organized]);
   const sections = sectionsOf({

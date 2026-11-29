@@ -33,6 +33,19 @@ describe("who is signed in", () => {
       appInstalled: false,
       repositories: "local",
     });
+    // A server that keeps repositories of its own besides GitHub says so: some projects are there.
+    expect(
+      describeSession({
+        status: "signedIn",
+        user: { login: "ada" },
+        app: { installed: true },
+        repositories: "github",
+        localRepositories: true,
+      }),
+    ).toEqual({ status: "signedIn", name: "ada", appInstalled: true, localRepositories: true });
+    expect(
+      describeSession({ status: "signedIn", user: { login: "ada" }, localRepositories: "yes" }),
+    ).not.toHaveProperty("localRepositories");
     // Pictures from where the deployment says, and nowhere else.
     expect(
       describeSession(

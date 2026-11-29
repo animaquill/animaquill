@@ -2,7 +2,7 @@ import { ExternalLink, Globe, LoaderCircle, Lock, RefreshCw } from "lucide-react
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { momentText, unusableAdvice } from "../cloud/repository-text.ts";
-import type { OpeningRow, RowState } from "../cloud/open-repository.ts";
+import type { OpeningRow, OpeningSource, RowState } from "../cloud/open-repository.ts";
 import { formatSize } from "../transfer/transfer.ts";
 import type { DialogRequest } from "../workbench/dialogs.ts";
 import { useWorkbench } from "./context.ts";
@@ -13,9 +13,58 @@ import styles from "./RepositoryDialog.module.css";
 type OpenRepositoryRequest = Extract<DialogRequest, { kind: "openRepository" }>;
 
 /**
+ * Where the list comes from, beside the title, where the server has both: GitHub, or its own
+ * repositories. One radio group, the arrow keys moving between them as in any.
+ */
+function SourceSwitch({
+  sources,
+  source,
+  onChoose,
+}: {
+  readonly sources: readonly OpeningSource[];
+  readonly source: OpeningSource;
+  readonly onChoose: (source: OpeningSource) => void;
+}) {
+  const { t } = useTranslation();
+  const group = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={group}
+      className={own.sources}
+      role="radiogroup"
+      aria-label={t("openRepository.source")}
+      onKeyDown={(event) => {
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+        const next = sources[(sources.indexOf(source) + step + sources.length) % sources.length];
+        if (next === undefined) return;
+        onChoose(next);
+        group.current?.querySelector<HTMLButtonElement>(`[data-source="${next}"]`)?.focus();
+      }}
+    >
+      {sources.map((each) => (
+        <button
+          key={each}
+          type="button"
+          role="radio"
+          aria-checked={source === each}
+          tabIndex={source === each ? 0 : -1}
+          data-source={each}
+          onClick={() => onChoose(each)}
+        >
+          {t(`openRepository.from.${each}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
  * "从仓库打开", see `RepositoryOpening`: as the open dialog of any program, a list to select one in
  * and one button, whose words say what it does with the one selected; a double click is the button.
- * What cannot be chosen stays in the list, grey, with why.
+ * What cannot be chosen stays in the list, grey, with why. Where the server keeps repositories of
+ * its own besides GitHub, which of them is listed is chosen beside the title.
  */
 export function OpenRepositoryDialog({ request }: { request: OpenRepositoryRequest }) {
   const workbench = useWorkbench();
@@ -38,7 +87,7 @@ export function OpenRepositoryDialog({ request }: { request: OpenRepositoryReque
     void opening.refresh();
   }, [opening]);
 
-  const { list, need, selected, source, manageUrl, more } = snapshot;
+  const { list, need, selected, source, sources, manageUrl, more } = snapshot;
   const rows = opening.shown;
   const action = opening.action;
   const selectedState = selected === undefined ? undefined : snapshot.states.get(selected);
@@ -97,7 +146,16 @@ export function OpenRepositoryDialog({ request }: { request: OpenRepositoryReque
           go();
         }}
       >
-        <h2>{title}</h2>
+        <div className={own.head}>
+          <h2 className={own.title}>{title}</h2>
+          {sources.length > 1 && (
+            <SourceSwitch
+              sources={sources}
+              source={source}
+              onChoose={(next) => void opening.setSource(next)}
+            />
+          )}
+        </div>
         {need ? (
           <div className={styles.install} role="status" data-open-need={need}>
             <p className={styles.strong}>{t(`cloud.connect.need.${need}`)}</p>

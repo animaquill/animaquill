@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { httpsLink } from "../app/links.ts";
 import { formatLimit, formatSize } from "../transfer/transfer.ts";
-import type { LocalLfsUse } from "@animaquill/host";
+import type { LfsRepositoryUse, LocalLfsUse } from "@animaquill/host";
+import type { TFunction } from "i18next";
+import { placedT } from "../i18n/i18n.ts";
 import { GITHUB_BILLING } from "./links.ts";
 import { PlatformProjects } from "./PlatformProjects.tsx";
 import styles from "./StorageSpace.module.css";
@@ -51,6 +53,48 @@ function LocalUse({ use, failed }: { use: LocalLfsUse | undefined; failed: boole
 }
 
 /**
+ * What the large file storage of the server's own repositories holds of each project, the largest
+ * first: no repository column, as each is the project's own and has no page.
+ */
+function LocalProjects({
+  rows,
+  t,
+  onOpen,
+}: {
+  readonly rows: readonly LfsRepositoryUse[];
+  readonly t: TFunction;
+  readonly onOpen: (row: LfsRepositoryUse) => void;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <div className={styles.tableBox}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>{t("storage.uploads.space.project")}</th>
+            <th>{t("storage.uploads.space.files")}</th>
+            <th>{t("storage.uploads.space.size")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((each) => (
+            <tr key={each.repo} data-storage-local={each.project.id}>
+              <td>
+                <button type="button" className={styles.linkButton} onClick={() => onOpen(each)}>
+                  {each.project.name}
+                </button>
+              </td>
+              <td>{each.files}</td>
+              <td>{formatSize(each.bytes)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
  * "存储空间" of the start page (docs/design/asset-storage.md of AnimaQuill Cloud, 4.3, screen U4,
  * and section 9): where the large files of people's projects are, and how much. For now the
  * large file storage of GitHub, by repository, as the platform knows it; the room and the traffic
@@ -66,14 +110,30 @@ export function StorageSpace({ onChanged }: { readonly onChanged?: () => void } 
     account?.getSnapshot ?? noAccount,
   );
   const signedIn = who?.status === "signedIn";
-  // A server whose projects are all in its own repositories: their large files are on its disk,
-  // which this page does not list by project yet; nothing of GitHub's quota is about them.
+  // A server whose projects are all in its own repositories: their large files are on its disk;
+  // nothing of GitHub's quota is about them.
   const local = signedIn && who.repositories === "local";
+  // ...or one that keeps them besides GitHub: projects of both, each with its own part here.
+  const both = signedIn && !local && who.localRepositories === true;
   useEffect(() => {
     if (signedIn) void lfsAccount.refresh();
   }, [lfsAccount, signedIn]);
-  const repositories = snapshot.account?.repositories ?? [];
+  const listed = snapshot.account?.repositories ?? [];
+  const repositories = listed.filter((each) => each.place !== "local");
+  const ownRepositories = listed.filter((each) => each.place === "local");
   const total = repositories.reduce((all, each) => all + each.bytes, 0);
+  const localT = placedT(t, "local");
+  const openProject = (each: LfsRepositoryUse) =>
+    void workbench.cloud?.openCloudProject(each.project.id, {
+      name: each.project.name,
+      place: each.place,
+    });
+  const localPart = (
+    <>
+      <LocalUse use={snapshot.account?.local} failed={snapshot.status === "failed"} />
+      <LocalProjects rows={ownRepositories} t={localT} onOpen={openProject} />
+    </>
+  );
 
   return (
     <div className={styles.page} data-storage-space="">
@@ -95,7 +155,7 @@ export function StorageSpace({ onChanged }: { readonly onChanged?: () => void } 
         </div>
         <p className={styles.muted}>{t("storage.uploads.space.lfsAbout")}</p>
         {local ? (
-          <LocalUse use={snapshot.account?.local} failed={snapshot.status === "failed"} />
+          localPart
         ) : !signedIn ? (
           <p className={styles.muted} data-storage-state="signedOut">
             {t("storage.uploads.space.signIn")}{" "}
@@ -156,11 +216,7 @@ export function StorageSpace({ onChanged }: { readonly onChanged?: () => void } 
                           <button
                             type="button"
                             className={styles.linkButton}
-                            onClick={() =>
-                              void workbench.cloud?.openCloudProject(each.project.id, {
-                                name: each.project.name,
-                              })
-                            }
+                            onClick={() => openProject(each)}
                           >
                             {each.project.name}
                           </button>
@@ -177,6 +233,16 @@ export function StorageSpace({ onChanged }: { readonly onChanged?: () => void } 
         )}
         <p className={styles.muted}>{t("storage.uploads.space.noDelete")}</p>
       </section>
+      {both && (
+        <section className={styles.part} aria-labelledby="storage-local" data-storage="local">
+          <div className={styles.head}>
+            <h2 id="storage-local">{localT("storage.uploads.space.lfsTitle")}</h2>
+          </div>
+          <p className={styles.muted}>{localT("storage.uploads.space.lfsAbout")}</p>
+          {localPart}
+          <p className={styles.muted}>{localT("storage.uploads.space.noDelete")}</p>
+        </section>
+      )}
       <section className={`${styles.part} ${styles.later}`} aria-labelledby="storage-cloud">
         <div className={styles.head}>
           <h2 id="storage-cloud">

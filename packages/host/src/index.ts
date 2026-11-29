@@ -2261,11 +2261,13 @@ export type LfsObjectState =
 
 /** A repository and what the platform put into its large file storage, see `LfsAccount`. */
 export interface LfsRepositoryUse {
-  /** Its number on GitHub, and its names as last seen. */
+  /** Its number on GitHub, and its names as last seen; of one of the server's own, its folder's. */
   readonly repo: number;
   readonly fullName: string;
-  /** Where people see it. */
+  /** Where people see it: empty for one of the server's own. */
   readonly url: string;
+  /** "local": a repository of the server's own, its objects on the server's disk. Missing: GitHub. */
+  readonly place?: "local";
   /** The project of the platform that is saved to it. */
   readonly project: { readonly id: string; readonly name: string };
   readonly files: number;
@@ -2622,6 +2624,11 @@ export type AccountSnapshot =
        * Missing: GitHub, as from a platform that does not say.
        */
       readonly repositories?: "github" | "local" | "none";
+      /**
+       * The server keeps repositories of its own besides, where `repositories` is "github": the
+       * projects saved there before stay there, and are restored from there. Missing: it does not.
+       */
+      readonly localRepositories?: true;
     };
 
 /** How trying again to be let in went, see `AccountAccess.tryAgain`. */
@@ -2727,6 +2734,8 @@ export interface PlatformProjectUse {
   readonly bytes: number;
   /** Whether the platform has its working copy, as `CloudProjectSummary.copy` says it. */
   readonly state: "live" | "released" | "restoring" | (string & {});
+  /** "local": saved to a repository of the server's own, which it comes back from. Missing: GitHub. */
+  readonly place?: "local";
   /**
    * For a "live" one: whether its copy can be let go of now (`CloudAccess.release`), as far as the
    * platform could tell, or why not.

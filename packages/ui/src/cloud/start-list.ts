@@ -84,7 +84,14 @@ export interface CloudRow {
   /** Its id on the platform. */
   readonly project: string;
   readonly name: string;
-  readonly repository: { readonly fullName: string; readonly url: string | undefined } | undefined;
+  readonly repository:
+    | {
+        readonly fullName: string;
+        readonly url: string | undefined;
+        /** "local": one of the server's own, which what the card says is of. Missing: GitHub. */
+        readonly place?: "local";
+      }
+    | undefined;
   /** When it last changed: as the platform says, and where it does not, as this browser knows. */
   readonly updatedAt: number | undefined;
   /** The copy this browser keeps of it, by its key: it was opened here before. */
@@ -289,6 +296,7 @@ export function composeStartList(input: StartInput): StartLists {
       repository: summary.repository && {
         fullName: summary.repository.fullName,
         url: summary.repository.url || undefined,
+        ...(summary.repository.place === "local" && { place: "local" as const }),
       },
       updatedAt: summary.updatedAt,
       key: copy?.link.key,
@@ -320,7 +328,11 @@ export function composeStartList(input: StartInput): StartLists {
       project: link.project,
       name: summary.name || link.name || "",
       repository: link.repository
-        ? { fullName: link.repository.fullName, url: undefined }
+        ? {
+            fullName: link.repository.fullName,
+            url: undefined,
+            ...(link.repository.place === "local" && { place: "local" as const }),
+          }
         : undefined,
       updatedAt: summary.updatedAt,
       key: link.key,

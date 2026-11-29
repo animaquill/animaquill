@@ -59,7 +59,11 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
     });
   };
   const open = (row: PlatformProjectUse) =>
-    run(row.id, async () => workbench.cloud?.openCloudProject(row.id, { name: row.name }));
+    run(row.id, async () =>
+      workbench.cloud?.openCloudProject(row.id, { name: row.name, place: row.place }),
+    );
+  // Where they come back from: some from GitHub and some from here, where the server has both.
+  const places = new Set(space?.projects.map((row) => row.place ?? "github"));
   const storagePart = space && partOf(space.used, space.limit);
 
   return (
@@ -67,7 +71,11 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
       <div className={styles.head}>
         <h2 id="storage-platform">{t("storage.platform.title")}</h2>
       </div>
-      <p className={styles.muted}>{t("storage.platform.about")}</p>
+      <p className={styles.muted}>
+        {places.size > 1
+          ? t("storage.platform.aboutEither")
+          : placedT(t, places.has("local") ? "local" : undefined)("storage.platform.about")}
+      </p>
       {!space ? (
         <p
           className={styles.muted}
@@ -133,14 +141,17 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
                     <Row
                       key={row.id}
                       row={row}
-                      t={t}
+                      t={placedT(t, row.place)}
                       busy={busy}
                       onOpen={() => open(row)}
                       onRelease={() => {
                         if (busy !== undefined) return;
                         // Busy once people said yes, not while they are asked.
                         void workbench
-                          .releasePlatform(row.id, row.name, { onGo: () => setBusy(row.id) })
+                          .releasePlatform(row.id, row.name, {
+                            onGo: () => setBusy(row.id),
+                            place: row.place,
+                          })
                           .finally(() => {
                             setBusy(undefined);
                             void platformSpace.refresh();

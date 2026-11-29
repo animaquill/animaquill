@@ -1,13 +1,12 @@
 import type { RepositoryConflict } from "@animaquill/host";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { fieldName } from "../chat/change-line.ts";
 import { timeText } from "../chat/toolSummary.ts";
 import { TAKEABLE, splitLabel, type ConflictRow } from "../cloud/conflicts.ts";
 import type { DialogRequest } from "../workbench/dialogs.ts";
 import { loadCodeEditor } from "../code/load.ts";
-import { useWorkbench } from "./context.ts";
+import { useRepositoryT, useWorkbench } from "./context.ts";
 import host from "./DialogHost.module.css";
 import styles from "./ConflictsDialog.module.css";
 
@@ -40,7 +39,7 @@ function partOf(t: TFunction, conflict: RepositoryConflict): string {
 
 /** A value as people read it: a timecode, a colour with its swatch, text, a count of keyframes. */
 function Value({ value, field }: { readonly value: unknown; readonly field: string }) {
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   if (value === undefined)
     return <span className={styles.none}>{t("repoMerge.list.removed")}</span>;
   if (typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value))
@@ -72,7 +71,7 @@ function Value({ value, field }: { readonly value: unknown; readonly field: stri
 
 /** Lines of code, those that the other side does not have marked. */
 function Lines({ text, other }: { readonly text: unknown; readonly other: unknown }) {
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   if (typeof text !== "string")
     return <span className={styles.none}>{t("repoMerge.list.removed")}</span>;
   const others = new Set(typeof other === "string" ? other.split("\n") : []);
@@ -103,7 +102,7 @@ function Side({
   readonly field: string;
   readonly open: (url: string) => void;
 }) {
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   // Where GitHub's side stayed (`lost: "change"`), the project has GitHub's, and what went is ours.
   const isGitHubKept = conflict.lost === "change";
   const value =
@@ -167,7 +166,7 @@ function Compare({
   readonly theirs: string;
   readonly onDone: (text: string | undefined) => void;
 }) {
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const place = useRef<HTMLDivElement>(null);
   const view = useRef<{ readonly ours: string; dispose(): void } | undefined>(undefined);
   useEffect(() => {
@@ -214,7 +213,7 @@ function Compare({
 export function ConflictsDialog({ request }: { request: ConflictsRequest }) {
   const workbench = useWorkbench();
   const { dialogs } = workbench;
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { list, archiving, locate, openFile, open } = request;
   const snapshot = useSyncExternalStore(list.subscribe, list.getSnapshot);
   const dialog = useRef<HTMLDialogElement>(null);

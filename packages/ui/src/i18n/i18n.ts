@@ -34,6 +34,15 @@ export const placedT = (t: TFunction, place: RepositoryWords | undefined): TFunc
         t(key as never, { ...options, context: "local" } as never)) as unknown as TFunction)
     : t;
 
+/**
+ * `placedT` for what is said of whichever project is open when it is said, such as the merges of
+ * the open project: the place is asked for at each text, so that one `t` follows the project as
+ * another one opens.
+ */
+export const followingT = (t: TFunction, place: () => RepositoryWords | undefined): TFunction =>
+  ((key: string, options?: Record<string, unknown>) =>
+    placedT(t, place())(key as never, options as never)) as unknown as TFunction;
+
 /** Every `<key>_local` of the resources, as the text of `<key>`. */
 const localTexts = (resource: Record<string, unknown>): Record<string, unknown> => {
   const out: Record<string, unknown> = {};

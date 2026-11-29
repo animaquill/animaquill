@@ -600,6 +600,14 @@ export class RepositoryService {
     return this.#options.local ? "local" : this.#options.host ? "github" : "none";
   }
 
+  /**
+   * Whether the server keeps repositories of its own, whatever else it saves to: projects saved to
+   * one stay there once the App is set up (`AQ_LOCAL_REPOS`), and are restored from there.
+   */
+  get keepsLocal(): boolean {
+    return this.#options.local !== undefined;
+  }
+
   /** The policy of access the service goes by, which the routes have to go by too (app.ts). */
   get access(): AccessPolicy {
     return this.#options.access ?? OWNER_ONLY;

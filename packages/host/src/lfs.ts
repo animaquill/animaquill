@@ -289,18 +289,28 @@ const repositoryOf = (value: unknown): LfsRepositoryUse | undefined => {
   const name = text(value.project.name);
   const files = count(value.files);
   const bytes = count(value.bytes);
+  // One of the server's own has no page.
+  const local = value.place === "local";
   if (
     repo === undefined ||
     fullName === undefined ||
     url === undefined ||
-    !url.startsWith("https://") ||
+    (local ? url !== "" : !url.startsWith("https://")) ||
     id === undefined ||
     name === undefined ||
     files === undefined ||
     bytes === undefined
   )
     return undefined;
-  return { repo, fullName, url, project: { id, name }, files, bytes };
+  return {
+    repo,
+    fullName,
+    url,
+    ...(local && { place: "local" as const }),
+    project: { id, name },
+    files,
+    bytes,
+  };
 };
 
 /** What the platform said, or undefined where it is not that. Repositories it cannot read are left out. */

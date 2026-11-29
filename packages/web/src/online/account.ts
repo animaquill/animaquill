@@ -80,6 +80,7 @@ export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): Acco
     user?: { id?: unknown; login?: unknown; avatarUrl?: unknown };
     app?: { installed?: unknown };
     repositories?: unknown;
+    localRepositories?: unknown;
     waiting?: unknown;
     ended?: { why?: unknown; ask?: unknown } | null;
   } | null;
@@ -105,6 +106,7 @@ export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): Acco
     ...((answer.repositories === "local" || answer.repositories === "none") && {
       repositories: answer.repositories,
     }),
+    ...(answer.localRepositories === true && { localRepositories: true }),
   };
 };
 

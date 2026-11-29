@@ -26,7 +26,7 @@ import { MixLevels } from "../mixer/levels.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
 import { PropertySections } from "../properties/collapsed.ts";
 import { RepositoryOpening } from "../cloud/open-repository.ts";
-import { placedT } from "../i18n/i18n.ts";
+import { followingT, placedT } from "../i18n/i18n.ts";
 import type { TFunction } from "i18next";
 import {
   buildRenderPlan,
@@ -299,6 +299,11 @@ const LEAVING_MS = 10_000;
 
 export class Workbench {
   readonly t: TFunction;
+  /**
+   * `t` in the words of the repository of the open project (`placedT`): what is said of its
+   * merges and of its assets in the large file storage, GitHub's or the server's own.
+   */
+  readonly #openT: TFunction;
   readonly version: string;
   readonly panels = new PanelRegistry();
   readonly actions = new ActionRegistry();
@@ -564,6 +569,8 @@ export class Workbench {
   constructor(options: WorkbenchOptions) {
     const { host, t, version, platform, panels, layouts, compositorUrl } = options;
     this.t = t;
+    this.#openT = followingT(t, () => this.cloud?.place);
+    const openT = this.#openT;
     this.version = version;
     const library = host.projects;
     this.projects = {
@@ -1233,7 +1240,8 @@ export class Workbench {
       project: () => this.#uploadProject(),
       files: () => this.#uploadFiles(),
       here: () => this.here(),
-      onAllDone: (count) => this.notifications.push(t("storage.uploads.notice.allDone", { count })),
+      onAllDone: (count) =>
+        this.notifications.push(openT("storage.uploads.notice.allDone", { count })),
     });
     this.downloads = new AssetDownloads({
       store: host.downloads,
@@ -1282,7 +1290,7 @@ export class Workbench {
     });
     this.lfsAccount = new LfsAccountState(cloud?.lfsAccount, host.account);
     this.newAssets = new NewAssets({
-      t,
+      t: openT,
       project: () => {
         const key = this.session.key;
         const place = this.defaultPlace();
@@ -1417,8 +1425,9 @@ export class Workbench {
     const cloudProjects = this.cloud;
     // Merges taken back as a whole, by the platform (2E).
     const repositoryAccess = cloud?.repository;
+    // What these say is of the repository of the open project: GitHub, or one of the server's own.
     this.batchUndo = new BatchUndo({
-      t,
+      t: openT,
       dialogs: this.dialogs,
       notifications: this.notifications,
       target: () => {
@@ -1430,7 +1439,7 @@ export class Workbench {
       state: () => this.session.store?.getState(),
     });
     this.repoChanges = new RepoChanges({
-      t,
+      t: openT,
       notifications: this.notifications,
       dialogs: this.dialogs,
       cloud: cloudProjects,
@@ -1459,7 +1468,7 @@ export class Workbench {
     this.repoMerges =
       cloudProjects &&
       new RepoMerges({
-        t,
+        t: openT,
         dialogs: this.dialogs,
         notifications: this.notifications,
         access: cloud?.repository,
@@ -2082,7 +2091,7 @@ export class Workbench {
             severity: "warning" as const,
             text: t("problems.import.elsewhere", {
               name,
-              download: downloadFrom(t, storage, url),
+              download: downloadFrom(this.#openT, storage, url),
             }),
             origin,
           }))),
@@ -2731,19 +2740,22 @@ export class Workbench {
     {
       asked = false,
       onGo,
+      place = this.platformSpace.project(project)?.place,
     }: {
       readonly asked?: boolean;
       /** Once people said yes, as it goes to the platform. */
       readonly onGo?: () => void;
+      /**
+       * Where its repository is, which it comes back from: as what the platform keeps says, unless
+       * said.
+       */
+      readonly place?: "local" | undefined;
     } = {},
   ): Promise<boolean> {
     const platform = this.#platform;
     if (!platform?.release) return false;
-    const local = this.account?.getSnapshot();
-    const t = placedT(
-      this.t,
-      local?.status === "signedIn" && local.repositories === "local" ? "local" : undefined,
-    );
+    // A server whose projects are all in its own repositories says so of every one already.
+    const t = placedT(this.t, place);
     const words = { name, interpolation: { escapeValue: false } };
     if (
       !asked &&
@@ -4109,7 +4121,7 @@ export class Workbench {
     if (!this.session.store) return;
     void this.lfsAccount.refresh();
     await this.dialogs.places({
-      title: this.t("storage.uploads.dialog.title"),
+      title: this.#openT("storage.uploads.dialog.title"),
       ...(chosen && { chosen }),
     });
   }
@@ -4149,17 +4161,20 @@ export class Workbench {
    * "从仓库打开" (the design of U1, 2.2): people choose a repository, and it opens as the project
    * of theirs that it is, comes back as a new project from what it has, or gets a new project.
    * Where the server keeps every project in a repository of its own, those that no project is
-   * saved to are the list. Resolves once whatever was chosen is done.
+   * saved to are the list; where it keeps some there besides GitHub, people choose which they list.
+   * Resolves once whatever was chosen is done.
    */
   async openRepository(): Promise<void> {
     const cloud = this.cloud;
     const platform = this.#platform;
     if (!this.opensRepositories || !cloud || !platform) return;
     const who = this.account?.getSnapshot();
-    const local = who?.status === "signedIn" && who.repositories === "local";
+    const signedIn = who?.status === "signedIn";
+    const local = signedIn && who.repositories === "local";
+    const both = signedIn && !local && who.localRepositories === true;
     const opening = new RepositoryOpening({
       ...(!local && platform.repository && { access: platform.repository }),
-      ...(local && { localRepositories: () => cloud.localRepositories() }),
+      ...((local || both) && { localRepositories: () => cloud.localRepositories() }),
       ...(this.account && { account: this.account }),
     });
     const { t } = this;

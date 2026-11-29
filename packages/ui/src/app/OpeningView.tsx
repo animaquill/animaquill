@@ -1,8 +1,7 @@
 import { Check, Circle, LoaderCircle } from "lucide-react";
 import { useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
 import type { CatchUp, OpeningStep } from "../workbench/opening.ts";
-import { useProject, useSession, useWorkbench } from "./context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "./context.ts";
 import styles from "./OpeningView.module.css";
 
 type RowState = "done" | "running" | "waiting";
@@ -18,7 +17,7 @@ const ORDER: readonly OpeningStep[] = ["log", "cloud", "folder", "live"];
  */
 export function OpeningView() {
   const { opening, projectFolders } = useWorkbench();
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store, key } = useSession();
   const project = useProject(store);
   const snapshot = useSyncExternalStore(opening.subscribe, opening.getSnapshot);

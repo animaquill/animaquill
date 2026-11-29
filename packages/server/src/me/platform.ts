@@ -37,6 +37,8 @@ export interface PlatformProject {
   /** Its working copy and its cover, as counted. */
   readonly bytes: number;
   readonly state: CopyState;
+  /** "local": saved to a repository of the server's own. Missing: GitHub, or none. */
+  readonly place?: "local";
   /** For a "live" one: true where it can be let go of now, otherwise `why` says why not. */
   readonly releasable?: true;
   readonly why?: ReleaseBlock;
@@ -82,6 +84,7 @@ export const platformKept = async (
       head: projects.head,
       dirtySince: projects.dirtySince,
       linkingUntil: projects.linkingUntil,
+      provider: projectRepos.provider,
       link: {
         projectId: projectRepos.projectId,
         state: projectRepos.state,
@@ -118,7 +121,13 @@ export const platformKept = async (
     count: { limit: most, used: held.projects },
     projects: rows.map((row): PlatformProject => {
       const { link } = row;
-      const shown = { id: row.id, name: row.name, bytes: row.bytes, state: row.copyState };
+      const shown = {
+        id: row.id,
+        name: row.name,
+        bytes: row.bytes,
+        state: row.copyState,
+        ...(row.provider === "local" && { place: "local" as const }),
+      };
       if (row.copyState !== "live") return shown;
       const refusal = whyNotReleasable(
         {

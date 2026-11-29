@@ -1,9 +1,8 @@
 import { placedAssets } from "@animaquill/core";
 import { CircleAlert, Clock, Cloud } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../app/Menu.tsx";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { formatSize } from "../transfer/transfer.ts";
 import { percentOf } from "./upload-text.ts";
 import type { UploadItem, UploadProblem } from "./uploads.ts";
@@ -54,7 +53,7 @@ export function useAssetMarks(): ReadonlyMap<string, AssetMark> {
 
 /** A small sign in the corner of the picture of an asset, with its words on hover. */
 export function UploadMark({ mark }: { mark: AssetMark | undefined }) {
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const limits = useWorkbench().uploadLimitWords();
   if (!mark) return null;
   const title =
@@ -104,7 +103,7 @@ export function UploadMark({ mark }: { mark: AssetMark | undefined }) {
  */
 export function usePlaceMenu(): (assets: readonly string[]) => MenuItem | undefined {
   const workbench = useWorkbench();
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store } = useSession();
   const state = useProject(store);
   const { uploads, cloud } = workbench;

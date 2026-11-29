@@ -4761,7 +4761,8 @@
     "place": {
       "local": "本地 · {{folder}}",
       "browser": "只在浏览器里",
-      "noRepository": "还没有仓库"
+      "noRepository": "还没有仓库",
+      "localRepository": "本机仓库"
     },
     "sort": {
       "label": "排序：{{sort}}",
@@ -4783,6 +4784,8 @@
       "openRepository": "从仓库打开",
       "openRepositoryAbout": "打开 GitHub 仓库里的项目。",
       "openRepositoryAbout_local": "打开服务器本机仓库里的项目。",
+      "openRepositoryAboutEither": "打开 GitHub 或本机仓库里的项目。",
+      "openRepositoryAboutEither_local": "打开服务器本机仓库里的项目。",
       "localAbout": "新建一个文件夹放这个项目。",
       "browserAbout": "项目存在这个浏览器里。",
       "open": "从文件夹打开",
@@ -5865,6 +5868,7 @@
       "title": "平台上的项目",
       "about": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从 GitHub 取回。",
       "about_local": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从本机仓库取回。",
+      "aboutEither": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从它的仓库取回。",
       "used": "{{used}} / {{limit}}",
       "usedOnly": "已用 {{used}}",
       "count": "{{used}} / {{limit}} 个项目",
@@ -5955,6 +5959,7 @@
         "storageMessage": "释放或删除别的项目，腾出空间后自动接着做。",
         "releaseNote": "释放：只清掉平台上的这份，项目还在列表里，下次打开时从 GitHub 取回（慢几秒）。",
         "releaseNote_local": "释放：只清掉平台上的这份，项目还在列表里，下次打开时从本机仓库取回（慢几秒）。",
+        "releaseNoteEither": "释放：只清掉平台上的这份，项目还在列表里，下次打开时从它的仓库取回（慢几秒）。",
         "changed": "{{when}}改动",
         "countMessage": "删除不用的项目，腾出名额后自动接着做。释放不减少项目数。",
         "largest": "占用最大的项目",
@@ -6035,7 +6040,12 @@
     "archived": "{{time}}存档",
     "neverArchived": "还没存过档",
     "empty": "没有能打开的仓库。",
-    "empty_local": "服务器上没有别的本机仓库。"
+    "empty_local": "服务器上没有别的本机仓库。",
+    "source": "仓库在哪",
+    "from": {
+      "github": "GitHub",
+      "local": "本机仓库"
+    }
   },
   "aiSync": {
     "retry": "重试",

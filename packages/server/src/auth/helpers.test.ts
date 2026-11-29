@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import { describe, expect, test } from "vitest";
+import { describeSignedIn } from "./accounts.ts";
 import {
   ADMIN_COOKIE,
   clearCookie,
@@ -156,5 +157,26 @@ describe("what a session says about its browser", () => {
     ).toBe("Firefox 150, Windows");
     expect(describeUserAgent(undefined)).toBeNull();
     expect(describeUserAgent("curl/8.0")).toBeNull();
+  });
+});
+
+describe("what the session says of where projects are saved", () => {
+  const person = { userId: "u1", login: "ada", avatarUrl: null, installed: true } as never;
+
+  test("says repositories of the server's own only where it keeps them besides", () => {
+    expect(describeSignedIn(person, "github")).toEqual({
+      status: "signedIn",
+      user: { id: "u1", login: "ada", avatarUrl: null },
+      app: { installed: true },
+      repositories: "github",
+    });
+    expect(describeSignedIn(person, "github", true)).toMatchObject({
+      repositories: "github",
+      localRepositories: true,
+    });
+    expect(describeSignedIn(person, "local", true)).toMatchObject({
+      repositories: "local",
+      localRepositories: true,
+    });
   });
 });

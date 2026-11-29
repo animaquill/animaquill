@@ -250,6 +250,25 @@ describe.skipIf(!TEST_DATABASE || !hasGit)(
         .onConflictDoNothing();
       const lfs = await readLfs(t.db, w.userId);
       expect(lfs.repositories.map((each) => each.project.id)).not.toContain(m.project);
+      // Its own are listed as of a repository here, with no page on GitHub.
+      await t.db
+        .insert(lfsObjects)
+        .values({ provider: "local", repoId: link.repoId, oid: "b".repeat(64), size: 7 });
+      const listed = (await readLfs(t.db, w.userId)).repositories.filter(
+        (each) => each.project.id === m.project,
+      );
+      expect(listed).toEqual([
+        {
+          repo: link.repoId,
+          fullName: m.project,
+          url: "",
+          place: "local",
+          project: { id: m.project, name: "片子" },
+          files: 1,
+          bytes: 7,
+        },
+      ]);
+      expect(service().keepsLocal).toBe(true);
       expect(await t.db.select().from(archives).where(eq(archives.projectId, m.project))).toEqual(
         [],
       );

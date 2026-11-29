@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
-import { useWorkbench } from "../app/context.ts";
+import { useRepositoryT, useWorkbench } from "../app/context.ts";
 import { formatSize } from "../transfer/transfer.ts";
 import { downloadFix, downloadPhaseText } from "./download-text.ts";
 import { downloadTotals, type DownloadItem } from "./downloads.ts";
@@ -21,7 +20,7 @@ const startOfToday = () => {
 export function DownloadsBlock() {
   const workbench = useWorkbench();
   const { downloads } = workbench;
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const snapshot = useSyncExternalStore(downloads.subscribe, downloads.getSnapshot);
   if (!downloads.available) return null;
   const totals = downloadTotals(snapshot);

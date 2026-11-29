@@ -116,12 +116,16 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
             </h3>
             {!byCount && (
               <p className={styles.note} data-release-note="">
-                {t("storage.platform.full.releaseNote")}
+                {new Set(rows.map((row) => row.place ?? "github")).size > 1
+                  ? t("storage.platform.full.releaseNoteEither")
+                  : placedT(t, rows[0]?.place)("storage.platform.full.releaseNote")}
               </p>
             )}
             <ul className={styles.rows}>
               {rows.map((row) => {
-                const why = row.why && releaseBlockText(row.why, t);
+                // Of where its repository is, which it comes back from.
+                const rowT = placedT(t, row.place);
+                const why = row.why && releaseBlockText(row.why, rowT);
                 const busy = releasing !== undefined;
                 const live = row.state === "live";
                 const changed = changedAt?.get(row.id);
@@ -142,10 +146,10 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
                           {[
                             changed === undefined
                               ? undefined
-                              : t("storage.platform.full.changed", {
+                              : rowT("storage.platform.full.changed", {
                                   when: agoText(changed, now, baseT),
                                 }),
-                            live ? undefined : t("storage.platform.released"),
+                            live ? undefined : rowT("storage.platform.released"),
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -161,8 +165,8 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
                           onClick={() => void release(row)}
                         >
                           {releasing === row.id
-                            ? t("storage.platform.releasing")
-                            : t("storage.platform.release")}
+                            ? rowT("storage.platform.releasing")
+                            : rowT("storage.platform.release")}
                         </button>
                       )}
                       {!byCount && why?.fix === "open" && (
@@ -171,7 +175,7 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
                           disabled={busy}
                           onClick={() => answer({ kind: "open", project: row.id, name: row.name })}
                         >
-                          {t("storage.platform.fix")}
+                          {rowT("storage.platform.fix")}
                         </button>
                       )}
                       {live && (
@@ -182,7 +186,7 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
                             answer({ kind: "saveToFolder", project: row.id, name: row.name })
                           }
                         >
-                          {t("storage.platform.saveToFolder")}
+                          {rowT("storage.platform.saveToFolder")}
                         </button>
                       )}
                       {(byCount || row.releasable !== true) && (
@@ -194,7 +198,7 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
                             answer({ kind: "delete", project: row.id, name: row.name })
                           }
                         >
-                          {t("storage.platform.delete")}
+                          {rowT("storage.platform.delete")}
                         </button>
                       )}
                     </span>

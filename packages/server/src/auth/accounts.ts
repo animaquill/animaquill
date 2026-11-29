@@ -780,13 +780,20 @@ export const revokedOnGitHub = async (db: Executor, githubId: number): Promise<v
 /**
  * For the session of a request: what goes into the answer, and nothing that is a secret. `id` is
  * the person on this platform, which the editor tells its links to projects here apart by: whose a
- * project in the browser is, where another person signs in.
+ * project in the browser is, where another person signs in. `localRepositories`: the server keeps
+ * repositories of its own, also where new projects go to GitHub (`AQ_LOCAL_REPOS`), so that some
+ * projects are on GitHub and some here; said only where it does.
  */
-export const describeSignedIn = (signedIn: SignedIn, savesTo: SavesTo = "github") => ({
+export const describeSignedIn = (
+  signedIn: SignedIn,
+  savesTo: SavesTo = "github",
+  localRepositories = false,
+) => ({
   status: "signedIn" as const,
   user: { id: signedIn.userId, login: signedIn.login, avatarUrl: signedIn.avatarUrl },
   app: { installed: signedIn.installed },
   repositories: savesTo,
+  ...(localRepositories && { localRepositories: true as const }),
 });
 
 /**

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { formatSize } from "../transfer/transfer.ts";
 import { DownloadsBlock } from "./DownloadsBlock.tsx";
 import { placeRows, placeSummary } from "./place-choice.ts";
@@ -41,7 +40,7 @@ const startOfToday = () => {
 export function UploadsSection({ focused }: { focused: boolean }) {
   const workbench = useWorkbench();
   const { uploads, missingFiles } = workbench;
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store } = useSession();
   const state = useProject(store);
   const snapshot = useSyncExternalStore(uploads.subscribe, uploads.getSnapshot);

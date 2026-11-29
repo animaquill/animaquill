@@ -467,8 +467,9 @@ describe("letting go of the working copy of a project of the platform", () => {
           { id: "b", name: "旧的", bytes: 1, state: "live", why: { code: "pending" } },
           // Says both: why counts.
           { id: "c", name: "x", bytes: 0, state: "live", releasable: true, why: { code: "busy" } },
-          { id: "d", name: "已释放", bytes: 0, state: "released" },
+          { id: "d", name: "已释放", bytes: 0, state: "released", place: "local" },
           { id: "e", bytes: 0, state: "live" },
+          { id: "f", name: "y", bytes: 0, state: "released", place: "github" },
           "nothing",
         ],
       }),
@@ -480,7 +481,9 @@ describe("letting go of the working copy of a project of the platform", () => {
         { id: "a", name: "宣传片", bytes: 2, state: "live", releasable: true },
         { id: "b", name: "旧的", bytes: 1, state: "live", why: { code: "pending" } },
         { id: "c", name: "x", bytes: 0, state: "live", why: { code: "busy" } },
-        { id: "d", name: "已释放", bytes: 0, state: "released" },
+        // Saved to a repository of the server's own: it comes back from there.
+        { id: "d", name: "已释放", bytes: 0, state: "released", place: "local" },
+        { id: "f", name: "y", bytes: 0, state: "released" },
       ],
     });
     // No limit: null, as on a server of one's own.

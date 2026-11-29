@@ -127,6 +127,8 @@ export interface PlatformRepository {
   readonly id: number;
   readonly owner: string;
   readonly name: string;
+  /** "local": one of the server's own, which has no page. Missing: on GitHub. */
+  readonly place?: "local";
   readonly state?: "ready" | "paused";
   /** Why archiving paused, see `RepositoryPause`. */
   readonly reason?: string;
@@ -359,7 +361,9 @@ export class MemoryPlatform {
                   name: repository.name,
                   fullName: `${repository.owner}/${repository.name}`,
                   private: true,
-                  url: `https://github.com/${repository.owner}/${repository.name}`,
+                  ...(repository.place === "local"
+                    ? { url: "", place: "local" as const }
+                    : { url: `https://github.com/${repository.owner}/${repository.name}` }),
                   state: repository.state ?? "ready",
                   ...(repository.reason !== undefined && { reason: repository.reason }),
                   ...(repository.unusable && { unusable: repository.unusable }),

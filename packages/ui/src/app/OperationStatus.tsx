@@ -1,8 +1,7 @@
 import { History } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
 import type { Operation } from "../workbench/operations.ts";
-import { useWorkbench } from "./context.ts";
+import { useRepositoryT, useWorkbench } from "./context.ts";
 import { Bubble } from "./Bubble.tsx";
 import { operationText } from "./operation-text.ts";
 import { toolName } from "../workbench/tool-activity.ts";
@@ -34,7 +33,7 @@ interface Choice {
 export function OperationStatus() {
   const workbench = useWorkbench();
   const { operations } = workbench;
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const list = useSyncExternalStore(operations.subscribe, operations.getSnapshot);
   const [anchor, setAnchor] = useState<DOMRect>();
   const [message, setMessage] = useState<string>();

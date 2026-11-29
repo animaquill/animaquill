@@ -113,6 +113,18 @@ describe("the large file storage of an account, as the platform says it", () => 
         repositories: [repository, { ...repository, url: "javascript:alert(1)" }],
       }),
     ).toEqual({ account: "u1", acknowledgedAt: 5, repositories: [repository] });
+    // One of the server's own, which has no page: never one with an address, nor one without.
+    const here = { ...repository, fullName: "p2", url: "", place: "local" };
+    expect(
+      lfsAccountOf({
+        account: "u1",
+        repositories: [
+          here,
+          { ...here, url: "https://github.com/octo/film" },
+          { ...repository, url: "" },
+        ],
+      }),
+    ).toEqual({ account: "u1", repositories: [here] });
     // What platforms said before of new assets going by themselves is left out.
     expect(lfsAccountOf({ account: "u1", repositories: [] })).toEqual({
       account: "u1",

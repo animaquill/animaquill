@@ -1,7 +1,6 @@
 import { FileAudio, FileImage, FileType, FileVideo } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import host from "../app/DialogHost.module.css";
 import type { CloudProjectsSnapshot } from "../cloud/projects.ts";
 import { formatLimit, formatSize } from "../transfer/transfer.ts";
@@ -46,7 +45,7 @@ function KindIcon({ kind }: { kind: string }) {
 export function PlacesDialog({ request }: { request: PlacesRequest }) {
   const workbench = useWorkbench();
   const { dialogs, uploads, lfsAccount, missingFiles, cloud } = workbench;
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store } = useSession();
   const state = useProject(store);
   const items = useSyncExternalStore(uploads.subscribe, uploads.getSnapshot).items;

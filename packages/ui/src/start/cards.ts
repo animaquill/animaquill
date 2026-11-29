@@ -6,6 +6,7 @@ import {
 } from "@animaquill/host";
 import type { TFunction } from "i18next";
 import { httpsLink } from "../app/links.ts";
+import { placedT } from "../i18n/i18n.ts";
 import { agoText } from "../app/start-view.ts";
 import { githubAbout, githubOfListed } from "../cloud/github-status.ts";
 import { unusableLine, unusableWays } from "../cloud/unusable.ts";
@@ -276,6 +277,23 @@ const platformOf = (card: ProjectCard): CloudRow | undefined =>
   card.source.kind === "cloud" ? card.source.row : undefined;
 
 /**
+ * `t` in the words of the repository of the project of a card (`placedT`): "本机仓库" for one of the
+ * server's own, GitHub's for one there, whatever other projects are saved to.
+ */
+export const cardT = (card: ProjectCard, t: TFunction): TFunction =>
+  placedT(t, cardRepositoryPlace(card));
+
+/** Where the repository of the project of a card is: "local" for one of the server's own. */
+export const cardRepositoryPlace = (card: ProjectCard): "local" | undefined =>
+  platformOf(card)?.repository?.place;
+
+/** What a repository is called on a card: its name on GitHub; one of the server's own has none. */
+const repositoryName = (row: CloudRow, t: TFunction): string =>
+  row.repository?.place === "local"
+    ? t("start.place.localRepository")
+    : (row.repository?.fullName ?? t("start.place.noRepository"));
+
+/**
  * Whether the repository of the project of a card cannot be used, and so the project cannot be
  * edited, see the design, 5.1: the card opens no project then, and says why and what helps.
  */
@@ -330,8 +348,9 @@ function lineOf(
         };
   }
   // What says most: a project that cannot be edited, then one that cannot get into its repository.
-  // Changes on their way there say so, as nothing to do.
+  // Changes on their way there say so, as nothing to do. All of it of where its repository is.
   const { row } = source;
+  t = cardT(card, t);
   if (row.unusable) {
     return {
       place: "cloud",
@@ -360,7 +379,7 @@ function lineOf(
       ? t("cloud.open.restoring")
       : row.copy !== "live"
         ? t("start.status.fromGitHub")
-        : (row.repository?.fullName ?? t("start.place.noRepository"));
+        : repositoryName(row, t);
   return {
     place: "cloud",
     text: trouble ?? githubWord ?? quiet,
@@ -383,7 +402,7 @@ export function cardPlace(card: ProjectCard, t: TFunction): string {
   if (source.kind === "browser") return t("start.place.browser");
   if (source.kind === "local")
     return t("start.place.local", { folder: source.row.folder, ...plain });
-  return source.row.repository?.fullName ?? t("start.place.noRepository");
+  return repositoryName(source.row, t);
 }
 
 // ---- what a card offers

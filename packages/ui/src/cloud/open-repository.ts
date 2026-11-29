@@ -12,7 +12,8 @@ import { unusableReason, type ChoiceRefusal, type UnusableReason } from "./repos
  * "从仓库打开" (the design of U1, 2.2): people choose a repository, and it opens as the project of
  * theirs that it is already, or comes back as a new one from what it has, or, empty, gets a new
  * project. On GitHub the list is the repositories the App may touch; where the server keeps every
- * project in a repository of its own, it is those of them that no project is saved to. What a
+ * project in a repository of its own, it is those of them that no project is saved to. A server
+ * that has both lists either, by `source`, once it has any of its own to restore. What a
  * repository with files has at its top only the platform says, so a repository people select is
  * asked about once. No DOM: the dialog shows the snapshot.
  */
@@ -40,8 +41,17 @@ export type OpeningRow =
   | { readonly id: string; readonly kind: "github"; readonly choice: RepositoryChoice }
   | { readonly id: string; readonly kind: "local"; readonly repository: LocalRepository };
 
+/** Where the repositories of the list are: on GitHub, or the server's own. */
+export type OpeningSource = "github" | "local";
+
 export interface OpeningSnapshot {
-  readonly source: "github" | "local";
+  /** Which of `sources` is listed. */
+  readonly source: OpeningSource;
+  /**
+   * Where people can choose from: both where the server keeps repositories of its own besides
+   * GitHub and has any of them to restore, otherwise only the one there is.
+   */
+  readonly sources: readonly OpeningSource[];
   readonly list: "idle" | "loading" | "ready" | "failed";
   readonly rows: readonly OpeningRow[];
   readonly more: boolean;
@@ -57,7 +67,10 @@ export interface OpeningSnapshot {
 export interface RepositoryOpeningOptions {
   /** GitHub's repositories, where projects are saved there. */
   readonly access?: RepositoryAccess | undefined;
-  /** The repositories of the server's own, where it keeps every project in one. */
+  /**
+   * The repositories of the server's own that no project is saved to: where it keeps every
+   * project in one, or, next to `access`, where it keeps some there besides GitHub.
+   */
   readonly localRepositories?: (() => Promise<readonly LocalRepository[]>) | undefined;
   readonly account?: AccountAccess | undefined;
 }
@@ -82,12 +95,17 @@ export class RepositoryOpening {
   #snapshot: OpeningSnapshot;
   #page = 0;
   #closed = false;
+  /** The turn of the list: one of a source people left is not shown. */
+  #turn = 0;
+  /** The server's own, as asked for whether to offer them next to GitHub's. */
+  #own: Promise<readonly LocalRepository[]> | undefined;
 
   constructor(options: RepositoryOpeningOptions) {
     this.#options = options;
     const source = options.access ? "github" : "local";
     this.#snapshot = {
       source,
+      sources: [source],
       list: "idle",
       rows: [],
       more: false,
@@ -95,17 +113,23 @@ export class RepositoryOpening {
       filter: "",
       selected: undefined,
       states: new Map(),
-      need: this.#needOf(),
+      need: this.#needOf(source),
     };
   }
 
   subscribe = this.#emitter.subscribe;
   getSnapshot = (): OpeningSnapshot => this.#snapshot;
 
-  #needOf(): OpeningSnapshot["need"] {
+  #needOf(source = this.#snapshot.source): OpeningSnapshot["need"] {
     const who = this.#options.account?.getSnapshot();
     if (who?.status === "signedOut") return "signIn";
-    if (this.#options.access && who?.status === "signedIn" && who.appInstalled === false) {
+    // The App is GitHub's: the server's own repositories need none of it.
+    if (
+      source === "github" &&
+      this.#options.access &&
+      who?.status === "signedIn" &&
+      who.appInstalled === false
+    ) {
       return "installApp";
     }
     return undefined;
@@ -143,9 +167,56 @@ export class RepositoryOpening {
   /** Lists the first page again, as at first and after "刷新". */
   async refresh(): Promise<void> {
     this.#page = 0;
+    this.#own = undefined;
+    // Next to GitHub: whether the server has any of its own to restore, asked once more.
+    if (this.#options.access && this.#options.localRepositories) void this.#offerOwn();
     this.#set({ need: this.#needOf() });
     if (this.#snapshot.need) return;
     await this.#load(true);
+  }
+
+  /** Lists the repositories of `source` in place of those of the other one. */
+  async setSource(source: OpeningSource): Promise<void> {
+    const { sources } = this.#snapshot;
+    if (source === this.#snapshot.source || !sources.includes(source)) return;
+    this.#page = 0;
+    this.#turn++;
+    this.#set({
+      source,
+      list: "idle",
+      rows: [],
+      more: false,
+      manageUrl: undefined,
+      selected: undefined,
+      states: new Map(),
+      need: this.#needOf(source),
+    });
+    if (this.#snapshot.need) return;
+    await this.#load(true);
+  }
+
+  /** The server's own repositories, asked once until the list is read again. */
+  #ownRepositories(): Promise<readonly LocalRepository[]> {
+    this.#own ??= this.#options.localRepositories?.() ?? Promise.resolve([]);
+    return this.#own;
+  }
+
+  /** Offers the server's own next to GitHub's, where it has any to restore. */
+  async #offerOwn(): Promise<void> {
+    let found: readonly LocalRepository[];
+    try {
+      found = await this.#ownRepositories();
+    } catch {
+      // Not offered while they cannot be read: GitHub's are there all the same.
+      this.#own = undefined;
+      return;
+    }
+    if (this.#closed) return;
+    const has = this.#snapshot.sources.includes("local");
+    if (found.length > 0 && !has) this.#set({ sources: ["github", "local"] });
+    // None left, as the last one was restored: only where they are not what is listed.
+    else if (found.length === 0 && has && this.#snapshot.source !== "local")
+      this.#set({ sources: ["github"] });
   }
 
   async more(): Promise<void> {
@@ -154,13 +225,15 @@ export class RepositoryOpening {
   }
 
   async #load(first: boolean): Promise<void> {
-    const { access, localRepositories } = this.#options;
+    const { access } = this.#options;
+    const turn = this.#turn;
+    const gone = () => this.#closed || turn !== this.#turn;
     this.#set({ list: "loading" });
     try {
-      if (access) {
+      if (access && this.#snapshot.source === "github") {
         const page = this.#page + 1;
         const listed = await access.list(page);
-        if (this.#closed) return;
+        if (gone()) return;
         this.#page = listed.page;
         const rows: OpeningRow[] = listed.repositories.map((choice) => ({
           id: String(choice.id),
@@ -181,8 +254,8 @@ export class RepositoryOpening {
           ...(first && { selected: undefined }),
         });
       } else {
-        const found = (await localRepositories?.()) ?? [];
-        if (this.#closed) return;
+        const found = await this.#ownRepositories();
+        if (gone()) return;
         const rows: OpeningRow[] = found.map((repository) => ({
           id: repository.dir,
           kind: "local",
@@ -193,7 +266,9 @@ export class RepositoryOpening {
         this.#set({ list: "ready", rows, more: false, states, selected: undefined });
       }
     } catch (error) {
-      if (this.#closed) return;
+      if (gone()) return;
+      // Asked again next time.
+      if (this.#snapshot.source === "local") this.#own = undefined;
       if (error instanceof CloudSignedOut) this.#set({ list: "idle", need: "signIn" });
       else this.#set({ list: "failed" });
     }
@@ -216,6 +291,7 @@ export class RepositoryOpening {
   async #check(row: Extract<OpeningRow, { kind: "github" }>): Promise<void> {
     const access = this.#options.access;
     if (!access) return;
+    const turn = this.#turn;
     this.#setState(row.id, CHECKING);
     let said: RowState | undefined;
     try {
@@ -243,7 +319,7 @@ export class RepositoryOpening {
       // The platform could not say: asked again when people select it again.
       said = undefined;
     }
-    if (this.#closed) return;
+    if (this.#closed || turn !== this.#turn) return;
     const states = new Map(this.#snapshot.states);
     if (said) states.set(row.id, said);
     else states.delete(row.id);

@@ -11,9 +11,8 @@ import { describeMissing, describeMissingEffect, parseTime, toSeconds } from "@a
 import { FileQuestion, Library } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
-import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../app/Menu.tsx";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
 import { as, usedOf, useResourceCatalog, type ExplorerItem } from "../resources/catalog.ts";
 import { ProjectIcon, autoDownloads, lengthOf } from "../resources/ProjectIcon.tsx";
 import type { ResourceIconProps } from "../resources/ResourceBrowser.tsx";
@@ -62,7 +61,7 @@ export function ResourcePicture({ resource, playing }: ResourceIconProps<Explore
 /** What people can do with a resource: in its menu, and as buttons in its details. */
 export function useResourceActions() {
   const workbench = useWorkbench();
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store } = useSession();
   const missing = useSyncExternalStore(
     workbench.missingFiles.subscribe,
@@ -406,7 +405,7 @@ function ResourceDetails({
   readonly actions: readonly (readonly MenuItem[])[];
 }) {
   const workbench = useWorkbench();
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { store } = useSession();
   const state = useProject(store);
   const missing = useSyncExternalStore(
@@ -613,7 +612,7 @@ function ResourceDetails({
  * away, by an undo or from elsewhere, says so, and comes back with it.
  */
 export function ResourcePage({ id, name }: { readonly id: string; readonly name: string }) {
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const { byId } = useResourceCatalog();
   const actions = useResourceActions();
   const resource = byId.get(id);

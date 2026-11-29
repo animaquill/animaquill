@@ -166,4 +166,50 @@ describe("opening from a repository", () => {
     await empty.refresh();
     expect(empty.getSnapshot()).toMatchObject({ list: "ready", rows: [] });
   });
+
+  it("where the server has its own besides GitHub, lists either, once it has any to restore", async () => {
+    const { access, check } = accessOf([[repo(1), repo(2)]]);
+    const own = [{ dir: "a.git", name: "片头", project: "p1", bytes: 10 }];
+    const localRepositories = vi.fn(async () => own);
+    // Without the App: GitHub's need it, the server's own do not.
+    const opening = new RepositoryOpening({ access, localRepositories, account: signedIn(false) });
+    await opening.refresh();
+    await vi.waitFor(() => expect(opening.getSnapshot().sources).toEqual(["github", "local"]));
+    expect(opening.getSnapshot()).toMatchObject({ source: "github", need: "installApp" });
+    await opening.setSource("local");
+    expect(opening.getSnapshot()).toMatchObject({
+      source: "local",
+      need: undefined,
+      list: "ready",
+    });
+    expect(opening.shown.map((row) => row.id)).toEqual(["a.git"]);
+    // Asked once for both: whether to offer them, and the list.
+    expect(localRepositories).toHaveBeenCalledTimes(1);
+    opening.select("a.git");
+    expect(opening.action).toEqual({ kind: "restore" });
+
+    // Back to GitHub: its own list, nothing selected, and a check of before says nothing here.
+    const both = new RepositoryOpening({ access, localRepositories, account: signedIn() });
+    await both.refresh();
+    await vi.waitFor(() => expect(both.getSnapshot().sources).toHaveLength(2));
+    both.select("1");
+    await both.setSource("local");
+    await both.setSource("github");
+    expect(both.getSnapshot()).toMatchObject({ source: "github", selected: undefined });
+    expect(both.shown.map((row) => row.id)).toEqual(["1", "2"]);
+    await vi.waitFor(() => expect(check).toHaveBeenCalled());
+    expect(both.getSnapshot().states.get("a.git")).toBeUndefined();
+
+    // None of its own to restore: GitHub's only, as on a server without them.
+    const none = new RepositoryOpening({
+      access,
+      localRepositories: async () => [],
+      account: signedIn(),
+    });
+    await none.refresh();
+    await Promise.resolve();
+    expect(none.getSnapshot().sources).toEqual(["github"]);
+    await none.setSource("local");
+    expect(none.getSnapshot().source).toBe("github");
+  });
 });

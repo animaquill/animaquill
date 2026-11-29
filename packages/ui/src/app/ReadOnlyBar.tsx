@@ -1,9 +1,8 @@
 import { Lock } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
 import { takeBackText } from "../cloud/panel.ts";
 import { unusableLine } from "../cloud/unusable.ts";
-import { useWorkbench } from "./context.ts";
+import { useRepositoryT, useWorkbench } from "./context.ts";
 import styles from "./ReadOnlyBar.module.css";
 
 const noSubscription = () => () => {};
@@ -16,7 +15,7 @@ const nothing = () => undefined;
  */
 export function ReadOnlyBar() {
   const workbench = useWorkbench();
-  const { t } = useTranslation();
+  const t = useRepositoryT();
   const isReadOnly = useSyncExternalStore(
     workbench.readOnly.subscribe,
     workbench.readOnly.getSnapshot,
