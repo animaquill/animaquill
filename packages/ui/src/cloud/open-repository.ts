@@ -52,6 +52,11 @@ export interface OpeningSnapshot {
    * GitHub and has any of them to restore, otherwise only the one there is.
    */
   readonly sources: readonly OpeningSource[];
+  /**
+   * There can be two (GitHub, and repositories of the server's own): the dialog keeps the place
+   * of the switch from the start, so that nothing moves as it comes.
+   */
+  readonly maySwitch: boolean;
   readonly list: "idle" | "loading" | "ready" | "failed";
   readonly rows: readonly OpeningRow[];
   readonly more: boolean;
@@ -97,6 +102,8 @@ export class RepositoryOpening {
   #closed = false;
   /** The turn of the list: one of a source people left is not shown. */
   #turn = 0;
+  /** People chose which repositories are listed: nothing switches by itself from then on. */
+  #chosen = false;
   /** The server's own, as asked for whether to offer them next to GitHub's. */
   #own: Promise<readonly LocalRepository[]> | undefined;
 
@@ -106,6 +113,7 @@ export class RepositoryOpening {
     this.#snapshot = {
       source,
       sources: [source],
+      maySwitch: options.access !== undefined && options.localRepositories !== undefined,
       list: "idle",
       rows: [],
       more: false,
@@ -171,12 +179,28 @@ export class RepositoryOpening {
     // Next to GitHub: whether the server has any of its own to restore, asked once more.
     if (this.#options.access && this.#options.localRepositories) void this.#offerOwn();
     this.#set({ need: this.#needOf() });
-    if (this.#snapshot.need) return;
+    if (this.#snapshot.need) return void (await this.#ownFirst());
     await this.#load(true);
   }
 
-  /** Lists the repositories of `source` in place of those of the other one. */
+  /** Lists the repositories of `source` in place of those of the other one, as people chose. */
   async setSource(source: OpeningSource): Promise<void> {
+    this.#chosen = true;
+    await this.#switchTo(source);
+  }
+
+  /**
+   * Where GitHub has nothing to open yet (the App is not installed, or nothing is listed) and the
+   * server has its own to restore: those, until people choose for themselves.
+   */
+  async #ownFirst(): Promise<void> {
+    const { source, sources, need, list, rows } = this.#snapshot;
+    if (this.#chosen || this.#closed || source !== "github" || !sources.includes("local")) return;
+    const nothing = need === "installApp" || (list === "ready" && rows.length === 0);
+    if (nothing) await this.#switchTo("local");
+  }
+
+  async #switchTo(source: OpeningSource): Promise<void> {
     const { sources } = this.#snapshot;
     if (source === this.#snapshot.source || !sources.includes(source)) return;
     this.#page = 0;
@@ -217,6 +241,7 @@ export class RepositoryOpening {
     // None left, as the last one was restored: only where they are not what is listed.
     else if (found.length === 0 && has && this.#snapshot.source !== "local")
       this.#set({ sources: ["github"] });
+    await this.#ownFirst();
   }
 
   async more(): Promise<void> {
@@ -253,6 +278,7 @@ export class RepositoryOpening {
           states,
           ...(first && { selected: undefined }),
         });
+        if (first) void this.#ownFirst();
       } else {
         const found = await this.#ownRepositories();
         if (gone()) return;

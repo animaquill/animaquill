@@ -608,6 +608,11 @@ export class RepositoryService {
     return this.#options.local !== undefined;
   }
 
+  /** Whether projects are saved to GitHub here, for whoever has an account of GitHub. */
+  get savesToGitHub(): boolean {
+    return this.#options.host !== undefined;
+  }
+
   /** The policy of access the service goes by, which the routes have to go by too (app.ts). */
   get access(): AccessPolicy {
     return this.#options.access ?? OWNER_ONLY;

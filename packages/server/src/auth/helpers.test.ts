@@ -170,13 +170,25 @@ describe("what the session says of where projects are saved", () => {
       app: { installed: true },
       repositories: "github",
     });
-    expect(describeSignedIn(person, "github", true)).toMatchObject({
+    // Without repositories of its own, nothing more, as the platform's: with GitHub or not.
+    expect(describeSignedIn(person, "github", { local: false, github: true })).toEqual(
+      describeSignedIn(person, "github"),
+    );
+    expect(describeSignedIn(person, "github", { local: true, github: true })).toMatchObject({
       repositories: "github",
       localRepositories: true,
+      githubConfigured: true,
     });
-    expect(describeSignedIn(person, "local", true)).toMatchObject({
+    // Someone without an account of GitHub on a server that has it: their projects go here, and
+    // the server still has GitHub's.
+    expect(describeSignedIn(person, "local", { local: true, github: true })).toMatchObject({
       repositories: "local",
       localRepositories: true,
+      githubConfigured: true,
     });
+    // A server without GitHub at all.
+    const alone = describeSignedIn(person, "local", { local: true, github: false });
+    expect(alone).toMatchObject({ repositories: "local", localRepositories: true });
+    expect(alone).not.toHaveProperty("githubConfigured");
   });
 });

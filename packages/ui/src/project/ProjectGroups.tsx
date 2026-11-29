@@ -17,7 +17,7 @@ import type { TFunction } from "i18next";
 import { Copy, Lock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { useProject, useWorkbench } from "../app/context.ts";
+import { useProject, useRepositoryT, useWorkbench } from "../app/context.ts";
 import { Choice, Segmented } from "../settings/parts.tsx";
 import settings from "../settings/Settings.module.css";
 import { frameSeconds } from "../timeline/frames.ts";
@@ -124,6 +124,8 @@ function useTimes(): { created?: number; updated?: number } {
 export function GeneralGroup({ store, locked }: GroupProps) {
   const { projectEdits, notifications } = useWorkbench();
   const { t } = useTranslation();
+  // Of where its repository is: one of the server's own has no name of its own to speak of.
+  const repositoryT = useRepositoryT();
   const state = useProject(store);
   const elsewhere = useElsewhere();
   const times = useTimes();
@@ -132,7 +134,7 @@ export function GeneralGroup({ store, locked }: GroupProps) {
   const disabled = locked.locked;
   const nameHelp = [
     elsewhere.repository !== undefined &&
-      t("projectProps.general.nameRepository", { repository: elsewhere.repository }),
+      repositoryT("projectProps.general.nameRepository", { repository: elsewhere.repository }),
     elsewhere.folder !== undefined &&
       t("projectProps.general.nameFolder", { folder: elsewhere.folder }),
   ].filter(Boolean);

@@ -1,9 +1,10 @@
+import { GitBranch, Server } from "lucide-react";
 import type { PlatformProjectUse } from "@animaquill/host";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { Tip } from "../app/Tip.tsx";
-import { placedT } from "../i18n/i18n.ts";
+import { allLocal, placedT } from "../i18n/i18n.ts";
 import {
   NEARLY_FULL,
   formatPlatformBytes,
@@ -34,10 +35,7 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
     account?.subscribe ?? noSubscription,
     account?.getSnapshot ?? noAccount,
   );
-  const t = placedT(
-    baseT,
-    who?.status === "signedIn" && who.repositories === "local" ? "local" : undefined,
-  );
+  const t = placedT(baseT, allLocal(who) ? "local" : undefined);
   const { status, space } = useSyncExternalStore(
     platformSpace.subscribe,
     platformSpace.getSnapshot,
@@ -64,6 +62,9 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
     );
   // Where they come back from: some from GitHub and some from here, where the server has both.
   const places = new Set(space?.projects.map((row) => row.place ?? "github"));
+  // Each row says which, where the server has both.
+  const bothKinds =
+    who?.status === "signedIn" && who.localRepositories === true && who.githubConfigured === true;
   const storagePart = space && partOf(space.used, space.limit);
 
   return (
@@ -142,6 +143,7 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
                       key={row.id}
                       row={row}
                       t={placedT(t, row.place)}
+                      bothKinds={bothKinds}
                       busy={busy}
                       onOpen={() => open(row)}
                       onRelease={() => {
@@ -177,6 +179,7 @@ export function PlatformProjects({ onChanged }: { readonly onChanged?: () => voi
 function Row({
   row,
   t,
+  bothKinds,
   busy,
   onOpen,
   onRelease,
@@ -185,6 +188,8 @@ function Row({
 }: {
   readonly row: PlatformProjectUse;
   readonly t: ReturnType<typeof placedT>;
+  /** The server has projects on GitHub and in repositories of its own: which, under the name. */
+  readonly bothKinds: boolean;
   readonly busy: string | undefined;
   readonly onOpen: () => void;
   readonly onRelease: () => void;
@@ -212,6 +217,20 @@ function Row({
         <button type="button" className={own.nameButton} title={row.name} onClick={onOpen}>
           {row.name}
         </button>
+        {bothKinds && (
+          <span className={own.kind} data-repository={row.place ?? "github"}>
+            {row.place === "local" ? (
+              <Server size={11} aria-hidden="true" />
+            ) : (
+              <GitBranch size={11} aria-hidden="true" />
+            )}
+            {t(
+              row.place === "local"
+                ? "storage.platform.kind.local"
+                : "storage.platform.kind.github",
+            )}
+          </span>
+        )}
         {row.state === "released" && (
           <span className={own.state}>{t("storage.platform.released")}</span>
         )}

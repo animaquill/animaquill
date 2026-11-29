@@ -283,6 +283,12 @@ const platformOf = (card: ProjectCard): CloudRow | undefined =>
 export const cardT = (card: ProjectCard, t: TFunction): TFunction =>
   placedT(t, cardRepositoryPlace(card));
 
+/** Which repository the project of a card is saved to, where it has one. */
+export const cardRepositoryKind = (card: ProjectCard): "local" | "github" | undefined => {
+  const repository = platformOf(card)?.repository;
+  return repository === undefined ? undefined : (repository.place ?? "github");
+};
+
 /** Where the repository of the project of a card is: "local" for one of the server's own. */
 export const cardRepositoryPlace = (card: ProjectCard): "local" | undefined =>
   platformOf(card)?.repository?.place;

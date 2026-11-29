@@ -6,7 +6,7 @@ import { httpsLink } from "../app/links.ts";
 import { formatLimit, formatSize } from "../transfer/transfer.ts";
 import type { LfsRepositoryUse, LocalLfsUse } from "@animaquill/host";
 import type { TFunction } from "i18next";
-import { placedT } from "../i18n/i18n.ts";
+import { allLocal, placedT } from "../i18n/i18n.ts";
 import { GITHUB_BILLING } from "./links.ts";
 import { PlatformProjects } from "./PlatformProjects.tsx";
 import styles from "./StorageSpace.module.css";
@@ -112,7 +112,7 @@ export function StorageSpace({ onChanged }: { readonly onChanged?: () => void } 
   const signedIn = who?.status === "signedIn";
   // A server whose projects are all in its own repositories: their large files are on its disk;
   // nothing of GitHub's quota is about them.
-  const local = signedIn && who.repositories === "local";
+  const local = signedIn && allLocal(who);
   // ...or one that keeps them besides GitHub: projects of both, each with its own part here.
   const both = signedIn && !local && who.localRepositories === true;
   useEffect(() => {

@@ -1,3 +1,4 @@
+import type { AccountSnapshot } from "@animaquill/host";
 import { createInstance, type i18n, type TFunction } from "i18next";
 import zhCN from "./zh-CN.json";
 
@@ -54,6 +55,14 @@ const localTexts = (resource: Record<string, unknown>): Record<string, unknown> 
   }
   return out;
 };
+
+/**
+ * Whether every project of the server is saved to a repository of its own: it says so, and has no
+ * GitHub. Not where it has GitHub as well, also for someone without an account there, whose new
+ * projects go here: what is said of a project is said of its own repository then (`placedT`).
+ */
+export const allLocal = (who: AccountSnapshot | undefined): boolean =>
+  who?.status === "signedIn" && who.repositories === "local" && who.githubConfigured !== true;
 
 /**
  * A platform whose projects are all saved to repositories of the server's own (an open-source

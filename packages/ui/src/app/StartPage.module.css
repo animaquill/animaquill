@@ -639,6 +639,15 @@
   flex: none;
 }
 
+.repositoryIcon {
+  flex: none;
+  color: var(--aq-text-muted);
+}
+
+.status[data-tone="warning"] .repositoryIcon {
+  color: var(--aq-warning);
+}
+
 .placeIcon[data-place="cloud"] {
   color: var(--aq-cloud);
 }

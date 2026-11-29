@@ -20,10 +20,13 @@ function SourceSwitch({
   sources,
   source,
   onChoose,
+  hidden = false,
 }: {
   readonly sources: readonly OpeningSource[];
   readonly source: OpeningSource;
   readonly onChoose: (source: OpeningSource) => void;
+  /** Only its place, while it is not known whether there are two. */
+  readonly hidden?: boolean;
 }) {
   const { t } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
@@ -31,7 +34,8 @@ function SourceSwitch({
     <div
       ref={group}
       className={own.sources}
-      role="radiogroup"
+      data-hidden={hidden || undefined}
+      {...(hidden ? { "aria-hidden": true, inert: true } : { role: "radiogroup" })}
       aria-label={t("openRepository.source")}
       onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -49,7 +53,7 @@ function SourceSwitch({
           type="button"
           role="radio"
           aria-checked={source === each}
-          tabIndex={source === each ? 0 : -1}
+          tabIndex={!hidden && source === each ? 0 : -1}
           data-source={each}
           onClick={() => onChoose(each)}
         >
@@ -148,12 +152,22 @@ export function OpenRepositoryDialog({ request }: { request: OpenRepositoryReque
       >
         <div className={own.head}>
           <h2 className={own.title}>{title}</h2>
-          {sources.length > 1 && (
+          {/* Its place is kept until it is known whether there are two: nothing moves. */}
+          {sources.length > 1 ? (
             <SourceSwitch
               sources={sources}
               source={source}
               onChoose={(next) => void opening.setSource(next)}
             />
+          ) : (
+            snapshot.maySwitch && (
+              <SourceSwitch
+                sources={["github", "local"]}
+                source={source}
+                hidden
+                onChoose={() => {}}
+              />
+            )
           )}
         </div>
         {need ? (

@@ -41,8 +41,15 @@ describe("who is signed in", () => {
         app: { installed: true },
         repositories: "github",
         localRepositories: true,
+        githubConfigured: true,
       }),
-    ).toEqual({ status: "signedIn", name: "ada", appInstalled: true, localRepositories: true });
+    ).toEqual({
+      status: "signedIn",
+      name: "ada",
+      appInstalled: true,
+      localRepositories: true,
+      githubConfigured: true,
+    });
     expect(
       describeSession({ status: "signedIn", user: { login: "ada" }, localRepositories: "yes" }),
     ).not.toHaveProperty("localRepositories");

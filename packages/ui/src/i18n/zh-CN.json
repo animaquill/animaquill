@@ -5869,6 +5869,10 @@
       "about": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从 GitHub 取回。",
       "about_local": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从本机仓库取回。",
       "aboutEither": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从它的仓库取回。",
+      "kind": {
+        "github": "GitHub",
+        "local": "本机仓库"
+      },
       "used": "{{used}} / {{limit}}",
       "usedOnly": "已用 {{used}}",
       "count": "{{used}} / {{limit}} 个项目",
@@ -6113,6 +6117,7 @@
       "nameHelp": "只改项目里的名字。",
       "nameHelpElsewhere": "只改项目里的名字。{{where}}都不跟着改。",
       "nameRepository": "GitHub 仓库名（{{repository}}）",
+      "nameRepository_local": "本机仓库的文件夹名",
       "nameFolder": "本地文件夹名（{{folder}}）",
       "description": "说明",
       "descriptionHelp": "写给人看的，开始页卡片悬停时显示，AI 读项目概况时也能看到。按 Ctrl+Enter 或点别处保存。",

@@ -26,7 +26,7 @@ import { MixLevels } from "../mixer/levels.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
 import { PropertySections } from "../properties/collapsed.ts";
 import { RepositoryOpening } from "../cloud/open-repository.ts";
-import { followingT, placedT } from "../i18n/i18n.ts";
+import { allLocal, followingT, placedT } from "../i18n/i18n.ts";
 import type { TFunction } from "i18next";
 import {
   buildRenderPlan,
@@ -876,6 +876,7 @@ export class Workbench {
       dialogs: this.dialogs,
       notifications: this.notifications,
       t,
+      repositoryT: this.#openT,
     });
     this.timeline = new TimelineEditor(this.session, host.windowMemory, host.settings, {
       commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
@@ -3891,9 +3892,9 @@ export class Workbench {
   localRepository(): boolean {
     const cloud = this.cloud?.getSnapshot();
     if (cloud?.kind !== "linked") return false;
-    const who = this.account?.getSnapshot();
-    if (who?.status === "signedIn" && who.repositories === "local") return true;
-    return cloud.repository?.getSnapshot().status?.repository?.place === "local";
+    if (allLocal(this.account?.getSnapshot())) return true;
+    // What its status says, and until there is one, what its link remembers.
+    return this.cloud?.place === "local";
   }
 
   /**

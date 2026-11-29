@@ -81,6 +81,7 @@ export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): Acco
     app?: { installed?: unknown };
     repositories?: unknown;
     localRepositories?: unknown;
+    githubConfigured?: unknown;
     waiting?: unknown;
     ended?: { why?: unknown; ask?: unknown } | null;
   } | null;
@@ -107,6 +108,7 @@ export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): Acco
       repositories: answer.repositories,
     }),
     ...(answer.localRepositories === true && { localRepositories: true }),
+    ...(answer.githubConfigured === true && { githubConfigured: true }),
   };
 };
 

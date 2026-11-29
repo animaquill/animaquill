@@ -2,6 +2,7 @@ import type { LocalFolder } from "@animaquill/host";
 import { Check, Circle, CircleAlert, FolderOpen, Globe, LoaderCircle, Lock } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { placedT } from "../i18n/i18n.ts";
 import type { ConnectStepState } from "../cloud/steps.ts";
 import type { PickerSnapshot, RepositoryPicker } from "../cloud/repository-picker.ts";
 import type { DialogRequest } from "../workbench/dialogs.ts";
@@ -67,7 +68,8 @@ export function NewProjectDialog({ request }: { request: CreateRequest }) {
       kept,
       local: create.savesLocally,
     },
-    t,
+    // What goes wrong is said of the repository it goes to: also one here, on a server with GitHub.
+    placedT(t, create.savesLocally ? "local" : undefined),
   );
   const leave = () => {
     if (dialogs.getSnapshot()?.id === request.id) dialogs.answer(undefined);

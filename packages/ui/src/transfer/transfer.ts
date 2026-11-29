@@ -30,6 +30,11 @@ export interface TransferOptions {
   readonly dialogs: Dialogs;
   readonly notifications: Notifications;
   readonly t: TFunction;
+  /**
+   * `t` of the repository of the open project, for where its files in a large file storage are:
+   * on GitHub, or in a repository of the server's own. `t` where not said.
+   */
+  readonly repositoryT?: TFunction;
 }
 
 const sizeUnits = ["B", "KB", "MB", "GB", "TB"];
@@ -64,6 +69,7 @@ export class ProjectTransfer {
   readonly #dialogs: Dialogs;
   readonly #notifications: Notifications;
   readonly #t: TFunction;
+  readonly #repositoryT: TFunction;
   #running = false;
   #choosing = false;
 
@@ -74,6 +80,7 @@ export class ProjectTransfer {
     this.#dialogs = options.dialogs;
     this.#notifications = options.notifications;
     this.#t = options.t;
+    this.#repositoryT = options.repositoryT ?? options.t;
   }
 
   /** Whether closing the page now would leave something unfinished. */
@@ -273,7 +280,7 @@ export class ProjectTransfer {
         : t("transfer.exported", { folder: target.name });
     const left = [
       this.#list(t("transfer.exportMissing"), missing),
-      this.#list(t("transfer.exportElsewhere"), downloadableItems(t, elsewhere)),
+      this.#list(t("transfer.exportElsewhere"), downloadableItems(this.#repositoryT, elsewhere)),
       this.#list(t("transfer.exportClashing"), clashing),
       this.#list(t("transfer.exportRefused"), refused),
       this.#list(t("transfer.exportProblems"), problems.map(this.#describe)),
@@ -485,7 +492,8 @@ export class ProjectTransfer {
     const details = [
       this.#list(t("transfer.importLost"), lost),
       this.#list(t("transfer.importMissing"), missing),
-      this.#list(t("transfer.importElsewhere"), downloadableItems(t, elsewhere)),
+      // Said once the project it came into is open, of its repository.
+      this.#list(t("transfer.importElsewhere"), downloadableItems(this.#repositoryT, elsewhere)),
       this.#list(t("transfer.importDamaged"), damaged),
       this.#list(t("transfer.importSkipped"), skipped),
       this.#list(t("transfer.importWarnings"), warnings.map(this.#describe)),

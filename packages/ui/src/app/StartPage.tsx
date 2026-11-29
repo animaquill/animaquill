@@ -9,12 +9,14 @@ import {
   FolderGit2,
   FolderInput,
   FolderOpen,
+  GitBranch,
   HardDrive,
   Layers,
   LayoutGrid,
   List,
   Plus,
   Search,
+  Server,
   Settings,
   Star,
   TriangleAlert,
@@ -33,11 +35,13 @@ import {
   type ReactNode,
 } from "react";
 import type { TFunction } from "i18next";
+import { placedT } from "../i18n/i18n.ts";
 import { useTranslation } from "react-i18next";
 import { sizeOf, type UnfinishedExport } from "../export/video.ts";
 import {
   cardActions,
   cardPlace,
+  cardRepositoryKind,
   cardRepositoryPlace,
   cardStatus,
   cardT,
@@ -105,6 +109,28 @@ const plain = { interpolation: { escapeValue: false } } as const;
 const opensEither = (who: AccountSnapshot | undefined): boolean =>
   who?.status === "signedIn" && who.repositories !== "local" && who.localRepositories === true;
 
+/** GitHub, or a repository of the server's own: the sign the status bar has for it. */
+function RepositoryIcon({ kind, label }: { kind: "local" | "github"; label: string }) {
+  const Icon = kind === "local" ? Server : GitBranch;
+  return (
+    <Icon
+      size={12}
+      className={styles.repositoryIcon}
+      data-repository={kind}
+      role="img"
+      aria-label={label}
+    />
+  );
+}
+
+/** Whether the server has projects on GitHub and in repositories of its own. */
+const bothKinds = (who: AccountSnapshot | undefined): boolean =>
+  who?.status === "signedIn" && who.localRepositories === true && who.githubConfigured === true;
+
+/** Whether a new project of the person's goes to a repository of the server's own. */
+const savesLocally = (who: AccountSnapshot | undefined): boolean =>
+  who?.status === "signedIn" && who.repositories === "local";
+
 interface Situation {
   readonly mode: "online" | "offline";
   /** This browser can write folders. */
@@ -115,6 +141,13 @@ interface Situation {
   readonly opensRepositories?: boolean;
   /** ...from GitHub's and from the server's own, which keeps some projects there besides. */
   readonly opensEither?: boolean;
+  /**
+   * Online: new projects go to a repository of the server's own, also on one with GitHub for
+   * someone without an account of GitHub, which is what making one says.
+   */
+  readonly savesLocally?: boolean;
+  /** Online: some projects are on GitHub and some in repositories of the server's own. */
+  readonly bothKinds?: boolean;
 }
 
 /** What exports that stopped halfway take on this device, which people can clear, see 6.1. */
@@ -750,6 +783,8 @@ function NewCards({
   onNew: (kind: NewKind) => void;
 }) {
   const { t } = useTranslation();
+  // Where the person's new projects go: also here, on a server with GitHub, without an account.
+  const newT = placedT(t, situation.savesLocally ? "local" : undefined);
   const { mode, canFolders } = situation;
   const card = (kind: NewKind, Icon: typeof Cloud, title: string, about: string) => (
     <button type="button" className={styles.newCard} data-new={kind} onClick={() => onNew(kind)}>
@@ -768,19 +803,19 @@ function NewCards({
     >
       {mode === "online" ? (
         <>
-          {card("new", Plus, t("start.new.project"), t("start.new.onlineAbout"))}
+          {card("new", Plus, t("start.new.project"), newT("start.new.onlineAbout"))}
           {situation.opensRepositories &&
             card(
               "openRepository",
               FolderGit2,
               t("start.new.openRepository"),
-              t(
+              newT(
                 situation.opensEither
                   ? "start.new.openRepositoryAboutEither"
                   : "start.new.openRepositoryAbout",
               ),
             )}
-          {card("import", FolderInput, t("start.new.import"), t("start.new.importAbout"))}
+          {card("import", FolderInput, t("start.new.import"), newT("start.new.importAbout"))}
         </>
       ) : canFolders ? (
         <>
@@ -1009,6 +1044,7 @@ function CardItem({
       {shown}
     </span>
   );
+  const repositoryKind = cardRepositoryKind(card);
   const statusLine = (
     <span className={styles.status} data-tone={status.tone} title={status.hint}>
       {/* Online every project is of the platform: only offline do the two kinds need a sign. */}
@@ -1018,6 +1054,13 @@ function CardItem({
           size={14}
           className={styles.placeIcon}
           label={t(`saveStatus.place.${status.place}`)}
+        />
+      )}
+      {/* Where some are on GitHub and some here: which, as the status bar signs it. */}
+      {situation.mode === "online" && situation.bothKinds && repositoryKind && (
+        <RepositoryIcon
+          kind={repositoryKind}
+          label={placedT(t, repositoryKind)("saveStatus.github")}
         />
       )}
       <span
@@ -1473,6 +1516,8 @@ export function StartPage() {
     canGoOnline: workbench.canGoOnline,
     opensRepositories: workbench.opensRepositories,
     opensEither: opensEither(workbench.account?.getSnapshot()),
+    savesLocally: savesLocally(workbench.account?.getSnapshot()),
+    bothKinds: bothKinds(workbench.account?.getSnapshot()),
   };
   const cards = useMemo(() => composeCards(lists, organized), [lists, organized]);
   const sections = sectionsOf({

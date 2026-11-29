@@ -266,7 +266,10 @@ export const buildApp = (
     admin: platform.handoff,
     savesTo: (signedIn) =>
       platform.ready() ? (platform.repositories?.()?.savesToFor(signedIn) ?? "none") : "github",
-    localRepositories: () => platform.ready() && platform.repositories?.()?.keepsLocal === true,
+    kept: () => {
+      const service = platform.ready() ? platform.repositories?.() : undefined;
+      return { local: service?.keepsLocal === true, github: service?.savesToGitHub === true };
+    },
     ...(platform.connectOnly && { connectOnly: platform.connectOnly }),
     ...(platform.waitHere && { waitHere: platform.waitHere }),
   });

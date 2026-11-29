@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import host from "../app/DialogHost.module.css";
-import { placedT } from "../i18n/i18n.ts";
+import { allLocal, placedT } from "../i18n/i18n.ts";
 import type { DialogRequest } from "../workbench/dialogs.ts";
 import { agoText } from "../app/start-view.ts";
 import { formatPlatformBytes, partOf, releaseBlockText } from "./platform-space.ts";
@@ -33,10 +33,7 @@ export function PlatformFullDialog({ request }: { request: FullRequest }) {
     account?.subscribe ?? noSubscription,
     account?.getSnapshot ?? noAccount,
   );
-  const t = placedT(
-    baseT,
-    who?.status === "signedIn" && who.repositories === "local" ? "local" : undefined,
-  );
+  const t = placedT(baseT, allLocal(who) ? "local" : undefined);
   const { space } = useSyncExternalStore(platformSpace.subscribe, platformSpace.getSnapshot);
   const [releasing, setReleasing] = useState<string>();
   const [now] = useState(() => Date.now());

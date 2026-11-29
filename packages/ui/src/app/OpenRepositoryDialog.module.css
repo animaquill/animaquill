@@ -72,6 +72,10 @@
   border-radius: 4px;
 }
 
+.sources[data-hidden] {
+  visibility: hidden;
+}
+
 .sources > button {
   padding: 3px 12px;
   color: var(--aq-text);

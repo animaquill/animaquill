@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
 import { watchPage } from "./diagnostics/errors.ts";
-import { createI18n, sayLocalRepositories } from "./i18n/i18n.ts";
+import { allLocal, createI18n, sayLocalRepositories } from "./i18n/i18n.ts";
 import { builtinPanels } from "./panels/builtin.tsx";
 import type { PanelDefinition } from "./workbench/panels.ts";
 import { Workbench } from "./workbench/workbench.ts";
@@ -136,10 +136,10 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     proxyMaker: workerProxyMaker({ frameMs: options.proxyFrameMs }),
   });
   // A platform that saves every project to repositories of its own says so in every text of them.
+  // One that has GitHub too says of each project what its own repository is.
   const account = options.host.account;
   const followAccount = () => {
-    const who = account?.getSnapshot();
-    if (who?.status === "signedIn" && who.repositories === "local") sayLocalRepositories(i18n);
+    if (allLocal(account?.getSnapshot())) sayLocalRepositories(i18n);
   };
   account?.subscribe(followAccount);
   followAccount();

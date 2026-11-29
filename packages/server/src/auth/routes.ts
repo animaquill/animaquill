@@ -61,8 +61,8 @@ export interface AuthRoutesOptions {
   readonly admin?: AdminHandoff | undefined;
   /** Where projects are saved for this person, see `RepositoryService.savesTo`: GitHub unless said. */
   readonly savesTo?: (signedIn: SignedIn) => SavesTo;
-  /** Whether the server keeps repositories of its own, see `describeSignedIn`. */
-  readonly localRepositories?: () => boolean;
+  /** Whether the server keeps repositories of its own, and has GitHub: see `describeSignedIn`. */
+  readonly kept?: () => { readonly local: boolean; readonly github: boolean };
   /**
    * Someone who may not get in waits on the page they set out from, not on the page for an invite
    * code, see `PeoplePolicy.waitHere` of auth/people.ts: `GET /api/auth/session` says who waits,
@@ -387,11 +387,7 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
         const seconds = (signedIn.expiresAt.getTime() - now()) / 1000;
         reply.header("set-cookie", credentials.setCookie("session", id, seconds));
       }
-      return describeSignedIn(
-        signedIn,
-        options.savesTo?.(signedIn) ?? "github",
-        options.localRepositories?.() ?? false,
-      );
+      return describeSignedIn(signedIn, options.savesTo?.(signedIn) ?? "github", options.kept?.());
     },
   );
 

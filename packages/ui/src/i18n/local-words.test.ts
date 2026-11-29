@@ -13,6 +13,7 @@ import { cardPlace, cardStatus, composeCards, type ProjectCard } from "../start/
 import { releaseBlockShort, releaseBlockText } from "../storage/platform-space.ts";
 import type { DialogRequest } from "../workbench/dialogs.ts";
 import {
+  allLocal,
   createI18n,
   followingT,
   placedT,
@@ -61,6 +62,7 @@ const SAID_OF_REPOSITORIES = [
   "start.card.",
   "start.new.",
   "projectProps.storage.",
+  "projectProps.general.",
   // Where assets are: since O8b repositories here have a large file storage of their own.
   "storage.uploads.",
   "storage.download",
@@ -275,11 +277,32 @@ describe("a server with GitHub and repositories of its own", () => {
       "cloud.open.restoringReleased",
       "storage.uploads.notice.allDone",
       "storage.uploads.badge.lfs",
+      "projectProps.general.nameRepository",
     ];
     for (const key of keys) expect(t(key as never, { count: 2 }), key).not.toContain("GitHub");
     place = undefined;
     for (const key of keys) expect(t(key as never, { count: 2 }), key).not.toContain("本机仓库");
     expect(t("repoMerge.notice.merged" as never, { count: 2 })).toContain("GitHub");
+  });
+
+  it("the whole page says the server's own only where it has no GitHub at all", () => {
+    const signedIn = { status: "signedIn", name: "本机", appInstalled: false } as const;
+    // A server without GitHub.
+    expect(allLocal({ ...signedIn, repositories: "local", localRepositories: true })).toBe(true);
+    // One with GitHub too, for someone without an account there whose new projects go here: the
+    // projects of the others on GitHub are said to be there.
+    expect(
+      allLocal({
+        ...signedIn,
+        repositories: "local",
+        localRepositories: true,
+        githubConfigured: true,
+      }),
+    ).toBe(false);
+    expect(allLocal({ ...signedIn, repositories: "github", localRepositories: true })).toBe(false);
+    // The platform's, which says nothing of it.
+    expect(allLocal({ ...signedIn, appInstalled: true })).toBe(false);
+    expect(allLocal({ status: "signedOut" })).toBe(false);
   });
 
   it("each project on the storage page is said of its own repository", async () => {

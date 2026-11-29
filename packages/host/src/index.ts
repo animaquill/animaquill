@@ -2629,6 +2629,12 @@ export type AccountSnapshot =
        * projects saved there before stay there, and are restored from there. Missing: it does not.
        */
       readonly localRepositories?: true;
+      /**
+       * Next to `localRepositories`: the server has GitHub as well, also where `repositories` says
+       * "local" (someone without an account of GitHub, whose new projects go here). Missing: it
+       * has no GitHub, or keeps no repositories of its own.
+       */
+      readonly githubConfigured?: true;
     };
 
 /** How trying again to be let in went, see `AccountAccess.tryAgain`. */
