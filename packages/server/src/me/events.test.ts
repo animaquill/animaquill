@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { SESSION_COOKIE } from "../auth/cookies.ts";
 import { sessions } from "../schema.ts";
+import { forgetAuthorization } from "../auth/tokens.ts";
 import { clock, quiet, world, type World } from "../test/archive-support.ts";
 import { createTestDatabase, TEST_DATABASE, type TestDatabase } from "../test/database.ts";
 import { mergeWorld, type MergeWorld } from "../test/merge-support.ts";
@@ -185,6 +186,25 @@ describe.skipIf(!TEST_DATABASE)("what changed of a person's list, as it changes"
     await until(() => a.ended && lasting.ended, "the end of a signed-out stream");
     expect(events.size).toBe(0);
     expect((await open().response).status).toBe(401);
+  });
+
+  test("ends at once as the person is signed out everywhere, as off a team's list, and others' go on", async () => {
+    // Heartbeats so far apart that only the signing out can end it within the test.
+    await listening.stop();
+    await p.app.close();
+    events = new PersonEvents({ heartbeatMs: 60_000 });
+    p = await platform(w, { hub: m.hub, events });
+    listening = listenForPeople(t.db, events, quiet, { retryMs: 50 });
+    await p.app.listen({ port: 0, host: "127.0.0.1" });
+    address = `http://127.0.0.1:${(p.app.server.address() as AddressInfo).port}`;
+    const a = open();
+    await ready(a);
+    await t.db.transaction((tx) => forgetAuthorization(tx, "00000000-0000-7000-8000-000000000000"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(a.ended).toBe(false);
+    await t.db.transaction((tx) => forgetAuthorization(tx, w.userId));
+    await until(() => a.ended, "the end of the stream of someone signed out everywhere", 2000);
+    expect(events.size).toBe(0);
   });
 
   test("ends after a while, and as the server stops", async () => {

@@ -924,10 +924,15 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
       },
     };
     // A team's server (workspace.ts): who is on its list changes as it goes, the owner too.
-    const loginOf = async (who: World) =>
-      (await t.db.select({ login: users.login }).from(users).where(eq(users.id, who.userId)))[0]!
-        .login;
-    const keys = { a: (await loginOf(a)).toLowerCase(), b: (await loginOf(b)).toLowerCase() };
+    // On it by the number of the account, as once they signed in with it.
+    const entryOf = async (who: World) => {
+      const [row] = await t.db
+        .select({ login: users.login, githubId: users.githubId })
+        .from(users)
+        .where(eq(users.id, who.userId));
+      return { loginKey: row!.login.toLowerCase(), login: row!.login, githubId: row!.githubId };
+    };
+    const entries = { a: await entryOf(a), b: await entryOf(b) };
     const listed = { a: false, b: false };
     await t.db.delete(workspacePeople);
     // What only reads goes on one project; what writes, on one of its own each time.
@@ -940,9 +945,11 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
         const on = random(2) === 0;
         if (on === listed[each]) continue;
         listed[each] = on;
-        if (on)
-          await t.db.insert(workspacePeople).values({ loginKey: keys[each], login: keys[each] });
-        else await t.db.delete(workspacePeople).where(eq(workspacePeople.loginKey, keys[each]));
+        if (on) await t.db.insert(workspacePeople).values(entries[each]);
+        else
+          await t.db
+            .delete(workspacePeople)
+            .where(eq(workspacePeople.loginKey, entries[each].loginKey));
       }
       const f = route.method === "GET" ? read : await fixture();
       const before = await stateOf(f.id);

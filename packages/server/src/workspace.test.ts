@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { OWNER_ONLY, readersOf } from "./access.ts";
 import { buildApp } from "./app.ts";
 import { PLAIN_HTTP_CREDENTIALS } from "./auth/credentials.ts";
 import { REQUEST_HEADER } from "./auth/guard.ts";
@@ -90,7 +91,7 @@ describe.skipIf(!TEST_DATABASE)("who is of a team's server, on a database", () =
     return may;
   };
 
-  test("at random: someone is of it exactly where the list names them, by number once seen, else by login", async () => {
+  test("at random: someone is of it exactly where the list names them by the number of their account", async () => {
     for (const seed of [20261129, 7, 4242]) {
       await t.query("truncate users, sessions, github_tokens, login_attempts, signups cascade");
       await t.query("truncate workspace_people");
@@ -122,12 +123,9 @@ describe.skipIf(!TEST_DATABASE)("who is of a team's server, on a database", () =
         entry.login = person.login;
         return true;
       };
+      // Only by the number of the account: an entry nobody signed in with yet makes nobody one.
       const member = (person: (typeof people)[number]) =>
-        [...model.entries()].some(
-          ([key, entry]) =>
-            entry.githubId === person.id ||
-            (entry.githubId === null && key === person.login.toLowerCase()),
-        );
+        [...model.values()].some((entry) => entry.githubId === person.id);
       for (let step = 0; step < 120; step++) {
         const what = random();
         const person = pick(people);
@@ -226,6 +224,63 @@ describe.skipIf(!TEST_DATABASE)("who is of a team's server, on a database", () =
     ]);
   });
 
+  test("everyone of it hears of every project, as it is made, renamed or taken away; nobody else", async () => {
+    const [local] = await t.db
+      .insert(users)
+      .values({ kind: "local", githubId: null, login: "本机" })
+      .returning({ id: users.id });
+    const made = async (id: number, login: string) =>
+      (await t.db.insert(users).values({ githubId: id, login }).returning({ id: users.id }))[0]!.id;
+    const ada = await made(5001, "ada");
+    const bob = await made(5002, "bob");
+    const eve = await made(5003, "eve");
+    await Workspace.fix(t.db, ["ada"]);
+    await new Workspace(() => t.db).add("bob", local!.id);
+    // As they sign in: on it by the numbers of their accounts from then on.
+    for (const [id, login, userId] of [
+      [5001, "ada", ada],
+      [5002, "bob", bob],
+    ] as const)
+      await t.db.transaction((tx) => WORKSPACE_PEOPLE.stays!(tx, { id, login }, userId));
+    const told = await readersOf(WORKSPACE, t.db, { id: "p", ownerId: ada });
+    expect(told.toSorted()).toEqual([ada, ada, bob, local!.id].toSorted());
+    expect(told).not.toContain(eve);
+    // The platform's policy: the owner alone, as before.
+    expect(await readersOf(OWNER_ONLY, t.db, { id: "p", ownerId: eve })).toEqual([eve]);
+  });
+
+  test("a login put on the list makes no account a member until someone signs in with it", async () => {
+    const workspace = new Workspace(() => t.db);
+    // An account that had "bob" at its last sign-in, and a session: renamed since on GitHub.
+    const [old] = await t.db
+      .insert(users)
+      .values({ githubId: 3003, login: "bob" })
+      .returning({ id: users.id });
+    expect(await isMember(t.db, old!.id)).toBe(false);
+    const [local] = await t.db
+      .insert(users)
+      .values({ kind: "local", githubId: null, login: "本机" })
+      .returning({ id: users.id });
+    await workspace.add("bob", local!.id);
+    // "bob" is for whoever has the name now: not the old account.
+    expect(await isMember(t.db, old!.id)).toBe(false);
+    const [row] = (
+      await t.db.execute<{ visible: boolean }>(sql`select ${WORKSPACE.visible(old!.id)} as visible`)
+    ).rows;
+    expect(row?.visible).toBe(false);
+    // The new bob signs in: it is his, and the old account stays out even as it signs in as "bob".
+    expect(
+      await t.db.transaction((tx) =>
+        WORKSPACE_PEOPLE.admit!(tx, { id: 4004, login: "bob" }, new Date()),
+      ),
+    ).toBeDefined();
+    expect(
+      await t.db.transaction((tx) =>
+        WORKSPACE_PEOPLE.stays!(tx, { id: 3003, login: "bob" }, old!.id),
+      ),
+    ).toBe(false);
+  });
+
   test("the fixed part: in its order, the first runs it, those left out are off and out", async () => {
     const workspace = new Workspace(() => t.db);
     await Workspace.fix(t.db, ["Ada", "bob", "ada"]);
@@ -235,13 +290,14 @@ describe.skipIf(!TEST_DATABASE)("who is of a team's server, on a database", () =
         ["bob", true, false],
       ],
     );
-    expect(await workspace.manages({ kind: "github", githubId: 1, login: "ADA" })).toBe(true);
-    expect(await workspace.manages({ kind: "github", githubId: 2, login: "bob" })).toBe(false);
+    // By the number of her account once she signed in: not by a login an account had before.
+    expect(await workspace.manages({ kind: "github", githubId: 1, login: "ADA" })).toBe(false);
     expect(await workspace.manages({ kind: "local", githubId: null, login: "本机" })).toBe(true);
-    // Once Ada signed in, by her number: someone else of her login after a rename is not her.
     await t.db.transaction((tx) =>
       WORKSPACE_PEOPLE.admit!(tx, { id: 1, login: "Ada" }, new Date()),
     );
+    expect(await workspace.manages({ kind: "github", githubId: 1, login: "ADA" })).toBe(true);
+    expect(await workspace.manages({ kind: "github", githubId: 2, login: "bob" })).toBe(false);
     expect(await workspace.manages({ kind: "github", githubId: 3, login: "ada" })).toBe(false);
     // Bob, with a session, left out the next time it starts: off the list, and signed out.
     const [bob] = await t.db
@@ -498,6 +554,21 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
     ).toBe(404);
   });
 
+  test("the admin routes answer only this computer, never the network", async () => {
+    const app = server();
+    const ask = (remoteAddress: string) =>
+      app.inject({
+        method: "GET",
+        url: "/api/local/admin/ping",
+        remoteAddress,
+        headers: { host: HOST, authorization: `Bearer ${"k".repeat(43)}` },
+      });
+    for (const here of ["127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"])
+      expect((await ask(here)).statusCode, here).toBe(200);
+    for (const there of ["192.168.1.20", "10.0.0.5", "::ffff:192.168.1.20", "fe80::1"])
+      expect((await ask(there)).statusCode, there).toBe(404);
+  });
+
   test("the person of the machine signs in through the account of GitHub they connected, list or not", async () => {
     await Workspace.fix(t.db, ["ada"]);
     await t.db.insert(users).values({ kind: "local", githubId: CAROL.id, login: "carol" });
@@ -509,6 +580,8 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
       dataDir: string;
     };
     expect(at.workspace.manage).toBe(true);
+    // The list shows them, as of it whatever it says.
+    expect((at.workspace as { machine?: unknown }).machine).toEqual({ login: "carol" });
     expect(at.dataDir).toBe("/data");
   });
 });

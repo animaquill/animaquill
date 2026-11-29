@@ -15,7 +15,8 @@ import { KEY_FILE, readGitHubApp } from "./github-app.ts";
  * - a GitHub App to sign in with: the one made in "设置 › 服务器" without `--listen`, or one the
  *   environment gives (`GITHUB_APP_ID` and the rest, as the server takes them);
  * - the address people open (`--public-origin`), over HTTPS, unless people say plain HTTP is what
- *   they want (`--allow-http`), which is then said as it starts and in "设置 › 服务器";
+ *   they want (`--allow-http`), which is then said as it starts and in "设置 › 服务器" (for now
+ *   the address can only be the one below, plain HTTP, so `--allow-http` is always needed);
  * - the master key, which the data folder has (`master.key`).
  *
  * The editor, its compositor and each scene need a site of their own, which for any address but
@@ -130,7 +131,7 @@ export async function listenProblems(
   let origin: URL | undefined;
   if (given.publicOrigin === undefined)
     problems.push(
-      `对外网址：用 --public-origin <网址> 给出大家打开的网址。这一版只能是 ${editor}。`,
+      `对外网址：用 --public-origin <网址> 给出大家打开的网址。这一版只能是 ${editor}（只有这台电脑上的浏览器能用，别的电脑要等之后的站点设置）。`,
     );
   else {
     try {
@@ -141,15 +142,15 @@ export async function listenProblems(
   }
   if (origin) {
     if (origin.protocol !== "https:" && origin.protocol !== "http:")
-      problems.push(`--public-origin 要是 https:// 开头的网址，收到的是：${given.publicOrigin}`);
+      problems.push(`--public-origin 要是一个网页地址，收到的是：${given.publicOrigin}`);
     else if (origin.protocol === "http:" && !given.allowHttp)
       problems.push(
-        "对外网址要用 https：用 http 时，网络上的其他人能看到登录用的 cookie 和项目内容。确实只在可信的网络里用 http，加上 --allow-http。",
+        "用 http 要明确确认：http 没有加密，网络上的其他人能看到登录用的 cookie 和项目内容。确认就加上 --allow-http（这一版的对外网址只能是 http 的，所以总要加）。",
       );
     // Until the sites can be given (the compositor and each scene need one of their own).
     if (origin.origin !== editor || given.publicOrigin?.replace(/\/$/, "") !== editor)
       problems.push(
-        `对外网址这一版只能是 ${editor}（编辑器、合成器和每个场景各要一个网址，其他网址要等之后的站点设置）。`,
+        `对外网址这一版只能是 ${editor}，只有这台电脑上的浏览器能用（编辑器、合成器和每个场景各要一个网址，别的网址和别的电脑要等之后的站点设置）。`,
       );
   }
 

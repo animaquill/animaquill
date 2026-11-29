@@ -97,6 +97,11 @@ export interface LocalServerState {
  */
 export interface WorkspaceState {
   readonly people: readonly WorkspacePerson[];
+  /**
+   * The person of the machine it runs on, who is of it whatever the list says, with the login of
+   * the account of GitHub they connected (null where none): missing where there is none yet.
+   */
+  readonly machine?: { readonly login: string | null };
   /** Whether the person who asks changes it: whoever runs the server, see `Workspace.manages`. */
   readonly manage: boolean;
   /** The server answers over plain HTTP, as people allowed on purpose (`--allow-http`). */
@@ -238,6 +243,13 @@ export interface LocalRoutesOptions {
 
 export const ADMIN_PREFIX = "/api/local/admin";
 
+/** Whether an address of a connection is this computer's own: 127.0.0.0/8 or ::1, as IPv4 in IPv6 too. */
+export const isLoopback = (address: string | undefined): boolean => {
+  if (address === undefined) return false;
+  const v4 = address.startsWith("::ffff:") ? address.slice("::ffff:".length) : address;
+  return address === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4);
+};
+
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
 export const localRoutes =
@@ -254,8 +266,16 @@ export const localRoutes =
       }
     });
 
-    /** Only the command line of this user: the admin key, and nothing a browser sends. */
+    /**
+     * Only the command line of this user: the admin key, and nothing a browser sends. On a team's
+     * server, which other computers reach, only from this computer too: the rest of the network gets
+     * 404, as for a route that is not there.
+     */
     const admin = async (request: FastifyRequest, reply: FastifyReply) => {
+      if (options.listen && !isLoopback(request.raw.socket.remoteAddress)) {
+        request.log.warn({}, "the admin of the backend asked from the network, turned away");
+        return reply.code(404).send({ error: "notFound" });
+      }
       if (request.headers.origin !== undefined) {
         request.log.warn({}, "the admin of the backend asked from a page, turned away");
         return reply.code(403).send({ error: "forbidden" });
@@ -356,6 +376,7 @@ export const localRoutes =
     ): Promise<WorkspaceState | undefined> =>
       listen && {
         people: await listen.workspace.list(),
+        ...(await listen.workspace.machine().then((machine) => machine && { machine })),
         manage: await listen.workspace.manages(user),
         http: listen.http,
       };

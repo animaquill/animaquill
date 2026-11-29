@@ -703,7 +703,7 @@ function WorkspaceRows(props: {
   const me = who.status === "signedIn" ? who.name.toLowerCase() : undefined;
   const [login, setLogin] = useState("");
   const [busy, setBusy] = useState(false);
-  const { people, manage, http } = props.workspace;
+  const { people, manage, http, machine } = props.workspace;
   if (!localServer) return null;
   const given = login.trim().replace(/^@/, "");
   const invalid = given !== "" && !GITHUB_LOGIN.test(given);
@@ -763,6 +763,29 @@ function WorkspaceRows(props: {
         below={
           <>
             <ul className={styles.people} data-testid="server-people">
+              {machine && (
+                // The person of the computer it runs on: of it whatever the list says.
+                <li className={styles.person} data-testid="server-machine">
+                  <span className={styles.personName}>
+                    {machine.login ?? t("settings.localServer.workspace.machineName")}
+                  </span>
+                  {machine.login !== null && machine.login.toLowerCase() === me && (
+                    <span className={styles.you}>{t("settings.localServer.workspace.you")}</span>
+                  )}
+                  {machine.login !== null && (
+                    <span className={styles.tag}>
+                      {t("settings.localServer.workspace.machine")}
+                    </span>
+                  )}
+                  <span className={styles.notSeen}>
+                    {t(
+                      machine.login === null
+                        ? "settings.localServer.workspace.machineNoGitHub"
+                        : "settings.localServer.workspace.machineHelp",
+                    )}
+                  </span>
+                </li>
+              )}
               {people.map((person) => (
                 <li key={person.key} className={styles.person} data-testid="server-person">
                   <span className={styles.personName}>{person.login}</span>

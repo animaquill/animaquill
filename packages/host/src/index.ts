@@ -1100,6 +1100,11 @@ export interface LocalServerState {
  */
 export interface WorkspaceState {
   readonly people: readonly WorkspacePerson[];
+  /**
+   * The person of the computer it runs on, who is of it whatever the list says, with the name of
+   * the account of GitHub they connected (null where none): missing where there is none yet.
+   */
+  readonly machine?: { readonly login: string | null };
   /** Whether the person who asks changes the list: whoever runs the server. */
   readonly manage: boolean;
   /** The server answers over plain HTTP, as whoever runs it allowed on purpose. */

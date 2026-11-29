@@ -7,6 +7,7 @@ import { signedInWith } from "../auth/signed-in.ts";
 import type { Db, Executor, Logger } from "../database.ts";
 import { listenToChannel } from "../sync/channel-listener.ts";
 import type { SessionCredentials } from "../auth/credentials.ts";
+import { whenSignedOutEverywhere } from "../auth/tokens.ts";
 
 /**
  * What changed of a person's list of projects, said to their pages at once (`GET /api/me/events`,
@@ -21,7 +22,8 @@ import type { SessionCredentials } from "../auth/credentials.ts";
  *   for each change; `event: agents` with what the person's conversations of a project said to each
  *   other (`AgentsSaid` of me/agents.ts, with `p` the project, or `{"k":"missed"}`); and a comment every `HEARTBEAT_MS`, which keeps gateways and browsers from
  *   taking it for gone; the session is looked at again each time, and the stream ends where it is
- *   not signed in any more, and after `STREAM_MS` in any case: the browser comes again by itself
+ *   not signed in any more (at once where the person is signed out everywhere,
+ *   `whenSignedOutEverywhere`), and after `STREAM_MS` in any case: the browser comes again by itself
  *   (`retry`). `PER_PERSON` at most of a person at once: 429 `busy` for one more. 401 `signedOut`;
  *   403 `forbidden` for a page of another site. Only for the person's own pages.
  */
@@ -207,9 +209,14 @@ export async function personEventsRoutes(
         connection: "keep-alive",
       });
       send(`retry: ${RETRY_MS}\nevent: ready\ndata: {}\n\n`);
+      // Signed out everywhere at once (taken off the list of a team's server, say): ends now.
+      const forgotten = whenSignedOutEverywhere((userId) => {
+        if (userId === user.userId) end();
+      });
       function end() {
         if (ended) return;
         ended = true;
+        forgotten();
         stop?.();
         clearInterval(beat);
         clearTimeout(last);

@@ -78,13 +78,15 @@ const HELP = `用法：animaquill [选项]
   --port <端口>      使用的端口，默认 ${LOCAL_PORT}。浏览器里的项目和设置跟着端口走，
                      换了端口就看不到原来端口下的项目，平时不要改。
   --no-open          不自动打开浏览器
-  --listen <地址>    给一个团队用：在这个地址上监听（0.0.0.0 是所有网卡），别的电脑也能访问。
+  --listen <地址>    给一个团队用（试用）：在这个地址上监听（0.0.0.0 是所有网卡）。
                      大家用 GitHub 登录，只有名单里的人能进，能看能改所有项目；没有免登录。
-                     要同时给出下面几项，缺一项不启动：
+                     这一版对外网址只能是 http://animaquill.localhost:<端口>，所以只有这台电脑上的
+                     浏览器能用；别的电脑要等之后的站点设置。要同时给出下面几项，缺一项不启动：
     --allow <用户名,…>     名单（GitHub 用户名，第一个是部署的人，只有他能在设置里加人、删人），
                            也可以用环境变量 AQ_ALLOW
-    --public-origin <网址> 大家打开的网址，要是 https 的
-    --allow-http           确实要用 http 时加上（网络上的人能看到登录的 cookie 和项目内容）
+    --public-origin <网址> 大家打开的网址，这一版只能是 http://animaquill.localhost:<端口>
+    --allow-http           确认用 http（没有加密，网络上的人能看到登录的 cookie 和项目内容）；
+                           这一版的对外网址是 http 的，所以要加上
                      GitHub App 用不带 --listen 时在“设置 › 服务器”里建好的，或者用环境变量
                      GITHUB_APP_ID、GITHUB_APP_SLUG、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、
                      GITHUB_APP_PRIVATE_KEY_FILE 给出

@@ -54,7 +54,7 @@ import { NO_HOLDS, type ProjectHolds } from "../holds.ts";
 import { NO_LIMITS, type PersonLimits } from "../limits.ts";
 import { roomFor } from "./room.ts";
 import { whyNotReleasable, type NotReleasable } from "./releasable.ts";
-import { OWNER_ONLY, type AccessPolicy, type ProjectAction } from "../access.ts";
+import { OWNER_ONLY, readersOf, type AccessPolicy, type ProjectAction } from "../access.ts";
 import {
   deletedProjects,
   lfsUploads,
@@ -1933,7 +1933,7 @@ export class SyncHub {
           // Its id, and whose it was: nothing is made under it for a while.
           await this.#note(tx, id, row.ownerId);
           await tx.delete(projects).where(eq(projects.id, id));
-          await notifyPerson(tx, [row.ownerId]);
+          await notifyPerson(tx, await readersOf(this.#access, tx, { id, ownerId: row.ownerId }));
           gone = {
             head: row.head,
             bytes: row.bytes,
@@ -3158,7 +3158,13 @@ export class SyncHub {
           dirtySince: at,
           openedAt: at,
         });
-        await notifyPerson(tx, [connection.who.userId]);
+        await notifyPerson(
+          tx,
+          await readersOf(this.#access, tx, {
+            id: message.project,
+            ownerId: connection.who.userId,
+          }),
+        );
         await tx.insert(projectUpdates).values({
           projectId: message.project,
           seq: 1,
@@ -3544,7 +3550,8 @@ export class SyncHub {
           .returning({ head: projects.head });
         if (!moved) throw new HeadMoved();
         // Its name is in the person's list: their pages read it again.
-        if (name !== project.name) await notifyPerson(tx, [project.ownerId]);
+        if (name !== project.name)
+          await notifyPerson(tx, await readersOf(this.#access, tx, project));
         await tx.insert(projectUpdates).values(
           taking.map((each, index) => ({
             projectId: project.id,

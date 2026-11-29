@@ -34,7 +34,22 @@ export interface AccessPolicy {
   ): Promise<boolean>;
   /** The projects the person may read, as a condition on `projects` for lists. */
   visible(userId: string): SQL;
+  /**
+   * Who besides the owner sees the project in their list, to be told as it is made, renamed or
+   * taken away (me/events.ts): nobody unless said. In the transaction of the caller.
+   */
+  readers?(db: Executor, project: ProjectOfAccess): Promise<readonly string[]>;
 }
+
+/** Everyone whose list has the project: its owner, and whoever else the policy says. */
+export const readersOf = async (
+  access: AccessPolicy,
+  db: Executor,
+  project: ProjectOfAccess,
+): Promise<readonly string[]> => [
+  project.ownerId,
+  ...((await access.readers?.(db, project)) ?? []),
+];
 
 /** Only the owner, as the platform has it until members. */
 export const OWNER_ONLY: AccessPolicy = {

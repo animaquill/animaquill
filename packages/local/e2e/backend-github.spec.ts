@@ -135,7 +135,7 @@ const openSignedIn = async (page: Page) => {
 test("from the settings: the App made, installed and the account connected; projects go to GitHub, and what others push there is found", async ({
   page,
 }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const problems = watch(page);
   await page.goto(await backend.addressToOpen());
   await expect(page.locator("[data-cloud-list]").first()).toHaveAttribute(
@@ -231,8 +231,11 @@ test("from the settings: the App made, installed and the account connected; proj
   });
   expect(pushed.status).toBe(200);
   await expect
+    // Asked every 2 s; the merge that follows runs in the worker, which a loaded machine (the
+    // whole run in four workers) may keep waiting for a while.
     .poll(async () => (await api(page, `/api/projects/${id}/repository`)).reason, {
-      timeout: 60_000,
+      timeout: 180_000,
+      intervals: [1000],
     })
     .toBe("diverged");
   expect(

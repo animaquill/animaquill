@@ -74,7 +74,7 @@ describe("--listen", () => {
     const env = { env: APP_ENV, port: PORT, dataDir: emptyDir() };
     const http = await listenProblems(given({ allowHttp: false }), env);
     expect("problems" in http && http.problems).toEqual([
-      expect.stringContaining("对外网址要用 https"),
+      expect.stringContaining("用 http 要明确确认"),
     ]);
     const elsewhere = await listenProblems(given({ publicOrigin: "https://aq.example.com" }), env);
     expect("problems" in elsewhere && elsewhere.problems).toEqual([

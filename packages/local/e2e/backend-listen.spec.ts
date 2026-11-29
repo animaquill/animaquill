@@ -223,7 +223,7 @@ test("does not start without what keeps it safe, and says all that is missing at
     `http://animaquill.localhost:${backend.port + 100}`,
   ]);
   expect(http.code).toBe(1);
-  expect(http.output).toContain("对外网址要用 https");
+  expect(http.output).toContain("用 http 要明确确认");
   expect(http.output).not.toContain("名单：");
   // And what is only for --listen, without it.
   const alone = await new Backend(backend.port + 100, {}, dataDir).run(["--allow", "ada"]);
@@ -270,6 +270,10 @@ test("two on the list edit one project at the same time; each has stars of their
   try {
     await signIn(ada.page);
     await signedIn(ada.page, ADA);
+    // Bob is on the start page as Ada makes the project: it comes to his list at once.
+    await signIn(bob.page);
+    await signedIn(bob.page, BOB);
+    await expect(projectCard(bob.page, "团队的片子")).toHaveCount(0);
     await ada.page.getByRole("button", { name: "新建项目" }).first().click();
     const making = ada.page.locator("dialog[data-create-phase]");
     await making.getByRole("textbox", { name: "项目名称" }).fill("团队的片子");
@@ -282,9 +286,8 @@ test("two on the list edit one project at the same time; each has stars of their
       timeout: 30_000,
     });
 
-    // Bob sees Ada's project, and opens it.
-    await signIn(bob.page);
-    await signedIn(bob.page, BOB);
+    // Bob sees Ada's project without asking again, and opens it.
+    await expect(projectCard(bob.page, "团队的片子")).toHaveCount(1, { timeout: 15_000 });
     await projectCard(bob.page, "团队的片子").locator("a, button").first().click();
     await expect(bob.page).toHaveTitle("团队的片子 - AnimaQuill", { timeout: 30_000 });
     await expect(bob.page.locator("footer [data-cloud-level]")).toHaveText("已同步", {

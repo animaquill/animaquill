@@ -1,4 +1,4 @@
-import { OWNER_ONLY, type AccessPolicy } from "../access.ts";
+import { OWNER_ONLY, readersOf, type AccessPolicy } from "../access.ts";
 import { randomBytes } from "node:crypto";
 import { isProjectFile, isProjectFolder } from "@animaquill/core";
 import { MANIFEST_FILE } from "@animaquill/schema";
@@ -1148,7 +1148,10 @@ export class RepositoryService {
           openedAt: now,
           linkingUntil: until,
         });
-        await notifyPerson(tx, [user.userId]);
+        await notifyPerson(
+          tx,
+          await readersOf(this.access, tx, { id: projectId, ownerId: user.userId }),
+        );
         await how.link(tx, projectId, now);
       });
     } catch (error) {

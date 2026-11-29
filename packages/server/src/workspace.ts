@@ -16,9 +16,10 @@ import { users, workspacePeople } from "./schema.ts";
  * - Some of it is fixed, given in the settings the server is started with (`Workspace.fix`), in
  *   their order: the first of them is whoever runs it, who alone (with the person of the machine)
  *   changes the rest of the list (`Workspace.manages`), in "设置 › 服务器".
- * - Someone is on it by the login as it was given until someone of that login signs in; from then on
- *   by the number of that account (`github_id`), which stays as the account is renamed, so that who
- *   takes over the name after a rename is not let in (`enter`).
+ * - Someone is put on it by the login as it was given; the first to sign in through GitHub with
+ *   that login is who it is, by the number of that account (`github_id`) from then on, which stays
+ *   as the account is renamed, so that who takes over the name after a rename is not let in
+ *   (`enter`). Until then the entry makes no account here a member (`memberOf`).
  * - Someone not on it waits on the page they set out from, told who to ask, and gets in by trying
  *   again once they are on it (`workspacePeople`, see `PeoplePolicy.waitHere`): no account is made
  *   for anyone not on the list.
@@ -35,15 +36,18 @@ export const loginKeyOf = (login: string): string | undefined => {
 
 /**
  * Whether the person of `user` (a uuid) is of the workspace now, as a condition: the person of the
- * machine, or someone the list names, by the number of their account where the entry has one, or
- * by their login where it has none yet. A disabled account is of nobody's.
+ * machine, or someone the list names by the number of their account. An entry that has none yet
+ * (nobody of its login signed in since it was added) makes nobody a member: an account here has the
+ * login it had at its last sign-in, which may be one it gave up since and someone else has now, the
+ * one the entry is for. Its person becomes a member by signing in (`enter`). A disabled account is
+ * of nobody's.
  */
 const memberOf = (user: SQL): SQL => sql`exists (
   select 1 from ${users} u
   where u.id = ${user} and u.disabled_at is null and (
     u.kind = 'local' or exists (
       select 1 from ${workspacePeople} w
-      where w.github_id = u.github_id or (w.github_id is null and w.login_key = lower(u.login))
+      where w.github_id = u.github_id
     )
   )
 )`;
@@ -63,6 +67,14 @@ export const isMember = async (db: Executor, userId: string): Promise<boolean> =
 export const WORKSPACE: AccessPolicy = {
   may: (db, userId) => isMember(db, userId),
   visible: (userId) => memberOf(sql`${userId}::uuid`),
+  // Everyone of the workspace has every project in their list.
+  readers: async (db) =>
+    (
+      await db
+        .select({ id: users.id })
+        .from(users)
+        .where(memberOf(sql`${users.id}`))
+    ).map((row) => row.id),
 };
 
 /**
@@ -234,19 +246,30 @@ export class Workspace {
   }
 
   /**
+   * The person of the machine it runs on (`UserKind` "local"), who is of the workspace whatever
+   * the list says: with the login of the account of GitHub they connected (null where none, and
+   * then they do not sign in on a team's server at all). Undefined where there is none yet.
+   */
+  async machine(): Promise<{ readonly login: string | null } | undefined> {
+    const [row] = await this.#database()
+      .select({ login: users.login, githubId: users.githubId })
+      .from(users)
+      .where(eq(users.kind, "local"));
+    return row && { login: row.githubId === null ? null : row.login };
+  }
+
+  /**
    * Whether this person changes the list (and sees what only whoever runs the server sees): the
    * person of the machine, and the first of those fixed.
    */
   async manages(person: PersonOfWorkspace): Promise<boolean> {
     if (person.kind === "local") return true;
     const [first] = await this.#database()
-      .select({ githubId: workspacePeople.githubId, loginKey: workspacePeople.loginKey })
+      .select({ githubId: workspacePeople.githubId })
       .from(workspacePeople)
       .where(eq(workspacePeople.fixed, 0));
-    if (!first) return false;
-    return first.githubId !== null
-      ? first.githubId === person.githubId
-      : first.loginKey === loginKeyOf(person.login);
+    // By the number of the account, once they signed in with that login, as for being a member.
+    return first !== undefined && first.githubId !== null && first.githubId === person.githubId;
   }
 
   /** Puts someone on the list by their login: "there" where they are on it already. */
