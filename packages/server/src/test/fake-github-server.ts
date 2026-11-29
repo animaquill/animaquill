@@ -29,6 +29,8 @@ import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
  *   by oid, and whether the content is that of the oid.
  * - `POST /_fake/app?deleted=1` deletes the App, as people can on GitHub: its own key is not
  *   taken any more (`deleted=0` takes that back).
+ * - `POST /_fake/clock?ahead=<seconds>` sets the clock of this GitHub that far ahead of the
+ *   computer's (behind, below 0), as its `Date` says and its check of the App's JWTs takes it.
  * - `POST /_fake/callback?url=<address>` changes the callback URL and the setup URL of the App,
  *   as people do in its settings on GitHub.
  * - `GET /_fake/state` says what it has.
@@ -111,6 +113,10 @@ const server = createServer(async (incoming, outgoing) => {
         }
         case "/_fake/app":
           fake.appDeleted = url.searchParams.get("deleted") === "1";
+          response = new Response(null, { status: 204 });
+          break;
+        case "/_fake/clock":
+          fake.clockOffsetMs = Number(url.searchParams.get("ahead") ?? "0") * 1000 || 0;
           response = new Response(null, { status: 204 });
           break;
         case "/_fake/callback": {

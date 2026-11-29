@@ -117,6 +117,11 @@ export interface LocalGitHubState {
   readonly back: GitHubBack;
   /** GitHub did not know the App by its own key when last asked: it was deleted there. */
   readonly missing?: boolean;
+  /**
+   * This computer's clock is off GitHub's by more than the App's JWTs allow (about `minutes`):
+   * `known`, where they could be made by GitHub's clock and GitHub knew the App by them.
+   */
+  readonly clock?: { readonly minutes: number; readonly known: boolean };
   /** The data folder has an App this version cannot read (`problem` says why). */
   readonly unreadable?: boolean;
   /**
@@ -576,9 +581,10 @@ export const localRoutes =
       },
     );
 
-    // Another App in place of this one: what only this one can use (the tokens of the person,
-    // what is known of its installations) goes first, then its files are put away, kept, and the
-    // server starts again without it once the page has its answer.
+    // Another App in place of this one: its files are put away, kept; only once they are, what
+    // only this App can use goes (the tokens of the person, what is known of its installations),
+    // and the server starts again without it once the page has its answer. Where the files are not
+    // put away, nothing else changes.
     app.post(
       "/api/local/github/retire",
       { ...fromHere, bodyLimit: 1024 },
@@ -590,12 +596,6 @@ export const localRoutes =
         if (!now.app && !now.unreadable) return reply.code(404).send({ error: "notFound" });
         const work = parts.accounts();
         if (!work) return reply.code(503).send({ error: "unavailable" });
-        try {
-          await work.disconnect(user.userId, { installations: true });
-        } catch (error) {
-          request.log.error({ err: describeError(error) }, "the App's connections were not let go");
-          return reply.code(503).send({ error: "unavailable" });
-        }
         let retired: Awaited<ReturnType<LocalGitHubHooks["retire"]>>;
         try {
           retired = await github.retire();
@@ -606,6 +606,11 @@ export const localRoutes =
         if (retired === "busy") return reply.code(409).send({ error: "busy" });
         if (retired === "none") return reply.code(404).send({ error: "notFound" });
         request.log.info({ folder: retired.folder }, "the GitHub App was put away");
+        // The server starts again without the App all the same: its files are gone. What is left
+        // here of it then is what connecting again and installing the new App write over.
+        await work.disconnect(user.userId, { installations: true }).catch((error: unknown) => {
+          request.log.error({ err: describeError(error) }, "the App's connections were not let go");
+        });
         let once = false;
         const restart = () => {
           if (once) return;

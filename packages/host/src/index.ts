@@ -1116,6 +1116,11 @@ export interface LocalGitHubState {
   readonly connected?: { readonly login: string };
   /** GitHub did not know the App when last asked: it was deleted there. */
   readonly missing?: boolean;
+  /**
+   * This computer's clock is off GitHub's by about `minutes`, more than the App's signature
+   * allows: `known` where the server could make up for it and GitHub knew the App all the same.
+   */
+  readonly clock?: { readonly minutes: number; readonly known: boolean };
   /** The server has a file of an App it cannot read (`problem`): to be put away for another. */
   readonly unreadable?: boolean;
   /**

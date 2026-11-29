@@ -291,6 +291,11 @@ export class FakeGitHub {
    * an App that is not there. A new manifest makes it again.
    */
   appDeleted = false;
+  /**
+   * How far the clock of this GitHub is ahead of the computer's (behind, below 0): what it says in
+   * `Date`, and what the App's JWTs are taken by.
+   */
+  clockOffsetMs = 0;
   /** The manifests the App was made from, in order: see `POST /settings/apps/new`. */
   readonly manifests: Record<string, unknown>[] = [];
   /** Codes of manifests, until they are turned into the App's credentials. */
@@ -1018,7 +1023,7 @@ export class FakeGitHub {
         this.#publicKey,
         Buffer.from(signature, "base64url"),
       );
-      const now = Date.now() / 1000;
+      const now = (Date.now() + this.clockOffsetMs) / 1000;
       return (
         !this.appDeleted &&
         good &&
@@ -1560,7 +1565,15 @@ export class FakeGitHub {
     return notFound();
   }
 
+  /** What GitHub answers the App, with the time of its clock, as GitHub always says it. */
   async #appApi(request: Request, path: string): Promise<Response> {
+    const answer = await this.#appApiOf(request, path);
+    const headers = new Headers(answer.headers);
+    headers.set("date", new Date(Date.now() + this.clockOffsetMs).toUTCString());
+    return new Response(answer.body, { status: answer.status, headers });
+  }
+
+  async #appApiOf(request: Request, path: string): Promise<Response> {
     if (!this.#isAppJwt(request))
       return json({ message: "A JSON web token could not be decoded" }, 401);
     if (path === "/app" && request.method === "GET")

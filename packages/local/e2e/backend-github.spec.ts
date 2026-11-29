@@ -154,6 +154,7 @@ test("from the settings: the App made, installed and the account connected; proj
   // An organization's name that is none, said at once, and where.
   await steps.getByRole("button", { name: "建在组织下" }).click();
   const org = steps.getByRole("textbox", { name: "组织名" });
+  await expect(org).toHaveAttribute("placeholder", "组织名（个人账号留空）");
   await org.fill("no such/name");
   await expect(org).toHaveAttribute("aria-invalid", "true");
   await expect(org).toHaveAccessibleDescription(/只能有字母、数字和连字符/);
@@ -298,12 +299,13 @@ test("the App deleted on GitHub: said at the first step, and found again", async
 }, info) => {
   expect((await fetch(`${github}/_fake/app?deleted=1`, { method: "POST" })).status).toBe(204);
   // Asked about as the settings are read, at most as often as branches are (2 s here).
-  let settings: Locator | undefined;
+  const settings = await openSignedIn(page);
   await expect(async () => {
-    settings = await openSignedIn(page);
-    await expect(settings.getByTestId("github-missing")).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await openServerSettings(page);
+    await expect(settings.getByTestId("github-missing")).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 60_000 });
-  const steps = settings!.getByTestId("github-steps");
+  const steps = settings.getByTestId("github-steps");
   await expect(steps.locator('[data-step="app"]')).toHaveAttribute("data-state", "current");
   await expect(steps.getByTestId("github-missing")).toHaveAttribute("role", "alert");
   await expect(steps.getByTestId("github-replace")).toBeVisible();
@@ -312,6 +314,43 @@ test("the App deleted on GitHub: said at the first step, and found again", async
   await steps.getByTestId("github-recheck").click();
   await expect(steps.getByTestId("github-app-done")).toBeVisible({ timeout: 30_000 });
   await expect(steps.locator('[data-step="connect"]')).toHaveAttribute("data-state", "done");
+});
+
+test("a clock off GitHub's: made up for and said; where GitHub does not take the App even so, the clock is what is said", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const onFake = (path: string) => fetch(`${github}/_fake/${path}`, { method: "POST" });
+  expect((await onFake("clock?ahead=600")).status).toBe(204);
+  const settings = await openSignedIn(page);
+  // Asked again as the settings are read, at most as often as branches are (2 s here).
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await openServerSettings(page);
+    await expect(settings.getByTestId("github-clock")).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 60_000 });
+  const steps = settings.getByTestId("github-steps");
+  // The server signs by GitHub's clock for now: every step stays done.
+  for (const step of ["app", "install", "connect"])
+    await expect(steps.locator(`[data-step="${step}"]`)).toHaveAttribute("data-state", "done");
+  await expect(settings.getByTestId("github-clock")).toContainText("差了约 10 分钟");
+  await shoot(page, info, "clock");
+
+  // And deleted as well: the clock is what is said, not that the App is gone.
+  expect((await onFake("app?deleted=1")).status).toBe(204);
+  await settings.getByTestId("github-clock-recheck").click();
+  const off = steps.getByTestId("github-clock");
+  await expect(off).toHaveAttribute("role", "alert", { timeout: 30_000 });
+  await expect(off).toContainText("把电脑时间调准后点重新检查");
+  await expect(steps.getByTestId("github-missing")).toHaveCount(0);
+  await expect(steps.getByTestId("github-replace")).toHaveCount(0);
+  await shoot(page, info, "clock-off");
+
+  expect((await onFake("app?deleted=0")).status).toBe(204);
+  expect((await onFake("clock?ahead=0")).status).toBe(204);
+  await steps.getByTestId("github-recheck").click();
+  await expect(steps.getByTestId("github-app-done")).toBeVisible({ timeout: 30_000 });
+  await expect(settings.getByTestId("github-clock")).toHaveCount(0);
 });
 
 test("on another port than the App has on GitHub: said, with the addresses to give it there", async ({

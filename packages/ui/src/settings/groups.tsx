@@ -757,7 +757,7 @@ const START_COMMAND = "npx animaquill";
 
 /** Which step is next: undefined once all are done. */
 const nextStepOf = (github: LocalGitHubState): GitHubStep | undefined =>
-  !github.app || github.running !== "on" || github.missing
+  !github.app || github.running !== "on" || github.missing || (github.clock && !github.clock.known)
     ? "app"
     : github.installations.length === 0
       ? "install"
@@ -1032,6 +1032,30 @@ function GitHubSetup(props: {
     </span>
   );
 
+  /**
+   * This computer's clock is off GitHub's, which the server makes up for for now: said where it is
+   * seen, with the way to ask again once it is right.
+   */
+  const clockNote = github.clock?.known && github.app && github.running === "on" && (
+    <span className={styles.moved} data-testid="github-clock">
+      <span className={styles.warning}>
+        <TriangleAlert size={13} aria-hidden />
+        {t("settings.localServer.github.clockMadeUp", { minutes: github.clock.minutes })}
+      </span>
+      <span className={styles.stepLinks}>
+        <button
+          type="button"
+          className={styles.link}
+          data-testid="github-clock-recheck"
+          disabled={busy}
+          onClick={() => void checkApp()}
+        >
+          {t("settings.localServer.github.recheck")}
+        </button>
+      </span>
+    </span>
+  );
+
   const recheck = (testId: string, asLink = false) => (
     <button
       type="button"
@@ -1073,6 +1097,11 @@ function GitHubSetup(props: {
             </button>
           </span>
         </>
+      );
+    if (github.clock && !github.clock.known)
+      return alert(
+        t("settings.localServer.github.clockOff", { minutes: github.clock.minutes }),
+        "github-clock",
       );
     if (github.missing) return alert(t("settings.localServer.github.missing"), "github-missing");
     return (
@@ -1190,6 +1219,18 @@ function GitHubSetup(props: {
           {recheck("github-recheck")}
         </span>
       );
+    if (github.clock && !github.clock.known)
+      return (
+        <button
+          type="button"
+          className={`${styles.button} ${styles.primary}`}
+          data-testid="github-recheck"
+          disabled={busy}
+          onClick={() => void checkApp()}
+        >
+          {t("settings.localServer.github.recheck")}
+        </button>
+      );
     if (github.missing)
       return (
         <span className={styles.stepAction}>
@@ -1215,7 +1256,7 @@ function GitHubSetup(props: {
           <input
             className={`${styles.input} ${styles.organization}`}
             value={organization}
-            placeholder={t("settings.localServer.github.organization")}
+            placeholder={t("settings.localServer.github.organizationHint")}
             aria-label={t("settings.localServer.github.organization")}
             aria-invalid={orgInvalid}
             aria-describedby={orgInvalid ? "github-org-invalid" : undefined}
@@ -1339,6 +1380,7 @@ function GitHubSetup(props: {
                         !outcome &&
                         why(t("settings.localServer.github.connectWhy"))}
                       {said(step)}
+                      {current && step !== "app" && clockNote}
                       {current && step !== "app" && moved}
                     </span>
                     {current && <span className={styles.stepControl}>{actionOf(step)}</span>}
@@ -1346,7 +1388,12 @@ function GitHubSetup(props: {
                 );
               })}
             </ol>
-            {next === undefined && moved && <div className={styles.stepsNote}>{moved}</div>}
+            {next === undefined && (clockNote || moved) && (
+              <div className={styles.stepsNote}>
+                {clockNote}
+                {moved}
+              </div>
+            )}
           </>
         }
       />

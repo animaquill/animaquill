@@ -87,6 +87,51 @@ describe("the manifest of the App", () => {
     fake.faults.down = 1;
     await expect(app.exists()).rejects.toThrow(/GET \/app/);
     expect(await app.exists()).toBe(true);
+    expect(app.clockSkewMs).toBe(0);
+  });
+
+  test("a clock off GitHub's by more than a JWT allows: found by GitHub's Date, and its JWTs made by GitHub's clock", async () => {
+    for (const ahead of [10 * 60_000, -10 * 60_000]) {
+      const fake = new FakeGitHub();
+      fake.clockOffsetMs = ahead;
+      const app = new GitHubApp({
+        apiUrl: API,
+        issuer: fake.clientId,
+        privateKey: fake.privateKey,
+        fetch: fake.fetch,
+      });
+      // Refused first, then asked again by GitHub's clock: it knows the App.
+      expect(await app.exists()).toBe(true);
+      expect(Math.abs(app.clockSkewMs - ahead)).toBeLessThan(5000);
+      const calls = fake.calls.length;
+      // From then on at once, and for tokens of installations too.
+      expect(await app.exists()).toBe(true);
+      expect(fake.calls.length).toBe(calls + 1);
+      const installation = fake.install(fake.user);
+      const repo = fake.addRepo(fake.user, { name: "clock", select: true });
+      await expect(app.token(installation, repo.id)).resolves.toMatch(/^ghs/);
+      // Deleted all the same: not known, and the clock still said.
+      fake.appDeleted = true;
+      expect(
+        await new GitHubApp({
+          apiUrl: API,
+          issuer: fake.clientId,
+          privateKey: fake.privateKey,
+          fetch: fake.fetch,
+        }).exists(),
+      ).toBe(false);
+    }
+    // Within a minute: nothing to make up for.
+    const near = new FakeGitHub();
+    near.clockOffsetMs = 30_000;
+    const app = new GitHubApp({
+      apiUrl: API,
+      issuer: near.clientId,
+      privateKey: near.privateKey,
+      fetch: near.fetch,
+    });
+    expect(await app.exists()).toBe(true);
+    expect(app.clockSkewMs).toBe(0);
   });
 
   test("its states work once, for an hour, and only with the cookie of the browser that left", () => {
@@ -155,6 +200,8 @@ describe.skipIf(!TEST_DATABASE)("setting up GitHub on the backend of this machin
   let checks = 0;
   let addressesNoted = 0;
   let retired = 0;
+  /** Putting the App's files away fails, as on a disk that does not let them be moved. */
+  let retireFails = false;
   /** The server starts again just now: the App is not put away meanwhile. */
   let starting = false;
   const githubApp = new GitHubApp({
@@ -231,6 +278,7 @@ describe.skipIf(!TEST_DATABASE)("setting up GitHub on the backend of this machin
         addressesNoted += 1;
       },
       retire: async () => {
+        if (retireFails) throw new Error("EPERM");
         if (!appMade) return "none";
         appMade = false;
         retired += 1;
@@ -673,8 +721,25 @@ describe.skipIf(!TEST_DATABASE)("setting up GitHub on the backend of this machin
       (await t.db.select().from(users).where(eq(users.id, local!.id)))[0]!.githubId,
     ).not.toBeNull();
 
-    const linkBefore = await t.db.select().from(projectRepos);
+    // Its files not put away: nothing else changes either.
     const restartsBefore = restarts;
+    const installedBefore = await t.db.select().from(installations);
+    expect(installedBefore).not.toEqual([]);
+    retireFails = true;
+    expect((await post("/api/local/github/retire", person)).statusCode).toBe(500);
+    retireFails = false;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(restarts).toBe(restartsBefore);
+    expect((await t.db.select().from(users).where(eq(users.id, local!.id)))[0]).toMatchObject({
+      githubId: fake.user.id,
+      login: "octo",
+    });
+    expect(
+      await t.db.select().from(githubTokens).where(eq(githubTokens.userId, local!.id)),
+    ).not.toEqual([]);
+    expect(await t.db.select().from(installations)).toEqual(installedBefore);
+
+    const linkBefore = await t.db.select().from(projectRepos);
     const answer = await post("/api/local/github/retire", person);
     expect(answer.statusCode).toBe(200);
     expect(answer.json()).toEqual({ folder: "put-away-2026-11-29T10-20-30Z" });

@@ -1,6 +1,12 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 import { GitHubUnavailable, installationFrom, type GitHubInstallation } from "./client.ts";
-import { GitHubRest, messageOf, type RestOptions } from "./rest.ts";
+import {
+  GitHubRest,
+  messageOf,
+  type CallOptions,
+  type RestAnswer,
+  type RestOptions,
+} from "./rest.ts";
 
 /**
  * The GitHub App speaking for itself: a JWT signed with its private key, and with that, tokens of
@@ -44,6 +50,21 @@ export class InstallationRefused extends Error {
   }
 }
 
+/**
+ * How far this computer's clock may be from GitHub's before the App's JWT is made by GitHub's: a
+ * JWT is good from a minute back to nine ahead, so more than that is refused (401).
+ */
+export const CLOCK_SLACK_MS = 60_000;
+
+/**
+ * How far GitHub's clock is ahead of this one (behind, below 0), by the `Date` of an answer of
+ * GitHub's: undefined where it has none.
+ */
+export const clockSkewOf = (answer: RestAnswer, now: number): number | undefined => {
+  const date = Date.parse(answer.headers.get("date") ?? "");
+  return Number.isFinite(date) ? date - now : undefined;
+};
+
 /** Pages of the App's installations looked through at most, see `installationOf`. */
 const INSTALLATION_PAGES = 10;
 /** A token is used until this long before GitHub stops taking it. */
@@ -71,6 +92,8 @@ export class GitHubApp {
   readonly #key: KeyObject;
   readonly #now: () => number;
   readonly #tokens = new Map<string, { readonly token: string; readonly expiresAt: number }>();
+  /** How far GitHub's clock is from this one, where that is more than `CLOCK_SLACK_MS`: else 0. */
+  #skewMs = 0;
 
   constructor(options: GitHubAppOptions) {
     this.#rest = new GitHubRest(options);
@@ -79,8 +102,30 @@ export class GitHubApp {
     this.#now = options.now ?? Date.now;
   }
 
+  /**
+   * How far GitHub's clock was found to be from this computer's, where more than its JWTs allow:
+   * those are made by GitHub's clock since. 0 where it was not.
+   */
+  get clockSkewMs(): number {
+    return this.#skewMs;
+  }
+
   #jwt(): string {
-    return appJwt(this.#issuer, this.#key, this.#now());
+    return appJwt(this.#issuer, this.#key, this.#now() + this.#skewMs);
+  }
+
+  /**
+   * A call as the App. Refused (401) where this computer's clock is off by more than a JWT allows,
+   * as GitHub's `Date` says: made again by GitHub's clock, once, as it is from then on.
+   */
+  async #asApp(path: string, options: Omit<CallOptions, "bearer"> = {}): Promise<RestAnswer> {
+    const before = this.#now();
+    const answer = await this.#rest.call(path, { ...options, bearer: this.#jwt() });
+    if (answer.status !== 401) return answer;
+    const skew = clockSkewOf(answer, before);
+    if (skew === undefined || Math.abs(skew - this.#skewMs) <= CLOCK_SLACK_MS) return answer;
+    this.#skewMs = Math.abs(skew) > CLOCK_SLACK_MS ? skew : 0;
+    return this.#rest.call(path, { ...options, bearer: this.#jwt() });
   }
 
   /**
@@ -93,9 +138,8 @@ export class GitHubApp {
     const kept = this.#tokens.get(key);
     if (kept && !fresh && kept.expiresAt - TOKEN_MARGIN_MS > this.#now()) return kept.token;
     this.#tokens.delete(key);
-    const answer = await this.#rest.call(`/app/installations/${installationId}/access_tokens`, {
+    const answer = await this.#asApp(`/app/installations/${installationId}/access_tokens`, {
       method: "POST",
-      bearer: this.#jwt(),
       body: { repository_ids: [repoId], permissions: { contents: "write" } },
     });
     const what = "POST /app/installations/{id}/access_tokens";
@@ -103,7 +147,12 @@ export class GitHubApp {
     if (answer.status === 201 && typeof json?.token === "string") {
       const expiresAt =
         typeof json.expires_at === "string" ? Date.parse(json.expires_at) : Number.NaN;
-      this.#keep(key, json.token, Number.isFinite(expiresAt) ? expiresAt : this.#now() + 3600_000);
+      // By this computer's clock, where GitHub's is another.
+      this.#keep(
+        key,
+        json.token,
+        Number.isFinite(expiresAt) ? expiresAt - this.#skewMs : this.#now() + 3600_000,
+      );
       return json.token;
     }
     const later = GitHubRest.unavailable(what, answer);
@@ -132,7 +181,7 @@ export class GitHubApp {
    */
   async exists(): Promise<boolean> {
     const what = "GET /app";
-    const answer = await this.#rest.call("/app", { bearer: this.#jwt() });
+    const answer = await this.#asApp("/app");
     if (answer.status === 200) return true;
     const later = GitHubRest.unavailable(what, answer);
     if (later) throw later;
@@ -142,9 +191,7 @@ export class GitHubApp {
 
   /** An installation of the App, or undefined where there is none of that number. */
   async installation(installationId: number): Promise<InstallationInfo | undefined> {
-    const answer = await this.#rest.call(`/app/installations/${installationId}`, {
-      bearer: this.#jwt(),
-    });
+    const answer = await this.#asApp(`/app/installations/${installationId}`);
     if (answer.status === 404) return undefined;
     const json = answer.json as
       | { id?: unknown; suspended_at?: unknown; account?: { id?: unknown; login?: unknown } }
@@ -173,9 +220,8 @@ export class GitHubApp {
     readonly id: number;
     readonly login: string;
   }): Promise<GitHubInstallation | undefined> {
-    const bearer = this.#jwt();
     const ask = async (what: string, path: string) => {
-      const answer = await this.#rest.call(path, { bearer });
+      const answer = await this.#asApp(path);
       const later = GitHubRest.unavailable(what, answer);
       if (later) throw later;
       if (answer.status === 404) return undefined;
@@ -210,13 +256,10 @@ export class GitHubApp {
    * hears of none by webhooks (the backend of `npx animaquill`, whose App is its own).
    */
   async installations(): Promise<GitHubInstallation[]> {
-    const bearer = this.#jwt();
     const found: GitHubInstallation[] = [];
     for (let page = 1; page <= INSTALLATION_PAGES; page++) {
       const what = "GET /app/installations";
-      const answer = await this.#rest.call(`/app/installations?per_page=100&page=${page}`, {
-        bearer,
-      });
+      const answer = await this.#asApp(`/app/installations?per_page=100&page=${page}`);
       const later = GitHubRest.unavailable(what, answer);
       if (later) throw later;
       if (answer.status !== 200 || !Array.isArray(answer.json))

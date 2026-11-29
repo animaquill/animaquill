@@ -38,7 +38,7 @@ import {
   retireGitHubApp,
   type KeptGitHubApp,
 } from "./github-app.ts";
-import { GitHubApp } from "@animaquill/server/github/app.ts";
+import { CLOCK_SLACK_MS, GitHubApp } from "@animaquill/server/github/app.ts";
 import {
   backAddresses,
   convertManifest,
@@ -409,7 +409,8 @@ async function start(
    * are read, at most as often as the branches of open projects are; GitHub away leaves what it
    * said before.
    */
-  let appKnown: { readonly at: number; readonly known: boolean } | undefined;
+  let appKnown:
+    { readonly at: number; readonly known: boolean; readonly skewMs: number } | undefined;
   let askingAboutApp: Promise<void> | undefined;
   const APP_CHECK_MS = options.github?.pollMs ?? 60_000;
   const askAboutApp = (): Promise<void> =>
@@ -421,17 +422,24 @@ async function start(
           appKnown = undefined;
           return;
         }
-        const known = await new GitHubApp({
+        const asking = new GitHubApp({
           apiUrl,
           issuer: clientId,
           privateKey,
           timeoutMs: 10_000,
           ...(options.github?.fetch && { fetch: options.github.fetch }),
-        }).exists();
-        appKnown = { at: Date.now(), known };
+        });
+        const known = await asking.exists();
+        appKnown = { at: Date.now(), known, skewMs: asking.clockSkewMs };
+        if (asking.clockSkewMs !== 0)
+          log.warn({ skewMs: asking.clockSkewMs }, "the clock of this computer is off GitHub's");
         if (!known) log.warn({ app: app.slug }, "GitHub does not know the App any more");
       } catch (error) {
-        appKnown = { at: Date.now(), known: appKnown?.known ?? true };
+        appKnown = {
+          at: Date.now(),
+          known: appKnown?.known ?? true,
+          skewMs: appKnown?.skewMs ?? 0,
+        };
         log.info({ err: (error as Error).message }, "GitHub was not asked about the App");
       } finally {
         askingAboutApp = undefined;
@@ -467,6 +475,16 @@ async function start(
         await askAboutAppWithin(3000);
       const app = githubApp;
       const moved = app && movedOf(app, back, githubBack.callback);
+      const asked = app && on && githubRunning === undefined ? appKnown : undefined;
+      // This computer's clock off GitHub's by more than the App's JWTs allow: that, not the App,
+      // is what to fix, whether its JWTs could be made by GitHub's clock (`known`) or not.
+      const clock =
+        asked && Math.abs(asked.skewMs) > CLOCK_SLACK_MS
+          ? {
+              minutes: Math.max(1, Math.round(Math.abs(asked.skewMs) / 60_000)),
+              known: asked.known,
+            }
+          : undefined;
       return {
         ...(app && {
           app: {
@@ -491,12 +509,8 @@ async function start(
           }),
         ...(githubUnreadable !== undefined && { unreadable: true, problem: githubUnreadable }),
         ...(app && { installUrl: `${config.github.webUrl}/apps/${app.slug}/installations/new` }),
-        ...(app &&
-          on &&
-          githubRunning === undefined &&
-          appKnown?.known === false && {
-            missing: true,
-          }),
+        ...(asked?.known === false && !clock && { missing: true }),
+        ...(clock && { clock }),
         ...(moved && { moved }),
         back,
       };
