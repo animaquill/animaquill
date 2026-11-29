@@ -240,6 +240,9 @@ test("from the settings: the App made, installed and the account connected; proj
   );
   await shots("done");
   await page.keyboard.press("Escape");
+  // Back to the start page, from the project moved a moment ago.
+  await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
+  await page.getByRole("menuitem", { name: "关闭项目", exact: true }).click();
 
   // A new project is saved to GitHub: into a new repository of the account.
   await page.getByRole("button", { name: "新建项目" }).first().click();
