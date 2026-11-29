@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { writePack } from "../archive/move/pack.ts";
 import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
 
 /**
@@ -39,6 +40,10 @@ import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
  * - `POST /_fake/fail?call=<pattern>&status=<status>` answers the next call of the API whose
  *   "METHOD /path" matches the pattern (a regular expression) with that status, once.
  * - `GET /_fake/state` says what it has, with the `prompt` of each authorizing.
+ * - `GET /_fake/pack?repo=<number>` is a pack of everything its default branch reaches, for a real
+ *   Git to read (`git index-pack`), with the commit of the branch in `x-fake-tip`.
+ * - `POST /_fake/faults?<name>=<number>` sets those of its `faults` that are numbers, as
+ *   `lfsDelayMs`; `GET /_fake/calls` is every call of the API, of Git and of Git LFS so far.
  */
 
 const port = Number(process.env["PORT"] ?? "8400");
@@ -205,6 +210,46 @@ const server = createServer(async (incoming, outgoing) => {
           response = new Response(null, { status: call ? 204 : 400 });
           break;
         }
+        case "/_fake/pack": {
+          const repo = fake.repos.get(Number(url.searchParams.get("repo")));
+          const tip = repo?.refs.get(repo.defaultBranch);
+          if (!repo || !tip) {
+            response = new Response(null, { status: 404 });
+            break;
+          }
+          const shas: string[] = [];
+          const seen = new Set<string>();
+          const walk = [tip];
+          while (walk.length > 0) {
+            const sha = walk.pop()!;
+            if (seen.has(sha)) continue;
+            seen.add(sha);
+            const object = repo.objects.get(sha);
+            if (!object) throw new Error(`the repository lacks ${sha}`);
+            shas.push(sha);
+            if (object.type === "commit") {
+              const commit = repo.objects.readCommit(sha);
+              walk.push(commit.tree, ...commit.parents);
+            } else if (object.type === "tree")
+              for (const item of repo.objects.readTree(sha))
+                if (item.mode !== "160000") walk.push(item.sha);
+          }
+          const pieces: Buffer[] = [];
+          for await (const piece of writePack(shas, async (sha) => repo.objects.get(sha)!))
+            pieces.push(piece);
+          response = new Response(Buffer.concat(pieces), { headers: { "x-fake-tip": tip } });
+          break;
+        }
+        case "/_fake/faults": {
+          const faults = fake.faults as unknown as Record<string, unknown>;
+          for (const [key, value] of url.searchParams)
+            if (typeof faults[key] === "number") faults[key] = Number(value);
+          response = new Response(null, { status: 204 });
+          break;
+        }
+        case "/_fake/calls":
+          response = Response.json(fake.calls);
+          break;
         case "/_fake/state":
           response = Response.json({
             installed: [...fake.installed.keys()],

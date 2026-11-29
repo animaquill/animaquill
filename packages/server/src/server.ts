@@ -5,6 +5,7 @@ import { GitHubPersonRepos, GitHubRepoHost } from "./archive/github-host.ts";
 import type { Link } from "./archive/links.ts";
 import { recheckLink } from "./archive/recheck.ts";
 import { enqueueRebuild, setUpRebuildQueues } from "./archive/rebuild.ts";
+import { enqueueMove, setUpMoveQueues } from "./archive/move/jobs.ts";
 import type { LocalGitRepoHost } from "./archive/local/host.ts";
 import { localLfsOf, prepareLocalStaging, startLocalRepos } from "./archive/local/links.ts";
 import { RepoHosts } from "./archive/repo-host.ts";
@@ -290,6 +291,10 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
       app: githubApp,
       deletesFrom: switches?.deletesFrom,
       limits,
+      moves: {
+        enqueue: (project) => enqueueMove(queue, project),
+        webUrl: github.webUrl,
+      },
     });
   };
 
@@ -331,6 +336,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
         await setUpArchiveQueues(jobs);
         await setUpLfsQueues(jobs);
         await setUpRebuildQueues(jobs);
+        await setUpMoveQueues(jobs);
         const local =
           "local" in parts ? parts.local : await startLocalRepos(config, log, database.db);
         const githubApp = appOf();

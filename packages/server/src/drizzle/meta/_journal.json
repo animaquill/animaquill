@@ -57,6 +57,13 @@
       "when": 1795918427888,
       "tag": "0007_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795959832867,
+      "tag": "0008_repo_moves",
+      "breakpoints": true
     }
   ]
 }

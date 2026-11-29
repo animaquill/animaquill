@@ -1,4 +1,4 @@
-import { ProjectStore, isProjectFile, type CommandCall } from "@animaquill/core";
+import { ProjectStore, isProjectFile, type CommandCall, type Origin } from "@animaquill/core";
 import { SYNC_PROTOCOL } from "@animaquill/host/sync";
 import { createProject } from "@animaquill/schema";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
@@ -86,13 +86,13 @@ export class Window {
    * A change, sent at once on what the window has heard; resolves to the answer. Behind changes made
    * offline and not sent yet, it waits for them, as an editor sends its changes in order.
    */
-  async change(call: CommandCall) {
+  async change(call: CommandCall, origin?: Origin) {
     this.hear();
     if (this.#later.length > 0) {
       this.changeOffline(call);
       return { t: "later" } as const;
     }
-    const update = this.#run(call);
+    const update = this.#run(call, origin);
     return this.send(update, this.seq);
   }
 
@@ -110,9 +110,9 @@ export class Window {
     return answers;
   }
 
-  #run(call: CommandCall): Uint8Array {
+  #run(call: CommandCall, origin?: Origin): Uint8Array {
     const before = this.#made.length;
-    const result = this.store.execute(call);
+    const result = this.store.execute(call, origin === undefined ? {} : { origin });
     if (!result.ok) throw new Error(`${result.error.code}: ${JSON.stringify(result.error.params)}`);
     const made = this.#made.slice(before);
     if (made.length !== 1) throw new Error(`${made.length} updates`);

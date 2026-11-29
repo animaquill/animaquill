@@ -63,7 +63,25 @@ import type { SessionCredentials } from "../auth/credentials.ts";
  *   repository on GitHub, in its folder as it is: notFound (404) for one not listed.
  * - `POST /api/projects/:id/repository/restart` ("重新建一个", "从项目重新开始存档"): for a repository
  *   here that is gone or broken, what is there is put into `repos/broken/`, and archiving starts
- *   over into a new one; notBroken (409) for any other; busy (429) while an archive runs.
+ *   over into a new one; notBroken (409) for any other; busy (429) while an archive runs; moving
+ *   (409) while it is being moved to GitHub.
+ *
+ * Moving one of them to GitHub, its history and large files with it (archive/move/), for whoever
+ * may manage the project:
+ *
+ * - `GET /api/projects/:id/repository/move`: how it goes (`MoveStatus`), `phase: "none"` for never.
+ * - `POST /api/projects/:id/repository/move/plan`: counts what it takes (202, the status with
+ *   `plan`); notLocal (409) for a project not saved here, localBroken (409).
+ * - `POST /api/projects/:id/repository/move` `{choice: {create:{name}} | {existing:{id},
+ *   confirmPublic?}, acknowledged?}`: starts it (202). Refused as linking is (notInstalled,
+ *   nameTaken, notFound, notPushable, public, linkedElsewhere), and notEmpty (409, a repository
+ *   with commits), blocked (409 with `blockers: [{code, paths?}]`: archivePaused, merging,
+ *   largeFile, workflows, lfsTooLarge), notAcknowledged (409, see /api/me/lfs), moving (409).
+ * - `POST …/move/pause`, `POST …/move/resume`, `DELETE …/move` (cancel: switched, 409, once the
+ *   project is switched over, or while it is).
+ *
+ * Linking another repository, starting archiving over and letting go of the working copy wait
+ * while a move goes on (moving, 409; busy).
  *
  * - `POST /api/projects/restore` with `{existing:{id}, confirmPublic?}` ("从这个仓库恢复成云端项目"):
  *   a repository of the person's that has a project at its top (which linking turns away as
@@ -496,6 +514,70 @@ export const repositoryRoutes = async (app: FastifyInstance, options: Repository
           checkNow.take(project) ? undefined : checkNow.retryAfter(project),
         ),
       );
+    },
+  );
+
+  // Moving a repository here to GitHub, see archive/move/.
+  const manage = { config: { access: { project: "id", action: "manage" } } } as const;
+  app.get<{ Params: Params }>(
+    "/api/projects/:id/repository/move",
+    manage,
+    async (request, reply) => {
+      const who = await signedIn(request, reply, limits.read);
+      if (!who) return reply;
+      return answer(reply, () => who.service.moves.status(who.user, request.params.id));
+    },
+  );
+  app.post<{ Params: Params }>(
+    "/api/projects/:id/repository/move/plan",
+    { ...manage, preHandler: guard },
+    async (request, reply) => {
+      const who = await signedIn(request, reply, limits.change);
+      if (!who) return reply;
+      return answer(reply, async () =>
+        reply.code(202).send(await who.service.moves.plan(who.user, request.params.id)),
+      );
+    },
+  );
+  app.post<{ Params: Params; Body: unknown }>(
+    "/api/projects/:id/repository/move",
+    { ...manage, preHandler: guard },
+    async (request, reply) => {
+      const who = await signedIn(request, reply, limits.change);
+      if (!who) return reply;
+      const body = request.body as { choice?: unknown; acknowledged?: unknown } | undefined;
+      const choice = choiceOf(body?.choice);
+      if (!choice) return reply.code(400).send({ error: "invalid" });
+      return answer(reply, async () =>
+        reply
+          .code(202)
+          .send(
+            await who.service.moves.start(
+              who.user,
+              request.params.id,
+              choice,
+              body?.acknowledged === true,
+            ),
+          ),
+      );
+    },
+  );
+  for (const [action, path] of [
+    ["pause", "/api/projects/:id/repository/move/pause"],
+    ["resume", "/api/projects/:id/repository/move/resume"],
+  ] as const)
+    app.post<{ Params: Params }>(path, { ...manage, preHandler: guard }, async (request, reply) => {
+      const who = await signedIn(request, reply, limits.change);
+      if (!who) return reply;
+      return answer(reply, () => who.service.moves[action](who.user, request.params.id));
+    });
+  app.delete<{ Params: Params }>(
+    "/api/projects/:id/repository/move",
+    { ...manage, preHandler: guard },
+    async (request, reply) => {
+      const who = await signedIn(request, reply, limits.change);
+      if (!who) return reply;
+      return answer(reply, () => who.service.moves.cancel(who.user, request.params.id));
     },
   );
 

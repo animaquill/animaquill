@@ -211,6 +211,12 @@ export const entryOf = <T>(
  */
 export interface Here {
   readonly repo?: string | undefined;
+  /**
+   * Other names the repository is known by, whose places count as its own: the repository of the
+   * server's own (`local:<number>`) a project's repository on GitHub was moved from, with the
+   * same objects. Places keep the name they were written with.
+   */
+  readonly alsoRepos?: readonly string[] | undefined;
   readonly owner?: string | undefined;
   readonly stores?: readonly string[] | undefined;
 }
@@ -220,7 +226,10 @@ export function isBoundHere(place: Place, here: Here | undefined): boolean {
   if (here === undefined) return true;
   switch (place.storage) {
     case "lfs":
-      return place.repo !== undefined && place.repo === here.repo;
+      return (
+        place.repo !== undefined &&
+        (place.repo === here.repo || (here.alsoRepos?.includes(place.repo) ?? false))
+      );
     case "platform":
       return place.owner !== undefined && place.owner === here.owner;
     case "remote":

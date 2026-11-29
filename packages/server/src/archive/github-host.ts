@@ -28,6 +28,7 @@ import {
   type TreeEntry,
 } from "./repo-host.ts";
 import { readTarball, TarballTooLarge } from "./tarball.ts";
+import { ReceivePack } from "./move/receive-pack.ts";
 
 /**
  * `RepoHost` on GitHub: the Git Data API with a token of the App's installation that reaches only
@@ -1034,6 +1035,33 @@ export class GitHubRepoHost implements RepoHost<GitHubPlace> {
     this.#app = app;
     this.#rest = new GitHubRest(options);
     this.#web = { url: options.webUrl, api: options.apiUrl, fetch: options.fetch ?? fetch };
+  }
+
+  /**
+   * Git's receive-pack of a repository (archive/move/receive-pack.ts), as its owner and name are
+   * now, with a token of the App's installation for the one repository, as archives have.
+   */
+  receivePack(
+    place: GitHubPlace,
+    repo: { readonly owner: string; readonly name: string },
+    options: { readonly signal?: AbortSignal | undefined } = {},
+  ): ReceivePack {
+    const app = this.#app;
+    return new ReceivePack({
+      url: `${this.#web.url}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}.git`,
+      async token(fresh) {
+        if (fresh) app.forget(place.installationId, place.repoId);
+        try {
+          return await app.token(place.installationId, place.repoId, { fresh });
+        } catch (error) {
+          if (error instanceof InstallationRefused)
+            throw new RepoPaused(error.reason, error.message);
+          throw error;
+        }
+      },
+      fetch: this.#web.fetch,
+      signal: options.signal,
+    });
   }
 
   open(

@@ -6,6 +6,8 @@ import { scheduleLocalChecks } from "./archive/local/checks.ts";
 import type { LocalGitRepoHost } from "./archive/local/host.ts";
 import { linkUnlinked, prepareLocalStaging, startLocalRepos } from "./archive/local/links.ts";
 import { RepoHosts } from "./archive/repo-host.ts";
+import { startMoving } from "./archive/move/jobs.ts";
+import { RepoMover } from "./archive/move/mover.ts";
 import { STOP_WAIT_MS, enqueueArchive, startArchiving } from "./archive/schedule.ts";
 import type { Config } from "./config.ts";
 import {
@@ -179,6 +181,22 @@ export const startWorker = (config: Config, parts: WorkerParts): Worker => {
             db: database.db,
             rebuilder: { run: (project) => inTurn(() => rebuilder.run(project)) },
             log,
+          });
+        }
+        if (local && github) {
+          // Projects saved here that people move to GitHub, one at a time.
+          await startMoving(jobs, {
+            db: database.db,
+            log,
+            mover: new RepoMover({
+              db: database.db,
+              local,
+              github,
+              remote: (place, repo) => github.receivePack(place, repo),
+              enqueueArchive: (project, kind) => enqueueArchive(queue, { project, kind }),
+              webUrl: config.github.webUrl,
+              log,
+            }),
           });
         }
         if (local) {

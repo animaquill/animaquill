@@ -1,9 +1,9 @@
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { backoffMs } from "../archive/links.ts";
 import { LfsQuota, LfsRefused, RepoPaused, placeOf, type RepoHosts } from "../archive/repo-host.ts";
 import { describeError, type Db, type Logger } from "../database.ts";
 import { GitHubUnavailable } from "../github/client.ts";
-import { lfsObjects, lfsUploads, projectRepos, projects, users } from "../schema.ts";
+import { lfsObjects, lfsUploads, projectRepos, projects, repoMoves, users } from "../schema.ts";
 import type { Staging } from "./staging.ts";
 import { NotTheObject, TransferFailed, transferMs } from "./transfer.ts";
 import { LFS_LIFE_MS, refusalOf } from "./uploads.ts";
@@ -56,6 +56,13 @@ const isCode = (error: unknown, ...codes: string[]) =>
 
 /** How long to wait before trying again someone who is disabled: their uploads wait, as archives do. */
 const DISABLED_WAIT_MS = 60 * 60_000;
+/** How long an upload into a repository here waits while its project is switched over to GitHub. */
+const SWITCHING_WAIT_MS = 10_000;
+
+/** The project of an upload is being switched over to GitHub, see archive/move/switch.ts. */
+class Switched extends Error {
+  override name = "Switched";
+}
 
 export class LfsPusher {
   readonly #options: LfsPusherOptions;
@@ -80,9 +87,12 @@ export class LfsPusher {
   async #push(id: string): Promise<PushOutcome> {
     const { db, hosts, staging, log } = this.#options;
     const now = this.#now();
+    // Not into a repository here while its project is switched over to GitHub: a moment later,
+    // the switch has it go to GitHub instead (archive/move/switch.ts).
+    const switching = sql`exists (select 1 from ${repoMoves} where ${repoMoves.projectId} = ${lfsUploads.projectId} and ${repoMoves.phase} = 'switching')`;
     // Taken: one push of an upload at a time, which the queue sees to; a push that stopped with
     // its worker leaves it "pushing", and the next one takes it over.
-    const [row] = await db
+    const [taken] = await db
       .update(lfsUploads)
       .set({ state: "pushing", attempts: sql`${lfsUploads.attempts} + 1`, updatedAt: now })
       .where(
@@ -90,29 +100,44 @@ export class LfsPusher {
           eq(lfsUploads.id, id),
           inArray(lfsUploads.state, ["received", "pushing"]),
           or(isNull(lfsUploads.nextAttemptAt), lte(lfsUploads.nextAttemptAt, now)),
+          or(ne(lfsUploads.provider, "local"), sql`not ${switching}`),
         ),
       )
       .returning();
-    if (!row) return { kind: "none" };
-    try {
-      const [link] = await db
-        .select({
-          provider: projectRepos.provider,
-          repoId: projectRepos.repoId,
-          installationId: projectRepos.installationId,
-          localDir: projectRepos.localDir,
-          disabledAt: users.disabledAt,
-        })
-        .from(projectRepos)
-        .innerJoin(projects, eq(projects.id, projectRepos.projectId))
-        .innerJoin(users, eq(users.id, projects.ownerId))
+    if (!taken) {
+      const [waits] = await db
+        .select({ id: lfsUploads.id })
+        .from(lfsUploads)
         .where(
-          and(
-            eq(projectRepos.projectId, row.projectId),
-            eq(projectRepos.provider, row.provider),
-            eq(projectRepos.repoId, row.repoId),
-          ),
+          and(eq(lfsUploads.id, id), inArray(lfsUploads.state, ["received", "pushing"]), switching),
         );
+      return waits
+        ? { kind: "later", at: new Date(now.getTime() + SWITCHING_WAIT_MS) }
+        : { kind: "none" };
+    }
+    let row = taken;
+    try {
+      const linkOf = () =>
+        db
+          .select({
+            provider: projectRepos.provider,
+            repoId: projectRepos.repoId,
+            installationId: projectRepos.installationId,
+            localDir: projectRepos.localDir,
+            movedFrom: projectRepos.movedFrom,
+            disabledAt: users.disabledAt,
+          })
+          .from(projectRepos)
+          .innerJoin(projects, eq(projects.id, projectRepos.projectId))
+          .innerJoin(users, eq(users.id, projects.ownerId))
+          .where(eq(projectRepos.projectId, row.projectId));
+      let [link] = await linkOf();
+      // An upload into the repository here of a project that moved to GitHub since goes there.
+      if (link && (link.provider !== row.provider || link.repoId !== row.repoId)) {
+        const moved = await this.#retarget(row, link);
+        if (moved) row = moved;
+        else link = undefined;
+      }
       if (!link) return this.#fail(row, "gone", "the project is not saved to this repository now");
       // Nothing goes to GitHub for someone disabled: it waits, as far as it may.
       if (link.disabledAt !== null)
@@ -145,11 +170,12 @@ export class LfsPusher {
             "changed",
             `the storage has a file of this hash that is ${stored ?? "not"} as large`,
           );
-        return this.#done(row);
+        return await this.#done(row);
       }
       log.info({ upload: id, size: row.size, attempt: row.attempts }, "pushed to Git LFS");
-      return this.#done(row);
+      return await this.#done(row);
     } catch (error) {
+      if (error instanceof Switched) return this.#later(row, "the project moved meanwhile", 0);
       if (error instanceof LfsRefused) {
         const { error: code, detail } = refusalOf({ code: error.code, message: error.message });
         return this.#fail(row, code, detail);
@@ -171,11 +197,70 @@ export class LfsPusher {
     }
   }
 
+  /**
+   * An upload into a repository of the server's own whose project moved to GitHub since (its link
+   * says it came from there, `moved_from`): it goes to GitHub from now on, as the switch has those
+   * that wait go (archive/move/switch.ts). Resolves to it so, or undefined where it was another
+   * repository, or one of the same object into GitHub is on its way already.
+   */
+  async #retarget(
+    row: Row,
+    link: {
+      readonly provider: Row["provider"];
+      readonly repoId: number;
+      readonly movedFrom: { readonly repoId: number } | null;
+    },
+  ): Promise<Row | undefined> {
+    if (
+      row.provider !== "local" ||
+      link.provider !== "github" ||
+      link.movedFrom?.repoId !== row.repoId
+    )
+      return undefined;
+    try {
+      const [moved] = await this.#options.db
+        .update(lfsUploads)
+        .set({ provider: link.provider, repoId: link.repoId, updatedAt: this.#now() })
+        .where(
+          and(
+            eq(lfsUploads.id, row.id),
+            eq(lfsUploads.provider, "local"),
+            eq(lfsUploads.repoId, row.repoId),
+          ),
+        )
+        .returning();
+      if (moved)
+        this.#options.log.info(
+          { upload: row.id },
+          "an upload goes to GitHub, where its project moved",
+        );
+      return moved;
+    } catch (error) {
+      // Another upload of the object into GitHub is on its way: that one puts it there.
+      if ((error as { code?: unknown } | undefined)?.code === "23505") return undefined;
+      throw error;
+    }
+  }
+
   /** The storage has it: noted, for archives, and the staging file goes. */
   async #done(row: Row): Promise<PushOutcome> {
     const { db } = this.#options;
     const now = this.#now();
     await db.transaction(async (tx) => {
+      // Only while the project is still saved there, held so (a switch of it waits for this): one
+      // switched meanwhile has the upload go to its new repository instead.
+      const [still] = await tx
+        .select({ id: projectRepos.projectId })
+        .from(projectRepos)
+        .where(
+          and(
+            eq(projectRepos.projectId, row.projectId),
+            eq(projectRepos.provider, row.provider),
+            eq(projectRepos.repoId, row.repoId),
+          ),
+        )
+        .for("share");
+      if (!still) throw new Switched();
       await tx
         .insert(lfsObjects)
         .values({

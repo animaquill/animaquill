@@ -485,6 +485,27 @@ describe("a place, as an asset reads with it", () => {
     expect(asFile({ repo: REPO })).toBe("lfs");
     expect(asFile({ repo: "999" })).toBe("local");
   });
+
+  it("counts in a repository that one it was bound to moved to, as written and as it still comes", () => {
+    // Uploaded to the repository of the server's own (`local:7`), which moved to GitHub's 999.
+    const store = withAsset();
+    success(
+      setStorage(store, { storage: "lfs", hash: HASH, repo: "local:7" }, { origin: STORAGE }),
+    );
+    const moved: Here = { ...HERE, repo: "999", alsoRepos: ["local:7"] };
+    expect(placed(store, "a", moved)?.storage).toBe("lfs");
+    expect(placed(store, "a", { ...HERE, repo: "999" })?.storage).toBe("local");
+    expect(placed(store, "a", { ...HERE, repo: "999", alsoRepos: ["local:8"] })?.storage).toBe(
+      "local",
+    );
+    // The file written for it is the one an upload to 999 itself would have given.
+    const files = (here: Here) => store.exportFiles({ here }).files.get(ASSETS);
+    const there = withAsset();
+    success(setStorage(there, { storage: "lfs", hash: HASH, repo: "999" }, { origin: STORAGE }));
+    expect(files(moved)).toBe(
+      there.exportFiles({ here: { ...HERE, repo: "999" } }).files.get(ASSETS),
+    );
+  });
 });
 
 describe("another file for an asset", () => {

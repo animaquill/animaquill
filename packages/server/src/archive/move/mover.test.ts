@@ -1,0 +1,959 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { ProjectStore, STORAGE, type CommandCall } from "@animaquill/core";
+import { createProject, readLfsPointer } from "@animaquill/schema";
+import { and, eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import type { SignedIn } from "../../auth/accounts.ts";
+import { NO_LIMITS } from "../../limits.ts";
+import type { LocalLfs } from "../../lfs/uploads.ts";
+import {
+  archives,
+  lfsObjects,
+  lfsUploads,
+  projectRepos,
+  projects,
+  repoMerges,
+  repoMoveObjects,
+  repoMoves,
+} from "../../schema.ts";
+import { SyncHub } from "../../sync/hub.ts";
+import { API, WEB_URL, clock, quiet, world, type World } from "../../test/archive-support.ts";
+import { createTestDatabase, TEST_DATABASE, type TestDatabase } from "../../test/database.ts";
+import { git, hasGit } from "../../test/git-http.ts";
+import { hashOf, lfsWorld, oidOf, type LfsWorld } from "../../test/lfs-support.ts";
+import { CODE, LINES, Window } from "../../test/merge-support.ts";
+import { Archiver } from "../archiver.ts";
+import { ProjectExporter } from "../exporter.ts";
+import { GitHubPersonRepos } from "../github-host.ts";
+import { LocalGitRepoHost } from "../local/host.ts";
+import { lfsPathOf } from "../local/lfs.ts";
+import { Rebuilder } from "../rebuild.ts";
+import { RepoHosts, type LocalPlace } from "../repo-host.ts";
+import { RepositoryService } from "../service.ts";
+import { MOVE_REF, RepoMover, type MoveCrashes, type MoveOutcome } from "./mover.ts";
+
+/**
+ * Moving a project's repository of the server's own to GitHub (mover.ts), on a database and a fake
+ * GitHub that takes pushes as GitHub was found to (fake-github.ts): the history goes as it is,
+ * every SHA the same, the large files with it, and the project is switched over once, with all of
+ * it there; and archiving, merging, taking a merge back, letting go of the working copy and making
+ * it again, and restoring then go on GitHub as for any project. It goes on from where it was after
+ * stopping anywhere; it does not switch where GitHub lacks anything or has something it did not
+ * push; and the project is edited and archived as ever meanwhile.
+ */
+
+if (!hasGit && process.env["CI"]) throw new Error("git is needed for these tests");
+
+const GIB = 1024 ** 3;
+
+class Crash extends Error {
+  override name = "Crash";
+}
+
+describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub", () => {
+  let t: TestDatabase;
+  let w: World;
+  let l: LfsWorld;
+  let dataDir: string;
+  let host: LocalGitRepoHost;
+  let hosts: RepoHosts;
+  let hub: SyncHub;
+  let exporter: ProjectExporter;
+  /** Merges archives queued, and archives the hub or the move queued. */
+  let mergesQueued: string[];
+  let archivesQueued: string[];
+  beforeAll(async () => {
+    t = await createTestDatabase();
+    exporter = new ProjectExporter({ heapMb: 256 });
+  });
+  afterAll(async () => {
+    await t?.drop();
+  });
+  beforeEach(async () => {
+    w = await world(t.db, clock(new Date()));
+    dataDir = mkdtempSync(join(tmpdir(), "aq-move-"));
+    host = new LocalGitRepoHost({ dataDir, log: quiet });
+    await host.prepare();
+    hosts = new RepoHosts({ github: w.host, local: host });
+    const local: LocalLfs = {
+      fileBytes: 2 * GIB,
+      maxBytes: undefined,
+      stagingFloorBytes: undefined,
+      room: async () => ({ free: 1024 * GIB, total: 2048 * GIB }),
+      sameDisk: async () => true,
+    };
+    l = await lfsWorld(w, {
+      hosts,
+      local,
+      personLimits: NO_LIMITS,
+      limits: { chunkBytes: 1 << 20 },
+    });
+    mergesQueued = [];
+    archivesQueued = [];
+    hub = new SyncHub({
+      db: t.db,
+      log: quiet,
+      linkLocal: true,
+      merged: async (project) => {
+        archivesQueued.push(project);
+      },
+    });
+  });
+  afterEach(async () => {
+    l.done();
+    rmSync(dataDir, { recursive: true, force: true });
+    await t.db.delete(lfsUploads);
+  });
+
+  const archiver = () =>
+    new Archiver({
+      db: t.db,
+      hosts,
+      exporter,
+      log: quiet,
+      now: () => w.time.now,
+      // Merges from GitHub on, as the platform has them now; those of repositories here always.
+      merging: async () => true,
+      enqueueMerge: async (merge) => {
+        mergesQueued.push(merge);
+      },
+    });
+  const user = (): SignedIn =>
+    ({
+      userId: w.userId,
+      kind: "github",
+      githubId: w.person.id,
+      login: w.person.login,
+    }) as SignedIn;
+  const rebuilder = () =>
+    new Rebuilder({ db: t.db, hosts, exporter, log: quiet, now: () => w.time.now });
+  const service = (options: { rebuild?: (project: string) => Promise<void> } = {}) =>
+    new RepositoryService({
+      db: t.db,
+      host: w.host,
+      people: new GitHubPersonRepos({ apiUrl: API, fetch: w.github.fetch }),
+      local: host,
+      tokenFor: async () => w.github.grant(w.person),
+      enqueue: async (job) => {
+        archivesQueued.push(job.project);
+      },
+      isQueued: async () => false,
+      webUrl: WEB_URL,
+      log: quiet,
+      now: () => w.time.now,
+      ...(options.rebuild && { rebuild: options.rebuild, restoreWaitMs: 20_000 }),
+      moves: { enqueue: async () => {}, webUrl: WEB_URL },
+    });
+  const mover = (crashes?: MoveCrashes, more: { chunkBytes?: number } = {}) =>
+    new RepoMover({
+      db: t.db,
+      local: host,
+      github: w.host,
+      remote: (place, info) => w.host.receivePack(place, info),
+      enqueueArchive: async (project) => {
+        archivesQueued.push(project);
+      },
+      webUrl: WEB_URL,
+      log: quiet,
+      now: () => w.time.now,
+      // Many parts, so that a push stops between two of them.
+      chunkBytes: more.chunkBytes ?? 4096,
+      wait: async () => {},
+      lockWaitMs: 5000,
+      uploadsWaitMs: 2000,
+      ...(crashes && { crashes }),
+    });
+  const linkRow = async (id: string) =>
+    (await t.db.select().from(projectRepos).where(eq(projectRepos.projectId, id)))[0]!;
+  const moveRow = async (id: string) =>
+    (await t.db.select().from(repoMoves).where(eq(repoMoves.projectId, id)))[0];
+
+  /** A project of a window, saved to a repository here, archived once. */
+  const made = async () => {
+    const store = ProjectStore.create(createProject({ name: "片子" }));
+    const run = (call: CommandCall) => {
+      const result = store.execute(call);
+      if (!result.ok) throw new Error(result.error.code);
+    };
+    run({ type: "file.write", params: { path: CODE, text: LINES.join("") } });
+    const project = `mv${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
+    const who = { userId: w.userId, session: `s-${w.userId}` };
+    const window = await Window.open(hub, who, project, store);
+    const link = await linkRow(project);
+    expect(link.provider).toBe("local");
+    const place: LocalPlace = { provider: "local", repoId: link.repoId, dir: link.localDir! };
+    expect(await archiver().run(project, "first")).toMatchObject({ kind: "archived" });
+    return {
+      project,
+      window,
+      who,
+      place,
+      gitdir: host.pathOf(place),
+      here: `local:${link.repoId}`,
+    };
+  };
+  type Made = Awaited<ReturnType<typeof made>>;
+
+  const write = (path: string, text: string): CommandCall => ({
+    type: "file.write",
+    params: { path, text },
+  });
+  /** A change, and its archive. */
+  const archived = async (m: Made, path: string, text: string) => {
+    expect(await m.window.change(write(path, text))).toMatchObject({ t: "ack" });
+    expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
+  };
+  /** A file as an asset, uploaded where the project is saved, and placed there. */
+  const asset = async (m: Made, id: string, path: string, data: Buffer, repo = m.here) => {
+    if (data.length > 0) await l.upload(m.project, data);
+    else {
+      // Nothing to send of an empty file: put there as a `git lfs push` of people's would.
+      const target = lfsPathOf(m.gitdir, oidOf(data));
+      mkdirSync(join(target, ".."), { recursive: true });
+      writeFileSync(target, data);
+      await t.db
+        .insert(lfsObjects)
+        .values({ provider: "local", repoId: m.place.repoId, oid: oidOf(data), size: 0 })
+        .onConflictDoNothing();
+    }
+    expect(
+      await m.window.change({
+        type: "asset.add",
+        params: { id, asset: { kind: "video", path, hash: hashOf(data), size: data.length } },
+      }),
+    ).toMatchObject({ t: "ack" });
+    expect(
+      await m.window.change(
+        {
+          type: "asset.setStorage",
+          params: { asset: id, storage: "lfs", hash: hashOf(data), repo },
+        },
+        STORAGE,
+      ),
+    ).toMatchObject({ t: "ack" });
+  };
+  /** Merges what archives queued, as the API does, and has the window hear it. */
+  const mergeQueued = async (m: Made) => {
+    for (const merge of mergesQueued.splice(0)) await hub.mergeRepo(merge);
+    m.window.hear();
+  };
+  /** A push of people's own into the repository here, with a merge commit of their own in it. */
+  const pushHere = async (m: Made, file: string) => {
+    const clone = join(dataDir, `clone-${Math.random().toString(36).slice(2)}`);
+    git(dataDir, "clone", "--quiet", m.gitdir, clone);
+    git(clone, "checkout", "-q", "-b", "side");
+    writeFileSync(join(clone, "code", `${file}-side.js`), "side\n");
+    git(clone, "add", "-A");
+    git(clone, "commit", "-q", "-m", "side");
+    git(clone, "checkout", "-q", "main");
+    writeFileSync(join(clone, "code", `${file}.js`), "main\n");
+    git(clone, "add", "-A");
+    git(clone, "commit", "-q", "-m", "main");
+    git(clone, "merge", "-q", "--no-ff", "-m", "merged", "side");
+    git(clone, "push", "-q", "origin", "main");
+    const pushed = git(clone, "rev-parse", "HEAD").trim();
+    expect(await archiver().run(m.project, "check")).toMatchObject({ kind: "merging" });
+    await mergeQueued(m);
+    return pushed;
+  };
+  const startMove = async (m: Made, name = `moved-${Math.random().toString(36).slice(2, 8)}`) => {
+    const status = await service().moves.start(user(), m.project, { create: { name } }, true);
+    expect(status.phase).toBe("pushing");
+    const row = (await moveRow(m.project))!;
+    return { name, repoId: row.repoId!, repo: w.github.repos.get(row.repoId!)! };
+  };
+  /** Runs the move until it is done or stops, as the queue does, the clock on to each wait. */
+  const runMove = async (m: Made, crashes?: MoveCrashes): Promise<MoveOutcome[]> => {
+    const outcomes: MoveOutcome[] = [];
+    for (let runs = 0; runs < 30; runs += 1) {
+      const outcome = await mover(crashes).run(m.project);
+      outcomes.push(outcome);
+      if (outcome.kind !== "waiting") return outcomes;
+      w.time.now = new Date(Math.max(w.time.now.getTime(), outcome.at.getTime()) + 1);
+    }
+    return outcomes;
+  };
+  const historyHere = (m: Made) => git(m.gitdir, "rev-list", "main").trim().split("\n");
+  const tipOnGitHub = (repo: { defaultBranch: string; refs: Map<string, string> }) =>
+    repo.refs.get(repo.defaultBranch);
+  /** Every commit of the history here is there, as it is. */
+  const sameHistory = (
+    m: Made,
+    repo: { objects: { has(sha: string, type?: "commit"): boolean } },
+  ) => {
+    for (const sha of historyHere(m)) expect(repo.objects.has(sha, "commit"), sha).toBe(true);
+  };
+
+  test(
+    "200 archives and 5 large files go as they are; then everything goes on on GitHub",
+    { timeout: 600_000 },
+    async () => {
+      const m = await made();
+      const empty = Buffer.alloc(0);
+      const big = randomBytes(3 * 1024 * 1024);
+      const small = randomBytes(20_000);
+      const other = randomBytes(5000);
+      const old = randomBytes(7000);
+      await asset(m, "e", "media/empty.bin", empty);
+      await asset(m, "b", "media/big.mp4", big);
+      await asset(m, "s", "media/small.mp4", small);
+      await asset(m, "o", "media/other.wav", other);
+      await asset(m, "h", "media/old.mov", old);
+      await archived(m, "code/a.js", "a\n");
+      // One only the history has.
+      expect(await m.window.change({ type: "asset.remove", params: { asset: "h" } })).toMatchObject(
+        { t: "ack" },
+      );
+      expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
+      let pushed = "";
+      for (let n = 0; n < 200; n += 1) {
+        if (n === 100) pushed = await pushHere(m, "pushed");
+        await archived(m, `code/n${n % 7}.js`, `export const n = ${n};\n`);
+      }
+      const before = await linkRow(m.project);
+      expect(before.headSha).toBe(git(m.gitdir, "rev-parse", "main").trim());
+      expect(historyHere(m).length).toBeGreaterThan(200);
+      expect(git(m.gitdir, "rev-list", "--merges", "main").trim()).not.toBe("");
+      const merged = await t.db
+        .select()
+        .from(repoMerges)
+        .where(eq(repoMerges.projectId, m.project));
+      expect(merged.some((merge) => merge.toSha === pushed)).toBe(true);
+
+      // Counted first, as the dialog does.
+      const planned = await service().moves.plan(user(), m.project);
+      expect(planned.plan).toMatchObject({
+        head: before.headSha,
+        lfs: { count: 5, missing: 0 },
+        blockers: [],
+        stale: false,
+      });
+      const { repo } = await startMove(m);
+      expect(await runMove(m)).toEqual([{ kind: "done" }]);
+
+      // The same history, every SHA, and the branch at the same commit, its default.
+      expect(tipOnGitHub(repo)).toBe(before.headSha);
+      expect(repo.defaultBranch).toBe("main");
+      expect(w.github.history(repo.id).map((commit) => commit.sha)).toEqual(
+        git(m.gitdir, "rev-list", "--first-parent", "main").trim().split("\n"),
+      );
+      sameHistory(m, repo);
+      // The hidden ref is gone again; nothing else is there.
+      expect([...repo.hiddenRefs.keys()]).toEqual([]);
+      expect([...repo.refs.keys()]).toEqual(["main"]);
+      for (const data of [empty, big, small, other, old])
+        expect(repo.lfs.get(oidOf(data))?.equals(data), String(data.length)).toBe(true);
+      // Never a delta, and no part pushed twice.
+      const parts = w.github.pushes.flat().filter((push) => push.startsWith(MOVE_REF));
+      expect(new Set(parts.map((push) => push.split("..")[1])).size).toBe(parts.length);
+
+      // Switched in place: what the rows say of the commits stays.
+      const after = await linkRow(m.project);
+      expect(after).toMatchObject({
+        provider: "github",
+        installationId: w.installation,
+        repoId: repo.id,
+        localDir: null,
+        headSha: before.headSha,
+        archivedSeq: before.archivedSeq,
+        mergedSha: before.mergedSha,
+        mergeFloor: before.mergeFloor,
+        branch: "main",
+        movedFrom: { provider: "local", repoId: m.place.repoId, dir: m.place.dir },
+      });
+      const rows = await t.db.select().from(archives).where(eq(archives.projectId, m.project));
+      expect(rows.length).toBeGreaterThan(200);
+      expect(new Set(rows.map((row) => `${row.provider}:${row.repoId}`))).toEqual(
+        new Set([`github:${repo.id}`]),
+      );
+      const merges = await t.db
+        .select()
+        .from(repoMerges)
+        .where(eq(repoMerges.projectId, m.project));
+      expect(new Set(merges.map((row) => `${row.provider}:${row.repoId}`))).toEqual(
+        new Set([`github:${repo.id}`]),
+      );
+      const objects = await t.db
+        .select()
+        .from(lfsObjects)
+        .where(and(eq(lfsObjects.provider, "github"), eq(lfsObjects.repoId, repo.id)));
+      expect(objects).toHaveLength(5);
+      expect(
+        await t.db
+          .select()
+          .from(lfsObjects)
+          .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, m.place.repoId))),
+      ).toEqual([]);
+      const status = await service().status(user(), m.project);
+      expect(status.repository).toMatchObject({
+        place: "github",
+        id: repo.id,
+        movedFrom: { repo: m.here },
+      });
+      expect(status.move).toBeUndefined();
+      expect((await service().moves.status(user(), m.project)).phase).toBe("done");
+
+      // The old one says where it went, and takes no push.
+      const row = (await moveRow(m.project))!;
+      expect(row.cleanedAt).not.toBeNull();
+      expect(readFileSync(join(m.gitdir, "config"), "utf8")).toContain(
+        `movedTo = "github:${repo.id}`,
+      );
+      const clone = join(dataDir, "late");
+      git(dataDir, "clone", "-q", m.gitdir, clone);
+      writeFileSync(join(clone, "late.txt"), "late\n");
+      git(clone, "add", "-A");
+      git(clone, "commit", "-q", "-m", "late");
+      const refused = spawnSync("git", ["push", "origin", "main"], {
+        cwd: clone,
+        encoding: "utf8",
+      });
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain(`/${w.person.login}/${repo.name}`);
+      expect(refused.stderr).toContain("搬到 GitHub");
+      expect(
+        (await service().localRepositories(user())).repositories.map((r) => r.dir),
+      ).not.toContain(m.place.dir);
+      // Again: nothing more happens.
+      expect(await mover().run(m.project)).toEqual({ kind: "done" });
+      expect(await linkRow(m.project)).toMatchObject({ repoId: repo.id, linkedAt: after.linkedAt });
+
+      // Archives go to GitHub, on top of what was there.
+      await archived(m, "code/after.js", "after\n");
+      const tip = w.github.history(repo.id)[0]!;
+      expect(tip.parents[0]).toBe(before.headSha);
+      expect(w.github.files(repo.id).get("code/after.js")).toBe("after\n");
+      // The places bound to the repository here count on GitHub: assets.json and the pointers.
+      const files = w.github.files(repo.id);
+      const assetsJson = JSON.parse(files.get("assets.json")!) as {
+        assets: Record<string, { storage?: string }>;
+      };
+      for (const id of ["e", "b", "s", "o"]) expect(assetsJson.assets[id]?.storage, id).toBe("lfs");
+      expect(readLfsPointer(files.get("media/big.mp4")!)).toEqual({
+        oid: oidOf(big),
+        size: big.length,
+      });
+      // ...also one a window writes only now, bound to the repository here, as a late page does.
+      const late = randomBytes(1000);
+      await t.db
+        .insert(lfsObjects)
+        .values({ provider: "github", repoId: repo.id, oid: oidOf(late), size: late.length });
+      w.github.addLfsObject(repo.id, late);
+      await asset(m, "x", "media/late.mp4", late, m.here).catch(async () => {
+        // The upload says it is there already (GitHub has it): only the place is written.
+      });
+      expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
+      const lateFiles = w.github.files(repo.id);
+      expect(
+        (
+          JSON.parse(lateFiles.get("assets.json")!) as {
+            assets: Record<string, { storage?: string }>;
+          }
+        ).assets["x"]?.storage,
+      ).toBe("lfs");
+      expect(readLfsPointer(lateFiles.get("media/late.mp4")!)?.oid).toBe(oidOf(late));
+
+      // A change on GitHub merges into the project; taken back, it goes back on GitHub too.
+      const theirs = w.github.commitAs(repo.id, w.person, { "code/gh.js": "gh\n" });
+      expect(await archiver().run(m.project, "check")).toMatchObject({ kind: "merging" });
+      const [merge] = [...mergesQueued];
+      await mergeQueued(m);
+      expect(m.window.store.exportFiles().files.get("code/gh.js")).toBe("gh\n");
+      const taken = await hub.takeBack(m.project, w.userId, merge!);
+      expect(taken).toMatchObject({ kind: "taken", direction: "undo" });
+      m.window.hear();
+      expect(m.window.store.exportFiles().files.get("code/gh.js")).toBeUndefined();
+      expect(await archiver().run(m.project, "auto")).toMatchObject({ kind: "archived" });
+      expect(w.github.files(repo.id).has("code/gh.js")).toBe(false);
+      expect(w.github.history(repo.id)[0]!.parents[0]).toBe(theirs);
+
+      // Let go of, and made again from GitHub, with its large files.
+      m.window.peer.connection.close();
+      await hub.idle();
+      expect(await hub.release(m.project)).toMatchObject({ kind: "released" });
+      await t.db.update(projects).set({ copyState: "restoring" }).where(eq(projects.id, m.project));
+      expect(await rebuilder().run(m.project)).toMatchObject({ kind: "rebuilt" });
+      expect(
+        (await t.db.select().from(projects).where(eq(projects.id, m.project)))[0],
+      ).toMatchObject({
+        copyState: "live",
+      });
+      // The copy made again is what GitHub has, places of large files and all: nothing to archive.
+      const filesBefore = w.github.files(repo.id);
+      expect((await archiver().run(m.project, "auto")).kind).not.toBe("archived");
+      expect(w.github.files(repo.id)).toEqual(filesBefore);
+      expect(readLfsPointer(w.github.files(repo.id).get("media/big.mp4")!)?.oid).toBe(oidOf(big));
+
+      // Deleted, and restored from GitHub: the history and the large files are all there.
+      await t.db.delete(projects).where(eq(projects.id, m.project));
+      const restored = await service({
+        rebuild: async (id) => {
+          await rebuilder().run(id);
+        },
+      }).restore(user(), { existing: { id: repo.id } });
+      expect(restored.copy).toBe("live");
+      const back = await linkRow(restored.project.id);
+      expect(back).toMatchObject({ provider: "github", repoId: repo.id });
+      const downloaded = await l.download(restored.project.id, big, "bytes=0-");
+      expect(downloaded.body.equals(big)).toBe(true);
+    },
+  );
+
+  /** A small project with a few archives and two large files, and its move started. */
+  const small = async () => {
+    const m = await made();
+    const one = randomBytes(30_000);
+    const two = randomBytes(40_000);
+    await asset(m, "one", "media/one.mp4", one);
+    await asset(m, "two", "media/two.mp4", two);
+    for (let n = 0; n < 6; n += 1) await archived(m, `code/s${n}.js`, `${"x".repeat(3000)}${n}\n`);
+    const started = await startMove(m);
+    return { m, ...started, data: [one, two] };
+  };
+  /** Switched once, with everything there. */
+  const switchedOnce = async (s: Awaited<ReturnType<typeof small>>, putAgain = 0) => {
+    const link = await linkRow(s.m.project);
+    expect(link).toMatchObject({ provider: "github", repoId: s.repoId });
+    expect(tipOnGitHub(s.repo)).toBe(link.mergedSha ?? link.headSha);
+    sameHistory(s.m, s.repo);
+    for (const data of s.data) expect(s.repo.lfs.has(oidOf(data))).toBe(true);
+    const row = (await moveRow(s.m.project))!;
+    expect(row.phase).toBe("done");
+    // No part twice, and no object put twice.
+    const parts = w.github.pushes
+      .flat()
+      .filter((push) => push.startsWith(MOVE_REF) && !push.endsWith(`..${"0".repeat(40)}`));
+    expect(new Set(parts.map((push) => push.split("..")[1])).size).toBe(parts.length);
+    expect(w.github.calls.filter((call) => call === "POST lfs/verify").length).toBe(
+      s.data.length + putAgain,
+    );
+  };
+
+  test("goes on from where a push broke off, and puts no part twice", async () => {
+    const s = await small();
+    // The second part breaks off halfway.
+    let parts = 0;
+    const outcomes = await runMove(s.m, {
+      afterChunk: () => {
+        parts += 1;
+        if (parts === 1) w.github.faults.receivePackCut = 150;
+      },
+    });
+    expect(outcomes.at(-1)).toEqual({ kind: "done" });
+    expect(outcomes.some((outcome) => outcome.kind === "waiting")).toBe(true);
+    await switchedOnce(s);
+  });
+
+  test("goes on after a part went through and the worker died before it noted it", async () => {
+    const s = await small();
+    let died = false;
+    const first = await mover({
+      afterChunk: (pushed) => {
+        if (pushed === 1 && !died) {
+          died = true;
+          throw new Crash("killed");
+        }
+      },
+    }).run(s.m.project);
+    expect(first.kind).toBe("waiting");
+    const pushedBefore = w.github.pushes.length;
+    expect(pushedBefore).toBeGreaterThanOrEqual(2);
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    await switchedOnce(s);
+  });
+
+  test("a large file that broke off goes again; those that got there do not", async () => {
+    const s = await small();
+    w.github.faults.lfsCutUploads = 1;
+    const outcomes = await runMove(s.m);
+    expect(outcomes.some((outcome) => outcome.kind === "waiting")).toBe(true);
+    expect(outcomes.at(-1)).toEqual({ kind: "done" });
+    await switchedOnce(s);
+    // Each object went in whole once: the one that broke off again, the other not.
+    expect(w.github.calls.filter((call) => call === "PUT lfs/object")).toHaveLength(2);
+  });
+
+  test("the branch pushed, then the worker died: the project stays here, and goes on to switch once", async () => {
+    const s = await small();
+    const first = await mover({
+      afterBranch: () => {
+        throw new Crash("killed");
+      },
+    }).run(s.m.project);
+    expect(first.kind).toBe("waiting");
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local" });
+    expect(tipOnGitHub(s.repo)).toBe((await linkRow(s.m.project)).headSha);
+    // Archived here meanwhile, as ever: the branch goes on from where it was pushed.
+    await archived(s.m, "code/meanwhile.js", "meanwhile\n");
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    await switchedOnce(s);
+    expect(w.github.files(s.repoId).get("code/meanwhile.js")).toBe("meanwhile\n");
+  });
+
+  test("dies in the transaction of the switch: nothing of it stays, and the next run switches", async () => {
+    const s = await small();
+    const first = await mover({
+      inSwitch: () => {
+        throw new Crash("killed");
+      },
+    }).run(s.m.project);
+    expect(first.kind).toBe("waiting");
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local", movedFrom: null });
+    expect(
+      (await t.db.select().from(archives).where(eq(archives.projectId, s.m.project))).every(
+        (row) => row.provider === "local",
+      ),
+    ).toBe(true);
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    await switchedOnce(s);
+  });
+
+  test("dies once switched, before tidying up: the next run only tidies up", async () => {
+    const s = await small();
+    await mover({
+      afterSwitch: () => {
+        throw new Crash("killed");
+      },
+    }).run(s.m.project);
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "github" });
+    expect((await moveRow(s.m.project))!.cleanedAt).toBeNull();
+    const linked = (await linkRow(s.m.project)).linkedAt;
+    expect(await mover().run(s.m.project)).toEqual({ kind: "done" });
+    expect((await moveRow(s.m.project))!.cleanedAt).not.toBeNull();
+    expect((await linkRow(s.m.project)).linkedAt).toEqual(linked);
+    expect(s.repo.hiddenRefs.size).toBe(0);
+    await switchedOnce(s);
+  });
+
+  test("does not switch while GitHub lacks an object", async () => {
+    const s = await small();
+    const [one] = s.data;
+    const outcome = await mover({
+      afterBranch: () => {
+        // Gone on GitHub, and nothing goes in any more.
+        w.github.removeLfsObject(s.repoId, oidOf(one!));
+        w.github.faults.lfsDown = 1000;
+      },
+    }).run(s.m.project);
+    expect(outcome.kind).not.toBe("done");
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local", movedFrom: null });
+    w.github.faults.lfsDown = 0;
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    // Put again, once.
+    await switchedOnce(s, 1);
+  });
+
+  test("does not switch where somebody else pushed onto the branch on GitHub", async () => {
+    const s = await small();
+    const outcome = await mover({
+      afterBranch: () => {
+        w.github.commitAs(s.repoId, { id: 4242, login: "someone" }, { "README.md": "mine\n" });
+      },
+    }).run(s.m.project);
+    expect(outcome).toEqual({ kind: "stopped", reason: "repoTouched" });
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local", movedFrom: null });
+    expect((await moveRow(s.m.project))!.phase).toBe("stopped");
+    // Archived here as ever.
+    await archived(s.m, "code/still.js", "still\n");
+  });
+
+  test("pushes nothing into a repository that has another branch", async () => {
+    const m = await made();
+    const repo = w.github.addRepo(w.person, { name: `taken-${Date.now()}`, select: true });
+    // Empty, as far as its default branch goes, with a branch of someone's all the same.
+    const sha = repo.objects.commit({
+      tree: repo.objects.tree([]),
+      parents: [],
+      author: { name: "x", email: "x@example.com", time: 1 },
+      committer: { name: "x", email: "x@example.com", time: 1 },
+      message: "x\n",
+    });
+    repo.refs.set("elsewhere", sha);
+    await t.db.insert(repoMoves).values({
+      projectId: m.project,
+      fromRepoId: m.place.repoId,
+      fromDir: m.place.dir,
+      installationId: w.installation,
+      repoId: repo.id,
+      ownerId: repo.owner.id,
+      ownerLogin: repo.owner.login,
+      name: repo.name,
+      branch: "main",
+      private: true,
+      createdHere: false,
+      phase: "pushing",
+    });
+    expect(await mover().run(m.project)).toEqual({ kind: "stopped", reason: "repoTouched" });
+    expect(w.github.pushes).toEqual([]);
+    expect(repo.hiddenRefs.size).toBe(0);
+    expect(await linkRow(m.project)).toMatchObject({ provider: "local" });
+  });
+
+  test("does not switch where GitHub's default branch is not the project's after the push", async () => {
+    const s = await small();
+    const outcome = await mover({
+      afterBranch: () => {
+        s.repo.defaultBranch = "trunk";
+      },
+    }).run(s.m.project);
+    expect(outcome).toEqual({ kind: "stopped", reason: "defaultBranch" });
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local", movedFrom: null });
+  });
+
+  test("edited, archived and uploaded meanwhile: catches up, and loses nothing", async () => {
+    const s = await small();
+    let rounds = 0;
+    const late = randomBytes(9000);
+    let uploadedWhileSwitching: Awaited<ReturnType<LfsWorld["begin"]>> | undefined;
+    const outcomes = await runMove(s.m, {
+      afterChunk: async () => {
+        // Edits and archives while the history goes.
+        rounds += 1;
+        if (rounds <= 3) await archived(s.m, `code/during${rounds}.js`, `${rounds}\n`);
+      },
+      afterBranch: async () => {
+        // An upload that starts while the project is being switched waits.
+        uploadedWhileSwitching = await l.begin(s.m.project, late);
+      },
+    });
+    expect(outcomes.at(-1)).toEqual({ kind: "done" });
+    expect(uploadedWhileSwitching!.status).toBe(503);
+    expect(uploadedWhileSwitching!.headers["retry-after"]).toBe("5");
+    await switchedOnce(s);
+    const files = w.github.files(s.repoId);
+    for (let n = 1; n <= 3; n += 1) expect(files.get(`code/during${n}.js`)).toBe(`${n}\n`);
+    // Sent again by the editor, it goes to GitHub now, said to be of GitHub's repository.
+    const again = await l.begin(s.m.project, late);
+    expect(again.status).toBe(201);
+    expect(again.json.repo).toBe(String(s.repoId));
+    await l.sendAll(again.json.id, late, again.json.chunk);
+    expect(await l.pusher.push(again.json.id)).toEqual({ kind: "done" });
+    expect(s.repo.lfs.get(oidOf(late))?.equals(late)).toBe(true);
+  });
+
+  test("an upload that waited to be put into the repository here goes to GitHub after the switch", async () => {
+    const s = await small();
+    const waiting = randomBytes(12_000);
+    // All of it came, and the worker did not put it here yet.
+    const begun = await l.begin(s.m.project, waiting);
+    expect(begun.json.repo).toBe(s.m.here);
+    await l.sendAll(begun.json.id, waiting, begun.json.chunk);
+    expect((await l.rowOf(begun.json.id))!.state).toBe("received");
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    expect(await l.rowOf(begun.json.id)).toMatchObject({ provider: "github", repoId: s.repoId });
+    expect((await l.checked(begun.json.id)).json.repo).toBe(String(s.repoId));
+    expect(await l.pusher.push(begun.json.id)).toEqual({ kind: "done" });
+    expect(s.repo.lfs.get(oidOf(waiting))?.equals(waiting)).toBe(true);
+    expect(existsSync(lfsPathOf(s.m.gitdir, oidOf(waiting)))).toBe(false);
+  });
+
+  test("a push into the repository here while moving: merged into the project, and moved with it", async () => {
+    const s = await small();
+    let pushed: string | undefined;
+    const outcomes = await runMove(s.m, {
+      afterChunk: async (n) => {
+        if (n === 0 && pushed === undefined) pushed = await pushHere(s.m, "during");
+      },
+    });
+    expect(outcomes.at(-1)).toEqual({ kind: "done" });
+    expect(s.repo.objects.has(pushed!, "commit")).toBe(true);
+    expect(w.github.files(s.repoId).get("code/during.js")).toBe("main\n");
+    await switchedOnce(s);
+  });
+
+  test("cancelled before the switch, the project stays here; paused, it waits; neither once switched", async () => {
+    const s = await small();
+    const moves = service().moves;
+    await moves.pause(user(), s.m.project);
+    expect(await mover().run(s.m.project)).toEqual({ kind: "none" });
+    await moves.resume(user(), s.m.project);
+    let cancelledAt: number | undefined;
+    const outcome = await mover({
+      afterChunk: async () => {
+        if (cancelledAt === undefined) {
+          cancelledAt = Date.now();
+          await moves.cancel(user(), s.m.project);
+        }
+      },
+    }).run(s.m.project);
+    expect(outcome).toEqual({ kind: "none" });
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local" });
+    expect((await moveRow(s.m.project))!.phase).toBe("cancelled");
+    // Moved again into the same repository: on from where it was.
+    await t.db
+      .update(repoMoves)
+      .set({ phase: "pushing" })
+      .where(eq(repoMoves.projectId, s.m.project));
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    await expect(moves.cancel(user(), s.m.project)).rejects.toMatchObject({ code: "switched" });
+    await expect(moves.pause(user(), s.m.project)).rejects.toMatchObject({ code: "notMoving" });
+  });
+
+  test("while it moves, another repository, starting over, and letting go of the copy wait", async () => {
+    const s = await small();
+    await expect(
+      service().link(user(), s.m.project, { create: { name: "another" }, switch: true }),
+    ).rejects.toMatchObject({ code: "moving" });
+    s.m.window.peer.connection.close();
+    await hub.idle();
+    expect(await hub.release(s.m.project)).toEqual({ kind: "busy" });
+    await t.db
+      .update(projectRepos)
+      .set({ state: "paused", pauseReason: "broken" })
+      .where(eq(projectRepos.projectId, s.m.project));
+    await expect(service().restart(user(), s.m.project)).rejects.toMatchObject({ code: "moving" });
+  });
+
+  test("what keeps a project from moving says so, and nothing starts", async () => {
+    const m = await made();
+    const clone = join(dataDir, "wf");
+    git(dataDir, "clone", "-q", m.gitdir, clone);
+    mkdirSync(join(clone, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(clone, ".github", "workflows", "ci.yml"), "on: push\n");
+    git(clone, "add", "-A");
+    git(clone, "commit", "-q", "-m", "ci");
+    git(clone, "push", "-q", "origin", "main");
+    // Not a file of the project: the history has it all the same.
+    await archiver().run(m.project, "check");
+    await expect(
+      service().moves.start(user(), m.project, { create: { name: "wf" } }, true),
+    ).rejects.toMatchObject({
+      code: "blocked",
+      extra: { blockers: [expect.objectContaining({ code: "workflows" })] },
+    });
+    expect((await moveRow(m.project))!.phase).toBe("planned");
+    expect([...w.github.repos.values()].some((repo) => repo.name === "wf")).toBe(false);
+  });
+
+  test("into a repository people have only where it has no commit", async () => {
+    const m = await made();
+    const used = w.github.addRepo(w.person, {
+      name: `used-${Date.now()}`,
+      select: true,
+      files: { "README.md": "# hi\n" },
+    });
+    await expect(
+      service().moves.start(user(), m.project, { existing: { id: used.id } }, true),
+    ).rejects.toMatchObject({ code: "notEmpty" });
+    const empty = w.github.addRepo(w.person, { name: `empty-${Date.now()}`, select: true });
+    const status = await service().moves.start(
+      user(),
+      m.project,
+      { existing: { id: empty.id } },
+      true,
+    );
+    expect(status).toMatchObject({
+      phase: "pushing",
+      target: { fullName: `${w.person.login}/${empty.name}` },
+    });
+    expect(await runMove(m)).toEqual([{ kind: "done" }]);
+    expect(tipOnGitHub(empty)).toBe((await linkRow(m.project)).headSha);
+  });
+
+  test("the large file storage of GitHub full: stops, and goes on later without putting again", async () => {
+    const s = await small();
+    w.github.faults.lfsQuota = true;
+    expect(await mover().run(s.m.project)).toEqual({ kind: "stopped", reason: "githubQuota" });
+    expect(await linkRow(s.m.project)).toMatchObject({ provider: "local" });
+    w.github.faults.lfsQuota = false;
+    await service().moves.resume(user(), s.m.project);
+    expect(await runMove(s.m)).toEqual([{ kind: "done" }]);
+    await switchedOnce(s);
+  });
+
+  test("a token that runs out is taken anew; a repository out of the installation stops it", async () => {
+    const s = await small();
+    w.github.expireInstallationTokens();
+    expect(await runMove(s.m)).toEqual([{ kind: "done" }]);
+    const other = await small();
+    w.github.unselect(other.repoId);
+    expect((await mover().run(other.m.project)).kind).toBe("stopped");
+    expect(await linkRow(other.m.project)).toMatchObject({ provider: "local" });
+  });
+
+  test("without moving the merges along, what a merge brought would be written back: the switch has to", async () => {
+    // Two projects alike: a secret pushed into the repository here and merged, moved to GitHub,
+    // and taken away there by a forced push. For the second, the rows of its merges and archives
+    // are put back to the repository here, as a switch without them would leave them.
+    const after: { secret: boolean; inProject: boolean; outcomes: string[] }[] = [];
+    for (const without of [false, true]) {
+      const s = await small();
+      const start = git(s.m.gitdir, "rev-parse", "main").trim();
+      const clone = join(dataDir, `secret-${without}`);
+      git(dataDir, "clone", "-q", s.m.gitdir, clone);
+      writeFileSync(join(clone, "code", "secret.js"), "export const key = 'sk';\n");
+      git(clone, "add", "-A");
+      git(clone, "commit", "-q", "-m", "oops");
+      git(clone, "push", "-q", "origin", "main");
+      expect(await archiver().run(s.m.project, "check")).toMatchObject({ kind: "merging" });
+      await mergeQueued(s.m);
+      expect(s.m.window.store.exportFiles().files.has("code/secret.js")).toBe(true);
+      await s.m.window.change({ type: "project.rename", params: { name: "编辑器的" } });
+      expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+      if (without) {
+        await t.db
+          .update(archives)
+          .set({ provider: "local", repoId: s.m.place.repoId })
+          .where(eq(archives.projectId, s.m.project));
+        await t.db
+          .update(repoMerges)
+          .set({ provider: "local", repoId: s.m.place.repoId })
+          .where(eq(repoMerges.projectId, s.m.project));
+      }
+      // Taken away on GitHub, and people merge what GitHub has now.
+      w.github.forcePush(s.repoId, w.person, start);
+      const clean = w.github.commitAs(s.repoId, w.person, {
+        "code/clean.js": "export const c = 1;\n",
+      });
+      expect(await archiver().run(s.m.project, "auto")).toEqual({
+        kind: "paused",
+        reason: "rewritten",
+      });
+      await service().mergeNow(user(), s.m.project, clean);
+      const outcomes: string[] = [];
+      for (let round = 0; round < 6; round += 1) {
+        const outcome = await archiver().run(s.m.project, "auto");
+        outcomes.push(outcome.kind === "paused" ? `paused:${outcome.reason}` : outcome.kind);
+        if (outcome.kind !== "merging") break;
+        await mergeQueued(s.m);
+      }
+      s.m.window.hear();
+      after.push({
+        secret: w.github.files(s.repoId).has("code/secret.js"),
+        inProject: s.m.window.store.exportFiles().files.has("code/secret.js"),
+        outcomes,
+      });
+    }
+    const [moved, notMoved] = after;
+    // As it should: what the history taken away brought goes out, and stays out.
+    expect(moved).toEqual({
+      secret: false,
+      inProject: false,
+      outcomes: ["merging", "merging", "archived"],
+    });
+    // Without: the archive does not see the merge that brought it, leaves it in the project, and
+    // writes it back onto GitHub.
+    expect(notMoved).toEqual({ secret: true, inProject: true, outcomes: ["merging", "archived"] });
+  });
+
+  test("counted objects that went missing here, and one in the history only larger than GitHub takes, stay", async () => {
+    const s = await small();
+    const rows = await t.db
+      .select()
+      .from(repoMoveObjects)
+      .where(eq(repoMoveObjects.projectId, s.m.project));
+    expect(rows).toEqual([]);
+    rmSync(lfsPathOf(s.m.gitdir, oidOf(s.data[1]!)));
+    expect((await runMove(s.m)).at(-1)).toEqual({ kind: "done" });
+    const after = await t.db
+      .select({ oid: repoMoveObjects.oid, state: repoMoveObjects.state })
+      .from(repoMoveObjects)
+      .where(eq(repoMoveObjects.projectId, s.m.project));
+    expect(after.find((row) => row.oid === oidOf(s.data[1]!))?.state).toBe("missing");
+    expect(s.repo.lfs.has(oidOf(s.data[1]!))).toBe(false);
+  });
+});

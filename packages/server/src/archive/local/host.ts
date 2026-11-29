@@ -373,6 +373,89 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
     await this.#disk.syncDir(folder).catch(() => {});
   }
 
+  /**
+   * The objects of a repository, read as a session reads them (each checked against its name), for
+   * what reads a whole history: moving it elsewhere (archive/move/).
+   */
+  objectsOf(place: { readonly dir: string }): Objects {
+    return new Objects(this.#gitdir(place), this.#disk, this.#platform);
+  }
+
+  /** What the branch of a repository has, as `tipOf`, and rejecting where it cannot be read. */
+  async branchOf(place: { readonly dir: string }): Promise<string | undefined> {
+    await this.#usable();
+    try {
+      return await readRef(this.#disk, this.#gitdir(place), MAIN_REF);
+    } catch (error) {
+      throw new GitHubUnavailable(`reading the branch: ${codeOf(error) ?? "failed"}`);
+    }
+  }
+
+  /**
+   * An object of Git LFS of a repository as a file to send elsewhere (`RepoSession.lfsPut`): the
+   * object in its place, read from there, never copied first.
+   */
+  lfsStaged(place: { readonly dir: string }, oid: string): LfsStaged {
+    const path = lfsPathOf(this.#gitdir(place), oid);
+    return { path, open: async () => createReadStream(path) };
+  }
+
+  /**
+   * Says in a repository that its project was moved to `to` (archive/move/): in its config
+   * (`animaquill.movedTo`), and in a hook that turns away every `git push` into it with where the
+   * project is now, so that nothing goes into it that nobody would look at any more. Each written
+   * whole, again where it is there.
+   */
+  async markMoved(
+    place: { readonly dir: string },
+    to: { readonly repoId: number; readonly fullName: string; readonly url: string },
+  ): Promise<void> {
+    await this.#usable();
+    const gitdir = this.#gitdir(place);
+    if (!(await this.#disk.stat(join(gitdir, "HEAD")))) return;
+    const whole = async (path: string, bytes: Buffer, mode?: number) => {
+      const temporary = `${path}.tmp-${randomBytes(6).toString("hex")}`;
+      try {
+        await this.#disk.writeFile(temporary, bytes);
+        if (mode !== undefined) await this.#disk.chmod(temporary, mode);
+        await renameRetrying(this.#disk, temporary, path, this.#platform);
+      } catch (error) {
+        await this.#disk.unlink(temporary).catch(() => {});
+        throw diskError(error);
+      }
+    };
+    const said = `github:${to.repoId} ${to.fullName}`.replace(/[\n\r"\\]/g, "");
+    let config = "";
+    try {
+      config = (await this.#disk.readFile(join(gitdir, "config"))).toString("utf8");
+    } catch (error) {
+      if (codeOf(error) !== "ENOENT") throw diskError(error);
+    }
+    const lines = config.split("\n").filter((line) => !/^\s*movedTo\s*=/i.test(line));
+    let section = lines.findIndex((line) => /^\s*\[animaquill\]\s*$/i.test(line));
+    if (section < 0) {
+      if (lines.at(-1) === "") lines.pop();
+      lines.push("[animaquill]");
+      section = lines.length - 1;
+      lines.push("");
+    }
+    lines.splice(section + 1, 0, `\tmovedTo = "${said}"`);
+    await whole(join(gitdir, "config"), Buffer.from(lines.join("\n"), "utf8"));
+    const url = to.url.replace(/[^A-Za-z0-9:/._~%-]/g, "");
+    const hook = [
+      "#!/bin/sh",
+      "# Written by AnimaQuill: this project was moved, and is saved there from now on.",
+      `echo "This project was moved to GitHub: ${url}" >&2`,
+      `echo "这个项目已经搬到 GitHub：${url}，请推到那里" >&2`,
+      "exit 1",
+      "",
+    ].join("\n");
+    await this.#disk.mkdir(join(gitdir, "hooks"));
+    await whole(join(gitdir, "hooks", "pre-receive"), Buffer.from(hook, "utf8"), 0o755);
+    await this.#disk.syncDir(join(gitdir, "hooks")).catch(() => {});
+    await this.#disk.syncDir(gitdir).catch(() => {});
+  }
+
   /** Takes away what crashes left in `lfs/tmp/` of a repository. */
   async sweepLfs(place: { readonly dir: string }): Promise<number> {
     return sweepLfsTemporary(this.#disk, this.#gitdir(place), this.#now());

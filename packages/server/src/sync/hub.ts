@@ -42,6 +42,7 @@ import {
 } from "../database.ts";
 import { ARCHIVE_LOCK, recheckSoon, unusableOf, unusableReasonOf } from "../archive/links.ts";
 import { hereOf } from "../archive/repo-host.ts";
+import { isMoving } from "../archive/move/moving.ts";
 import { linkLocal } from "../archive/local/links.ts";
 import {
   LOOKED_WHILE_PAUSED,
@@ -2032,6 +2033,8 @@ export class SyncHub {
             )
           ).rows;
           if (free?.held !== true) return { kind: "busy" };
+          // Its repository is being moved to GitHub (archive/move/): the copy stays meanwhile.
+          if (await isMoving(tx, id)) return { kind: "busy" };
           const [link] = await tx
             .select()
             .from(projectRepos)
@@ -2222,6 +2225,7 @@ export class SyncHub {
         provider: projectRepos.provider,
         repoId: projectRepos.repoId,
         prefer: projectRepos.prefer,
+        movedFrom: projectRepos.movedFrom,
       })
       .from(projectRepos)
       .where(eq(projectRepos.projectId, project.id));
@@ -2254,7 +2258,7 @@ export class SyncHub {
       merged = await this.#copies.merge(project.id, {
         changes,
         batch: id,
-        here: hereOf(merge),
+        here: hereOf(link),
         prefer: link.prefer,
         seq: oursSeq + 1,
         watched: this.#limits.batchesWatched,

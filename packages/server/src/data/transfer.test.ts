@@ -113,6 +113,26 @@ describe.skipIf(!TEST_DATABASE)("the data of the server, out and in again", () =
     );
     // The person of this machine, without a number of GitHub (users.kind, O4a).
     await from.query("insert into users (kind, github_id, login) values ('local', null, '本机')");
+    // A project moved to GitHub from a repository here, and one halfway there (archive/move/).
+    await from.query(
+      `insert into project_repos (project_id, installation_id, repo_id, owner_id, owner_login, name,
+          branch, private, created_here, moved_from)
+        values ($1, $2, 990001, 1, 'ada', 'moved', 'main', true, true,
+          '{"provider":"local","repoId":3,"dir":"repos/x.git","at":"2026-11-29T00:00:00.000Z"}')`,
+      [projects[0]!.id, w.installation],
+    );
+    await from.query(
+      `insert into repo_moves (project_id, from_repo_id, from_dir, installation_id, repo_id, owner_id,
+          owner_login, name, branch, private, created_here, phase, plan, progress)
+        values ($1, 4, 'repos/y.git', $2, 990002, 1, 'ada', 'moving', 'main', true, true, 'uploading',
+          '{"head":null,"commits":0,"gitBytes":0,"lfs":{"count":1,"bytes":3,"missing":0,"tooLargeHistory":[],"tooLargeInUse":[]},"blockers":[]}',
+          '{"pushedSha":"${"a".repeat(40)}"}')`,
+      [projects[1]!.id, w.installation],
+    );
+    await from.query(
+      `insert into repo_move_objects (project_id, oid, size, state) values ($1, $2, 3, 'done'), ($1, $3, 4, 'waiting')`,
+      [projects[1]!.id, "d".repeat(64), "e".repeat(64)],
+    );
   }, 300_000);
   afterAll(async () => {
     for (const t of made) await t.drop();
@@ -184,6 +204,18 @@ describe.skipIf(!TEST_DATABASE)("the data of the server, out and in again", () =
       githubTokens: { total: 2, opened: 0 },
       aiKeys: { total: 1, opened: 0 },
     });
+    // A move, halfway and done, comes back as it was.
+    const movesOf = async (t: TestDatabase) => ({
+      repos: (
+        await t.query(
+          "select project_id, moved_from from project_repos where moved_from is not null",
+        )
+      ).rows,
+      moves: (await t.query("select * from repo_moves")).rows,
+      objects: (await t.query("select * from repo_move_objects order by oid")).rows,
+    });
+    expect(await movesOf(to)).toEqual(await movesOf(from));
+    expect((await movesOf(to)).objects).toHaveLength(2);
     // The person of this machine comes back as that, without a number of GitHub.
     const localOf = async (t: TestDatabase) =>
       (await t.query("select id, kind, github_id, login from users where kind = 'local'")).rows;

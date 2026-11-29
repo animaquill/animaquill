@@ -16,7 +16,9 @@ import {
   OPEN_LFS_STATES,
   lfsObjects,
   lfsUploads,
+  projectRepos,
   projects,
+  repoMoves,
   type LfsUploadState,
   userPrefs,
 } from "../schema.ts";
@@ -107,7 +109,7 @@ export const LFS_RECEIVING_MS = 3 * 24 * 3600_000;
 export const LFS_LOCK = 0x61712d6c; // "aq-l"
 
 /** Seconds to come back after, where there is no room now. */
-const WAIT = { person: 60, total: 300, disk: 600, full: 60, lock: 10 } as const;
+const WAIT = { person: 60, total: 300, disk: 600, full: 60, lock: 10, switching: 5 } as const;
 
 /** Something the editor asked about uploads that cannot be done: `code` for it, with a status. */
 export class UploadRefused extends Error {
@@ -406,6 +408,10 @@ export class LfsUploads {
     if (!link) throw new UploadRefused("notLinked", 409);
     const repo: Repo = { provider: link.provider, repoId: link.repoId };
     const here = link.provider === "local" ? this.#options.local : undefined;
+    // The project is being switched over to GitHub (archive/move/): a few seconds, which the
+    // editor waits, and then it is GitHub's that takes it.
+    if (here && (await this.#switching(projectId)))
+      throw new UploadRefused("busy", 503, { retryAfter: WAIT.switching, detail: "moving" });
 
     const [known] = await db
       .select({ size: lfsObjects.size })
@@ -452,10 +458,15 @@ export class LfsUploads {
       if (stored === undefined || stored === size) {
         [stored] = await this.#asking(projectId, () => session.lfsSizes([{ oid, size }]));
         if (stored !== undefined)
-          await db
-            .insert(lfsObjects)
-            .values({ ...repo, oid, size: stored })
-            .onConflictDoNothing();
+          await db.transaction(async (tx) => {
+            // Only while the project is still saved there: one switched meanwhile to another
+            // repository (moved to GitHub) is asked again.
+            await this.#stillLinked(tx, projectId, repo);
+            await tx
+              .insert(lfsObjects)
+              .values({ ...repo, oid, size: stored! })
+              .onConflictDoNothing();
+          });
       }
       if (stored !== size)
         return {
@@ -489,6 +500,7 @@ export class LfsUploads {
     // database, for whatever other process counts too, and one at a time here before that, so
     // that those who wait hold no connection. A lock that does not come in time says "busy".
     const taken = await this.#counted(async (tx) => {
+      await this.#stillLinked(tx, projectId, repo);
       const there = await this.#open(repo, oid, tx);
       if (there) return { there };
       const sizeOf = sql<string>`coalesce(sum(${lfsUploads.size}), 0)`;
@@ -553,6 +565,35 @@ export class LfsUploads {
     }
     log.info({ upload: row.id, project: projectId, size }, "upload to Git LFS started");
     return { fresh: true, answer: this.#answer(row) };
+  }
+
+  /** Whether the project is being switched over to GitHub now, see archive/move/switch.ts. */
+  async #switching(projectId: string): Promise<boolean> {
+    const [move] = await this.#options.db
+      .select({ phase: repoMoves.phase })
+      .from(repoMoves)
+      .where(eq(repoMoves.projectId, projectId));
+    return move?.phase === "switching";
+  }
+
+  /**
+   * The project is still saved to `repo`, held so in `tx` (a switch of it waits for this): busy,
+   * to ask again, where it is not any more.
+   */
+  async #stillLinked(tx: Tx, projectId: string, repo: Repo): Promise<void> {
+    const [still] = await tx
+      .select({ id: projectRepos.projectId })
+      .from(projectRepos)
+      .where(
+        and(
+          eq(projectRepos.projectId, projectId),
+          eq(projectRepos.provider, repo.provider),
+          eq(projectRepos.repoId, repo.repoId),
+        ),
+      )
+      .for("share");
+    if (!still)
+      throw new UploadRefused("busy", 503, { retryAfter: WAIT.switching, detail: "moving" });
   }
 
   /**

@@ -39,6 +39,7 @@ import {
   projectBatches,
   repoConflicts,
   repoMerges,
+  repoMoves,
 } from "../schema.ts";
 import { editorAtLeast, SyncHub } from "./hub.ts";
 
@@ -525,6 +526,10 @@ describe.skipIf(!TEST_DATABASE)(
         });
         await t.db.insert(agentWatches).values({ ...of, target: "c1", watcher: "c2", until: at });
         await t.db.insert(agentBudgets).values({ ...of, count: 1, at });
+        // A move of its repository that was counted (archive/move/).
+        await t.db
+          .insert(repoMoves)
+          .values({ projectId: id, fromRepoId: 1, fromDir: "repos/x.git", phase: "planned" });
       }
       expect(
         await t.db.select().from(archives).where(eq(archives.projectId, project.id)),
@@ -560,6 +565,7 @@ describe.skipIf(!TEST_DATABASE)(
           "agent_mail",
           "agent_watches",
           "agent_budgets",
+          "repo_moves",
         ]),
       );
       // Each goes with its project ("c": on delete cascade).

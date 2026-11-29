@@ -167,7 +167,9 @@ describe.skipIf(!TEST_DATABASE)("a database of the version before", () => {
     await database.migrate();
 
     // Nothing of what was there changed: only the new columns are new.
-    expect(await rowsOf("project_repos", ["local_dir", "verified_at"])).toEqual(before.repos);
+    expect(await rowsOf("project_repos", ["local_dir", "verified_at", "moved_from"])).toEqual(
+      before.repos,
+    );
     expect(await rowsOf("archives", ["provider"])).toEqual(before.archives);
     expect(await rowsOf("repo_merges", ["provider"])).toEqual(before.merges);
     const providers = await direct.query(`
@@ -340,6 +342,65 @@ describe.skipIf(!TEST_DATABASE)("a database of the version before", () => {
     await direct.query("delete from users where kind = 'local'");
     const left = await direct.query("select count(*)::int as n from login_attempts");
     expect(left.rows[0].n).toBe(1);
+    await direct.query("rollback");
+  });
+
+  test("0008_repo_moves: every repository stays as it was, moved from nowhere; a move of one project at a time into a repository, its objects with it", async () => {
+    const moved = await direct.query("select moved_from from project_repos");
+    expect(moved.rows.length).toBeGreaterThan(0);
+    for (const row of moved.rows) expect(row.moved_from).toBeNull();
+    const fails = async (text: string) => {
+      await direct.query("savepoint attempt");
+      const error = await direct.query(text).then(
+        () => undefined,
+        (failed: unknown) => failed as { code?: string },
+      );
+      await direct.query("rollback to savepoint attempt");
+      return error?.code;
+    };
+    await direct.query("begin");
+    const from = `'{"provider":"local","repoId":5,"dir":"repos/x.git","at":"2026-11-29T00:00:00Z"}'`;
+    // Only a repository on GitHub was moved to.
+    expect(
+      await fails(`update project_repos set moved_from = ${from} where provider = 'github'`),
+    ).toBeUndefined();
+    await direct.query(`
+      insert into projects (id, owner_id, project_id, name) values
+        ('p-move', '0190a000-0000-7000-8000-000000000001', 'm-move', '搬'),
+        ('p-move2', '0190a000-0000-7000-8000-000000000001', 'm-move2', '搬二');
+      insert into project_repos (project_id, provider, installation_id, local_dir, repo_id, owner_id,
+          owner_login, name, branch, private, created_here)
+        values ('p-move', 'local', null, 'repos/p-move.git', 77, 0, '', 'p-move', 'main', true, true)`);
+    expect(
+      await fails(`update project_repos set moved_from = ${from} where project_id = 'p-move'`),
+    ).toBe("23514");
+    const move = (project: string, phase: string, repo: string) =>
+      `insert into repo_moves (project_id, from_repo_id, from_dir, installation_id, repo_id, owner_id,
+          owner_login, name, branch, private, created_here, phase)
+        values ('${project}', 77, 'repos/p-move.git', ${repo === "null" ? "null" : "11"}, ${repo},
+          ${repo === "null" ? "null" : "101"}, ${repo === "null" ? "null" : "'ada'"},
+          ${repo === "null" ? "null" : "'moved'"}, ${repo === "null" ? "null" : "'main'"},
+          ${repo === "null" ? "null" : "true"}, ${repo === "null" ? "null" : "true"}, '${phase}')`;
+    // Counted without a repository chosen; past that, never without one.
+    expect(await fails(move("p-move", "planned", "null"))).toBeUndefined();
+    await direct.query("delete from repo_moves");
+    expect(await fails(move("p-move", "pushing", "null"))).toBe("23514");
+    expect(await fails(move("p-move", "flying", "9100"))).toBe("23514");
+    await direct.query(move("p-move", "pushing", "9100"));
+    // Two at once into one repository: no; once one is done, another may.
+    expect(await fails(move("p-move2", "uploading", "9100"))).toBe("23505");
+    expect(await fails(move("p-move2", "cancelled", "9100"))).toBeUndefined();
+    await direct.query("delete from repo_moves where project_id = 'p-move2'");
+    const object = (state: string) =>
+      `insert into repo_move_objects (project_id, oid, size, state) values ('p-move', '${"c".repeat(64)}', 3, '${state}')`;
+    expect(await fails(object("lost"))).toBe("23514");
+    await direct.query(object("waiting"));
+    // The move and its objects go with the project.
+    await direct.query("delete from projects where id = 'p-move'");
+    const left = await direct.query(
+      "select (select count(*)::int from repo_moves) as moves, (select count(*)::int from repo_move_objects) as objects",
+    );
+    expect(left.rows[0]).toEqual({ moves: 0, objects: 0 });
     await direct.query("rollback");
   });
 });

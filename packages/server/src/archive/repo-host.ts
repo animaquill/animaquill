@@ -62,13 +62,19 @@ export const placeOf = (row: RepoRow): RepoPlace => {
  * What a repository is called where the project says where the files of its assets are (the `repo`
  * of a place in Git LFS, core/src/places.ts): its number on GitHub, as ever; `local:<number>` for
  * one of the server's own, which no number on GitHub can be. The editor says it the same way
- * (`repoHereOf` of @animaquill/host, which this does not import: it is of the browser).
+ * (`repoHereOf` of @animaquill/host, which this does not import: it is of the browser). A
+ * repository on GitHub that one of the server's own was moved to (`moved_from`, archive/move/) is
+ * also called what that was (`alsoRepos`): the same objects went along, so the places bound to the
+ * old name are bound to it, as they are written and as they still come.
  */
 export const hereOf = (link: {
   readonly provider: RepoProvider;
   readonly repoId: number;
-}): { readonly repo: string } => ({
+  readonly movedFrom?: { readonly repoId: number } | null;
+}): { readonly repo: string; readonly alsoRepos?: readonly string[] } => ({
   repo: link.provider === "github" ? String(link.repoId) : `local:${link.repoId}`,
+  ...(link.provider === "github" &&
+    link.movedFrom != null && { alsoRepos: [`local:${link.movedFrom.repoId}`] }),
 });
 
 export interface RepoInfo {

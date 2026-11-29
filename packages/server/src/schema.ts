@@ -867,9 +867,20 @@ export const projectRepos = pgTable(
      * merge as old as that, or older, in the history it writes (E, see `Archiver`).
      */
     mergeFloor: count("merge_floor"),
+    /**
+     * For a repository on GitHub that a project's repository of the server's own was moved to
+     * (archive/move/): which that was, `{provider: "local", repoId, dir, at}`. The places of assets
+     * bound to the old one (`local:<repoId>`) count as bound to this one, see `hereOf`, as the same
+     * objects went along. Null for any other, and always for a repository of the server's own.
+     */
+    movedFrom: jsonb("moved_from").$type<MovedFrom>(),
   },
   (table) => [
     check("project_repos_state", sql`${table.state} in ('ready', 'paused')`),
+    check(
+      "project_repos_moved_from",
+      sql`${table.movedFrom} is null or ${table.provider} = 'github'`,
+    ),
     check("project_repos_gone_cause", sql`${table.goneCause} in ('deleted', 'removed')`),
     check("project_repos_prefer", sql`${table.prefer} in ('editor', 'github')`),
     unique("project_repos_provider_repo").on(table.provider, table.repoId),
@@ -888,6 +899,172 @@ export const projectRepos = pgTable(
 
 /** The numbers of the repositories of the server's own (`project_repos.repo_id` of "local"). */
 export const localRepoIds = pgSequence("local_repo_ids");
+
+/** Where a project's repository on GitHub was moved from, see `projectRepos.movedFrom`. */
+export interface MovedFrom {
+  readonly provider: "local";
+  readonly repoId: number;
+  readonly dir: string;
+  /** When it was moved, ISO. */
+  readonly at: string;
+}
+
+/**
+ * How moving a project's repository of the server's own to GitHub goes, see archive/move/mover.ts:
+ * "planning" and "planned" (only counted, nothing chosen yet), then "pushing" its history,
+ * "uploading" its large files, "catchingUp" with what came meanwhile and "switching" the project
+ * over, which ends "done". "waiting" tries again by itself (`next_attempt_at`), "paused" and
+ * "stopped" wait for people, and "cancelled" ends it before the project was switched.
+ */
+export type MovePhase =
+  | "planning"
+  | "planned"
+  | "pushing"
+  | "uploading"
+  | "catchingUp"
+  | "switching"
+  | "waiting"
+  | "paused"
+  | "stopped"
+  | "cancelled"
+  | "done";
+
+export const MOVE_PHASES: readonly MovePhase[] = [
+  "planning",
+  "planned",
+  "pushing",
+  "uploading",
+  "catchingUp",
+  "switching",
+  "waiting",
+  "paused",
+  "stopped",
+  "cancelled",
+  "done",
+];
+
+/** The phases of a move that is on its way: not done, not cancelled, and past counting. */
+export const MOVING_PHASES: readonly MovePhase[] = [
+  "pushing",
+  "uploading",
+  "catchingUp",
+  "switching",
+  "waiting",
+  "paused",
+  "stopped",
+];
+
+/** What moving found the repository of the server's own to have, see archive/move/plan.ts. */
+export interface MovePlan {
+  /** The commit of its branch it was counted at. */
+  readonly head: string | null;
+  readonly commits: number;
+  /** The objects of Git, compressed, as they go. */
+  readonly gitBytes: number;
+  readonly lfs: {
+    /** Objects that go, and their bytes. */
+    readonly count: number;
+    readonly bytes: number;
+    /** Objects pointers name that the repository does not have. */
+    readonly missing: number;
+    /** Larger than GitHub takes, only in the history, or used by the project now. */
+    readonly tooLargeHistory: readonly { readonly oid: string; readonly size: number }[];
+    readonly tooLargeInUse: readonly { readonly oid: string; readonly size: number }[];
+  };
+  /** What keeps it from moving at all, see `MoveBlocker`. */
+  readonly blockers: readonly { readonly code: string; readonly paths?: readonly string[] }[];
+}
+
+/** How far a move got, see `repoMoves.progress`. */
+export interface MoveProgress {
+  /** The last commit the hidden ref on GitHub was found at, or pushed to. */
+  readonly pushedSha?: string;
+  /** Bytes of Git sent in pushes that went through. */
+  readonly gitBytes?: number;
+  readonly lfsDone?: number;
+  readonly lfsDoneBytes?: number;
+  /** Rounds of catching up so far. */
+  readonly rounds?: number;
+}
+
+/**
+ * Moving a project's repository of the server's own to a repository on GitHub, its history and its
+ * large files with it, one row a project, see archive/move/. The repository on GitHub is chosen
+ * once counting is done (`repo_id` and the rest are null before that); two projects never move into
+ * the same one at once.
+ */
+export const repoMoves = pgTable(
+  "repo_moves",
+  {
+    projectId: text("project_id")
+      .primaryKey()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** The repository of the server's own it moves from, as `project_repos` had it. */
+    fromRepoId: githubNumber("from_repo_id").notNull(),
+    fromDir: text("from_dir").notNull(),
+    installationId: githubNumber("installation_id"),
+    repoId: githubNumber("repo_id"),
+    ownerId: githubNumber("owner_id"),
+    ownerLogin: text("owner_login"),
+    name: text("name"),
+    branch: text("branch"),
+    private: boolean("private"),
+    createdHere: boolean("created_here"),
+    byUser: uuid("by_user").references(() => users.id, { onDelete: "set null" }),
+    phase: text("phase").$type<MovePhase>().notNull(),
+    /** Why it waits or stopped, a code; and a short word for people, never a token. */
+    reason: text("reason"),
+    detail: text("detail"),
+    plan: jsonb("plan").$type<MovePlan>(),
+    /** The commit of the branch the plan was counted at. */
+    planHead: text("plan_head"),
+    progress: jsonb("progress").$type<MoveProgress>().notNull().default({}),
+    failures: integer("failures").notNull().default(0),
+    nextAttemptAt: moment("next_attempt_at"),
+    createdAt: moment("created_at").notNull().defaultNow(),
+    updatedAt: moment("updated_at").notNull().defaultNow(),
+    finishedAt: moment("finished_at"),
+    /** When what is left after it was tidied up: the hidden ref, the hook of the old repository. */
+    cleanedAt: moment("cleaned_at"),
+    copyRemovedAt: moment("copy_removed_at"),
+  },
+  (table) => [
+    check(
+      "repo_moves_phase",
+      sql`${table.phase} in ('planning', 'planned', 'pushing', 'uploading', 'catchingUp', 'switching', 'waiting', 'paused', 'stopped', 'cancelled', 'done')`,
+    ),
+    check(
+      "repo_moves_target",
+      sql`${table.phase} in ('planning', 'planned') or (${table.installationId} is not null and ${table.repoId} is not null and ${table.ownerId} is not null and ${table.ownerLogin} is not null and ${table.name} is not null and ${table.branch} is not null and ${table.private} is not null and ${table.createdHere} is not null)`,
+    ),
+    uniqueIndex("repo_moves_repo")
+      .on(table.repoId)
+      .where(sql`${table.phase} not in ('planning', 'planned', 'cancelled', 'done')`),
+  ],
+);
+
+/** What became of a large file of a move, see `repoMoveObjects`. */
+export type MoveObjectState = "waiting" | "done" | "missing" | "tooLarge" | "bad";
+
+/** The large files a move takes along, one row each, and how far each got. */
+export const repoMoveObjects = pgTable(
+  "repo_move_objects",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => repoMoves.projectId, { onDelete: "cascade" }),
+    oid: text("oid").notNull(),
+    size: count("size").notNull(),
+    state: text("state").$type<MoveObjectState>().notNull().default("waiting"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.oid] }),
+    check(
+      "repo_move_objects_state",
+      sql`${table.state} in ('waiting', 'done', 'missing', 'tooLarge', 'bad')`,
+    ),
+  ],
+);
 
 /** The archives of a project that went to its repository, one commit each. */
 export const archives = pgTable(

@@ -7,8 +7,8 @@ import {
   verify,
   type KeyObject,
 } from "node:crypto";
-import { gzipSync } from "node:zlib";
-import { GitObjects, type FlatFile } from "./fake-git.ts";
+import { gzipSync, inflateSync } from "node:zlib";
+import { GitObjects, type FlatFile, type ObjectType } from "./fake-git.ts";
 
 /**
  * GitHub, for tests: what signing in uses, and what saving projects to GitHub uses. It behaves the
@@ -88,6 +88,12 @@ export interface FakeRepo {
   createdAt: number;
   /** Branches, by name, to their last commit. */
   readonly refs: Map<string, string>;
+  /**
+   * Refs outside refs/heads/ by their full name, as a push makes them (refs/animaquill/move):
+   * GitHub keeps and lists them for Git, and they are no branch, so the repository is as empty as
+   * without them (no default branch, `size` 0).
+   */
+  readonly hiddenRefs: Map<string, string>;
   readonly objects: GitObjects;
   /** Its large file storage (Git LFS): what it has, by oid. */
   readonly lfs: Map<string, Buffer>;
@@ -157,6 +163,13 @@ export interface FakeFaults {
   tarballCut: number;
   /** Tarballs: the next ones answer 502 at codeload, while the rest of GitHub is there. */
   tarballDown: number;
+  /**
+   * Git: the next push breaks off once this many bytes of it came, as a connection that breaks
+   * (0: none). No ref moves.
+   */
+  receivePackCut: number;
+  /** Git: the next calls of receive-pack (its refs, or a push) answer 503. */
+  receivePackDown: number;
 }
 
 export interface FakeGitHubOptions {
@@ -359,7 +372,13 @@ export class FakeGitHub {
     lfsNoRanges: false,
     tarballCut: 0,
     tarballDown: 0,
+    receivePackCut: 0,
+    receivePackDown: 0,
   };
+  /** Bytes of pushes that came to receive-pack, whole or not, for tests to count what was sent. */
+  receivedPackBytes = 0;
+  /** Each push that came whole: the refs it asked to move, as "<ref> <from>..<to>". */
+  readonly pushes: string[][] = [];
   /**
    * Accounts that GitHub has besides those of people who signed in or installed the App, by their
    * login in lower case, as `GET /users/{login}` answers of them: an organization, say.
@@ -500,6 +519,7 @@ export class FakeGitHub {
       archived: false,
       createdAt: Date.now(),
       refs: new Map(),
+      hiddenRefs: new Map(),
       objects: new GitObjects(),
       lfs: new Map(),
       lfsPut: new Map(),
@@ -814,6 +834,8 @@ export class FakeGitHub {
     const batch = /^\/([^/]+)\/([^/]+)\.git\/info\/lfs\/objects\/batch$/.exec(path);
     if (batch && request.method === "POST")
       return this.#lfsBatch(request, decodeURIComponent(batch[1]!), decodeURIComponent(batch[2]!));
+    const git = /^\/([^/]+)\/([^/]+)\.git\/(info\/refs|git-receive-pack)$/.exec(path);
+    if (git) return this.#receivePack(request, url, git[1]!, git[2]!, git[3]!);
     if (path.startsWith("/_lfs/")) return this.#lfsAddress(request, url);
     if (path.startsWith("/_codeload/")) return this.#codeload(request, url);
     return Response.json({ message: "Not Found" }, { status: 404 });
@@ -1198,6 +1220,303 @@ export class FakeGitHub {
         sender: who ? { id: who.id, login: who.login } : { login: `${this.appSlug}[bot]` },
       },
     });
+  }
+
+  // --- Git over smart HTTP (receive-pack) ---------------------------------------------------------
+
+  /**
+   * Pushes, as GitHub takes them over Git's smart HTTP with a token as the password of Basic: the
+   * refs (`info/refs?service=git-receive-pack`, which needs write access, as GitHub's does) and a
+   * push (`git-receive-pack`): commands as pkt-lines, a pack, and the report (report-status, in
+   * side-band-64k where asked). Only packs without deltas, which is what the platform sends: a
+   * delta is "unpack" refused, so that a test sees one. As GitHub does: a file larger than 100 MB
+   * is turned away (GH001), and so is a file of `.github/workflows/` for a token without the
+   * `workflows` permission; the first branch pushed into a repository without branches is its
+   * default branch from then on, and refs outside refs/heads/ are kept and are no branch. Atomic
+   * where asked. A push that breaks off (`receivePackCut`) moves nothing.
+   */
+  async #receivePack(
+    request: Request,
+    url: URL,
+    owner: string,
+    name: string,
+    what: string,
+  ): Promise<Response> {
+    const basic = /^Basic (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+    const password = basic
+      ? Buffer.from(basic, "base64").toString("utf8").split(":").slice(1).join(":")
+      : undefined;
+    const challenge = { "www-authenticate": 'Basic realm="GitHub"' };
+    if (!password) return new Response("Credentials needed", { status: 401, headers: challenge });
+    const asked = new Request(request.url, { headers: { authorization: `Bearer ${password}` } });
+    const issued = this.#installationToken(asked);
+    if (!issued && !this.#whoHas(asked))
+      return new Response("Invalid username or token", { status: 401, headers: challenge });
+    const repo = [...this.repos.values()].find(
+      (each) =>
+        each.owner.login.toLowerCase() === decodeURIComponent(owner).toLowerCase() &&
+        each.name.toLowerCase() === decodeURIComponent(name).toLowerCase(),
+    );
+    if (!repo) return new Response("Repository not found.", { status: 404 });
+    const access = this.#access(asked, repo);
+    if (!access.read) return new Response("Repository not found.", { status: 404 });
+    if (this.faults.receivePackDown > 0) {
+      this.faults.receivePackDown -= 1;
+      return new Response("Service unavailable", { status: 503 });
+    }
+    if (!access.write || repo.archived || repo.readOnly === true)
+      return new Response(`Permission to ${repo.owner.login}/${repo.name}.git denied.`, {
+        status: 403,
+      });
+    const line = (text: string | Buffer) => {
+      const data = typeof text === "string" ? Buffer.from(text, "utf8") : text;
+      return Buffer.concat([Buffer.from((data.length + 4).toString(16).padStart(4, "0")), data]);
+    };
+    const flush = Buffer.from("0000");
+    const capabilities =
+      "report-status report-status-v2 delete-refs side-band-64k quiet atomic ofs-delta push-options object-format=sha1 agent=github/fake";
+    if (what === "info/refs") {
+      if (request.method !== "GET" || url.searchParams.get("service") !== "git-receive-pack")
+        return new Response("Not Found", { status: 404 });
+      this.calls.push("GET git/info/refs");
+      const refs = [
+        ...[...repo.refs].map(([branch, sha]) => [`refs/heads/${branch}`, sha] as const),
+        ...repo.hiddenRefs,
+      ].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const lines = [line("# service=git-receive-pack\n"), flush];
+      if (refs.length === 0)
+        lines.push(line(`${"0".repeat(40)} capabilities^{}\0${capabilities}\n`));
+      for (const [index, [ref, sha]] of refs.entries())
+        lines.push(line(`${sha} ${ref}${index === 0 ? `\0${capabilities}` : ""}\n`));
+      lines.push(flush);
+      return new Response(Buffer.concat(lines), {
+        headers: { "content-type": "application/x-git-receive-pack-advertisement" },
+      });
+    }
+    if (request.method !== "POST") return new Response("Not Found", { status: 404 });
+    // The push as it comes, broken off where a test says.
+    const pieces: Buffer[] = [];
+    let got = 0;
+    const cut = this.faults.receivePackCut;
+    if (request.body) {
+      const reader = request.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        got += value.length;
+        this.receivedPackBytes += value.length;
+        if (cut > 0 && got >= cut) {
+          this.faults.receivePackCut = 0;
+          await reader.cancel().catch(() => {});
+          throw new TypeError("fetch failed: the connection broke off");
+        }
+        pieces.push(Buffer.from(value));
+      }
+    }
+    const body = Buffer.concat(pieces);
+    this.calls.push("POST git/receive-pack");
+    // The commands, up to the flush.
+    const commands: { from: string; to: string; ref: string }[] = [];
+    const asks = new Set<string>();
+    let at = 0;
+    for (;;) {
+      if (at + 4 > body.length) return new Response("bad request", { status: 400 });
+      const length = Number.parseInt(body.subarray(at, at + 4).toString("latin1"), 16);
+      if (!Number.isFinite(length)) return new Response("bad request", { status: 400 });
+      if (length === 0) {
+        at += 4;
+        break;
+      }
+      let text = body
+        .subarray(at + 4, at + length)
+        .toString("utf8")
+        .replace(/\n$/, "");
+      at += length;
+      const nul = text.indexOf("\0");
+      if (nul >= 0) {
+        for (const each of text.slice(nul + 1).split(" ")) asks.add(each);
+        text = text.slice(0, nul);
+      }
+      const match = /^([0-9a-f]{40}) ([0-9a-f]{40}) (\S+)$/.exec(text);
+      if (!match) return new Response("bad request", { status: 400 });
+      commands.push({ from: match[1]!, to: match[2]!, ref: match[3]! });
+    }
+    const sideBand = asks.has("side-band-64k");
+    const answer = (unpack: string, results: readonly string[], messages: string[] = []) => {
+      const report = Buffer.concat([
+        line(`unpack ${unpack}\n`),
+        ...results.map((r) => line(`${r}\n`)),
+        flush,
+      ]);
+      if (!sideBand)
+        return new Response(report, {
+          headers: { "content-type": "application/x-git-receive-pack-result" },
+        });
+      const banded = [
+        ...messages.map((message) =>
+          line(Buffer.concat([Buffer.from([2]), Buffer.from(`${message}\n`)])),
+        ),
+        line(Buffer.concat([Buffer.from([1]), report])),
+        flush,
+      ];
+      return new Response(Buffer.concat(banded), {
+        headers: { "content-type": "application/x-git-receive-pack-result" },
+      });
+    };
+    // The pack, object by object, never a delta.
+    const unpacked: { type: ObjectType; data: Buffer }[] = [];
+    const pack = body.subarray(at);
+    if (pack.length > 0) {
+      const failed = (why: string) =>
+        answer(
+          why,
+          commands.map((command) => `ng ${command.ref} unpacker error`),
+        );
+      if (pack.length < 32 || pack.subarray(0, 4).toString("latin1") !== "PACK")
+        return failed("bad pack header");
+      const count = pack.readUInt32BE(8);
+      const sum = createHash("sha1")
+        .update(pack.subarray(0, pack.length - 20))
+        .digest();
+      if (!sum.equals(pack.subarray(pack.length - 20))) return failed("pack checksum mismatch");
+      let offset = 12;
+      const kinds: Record<number, ObjectType> = { 1: "commit", 2: "tree", 3: "blob" };
+      for (let index = 0; index < count; index += 1) {
+        let byte = pack[offset++]!;
+        const kind = (byte >> 4) & 7;
+        let size = byte & 15;
+        let shift = 4;
+        while (byte & 0x80) {
+          byte = pack[offset++]!;
+          size += (byte & 0x7f) * 2 ** shift;
+          shift += 7;
+        }
+        const type = kinds[kind];
+        if (!type) return failed(`object of kind ${kind} (deltas are not taken here)`);
+        let inflated: { buffer: Buffer; engine: { bytesWritten: number } };
+        try {
+          inflated = inflateSync(pack.subarray(offset, pack.length - 20), { info: true }) as never;
+        } catch {
+          return failed("inflate failed");
+        }
+        if (inflated.buffer.length !== size) return failed("object of another size");
+        offset += inflated.engine.bytesWritten;
+        unpacked.push({ type, data: inflated.buffer });
+      }
+      if (offset !== pack.length - 20) return failed("pack has more than it says");
+    }
+    for (const object of unpacked) repo.objects.put(object.type, object.data);
+    this.pushes.push(commands.map((command) => `${command.ref} ${command.from}..${command.to}`));
+    const zero = "0".repeat(40);
+    const current = (ref: string) =>
+      ref.startsWith("refs/heads/")
+        ? repo.refs.get(ref.slice("refs/heads/".length))
+        : repo.hiddenRefs.get(ref);
+    // Everything a commit needs, there.
+    const whole = (sha: string): boolean => {
+      const seen = new Set<string>();
+      const walk = [sha];
+      while (walk.length > 0) {
+        const next = walk.pop()!;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        const object = repo.objects.get(next);
+        if (!object) return false;
+        if (object.type === "commit") {
+          const commit = repo.objects.readCommit(next);
+          walk.push(commit.tree, ...commit.parents);
+        } else if (object.type === "tree")
+          for (const item of repo.objects.readTree(next))
+            if (item.mode !== "160000") walk.push(item.sha);
+      }
+      return true;
+    };
+    // What GitHub's own hooks turn away, for every command of the push.
+    const declined: string[] = [];
+    for (const object of unpacked)
+      if (object.type === "blob" && object.data.length > 100 * 1024 * 1024)
+        declined.push(
+          `remote: error: GH001: Large files detected. You may want to try Git Large File Storage - https://git-lfs.github.com.`,
+        );
+    const workflows = issued !== undefined && issued.permissions["workflows"] !== "write";
+    const workflowOf = (commit: string): string | undefined => {
+      const files = repo.objects.flatten(repo.objects.readCommit(commit).tree);
+      const parent = repo.objects.readCommit(commit).parents[0];
+      const before =
+        parent && repo.objects.has(parent, "commit")
+          ? repo.objects.flatten(repo.objects.readCommit(parent).tree)
+          : new Map<string, FlatFile>();
+      for (const [path, file] of files)
+        if (path.startsWith(".github/workflows/") && before.get(path)?.sha !== file.sha)
+          return path;
+      return undefined;
+    };
+    const results = new Map<string, string>();
+    for (const command of commands) {
+      const now = current(command.ref);
+      if ((now ?? zero) !== command.from) {
+        results.set(command.ref, `ng ${command.ref} failed to update ref`);
+        continue;
+      }
+      if (command.to !== zero && (!repo.objects.has(command.to, "commit") || !whole(command.to))) {
+        results.set(command.ref, `ng ${command.ref} missing necessary objects`);
+        continue;
+      }
+      if (declined.length > 0) {
+        results.set(command.ref, `ng ${command.ref} pre-receive hook declined`);
+        continue;
+      }
+      if (workflows && command.to !== zero) {
+        const newCommits = unpacked
+          .filter((object) => object.type === "commit")
+          .map((object) =>
+            createHash("sha1")
+              .update(`commit ${object.data.length}\0`)
+              .update(object.data)
+              .digest("hex"),
+          );
+        const touched = newCommits.map(workflowOf).find((path) => path !== undefined);
+        if (touched !== undefined) {
+          results.set(
+            command.ref,
+            `ng ${command.ref} refusing to allow a GitHub App to create or update workflow \`${touched}\` without \`workflows\` permission`,
+          );
+          continue;
+        }
+      }
+      results.set(command.ref, `ok ${command.ref}`);
+    }
+    const atomic = asks.has("atomic") && [...results.values()].some((r) => r.startsWith("ng "));
+    if (atomic)
+      for (const command of commands)
+        if (results.get(command.ref)!.startsWith("ok "))
+          results.set(command.ref, `ng ${command.ref} atomic push failed`);
+    const hadBranches = repo.refs.size > 0;
+    let firstBranch: string | undefined;
+    for (const command of commands) {
+      if (!results.get(command.ref)!.startsWith("ok ")) continue;
+      if (command.ref.startsWith("refs/heads/")) {
+        const branch = command.ref.slice("refs/heads/".length);
+        if (command.to === zero) repo.refs.delete(branch);
+        else {
+          firstBranch ??= branch;
+          this.#move(repo, branch, command.from === zero ? undefined : command.from, command.to);
+        }
+      } else if (command.to === zero) repo.hiddenRefs.delete(command.ref);
+      else repo.hiddenRefs.set(command.ref, command.to);
+    }
+    // As GitHub was found to do: the first branch of a repository without any is its default.
+    if (!hadBranches && firstBranch !== undefined) repo.defaultBranch = firstBranch;
+    return answer(
+      "ok",
+      commands.map((command) => results.get(command.ref)!),
+      declined,
+    );
+  }
+
+  /** Takes an object out of a repository's large file storage, as a test makes one go missing. */
+  removeLfsObject(repoId: number, oid: string): void {
+    this.#repo(repoId).lfs.delete(oid);
   }
 
   // --- Git LFS ----------------------------------------------------------------------------------

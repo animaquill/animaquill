@@ -220,6 +220,43 @@ const PROJECT_ROUTES: readonly ProjectRoute[] = [
     url: (f) => `/api/projects/${f.id}/repository/restart`,
   },
   {
+    method: "GET",
+    route: "/api/projects/:id/repository/move",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/move`,
+  },
+  {
+    method: "POST",
+    route: "/api/projects/:id/repository/move/plan",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/move/plan`,
+  },
+  {
+    method: "POST",
+    route: "/api/projects/:id/repository/move",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/move`,
+    body: () => ({ choice: { create: { name: "moved" } }, acknowledged: true }),
+  },
+  {
+    method: "POST",
+    route: "/api/projects/:id/repository/move/pause",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/move/pause`,
+  },
+  {
+    method: "POST",
+    route: "/api/projects/:id/repository/move/resume",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/move/resume`,
+  },
+  {
+    method: "DELETE",
+    route: "/api/projects/:id/repository/move",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/move`,
+  },
+  {
     method: "POST",
     route: "/api/projects/:id/lfs/objects",
     action: "edit",

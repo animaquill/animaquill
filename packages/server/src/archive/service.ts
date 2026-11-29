@@ -21,10 +21,13 @@ import {
   type CopyState,
   type Diverged,
   type MergePrefer,
+  type MovePhase,
   type PauseReason,
   type ReleasedFrom,
   type RepoProvider,
 } from "../schema.ts";
+import { isMoving } from "./move/moving.ts";
+import { MoveService, moveSummaryOf, type MoveServiceOptions } from "./move/service.ts";
 import { PROJECT_ID, lockProject } from "../sync/hub.ts";
 import { NO_LIMITS, type PersonLimits } from "../limits.ts";
 import { roomFor } from "../sync/room.ts";
@@ -161,6 +164,20 @@ export interface RepositoryStatus {
     readonly linkedAt: number;
     /** For one of the server's own: its folder as the server has it, for `git clone`. */
     readonly clone?: string;
+    /**
+     * For one on GitHub that a repository of the server's own was moved to: what that was
+     * called where places of assets say it (`local:<number>`), which counts as this one.
+     */
+    readonly movedFrom?: { readonly repo: string };
+  };
+  /**
+   * The repository is being moved to GitHub (archive/move/): how far that is, and why it waits or
+   * stopped. Missing where it is not.
+   */
+  readonly move?: {
+    readonly phase: MovePhase;
+    readonly percent?: number;
+    readonly reason?: string;
   };
   /** "none": no repository; "ready": archiving as it should; "paused": see `reason`. */
   readonly state: "none" | "ready" | "paused";
@@ -345,6 +362,12 @@ export interface RepositoryServiceOptions {
    * unless said.
    */
   readonly deletesFrom?: string | undefined;
+  /**
+   * Moving repositories of the server's own to GitHub (archive/move/): its receive-pack and the
+   * queue of the worker. Without it nothing moves.
+   */
+  readonly moves?:
+    Omit<MoveServiceOptions, "db" | "local" | "repositories" | "host" | "log"> | undefined;
 }
 
 /**
@@ -526,6 +549,21 @@ export class RepositoryService {
     this.#options = options;
     this.#now = options.now ?? (() => new Date());
     this.#deletesFrom = options.deletesFrom;
+  }
+
+  #moves: MoveService | undefined;
+
+  /** Moving the project's repository of the server's own to GitHub, see archive/move/. */
+  get moves(): MoveService {
+    this.#moves ??= new MoveService({
+      db: this.#options.db,
+      local: this.#options.local,
+      host: this.#options.host,
+      repositories: this,
+      log: this.#options.log,
+      ...this.#options.moves,
+    });
+    return this.#moves;
   }
 
   /** People's repositories on GitHub: "unavailable" where the server is not set up for GitHub. */
@@ -740,7 +778,13 @@ export class RepositoryService {
     const project = await this.#project(user, projectId);
     const installation = await this.#installation(user);
     const current = await linkOf(this.#options.db, projectId);
-    if ("existing" in choice && current?.repoId === choice.existing.id)
+    // Its repository is being moved to GitHub: that, or cancelling it, comes first.
+    if (await isMoving(this.#options.db, projectId)) throw new RepositoryRefused("moving", 409);
+    if (
+      "existing" in choice &&
+      current?.provider === "github" &&
+      current.repoId === choice.existing.id
+    )
       return this.status(user, projectId);
     const inPlace = current?.state === "ready" && choice.switch !== true;
     if ("create" in choice) {
@@ -768,9 +812,14 @@ export class RepositoryService {
       try {
         let createdHere: boolean;
         if ("create" in choice) {
-          repo = await this.#create(user, current, choice.create.name, descriptionOf(project.name));
+          repo = await this.#create(
+            user,
+            current?.provider === "github" ? current : undefined,
+            choice.create.name,
+            descriptionOf(project.name),
+          );
           // The same request again, as one whose answer did not come back: linked already.
-          if (current?.repoId === repo.id) return;
+          if (current?.provider === "github" && current.repoId === repo.id) return;
           createdHere = true;
         } else {
           repo = await this.#existing(
@@ -877,6 +926,68 @@ export class RepositoryService {
   }
 
   /**
+   * The repository on GitHub a project's repository of the server's own moves to (archive/move/):
+   * a new private one, or one people have that has nothing at all in it (no commit), checked as
+   * linking checks one, and held for meanwhile as linking holds the project. Nothing is linked:
+   * the move switches the project over once all of it is there. `previous`: the one a move chose
+   * before, which is still fine, as a request whose answer got lost.
+   */
+  async prepareTarget(
+    user: SignedIn,
+    projectId: string,
+    choice: RepositoryChoice,
+    previous: number | undefined,
+  ): Promise<{
+    readonly installation: number;
+    readonly repo: PersonRepo;
+    readonly createdHere: boolean;
+  }> {
+    const project = await this.#project(user, projectId);
+    const installation = await this.#installation(user);
+    if ("create" in choice && !isRepoName(choice.create.name))
+      throw new RepositoryRefused("invalidName", 400);
+    const until = await this.#hold(user, projectId);
+    try {
+      if ("create" in choice) {
+        const repo = await this.#create(
+          user,
+          previous === undefined ? undefined : { repoId: previous },
+          choice.create.name,
+          descriptionOf(project.name),
+        );
+        return { installation, repo, createdHere: true };
+      }
+      const repo = await this.#existing(
+        user,
+        installation,
+        projectId,
+        choice.existing.id,
+        choice.confirmPublic === true,
+      );
+      // The history goes in as it is, every SHA the same: only into a repository without any.
+      const host = this.#options.host;
+      if (!host) throw new RepositoryRefused("unavailable", 503);
+      try {
+        const session = host.open({
+          provider: "github",
+          installationId: installation,
+          repoId: repo.id,
+        });
+        const info = await session.info();
+        if ((await session.tip(info.branch)) !== undefined && repo.id !== previous)
+          throw new RepositoryRefused("notEmpty", 409);
+      } catch (error) {
+        if (error instanceof RepoPaused) throw new RepositoryRefused("notInstalled", 409);
+        if (error instanceof GitHubUnavailable) throw new RepositoryRefused("unavailable", 503);
+        throw error;
+      }
+      return { installation, repo, createdHere: false };
+    } finally {
+      await this.#letGo(projectId, until).catch(() => {});
+    }
+  }
+
+  /**
    * The project is saved to `repo` from now on, in place of whatever it had: the history stays
    * there. A repository that could not be used is behind it with that, and the hub hears so.
    */
@@ -957,7 +1068,7 @@ export class RepositoryService {
    */
   async #create(
     user: SignedIn,
-    current: Link | undefined,
+    current: { readonly repoId: number } | undefined,
     name: string,
     description: string,
   ): Promise<PersonRepo> {
@@ -1268,6 +1379,12 @@ export class RepositoryService {
           .where(eq(projectRepos.provider, "local"))
       ).map((row) => row.dir),
     );
+    // Those a project moved to GitHub from: its project is still there, on GitHub.
+    for (const row of await this.#options.db
+      .select({ dir: sql<string | null>`${projectRepos.movedFrom}->>'dir'` })
+      .from(projectRepos)
+      .where(sql`${projectRepos.movedFrom} is not null`))
+      if (row.dir !== null) linked.add(row.dir);
     const repositories: LocalRepositoryShown[] = [];
     for (const repo of mine) {
       if (linked.has(repo.dir)) continue;
@@ -1352,6 +1469,7 @@ export class RepositoryService {
     )
       throw new RepositoryRefused("notBroken", 409);
     if (!local) throw new RepositoryRefused("unavailable", 503);
+    if (await isMoving(this.#options.db, projectId)) throw new RepositoryRefused("moving", 409);
     const dir = link.localDir;
     const done = await withLock(this.#options.db, ARCHIVE_LOCK, projectId, async () => {
       // As it is now that nothing else works on it: put right meanwhile, it stays as it is.
@@ -1518,7 +1636,9 @@ export class RepositoryService {
         ...(link.provider === "local" &&
           local &&
           link.localDir !== null && { clone: local.pathOf({ dir: link.localDir }) }),
+        ...(link.movedFrom && { movedFrom: { repo: `local:${link.movedFrom.repoId}` } }),
       },
+      ...(await moveSummaryOf(this.#options.db, projectId)),
       state: link.state === "paused" ? "paused" : "ready",
       ...(link.pauseReason && { reason: link.pauseReason }),
       ...(gone && { gone }),
