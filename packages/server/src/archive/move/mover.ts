@@ -785,6 +785,8 @@ export class RepoMover {
               () => writePack([], (sha) => objectOf(objects, sha)),
               after.capabilities,
             );
+            // A push that went through: what was refused before was not for good.
+            await this.#progress(row.projectId, { refused: 0 });
           }
           await this.#options.crashes?.afterBranch?.();
         }
@@ -818,6 +820,8 @@ export class RepoMover {
           for (const [index, object] of batch.entries())
             if (sizes[index] === object.size) verified.push({ oid: object.oid, size: object.size });
             else wrong.push(object.oid);
+          // Tens of thousands of them take a while: uploads keep waiting meanwhile.
+          await touch();
         }
         await touch();
         // And what the repository here has is still what went, read once more.

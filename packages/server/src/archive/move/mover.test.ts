@@ -1083,4 +1083,101 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     expect(outcomes.at(-1)).toEqual({ kind: "stopped", reason: "pushRefused" });
     expect(await linkRow(s.m.project)).toMatchObject({ provider: "local" });
   });
+
+  test("checking thousands of large files on GitHub keeps the switch fresh, a hundred at a time", async () => {
+    const m = await made();
+    // 250 small ones the platform knows here: three hundreds to check.
+    for (let n = 0; n < 250; n += 1) {
+      const data = Buffer.from(`object ${n} ${Math.random()}`);
+      const target = lfsPathOf(m.gitdir, oidOf(data));
+      mkdirSync(join(target, ".."), { recursive: true });
+      writeFileSync(target, data);
+      await t.db
+        .insert(lfsObjects)
+        .values({ provider: "local", repoId: m.place.repoId, oid: oidOf(data), size: data.length });
+    }
+    await startMove(m);
+    // Each check of sizes takes four minutes, as GitHub could; how old the switch is, each time.
+    const ages: number[] = [];
+    const slow: typeof w.host = {
+      open(place, options) {
+        const session = w.host.open(place, options);
+        return new Proxy(session, {
+          get(target, key) {
+            if (key !== "lfsSizes") {
+              const value = Reflect.get(target, key) as unknown;
+              return typeof value === "function" ? value.bind(target) : value;
+            }
+            return async (objects: Parameters<typeof session.lfsSizes>[0]) => {
+              const row = await moveRow(m.project);
+              if (row?.phase === "switching")
+                ages.push(w.time.now.getTime() - row.updatedAt.getTime());
+              w.time.later(4 * 60_000);
+              return session.lfsSizes(objects);
+            };
+          },
+        });
+      },
+      receivePack: (place, info) => w.host.receivePack(place, info),
+    } as typeof w.host;
+    const moving = new RepoMover({
+      db: t.db,
+      local: host,
+      github: slow,
+      remote: (place, info) => w.host.receivePack(place, info),
+      enqueueArchive: async () => {},
+      webUrl: WEB_URL,
+      log: quiet,
+      now: () => w.time.now,
+      wait: async () => {},
+    });
+    expect(await moving.run(m.project)).toEqual({ kind: "done" });
+    expect(ages.length).toBeGreaterThanOrEqual(3);
+    for (const age of ages) expect(age).toBeLessThan(5 * 60_000);
+  });
+
+  test("refusals count anew once people go on, and once a push goes through", async () => {
+    const s = await small();
+    let refuse = true;
+    const refusing = () =>
+      new RepoMover({
+        db: t.db,
+        local: host,
+        github: w.host,
+        remote: (place, info) => {
+          const real = w.host.receivePack(place, info);
+          return {
+            refs: () => real.refs(),
+            push: async (...args: Parameters<typeof real.push>) => {
+              if (refuse) throw new PushRejected("remoteMoved", "failed to update ref");
+              return real.push(...args);
+            },
+          };
+        },
+        enqueueArchive: async () => {},
+        webUrl: WEB_URL,
+        log: quiet,
+        now: () => w.time.now,
+        wait: async () => {},
+      });
+    const refusedTimes = async (times: number) => {
+      for (let n = 0; n < times; n += 1) {
+        const outcome = await refusing().run(s.m.project);
+        expect(outcome.kind).toBe("waiting");
+        if (outcome.kind === "waiting") w.time.now = new Date(outcome.at.getTime() + 1);
+      }
+    };
+    await refusedTimes(REFUSED_MOST - 1);
+    expect((await moveRow(s.m.project))!.progress.refused).toBe(REFUSED_MOST - 1);
+    // People pause and go on: counted from nothing again, and four more do not stop it.
+    await service().moves.pause(user(), s.m.project);
+    await service().moves.resume(user(), s.m.project);
+    expect((await moveRow(s.m.project))!.progress.refused).toBe(0);
+    await refusedTimes(REFUSED_MOST - 1);
+    expect((await moveRow(s.m.project))!.phase).toBe("waiting");
+    // Once pushes go through, nothing of before counts.
+    refuse = false;
+    expect(await refusing().run(s.m.project)).toEqual({ kind: "done" });
+    expect((await moveRow(s.m.project))!.progress.refused).toBe(0);
+  });
 });

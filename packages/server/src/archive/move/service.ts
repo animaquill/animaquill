@@ -348,7 +348,10 @@ export class MoveService {
           nextAttemptAt: null,
           finishedAt: null,
           updatedAt: now,
-          ...(row?.repoId !== target.repo.id && { progress: {} }),
+          progress:
+            row?.repoId !== target.repo.id
+              ? {}
+              : sql`${repoMoves.progress} || '{"refused":0}'::jsonb`,
         };
         if (row) await tx.update(repoMoves).set(values).where(eq(repoMoves.projectId, projectId));
         else await tx.insert(repoMoves).values({ projectId, ...values, createdAt: now });
@@ -390,6 +393,8 @@ export class MoveService {
           detail: null,
           failures: 0,
           nextAttemptAt: null,
+          // Going on, as people say: what was refused before counts no more.
+          progress: sql`${repoMoves.progress} || '{"refused":0}'::jsonb`,
         }),
       })
       .where(and(eq(repoMoves.projectId, projectId), inArray(repoMoves.phase, [...from])))
