@@ -219,6 +219,9 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
     limits,
     ...(switches && { switches }),
     ...(parts.connectOnly && { connectOnly: { installed: askInstallations } }),
+    ...(parts.people?.waitHere && {
+      waitHere: { ask: () => parts.people!.waitHere!.ask(database.db) },
+    }),
   });
   const log: Logger = app.log;
   const database = createDatabase(config.database, log, "animaquill-api", parts.migrations ?? []);

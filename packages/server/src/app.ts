@@ -112,6 +112,11 @@ export interface Platform {
    * unless said.
    */
   readonly connectOnly?: AuthRoutesOptions["connectOnly"];
+  /**
+   * Someone who may not get in waits on the page they came from, and is told who to ask, see
+   * `PeoplePolicy.waitHere`: on the page for an invite code unless said.
+   */
+  readonly waitHere?: AuthRoutesOptions["waitHere"];
   /** Only tests: the time of the routes' limits, and of what they say. */
   readonly now?: () => number;
   /** Only tests: where the open catalog of models is taken from, see ai/catalog.ts. */
@@ -262,6 +267,7 @@ export const buildApp = (
     savesTo: (signedIn) =>
       platform.ready() ? (platform.repositories?.()?.savesToFor(signedIn) ?? "none") : "github",
     ...(platform.connectOnly && { connectOnly: platform.connectOnly }),
+    ...(platform.waitHere && { waitHere: platform.waitHere }),
   });
 
   // Syncing projects.

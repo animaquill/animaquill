@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildApp } from "@animaquill/server/app.ts";
 import { bindingSecretOf, localCredentials } from "@animaquill/server/auth/local-credentials.ts";
+import { HOSTED_CREDENTIALS, PLAIN_HTTP_CREDENTIALS } from "@animaquill/server/auth/credentials.ts";
+import { Workspace, WORKSPACE, WORKSPACE_PEOPLE } from "@animaquill/server/workspace.ts";
 import { loadConfig, readIfThere, type Config } from "@animaquill/server/config.ts";
 import { createDatabase, MIGRATIONS, migrationsDue } from "@animaquill/server/database.ts";
 import { localRoutes } from "@animaquill/server/local/routes.ts";
@@ -15,6 +17,7 @@ import { ADMIN_PREFIX, type LocalServerState } from "@animaquill/server/local/ro
 import { masterKeyOf, passwordOf, prepareDataDir } from "./data-dir.ts";
 import { exportServer, type Connection } from "./data.ts";
 import { adminRequest, newAdminKey, takeLock, type HeldLock } from "./lock.ts";
+import { ListenRefused, type ListenOptions } from "./listen.ts";
 import { fileLogger, openLogs, type LogFiles } from "./logs.ts";
 import { checkedOpening, OpenPages, type Opening } from "./open-page.ts";
 import {
@@ -59,7 +62,9 @@ import {
  * the site (server.ts of this package), the API (`startServer`) and the worker (`startWorker`) of
  * `@animaquill/server`, and PostgreSQL as a program of its own (postgres.ts), for the person who
  * started it alone, without signing in: see `@animaquill/server`'s local/ and
- * auth/local-credentials.ts. Projects are saved to repositories in the data folder until people
+ * auth/local-credentials.ts. Or, with `listen`, for a team, who sign in through GitHub, those on its
+ * list (workspace.ts of `@animaquill/server`), with nothing of the way in from the terminal.
+ * Projects are saved to repositories in the data folder until people
  * make a GitHub App of their own in "设置 › 服务器" (github-app.ts), with which the API and the
  * worker start again, and connect their account of GitHub: then to GitHub. What the terminal says,
  * `say` says; the rest goes to the log.
@@ -75,6 +80,12 @@ export interface BackendOptions {
   /** A PostgreSQL of people's own, as `postgres://user:password@host:port/database`. */
   readonly database?: string | undefined;
   readonly say: (line: string) => void;
+  /**
+   * For a team, which other computers reach (`--listen`, see listen.ts): people sign in through
+   * GitHub, those on the list; nobody from the terminal. For the person of this computer alone
+   * unless said.
+   */
+  readonly listen?: ListenOptions | undefined;
   /** Only tests: the step after which an upgrade of PostgreSQL fails, see upgrade.ts. */
   readonly upgradeFault?: UpgradeFault | undefined;
   /**
@@ -222,6 +233,7 @@ async function start(
     scenePage: options.scenePage,
     port: options.port,
     backend: () => api,
+    listen: options.listen?.address,
   });
   undo.push(() => server.close());
   const editor = server.sites.editor;
@@ -264,17 +276,14 @@ async function start(
   }
 
   // What the database has, before anything writes to it: a newer version's is refused.
-  const check = createDatabase(
-    {
-      host: database["DATABASE_HOST"]!,
-      port: Number(database["DATABASE_PORT"]),
-      name: database["DATABASE_NAME"]!,
-      user: database["DATABASE_USER"]!,
-      password: database["DATABASE_PASSWORD"],
-    },
-    log,
-    "animaquill-local",
-  );
+  const reach = {
+    host: database["DATABASE_HOST"]!,
+    port: Number(database["DATABASE_PORT"]),
+    name: database["DATABASE_NAME"]!,
+    user: database["DATABASE_USER"]!,
+    password: database["DATABASE_PASSWORD"],
+  };
+  const check = createDatabase(reach, log, "animaquill-local");
   let due: number;
   let madeAgain = false;
   try {
@@ -312,7 +321,7 @@ async function start(
         AQ_LOCAL_REPOS: "on",
         ...(options.github?.webUrl !== undefined && { GITHUB_URL: options.github.webUrl }),
         ...(options.github?.apiUrl !== undefined && { GITHUB_API_URL: options.github.apiUrl }),
-        ...(app && githubSettingsOf(dataDir, app)),
+        ...(app ? githubSettingsOf(dataDir, app) : options.listen?.githubApp),
       },
       readIfThere,
     ),
@@ -339,6 +348,32 @@ async function start(
   let config = settingsWith(githubApp);
   for (const problem of config.problems) log.info({}, `settings: ${problem}`);
   const masterKey = config.masterKeys?.[0];
+  const listen = options.listen;
+  if (listen) {
+    // Everything a team's server needs is there, or it does not start: see listen.ts.
+    const missing: string[] = [];
+    if (!masterKey) missing.push(`主密钥：${join(dataDir, "master.key")} 不是主密钥。`);
+    const { github } = config;
+    if (
+      !github.appId ||
+      !github.clientId ||
+      !github.clientSecret ||
+      !github.privateKey ||
+      github.problems.length > 0
+    )
+      missing.push(
+        `GitHub App 用不了${github.problems.length > 0 ? `：${github.problems.join("；")}` : ""}。`,
+      );
+    if (missing.length > 0) throw new ListenRefused(missing);
+    // The fixed part of the list, as given this time: those no longer in it are out at once.
+    const fixing = createDatabase(reach, log, "animaquill-local");
+    try {
+      const out = await Workspace.fix(fixing.db, listen.allow);
+      if (out > 0) log.info({ out }, "people no longer on the list were signed out");
+    } finally {
+      await fixing.close().catch(() => {});
+    }
+  }
   if (!masterKey) throw new Error(`${join(dataDir, "master.key")} is not a master key`);
   const bindingSecret = bindingSecretOf(masterKey.key);
   const tokens = new OneTimeTokens();
@@ -552,8 +587,10 @@ async function start(
     const withGitHub =
       config.github.privateKey !== undefined && config.github.clientId !== undefined;
     const started = startServer(config, {
-      withoutGitHub: true,
-      connectOnly: true,
+      // Everyone of the workspace sees every project; alone, that is the person of this machine.
+      access: WORKSPACE,
+      // A team signs in through GitHub, those on the list; alone, nobody does.
+      ...(listen ? { people: WORKSPACE_PEOPLE } : { withoutGitHub: true, connectOnly: true }),
       githubCallbackUrl: githubBack.callback,
       ...(withGitHub && {
         withoutWebhooks: { everyMs: options.github?.pollMs },
@@ -564,7 +601,11 @@ async function start(
           settings,
           {
             ...platform,
-            credentials: localCredentials(bindingSecret),
+            credentials: listen
+              ? listen.http
+                ? PLAIN_HTTP_CREDENTIALS
+                : HOSTED_CREDENTIALS
+              : localCredentials(bindingSecret),
             extend: localRoutes({
               editor,
               tokens,
@@ -572,7 +613,8 @@ async function start(
               adminKey,
               instance: lock.note.instance,
               version,
-              open: issue,
+              // A team's server opens without signing in: people come through GitHub.
+              open: listen ? async () => ({ url: `${editor}/` }) : issue,
               server: {
                 ...serverState({
                   dataDir,
@@ -583,8 +625,12 @@ async function start(
                   // The folder it runs on is never one of those before; this keeps it so.
                   running: (name) => postgres !== undefined && name === folderOf(postgres.major),
                 }),
-                github: githubHooks,
+                // A team's server takes its App as it was made, or as the environment gives it.
+                ...(!listen && { github: githubHooks }),
               },
+              ...(listen && {
+                listen: { workspace: new Workspace(() => platform.db?.()), http: listen.http },
+              }),
               exportData: (dir) => exportWhileRunning(dir),
               manifests,
               ...(platform.connectOnly && { installations: platform.connectOnly.installed }),
@@ -686,6 +732,7 @@ async function start(
     server,
     log: logs.path,
     addressToOpen: async () => {
+      if (listen) return { url: `${editor}/` };
       const { url, page } = await issue();
       return { url, page: pathToFileURL(page).href };
     },

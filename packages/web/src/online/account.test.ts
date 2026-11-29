@@ -48,6 +48,28 @@ describe("who is signed in", () => {
   });
 });
 
+describe("who waits to be let in", () => {
+  it("is who GitHub said, with the picture from GitHub only, and who to ask where said", () => {
+    expect(
+      describeSession({
+        status: "signedOut",
+        waiting: { login: "carol", avatarUrl: `${GITHUB_PICTURES}/u/3?v=4`, ask: "Ada" },
+      }),
+    ).toEqual({
+      status: "signedOut",
+      waiting: { name: "carol", picture: `${GITHUB_PICTURES}/u/3?v=4&s=64`, ask: "Ada" },
+    });
+    expect(
+      describeSession({
+        status: "signedOut",
+        waiting: { login: "carol", avatarUrl: "https://elsewhere.example.com/c", ask: null },
+      }),
+    ).toEqual({ status: "signedOut", waiting: { name: "carol" } });
+    for (const waiting of [null, {}, { login: "" }, { login: 3 }])
+      expect(describeSession({ status: "signedOut", waiting })).toEqual({ status: "signedOut" });
+  });
+});
+
 describe("the cloud space", () => {
   it("is what the server says, or a mistake", () => {
     expect(describeSpace({ mode: "readonly", limit: 10, used: 3 })).toEqual({

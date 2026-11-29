@@ -1,4 +1,4 @@
-import type { Tx } from "../database.ts";
+import type { Executor, Tx } from "../database.ts";
 
 /**
  * Who may get an account. Someone GitHub knows who has none yet is either let in as they sign in
@@ -16,9 +16,25 @@ export interface PeoplePolicy {
   admit?(tx: Tx, person: GitHubPerson, at: Date): Promise<Admitted | undefined>;
   /**
    * In the transaction that makes the account: undefined where the code is not one (any more), or
-   * what to note of it once the account is there, in the same transaction.
+   * what to note of it once the account is there, in the same transaction. `person`: who waits.
    */
-  redeem(tx: Tx, code: string, at: Date): Promise<Admitted | undefined>;
+  redeem(tx: Tx, code: string, at: Date, person: GitHubPerson): Promise<Admitted | undefined>;
+  /**
+   * Whether someone who has an account may sign in through GitHub now: yes unless said. Asked in
+   * the transaction of the sign-in, with what GitHub just said of them, and of a sign-up that waits
+   * once the account is there. Where not, they wait as someone new does (`signups`), and `redeem`
+   * is asked again as they try. The person of the machine of `npx animaquill` is asked too, where
+   * they come through GitHub.
+   */
+  stays?(tx: Tx, person: GitHubPerson, userId: string): Promise<boolean>;
+  /**
+   * Where someone waits who may not get in: on the page for an invite code unless said. With this,
+   * as for a list of who may with no codes (a server of one team): on the page they set out from,
+   * which hears from `GET /api/auth/session` that they wait and who to ask (`ask`, the login on
+   * GitHub of whoever lets people in, where there is one), and asks again with
+   * `POST /api/auth/signup` and an empty code.
+   */
+  readonly waitHere?: { readonly ask: (db: Executor) => Promise<string | undefined> };
 }
 
 /** Who someone is on GitHub, as signing in found out. */

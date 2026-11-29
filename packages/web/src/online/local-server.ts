@@ -1,4 +1,9 @@
-import type { LocalGitHubOutcome, LocalServerAccess, LocalServerState } from "@animaquill/host";
+import type {
+  LocalGitHubOutcome,
+  LocalServerAccess,
+  LocalServerState,
+  MemberServerState,
+} from "@animaquill/host";
 import { REQUEST_HEADER } from "./headers.ts";
 
 /** Where the server says how a step of setting up GitHub ended, see auth/return-to.ts there. */
@@ -72,7 +77,7 @@ export function serverLocal(request: typeof fetch): LocalServerAccess {
               await response.body?.cancel().catch(() => {});
               throw new Error(`The server answered ${response.status}`);
             }
-            return (await response.json()) as LocalServerState;
+            return (await response.json()) as LocalServerState | MemberServerState;
           }
           await response.body?.cancel().catch(() => {});
         } catch (error) {
@@ -117,6 +122,26 @@ export function serverLocal(request: typeof fetch): LocalServerAccess {
       const taken = outcome;
       outcome = undefined;
       return taken;
+    },
+    async addPerson(login) {
+      const response = await request("/api/local/server/workspace", {
+        method: "POST",
+        cache: "no-store",
+        headers: { ...change, "content-type": "application/json" },
+        body: JSON.stringify({ login }),
+      });
+      if (response.status === 400) {
+        await response.body?.cancel().catch(() => {});
+        return "invalid";
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`The server answered ${response.status}`);
+      }
+      return ((await response.json()) as { done: "added" | "there" }).done;
+    },
+    removePerson: async (key) => {
+      await ask(`/workspace/${encodeURIComponent(key)}`, { method: "DELETE", headers: change });
     },
     masterKey: async () => (await ask("/master-key", { method: "POST", headers: change })).text(),
     keySaved: async (fingerprint) => {

@@ -35,13 +35,37 @@ export class Backend {
 
   /** What its environment has besides, as a GitHub of tests (`AQ_GITHUB_URL`). */
   readonly env: Readonly<Record<string, string>>;
+  /** What its command line has besides, as `--listen` for a team. */
+  readonly args: readonly string[];
 
   /** `dataDir`: a data folder of another start, as when it runs on another port. */
-  constructor(port: number, env: Readonly<Record<string, string>> = {}, dataDir?: string) {
+  constructor(
+    port: number,
+    env: Readonly<Record<string, string>> = {},
+    dataDir?: string,
+    args: readonly string[] = [],
+  ) {
     this.port = port;
     this.env = env;
+    this.args = args;
     this.dataDir = dataDir ?? join(tmpdir(), `animaquill-e2e-backend-${port}`);
     this.editor = `http://animaquill.localhost:${port}`;
+  }
+
+  /** The command line with these arguments in place of its own, to its end: how it ended, and what it said. */
+  async run(args: readonly string[]): Promise<{ code: number | null; output: string }> {
+    const user = notRoot();
+    if (user) await findPrograms();
+    const child = spawn(process.execPath, [CLI, ...args], {
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, ...(user && { HOME: user.home }), AQ_DATA_DIR: "", ...this.env },
+      ...(user && { uid: user.uid, gid: user.gid }),
+    });
+    let output = "";
+    child.stdout?.on("data", (part: Buffer) => (output += part.toString()));
+    child.stderr?.on("data", (part: Buffer) => (output += part.toString()));
+    const code = await new Promise<number | null>((done) => child.once("exit", done));
+    return { code, output };
   }
 
   /** Starts it, and waits until its API is ready. */
@@ -52,7 +76,7 @@ export class Backend {
     mkdirSync(join(tmpdir()), { recursive: true });
     const child = spawn(
       process.execPath,
-      [CLI, "--no-open", "--port", String(this.port), "--data-dir", this.dataDir],
+      [CLI, "--no-open", "--port", String(this.port), "--data-dir", this.dataDir, ...this.args],
       {
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, ...(user && { HOME: user.home }), AQ_DATA_DIR: "", ...this.env },

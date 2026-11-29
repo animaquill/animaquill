@@ -406,12 +406,14 @@ export const createAccounts = ({
           .where(eq(users.githubId, person.id))
           .returning({ id: users.id, disabledAt: users.disabledAt });
         if (user?.disabledAt) return failed("disabled", returnTo);
-        if (user) {
+        const who = { id: person.id, login: person.login };
+        // Someone with an account, unless the policy holds them back now: then they wait below.
+        if (user && (!people.stays || (await people.stays(tx, who, user.id)))) {
           const sessionId = await signInAs(tx, user.id, tokens, userAgent, at);
           return { kind: "signedIn", sessionId, returnTo };
         }
         // Someone the policy lets in as they come: their account is made now.
-        const admitted = await people.admit?.(tx, { id: person.id, login: person.login }, at);
+        const admitted = user ? undefined : await people.admit?.(tx, who, at);
         if (admitted) {
           const [made] = await tx
             .insert(users)
@@ -644,15 +646,20 @@ export const createAccounts = ({
             return { kind: "expired" };
           }
           let userId = existing?.id;
+          const who = { id: pending.githubId, login: pending.login };
+          const wrong = async (): Promise<RedeemResult> => {
+            const failures = pending.failures + 1;
+            if (failures >= SIGNUP_MAX_FAILURES)
+              await tx.delete(signups).where(eq(signups.idHash, idHash));
+            else await tx.update(signups).set({ failures }).where(eq(signups.idHash, idHash));
+            return { kind: "invalid", triesLeft: Math.max(0, SIGNUP_MAX_FAILURES - failures) };
+          };
+          // Someone with an account the policy holds back (see `finishLogin`): as for a wrong code.
+          if (userId !== undefined && people.stays && !(await people.stays(tx, who, userId)))
+            return wrong();
           if (userId === undefined) {
-            const admitted = await people.redeem(tx, code, at);
-            if (!admitted) {
-              const failures = pending.failures + 1;
-              if (failures >= SIGNUP_MAX_FAILURES)
-                await tx.delete(signups).where(eq(signups.idHash, idHash));
-              else await tx.update(signups).set({ failures }).where(eq(signups.idHash, idHash));
-              return { kind: "invalid", triesLeft: Math.max(0, SIGNUP_MAX_FAILURES - failures) };
-            }
+            const admitted = await people.redeem(tx, code, at, who);
+            if (!admitted) return wrong();
             const [user] = await tx
               .insert(users)
               .values({

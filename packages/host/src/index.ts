@@ -1090,6 +1090,40 @@ export interface LocalServerState {
   readonly upgradeFailed?: { readonly from: number; readonly to: number; readonly reason: string };
   /** Saving projects to GitHub, with a GitHub App of people's own: see `LocalGitHubState`. */
   readonly github?: LocalGitHubState;
+  /** Who may, where the server is for a team (`--listen`): see `WorkspaceState`. */
+  readonly workspace?: WorkspaceState;
+}
+
+/**
+ * The list of who may on a server of one team (`npx animaquill --listen`): everyone on it sees and
+ * changes every project, signed in through GitHub.
+ */
+export interface WorkspaceState {
+  readonly people: readonly WorkspacePerson[];
+  /** Whether the person who asks changes the list: whoever runs the server. */
+  readonly manage: boolean;
+  /** The server answers over plain HTTP, as whoever runs it allowed on purpose. */
+  readonly http: boolean;
+}
+
+export interface WorkspacePerson {
+  /** What the entry is known by, to take it off. */
+  readonly key: string;
+  /** The name on GitHub. */
+  readonly login: string;
+  /** Given as the server was started: only that changes it. */
+  readonly fixed: boolean;
+  /** Whoever runs the server. */
+  readonly deployer: boolean;
+  /** Someone of this name signed in: the entry is that account's, also as it is renamed. */
+  readonly seen: boolean;
+}
+
+/** What someone on the list sees of a team's server who does not run it: the list alone. */
+export interface MemberServerState {
+  readonly member: true;
+  readonly version: string;
+  readonly workspace: WorkspaceState;
 }
 
 /**
@@ -1148,7 +1182,14 @@ export type LocalGitHubOutcome =
 
 /** The server on this computer, for its settings. Rejects where it cannot be reached. */
 export interface LocalServerAccess {
-  read(): Promise<LocalServerState>;
+  read(): Promise<LocalServerState | MemberServerState>;
+  /**
+   * Puts someone on the list of a team's server, by their name on GitHub: "there" where they are,
+   * "invalid" for a name that cannot be one. Rejects where it cannot be reached.
+   */
+  addPerson(login: string): Promise<"added" | "there" | "invalid">;
+  /** Takes someone off the list (`WorkspacePerson.key`): their sessions end at once. */
+  removePerson(key: string): Promise<void>;
   /**
    * Leaves for GitHub to make the App, on the person's account or on `organization`'s: the page
    * comes back with how it went (`takeGitHubOutcome`).
@@ -2529,7 +2570,15 @@ export type SignInOutcome =
 export type AccountSnapshot =
   /** Not known yet, or the host could not find out. */
   | { readonly status: "unknown" }
-  | { readonly status: "signedOut" }
+  | {
+      readonly status: "signedOut";
+      /**
+       * Someone came back from GitHub whom the host does not let in (yet), as a server of one team
+       * that they are not on the list of: who they are there, and who lets people in (`ask`, where
+       * the host says). They get in by trying again (`AccountAccess.tryAgain`) once they are on it.
+       */
+      readonly waiting?: AccountWaiting;
+    }
   | {
       readonly status: "signedIn";
       /**
@@ -2551,6 +2600,16 @@ export type AccountSnapshot =
        */
       readonly repositories?: "github" | "local" | "none";
     };
+
+/** Who waits to be let in, see `AccountSnapshot`. */
+export interface AccountWaiting {
+  /** Their name on GitHub, as they would give it to be let in. */
+  readonly name: string;
+  /** An https address of the account's picture. */
+  readonly picture?: string;
+  /** The name on GitHub of whoever lets people in, where the host says. */
+  readonly ask?: string;
+}
 
 /**
  * Signing in and out, where the host has accounts. The host knows how; the editor only shows where
@@ -2577,6 +2636,15 @@ export interface AccountAccess {
   signIn(returnTo?: string): void;
   /** Leaves the page to install the GitHub App on the account, and comes back. */
   installApp(): void;
+  /**
+   * Whoever waits to be let in (`AccountSnapshot.waiting`) tries again: "signedIn", and the page
+   * goes where they set out for; "notYet" where they still may not; "expired" where what GitHub
+   * gave is too old, or was tried too often, and they sign in again. Rejects where the host could
+   * not be reached. Missing where nobody waits on this host's pages.
+   */
+  tryAgain?(): Promise<"signedIn" | "notYet" | "expired">;
+  /** Whoever waits gives up, and the page is as for anybody who is not signed in. */
+  stopWaiting?(): Promise<void>;
   /** Rejects when the host could not be reached: people are then still signed in. */
   signOut(): Promise<void>;
   /**

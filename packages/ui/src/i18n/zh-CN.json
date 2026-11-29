@@ -979,6 +979,15 @@
         }
       },
       "server": {
+        "http": {
+          "name": "连接",
+          "keywords": "http https 加密 不安全 cookie 网络 allow-http"
+        },
+        "people": {
+          "name": "能登录的人",
+          "help": "名单里的人用 GitHub 登录，能看能改所有项目。",
+          "keywords": "workspace team allow list 名单 白名单 团队 成员 登录 加人 删人 github 用户名"
+        },
         "masterKey": {
           "name": "主密钥",
           "help": "加密服务器上存的 AI key。数据目录丢了、换电脑搬数据时要用它，它不在备份里。",
@@ -1175,6 +1184,26 @@
     },
     "localServer": {
       "failed": "读不到这台电脑上的服务器。",
+      "workspace": {
+        "http": "用的是 http，没有加密：网络上的其他人能看到登录用的 cookie 和项目内容。只在可信的网络里这样用。",
+        "onlyDeployer": "名单里的人用 GitHub 登录，能看能改所有项目。只有部署的人 {{login}} 能加人、删人。",
+        "deployer": "部署的人",
+        "you": "（你）",
+        "fixed": "启动时给的",
+        "fixedHelp": "在启动命令里（--allow）给出的，要改得改启动命令后重新启动。",
+        "notSeen": "还没登录过",
+        "remove": "移出",
+        "removeOf": "把 {{login}} 移出名单",
+        "removeTitle": "把 {{login}} 移出名单？",
+        "removeMessage": "{{login}} 会马上被退出登录，开着的项目也会断开。他建的项目和改过的内容都留着，以后加回来就能接着用。",
+        "removeFailed": "没能移出名单，稍后再试。",
+        "login": "GitHub 用户名",
+        "loginHint": "GitHub 用户名",
+        "loginInvalid": "GitHub 用户名只有字母、数字和连字符。",
+        "add": "加进名单",
+        "there": "{{login}} 已经在名单里了。",
+        "addFailed": "没能加进名单，稍后再试。"
+      },
       "databaseOwn": "PostgreSQL {{major}}（随 AnimaQuill 带的）",
       "databaseGiven": "自己的 PostgreSQL（--database）",
       "upgradeFailed": "升级到 PostgreSQL {{to}} 没成功，还在用 {{from}}，数据没有动，下次启动会再试。原因：{{reason}}",
@@ -6678,7 +6707,20 @@
     "safari": "Safari 会清掉 7 天没打开的网站的数据，离线请用 Chrome 或 Edge。",
     "safariSignIn": "登录用在线模式",
     "connecting": "正在连接服务器…",
-    "fromTerminal": "请从启动 AnimaQuill 的终端里打开那个网址，或者运行 npx animaquill open。"
+    "fromTerminal": "请从启动 AnimaQuill 的终端里打开那个网址，或者运行 npx animaquill open。",
+    "waiting": {
+      "title": "你还不在这台服务器的名单里",
+      "ask": "把下面的 GitHub 用户名发给 {{name}}，请他在“设置 › 服务器”里把你加进名单，加好以后点“再试一次”。",
+      "askNobody": "把下面的 GitHub 用户名发给部署这台服务器的人，请他把你加进名单，加好以后点“再试一次”。",
+      "yourName": "你的 GitHub 用户名",
+      "copy": "复制用户名",
+      "copied": "已复制。",
+      "copyFailed": "没能复制，请手动选中复制。",
+      "notYet": "名单里还没有你。加好以后再试一次。",
+      "failed": "现在连不上服务器，稍后再试。",
+      "tryAgain": "再试一次",
+      "other": "回到登录页"
+    }
   },
   "saveToFolder": {
     "action": "保存到文件夹…",

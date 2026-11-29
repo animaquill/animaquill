@@ -18,6 +18,7 @@ import {
   PostgresFailed,
 } from "./backend/postgres.ts";
 import { NewerPostgres, OlderPostgres, startBackend } from "./backend/run.ts";
+import { ListenRefused, listenProblems, type ListenOptions } from "./backend/listen.ts";
 import { serverExport, serverImport } from "./backend/commands.ts";
 import { DataRefused } from "@animaquill/server/data/transfer.ts";
 import { check, describe, guide } from "./mcp/commands.ts";
@@ -77,6 +78,16 @@ const HELP = `用法：animaquill [选项]
   --port <端口>      使用的端口，默认 ${LOCAL_PORT}。浏览器里的项目和设置跟着端口走，
                      换了端口就看不到原来端口下的项目，平时不要改。
   --no-open          不自动打开浏览器
+  --listen <地址>    给一个团队用：在这个地址上监听（0.0.0.0 是所有网卡），别的电脑也能访问。
+                     大家用 GitHub 登录，只有名单里的人能进，能看能改所有项目；没有免登录。
+                     要同时给出下面几项，缺一项不启动：
+    --allow <用户名,…>     名单（GitHub 用户名，第一个是部署的人，只有他能在设置里加人、删人），
+                           也可以用环境变量 AQ_ALLOW
+    --public-origin <网址> 大家打开的网址，要是 https 的
+    --allow-http           确实要用 http 时加上（网络上的人能看到登录的 cookie 和项目内容）
+                     GitHub App 用不带 --listen 时在“设置 › 服务器”里建好的，或者用环境变量
+                     GITHUB_APP_ID、GITHUB_APP_SLUG、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、
+                     GITHUB_APP_PRIVATE_KEY_FILE 给出
   -v, --version      显示版本
   -h, --help         显示这段说明
 `;
@@ -194,6 +205,12 @@ async function runCommand(name: string, argv: readonly string[]): Promise<number
 function portsFromEnvironment(): { ports?: { first: number; count: number } } {
   const given = /^(\d+):(\d+)$/.exec(process.env["ANIMAQUILL_RELAY_PORTS"] ?? "");
   return given ? { ports: { first: Number(given[1]), count: Number(given[2]) } } : {};
+}
+
+/** `--listen` without what it needs: everything that is missing, at once. */
+function sayListenRefused(missing: readonly string[]): void {
+  console.error("要用 --listen 给团队用，还缺这些，没有启动：");
+  for (const line of missing) console.error(`  - ${line}`);
 }
 
 /** What the backend could not start for, as people are told, with the way out. */
@@ -334,6 +351,12 @@ async function startOffline(port: number, open: boolean): Promise<number> {
  * open-page.ts), or says the address where no browser opened or none is to be.
  */
 async function openOrSay(opening: Opening, open: boolean, opened?: string): Promise<void> {
+  // A team's server: nothing signs in from here, people come through GitHub.
+  if (!opening.url.includes("#aq-token=")) {
+    if (!(open && (await openBrowser(opening.url))))
+      console.log(`用这个网址打开，用 GitHub 登录：${opening.url}`);
+    return;
+  }
   if (open && opening.page !== undefined && (await openBrowser(opening.page))) {
     console.log(opened ?? "浏览器没有打开时，运行 npx animaquill open。");
     return;
@@ -467,6 +490,10 @@ async function main(argv: readonly string[]): Promise<number> {
         offline: { type: "boolean" },
         "data-dir": { type: "string" },
         database: { type: "string" },
+        listen: { type: "string" },
+        "public-origin": { type: "string" },
+        "allow-http": { type: "boolean" },
+        allow: { type: "string", multiple: true },
         version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
@@ -492,20 +519,55 @@ async function main(argv: readonly string[]): Promise<number> {
     return 2;
   }
   const open = !options["no-open"];
+  const forTeam =
+    options["public-origin"] !== undefined ||
+    options["allow-http"] === true ||
+    options.allow !== undefined;
+  if (options.listen === undefined && forTeam) {
+    console.error("--allow、--public-origin、--allow-http 只和 --listen 一起用。");
+    return 2;
+  }
+  if (options.offline && options.listen !== undefined) {
+    console.error("--listen 要用在线模式，不能和 --offline 一起用。");
+    return 2;
+  }
   if (options.offline) return startOffline(port, open);
   const { database, warning } = databaseFrom(options.database);
   if (warning) console.error(warning);
   const why = await noBackendHere(database);
   if (why) {
     console.log(why);
+    if (options.listen !== undefined) {
+      console.error("--listen 要用在线模式，没有启动。");
+      return 1;
+    }
     return startOffline(port, open);
+  }
+  const dataDir = dataDirFrom(options["data-dir"]);
+  let listen: ListenOptions | undefined;
+  if (options.listen !== undefined) {
+    const checked = await listenProblems(
+      {
+        address: options.listen,
+        publicOrigin: options["public-origin"],
+        allowHttp: options["allow-http"] === true,
+        allow: options.allow ?? [],
+      },
+      { env: process.env, port, dataDir },
+    );
+    if ("problems" in checked) {
+      sayListenRefused(checked.problems);
+      return 1;
+    }
+    listen = checked.options;
   }
 
   console.log(`AnimaQuill ${version}`);
   let backend;
   try {
     backend = await startBackend({
-      dataDir: dataDirFrom(options["data-dir"]),
+      dataDir,
+      listen,
       port,
       version,
       site: built("site"),
@@ -515,7 +577,8 @@ async function main(argv: readonly string[]): Promise<number> {
       github: githubFromEnvironment(),
     });
   } catch (error) {
-    sayRefused(error, undefined);
+    if (error instanceof ListenRefused) sayListenRefused(error.missing);
+    else sayRefused(error, undefined);
     return 1;
   }
   if (backend.kind === "running") {
@@ -529,7 +592,15 @@ async function main(argv: readonly string[]): Promise<number> {
   }
 
   console.log(`已启动：${backend.server.sites.editor}/`);
-  console.log("请用 Chrome 或 Edge 打开。只有这台电脑能访问。按 Ctrl+C 停止。");
+  if (listen) {
+    console.log(
+      `在 ${listen.address} 上监听，名单里的人用 GitHub 登录（${listen.allow.length} 个人，部署的人是 ${listen.allow[0]}）。按 Ctrl+C 停止。`,
+    );
+    if (listen.http)
+      console.log(
+        "注意：用的是 http，网络上的其他人能看到登录用的 cookie 和项目内容。只在可信的网络里这样用。",
+      );
+  } else console.log("请用 Chrome 或 Edge 打开。只有这台电脑能访问。按 Ctrl+C 停止。");
   await openOrSay(await backend.addressToOpen(), open);
 
   let signals = 0;

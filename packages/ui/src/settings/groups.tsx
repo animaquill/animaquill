@@ -5,12 +5,15 @@ import type {
   LocalGitHubOutcome,
   LocalGitHubState,
   LocalServerState,
+  MemberServerState,
   UndoUsage,
+  WorkspacePerson,
+  WorkspaceState,
 } from "@animaquill/host";
 import { TOOL_CALL_LIMITS } from "@animaquill/agent";
 import type { VideoCodecName } from "@animaquill/media";
 import type { TFunction } from "i18next";
-import { Check, Copy, ExternalLink, Loader, TriangleAlert } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader, Lock, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
@@ -568,7 +571,7 @@ const IMPORT_COMMAND = "npx animaquill server import <文件夹> --master-key <�
 export function ServerGroup() {
   const { localServer, notifications } = useWorkbench();
   const { t } = useTranslation();
-  const [state, setState] = useState<LocalServerState | "failed">();
+  const [state, setState] = useState<LocalServerState | MemberServerState | "failed">();
   const read = useCallback(
     async () =>
       localServer?.read().then(setState, (error: unknown) => {
@@ -576,7 +579,8 @@ export function ServerGroup() {
         // Gone while it started again with a GitHub App (or without one): it did not come back,
         // which is said where that began, with what to do.
         setState((before) => {
-          if (before === undefined || before === "failed" || !before.github) return "failed";
+          if (before === undefined || before === "failed" || "member" in before || !before.github)
+            return "failed";
           const { problem, ...github } = before.github;
           if (github.running !== "starting" && github.running !== "failed") return "failed";
           return {
@@ -610,8 +614,16 @@ export function ServerGroup() {
         </div>
       </GroupPage>
     );
+  // Someone on the list of a team's server who does not run it: the list, and nothing else.
+  if ("member" in state)
+    return (
+      <GroupPage title={t("settings.groups.server")}>
+        <WorkspaceRows workspace={state.workspace} onChange={read} />
+      </GroupPage>
+    );
   return (
     <GroupPage title={t("settings.groups.server")}>
+      {state.workspace && <WorkspaceRows workspace={state.workspace} onChange={read} />}
       <MasterKeyRow state={state} onChange={read} />
       {state.github && <GitHubSetup github={state.github} onChange={read} />}
       <RowsHeading>{t("settings.localServer.data")}</RowsHeading>
@@ -669,6 +681,167 @@ export function ServerGroup() {
         }
       />
     </GroupPage>
+  );
+}
+
+/** What GitHub's logins look like, as the server takes them: letters, digits and hyphens. */
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+
+/**
+ * Who may, on a team's server (`npx animaquill --listen`): plain HTTP said first, where it is; then
+ * everyone on the list, with what of each matters (whoever runs it, given as it started and so
+ * fixed, not signed in yet), and, for whoever runs it, a name to add and each to take off. Everyone
+ * else reads the list, and who changes it.
+ */
+function WorkspaceRows(props: {
+  readonly workspace: WorkspaceState;
+  readonly onChange: () => void;
+}) {
+  const { localServer, dialogs, notifications, account } = useWorkbench();
+  const { t } = useTranslation();
+  const who = useAccount(account);
+  const me = who.status === "signedIn" ? who.name.toLowerCase() : undefined;
+  const [login, setLogin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { people, manage, http } = props.workspace;
+  if (!localServer) return null;
+  const given = login.trim().replace(/^@/, "");
+  const invalid = given !== "" && !GITHUB_LOGIN.test(given);
+  const deployer = people.find((each) => each.deployer);
+  const add = async () => {
+    if (given === "" || invalid) return;
+    setBusy(true);
+    try {
+      const done = await localServer.addPerson(given);
+      if (done === "there")
+        notifications.push(t("settings.localServer.workspace.there", { login: given }));
+      if (done !== "invalid") setLogin("");
+      props.onChange();
+    } catch (error) {
+      console.warn("Someone could not be put on the list", error);
+      notifications.push(t("settings.localServer.workspace.addFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (person: WorkspacePerson) => {
+    const sure = await dialogs.confirm({
+      title: t("settings.localServer.workspace.removeTitle", { login: person.login }),
+      message: t("settings.localServer.workspace.removeMessage", { login: person.login }),
+      confirm: t("settings.localServer.workspace.remove"),
+      danger: true,
+    });
+    if (!sure) return;
+    await localServer.removePerson(person.key).then(props.onChange, (error: unknown) => {
+      console.warn("Someone could not be taken off the list", error);
+      notifications.push(t("settings.localServer.workspace.removeFailed"));
+    });
+  };
+  return (
+    <>
+      {http && (
+        <SettingRow
+          id="server.http"
+          below={
+            <span className={styles.attention} data-testid="server-http">
+              <TriangleAlert size={13} aria-hidden />
+              {t("settings.localServer.workspace.http")}
+            </span>
+          }
+        />
+      )}
+      <SettingRow
+        id="server.people"
+        wide
+        help={
+          manage
+            ? undefined
+            : t("settings.localServer.workspace.onlyDeployer", {
+                login: deployer?.login ?? "",
+              })
+        }
+        below={
+          <>
+            <ul className={styles.people} data-testid="server-people">
+              {people.map((person) => (
+                <li key={person.key} className={styles.person} data-testid="server-person">
+                  <span className={styles.personName}>{person.login}</span>
+                  {person.login.toLowerCase() === me && (
+                    <span className={styles.you}>{t("settings.localServer.workspace.you")}</span>
+                  )}
+                  {person.deployer && (
+                    <span className={styles.tag}>
+                      {t("settings.localServer.workspace.deployer")}
+                    </span>
+                  )}
+                  {person.fixed && (
+                    <span
+                      className={styles.fixed}
+                      title={t("settings.localServer.workspace.fixedHelp")}
+                    >
+                      <Lock size={11} aria-hidden />
+                      {t("settings.localServer.workspace.fixed")}
+                    </span>
+                  )}
+                  {!person.seen && (
+                    <span className={styles.notSeen}>
+                      {t("settings.localServer.workspace.notSeen")}
+                    </span>
+                  )}
+                  {manage && !person.fixed && (
+                    <button
+                      type="button"
+                      className={styles.personRemove}
+                      aria-label={t("settings.localServer.workspace.removeOf", {
+                        login: person.login,
+                      })}
+                      onClick={() => void remove(person)}
+                    >
+                      {t("settings.localServer.workspace.remove")}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {manage && (
+              <form
+                className={styles.addPerson}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void add();
+                }}
+              >
+                <input
+                  className={`${styles.input} ${styles.loginInput}`}
+                  value={login}
+                  placeholder={t("settings.localServer.workspace.loginHint")}
+                  aria-label={t("settings.localServer.workspace.login")}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? "workspace-login-invalid" : undefined}
+                  spellCheck={false}
+                  autoComplete="off"
+                  data-testid="server-person-login"
+                  onChange={(event) => setLogin(event.target.value)}
+                />
+                <button
+                  type="submit"
+                  className={styles.button}
+                  disabled={busy || given === "" || invalid}
+                  data-testid="server-person-add"
+                >
+                  {t("settings.localServer.workspace.add")}
+                </button>
+                {invalid && (
+                  <span className={styles.invalid} id="workspace-login-invalid">
+                    {t("settings.localServer.workspace.loginInvalid")}
+                  </span>
+                )}
+              </form>
+            )}
+          </>
+        }
+      />
+    </>
   );
 }
 

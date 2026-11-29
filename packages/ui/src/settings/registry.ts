@@ -69,6 +69,8 @@ export const SETTING_ITEMS: readonly SettingItem[] = [
   { id: "account.space", group: "account" },
   { id: "account.server", group: "account" },
   { id: "account.chatImages", group: "account" },
+  { id: "server.http", group: "server" },
+  { id: "server.people", group: "server" },
   { id: "server.masterKey", group: "server" },
   { id: "server.github", group: "server" },
   { id: "server.dataDir", group: "server" },

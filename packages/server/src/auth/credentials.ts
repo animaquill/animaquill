@@ -62,6 +62,28 @@ const NAMES: Readonly<Record<"session" | SignInCookie, string>> = {
 };
 
 /**
+ * A site of its own over plain HTTP, as people may run a server of one team on purpose (`npx
+ * animaquill --listen` with `--allow-http`): as `HOSTED_CREDENTIALS`, but browsers take neither
+ * the `__Host-` prefix nor `Secure` from plain HTTP, so the cookies are `aq_session` and so on,
+ * without either. Whatever is on the network between sees them, and every other port of the same
+ * host is sent them: that is what people were warned of.
+ */
+export const PLAIN_HTTP_CREDENTIALS: SessionCredentials = (() => {
+  const names: Readonly<Record<"session" | SignInCookie, string>> = {
+    session: "aq_session",
+    login: "aq_login",
+    signup: "aq_signup",
+    install: "aq_install",
+  };
+  return {
+    sessionOf: (request) => ourValue(readCookies(request.headers.cookie)[names.session]),
+    cookieOf: (request, which) => readCookies(request.headers.cookie)[names[which]],
+    setCookie: (which, value, seconds) => setCookie(names[which], value, seconds, "Lax", false),
+    clearCookie: (which) => setCookie(names[which], "", 0, "Lax", false),
+  };
+})();
+
+/**
  * A site of its own over HTTPS: the session is the cookie `__Host-aq_session`, `HttpOnly`,
  * `Secure`, `SameSite=Lax`, so that the way back from GitHub still brings it; so are the others.
  */

@@ -33,7 +33,10 @@ import {
   repoConflicts,
   repoMerges,
   userChats,
+  users,
+  workspacePeople,
 } from "./schema.ts";
+import { WORKSPACE } from "./workspace.ts";
 import { SyncHub } from "./sync/hub.ts";
 import { wakeCopy } from "./sync/wake.ts";
 import { linkTo, newProject, quiet, world, type World } from "./test/archive-support.ts";
@@ -907,21 +910,46 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
       seed = (seed * 1103515245 + 12345) % 2 ** 31;
       return seed % n;
     };
+    const POLICIES = ["owner", "anyone", "workspace"] as const;
     const servers = {
-      a: { owner: await serverOf(a, OWNER_ONLY), anyone: await serverOf(a, ANYONE) },
-      b: { owner: await serverOf(b, OWNER_ONLY), anyone: await serverOf(b, ANYONE) },
+      a: {
+        owner: await serverOf(a, OWNER_ONLY),
+        anyone: await serverOf(a, ANYONE),
+        workspace: await serverOf(a, WORKSPACE),
+      },
+      b: {
+        owner: await serverOf(b, OWNER_ONLY),
+        anyone: await serverOf(b, ANYONE),
+        workspace: await serverOf(b, WORKSPACE),
+      },
     };
+    // A team's server (workspace.ts): who is on its list changes as it goes, the owner too.
+    const loginOf = async (who: World) =>
+      (await t.db.select({ login: users.login }).from(users).where(eq(users.id, who.userId)))[0]!
+        .login;
+    const keys = { a: (await loginOf(a)).toLowerCase(), b: (await loginOf(b)).toLowerCase() };
+    const listed = { a: false, b: false };
+    await t.db.delete(workspacePeople);
     // What only reads goes on one project; what writes, on one of its own each time.
     const read = await fixture();
-    for (let round = 0; round < 50; round++) {
+    for (let round = 0; round < 80; round++) {
       const route = PROJECT_ROUTES[random(PROJECT_ROUTES.length)]!;
       const who = random(2) === 0 ? "a" : "b";
-      const policy = random(2) === 0 ? "owner" : "anyone";
+      const policy = POLICIES[random(POLICIES.length)]!;
+      for (const each of ["a", "b"] as const) {
+        const on = random(2) === 0;
+        if (on === listed[each]) continue;
+        listed[each] = on;
+        if (on)
+          await t.db.insert(workspacePeople).values({ loginKey: keys[each], login: keys[each] });
+        else await t.db.delete(workspacePeople).where(eq(workspacePeople.loginKey, keys[each]));
+      }
       const f = route.method === "GET" ? read : await fixture();
       const before = await stateOf(f.id);
       const answer = said(await sendAs(servers[who][policy].p, route, f));
-      const refusedByPolicy = who === "b" && policy === "owner";
-      const what = `${round}: ${who} ${policy} ${route.method} ${route.route} → ${JSON.stringify(answer)}`;
+      const refusedByPolicy =
+        (who === "b" && policy === "owner") || (policy === "workspace" && !listed[who]);
+      const what = `${round}: ${who} ${policy} ${JSON.stringify(listed)} ${route.method} ${route.route} → ${JSON.stringify(answer)}`;
       if (refusedByPolicy) {
         expect(answer, what).toEqual(NOT_FOUND);
         await servers[who][policy].hub.idle();

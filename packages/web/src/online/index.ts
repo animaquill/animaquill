@@ -59,11 +59,16 @@ export interface ServerOnlineOptions extends ServerAccountOptions {
    * local.ts. People sign in there from its terminal, not here. Not that unless said.
    */
   readonly local?: { readonly binding: string | undefined } | undefined;
+  /**
+   * The backend of `npx animaquill` for a team (`--listen`): people sign in through GitHub, as on
+   * any site, and its settings are there ("设置 › 服务器"), with its list of who may.
+   */
+  readonly listen?: boolean | undefined;
 }
 
 /** What `startEditor` takes as `online`, for the backend of this site. */
 export function serverOnline(options: ServerOnlineOptions): NonNullable<EditorSite["online"]> {
-  const { editor, version, diagnostics, local } = options;
+  const { editor, version, diagnostics, local, listen } = options;
   const binding = local?.binding;
   return {
     account: () =>
@@ -77,7 +82,7 @@ export function serverOnline(options: ServerOnlineOptions): NonNullable<EditorSi
       cloud: serverCloud({ editor, version, binding }),
       aiRelay: serverRelay(binding),
       // The server of this computer, for its settings.
-      ...(local && {
+      ...((local || listen) && {
         localServer: serverLocal(
           binding === undefined ? fetch.bind(globalThis) : bindingFetch(binding),
         ),

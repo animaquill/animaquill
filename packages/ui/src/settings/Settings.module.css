@@ -957,3 +957,100 @@
     animation: none;
   }
 }
+
+/* The list of who may, on a team's server: one line a person, then a name to add. */
+
+.people {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-height: calc(28px * var(--aq-size-scale));
+  padding: 2px 4px 2px 8px;
+  border-radius: 4px;
+}
+
+.person:hover {
+  background: var(--aq-bg-hover);
+}
+
+.personName {
+  color: var(--aq-text-strong);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--aq-font-12);
+  overflow-wrap: anywhere;
+}
+
+.tag,
+.fixed {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 0 6px;
+  font-size: var(--aq-font-11);
+  line-height: 1.6;
+  border-radius: 3px;
+}
+
+.tag {
+  color: var(--aq-accent);
+  border: 1px solid var(--aq-accent);
+}
+
+.fixed {
+  color: var(--aq-text-muted);
+  border: 1px solid var(--aq-border);
+  cursor: default;
+}
+
+.you,
+.notSeen {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+.personRemove {
+  margin-left: auto;
+  padding: 0 6px;
+  color: var(--aq-text-muted);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.person:hover .personRemove {
+  color: var(--aq-danger-text);
+}
+
+.personRemove:hover {
+  text-decoration: underline;
+}
+
+.addPerson {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.addPerson .loginInput {
+  width: 200px;
+  max-width: 100%;
+  height: calc(26px * var(--aq-size-scale));
+}
+
+.addPerson .invalid {
+  flex-basis: 100%;
+}

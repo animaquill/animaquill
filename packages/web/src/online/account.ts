@@ -1,6 +1,7 @@
 import {
   CloudSignedOut,
   type AccountAccess,
+  type AccountWaiting,
   type AccountSnapshot,
   type AccountSpace,
   type SignInOutcome,
@@ -59,6 +60,18 @@ const pictureOf = (address: unknown, pictures: string): string | undefined => {
 const idOf = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
+/** Who waits to be let in, as the server says it of someone signed out, see auth/routes.ts there. */
+const waitingOf = (value: unknown, pictures: string): AccountWaiting | undefined => {
+  const waiting = value as { login?: unknown; avatarUrl?: unknown; ask?: unknown } | undefined;
+  if (typeof waiting?.login !== "string" || waiting.login === "") return undefined;
+  const picture = pictureOf(waiting.avatarUrl, pictures);
+  return {
+    name: waiting.login,
+    ...(picture && { picture }),
+    ...(typeof waiting.ask === "string" && waiting.ask !== "" && { ask: waiting.ask }),
+  };
+};
+
 /** Who is signed in, as GET /api/auth/session says it, with pictures only from `pictures`. */
 export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): AccountSnapshot => {
   const answer = body as {
@@ -67,9 +80,12 @@ export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): Acco
     user?: { id?: unknown; login?: unknown; avatarUrl?: unknown };
     app?: { installed?: unknown };
     repositories?: unknown;
+    waiting?: unknown;
   } | null;
-  if (answer?.status !== "signedIn" || typeof answer.user?.login !== "string")
-    return { status: "signedOut" };
+  if (answer?.status !== "signedIn" || typeof answer.user?.login !== "string") {
+    const waiting = waitingOf(answer?.waiting, pictures);
+    return { status: "signedOut", ...(waiting && { waiting }) };
+  }
   const picture = pictureOf(answer.user.avatarUrl, pictures);
   // With the person, or next to the status: either is the id of the person on the platform.
   const id = idOf(answer.user.id) ?? idOf(answer.id);
@@ -195,6 +211,45 @@ export function serverAccount(options: ServerAccountOptions = {}): AccountAccess
     },
     installApp() {
       location.assign(`/api/auth/github/install?returnTo=${here()}`);
+    },
+    async tryAgain() {
+      // As without a code: the server lets in whoever is on its list by then.
+      const response = await request("/api/auth/signup", {
+        method: "POST",
+        cache: "no-store",
+        headers: { [REQUEST_HEADER]: "1", "content-type": "application/json" },
+        body: JSON.stringify({ code: "" }),
+      });
+      if (response.status === 400) {
+        await response.body?.cancel().catch(() => {});
+        return "notYet";
+      }
+      if (response.status === 404 || response.status === 410) {
+        await response.body?.cancel().catch(() => {});
+        askedAt = 0;
+        await ask();
+        return "expired";
+      }
+      if (!response.ok) throw new Error(`The platform answered ${response.status}`);
+      const { returnTo } = (await response.json()) as { returnTo?: unknown };
+      location.assign(
+        typeof returnTo === "string" && returnTo.startsWith("/") && !returnTo.startsWith("//")
+          ? returnTo
+          : "/",
+      );
+      return "signedIn";
+    },
+    async stopWaiting() {
+      const response = await request("/api/auth/signup/cancel", {
+        method: "POST",
+        cache: "no-store",
+        headers: { [REQUEST_HEADER]: "1", "content-type": "application/json" },
+        body: "{}",
+      });
+      await response.body?.cancel().catch(() => {});
+      if (!response.ok) throw new Error(`The platform answered ${response.status}`);
+      askedAt = Date.now();
+      show({ status: "signedOut" });
     },
     async space() {
       const response = await request("/api/me/storage", {

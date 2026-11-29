@@ -1,5 +1,11 @@
 import "../theme/tokens.css";
-import { onlineScope, type AccountAccess, type AccountSnapshot, type Host } from "@animaquill/host";
+import {
+  onlineScope,
+  type AccountAccess,
+  type AccountSnapshot,
+  type AccountWaiting,
+  type Host,
+} from "@animaquill/host";
 import {
   browserModeMemory,
   clearIfAsked,
@@ -141,6 +147,8 @@ export async function startApp(element: HTMLElement, options: AppOptions): Promi
     await entry.show({
       account,
       problem: snapshot.status === "unknown" ? "unreachable" : outcomeProblem(account),
+      // Back from GitHub, and not let in (yet): who they are, and who to ask.
+      ...(snapshot.status === "signedOut" && snapshot.waiting && { waitingFor: snapshot.waiting }),
       offlineRefused,
       offline: chooseOffline,
       retry: () => location.reload(),
@@ -240,6 +248,8 @@ interface EntryOptions {
   readonly problem: EntryProblem | undefined;
   /** The ways in cannot be pressed yet. */
   readonly waiting?: boolean;
+  /** Someone the server does not let in yet, see `AccountSnapshot.waiting`. */
+  readonly waitingFor?: AccountWaiting;
   /** This browser gets no offline mode, see `startApp`. */
   readonly offlineRefused: boolean;
   readonly offline: () => void;
@@ -266,6 +276,9 @@ function entryOn(element: HTMLElement) {
             fromTerminal={options.account.signInFrom === "terminal"}
             offline={options.offline}
             retry={options.retry}
+            waitingFor={options.waitingFor}
+            tryAgain={options.account.tryAgain && (() => options.account.tryAgain!())}
+            stopWaiting={options.account.stopWaiting && (() => options.account.stopWaiting!())}
           />
         </StrictMode>,
       );

@@ -69,7 +69,8 @@ export interface Opening {
 
 /**
  * What `POST /api/local/admin/open` of the backend of `backend.json` answered, once it is sure to
- * be of that backend: its process alive, the address exactly its own with a token, and the page,
+ * be of that backend: its process alive, the address exactly its own with a token (or alone, of a
+ * team's server, where nothing signs in from here), and the page,
  * where there is one, a file of the data folder (not a link) with just that address in it.
  * Undefined for anything else, which is never opened.
  */
@@ -82,6 +83,8 @@ export async function checkedOpening(
   const origin = `http://animaquill.localhost:${backend.port}`;
   if (backend.origin !== origin) return undefined;
   const { url, page } = (body ?? {}) as { url?: unknown; page?: unknown };
+  // A team's server (`--listen`): its address alone, as people sign in through GitHub there.
+  if (url === `${origin}/` && page === undefined) return { url };
   if (typeof url !== "string" || !url.startsWith(`${origin}/#aq-token=`)) return undefined;
   if (!TOKEN.test(url.slice(`${origin}/#aq-token=`.length))) return undefined;
   if (page === undefined) return { url };

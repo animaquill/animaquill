@@ -59,6 +59,12 @@ export interface AuthRoutesOptions {
   /** Where projects are saved for this person, see `RepositoryService.savesTo`: GitHub unless said. */
   readonly savesTo?: (signedIn: SignedIn) => SavesTo;
   /**
+   * Someone who may not get in waits on the page they set out from, not on the page for an invite
+   * code, see `PeoplePolicy.waitHere` of auth/people.ts: `GET /api/auth/session` says who waits,
+   * and who to ask.
+   */
+  readonly waitHere?: { readonly ask: () => Promise<string | undefined> } | undefined;
+  /**
    * The backend of `npx animaquill`: nobody signs in through
    * GitHub there, the person of this machine only connects an account (`Accounts.startConnect`).
    * Leaving to sign in is refused; coming back says how it went in `GITHUB_PARAM`; and coming back
@@ -308,12 +314,15 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
       // Connected to the person who is signed in already: their session stays as it is.
       if (result.kind === "connected") return goBack(reply, result.returnTo, "ok", [clear]);
       if (result.kind === "signup") {
-        return reply
-          .header("set-cookie", [
-            clear,
-            credentials.setCookie("signup", result.signupId, SIGNUP_MS / 1000),
-          ])
-          .redirect(SIGNUP_PAGE, 303);
+        reply.header("set-cookie", [
+          clear,
+          credentials.setCookie("signup", result.signupId, SIGNUP_MS / 1000),
+        ]);
+        // Where people wait on the page they came from, it hears that they do from the session.
+        return reply.redirect(
+          options.waitHere ? safeReturnTo(result.returnTo, origin) : SIGNUP_PAGE,
+          303,
+        );
       }
       // A session that was here before is over: this browser is someone else's now, or theirs again.
       const before = credentials.sessionOf(request);
@@ -330,16 +339,32 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
     { config: { access: { none: "who is signed in" } } },
     async (request, reply) => {
       const id = credentials.sessionOf(request);
-      // Without a session nothing needs the database: the editor asks this every time it opens.
-      if (!id) return { status: "signedOut" };
-      if (!allowed(request, limits.session, id)) return busy(request, reply, limits.session, id);
+      // Without a session (nor a sign-up that waits here) nothing needs the database: the editor
+      // asks this every time it opens.
+      const waits = options.waitHere
+        ? ourValue(credentials.cookieOf(request, "signup"))
+        : undefined;
+      if (!id && !waits) return { status: "signedOut" };
+      const own = id ?? waits;
+      if (!allowed(request, limits.session, own)) return busy(request, reply, limits.session, own);
       const work = accounts();
       if (!work) return reply.code(503).send({ status: "unavailable" });
-      const signedIn = await work.session(id);
-      if (!signedIn) {
-        return reply
-          .header("set-cookie", credentials.clearCookie("session"))
-          .send({ status: "signedOut" });
+      const signedIn = id ? await work.session(id) : undefined;
+      if (!id || !signedIn) {
+        if (id) reply.header("set-cookie", credentials.clearCookie("session"));
+        const pending = waits ? await work.signup(waits) : undefined;
+        if (waits && !pending) reply.header("set-cookie", credentials.clearCookie("signup"));
+        return reply.send({
+          status: "signedOut",
+          // Who waits, as GitHub said they are, and who lets people in: see `PeoplePolicy.waitHere`.
+          ...(pending && {
+            waiting: {
+              login: pending.login,
+              avatarUrl: pending.avatarUrl,
+              ask: (await options.waitHere?.ask().catch(() => undefined)) ?? null,
+            },
+          }),
+        });
       }
       // The cookie lasts as long as the session, which has a longest life, see accounts.ts.
       if (signedIn.renewed) {

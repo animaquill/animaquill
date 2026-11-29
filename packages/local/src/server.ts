@@ -32,6 +32,12 @@ export interface LocalServerOptions {
    * there yet, as it starts. Without it, as with `--offline`, there is no `/api`.
    */
   readonly backend?: () => LocalApi | undefined;
+  /**
+   * Where to listen besides this computer's loopback addresses, for a team (`--listen`, see
+   * backend/listen.ts): an address of this computer, `0.0.0.0` for all of them. Only the loopback
+   * addresses unless said. The page then says that people sign in through GitHub (`BACKEND_META`).
+   */
+  readonly listen?: string | undefined;
 }
 
 /** What answers `/api` of the editor's site: the server's app (`app.routing`) and its WebSocket. */
@@ -40,8 +46,13 @@ export interface LocalApi {
   upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void;
 }
 
-/** The mark of the editor's page that says a backend is there, see `main.ts`. */
-export const BACKEND_META = '<meta name="animaquill-backend" content="local">';
+/**
+ * The mark of the editor's page that says a backend is there, see `main.ts`: "local", for the person
+ * of this computer, who signs in from its terminal; "listen", for a team, who sign in through GitHub.
+ */
+export const backendMeta = (kind: "local" | "listen") =>
+  `<meta name="animaquill-backend" content="${kind}">`;
+export const BACKEND_META = backendMeta("local");
 
 const isApi = (url: string | undefined) =>
   url === "/api" || (url?.startsWith("/api/") ?? false) || (url?.startsWith("/api?") ?? false);
@@ -151,7 +162,8 @@ async function sendFile(
   root: string,
   path: string,
   headers: Record<string, string>,
-  backend = false,
+  /** The mark of the backend, which the page gets: none without one. */
+  backend?: string,
 ) {
   const page = isEditorPage(path);
   const file = join(root, page ? "index.html" : path);
@@ -173,7 +185,7 @@ async function sendFile(
     // The page says the backend is there before anything runs on it.
     let html: Buffer;
     try {
-      html = Buffer.from((await readFile(file, "utf8")).replace("<head>", `<head>${BACKEND_META}`));
+      html = Buffer.from((await readFile(file, "utf8")).replace("<head>", `<head>${backend}`));
     } catch {
       answer(response, 404, "Not found");
       return;
@@ -305,7 +317,9 @@ export function localHandler(options: LocalServerOptions, sites: Sites = localSi
           options.site,
           path,
           headersFor("editor", path, headers),
-          options.backend !== undefined,
+          options.backend === undefined
+            ? undefined
+            : backendMeta(options.listen === undefined ? "local" : "listen"),
         );
         return;
     }
@@ -380,16 +394,29 @@ const closeAll = (servers: readonly Server[]) =>
   ).then(() => undefined);
 
 /**
- * Starts the server on the loopback addresses of this computer and nowhere else. Browsers take names
- * under `localhost` to either loopback, so it listens on both, and fails when either is taken: what
- * answers there would get the editor's storage.
+ * The addresses to listen on: this computer's loopback ones, and where people say, that one too.
+ * An address that takes in a loopback one (`0.0.0.0`, `::`) is in place of it, as both cannot be
+ * listened on at once.
+ */
+export function addressesOf(given: string | undefined): readonly string[] {
+  if (given === undefined || given === "127.0.0.1") return ["127.0.0.1", "::1"];
+  if (given === "::") return ["::"];
+  if (given === "0.0.0.0") return ["0.0.0.0", "::1"];
+  if (given === "::1") return ["127.0.0.1", "::1"];
+  return [given, "127.0.0.1", "::1"];
+}
+
+/**
+ * Starts the server on the loopback addresses of this computer, and nowhere else unless said
+ * (`listen`). Browsers take names under `localhost` to either loopback, so it listens on both, and
+ * fails when either is taken: what answers there would get the editor's storage.
  */
 export async function startLocalServer(options: LocalServerOptions): Promise<LocalServer> {
   const sites = localSites(options.port);
   const handler = localHandler(options, sites);
   const servers: Server[] = [];
   try {
-    for (const address of ["127.0.0.1", "::1"]) {
+    for (const address of addressesOf(options.listen)) {
       const server = createServer(handler);
       server.on("upgrade", upgradeHandler(options, sites));
       if (await listen(server, options.port, address)) servers.push(server);

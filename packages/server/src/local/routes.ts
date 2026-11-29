@@ -19,6 +19,7 @@ import {
   type GitHubBack,
 } from "./github.ts";
 import type { OneTimeTokens } from "./tokens.ts";
+import type { Workspace, WorkspacePerson } from "../workspace.ts";
 
 /**
  * What the backend of `npx animaquill` answers besides the server (design O4 of AnimaQuill Cloud,
@@ -40,6 +41,11 @@ import type { OneTimeTokens } from "./tokens.ts";
  *   `POST master-key/saved` `{fingerprint}` (people said they saved it); `DELETE old/:name` (a
  *   folder of a version of PostgreSQL before). What changes, and the key, only from pages of this
  *   site.
+ * - on a server of one team (`listen`, see workspace.ts): no session for a token; "the person of
+ *   this machine" above is whoever runs it (`Workspace.manages`); `GET /api/local/server` gives
+ *   everyone else on the list the list alone (`MemberServerState`); `POST server/workspace`
+ *   `{login}` puts someone on it, `DELETE server/workspace/:key` takes them off, and their sessions
+ *   with them, both only for whoever runs it.
  * - `/api/local/github/`: saving to GitHub with an App of people's own (local/github.ts), to the
  *   person of this machine: `POST manifest` `{organization?, returnTo?}` (a state in a cookie of this
  *   browser, and `go`); `GET manifest/go` (the page that posts the manifest of that state to
@@ -81,6 +87,27 @@ export interface LocalServerState {
   readonly upgradeFailed?: { readonly from: number; readonly to: number; readonly reason: string };
   /** Saving projects to GitHub, with an App of people's own, see `LocalGitHubState`. */
   readonly github?: LocalGitHubState;
+  /** The list of who may, where the server is one of a team (`--listen`): see `WorkspaceState`. */
+  readonly workspace?: WorkspaceState;
+}
+
+/**
+ * The list of who may, on a server of one team (`npx animaquill --listen`, see workspace.ts), as
+ * "设置 › 服务器" shows it, to everyone on it.
+ */
+export interface WorkspaceState {
+  readonly people: readonly WorkspacePerson[];
+  /** Whether the person who asks changes it: whoever runs the server, see `Workspace.manages`. */
+  readonly manage: boolean;
+  /** The server answers over plain HTTP, as people allowed on purpose (`--allow-http`). */
+  readonly http: boolean;
+}
+
+/** What someone on the list who does not run the server sees of it: the list, and nothing else. */
+export interface MemberServerState {
+  readonly member: true;
+  readonly version: string;
+  readonly workspace: WorkspaceState;
 }
 
 /**
@@ -201,6 +228,12 @@ export interface LocalRoutesOptions {
   readonly manifests?: ManifestStates | undefined;
   /** Asks GitHub where the App is installed now, see `AuthRoutesOptions.connectOnly`. */
   readonly installations?: (() => Promise<boolean>) | undefined;
+  /**
+   * A server of one team (`--listen`): people sign in through GitHub, as on any site, and nobody
+   * without; so no session for a token (`POST /api/local/session` is not there), and what is the
+   * server's own is for whoever runs it (`Workspace.manages`), with the list for everyone on it.
+   */
+  readonly listen?: { readonly workspace: Workspace; readonly http: boolean } | undefined;
 }
 
 export const ADMIN_PREFIX = "/api/local/admin";
@@ -231,29 +264,34 @@ export const localRoutes =
       if (!timingSafeEqual(given, adminKey)) return reply.code(401).send({ error: "unauthorized" });
     };
 
-    app.post<{ Body: { token?: unknown } }>(
-      "/api/local/session",
-      {
-        config: { access: { none: "signing in as the person of this machine" } },
-        preHandler: fromThisSite(editor),
-        bodyLimit: 1024,
-      },
-      async (request, reply) => {
-        if (!tokens.take(request.body?.token)) return reply.code(401).send({ error: "token" });
-        const work = parts.accounts();
-        if (!work) return reply.code(503).send({ error: "unavailable" });
-        let session: string;
-        try {
-          session = await work.localSession(request.headers["user-agent"]);
-        } catch (error) {
-          request.log.error({ err: describeError(error) }, "no session for this machine");
-          return reply.code(503).send({ error: "unavailable" });
-        }
-        return reply
-          .header("set-cookie", parts.credentials.setCookie("session", session, SESSION_MS / 1000))
-          .send({ binding: bindingOf(bindingSecret, session) });
-      },
-    );
+    const listen = options.listen;
+    if (!listen)
+      app.post<{ Body: { token?: unknown } }>(
+        "/api/local/session",
+        {
+          config: { access: { none: "signing in as the person of this machine" } },
+          preHandler: fromThisSite(editor),
+          bodyLimit: 1024,
+        },
+        async (request, reply) => {
+          if (!tokens.take(request.body?.token)) return reply.code(401).send({ error: "token" });
+          const work = parts.accounts();
+          if (!work) return reply.code(503).send({ error: "unavailable" });
+          let session: string;
+          try {
+            session = await work.localSession(request.headers["user-agent"]);
+          } catch (error) {
+            request.log.error({ err: describeError(error) }, "no session for this machine");
+            return reply.code(503).send({ error: "unavailable" });
+          }
+          return reply
+            .header(
+              "set-cookie",
+              parts.credentials.setCookie("session", session, SESSION_MS / 1000),
+            )
+            .send({ binding: bindingOf(bindingSecret, session) });
+        },
+      );
 
     app.get(
       `${ADMIN_PREFIX}/ping`,
@@ -297,18 +335,30 @@ export const localRoutes =
       () => parts.db() !== undefined,
     );
     const limit = new Limits({ perClient: 600, perOwn: 300, ceiling: 3000 }, 10 * 60_000);
-    /** The person of this machine, and nobody else: undefined once answered. */
+    /**
+     * The person of this machine, and nobody else: undefined once answered. On a server of one
+     * team, whoever runs it (`Workspace.manages`), which the person of this machine is too.
+     */
     const ofThisMachine = async (request: FastifyRequest, reply: FastifyReply) => {
       const user = await signedIn(request, reply, limit);
       if (!user) return undefined;
       // By who they are, not by whether GitHub is connected: the person of this machine keeps
       // this once their account of GitHub is connected too.
-      if (user.kind !== "local") {
+      if (listen ? !(await listen.workspace.manages(user)) : user.kind !== "local") {
         await reply.code(403).send({ error: "forbidden" });
         return undefined;
       }
       return user;
     };
+    /** The list, as the person who asks sees it. */
+    const workspaceFor = async (
+      user: Parameters<Workspace["manages"]>[0],
+    ): Promise<WorkspaceState | undefined> =>
+      listen && {
+        people: await listen.workspace.list(),
+        manage: await listen.workspace.manages(user),
+        http: listen.http,
+      };
     const route = { config: { access: { none: "the server of this machine" } } } as const;
     const fromHere = { ...route, preHandler: fromThisSite(editor) } as const;
 
@@ -342,12 +392,52 @@ export const localRoutes =
     };
 
     app.get("/api/local/server", route, async (request, reply) => {
-      const user = await ofThisMachine(request, reply);
+      // Everyone on the list sees the list; the rest is for whoever runs the server.
+      const user = listen
+        ? await signedIn(request, reply, limit)
+        : await ofThisMachine(request, reply);
       if (!user) return reply;
       reply.header("cache-control", "no-store");
+      const workspace = await workspaceFor(user);
+      if (workspace && !workspace.manage)
+        return { member: true, version, workspace } satisfies MemberServerState;
       const github = await githubState(user);
-      return { ...(await hooks.state()), ...(github && { github }) };
+      return {
+        ...(await hooks.state()),
+        ...(github && { github }),
+        ...(workspace && { workspace }),
+      };
     });
+
+    if (listen) {
+      app.post<{ Body: { login?: unknown } | undefined }>(
+        "/api/local/server/workspace",
+        { ...fromHere, bodyLimit: 1024 },
+        async (request, reply) => {
+          const user = await ofThisMachine(request, reply);
+          if (!user) return reply;
+          const login = request.body?.login;
+          if (typeof login !== "string" || login.length > 64)
+            return reply.code(400).send({ error: "invalid" });
+          const done = await listen.workspace.add(login, user.userId);
+          if (done === "invalid") return reply.code(400).send({ error: "invalid" });
+          request.log.info({ added: done === "added" }, "someone was put on the list");
+          return reply.code(done === "added" ? 201 : 200).send({ done });
+        },
+      );
+      app.delete<{ Params: { key: string } }>(
+        "/api/local/server/workspace/:key",
+        fromHere,
+        async (request, reply) => {
+          if (!(await ofThisMachine(request, reply))) return reply;
+          const done = await listen.workspace.remove(request.params.key);
+          if (done === "notFound") return reply.code(404).send({ error: "notFound" });
+          if (done === "fixed") return reply.code(409).send({ error: "fixed" });
+          request.log.info({}, "someone was taken off the list, and their sessions ended");
+          return reply.code(204).send();
+        },
+      );
+    }
 
     app.post("/api/local/server/master-key", fromHere, async (request, reply) => {
       if (!(await ofThisMachine(request, reply))) return reply;

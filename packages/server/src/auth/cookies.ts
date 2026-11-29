@@ -47,9 +47,11 @@ export const setCookie = (
   value: string,
   maxAgeSeconds: number,
   sameSite: "Lax" | "Strict" = "Lax",
+  /** Only over plain HTTP, which a browser takes no `Secure` cookie from: see credentials.ts. */
+  secure = true,
 ): string => {
   if (!SAFE_VALUE.test(value)) throw new Error(`a value for ${name} that needs escaping`);
-  return `${name}=${value}; Path=/; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}; HttpOnly; Secure; SameSite=${sameSite}`;
+  return `${name}=${value}; Path=/; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}; HttpOnly;${secure ? " Secure;" : ""} SameSite=${sameSite}`;
 };
 
 export const clearCookie = (name: string, sameSite: "Lax" | "Strict" = "Lax"): string =>

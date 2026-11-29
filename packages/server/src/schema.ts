@@ -163,6 +163,31 @@ export const signups = pgTable(
   (table) => [index("signups_expires").on(table.expiresAt)],
 );
 
+/**
+ * Who is on the list of a server of one team (workspace.ts): each by their login on GitHub as it was
+ * given (`login_key`, in lower case, which GitHub's logins are the same in), and by the number of
+ * the account once someone of that login signed in (`github_id`), which then is what counts, so that
+ * someone who takes over the login after a rename is not let in. `fixed`: given in the settings of
+ * the server, at that place in their order (0 is whoever runs it), which only those settings change;
+ * null for those added in "设置 › 服务器". Read again at every check: someone taken off is out at once.
+ */
+export const workspacePeople = pgTable(
+  "workspace_people",
+  {
+    loginKey: text("login_key").primaryKey(),
+    /** As GitHub had it when given or at the last sign-in, for showing. */
+    login: text("login").notNull(),
+    githubId: githubNumber("github_id").unique(),
+    fixed: integer("fixed").unique(),
+    addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
+    addedAt: moment("added_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("workspace_people_login", sql`${table.loginKey} ~ '^[a-z0-9](?:[a-z0-9-]{0,38})$'`),
+    check("workspace_people_fixed", sql`${table.fixed} is null or ${table.fixed} >= 0`),
+  ],
+);
+
 /** Where the GitHub App is installed, from GitHub's webhooks and from what users' tokens see. */
 export const installations = pgTable(
   "installations",

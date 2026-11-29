@@ -122,3 +122,108 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Someone not on the list of a team's server: who they are, and the name to give, to copy. */
+
+.heading {
+  margin: 24px 0 0;
+  color: var(--aq-text-strong);
+  font-size: var(--aq-font-16);
+  font-weight: 600;
+}
+
+.text {
+  margin: 8px 0 0;
+  color: var(--aq-text);
+}
+
+.who {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin-top: 20px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--aq-bg-panel);
+  border: 1px solid var(--aq-border);
+  border-radius: 8px;
+}
+
+.picture,
+.initial {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.initial {
+  display: grid;
+  place-items: center;
+  color: var(--aq-on-accent);
+  font-weight: 600;
+  background: var(--aq-accent);
+}
+
+.whoWords {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.whoLabel {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.login {
+  color: var(--aq-text-strong);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--aq-font-14);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.copy {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(32px * var(--aq-size-scale));
+  height: calc(32px * var(--aq-size-scale));
+  padding: 0;
+  color: var(--aq-text-muted);
+  background: transparent;
+  border: 1px solid var(--aq-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.box .note:empty {
+  display: none;
+}
+
+.who + .note {
+  margin-top: 6px;
+}
+
+.inlineCenter {
+  align-self: center;
+  padding: 2px 4px;
+  color: var(--aq-link);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.inlineCenter:hover {
+  text-decoration: underline;
+}
