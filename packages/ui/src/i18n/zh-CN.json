@@ -6115,7 +6115,7 @@
     "general": {
       "name": "名称",
       "nameHelp": "只改项目里的名字。",
-      "nameHelpElsewhere": "只改项目里的名字。{{where}}都不跟着改。",
+      "nameHelpElsewhere": "只改项目里的名字，{{where}}不跟着改。",
       "nameRepository": "GitHub 仓库名（{{repository}}）",
       "nameRepository_local": "本机仓库的文件夹名",
       "nameFolder": "本地文件夹名（{{folder}}）",
