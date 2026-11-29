@@ -13,10 +13,10 @@ import {
   type Connection,
   type ExportSummary,
 } from "./data.ts";
-import { adminRequest, takeLock, type BackendNote } from "./lock.ts";
+import { adminRequest, takeLock, type BackendNote, type LockLost } from "./lock.ts";
 import { fileLogger, openLogs } from "./logs.ts";
 import { findPrograms, MAJOR, Postgres } from "./postgres.ts";
-import { databaseFrom } from "./run.ts";
+import { databaseFrom, lostWords } from "./run.ts";
 import { madeFolders } from "./upgrade.ts";
 
 /**
@@ -134,6 +134,7 @@ export async function serverExport(options: DataCommandOptions): Promise<number>
   await prepareDataDir(dataDir);
   const lock = await takeLock(dataDir, {
     waiting: (pid) => say(`AnimaQuill 好像正在启动（进程 ${pid}），等它启动好…`),
+    onLost: stopAtOnce(say),
   });
   if ("kind" in lock) return exportThrough(lock.backend, dir, dataDir, say);
   const logs = await openLogs(dataDir);
@@ -150,6 +151,12 @@ export async function serverExport(options: DataCommandOptions): Promise<number>
   }
 }
 
+/** The lock taken by another start while this command works: it stops at once, writing nothing more. */
+const stopAtOnce = (say: (line: string) => void) => (lost: LockLost) => {
+  say(lostWords(lost).replace("这个后端已经停下", "这个命令已经停下"));
+  process.exit(1);
+};
+
 /** `server import <folder>`. */
 export async function serverImport(options: DataCommandOptions): Promise<number> {
   const { dataDir, say } = options;
@@ -159,7 +166,7 @@ export async function serverImport(options: DataCommandOptions): Promise<number>
     options.masterKey === undefined ? undefined : await readMasterKey(options.masterKey);
   await prepareDataDir(dataDir);
   await emptyForImport(dataDir);
-  const lock = await takeLock(dataDir);
+  const lock = await takeLock(dataDir, { onLost: stopAtOnce(say) });
   if ("kind" in lock) {
     say("AnimaQuill 正在用这个数据目录：只能导入到空的数据目录。");
     return 1;

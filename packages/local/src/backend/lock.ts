@@ -86,6 +86,18 @@ export class LockHeld extends Error {
  */
 export const HEARTBEAT_MS = 10_000;
 export const HEARTBEAT_STALE_MS = 60_000;
+/**
+ * How long the lock may not be kept fresh (its file not to be read or touched) before the start
+ * that holds it takes it as lost: well before `HEARTBEAT_STALE_MS`, after which another may take it.
+ */
+export const LOST_AFTER_MS = 30_000;
+
+/** Why a start that held the lock does not any more, see `LockOptions.onLost`. */
+export type LockLost =
+  /** Another start has it now: of that computer or container, where it says. */
+  | { readonly kind: "taken"; readonly host?: string | undefined }
+  /** It could not be kept fresh for `LOST_AFTER_MS`: another may take it any moment. */
+  | { readonly kind: "unkept"; readonly error: string };
 
 /**
  * How long a start that holds the lock has to answer, from its start: the first start makes the
@@ -108,6 +120,14 @@ export interface LockOptions {
   readonly host?: string;
   /** How often the lock is kept fresh while held: `HEARTBEAT_MS` unless said. */
   readonly heartbeatMs?: number;
+  /**
+   * The lock, once held, is not this start's any more (`LockLost`): it has to stop writing to the
+   * folder at once. Told once, and then the lock is let be. Nothing is told unless given.
+   */
+  readonly onLost?: ((lost: LockLost) => void) | undefined;
+  /** Only tests: how the lock's file is kept fresh, and how long it may fail. */
+  readonly touch?: ((path: string) => Promise<void>) | undefined;
+  readonly lostAfterMs?: number | undefined;
 }
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -146,7 +166,12 @@ export async function takeLock(
     const note: LockNote = { pid: process.pid, instance: newInstance(), startedAt: now(), host };
     if (await makeLock(lockPath, note)) {
       madeHere.add(note.instance);
-      return held(note, lockPath, backendPath, options.heartbeatMs ?? HEARTBEAT_MS);
+      return held(note, lockPath, backendPath, {
+        heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS,
+        lostAfterMs: options.lostAfterMs ?? LOST_AFTER_MS,
+        onLost: options.onLost,
+        touch: options.touch ?? touchFile,
+      });
     }
     const seen = await readFile(lockPath, "utf8").catch(() => undefined);
     if (seen === undefined) continue;
@@ -165,10 +190,16 @@ export async function takeLock(
       continue;
     }
     if (other.host !== undefined && other.host !== host) {
-      // Of another computer or container on the same folder (a volume, a share): its process is
-      // none to look at here, nor its admin routes to ask. Only a lock nobody keeps fresh goes.
-      if (await heartbeatStopped(lockPath, seen, { now, wait })) {
-        await takeOver(lockPath, seen, wait);
+      // Of another computer or container on the same folder (a volume, a share), or of this
+      // computer before its name changed (as a laptop's does with its network): its process is
+      // none to look at here. Its admin routes answer where it is this computer's; else only a
+      // lock nobody keeps fresh goes.
+      const backend = await readJson<BackendNote>(backendPath);
+      if (backend?.instance === other.instance && (await ask(backend)) === "ours")
+        return { kind: "running", backend };
+      const stale = await heartbeatStopped(lockPath, seen, { now, wait });
+      if (stale !== false) {
+        await takeOver(lockPath, seen, wait, stale);
         continue;
       }
       throw new LockHeld(other.pid, other.host);
@@ -255,6 +286,11 @@ export async function takeOver(
   lockPath: string,
   seen: string,
   wait: (ms: number) => Promise<void> = sleep,
+  /**
+   * The time of the lock's file as it was found left behind: one kept fresh since (its start
+   * woke up just then) is not taken.
+   */
+  freshAtMost?: number,
 ): Promise<void> {
   const guard = `${lockPath}.taking`;
   try {
@@ -267,8 +303,12 @@ export async function takeOver(
     return;
   }
   try {
-    const now = await readFile(lockPath, "utf8").catch(() => undefined);
-    if (now === seen) await rm(lockPath, { force: true });
+    const [now, found] = await Promise.all([
+      readFile(lockPath, "utf8").catch(() => undefined),
+      stat(lockPath).catch(() => undefined),
+    ]);
+    const kept = freshAtMost !== undefined && found !== undefined && found.mtimeMs > freshAtMost;
+    if (now === seen && !kept) await rm(lockPath, { force: true });
   } finally {
     await rm(guard, { recursive: true, force: true });
   }
@@ -320,42 +360,87 @@ async function freshAt(lockPath: string, seen: string): Promise<number | undefin
 
 /**
  * Whether a lock of another computer or container is left behind: not kept fresh for
- * `HEARTBEAT_STALE_MS`. One that looks fresh is watched until it is kept fresh again (it runs) or
- * goes stale (it was left by a crash just now); a lock that changed meanwhile is looked at again.
+ * `HEARTBEAT_STALE_MS`, and then the time of its file as found so (false where it is not). One
+ * that looks fresh is watched until it is kept fresh again (it runs) or goes stale (it was left by
+ * a crash just now); a lock that changed meanwhile is looked at again.
  */
 async function heartbeatStopped(
   lockPath: string,
   seen: string,
   { now, wait }: { now: () => number; wait: (ms: number) => Promise<void> },
-): Promise<boolean> {
+): Promise<number | false> {
   const first = await freshAt(lockPath, seen);
   if (first === undefined) return false;
   for (;;) {
     const at = await freshAt(lockPath, seen);
     if (at === undefined) return false;
     if (at > first) return false;
-    if (now() - at > HEARTBEAT_STALE_MS) return true;
+    if (now() - at > HEARTBEAT_STALE_MS) return at;
     await wait(1000);
   }
 }
+
+const touchFile = async (path: string) => {
+  const at = new Date();
+  await utimes(path, at, at);
+};
 
 function held(
   note: LockNote,
   lockPath: string,
   backendPath: string,
-  heartbeatMs: number,
+  {
+    heartbeatMs,
+    lostAfterMs,
+    onLost,
+    touch,
+  }: {
+    heartbeatMs: number;
+    lostAfterMs: number;
+    onLost: LockOptions["onLost"];
+    touch: (path: string) => Promise<void>;
+  },
 ): HeldLock {
-  // Kept fresh while held, as starts on other computers or containers tell a running one by it;
-  // only while it is still this start's lock.
-  const beat = setInterval(() => {
-    void readJson<LockNote>(lockPath)
-      .then(async (lock) => {
-        if (lock?.instance !== note.instance) return;
-        const at = new Date();
-        await utimes(lockPath, at, at);
-      })
-      .catch(() => {});
-  }, heartbeatMs);
+  // Kept fresh while held, as starts on other computers or containers tell a running one by it,
+  // and only while it is still this start's lock. One taken by another meanwhile (as while this
+  // process was paused for longer than `HEARTBEAT_STALE_MS`), or not kept fresh for a while, is
+  // lost: said once, and let be.
+  let keptAt = Date.now();
+  let lost = false;
+  let beating = false;
+  const lose = (why: LockLost) => {
+    if (lost) return;
+    lost = true;
+    clearInterval(beat);
+    onLost?.(why);
+  };
+  const beatOnce = async () => {
+    if (lost || beating) return;
+    beating = true;
+    try {
+      const text = await readFile(lockPath, "utf8").catch((error: NodeJS.ErrnoException) =>
+        error.code === "ENOENT" ? "" : Promise.reject(error),
+      );
+      let lock: LockNote | undefined;
+      try {
+        lock = JSON.parse(text) as LockNote;
+      } catch {
+        lock = undefined;
+      }
+      if (lock?.instance !== note.instance) {
+        lose({ kind: "taken", host: lock?.host });
+        return;
+      }
+      await touch(lockPath);
+      keptAt = Date.now();
+    } catch (error) {
+      if (Date.now() - keptAt >= lostAfterMs)
+        lose({ kind: "unkept", error: (error as Error).message });
+    } finally {
+      beating = false;
+    }
+  };
+  const beat = setInterval(() => void beatOnce(), heartbeatMs);
   beat.unref();
   return {
     note,

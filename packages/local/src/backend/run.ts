@@ -17,7 +17,14 @@ import { startLocalServer, type LocalApi, type LocalServer } from "../server.ts"
 import { ADMIN_PREFIX, type LocalServerState } from "@animaquill/server/local/routes.ts";
 import { masterKeyOf, passwordOf, prepareDataDir } from "./data-dir.ts";
 import { exportServer, type Connection } from "./data.ts";
-import { adminRequest, newAdminKey, takeLock, type HeldLock } from "./lock.ts";
+import {
+  adminRequest,
+  LOST_AFTER_MS,
+  newAdminKey,
+  takeLock,
+  type HeldLock,
+  type LockLost,
+} from "./lock.ts";
 import { ListenRefused, type ListenOptions } from "./listen.ts";
 import { fileLogger, openLogs, type LogFiles } from "./logs.ts";
 import { checkedOpening, OpenPages, type Opening } from "./open-page.ts";
@@ -154,6 +161,23 @@ export interface StartedBackend {
   exportData(dir: string): Promise<Readonly<Record<string, unknown>> | string>;
   /** Starts the API and the worker again, as after the GitHub App was made. */
   restartApi(): Promise<void>;
+  /**
+   * Once the lock of the data folder is lost (another start took it, see `LockLost`): after it
+   * stopped all of it, without writing anything more, what people are to be told. Never otherwise.
+   */
+  readonly lost: Promise<string>;
+}
+
+/** What is said where the lock of the data folder is lost, see `StartedBackend.lost`. */
+export const lostWords = (lost: LockLost): string =>
+  lost.kind === "taken"
+    ? `数据目录的锁被另一台电脑或容器${lost.host === undefined ? "" : `（${lost.host}）`}接走了，这个后端已经停下，没有再写数据。`
+    : `数据目录的锁 ${LOST_AFTER_MS / 1000} 秒没能更新（${lost.error}），另一台电脑或容器随时可能接走它：这个后端已经停下，没有再写数据。`;
+
+/** Between the lock and the backend it holds the folder for: what to do once it is lost. */
+interface LostSignal {
+  lost?: LockLost;
+  handler?: (lost: LockLost) => void;
 }
 
 /** Another start of the same data folder answers: what to open of it, signed in, where it said. */
@@ -202,8 +226,13 @@ export async function startBackend(
   // What this process makes is its user's alone: the repositories, the files of assets, the logs.
   if (process.platform !== "win32") process.umask(0o077);
   for (const warning of (await prepareDataDir(dataDir)).warnings) options.say(warning);
+  const signal: LostSignal = {};
   const lock = await takeLock(dataDir, {
     waiting: (pid) => options.say(`AnimaQuill 好像正在启动（进程 ${pid}），等它启动好…`),
+    onLost: (lost) => {
+      signal.lost = lost;
+      signal.handler?.(lost);
+    },
   });
   if ("kind" in lock) {
     const opened = await adminRequest(lock.backend, "POST", "open");
@@ -221,7 +250,7 @@ export async function startBackend(
     for (const step of undo.toReversed()) await step().catch(() => {});
   };
   try {
-    return await start(options, lock, undo);
+    return await start(options, lock, undo, signal);
   } catch (error) {
     await unwind();
     throw error;
@@ -232,6 +261,7 @@ async function start(
   options: BackendOptions,
   lock: HeldLock,
   undo: Undo[],
+  signal: LostSignal,
 ): Promise<StartedBackend> {
   const { dataDir, say, version } = options;
   const logs: LogFiles = await openLogs(dataDir, { toStdout: options.logToStdout === true });
@@ -753,8 +783,13 @@ async function start(
   };
 
   let stopping: Promise<void> | undefined;
-  return {
+  let saidLost: (words: string) => void = () => {};
+  const lost = new Promise<string>((done) => {
+    saidLost = done;
+  });
+  const started: StartedBackend = {
     kind: "started",
+    lost,
     server,
     callback: callbackToSay,
     log: logs.path,
@@ -787,6 +822,20 @@ async function start(
     exportData: exportWhileRunning,
     restartApi: restart,
   };
+  // The lock is another start's now: nothing more is written, at once, then all of it stops.
+  signal.handler = (why) => {
+    api = undefined;
+    paused = true;
+    restarts.running?.server.closeSyncing();
+    const words = lostWords(why);
+    log.error(
+      { lost: why },
+      "the lock of the data folder was lost: stopping, writing nothing more",
+    );
+    void started.stop().finally(() => saidLost(words));
+  };
+  if (signal.lost) signal.handler(signal.lost);
+  return started;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   UNREADABLE_MS,
   takeOver,
   BACKEND_FILE,
+  type LockLost,
   LOCK_FILE,
   LockHeld,
   takeLock,
@@ -136,6 +137,81 @@ describe("the lock", () => {
     expect(lock.note).toMatchObject({ pid: process.pid, host: "box-b" });
     expect(time.now()).toBeGreaterThan(1_000_000 + HEARTBEAT_STALE_MS);
     await lock.release();
+  });
+
+  test("of this computer by a name before (it changed meanwhile) that answers is found, not refused", async () => {
+    const dir = folder();
+    const time = clock();
+    lockOf(dir, { pid: OTHER, instance: "first", startedAt: time.now(), host: "old-name" });
+    backendOf(dir, { instance: "first", port: 7651, adminKey: "k", origin: "x" });
+    const found = await takeLock(dir, { ...time, host: "new-name", ping: async () => "ours" });
+    expect(found).toMatchObject({ kind: "running", backend: { instance: "first" } });
+  });
+
+  test("taken by another while this start slept (a container paused past the heartbeat) is said lost, and let be", async () => {
+    const dir = folder();
+    const told: LockLost[] = [];
+    const lock = (await takeLock(dir, {
+      heartbeatMs: 10,
+      onLost: (lost) => told.push(lost),
+    })) as HeldLock;
+    const path = join(dir, LOCK_FILE);
+    // Asleep for 70 s, as another container found the lock stale and took it.
+    const theirs = JSON.stringify({ pid: 7, instance: "theirs", startedAt: 0, host: "box-b" });
+    writeFileSync(path, theirs);
+    await expect.poll(() => told, { timeout: 2000 }).toEqual([{ kind: "taken", host: "box-b" }]);
+    // Said once; theirs stays theirs, also as this one stops.
+    await new Promise((done) => setTimeout(done, 50));
+    expect(told).toHaveLength(1);
+    await lock.release();
+    expect(readFileSync(path, "utf8")).toBe(theirs);
+  });
+
+  test("gone, or not to be kept fresh for a while, is said lost too", async () => {
+    const gone = folder();
+    const told: LockLost[] = [];
+    const first = (await takeLock(gone, {
+      heartbeatMs: 10,
+      onLost: (lost) => told.push(lost),
+    })) as HeldLock;
+    rmSync(join(gone, LOCK_FILE));
+    await expect.poll(() => told, { timeout: 2000 }).toEqual([{ kind: "taken", host: undefined }]);
+    await first.release();
+
+    const stuck = folder();
+    const unkept: LockLost[] = [];
+    let tries = 0;
+    const second = (await takeLock(stuck, {
+      heartbeatMs: 10,
+      lostAfterMs: 100,
+      touch: async () => {
+        tries += 1;
+        throw new Error("EIO: i/o error");
+      },
+      onLost: (lost) => unkept.push(lost),
+    })) as HeldLock;
+    await expect
+      .poll(() => unkept, { timeout: 2000 })
+      .toEqual([{ kind: "unkept", error: "EIO: i/o error" }]);
+    // Not before it failed for the while it may.
+    expect(tries).toBeGreaterThan(2);
+    await second.release();
+  });
+
+  test("found stale is not taken where it was kept fresh since, as its start woke up", async () => {
+    const dir = folder();
+    lockOf(dir, { pid: 7, instance: "sleeper", startedAt: 0, host: "box-a" });
+    const path = join(dir, LOCK_FILE);
+    const seen = readFileSync(path, "utf8");
+    utimesSync(path, 1000, 1000);
+    const staleAt = statSync(path).mtimeMs;
+    // Kept fresh again just between: it stays.
+    utimesSync(path, 5000, 5000);
+    await takeOver(path, seen, async () => {}, staleAt);
+    expect(readFileSync(path, "utf8")).toBe(seen);
+    // As it was found: it goes.
+    await takeOver(path, seen, async () => {}, statSync(path).mtimeMs);
+    expect(() => statSync(path)).toThrow();
   });
 
   test("is written with the name of this computer, and kept fresh while held", async () => {

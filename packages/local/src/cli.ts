@@ -681,6 +681,12 @@ async function main(argv: readonly string[]): Promise<number> {
   } else console.log("请用 Chrome 或 Edge 打开。只有这台电脑能访问。按 Ctrl+C 停止。");
   await openOrSay(await backend.addressToOpen(), open);
 
+  // The data folder taken by another start: this one stopped writing, and ends.
+  void backend.lost.then((words) => {
+    console.error(words);
+    process.exit(1);
+  });
+
   let signals = 0;
   const stop = () => {
     signals += 1;

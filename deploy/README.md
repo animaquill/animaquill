@@ -67,7 +67,7 @@ cp .env.example .env
 | `AQ_ALLOW` | 名单，GitHub 用户名用逗号隔开，第一个是部署的人 |
 | `GITHUB_APP_ID`、`GITHUB_APP_SLUG`、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | 上一节记下的 |
 | `GITHUB_APP_KEY_FILE` | 私钥文件，默认 `./github-app.pem` |
-| `COMPOSE_PROFILES` | 默认 `caddy`（用 Caddy）；用自己的反向代理就清空 |
+| `COMPOSE_PROFILES` | 默认 `caddy`（用 Caddy）；用自己的反向代理就清空。里面不止 `caddy` 一个 profile 时，要手动填 `TRUSTED_PROXIES=caddy` |
 | `TRUSTED_PROXIES` | 用 Caddy 时空着（自动是 `caddy`）；用自己的反向代理时填 API 看到的代理地址（见下面） |
 | `AQ_CADDY_EMAIL` | 用 Caddy 时可选：Let's Encrypt 发证书相关通知的邮箱 |
 
@@ -149,7 +149,7 @@ docker compose up -d --build
 
 导入完会逐表核对，并说有多少加密的 key 用这个主密钥能打开。
 
-不要在 api 还在运行时对同一个数据卷 `docker compose run` 另一个 api 容器（它会另起一个后端）：对正在运行的服务执行命令要用 `docker compose exec`。数据目录被另一个容器占着时，新起的会拒绝启动并说明。
+不要在 api 还在运行时对同一个数据卷 `docker compose run` 另一个 api 容器（它会另起一个后端）：对正在运行的服务执行命令要用 `docker compose exec`。数据目录被另一个容器占着时，新起的会拒绝启动并说明。数据目录的锁按容器的主机名区分是谁拿着：不要给这些容器设同一个 `hostname:`，也不要用 `--uts=host`。拿着锁的 api 被暂停或机器休眠超过 1 分钟、锁被别的容器接走时，它醒来会马上停下（不再写数据，日志里说明），然后退出。
 
 ## 常见问题
 
