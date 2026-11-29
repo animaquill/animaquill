@@ -429,6 +429,10 @@ export class MoveService {
       .update(repoMoves)
       .set({ finishedAt: this.#now() })
       .where(and(eq(repoMoves.projectId, projectId), eq(repoMoves.phase, "cancelled")));
+    // Pushes go into the repository here as ever, also where a switch that died turned them away.
+    const cancelled = await this.#row(projectId);
+    if (cancelled)
+      await this.#options.local?.unmarkMoving({ dir: cancelled.fromDir }).catch(() => {});
     return this.status(user, projectId);
   }
 }

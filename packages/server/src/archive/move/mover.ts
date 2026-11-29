@@ -73,6 +73,8 @@ const UPLOADS_WAIT_MS = 30_000;
 const LOCK_WAIT_MS = 60_000;
 /** Objects put into GitHub's large file storage at the same time. */
 const PUTS_AT_ONCE = 3;
+/** Pushes refused for a ref that is not where it was found, in a row, before the move stops. */
+export const REFUSED_MOST = 5;
 /** How long a move that waits for something of the project waits before it looks again. */
 const WAIT_MS = 10 * 60_000;
 
@@ -226,8 +228,18 @@ export class RepoMover {
     if (error instanceof Interrupted) return { kind: "none" };
     // A ref that was not where the move found it a moment ago: the next run looks at what GitHub
     // has then, and stops ("repoTouched") where that is not the move's.
-    if (error instanceof PushRejected && error.reason === "remoteMoved")
-      error = new MoveWaits("remoteMoved", 60_000);
+    if (error instanceof PushRejected && error.reason === "remoteMoved") {
+      // ...but not for ever: refused for the same again and again, people look at it.
+      const refused = (row.progress.refused ?? 0) + 1;
+      await this.#progress(row.projectId, { refused });
+      error =
+        refused >= REFUSED_MOST
+          ? new MoveStopped(
+              "pushRefused",
+              `GitHub refused the push ${refused} times in a row: ${error.said}`,
+            )
+          : new MoveWaits("remoteMoved", 60_000);
+    }
     let stopped: MoveStopped | undefined;
     if (error instanceof MoveStopped) stopped = error;
     else if (error instanceof PushRejected)
@@ -382,6 +394,8 @@ export class RepoMover {
       // the switch itself goes on.
       await this.#setPhase(row.projectId, RUNNING, round === 0 ? "pushing" : "catchingUp");
       const { link, place } = await this.#local(row);
+      // A switch that died left the repository here turning pushes away: not any more.
+      await local.unmarkMoving(place).catch(() => {});
       if (link.state === "paused") throw new MoveWaits(`archivePaused:${link.pauseReason ?? ""}`);
       const target = this.#target(row);
       const session = github.open(target.place);
@@ -479,6 +493,7 @@ export class RepoMover {
       await this.#progress(row.projectId, {
         pushedSha: chunk.to,
         gitBytes: (row.progress.gitBytes ?? 0) + bytes,
+        refused: 0,
       });
       row = { ...row, progress: { ...row.progress, pushedSha: chunk.to } };
       from = chunk.to;
@@ -504,6 +519,19 @@ export class RepoMover {
       .from(lfsObjects)
       .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, row.fromRepoId)));
     const { lfs } = await planMove(history, known, (objects) => local.lfsSizes(place, objects));
+    // What the project has now (the pointers of the head, and what the platform noted here) has
+    // to go, all of it: one GitHub does not take stops the move, never left behind.
+    const inUse = new Set([...history.atHead, ...known.map((object) => object.oid)]);
+    const tooLarge = (object: LfsObject, why: string) =>
+      new MoveStopped(
+        "tooLarge",
+        `${history.pointers.get(object.oid)?.path ?? object.oid} (${object.size} bytes): ${why}`.slice(
+          0,
+          300,
+        ),
+      );
+    const used = lfs.tooLarge.find((object) => object.inUse);
+    if (used) throw tooLarge(used, "larger than GitHub takes");
     const upsert = async (
       objects: readonly LfsObject[],
       state: "waiting" | "missing" | "tooLarge",
@@ -566,8 +594,11 @@ export class RepoMover {
         if (said?.kind === "present") present.push(object);
         else if (said?.kind === "absent") absent.push(object);
         else if (said?.kind === "refused") {
-          if (said.code === 413 || said.code === 422) await mark([object.oid], "tooLarge");
-          else throw new MoveStopped("lfsRefused", `${said.code} ${said.message}`.slice(0, 200));
+          if (said.code === 413 || said.code === 422) {
+            if (inUse.has(object.oid))
+              throw tooLarge(object, `GitHub said ${said.code} ${said.message}`);
+            await mark([object.oid], "tooLarge");
+          } else throw new MoveStopped("lfsRefused", `${said.code} ${said.message}`.slice(0, 200));
         }
       }
       if (present.length > 0) {
@@ -657,8 +688,11 @@ export class RepoMover {
     )
       throw new Interrupted();
     const back = async () => {
+      await local.unmarkMoving(place).catch(() => {});
       await this.#setPhase(row.projectId, ["switching"], "catchingUp");
     };
+    /** Still switching, as uploads go by (they wait for a switch only while it is this fresh). */
+    const touch = () => this.#setPhase(row.projectId, ["switching"], "switching");
     // Those being put into the repository here now finish first (a rename there, quickly).
     const waitUntil = Date.now() + (this.#options.uploadsWaitMs ?? UPLOADS_WAIT_MS);
     for (;;) {
@@ -702,6 +736,8 @@ export class RepoMover {
           .from(projects)
           .where(eq(projects.id, row.projectId));
         if (project?.copyState === "restoring") return "restoring";
+        // From here on, nothing is pushed into the repository here: what it has is read last now.
+        await local.markMoving(place);
         const tip = await local.branchOf(place);
         const expected = link.mergedSha ?? link.headSha ?? undefined;
         if (tip !== expected) {
@@ -734,6 +770,7 @@ export class RepoMover {
           if (error instanceof TooMuchLeft) return "tooMuchLeft";
           throw error;
         }
+        await touch();
         const branchRef = `refs/heads/${target.branch}`;
         if (tip !== undefined) {
           const after = await remote.refs();
@@ -782,6 +819,9 @@ export class RepoMover {
             if (sizes[index] === object.size) verified.push({ oid: object.oid, size: object.size });
             else wrong.push(object.oid);
         }
+        await touch();
+        // And what the repository here has is still what went, read once more.
+        if ((await local.branchOf(place)) !== tip) return "headMoved";
         if (wrong.length > 0) {
           await db
             .update(repoMoveObjects)
@@ -796,13 +836,35 @@ export class RepoMover {
         }
         try {
           await db.transaction(async (tx) => {
-            await switchToGitHub(tx, target, { tip, objects: verified }, this.#now());
+            await switchToGitHub(
+              tx,
+              target,
+              { tip, objects: verified, atHead: history.atHead },
+              this.#now(),
+            );
             await this.#options.crashes?.inSwitch?.();
           });
         } catch (error) {
-          if (error instanceof NotSwitched) return error.why;
-          if ((error as { code?: unknown } | undefined)?.code === "23505")
-            throw new MoveStopped("linkedElsewhere", "another project is saved to that repository");
+          if (error instanceof NotSwitched) {
+            if (error.why === "tooLargeInUse")
+              throw new MoveStopped("tooLarge", "a large file the project has now did not go");
+            return error.why;
+          }
+          // What PostgreSQL said, however the driver wraps it.
+          const said = (error as { cause?: unknown } | undefined)?.cause ?? error;
+          const { code, constraint } = (said ?? {}) as { code?: unknown; constraint?: unknown };
+          if (code === "23505") {
+            if (constraint === "project_repos_provider_repo")
+              throw new MoveStopped(
+                "linkedElsewhere",
+                "another project is saved to that repository",
+              );
+            this.#options.log.error(
+              { project: row.projectId, constraint },
+              "the switch to GitHub ran into a unique constraint",
+            );
+            throw new MoveStopped("switchFailed", `the switch failed on ${String(constraint)}`);
+          }
           throw error;
         }
         return "switched";

@@ -75,6 +75,12 @@ export const readHistory = async (
   let gitBytes = 0;
   if (head === undefined)
     return { head, commits, chain, objects: 0, gitBytes, pointers, atHead, largeFiles, workflows };
+  const blobOf = async (sha: string) => {
+    const peeked = await objects.peek(sha);
+    if (!peeked) throw new RepoPaused("broken", `the blob ${sha} is not there`);
+    if (peeked.type !== "blob") throw new RepoPaused("broken", `${sha} is no blob`);
+    return peeked;
+  };
   const counted = (data: Buffer) => {
     gitBytes += deflateSync(data, { level: 1 }).length + 4;
   };
@@ -93,10 +99,12 @@ export const readHistory = async (
           workflows.push(path);
         if (seen.has(item.sha)) continue;
         seen.add(item.sha);
-        const blob = await objects.get(item.sha, "blob");
-        counted(blob);
-        if (blob.length > gitFileMost && largeFiles.length < PATHS_MOST) largeFiles.push(path);
-        if (blob.length < LFS_POINTER_MAX_BYTES && item.mode !== "120000") {
+        // Only how large a file is, without reading it: only a small one can be a pointer.
+        const peeked = await blobOf(item.sha);
+        gitBytes += peeked.stored ?? Math.ceil(peeked.size * 0.6) + 4;
+        if (peeked.size > gitFileMost && largeFiles.length < PATHS_MOST) largeFiles.push(path);
+        if (peeked.size < LFS_POINTER_MAX_BYTES && item.mode !== "120000") {
+          const blob = await objects.get(item.sha, "blob");
           const pointer = readLfsPointer(blob.toString("utf8"));
           if (pointer && !pointers.has(pointer.oid))
             pointers.set(pointer.oid, { size: pointer.size, path });
@@ -110,8 +118,8 @@ export const readHistory = async (
       const path = `${prefix}${item.name}`;
       if (isTreeMode(item.mode)) await pointersAt(item.sha, `${path}/`);
       else if (item.mode !== "160000" && item.mode !== "120000") {
+        if ((await blobOf(item.sha)).size >= LFS_POINTER_MAX_BYTES) continue;
         const blob = await objects.get(item.sha, "blob");
-        if (blob.length >= LFS_POINTER_MAX_BYTES) continue;
         const pointer = readLfsPointer(blob.toString("utf8"));
         if (pointer) {
           atHead.add(pointer.oid);
@@ -287,10 +295,11 @@ export const nextChunk = async (
   const take = async (sha: string, kind: "commit" | "tree" | "blob") => {
     taken.add(sha);
     shas.push(sha);
-    const object = await objectOf(objects, sha);
-    if (object.type !== kind) throw new RepoPaused("broken", `${sha} is no ${kind}`);
-    bytes += object.data.length + 32;
-    return object;
+    // How large, without reading a file that is large: the pack reads it as it goes.
+    const peeked = sha === EMPTY_TREE ? { type: "tree", size: 0 } : await objects.peek(sha);
+    if (!peeked) throw new RepoPaused("broken", `the object ${sha} is not there`);
+    if (peeked.type !== kind) throw new RepoPaused("broken", `${sha} is no ${kind}`);
+    bytes += peeked.size + 32;
   };
   const takeTree = async (tree: string) => {
     if (excluded.has(tree) || taken.has(tree)) return;

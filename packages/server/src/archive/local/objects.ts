@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
+import { constants as zlib, deflateSync, inflateSync } from "node:zlib";
 import { readObject } from "isomorphic-git";
 import { GitHubUnavailable } from "../../github/client.ts";
 import { RepoPaused } from "../repo-host.ts";
@@ -206,6 +206,40 @@ export class Objects {
     // Only what is small is kept: a session reads a project, which is text.
     if (data.length <= 1024 * 1024) this.#read.set(sha, object);
     return object;
+  }
+
+  /**
+   * The kind and size of an object without reading all of it, where it is loose: its header, from
+   * the first bytes of its file, and how many bytes the file has (`stored`, what it takes
+   * deflated). One in a pack is read as `find` reads it. Not checked against its name: for
+   * counting, not for what is sent. Undefined where the repository does not have it.
+   */
+  async peek(
+    sha: string,
+  ): Promise<
+    { readonly type: string; readonly size: number; readonly stored?: number } | undefined
+  > {
+    if (!SHA.test(sha)) return undefined;
+    const known = this.#read.get(sha);
+    if (known) return { type: known.type, size: known.data.length };
+    const path = join(this.#gitdir, "objects", sha.slice(0, 2), sha.slice(2));
+    const stat = await this.#disk.stat(path).catch(() => undefined);
+    if (stat?.isFile() && stat.size > 0) {
+      try {
+        const { body } = await this.#disk.readRange(path, 0, Math.min(stat.size, 4096) - 1);
+        const parts: Buffer[] = [];
+        for await (const part of body) parts.push(part as Buffer);
+        const head = inflateSync(Buffer.concat(parts), { finishFlush: zlib.Z_SYNC_FLUSH });
+        const match = /^(blob|tree|commit|tag) (\d+)\0/.exec(
+          head.subarray(0, 40).toString("latin1"),
+        );
+        if (match) return { type: match[1]!, size: Number(match[2]), stored: stat.size };
+      } catch {
+        // Read whole below, which says what is wrong with it.
+      }
+    }
+    const object = await this.find(sha);
+    return object && { type: object.type, size: object.data.length };
   }
 
   /** An object that has to be there, as a commit or a tree names it, of this kind. */

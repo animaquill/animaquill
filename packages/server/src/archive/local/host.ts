@@ -406,6 +406,58 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
    * project is now, so that nothing goes into it that nobody would look at any more. Each written
    * whole, again where it is there.
    */
+  /** The hook a repository has while its project is switched over to GitHub, see `markMoving`. */
+  static readonly MOVING_HOOK = "# Written by AnimaQuill: this project is being moved.";
+
+  /**
+   * Turns every `git push` into a repository away while its project is switched over to GitHub
+   * (archive/move/), for the few seconds that takes, so that nothing goes into it once it was read
+   * for the last time: a hook that says to push again in a moment. Only where the repository has
+   * no hook of its own there. `unmarkMoving` takes it away again where the switch did not happen.
+   */
+  async markMoving(place: { readonly dir: string }): Promise<void> {
+    const hook = join(this.#gitdir(place), "hooks", "pre-receive");
+    const there = await this.#disk.readFile(hook).catch(() => undefined);
+    if (there && !there.toString("utf8").includes(LocalGitRepoHost.MOVING_HOOK)) return;
+    await this.#disk.mkdir(join(hook, ".."));
+    await this.#whole(
+      hook,
+      Buffer.from(
+        [
+          "#!/bin/sh",
+          LocalGitRepoHost.MOVING_HOOK,
+          'echo "This project is being moved to GitHub: push again in a minute." >&2',
+          'echo "这个项目正在搬到 GitHub，请过一会儿再推" >&2',
+          "exit 1",
+          "",
+        ].join("\n"),
+        "utf8",
+      ),
+      0o755,
+    );
+  }
+
+  /** Takes the hook of `markMoving` away, and nothing else. */
+  async unmarkMoving(place: { readonly dir: string }): Promise<void> {
+    const hook = join(this.#gitdir(place), "hooks", "pre-receive");
+    const there = await this.#disk.readFile(hook).catch(() => undefined);
+    if (there?.toString("utf8").includes(LocalGitRepoHost.MOVING_HOOK))
+      await this.#disk.unlink(hook).catch(() => {});
+  }
+
+  /** Writes a file whole: into a name of its own first, then renamed over. */
+  async #whole(path: string, bytes: Buffer, mode?: number): Promise<void> {
+    const temporary = `${path}.tmp-${randomBytes(6).toString("hex")}`;
+    try {
+      await this.#disk.writeFile(temporary, bytes);
+      if (mode !== undefined) await this.#disk.chmod(temporary, mode);
+      await renameRetrying(this.#disk, temporary, path, this.#platform);
+    } catch (error) {
+      await this.#disk.unlink(temporary).catch(() => {});
+      throw diskError(error);
+    }
+  }
+
   async markMoved(
     place: { readonly dir: string },
     to: { readonly repoId: number; readonly fullName: string; readonly url: string },
@@ -413,17 +465,7 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
     await this.#usable();
     const gitdir = this.#gitdir(place);
     if (!(await this.#disk.stat(join(gitdir, "HEAD")))) return;
-    const whole = async (path: string, bytes: Buffer, mode?: number) => {
-      const temporary = `${path}.tmp-${randomBytes(6).toString("hex")}`;
-      try {
-        await this.#disk.writeFile(temporary, bytes);
-        if (mode !== undefined) await this.#disk.chmod(temporary, mode);
-        await renameRetrying(this.#disk, temporary, path, this.#platform);
-      } catch (error) {
-        await this.#disk.unlink(temporary).catch(() => {});
-        throw diskError(error);
-      }
-    };
+    const whole = (path: string, bytes: Buffer, mode?: number) => this.#whole(path, bytes, mode);
     const said = `github:${to.repoId} ${to.fullName}`.replace(/[\n\r"\\]/g, "");
     let config = "";
     try {

@@ -985,6 +985,8 @@ export interface MoveProgress {
   readonly lfsDoneBytes?: number;
   /** Rounds of catching up so far. */
   readonly rounds?: number;
+  /** Pushes refused in a row for a ref that was not where the move found it. */
+  readonly refused?: number;
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   projects,
   repoConflicts,
   repoMerges,
+  repoMoveObjects,
   repoMoves,
   type MovedFrom,
 } from "../../schema.ts";
@@ -52,6 +53,8 @@ export interface Verified {
   readonly tip: string | undefined;
   /** The objects of Git LFS found on GitHub, each as large as it is. */
   readonly objects: readonly LfsObject[];
+  /** The objects the pointers of the head name: what the project has now. */
+  readonly atHead: ReadonlySet<string>;
 }
 
 /** Why the switch did not happen now: it is tried again. */
@@ -152,8 +155,15 @@ export const switchToGitHub = async (
     select o.oid from ${lfsObjects} o
     left join repo_move_objects m on m.project_id = ${projectId} and m.oid = o.oid
     where o.provider = 'local' and o.repo_id = ${from.repoId}
-      and (m.state is null or m.state = 'waiting')`);
+      and (m.state is null or m.state = 'waiting' or m.state = 'tooLarge')`);
   if (left.rows.length > 0) throw new NotSwitched("objectsLeft");
+  // Nor one the project has now that GitHub did not take.
+  const refused = await tx
+    .select({ oid: repoMoveObjects.oid })
+    .from(repoMoveObjects)
+    .where(and(eq(repoMoveObjects.projectId, projectId), eq(repoMoveObjects.state, "tooLarge")));
+  if (refused.some((object) => verified.atHead.has(object.oid)))
+    throw new NotSwitched("tooLargeInUse");
   for (const object of known)
     if (found.has(object.oid) && found.get(object.oid) !== object.size)
       throw new NotSwitched("objectsLeft");
@@ -212,7 +222,8 @@ export const switchToGitHub = async (
           .map((object) => ({ ...to, oid: object.oid, size: object.size, confirmedAt: at })),
       )
       .onConflictDoNothing();
-  await tx.delete(lfsObjects).where(ofOld(lfsObjects));
+  // Those of the repository here stay noted: the old copy keeps them on its disk until people take
+  // it away, and what the storage here has used counts them as ever.
   await tx
     .update(repoMoves)
     .set({ phase: "done", reason: null, detail: null, finishedAt: at, updatedAt: at })

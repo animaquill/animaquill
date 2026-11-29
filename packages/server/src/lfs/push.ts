@@ -6,7 +6,7 @@ import { GitHubUnavailable } from "../github/client.ts";
 import { lfsObjects, lfsUploads, projectRepos, projects, repoMoves, users } from "../schema.ts";
 import type { Staging } from "./staging.ts";
 import { NotTheObject, TransferFailed, transferMs } from "./transfer.ts";
-import { LFS_LIFE_MS, refusalOf } from "./uploads.ts";
+import { LFS_LIFE_MS, SWITCHING_FRESH_MS, refusalOf } from "./uploads.ts";
 
 /**
  * The worker puts files that came in whole into the large file storage of their repository: it asks
@@ -89,7 +89,10 @@ export class LfsPusher {
     const now = this.#now();
     // Not into a repository here while its project is switched over to GitHub: a moment later,
     // the switch has it go to GitHub instead (archive/move/switch.ts).
-    const switching = sql`exists (select 1 from ${repoMoves} where ${repoMoves.projectId} = ${lfsUploads.projectId} and ${repoMoves.phase} = 'switching')`;
+    // Only a switch that goes on now: one a worker that died left behind counts for nothing after
+    // a few minutes (what keeps uploads right is the lock of the link, see `#done`).
+    const since = new Date(now.getTime() - SWITCHING_FRESH_MS).toISOString();
+    const switching = sql`exists (select 1 from ${repoMoves} where ${repoMoves.projectId} = ${lfsUploads.projectId} and ${repoMoves.phase} = 'switching' and ${repoMoves.updatedAt} > ${since}::timestamptz)`;
     // Taken: one push of an upload at a time, which the queue sees to; a push that stopped with
     // its worker leaves it "pushing", and the next one takes it over.
     const [taken] = await db

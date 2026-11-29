@@ -105,6 +105,12 @@ export const LFS_LIFE_MS = 24 * 3600_000;
  */
 export const LFS_RECEIVING_MS = 3 * 24 * 3600_000;
 
+/**
+ * How long a switch of a project over to GitHub (archive/move/) counts as going on since it last
+ * said so (`repo_moves.updated_at`): uploads into the repository here wait only that long.
+ */
+export const SWITCHING_FRESH_MS = 5 * 60_000;
+
 /** The lock of PostgreSQL under which new uploads are counted against the limits, see `begin`. */
 export const LFS_LOCK = 0x61712d6c; // "aq-l"
 
@@ -570,10 +576,13 @@ export class LfsUploads {
   /** Whether the project is being switched over to GitHub now, see archive/move/switch.ts. */
   async #switching(projectId: string): Promise<boolean> {
     const [move] = await this.#options.db
-      .select({ phase: repoMoves.phase })
+      .select({ phase: repoMoves.phase, at: repoMoves.updatedAt })
       .from(repoMoves)
       .where(eq(repoMoves.projectId, projectId));
-    return move?.phase === "switching";
+    // Only one that goes on now: a worker that died while switching leaves nobody waiting long.
+    return (
+      move?.phase === "switching" && move.at.getTime() > this.#now().getTime() - SWITCHING_FRESH_MS
+    );
   }
 
   /**
