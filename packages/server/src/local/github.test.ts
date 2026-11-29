@@ -234,7 +234,7 @@ describe.skipIf(!TEST_DATABASE)("setting up GitHub on the backend of this machin
         if (!appMade) return "none";
         appMade = false;
         retired += 1;
-        return { folder: "github-app.old-2026-11-29T10-20-30Z" };
+        return { folder: "put-away-2026-11-29T10-20-30Z" };
       },
     };
     app = buildApp(
@@ -677,7 +677,7 @@ describe.skipIf(!TEST_DATABASE)("setting up GitHub on the backend of this machin
     const restartsBefore = restarts;
     const answer = await post("/api/local/github/retire", person);
     expect(answer.statusCode).toBe(200);
-    expect(answer.json()).toEqual({ folder: "github-app.old-2026-11-29T10-20-30Z" });
+    expect(answer.json()).toEqual({ folder: "put-away-2026-11-29T10-20-30Z" });
     expect(retired).toBe(1);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(restarts).toBe(restartsBefore + 1);
