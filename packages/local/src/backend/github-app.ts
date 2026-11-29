@@ -1,13 +1,20 @@
-import { readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { ManifestRefused, type GitHubAppCredentials } from "@animaquill/server/local/github.ts";
+import {
+  backAddresses,
+  ManifestRefused,
+  type GitHubAppCredentials,
+  type GitHubBack,
+} from "@animaquill/server/local/github.ts";
 import { writePrivate } from "./data-dir.ts";
 
 /**
  * The GitHub App people made for the backend of `npx animaquill` from "设置 › 服务器"
  * (local/github.ts of `@animaquill/server`), in the data folder, for its user
  * alone (600): its private key in `github-app.pem`, and the rest in `github-app.json`, written last,
- * which is what says there is one. As the server's settings take them (`githubSettingsOf`).
+ * which is what says there is one. As the server's settings take them (`githubSettingsOf`). One
+ * put away, to make another, goes into a folder of its own beside them, `github-app.old-<time>/`,
+ * as it was (`retireGitHubApp`): never deleted.
  */
 
 export const APP_FILE = "github-app.json";
@@ -24,6 +31,11 @@ export interface KeptGitHubApp {
   readonly htmlUrl: string;
   /** The editor's site it was made for: its addresses on GitHub lead there. */
   readonly origin: string;
+  /**
+   * The callback URL, and setup URL, the App has on GitHub: as it was made, or as people said they
+   * changed it to. Files of an App made before this was kept have none: see `registeredOf`.
+   */
+  readonly callbackUrl?: string;
   readonly createdAt: string;
 }
 
@@ -57,7 +69,8 @@ export async function readGitHubApp(dataDir: string): Promise<KeptGitHubApp | un
     !isText(kept.clientSecret) ||
     typeof kept.webhookSecret !== "string" ||
     !isText(kept.owner?.login) ||
-    !isText(kept.origin)
+    !isText(kept.origin) ||
+    (kept.callbackUrl !== undefined && !isText(kept.callbackUrl))
   )
     throw new BrokenApp(`${APP_FILE} is not an App this version knows`);
   return kept as KeptGitHubApp;
@@ -71,6 +84,7 @@ export async function writeGitHubApp(
   dataDir: string,
   credentials: GitHubAppCredentials,
   origin: string,
+  callbackUrl: string,
   now = new Date(),
 ): Promise<"written" | "taken"> {
   if ((await readGitHubApp(dataDir).catch(() => "broken")) !== undefined) return "taken";
@@ -85,10 +99,84 @@ export async function writeGitHubApp(
     owner: credentials.owner,
     htmlUrl: credentials.htmlUrl,
     origin,
+    callbackUrl,
     createdAt: now.toISOString(),
   };
   await writePrivate(join(dataDir, APP_FILE), `${JSON.stringify(kept, null, 2)}\n`);
   return "written";
+}
+
+/**
+ * The callback URL the App has on GitHub: as its file keeps it, or, for one made before that was
+ * kept, the one its manifest gave it, from the site it was made for and the way back of now.
+ */
+export const registeredOf = (app: KeptGitHubApp, back: GitHubBack): string =>
+  app.callbackUrl ?? backAddresses(app.origin, back).callback;
+
+/**
+ * Where GitHub would send people back to is not where it has to now (the server runs on another
+ * port than when the App was made): both, for people to change it on GitHub. Undefined where they
+ * are the same.
+ */
+export const movedOf = (
+  app: KeptGitHubApp,
+  back: GitHubBack,
+  current: string,
+): { readonly registered: string; readonly current: string } | undefined => {
+  const registered = registeredOf(app, back);
+  return registered === current ? undefined : { registered, current };
+};
+
+/** People gave the App on GitHub this callback URL: kept so, the rest of its file as it was. */
+export async function noteCallback(dataDir: string, callbackUrl: string): Promise<KeptGitHubApp> {
+  const app = await readGitHubApp(dataDir);
+  if (!app) throw new Error(`${APP_FILE} is not there`);
+  const kept: KeptGitHubApp = { ...app, callbackUrl };
+  await writePrivate(join(dataDir, APP_FILE), `${JSON.stringify(kept, null, 2)}\n`);
+  return kept;
+}
+
+/** The folder an App is put away into, see `retireGitHubApp`. */
+export const RETIRED_PREFIX = "github-app.old-";
+
+/**
+ * Puts the App of the data folder away, to make another: `github-app.json` and `github-app.pem`,
+ * those of them that are there (one this version cannot read too), into a new folder
+ * `github-app.old-<time>/` beside them, for this user alone (700), the files as they were (600).
+ * `github-app.json` goes first: from then on there is no App, whatever happens to the key after.
+ * Undefined where there is neither.
+ */
+export async function retireGitHubApp(
+  dataDir: string,
+  now = new Date(),
+): Promise<string | undefined> {
+  const there: string[] = [];
+  for (const name of [APP_FILE, KEY_FILE]) {
+    try {
+      await lstat(join(dataDir, name));
+      there.push(name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  if (there.length === 0) return undefined;
+  // A name of the time, without what a file name of Windows cannot have.
+  const stamp = now
+    .toISOString()
+    .replace(/\.\d+Z$/, "Z")
+    .replace(/:/g, "-");
+  let folder = `${RETIRED_PREFIX}${stamp}`;
+  for (let n = 2; ; n++) {
+    try {
+      await mkdir(join(dataDir, folder), { mode: 0o700 });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || n > 100) throw error;
+      folder = `${RETIRED_PREFIX}${stamp}-${n}`;
+    }
+  }
+  for (const name of there) await rename(join(dataDir, name), join(dataDir, folder, name));
+  return folder;
 }
 
 /** The settings of the server for the App, as its environment would have them. */
@@ -105,6 +193,8 @@ export interface AppMakerOptions {
   readonly dataDir: string;
   /** The editor's site the App is made for. */
   readonly origin: string;
+  /** The callback URL its manifest gives it, see `backAddresses`. */
+  readonly callbackUrl: string;
   /** The code of a manifest into the App's credentials, see `convertManifest`. */
   readonly convert: (code: string) => Promise<GitHubAppCredentials>;
   readonly log: {
@@ -134,7 +224,7 @@ export class AppMaker {
   }
 
   async #make(code: string): Promise<"made" | "taken" | "refused" | "unavailable"> {
-    const { dataDir, origin, log } = this.#options;
+    const { dataDir, origin, callbackUrl, log } = this.#options;
     // One there already (or one this version cannot read): never written over.
     if ((await readGitHubApp(dataDir).catch(() => "broken")) !== undefined) return "taken";
     let credentials: GitHubAppCredentials;
@@ -144,7 +234,8 @@ export class AppMaker {
       log.warn({ err: (error as Error).message }, "the code of the manifest was not taken");
       return error instanceof ManifestRefused ? "refused" : "unavailable";
     }
-    if ((await writeGitHubApp(dataDir, credentials, origin)) === "taken") return "taken";
+    if ((await writeGitHubApp(dataDir, credentials, origin, callbackUrl)) === "taken")
+      return "taken";
     log.info({ app: credentials.slug, owner: credentials.owner.login }, "the GitHub App was made");
     return "made";
   }

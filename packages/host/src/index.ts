@@ -1114,6 +1114,15 @@ export interface LocalGitHubState {
   /** Where people install the App, and manage where it is installed. */
   readonly installUrl?: string;
   readonly connected?: { readonly login: string };
+  /** GitHub did not know the App when last asked: it was deleted there. */
+  readonly missing?: boolean;
+  /** The server has a file of an App it cannot read (`problem`): to be put away for another. */
+  readonly unreadable?: boolean;
+  /**
+   * The server runs on another port than when the App was made: the callback URL (and setup URL)
+   * the App has on GitHub, and the one it has to have now.
+   */
+  readonly moved?: { readonly registered: string; readonly current: string };
 }
 
 /**
@@ -1146,6 +1155,17 @@ export interface LocalServerAccess {
   connectGitHub(): Promise<void>;
   /** Asks GitHub where the App is installed now. */
   checkInstallations(): Promise<void>;
+  /** Asks GitHub again whether it knows the App (`LocalGitHubState.missing`). */
+  checkGitHubApp(): Promise<void>;
+  /** People gave the App on GitHub the address of now (`LocalGitHubState.moved`). */
+  gitHubAddressChanged(): Promise<void>;
+  /** The account of GitHub off the person again; projects saved to GitHub go on being saved. */
+  disconnectGitHub(): Promise<void>;
+  /**
+   * Puts the App away, kept in a folder of the data folder (resolves to its name), and the server
+   * starts again without it, to make another. The account of GitHub goes with it.
+   */
+  replaceGitHubApp(): Promise<string>;
   /** How the step of GitHub that brought this page here ended, once: taken out of the address. */
   takeGitHubOutcome(): LocalGitHubOutcome | undefined;
   /** The master key as its file has it, to save a copy. */

@@ -27,6 +27,10 @@ import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
  * - `GET /_fake/files?repo=<number>` is what its default branch has, path by path.
  * - `GET /_fake/lfs?repo=<number>` is what its large file storage has: the size of each object,
  *   by oid, and whether the content is that of the oid.
+ * - `POST /_fake/app?deleted=1` deletes the App, as people can on GitHub: its own key is not
+ *   taken any more (`deleted=0` takes that back).
+ * - `POST /_fake/callback?url=<address>` changes the callback URL and the setup URL of the App,
+ *   as people do in its settings on GitHub.
  * - `GET /_fake/state` says what it has.
  */
 
@@ -103,6 +107,21 @@ const server = createServer(async (incoming, outgoing) => {
             ...fake.deliveries.filter((each) => !about(each)),
           );
           response = Response.json(taken.map((delivery) => FakeGitHub.signed(delivery, secret)));
+          break;
+        }
+        case "/_fake/app":
+          fake.appDeleted = url.searchParams.get("deleted") === "1";
+          response = new Response(null, { status: 204 });
+          break;
+        case "/_fake/callback": {
+          const address = url.searchParams.get("url");
+          if (!address) {
+            response = new Response(null, { status: 400 });
+            break;
+          }
+          fake.callbackUrl = address;
+          if (fake.setupUrl !== undefined) fake.setupUrl = address;
+          response = new Response(null, { status: 204 });
           break;
         }
         case "/_fake/key":

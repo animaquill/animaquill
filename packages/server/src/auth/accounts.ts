@@ -11,6 +11,7 @@ import {
 } from "../github/client.ts";
 import {
   githubTokens,
+  installations,
   loginAttempts,
   sessions,
   signups,
@@ -291,6 +292,45 @@ export const createAccounts = ({
      * anyone new. Only for the backend of `npx animaquill`, from a page signed in as that person.
      */
     startConnect: (userId: string, returnTo: string) => start(returnTo, userId),
+
+    /**
+     * The account of GitHub off the person of this machine again (`UserKind` "local"): their tokens
+     * go (and are taken back on GitHub, as far as it lets), the account's number and name are no
+     * longer theirs, and they are "本机" as before; their sessions stay. Nothing of their projects
+     * changes: those saved to GitHub go on being saved there by the App's own installation, which
+     * needs none of their tokens. With `installations`, what the server knows of the App's
+     * installations goes too, in the same transaction: for an App that is put away, whose
+     * installations and tokens no other App can use. "notLocal" for anyone else.
+     */
+    async disconnect(
+      userId: string,
+      { installations: forgetInstallations = false } = {},
+    ): Promise<"disconnected" | "notLocal"> {
+      const result = await db.transaction(async (tx) => {
+        const [user] = await tx
+          .select({ kind: users.kind })
+          .from(users)
+          .where(eq(users.id, userId))
+          .for("update");
+        if (user?.kind !== "local") return "notLocal" as const;
+        const gone = await tx
+          .delete(githubTokens)
+          .where(eq(githubTokens.userId, userId))
+          .returning({ userId: githubTokens.userId, accessToken: githubTokens.accessToken });
+        await tx
+          .update(users)
+          .set({ githubId: null, login: LOCAL_PERSON, avatarUrl: null })
+          .where(eq(users.id, userId));
+        if (forgetInstallations) await tx.delete(installations);
+        return gone;
+      });
+      if (result === "notLocal") return result;
+      // Once it is gone from here: should taking it back fail, it is gone here all the same.
+      await takeBack(result).catch((error: unknown) => {
+        log?.warn({ err: (error as Error).message }, "a GitHub token could not be taken back");
+      });
+      return "disconnected";
+    },
 
     /**
      * The way back from GitHub. The state has to be the one in this browser's cookie, so that nobody

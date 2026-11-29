@@ -101,6 +101,18 @@ export function serverLocal(request: typeof fetch): LocalServerAccess {
     async checkInstallations() {
       await post("/github/installations", {});
     },
+    async checkGitHubApp() {
+      await post("/github/check", {});
+    },
+    async gitHubAddressChanged() {
+      await post("/github/address", {});
+    },
+    async disconnectGitHub() {
+      await post("/github/disconnect", {});
+    },
+    async replaceGitHubApp() {
+      return ((await (await post("/github/retire", {})).json()) as { folder: string }).folder;
+    },
     takeGitHubOutcome() {
       const taken = outcome;
       outcome = undefined;

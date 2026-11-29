@@ -286,6 +286,11 @@ export class FakeGitHub {
    * without `request_oauth_on_install`); undefined: to `callbackUrl` with a code, as before.
    */
   setupUrl: string | undefined;
+  /**
+   * The App was deleted on GitHub: its own key is not taken any more (401), as GitHub answers for
+   * an App that is not there. A new manifest makes it again.
+   */
+  appDeleted = false;
   /** The manifests the App was made from, in order: see `POST /settings/apps/new`. */
   readonly manifests: Record<string, unknown>[] = [];
   /** Codes of manifests, until they are turned into the App's credentials. */
@@ -863,6 +868,7 @@ export class FakeGitHub {
     if (!made || made.used || Date.now() - made.at > 3600_000)
       return Response.json({ message: "Not Found" }, { status: 404 });
     made.used = true;
+    this.appDeleted = false;
     const { manifest } = made;
     this.manifests.push(manifest);
     if (Array.isArray(manifest.callback_urls) && typeof manifest.callback_urls[0] === "string")
@@ -1014,6 +1020,7 @@ export class FakeGitHub {
       );
       const now = Date.now() / 1000;
       return (
+        !this.appDeleted &&
         good &&
         (claims.iss === this.clientId || claims.iss === String(this.appId)) &&
         typeof claims.exp === "number" &&
@@ -1487,7 +1494,7 @@ export class FakeGitHub {
     }
     this.calls.push(call);
 
-    if (path.startsWith("/app/")) return this.#appApi(request, path);
+    if (path === "/app" || path.startsWith("/app/")) return this.#appApi(request, path);
     const repoPath = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path);
     if (repoPath) {
       const owner = decodeURIComponent(repoPath[1] as string);
@@ -1556,6 +1563,14 @@ export class FakeGitHub {
   async #appApi(request: Request, path: string): Promise<Response> {
     if (!this.#isAppJwt(request))
       return json({ message: "A JSON web token could not be decoded" }, 401);
+    if (path === "/app" && request.method === "GET")
+      return json({
+        id: this.appId,
+        slug: this.appSlug,
+        client_id: this.clientId,
+        name: this.appSlug,
+        owner: { login: this.user.login, id: this.user.id, type: "User" },
+      });
     const tokens = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(path);
     if (tokens && request.method === "POST") {
       const installation = this.#installationById(Number(tokens[1]));

@@ -36,10 +36,11 @@ export class Backend {
   /** What its environment has besides, as a GitHub of tests (`AQ_GITHUB_URL`). */
   readonly env: Readonly<Record<string, string>>;
 
-  constructor(port: number, env: Readonly<Record<string, string>> = {}) {
+  /** `dataDir`: a data folder of another start, as when it runs on another port. */
+  constructor(port: number, env: Readonly<Record<string, string>> = {}, dataDir?: string) {
     this.port = port;
     this.env = env;
-    this.dataDir = join(tmpdir(), `animaquill-e2e-backend-${port}`);
+    this.dataDir = dataDir ?? join(tmpdir(), `animaquill-e2e-backend-${port}`);
     this.editor = `http://animaquill.localhost:${port}`;
   }
 

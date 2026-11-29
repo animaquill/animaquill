@@ -28,7 +28,17 @@ import {
 } from "./postgres.ts";
 import { serverState } from "./server-state.ts";
 import { Restarts, StillStopping, Stopping } from "./restarts.ts";
-import { AppMaker, githubSettingsOf, readGitHubApp, type KeptGitHubApp } from "./github-app.ts";
+import {
+  AppMaker,
+  githubSettingsOf,
+  KEY_FILE,
+  movedOf,
+  noteCallback,
+  readGitHubApp,
+  retireGitHubApp,
+  type KeptGitHubApp,
+} from "./github-app.ts";
+import { GitHubApp } from "@animaquill/server/github/app.ts";
 import {
   backAddresses,
   convertManifest,
@@ -311,12 +321,21 @@ async function start(
   });
   let githubApp: KeptGitHubApp | undefined;
   let githubProblem: string | undefined;
-  try {
-    githubApp = await readGitHubApp(dataDir);
-  } catch (error) {
-    githubProblem = (error as Error).message;
-    log.warn({ err: githubProblem }, "the GitHub App of the data folder is not read");
-  }
+  /** Why `github-app.json` is there but not read: people put it away to make another. */
+  let githubUnreadable: string | undefined;
+  /** The App of the data folder, and why there is none where its file is not one to read. */
+  const readApp = async (): Promise<KeptGitHubApp | undefined> => {
+    try {
+      const app = await readGitHubApp(dataDir);
+      githubUnreadable = undefined;
+      return app;
+    } catch (error) {
+      githubUnreadable = (error as Error).message;
+      log.warn({ err: githubUnreadable }, "the GitHub App of the data folder is not read");
+      return undefined;
+    }
+  };
+  githubApp = await readApp();
   let config = settingsWith(githubApp);
   for (const problem of config.problems) log.info({}, `settings: ${problem}`);
   const masterKey = config.masterKeys?.[0];
@@ -384,9 +403,48 @@ async function start(
   /** "starting" while the API starts again with the App, "failed" where it did not. */
   let githubRunning: "starting" | "failed" | undefined;
 
+  /**
+   * Whether GitHub knew the App by its own key when it was last asked, and when: an App deleted on
+   * GitHub, or whose key is not one of it any more, is said in its settings. Asked as their settings
+   * are read, at most as often as the branches of open projects are; GitHub away leaves what it
+   * said before.
+   */
+  let appKnown: { readonly at: number; readonly known: boolean } | undefined;
+  let askingAboutApp: Promise<void> | undefined;
+  const APP_CHECK_MS = options.github?.pollMs ?? 60_000;
+  const askAboutApp = (): Promise<void> =>
+    (askingAboutApp ??= (async () => {
+      const { apiUrl, clientId, privateKey } = config.github;
+      const app = githubApp;
+      try {
+        if (!app || clientId === undefined || privateKey === undefined) {
+          appKnown = undefined;
+          return;
+        }
+        const known = await new GitHubApp({
+          apiUrl,
+          issuer: clientId,
+          privateKey,
+          timeoutMs: 10_000,
+          ...(options.github?.fetch && { fetch: options.github.fetch }),
+        }).exists();
+        appKnown = { at: Date.now(), known };
+        if (!known) log.warn({ app: app.slug }, "GitHub does not know the App any more");
+      } catch (error) {
+        appKnown = { at: Date.now(), known: appKnown?.known ?? true };
+        log.info({ err: (error as Error).message }, "GitHub was not asked about the App");
+      } finally {
+        askingAboutApp = undefined;
+      }
+    })());
+  /** Waits for what GitHub says of the App, but not longer than `ms`. */
+  const askAboutAppWithin = (ms: number) =>
+    Promise.race([askAboutApp(), new Promise((done) => setTimeout(done, ms).unref())]);
+
   const maker = new AppMaker({
     dataDir,
     origin: editor,
+    callbackUrl: githubBack.callback,
     convert: (code) =>
       convertManifest(code, {
         apiUrl: config.github.apiUrl,
@@ -399,8 +457,16 @@ async function start(
     back,
     webUrl: config.github.webUrl,
     async state() {
-      const app = githubApp;
       const on = config.github.privateKey !== undefined && config.github.clientId !== undefined;
+      if (
+        githubApp &&
+        on &&
+        githubRunning === undefined &&
+        (appKnown === undefined || Date.now() - appKnown.at >= APP_CHECK_MS)
+      )
+        await askAboutAppWithin(3000);
+      const app = githubApp;
+      const moved = app && movedOf(app, back, githubBack.callback);
       return {
         ...(app && {
           app: {
@@ -414,9 +480,46 @@ async function start(
         }),
         running: githubRunning ?? (app ? (on ? "on" : "failed") : "off"),
         ...(githubProblem !== undefined && { problem: githubProblem }),
+        // An App the server does not run with, as its settings found it: why.
+        ...(githubProblem === undefined &&
+          app &&
+          !on && {
+            problem:
+              config.github.problems.length > 0
+                ? config.github.problems.join("; ")
+                : `${KEY_FILE} is not in the data folder, or is not the App's key`,
+          }),
+        ...(githubUnreadable !== undefined && { unreadable: true, problem: githubUnreadable }),
         ...(app && { installUrl: `${config.github.webUrl}/apps/${app.slug}/installations/new` }),
+        ...(app &&
+          on &&
+          githubRunning === undefined &&
+          appKnown?.known === false && {
+            missing: true,
+          }),
+        ...(moved && { moved }),
         back,
       };
+    },
+    check: async () => {
+      appKnown = undefined;
+      await askAboutAppWithin(15_000);
+    },
+    moved: async () => {
+      if (githubApp) githubApp = await noteCallback(dataDir, githubBack.callback);
+    },
+    retire: async () => {
+      if (restarts.restarting || githubRunning === "starting") return "busy";
+      const folder = await retireGitHubApp(dataDir);
+      if (folder === undefined) return "none";
+      githubApp = undefined;
+      githubUnreadable = undefined;
+      githubProblem = undefined;
+      appKnown = undefined;
+      githubRunning = "starting";
+      log.info({ folder }, "the GitHub App was put away");
+      say(`GitHub App 已撤下，原来的文件留在数据目录的 ${folder} 里。`);
+      return { folder };
     },
     // One at a time: two ways back at once (two wizards) make one App, and the second hears that
     // there is one, never a key of one App beside the settings of another.
@@ -534,8 +637,9 @@ async function start(
   const restart = async () => {
     githubRunning = "starting";
     try {
-      const app = await readGitHubApp(dataDir);
+      const app = await readApp();
       githubApp = app;
+      appKnown = undefined;
       githubProblem = undefined;
       api = undefined;
       config = settingsWith(app);

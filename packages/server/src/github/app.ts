@@ -125,6 +125,21 @@ export class GitHubApp {
     this.#tokens.delete(`${installationId}:${repoId}`);
   }
 
+  /**
+   * Whether GitHub knows the App by its own key: false where it answers that it does not (401 or
+   * 404: the App was deleted on GitHub, or the key is not one of it any more). Rejects with
+   * GitHubUnavailable where GitHub could not be asked, or said something else.
+   */
+  async exists(): Promise<boolean> {
+    const what = "GET /app";
+    const answer = await this.#rest.call("/app", { bearer: this.#jwt() });
+    if (answer.status === 200) return true;
+    const later = GitHubRest.unavailable(what, answer);
+    if (later) throw later;
+    if (answer.status === 401 || answer.status === 404) return false;
+    throw new GitHubUnavailable(`${what}: ${answer.status} ${messageOf(answer)}`.trim());
+  }
+
   /** An installation of the App, or undefined where there is none of that number. */
   async installation(installationId: number): Promise<InstallationInfo | undefined> {
     const answer = await this.#rest.call(`/app/installations/${installationId}`, {

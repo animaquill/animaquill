@@ -47,7 +47,11 @@ import type { OneTimeTokens } from "./tokens.ts";
  *   with the code and that state: the App is made, and the server starts again with it);
  *   `POST connect` `{returnTo?}` (where to authorize the App, which comes back to the callback of
  *   signing in, auth/routes.ts, and connects the account to this person); `POST installations`
- *   (asks GitHub where the App is installed now).
+ *   (asks GitHub where the App is installed now); `POST check` (asks GitHub whether it still knows
+ *   the App); `POST address` (people gave the App on GitHub the addresses of now, see
+ *   `LocalGitHubState.moved`); `POST disconnect` (the account of GitHub off this person again);
+ *   `POST retire` (the App put away into a folder of the data folder, and the server starts again
+ *   without it, to make another).
  */
 
 /** How the server of this machine stands, as its settings show it. */
@@ -111,6 +115,16 @@ export interface LocalGitHubState {
   readonly connected?: { readonly login: string };
   /** Where GitHub comes back to, see local/github.ts. */
   readonly back: GitHubBack;
+  /** GitHub did not know the App by its own key when last asked: it was deleted there. */
+  readonly missing?: boolean;
+  /** The data folder has an App this version cannot read (`problem` says why). */
+  readonly unreadable?: boolean;
+  /**
+   * Where GitHub comes back to is not what the App was given on GitHub (the server runs on another
+   * port than when it was made): what the App has there, and what it has to have now, as its
+   * callback URL and its setup URL. GitHub sends people to the old one until they change it.
+   */
+  readonly moved?: { readonly registered: string; readonly current: string };
 }
 
 /** What the routes of setting up GitHub do, given by the backend of `npx animaquill`. */
@@ -128,6 +142,16 @@ export interface LocalGitHubHooks {
   make(code: string): Promise<"made" | "taken" | "refused" | "unavailable">;
   /** Starts the API and the worker again, with the App: the database goes on as it is. */
   restart(): void;
+  /** Asks GitHub again whether it knows the App, see `LocalGitHubState.missing`. */
+  check(): Promise<void>;
+  /** People gave the App on GitHub the addresses of now: what `moved` said is how it is now. */
+  moved(): Promise<void>;
+  /**
+   * Puts the App away, its files into a folder of their own in the data folder, kept as they were
+   * (`restart` then starts without it): "none" where there is nothing to put away, "busy" while
+   * the server starts again.
+   */
+  retire(): Promise<{ readonly folder: string } | "none" | "busy">;
 }
 
 /** What the routes of the server's state do, given by the backend of `npx animaquill`. */
@@ -502,6 +526,95 @@ export const localRoutes =
           )
           .header("cache-control", "no-store")
           .send({ url: started.url });
+      },
+    );
+
+    app.post(
+      "/api/local/github/disconnect",
+      { ...fromHere, bodyLimit: 1024 },
+      async (request, reply) => {
+        const user = await ofThisMachine(request, reply);
+        if (!user) return reply;
+        const work = parts.accounts();
+        if (!work) return reply.code(503).send({ error: "unavailable" });
+        try {
+          await work.disconnect(user.userId);
+        } catch (error) {
+          request.log.error({ err: describeError(error) }, "GitHub could not be disconnected");
+          return reply.code(503).send({ error: "unavailable" });
+        }
+        request.log.info(
+          {},
+          "the account of GitHub was disconnected from the person of this machine",
+        );
+        return reply.code(204).send();
+      },
+    );
+
+    app.post(
+      "/api/local/github/check",
+      { ...fromHere, bodyLimit: 1024 },
+      async (request, reply) => {
+        if (!(await ofThisMachine(request, reply))) return reply;
+        await github.check();
+        return reply.code(204).send();
+      },
+    );
+
+    app.post(
+      "/api/local/github/address",
+      { ...fromHere, bodyLimit: 1024 },
+      async (request, reply) => {
+        if (!(await ofThisMachine(request, reply))) return reply;
+        try {
+          await github.moved();
+        } catch (error) {
+          request.log.error({ err: describeError(error) }, "the App's address was not noted");
+          return reply.code(503).send({ error: "unavailable" });
+        }
+        return reply.code(204).send();
+      },
+    );
+
+    // Another App in place of this one: what only this one can use (the tokens of the person,
+    // what is known of its installations) goes first, then its files are put away, kept, and the
+    // server starts again without it once the page has its answer.
+    app.post(
+      "/api/local/github/retire",
+      { ...fromHere, bodyLimit: 1024 },
+      async (request, reply) => {
+        const user = await ofThisMachine(request, reply);
+        if (!user) return reply;
+        const now = await github.state();
+        if (now.running === "starting") return reply.code(409).send({ error: "busy" });
+        if (!now.app && !now.unreadable) return reply.code(404).send({ error: "notFound" });
+        const work = parts.accounts();
+        if (!work) return reply.code(503).send({ error: "unavailable" });
+        try {
+          await work.disconnect(user.userId, { installations: true });
+        } catch (error) {
+          request.log.error({ err: describeError(error) }, "the App's connections were not let go");
+          return reply.code(503).send({ error: "unavailable" });
+        }
+        let retired: Awaited<ReturnType<LocalGitHubHooks["retire"]>>;
+        try {
+          retired = await github.retire();
+        } catch (error) {
+          request.log.error({ err: describeError(error) }, "the App was not put away");
+          return reply.code(500).send({ error: "failed" });
+        }
+        if (retired === "busy") return reply.code(409).send({ error: "busy" });
+        if (retired === "none") return reply.code(404).send({ error: "notFound" });
+        request.log.info({ folder: retired.folder }, "the GitHub App was put away");
+        let once = false;
+        const restart = () => {
+          if (once) return;
+          once = true;
+          github.restart();
+        };
+        reply.raw.once("finish", restart);
+        reply.raw.once("close", restart);
+        return reply.header("cache-control", "no-store").send({ folder: retired.folder });
       },
     );
 

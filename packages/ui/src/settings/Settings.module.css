@@ -460,6 +460,10 @@
   outline: 0;
 }
 
+.input[aria-invalid="true"]:focus {
+  border-color: var(--aq-danger);
+}
+
 .number {
   display: inline-flex;
   flex-direction: column;
@@ -552,6 +556,11 @@
 
 .primary:hover {
   filter: brightness(1.1);
+}
+
+/* Over the grey of a button's hover: the main one stays itself. */
+.primary:hover:not(:disabled) {
+  background: var(--aq-accent);
 }
 
 .link {
@@ -769,6 +778,7 @@
    those after it. */
 .steps {
   display: grid;
+  container-type: inline-size;
   gap: 2px;
   margin: 8px 0 0;
   padding: 0;
@@ -778,7 +788,7 @@
 .step {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 4px 10px;
   align-items: start;
   padding: 8px 10px;
   border: 1px solid transparent;
@@ -844,8 +854,88 @@
 
 .stepAction {
   display: inline-flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   align-items: center;
+  justify-content: flex-end;
+}
+
+/* Narrow: the buttons of the step that is next go under its words, so that those keep their room. */
+@container (max-width: 520px) {
+  .step {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .stepControl {
+    grid-column: 2;
+  }
+
+  .stepAction {
+    justify-content: flex-start;
+  }
+}
+
+/* What a step is for, while it is the one to do: short, and quiet. */
+.stepWhy {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  line-height: 1.6;
+}
+
+.stepWords .command {
+  justify-self: start;
+  margin-top: 2px;
+}
+
+.stepWords .invalid {
+  font-size: var(--aq-font-12);
+  line-height: 1.6;
+}
+
+/* The App on GitHub sends people back to the address of another port: what to do about it. */
+.moved {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.stepLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-left: 17px;
+}
+
+.addresses {
+  display: grid;
+  gap: 6px;
+  max-width: 480px;
+  margin-top: 4px;
+  padding-left: 17px;
+}
+
+.address {
+  display: grid;
+  gap: 2px;
+}
+
+.addressName {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+/* Under the steps, once all are done: in line with their words. */
+.stepsNote {
+  padding: 0 10px 0 41px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .organization {
