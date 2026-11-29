@@ -329,6 +329,8 @@ export class CloudProjects {
     owner?: string | undefined;
     repository?: CloudLinkRepository | null | undefined;
   } = {};
+  /** Sessions whose syncing the platform stopped as nobody is signed in, once each time. */
+  readonly #heardSignedOut = new WeakSet<CloudSession>();
   /** Waiting for the open project to be on the platform, by its id there, see `#whenOnline`. */
   #arriving: { readonly project: string; readonly arrived: Promise<boolean> } | undefined;
 
@@ -637,6 +639,12 @@ export class CloudProjects {
     const stopSync = sync.subscribe(() => {
       this.#emitter.emit();
       const { state, problem } = sync.getSnapshot();
+      // The platform ended the session: who is signed in, asked at once, says why, and the page
+      // goes on from there (signing in again).
+      if (problem?.kind === "signed-out" && !this.#heardSignedOut.has(sync)) {
+        this.#heardSignedOut.add(sync);
+        void this.#options.account?.refresh(true);
+      } else if (problem?.kind !== "signed-out") this.#heardSignedOut.delete(sync);
       // Another window disconnected it: this one looks again, and finds no link.
       if (problem?.kind === "unlinked") void this.#unlinked(sync);
       // The platform would not make the project: connecting it was given up on.
@@ -2896,6 +2904,22 @@ export class CloudProjects {
     // Back to the start page, as people were, unless it stays as the project they are in.
     if (!wasOpen && session.key === link.key) await this.#options.closeProject?.();
     return isThere;
+  }
+
+  /**
+   * How many changes of the open project the platform may not have, by its log as it is now: what
+   * syncing counted may be a moment old, as for a change made just before the platform stopped
+   * it. "unknown" where that cannot be told, to be taken as some. Never rejects.
+   */
+  async waitingOfOpen(): Promise<number | "unknown"> {
+    const { session } = this.#options;
+    const key = session.key;
+    if (key === undefined || this.#snapshot.kind !== "linked") return 0;
+    await session.trySave().catch(() => false);
+    await this.session?.flush().catch(() => {});
+    const counted = this.session?.getSnapshot().pending ?? 0;
+    const read = await this.#waitingIn(key);
+    return read === "unknown" ? "unknown" : Math.max(counted, read);
   }
 
   /**

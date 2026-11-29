@@ -1189,10 +1189,15 @@ export type LocalGitHubOutcome =
 export interface LocalServerAccess {
   read(): Promise<LocalServerState | MemberServerState>;
   /**
-   * Puts someone on the list of a team's server, by their name on GitHub: "there" where they are,
-   * "invalid" for a name that cannot be one. Rejects where it cannot be reached.
+   * Puts someone on the list of a team's server, by their name on GitHub, once GitHub said it has
+   * that person: "added"; "unchecked", added as it is, as GitHub could not be asked; "there"
+   * where they are; and not added, "missing" for a name GitHub does not have, "notPerson" for an
+   * account that is not a person's (an organization), "invalid" for a name that cannot be one.
+   * Rejects where it cannot be reached.
    */
-  addPerson(login: string): Promise<"added" | "there" | "invalid">;
+  addPerson(
+    login: string,
+  ): Promise<"added" | "unchecked" | "there" | "missing" | "notPerson" | "invalid">;
   /** Takes someone off the list (`WorkspacePerson.key`): their sessions end at once. */
   removePerson(key: string): Promise<void>;
   /**
@@ -2583,6 +2588,12 @@ export type AccountSnapshot =
        * the host says). They get in by trying again (`AccountAccess.tryAgain`) once they are on it.
        */
       readonly waiting?: AccountWaiting;
+      /**
+       * The session of this browser ended as its person was taken off the list of who may (a
+       * server of one team): who lets people in (`ask`, the login on GitHub, where the host
+       * says). Until they sign in again.
+       */
+      readonly offList?: { readonly ask?: string };
     }
   | {
       readonly status: "signedIn";
@@ -2624,8 +2635,11 @@ export interface AccountWaiting {
 export interface AccountAccess {
   subscribe(listener: () => void): () => void;
   getSnapshot(): AccountSnapshot;
-  /** Asks again, such as when people come back to the window. Never rejects. */
-  refresh(): Promise<void>;
+  /**
+   * Asks again, such as when people come back to the window: not where it asked a moment ago,
+   * unless `now`, as where the host just turned down the session. Never rejects.
+   */
+  refresh(now?: boolean): Promise<void>;
   /** How the sign-in that brought this page here ended, once, and then undefined. */
   takeOutcome(): SignInOutcome | undefined;
   /**
@@ -2636,18 +2650,20 @@ export interface AccountAccess {
   readonly signInFrom?: "terminal";
   /**
    * Leaves the page to sign in, and comes back to this page as it is now, or to `returnTo`: a path
-   * of this site, such as the online start page from the offline mode.
+   * of this site, such as the online start page from the offline mode. `chooseAccount`: GitHub
+   * asks which of its accounts, for signing in as another one than it would take by itself.
    */
-  signIn(returnTo?: string): void;
+  signIn(returnTo?: string, options?: { readonly chooseAccount?: boolean }): void;
   /** Leaves the page to install the GitHub App on the account, and comes back. */
   installApp(): void;
   /**
    * Whoever waits to be let in (`AccountSnapshot.waiting`) tries again: "signedIn", and the page
    * goes where they set out for; "notYet" where they still may not; "expired" where what GitHub
-   * gave is too old, or was tried too often, and they sign in again. Rejects where the host could
-   * not be reached. Missing where nobody waits on this host's pages.
+   * gave is too old, or was tried too often, and they sign in again; "busy" where the host asks to
+   * wait a while first, as it was asked too often; "failed" where something went wrong there.
+   * Rejects where the host could not be reached. Missing where nobody waits on this host's pages.
    */
-  tryAgain?(): Promise<"signedIn" | "notYet" | "expired">;
+  tryAgain?(): Promise<"signedIn" | "notYet" | "expired" | "busy" | "failed">;
   /** Whoever waits gives up, and the page is as for anybody who is not signed in. */
   stopWaiting?(): Promise<void>;
   /** Rejects when the host could not be reached: people are then still signed in. */

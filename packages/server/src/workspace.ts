@@ -1,9 +1,9 @@
-import { and, asc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { AccessPolicy } from "./access.ts";
 import type { Admitted, GitHubPerson, PeoplePolicy } from "./auth/people.ts";
 import { forgetAuthorization } from "./auth/tokens.ts";
 import type { Db, Executor, Tx } from "./database.ts";
-import { users, workspacePeople } from "./schema.ts";
+import { sessions, users, workspacePeople } from "./schema.ts";
 
 /**
  * A server of one team (`npx animaquill --listen`): a list of who may, by their login on GitHub,
@@ -140,7 +140,7 @@ export const WORKSPACE_PEOPLE: PeoplePolicy = {
     if (user?.kind === "local") return true;
     return enter(tx, person);
   },
-  waitHere: { ask: deployerOf },
+  waitHere: { ask: deployerOf, ended: (hash) => (wasSentOut(hash) ? "offList" : undefined) },
 };
 
 /** Someone on the list, as "设置 › 服务器" shows them. */
@@ -163,9 +163,45 @@ export interface PersonOfWorkspace {
   readonly login: string;
 }
 
+/** How long the server remembers that a session ended as its person was taken off the list. */
+const SENT_OUT_MS = 7 * 24 * 60 * 60_000;
+/** ...and of how many sessions at most: the oldest go first. */
+const SENT_OUT_MOST = 10_000;
+/**
+ * The sessions that ended as their person was taken off the list, by the hash of their id (hex),
+ * with when: for the page that had one to say why it is signed out (`PeoplePolicy.waitHere`). In
+ * this process only: once it starts again, those pages are only signed out.
+ */
+const sentOut = new Map<string, number>();
+
+const noteSentOut = (hashes: readonly Buffer[], at = Date.now()) => {
+  for (const hash of hashes) {
+    const key = hash.toString("hex");
+    sentOut.delete(key);
+    sentOut.set(key, at);
+  }
+  for (const [key, when] of sentOut) {
+    if (sentOut.size <= SENT_OUT_MOST && at - when < SENT_OUT_MS) break;
+    sentOut.delete(key);
+  }
+};
+
+/** Whether the session of this hash ended lately as its person was taken off the list. */
+export const wasSentOut = (hash: Buffer, now = Date.now()): boolean => {
+  const key = hash.toString("hex");
+  const at = sentOut.get(key);
+  if (at === undefined) return false;
+  if (now - at < SENT_OUT_MS) return true;
+  sentOut.delete(key);
+  return false;
+};
+
 /**
  * Ends the sessions of everyone who is not of the workspace any more, in `tx`, as they are taken
- * off the list: what they have open ends with them (`forgetAuthorization`). How many.
+ * off the list: what they have open ends with them (`forgetAuthorization`), and the server notes
+ * why, for their pages (`wasSentOut`). Noted before the transaction is through: should it not get
+ * through, the sessions are still there, and a session that is there is all that is asked of. How
+ * many.
  */
 const sendOut = async (tx: Tx): Promise<number> => {
   const out = await tx
@@ -179,6 +215,17 @@ const sendOut = async (tx: Tx): Promise<number> => {
       ),
     )
     .for("update");
+  if (out.length === 0) return 0;
+  const ended = await tx
+    .select({ idHash: sessions.idHash })
+    .from(sessions)
+    .where(
+      inArray(
+        sessions.userId,
+        out.map(({ id }) => id),
+      ),
+    );
+  noteSentOut(ended.map(({ idHash }) => idHash));
   for (const { id } of out) await forgetAuthorization(tx, id);
   return out.length;
 };
@@ -270,6 +317,15 @@ export class Workspace {
       .where(eq(workspacePeople.fixed, 0));
     // By the number of the account, once they signed in with that login, as for being a member.
     return first !== undefined && first.githubId !== null && first.githubId === person.githubId;
+  }
+
+  /** Whether the list has an entry of this key (`loginKeyOf`). */
+  async has(key: string): Promise<boolean> {
+    const [row] = await this.#database()
+      .select({ loginKey: workspacePeople.loginKey })
+      .from(workspacePeople)
+      .where(eq(workspacePeople.loginKey, key));
+    return row !== undefined;
   }
 
   /** Puts someone on the list by their login: "there" where they are on it already. */

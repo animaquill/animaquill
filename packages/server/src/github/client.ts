@@ -55,6 +55,11 @@ export interface GitHubClient {
     readonly state: string;
     readonly codeChallenge: string;
     readonly redirectUri: string;
+    /**
+     * GitHub shows its account picker, even to someone signed in there with one account only: a
+     * way to come back as another account than the one GitHub would take by itself.
+     */
+    readonly chooseAccount?: boolean;
   }): string;
   /** Where people install the App on their account. */
   installUrl(): string;
@@ -199,13 +204,14 @@ export const createGitHubClient = (options: GitHubClientOptions): GitHubClient =
   };
 
   return {
-    authorizeUrl({ state, codeChallenge, redirectUri }) {
+    authorizeUrl({ state, codeChallenge, redirectUri, chooseAccount }) {
       const url = new URL(`${options.webUrl}/login/oauth/authorize`);
       url.searchParams.set("client_id", options.clientId);
       url.searchParams.set("redirect_uri", redirectUri);
       url.searchParams.set("state", state);
       url.searchParams.set("code_challenge", codeChallenge);
       url.searchParams.set("code_challenge_method", "S256");
+      if (chooseAccount) url.searchParams.set("prompt", "select_account");
       return url.href;
     },
     installUrl: () => `${options.webUrl}/apps/${options.appSlug}/installations/new`,

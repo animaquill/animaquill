@@ -220,7 +220,10 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
     ...(switches && { switches }),
     ...(parts.connectOnly && { connectOnly: { installed: askInstallations } }),
     ...(parts.people?.waitHere && {
-      waitHere: { ask: () => parts.people!.waitHere!.ask(database.db) },
+      waitHere: {
+        ask: () => parts.people!.waitHere!.ask(database.db),
+        ...(parts.people.waitHere.ended && { ended: parts.people.waitHere.ended }),
+      },
     }),
   });
   const log: Logger = app.log;

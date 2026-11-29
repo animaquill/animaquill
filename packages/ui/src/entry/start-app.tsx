@@ -23,6 +23,7 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createI18n } from "../i18n/i18n.ts";
 import { mountEditor, type EditorOptions } from "../mount.tsx";
+import type { Workbench } from "../workbench/workbench.ts";
 import { EntryPage, type EntryProblem } from "./EntryPage.tsx";
 
 /**
@@ -149,6 +150,8 @@ export async function startApp(element: HTMLElement, options: AppOptions): Promi
       problem: snapshot.status === "unknown" ? "unreachable" : outcomeProblem(account),
       // Back from GitHub, and not let in (yet): who they are, and who to ask.
       ...(snapshot.status === "signedOut" && snapshot.waiting && { waitingFor: snapshot.waiting }),
+      // Taken off the list of who may, as this browser was signed in: that first.
+      ...(snapshot.status === "signedOut" && snapshot.offList && { offList: snapshot.offList }),
       offlineRefused,
       offline: chooseOffline,
       retry: () => location.reload(),
@@ -172,9 +175,17 @@ export async function startApp(element: HTMLElement, options: AppOptions): Promi
     ...(!offlineRefused && { offlineAddress: goTo(pathOf("offline", undefined)).href }),
   });
   const host: Host = cleared === "blocked" ? { ...made, clearBlocked: true } : made;
-  followAccount(account, who.id);
+  let workbench: Workbench | undefined;
+  followAccount(account, who.id, () => workbench);
   void dropOld();
-  await mountEditor(element, { ...editor, host: extend(host) });
+  await mountEditor(element, {
+    ...editor,
+    host: extend(host),
+    onWorkbench: (mounted) => {
+      workbench = mounted;
+      editor.onWorkbench?.(mounted);
+    },
+  });
 }
 
 /** Why the entry page shows, from how the sign-in that brought the page here ended. */
@@ -212,13 +223,80 @@ function signsOutToEntry(
  * the keys this page has in its memory go with it (docs/design/online-offline.md of AnimaQuill
  * Cloud, 2.1).
  */
-function followAccount(account: AccountAccess, id: string): void {
+function followAccount(
+  account: AccountAccess,
+  id: string,
+  workbench: () => Workbench | undefined,
+): void {
+  let saying = false;
   const look = () => {
     const now: AccountSnapshot = account.getSnapshot();
-    if (now.status === "signedOut") location.reload();
-    else if (now.status === "signedIn" && now.id !== undefined && now.id !== id) location.reload();
+    if (now.status === "signedOut") {
+      // Taken off the list of who may, while at work: why first, and what to take along, in place
+      // of a page that starts again without a word. The entry page says it too.
+      const shown = workbench();
+      if (now.offList && shown) {
+        if (!saying) void sayOffList(shown, account, now.offList);
+        saying = true;
+        return;
+      }
+      location.reload();
+    } else if (now.status === "signedIn" && now.id !== undefined && now.id !== id)
+      location.reload();
   };
   account.subscribe(look);
+}
+
+/**
+ * Says that the session ended as its person was taken off the list of who may, and who lets people
+ * in, over the editor as it is. Changes of the open project that the server does not have yet stay
+ * in this browser (its log, see `CloudSession`), and go on syncing once the person is on the list
+ * again and signs in; until then nothing here opens them, so the way to take them along is offered
+ * first: a copy in a folder. Signing in again leads to the page that waits to be let in, or into
+ * the editor where they are on it again. Closed otherwise: the entry page, which says it as well.
+ */
+async function sayOffList(
+  workbench: Workbench,
+  account: AccountAccess,
+  offList: { readonly ask?: string },
+): Promise<void> {
+  const { dialogs, t } = workbench;
+  for (;;) {
+    const waiting = (await workbench.cloud?.waitingOfOpen()) ?? 0;
+    const unsynced = waiting === "unknown" || waiting > 0;
+    const name = workbench.session.store?.getState().manifest.name ?? "";
+    const answer = await dialogs.choose({
+      title: t("entry.offListDialog.title"),
+      message:
+        offList.ask === undefined
+          ? t("entry.offListDialog.askNobody")
+          : t("entry.offListDialog.ask", { name: offList.ask }),
+      ...(unsynced && {
+        notes: [
+          t(
+            waiting === "unknown"
+              ? "entry.offListDialog.maybeUnsynced"
+              : "entry.offListDialog.unsynced",
+            { name },
+          ),
+        ],
+      }),
+      choices: [
+        ...(unsynced ? [{ id: "saveToFolder", label: t("saveToFolder.action") }] : []),
+        { id: "signIn", label: t("entry.offListDialog.signIn"), kind: "primary" as const },
+      ],
+      done: true,
+    });
+    if (answer === "saveToFolder") {
+      await workbench.saveToFolder().catch((error: unknown) => {
+        console.warn("The project could not be saved to a folder", error);
+      });
+      continue;
+    }
+    if (answer === "signIn") account.signIn();
+    else location.reload();
+    return;
+  }
 }
 
 /**
@@ -250,6 +328,8 @@ interface EntryOptions {
   readonly waiting?: boolean;
   /** Someone the server does not let in yet, see `AccountSnapshot.waiting`. */
   readonly waitingFor?: AccountWaiting;
+  /** Taken off the list of who may, see `AccountSnapshot.offList`. */
+  readonly offList?: { readonly ask?: string };
   /** This browser gets no offline mode, see `startApp`. */
   readonly offlineRefused: boolean;
   readonly offline: () => void;
@@ -279,6 +359,8 @@ function entryOn(element: HTMLElement) {
             waitingFor={options.waitingFor}
             tryAgain={options.account.tryAgain && (() => options.account.tryAgain!())}
             stopWaiting={options.account.stopWaiting && (() => options.account.stopWaiting!())}
+            signInOther={() => options.account.signIn(undefined, { chooseAccount: true })}
+            offList={options.offList}
           />
         </StrictMode>,
       );

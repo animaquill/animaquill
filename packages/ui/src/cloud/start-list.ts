@@ -563,6 +563,8 @@ export class StartList {
       if (!(error instanceof CloudSignedOut))
         console.warn("The projects on the platform could not be listed", error);
       listed = error instanceof CloudSignedOut ? "signedOut" : "unreadable";
+      // Signed in, as the page thought, but not any more: it hears so at once.
+      if (error instanceof CloudSignedOut) void account?.refresh(true);
     }
     if (turn !== this.#turn) return;
     this.#listed = listed;

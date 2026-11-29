@@ -205,8 +205,18 @@
   background: var(--aq-bg-hover);
 }
 
-.box .note:empty {
+.box .note:empty:not(.said) {
   display: none;
+}
+
+/* What copying came to: in the page always, for screen readers to say it; seen once it says something. */
+.said:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .who + .note {
@@ -218,7 +228,6 @@
   padding: 2px 4px;
   color: var(--aq-link);
   font: inherit;
-  font-size: var(--aq-font-12);
   background: none;
   border: 0;
   cursor: pointer;
@@ -226,4 +235,9 @@
 
 .inlineCenter:hover {
   text-decoration: underline;
+}
+
+.inlineCenter:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

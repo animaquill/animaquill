@@ -25,6 +25,7 @@ import { usageOfChats, clearLocalChats, type ChatsUsage } from "./storage.ts";
 import { bytesText } from "../chat/shots.ts";
 import cloudStyles from "../cloud/CloudSync.module.css";
 import styles from "./Settings.module.css";
+import { copyText } from "../app/copy-text.ts";
 
 /** Where the code of the editor is, with its licence and its issues. */
 export const REPOSITORY = "https://github.com/animaquill/animaquill";
@@ -600,9 +601,10 @@ export function ServerGroup() {
   }, [read]);
   if (!localServer) return null;
   const copy = (text: string) =>
-    void navigator.clipboard?.writeText(text).then(
-      () => notifications.push(t("settings.localServer.copied")),
-      () => notifications.push(t("settings.localServer.copyFailed")),
+    void copyText(text).then((done) =>
+      notifications.push(
+        t(done ? "settings.localServer.copied" : "settings.localServer.copyFailed"),
+      ),
     );
   if (state === undefined) return <GroupPage title={t("settings.groups.server")}>{null}</GroupPage>;
   if (state === "failed")
@@ -687,6 +689,9 @@ export function ServerGroup() {
 /** What GitHub's logins look like, as the server takes them: letters, digits and hyphens. */
 const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
+/** What is said of a name given to add, but where it went on the list as asked. */
+type AddedSaid = "unchecked" | "there" | "missing" | "notPerson" | "invalid" | "failed";
+
 /**
  * Who may, on a team's server (`npx animaquill --listen`): plain HTTP said first, where it is; then
  * everyone on the list, with what of each matters (whoever runs it, given as it started and so
@@ -703,6 +708,8 @@ function WorkspaceRows(props: {
   const me = who.status === "signedIn" ? who.name.toLowerCase() : undefined;
   const [login, setLogin] = useState("");
   const [busy, setBusy] = useState(false);
+  /** How adding the name last given went, under the box, until another is typed. */
+  const [added, setAdded] = useState<{ readonly said: AddedSaid; readonly login: string }>();
   const { people, manage, http, machine } = props.workspace;
   if (!localServer) return null;
   const given = login.trim().replace(/^@/, "");
@@ -711,19 +718,22 @@ function WorkspaceRows(props: {
   const add = async () => {
     if (given === "" || invalid) return;
     setBusy(true);
+    setAdded(undefined);
     try {
       const done = await localServer.addPerson(given);
-      if (done === "there")
-        notifications.push(t("settings.localServer.workspace.there", { login: given }));
-      if (done !== "invalid") setLogin("");
+      // What is not on the list stays in the box, to be put right.
+      if (done === "added" || done === "unchecked" || done === "there") setLogin("");
+      if (done !== "added") setAdded({ said: done, login: given });
       props.onChange();
     } catch (error) {
       console.warn("Someone could not be put on the list", error);
-      notifications.push(t("settings.localServer.workspace.addFailed"));
+      setAdded({ said: "failed", login: given });
     } finally {
       setBusy(false);
     }
   };
+  const addedProblem =
+    added?.said === "missing" || added?.said === "notPerson" || added?.said === "failed";
   const remove = async (person: WorkspacePerson) => {
     const sure = await dialogs.confirm({
       title: t("settings.localServer.workspace.removeTitle", { login: person.login }),
@@ -797,18 +807,16 @@ function WorkspaceRows(props: {
                       {t("settings.localServer.workspace.deployer")}
                     </span>
                   )}
-                  {person.fixed && (
-                    <span
-                      className={styles.fixed}
-                      title={t("settings.localServer.workspace.fixedHelp")}
-                    >
-                      <Lock size={11} aria-hidden />
-                      {t("settings.localServer.workspace.fixed")}
-                    </span>
-                  )}
                   {!person.seen && (
                     <span className={styles.notSeen}>
                       {t("settings.localServer.workspace.notSeen")}
+                    </span>
+                  )}
+                  {person.fixed && !person.deployer && (
+                    // Why there is no way to take them off here, where the way to take them off is.
+                    <span className={styles.fixed} data-testid="server-person-fixed">
+                      <Lock size={11} aria-hidden />
+                      {t("settings.localServer.workspace.fixed")}
                     </span>
                   )}
                   {manage && !person.fixed && (
@@ -839,12 +847,21 @@ function WorkspaceRows(props: {
                   value={login}
                   placeholder={t("settings.localServer.workspace.loginHint")}
                   aria-label={t("settings.localServer.workspace.login")}
-                  aria-invalid={invalid}
-                  aria-describedby={invalid ? "workspace-login-invalid" : undefined}
+                  aria-invalid={invalid || addedProblem}
+                  aria-describedby={
+                    invalid
+                      ? "workspace-login-invalid"
+                      : added
+                        ? "workspace-login-added"
+                        : undefined
+                  }
                   spellCheck={false}
                   autoComplete="off"
                   data-testid="server-person-login"
-                  onChange={(event) => setLogin(event.target.value)}
+                  onChange={(event) => {
+                    setLogin(event.target.value);
+                    setAdded(undefined);
+                  }}
                 />
                 <button
                   type="submit"
@@ -859,6 +876,27 @@ function WorkspaceRows(props: {
                     {t("settings.localServer.workspace.loginInvalid")}
                   </span>
                 )}
+                {/* Always there, so that what it comes to say is read out. */}
+                <span
+                  className={
+                    added === undefined
+                      ? styles.addedNone
+                      : addedProblem
+                        ? styles.invalid
+                        : added.said === "unchecked"
+                          ? styles.addedCheck
+                          : styles.addedNote
+                  }
+                  id="workspace-login-added"
+                  role="status"
+                  data-testid="server-person-added"
+                  data-said={added?.said}
+                >
+                  {added &&
+                    t(`settings.localServer.workspace.added.${added.said}`, {
+                      login: added.login,
+                    })}
+                </span>
               </form>
             )}
           </>
@@ -1050,9 +1088,10 @@ function GitHubSetup(props: {
   const orgInvalid =
     organization !== undefined && organization !== "" && !ORGANIZATION.test(organization);
   const copy = (text: string) =>
-    void navigator.clipboard?.writeText(text).then(
-      () => notifications.push(t("settings.localServer.copied")),
-      () => notifications.push(t("settings.localServer.copyFailed")),
+    void copyText(text).then((done) =>
+      notifications.push(
+        t(done ? "settings.localServer.copied" : "settings.localServer.copyFailed"),
+      ),
     );
 
   const checkInstalled = () =>

@@ -8,6 +8,7 @@ import { REQUEST_HEADER } from "./auth/guard.ts";
 import { setUpAccounts } from "./auth/setup.ts";
 import { whenSignedOutEverywhere } from "./auth/tokens.ts";
 import { loadConfig } from "./config.ts";
+import { loginsOnGitHub } from "./github/logins.ts";
 import { localRoutes } from "./local/routes.ts";
 import { OneTimeTokens } from "./local/tokens.ts";
 import { sessions, signups, users } from "./schema.ts";
@@ -434,7 +435,10 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
         db: () => t.db,
         credentials: PLAIN_HTTP_CREDENTIALS,
         access: WORKSPACE,
-        waitHere: { ask: () => WORKSPACE_PEOPLE.waitHere!.ask(t.db) },
+        waitHere: {
+          ask: () => WORKSPACE_PEOPLE.waitHere!.ask(t.db),
+          ended: WORKSPACE_PEOPLE.waitHere!.ended!,
+        },
         extend: localRoutes({
           editor: EDITOR,
           tokens: new OneTimeTokens(),
@@ -453,7 +457,11 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
             masterKey: async () => undefined,
             removeOld: async () => "notFound",
           },
-          listen: { workspace, http: true },
+          listen: {
+            workspace,
+            http: true,
+            logins: loginsOnGitHub({ apiUrl: `${GITHUB}/api`, fetch: github.fetch }),
+          },
         }),
       },
       false,
@@ -532,7 +540,13 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
     }
     const [account] = await t.db.select().from(users).where(eq(users.githubId, BOB.id));
     expect(heard).toEqual([account!.id]);
-    expect(await bob.session()).toMatchObject({ status: "signedOut" });
+    // His page hears why, and who to ask; every page of his browser does, as the cookie stays.
+    expect(await bob.session()).toEqual({
+      status: "signedOut",
+      ended: { why: "offList", ask: "Ada" },
+    });
+    expect(bob.cookies.has("aq_session")).toBe(true);
+    expect(await bob.session()).toMatchObject({ ended: { why: "offList" } });
     expect((await bob.site("GET", "/api/local/server")).statusCode).toBe(401);
     expect(await bob.signIn()).toBe("/p/one");
     expect(await bob.session()).toMatchObject({
@@ -552,6 +566,87 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
     expect(
       (await carol.site("POST", "/api/local/session", { token: "x".repeat(43) })).statusCode,
     ).toBe(404);
+  });
+
+  test("someone is put on the list once GitHub says it has that person; where GitHub cannot say, as asked", async () => {
+    await Workspace.fix(t.db, ["ada"]);
+    const app = server();
+    const ada = new Browser(app, github, ADA);
+    await ada.signIn();
+    const add = async (login: string) => {
+      const response = await ada.site("POST", "/api/local/server/workspace", { login });
+      return { status: response.statusCode, body: response.json() as unknown };
+    };
+    const listed = async () =>
+      (
+        (await ada.site("GET", "/api/local/server")).json() as {
+          workspace: { people: WorkspacePerson[] };
+        }
+      ).workspace.people.map((each) => each.login);
+
+    // A name GitHub does not have, as mistyped: not on the list.
+    expect(await add("carl")).toEqual({ status: 422, body: { done: "missing" } });
+    // An organization never signs in.
+    github.accounts.set("acme", { id: 71_000_090, login: "Acme", type: "Organization" });
+    expect(await add("acme")).toEqual({ status: 422, body: { done: "notPerson" } });
+    expect(await listed()).toEqual(["Ada"]);
+
+    // A person: as GitHub writes the name, whatever was typed.
+    github.accounts.set("dora", { id: 71_000_004, login: "Dora", type: "User" });
+    expect(await add(" @DORA ")).toEqual({ status: 201, body: { done: "added" } });
+    expect(await listed()).toEqual(["Ada", "Dora"]);
+    // On it already: GitHub is not asked.
+    const calls = github.calls.length;
+    expect(await add("dora")).toEqual({ status: 200, body: { done: "there" } });
+    expect(github.calls.length).toBe(calls);
+
+    // GitHub limits how often, or is away: put on as typed, saying it was not checked.
+    github.faults.limited = 1;
+    expect(await add("Erin")).toEqual({ status: 201, body: { done: "unchecked" } });
+    github.faults.down = 1;
+    expect(await add("frank")).toEqual({ status: 201, body: { done: "unchecked" } });
+    github.faults.unreachable = true;
+    try {
+      expect(await add("gus")).toEqual({ status: 201, body: { done: "unchecked" } });
+    } finally {
+      github.faults.unreachable = false;
+    }
+    expect(await listed()).toEqual(["Ada", "Dora", "Erin", "frank", "gus"]);
+  });
+
+  test("signing in can ask GitHub which of its accounts, to come back as another one", async () => {
+    await Workspace.fix(t.db, ["ada"]);
+    const app = server();
+    const carol = new Browser(app, github, CAROL);
+    const leave = async (query: string) =>
+      new URL(
+        (await carol.site("GET", `/api/auth/github/start?returnTo=%2F${query}`)).headers
+          .location as string,
+      ).searchParams.get("prompt");
+    expect(await leave("&account=choose")).toBe("select_account");
+    expect(await leave("")).toBeNull();
+  });
+
+  test("a session ended by the list says so; one ended by signing out does not", async () => {
+    await Workspace.fix(t.db, ["ada", "bob"]);
+    const app = server();
+    const bob = new Browser(app, github, BOB);
+    await bob.signIn();
+    const ada = new Browser(app, github, ADA);
+    await ada.signIn();
+    // Signing out: only signed out.
+    expect((await ada.site("POST", "/api/auth/logout", {})).statusCode).toBe(204);
+    expect(await ada.session()).toEqual({ status: "signedOut" });
+    // Started again without him on the list: his page hears why.
+    await Workspace.fix(t.db, ["ada"]);
+    expect(await bob.session()).toEqual({
+      status: "signedOut",
+      ended: { why: "offList", ask: "Ada" },
+    });
+    // Once he signs in again, it is gone with the old cookie.
+    await Workspace.fix(t.db, ["ada", "bob"]);
+    expect(await bob.signIn()).toBe("/p/one?signIn=ok");
+    expect(await bob.session()).toMatchObject({ status: "signedIn" });
   });
 
   test("the admin routes answer only this computer, never the network", async () => {

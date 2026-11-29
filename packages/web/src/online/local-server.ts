@@ -134,11 +134,16 @@ export function serverLocal(request: typeof fetch): LocalServerAccess {
         await response.body?.cancel().catch(() => {});
         return "invalid";
       }
-      if (!response.ok) {
+      // GitHub does not have that person: not added.
+      if (response.status !== 422 && !response.ok) {
         await response.body?.cancel().catch(() => {});
         throw new Error(`The server answered ${response.status}`);
       }
-      return ((await response.json()) as { done: "added" | "there" }).done;
+      const { done } = (await response.json()) as { done?: unknown };
+      const known = ["added", "unchecked", "there", "missing", "notPerson"] as const;
+      const found = known.find((each) => each === done);
+      if (!found) throw new Error(`The server said something else: ${String(done)}`);
+      return found;
     },
     removePerson: async (key) => {
       await ask(`/workspace/${encodeURIComponent(key)}`, { method: "DELETE", headers: change });

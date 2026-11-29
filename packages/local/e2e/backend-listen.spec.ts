@@ -2,9 +2,11 @@
  * `npx animaquill --listen` for a team, in Chrome and Firefox, against the fake GitHub of
  * `@animaquill/server` (src/test/fake-github-server.ts): it does not start without what keeps it
  * safe; those on its list sign in through GitHub, see every project and edit one together as it
- * happens, each with stars of their own; someone not on it is told who to ask and the name to give,
- * and gets in once whoever runs it adds them in "设置 › 服务器"; taken off again, they are out at
- * once. The GitHub App comes from the environment. Each browser has a backend of its own.
+ * happens, each with stars of their own; someone not on it is told who to ask and the name to give
+ * (which copies over plain http too), and gets in once whoever runs it adds them in "设置 › 服务器"
+ * (a name GitHub does not have is said there, and not added); taken off again while at work, they
+ * are out at once, told why, with what they changed meanwhile to take along. The GitHub App comes
+ * from the environment. Each browser has a backend of its own.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
@@ -43,9 +45,8 @@ let github: string;
 /** The App of the fake GitHub, as the environment gives it to a team's server. */
 let app: Record<string, string>;
 
-// oxlint-disable-next-line eslint/no-empty-pattern -- Playwright gives the fixtures first
-test.beforeAll(async ({}, info) => {
-  test.setTimeout(180_000);
+test.beforeAll(async ({ browser }, info) => {
+  test.setTimeout(240_000);
   const ports = PORTS[info.project.name] ?? { editor: 7663, github: 8465 };
   github = `http://127.0.0.1:${ports.github}`;
   fake = spawn(process.execPath, [FAKE], {
@@ -81,6 +82,24 @@ test.beforeAll(async ({}, info) => {
     GITHUB_APP_PRIVATE_KEY: await (await fetch(`${github}/_fake/key`)).text(),
   };
   const editor = `http://animaquill.localhost:${ports.editor}`;
+  // The person of the computer it runs on, as someone who used it alone before has one: of the
+  // team's server whatever the list says, shown on it.
+  const alone = new Backend(ports.editor);
+  await alone.remove();
+  await alone.start();
+  const before = await browser.newContext();
+  try {
+    const page = await before.newPage();
+    await page.goto(await alone.addressToOpen());
+    await expect(page.locator("[data-cloud-list]").first()).toHaveAttribute(
+      "data-cloud-list",
+      "ready",
+      { timeout: 60_000 },
+    );
+  } finally {
+    await before.close();
+    await alone.stop();
+  }
   backend = new Backend(ports.editor, app, undefined, [
     "--listen",
     "0.0.0.0",
@@ -90,7 +109,6 @@ test.beforeAll(async ({}, info) => {
     "--allow",
     "ada,bob",
   ]);
-  await backend.remove();
   await backend.start();
 });
 
@@ -247,10 +265,18 @@ test("whoever runs it signs in through GitHub, and sees the list and that it is 
     const people = settings.getByTestId("server-person");
     await expect(people).toHaveCount(2);
     await expect(people.nth(0)).toContainText("ada");
+    // Whoever runs it is given as it starts, which needs no word of its own.
     await expect(people.nth(0)).toContainText("部署的人");
-    await expect(people.nth(0)).toContainText("启动时给的");
+    await expect(people.nth(0).getByTestId("server-person-fixed")).toHaveCount(0);
     await expect(people.nth(1)).toContainText("bob");
     await expect(people.nth(1)).toContainText("还没登录过");
+    // Why Bob cannot be taken off here, in words to see, not only to hover.
+    await expect(people.nth(1).getByTestId("server-person-fixed")).toHaveText(
+      "在启动参数里，改要重启时改",
+    );
+    // The person of this computer, who used it alone before.
+    await expect(settings.getByTestId("server-machine")).toContainText("本机");
+    await expect(settings.getByTestId("server-machine")).toContainText("没连 GitHub");
     // Those given as it started cannot be taken off here.
     await expect(settings.getByRole("button", { name: /移出名单/ })).toHaveCount(0);
     await expect(settings.getByTestId("server-data-dir")).toHaveText(backend.dataDir);
@@ -347,9 +373,13 @@ test("two on the list edit one project at the same time; each has stars of their
 test("someone not on the list is told who to ask and the name to give; added, they get in; taken off, they are out at once", async ({
   browser,
 }, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const carol = await browserOf(browser, CAROL);
   const ada = await browserOf(browser, ADA);
+  // A page over plain http, where the browser has no clipboard for pages.
+  await carol.context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "clipboard", { get: () => undefined });
+  });
   try {
     await signIn(carol.page);
     const waiting = carol.page.getByTestId("entry-waiting");
@@ -361,6 +391,30 @@ test("someone not on the list is told who to ask and the name to give; added, th
     await carol.page.reload();
     await expect(carol.page.getByTestId("entry-waiting-login")).toHaveText("carol");
     await shoot(carol.page, info, "waiting", carol.page.getByTestId("entry"), true);
+
+    // Copying works without the clipboard of the browser, and says so, to screen readers too: what
+    // says it is there all along.
+    const copied = carol.page.getByTestId("entry-waiting-copied");
+    await expect(copied).toHaveRole("status");
+    await expect(copied).toHaveText("");
+    await carol.page.getByTestId("entry-waiting-copy").click();
+    await expect(copied).toHaveText("已复制。");
+    // Where that does not work either, the name is selected, to copy by hand.
+    for (const colorScheme of ["light", "dark"] as const) {
+      await carol.page.emulateMedia({ colorScheme });
+      await carol.page.reload();
+      await carol.page.evaluate(() => {
+        document.execCommand = () => false;
+      });
+      await carol.page.getByTestId("entry-waiting-copy").click();
+      await expect(copied).toHaveText(/^没能复制，已选中用户名，按 (Ctrl\+C|⌘C) 复制。$/);
+      expect(await carol.page.evaluate(() => getSelection()?.toString())).toBe("carol");
+      if (info.project.name === "backend-chromium")
+        await carol.page
+          .getByTestId("entry")
+          .screenshot({ path: info.outputPath(`listen-copy-failed-${colorScheme}.png`) });
+    }
+    await carol.page.emulateMedia({ colorScheme: null });
     // Not yet.
     await waiting.getByRole("button", { name: "再试一次" }).click();
     await expect(carol.page.getByTestId("entry-waiting-not-yet")).toHaveText(
@@ -371,10 +425,23 @@ test("someone not on the list is told who to ask and the name to give; added, th
     await signIn(ada.page);
     await signedIn(ada.page, ADA);
     const settings = await serverSettings(ada.page);
-    await settings.getByTestId("server-person-login").fill("@Carol");
+    // A name GitHub does not have, mistyped: said where it was typed, and not put on the list.
+    const login = settings.getByTestId("server-person-login");
+    await login.fill("caro1");
+    await settings.getByTestId("server-person-add").click();
+    await expect(settings.getByTestId("server-person-added")).toHaveText(
+      "GitHub 上没有 caro1 这个用户名，没有加进名单。",
+    );
+    await expect(login).toHaveValue("caro1");
+    await expect(login).toHaveAttribute("aria-invalid", "true");
+    await expect(settings.getByTestId("server-person")).toHaveCount(2);
+    await shoot(ada.page, info, "add-missing", settings.getByTestId("server-people").locator(".."));
+    // Put right: on the list, as GitHub writes the name.
+    await login.fill("@Carol");
+    await expect(settings.getByTestId("server-person-added")).toHaveText("");
     await settings.getByTestId("server-person-add").click();
     await expect(settings.getByTestId("server-person")).toHaveCount(3);
-    await expect(settings.getByTestId("server-person").nth(2)).toContainText("Carol");
+    await expect(settings.getByTestId("server-person").nth(2)).toContainText("carol");
     await expect(settings.getByTestId("server-person").nth(2)).toContainText("还没登录过");
 
     // Carol tries again, and is in, where she set out for.
@@ -393,20 +460,63 @@ test("someone not on the list is told who to ask and the name to give; added, th
       timeout: 30_000,
     });
 
+    // A change of hers that the server does not have yet, as she is away from the network.
+    await carol.context.setOffline(true);
+    await expect.poll(() => carol.page.evaluate(() => navigator.onLine)).toBe(false);
+    await renameTo(carol.page, "卡萝离线改的");
+    await expect(carol.page).toHaveTitle("卡萝离线改的 - AnimaQuill");
+    await expect(carol.page.locator("footer [data-cloud-level]")).toHaveText("离线");
+
     // Ada takes her off: her session ends at once, the project too.
     await settings
       .getByTestId("server-person")
       .nth(2)
       .getByRole("button", { name: /^把 carol 移出名单$/i })
       .click();
-    await ada.page.getByRole("dialog").getByRole("button", { name: "移出", exact: true }).click();
+    const sure = ada.page.getByRole("dialog", { name: "把 carol 移出名单？" });
+    await expect(sure).toContainText("对方建的项目和改过的内容都留着");
+    await sure.getByRole("button", { name: "移出", exact: true }).click();
     await expect(settings.getByTestId("server-person")).toHaveCount(2);
-    expect((await api(carol.page, "/api/auth/session")).body).toEqual({ status: "signedOut" });
-    await expect(carol.page.locator("footer [data-cloud-level]")).not.toHaveText("已同步", {
+
+    // Back on the network, her page says why it stops, who to ask, and where her change is, with
+    // a way to take it along; not a page that starts again without a word.
+    await carol.context.setOffline(false);
+    const told = carol.page.getByRole("dialog", { name: "你已经不在这台服务器的名单里了" });
+    await expect(told).toBeVisible({ timeout: 30_000 });
+    await expect(told).toContainText("请部署的人 ada 把你加回名单，再重新登录");
+    await expect(told).toContainText("“卡萝离线改的”还有改动没同步到服务器，留在这台电脑上");
+    await expect(told.getByRole("button", { name: "保存到文件夹…" })).toBeVisible();
+    await expect(told.getByRole("button", { name: "重新登录" })).toBeVisible();
+    await expect(carol.page).toHaveTitle("卡萝离线改的 - AnimaQuill");
+    if (info.project.name === "backend-chromium")
+      for (const colorScheme of ["light", "dark"] as const) {
+        await carol.page.emulateMedia({ colorScheme });
+        await expect(carol.page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+        await told.screenshot({ path: info.outputPath(`listen-off-list-${colorScheme}.png`) });
+      }
+    await carol.page.emulateMedia({ colorScheme: null });
+    expect((await api(carol.page, "/api/auth/session")).body).toEqual({
+      status: "signedOut",
+      ended: { why: "offList", ask: "ada" },
+    });
+    // Leaving it, as by a reload: the entry page says the same.
+    await carol.page.reload();
+    await expect(carol.page.getByTestId("entry-off-list")).toHaveText(
+      "你已经不在这台服务器的名单里了。要接着用，请部署的人 ada 把你加回名单，再登录。",
+    );
+    await shoot(carol.page, info, "off-list-entry", carol.page.getByTestId("entry"), true);
+
+    // Signing in again: she waits, as before.
+    await carol.page.getByRole("button", { name: "用 GitHub 登录" }).click();
+    await expect(carol.page.getByTestId("entry-waiting-login")).toHaveText("carol", {
       timeout: 30_000,
     });
-    // Signing in again: she waits, as before.
-    await signIn(carol.page);
+    // Another account of GitHub: GitHub asks which one.
+    const prompts = async () =>
+      ((await (await fetch(`${github}/_fake/state`)).json()) as { prompts: string[] }).prompts;
+    const before = (await prompts()).length;
+    await carol.page.getByRole("button", { name: "用别的 GitHub 账号" }).click();
+    await expect.poll(async () => (await prompts()).slice(before)).toEqual(["select_account"]);
     await expect(carol.page.getByTestId("entry-waiting-login")).toHaveText("carol", {
       timeout: 30_000,
     });

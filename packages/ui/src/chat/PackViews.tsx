@@ -24,6 +24,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { copyText } from "../app/copy-text.ts";
 import aiStyles from "./AiSettings.module.css";
 import styles from "./ModelPacks.module.css";
 import { Sides, sizeText, visible } from "./PackDialog.tsx";
@@ -483,19 +484,16 @@ function Compared(props: {
 /** A button that puts text on the clipboard. */
 function Copy(props: { readonly text: string }) {
   const { t } = useTranslation();
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<boolean>();
   return (
     <button
       type="button"
       className={styles.copy}
-      onClick={() => {
-        void navigator.clipboard
-          ?.writeText(props.text)
-          .then(() => setDone(true))
-          .catch(() => undefined);
-      }}
+      onClick={() => void copyText(props.text).then(setDone)}
     >
-      {done ? t("ai.packs.viewer.copied") : t("ai.packs.viewer.copy")}
+      {done === undefined
+        ? t("ai.packs.viewer.copy")
+        : t(done ? "ai.packs.viewer.copied" : "ai.packs.viewer.copyFailed")}
     </button>
   );
 }

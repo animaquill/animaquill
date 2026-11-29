@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { describeSession, describeSpace, GITHUB_PICTURES } from "./account.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { describeSession, describeSpace, GITHUB_PICTURES, serverAccount } from "./account.ts";
 
 /** What the server says of who is signed in and of the cloud space, as the account menu takes it. */
 
@@ -67,6 +67,77 @@ describe("who waits to be let in", () => {
     ).toEqual({ status: "signedOut", waiting: { name: "carol" } });
     for (const waiting of [null, {}, { login: "" }, { login: 3 }])
       expect(describeSession({ status: "signedOut", waiting })).toEqual({ status: "signedOut" });
+  });
+});
+
+describe("a session taken away", () => {
+  it("says it was as its person was taken off the list, and who to ask where said", () => {
+    expect(describeSession({ status: "signedOut", ended: { why: "offList", ask: "ada" } })).toEqual(
+      { status: "signedOut", offList: { ask: "ada" } },
+    );
+    expect(describeSession({ status: "signedOut", ended: { why: "offList", ask: null } })).toEqual({
+      status: "signedOut",
+      offList: {},
+    });
+    for (const ended of [null, {}, { why: "other" }, "offList"])
+      expect(describeSession({ status: "signedOut", ended })).toEqual({ status: "signedOut" });
+  });
+});
+
+describe("the account on the server", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const account = (answer: (path: string) => Response | Promise<Response>) => {
+    const assigned: string[] = [];
+    vi.stubGlobal("location", {
+      href: "http://editor.test/p/one",
+      pathname: "/p/one",
+      search: "",
+      assign: (to: string) => assigned.push(to),
+    });
+    vi.stubGlobal("history", { state: null, replaceState: () => {} });
+    const asked: string[] = [];
+    const access = serverAccount({
+      fetch: async (input) => {
+        asked.push(String(input));
+        return answer(String(input));
+      },
+    });
+    return { access, asked, assigned };
+  };
+
+  it("says how trying again went: not yet, asked too often, gone wrong there, or out of reach", async () => {
+    for (const [status, outcome] of [
+      [400, "notYet"],
+      [429, "busy"],
+      [500, "failed"],
+      [503, "failed"],
+    ] as const) {
+      const { access } = account(() => Response.json({ error: "x" }, { status }));
+      expect(await access.tryAgain!(), String(status)).toBe(outcome);
+    }
+    const { access } = account(() => Promise.reject(new TypeError("Failed to fetch")));
+    await expect(access.tryAgain!()).rejects.toThrow("Failed to fetch");
+  });
+
+  it("asks who is signed in again at once where told, and only then within a while", async () => {
+    const { access, asked } = account(() => Response.json({ status: "signedOut" }));
+    await access.refresh();
+    await access.refresh();
+    expect(asked).toHaveLength(1);
+    await access.refresh(true);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("signs in with GitHub asking which account, where said", () => {
+    const { access, assigned } = account(() => Response.json({}));
+    access.signIn(undefined, { chooseAccount: true });
+    access.signIn("/");
+    expect(assigned).toEqual([
+      "/api/auth/github/start?returnTo=%2Fp%2Fone&account=choose",
+      "/api/auth/github/start?returnTo=%2F",
+    ]);
   });
 });
 

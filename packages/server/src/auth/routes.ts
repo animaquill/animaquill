@@ -28,11 +28,14 @@ import {
  * Signing in, for the editor:
  *
  * - `GET /api/auth/github/start?returnTo=` leaves for GitHub, and `…/callback` comes back from it,
- *   to `returnTo` with `?signIn=<how it ended>`, or to the page for an invite code.
+ *   to `returnTo` with `?signIn=<how it ended>`, or to the page for an invite code. With
+ *   `account=choose` GitHub asks which of its accounts, for coming back as another one.
  * - `GET /api/auth/github/install?returnTo=` leaves for installing the App. GitHub comes back from
  *   that to the callback without a state, which starts a sign-in of our own.
  * - `GET /api/auth/session` says who is signed in: `user.id` is the person on this platform,
- *   `user.login` what GitHub calls them. `POST /api/auth/logout` signs out.
+ *   `user.login` what GitHub calls them; of someone signed out, who waits to be let in
+ *   (`waiting`), and why the session of this browser ended, where it was taken away
+ *   (`ended`, see `PeoplePolicy.waitHere`). `POST /api/auth/logout` signs out.
  * - `GET /api/auth/signup`, `POST /api/auth/signup` with `{ code }`, `POST …/signup/cancel`: the
  *   first sign-in of a person, with an invite code, from the page `/signup.html`.
  * - `GET /api/auth/admin?to=&state=` is the way into the admin site, see admin/sessions.ts: for an
@@ -63,7 +66,13 @@ export interface AuthRoutesOptions {
    * code, see `PeoplePolicy.waitHere` of auth/people.ts: `GET /api/auth/session` says who waits,
    * and who to ask.
    */
-  readonly waitHere?: { readonly ask: () => Promise<string | undefined> } | undefined;
+  readonly waitHere?:
+    | {
+        readonly ask: () => Promise<string | undefined>;
+        /** Why a session that is gone ended, see `PeoplePolicy.waitHere`. */
+        readonly ended?: (sessionHash: Buffer) => "offList" | undefined;
+      }
+    | undefined;
   /**
    * The backend of `npx animaquill`: nobody signs in through
    * GitHub there, the person of this machine only connects an account (`Accounts.startConnect`).
@@ -203,10 +212,11 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
     work: Accounts,
     returnTo: string,
     cookies: readonly string[] = [],
+    chooseAccount = false,
   ) => {
     let start: Awaited<ReturnType<Accounts["startLogin"]>>;
     try {
-      start = await work.startLogin(returnTo);
+      start = await work.startLogin(returnTo, chooseAccount);
     } catch (error) {
       request.log.error({ err: describeError(error) }, "sign-in could not start");
       return goBack(reply, returnTo, "unavailable", cookies);
@@ -228,7 +238,7 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
       if (!allowed(request, limits.navigation, own)) return goBack(reply, returnTo, "busy");
       const work = accounts();
       if (!work?.withGitHub || connectOnly) return goBack(reply, returnTo, "unavailable");
-      return leaveToSignIn(request, reply, work, returnTo);
+      return leaveToSignIn(request, reply, work, returnTo, [], request.query.account === "choose");
     },
   );
 
@@ -351,19 +361,23 @@ export const authRoutes = async (app: FastifyInstance, options: AuthRoutesOption
       if (!work) return reply.code(503).send({ status: "unavailable" });
       const signedIn = id ? await work.session(id) : undefined;
       if (!id || !signedIn) {
-        if (id) reply.header("set-cookie", credentials.clearCookie("session"));
+        // Ended as its person was taken off the list: the cookie stays, so that every page of
+        // this browser says so, until they sign in again or the server forgets why.
+        const offList = id !== undefined && options.waitHere?.ended?.(hashOf(id)) === "offList";
+        if (id && !offList) reply.header("set-cookie", credentials.clearCookie("session"));
         const pending = waits ? await work.signup(waits) : undefined;
         if (waits && !pending) reply.header("set-cookie", credentials.clearCookie("signup"));
+        const ask =
+          pending || offList
+            ? ((await options.waitHere?.ask().catch(() => undefined)) ?? null)
+            : null;
         return reply.send({
           status: "signedOut",
           // Who waits, as GitHub said they are, and who lets people in: see `PeoplePolicy.waitHere`.
           ...(pending && {
-            waiting: {
-              login: pending.login,
-              avatarUrl: pending.avatarUrl,
-              ask: (await options.waitHere?.ask().catch(() => undefined)) ?? null,
-            },
+            waiting: { login: pending.login, avatarUrl: pending.avatarUrl, ask },
           }),
+          ...(offList && { ended: { why: "offList", ask } }),
         });
       }
       // The cookie lasts as long as the session, which has a longest life, see accounts.ts.

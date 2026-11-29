@@ -11,6 +11,7 @@ import { useBoxMenu } from "../input/menu.ts";
 import { ContextPie, ConversationInfo } from "../model/ConversationInfo.tsx";
 import styles from "./header.module.css";
 import { TitleSwitcher } from "./TitleSwitcher.tsx";
+import { copyText } from "../../app/copy-text.ts";
 
 /** A conversation whose name is being changed, in the title: from it, or from `/重命名` in the box. */
 export interface Renaming {
@@ -168,9 +169,8 @@ function MoreMenu(props: {
   };
   const copy = () => {
     const text = markdownOf(t, props.title, props.entries);
-    void navigator.clipboard?.writeText(text).then(
-      () => notifications.push(t("chat.more.copied")),
-      () => notifications.push(t("chat.more.copyFailed")),
+    void copyText(text).then((done) =>
+      notifications.push(t(done ? "chat.more.copied" : "chat.more.copyFailed")),
     );
   };
   const download = () => {

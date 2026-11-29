@@ -34,7 +34,15 @@ export interface PeoplePolicy {
    * GitHub of whoever lets people in, where there is one), and asks again with
    * `POST /api/auth/signup` and an empty code.
    */
-  readonly waitHere?: { readonly ask: (db: Executor) => Promise<string | undefined> };
+  readonly waitHere?: {
+    readonly ask: (db: Executor) => Promise<string | undefined>;
+    /**
+     * Why a session that is not there any more ended, by the hash of its id, where this policy
+     * ended it lately: "offList", as someone taken off the list of a server of one team. The page
+     * that had it then says so, and who to ask, in place of only being signed out.
+     */
+    readonly ended?: (sessionHash: Buffer) => "offList" | undefined;
+  };
 }
 
 /** Who someone is on GitHub, as signing in found out. */

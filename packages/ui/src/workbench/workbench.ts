@@ -3198,6 +3198,9 @@ export class Workbench {
         void this.organizer.refresh();
       };
       const stopEvents = events.watch(read, (now) => {
+        // Ended: read at once, as for a session the platform just ended (taken off a list), which
+        // reading finds out.
+        if (live && !now) read();
         live = now;
       });
       const timer = setInterval(() => {

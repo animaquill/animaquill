@@ -360,6 +360,13 @@ export class FakeGitHub {
     tarballCut: 0,
     tarballDown: 0,
   };
+  /**
+   * Accounts that GitHub has besides those of people who signed in or installed the App, by their
+   * login in lower case, as `GET /users/{login}` answers of them: an organization, say.
+   */
+  readonly accounts = new Map<string, FakeUser & { readonly type: "User" | "Organization" }>();
+  /** The `prompt` of each authorizing, in order ("" without one), as `select_account`. */
+  readonly prompts: string[] = [];
   /** Every call of the API that got through, as "METHOD /path", for tests to count. */
   readonly calls: string[] = [];
   /** Where downloads of Git LFS asked to start, in order: `Range` of each GET with one. */
@@ -391,7 +398,14 @@ export class FakeGitHub {
 
   // --- Installations --------------------------------------------------------------------------
 
+  /** A person's account from now on, as `GET /users/{login}` answers. */
+  #knows(user: FakeUser) {
+    const key = user.login.toLowerCase();
+    if (!this.accounts.has(key)) this.accounts.set(key, { ...user, type: "User" });
+  }
+
   install(user: FakeUser = this.user, selection = "selected", repos: readonly number[] = []) {
+    this.#knows(user);
     const id = this.#nextInstallation++;
     const installation: FakeInstallation = {
       id,
@@ -739,6 +753,7 @@ export class FakeGitHub {
 
   /** A code for the callback, as GitHub would give one, with or without PKCE. */
   newCode(user: FakeUser, redirectUri: string, challenge?: string) {
+    this.#knows(user);
     const code = randomBytes(10).toString("hex");
     this.#codes.set(code, { user, challenge, redirectUri, used: false });
     return code;
@@ -815,6 +830,7 @@ export class FakeGitHub {
       });
     const back = new URL(redirectUri);
     const state = query.get("state");
+    this.prompts.push(query.get("prompt") ?? "");
     if (deny) {
       back.searchParams.set("error", "access_denied");
     } else {
@@ -1527,6 +1543,19 @@ export class FakeGitHub {
       const login = decodeURIComponent(ofAccount[2] as string).toLowerCase();
       const found = [...this.installed.values()].find((each) => each.login.toLowerCase() === login);
       return found ? json(this.#installationJson(found)) : notFound();
+    }
+    // Anybody's account, by its login, as anybody may ask it without a token.
+    const account = /^\/users\/([^/]+)$/.exec(path);
+    if (account && request.method === "GET") {
+      const found = this.accounts.get(decodeURIComponent(account[1] as string).toLowerCase());
+      return found
+        ? json({
+            id: found.id,
+            login: found.login,
+            type: found.type,
+            avatar_url: `https://avatars.githubusercontent.com/u/${found.id}?v=4`,
+          })
+        : notFound();
     }
     const byId = /^\/repositories\/(\d+)(\/.*)?$/.exec(path);
     if (byId) return this.#repoApi(request, this.repos.get(Number(byId[1])), byId[2] ?? "", url);

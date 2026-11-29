@@ -989,26 +989,26 @@
   overflow-wrap: anywhere;
 }
 
-.tag,
-.fixed {
+.tag {
   display: inline-flex;
   gap: 3px;
   align-items: center;
   padding: 0 6px;
+  color: var(--aq-accent);
   font-size: var(--aq-font-11);
   line-height: 1.6;
+  border: 1px solid var(--aq-accent);
   border-radius: 3px;
 }
 
-.tag {
-  color: var(--aq-accent);
-  border: 1px solid var(--aq-accent);
-}
-
+/* In place of taking them off: where they are, and how that changes. */
 .fixed {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
   color: var(--aq-text-muted);
-  border: 1px solid var(--aq-border);
-  cursor: default;
+  font-size: var(--aq-font-11);
 }
 
 .you,
@@ -1051,6 +1051,27 @@
   height: calc(26px * var(--aq-size-scale));
 }
 
-.addPerson .invalid {
+.addPerson .invalid,
+.addPerson .addedNote,
+.addPerson .addedCheck {
   flex-basis: 100%;
+  font-size: var(--aq-font-11);
+}
+
+.addedNote {
+  color: var(--aq-text-muted);
+}
+
+.addedCheck {
+  color: var(--aq-warning-text);
+}
+
+/* Nothing to say yet: in the page all the same, for screen readers to say what comes. */
+.addedNone {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

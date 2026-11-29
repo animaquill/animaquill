@@ -1,7 +1,8 @@
 import type { AccountWaiting, SignInOutcome } from "@animaquill/host";
 import type { TFunction } from "i18next";
 import { Check, Copy, Feather, LogIn, MonitorOff, RotateCw } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { copyText, selectWords } from "../app/copy-text.ts";
 import styles from "./EntryPage.module.css";
 
 /** Why the entry page has something to say: how a sign-in ended, or a backend out of reach. */
@@ -28,6 +29,8 @@ export function EntryPage({
   waitingFor,
   tryAgain,
   stopWaiting,
+  signInOther,
+  offList,
 }: {
   readonly t: TFunction;
   readonly problem: EntryProblem | undefined;
@@ -48,8 +51,15 @@ export function EntryPage({
    * list they are not on: who they are, who to ask, and the way in once they are on it.
    */
   readonly waitingFor?: AccountWaiting | undefined;
-  readonly tryAgain?: (() => Promise<"signedIn" | "notYet" | "expired">) | undefined;
+  readonly tryAgain?: (() => Promise<TryAgainOutcome>) | undefined;
   readonly stopWaiting?: (() => Promise<void>) | undefined;
+  /** Signs in again, GitHub asking which of its accounts. */
+  readonly signInOther?: (() => void) | undefined;
+  /**
+   * The session of this browser ended as they were taken off the list of who may: said first, with
+   * who lets people in (`ask`).
+   */
+  readonly offList?: { readonly ask?: string } | undefined;
 }) {
   const [asked, setAsked] = useState(false);
   if (waitingFor && tryAgain)
@@ -59,6 +69,7 @@ export function EntryPage({
         who={waitingFor}
         tryAgain={tryAgain}
         stopWaiting={stopWaiting}
+        signInOther={signInOther}
         offline={offlineRefused ? undefined : offline}
       />
     );
@@ -71,6 +82,13 @@ export function EntryPage({
         {problem === "connecting" && (
           <p className={styles["note"]} role="status">
             {t("entry.connecting")}
+          </p>
+        )}
+        {offList && problem !== "connecting" && (
+          <p className={styles["problem"]} role="alert" data-testid="entry-off-list">
+            {offList.ask === undefined
+              ? t("entry.offListNobody")
+              : t("entry.offList", { name: offList.ask })}
           </p>
         )}
         {problem && problem !== "connecting" && (
@@ -141,51 +159,72 @@ export function EntryPage({
   );
 }
 
+/** How trying again ended, as `AccountAccess.tryAgain` says it. */
+type TryAgainOutcome = "signedIn" | "notYet" | "expired" | "busy" | "failed";
+
+/** The keys that copy, as this computer has them. */
+const copyKeys = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘C" : "Ctrl+C");
+
 /**
  * Someone signed in on GitHub whom the server does not let in yet (not on its list): who they are
  * there, the name to give whoever runs it (to copy), and the way in once they are on it. Nothing
- * else of the editor is behind this but the offline mode.
+ * else of the editor is behind this but the offline mode, and signing in as another account of
+ * GitHub.
  */
 function Waiting({
   t,
   who,
   tryAgain,
   stopWaiting,
+  signInOther,
   offline,
 }: {
   readonly t: TFunction;
   readonly who: AccountWaiting;
-  readonly tryAgain: () => Promise<"signedIn" | "notYet" | "expired">;
+  readonly tryAgain: () => Promise<TryAgainOutcome>;
   readonly stopWaiting: (() => Promise<void>) | undefined;
+  readonly signInOther: (() => void) | undefined;
   readonly offline: (() => void) | undefined;
 }) {
-  const [state, setState] = useState<"idle" | "trying" | "notYet" | "failed">("idle");
+  const [state, setState] = useState<
+    "idle" | "trying" | "notYet" | "busy" | "failed" | "unreachable" | "leaving"
+  >("idle");
   const [copied, setCopied] = useState<boolean>();
   // A picture that does not come shows the initial, as where there is none.
   const [pictureFailed, setPictureFailed] = useState(false);
-  const copy = () =>
-    void navigator.clipboard?.writeText(who.name).then(
-      () => setCopied(true),
-      () => setCopied(false),
-    );
+  const login = useRef<HTMLElement>(null);
+  const copy = async () => {
+    setCopied(undefined);
+    const done = await copyText(who.name);
+    // Not copied: the name is selected, for people to copy it themselves.
+    if (!done && login.current) selectWords(login.current);
+    setCopied(done);
+  };
   const again = async () => {
     setState("trying");
     try {
       const outcome = await tryAgain();
       // Signed in: the page goes on by itself. Too old: as anybody who is not signed in.
       if (outcome === "expired") location.reload();
-      else if (outcome === "notYet") setState("notYet");
+      else if (outcome !== "signedIn") setState(outcome);
     } catch (error) {
       console.warn("Whether this account is let in now is not known", error);
-      setState("failed");
+      setState("unreachable");
     }
   };
   const other = async () => {
+    setState("leaving");
     await stopWaiting?.().catch((error: unknown) => {
       console.warn("The sign-in that waits could not be given up", error);
     });
-    location.reload();
+    // GitHub asks which account: one signed in there, or another one to sign in with.
+    if (signInOther) signInOther();
+    else location.reload();
   };
+  const problem =
+    state === "notYet" || state === "busy" || state === "failed" || state === "unreachable"
+      ? state
+      : undefined;
   return (
     <main className={styles["page"]} data-testid="entry">
       <div className={styles["box"]} data-testid="entry-waiting">
@@ -213,37 +252,44 @@ function Waiting({
           )}
           <span className={styles["whoWords"]}>
             <span className={styles["whoLabel"]}>{t("entry.waiting.yourName")}</span>
-            <code className={styles["login"]} data-testid="entry-waiting-login">
+            <code ref={login} className={styles["login"]} data-testid="entry-waiting-login">
               {who.name}
             </code>
           </span>
           <button
             type="button"
             className={styles["copy"]}
-            onClick={copy}
+            onClick={() => void copy()}
             aria-label={t("entry.waiting.copy")}
             title={t("entry.waiting.copy")}
+            data-testid="entry-waiting-copy"
           >
             {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
           </button>
         </div>
-        <p className={styles["note"]} role="status">
+        {/* Always there, so that what it comes to say is read out. */}
+        <p
+          className={`${styles["note"]} ${styles["said"]}`}
+          role="status"
+          data-testid="entry-waiting-copied"
+          data-copied={copied === undefined ? undefined : String(copied)}
+        >
           {copied === true
             ? t("entry.waiting.copied")
             : copied === false
-              ? t("entry.waiting.copyFailed")
+              ? t("entry.waiting.selected", { keys: copyKeys() })
               : ""}
         </p>
-        {(state === "notYet" || state === "failed") && (
+        {problem && (
           <p className={styles["problem"]} role="alert" data-testid="entry-waiting-not-yet">
-            {t(state === "notYet" ? "entry.waiting.notYet" : "entry.waiting.failed")}
+            {t(`entry.waiting.${problem}`)}
           </p>
         )}
         <div className={styles["ways"]}>
           <button
             type="button"
             className={styles["primary"]}
-            disabled={state === "trying"}
+            disabled={state === "trying" || state === "leaving"}
             onClick={() => void again()}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- what people do here once added
             autoFocus
@@ -258,7 +304,12 @@ function Waiting({
             </button>
           )}
           {stopWaiting && (
-            <button type="button" className={styles["inlineCenter"]} onClick={() => void other()}>
+            <button
+              type="button"
+              className={styles["inlineCenter"]}
+              disabled={state === "leaving"}
+              onClick={() => void other()}
+            >
               {t("entry.waiting.other")}
             </button>
           )}

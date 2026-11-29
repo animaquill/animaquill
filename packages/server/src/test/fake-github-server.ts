@@ -33,7 +33,12 @@ import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
  *   computer's (behind, below 0), as its `Date` says and its check of the App's JWTs takes it.
  * - `POST /_fake/callback?url=<address>` changes the callback URL and the setup URL of the App,
  *   as people do in its settings on GitHub.
- * - `GET /_fake/state` says what it has.
+ * - `POST /_fake/account?user=<id>.<login>&type=Organization` makes an account GitHub has, as
+ *   `GET /users/{login}` answers (`type` "User" unless said). People who signed in or installed
+ *   the App are accounts already.
+ * - `POST /_fake/fail?call=<pattern>&status=<status>` answers the next call of the API whose
+ *   "METHOD /path" matches the pattern (a regular expression) with that status, once.
+ * - `GET /_fake/state` says what it has, with the `prompt` of each authorizing.
  */
 
 const port = Number(process.env["PORT"] ?? "8400");
@@ -183,10 +188,24 @@ const server = createServer(async (incoming, outgoing) => {
           if (user) fake.uninstall(user);
           response = new Response(null, { status: user ? 204 : 400 });
           break;
+        case "/_fake/account": {
+          const type = url.searchParams.get("type") === "Organization" ? "Organization" : "User";
+          if (user) fake.accounts.set(user.login.toLowerCase(), { ...user, type });
+          response = new Response(null, { status: user ? 204 : 400 });
+          break;
+        }
+        case "/_fake/fail": {
+          const call = url.searchParams.get("call");
+          const status = Number(url.searchParams.get("status") ?? "500");
+          if (call) fake.faults.once.push({ match: new RegExp(call), status });
+          response = new Response(null, { status: call ? 204 : 400 });
+          break;
+        }
         case "/_fake/state":
           response = Response.json({
             installed: [...fake.installed.keys()],
             refreshes: fake.refreshes,
+            prompts: fake.prompts,
           });
           break;
         default:

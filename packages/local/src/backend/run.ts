@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { buildApp } from "@animaquill/server/app.ts";
 import { bindingSecretOf, localCredentials } from "@animaquill/server/auth/local-credentials.ts";
 import { HOSTED_CREDENTIALS, PLAIN_HTTP_CREDENTIALS } from "@animaquill/server/auth/credentials.ts";
+import { loginsOnGitHub } from "@animaquill/server/github/logins.ts";
 import { Workspace, WORKSPACE, WORKSPACE_PEOPLE } from "@animaquill/server/workspace.ts";
 import { loadConfig, readIfThere, type Config } from "@animaquill/server/config.ts";
 import { createDatabase, MIGRATIONS, migrationsDue } from "@animaquill/server/database.ts";
@@ -629,7 +630,14 @@ async function start(
                 ...(!listen && { github: githubHooks }),
               },
               ...(listen && {
-                listen: { workspace: new Workspace(() => platform.db?.()), http: listen.http },
+                listen: {
+                  workspace: new Workspace(() => platform.db?.()),
+                  http: listen.http,
+                  logins: loginsOnGitHub({
+                    apiUrl: config.github.apiUrl,
+                    ...(options.github?.fetch && { fetch: options.github.fetch }),
+                  }),
+                },
               }),
               exportData: (dir) => exportWhileRunning(dir),
               manifests,

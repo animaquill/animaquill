@@ -49,6 +49,7 @@ import {
 } from "./parts.tsx";
 import type { Locked } from "./ProjectDialog.tsx";
 import styles from "./Project.module.css";
+import { copyText } from "../app/copy-text.ts";
 
 type Manifest = ProjectState["manifest"];
 type ProjectFormat = Manifest["formats"][number];
@@ -183,10 +184,11 @@ export function GeneralGroup({ store, locked }: GroupProps) {
         <Small
           label={t("projectProps.general.copyId")}
           onClick={() =>
-            void navigator.clipboard
-              .writeText(manifest.id)
-              .then(() => notifications.push(t("projectProps.general.copied")))
-              .catch(() => notifications.push(t("projectProps.general.copyFailed")))
+            void copyText(manifest.id).then((done) =>
+              notifications.push(
+                t(done ? "projectProps.general.copied" : "projectProps.general.copyFailed"),
+              ),
+            )
           }
         >
           <Copy size={12} aria-hidden /> {t("projectProps.general.copy")}

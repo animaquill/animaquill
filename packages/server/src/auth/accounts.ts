@@ -207,7 +207,7 @@ export const createAccounts = ({
   });
 
   /** Leaving for GitHub: for a sign-in, or to connect an account to `connectUserId`. */
-  const start = async (returnTo: string, connectUserId: string | null) => {
+  const start = async (returnTo: string, connectUserId: string | null, chooseAccount = false) => {
     const github = gitHub();
     const state = randomToken();
     const verifier = randomToken(48);
@@ -229,6 +229,7 @@ export const createAccounts = ({
         state,
         codeChallenge: verifierChallenge(verifier),
         redirectUri: callbackUrl,
+        ...(chooseAccount && { chooseAccount }),
       }),
       maxAgeSeconds: LOGIN_MS / 1000,
     };
@@ -282,8 +283,11 @@ export const createAccounts = ({
     /** Whether people sign in through GitHub here: without, only `localSession` gives a session. */
     withGitHub: maybeGitHub !== undefined,
 
-    /** A new sign-in: where to send the browser, and the state it has to keep in a cookie. */
-    startLogin: (returnTo: string) => start(returnTo, null),
+    /**
+     * A new sign-in: where to send the browser, and the state it has to keep in a cookie. With
+     * `chooseAccount`, GitHub asks which of its accounts, see `GitHubClient.authorizeUrl`.
+     */
+    startLogin: (returnTo: string, chooseAccount = false) => start(returnTo, null, chooseAccount),
 
     /**
      * Connecting an account of GitHub to the person of this machine (`UserKind` "local"), who is

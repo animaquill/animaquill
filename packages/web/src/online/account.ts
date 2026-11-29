@@ -81,10 +81,17 @@ export const describeSession = (body: unknown, pictures = GITHUB_PICTURES): Acco
     app?: { installed?: unknown };
     repositories?: unknown;
     waiting?: unknown;
+    ended?: { why?: unknown; ask?: unknown } | null;
   } | null;
   if (answer?.status !== "signedIn" || typeof answer.user?.login !== "string") {
     const waiting = waitingOf(answer?.waiting, pictures);
-    return { status: "signedOut", ...(waiting && { waiting }) };
+    const ended = answer?.ended;
+    const ask = typeof ended?.ask === "string" && ended.ask !== "" ? ended.ask : undefined;
+    return {
+      status: "signedOut",
+      ...(waiting && { waiting }),
+      ...(ended?.why === "offList" && { offList: ask === undefined ? {} : { ask } }),
+    };
   }
   const picture = pictureOf(answer.user.avatarUrl, pictures);
   // With the person, or next to the status: either is the id of the person on the platform.
@@ -185,9 +192,9 @@ export function serverAccount(options: ServerAccountOptions = {}): AccountAccess
       return () => listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
-    refresh() {
+    refresh(now = false) {
       if (asking) return asking;
-      if (snapshot.status !== "unknown" && Date.now() - askedAt < ASK_AGAIN_MS)
+      if (!now && snapshot.status !== "unknown" && Date.now() - askedAt < ASK_AGAIN_MS)
         return Promise.resolve();
       asking = ask().finally(() => {
         asking = undefined;
@@ -200,14 +207,15 @@ export function serverAccount(options: ServerAccountOptions = {}): AccountAccess
       return taken;
     },
     ...(terminal && { signInFrom: "terminal" as const }),
-    signIn(returnTo) {
+    signIn(returnTo, how) {
       // Nothing here signs in: the entry page says how, see `signInFrom`.
       if (terminal) {
         location.assign(returnTo ?? location.pathname);
         return;
       }
       const back = returnTo === undefined ? here() : encodeURIComponent(returnTo);
-      location.assign(`/api/auth/github/start?returnTo=${back}`);
+      const choose = how?.chooseAccount === true ? "&account=choose" : "";
+      location.assign(`/api/auth/github/start?returnTo=${back}${choose}`);
     },
     installApp() {
       location.assign(`/api/auth/github/install?returnTo=${here()}`);
@@ -230,7 +238,12 @@ export function serverAccount(options: ServerAccountOptions = {}): AccountAccess
         await ask();
         return "expired";
       }
-      if (!response.ok) throw new Error(`The platform answered ${response.status}`);
+      // Asked too often, or something went wrong there: either is said as it is.
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        console.warn(`Whether this account is let in now: the server answered ${response.status}`);
+        return response.status === 429 ? "busy" : "failed";
+      }
       const { returnTo } = (await response.json()) as { returnTo?: unknown };
       location.assign(
         typeof returnTo === "string" && returnTo.startsWith("/") && !returnTo.startsWith("//")

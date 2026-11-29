@@ -25,15 +25,15 @@ import { plainOf } from "../refs.ts";
 import { placesOf, summaryOf } from "../summary.ts";
 import type { Turn } from "../turns.ts";
 import styles from "./turn.module.css";
+import { copyText } from "../../app/copy-text.ts";
 
 /** Copies words for people, and says whether it could. */
 export function useCopy(): (text: string) => void {
   const { notifications } = useWorkbench();
   const { t } = useTranslation();
   return (text) =>
-    void navigator.clipboard?.writeText(text).then(
-      () => notifications.push(t("chat.more.copied")),
-      () => notifications.push(t("chat.more.copyFailed")),
+    void copyText(text).then((done) =>
+      notifications.push(t(done ? "chat.more.copied" : "chat.more.copyFailed")),
     );
 }
 

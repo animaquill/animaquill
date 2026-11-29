@@ -19,7 +19,8 @@ import {
   type GitHubBack,
 } from "./github.ts";
 import type { OneTimeTokens } from "./tokens.ts";
-import type { Workspace, WorkspacePerson } from "../workspace.ts";
+import type { LoginOnGitHub } from "../github/logins.ts";
+import { loginKeyOf, type Workspace, type WorkspacePerson } from "../workspace.ts";
 
 /**
  * What the backend of `npx animaquill` answers besides the server (design O4 of AnimaQuill Cloud,
@@ -44,8 +45,10 @@ import type { Workspace, WorkspacePerson } from "../workspace.ts";
  * - on a server of one team (`listen`, see workspace.ts): no session for a token; "the person of
  *   this machine" above is whoever runs it (`Workspace.manages`); `GET /api/local/server` gives
  *   everyone else on the list the list alone (`MemberServerState`); `POST server/workspace`
- *   `{login}` puts someone on it, `DELETE server/workspace/:key` takes them off, and their sessions
- *   with them, both only for whoever runs it.
+ *   `{login}` puts someone on it, once GitHub said it has that person (`{done}`: "added";
+ *   "unchecked", added without asking, as GitHub could not be asked; "there"; and with 422
+ *   "missing" or "notPerson", not added), `DELETE server/workspace/:key` takes them off, and their
+ *   sessions with them, both only for whoever runs it.
  * - `/api/local/github/`: saving to GitHub with an App of people's own (local/github.ts), to the
  *   person of this machine: `POST manifest` `{organization?, returnTo?}` (a state in a cookie of this
  *   browser, and `go`); `GET manifest/go` (the page that posts the manifest of that state to
@@ -238,7 +241,17 @@ export interface LocalRoutesOptions {
    * without; so no session for a token (`POST /api/local/session` is not there), and what is the
    * server's own is for whoever runs it (`Workspace.manages`), with the list for everyone on it.
    */
-  readonly listen?: { readonly workspace: Workspace; readonly http: boolean } | undefined;
+  readonly listen?:
+    | {
+        readonly workspace: Workspace;
+        readonly http: boolean;
+        /**
+         * What GitHub says of a login someone is put on the list by (github/logins.ts): one it does
+         * not have, or not a person's, is not put on it. Not asked unless given.
+         */
+        readonly logins?: ((login: string) => Promise<LoginOnGitHub>) | undefined;
+      }
+    | undefined;
 }
 
 export const ADMIN_PREFIX = "/api/local/admin";
@@ -438,12 +451,23 @@ export const localRoutes =
           const user = await ofThisMachine(request, reply);
           if (!user) return reply;
           const login = request.body?.login;
-          if (typeof login !== "string" || login.length > 64)
-            return reply.code(400).send({ error: "invalid" });
-          const done = await listen.workspace.add(login, user.userId);
+          const key = typeof login === "string" && login.length <= 64 && loginKeyOf(login);
+          if (typeof login !== "string" || !key) return reply.code(400).send({ error: "invalid" });
+          if (await listen.workspace.has(key)) return reply.code(200).send({ done: "there" });
+          // A name GitHub does not have, as mistyped, would wait on the list for nobody.
+          const found = (await listen.logins?.(login.trim().replace(/^@/, ""))) ?? {
+            kind: "unknown",
+          };
+          if (found.kind === "missing" || found.kind === "notPerson")
+            return reply.code(422).send({ done: found.kind });
+          // As GitHub writes it, for showing; the same login whatever the case.
+          const shown =
+            found.kind === "person" && loginKeyOf(found.login) === key ? found.login : login;
+          const done = await listen.workspace.add(shown, user.userId);
           if (done === "invalid") return reply.code(400).send({ error: "invalid" });
-          request.log.info({ added: done === "added" }, "someone was put on the list");
-          return reply.code(done === "added" ? 201 : 200).send({ done });
+          if (done === "there") return reply.code(200).send({ done });
+          request.log.info({ checked: found.kind === "person" }, "someone was put on the list");
+          return reply.code(201).send({ done: found.kind === "person" ? "added" : "unchecked" });
         },
       );
       app.delete<{ Params: { key: string } }>(

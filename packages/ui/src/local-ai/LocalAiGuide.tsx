@@ -29,6 +29,7 @@ import {
 } from "./guide.ts";
 import { canConnectHere, whenText, useToolActivity } from "./LocalAiSettings.tsx";
 import styles from "./LocalAi.module.css";
+import { copyText } from "../app/copy-text.ts";
 
 /** Edge says the same as Chrome in other words. */
 const isEdge = () => typeof navigator !== "undefined" && /\bEdg\//.test(navigator.userAgent);
@@ -75,12 +76,7 @@ function Copyable({ text, label }: { readonly text: string; readonly label?: str
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
-    let done = true;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      done = false;
-    }
+    const done = await copyText(text);
     setSaid(done ? t("localAi.guide.copied") : t("localAi.guide.copyFailed"));
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setSaid(undefined), 1500);
