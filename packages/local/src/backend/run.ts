@@ -6,7 +6,7 @@ import { bindingSecretOf, localCredentials } from "@animaquill/server/auth/local
 import { HOSTED_CREDENTIALS, PLAIN_HTTP_CREDENTIALS } from "@animaquill/server/auth/credentials.ts";
 import { loginsOnGitHub } from "@animaquill/server/github/logins.ts";
 import { Workspace, WORKSPACE, WORKSPACE_PEOPLE } from "@animaquill/server/workspace.ts";
-import { loadConfig, readIfThere, type Config } from "@animaquill/server/config.ts";
+import type { Config } from "@animaquill/server/config.ts";
 import { createDatabase, MIGRATIONS, migrationsDue } from "@animaquill/server/database.ts";
 import { localRoutes } from "@animaquill/server/local/routes.ts";
 import { OneTimeTokens, TOKEN_MS } from "@animaquill/server/local/tokens.ts";
@@ -31,10 +31,10 @@ import {
   type Programs,
 } from "./postgres.ts";
 import { serverState } from "./server-state.ts";
+import { backendSettings } from "./settings.ts";
 import { Restarts, StillStopping, Stopping } from "./restarts.ts";
 import {
   AppMaker,
-  githubSettingsOf,
   KEY_FILE,
   movedOf,
   noteCallback,
@@ -87,6 +87,13 @@ export interface BackendOptions {
    * unless said.
    */
   readonly listen?: ListenOptions | undefined;
+  /**
+   * The worker runs as a process of its own (`animaquill server worker`, as a deployment in Docker
+   * has it), not in this one: in this one unless said.
+   */
+  readonly workerApart?: boolean | undefined;
+  /** What the server logs goes to the standard output, not to the data folder (Docker). */
+  readonly logToStdout?: boolean | undefined;
   /** Only tests: the step after which an upgrade of PostgreSQL fails, see upgrade.ts. */
   readonly upgradeFault?: UpgradeFault | undefined;
   /**
@@ -130,6 +137,8 @@ export class OlderPostgres extends Error {
 export interface StartedBackend {
   readonly kind: "started";
   readonly server: LocalServer;
+  /** A team's server: the callback URL the GitHub App has to have, where it may not have it yet. */
+  readonly callback?: string | undefined;
   /** The log of this start. */
   readonly log: string;
   /**
@@ -225,7 +234,7 @@ async function start(
   undo: Undo[],
 ): Promise<StartedBackend> {
   const { dataDir, say, version } = options;
-  const logs: LogFiles = await openLogs(dataDir);
+  const logs: LogFiles = await openLogs(dataDir, { toStdout: options.logToStdout === true });
   undo.push(() => logs.close());
   const log = fileLogger(logs.stream, "animaquill");
   let api: LocalApi | undefined;
@@ -235,6 +244,7 @@ async function start(
     port: options.port,
     backend: () => api,
     listen: options.listen?.address,
+    sites: options.listen?.sites,
   });
   undo.push(() => server.close());
   const editor = server.sites.editor;
@@ -307,28 +317,17 @@ async function start(
   }
 
   /** The settings of the server: with the App of the data folder, where people made one. */
-  const settingsWith = (app: KeptGitHubApp | undefined): Config => ({
-    ...loadConfig(
-      {
-        ...database,
-        PUBLIC_ORIGIN: editor,
-        AQ_VERSION: version,
-        AQ_DATA_DIR: dataDir,
-        PLATFORM_MASTER_KEY_FILE: join(dataDir, "master.key"),
-        // A computer of people's own: room for files of assets while a few GiB are free.
-        LFS_MIN_FREE_GB: "2",
-        // Repositories of its own stay, also once projects are saved to GitHub: what was saved
-        // there before stays there.
-        AQ_LOCAL_REPOS: "on",
-        ...(options.github?.webUrl !== undefined && { GITHUB_URL: options.github.webUrl }),
-        ...(options.github?.apiUrl !== undefined && { GITHUB_API_URL: options.github.apiUrl }),
-        ...(app ? githubSettingsOf(dataDir, app) : options.listen?.githubApp),
-      },
-      readIfThere,
-    ),
-    // Nothing in front of it: whoever connects is who they are.
-    trustedProxies: [],
-  });
+  const settingsWith = (app: KeptGitHubApp | undefined): Config =>
+    backendSettings({
+      database,
+      editor,
+      version,
+      dataDir,
+      github: options.github,
+      app,
+      envApp: options.listen?.githubApp,
+      trustedProxies: options.listen?.trustedProxies,
+    });
   let githubApp: KeptGitHubApp | undefined;
   let githubProblem: string | undefined;
   /** Why `github-app.json` is there but not read: people put it away to make another. */
@@ -433,8 +432,23 @@ async function start(
     return restarts.export(run) ?? "the server starts again just now: try again in a moment";
   };
 
-  const back: GitHubBack = options.github?.back ?? "loopback";
+  // A team's server on sites of its own: GitHub comes back to the editor's site, as to any site.
+  const back: GitHubBack =
+    options.listen && !options.listen.local ? "editor" : (options.github?.back ?? "loopback");
   const githubBack = backAddresses(editor, back);
+  /**
+   * A team's server: where GitHub comes back to after signing in, which the App has to have among
+   * its callback URLs, said as it starts and in "设置 › 服务器": unless the App made here has it.
+   */
+  const callbackToSay =
+    listen && (githubApp === undefined || movedOf(githubApp, back, githubBack.callback))
+      ? githubBack.callback
+      : undefined;
+  if (listen?.sameSite)
+    log.warn(
+      { site: listen.sameSite.site, origins: listen.sameSite.origins },
+      "the compositor or scenes are on the site of the editor",
+    );
   const manifests = new ManifestStates();
   /** "starting" while the API starts again with the App, "failed" where it did not. */
   let githubRunning: "starting" | "failed" | undefined;
@@ -633,6 +647,8 @@ async function start(
                 listen: {
                   workspace: new Workspace(() => platform.db?.()),
                   http: listen.http,
+                  ...(listen.sameSite && { sameSite: listen.sameSite }),
+                  ...(callbackToSay !== undefined && { callback: callbackToSay }),
                   logins: loginsOnGitHub({
                     apiUrl: config.github.apiUrl,
                     ...(options.github?.fetch && { fetch: options.github.fetch }),
@@ -669,13 +685,15 @@ async function start(
         };
       },
     });
-    const work = startWorker(config, { log: fileLogger(logs.stream, "worker") });
+    const work = options.workerApart
+      ? undefined
+      : startWorker(config, { log: fileLogger(logs.stream, "worker") });
     return {
       server: started,
       work,
       // Both, all the way: the work they were doing finishes first (the worker's, within 10 s).
       stop: async () => {
-        await Promise.allSettled([started.stop(), work.stop()]);
+        await Promise.allSettled([started.stop(), work?.stop()]);
       },
     };
   };
@@ -738,6 +756,7 @@ async function start(
   return {
     kind: "started",
     server,
+    callback: callbackToSay,
     log: logs.path,
     addressToOpen: async () => {
       if (listen) return { url: `${editor}/` };

@@ -3,6 +3,7 @@ import { request } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { localSites, sitesMeta } from "@animaquill/web/sites";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { BACKEND_META, startLocalServer, type LocalApi, type LocalServer } from "../server.ts";
 
@@ -79,7 +80,8 @@ describe("the server with the backend", () => {
     api = undefined;
     expect((await send(editor(), "/api/health")).status).toBe(503);
     const page = await send(editor(), "/p/abc");
-    expect(page.body).toContain(`<head>${BACKEND_META}<title>`);
+    // After the sites it has, which come first.
+    expect(page.body).toContain(`<head>${sitesMeta(localSites(port))}${BACKEND_META}<title>`);
   });
 
   test("hands /api of the editor's site to the backend, whatever the method", async () => {

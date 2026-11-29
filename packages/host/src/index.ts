@@ -1109,6 +1109,13 @@ export interface WorkspaceState {
   readonly manage: boolean;
   /** The server answers over plain HTTP, as whoever runs it allowed on purpose. */
   readonly http: boolean;
+  /**
+   * The compositor or scenes are on the editor's site, as browsers count sites (by registrable
+   * domain, such as `example.com`): what projects run there may write cookies the editor is sent.
+   */
+  readonly sameSite?: { readonly site: string; readonly origins: readonly string[] };
+  /** Where GitHub comes back to after signing in, which the App needs: for whoever runs it. */
+  readonly callback?: string;
 }
 
 export interface WorkspacePerson {

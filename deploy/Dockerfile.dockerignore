@@ -1,0 +1,11 @@
+# What the image is not built from: what is installed and built inside it, and what is people's own.
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/.vitest-cache
+.git
+**/.env
+**/*.pem
+**/*.key
+deploy/.env

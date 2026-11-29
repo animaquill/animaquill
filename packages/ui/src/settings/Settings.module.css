@@ -705,7 +705,8 @@
   color: var(--aq-warning-text);
 }
 
-.warning svg {
+.warning svg,
+.attention svg {
   flex: none;
   margin-top: 0.3em;
 }

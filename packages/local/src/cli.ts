@@ -8,7 +8,7 @@ import { NewerDatabase } from "@animaquill/server/database.ts";
 import { PortInUse, startLocalServer } from "./server.ts";
 import { BrokenFile, DataDirRefused, defaultDataDir } from "./backend/data-dir.ts";
 import { adminRequest, LockHeld, readBackend } from "./backend/lock.ts";
-import { databaseFrom } from "./database-option.ts";
+import { DATABASE_VARIABLE, databaseFrom } from "./database-option.ts";
 import { checkedOpening, type Opening } from "./backend/open-page.ts";
 import {
   findPrograms,
@@ -20,6 +20,8 @@ import {
 import { NewerPostgres, OlderPostgres, startBackend } from "./backend/run.ts";
 import { ListenRefused, listenProblems, type ListenOptions } from "./backend/listen.ts";
 import { serverExport, serverImport } from "./backend/commands.ts";
+import { startWorkerApart, WorkerRefused } from "./backend/worker.ts";
+import { jsonLogger, runUntilStopped } from "@animaquill/server/worker.ts";
 import { DataRefused } from "@animaquill/server/data/transfer.ts";
 import { check, describe, guide } from "./mcp/commands.ts";
 import { findProject } from "./mcp/find.ts";
@@ -48,6 +50,7 @@ const HELP = `用法：animaquill [选项]
       animaquill open
       animaquill server export <文件夹>
       animaquill server import <文件夹> [--master-key <主密钥文件>]
+      animaquill server worker
       animaquill <命令> [--project <项目文件夹>]
 
 在这台电脑上启动 AnimaQuill 编辑器和它的后端，用 Chrome 或 Edge 打开显示的地址。
@@ -61,6 +64,8 @@ const HELP = `用法：animaquill [选项]
                    正在运行时也可以（导出期间编辑器连不上，导完自动恢复）。主密钥 master.key 不在里面，要另存
   server import <文件夹>
                    把导出的数据导入到一个空的数据目录；--master-key 给原来的 master.key，存的 AI key 才打得开
+  server worker    后台任务的进程，给用 --listen --worker-apart 启动的后端：同一个数据目录，
+                   数据库用 AQ_DATABASE_URL（或 --database），编辑器的网址用 AQ_SITE_EDITOR
   mcp              给电脑上的 AI 工具（Claude Code、Codex 等）用的 MCP 服务器（stdio）：
                    工具在浏览器里打开的编辑器里执行，编辑器要开着这个项目、连着电脑上的 AI 工具。
                    --project 也可以是在线项目的地址；--allow-origin <网址> 让那个网站上的编辑器连接
@@ -78,18 +83,27 @@ const HELP = `用法：animaquill [选项]
   --port <端口>      使用的端口，默认 ${LOCAL_PORT}。浏览器里的项目和设置跟着端口走，
                      换了端口就看不到原来端口下的项目，平时不要改。
   --no-open          不自动打开浏览器
-  --listen <地址>    给一个团队用（试用）：在这个地址上监听（0.0.0.0 是所有网卡）。
+  --listen <地址>    给一个团队用：在这个地址上监听（0.0.0.0 是所有网卡）。
                      大家用 GitHub 登录，只有名单里的人能进，能看能改所有项目；没有免登录。
-                     这一版对外网址只能是 http://animaquill.localhost:<端口>，所以只有这台电脑上的
-                     浏览器能用；别的电脑要等之后的站点设置。要同时给出下面几项，缺一项不启动：
+                     要同时给出下面几项，缺一项不启动：
     --allow <用户名,…>     名单（GitHub 用户名，第一个是部署的人，只有他能在设置里加人、删人），
                            也可以用环境变量 AQ_ALLOW
-    --public-origin <网址> 大家打开的网址，这一版只能是 http://animaquill.localhost:<端口>
-    --allow-http           确认用 http（没有加密，网络上的人能看到登录的 cookie 和项目内容）；
-                           这一版的对外网址是 http 的，所以要加上
+    --public-origin <网址> 大家打开的网址（编辑器的网址），比如 https://animaquill.example.com，
+                           也可以用环境变量 AQ_SITE_EDITOR。只在这台电脑上试用时可以是
+                           http://animaquill.localhost:<端口>（要加 --allow-http）
+                     对外网址不是这台电脑上的网址时，合成器和场景各要一个网址，用环境变量给出：
+                       AQ_SITE_COMPOSITOR  比如 https://animaquill-sandbox.example.net
+                       AQ_SITE_SCENE       名字里带 {n}，比如 https://scene-{n}.example.net（0 到 7）
+                     最好用和编辑器不同的域名（项目里的代码在那里运行）。这些网址都指到这台电脑的
+                     这个端口，https 由前面的反向代理负责（见开源仓库的 deploy/）。反向代理的地址
+                     用环境变量 TRUSTED_PROXIES 给出，才认它转来的访问者地址
+    --allow-http           确认用 http（没有加密，网络上的人能看到登录的 cookie 和项目内容）
                      GitHub App 用不带 --listen 时在“设置 › 服务器”里建好的，或者用环境变量
                      GITHUB_APP_ID、GITHUB_APP_SLUG、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、
-                     GITHUB_APP_PRIVATE_KEY_FILE 给出
+                     GITHUB_APP_PRIVATE_KEY_FILE 给出；启动时会说回调地址要填什么
+    --worker-apart         后台任务（存档、大文件）由另一个进程跑：animaquill server worker，
+                           同一个数据目录和 --database（Docker 部署用）
+    --log-stdout           日志写到标准输出，不写进数据目录（Docker 部署用）
   -v, --version      显示版本
   -h, --help         显示这段说明
 `;
@@ -429,6 +443,8 @@ async function serverCommand(argv: readonly string[]): Promise<number> {
     console.log(HELP);
     return 0;
   }
+  if (what === "worker" && positionals.length === 1 && values["master-key"] === undefined)
+    return workerApart(values["data-dir"], values.database);
   if ((what !== "export" && what !== "import") || dir === undefined || positionals.length !== 2) {
     console.error(HELP);
     return 2;
@@ -474,6 +490,41 @@ async function serverCommand(argv: readonly string[]): Promise<number> {
   }
 }
 
+/** `animaquill server worker`: the worker of a backend started with `--worker-apart`. */
+async function workerApart(
+  dataDir: string | undefined,
+  option: string | undefined,
+): Promise<number> {
+  const { database, warning } = databaseFrom(option);
+  if (warning) console.error(warning);
+  const editor = process.env["AQ_SITE_EDITOR"];
+  if (database === undefined || !editor) {
+    console.error(
+      "server worker 要用后端的数据库和编辑器的网址：用环境变量 AQ_DATABASE_URL 和 AQ_SITE_EDITOR 给出（和 API 的一样）。",
+    );
+    return 2;
+  }
+  let worker;
+  try {
+    worker = await startWorkerApart({
+      dataDir: dataDirFrom(dataDir),
+      database,
+      version,
+      editor: editor.replace(/\/$/, ""),
+      env: process.env,
+      github: githubFromEnvironment(),
+    });
+  } catch (error) {
+    if (error instanceof WorkerRefused) console.error(error.message);
+    else if (error instanceof DataDirRefused) sayRefused(error, undefined, false);
+    else console.error(`worker 没能启动：${(error as Error)?.message ?? String(error)}`);
+    return 1;
+  }
+  const started = worker;
+  runUntilStopped(jsonLogger("worker"), () => started.stop());
+  return -1;
+}
+
 const dataDirFrom = (given: string | undefined): string =>
   resolve(given ?? (process.env["AQ_DATA_DIR"] || defaultDataDir()));
 
@@ -496,6 +547,8 @@ async function main(argv: readonly string[]): Promise<number> {
         "public-origin": { type: "string" },
         "allow-http": { type: "boolean" },
         allow: { type: "string", multiple: true },
+        "worker-apart": { type: "boolean" },
+        "log-stdout": { type: "boolean" },
         version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
@@ -527,6 +580,13 @@ async function main(argv: readonly string[]): Promise<number> {
     options.allow !== undefined;
   if (options.listen === undefined && forTeam) {
     console.error("--allow、--public-origin、--allow-http 只和 --listen 一起用。");
+    return 2;
+  }
+  const databaseGiven = options.database !== undefined || Boolean(process.env[DATABASE_VARIABLE]);
+  if (options["worker-apart"] && (options.listen === undefined || !databaseGiven)) {
+    console.error(
+      "--worker-apart 只和 --listen 一起用，数据库要用 --database（或 AQ_DATABASE_URL）给出：后台任务的进程要连同一个数据库。",
+    );
     return 2;
   }
   if (options.offline && options.listen !== undefined) {
@@ -577,6 +637,8 @@ async function main(argv: readonly string[]): Promise<number> {
       database,
       say: (line) => console.log(line),
       github: githubFromEnvironment(),
+      workerApart: options["worker-apart"] === true,
+      logToStdout: options["log-stdout"] === true,
     });
   } catch (error) {
     if (error instanceof ListenRefused) sayListenRefused(error.missing);
@@ -601,6 +663,14 @@ async function main(argv: readonly string[]): Promise<number> {
     if (listen.http)
       console.log(
         "注意：用的是 http，网络上的其他人能看到登录用的 cookie 和项目内容。只在可信的网络里这样用。",
+      );
+    if (listen.sameSite)
+      console.log(
+        `注意：${listen.sameSite.origins.join("、")} 和编辑器在同一个域名 ${listen.sameSite.site} 下。场景里的项目代码能给编辑器写 cookie，浏览器也把它发往编辑器的请求当成同一个站点的。建议给合成器和场景换一个和编辑器不同的域名。`,
+      );
+    if (backend.callback)
+      console.log(
+        `GitHub App 的回调地址（Callback URL）要有这一个，否则用 GitHub 登录回不来：${backend.callback}`,
       );
   } else console.log("请用 Chrome 或 Edge 打开。只有这台电脑能访问。按 Ctrl+C 停止。");
   await openOrSay(await backend.addressToOpen(), open);

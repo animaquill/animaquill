@@ -1,19 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ProjectStore } from "@animaquill/core";
-import {
-  Reassembler,
-  SYNC_LIMITS,
-  SYNC_PROTOCOL,
-  framesOf,
-  readSyncServerMessage,
-  type SyncClientMessage,
-  type SyncServerMessage,
-} from "@animaquill/host/sync";
+import { SYNC_PROTOCOL } from "@animaquill/host/sync";
 import { createProject } from "@animaquill/schema";
 import { Client } from "pg";
-import { WebSocket } from "ws";
 import { SESSION_COOKIE } from "../auth/cookies.ts";
 import { hashOf } from "../seal.ts";
+import { connect as connectTo, step } from "./smoke-support.ts";
 
 /**
  * A run of the server on its own, as a browser would use it: someone signed in (a session put into
@@ -28,8 +20,6 @@ const api = process.env["SMOKE_API"] ?? "http://127.0.0.1:8300";
 const origin = process.env["SMOKE_ORIGIN"] ?? "http://localhost:8300";
 const database = process.env["SMOKE_DATABASE"];
 if (!database) throw new Error("SMOKE_DATABASE is not set");
-
-const step = (what: string) => process.stdout.write(`smoke: ${what}\n`);
 
 /** Someone, signed in: a person and a session of theirs. */
 const signIn = async (): Promise<string> => {
@@ -52,43 +42,11 @@ const signIn = async (): Promise<string> => {
   }
 };
 
-/** A WebSocket of syncing, as the editor opens one, and what it is sent. */
-const connect = async (session: string) => {
-  const socket = new WebSocket(`${api.replace(/^http/, "ws")}/api/sync`, {
-    headers: { origin, cookie: `${SESSION_COOKIE}=${session}` },
+const connect = (session: string) =>
+  connectTo(`${api.replace(/^http/, "ws")}/api/sync`, {
+    origin,
+    cookie: `${SESSION_COOKIE}=${session}`,
   });
-  const messages: SyncServerMessage[] = [];
-  let closed: string | undefined;
-  socket.on("close", (code, reason) => {
-    closed = `${code} ${reason.toString()}`;
-  });
-  const frames = new Reassembler(SYNC_LIMITS.state);
-  socket.on("message", (data) => {
-    const whole = frames.take(new Uint8Array(data as Buffer));
-    if (whole === "more") return;
-    const message = whole && readSyncServerMessage(whole);
-    if (message) messages.push(message);
-  });
-  await new Promise<void>((resolve, reject) => {
-    socket.once("open", () => resolve());
-    socket.once("error", reject);
-  });
-  const send = (message: SyncClientMessage) => {
-    for (const frame of framesOf(message)) socket.send(frame);
-  };
-  const until = async <T extends SyncServerMessage["t"]>(t: T) => {
-    for (let turn = 0; turn < 1000; turn++) {
-      const found = messages.find((message) => message.t === t);
-      if (found) return found as Extract<SyncServerMessage, { t: T }>;
-      if (socket.readyState === WebSocket.CLOSED) break;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    throw new Error(
-      `no "${t}" came: ${JSON.stringify(messages.map((message) => message.t))}, closed ${closed}`,
-    );
-  };
-  return { socket, messages, send, until };
-};
 
 const session = await signIn();
 step("signed in");

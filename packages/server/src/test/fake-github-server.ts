@@ -56,7 +56,11 @@ const cookieUser = (header: string | undefined) =>
 
 const server = createServer(async (incoming, outgoing) => {
   try {
-    const url = new URL(incoming.url ?? "/", `http://127.0.0.1:${port}`);
+    // By the name it was asked by, as what it answers names its own addresses.
+    const url = new URL(
+      incoming.url ?? "/",
+      `http://${incoming.headers.host ?? `127.0.0.1:${port}`}`,
+    );
     const chunks: Buffer[] = [];
     for await (const chunk of incoming) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks);
@@ -234,6 +238,8 @@ const server = createServer(async (incoming, outgoing) => {
   }
 });
 
-server.listen(port, "127.0.0.1", () => {
-  console.log(`fake GitHub on http://127.0.0.1:${port}`);
+// Only this computer unless said (HOST): a test of containers has it on their network.
+const host = process.env["HOST"] ?? "127.0.0.1";
+server.listen(port, host, () => {
+  console.log(`fake GitHub on http://${host}:${port}`);
 });

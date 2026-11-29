@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./online": "./src/online/index.ts",
+    "./same-site": "./src/same-site.ts",
+    "./serve": "./src/serve.ts",
     "./sites": "./src/sites.ts",
     "./vite": "./src/vite.ts"
   },
@@ -18,7 +20,8 @@
     "@animaquill/render": "workspace:*",
     "@animaquill/scene": "workspace:*",
     "@animaquill/ui": "workspace:*",
-    "@vitejs/plugin-react": "6.2.1"
+    "@vitejs/plugin-react": "6.2.1",
+    "tldts": "7.5.2"
   },
   "devDependencies": {
     "@types/node": "26.0.0",

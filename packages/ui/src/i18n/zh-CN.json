@@ -981,7 +981,12 @@
       "server": {
         "http": {
           "name": "连接",
-          "keywords": "http https 加密 不安全 cookie 网络 allow-http"
+          "keywords": "http https 加密 不安全 cookie 网络 allow-http 站点 域名 同站 场景 合成器"
+        },
+        "callback": {
+          "name": "GitHub 登录的回调地址",
+          "help": "GitHub App 的 Callback URL 里要有这个地址，否则用 GitHub 登录后回不到这里。",
+          "keywords": "github app callback url 回调 登录 回不来 地址"
         },
         "people": {
           "name": "能登录的人",
@@ -1186,6 +1191,7 @@
       "failed": "读不到这台电脑上的服务器。",
       "workspace": {
         "http": "用的是 http，没有加密：网络上的其他人能看到登录用的 cookie 和项目内容。只在可信的网络里这样用。",
+        "sameSite": "合成器或场景和编辑器在同一个域名 {{site}} 下：场景里的项目代码能给编辑器写 cookie，浏览器也把它发往编辑器的请求当成同一个站点的。建议给合成器和场景换一个和编辑器不同的域名。",
         "onlyDeployer": "名单里的人用 GitHub 登录，能看能改所有项目。只有部署的人 {{login}} 能加人、删人。",
         "deployer": "部署的人",
         "you": "（你）",
@@ -1218,6 +1224,7 @@
       "upgradeFailed": "升级到 PostgreSQL {{to}} 没成功，还在用 {{from}}，数据没有动，下次启动会再试。原因：{{reason}}",
       "data": "数据",
       "copyPath": "复制路径",
+      "copyAddress": "复制地址",
       "copyCommand": "复制命令",
       "copied": "已复制。",
       "copyFailed": "没能复制，请手动选中复制。",

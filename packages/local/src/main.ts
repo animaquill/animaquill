@@ -1,4 +1,4 @@
-import { localSites, startEditor } from "@animaquill/web";
+import { localSites, sitesOfPage, startEditor } from "@animaquill/web";
 import { serverOnline, signInLocally } from "@animaquill/web/online";
 
 // The page of the editor on this computer, from the server of this package. Where the backend of
@@ -11,8 +11,9 @@ if (root) {
   const backend = document
     .querySelector('meta[name="animaquill-backend"]')
     ?.getAttribute("content");
-  // The server takes the page to this site at whatever port it was started with.
-  const sites = localSites(Number(location.port || 80));
+  // The sites the server says, as it learns them only as it starts (a team's server is given
+  // them); else this computer's, at whatever port it was started with.
+  const sites = sitesOfPage(document) ?? localSites(Number(location.port || 80));
   const version = import.meta.env["VITE_VERSION"] ?? "local";
   const signedIn = backend === "local" ? await signInLocally() : undefined;
   await startEditor({

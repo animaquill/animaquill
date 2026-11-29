@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { addressesOf } from "../server.ts";
+import { localSites, sceneSites } from "@animaquill/web/sites";
 import { githubAppOfEnvironment, listenProblems, loginsOf } from "./listen.ts";
 import { APP_FILE, KEY_FILE } from "./github-app.ts";
 
@@ -50,6 +51,8 @@ describe("--listen", () => {
       options: {
         address: "0.0.0.0",
         publicOrigin: EDITOR,
+        sites: localSites(PORT),
+        local: true,
         http: true,
         allow: ["ada", "bob"],
         githubApp: APP_ENV,
@@ -70,26 +73,127 @@ describe("--listen", () => {
     ]);
   });
 
-  test("takes plain HTTP only where people say so, and only the editor's own site for now", async () => {
+  test("takes plain HTTP only where people say so, and origins only", async () => {
     const env = { env: APP_ENV, port: PORT, dataDir: emptyDir() };
     const http = await listenProblems(given({ allowHttp: false }), env);
     expect("problems" in http && http.problems).toEqual([
       expect.stringContaining("用 http 要明确确认"),
     ]);
-    const elsewhere = await listenProblems(given({ publicOrigin: "https://aq.example.com" }), env);
-    expect("problems" in elsewhere && elsewhere.problems).toEqual([
-      expect.stringContaining(`对外网址这一版只能是 ${EDITOR}`),
-    ]);
-    const path = await listenProblems(given({ publicOrigin: `${EDITOR}/p/x` }), env);
-    expect("problems" in path && path.problems).toHaveLength(1);
-    const otherPort = await listenProblems(
-      given({ publicOrigin: "http://animaquill.localhost:80" }),
-      env,
-    );
-    expect("problems" in otherPort && otherPort.problems).toHaveLength(1);
+    for (const origin of [`${EDITOR}/p/x`, `${EDITOR}?a=1`, "ftp://aq.example.com", "aq"]) {
+      const wrong = await listenProblems(given({ publicOrigin: origin }), env);
+      expect("problems" in wrong && wrong.problems, origin).toHaveLength(1);
+    }
     expect(await listenProblems(given({ publicOrigin: `${EDITOR}/` }), env)).toHaveProperty(
       "options",
     );
+  });
+
+  const SITES = {
+    AQ_SITE_COMPOSITOR: "https://sandbox.example-scenes.net",
+    AQ_SITE_SCENE: "https://scene-{n}.example-scenes.net",
+  };
+
+  test("takes an address of a site of its own, over HTTPS, with the other sites given", async () => {
+    const checked = await listenProblems(
+      given({ publicOrigin: "https://aq.example.com/", allowHttp: false }),
+      { env: { ...APP_ENV, ...SITES, TRUSTED_PROXIES: "caddy" }, port: PORT, dataDir: emptyDir() },
+    );
+    expect(checked).toEqual({
+      options: {
+        address: "0.0.0.0",
+        publicOrigin: "https://aq.example.com",
+        sites: {
+          editor: "https://aq.example.com",
+          compositor: "https://sandbox.example-scenes.net",
+          scenes: sceneSites("https://scene-{n}.example-scenes.net"),
+        },
+        local: false,
+        sameSite: undefined,
+        http: false,
+        allow: ["ada", "bob"],
+        githubApp: APP_ENV,
+        trustedProxies: "caddy",
+      },
+    });
+    // The editor's site from the environment alone, as in Docker.
+    const fromEnv = await listenProblems(given({ publicOrigin: undefined, allowHttp: false }), {
+      env: { ...APP_ENV, ...SITES, AQ_SITE_EDITOR: "https://aq.example.com" },
+      port: PORT,
+      dataDir: emptyDir(),
+    });
+    expect("options" in fromEnv && fromEnv.options.publicOrigin).toBe("https://aq.example.com");
+  });
+
+  test("says which of the other sites are missing or wrong", async () => {
+    const env = (more: Record<string, string>) => ({
+      env: { ...APP_ENV, ...more },
+      port: PORT,
+      dataDir: emptyDir(),
+    });
+    const https = given({ publicOrigin: "https://aq.example.com", allowHttp: false });
+    const none = await listenProblems(https, env({}));
+    expect("problems" in none && none.problems).toEqual([
+      expect.stringContaining("合成器的网址：用环境变量 AQ_SITE_COMPOSITOR"),
+      expect.stringContaining("场景的网址：用环境变量 AQ_SITE_SCENE"),
+    ]);
+    const noNumber = await listenProblems(
+      https,
+      env({ ...SITES, AQ_SITE_SCENE: "https://scenes.example-scenes.net" }),
+    );
+    expect("problems" in noNumber && noNumber.problems).toEqual([
+      expect.stringContaining("AQ_SITE_SCENE 要是一个网址，只在名字里有一个 {n}"),
+    ]);
+    const plain = await listenProblems(
+      https,
+      env({ ...SITES, AQ_SITE_COMPOSITOR: "http://sandbox.example-scenes.net" }),
+    );
+    expect("problems" in plain && plain.problems).toEqual([
+      expect.stringContaining("合成器和场景的网址要和对外网址一样用 https"),
+    ]);
+    const twice = await listenProblems(
+      https,
+      env({ ...SITES, AQ_SITE_COMPOSITOR: "https://aq.example.com" }),
+    );
+    expect("problems" in twice && twice.problems).toEqual([
+      expect.stringContaining("要各有一个网址"),
+    ]);
+    const two = await listenProblems(
+      https,
+      env({ ...SITES, AQ_SITE_EDITOR: "https://other.example.com" }),
+    );
+    expect("problems" in two && two.problems).toEqual([
+      expect.stringContaining("和环境变量 AQ_SITE_EDITOR"),
+    ]);
+    // This computer's site has this computer's others: none are to be given.
+    const local = await listenProblems(given(), env(SITES));
+    expect("problems" in local && local.problems).toEqual([
+      expect.stringContaining("去掉环境变量 AQ_SITE_COMPOSITOR、AQ_SITE_SCENE"),
+    ]);
+    // Another port of this computer's names is not this computer's site at this port.
+    const otherPort = await listenProblems(
+      given({ publicOrigin: "http://animaquill.localhost:80" }),
+      env({}),
+    );
+    expect("problems" in otherPort && otherPort.problems).toHaveLength(2);
+  });
+
+  test("starts with the compositor or scenes on the editor's domain, and says so", async () => {
+    const checked = await listenProblems(
+      given({ publicOrigin: "https://aq.example.com", allowHttp: false }),
+      {
+        env: {
+          ...APP_ENV,
+          AQ_SITE_COMPOSITOR: "https://sandbox.example-scenes.net",
+          AQ_SITE_SCENE: "https://scene-{n}.example.com",
+        },
+        port: PORT,
+        dataDir: emptyDir(),
+      },
+    );
+    expect("options" in checked && checked.options.sameSite).toEqual({
+      site: "example.com",
+      origins: sceneSites("https://scene-{n}.example.com"),
+    });
   });
 
   test("takes only GitHub's logins, from --allow or else AQ_ALLOW", async () => {

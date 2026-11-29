@@ -7,5 +7,6 @@ export {
   SCENE_SITES,
   checkSites,
   localSites,
+  sitesOfPage,
 } from "./sites.ts";
 export type { Sites } from "./sites.ts";

@@ -710,8 +710,14 @@ function WorkspaceRows(props: {
   const [busy, setBusy] = useState(false);
   /** How adding the name last given went, under the box, until another is typed. */
   const [added, setAdded] = useState<{ readonly said: AddedSaid; readonly login: string }>();
-  const { people, manage, http, machine } = props.workspace;
+  const { people, manage, http, machine, sameSite, callback } = props.workspace;
   if (!localServer) return null;
+  const copy = (text: string) =>
+    void copyText(text).then((done) =>
+      notifications.push(
+        t(done ? "settings.localServer.copied" : "settings.localServer.copyFailed"),
+      ),
+    );
   const given = login.trim().replace(/^@/, "");
   const invalid = given !== "" && !GITHUB_LOGIN.test(given);
   const deployer = people.find((each) => each.deployer);
@@ -749,16 +755,40 @@ function WorkspaceRows(props: {
   };
   return (
     <>
-      {http && (
+      {(http || sameSite) && (
         <SettingRow
           id="server.http"
           below={
-            <span className={styles.attention} data-testid="server-http">
-              <TriangleAlert size={13} aria-hidden />
-              {t("settings.localServer.workspace.http")}
-            </span>
+            <>
+              {http && (
+                <span className={styles.attention} data-testid="server-http">
+                  <TriangleAlert size={13} aria-hidden />
+                  {t("settings.localServer.workspace.http")}
+                </span>
+              )}
+              {sameSite && (
+                <span className={styles.attention} data-testid="server-same-site">
+                  <TriangleAlert size={13} aria-hidden />
+                  {t("settings.localServer.workspace.sameSite", { site: sameSite.site })}
+                </span>
+              )}
+            </>
           }
         />
+      )}
+      {callback !== undefined && (
+        <SettingRow
+          id="server.callback"
+          below={
+            <code className={styles.path} data-testid="server-callback">
+              {callback}
+            </code>
+          }
+        >
+          <Button onClick={() => copy(callback)}>
+            <Copy size={13} aria-hidden /> {t("settings.localServer.copyAddress")}
+          </Button>
+        </SettingRow>
       )}
       <SettingRow
         id="server.people"

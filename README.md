@@ -20,6 +20,10 @@ npx animaquill
 
 文件夹项目、编辑、预览、导出、场景和转场、用自己 key 的浏览器 AI 助手都能用；不能登录，也不能用云服务。见 [packages/local](packages/local/README.md)。
 
+## 给团队部署
+
+一个团队共用的服务器（大家用 GitHub 登录、项目存到 GitHub）用 Docker 部署，见 [deploy/](deploy/README.md)。
+
 ## 开发
 
 需要 Node.js 26 和 pnpm。

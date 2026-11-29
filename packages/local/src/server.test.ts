@@ -6,7 +6,14 @@ import { join } from "node:path";
 import { scenePolicyHeader } from "@animaquill/scene/policy";
 import { compositorPolicy, editorPolicy, localSites } from "@animaquill/web/sites";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { PortInUse, destinationOf, localHandler, pathOf, startLocalServer } from "./server.ts";
+import {
+  PortInUse,
+  destinationOf,
+  isLocal,
+  localHandler,
+  pathOf,
+  startLocalServer,
+} from "./server.ts";
 
 const PORT = 7651;
 const sites = localSites(PORT);
@@ -52,6 +59,23 @@ describe("destinationOf", () => {
     const plain = localSites(80);
     expect(destinationOf("animaquill.localhost", plain)).toEqual({ site: "editor" });
     expect(destinationOf("localhost", plain)).toEqual({ site: "loopback" });
+  });
+});
+
+describe("destinationOf, with sites of a team's own", () => {
+  const given = {
+    editor: "https://animaquill.example.com",
+    compositor: "https://sandbox.example-scenes.net",
+    scenes: ["https://scene-0.example-scenes.net"],
+  };
+
+  test("knows each by its name, and leads none of this computer's names anywhere", () => {
+    expect(destinationOf("animaquill.example.com", given)).toEqual({ site: "editor" });
+    expect(destinationOf("scene-0.example-scenes.net", given)).toEqual({ site: "scene" });
+    for (const host of ["localhost:7651", "127.0.0.1:7651", "[::1]:7651", "localhost", "127.0.0.1"])
+      expect(destinationOf(host, given), host).toBeUndefined();
+    expect(isLocal(given)).toBe(false);
+    expect(isLocal(localSites(7651))).toBe(true);
   });
 });
 

@@ -50,6 +50,78 @@ export function localSites(port: number = LOCAL_PORT): Sites {
   };
 }
 
+/** What stands for the number of a scene in the address of the scene sites a deployment gives. */
+export const SCENE_NUMBER = "{n}";
+
+/**
+ * The scene sites of a deployment, from one address with `{n}` in its name, such as
+ * `https://scene-{n}.example.net`: one for each of `SCENE_SITES`, numbered from 0. Says what is
+ * wrong with an address that would not make origins of their own.
+ */
+export function sceneSites(template: string): string[] {
+  const parts = template.split(SCENE_NUMBER);
+  if (parts.length !== 2) throw new Error(`Needs ${SCENE_NUMBER} once: ${template}`);
+  const scenes = Array.from({ length: SCENE_SITES }, (_, index) =>
+    template.replace(SCENE_NUMBER, String(index)),
+  );
+  // In the name of the site, not in a port or a path: anything else would be one site for all.
+  for (const site of scenes) {
+    let url: URL;
+    try {
+      url = new URL(site);
+    } catch {
+      throw new Error(`Not an origin: ${site}`);
+    }
+    if (url.origin !== site) throw new Error(`Not an origin: ${site}`);
+  }
+  const zero = new URL(scenes[0]!);
+  const one = new URL(scenes[1]!);
+  if (zero.hostname === one.hostname)
+    throw new Error(`${SCENE_NUMBER} has to be in the name: ${template}`);
+  return scenes;
+}
+
+/** The name of the editor page's mark that says which sites it has, see `sitesMeta`. */
+export const SITES_META = "animaquill-sites";
+
+/**
+ * The mark of the editor's page that says which sites it has, for a server that learns them only
+ * as it starts: the page reads it with `sitesOfPage`.
+ */
+export function sitesMeta(sites: Sites): string {
+  checkSites(sites);
+  const text = JSON.stringify({
+    editor: sites.editor,
+    compositor: sites.compositor,
+    scenes: sites.scenes,
+  }).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return `<meta name="${SITES_META}" content="${text}">`;
+}
+
+/** The sites the page says it has (`sitesMeta`), where it says them, and they are sites. */
+export function sitesOfPage(page: {
+  querySelector(selectors: string): { getAttribute(name: string): string | null } | null;
+}): Sites | undefined {
+  const text = page.querySelector(`meta[name="${SITES_META}"]`)?.getAttribute("content");
+  if (!text) return undefined;
+  try {
+    const said = JSON.parse(text) as { editor?: unknown; compositor?: unknown; scenes?: unknown };
+    const { editor, compositor, scenes } = said;
+    if (
+      typeof editor !== "string" ||
+      typeof compositor !== "string" ||
+      !Array.isArray(scenes) ||
+      !scenes.every((scene) => typeof scene === "string")
+    )
+      return undefined;
+    const sites: Sites = { editor, compositor, scenes: scenes as string[] };
+    checkSites(sites);
+    return sites;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Says what is wrong with sites that would not keep the editor apart from what projects run. */
 export function checkSites(sites: Sites): void {
   const all = [sites.editor, sites.compositor, ...sites.scenes];
@@ -63,6 +135,12 @@ export function checkSites(sites: Sites): void {
     if (url.origin !== site) throw new Error(`Not an origin: ${site}`);
   }
   if (sites.scenes.length === 0) throw new Error("Scenes need at least one site");
+  // A page over HTTPS shows no frame of plain HTTP, and one of plain HTTP keeps nothing safe.
+  const scheme = new URL(sites.editor).protocol;
+  if (all.some((site) => new URL(site).protocol !== scheme))
+    throw new Error("The editor, the compositor and every scene need the same scheme");
+  if (scheme !== "https:" && scheme !== "http:")
+    throw new Error(`Not a site of the web: ${sites.editor}`);
   if (new Set(all).size !== all.length) {
     throw new Error("The editor, the compositor and every scene need a site of their own");
   }

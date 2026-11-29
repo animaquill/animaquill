@@ -77,6 +77,26 @@ describe("the lock", () => {
     expect(lock.note.pid).toBe(process.pid);
   });
 
+  test("of this process's number that it did not make is taken over at once (a container again)", async () => {
+    // In a container started again the process has the number it had before, alive: this one.
+    const dir = folder();
+    const time = clock();
+    lockOf(dir, { pid: process.pid, instance: "before", startedAt: time.now() });
+    const waited: number[] = [];
+    const lock = (await takeLock(dir, {
+      ...time,
+      wait: async (ms) => void waited.push(ms),
+      ping: async () => "refused",
+    })) as HeldLock;
+    expect(lock.note.instance).not.toBe("before");
+    expect(waited).toEqual([]);
+    // One it made itself is not: a second start in the same process finds the first.
+    backendOf(dir, { instance: lock.note.instance, port: 7651, adminKey: "k", origin: "x" });
+    const found = await takeLock(dir, { ...time, ping: async () => "ours" });
+    expect(found).toMatchObject({ kind: "running" });
+    await lock.release();
+  });
+
   test("of a backend that answers finds it", async () => {
     const dir = folder();
     const time = clock();

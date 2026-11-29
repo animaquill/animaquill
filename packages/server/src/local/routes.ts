@@ -109,6 +109,17 @@ export interface WorkspaceState {
   readonly manage: boolean;
   /** The server answers over plain HTTP, as people allowed on purpose (`--allow-http`). */
   readonly http: boolean;
+  /**
+   * The compositor or scenes are on the site of the editor, as browsers count sites (by
+   * registrable domain): what projects run may write cookies the editor is sent, and what it sends
+   * the editor counts as of the same site. Which site, and which of them are on it.
+   */
+  readonly sameSite?: { readonly site: string; readonly origins: readonly string[] };
+  /**
+   * Where GitHub comes back to after signing in, which the App needs among its callback URLs: for
+   * whoever runs it, who set the App up.
+   */
+  readonly callback?: string;
 }
 
 /** What someone on the list who does not run the server sees of it: the list, and nothing else. */
@@ -245,6 +256,10 @@ export interface LocalRoutesOptions {
     | {
         readonly workspace: Workspace;
         readonly http: boolean;
+        /** Where the compositor or scenes are on the editor's site, see `WorkspaceState.sameSite`. */
+        readonly sameSite?: WorkspaceState["sameSite"];
+        /** Where GitHub comes back to after signing in, see `WorkspaceState.callback`. */
+        readonly callback?: string | undefined;
         /**
          * What GitHub says of a login someone is put on the list by (github/logins.ts): one it does
          * not have, or not a person's, is not put on it. Not asked unless given.
@@ -386,13 +401,18 @@ export const localRoutes =
     /** The list, as the person who asks sees it. */
     const workspaceFor = async (
       user: Parameters<Workspace["manages"]>[0],
-    ): Promise<WorkspaceState | undefined> =>
-      listen && {
+    ): Promise<WorkspaceState | undefined> => {
+      if (!listen) return undefined;
+      const manage = await listen.workspace.manages(user);
+      return {
         people: await listen.workspace.list(),
         ...(await listen.workspace.machine().then((machine) => machine && { machine })),
-        manage: await listen.workspace.manages(user),
+        manage,
         http: listen.http,
+        ...(listen.sameSite && { sameSite: listen.sameSite }),
+        ...(manage && listen.callback !== undefined && { callback: listen.callback }),
       };
+    };
     const route = { config: { access: { none: "the server of this machine" } } } as const;
     const fromHere = { ...route, preHandler: fromThisSite(editor) } as const;
 

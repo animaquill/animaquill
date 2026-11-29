@@ -1,0 +1,10 @@
+# TLS for every site of the editor, and the requests passed on to the API as they came: the API
+# sends every header the sites need itself, and tells the sites apart by their names. See start.sh.
+{
+	{$AQ_CADDY_GLOBAL}
+}
+
+{$AQ_CADDY_SITES} {
+	{$AQ_CADDY_TLS}
+	reverse_proxy api:7651
+}

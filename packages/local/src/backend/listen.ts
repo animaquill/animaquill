@@ -1,7 +1,15 @@
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
-import { localSites } from "@animaquill/web/sites";
+import { sameSiteAsEditor, type SameSite } from "@animaquill/web/same-site";
+import { siteNamed } from "@animaquill/web/serve";
+import {
+  checkSites,
+  localSites,
+  sceneSites,
+  SCENE_NUMBER,
+  type Sites,
+} from "@animaquill/web/sites";
 import { loginKeyOf } from "@animaquill/server/workspace.ts";
 import { KEY_FILE, readGitHubApp } from "./github-app.ts";
 
@@ -14,14 +22,19 @@ import { KEY_FILE, readGitHubApp } from "./github-app.ts";
  * - the list of who may (`--allow`, or `AQ_ALLOW`), the first of whom runs it;
  * - a GitHub App to sign in with: the one made in "设置 › 服务器" without `--listen`, or one the
  *   environment gives (`GITHUB_APP_ID` and the rest, as the server takes them);
- * - the address people open (`--public-origin`), over HTTPS, unless people say plain HTTP is what
- *   they want (`--allow-http`), which is then said as it starts and in "设置 › 服务器" (for now
- *   the address can only be the one below, plain HTTP, so `--allow-http` is always needed);
+ * - the address people open (`--public-origin`, or `AQ_SITE_EDITOR`), over HTTPS, unless people
+ *   say plain HTTP is what they want (`--allow-http`), which is then said as it starts and in
+ *   "设置 › 服务器";
  * - the master key, which the data folder has (`master.key`).
  *
- * The editor, its compositor and each scene need a site of their own, which for any address but
- * that of this computer has to be given: until that can be, the address is the editor's site on
- * this computer (`http://animaquill.localhost:<port>`).
+ * The editor, its compositor and each scene need a site of their own. The editor's site on this
+ * computer (`http://animaquill.localhost:<port>`) has them on this computer, for a team that only
+ * tries it here; any other address needs the others given too: `AQ_SITE_COMPOSITOR` and
+ * `AQ_SITE_SCENE` (with `{n}` in its name, see `sceneSites`), which people reach through a proxy of
+ * their own (TLS, see deploy/ of this repository) or straight at the port. Where the compositor or
+ * a scene is on the editor's site (`sameSiteAsEditor`), it starts, and says so wherever it can.
+ * GitHub comes back to the editor's site itself then (`<site>/api/auth/github/callback`), which
+ * the App has to have among its callback URLs, as it is told.
  */
 
 export interface ListenOptions {
@@ -29,6 +42,14 @@ export interface ListenOptions {
   readonly address: string;
   /** The address people open: the editor's site. */
   readonly publicOrigin: string;
+  /** Every site, the editor's first: those of this computer, or those given. */
+  readonly sites: Sites;
+  /** The sites are this computer's (`localSites`), at the port it listens at. */
+  readonly local: boolean;
+  /** The compositor or scenes on the editor's site, as browsers count sites: said, not refused. */
+  readonly sameSite?: SameSite | undefined;
+  /** The proxies in front of it, whose `X-Forwarded-For` counts (`TRUSTED_PROXIES`): none unless said. */
+  readonly trustedProxies?: string | undefined;
   /** Plain HTTP, which people allowed on purpose. */
   readonly http: boolean;
   /** Who may, by their logins on GitHub, in order: the first runs it. */
@@ -97,8 +118,9 @@ export interface GivenListen {
 
 /**
  * What `--listen` is given, checked: the options, or every problem, in words for people. `env`:
- * `AQ_ALLOW` where `--allow` is not given, and a GitHub App. `dataDir`: where the App of the
- * settings is.
+ * `AQ_ALLOW` where `--allow` is not given, `AQ_SITE_EDITOR` where `--public-origin` is not, the
+ * other sites (`AQ_SITE_COMPOSITOR`, `AQ_SITE_SCENE`), `TRUSTED_PROXIES`, and a GitHub App.
+ * `dataDir`: where the App of the settings is.
  */
 export async function listenProblems(
   given: GivenListen,
@@ -128,32 +150,80 @@ export async function listenProblems(
     if (!loginKeyOf(login)) problems.push(`名单里的“${login}”不是 GitHub 用户名。`);
 
   const editor = localSites(port).editor;
+  const publicOrigin = given.publicOrigin ?? (env["AQ_SITE_EDITOR"] || undefined);
   let origin: URL | undefined;
-  if (given.publicOrigin === undefined)
+  if (publicOrigin === undefined)
     problems.push(
-      `对外网址：用 --public-origin <网址> 给出大家打开的网址。这一版只能是 ${editor}（只有这台电脑上的浏览器能用，别的电脑要等之后的站点设置）。`,
+      `对外网址：用 --public-origin <网址>（或环境变量 AQ_SITE_EDITOR）给出大家打开的网址，比如 https://animaquill.example.com。只在这台电脑上试用时可以是 ${editor}。`,
     );
-  else {
-    try {
-      origin = new URL(given.publicOrigin);
-    } catch {
-      problems.push(`--public-origin 不是一个网址：${given.publicOrigin}`);
+  else
+    origin = originOf(
+      publicOrigin,
+      given.publicOrigin !== undefined ? "--public-origin" : "AQ_SITE_EDITOR",
+      problems,
+    );
+  if (
+    given.publicOrigin !== undefined &&
+    env["AQ_SITE_EDITOR"] &&
+    origin &&
+    originOf(env["AQ_SITE_EDITOR"], "AQ_SITE_EDITOR", [])?.origin !== origin.origin
+  )
+    problems.push(
+      `--public-origin（${given.publicOrigin}）和环境变量 AQ_SITE_EDITOR（${env["AQ_SITE_EDITOR"]}）不一样：只给一个，或者给成一样的。`,
+    );
+  if (origin && origin.protocol === "http:" && !given.allowHttp)
+    problems.push(
+      "用 http 要明确确认：http 没有加密，网络上的其他人能看到登录用的 cookie 和项目内容。确认就加上 --allow-http；给别的电脑用请用 https 的网址。",
+    );
+
+  // The other sites: this computer's with its own, else as given.
+  let sites: Sites | undefined;
+  const local = origin?.origin === editor;
+  const compositorGiven = env["AQ_SITE_COMPOSITOR"] || undefined;
+  const sceneGiven = env["AQ_SITE_SCENE"] || undefined;
+  if (origin && local) {
+    if (compositorGiven !== undefined || sceneGiven !== undefined)
+      problems.push(
+        `对外网址是这台电脑上的 ${editor} 时，合成器和场景也用这台电脑上的网址：去掉环境变量 AQ_SITE_COMPOSITOR、AQ_SITE_SCENE。`,
+      );
+    else sites = localSites(port);
+  } else if (origin) {
+    const scheme = origin.protocol;
+    const example = (name: string) => `${scheme}//${name}.example.net`;
+    let compositor: string | undefined;
+    if (compositorGiven === undefined)
+      problems.push(
+        `合成器的网址：用环境变量 AQ_SITE_COMPOSITOR 给出，比如 ${example("animaquill-sandbox")}。它要是一个单独的网址，最好用和编辑器不同的域名（项目里的代码在那里运行）。`,
+      );
+    else compositor = originOf(compositorGiven, "AQ_SITE_COMPOSITOR", problems)?.origin;
+    let scenes: string[] | undefined;
+    if (sceneGiven === undefined)
+      problems.push(
+        `场景的网址：用环境变量 AQ_SITE_SCENE 给出，名字里带 ${SCENE_NUMBER}，比如 ${example(`scene-${SCENE_NUMBER}`)}：会用 0 到 7 这 8 个网址，每个场景各在一个网址上运行。`,
+      );
+    else {
+      try {
+        scenes = sceneSites(sceneGiven.replace(/\/$/, ""));
+      } catch {
+        problems.push(
+          `AQ_SITE_SCENE 要是一个网址，只在名字里有一个 ${SCENE_NUMBER}，比如 ${example(`scene-${SCENE_NUMBER}`)}，收到的是：${sceneGiven}`,
+        );
+      }
+    }
+    if (compositor !== undefined && scenes !== undefined) {
+      const all = { editor: origin.origin, compositor, scenes };
+      const wrongScheme = [compositor, ...scenes].some((site) => new URL(site).protocol !== scheme);
+      if (wrongScheme)
+        problems.push(
+          `合成器和场景的网址要和对外网址一样用 ${scheme.replace(":", "")}（https 的页面里放不了 http 的网页）。`,
+        );
+      else if (!separate(all))
+        problems.push(
+          "编辑器、合成器和每个场景要各有一个网址（名字或者端口不同），现在有重复的：项目里的代码会碰到编辑器存的东西。",
+        );
+      else sites = all;
     }
   }
-  if (origin) {
-    if (origin.protocol !== "https:" && origin.protocol !== "http:")
-      problems.push(`--public-origin 要是一个网页地址，收到的是：${given.publicOrigin}`);
-    else if (origin.protocol === "http:" && !given.allowHttp)
-      problems.push(
-        "用 http 要明确确认：http 没有加密，网络上的其他人能看到登录用的 cookie 和项目内容。确认就加上 --allow-http（这一版的对外网址只能是 http 的，所以总要加）。",
-      );
-    // Until the sites can be given (the compositor and each scene need one of their own).
-    if (origin.origin !== editor || given.publicOrigin?.replace(/\/$/, "") !== editor)
-      problems.push(
-        `对外网址这一版只能是 ${editor}，只有这台电脑上的浏览器能用（编辑器、合成器和每个场景各要一个网址，别的网址和别的电脑要等之后的站点设置）。`,
-      );
-  }
-
   let githubApp: Record<string, string> | undefined;
   const ofSettings = await readGitHubApp(dataDir).then(
     (app) => (app && existsSync(join(dataDir, KEY_FILE)) ? app : undefined),
@@ -170,14 +240,62 @@ export async function listenProblems(
       );
   }
 
-  if (problems.length > 0) return { problems };
+  if (problems.length > 0 || !sites) return { problems };
+  const trustedProxies = env["TRUSTED_PROXIES"] || undefined;
   return {
     options: {
       address,
-      publicOrigin: editor,
+      publicOrigin: sites.editor,
+      sites,
+      local,
+      ...(!local && { sameSite: sameSiteAsEditor(sites) }),
       http: origin!.protocol === "http:",
       allow,
       ...(githubApp && { githubApp }),
+      ...(trustedProxies !== undefined && { trustedProxies }),
     },
   };
+}
+
+/** A site as people give it: an origin, with a `/` at the end or not; problems said in words. */
+function originOf(text: string, name: string, problems: string[]): URL | undefined {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    problems.push(`${name} 不是一个网址：${text}`);
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    problems.push(`${name} 要是 https:// 或 http:// 开头的网址，收到的是：${text}`);
+    return undefined;
+  }
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname !== "/" ||
+    /[?#]/.test(text)
+  ) {
+    problems.push(
+      `${name} 只要协议和域名（和端口），不带路径，比如 https://animaquill.example.com，收到的是：${text}`,
+    );
+    return undefined;
+  }
+  return url;
+}
+
+/** Sites that are each one of their own, as the server tells them apart (`siteNamed`). */
+function separate(sites: Sites): boolean {
+  try {
+    checkSites(sites);
+  } catch {
+    return false;
+  }
+  const all = [sites.editor, sites.compositor, ...sites.scenes];
+  return all.every((site, index) => {
+    const named = siteNamed(new URL(site).host, sites);
+    return named === (index === 0 ? "editor" : index === 1 ? "compositor" : "scene");
+  });
 }

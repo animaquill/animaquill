@@ -1,0 +1,119 @@
+# AnimaQuill for a team, in Docker: see README.md here. The settings come from .env next to this
+# file (.env.example says what each is). With the profile `caddy`, Caddy gets the certificates
+# of every site and passes the requests on to the API; without it, a proxy of your own does.
+#   docker compose up -d --build                  # a proxy of your own in front of 127.0.0.1:7651
+#   docker compose --profile caddy up -d --build  # Caddy on ports 80 and 443
+
+x-server: &server
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    # The version the editor and the server say, such as that of the release checked out.
+    args:
+      VERSION: ${AQ_VERSION:-0.0.0}
+  image: ${AQ_IMAGE:-animaquill-server}
+  init: true
+  restart: unless-stopped
+  environment: &environment
+    AQ_DATABASE_URL: postgres://animaquill:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set, see .env.example}@postgres:5432/animaquill
+    AQ_SITE_EDITOR: ${AQ_SITE_EDITOR:?AQ_SITE_EDITOR is not set, see .env.example}
+    AQ_SITE_COMPOSITOR: ${AQ_SITE_COMPOSITOR:?AQ_SITE_COMPOSITOR is not set, see .env.example}
+    AQ_SITE_SCENE: ${AQ_SITE_SCENE:?AQ_SITE_SCENE is not set, see .env.example}
+    AQ_ALLOW: ${AQ_ALLOW:?AQ_ALLOW is not set, see .env.example}
+    GITHUB_APP_ID: ${GITHUB_APP_ID:?GITHUB_APP_ID is not set, see .env.example}
+    GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:?GITHUB_APP_SLUG is not set, see .env.example}
+    GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?GITHUB_CLIENT_ID is not set, see .env.example}
+    GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?GITHUB_CLIENT_SECRET is not set, see .env.example}
+    GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github-app.pem
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+  volumes:
+    - data:/data
+    - ${GITHUB_APP_KEY_FILE:-./github-app.pem}:/run/secrets/github-app.pem:ro
+  networks: [inside]
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: animaquill
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set, see .env.example}
+      POSTGRES_DB: animaquill
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--quiet", "--username=animaquill", "--dbname=animaquill"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [inside]
+
+  # The sites of the editor and the API, on port 7651 of the container, for every site's name.
+  api:
+    <<: *server
+    command:
+      ["--listen", "0.0.0.0", "--port", "7651", "--worker-apart", "--log-stdout", "--no-open"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Only this computer, for a proxy of your own: people come through it, over HTTPS.
+      - "${AQ_BIND:-127.0.0.1}:${AQ_PORT:-7651}:7651"
+    healthcheck:
+      # The API of the editor's site, by its name, as a proxy asks for it.
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          require("node:http").get({ host: "127.0.0.1", port: 7651, path: "/api/health",
+          headers: { host: new URL(process.env.AQ_SITE_EDITOR).host } },
+          (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on("error", () => process.exit(1))
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    stop_grace_period: 30s
+
+  # Archives to GitHub, files of assets, and what else runs behind: the same image and settings.
+  worker:
+    <<: *server
+    command: ["server", "worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    stop_grace_period: 30s
+
+  # TLS and nothing else: every site's name, passed on to the API as it came.
+  caddy:
+    image: caddy:2.10.2-alpine
+    profiles: [caddy]
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/caddy/start.sh"]
+    environment:
+      AQ_SITE_EDITOR: ${AQ_SITE_EDITOR}
+      AQ_SITE_COMPOSITOR: ${AQ_SITE_COMPOSITOR}
+      AQ_SITE_SCENE: ${AQ_SITE_SCENE}
+      AQ_CADDY_EMAIL: ${AQ_CADDY_EMAIL:-}
+      AQ_CADDY_TLS: ${AQ_CADDY_TLS:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [inside]
+
+volumes:
+  postgres:
+  data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  inside:

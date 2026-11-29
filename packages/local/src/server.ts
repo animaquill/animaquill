@@ -1,23 +1,24 @@
-import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
-import type { Duplex } from "node:stream";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { extname, isAbsolute, join, relative } from "node:path";
-import { SCENE_PAGE_PATH, scenePage } from "@animaquill/scene/policy";
 import { BACK_PATHS } from "@animaquill/server/local/github-paths.ts";
 import {
-  CACHE,
-  COMPOSITOR_PAGE,
-  localSites,
-  siteHeaders,
-  type SiteHeaders,
-  type Sites,
-} from "@animaquill/web/sites";
+  answer,
+  hostOf,
+  isApi,
+  pathOf,
+  siteHandler,
+  siteNamed,
+  siteUpgradeHandler,
+  type SiteApi,
+} from "@animaquill/web/serve";
+import { localSites, type Sites } from "@animaquill/web/sites";
+
+export { pathOf };
 
 /**
- * The server of the editor on this computer: the files of the built site, each site with the
- * headers it has wherever the editor is deployed, see `siteHeaders`. Which site a request is for
- * comes from its `Host`, because every site is a name under `localhost` at the same port.
+ * The server of the editor on this computer, or of a team's (`--listen`): the files of the built
+ * site, each site with the headers it has wherever the editor is deployed, by `siteHandler` of
+ * `@animaquill/web/serve`. On this computer every site is a name under `localhost` at the same
+ * port, and the other names of this computer lead to the editor's.
  */
 
 export interface LocalServerOptions {
@@ -26,6 +27,12 @@ export interface LocalServerOptions {
   /** The scene page as it comes, from `@animaquill/scene/page`. */
   readonly scenePage: string;
   readonly port: number;
+  /**
+   * The sites, where they are not those of this computer at `port` (`localSites`): the ones a
+   * team's server is given (`--listen`, see backend/listen.ts), which people reach through a proxy
+   * of their own, or straight at `port`.
+   */
+  readonly sites?: Sites | undefined;
   /**
    * The backend of this computer, where it runs with the editor (backend/run.ts): `/api` of the
    * editor's site goes to it, and the upgrades to a WebSocket there. Undefined while it is not
@@ -41,10 +48,7 @@ export interface LocalServerOptions {
 }
 
 /** What answers `/api` of the editor's site: the server's app (`app.routing`) and its WebSocket. */
-export interface LocalApi {
-  request(request: IncomingMessage, response: ServerResponse): void;
-  upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void;
-}
+export type LocalApi = SiteApi;
 
 /**
  * The mark of the editor's page that says a backend is there, see `main.ts`: "local", for the person
@@ -54,9 +58,6 @@ export const backendMeta = (kind: "local" | "listen") =>
   `<meta name="animaquill-backend" content="${kind}">`;
 export const BACKEND_META = backendMeta("local");
 
-const isApi = (url: string | undefined) =>
-  url === "/api" || (url?.startsWith("/api/") ?? false) || (url?.startsWith("/api?") ?? false);
-
 /** Which of the sites a request is for, by its `Host`. */
 export type Destination =
   | { readonly site: "editor" | "compositor" | "scene" }
@@ -65,282 +66,106 @@ export type Destination =
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** Whether the sites are those of this computer (`localSites`), at some port. */
+export const isLocal = (sites: Sites): boolean => {
+  const port = Number(new URL(sites.editor).port || 80);
+  const local = localSites(port);
+  return (
+    sites.editor === local.editor &&
+    sites.compositor === local.compositor &&
+    sites.scenes.length === local.scenes.length &&
+    sites.scenes.every((scene, index) => scene === local.scenes[index])
+  );
+};
+
 /**
  * Where a request goes, or nowhere. Names that are not ours get nothing: a page of some other site
- * could have its own name lead to this computer and read the editor from there otherwise.
+ * could have its own name lead to this computer and read the editor from there otherwise. The
+ * other names of this computer only where the sites are this computer's.
  */
 export function destinationOf(host: string | undefined, sites: Sites): Destination | undefined {
-  if (!host) return undefined;
-  let url: URL;
-  try {
-    url = new URL(`http://${host}`);
-  } catch {
-    return undefined;
-  }
-  if (url.host !== host.toLowerCase()) return undefined;
-  const { origin } = url;
-  if (origin === sites.editor) return { site: "editor" };
-  if (origin === sites.compositor) return { site: "compositor" };
-  if (sites.scenes.includes(origin)) return { site: "scene" };
+  const site = siteNamed(host, sites);
+  if (site) return { site };
+  const found = hostOf(host);
+  if (found === undefined || !isLocal(sites)) return undefined;
+  const url = new URL(`http://${found}`);
   const port = new URL(sites.editor).port;
   if (LOOPBACK.has(url.hostname) && url.port === port) return { site: "loopback" };
   return undefined;
 }
 
-const TYPES: Readonly<Record<string, string>> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".ico": "image/x-icon",
-  ".wasm": "application/wasm",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".txt": "text/plain; charset=utf-8",
-};
-
-/** Headers every answer has. */
-const ALWAYS = { "X-Content-Type-Options": "nosniff" };
-
-/** The path of a request, or undefined for one that is not a plain path in the site. */
-export function pathOf(url: string | undefined): string | undefined {
-  if (!url?.startsWith("/")) return undefined;
-  let path: string;
-  try {
-    path = decodeURIComponent(new URL(url, "http://x").pathname);
-  } catch {
-    return undefined;
-  }
-  if (path.includes("\0") || path.includes("\\")) return undefined;
-  if (path.split("/").some((part) => part === "..")) return undefined;
-  return path;
-}
-
-/** The headers a file of the site gets on a site. */
-function headersFor(
-  site: "editor" | "compositor",
-  path: string,
-  headers: SiteHeaders,
-): Record<string, string> {
-  const hashed = site === "editor" && path.startsWith("/assets/");
-  return {
-    ...headers[site],
-    "Cache-Control": hashed ? CACHE.hashed : CACHE.plain,
-  };
-}
-
-/** Which files the compositor's site has: its page and the code, and nothing else. */
-const compositorHas = (path: string) =>
-  path === COMPOSITOR_PAGE || (path.startsWith("/assets/") && !path.endsWith(".map"));
-
-function answer(
-  response: ServerResponse,
-  status: number,
-  text: string,
-  headers: Record<string, string> = {},
-) {
-  response.writeHead(status, {
-    ...ALWAYS,
-    "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": CACHE.plain,
-    ...headers,
-  });
-  response.end(text);
-}
-
-/** The editor is one page: the mode and the project are in its path, see `pathOf` of the host. */
-const isEditorPage = (path: string) =>
-  path === "/" || path === "/offline" || /^\/(?:offline\/)?p\/[^/]+$/.test(path);
-
-async function sendFile(
-  request: IncomingMessage,
-  response: ServerResponse,
-  root: string,
-  path: string,
-  headers: Record<string, string>,
-  /** The mark of the backend, which the page gets: none without one. */
-  backend?: string,
-) {
-  const page = isEditorPage(path);
-  const file = join(root, page ? "index.html" : path);
-  const inside = relative(root, file);
-  if (inside.startsWith("..") || isAbsolute(inside) || file.endsWith(".map")) {
-    answer(response, 404, "Not found");
-    return;
-  }
-  let size: number;
-  try {
-    const found = await stat(file);
-    if (!found.isFile()) throw new Error("Not a file");
-    size = found.size;
-  } catch {
-    answer(response, 404, "Not found");
-    return;
-  }
-  if (page && backend) {
-    // The page says the backend is there before anything runs on it.
-    let html: Buffer;
-    try {
-      html = Buffer.from((await readFile(file, "utf8")).replace("<head>", `<head>${backend}`));
-    } catch {
-      answer(response, 404, "Not found");
-      return;
-    }
-    response.writeHead(200, {
-      ...ALWAYS,
-      ...headers,
-      "Content-Type": TYPES[".html"]!,
-      "Content-Length": String(html.length),
-    });
-    response.end(request.method === "HEAD" ? undefined : html);
-    return;
-  }
-  response.writeHead(200, {
-    ...ALWAYS,
-    ...headers,
-    "Content-Type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
-    "Content-Length": String(size),
-  });
-  if (request.method === "HEAD") {
-    response.end();
-    return;
-  }
-  const stream = createReadStream(file);
-  stream.on("error", () => response.destroy());
-  stream.pipe(response);
-}
-
-/** Answers the requests of all sites. */
-export function localHandler(options: LocalServerOptions, sites: Sites = localSites(options.port)) {
-  // With the backend, the picture of the account of GitHub people connect, as the account shows it.
-  const headers = siteHeaders(
-    sites,
-    options.backend ? { images: ["https://avatars.githubusercontent.com"] } : {},
-  );
-  const scene = scenePage(options.scenePage, [sites.editor]);
-  return (request: IncomingMessage, response: ServerResponse): void => {
-    const destination = destinationOf(request.headers.host, sites);
-    if (!destination) {
-      answer(response, 421, "This server only answers for the editor on this computer");
-      return;
-    }
-    // GitHub's way back on 127.0.0.1 (see local/github.ts of `@animaquill/server`): on to the
-    // route of the editor's site it stands for, with the query as it came, and nothing else. It
-    // never answers anything of the API itself, nor knows of sessions.
-    if (destination.site === "loopback" && options.backend) {
+/**
+ * The other names of this computer (`localhost`, 127.0.0.1): they lead to the editor's site, as
+ * only the editor's own name gets its storage. With the backend, GitHub's way back on 127.0.0.1
+ * (see local/github.ts of `@animaquill/server`) goes on to the route of the editor's site it stands
+ * for, with the query as it came, and nothing else: it never answers anything of the API itself,
+ * nor knows of sessions.
+ */
+function loopbackHandler(options: LocalServerOptions, sites: Sites) {
+  return (request: IncomingMessage, response: ServerResponse): boolean => {
+    if (destinationOf(request.headers.host, sites)?.site !== "loopback") return false;
+    if (options.backend) {
       const { pathname, search } = new URL(request.url ?? "/", "http://x");
       const way = Object.values(BACK_PATHS).find((each) => each.at === pathname);
       if (way) {
         if (request.method !== "GET" || search.length > 8192) {
           answer(response, 400, "Bad request");
-          return;
+          return true;
         }
-        const target = `${sites.editor}${way.to}${search}`;
         answer(response, 303, "See the editor", {
-          Location: target,
+          Location: `${sites.editor}${way.to}${search}`,
           "Cache-Control": "no-store",
           "Referrer-Policy": "no-referrer",
         });
-        return;
+        return true;
       }
-    }
-    if (options.backend && isApi(request.url)) {
       // Only the editor's own name: the others of this computer lead there, never in place.
-      if (destination.site === "loopback") {
+      if (isApi(request.url)) {
         answer(response, 421, "The API answers only on the editor's site");
-        return;
-      }
-      if (destination.site === "editor") {
-        const api = options.backend();
-        if (api) api.request(request, response);
-        else
-          answer(response, 503, JSON.stringify({ error: "unavailable" }), {
-            "Content-Type": "application/json; charset=utf-8",
-            "Retry-After": "1",
-          });
-        return;
+        return true;
       }
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       answer(response, 405, "Method not allowed", { Allow: "GET, HEAD" });
-      return;
+      return true;
     }
-    const path = pathOf(request.url);
-    if (path === undefined) {
+    if (pathOf(request.url) === undefined) {
       answer(response, 400, "Bad request");
-      return;
+      return true;
     }
-    switch (destination.site) {
-      case "loopback": {
-        // Only the editor's own name gets its storage, so `localhost` leads there, never in place.
-        // Only the path and the query: an address like `//elsewhere/` must not lead elsewhere.
-        const { pathname, search } = new URL(request.url ?? "/", "http://x");
-        const target = `${sites.editor}${pathname}${search}`;
-        answer(response, 302, `See ${target}`, { Location: target });
-        return;
-      }
-      case "scene": {
-        if (path !== SCENE_PAGE_PATH) {
-          answer(response, 404, "Not found");
-          return;
-        }
-        response.writeHead(200, {
-          ...ALWAYS,
-          ...headers.scene,
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": CACHE.plain,
-        });
-        response.end(request.method === "HEAD" ? undefined : scene);
-        return;
-      }
-      case "compositor":
-        if (!compositorHas(path)) {
-          answer(response, 404, "Not found");
-          return;
-        }
-        void sendFile(
-          request,
-          response,
-          options.site,
-          path,
-          headersFor("compositor", path, headers),
-        );
-        return;
-      case "editor":
-        void sendFile(
-          request,
-          response,
-          options.site,
-          path,
-          headersFor("editor", path, headers),
-          options.backend === undefined
-            ? undefined
-            : backendMeta(options.listen === undefined ? "local" : "listen"),
-        );
-        return;
-    }
+    // Only the path and the query: an address like `//elsewhere/` must not lead elsewhere.
+    const { pathname, search } = new URL(request.url ?? "/", "http://x");
+    const target = `${sites.editor}${pathname}${search}`;
+    answer(response, 302, `See ${target}`, { Location: target });
+    return true;
   };
+}
+
+/** Answers the requests of all sites. */
+export function localHandler(
+  options: LocalServerOptions,
+  sites: Sites = options.sites ?? localSites(options.port),
+) {
+  return siteHandler({
+    site: options.site,
+    scenePage: options.scenePage,
+    sites,
+    // With the backend, the picture of the account of GitHub people connect, as the account shows it.
+    policy: options.backend ? { images: ["https://avatars.githubusercontent.com"] } : {},
+    ...(options.backend && {
+      head: backendMeta(options.listen === undefined ? "local" : "listen"),
+      api: options.backend,
+    }),
+    elsewhere: loopbackHandler(options, sites),
+  });
 }
 
 /** Upgrades to a WebSocket: only `/api` of the editor's site, where the backend is there. */
 export function upgradeHandler(
   options: LocalServerOptions,
-  sites: Sites = localSites(options.port),
+  sites: Sites = options.sites ?? localSites(options.port),
 ) {
-  return (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    socket.on("error", () => socket.destroy());
-    const destination = destinationOf(request.headers.host, sites);
-    const api = options.backend?.();
-    if (destination?.site !== "editor" || !isApi(request.url) || !api) {
-      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-      return;
-    }
-    api.upgrade(request, socket, head);
-  };
+  return siteUpgradeHandler({ sites, ...(options.backend && { api: options.backend }) });
 }
 
 /** The port is taken, by another program or another copy of this one. */
@@ -412,7 +237,7 @@ export function addressesOf(given: string | undefined): readonly string[] {
  * fails when either is taken: what answers there would get the editor's storage.
  */
 export async function startLocalServer(options: LocalServerOptions): Promise<LocalServer> {
-  const sites = localSites(options.port);
+  const sites = options.sites ?? localSites(options.port);
   const handler = localHandler(options, sites);
   const servers: Server[] = [];
   try {

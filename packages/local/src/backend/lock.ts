@@ -84,6 +84,13 @@ export interface LockOptions {
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+/**
+ * The locks this process made. One of this process's number that it did not make is of a process
+ * before it with the same number, which is gone: as in a container started again, where the
+ * process has the same number every time.
+ */
+const madeHere = new Set<string>();
+
 async function readJson<T>(path: string): Promise<T | undefined> {
   try {
     return JSON.parse(await readFile(path, "utf8")) as T;
@@ -108,7 +115,10 @@ export async function takeLock(
   const backendPath = join(dir, BACKEND_FILE);
   for (let round = 0; round < 20; round++) {
     const note: LockNote = { pid: process.pid, instance: newInstance(), startedAt: now() };
-    if (await makeLock(lockPath, note)) return held(note, lockPath, backendPath);
+    if (await makeLock(lockPath, note)) {
+      madeHere.add(note.instance);
+      return held(note, lockPath, backendPath);
+    }
     const seen = await readFile(lockPath, "utf8").catch(() => undefined);
     if (seen === undefined) continue;
     let other: LockNote | undefined;
@@ -125,7 +135,11 @@ export async function takeLock(
       await takeOver(lockPath, seen, wait);
       continue;
     }
-    if (!Number.isInteger(other.pid) || !isAlive(other.pid)) {
+    if (
+      !Number.isInteger(other.pid) ||
+      !isAlive(other.pid) ||
+      (other.pid === process.pid && !madeHere.has(other.instance))
+    ) {
       // A process that is gone, or a lock that says nothing of one: taken over.
       await takeOver(lockPath, seen, wait);
       continue;

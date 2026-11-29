@@ -5,7 +5,10 @@ import {
   editorPolicy,
   LOCAL_PORT,
   localSites,
+  sceneSites,
   siteHeaders,
+  sitesMeta,
+  sitesOfPage,
   type Sites,
 } from "./sites.ts";
 
@@ -82,5 +85,70 @@ describe("policies", () => {
     expect(headers.scene["Content-Security-Policy"]).toContain("sandbox allow-scripts");
     expect(headers.editor["Access-Control-Allow-Origin"]).toBeUndefined();
     expect(() => siteHeaders({ ...deployed, compositor: deployed.editor })).toThrow();
+  });
+});
+
+describe("sceneSites", () => {
+  test("gives a site to each scene, by the number in its name", () => {
+    expect(sceneSites("https://scene-{n}.example.net")).toEqual(
+      [0, 1, 2, 3, 4, 5, 6, 7].map((index) => `https://scene-${index}.example.net`),
+    );
+    expect(sceneSites("https://{n}.scenes.example.net:8443")[3]).toBe(
+      "https://3.scenes.example.net:8443",
+    );
+  });
+
+  test("refuses what would not be a site of its own for each", () => {
+    for (const template of [
+      "https://scene.example.net",
+      "https://scene-{n}-{n}.example.net",
+      "https://scenes.example.net/{n}",
+      "https://scenes.example.net:{n}",
+      "https://scenes.example.net/?n={n}",
+      "scene-{n}.example.net",
+    ]) {
+      expect(() => sceneSites(template), template).toThrow();
+    }
+  });
+});
+
+describe("checkSites, of schemes", () => {
+  test("wants one scheme for all: a page over HTTPS shows no frame of plain HTTP", () => {
+    expect(() => checkSites({ ...deployed, compositor: "http://compositor.example.net" })).toThrow(
+      /same scheme/,
+    );
+    expect(() => checkSites({ ...deployed, scenes: ["http://scene-0.example.net"] })).toThrow();
+  });
+});
+
+describe("the sites in the page", () => {
+  /** A page of a mark, as the browser's document finds it. */
+  const pageOf = (html: string) => ({
+    querySelector: () => {
+      const content = /content="([^"]*)"/.exec(html)?.[1];
+      if (content === undefined) return null;
+      const text = content.replace(/&#(\d+);/g, (_, code: string) =>
+        String.fromCharCode(Number(code)),
+      );
+      return { getAttribute: () => text };
+    },
+  });
+
+  test("are read as they were written", () => {
+    const meta = sitesMeta(deployed);
+    expect(meta).toMatch(/^<meta name="animaquill-sites" content="[^"<>]+">$/);
+    expect(sitesOfPage(pageOf(meta))).toEqual(deployed);
+  });
+
+  test("are not taken where they are none, or not sites apart", () => {
+    expect(sitesOfPage({ querySelector: () => null })).toBeUndefined();
+    const broken = (text: string) => ({
+      querySelector: () => ({ getAttribute: () => text }),
+    });
+    expect(sitesOfPage(broken("{"))).toBeUndefined();
+    expect(sitesOfPage(broken(JSON.stringify({ editor: "https://a.example" })))).toBeUndefined();
+    expect(
+      sitesOfPage(broken(JSON.stringify({ ...deployed, compositor: deployed.editor }))),
+    ).toBeUndefined();
   });
 });

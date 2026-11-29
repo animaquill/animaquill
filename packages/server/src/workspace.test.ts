@@ -34,6 +34,8 @@ import {
 const EDITOR = "http://animaquill.localhost:7651";
 const HOST = "animaquill.localhost:7651";
 const GITHUB = "https://github.test";
+const SAME_SITE = { site: "example.net", origins: ["https://scene-0.example.net"] };
+const CALLBACK = "https://editor.example.net/api/auth/github/callback";
 const MASTER_KEY = `1:${randomBytes(32).toString("base64")}`;
 
 describe("the logins of the list", () => {
@@ -460,6 +462,8 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
           listen: {
             workspace,
             http: true,
+            sameSite: SAME_SITE,
+            callback: CALLBACK,
             logins: loginsOnGitHub({ apiUrl: `${GITHUB}/api`, fetch: github.fetch }),
           },
         }),
@@ -495,7 +499,13 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
     const before = (await ada.site("GET", "/api/local/server")).json() as {
       workspace: { people: WorkspacePerson[]; manage: boolean; http: boolean };
     };
-    expect(before.workspace).toMatchObject({ manage: true, http: true });
+    // Whoever runs it is told what the App needs, and everyone of the sites on the editor's.
+    expect(before.workspace).toMatchObject({
+      manage: true,
+      http: true,
+      sameSite: SAME_SITE,
+      callback: CALLBACK,
+    });
     expect(before.workspace.people.map((each) => each.login)).toEqual(["Ada"]);
     expect(
       (await bob.site("POST", "/api/local/server/workspace", { login: "bob" })).statusCode,
@@ -522,8 +532,9 @@ describe.skipIf(!TEST_DATABASE)("a team's server, through its routes", () => {
     expect(his).toEqual({
       member: true,
       version: "test",
-      workspace: expect.objectContaining({ manage: false, http: true }),
+      workspace: expect.objectContaining({ manage: false, http: true, sameSite: SAME_SITE }),
     });
+    expect((his["workspace"] as Record<string, unknown>)["callback"]).toBeUndefined();
     expect(
       (await bob.site("POST", "/api/local/server/workspace", { login: "carol" })).statusCode,
     ).toBe(403);
