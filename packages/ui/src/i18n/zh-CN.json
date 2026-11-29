@@ -5509,7 +5509,7 @@
     "dialog": {
       "intro": "存档历史和大文件一起搬过去，搬完以后这个项目存进 GitHub。",
       "replacing": "这次搬到 {{repo}} 的搬家会先取消，那个仓库和已经传上去的大文件留在 GitHub 上。",
-      "mustBeEmpty": "搬家要一个完全空的仓库：有存档（提交）的仓库不能用",
+      "mustBeEmpty": "这个仓库看起来已经有内容。搬家要一个完全空的仓库，有提交的不能用",
       "history": "历史",
       "historyValue": "{{count}} 次存档",
       "git": "仓库",
