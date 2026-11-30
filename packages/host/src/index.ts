@@ -2115,6 +2115,92 @@ export interface RepositoryMoves {
   resume(project: string): Promise<MoveStatus>;
   /** Only until the project is switched over: it stays here, and what went to GitHub stays there. */
   cancel(project: string): Promise<MoveStatus>;
+  /**
+   * Once moved, the repository here as it was (`MoveStatus.copy`), as found just now: how large,
+   * what keeps it from being taken away, and what of it GitHub does not have. Refused with
+   * "notMoved", "removed", "linkChanged". Missing on a platform of before.
+   */
+  copy?(project: string): Promise<MovedCopyCheck>;
+  /**
+   * Takes it away, once the platform found again that GitHub has all of it: "copyKept" where it
+   * does not (`RepositoryRefused.copy`), "busy" while an archive runs.
+   */
+  removeCopy?(project: string): Promise<{ readonly bytes: number; readonly removedAt: number }>;
+  /** The projects of repositories here, to move many at once, see `MovesOverview`. */
+  overview?(): Promise<MovesOverview>;
+}
+
+/**
+ * What keeps the copy of before a move from being taken away (`MovedCopyCheck.problems`):
+ * "pushedHere" (pushed into since: those commits are only there), "notOnGitHub" (GitHub's branch
+ * does not have the commit the project was switched at), "objectsMissing" (large files that went
+ * are not on GitHub), "inUseMissing" (large files the project uses only the copy has),
+ * "unreadable" (the project could not be read to tell), "githubUnusable" (`reason`, the pause). A
+ * newer platform may say others.
+ */
+export interface MovedCopyProblem {
+  readonly code:
+    | "pushedHere"
+    | "notOnGitHub"
+    | "objectsMissing"
+    | "inUseMissing"
+    | "unreadable"
+    | "githubUnusable"
+    | (string & {});
+  readonly files?: readonly MoveFile[];
+  readonly reason?: string;
+}
+
+/**
+ * A large file GitHub does not have of a copy of before a move: GitHub did not take it
+ * ("tooLarge"), any other only the copy has ("notMoved"), went bad in the copy ("bad"), or the
+ * copy never had it either ("missing").
+ */
+export interface MovedCopyFile extends MoveFile {
+  readonly state: "tooLarge" | "notMoved" | "bad" | "missing" | (string & {});
+}
+
+/** The copy of before a move, see `RepositoryMoves.copy`. */
+export interface MovedCopyCheck {
+  /** Its folder on the server. */
+  readonly dir: string;
+  readonly bytes: number;
+  /** When it was found so, milliseconds since 1970. */
+  readonly checkedAt: number;
+  /** Empty where it can go. */
+  readonly problems: readonly MovedCopyProblem[];
+  /** The largest first, some of them; all of them counted. */
+  readonly files: readonly MovedCopyFile[];
+  readonly filesCount: number;
+  readonly filesBytes: number;
+  /** Where the project is now. */
+  readonly target: { readonly fullName: string; readonly url: string };
+}
+
+/**
+ * The projects saved to repositories of the server's own that the person may move, and how moves
+ * go, see `RepositoryMoves.overview`: those that could go (`here`, the most recently changed first,
+ * with what keeps one back that is known without counting it: archiving paused, a merge waiting),
+ * those on their way or stopped (`moves`), and the copies of before a move still on the disk.
+ */
+export interface MovesOverview {
+  readonly here: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly archives: number;
+    readonly lfs: { readonly count: number; readonly bytes: number };
+    readonly blockers: readonly MoveBlocker[];
+  }[];
+  readonly moves: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly phase: MovePhase;
+    readonly percent?: number;
+    readonly reason?: string;
+    /** owner/name on GitHub. */
+    readonly target?: string;
+  }[];
+  readonly copies: { readonly count: number; readonly bytes: number };
 }
 
 /** A repository of the server's own that no project is saved to, see `localRepositories`. */
@@ -2127,6 +2213,11 @@ export interface LocalRepository {
   /** When it was last archived into, milliseconds since 1970, and how large it is. */
   readonly archivedAt?: number;
   readonly bytes?: number;
+  /**
+   * A copy of before its project was moved to GitHub (the project was deleted since): where it
+   * went. Listed last.
+   */
+  readonly movedTo?: { readonly fullName: string; readonly url: string };
 }
 
 /**
@@ -2263,7 +2354,14 @@ export type RepositoryRefusal =
   | "notEmpty"
   | "moving"
   | "notMoving"
-  | "switched";
+  | "switched"
+  /** The copy of before a move, see `RepositoryMoves.copy`: no move done, or taken away already. */
+  | "notMoved"
+  | "removed"
+  /** ...saved to another repository since the move. */
+  | "linkChanged"
+  /** ...something of it is not on GitHub: `RepositoryRefused.copy` says what. */
+  | "copyKept";
 
 /**
  * The platform did not do what was asked: always one of the codes of `RepositoryRefusal`, also where
@@ -2286,6 +2384,9 @@ export class RepositoryRefused extends Error {
   readonly detail: "count" | "storage" | undefined;
   /** For "blocked" (a move): what keeps the project from moving. */
   readonly blockers: readonly MoveBlocker[] | undefined;
+  /** For "copyKept": what keeps the copy of before a move, and what only it has. */
+  readonly copy:
+    Pick<MovedCopyCheck, "problems" | "files" | "filesCount" | "filesBytes"> | undefined;
   constructor(
     code: RepositoryRefusal,
     more: {
@@ -2296,6 +2397,7 @@ export class RepositoryRefused extends Error {
       readonly why?: string;
       readonly detail?: "count" | "storage";
       readonly blockers?: readonly MoveBlocker[];
+      readonly copy?: Pick<MovedCopyCheck, "problems" | "files" | "filesCount" | "filesBytes">;
     } = {},
   ) {
     super(`The platform refused: ${code}`);
@@ -2307,6 +2409,7 @@ export class RepositoryRefused extends Error {
     this.why = more.why;
     this.detail = more.detail;
     this.blockers = more.blockers;
+    this.copy = more.copy;
   }
 }
 

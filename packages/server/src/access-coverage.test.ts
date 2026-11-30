@@ -257,6 +257,18 @@ const PROJECT_ROUTES: readonly ProjectRoute[] = [
     url: (f) => `/api/projects/${f.id}/repository/move`,
   },
   {
+    method: "GET",
+    route: "/api/projects/:id/repository/moved-copy",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/moved-copy`,
+  },
+  {
+    method: "DELETE",
+    route: "/api/projects/:id/repository/moved-copy",
+    action: "manage",
+    url: (f) => `/api/projects/${f.id}/repository/moved-copy`,
+  },
+  {
     method: "POST",
     route: "/api/projects/:id/lfs/objects",
     action: "edit",
@@ -352,6 +364,7 @@ const INSIDE_ROUTES = [
   "POST /api/github/repositories/check",
   "POST /api/projects/restore",
   "GET /api/local-repositories",
+  "GET /api/repository-moves",
 ];
 
 describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a database", () => {
@@ -806,6 +819,20 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
       expect(await mark(OWNER_ONLY)).toMatchObject({ said: { missing: true }, marked: false });
       expect(await stateOf(f.id)).toBe(before);
       expect(await mark(ANYONE)).toMatchObject({ marked: true });
+    });
+
+    test("GET /api/repository-moves: someone else's project saved here is not said", async () => {
+      const f = await fixture();
+      await t.db
+        .update(projectRepos)
+        .set({ provider: "local", installationId: null, localDir: `repos/${f.id}.git` })
+        .where(eq(projectRepos.projectId, f.id));
+      const listedFor = async (policy: AccessPolicy) =>
+        JSON.stringify(
+          (await (await serverOf(b, policy)).p.send("GET", "/api/repository-moves")).json,
+        );
+      expect(await listedFor(OWNER_ONLY)).not.toContain(f.id);
+      expect(await listedFor(ANYONE)).toContain(f.id);
     });
 
     test("GET /api/me/lfs: what someone else's project has in the large file storage is not said", async () => {

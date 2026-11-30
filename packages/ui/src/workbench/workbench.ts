@@ -249,6 +249,9 @@ import { RepositoryPicker } from "../cloud/repository-picker.ts";
 import { connectRepositoryName } from "../cloud/repository-text.ts";
 import { MoveFlow, rememberMoveAfterConnect, takeMoveAfterConnect } from "../cloud/move.ts";
 import { fileNamerOf } from "../cloud/move-text.ts";
+import { MoveManyFlow } from "../cloud/move-many.ts";
+import { MovedCopyFlow } from "../cloud/moved-copy.ts";
+import { MovesOverviewWatch } from "../cloud/moves-overview.ts";
 
 /** What people press in the panel that shows how it goes right there: the panel stays. */
 const STAYS_IN_PANEL: ReadonlySet<PanelActionId> = new Set([
@@ -433,6 +436,11 @@ export class Workbench {
   readonly account: AccountAccess | undefined;
   /** The repositories people may save to, where there is a platform, see `RepositoryAccess`. */
   readonly repositories: RepositoryAccess | undefined;
+  /**
+   * How the moves of projects saved to repositories of the server's own go, all of them, for the
+   * start page and the settings, where the platform says so (`RepositoryMoves.overview`).
+   */
+  readonly movesOverview: MovesOverviewWatch | undefined;
   /** Which window this is, for who made a change, see `ChangeSource.window`. */
   readonly windowId = newSyncId();
   /**
@@ -620,6 +628,8 @@ export class Workbench {
     };
     this.account = host.account;
     this.repositories = host.account ? host.cloud?.repository : undefined;
+    const moves = this.repositories?.move;
+    this.movesOverview = moves?.overview ? new MovesOverviewWatch({ moves }) : undefined;
     this.diagnostics = new DiagnosticsRecorder(version);
     const aiAccess = host.mode === "online" ? host.cloud?.aiSync : undefined;
     this.accountAi =
@@ -3209,6 +3219,73 @@ export class Workbench {
         interpolation: { escapeValue: false },
       }),
     );
+    return true;
+  }
+
+  /**
+   * "删掉…" of the copy of before a move, in the properties of the open project (the design of
+   * moving, 3.7): what the server finds of it first, then taking it away. Resolves to whether it
+   * went.
+   */
+  async removeMovedCopy(): Promise<boolean> {
+    const { t, cloud, dialogs } = this;
+    const moves = this.repositories?.move;
+    const open = cloud?.getSnapshot();
+    if (!moves?.copy || !moves.removeCopy || open?.kind !== "linked") return false;
+    const flow = new MovedCopyFlow({ moves, project: open.link.project });
+    void flow.check();
+    const namer = fileNamerOf(this.session.store?.getState().assets);
+    const gone = await dialogs.movedCopy({
+      title: t("move.copy.dialog.title"),
+      flow,
+      file: (file) => namer(file),
+    });
+    const removed = flow.getSnapshot().removed;
+    flow.close();
+    if (!gone || removed === undefined) return false;
+    this.notifications.push(t("move.copy.done", { size: formatSize(removed) }));
+    // The properties and the panel follow: the copy is not there any more.
+    const now = cloud?.getSnapshot();
+    if (now?.kind === "linked" && now.link.project === open.link.project) void now.move?.refresh();
+    void this.lfsAccount.refresh();
+    return true;
+  }
+
+  /**
+   * "搬到 GitHub…" of the settings, for every project still saved to a repository of the server's
+   * own (the design of moving, 2.4): the dialog, then the server moves them one at a time. Resolves
+   * to whether any started.
+   */
+  async moveMany(): Promise<boolean> {
+    const { t, dialogs, account } = this;
+    const moves = this.repositories?.move;
+    const access = this.repositories;
+    if (!moves?.overview || !access || !account) return false;
+    await account.refresh();
+    const who = account.getSnapshot();
+    if (who.status !== "signedIn") {
+      void this.signIn();
+      return false;
+    }
+    void this.lfsAccount.refresh();
+    const flow = new MoveManyFlow({
+      moves,
+      access,
+      acknowledged: () => this.lfsAccount.acknowledged,
+      pinyin: loadPinyin,
+    });
+    void flow.open();
+    const started = await dialogs.moveMany({
+      title: t("move.many.title"),
+      flow,
+      owner: who.name,
+    });
+    const count = flow.getSnapshot().rows.filter((row) => row.outcome === "started").length;
+    flow.close();
+    void this.movesOverview?.refresh();
+    if (!started || count === 0) return false;
+    void this.lfsAccount.refresh();
+    this.notifications.push(t("move.many.done", { count }));
     return true;
   }
 

@@ -18,6 +18,10 @@ import {
   type MoveFile,
   type MovePlan,
   type MoveStatus,
+  type MovedCopyCheck,
+  type MovedCopyFile,
+  type MovedCopyProblem,
+  type MovesOverview,
   type PlatformBatchNext,
   type PlatformBatchState,
   type PlatformBatchTaken,
@@ -53,6 +57,8 @@ import {
  *   for a repository of the server's own: 201 or 202 with `{ project: { id, name }, copy }`
  * - `GET  <api>/local-repositories`, `POST <api>/projects/<project>/repository/restart`:
  *   repositories of the server's own
+ * - `GET  <api>/projects/<project>/repository/moved-copy`, `DELETE` the same: the copy of before a
+ *   move, and taking it away; `GET <api>/repository-moves`: the overview, to move many at once.
  * - `GET  <api>/projects/<project>/repository/move`, `POST .../move/plan`, `POST .../move` with
  *   `{ choice, acknowledged? }`, `POST .../move/pause`, `POST .../move/resume`, `DELETE .../move`:
  *   moving one of them to GitHub
@@ -365,6 +371,90 @@ export const moveStatusOf = (value: unknown): MoveStatus => {
   };
 };
 
+const copyProblemsOf = (value: unknown): MovedCopyProblem[] =>
+  Array.isArray(value)
+    ? value.slice(0, 20).flatMap((each) => {
+        const code = isObject(each) ? text(each.code) : undefined;
+        if (!isObject(each) || code === undefined) return [];
+        return [
+          {
+            code,
+            ...(Array.isArray(each.files) && { files: moveFilesOf(each.files) }),
+            ...optional("reason", text(each.reason)),
+          },
+        ];
+      })
+    : [];
+
+const copyFilesOf = (value: unknown): MovedCopyFile[] =>
+  Array.isArray(value)
+    ? value.slice(0, 1000).flatMap((each) => {
+        const [file] = moveFilesOf([each]);
+        const state = isObject(each) ? text(each.state) : undefined;
+        return file && state !== undefined ? [{ ...file, state }] : [];
+      })
+    : [];
+
+/** The copy of before a move, as the platform said it, read field by field. */
+export const movedCopyOf = (value: unknown): MovedCopyCheck => {
+  if (!isObject(value) || text(value.dir) === undefined)
+    throw new Error("The platform's answer is not a copy of before a move");
+  const target = isObject(value.target) ? value.target : {};
+  const files = copyFilesOf(value.files);
+  return {
+    dir: text(value.dir) as string,
+    bytes: count(value.bytes) ?? 0,
+    checkedAt: count(value.checkedAt) ?? Date.now(),
+    problems: copyProblemsOf(value.problems),
+    files,
+    filesCount: count(value.filesCount) ?? files.length,
+    filesBytes: count(value.filesBytes) ?? files.reduce((sum, file) => sum + file.size, 0),
+    target: { fullName: text(target.fullName) ?? "", url: text(target.url) ?? "" },
+  };
+};
+
+/** The overview of moves, as the platform said it, read field by field. */
+export const movesOverviewOf = (value: unknown): MovesOverview => {
+  const said = isObject(value) ? value : {};
+  const here = Array.isArray(said.here) ? said.here : [];
+  const moves = Array.isArray(said.moves) ? said.moves : [];
+  const copies = isObject(said.copies) ? said.copies : {};
+  return {
+    here: here.slice(0, 1000).flatMap((each) => {
+      if (!isObject(each)) return [];
+      const id = text(each.id);
+      if (id === undefined) return [];
+      const lfs = isObject(each.lfs) ? each.lfs : {};
+      return [
+        {
+          id,
+          name: text(each.name) ?? "",
+          archives: count(each.archives) ?? 0,
+          lfs: { count: count(lfs.count) ?? 0, bytes: count(lfs.bytes) ?? 0 },
+          blockers: blockersOf(each.blockers) ?? [],
+        },
+      ];
+    }),
+    moves: moves.slice(0, 1000).flatMap((each) => {
+      if (!isObject(each)) return [];
+      const id = text(each.id);
+      const phase = text(each.phase);
+      if (id === undefined || phase === undefined) return [];
+      return [
+        {
+          id,
+          name: text(each.name) ?? "",
+          phase,
+          ...optional("percent", count(each.percent)),
+          ...optional("reason", text(each.reason)),
+          ...optional("target", text(each.target)),
+        },
+      ];
+    }),
+    copies: { count: count(copies.count) ?? 0, bytes: count(copies.bytes) ?? 0 },
+  };
+};
+
 /** Where the copy before was, see `RepositoryStatus.rebuiltFrom`. */
 const rebuiltFromOf = (value: unknown): RepositoryStatus["rebuiltFrom"] => {
   if (!isObject(value)) return undefined;
@@ -418,6 +508,10 @@ const CODES: ReadonlySet<string> = new Set<RepositoryRefusal>([
   "moving",
   "notMoving",
   "switched",
+  "notMoved",
+  "removed",
+  "linkChanged",
+  "copyKept",
 ]);
 
 /**
@@ -542,6 +636,14 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
         Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
       ),
       ...optional("blockers", blockersOf(answer.blockers)),
+      ...(answer.error === "copyKept" && {
+        copy: {
+          problems: copyProblemsOf(answer.problems),
+          files: copyFilesOf(answer.files),
+          filesCount: count(answer.filesCount) ?? 0,
+          filesBytes: count(answer.filesBytes) ?? 0,
+        },
+      }),
     });
   };
 
@@ -602,6 +704,13 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
                 project,
                 ...optional("archivedAt", count(item.archivedAt)),
                 ...optional("bytes", count(item.bytes)),
+                ...(isObject(item.movedTo) &&
+                  text(item.movedTo.fullName) !== undefined && {
+                    movedTo: {
+                      fullName: text(item.movedTo.fullName) as string,
+                      url: text(item.movedTo.url) ?? "",
+                    },
+                  }),
               },
             ]
           : [];
@@ -651,6 +760,25 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
         return moveStatusOf(
           await call("DELETE", projectPath(project, "repository/move"), undefined, changeMs),
         );
+      },
+      async copy(project) {
+        // Asks GitHub of every large file: as long as what changes something may.
+        return movedCopyOf(
+          await call("GET", projectPath(project, "repository/moved-copy"), undefined, changeMs),
+        );
+      },
+      async removeCopy(project) {
+        const answer = await call(
+          "DELETE",
+          projectPath(project, "repository/moved-copy"),
+          undefined,
+          changeMs,
+        );
+        const said = isObject(answer) ? answer : {};
+        return { bytes: count(said.bytes) ?? 0, removedAt: count(said.removedAt) ?? Date.now() };
+      },
+      async overview() {
+        return movesOverviewOf(await call("GET", "/repository-moves"));
       },
     },
     async archiveNow(project, archive = {}) {

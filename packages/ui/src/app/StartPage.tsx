@@ -43,6 +43,7 @@ import {
   cardPlace,
   cardRepositoryKind,
   cardRepositoryPlace,
+  cardMoveStatus,
   cardStatus,
   cardT,
   cloudMarksKey,
@@ -925,6 +926,17 @@ function CardItem({
   const pending = card.project === undefined ? undefined : names.pending.get(card.project);
   const shown = pending?.name ?? card.name;
   const folder = card.key === undefined ? undefined : statuses.get(card.key);
+  // Being moved to GitHub: how far, on the card itself, as the start page follows every move.
+  const moves = useSyncExternalStore(
+    workbench.movesOverview?.subscribe ?? noSubscription,
+    workbench.movesOverview?.getSnapshot ?? noAccountAi,
+  );
+  const moving = cardMoveStatus(
+    card,
+    card.project === undefined ? undefined : moves?.byProject.get(card.project),
+    t,
+    now,
+  );
   const status = pending
     ? {
         ...cardStatus(card, folder, t, now),
@@ -935,7 +947,7 @@ function CardItem({
         tone: "busy" as const,
         hint: undefined,
       }
-    : cardStatus(card, folder, t, now);
+    : (moving ?? cardStatus(card, folder, t, now));
   // Renamed on the platform: not while it does not answer, as the backend says it (never what the
   // browser says of its network).
   const renamesOnline = isCloudKind(card.kind) && workbench.onlineNames.available;
@@ -1010,6 +1022,15 @@ function CardItem({
       )}
       {durationMs !== undefined && display === "cards" && (
         <span className={styles.duration}>{durationText(durationMs)}</span>
+      )}
+      {status.move && display === "cards" && (
+        // How far the move to GitHub got, along the foot of the cover.
+        <span
+          className={styles.moveBar}
+          data-move-state={status.move.state}
+          data-card-move={status.move.percent}
+          style={{ "--done": `${status.move.percent}%` } as CSSProperties}
+        />
       )}
       {card.description !== undefined && display === "cards" && (
         // What the project says about itself, over its cover while the pointer is on the card.
@@ -1501,6 +1522,29 @@ export function StartPage() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh, workbench]);
+  // Projects saved to repositories here, or being moved to GitHub: every move followed, for the
+  // cards; one that ended is listed again as it is now (on GitHub, or back here).
+  const { movesOverview } = workbench;
+  const followsMoves =
+    online &&
+    (cloudRows ?? []).some(
+      (row) => row.repository?.place === "local" || row.repository?.moving === true,
+    );
+  useEffect(
+    () => (followsMoves ? movesOverview?.look() : undefined),
+    [followsMoves, movesOverview],
+  );
+  const movingNow = useSyncExternalStore(
+    movesOverview?.subscribe ?? noSubscription,
+    movesOverview?.getSnapshot ?? noAccountAi,
+  )?.byProject;
+  const movedBefore = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!movingNow) return;
+    const ended = [...movedBefore.current].some((id) => !movingNow.has(id));
+    movedBefore.current = new Set(movingNow.keys());
+    if (ended) refresh();
+  }, [movingNow, refresh]);
   // Looking at a folder can take a while, as on a network: the page does not wait for it.
   useEffect(() => {
     if (!projectFolders) return;

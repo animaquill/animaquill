@@ -260,9 +260,22 @@ export function StorageGroup({
                             ? ([
                                 [
                                   t("move.copy.name"),
-                                  t("move.copy.value", {
-                                    size: formatSize(move.status.copy.bytes),
-                                  }),
+                                  <span
+                                    key="copy"
+                                    className={styles.listRow}
+                                    data-moved-copy={move.status.copy.bytes}
+                                  >
+                                    <span>
+                                      {t("move.copy.value", {
+                                        size: formatSize(move.status.copy.bytes),
+                                      })}
+                                    </span>
+                                    {workbench.repositories?.move?.removeCopy && (
+                                      <Small onClick={() => void workbench.removeMovedCopy()}>
+                                        {t("move.copy.remove")}
+                                      </Small>
+                                    )}
+                                  </span>,
                                 ],
                               ] as const)
                             : []),

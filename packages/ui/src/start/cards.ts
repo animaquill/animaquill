@@ -9,6 +9,8 @@ import { httpsLink } from "../app/links.ts";
 import { placedT } from "../i18n/i18n.ts";
 import { agoText } from "../app/start-view.ts";
 import { githubAbout, githubOfListed } from "../cloud/github-status.ts";
+import { fileNameOf, moveLine } from "../cloud/move-text.ts";
+import type { MoveSummary } from "../cloud/moves-overview.ts";
 import { unusableLine, unusableWays } from "../cloud/unusable.ts";
 import {
   markHint,
@@ -228,6 +230,14 @@ export interface CardStatus {
   readonly alert?: true;
   /** What the line means and what people can do, for hovering. */
   readonly hint: string | undefined;
+  /**
+   * It is being moved to GitHub, see `cardMoveStatus`: how far, from 0 to 100, and whether it
+   * goes, is paused, waits for people or stopped.
+   */
+  readonly move?: {
+    readonly percent: number;
+    readonly state: "going" | "paused" | "waits" | "stopped";
+  };
 }
 
 const DAY = 24 * 60 * 60_000;
@@ -318,6 +328,46 @@ export function cardStatus(
   now = Date.now(),
 ): CardStatus {
   return withOpened(lineOf(card, folder, t, now), platformOf(card)?.archive?.openedAt, now, t);
+}
+
+/**
+ * The line of a card whose project is being moved to GitHub (`MoveSummary`, as the start page
+ * follows every move): how far, or that it is paused or stopped and why, on hovering, as the
+ * status bar of the project says it. Undefined for any other.
+ */
+export function cardMoveStatus(
+  card: ProjectCard,
+  move: MoveSummary | undefined,
+  t: TFunction,
+  now = Date.now(),
+): CardStatus | undefined {
+  if (!move || card.source.kind !== "cloud" || platformOf(card)?.unusable) return undefined;
+  const line = moveLine(
+    {
+      phase: move.phase,
+      ...(move.percent !== undefined && { percent: move.percent }),
+      ...(move.reason !== undefined && { reason: move.reason }),
+      ...(move.target !== undefined && { target: { fullName: move.target, url: "" } }),
+    },
+    { now, file: (file) => ({ name: fileNameOf(file) }) },
+    t,
+  );
+  if (!line) return undefined;
+  const state =
+    move.phase === "stopped"
+      ? "stopped"
+      : move.phase === "paused"
+        ? "paused"
+        : line.attention
+          ? "waits"
+          : "going";
+  return {
+    place: "cloud",
+    text: line.bar,
+    tone: line.attention ? "warning" : "plain",
+    hint: [line.text, ...line.notes].join("\n"),
+    move: { percent: line.percent, state },
+  };
 }
 
 function lineOf(

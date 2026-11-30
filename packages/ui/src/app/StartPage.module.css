@@ -598,6 +598,30 @@
   border-radius: 4px;
 }
 
+/* How far a move to GitHub got: a thin bar along the foot of the cover, as a video's progress. */
+.moveBar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--move-color) 0 var(--done),
+    color-mix(in srgb, var(--aq-overlay-halo) 80%, transparent) var(--done) 100%
+  );
+  --move-color: var(--aq-accent);
+}
+
+.moveBar[data-move-state="paused"] {
+  --move-color: var(--aq-text-muted);
+}
+
+.moveBar[data-move-state="stopped"],
+.moveBar[data-move-state="waits"] {
+  --move-color: var(--aq-warning-text);
+}
+
 .words {
   display: flex;
   flex-direction: column;

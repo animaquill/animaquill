@@ -723,9 +723,15 @@ const copyHashing = (from: string, to: string, mode: number): { size: number; sh
   }
 };
 
-/** A file of `repos/` whose name says it is half written, as a crash leaves one. */
+/**
+ * A file of `repos/` whose name says it is half written, as a crash leaves one; or the folder of
+ * repositories being taken away (`.removing`, archive/local/host.ts), which people asked to go.
+ */
 const isTemporary = (name: string) =>
-  name.startsWith(".tmp-") || name.startsWith("tmp_obj_") || name.endsWith(".lock");
+  name.startsWith(".tmp-") ||
+  name.startsWith("tmp_obj_") ||
+  name.endsWith(".lock") ||
+  name === ".removing";
 
 /**
  * Copies the repositories of the server's own into `repos/` of an export, as Git can be copied

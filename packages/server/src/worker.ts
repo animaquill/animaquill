@@ -3,6 +3,7 @@ import { EXPORT_HEAP_MB, ProjectExporter } from "./archive/exporter.ts";
 import { GitHubRepoHost } from "./archive/github-host.ts";
 import { Rebuilder, setUpRebuildQueues, startRebuilding } from "./archive/rebuild.ts";
 import { scheduleLocalChecks } from "./archive/local/checks.ts";
+import { finishRemovals } from "./archive/move/copy.ts";
 import type { LocalGitRepoHost } from "./archive/local/host.ts";
 import { linkUnlinked, prepareLocalStaging, startLocalRepos } from "./archive/local/links.ts";
 import { RepoHosts } from "./archive/repo-host.ts";
@@ -200,6 +201,10 @@ export const startWorker = (config: Config, parts: WorkerParts): Worker => {
           });
         }
         if (local) {
+          // Copies of before a move that a process died taking away: gone, or back where they were.
+          await finishRemovals(database.db, local, log).catch((error: unknown) => {
+            log.warn({ err: describeError(error) }, "copies half taken away are not sorted out");
+          });
           // Without GitHub every project is saved here: those from before have a repository now.
           if (!github) await linkUnlinked(database.db, new Date(), log);
           await scheduleLocalChecks(queue, {

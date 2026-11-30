@@ -907,6 +907,11 @@ export interface MovedFrom {
   readonly dir: string;
   /** When it was moved, ISO. */
   readonly at: string;
+  /**
+   * The commit of its branch the project was switched at, which GitHub's branch had then: null for
+   * a repository without a commit. Not there for a move of before it was noted.
+   */
+  readonly sha?: string | null;
 }
 
 /**

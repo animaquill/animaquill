@@ -26,6 +26,7 @@ import {
   type RepoInfo,
   type RepoSession,
 } from "../repo-host.ts";
+import { COPY_LOCK } from "./copy.ts";
 import { inUseOf } from "./in-use.ts";
 import { writePack } from "./pack.ts";
 import { nextChunk, objectOf, planMove, readHistory, type History } from "./plan.ts";
@@ -952,14 +953,23 @@ export class RepoMover {
           undefined,
           refs.capabilities,
         );
-      await local.markMoved(
-        { dir: row.fromDir },
-        {
-          repoId: target.repoId,
-          fullName: `${info.owner}/${info.name}`,
-          url: info.url ?? `${this.#options.webUrl}/${info.owner}/${info.name}`,
-        },
-      );
+      // Not into a copy people are taking away now, nor one they took away.
+      const marked = await withLock(db, COPY_LOCK, row.fromDir, async () => {
+        const [now] = await db
+          .select({ removed: repoMoves.copyRemovedAt })
+          .from(repoMoves)
+          .where(eq(repoMoves.projectId, row.projectId));
+        if (now?.removed != null) return;
+        await local.markMoved(
+          { dir: row.fromDir },
+          {
+            repoId: target.repoId,
+            fullName: `${info.owner}/${info.name}`,
+            url: info.url ?? `${this.#options.webUrl}/${info.owner}/${info.name}`,
+          },
+        );
+      });
+      if (!marked.held) throw new Error("the copy here is being taken away now");
       await db
         .update(repoMoves)
         .set({ cleanedAt: this.#now(), updatedAt: this.#now() })

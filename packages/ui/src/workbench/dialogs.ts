@@ -4,6 +4,8 @@ import type { CloudCreate } from "../cloud/create.ts";
 import type { OpeningAction, OpeningRow, RepositoryOpening } from "../cloud/open-repository.ts";
 import type { RepositoryPicker } from "../cloud/repository-picker.ts";
 import type { MoveFlow } from "../cloud/move.ts";
+import type { MoveManyFlow } from "../cloud/move-many.ts";
+import type { MovedCopyFlow } from "../cloud/moved-copy.ts";
 import type { MoveFileShown } from "../cloud/move-text.ts";
 import { Emitter } from "./emitter.ts";
 
@@ -136,6 +138,32 @@ export interface MoveDialogOptions {
   readonly showArchive?: () => void;
   /** Another repository for a move that stopped: the one it went to, which it leaves as it is. */
   readonly replacing?: string;
+}
+
+/**
+ * "删掉…" of the copy of before a move (the design of moving, 3.7): what the server found of it, and
+ * taking it away, see `MovedCopyFlow`. Answers true once it is gone.
+ */
+export interface MovedCopyDialogOptions {
+  readonly title: string;
+  readonly flow: MovedCopyFlow;
+  /** What the project calls a large file, where it has it. */
+  readonly file: (file: {
+    readonly oid: string;
+    readonly size: number;
+    readonly path?: string;
+  }) => MoveFileShown;
+}
+
+/**
+ * "搬到 GitHub…" of the settings, for many projects at once (the design of moving, 2.4), see
+ * `MoveManyFlow`. Answers true once any started.
+ */
+export interface MoveManyDialogOptions {
+  readonly title: string;
+  readonly flow: MoveManyFlow;
+  /** The account on GitHub the repositories go to. */
+  readonly owner: string;
 }
 
 /** Making a new project: of this computer, or of the platform, see `CloudCreate`. */
@@ -284,6 +312,8 @@ export type DialogRequest =
   | ({ readonly kind: "form"; readonly id: number } & FormOptions)
   | ({ readonly kind: "repository"; readonly id: number } & RepositoryDialogOptions)
   | ({ readonly kind: "move"; readonly id: number } & MoveDialogOptions)
+  | ({ readonly kind: "movedCopy"; readonly id: number } & MovedCopyDialogOptions)
+  | ({ readonly kind: "moveMany"; readonly id: number } & MoveManyDialogOptions)
   | ({ readonly kind: "create"; readonly id: number } & CreateDialogOptions)
   | ({ readonly kind: "openRepository"; readonly id: number } & OpenRepositoryDialogOptions)
   | ({ readonly kind: "reconcile"; readonly id: number } & ReconcileDialogOptions)
@@ -358,6 +388,16 @@ export class Dialogs {
   /** Resolves to whether the move started, see `MoveDialogOptions`. */
   async move(options: MoveDialogOptions): Promise<boolean> {
     return (await this.#ask({ kind: "move", id: this.#nextId++, ...options })) === true;
+  }
+
+  /** Resolves to whether the copy of before a move is gone, see `MovedCopyDialogOptions`. */
+  async movedCopy(options: MovedCopyDialogOptions): Promise<boolean> {
+    return (await this.#ask({ kind: "movedCopy", id: this.#nextId++, ...options })) === true;
+  }
+
+  /** Resolves to whether any of the moves started, see `MoveManyDialogOptions`. */
+  async moveMany(options: MoveManyDialogOptions): Promise<boolean> {
+    return (await this.#ask({ kind: "moveMany", id: this.#nextId++, ...options })) === true;
   }
 
   /**

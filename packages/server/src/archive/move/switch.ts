@@ -181,6 +181,7 @@ export const switchToGitHub = async (
     repoId: move.fromRepoId,
     dir: move.fromDir,
     at: at.toISOString(),
+    sha: tip ?? null,
   };
   await tx
     .update(projectRepos)

@@ -1,0 +1,81 @@
+/* What is lost with the copy: a list of the files GitHub does not have, the largest first. */
+.lost {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--aq-danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aq-danger) 45%, transparent);
+  border-radius: 4px;
+}
+
+p.lostText[class] {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--aq-text-strong);
+}
+
+.lostText svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--aq-danger);
+}
+
+.files {
+  display: grid;
+  gap: 2px;
+  max-height: 168px;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  list-style: none;
+  background: var(--aq-bg-input);
+  border-radius: 3px;
+}
+
+/* A name that takes what is left, its size, and why, in columns that line up. */
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, auto);
+  gap: 12px;
+  align-items: baseline;
+  padding: 2px 8px;
+  font-size: var(--aq-font-12);
+}
+
+.fileName {
+  overflow: hidden;
+  color: var(--aq-text-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fileSize {
+  color: var(--aq-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fileWhy {
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+p.more[class] {
+  margin: 6px 0 0;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+@media (max-width: 480px) {
+  .file {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fileWhy {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+}

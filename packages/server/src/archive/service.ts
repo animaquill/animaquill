@@ -309,6 +309,11 @@ export interface LocalRepositoryShown {
   /** When it was last archived into (its last commit), milliseconds since 1970, and its size. */
   readonly archivedAt?: number;
   readonly bytes: number;
+  /**
+   * A copy of before its project was moved to GitHub (the project was deleted since): where it
+   * went, as the repository says. Listed last: it is whole, but its project is on GitHub.
+   */
+  readonly movedTo?: { readonly fullName: string; readonly url: string };
 }
 
 /** A repository restored as a project of the platform, see `RepositoryService.restore`. */
@@ -1398,6 +1403,12 @@ export class RepositoryService {
           project: manifest.id,
           ...(summary.at !== undefined && { archivedAt: summary.at }),
           bytes: summary.bytes,
+          ...(repo.movedTo && {
+            movedTo: {
+              fullName: repo.movedTo.fullName,
+              url: `${this.#options.webUrl}/${repo.movedTo.fullName}`,
+            },
+          }),
         });
       } catch {
         // Nothing to restore of it, or it does not read: not listed.
@@ -1405,7 +1416,13 @@ export class RepositoryService {
         await session.close();
       }
     }
-    return { repositories };
+    // Copies of before a move last: their projects are on GitHub, where they are restored from.
+    return {
+      repositories: [
+        ...repositories.filter((repo) => !repo.movedTo),
+        ...repositories.filter((repo) => repo.movedTo),
+      ],
+    };
   }
 
   /**
@@ -1433,7 +1450,7 @@ export class RepositoryService {
     } finally {
       await session.close();
     }
-    return this.#restoreAs(user, manifest, rebuild, {
+    const restored = await this.#restoreAs(user, manifest, rebuild, {
       repo: dir,
       link: async (tx, projectId, now) => {
         // Not another project's meanwhile, as the same request twice.
@@ -1447,6 +1464,12 @@ export class RepositoryService {
       },
       taken: async () => new RepositoryRefused("linkedElsewhere", 409),
     });
+    // A copy of before a move is the project's repository again: pushes go into it again.
+    if (listed.movedTo)
+      await local.unmarkMoved({ dir }).catch((error: unknown) => {
+        this.#options.log?.warn({ dir, err: describeError(error) }, "a copy still says it moved");
+      });
+    return restored;
   }
 
   /**

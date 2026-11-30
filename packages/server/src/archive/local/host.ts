@@ -68,6 +68,11 @@ export interface LocalRepoMeta {
   readonly owner?: string;
   /** The project on the server it was made for. */
   readonly project?: string;
+  /**
+   * Where its project was moved to (`markMoved`): the repository on GitHub, by its number and its
+   * name as it was then. A repository that says so is a copy of before the move.
+   */
+  readonly movedTo?: { readonly repoId: number; readonly fullName: string };
 }
 
 /** A repository in `repos/`, as `list` finds one. */
@@ -113,7 +118,11 @@ const CONFIG = (meta: LocalRepoMeta) =>
 /** What the `[animaquill]` section of a config says. */
 const metaOf = (config: string): LocalRepoMeta => {
   let inside = false;
-  const meta: { owner?: string; project?: string } = {};
+  const meta: {
+    owner?: string;
+    project?: string;
+    movedTo?: { readonly repoId: number; readonly fullName: string };
+  } = {};
   for (const raw of config.split("\n")) {
     const line = raw.trim();
     if (line.startsWith("[")) {
@@ -123,9 +132,23 @@ const metaOf = (config: string): LocalRepoMeta => {
     if (!inside) continue;
     const match = /^(owner|project)\s*=\s*([A-Za-z0-9._-]{1,100})$/.exec(line);
     if (match) meta[match[1] as "owner" | "project"] = match[2]!;
+    const moved =
+      /^movedTo\s*=\s*"github:(\d{1,15}) ([A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100})"$/i.exec(
+        line,
+      );
+    if (moved) meta.movedTo = { repoId: Number(moved[1]), fullName: moved[2]! };
   }
   return meta;
 };
+
+/**
+ * The folder in `repos/` that a repository is renamed into as it is taken away (`setAsideToRemove`),
+ * before the platform notes that it is, and from which it is taken away for good once it did: a
+ * name no repository has (it starts with a dot), which `list` and exports pass by.
+ */
+export const REMOVING_FOLDER = ".removing";
+/** What a repository set aside to be taken away has once the platform noted that it is. */
+const REMOVED_MARK = ".animaquill-removed";
 
 /** `repos/` is not there, where projects were archived into it: see `prepare`. */
 export class ReposMissing extends Error {
@@ -408,6 +431,9 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
    */
   /** The hook a repository has while its project is switched over to GitHub, see `markMoving`. */
   static readonly MOVING_HOOK = "# Written by AnimaQuill: this project is being moved.";
+  /** The hook a repository has once its project was moved to GitHub, see `markMoved`. */
+  static readonly MOVED_HOOK =
+    "# Written by AnimaQuill: this project was moved, and is saved there from now on.";
 
   /**
    * Turns every `git push` into a repository away while its project is switched over to GitHub
@@ -486,7 +512,7 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
     const url = to.url.replace(/[^A-Za-z0-9:/._~%-]/g, "");
     const hook = [
       "#!/bin/sh",
-      "# Written by AnimaQuill: this project was moved, and is saved there from now on.",
+      LocalGitRepoHost.MOVED_HOOK,
       `echo "This project was moved to GitHub: ${url}" >&2`,
       `echo "这个项目已经搬到 GitHub：${url}，请推到那里" >&2`,
       "exit 1",
@@ -496,6 +522,119 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
     await whole(join(gitdir, "hooks", "pre-receive"), Buffer.from(hook, "utf8"), 0o755);
     await this.#disk.syncDir(join(gitdir, "hooks")).catch(() => {});
     await this.#disk.syncDir(gitdir).catch(() => {});
+  }
+
+  /**
+   * Takes back what `markMoved` said in a repository, as one of before a move is restored as a
+   * project again: pushes go into it again, and it says nothing of GitHub any more. A hook of
+   * people's own stays.
+   */
+  async unmarkMoved(place: { readonly dir: string }): Promise<void> {
+    await this.#usable();
+    const gitdir = this.#gitdir(place);
+    if (!(await this.#disk.stat(join(gitdir, "HEAD")))) return;
+    const hook = join(gitdir, "hooks", "pre-receive");
+    const there = await this.#disk.readFile(hook).catch(() => undefined);
+    if (there?.toString("utf8").includes(LocalGitRepoHost.MOVED_HOOK))
+      await this.#disk.unlink(hook).catch(() => {});
+    let config: string;
+    try {
+      config = (await this.#disk.readFile(join(gitdir, "config"))).toString("utf8");
+    } catch (error) {
+      if (codeOf(error) === "ENOENT") return;
+      throw diskError(error);
+    }
+    const lines = config.split("\n");
+    const kept = lines.filter((line) => !/^\s*movedTo\s*=/i.test(line));
+    if (kept.length !== lines.length)
+      await this.#whole(join(gitdir, "config"), Buffer.from(kept.join("\n"), "utf8"));
+  }
+
+  /** The objects of Git LFS a repository has on its disk, each as large as it is there. */
+  async lfsObjectsHere(place: { readonly dir: string }): Promise<LfsObject[]> {
+    return lfsObjectsIn(this.#disk, this.#gitdir(place));
+  }
+
+  /** Where a repository is while it is being taken away, see `REMOVING_FOLDER`. */
+  #removingOf(place: { readonly dir: string }): string {
+    return join(this.#root, REMOVING_FOLDER, basename(this.#gitdir(place)));
+  }
+
+  /**
+   * Renames a repository into `REMOVING_FOLDER`, as the first step of taking it away: whole, in one
+   * rename, so that it is either where it was or there. Resolves to false where it was not there.
+   * Rejects where something of the same name is there already that is not known to be taken away.
+   */
+  async setAsideToRemove(place: { readonly dir: string }): Promise<boolean> {
+    await this.#usable();
+    const gitdir = this.#gitdir(place);
+    if (!(await this.#disk.stat(gitdir))) return false;
+    const folder = join(this.#root, REMOVING_FOLDER);
+    const to = this.#removingOf(place);
+    if (await this.#disk.stat(to)) {
+      if (!(await this.#disk.stat(join(to, REMOVED_MARK))))
+        throw new Error(`${place.dir} is being taken away already`);
+      await removeTree(this.#disk, to);
+    }
+    try {
+      await this.#disk.mkdir(folder);
+      await renameRetrying(this.#disk, gitdir, to, this.#platform);
+      await this.#disk.syncDir(folder);
+      await this.#disk.syncDir(this.#root);
+    } catch (error) {
+      throw diskError(error);
+    }
+    return true;
+  }
+
+  /** Renames a repository set aside to be taken away back to where it was, unless that is taken. */
+  async putBackRemoved(place: { readonly dir: string }): Promise<boolean> {
+    const from = this.#removingOf(place);
+    const gitdir = this.#gitdir(place);
+    if (!(await this.#disk.stat(from)) || (await this.#disk.stat(gitdir))) return false;
+    try {
+      await renameRetrying(this.#disk, from, gitdir, this.#platform);
+      await this.#disk.syncDir(this.#root);
+    } catch (error) {
+      throw diskError(error);
+    }
+    this.#log.warn({ dir: place.dir }, "a repository here that was to be taken away is back");
+    return true;
+  }
+
+  /**
+   * Takes a repository set aside to be taken away away for good, once the platform noted it: the
+   * mark first, so that one that is only half gone as the process dies is still known to go.
+   */
+  async removeSetAside(place: { readonly dir: string }): Promise<void> {
+    const to = this.#removingOf(place);
+    if (!(await this.#disk.stat(to))) return;
+    try {
+      if (!(await this.#disk.stat(join(to, REMOVED_MARK))))
+        await this.#disk.writeFile(join(to, REMOVED_MARK), Buffer.from("taken away\n"));
+      await removeTree(this.#disk, to);
+      await this.#disk.syncDir(join(this.#root, REMOVING_FOLDER)).catch(() => {});
+    } catch (error) {
+      throw diskError(error);
+    }
+    this.#log.info({ dir: place.dir }, "a repository here is taken away");
+  }
+
+  /**
+   * What is in `REMOVING_FOLDER`, by the folder each was in, and whether it is known to go (it
+   * has the mark of `removeSetAside`): what a process that died left there.
+   */
+  async setAsideToRemoveList(): Promise<{ readonly dir: string; readonly marked: boolean }[]> {
+    await this.#usable();
+    const folder = join(this.#root, REMOVING_FOLDER);
+    const found: { dir: string; marked: boolean }[] = [];
+    for (const name of await this.#disk.readdir(folder).catch(() => [] as string[])) {
+      const dir = `${REPOS_FOLDER}/${name}`;
+      if (!LOCAL_DIR.test(dir)) continue;
+      const marked = (await this.#disk.stat(join(folder, name, REMOVED_MARK))) !== undefined;
+      found.push({ dir, marked });
+    }
+    return found;
   }
 
   /** Takes away what crashes left in `lfs/tmp/` of a repository. */

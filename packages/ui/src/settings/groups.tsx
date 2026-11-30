@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode 
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { GitHubRow, useAccount } from "../cloud/CloudParts.tsx";
+import { fileNameOf, moveLine } from "../cloud/move-text.ts";
 import { FONT_SIZES, THEME_CHOICES } from "../workbench/appearance.ts";
 
 import { Button, Choice, GroupPage, RowsHeading, Segmented, SettingRow, Toggle } from "./parts.tsx";
@@ -664,25 +665,49 @@ export function ServerGroup() {
         id="server.backup"
         wide
         below={
-          <span className={styles.commands}>
-            {[EXPORT_COMMAND, IMPORT_COMMAND].map((command) => (
-              <span key={command} className={styles.command}>
-                <code>{command}</code>
-                <button
-                  type="button"
-                  className={styles.iconButton}
-                  aria-label={t("settings.localServer.copyCommand")}
-                  title={t("settings.localServer.copyCommand")}
-                  onClick={() => copy(command)}
-                >
-                  <Copy size={13} aria-hidden />
-                </button>
-              </span>
-            ))}
-          </span>
+          <>
+            <CopiesNote />
+            <span className={styles.commands}>
+              {[EXPORT_COMMAND, IMPORT_COMMAND].map((command) => (
+                <span key={command} className={styles.command}>
+                  <code>{command}</code>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label={t("settings.localServer.copyCommand")}
+                    title={t("settings.localServer.copyCommand")}
+                    onClick={() => copy(command)}
+                  >
+                    <Copy size={13} aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </span>
+          </>
         }
       />
     </GroupPage>
+  );
+}
+
+/**
+ * What an export takes along of the repositories here a project moved to GitHub from, which stay
+ * until people take them away in the properties of each project (the design of moving, 3.7).
+ */
+function CopiesNote() {
+  const { movesOverview } = useWorkbench();
+  const { t } = useTranslation();
+  const snapshot = useSyncExternalStore(
+    movesOverview?.subscribe ?? noSubscription,
+    movesOverview?.getSnapshot ?? nothing,
+  );
+  useEffect(() => movesOverview?.look(), [movesOverview]);
+  const copies = snapshot?.overview?.copies;
+  if (!copies || copies.count === 0) return null;
+  return (
+    <span className={styles.status} data-testid="server-moved-copies">
+      {t("settings.localServer.copies", { count: copies.count, size: bytesText(copies.bytes) })}
+    </span>
   );
 }
 
@@ -1662,9 +1687,102 @@ function GitHubSetup(props: {
           </>
         }
       />
+      {next === undefined && <MoveHereRow />}
     </>
   );
 }
+
+/**
+ * Once the server saves to GitHub: the projects still saved to its own repositories, with the way
+ * to move them all at once (the design of moving, 2.4), and how the moves on their way go, each that
+ * stopped by its name, with why and the way to it.
+ */
+function MoveHereRow() {
+  const workbench = useWorkbench();
+  const { movesOverview } = workbench;
+  const { t } = useTranslation();
+  const snapshot = useSyncExternalStore(
+    movesOverview?.subscribe ?? noSubscription,
+    movesOverview?.getSnapshot ?? nothing,
+  );
+  useEffect(() => movesOverview?.look(), [movesOverview]);
+  const [now] = useState(() => Date.now());
+  const overview = snapshot?.overview;
+  if (!movesOverview || !overview) return null;
+  const here = overview.here.length;
+  const moves = overview.moves;
+  const stopped = moves.filter((move) => move.phase === "stopped");
+  const going = moves.filter((move) => move.phase !== "stopped");
+  if (here === 0 && moves.length === 0) return null;
+  const show = async (move: (typeof moves)[number]) => {
+    workbench.settingsNav.close();
+    if (await workbench.cloud?.openCloudProject(move.id, { name: move.name }))
+      workbench.cloudPanel.set(true);
+  };
+  return (
+    <SettingRow
+      id="server.moveHere"
+      help={
+        here > 0
+          ? t("settings.localServer.moveHere.left", { count: here })
+          : t("settings.localServer.moveHere.none")
+      }
+      below={
+        moves.length > 0 && (
+          <span className={styles.moveList} data-testid="server-moves">
+            {going.length > 0 && (
+              <span className={styles.status} data-testid="server-moves-going">
+                {t("settings.localServer.moveHere.going", {
+                  count: going.length,
+                  names: going
+                    .slice(0, 3)
+                    .map((move) => `「${move.name}」${move.percent ?? 0}%`)
+                    .join("、"),
+                  interpolation: { escapeValue: false },
+                })}
+              </span>
+            )}
+            {stopped.map((move) => {
+              const line = moveLine(
+                {
+                  phase: move.phase,
+                  ...(move.reason !== undefined && { reason: move.reason }),
+                  ...(move.target !== undefined && { target: { fullName: move.target, url: "" } }),
+                },
+                { now, file: (file) => ({ name: fileNameOf(file) }) },
+                t,
+              );
+              return (
+                <span key={move.id} className={styles.warning} data-testid="server-move-stopped">
+                  <TriangleAlert size={13} aria-hidden />
+                  <span>
+                    {t("settings.localServer.moveHere.stopped", {
+                      name: move.name,
+                      line: line?.text ?? "",
+                      interpolation: { escapeValue: false },
+                    })}{" "}
+                    <button type="button" className={styles.link} onClick={() => void show(move)}>
+                      {t("settings.localServer.moveHere.show")}
+                    </button>
+                  </span>
+                </span>
+              );
+            })}
+          </span>
+        )
+      }
+    >
+      {here > 0 && (
+        <Button onClick={() => void workbench.moveMany().then(() => movesOverview.refresh())}>
+          {t("move.action")}
+        </Button>
+      )}
+    </SettingRow>
+  );
+}
+
+const noSubscription = () => () => {};
+const nothing = () => undefined;
 
 /** What an upgrade of the database left of the version before, each with a way to take it away. */
 function OldDatabasesRow(props: {

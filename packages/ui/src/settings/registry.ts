@@ -74,6 +74,7 @@ export const SETTING_ITEMS: readonly SettingItem[] = [
   { id: "server.people", group: "server" },
   { id: "server.masterKey", group: "server" },
   { id: "server.github", group: "server" },
+  { id: "server.moveHere", group: "server" },
   { id: "server.dataDir", group: "server" },
   { id: "server.database", group: "server" },
   { id: "server.old", group: "server" },

@@ -1,0 +1,224 @@
+.dialog[class] {
+  width: min(680px, calc(100vw - 32px));
+}
+
+p.empty[class] {
+  padding: 18px 0;
+  text-align: center;
+}
+
+/* The projects, a row each: a box, the project and what it has, and the repository it goes to. */
+.table {
+  margin: 4px 0 12px;
+  border: 1px solid var(--aq-border);
+  border-radius: 4px;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 260px);
+  gap: 4px 10px;
+  align-items: center;
+  padding: 0 10px 0 4px;
+}
+
+.head {
+  height: 28px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  border-bottom: 1px solid var(--aq-border);
+}
+
+.rows {
+  max-height: min(340px, calc(100dvh - 380px));
+  min-height: 52px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.row {
+  min-height: 46px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.row + .row {
+  border-top: 1px solid color-mix(in srgb, var(--aq-border) 60%, transparent);
+}
+
+.row[aria-busy="true"] {
+  background: color-mix(in srgb, var(--aq-accent) 8%, transparent);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  cursor: pointer;
+}
+
+.content .check input,
+.check input[type] {
+  width: auto;
+  margin: 0;
+}
+
+.project {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--aq-text-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.facts {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kept back: the row greys, and says why where the numbers were. */
+.row[data-blocked] .name {
+  color: var(--aq-text-muted);
+}
+
+.row[data-blocked] .check {
+  cursor: default;
+}
+
+.why {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--aq-warning-text);
+  font-size: var(--aq-font-12);
+}
+
+.why svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.repo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.repoField {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border);
+  border-radius: 3px;
+}
+
+.repoField:focus-within {
+  border-color: var(--aq-accent);
+}
+
+.repoField[data-problem] {
+  border-color: var(--aq-warning-text);
+}
+
+.owner {
+  flex: none;
+  max-width: 45%;
+  padding-left: 7px;
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.content .repoField input,
+.repoField input[class],
+.repoField input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  padding: 3px 6px 3px 4px;
+  font-size: var(--aq-font-12);
+  background: none;
+  border: 0;
+}
+
+.repoField input:disabled {
+  color: var(--aq-text-muted);
+}
+
+.rowProblem {
+  color: var(--aq-warning-text);
+  font-size: var(--aq-font-12);
+}
+
+.started {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.started svg {
+  flex: none;
+  color: var(--aq-success, var(--aq-accent));
+}
+
+.repoHead {
+  padding-left: 2px;
+}
+
+/* What the chosen ones come to, and what large files cost on GitHub. */
+.summary {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 12px;
+}
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--aq-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+@media (max-width: 560px) {
+  .head {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .repoHead {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .repo {
+    grid-column: 2;
+  }
+}

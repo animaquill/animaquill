@@ -1,11 +1,14 @@
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { SignedIn } from "../../auth/accounts.ts";
 import { describeError, type Db, type Executor, type Logger } from "../../database.ts";
 import { GitHubUnavailable } from "../../github/client.ts";
 import { changeLfs } from "../../me/lfs.ts";
 import {
   MOVING_PHASES,
+  archives,
   lfsObjects,
+  projectRepos,
+  projects,
   repoConflicts,
   repoMerges,
   repoMoveObjects,
@@ -20,6 +23,7 @@ import type { LocalGitRepoHost } from "../local/host.ts";
 import { RepoPaused, type GitHubPlace, type RepoHost } from "../repo-host.ts";
 import type { RepositoryChoice, RepositoryService } from "../service.ts";
 import { RepositoryRefused } from "../service.ts";
+import { MovedCopies, type CopyCheck, type CopyCrashes, type CopyRemoved } from "./copy.ts";
 import { inUseOf } from "./in-use.ts";
 import { planMove, readHistory } from "./plan.ts";
 
@@ -79,6 +83,41 @@ export interface MoveServiceOptions {
   /** github.com, or a GitHub of a company. */
   readonly webUrl?: string;
   readonly now?: () => Date;
+  /** For tests: where taking a copy away stops as a process that dies would. */
+  readonly copyCrashes?: CopyCrashes;
+  readonly copyLockWaitMs?: number;
+}
+
+/** A blocker of a move as the overview finds it cheaply: archiving paused, merges waiting. */
+export interface MovableBlocker {
+  readonly code: "archivePaused" | "merging";
+  readonly paths?: readonly string[];
+}
+
+/**
+ * What a person's projects saved to repositories here come to, for moving many of them at once
+ * (`GET /api/repository-moves`): those that could go (`here`, the most recently changed first,
+ * with how many archives and large files each has, and what keeps one back that is known without
+ * counting), those on their way or stopped (`moves`), and the copies of before a move that are
+ * still on the disk (`copies`), which an export of the server takes along.
+ */
+export interface MovesOverview {
+  readonly here: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly archives: number;
+    readonly lfs: { readonly count: number; readonly bytes: number };
+    readonly blockers: readonly MovableBlocker[];
+  }[];
+  readonly moves: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly phase: MovePhase;
+    readonly percent?: number;
+    readonly reason?: string;
+    readonly target?: string;
+  }[];
+  readonly copies: { readonly count: number; readonly bytes: number };
 }
 
 /** The phases in which people may still cancel. */
@@ -130,9 +169,155 @@ export class MoveService {
   readonly #options: MoveServiceOptions;
   readonly #now: () => Date;
 
+  readonly #copies: MovedCopies;
+
   constructor(options: MoveServiceOptions) {
     this.#options = options;
     this.#now = options.now ?? (() => new Date());
+    this.#copies = new MovedCopies({
+      db: options.db,
+      local: options.local,
+      github: options.host,
+      ...(options.webUrl !== undefined && { webUrl: options.webUrl }),
+      log: options.log,
+      now: this.#now,
+      ...(options.copyCrashes && { crashes: options.copyCrashes }),
+      ...(options.copyLockWaitMs !== undefined && { lockWaitMs: options.copyLockWaitMs }),
+    });
+  }
+
+  /** What the copy of before the move of a project is, and whether it can go now (copy.ts). */
+  async copy(_user: SignedIn, projectId: string): Promise<CopyCheck> {
+    return this.#copies.check(projectId);
+  }
+
+  /** Takes the copy of before the move of a project away, once all of it is found on GitHub. */
+  async removeCopy(_user: SignedIn, projectId: string): Promise<CopyRemoved> {
+    return this.#copies.remove(projectId);
+  }
+
+  /** See `MovesOverview`: of the projects the person may manage. */
+  async overview(user: SignedIn): Promise<MovesOverview> {
+    const { db, repositories, local } = this.#options;
+    const access = repositories.access;
+    const rows = await db
+      .select({
+        id: projects.id,
+        ownerId: projects.ownerId,
+        name: projects.name,
+        provider: projectRepos.provider,
+        repoId: projectRepos.repoId,
+        state: projectRepos.state,
+        pauseReason: projectRepos.pauseReason,
+        mergeFrom: projectRepos.mergeFrom,
+        dropping: projectRepos.dropping,
+        movedFrom: projectRepos.movedFrom,
+        phase: repoMoves.phase,
+        fromDir: repoMoves.fromDir,
+        copyRemovedAt: repoMoves.copyRemovedAt,
+      })
+      .from(projects)
+      .innerJoin(projectRepos, eq(projectRepos.projectId, projects.id))
+      .leftJoin(repoMoves, eq(repoMoves.projectId, projects.id))
+      .where(access.visible(user.userId))
+      .orderBy(desc(projects.updatedAt));
+    const mine: typeof rows = [];
+    for (const row of rows) {
+      const relevant =
+        row.provider === "local" ||
+        row.phase === "done" ||
+        (row.phase !== null && MOVING_PHASES.includes(row.phase));
+      if (
+        relevant &&
+        (await access.may(db, user.userId, { id: row.id, ownerId: row.ownerId }, "manage"))
+      )
+        mine.push(row);
+    }
+    const here: MovesOverview["here"][number][] = [];
+    const moves: MovesOverview["moves"][number][] = [];
+    let copies = 0;
+    let copyBytes = 0;
+    for (const row of mine) {
+      if (row.phase !== null && MOVING_PHASES.includes(row.phase)) {
+        const { move } = await moveSummaryOf(db, row.id);
+        const [target] = await db
+          .select({ owner: repoMoves.ownerLogin, name: repoMoves.name })
+          .from(repoMoves)
+          .where(eq(repoMoves.projectId, row.id));
+        moves.push({
+          id: row.id,
+          name: row.name,
+          phase: row.phase,
+          ...(move?.percent !== undefined && { percent: move.percent }),
+          ...(move?.reason !== undefined && { reason: move.reason }),
+          ...(target?.owner && target.name && { target: `${target.owner}/${target.name}` }),
+        });
+        continue;
+      }
+      if (row.provider === "github") {
+        // Moved: the copy of before, while it is there.
+        if (
+          row.phase === "done" &&
+          row.copyRemovedAt === null &&
+          row.fromDir !== null &&
+          row.movedFrom?.dir === row.fromDir &&
+          local
+        ) {
+          const bytes = await local
+            .summaryOf({ dir: row.fromDir })
+            .then((summary) => summary.bytes)
+            .catch(() => 0);
+          if (bytes > 0) {
+            copies += 1;
+            copyBytes += bytes;
+          }
+        }
+        continue;
+      }
+      const [archived] = await db
+        .select({ n: count() })
+        .from(archives)
+        .where(
+          and(
+            eq(archives.projectId, row.id),
+            eq(archives.provider, "local"),
+            eq(archives.repoId, row.repoId),
+          ),
+        );
+      const [lfs] = await db
+        .select({ n: count(), bytes: sql<string>`coalesce(sum(${lfsObjects.size}), 0)` })
+        .from(lfsObjects)
+        .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, row.repoId)));
+      const blockers: MovableBlocker[] = [];
+      if (row.state === "paused")
+        blockers.push({
+          code: "archivePaused",
+          ...(row.pauseReason && { paths: [row.pauseReason] }),
+        });
+      const [merges] = await db
+        .select({ n: count() })
+        .from(repoMerges)
+        .where(and(eq(repoMerges.projectId, row.id), eq(repoMerges.state, "ready")));
+      const [conflicts] = await db
+        .select({ n: count() })
+        .from(repoConflicts)
+        .where(and(eq(repoConflicts.projectId, row.id), eq(repoConflicts.state, "open")));
+      if (
+        (merges?.n ?? 0) > 0 ||
+        (conflicts?.n ?? 0) > 0 ||
+        row.mergeFrom !== null ||
+        row.dropping !== null
+      )
+        blockers.push({ code: "merging" });
+      here.push({
+        id: row.id,
+        name: row.name,
+        archives: archived?.n ?? 0,
+        lfs: { count: lfs?.n ?? 0, bytes: Number(lfs?.bytes ?? 0) },
+        blockers,
+      });
+    }
+    return { here, moves, copies: { count: copies, bytes: copyBytes } };
   }
 
   async #row(projectId: string) {
@@ -177,8 +362,12 @@ export class MoveService {
     const percent = percentOf(row, doneBytes);
     const web = this.#options.webUrl ?? "https://github.com";
     // What is left of the repository here, which people may want to know the size of.
+    const link = row.phase === "done" ? await linkOf(db, projectId) : undefined;
     const copy =
-      row.phase === "done" && row.copyRemovedAt === null && local
+      row.phase === "done" &&
+      row.copyRemovedAt === null &&
+      local &&
+      link?.movedFrom?.dir === row.fromDir
         ? await local
             .summaryOf({ dir: row.fromDir })
             .then(({ bytes }) => (bytes > 0 ? { bytes } : undefined))

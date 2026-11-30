@@ -1,4 +1,4 @@
-import { ExternalLink, Globe, LoaderCircle, Lock, RefreshCw } from "lucide-react";
+import { ArrowUpRight, ExternalLink, Globe, LoaderCircle, Lock, RefreshCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { momentText, unusableAdvice } from "../cloud/repository-text.ts";
@@ -266,6 +266,16 @@ export function OpenRepositoryDialog({ request }: { request: OpenRepositoryReque
                             <span className={styles.badge}>
                               {isPublic ? <Globe size={10} /> : <Lock size={10} />}
                               {t(isPublic ? "repository.public" : "repository.private")}
+                            </span>
+                          )}
+                          {/* A copy of before its project moved to GitHub, where the project is. */}
+                          {row.kind === "local" && row.repository.movedTo && (
+                            <span className={styles.badge} data-moved-to="">
+                              <ArrowUpRight size={10} aria-hidden />
+                              {t("openRepository.movedTo", {
+                                repo: row.repository.movedTo.fullName,
+                                interpolation: { escapeValue: false },
+                              })}
                             </span>
                           )}
                           {state?.kind === "checking" && (

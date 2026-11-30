@@ -17,7 +17,7 @@ import { findPrograms } from "../src/backend/postgres.ts";
 const CLI = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 
 /** Someone who is not root, by the image's /etc/passwd. */
-function notRoot(): { uid: number; gid: number; home: string } | undefined {
+export function notRoot(): { uid: number; gid: number; home: string } | undefined {
   if (process.getuid?.() !== 0) return undefined;
   for (const line of readFileSync("/etc/passwd", "utf8").split("\n")) {
     const [name, , uid, gid, , home] = line.split(":");
