@@ -325,6 +325,24 @@ export type DialogRequest =
 type DialogValue =
   string | boolean | FormAnswer | OpenRepositoryChoice | PlatformFullAnswer | undefined;
 
+/** How long after a dialog went its opener is watched for going away, see `focusBack`. */
+const FOCUS_WATCH_MS = 5000;
+
+/**
+ * The keyboard to the nearest of these that is still there: the first thing in it that takes the
+ * keyboard, or itself.
+ */
+function focusWithin(within: readonly HTMLElement[]): void {
+  const near = within.find((element) => element.isConnected);
+  const target =
+    near?.querySelector<HTMLElement>(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ) ?? near;
+  if (target && target.tabIndex < 0 && !target.hasAttribute("tabindex"))
+    target.setAttribute("tabindex", "-1");
+  target?.focus({ preventScroll: true });
+}
+
 /** Asks one thing at a time and answers with a promise. */
 export class Dialogs {
   readonly #emitter = new Emitter();
@@ -428,6 +446,7 @@ export class Dialogs {
 
   /** Stays until `close`. Like every dialog it takes the place of the one before. */
   progress(options: ProgressOptions): ProgressDialog {
+    this.#noteOpener();
     this.answer(undefined);
     const id = this.#nextId++;
     const controller = new AbortController();
@@ -465,7 +484,65 @@ export class Dialogs {
     answer?.(value);
   }
 
+  /**
+   * Where the keyboard was as dialogs began to show, and what it was in: to go back to once none
+   * shows (`focusBack`), also where what opened them is gone meanwhile (a row that went with what
+   * the dialog did).
+   */
+  #opener: { readonly element: HTMLElement; readonly within: readonly HTMLElement[] } | undefined;
+
+  #noteOpener(): void {
+    if (this.#opener !== undefined || this.#current !== undefined) return;
+    // Only in a page: not where something stands in for the document.
+    if (typeof document === "undefined" || typeof HTMLElement === "undefined") return;
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === document.body) return;
+    const within: HTMLElement[] = [];
+    for (let at = active.parentElement; at && at !== document.body; at = at.parentElement)
+      within.push(at);
+    this.#opener = { element: active, within };
+  }
+
+  /**
+   * Gives the keyboard back to what had it as dialogs began to show, once none shows: that, or
+   * where it is gone, the first thing that takes the keyboard in the nearest of what it was in that
+   * is still there. What the dialog host calls as the last dialog goes.
+   */
+  focusBack(): void {
+    const opener = this.#opener;
+    this.#opener = undefined;
+    if (
+      !opener ||
+      this.#current !== undefined ||
+      typeof document === "undefined" ||
+      typeof HTMLElement === "undefined"
+    )
+      return;
+    const active = document.activeElement;
+    // Something took the keyboard meanwhile, as people did: theirs.
+    if (active instanceof HTMLElement && active !== document.body && active !== opener.element)
+      return;
+    if (opener.element.isConnected) {
+      opener.element.focus({ preventScroll: true });
+      // What the dialog did can take what opened it away a moment later (a row that went with
+      // it): the keyboard goes to what it was in then, not to nowhere.
+      if (typeof MutationObserver !== "undefined") {
+        const watch = new MutationObserver(() => {
+          if (opener.element.isConnected) return;
+          watch.disconnect();
+          if (document.activeElement === document.body || document.activeElement === null)
+            focusWithin(opener.within);
+        });
+        watch.observe(document.body, { childList: true, subtree: true });
+        setTimeout(() => watch.disconnect(), FOCUS_WATCH_MS);
+      }
+      return;
+    }
+    focusWithin(opener.within);
+  }
+
   #ask(request: DialogRequest): Promise<DialogValue> {
+    this.#noteOpener();
     this.answer(undefined);
     return new Promise((resolve) => {
       this.#current = request;

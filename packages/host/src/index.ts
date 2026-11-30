@@ -2125,7 +2125,10 @@ export interface RepositoryMoves {
    * Takes it away, once the platform found again that GitHub has all of it: "copyKept" where it
    * does not (`RepositoryRefused.copy`), "busy" while an archive runs.
    */
-  removeCopy?(project: string): Promise<{ readonly bytes: number; readonly removedAt: number }>;
+  removeCopy?(
+    project: string,
+    confirm: string,
+  ): Promise<{ readonly bytes: number; readonly removedAt: number }>;
   /** The projects of repositories here, to move many at once, see `MovesOverview`. */
   overview?(): Promise<MovesOverview>;
 }
@@ -2135,11 +2138,14 @@ export interface RepositoryMoves {
  * "pushedHere" (pushed into since: those commits are only there), "notOnGitHub" (GitHub's branch
  * does not have the commit the project was switched at), "objectsMissing" (large files that went
  * are not on GitHub), "inUseMissing" (large files the project uses only the copy has),
- * "unreadable" (the project could not be read to tell), "githubUnusable" (`reason`, the pause). A
- * newer platform may say others.
+ * "unreadable" (the project could not be read to tell), "githubUnusable" (`reason`, the pause),
+ * "copyUnreadable" (the copy itself does not read, `reason` what the disk said), "changedNow"
+ * (pushed into as it was being taken away: back where it was). A newer platform may say others.
  */
 export interface MovedCopyProblem {
   readonly code:
+    | "copyUnreadable"
+    | "changedNow"
     | "pushedHere"
     | "notOnGitHub"
     | "objectsMissing"
@@ -2162,8 +2168,9 @@ export interface MovedCopyFile extends MoveFile {
 
 /** The copy of before a move, see `RepositoryMoves.copy`. */
 export interface MovedCopyCheck {
-  /** Its folder on the server. */
+  /** Its folder on the server, and its whole path there. */
   readonly dir: string;
+  readonly path: string;
   readonly bytes: number;
   /** When it was found so, milliseconds since 1970. */
   readonly checkedAt: number;
@@ -2173,6 +2180,10 @@ export interface MovedCopyCheck {
   readonly files: readonly MovedCopyFile[];
   readonly filesCount: number;
   readonly filesBytes: number;
+  /** Branches and tags besides its own that GitHub does not have, which go with it too. */
+  readonly refs: readonly { readonly name: string; readonly sha: string }[];
+  /** What the list of what goes with it comes to, which taking it away names. */
+  readonly confirm: string;
   /** Where the project is now. */
   readonly target: { readonly fullName: string; readonly url: string };
 }
@@ -2199,6 +2210,8 @@ export interface MovesOverview {
     readonly reason?: string;
     /** owner/name on GitHub. */
     readonly target?: string;
+    /** Waits its turn (one moves at a time): how many go before it. */
+    readonly queued?: number;
   }[];
   readonly copies: { readonly count: number; readonly bytes: number };
 }
@@ -2361,7 +2374,9 @@ export type RepositoryRefusal =
   /** ...saved to another repository since the move. */
   | "linkChanged"
   /** ...something of it is not on GitHub: `RepositoryRefused.copy` says what. */
-  | "copyKept";
+  | "copyKept"
+  /** ...what goes with it is not what people saw: `RepositoryRefused.copy` says what it is now. */
+  | "copyChanged";
 
 /**
  * The platform did not do what was asked: always one of the codes of `RepositoryRefusal`, also where
@@ -2386,7 +2401,8 @@ export class RepositoryRefused extends Error {
   readonly blockers: readonly MoveBlocker[] | undefined;
   /** For "copyKept": what keeps the copy of before a move, and what only it has. */
   readonly copy:
-    Pick<MovedCopyCheck, "problems" | "files" | "filesCount" | "filesBytes"> | undefined;
+    | Pick<MovedCopyCheck, "problems" | "files" | "filesCount" | "filesBytes" | "refs" | "confirm">
+    | undefined;
   constructor(
     code: RepositoryRefusal,
     more: {
@@ -2397,7 +2413,10 @@ export class RepositoryRefused extends Error {
       readonly why?: string;
       readonly detail?: "count" | "storage";
       readonly blockers?: readonly MoveBlocker[];
-      readonly copy?: Pick<MovedCopyCheck, "problems" | "files" | "filesCount" | "filesBytes">;
+      readonly copy?: Pick<
+        MovedCopyCheck,
+        "problems" | "files" | "filesCount" | "filesBytes" | "refs" | "confirm"
+      >;
     } = {},
   ) {
     super(`The platform refused: ${code}`);

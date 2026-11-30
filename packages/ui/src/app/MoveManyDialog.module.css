@@ -222,3 +222,16 @@ p.empty[class] {
     grid-column: 2;
   }
 }
+
+.content input.filter,
+input.filter[class] {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--aq-border);
+}
+
+.content input.filter:focus,
+input.filter[class]:focus {
+  border-color: var(--aq-accent);
+}

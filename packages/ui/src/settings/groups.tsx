@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { GitHubRow, useAccount } from "../cloud/CloudParts.tsx";
 import { fileNameOf, moveLine } from "../cloud/move-text.ts";
+import { GITHUB_BILLING } from "../storage/links.ts";
 import { FONT_SIZES, THEME_CHOICES } from "../workbench/appearance.ts";
 
 import { Button, Choice, GroupPage, RowsHeading, Segmented, SettingRow, Toggle } from "./parts.tsx";
@@ -1172,6 +1173,8 @@ function GitHubSetup(props: {
     if (!sure) return;
     await run(async () => {
       await localServer.disconnectGitHub();
+      // Where new projects go follows the account at once: here, not GitHub.
+      await workbench.account?.refresh(true);
       await onChange();
     }, t("settings.localServer.github.disconnectFailed"));
   };
@@ -1694,8 +1697,10 @@ function GitHubSetup(props: {
 
 /**
  * Once the server saves to GitHub: the projects still saved to its own repositories, with the way
- * to move them all at once (the design of moving, 2.4), and how the moves on their way go, each that
- * stopped by its name, with why and the way to it.
+ * to move them all at once (the design of moving, 2.4), and how the moves on their way go: the one
+ * in hand and how many wait their turn; each that stopped by its name, with why and the way to it,
+ * or, where several stopped, in one line that opens to them (said once where GitHub's large file
+ * storage is full for all of them, with where to see it).
  */
 function MoveHereRow() {
   const workbench = useWorkbench();
@@ -1712,13 +1717,50 @@ function MoveHereRow() {
   const here = overview.here.length;
   const moves = overview.moves;
   const stopped = moves.filter((move) => move.phase === "stopped");
-  const going = moves.filter((move) => move.phase !== "stopped");
+  const queued = moves.filter((move) => move.phase !== "stopped" && move.queued !== undefined);
+  const inHand = moves.filter((move) => move.phase !== "stopped" && move.queued === undefined);
   if (here === 0 && moves.length === 0) return null;
+  const words = { interpolation: { escapeValue: false } } as const;
+  /** The first few by name, and "等" where there are more. */
+  const namesOf = (list: readonly (typeof moves)[number][], percent: boolean) =>
+    `${list
+      .slice(0, 3)
+      .map((move) => `「${move.name}」${percent ? `${move.percent ?? 0}%` : ""}`)
+      .join("、")}${list.length > 3 ? t("settings.localServer.moveHere.andMore") : ""}`;
   const show = async (move: (typeof moves)[number]) => {
     workbench.settingsNav.close();
     if (await workbench.cloud?.openCloudProject(move.id, { name: move.name }))
       workbench.cloudPanel.set(true);
   };
+  const lineOf = (move: (typeof moves)[number]) =>
+    moveLine(
+      {
+        phase: move.phase,
+        ...(move.reason !== undefined && { reason: move.reason }),
+        ...(move.target !== undefined && { target: { fullName: move.target, url: "" } }),
+      },
+      { now, file: (file) => ({ name: fileNameOf(file) }) },
+      t,
+    );
+  const stoppedRow = (move: (typeof moves)[number]) => (
+    <span key={move.id} className={styles.warning} data-testid="server-move-stopped">
+      <TriangleAlert size={13} aria-hidden />
+      <span>
+        {t("settings.localServer.moveHere.stopped", {
+          name: move.name,
+          line: lineOf(move)?.text ?? "",
+          ...words,
+        })}{" "}
+        <button type="button" className={styles.link} onClick={() => void show(move)}>
+          {t("settings.localServer.moveHere.show")}
+        </button>
+      </span>
+    </span>
+  );
+  // GitHub's storage full for more than one: said once, with where to see it.
+  const quota = stopped.filter((move) => move.reason === "githubQuota");
+  const others = stopped.filter((move) => move.reason !== "githubQuota");
+  const together = stopped.length > 3;
   return (
     <SettingRow
       id="server.moveHere"
@@ -1730,44 +1772,58 @@ function MoveHereRow() {
       below={
         moves.length > 0 && (
           <span className={styles.moveList} data-testid="server-moves">
-            {going.length > 0 && (
+            {inHand.length + queued.length > 0 && (
               <span className={styles.status} data-testid="server-moves-going">
-                {t("settings.localServer.moveHere.going", {
-                  count: going.length,
-                  names: going
-                    .slice(0, 3)
-                    .map((move) => `「${move.name}」${move.percent ?? 0}%`)
-                    .join("、"),
-                  interpolation: { escapeValue: false },
-                })}
+                {inHand.length > 0 && queued.length > 0
+                  ? t("settings.localServer.moveHere.goingQueued", {
+                      names: namesOf(inHand, true),
+                      queued: queued.length,
+                      ...words,
+                    })
+                  : inHand.length > 0
+                    ? t("settings.localServer.moveHere.going", {
+                        count: inHand.length,
+                        names: namesOf(inHand, true),
+                        ...words,
+                      })
+                    : t("settings.localServer.moveHere.queued", {
+                        count: queued.length,
+                        names: namesOf(queued, false),
+                        ...words,
+                      })}
               </span>
             )}
-            {stopped.map((move) => {
-              const line = moveLine(
-                {
-                  phase: move.phase,
-                  ...(move.reason !== undefined && { reason: move.reason }),
-                  ...(move.target !== undefined && { target: { fullName: move.target, url: "" } }),
-                },
-                { now, file: (file) => ({ name: fileNameOf(file) }) },
-                t,
-              );
-              return (
-                <span key={move.id} className={styles.warning} data-testid="server-move-stopped">
-                  <TriangleAlert size={13} aria-hidden />
-                  <span>
-                    {t("settings.localServer.moveHere.stopped", {
-                      name: move.name,
-                      line: line?.text ?? "",
-                      interpolation: { escapeValue: false },
-                    })}{" "}
-                    <button type="button" className={styles.link} onClick={() => void show(move)}>
-                      {t("settings.localServer.moveHere.show")}
-                    </button>
-                  </span>
+            {quota.length > 1 && (
+              <span className={styles.warning} data-testid="server-moves-quota">
+                <TriangleAlert size={13} aria-hidden />
+                <span>
+                  {t("settings.localServer.moveHere.quota", {
+                    count: quota.length,
+                    names: namesOf(quota, false),
+                    ...words,
+                  })}{" "}
+                  <a
+                    className={styles.link}
+                    href={GITHUB_BILLING}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("storage.uploads.dialog.seeQuota")}
+                  </a>
                 </span>
-              );
-            })}
+              </span>
+            )}
+            {together ? (
+              <details className={styles.moveGroup} data-testid="server-moves-stopped">
+                <summary className={styles.warning}>
+                  <TriangleAlert size={13} aria-hidden />
+                  {t("settings.localServer.moveHere.stoppedMany", { count: stopped.length })}
+                </summary>
+                {stopped.map(stoppedRow)}
+              </details>
+            ) : (
+              [...(quota.length > 1 ? [] : quota), ...others].map(stoppedRow)
+            )}
           </span>
         )
       }

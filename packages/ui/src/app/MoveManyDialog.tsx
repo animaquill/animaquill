@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, ExternalLink } from "lucide-react";
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { MoveManyFlow, type MoveManyRow } from "../cloud/move-many.ts";
 import { blockerText, fileNameOf } from "../cloud/move-text.ts";
@@ -14,6 +14,9 @@ import { useWorkbench } from "./context.ts";
 type MoveManyRequest = Extract<DialogRequest, { kind: "moveMany" }>;
 
 const plain = { interpolation: { escapeValue: false } } as const;
+
+/** Projects from how many on the dialog has a box to find one by its name. */
+const FILTER_FROM = 12;
 
 /** The refusals of starting one that this editor has words of; any other says its code. */
 const OUTCOMES = new Set([
@@ -44,6 +47,7 @@ export function MoveManyDialog({ request }: { request: MoveManyRequest }) {
   const { flow, owner } = request;
   const snapshot = useSyncExternalStore(flow.subscribe, flow.getSnapshot);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [filter, setFilter] = useState("");
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -58,6 +62,17 @@ export function MoveManyDialog({ request }: { request: MoveManyRequest }) {
   const all = choosable.length > 0 && chosen.length === choosable.length;
   const some = chosen.length > 0 && !all;
   const totals = flow.totals;
+  const counting = flow.counting;
+  // Many projects: a box to find one by its name.
+  const filtering = rows.length > FILTER_FROM;
+  const needle = filter.trim().toLowerCase();
+  const shown =
+    filtering && needle !== ""
+      ? rows.filter(
+          (row) =>
+            row.name.toLowerCase().includes(needle) || row.repo.toLowerCase().includes(needle),
+        )
+      : rows;
   const anyStarted = rows.some((row) => row.outcome === "started");
   const dismiss = () => {
     if (!starting) dialogs.answer(anyStarted);
@@ -104,37 +119,52 @@ export function MoveManyDialog({ request }: { request: MoveManyRequest }) {
         ) : rows.length === 0 ? (
           <p className={styles.empty}>{t("move.many.none")}</p>
         ) : (
-          <div className={styles.table} role="group" aria-label={t("move.many.listLabel")}>
-            <div className={styles.head}>
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={all}
-                  ref={(input) => {
-                    if (input) input.indeterminate = some;
-                  }}
-                  disabled={starting || choosable.length === 0}
-                  onChange={(event) => flow.setAll(event.target.checked)}
-                  aria-label={t("move.many.selectAll")}
-                  data-move-many-all=""
-                />
-              </label>
-              <span>{t("move.many.project")}</span>
-              <span className={styles.repoHead}>{t("move.many.repository")}</span>
+          <>
+            {filtering && (
+              <input
+                type="search"
+                className={styles.filter}
+                value={filter}
+                placeholder={t("move.many.filter")}
+                aria-label={t("move.many.filter")}
+                onChange={(event) => setFilter(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+              />
+            )}
+            <div className={styles.table} role="group" aria-label={t("move.many.listLabel")}>
+              <div className={styles.head}>
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={all}
+                    ref={(input) => {
+                      if (input) input.indeterminate = some;
+                    }}
+                    disabled={starting || choosable.length === 0}
+                    onChange={(event) => flow.setAll(event.target.checked)}
+                    aria-label={t("move.many.selectAll")}
+                    data-move-many-all=""
+                  />
+                </label>
+                <span>{t("move.many.project")}</span>
+                <span className={styles.repoHead}>{t("move.many.repository")}</span>
+              </div>
+              <ul className={styles.rows}>
+                {shown.map((row) => (
+                  <Row
+                    key={row.id}
+                    row={row}
+                    owner={owner}
+                    flow={flow}
+                    disabled={starting}
+                    now={startingId === row.id}
+                  />
+                ))}
+              </ul>
             </div>
-            <ul className={styles.rows}>
-              {rows.map((row) => (
-                <Row
-                  key={row.id}
-                  row={row}
-                  owner={owner}
-                  flow={flow}
-                  disabled={starting}
-                  now={startingId === row.id}
-                />
-              ))}
-            </ul>
-          </div>
+          </>
         )}
 
         {stage !== "loading" && stage !== "failed" && rows.length > 0 && (
@@ -147,7 +177,9 @@ export function MoveManyDialog({ request }: { request: MoveManyRequest }) {
                     size: formatSize(totals.lfsBytes),
                   })}
               {!flow.counted && (
-                <span className={styles.muted}>{t("move.many.stillCounting")}</span>
+                <span className={styles.muted} data-move-many-counting="">
+                  {t("move.many.stillCounting", { done: counting.done, count: counting.of })}
+                </span>
               )}
             </span>
             {totals.lfsBytes > 0 && (
@@ -184,7 +216,11 @@ export function MoveManyDialog({ request }: { request: MoveManyRequest }) {
         )}
 
         <div className={moveStyles.footer}>
-          <span>{t("move.many.footer")}</span>
+          <span>
+            {!flow.counted && stage === "ready"
+              ? t("move.many.waitCounting")
+              : t("move.many.footer")}
+          </span>
           <div className={host.buttons}>
             <button type="button" onClick={dismiss} disabled={starting}>
               {t(anyStarted ? "dialog.close" : "dialog.cancel")}
@@ -237,7 +273,7 @@ function Row({
   const file = (path: string) => ({ name: fileNameOf({ oid: "", size: 0, path }) });
   const facts = blocked
     ? undefined
-    : row.counting === "counting" || row.counting === "waiting"
+    : row.counting === "counting"
       ? t("move.dialog.counting")
       : [
           t("move.many.archives", { count: row.plan?.commits ?? row.archives }),
@@ -265,7 +301,7 @@ function Row({
         />
       </label>
       <span className={styles.project}>
-        <span className={styles.name} id={nameId}>
+        <span className={styles.name} id={nameId} title={row.name}>
           {row.name}
         </span>
         {blocked ? (
@@ -289,17 +325,27 @@ function Row({
               <span className={styles.owner}>{owner} /</span>
               <input
                 value={row.repo}
+                title={`${owner}/${row.repo}`}
                 disabled={disabled}
                 spellCheck={false}
                 autoComplete="off"
                 aria-label={t("move.many.repoLabel", { name: row.name, ...plain })}
                 aria-invalid={row.nameProblem !== undefined || undefined}
                 onChange={(event) => flow.rename(row.id, event.target.value)}
+                // Enter takes the name, and nothing else: only the button starts the moves.
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                }}
               />
             </span>
             {row.nameProblem !== undefined && (
               <span className={styles.rowProblem} role="alert">
-                {t(`move.many.name.${row.nameProblem}` as "move.many.name.nameTaken")}
+                {t(`move.many.name.${row.nameProblem}` as "move.many.name.nameTaken", {
+                  other: row.sameAs ?? "",
+                  ...plain,
+                })}
               </span>
             )}
             {failed && row.nameProblem === undefined && (

@@ -79,3 +79,58 @@ p.more[class] {
     white-space: normal;
   }
 }
+
+/* What is nowhere already, whatever people do: said apart, not as a danger. */
+.nowhere {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border);
+  border-radius: 4px;
+}
+
+p.nowhereText[class] {
+  margin: 0 0 8px;
+  color: var(--aq-text);
+}
+
+.nowhere .files {
+  background: var(--aq-bg-menu);
+}
+
+/* A command to copy, as typed. */
+.command {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: var(--aq-bg-input);
+  border-radius: 3px;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  color: var(--aq-text-strong);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--aq-font-12);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.copy {
+  flex: none;
+  padding: 2px;
+  color: var(--aq-text-muted);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.copy:hover,
+.copy:focus-visible {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}

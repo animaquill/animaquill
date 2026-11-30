@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { DialogRequest, FormAnswer, ProgressRequest } from "../workbench/dialogs.ts";
 import { useWorkbench } from "./context.ts";
@@ -336,6 +343,11 @@ function Dialog({ request }: { request: QuestionRequest }) {
 export function DialogHost() {
   const { dialogs } = useWorkbench();
   const request = useSyncExternalStore(dialogs.subscribe, dialogs.getSnapshot);
+  // The last dialog gone: the keyboard back where it was, see `Dialogs.focusBack`.
+  const showing = request !== undefined;
+  useEffect(() => {
+    if (!showing) dialogs.focusBack();
+  }, [showing, dialogs]);
   if (!request) return null;
   if (request.kind === "progress") return <Progress key={request.id} request={request} />;
   if (request.kind === "form") return <Form key={request.id} request={request} />;

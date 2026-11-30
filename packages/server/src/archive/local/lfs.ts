@@ -188,11 +188,25 @@ export const lfsReadFrom = async (
   return { start: range.start, size: read.size, body: read.body };
 };
 
-/** Every object a repository has, by its oid, as `git lfs` keeps them: what is named otherwise is not one. */
-export const lfsObjectsIn = async (disk: Disk, gitdir: string): Promise<LfsObject[]> => {
+/**
+ * Every object a repository has, by its oid, as `git lfs` keeps them: what is named otherwise is not
+ * one. A folder that cannot be read counts as empty, unless `strict`: then only one that is not there
+ * does, and any other failure rejects, as where the list says what would be lost (copy.ts of moves).
+ */
+export const lfsObjectsIn = async (
+  disk: Disk,
+  gitdir: string,
+  options: { readonly strict?: boolean } = {},
+): Promise<LfsObject[]> => {
   const root = join(gitdir, "lfs", "objects");
   const found: LfsObject[] = [];
-  const names = async (path: string) => (await disk.readdir(path).catch(() => [])).toSorted();
+  const names = async (path: string) =>
+    (
+      await disk.readdir(path).catch((error: unknown) => {
+        if (options.strict === true && codeOf(error) !== "ENOENT") throw error;
+        return [] as string[];
+      })
+    ).toSorted();
   for (const first of await names(root)) {
     if (!/^[0-9a-f]{2}$/.test(first)) continue;
     for (const second of await names(join(root, first))) {

@@ -236,7 +236,7 @@ export interface CardStatus {
    */
   readonly move?: {
     readonly percent: number;
-    readonly state: "going" | "paused" | "waits" | "stopped";
+    readonly state: "going" | "queued" | "paused" | "waits" | "stopped";
   };
 }
 
@@ -342,6 +342,16 @@ export function cardMoveStatus(
   now = Date.now(),
 ): CardStatus | undefined {
   if (!move || card.source.kind !== "cloud" || platformOf(card)?.unusable) return undefined;
+  // Waiting its turn: one moves at a time.
+  if (move.queued !== undefined)
+    return {
+      place: "cloud",
+      text:
+        move.queued > 0 ? t("move.card.queued", { count: move.queued }) : t("move.card.queuedNext"),
+      tone: "plain",
+      hint: t("move.card.queuedHint"),
+      move: { percent: 0, state: "queued" },
+    };
   const line = moveLine(
     {
       phase: move.phase,

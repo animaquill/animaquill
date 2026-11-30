@@ -80,21 +80,26 @@ export class MovedCopyFlow {
    */
   async remove(): Promise<number | undefined> {
     const removeCopy = this.#moves.removeCopy;
-    if (!this.canRemove || !removeCopy) return undefined;
+    const seen = this.#snapshot.check;
+    if (!this.canRemove || !removeCopy || !seen) return undefined;
     this.#turn += 1;
     this.#set({ stage: "removing", failure: undefined });
     try {
-      const { bytes } = await removeCopy.call(this.#moves, this.project);
+      // What people saw goes with it, or nothing goes.
+      const { bytes } = await removeCopy.call(this.#moves, this.project, seen.confirm);
       this.#set({ stage: "removed", removed: bytes });
       return bytes;
     } catch (error) {
-      if (error instanceof RepositoryRefused && error.code === "copyKept" && error.copy) {
-        const before = this.#snapshot.check;
+      if (
+        error instanceof RepositoryRefused &&
+        (error.code === "copyKept" || error.code === "copyChanged") &&
+        error.copy
+      ) {
+        // As the server found it now, for people to look at again.
         this.#set({
           stage: "ready",
-          ...(before && {
-            check: { ...before, ...error.copy, checkedAt: Date.now() },
-          }),
+          check: { ...seen, ...error.copy, checkedAt: Date.now() },
+          failure: error.code === "copyChanged" ? "copyChanged" : undefined,
         });
       } else this.#set({ stage: "ready", failure: troubleOf(error) });
       return undefined;

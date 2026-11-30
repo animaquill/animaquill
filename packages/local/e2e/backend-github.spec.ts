@@ -419,7 +419,7 @@ test("the projects still saved here go to GitHub all at once from the settings, 
   /** Pictures as narrow as 760, in both themes. */
   const narrow = async (name: string, target: Locator) => {
     await page.setViewportSize({ width: 760, height: 900 });
-    await shoot(page, info, name, target);
+    await shoot(page, info, name, target, [520]);
     await page.setViewportSize({ width: 1440, height: 900 });
   };
   const faults = (query: string) =>
@@ -435,14 +435,8 @@ test("the projects still saved here go to GitHub all at once from the settings, 
     .getByRole("button", { name: "断开" })
     .click();
   await expect(steps.locator('[data-step="connect"]')).toHaveAttribute("data-state", "current");
+  // Without loading the page again: where new projects go follows the account at once.
   await closeSettings(page);
-  // As the page next starts: the account says where new projects go now.
-  await page.reload();
-  await expect(page.locator("[data-cloud-list]").first()).toHaveAttribute(
-    "data-cloud-list",
-    "ready",
-    { timeout: 30_000 },
-  );
   const names = ["批量一", "批量二", "批量三", "批量四"];
   const ids: string[] = [];
   for (const name of names) {
@@ -537,9 +531,8 @@ test("the projects still saved here go to GitHub all at once from the settings, 
     await expect(
       dialog.locator(`[data-move-many-row="${id}"]`).getByRole("checkbox"),
     ).toBeChecked();
-  await expect(dialog.getByRole("textbox", { name: "「批量一」的仓库名" })).toHaveValue(
-    "pi-liang-yi",
-  );
+  const firstName = dialog.getByRole("textbox", { name: "「批量一」的仓库名" });
+  await expect(firstName).toHaveValue("pi-liang-yi");
   await expect(dialog.locator("[data-move-many-total]")).toContainText("共 3 个项目，大文件");
   await expect(dialog).toContainText("以 GitHub 为准");
   const start = dialog.locator("[data-move-many-start]");
@@ -547,6 +540,11 @@ test("the projects still saved here go to GitHub all at once from the settings, 
   await expect(start).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /我知道：放进去以后不能单独删掉/ }).check();
   await expect(start).toBeEnabled();
+  // Enter takes the name, and starts nothing: only the button does.
+  await firstName.press("Enter");
+  await expect(firstName).not.toBeFocused();
+  await expect(dialog).toBeVisible();
+  expect((await api(page, `/api/projects/${ids[0]}/repository/move`)).phase).not.toBe("pushing");
   await narrow("move-many-dialog", dialog);
   await start.click();
   await expect(dialog).toHaveCount(0, { timeout: 60_000 });
@@ -579,6 +577,8 @@ test("the projects still saved here go to GitHub all at once from the settings, 
   // Room again, slowly: how far, on the card.
   await faults("lfsQuota=0&lfsDelayMs=20000");
   expect(await change(page, `/api/projects/${ids[1]}/repository/move/resume`)).toBe(200);
+  // Gone on elsewhere (here by hand): a page opened now sees it so at once.
+  await page.reload();
   await expect(stoppedCard).toContainText(/正在搬到 GitHub \d+%/, { timeout: 60_000 });
   await expect(stoppedCard.locator('[data-move-state="going"]')).toBeVisible();
   await narrow("card-going", stoppedCard);
@@ -620,7 +620,11 @@ test("the projects still saved here go to GitHub all at once from the settings, 
   await expect(page.getByText(/^已删掉搬之前的本机仓库，腾出 /)).toBeVisible({ timeout: 60_000 });
   expect(existsSync(join(backend.dataDir, "repos", `${ids[0]}.git`))).toBe(false);
   await expect(properties).not.toContainText("还在服务器上留着一份", { timeout: 30_000 });
-  await properties.getByRole("button", { name: "关闭项目属性" }).click();
+  // The keyboard is back in the properties, where the row that opened the dialog was: Escape
+  // closes them.
+  await expect(properties.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(properties).toBeHidden();
   await toStart(page);
 
   // A project deleted once it moved: its copy of before is listed to restore, last, said moved.
@@ -630,7 +634,17 @@ test("the projects still saved here go to GitHub all at once from the settings, 
     .getByRole("dialog", { name: "删除在线项目“批量四”？" })
     .getByRole("button", { name: "删除在线项目" })
     .click();
-  await expect(card(page, "批量四")).toHaveCount(0, { timeout: 60_000 });
+  // Where its last change is not on GitHub yet, it is asked about that too: deleted all the same
+  // (this browser may keep its own copy then, which is not the server's any more).
+  const anyway = page.getByRole("button", { name: /^仍然删除/ });
+  const listed = async () =>
+    ((await api(page, "/api/projects")).projects as { id: string }[]).some(
+      (each) => each.id === ids[3],
+    );
+  await expect(async () => {
+    if (await anyway.isVisible()) await anyway.click();
+    expect(await listed()).toBe(false);
+  }).toPass({ timeout: 90_000 });
   await page.locator('[data-new="openRepository"]').click();
   const opening = page.getByRole("dialog", { name: "从仓库打开" });
   const source = opening.getByRole("radiogroup", { name: "仓库在哪" });

@@ -43,6 +43,46 @@ export const readRef = async (
   return undefined;
 };
 
+/**
+ * Every branch and tag a repository has, and what each names, loose or packed (a loose one in place
+ * of its packed one, as Git reads them). Rejects for anything that cannot be read, but a folder or a
+ * file that is not there: what it says has to be all of it (copy.ts of moves).
+ */
+export const listRefs = async (disk: Disk, gitdir: string): Promise<Map<string, string>> => {
+  const refs = new Map<string, string>();
+  try {
+    const packed = (await disk.readFile(join(gitdir, "packed-refs"))).toString("utf8");
+    for (const line of packed.split("\n")) {
+      if (line.startsWith("#") || line.startsWith("^")) continue;
+      const [sha, name] = line.trim().split(" ");
+      if (name?.startsWith("refs/") && sha && SHA.test(sha)) refs.set(name, sha);
+    }
+  } catch (error) {
+    if (codeOf(error) !== "ENOENT") throw error;
+  }
+  const walk = async (folder: string) => {
+    let names: string[];
+    try {
+      names = await disk.readdir(join(gitdir, folder));
+    } catch (error) {
+      if (codeOf(error) === "ENOENT") return;
+      throw error;
+    }
+    for (const name of names.toSorted()) {
+      if (name.endsWith(".lock")) continue;
+      const path = `${folder}/${name}`;
+      const stat = await disk.stat(join(gitdir, path));
+      if (stat?.isDirectory()) await walk(path);
+      else if (stat?.isFile()) {
+        const text = (await disk.readFile(join(gitdir, path))).toString("utf8").trim();
+        if (SHA.test(text)) refs.set(path, text);
+      }
+    }
+  };
+  await walk("refs");
+  return refs;
+};
+
 /** Whether the repository has any branch or tag at all, loose or packed. */
 export const hasAnyRef = async (disk: Disk, gitdir: string): Promise<boolean> => {
   const walk = async (folder: string): Promise<boolean> => {

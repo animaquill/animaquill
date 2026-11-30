@@ -83,9 +83,11 @@ import type { SessionCredentials } from "../auth/credentials.ts";
  *   (`CopyCheck`: how large, what of it GitHub does not have, and what keeps it from being taken
  *   away, as found now); notMoved (409), removed (409), linkChanged (409, saved to another
  *   repository since), unavailable (503).
- * - `DELETE /api/projects/:id/repository/moved-copy`: takes it away, once found again under the
- *   lock of archives that GitHub has all of it: 200 `{bytes, removedAt}`; copyKept (409, with
- *   `problems` and `files`), busy (429), and as above.
+ * - `DELETE /api/projects/:id/repository/moved-copy?confirm=<CopyCheck.confirm>`: takes it away,
+ *   once found again under the lock of archives that GitHub has all of it, and that what goes with
+ *   it is what people saw: 200 `{bytes, removedAt}`; copyKept (409, with `problems`, `files`,
+ *   `refs`, `confirm`), copyChanged (409, the same: what goes with it is another list now), invalid
+ *   (400, no `confirm`), busy (429), and as above.
  * - `GET /api/repository-moves`: `MovesOverview`, for moving many at once: the projects saved
  *   here, the moves on their way, and the copies of before a move still on the disk.
  *
@@ -602,13 +604,19 @@ export const repositoryRoutes = async (app: FastifyInstance, options: Repository
       return answer(reply, () => who.service.moves.copy(who.user, request.params.id));
     },
   );
-  app.delete<{ Params: Params }>(
+  app.delete<{ Params: Params; Querystring: { confirm?: string } }>(
     "/api/projects/:id/repository/moved-copy",
     { ...manage, preHandler: guard },
     async (request, reply) => {
       const who = await signedIn(request, reply, limits.change);
       if (!who) return reply;
-      return answer(reply, () => who.service.moves.removeCopy(who.user, request.params.id));
+      // What people saw goes with it, or nothing goes: see `CopyCheck.confirm`.
+      const confirm = request.query.confirm;
+      if (typeof confirm !== "string" || !/^[0-9a-f]{64}$/.test(confirm))
+        return reply.code(400).send({ error: "invalid" });
+      return answer(reply, () =>
+        who.service.moves.removeCopy(who.user, request.params.id, confirm),
+      );
     },
   );
   app.get(

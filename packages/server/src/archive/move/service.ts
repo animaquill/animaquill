@@ -116,9 +116,17 @@ export interface MovesOverview {
     readonly percent?: number;
     readonly reason?: string;
     readonly target?: string;
+    /**
+     * Waits its turn in the queue (one moves at a time): how many go before it, the one in hand
+     * included. Missing for the one in hand, and for one that waits for anything else.
+     */
+    readonly queued?: number;
   }[];
   readonly copies: { readonly count: number; readonly bytes: number };
 }
+
+/** The phases of a move that goes by itself, in hand or waiting its turn in the queue. */
+const IN_TURN: readonly MovePhase[] = ["pushing", "uploading", "catchingUp", "switching"];
 
 /** The phases in which people may still cancel. */
 const CANCELLABLE: readonly MovePhase[] = [
@@ -192,8 +200,8 @@ export class MoveService {
   }
 
   /** Takes the copy of before the move of a project away, once all of it is found on GitHub. */
-  async removeCopy(_user: SignedIn, projectId: string): Promise<CopyRemoved> {
-    return this.#copies.remove(projectId);
+  async removeCopy(_user: SignedIn, projectId: string, confirm: string): Promise<CopyRemoved> {
+    return this.#copies.remove(projectId, confirm);
   }
 
   /** See `MovesOverview`: of the projects the person may manage. */
@@ -241,9 +249,28 @@ export class MoveService {
       if (row.phase !== null && MOVING_PHASES.includes(row.phase)) {
         const { move } = await moveSummaryOf(db, row.id);
         const [target] = await db
-          .select({ owner: repoMoves.ownerLogin, name: repoMoves.name })
+          .select({
+            owner: repoMoves.ownerLogin,
+            name: repoMoves.name,
+            progress: repoMoves.progress,
+            updatedAt: repoMoves.updatedAt,
+          })
           .from(repoMoves)
           .where(eq(repoMoves.projectId, row.id));
+        // Not in hand, and not waiting for anything but its turn: queued behind those before it.
+        let queued: number | undefined;
+        if (target && IN_TURN.includes(row.phase) && target.progress.runningAt === undefined) {
+          const [ahead] = await db
+            .select({ n: count() })
+            .from(repoMoves)
+            .where(
+              and(
+                inArray(repoMoves.phase, [...IN_TURN]),
+                sql`(${repoMoves.progress} ? 'runningAt' or ${repoMoves.updatedAt} < ${target.updatedAt})`,
+              ),
+            );
+          queued = ahead?.n ?? 0;
+        }
         moves.push({
           id: row.id,
           name: row.name,
@@ -251,6 +278,7 @@ export class MoveService {
           ...(move?.percent !== undefined && { percent: move.percent }),
           ...(move?.reason !== undefined && { reason: move.reason }),
           ...(target?.owner && target.name && { target: `${target.owner}/${target.name}` }),
+          ...(queued !== undefined && { queued }),
         });
         continue;
       }

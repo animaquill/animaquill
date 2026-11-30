@@ -234,6 +234,21 @@ export class RepoMover {
     const now = this.#now();
     if (row.phase === "waiting" && row.nextAttemptAt !== null && row.nextAttemptAt > now)
       return { kind: "waiting", at: row.nextAttemptAt };
+    // In hand now: the others wait their turn, as people see.
+    await this.#progress(projectId, { runningAt: now.toISOString() });
+    try {
+      return await this.#runOnce(row);
+    } finally {
+      await this.#options.db
+        .update(repoMoves)
+        .set({ progress: sql`${repoMoves.progress} - 'runningAt'` })
+        .where(eq(repoMoves.projectId, projectId))
+        .catch(() => {});
+    }
+  }
+
+  async #runOnce(row: MoveRow): Promise<MoveOutcome> {
+    const projectId = row.projectId;
     try {
       await this.#move(row);
       const done = await this.#row(projectId);

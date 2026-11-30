@@ -1248,6 +1248,11 @@
         "left": "还有 {{count}} 个项目存在本机仓库里，可以连同存档历史和大文件一起搬到 GitHub。",
         "none": "本机仓库里没有还没搬的项目了。",
         "going": "正在搬 {{count}} 个：{{names}}",
+        "goingQueued": "正在搬 {{names}}，排队 {{queued}} 个",
+        "queued": "排队 {{count}} 个：{{names}}",
+        "andMore": "等",
+        "quota": "{{names}}这 {{count}} 个项目停下了：GitHub 的大文件额度满了。",
+        "stoppedMany": "{{count}} 个项目停下了",
         "stopped": "「{{name}}」{{line}}",
         "show": "打开处理"
       },
@@ -5657,10 +5662,14 @@
       "dialog": {
         "title": "删掉搬之前的本机仓库？",
         "message": "删掉服务器上的 {{dir}}（{{size}}）？项目已经全部在 GitHub 上的 {{repo}} 里了（最后一次核对：{{when}}）。删了不能恢复。",
+        "messageSome": "删掉服务器上的 {{dir}}（{{size}}）？项目的存档历史和能搬的文件都已经在 GitHub 上的 {{repo}} 里了（最后一次核对：{{when}}）。删了不能恢复。",
         "messageKept": "服务器上的 {{dir}}（{{size}}）现在不能删：",
         "checking": "正在核对 GitHub 上是不是都有了…",
         "checkFailed": "没能核对，现在不能删。",
-        "onlyHere": "GitHub 上没有下面 {{count}} 个大文件（共 {{size}}）。删了以后，撤销到用它们的版本时就取不到了：",
+        "onlyHere": "下面这些只在这一份里（{{count}} 个大文件，共 {{size}}），删了就没有了，撤销到用它们的版本时也取不到：",
+        "onlyHereRefs": "下面这些分支和标签只在这一份里，删了就没有了：",
+        "nowhere": "下面 {{count}} 个大文件（共 {{size}}）本来就缺或已经坏了，删不删都取不到：",
+        "copyCommand": "复制命令",
         "more": "另有 {{count}} 个没有列出来。",
         "confirm": "删掉（{{size}}）",
         "confirmBare": "删掉",
@@ -5671,9 +5680,13 @@
         "tooLarge": "超过 2 GB，GitHub 不收",
         "notMoved": "只在这一份里",
         "bad": "这一份里的已经坏了",
-        "missing": "这一份里也没有"
+        "missing": "这一份里也没有",
+        "branch": "分支，GitHub 上没有",
+        "tag": "标签，GitHub 上没有"
       },
       "problem": {
+        "copyUnreadable": "读不出服务器上这一份里的东西（{{reason}}），没法确认 GitHub 上都有了。",
+        "changedNow": "删的时候有人往这一份里推了东西，已经放回原处，什么都没删。",
         "pushedHere": "搬走以后有人往这一份里推过新的提交，这些提交只在这里，GitHub 上的 {{repo}} 没有。",
         "notOnGitHub": "GitHub 上 {{repo}} 的分支里找不到搬过去时的那次存档，可能被改写过。",
         "objectsMissing": "搬过去的{{files}}在 GitHub 上的 {{repo}} 里找不到了。",
@@ -5683,7 +5696,9 @@
         "other": "现在不能删（{{code}}）。"
       },
       "fix": {
-        "pushedHere": "把这些提交推到 GitHub 上的 {{repo}} 以后再核对一次；在那之前这一份留着。",
+        "copyUnreadable": "检查一下服务器上这个文件夹的权限和磁盘，再核对一次；在那之前这一份留着。",
+        "changedNow": "再核对一次。",
+        "pushedHere": "要留下这些提交：用下面的命令把它们推到 GitHub 上的新分支 from-local-copy，在 GitHub 上合并进项目的分支以后再核对一次。不需要的话，这一份先留着就行，不影响项目。",
         "notOnGitHub": "确认 GitHub 上的历史没问题之前，先留着这一份。",
         "objectsMissing": "这一份里还有它们，先留着。",
         "inUseMissing": "先在项目里把它们换成别的文件或删掉，再来删。",
@@ -5698,6 +5713,7 @@
         "linkChanged": "项目后来换了仓库，这一份不再是它搬之前的那一份，不能在这里删。",
         "notMoved": "这个项目没有搬过。",
         "signedOut": "登录已失效，请重新登录。",
+        "copyChanged": "要删的清单刚才变了，看一下再删。",
         "other": "没能删（{{code}}），请再试一次。"
       },
       "done": "已删掉搬之前的本机仓库，腾出 {{size}}。"
@@ -5719,7 +5735,9 @@
       "total": "共 {{count}} 个项目，大文件 {{size}}",
       "totalNoLfs": "共 {{count}} 个项目，没有大文件",
       "totalNone": "没有选项目",
-      "stillCounting": "还在清点…",
+      "stillCounting": "清点 {{done}} / {{count}}",
+      "waitCounting": "清点完才能开始。",
+      "filter": "按名字找项目",
       "footer": "关掉页面也会接着搬，进度在开始页的卡片上。",
       "start": "搬 {{count}} 个项目（{{size}}）",
       "startBare": "搬 {{count}} 个项目",
@@ -5728,7 +5746,7 @@
       "starting": "正在开始 {{done}} / {{count}}…",
       "started": "已排上：{{repo}}",
       "name": {
-        "duplicate": "和另一个项目的仓库名一样",
+        "duplicate": "和「{{other}}」的仓库名一样，换一个",
         "nameTaken": "GitHub 上已经有同名仓库，换一个名字",
         "empty": "仓库名不能为空",
         "tooLong": "仓库名最长 100 个字符",
@@ -5751,6 +5769,11 @@
         "other": "没能开始（{{code}}）。"
       },
       "done": "{{count}} 个项目开始搬到 GitHub，一个接一个地搬，进度在开始页的卡片上。"
+    },
+    "card": {
+      "queued": "排队中，前面还有 {{count}} 个",
+      "queuedNext": "排队中，下一个就是它",
+      "queuedHint": "一次只搬一个项目，轮到它时自动开始。关掉页面也会接着搬。"
     },
     "cancel": {
       "title": "取消搬到 GitHub？",

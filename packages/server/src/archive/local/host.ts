@@ -33,7 +33,7 @@ import {
   treeBytes,
   type TreeItem,
 } from "./objects.ts";
-import { hasAnyRef, moveRef, readRef } from "./refs.ts";
+import { hasAnyRef, listRefs, moveRef, readRef } from "./refs.ts";
 import {
   isTheObject,
   lfsHaveOf,
@@ -550,9 +550,29 @@ export class LocalGitRepoHost implements RepoHost<LocalPlace> {
       await this.#whole(join(gitdir, "config"), Buffer.from(kept.join("\n"), "utf8"));
   }
 
-  /** The objects of Git LFS a repository has on its disk, each as large as it is there. */
+  /**
+   * The objects of Git LFS a repository has on its disk, each as large as it is there: all of them,
+   * or it rejects (a folder of them that cannot be read is not an empty one).
+   */
   async lfsObjectsHere(place: { readonly dir: string }): Promise<LfsObject[]> {
-    return lfsObjectsIn(this.#disk, this.#gitdir(place));
+    return lfsObjectsIn(this.#disk, this.#gitdir(place), { strict: true });
+  }
+
+  /** Every branch and tag of a repository, and what each names: all of them, or it rejects. */
+  async refsOf(place: { readonly dir: string }): Promise<Map<string, string>> {
+    return listRefs(this.#disk, this.#gitdir(place));
+  }
+
+  /** ...of one set aside to be taken away (`setAsideToRemove`). */
+  async refsOfSetAside(place: { readonly dir: string }): Promise<Map<string, string>> {
+    return listRefs(this.#disk, this.#removingOf(place));
+  }
+
+  /** Whether a repository is set aside to be taken away, and known to go (its mark). */
+  async setAsideState(place: { readonly dir: string }): Promise<"none" | "unmarked" | "marked"> {
+    const at = this.#removingOf(place);
+    if (!(await this.#disk.stat(at))) return "none";
+    return (await this.#disk.stat(join(at, REMOVED_MARK))) ? "marked" : "unmarked";
   }
 
   /** Where a repository is while it is being taken away, see `REMOVING_FOLDER`. */

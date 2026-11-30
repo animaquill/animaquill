@@ -395,6 +395,15 @@ const copyFilesOf = (value: unknown): MovedCopyFile[] =>
       })
     : [];
 
+const copyRefsOf = (value: unknown): { name: string; sha: string }[] =>
+  Array.isArray(value)
+    ? value.slice(0, 1000).flatMap((each) => {
+        const name = isObject(each) ? text(each.name) : undefined;
+        const sha = isObject(each) ? text(each.sha) : undefined;
+        return name === undefined || sha === undefined ? [] : [{ name, sha }];
+      })
+    : [];
+
 /** The copy of before a move, as the platform said it, read field by field. */
 export const movedCopyOf = (value: unknown): MovedCopyCheck => {
   if (!isObject(value) || text(value.dir) === undefined)
@@ -403,12 +412,15 @@ export const movedCopyOf = (value: unknown): MovedCopyCheck => {
   const files = copyFilesOf(value.files);
   return {
     dir: text(value.dir) as string,
+    path: text(value.path) ?? (text(value.dir) as string),
     bytes: count(value.bytes) ?? 0,
     checkedAt: count(value.checkedAt) ?? Date.now(),
     problems: copyProblemsOf(value.problems),
     files,
     filesCount: count(value.filesCount) ?? files.length,
     filesBytes: count(value.filesBytes) ?? files.reduce((sum, file) => sum + file.size, 0),
+    refs: copyRefsOf(value.refs),
+    confirm: text(value.confirm) ?? "",
     target: { fullName: text(target.fullName) ?? "", url: text(target.url) ?? "" },
   };
 };
@@ -448,6 +460,7 @@ export const movesOverviewOf = (value: unknown): MovesOverview => {
           ...optional("percent", count(each.percent)),
           ...optional("reason", text(each.reason)),
           ...optional("target", text(each.target)),
+          ...optional("queued", count(each.queued)),
         },
       ];
     }),
@@ -512,6 +525,7 @@ const CODES: ReadonlySet<string> = new Set<RepositoryRefusal>([
   "removed",
   "linkChanged",
   "copyKept",
+  "copyChanged",
 ]);
 
 /**
@@ -636,12 +650,14 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
         Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
       ),
       ...optional("blockers", blockersOf(answer.blockers)),
-      ...(answer.error === "copyKept" && {
+      ...((answer.error === "copyKept" || answer.error === "copyChanged") && {
         copy: {
           problems: copyProblemsOf(answer.problems),
           files: copyFilesOf(answer.files),
           filesCount: count(answer.filesCount) ?? 0,
           filesBytes: count(answer.filesBytes) ?? 0,
+          refs: copyRefsOf(answer.refs),
+          confirm: text(answer.confirm) ?? "",
         },
       }),
     });
@@ -767,10 +783,10 @@ export function browserRepository(options: BrowserRepositoryOptions): Repository
           await call("GET", projectPath(project, "repository/moved-copy"), undefined, changeMs),
         );
       },
-      async removeCopy(project) {
+      async removeCopy(project, confirm) {
         const answer = await call(
           "DELETE",
-          projectPath(project, "repository/moved-copy"),
+          projectPath(project, `repository/moved-copy?confirm=${encodeURIComponent(confirm)}`),
           undefined,
           changeMs,
         );

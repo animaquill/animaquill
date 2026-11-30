@@ -144,6 +144,27 @@ describe("large files of a repository here, on the disk", () => {
     expect(await lfsObjectsIn(nodeDisk(), gitdir)).toEqual([objectOf(data)]);
   });
 
+  test("a folder of objects that cannot be read is empty for the sweeps, and rejects where the list has to be whole", async () => {
+    const data = randomBytes(1000);
+    expect(
+      await lfsPutInto(nodeDisk(), gitdir, "linux", objectOf(data), staged(data, "r.part")),
+    ).toBe("put");
+    const disk: Disk = {
+      ...nodeDisk(),
+      readdir: async (path) => {
+        if (path.includes(join("lfs", "objects"))) throw errno("EACCES");
+        return nodeDisk().readdir(path);
+      },
+    };
+    expect(await lfsObjectsIn(disk, gitdir)).toEqual([]);
+    await expect(lfsObjectsIn(disk, gitdir, { strict: true })).rejects.toMatchObject({
+      code: "EACCES",
+    });
+    // A repository without any: empty either way.
+    rmSync(join(gitdir, "lfs"), { recursive: true, force: true });
+    expect(await lfsObjectsIn(nodeDisk(), gitdir, { strict: true })).toEqual([]);
+  });
+
   test("is copied where the staging folder is on another disk, and checked all the same", async () => {
     const data = randomBytes(100_000);
     const disk = failing((op) => (op === "link" ? errno("EXDEV") : undefined));

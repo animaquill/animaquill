@@ -41,6 +41,7 @@ import { Archiver } from "../archiver.ts";
 import { ProjectExporter } from "../exporter.ts";
 import { GitHubPersonRepos } from "../github-host.ts";
 import { LocalGitRepoHost } from "../local/host.ts";
+import { nodeDisk } from "../local/disk.ts";
 import { lfsPathOf } from "../local/lfs.ts";
 import { Rebuilder } from "../rebuild.ts";
 import { RepoHosts, type LocalPlace } from "../repo-host.ts";
@@ -149,13 +150,17 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
   const rebuilder = () =>
     new Rebuilder({ db: t.db, hosts, exporter, log: quiet, now: () => w.time.now });
   const service = (
-    options: { rebuild?: (project: string) => Promise<void>; copyCrashes?: CopyCrashes } = {},
+    options: {
+      rebuild?: (project: string) => Promise<void>;
+      copyCrashes?: CopyCrashes;
+      local?: LocalGitRepoHost;
+    } = {},
   ) =>
     new RepositoryService({
       db: t.db,
       host: w.host,
       people: new GitHubPersonRepos({ apiUrl: API, fetch: w.github.fetch }),
-      local: host,
+      local: options.local ?? host,
       tokenFor: async () => w.github.grant(w.person),
       enqueue: async (job) => {
         archivesQueued.push(job.project);
@@ -1396,12 +1401,14 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
       .from(lfsObjects)
       .where(and(eq(lfsObjects.provider, "local"), eq(lfsObjects.repoId, m.place.repoId)));
   const removing = () => join(dataDir, "repos", ".removing");
+  /** What the dialog shows people of the copy, as it asks before taking it away. */
+  const seen = (s: Moved) => service().moves.copy(user(), s.m.project);
   /** Taking the copy away is refused for `code`, and nothing of it changed. */
   const kept = async (s: Moved, code: string) => {
     const rows = (await localRows(s.m)).length;
     const files = git(s.m.gitdir, "count-objects", "-v");
     const error = await service()
-      .moves.removeCopy(user(), s.m.project)
+      .moves.removeCopy(user(), s.m.project, (await seen(s)).confirm)
       .then(
         () => undefined,
         (refused: unknown) =>
@@ -1433,7 +1440,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     // Downloads of what GitHub does not have come from it meanwhile.
     expect((await l.download(s.m.project, s.before, "bytes=0-")).status).toBe(206);
 
-    const removed = await service().moves.removeCopy(user(), s.m.project);
+    const removed = await service().moves.removeCopy(user(), s.m.project, checked.confirm);
     expect(removed.bytes).toBe(checked.bytes);
     expect(existsSync(s.m.gitdir)).toBe(false);
     expect(readdirSync(removing())).toEqual([]);
@@ -1444,7 +1451,9 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     expect((await l.download(s.m.project, s.before, "bytes=0-")).status).toBe(410);
     expect((await l.download(s.m.project, s.now, "bytes=0-")).status).toBe(206);
     expect((await service().moves.status(user(), s.m.project)).copy).toBeUndefined();
-    await expect(service().moves.removeCopy(user(), s.m.project)).rejects.toMatchObject({
+    await expect(
+      service().moves.removeCopy(user(), s.m.project, checked.confirm),
+    ).rejects.toMatchObject({
       code: "removed",
     });
     // Tidying up again writes nothing where it was.
@@ -1552,7 +1561,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
         afterAside: () => {
           throw new Crash("died");
         },
-      }).moves.removeCopy(user(), s.m.project),
+      }).moves.removeCopy(user(), s.m.project, (await seen(s)).confirm),
     ).rejects.toThrow("died");
     // A crash that is no exception leaves it set aside: as the process that died left it.
     expect(existsSync(join(s.m.gitdir, "HEAD"))).toBe(true);
@@ -1568,7 +1577,7 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
         afterNoted: () => {
           throw new Crash("died later");
         },
-      }).moves.removeCopy(user(), s.m.project),
+      }).moves.removeCopy(user(), s.m.project, (await seen(s)).confirm),
     ).rejects.toThrow("died later");
     expect(existsSync(s.m.gitdir)).toBe(false);
     expect(readdirSync(removing())).toEqual([`${s.m.project}.git`]);
@@ -1577,6 +1586,104 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
     expect(await finishRemovals(t.db, host, quiet)).toEqual({ removed: 1, back: 0 });
     expect(readdirSync(removing())).toEqual([]);
     expect(existsSync(s.m.gitdir)).toBe(false);
+  });
+
+  test("not where the copy does not read: what cannot be listed is not said to be on GitHub", async () => {
+    const s = await movedWithOld();
+    const disk = nodeDisk();
+    const failing = new LocalGitRepoHost({
+      dataDir,
+      log: quiet,
+      disk: {
+        ...disk,
+        readdir: async (path) => {
+          if (path.includes(`${s.m.project}.git`) && path.includes(join("lfs", "objects")))
+            throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+          return disk.readdir(path);
+        },
+      },
+    });
+    const checked = await service({ local: failing }).moves.copy(user(), s.m.project);
+    expect(checked.problems).toContainEqual({ code: "copyUnreadable", reason: "EACCES" });
+    await expect(
+      service({ local: failing }).moves.removeCopy(user(), s.m.project, checked.confirm),
+    ).rejects.toMatchObject({ code: "copyKept" });
+    expect(existsSync(join(s.m.gitdir, "HEAD"))).toBe(true);
+    expect((await localRows(s.m)).length).toBe(2);
+    expect((await moveRow(s.m.project))!.copyRemovedAt).toBeNull();
+  });
+
+  test("only as people saw it: another list now, or a push as it is set aside, keeps it", async () => {
+    const s = await movedWithOld();
+    const saw = await seen(s);
+    // What goes with it changed since people looked: they look again.
+    await expect(
+      service().moves.removeCopy(user(), s.m.project, "0".repeat(64)),
+    ).rejects.toMatchObject({ code: "copyChanged", extra: { confirm: saw.confirm } });
+    const extra = randomBytes(3000);
+    const target = lfsPathOf(s.m.gitdir, oidOf(extra));
+    mkdirSync(join(target, ".."), { recursive: true });
+    writeFileSync(target, extra);
+    await expect(
+      service().moves.removeCopy(user(), s.m.project, saw.confirm),
+    ).rejects.toMatchObject({ code: "copyChanged" });
+    const again = await seen(s);
+    expect(again.files.map((file) => file.oid)).toContain(oidOf(extra));
+    // A push that comes in between the check and the rename: put back, nothing goes.
+    const tip = git(s.m.gitdir, "rev-parse", "main").trim();
+    await expect(
+      service({
+        copyCrashes: {
+          afterAside: () => {
+            writeFileSync(
+              join(removing(), `${s.m.project}.git`, "refs", "heads", "late"),
+              `${tip}\n`,
+            );
+          },
+        },
+      }).moves.removeCopy(user(), s.m.project, again.confirm),
+    ).rejects.toMatchObject({ code: "copyKept", extra: { problems: [{ code: "changedNow" }] } });
+    expect(existsSync(join(s.m.gitdir, "refs", "heads", "late"))).toBe(true);
+    expect(readdirSync(removing())).toEqual([]);
+    expect((await localRows(s.m)).length).toBe(2);
+    expect((await moveRow(s.m.project))!.copyRemovedAt).toBeNull();
+  });
+
+  test("a branch or tag only the copy has goes with it, said first; one GitHub has is not said", async () => {
+    const s = await movedWithOld();
+    const first = git(s.m.gitdir, "rev-list", "--max-parents=0", "main").trim();
+    git(s.m.gitdir, "tag", "v1", first);
+    rmSync(join(s.m.gitdir, "hooks", "pre-receive"));
+    const clone = join(dataDir, "side-branch");
+    git(dataDir, "clone", "-q", s.m.gitdir, clone);
+    git(clone, "checkout", "-q", "-b", "side");
+    writeFileSync(join(clone, "side.txt"), "side\n");
+    git(clone, "add", "-A");
+    git(clone, "commit", "-q", "-m", "side");
+    git(clone, "push", "-q", "origin", "side");
+    const side = git(clone, "rev-parse", "HEAD").trim();
+    const checked = await seen(s);
+    expect(checked.problems).toEqual([]);
+    expect(checked.refs).toEqual([{ name: "refs/heads/side", sha: side }]);
+    await service().moves.removeCopy(user(), s.m.project, checked.confirm);
+    expect(existsSync(s.m.gitdir)).toBe(false);
+  });
+
+  test("set aside by a request that could not put it back: the next one puts it back first, and goes on", async () => {
+    const s = await movedWithOld();
+    const saw = await seen(s);
+    mkdirSync(removing(), { recursive: true });
+    renameSync(s.m.gitdir, join(removing(), `${s.m.project}.git`));
+    // Looked at: back where it was, and as it was.
+    const checked = await seen(s);
+    expect(existsSync(join(s.m.gitdir, "HEAD"))).toBe(true);
+    expect(checked.confirm).toBe(saw.confirm);
+    renameSync(s.m.gitdir, join(removing(), `${s.m.project}.git`));
+    // Taken away: back first, checked, then gone.
+    await service().moves.removeCopy(user(), s.m.project, saw.confirm);
+    expect(existsSync(s.m.gitdir)).toBe(false);
+    expect(readdirSync(removing())).toEqual([]);
+    expect((await moveRow(s.m.project))!.copyRemovedAt).not.toBeNull();
   });
 
   test("once its project is deleted, the copy is listed last as moved, and restored it takes pushes again", async () => {
@@ -1635,6 +1742,23 @@ describe.skipIf(!TEST_DATABASE || !hasGit)("moving a repository here to GitHub",
         target: `${w.person.login}/${going.name}`,
       }),
     ]);
+    // Not in hand: waiting its turn. In hand: going.
+    expect(overview.moves[0]?.queued).toBeGreaterThanOrEqual(0);
+    await t.db
+      .update(repoMoves)
+      .set({
+        progress: sql`${repoMoves.progress} || '{"runningAt":"2026-11-30T00:00:00Z"}'::jsonb`,
+      })
+      .where(eq(repoMoves.projectId, going.m.project));
+    const inHand = await service().moves.overview(user());
+    expect(inHand.moves[0]?.queued).toBeUndefined();
+    // A run takes it in hand, and lets go of it as it ends.
+    await t.db
+      .update(repoMoves)
+      .set({ progress: sql`${repoMoves.progress} - 'runningAt'` })
+      .where(eq(repoMoves.projectId, going.m.project));
+    await mover().run(going.m.project);
+    expect((await moveRow(going.m.project))!.progress.runningAt).toBeUndefined();
     expect(overview.copies.count).toBe(1);
     expect(overview.copies.bytes).toBe((await service().moves.copy(user(), s.m.project)).bytes);
   });

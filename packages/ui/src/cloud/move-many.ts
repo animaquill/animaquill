@@ -15,17 +15,25 @@ import type { RepositoryTrouble } from "./repository-watch.ts";
 /**
  * Moving many projects saved to repositories of the server's own to GitHub at once (the design of
  * moving, 2.4), as the dialog of the settings shows it: every such project, chosen unless something
- * keeps it back, each into a new private repository named after it (the same name twice, or one
- * GitHub has already, gets "-2", "-3"), counted one after another as the dialog opens (what each
- * takes, and what keeps it back that only counting finds), and started one after another. The
- * server moves them one at a time in the order they were started; one that is kept back or turned
- * away keeps none of the others back. No DOM.
+ * keeps it back, each into a new private repository named after it, counted one after another as
+ * the dialog opens (what each takes, and what keeps it back that only counting finds), and started
+ * one after another. The server moves them one at a time in the order they were started; one that
+ * is kept back or turned away keeps none of the others back. No DOM.
+ *
+ * Names: only the rows chosen take one. Each that people did not type is its project's name ("片子"
+ * as pinyin), with "-2", "-3" where an earlier chosen row has it, or GitHub has it already; worked
+ * out again for all of them as any row is chosen, left out or renamed, so that one left out holds
+ * no name. One people typed is theirs: where it is another chosen row's too, or GitHub's, it says so,
+ * and with which row.
+ *
+ * Counting: only what is chosen and not kept back, one after another; a row chosen later is counted
+ * then.
  */
 
 /** Where the dialog is: reading the projects, showing them, starting them, all started. */
 export type MoveManyStage = "loading" | "failed" | "ready" | "starting" | "done";
 
-/** What keeps a name back: as `nameProblem` says, used twice in the dialog, or taken on GitHub. */
+/** What keeps a name back: as `nameProblem` says, another chosen row's, or taken on GitHub. */
 export type MoveManyNameProblem = NameProblem | "duplicate" | "nameTaken";
 
 export interface MoveManyRow {
@@ -44,6 +52,8 @@ export interface MoveManyRow {
   /** The repository it goes to, a new private one of this name. */
   readonly repo: string;
   readonly nameProblem: MoveManyNameProblem | undefined;
+  /** For "duplicate": the project of the row whose name it is too. */
+  readonly sameAs: string | undefined;
   readonly selected: boolean;
   /** How starting it went: "started", or why not. */
   readonly outcome: "started" | RepositoryTrouble | undefined;
@@ -69,9 +79,6 @@ export interface MoveManyOptions {
   readonly now?: () => number;
 }
 
-/** What starting turns away that is about the name, which another name helps. */
-const NAME_REFUSALS: ReadonlySet<string> = new Set(["nameTaken", "invalidName"]);
-
 export class MoveManyFlow {
   readonly #options: MoveManyOptions;
   readonly #emitter = new Emitter();
@@ -84,8 +91,16 @@ export class MoveManyFlow {
     startingId: undefined,
   };
   #closed = false;
-  /** Names people typed themselves: not changed for them, only said to be taken. */
-  readonly #typed = new Set<string>();
+  /** The name each row's project gives, before "-2". */
+  readonly #bases = new Map<string, string>();
+  /** Names people typed themselves, by row: theirs, only said to be taken. */
+  readonly #typed = new Map<string, string>();
+  /** Names GitHub has already (lower case). */
+  readonly #taken = new Set<string>();
+  /** Names GitHub was asked of already (lower case). */
+  readonly #asked = new Set<string>();
+  /** Counting goes on, one row after another. */
+  #pumping = false;
 
   constructor(options: MoveManyOptions) {
     this.#options = options;
@@ -97,11 +112,56 @@ export class MoveManyFlow {
   #set(change: Partial<MoveManySnapshot>): void {
     if (this.#closed) return;
     const next = { ...this.#snapshot, ...change };
+    const rows = change.rows ? this.#named(next.rows) : next.rows;
     const asksKnows =
       !this.#options.acknowledged() &&
-      next.rows.some((row) => row.selected && row.outcome !== "started" && row.lfsCount > 0);
-    this.#snapshot = { ...next, asksKnows };
+      rows.some((row) => row.selected && row.outcome !== "started" && row.lfsCount > 0);
+    this.#snapshot = { ...next, rows, asksKnows };
     this.#emitter.emit();
+  }
+
+  /**
+   * The names of the rows, worked out again, see above: in their order, each chosen row that people
+   * did not name takes its project's name, or the next one no earlier chosen row, no typed name and
+   * no repository on GitHub has.
+   */
+  #named(rows: readonly MoveManyRow[]): MoveManyRow[] {
+    const live = (row: MoveManyRow) =>
+      row.selected && row.blockers.length === 0 && row.outcome !== "started";
+    /** Who holds a name (lower case): a row, by its project's name. */
+    const held = new Map<string, MoveManyRow>();
+    for (const row of rows) if (row.outcome === "started") held.set(row.repo.toLowerCase(), row);
+    // What people typed for chosen rows holds its name first: theirs.
+    for (const row of rows) {
+      const typed = this.#typed.get(row.id);
+      if (typed !== undefined && live(row) && !held.has(typed.toLowerCase()))
+        held.set(typed.toLowerCase(), row);
+    }
+    return rows.map((row) => {
+      if (row.outcome === "started") return row;
+      const typed = this.#typed.get(row.id);
+      if (typed !== undefined) {
+        if (!live(row))
+          return { ...row, repo: typed, nameProblem: nameProblem(typed), sameAs: undefined };
+        const holder = held.get(typed.toLowerCase());
+        const other = holder !== undefined && holder.id !== row.id ? holder : undefined;
+        const problem: MoveManyNameProblem | undefined =
+          nameProblem(typed) ??
+          (other ? "duplicate" : this.#taken.has(typed.toLowerCase()) ? "nameTaken" : undefined);
+        return { ...row, repo: typed, nameProblem: problem, sameAs: other?.name };
+      }
+      const base = this.#bases.get(row.id) ?? row.repo;
+      if (!live(row)) return { ...row, repo: base, nameProblem: undefined, sameAs: undefined };
+      const busy = (name: string) =>
+        held.has(name.toLowerCase()) || this.#taken.has(name.toLowerCase());
+      let repo: string | undefined = base;
+      for (let tried = 1; repo !== undefined && busy(repo); tried += 1)
+        repo = nextRepositoryName(base, tried);
+      if (repo === undefined)
+        return { ...row, repo: base, nameProblem: "nameTaken", sameAs: undefined };
+      held.set(repo.toLowerCase(), row);
+      return { ...row, repo, nameProblem: undefined, sameAs: undefined };
+    });
   }
 
   #row(id: string, change: Partial<MoveManyRow>): void {
@@ -114,7 +174,7 @@ export class MoveManyFlow {
     return this.#snapshot.rows.find((row) => row.id === id);
   }
 
-  /** Reads the projects, names their repositories, and counts each, one after another. */
+  /** Reads the projects, names their repositories, and counts those chosen, one after another. */
   async open(): Promise<void> {
     const overview = this.#options.moves.overview;
     if (!overview) {
@@ -141,13 +201,9 @@ export class MoveManyFlow {
     }
     if (this.#closed) return;
     const now = this.#options.now?.() ?? Date.now();
-    const used = new Set<string>();
     const rows = said.here.map((project): MoveManyRow => {
       const base = repositoryNameOf(project.name, toPinyin, now);
-      let repo = base;
-      for (let tried = 1; used.has(repo.toLowerCase()); tried += 1)
-        repo = nextRepositoryName(base, tried) ?? `${base}-${tried + 1}`;
-      used.add(repo.toLowerCase());
+      this.#bases.set(project.id, base);
       return {
         id: project.id,
         name: project.name,
@@ -157,17 +213,33 @@ export class MoveManyFlow {
         lfsCount: project.lfs.count,
         lfsBytes: project.lfs.bytes,
         blockers: project.blockers,
-        repo,
+        repo: base,
         nameProblem: undefined,
+        sameAs: undefined,
         selected: project.blockers.length === 0,
         outcome: undefined,
       };
     });
     this.#set({ stage: "ready", rows });
-    for (const row of rows) {
-      if (this.#closed) return;
-      await this.#count(row.id);
-      await this.#checkName(row.id);
+    await this.#pump();
+  }
+
+  /** Counts what is chosen and not counted yet, one after another, and asks GitHub of its name. */
+  async #pump(): Promise<void> {
+    if (this.#pumping) return;
+    this.#pumping = true;
+    try {
+      for (;;) {
+        if (this.#closed) return;
+        const next = this.#snapshot.rows.find(
+          (row) => row.selected && row.blockers.length === 0 && row.counting === "waiting",
+        );
+        if (!next) break;
+        await this.#count(next.id);
+        await this.#checkNames();
+      }
+    } finally {
+      this.#pumping = false;
     }
   }
 
@@ -201,46 +273,30 @@ export class MoveManyFlow {
     }
   }
 
-  /** Asks GitHub whether the name is free, and takes the next one where it is not. */
-  async #checkName(id: string): Promise<void> {
-    for (let tried = 1; tried <= 9; tried += 1) {
-      const row = this.#rowOf(id);
-      if (!row || this.#closed || row.nameProblem !== undefined) return;
-      let taken = false;
+  /** Asks GitHub of the names of the chosen rows it was not asked of yet: one it has is "-2" then. */
+  async #checkNames(): Promise<void> {
+    for (let rounds = 0; rounds < 50; rounds += 1) {
+      const ask = this.#snapshot.rows.find(
+        (row) =>
+          row.selected &&
+          row.outcome !== "started" &&
+          (row.counting === "counted" || row.counting === "failed") &&
+          nameProblem(row.repo) === undefined &&
+          !this.#asked.has(row.repo.toLowerCase()),
+      );
+      if (!ask || this.#closed) return;
+      const name = ask.repo.toLowerCase();
+      this.#asked.add(name);
       try {
-        const said = await this.#options.access.check({ create: { name: row.repo } });
-        taken = !said.ok && said.reason === "nameTaken";
+        const said = await this.#options.access.check({ create: { name: ask.repo } });
+        if (!said.ok && said.reason === "nameTaken") {
+          this.#taken.add(name);
+          this.#set({ rows: this.#snapshot.rows });
+        }
       } catch {
         // Not known now: starting says so where it is.
-        return;
       }
-      if (!taken) return;
-      if (this.#typed.has(id)) {
-        this.#row(id, { nameProblem: "nameTaken" });
-        return;
-      }
-      const next = this.#nextFree(row.repo, id);
-      if (next === undefined) {
-        this.#row(id, { nameProblem: "nameTaken" });
-        return;
-      }
-      this.#row(id, { repo: next });
     }
-  }
-
-  /** The next name after `name` that no other row has. */
-  #nextFree(name: string, id: string): string | undefined {
-    const base = name.replace(/-\d+$/, "");
-    const others = new Set(
-      this.#snapshot.rows.filter((row) => row.id !== id).map((row) => row.repo.toLowerCase()),
-    );
-    const match = /-(\d+)$/.exec(name);
-    for (let tried = match ? Number(match[1]) : 1; tried < 9; tried += 1) {
-      const next = nextRepositoryName(base, tried);
-      if (next === undefined) return undefined;
-      if (!others.has(next.toLowerCase())) return next;
-    }
-    return undefined;
   }
 
   /** Whether a row can be chosen: nothing keeps it back, and it was not started already. */
@@ -252,6 +308,7 @@ export class MoveManyFlow {
     const row = this.#rowOf(id);
     if (!row || !MoveManyFlow.choosable(row) || this.#snapshot.stage === "starting") return;
     this.#row(id, { selected });
+    void this.#pump();
   }
 
   setAll(selected: boolean): void {
@@ -261,21 +318,18 @@ export class MoveManyFlow {
         MoveManyFlow.choosable(row) ? { ...row, selected } : row,
       ),
     });
+    void this.#pump();
   }
 
-  /** A name people typed for the repository of a row. */
+  /** A name people typed for the repository of a row: theirs from now on. */
   rename(id: string, repo: string): void {
     if (this.#snapshot.stage === "starting") return;
-    this.#typed.add(id);
+    const row = this.#rowOf(id);
+    if (!row || row.outcome === "started") return;
     const trimmed = repo.trim();
-    const duplicate = this.#snapshot.rows.some(
-      (row) => row.id !== id && row.repo.toLowerCase() === trimmed.toLowerCase(),
-    );
-    this.#row(id, {
-      repo: trimmed,
-      nameProblem: nameProblem(trimmed) ?? (duplicate ? "duplicate" : undefined),
-      ...(this.#rowOf(id)?.outcome !== "started" && { outcome: undefined }),
-    });
+    this.#typed.set(id, trimmed);
+    this.#row(id, { outcome: undefined });
+    void this.#checkNames();
   }
 
   setKnows(knows: boolean): void {
@@ -297,9 +351,19 @@ export class MoveManyFlow {
     };
   }
 
+  /** How far counting the chosen ones got: how many are counted, of how many. */
+  get counting(): { readonly done: number; readonly of: number } {
+    const chosen = this.chosen;
+    return {
+      done: chosen.filter((row) => row.counting === "counted" || row.counting === "failed").length,
+      of: chosen.length,
+    };
+  }
+
   /** Whether everything chosen was counted. */
   get counted(): boolean {
-    return this.chosen.every((row) => row.counting === "counted" || row.counting === "failed");
+    const { done, of } = this.counting;
+    return done === of;
   }
 
   get canStart(): boolean {
@@ -316,8 +380,8 @@ export class MoveManyFlow {
 
   /**
    * Starts the chosen ones, one after another, in the order shown: the server moves them in that
-   * order, one at a time. A name GitHub has already gets the next one. Resolves to how many
-   * started; the dialog stays where any did not, saying why at each.
+   * order, one at a time. A name GitHub has already gets the next one, where people did not type
+   * it. Resolves to how many started; the dialog stays where any did not, saying why at each.
    */
   async start(): Promise<number> {
     if (!this.canStart) return 0;
@@ -340,23 +404,18 @@ export class MoveManyFlow {
           break;
         } catch (error) {
           const code = troubleOf(error);
-          if (code === "nameTaken" && !this.#typed.has(row.id)) {
-            const next = this.#nextFree(row.repo, row.id);
-            if (next !== undefined) {
-              this.#row(row.id, { repo: next });
+          if (code === "nameTaken") {
+            this.#taken.add(row.repo.toLowerCase());
+            this.#set({ rows: this.#snapshot.rows });
+            // Named anew where people did not name it: tried again with that.
+            if (!this.#typed.has(row.id) && this.#rowOf(row.id)?.nameProblem === undefined)
               continue;
-            }
           }
           if (error instanceof RepositoryRefused && error.code === "blocked")
             this.#row(row.id, {
               outcome: "blocked",
               blockers: error.blockers ?? [{ code: "blocked" }],
               selected: false,
-            });
-          else if (NAME_REFUSALS.has(code))
-            this.#row(row.id, {
-              outcome: code,
-              nameProblem: code === "nameTaken" ? "nameTaken" : "characters",
             });
           else this.#row(row.id, { outcome: code });
           // Not said to know what large files cost: none of the rest goes either.

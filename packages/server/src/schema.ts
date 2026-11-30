@@ -1004,6 +1004,11 @@ export interface MoveProgress {
   readonly refused?: number;
   /** For a move that stopped over large files ("tooLarge"): which, for people. */
   readonly stoppedOn?: readonly MoveFile[];
+  /**
+   * The worker has it in hand now, since then (ISO): one at a time moves, the rest wait their turn
+   * in the queue, which people see apart. Taken away as the run ends.
+   */
+  readonly runningAt?: string;
 }
 
 /**

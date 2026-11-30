@@ -613,7 +613,8 @@
   --move-color: var(--aq-accent);
 }
 
-.moveBar[data-move-state="paused"] {
+.moveBar[data-move-state="paused"],
+.moveBar[data-move-state="queued"] {
   --move-color: var(--aq-text-muted);
 }
 

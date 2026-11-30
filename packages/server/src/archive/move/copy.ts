@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { describeError, withLock, type Db, type Logger } from "../../database.ts";
 import { GitHubUnavailable } from "../../github/client.ts";
@@ -35,6 +36,15 @@ import { readHistory } from "./plan.ts";
  * 3. GitHub's large file storage has every object the move put there, each as large as it is;
  * 4. and every large file the working copy names that this copy has.
  *
+ * Anything of it that cannot be read keeps it ("copyUnreadable"): what cannot be listed cannot be
+ * said to be on GitHub. Branches and tags besides its own (only a push of people's own makes them)
+ * that GitHub does not have are said with the files (`refs`), as they go with it too.
+ *
+ * People take it away knowing what goes with it: the request names the list they saw (`confirm`,
+ * see `confirmOf`), and where the server finds another one now, it says so and nothing goes
+ * ("copyChanged"). Once it is renamed aside, its branches are read again: a push that came in
+ * between the check and the rename puts it back ("changedNow").
+ *
  * What GitHub does not have of what the copy has besides (files only the history names, which
  * GitHub did not take, or that went bad here) is said first (`files`), as it is lost with it: an
  * undo back to where the project used one of them could not get it any more.
@@ -53,9 +63,13 @@ export const COPY_LOCK = 0x61712d63; // "aq-c"
 export interface CopyProblem {
   /**
    * "pushedHere" (1), "notOnGitHub" (2), "objectsMissing" (3), "inUseMissing" (4), "unreadable"
-   * (the working copy does not read: 4 cannot be told), "githubUnusable" (`reason` the pause).
+   * (the working copy does not read: 4 cannot be told), "githubUnusable" (`reason` the pause),
+   * "copyUnreadable" (the copy itself, its large files or its branches, does not read: `reason`
+   * what the disk said), "changedNow" (pushed into as it was being taken away: put back).
    */
   readonly code:
+    | "copyUnreadable"
+    | "changedNow"
     | "pushedHere"
     | "notOnGitHub"
     | "objectsMissing"
@@ -77,6 +91,8 @@ export interface CopyFile extends MoveFile {
 /** What a copy of before a move is, and whether it can go, as found just now. */
 export interface CopyCheck {
   readonly dir: string;
+  /** Its whole path on the server, as `git` there takes it (as the clone command has it). */
+  readonly path: string;
   /** How large its folder is. */
   readonly bytes: number;
   /** When it was found so, milliseconds since 1970. */
@@ -87,13 +103,46 @@ export interface CopyCheck {
   readonly files: readonly CopyFile[];
   readonly filesCount: number;
   readonly filesBytes: number;
+  /** Branches and tags besides its own that GitHub does not have: they go with it too. */
+  readonly refs: readonly { readonly name: string; readonly sha: string }[];
+  /** What the list of what goes with it comes to, for taking it away knowing it: `confirmOf`. */
+  readonly confirm: string;
   /** Where the project is now. */
   readonly target: { readonly fullName: string; readonly url: string };
 }
 
+/**
+ * A digest of what goes with a copy that GitHub does not have, all of it (not only the files
+ * listed): the files, each by its oid, size and why, and the branches and tags. What people saw
+ * has to be what is found as it goes.
+ */
+export const confirmOf = (
+  files: readonly CopyFile[],
+  refs: readonly { readonly name: string; readonly sha: string }[],
+): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify({
+        files: files.map((file) => [file.oid, file.size, file.state]),
+        refs: refs.map((ref) => [ref.name, ref.sha]),
+      }),
+    )
+    .digest("hex");
+
 export interface CopyRemoved {
   readonly bytes: number;
   readonly removedAt: number;
+}
+
+/** The branch of a repository of the server's own, which the project is. */
+const MAIN_REF = "refs/heads/main";
+
+/** What a check found besides what it says: every branch and tag as it was read. */
+interface Found {
+  readonly check: CopyCheck;
+  readonly refs: ReadonlyMap<string, string> | undefined;
+  /** Every file it found, as `confirm` goes by. */
+  readonly files: readonly CopyFile[];
 }
 
 /** Files a check names at most. */
@@ -178,8 +227,14 @@ export class MovedCopies {
 
   /** What the copy of before the move of a project is, and whether it can go, see above. */
   async check(projectId: string): Promise<CopyCheck> {
+    const first = await this.#moved(projectId);
+    // What a request before left set aside is sorted out first, where nothing takes it away now.
+    if (this.#options.local)
+      await withLock(this.#options.db, COPY_LOCK, first.row.fromDir, () =>
+        settleSetAside(this.#options.db, this.#options.local!, first.row.fromDir),
+      );
     const { row, link } = await this.#moved(projectId);
-    return this.#asking(() => this.#check(row, link));
+    return (await this.#asking(() => this.#check(row, link))).check;
   }
 
   /** What GitHub or the disk could not say now is "unavailable". */
@@ -195,7 +250,7 @@ export class MovedCopies {
   async #check(
     row: MoveRow,
     link: Link & { movedFrom: NonNullable<Link["movedFrom"]>; installationId: number },
-  ): Promise<CopyCheck> {
+  ): Promise<Found> {
     const { db, local, github } = this.#options;
     if (!local || !github) throw new RepositoryRefused("unavailable", 503);
     const web = this.#options.webUrl ?? "https://github.com";
@@ -205,20 +260,49 @@ export class MovedCopies {
     };
     const place = { dir: row.fromDir };
     const checkedAt = this.#now().getTime();
-    if (!(await local.exists(place)))
-      return {
+    const found = (
+      bytes: number,
+      problems: readonly CopyProblem[],
+      files: readonly CopyFile[] = [],
+      listed: readonly CopyFile[] = [],
+      refs: readonly { readonly name: string; readonly sha: string }[] = [],
+      seen: ReadonlyMap<string, string> | undefined = undefined,
+    ): Found => ({
+      check: {
         dir: row.fromDir,
-        bytes: 0,
+        path: local.pathOf(place),
+        bytes,
         checkedAt,
-        problems: [],
-        files: [],
-        filesCount: 0,
-        filesBytes: 0,
+        problems,
+        files: listed,
+        filesCount: files.length,
+        filesBytes: files.reduce((sum, file) => sum + file.size, 0),
+        refs,
+        confirm: confirmOf(files, refs),
         target,
-      };
+      },
+      refs: seen,
+      files,
+    });
+    if (!(await local.exists(place))) return found(0, []);
     const { bytes } = await local.summaryOf(place);
     const problems: CopyProblem[] = [];
+    /** What of the copy itself does not read: it keeps it, with what the disk said. */
+    const unreadable = (error: unknown) => {
+      if (error instanceof GitHubUnavailable) throw error;
+      this.#options.log?.warn(
+        { dir: row.fromDir, err: describeError(error) },
+        "a copy of before a move does not read",
+      );
+      if (!problems.some((problem) => problem.code === "copyUnreadable"))
+        problems.push({
+          code: "copyUnreadable",
+          reason: String((error as { code?: unknown } | undefined)?.code ?? "failed"),
+        });
+      return undefined;
+    };
     const tip = await local.branchOf(place);
+    const seen = await local.refsOf(place).catch(unreadable);
     const switchedAt = link.movedFrom.sha;
     const session = github.open({
       provider: "github",
@@ -244,6 +328,10 @@ export class MovedCopies {
       // branch here has, which is the same unless something was pushed here since.
       const shown = switchedAt === undefined ? tip : (switchedAt ?? undefined);
       if (shown !== undefined && !(await hasCommit(shown))) problems.push({ code: "notOnGitHub" });
+      // Branches and tags besides its own that GitHub does not have: they go with it.
+      const refs: { name: string; sha: string }[] = [];
+      for (const [name, sha] of seen ?? new Map<string, string>())
+        if (name !== MAIN_REF && !(await hasCommit(sha))) refs.push({ name, sha });
       // 3. Every object the move put there.
       const moved = await db
         .select({
@@ -261,8 +349,8 @@ export class MovedCopies {
       const gone = done.filter((object) => !there.has(object.oid));
       if (gone.length > 0)
         problems.push({ code: "objectsMissing", files: gone.slice(0, FILES_MOST).map(fileOf) });
-      // What the copy has that GitHub does not.
-      const here = await local.lfsObjectsHere(place);
+      // What the copy has that GitHub does not: all of it, or the copy stays.
+      const here = (await local.lfsObjectsHere(place).catch(unreadable)) ?? [];
       const rest = here.filter((object) => !there.has(object.oid));
       const restOn = await sizesOn(session, rest);
       const only = rest.filter((object) => restOn.get(object.oid) !== object.size);
@@ -302,30 +390,19 @@ export class MovedCopies {
         const path = paths.get(file.oid);
         return path === undefined ? file : { ...file, path };
       };
-      return {
-        dir: row.fromDir,
+      return found(
         bytes,
-        checkedAt,
-        problems: problems.map((problem) =>
+        problems.map((problem) =>
           problem.files ? { ...problem, files: problem.files.map(withPath) } : problem,
         ),
-        files: listed.map(withPath),
-        filesCount: files.length,
-        filesBytes: files.reduce((sum, file) => sum + file.size, 0),
-        target,
-      };
+        files,
+        listed.map(withPath),
+        refs,
+        seen,
+      );
     } catch (error) {
       if (error instanceof RepoPaused)
-        return {
-          dir: row.fromDir,
-          bytes,
-          checkedAt,
-          problems: [...problems, { code: "githubUnusable", reason: error.reason }],
-          files: [],
-          filesCount: 0,
-          filesBytes: 0,
-          target,
-        };
+        return found(bytes, [...problems, { code: "githubUnusable", reason: error.reason }]);
       throw error;
     }
   }
@@ -378,25 +455,33 @@ export class MovedCopies {
 
   /**
    * Takes the copy of before the move of a project away, once found as it has to be under the lock
-   * of archives, see above: "copyKept" (409, with `problems` and `files`) where anything is not.
+   * of archives, see above, and as people saw it (`confirm`, see `CopyCheck.confirm`): "copyKept"
+   * (409, with `problems`, `files` and `refs`) where anything keeps it, "copyChanged" (409, the
+   * same) where what goes with it is not what people saw.
    */
-  async remove(projectId: string): Promise<CopyRemoved> {
+  async remove(projectId: string, confirm: string): Promise<CopyRemoved> {
     const { db, local, log } = this.#options;
     if (!local) throw new RepositoryRefused("unavailable", 503);
     const first = await this.#moved(projectId);
     const place = { dir: first.row.fromDir };
     return this.#locked(projectId, place.dir, async () => {
+      // What a request before left set aside: gone where it was noted, else back, and looked at.
+      await settleSetAside(db, local, place.dir);
       // As it is now, under the lock: nothing archives, merges or takes the copy along meanwhile.
       const { row, link } = await this.#moved(projectId);
       if (row.fromDir !== place.dir) throw new RepositoryRefused("linkChanged", 409);
-      const check = await this.#asking(() => this.#check(row, link));
-      if (check.problems.length > 0)
-        throw new RepositoryRefused("copyKept", 409, "copyKept", {
-          problems: check.problems,
+      const { check, refs } = await this.#asking(() => this.#check(row, link));
+      const refusal = (code: string, problems = check.problems) =>
+        new RepositoryRefused(code, 409, code, {
+          problems,
           files: check.files,
           filesCount: check.filesCount,
           filesBytes: check.filesBytes,
+          refs: check.refs,
+          confirm: check.confirm,
         });
+      if (check.problems.length > 0) throw refusal("copyKept");
+      if (check.confirm !== confirm) throw refusal("copyChanged");
       const aside = await this.#asking(() => local.setAsideToRemove(place)).catch(
         (error: unknown) => {
           if (error instanceof RepositoryRefused) throw error;
@@ -407,6 +492,16 @@ export class MovedCopies {
       const now = this.#now();
       try {
         await this.#options.crashes?.afterAside?.();
+        // A push that came in between the check and the rename: not taken away with it.
+        if (aside) {
+          const after = await local.refsOfSetAside(place);
+          const before = refs ?? new Map<string, string>();
+          if (
+            after.size !== before.size ||
+            [...after].some(([name, sha]) => before.get(name) !== sha)
+          )
+            throw refusal("copyKept", [{ code: "changedNow" }]);
+        }
         await db.transaction(async (tx) => {
           const [moving] = await tx
             .select()
@@ -445,8 +540,14 @@ export class MovedCopies {
             .where(eq(repoMoves.projectId, projectId));
         });
       } catch (error) {
-        // Not noted: it is where it was again.
-        if (aside) await local.putBackRemoved(place).catch(() => {});
+        // Not noted: it is where it was again (or, where that fails, the next request puts it back).
+        if (aside)
+          await local.putBackRemoved(place).catch((back: unknown) => {
+            log?.error(
+              { dir: place.dir, err: describeError(back) },
+              "a copy set aside is not back yet",
+            );
+          });
         throw error;
       }
       log?.info(
@@ -466,9 +567,44 @@ export class MovedCopies {
 }
 
 /**
+ * What is set aside in `repos/.removing/` for a folder, as taking it away left it: taken away for
+ * good where it has the mark of that, or the platform noted it and no project is saved there; else
+ * put back where it was. Rejects where it is to go back and cannot (it stays set aside, whole). For
+ * the caller to do with the folder's `COPY_LOCK` held.
+ */
+export const settleSetAside = async (
+  db: Db,
+  local: LocalGitRepoHost,
+  dir: string,
+): Promise<"none" | "removed" | "back"> => {
+  const place = { dir };
+  const state = await local.setAsideState(place);
+  if (state === "none") return "none";
+  let noted = state === "marked";
+  if (!noted) {
+    const rows = await db
+      .select({ project: repoMoves.projectId })
+      .from(repoMoves)
+      .where(and(eq(repoMoves.fromDir, dir), sql`${repoMoves.copyRemovedAt} is not null`));
+    const [saved] = await db
+      .select({ id: projectRepos.projectId })
+      .from(projectRepos)
+      .where(and(eq(projectRepos.provider, "local"), eq(projectRepos.localDir, dir)));
+    noted = rows.length > 0 && !saved;
+  }
+  if (noted) {
+    await local.removeSetAside(place);
+    return "removed";
+  }
+  if (!(await local.putBackRemoved(place)))
+    throw new RepositoryRefused("unavailable", 503, `${dir} is set aside and cannot go back`);
+  return "back";
+};
+
+/**
  * What a process that died while taking copies away left in `repos/.removing/`, sorted out as the
- * worker starts: each taken away where the platform noted it (or it has the mark of that), put
- * back where it did not. One that is being taken away now (its lock is held) is passed by.
+ * worker starts, see `settleSetAside`. One that is being taken away now (its lock is held) is
+ * passed by.
  */
 export const finishRemovals = async (
   db: Db,
@@ -477,25 +613,14 @@ export const finishRemovals = async (
 ): Promise<{ readonly removed: number; readonly back: number }> => {
   let removed = 0;
   let back = 0;
-  for (const { dir, marked } of await local.setAsideToRemoveList()) {
+  for (const { dir } of await local.setAsideToRemoveList()) {
     const done = await withLock(db, COPY_LOCK, dir, async () => {
-      const place = { dir };
-      let noted = marked;
-      if (!noted) {
-        const rows = await db
-          .select({ project: repoMoves.projectId })
-          .from(repoMoves)
-          .where(and(eq(repoMoves.fromDir, dir), sql`${repoMoves.copyRemovedAt} is not null`));
-        const [saved] = await db
-          .select({ id: projectRepos.projectId })
-          .from(projectRepos)
-          .where(and(eq(projectRepos.provider, "local"), eq(projectRepos.localDir, dir)));
-        noted = rows.length > 0 && !saved;
-      }
-      if (noted) {
-        await local.removeSetAside(place);
-        removed += 1;
-      } else if (await local.putBackRemoved(place)) back += 1;
+      const outcome = await settleSetAside(db, local, dir).catch((error: unknown) => {
+        log.error({ dir, err: describeError(error) }, "a copy set aside does not go back");
+        return "none" as const;
+      });
+      if (outcome === "removed") removed += 1;
+      if (outcome === "back") back += 1;
     });
     if (!done.held) log.info({ dir }, "a copy is being taken away now");
   }

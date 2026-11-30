@@ -11,7 +11,7 @@ import {
   type RepositoryMoves,
 } from "@animaquill/host";
 import type { TFunction } from "i18next";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cardMoveStatus, type ProjectCard } from "../start/cards.ts";
 import { TestTime } from "./cloud-support.ts";
 import { MoveManyFlow } from "./move-many.ts";
@@ -48,7 +48,13 @@ class Server implements RepositoryMoves {
   async status(): Promise<MoveStatus> {
     return { phase: "none" };
   }
+  /** Counting waits for this, as a long history takes a while. */
+  gate: Promise<void> = Promise.resolve();
+  counted: string[] = [];
+  removedWith: string[] = [];
   async plan(project: string): Promise<MoveStatus> {
+    await this.gate;
+    this.counted.push(project);
     const plan = this.plans.get(project);
     if (plan instanceof Error) throw plan;
     return { phase: "planned", ...(plan && { plan }) };
@@ -82,7 +88,8 @@ class Server implements RepositoryMoves {
     if (this.copySaid instanceof Error) throw this.copySaid;
     return this.copySaid!;
   }
-  async removeCopy() {
+  async removeCopy(_project: string, confirm: string) {
+    this.removedWith.push(confirm);
     if (this.removeSaid) throw this.removeSaid;
     return { bytes: 6_000_000, removedAt: 1 };
   }
@@ -149,7 +156,14 @@ describe("moving many at once", () => {
     expect(rows.find((row) => row.id === "e")?.blockers).toEqual([
       { code: "workflows", paths: [".github/workflows/ci.yml"] },
     ]);
-    expect(rows.every((row) => row.counting === "counted")).toBe(true);
+    // Only what is chosen and not kept back is counted.
+    expect(rows.map((row) => row.counting)).toEqual([
+      "counted",
+      "counted",
+      "counted",
+      "waiting",
+      "counted",
+    ]);
     // Large files that cost on GitHub: the account says it knows first.
     expect(flow.totals).toEqual({ count: 3, lfsBytes: 5_000_000, bytes: 8_000_000 });
     expect(flow.getSnapshot().asksKnows).toBe(true);
@@ -210,9 +224,22 @@ describe("moving many at once", () => {
     server.plans.set("b", planOf(0, 0));
     const flow = flowOf(server, true);
     await flow.open();
+    // A name people typed is theirs: the other row, named by the editor, takes the next one.
     flow.rename("b", "one");
-    expect(flow.getSnapshot().rows[1]?.nameProblem).toBe("duplicate");
+    expect(flow.getSnapshot().rows.map((row) => [row.repo, row.nameProblem])).toEqual([
+      ["one-2", undefined],
+      ["one", undefined],
+    ]);
+    // Typed the same twice: the second says with which row.
+    flow.rename("a", "same");
+    flow.rename("b", "same");
+    expect(flow.getSnapshot().rows[1]).toMatchObject({ nameProblem: "duplicate", sameAs: "One" });
     expect(flow.canStart).toBe(false);
+    // Left out, it holds no name: the other one is fine then.
+    flow.toggle("a", false);
+    expect(flow.getSnapshot().rows[1]?.nameProblem).toBeUndefined();
+    flow.toggle("a", true);
+    flow.rename("a", "one");
     flow.rename("b", "my two");
     expect(flow.getSnapshot().rows[1]?.nameProblem).toBe("characters");
     flow.rename("b", "mine");
@@ -229,15 +256,67 @@ describe("moving many at once", () => {
   });
 });
 
+describe("names and counting follow what is chosen", () => {
+  it("one left out holds no name, and is counted only once chosen", async () => {
+    const server = new Server();
+    server.overviewSaid = {
+      here: [project("a", "Trailer"), project("b", "Trailer"), project("c", "Trailer")],
+      moves: [],
+      copies: { count: 0, bytes: 0 },
+    };
+    for (const id of ["a", "b", "c"]) server.plans.set(id, planOf(0, 0));
+    let release = () => {};
+    server.gate = new Promise((done) => (release = done));
+    const flow = flowOf(server, true);
+    const opening = flow.open();
+    await vi.waitFor(() => expect(flow.getSnapshot().stage).toBe("ready"));
+    expect(flow.getSnapshot().rows.map((row) => row.repo)).toEqual([
+      "trailer",
+      "trailer-2",
+      "trailer-3",
+    ]);
+    // The one counted now goes on; the last one, left out, is not counted, and holds no name.
+    flow.toggle("c", false);
+    flow.toggle("b", false);
+    expect(flow.getSnapshot().rows.map((row) => row.repo)).toEqual([
+      "trailer",
+      "trailer",
+      "trailer",
+    ]);
+    flow.toggle("b", true);
+    expect(flow.getSnapshot().rows.map((row) => row.repo)).toEqual([
+      "trailer",
+      "trailer-2",
+      "trailer",
+    ]);
+    expect(flow.counting).toEqual({ done: 0, of: 2 });
+    expect(flow.canStart).toBe(false);
+    release();
+    await opening;
+    expect(server.counted).toEqual(["a", "b"]);
+    expect(flow.counting).toEqual({ done: 2, of: 2 });
+    flow.toggle("c", true);
+    await vi.waitFor(() => expect(server.counted).toEqual(["a", "b", "c"]));
+    expect(flow.getSnapshot().rows.map((row) => row.repo)).toEqual([
+      "trailer",
+      "trailer-2",
+      "trailer-3",
+    ]);
+  });
+});
+
 describe("the copy of before a move", () => {
   const check: MovedCopyCheck = {
     dir: "repos/p.git",
+    path: "/data/repos/p.git",
     bytes: 6_000_000,
     checkedAt: 1,
     problems: [],
     files: [{ oid: "o".repeat(64), size: 3_000_000_000, path: "media/end.mov", state: "tooLarge" }],
     filesCount: 1,
     filesBytes: 3_000_000_000,
+    refs: [],
+    confirm: "c".repeat(64),
     target: { fullName: "ada/p", url: "https://github.com/ada/p" },
   };
 
@@ -251,19 +330,54 @@ describe("the copy of before a move", () => {
     expect(flow.canRemove).toBe(true);
     expect(await flow.remove()).toBe(6_000_000);
     expect(flow.getSnapshot().stage).toBe("removed");
+    // With what people saw.
+    expect(server.removedWith).toEqual(["c".repeat(64)]);
   });
 
   it("what the server finds as it takes it away keeps it, and says why", async () => {
     const server = new Server();
     server.copySaid = check;
     server.removeSaid = new RepositoryRefused("copyKept", {
-      copy: { problems: [{ code: "pushedHere" }], files: [], filesCount: 0, filesBytes: 0 },
+      copy: {
+        problems: [{ code: "pushedHere" }],
+        files: [],
+        filesCount: 0,
+        filesBytes: 0,
+        refs: [],
+        confirm: "d".repeat(64),
+      },
     });
     const flow = new MovedCopyFlow({ moves: server, project: "p" });
     await flow.check();
     expect(await flow.remove()).toBeUndefined();
     expect(flow.getSnapshot().check?.problems).toEqual([{ code: "pushedHere" }]);
     expect(flow.canRemove).toBe(false);
+  });
+
+  it("another list than people saw: shown again, to look at before it goes", async () => {
+    const server = new Server();
+    server.copySaid = check;
+    const now = {
+      problems: [],
+      files: [...check.files, { oid: "n".repeat(64), size: 10, state: "notMoved" }],
+      filesCount: 2,
+      filesBytes: 3_000_000_010,
+      refs: [{ name: "refs/heads/side", sha: "s".repeat(40) }],
+      confirm: "e".repeat(64),
+    };
+    server.removeSaid = new RepositoryRefused("copyChanged", { copy: now });
+    const flow = new MovedCopyFlow({ moves: server, project: "p" });
+    await flow.check();
+    expect(await flow.remove()).toBeUndefined();
+    expect(flow.getSnapshot()).toMatchObject({
+      stage: "ready",
+      failure: "copyChanged",
+      check: { filesCount: 2, confirm: "e".repeat(64), refs: now.refs },
+    });
+    // Taken away with the list it shows now.
+    server.removeSaid = undefined;
+    expect(await flow.remove()).toBe(6_000_000);
+    expect(server.removedWith).toEqual(["c".repeat(64), "e".repeat(64)]);
   });
 
   it("found kept, there is nothing to take away", async () => {
@@ -335,5 +449,11 @@ describe("every move, for the start page", () => {
     expect(stopped).toMatchObject({ tone: "warning", move: { state: "stopped" } });
     expect(stopped?.hint).toContain("move.stopped.githubQuota");
     expect(cardMoveStatus(card, undefined, t)).toBeUndefined();
+    // Waiting its turn: not "0%".
+    const queued = cardMoveStatus(card, { id: "p", name: "P", phase: "pushing", queued: 2 }, t);
+    expect(queued).toMatchObject({
+      text: 'move.card.queued{"count":2}',
+      move: { state: "queued" },
+    });
   });
 });
