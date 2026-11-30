@@ -176,8 +176,10 @@ async function sendFile(
   /** What the head of the editor's page gets; only the editor's page has one. */
   head?: string,
 ) {
-  const page = head !== undefined && isEditorPage(path);
-  const file = join(root, page ? "index.html" : path);
+  // The page of a workroom of cloud AI, at /ai, says what it has as the editor's does.
+  const aiPage = head !== undefined && path === "/ai";
+  const page = head !== undefined && (isEditorPage(path) || aiPage);
+  const file = join(root, aiPage ? "ai.html" : page ? "index.html" : path);
   const inside = relative(root, file);
   if (inside.startsWith("..") || isAbsolute(inside) || file.endsWith(".map")) {
     answer(response, 404, "Not found");

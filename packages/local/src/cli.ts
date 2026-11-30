@@ -31,6 +31,7 @@ import { ElectedLink } from "./mcp/link.ts";
 import { allowOrigin, allowedOrigins } from "./mcp/origins.ts";
 import { listedTools, serveMcp } from "./mcp/server.ts";
 import { McpSession } from "./mcp/session.ts";
+import { readTaskToken, ServerRelayLink } from "./mcp/server-link.ts";
 import { findTarget } from "./mcp/target.ts";
 import { TOOLSET_VERSION, mcpListHash } from "@animaquill/tools";
 
@@ -68,7 +69,8 @@ const HELP = `用法：animaquill [选项]
                    数据库用 AQ_DATABASE_URL（或 --database），编辑器的网址用 AQ_SITE_EDITOR
   mcp              给电脑上的 AI 工具（Claude Code、Codex 等）用的 MCP 服务器（stdio）：
                    工具在浏览器里打开的编辑器里执行，编辑器要开着这个项目、连着电脑上的 AI 工具。
-                   --project 也可以是在线项目的地址；--allow-origin <网址> 让那个网站上的编辑器连接
+                   --project 也可以是在线项目的地址；--allow-origin <网址> 让那个网站上的编辑器连接；
+                   云端 AI 的任务用 --task <任务号> --server <网址>（令牌在 AQ_TASK_DIR 的 token 文件里）
   mcp allow-origin <网址>
                    记住一个网站（自己部署的；官方站点和 npx animaquill 的编辑器不用）上的编辑器，让它连接；已经开着的 AI 工具不用重启
   check [--json]   检查项目，有错误时退出码是 1
@@ -127,6 +129,8 @@ async function runCommand(name: string, argv: readonly string[]): Promise<number
       args: [...argv],
       options: {
         project: { type: "string" },
+        task: { type: "string" },
+        server: { type: "string" },
         "allow-origin": { type: "string", multiple: true },
         json: { type: "boolean" },
         query: { type: "string" },
@@ -172,6 +176,7 @@ async function runCommand(name: string, argv: readonly string[]): Promise<number
 
   // mcp: stdout is the protocol from here on, and what is said to people goes to stderr.
   console.log = console.error;
+  if (values.task !== undefined) return runTask(values.task, values.server);
   const home = animaquillHome();
   let identity;
   try {
@@ -209,6 +214,59 @@ async function runCommand(name: string, argv: readonly string[]): Promise<number
       .catch(() => {})
       .then(() => Promise.allSettled([handle.close(), link.close()]))
       .then(() => process.exit(0));
+  };
+  process.stdin.once("end", stop);
+  process.stdin.once("close", stop);
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  return -1;
+}
+
+/**
+ * `animaquill mcp --task <任务> [--server <网址>]`: the MCP server of a task of cloud AI, which the
+ * tool of the task starts on the server. Its calls go to the backend (`--server`, or
+ * `AQ_BACKEND_URL`), which runs them in the editor of the task's workroom; the token of the task
+ * is in the file `token` of the folder `AQ_TASK_DIR`, never on the command line.
+ */
+async function runTask(task: string, server: string | undefined): Promise<number> {
+  const folder = process.env["AQ_TASK_DIR"];
+  const backend = server ?? process.env["AQ_BACKEND_URL"];
+  if (!folder || !backend || !/^[A-Za-z0-9-]{1,100}$/.test(task)) {
+    console.error(
+      "mcp --task 要有任务号、后端的网址（--server 或环境变量 AQ_BACKEND_URL）和任务的文件夹（环境变量 AQ_TASK_DIR，令牌在里面的 token 文件里）。",
+    );
+    return 2;
+  }
+  let link: ServerRelayLink;
+  try {
+    link = new ServerRelayLink({
+      server: backend,
+      task,
+      token: await readTaskToken(folder),
+      toolset: TOOLSET_VERSION,
+      list: mcpListHash(listedTools()),
+      log: (text) => console.error(text),
+    });
+  } catch (error) {
+    console.error((error as Error).message);
+    return 2;
+  }
+  link.start();
+  const origin = new URL(backend).origin;
+  const session = new McpSession({
+    link,
+    find: async () => ({
+      kind: "target",
+      target: { kind: "link", origin, project: "" },
+      cleanup: async () => {},
+    }),
+  });
+  const handle = serveMcp({ session, version, place: "server" });
+  let stopping = false;
+  const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    void Promise.allSettled([handle.close(), link.close()]).then(() => process.exit(0));
   };
   process.stdin.once("end", stop);
   process.stdin.once("close", stop);

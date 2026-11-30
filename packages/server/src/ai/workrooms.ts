@@ -17,8 +17,15 @@ import { describeError, retryOnDeadlock, type Db, type Logger, type Tx } from ".
 import type { ProjectHolds } from "../holds.ts";
 import type { PersonLimits } from "../limits.ts";
 import { aiCalls, aiTasks, aiWorkrooms, projects, users } from "../schema.ts";
-import type { AiExecutor, ExecutorHooks, ExecutorTool, WorkroomLaunch } from "./executor.ts";
+import type {
+  AiExecutor,
+  ExecutorHooks,
+  ExecutorTool,
+  TaskLaunch,
+  WorkroomLaunch,
+} from "./executor.ts";
 import { EVERYONE_MAY, type AiPolicy } from "./policy.ts";
+import { newSecret, secretHash } from "./secrets.ts";
 import {
   ACTIVE_TASK_STATES,
   OPEN_STATES,
@@ -187,6 +194,28 @@ export interface NewTask {
   readonly internal?: boolean;
 }
 
+/** A workroom as its grant finds it, see `Workrooms.granted`. */
+export interface GrantedRoom {
+  readonly workroom: string;
+  /** Whose it is: the grant works as this person. */
+  readonly userId: string;
+  /** Its project. */
+  readonly projectId: string;
+  /** The hash of the grant it was found by: one that changed since no longer works. */
+  readonly hash: Buffer;
+}
+
+/** A task as its token finds it, see `Workrooms.tokenOf`. */
+export interface TokenTask {
+  readonly task: string;
+  readonly userId: string;
+  readonly workroom: string;
+  readonly projectId: string;
+  readonly tool: TaskTool;
+  readonly kind: TaskKind;
+  readonly hash: Buffer;
+}
+
 /** What the executor is to be told once the transaction that decided it is over. */
 type Command = () => void;
 
@@ -287,6 +316,119 @@ export class Workrooms {
         }),
     };
     this.#executor.attach(this.hooks);
+  }
+
+  /** What hears that a person's workrooms or tasks may have changed, see `onSettled`. */
+  readonly #settled = new Set<(userId: string | undefined) => void>();
+
+  /**
+   * Hears, once each transaction on a person's workrooms is over, whose they were: `undefined`
+   * where the limits are the whole server's, and it may have been anyone's. What holds a connection
+   * on a grant or a task's token looks again whether it still works (auth/grants.ts, ai/relay.ts),
+   * so that one of a workroom that closed, or a task that ended, goes at once. Returns how to stop.
+   */
+  onSettled(listener: (userId: string | undefined) => void): () => void {
+    this.#settled.add(listener);
+    return () => this.#settled.delete(listener);
+  }
+
+  /**
+   * The workroom a grant is of, while it works: the workroom is opening, open or closing and has
+   * this grant now. Undefined otherwise, also for a grant of before (`WorkroomLaunch.grant`).
+   */
+  async granted(grant: string): Promise<GrantedRoom | undefined> {
+    const hash = secretHash("grant", grant);
+    const [row] = await this.#db
+      .select({ id: aiWorkrooms.id, userId: aiWorkrooms.userId, projectId: aiWorkrooms.projectId })
+      .from(aiWorkrooms)
+      .where(and(eq(aiWorkrooms.grantHash, hash), inArray(aiWorkrooms.state, [...OPEN_STATES])));
+    return row && { workroom: row.id, userId: row.userId, projectId: row.projectId, hash };
+  }
+
+  /**
+   * The projects a grant reaches, as it is now: its workroom's project, and the drafts its tasks
+   * write in its place. Empty where the grant no longer works. Asked again on every request, as
+   * drafts come and the grant goes.
+   */
+  async grantedProjects(room: GrantedRoom): Promise<readonly string[]> {
+    const [row] = await this.#db
+      .select({ grantHash: aiWorkrooms.grantHash, state: aiWorkrooms.state })
+      .from(aiWorkrooms)
+      .where(eq(aiWorkrooms.id, room.workroom));
+    if (
+      !row?.grantHash ||
+      !(OPEN_STATES as readonly string[]).includes(row.state) ||
+      !row.grantHash.equals(room.hash)
+    )
+      return [];
+    const drafts = await this.#db
+      .selectDistinct({ draftId: aiTasks.draftId })
+      .from(aiTasks)
+      .where(and(eq(aiTasks.workroomId, room.workroom), isNotNull(aiTasks.draftId)));
+    return [room.projectId, ...drafts.flatMap(({ draftId }) => (draftId ? [draftId] : []))];
+  }
+
+  /**
+   * The task a token is of, while it works: the task has started and was not told to stop, and its
+   * workroom is open. Undefined otherwise, also for a token of before (`TaskLaunch.token`).
+   */
+  async tokenOf(token: string): Promise<TokenTask | undefined> {
+    const hash = secretHash("task", token);
+    const [row] = await this.#db
+      .select({
+        id: aiTasks.id,
+        userId: aiTasks.userId,
+        workroom: aiTasks.workroomId,
+        projectId: aiTasks.projectId,
+        tool: aiTasks.tool,
+        kind: aiTasks.kind,
+      })
+      .from(aiTasks)
+      .innerJoin(aiWorkrooms, eq(aiWorkrooms.id, aiTasks.workroomId))
+      .where(
+        and(
+          eq(aiTasks.tokenHash, hash),
+          inArray(aiTasks.state, [...ACTIVE_TASK_STATES]),
+          eq(aiWorkrooms.state, "open"),
+        ),
+      );
+    return (
+      row && {
+        task: row.id,
+        userId: row.userId,
+        workroom: row.workroom,
+        projectId: row.projectId,
+        tool: row.tool as TaskTool,
+        kind: row.kind as TaskKind,
+        hash,
+      }
+    );
+  }
+
+  /** Whether the task still works with the token it was found by, as `tokenOf`. */
+  async stillTask(task: TokenTask): Promise<boolean> {
+    const [row] = await this.#db
+      .select({ tokenHash: aiTasks.tokenHash, state: aiTasks.state, room: aiWorkrooms.state })
+      .from(aiTasks)
+      .innerJoin(aiWorkrooms, eq(aiWorkrooms.id, aiTasks.workroomId))
+      .where(eq(aiTasks.id, task.task));
+    return (
+      row !== undefined &&
+      row.tokenHash !== null &&
+      row.tokenHash.equals(task.hash) &&
+      (ACTIVE_TASK_STATES as readonly string[]).includes(row.state) &&
+      row.room === "open"
+    );
+  }
+
+  /** The tasks of a workroom that run, or are about to, as its page is told of them. */
+  async activeTasks(room: string): Promise<readonly TaskView[]> {
+    const rows = await this.#db
+      .select()
+      .from(aiTasks)
+      .where(and(eq(aiTasks.workroomId, room), inArray(aiTasks.state, [...ACTIVE_TASK_STATES])))
+      .orderBy(asc(aiTasks.createdAt), asc(aiTasks.id));
+    return rows.map(taskView);
   }
 
   /** The tools people may start here, and what each takes. */
@@ -539,6 +681,13 @@ export class Workrooms {
       } catch (error) {
         this.#log.warn({ err: describeError(error) }, "the executor of cloud AI was not told");
       }
+    const whose = this.#limits.scope === "server" ? undefined : userId;
+    for (const listener of this.#settled)
+      try {
+        listener(whose);
+      } catch (error) {
+        this.#log.warn({ err: describeError(error) }, "what follows cloud AI was not told");
+      }
     return value;
   }
 
@@ -599,7 +748,16 @@ export class Workrooms {
     );
   }
 
-  #launchOf(room: RoomRow): WorkroomLaunch {
+  /**
+   * What the executor is told to open a workroom with, with a new grant for its page: the one
+   * before, where it was told before, no longer works.
+   */
+  async #launchOf(tx: Tx, room: RoomRow): Promise<WorkroomLaunch> {
+    const grant = newSecret("grant");
+    await tx
+      .update(aiWorkrooms)
+      .set({ grantHash: secretHash("grant", grant) })
+      .where(eq(aiWorkrooms.id, room.id));
     return {
       room: room.id,
       userId: room.userId,
@@ -607,6 +765,23 @@ export class Workrooms {
       memoryMb: room.memoryMb,
       pageMemoryMb: room.memoryMb - room.toolsMemoryMb,
       toolsMemoryMb: room.toolsMemoryMb,
+      grant,
+    };
+  }
+
+  /** What the executor is told to start a task with, with a new token, as `#launchOf`. */
+  async #taskLaunchOf(tx: Tx, task: TaskRow): Promise<TaskLaunch> {
+    const token = newSecret("task");
+    await tx
+      .update(aiTasks)
+      .set({ tokenHash: secretHash("task", token) })
+      .where(eq(aiTasks.id, task.id));
+    return {
+      task: task.id,
+      tool: task.tool as TaskTool,
+      kind: task.kind as TaskKind,
+      memoryMb: task.memoryMb,
+      token,
     };
   }
 
@@ -806,12 +981,7 @@ export class Workrooms {
           .update(aiTasks)
           .set({ state: "starting", stateAt: now, reason: null })
           .where(eq(aiTasks.id, task.id));
-        const launch = {
-          task: task.id,
-          tool: task.tool as TaskTool,
-          kind: task.kind as TaskKind,
-          memoryMb: task.memoryMb,
-        };
+        const launch = await this.#taskLaunchOf(tx, task);
         later.push(() => this.#executor.startTask(room.id, launch));
       }
       const busy = active.length + started > 0;
@@ -852,7 +1022,7 @@ export class Workrooms {
         .where(eq(aiWorkrooms.id, room.id));
       room.state = "opening";
       open.push(room);
-      const launch = this.#launchOf(room);
+      const launch = await this.#launchOf(tx, room);
       later.push(() => this.#executor.open(launch));
     }
   }
@@ -897,7 +1067,7 @@ export class Workrooms {
           await this.#shut(tx, room, "failed", { kind: "start-timeout" }, now, later);
           counts.failed += 1;
         } else {
-          const launch = this.#launchOf(room);
+          const launch = await this.#launchOf(tx, room);
           later.push(() => this.#executor.open(launch));
           counts.told += 1;
         }
@@ -928,12 +1098,7 @@ export class Workrooms {
             await this.#endTask(tx, task.id, { kind: "start-timeout" }, now);
             later.push(() => this.#executor.stopTask(room.id, task.id));
           } else {
-            const launch = {
-              task: task.id,
-              tool: task.tool as TaskTool,
-              kind: task.kind as TaskKind,
-              memoryMb: task.memoryMb,
-            };
+            const launch = await this.#taskLaunchOf(tx, task);
             later.push(() => this.#executor.startTask(room.id, launch));
           }
           counts.told += 1;

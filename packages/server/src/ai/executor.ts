@@ -50,6 +50,13 @@ export interface WorkroomLaunch {
   readonly memoryMb: number;
   readonly pageMemoryMb: number;
   readonly toolsMemoryMb: number;
+  /**
+   * The token its page works with (`aqw_`, see secrets.ts and auth/grants.ts), which the executor
+   * hands the page and nothing else: never in an address, a command line, the environment of a
+   * process or a log. Told again, it is a new one, and the one before no longer works: the executor
+   * hands its page the newest.
+   */
+  readonly grant: string;
 }
 
 export interface TaskLaunch {
@@ -57,6 +64,13 @@ export interface TaskLaunch {
   readonly tool: TaskTool;
   readonly kind: TaskKind;
   readonly memoryMb: number;
+  /**
+   * The token its AI tool calls the tools with (`aqt_`, through `animaquill mcp --task`, see
+   * ai/relay.ts), which the executor hands the tool as a file only it can read: never in an
+   * address, a command line, the environment of a process or a log. Told again, it is a new one, as
+   * the grant.
+   */
+  readonly token: string;
 }
 
 /** What an executor says, which `Workrooms` takes in. Each may come more than once. */

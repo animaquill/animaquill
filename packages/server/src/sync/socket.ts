@@ -2,9 +2,16 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { SYNC_CLOSE, SYNC_LIMITS, SYNC_MESSAGE_BYTES } from "@animaquill/host/sync";
 import type { FastifyInstance } from "fastify";
+import { AI_SYNC_SUBPROTOCOL } from "@animaquill/tools/ai-page";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Accounts } from "../auth/accounts.ts";
 import type { SessionCredentials } from "../auth/credentials.ts";
+import {
+  grantOfProtocols,
+  offeredProtocols,
+  type Granted,
+  type SecretWatch,
+} from "../auth/grants.ts";
 import { clientOf, Limits } from "../auth/limits.ts";
 import { describeError } from "../database.ts";
 import type { TrustedProxies } from "../proxies.ts";
@@ -70,6 +77,15 @@ export interface SyncSocketOptions {
   readonly credentials: SessionCredentials;
   readonly hub: () => SyncHub | undefined;
   readonly proxies: TrustedProxies;
+  /**
+   * The grants of workrooms of cloud AI, whose pages sync their project with one in place of a
+   * session (auth/grants.ts): none unless said, and then a connection with one is refused.
+   */
+  readonly grants?: {
+    /** The grant, where it works now: as `findGrant`, not kept from one request to the next. */
+    find(value: string): Promise<Granted | "unavailable" | undefined>;
+    readonly watch: SecretWatch;
+  };
   readonly now?: () => number;
 }
 
@@ -91,6 +107,19 @@ const refuse = (socket: Duplex, status: number, text: string) => {
 export type UpgradeHandler = (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
 
 const upgrades = new WeakMap<FastifyInstance, UpgradeHandler>();
+/** The other WebSockets of an app, by their path, see `socketRoute`. */
+const routes = new WeakMap<FastifyInstance, Map<string, UpgradeHandler>>();
+
+/**
+ * Another WebSocket of the app at a path of its own under /api, as those of cloud AI: the upgrade
+ * that `syncSocket` takes hands it the requests for that path. Each checks for itself who it is.
+ */
+export const socketRoute = (app: FastifyInstance, path: string, handler: UpgradeHandler) => {
+  let paths = routes.get(app);
+  if (!paths) routes.set(app, (paths = new Map()));
+  if (paths.has(path)) throw new Error(`a WebSocket at ${path} is there already`);
+  paths.set(path, handler);
+};
 
 /**
  * The upgrades of an app, for a server that is not the app's own: the backend of `npx animaquill`
@@ -109,7 +138,15 @@ export function syncSocket(app: FastifyInstance, options: SyncSocketOptions): vo
     perMessageDeflate: false,
     // Only where part of the session comes in Sec-WebSocket-Protocol, see auth/credentials.ts:
     // without, ws would answer with the first the page offers.
-    ...(socketProtocol && { handleProtocols: (offered: Set<string>) => socketProtocol(offered) }),
+    // The page of a workroom of cloud AI offers its grant as a subprotocol: never answered with,
+    // only the protocol of syncing is. Without, as before: where part of the session comes in
+    // Sec-WebSocket-Protocol, see auth/credentials.ts, what that says; otherwise the first offered.
+    handleProtocols: (offered: Set<string>) => {
+      if (grantOfProtocols([...offered]) !== undefined)
+        return offered.has(AI_SYNC_SUBPROTOCOL) ? AI_SYNC_SUBPROTOCOL : false;
+      if (socketProtocol) return socketProtocol(offered);
+      return offered.values().next().value ?? false;
+    },
   });
   /** Connections that start, by address, or by session where the address says nothing. */
   const starts = new Limits({ perClient: 120, perOwn: 60, ceiling: 3000 }, 10 * 60_000, now);
@@ -138,12 +175,20 @@ export function syncSocket(app: FastifyInstance, options: SyncSocketOptions): vo
   const upgrade = async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (url.pathname !== SYNC_PATH) {
-      refuse(socket, 404, "Not Found");
+      const other = routes.get(app)?.get(url.pathname);
+      if (other) other(request, socket, head);
+      else refuse(socket, 404, "Not Found");
       return;
     }
     if (request.headers.origin !== origin) {
       app.log.warn({ origin: request.headers.origin ?? null }, "a sync connection from elsewhere");
       refuse(socket, 403, "Forbidden");
+      return;
+    }
+    // The page of a workroom of cloud AI, with its grant in place of a session.
+    const grantValue = grantOfProtocols(offeredProtocols(request.headers));
+    if (grantValue !== undefined) {
+      await upgradeGranted(request, socket, head, grantValue);
       return;
     }
     // Where the subprotocol says part of the session, one without the protocol of syncing among
@@ -232,6 +277,96 @@ export function syncSocket(app: FastifyInstance, options: SyncSocketOptions): vo
       });
       ws.on("close", () => {
         clearInterval(check);
+        connection.closed();
+      });
+    });
+  };
+
+  /** A connection that hands its messages to the hub, and is closed as the hub says. */
+  const peerOf = (ws: WebSocket) => ({
+    send: (data: Uint8Array) => {
+      if (ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > MOST_BUFFERED) {
+        closeWith(ws, SYNC_CLOSE.tooMany, "too slow");
+        return;
+      }
+      ws.send(data);
+    },
+    close: (code: number, reason: string) => closeWith(ws, code, reason),
+    // Nothing more is read while what came is taken in: the browser waits, not the memory.
+    pause: () => ws.pause(),
+    resume: () => ws.resume(),
+    buffered: () => ws.bufferedAmount,
+  });
+
+  /** Hands what comes to the hub, binary only. */
+  const receiveInto = (ws: WebSocket, connection: { receive(data: Uint8Array): void }) =>
+    ws.on("message", (data, isBinary) => {
+      alive.add(ws);
+      if (!isBinary) {
+        closeWith(ws, SYNC_CLOSE.protocol, "binary messages only");
+        return;
+      }
+      const bytes = Array.isArray(data)
+        ? Buffer.concat(data)
+        : data instanceof ArrayBuffer
+          ? Buffer.from(data)
+          : data;
+      connection.receive(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    });
+
+  /**
+   * The sync of the page of a workroom (auth/grants.ts): as its person, on the projects of the
+   * grant only (the hub's hello sees to that), as a session of its own, which ends as soon as the
+   * grant does not work any more.
+   */
+  const upgradeGranted = async (
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    value: string,
+  ) => {
+    const grants = options.grants;
+    if (!offeredProtocols(request.headers).includes(AI_SYNC_SUBPROTOCOL) || !grants) {
+      refuse(socket, 400, "Bad Request");
+      return;
+    }
+    if (!starts.take(clientOf(addressOf(request, proxies)), undefined)) {
+      refuse(socket, 429, "Too Many Requests");
+      return;
+    }
+    let found: Granted | "unavailable" | undefined;
+    try {
+      found = await grants.find(value);
+    } catch (error) {
+      app.log.warn({ err: describeError(error) }, "a grant could not be looked up");
+      found = "unavailable";
+    }
+    const sync = hub();
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      accept(ws, request);
+      if (!sync || found === "unavailable") {
+        closeWith(ws, SYNC_CLOSE.unavailable, "not ready");
+        return;
+      }
+      if (!found) {
+        closeWith(ws, SYNC_CLOSE.signedOut, "not signed in");
+        return;
+      }
+      const { room } = found;
+      const connection = sync.open(peerOf(ws), {
+        userId: room.userId,
+        // What it is known by, as a session: the workroom's, which nothing signs out of.
+        session: `aiw:${room.workroom}`,
+        grant: { workroom: room.workroom, projects: found.projects },
+      });
+      const projects = found.projects;
+      const unwatch = grants.watch.add(room.userId, async () => {
+        if ((await projects()).length === 0) closeWith(ws, SYNC_CLOSE.signedOut, "signed out");
+      });
+      receiveInto(ws, connection);
+      ws.on("close", () => {
+        unwatch();
         connection.closed();
       });
     });

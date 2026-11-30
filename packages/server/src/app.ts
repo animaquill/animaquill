@@ -33,8 +33,11 @@ import { meRoutes } from "./me/routes.ts";
 import { agentsRoutes } from "./me/agents.ts";
 import { personEventsRoutes, type PersonEvents } from "./me/events.ts";
 import { ModelCatalogCache, catalogRoutes } from "./ai/catalog.ts";
+import { AiRelay } from "./ai/relay.ts";
 import { aiRoutes } from "./ai/routes.ts";
+import { aiSockets } from "./ai/sockets.ts";
 import type { Workrooms } from "./ai/workrooms.ts";
+import { findGrant, grantHook, SecretWatch } from "./auth/grants.ts";
 import { createSealer } from "./seal.ts";
 import type { PersonLimits } from "./limits.ts";
 import type { ReleaseSwitches } from "./switches.ts";
@@ -246,6 +249,24 @@ export const buildApp = (
   const gate = accessGate(access, db);
   // A route that says nothing of access stops the server here, as it is registered.
   checkDeclared(app, () => platform.ownAccess ?? []);
+  /**
+   * The workrooms of cloud AI, once there are; what holds a connection on a grant or a task's
+   * token looks again whenever a person's workrooms changed, see auth/grants.ts.
+   */
+  const watch = new SecretWatch();
+  app.addHook("onClose", async () => watch.stop());
+  let watched: Workrooms | undefined;
+  const workrooms = () => {
+    const found = platform.ready() ? platform.workrooms?.() : undefined;
+    if (found && found !== watched) {
+      watched = found;
+      found.onSettled((userId) => watch.recheck(userId));
+    }
+    return found;
+  };
+  // A request with the grant of a workroom of cloud AI reaches only the routes that take one:
+  // before every other hook, the deployment's included.
+  grantHook(app, workrooms);
   // What the deployment adds, before the routes of the server, so that its hooks are on them too.
   platform.extend?.(app, { accounts, credentials, sync, db, relaying, proxies });
 
@@ -282,7 +303,25 @@ export const buildApp = (
   });
 
   // Syncing projects.
-  syncSocket(app, { origin: config.publicOrigin, accounts, credentials, hub: sync, proxies });
+  syncSocket(app, {
+    origin: config.publicOrigin,
+    accounts,
+    credentials,
+    hub: sync,
+    proxies,
+    // The pages of workrooms of cloud AI sync their project with their grant.
+    grants: { find: (value) => findGrant(value, workrooms(), false), watch },
+  });
+  // The relay of cloud AI: the AI tools of tasks call the tools in the page of their workroom.
+  aiSockets(app, {
+    origin: config.publicOrigin,
+    workrooms,
+    db,
+    relay: new AiRelay({ log: app.log }),
+    watch,
+    proxies,
+    now: platform.now,
+  });
   const repositories = () =>
     same(platform.ready() ? platform.repositories?.() : undefined, "the service of repositories");
   // The list of a person's projects, and taking one away.
@@ -351,7 +390,7 @@ export const buildApp = (
     origin: config.publicOrigin,
     accounts,
     credentials,
-    workrooms: () => (platform.ready() ? platform.workrooms?.() : undefined),
+    workrooms,
     now: platform.now,
   });
   // Saving projects to GitHub.

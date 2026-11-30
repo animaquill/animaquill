@@ -449,6 +449,9 @@ importers:
       '@animaquill/schema':
         specifier: workspace:*
         version: link:../schema
+      '@animaquill/tools':
+        specifier: workspace:*
+        version: link:../tools
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -608,6 +611,9 @@ importers:
       '@animaquill/scene':
         specifier: workspace:*
         version: link:../scene
+      '@animaquill/tools':
+        specifier: workspace:*
+        version: link:../tools
       '@animaquill/ui':
         specifier: workspace:*
         version: link:../ui

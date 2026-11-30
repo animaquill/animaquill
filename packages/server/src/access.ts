@@ -1,6 +1,7 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Executor } from "./database.ts";
+import { grantReaches } from "./auth/grants.ts";
 import { projects } from "./schema.ts";
 
 /**
@@ -161,5 +162,7 @@ export const accessGate =
       .from(projects)
       .where(eq(projects.id, id));
     if (!row || !(await access.may(database, userId, row, rule.action))) return refuse();
+    // A page of a workroom of cloud AI reaches only its own, see auth/grants.ts.
+    if (!(await grantReaches(request, row.id))) return refuse();
     return true;
   };

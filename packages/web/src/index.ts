@@ -1,4 +1,5 @@
 export { startEditor } from "./start.ts";
+export { startAiPage, type AiPageSite } from "./ai-page.ts";
 export type { EditorSite } from "./start.ts";
 export {
   COMPOSITOR_PAGE,

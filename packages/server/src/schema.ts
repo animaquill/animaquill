@@ -1814,6 +1814,10 @@ export const aiWorkrooms = pgTable(
     index("ai_workrooms_user").on(table.userId, table.createdAt),
     index("ai_workrooms_project").on(table.projectId),
     index("ai_workrooms_closed").on(table.closedAt),
+    // What a grant is looked up by, on every request that comes with one.
+    uniqueIndex("ai_workrooms_grant")
+      .on(table.grantHash)
+      .where(sql`${table.grantHash} is not null`),
   ],
 );
 
@@ -1858,6 +1862,10 @@ export const aiTasks = pgTable(
     index("ai_tasks_workroom").on(table.workroomId, table.state),
     index("ai_tasks_user").on(table.userId, table.state),
     index("ai_tasks_ended").on(table.endedAt),
+    // What a task's token is looked up by, as its tool connects.
+    uniqueIndex("ai_tasks_token")
+      .on(table.tokenHash)
+      .where(sql`${table.tokenHash} is not null`),
   ],
 );
 

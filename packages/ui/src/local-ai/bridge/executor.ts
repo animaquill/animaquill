@@ -92,6 +92,12 @@ export interface BridgeExecutorOptions {
    * session, by the name of its tool (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3).
    */
   readonly agents?: (id: string, name: () => string) => AgentDirectory;
+  /**
+   * The origin a session changes the project as, where something else says what its batches are,
+   * as the page of a workroom of cloud AI, whose sessions are tasks and whose batches are their
+   * turns: in place of one batch while it keeps changing and a new one after ten minutes without.
+   */
+  readonly originOf?: (session: string) => Origin;
 }
 
 /** Messages that wait for one session at most, and how long the same words go once. */
@@ -144,7 +150,8 @@ export class BridgeExecutor {
   }
 
   #originOf(session: string, batch: number): Origin {
-    return aiTask(`mcp-${session}-${this.#start}-${batch}`);
+    const given = this.#options.originOf;
+    return given ? given(session) : aiTask(`mcp-${session}-${this.#start}-${batch}`);
   }
 
   /** The origin a session changes the project as now, see the top. */

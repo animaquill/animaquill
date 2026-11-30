@@ -356,6 +356,16 @@ const PROJECT_ROUTES: readonly ProjectRoute[] = [
   })),
 ];
 
+/**
+ * The only routes the grant of a workroom of cloud AI reaches (auth/grants.ts): what the page of a
+ * workroom needs of its project besides syncing it, and who it works for.
+ */
+const GRANT_ROUTES = [
+  "POST /api/projects/:id/lfs/lookup",
+  "GET /api/projects/:id/lfs/objects/:oid",
+  "GET /api/ai/page/me",
+];
+
 /** Routes whose projects come otherwise, each tested below by name. */
 const INSIDE_ROUTES = [
   "DELETE /api/projects/:id",
@@ -423,7 +433,12 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
       log: quiet,
       now: () => who.time.now.getTime(),
     });
-    const routes: { method: string; url: string; access: RouteAccess | undefined }[] = [];
+    const routes: {
+      method: string;
+      url: string;
+      access: RouteAccess | undefined;
+      grant: boolean;
+    }[] = [];
     const p = await platform(who, {
       hub,
       access,
@@ -438,6 +453,7 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
               method,
               url: route.url,
               access: (route.config as { access?: RouteAccess } | undefined)?.access,
+              grant: (route.config as { grant?: boolean } | undefined)?.grant === true,
             });
         });
       },
@@ -567,6 +583,156 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
   const said = (answer: { status: number; json: unknown }) => ({
     status: answer.status,
     json: answer.json,
+  });
+
+  describe("the grant of a workroom of cloud AI", () => {
+    /** A workroom of A's on the fixture's project, open, with a task: its grant and its token. */
+    const workroomOf = async (projectId: string) => {
+      const executor = new FakeExecutor();
+      const workrooms = new Workrooms({
+        db: t.db,
+        executor,
+        limits: fixedLimits({}),
+        access: OWNER_ONLY,
+        log: quiet,
+      });
+      const started = await workrooms.startTask(a.userId, {
+        projectId,
+        tool: "probe",
+        kind: "probe",
+        internal: true,
+      });
+      if ("refused" in started) throw new Error(started.refused);
+      const opened = executor.take().find((command) => command.kind === "open");
+      if (opened?.kind !== "open") throw new Error("not opened");
+      await executor.hooks.opened(opened.room);
+      const begun = executor.take().find((command) => command.kind === "startTask");
+      if (begun?.kind !== "startTask") throw new Error("not started");
+      await executor.hooks.taskStarted(begun.task);
+      return {
+        workrooms,
+        executor,
+        room: opened.room,
+        grant: opened.launch.grant,
+        token: begun.launch.token,
+      };
+    };
+
+    /** An address of a route that it takes, with the fixture's project where it names one. */
+    const addressOf = (route: { method: string; url: string }, f: Fixture) => {
+      const known = PROJECT_ROUTES.find(
+        (each) => each.method === route.method && each.route === route.url,
+      );
+      if (known) return { url: known.url(f), body: known.body?.(f) };
+      return { url: route.url.replace(/:[a-zA-Z]+/g, "x0"), body: {} };
+    };
+
+    test("reaches only the routes that take one: every other route of the server refuses it, before anything", async () => {
+      const f = await fixture();
+      const { workrooms, grant, token } = await workroomOf(f.id);
+      const { p, routes } = await serverOf(a, OWNER_ONLY, workrooms);
+      await p.send("GET", "/api/health");
+      const api = routes.filter(
+        (route) => route.url.startsWith("/api/") && route.method !== "HEAD",
+      );
+      expect(
+        api
+          .filter((route) => route.grant)
+          .map(({ method, url }) => `${method} ${url}`)
+          .toSorted(),
+      ).toEqual(GRANT_ROUTES.toSorted());
+      const before = await stateOf(f.id);
+      let refused = 0;
+      for (const route of api) {
+        const { url, body } = addressOf(route, f);
+        const method = route.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+        const ask = (secret: string) =>
+          p.send(method, url, {
+            signedIn: false,
+            headers: {
+              authorization: `Bearer ${secret}`,
+              ...(method !== "GET" && { "content-type": "application/json" }),
+            },
+            ...(method !== "GET" && { payload: JSON.stringify(body ?? {}) }),
+          });
+        const answer = await ask(grant);
+        const name = `${route.method} ${route.url}`;
+        if (GRANT_ROUTES.includes(name))
+          expect(answer.json?.error, name).not.toBe("grant-not-allowed");
+        else {
+          expect({ name, status: answer.status, json: answer.json }).toEqual({
+            name,
+            status: 403,
+            json: { error: "grant-not-allowed" },
+          });
+          refused += 1;
+        }
+        // The token of a task reaches nothing over HTTP, not even those.
+        const tokened = await ask(token);
+        expect({ name, status: tokened.status, json: tokened.json }).toEqual({
+          name,
+          status: 403,
+          json: { error: "grant-not-allowed" },
+        });
+      }
+      expect(refused).toBe(api.length - GRANT_ROUTES.length);
+      // Also with the session of its person besides: the grant is what goes.
+      const settings = await p.send("GET", "/api/me/storage", {
+        headers: { authorization: `Bearer ${grant}` },
+      });
+      expect(said(settings)).toEqual({ status: 403, json: { error: "grant-not-allowed" } });
+      // A grant as a subprotocol, over HTTP, is one all the same.
+      const listed = await p.send("GET", "/api/projects", {
+        signedIn: false,
+        headers: { "sec-websocket-protocol": `aq-sync-1, aq-grant.${grant}` },
+      });
+      expect(said(listed)).toEqual({ status: 403, json: { error: "grant-not-allowed" } });
+      expect(await stateOf(f.id)).toBe(before);
+    });
+
+    test("only on its project: another of the same person is not there for it", async () => {
+      const f = await fixture();
+      const other = await fixture();
+      const { workrooms, grant } = await workroomOf(f.id);
+      const { p } = await serverOf(a, OWNER_ONLY, workrooms);
+      const lookup = (project: string) =>
+        p.send("POST", `/api/projects/${project}/lfs/lookup`, {
+          signedIn: false,
+          headers: { authorization: `Bearer ${grant}`, "content-type": "application/json" },
+          payload: JSON.stringify({ objects: [{ oid: OID, size: 3 }] }),
+        });
+      expect(said(await lookup(other.id))).toEqual(NOT_FOUND);
+      expect((await lookup(f.id)).status).not.toBe(404);
+      const me = await p.send("GET", "/api/ai/page/me", {
+        signedIn: false,
+        headers: { authorization: `Bearer ${grant}` },
+      });
+      expect(me.json).toMatchObject({ owner: { id: a.userId }, project: { id: f.id } });
+      // Without the grant, the person's own session gets nothing there.
+      expect((await p.send("GET", "/api/ai/page/me")).status).toBe(401);
+    });
+
+    test("works no more once its workroom closed, nor a grant that is not one", async () => {
+      const f = await fixture();
+      const { workrooms, executor, room, grant } = await workroomOf(f.id);
+      const { p } = await serverOf(a, OWNER_ONLY, workrooms);
+      const me = (secret: string) =>
+        p.send("GET", "/api/ai/page/me", {
+          signedIn: false,
+          headers: { authorization: `Bearer ${secret}` },
+        });
+      expect((await me(grant)).status).toBe(200);
+      expect(said(await me(`aqw_${"A".repeat(43)}`))).toEqual({
+        status: 401,
+        json: { error: "signedOut" },
+      });
+      expect(said(await me("aqw_short"))).toEqual({ status: 401, json: { error: "signedOut" } });
+      // Closing, it still works, for the page to finish; closed, it does not.
+      expect(await workrooms.closeWorkroom(a.userId, room)).toBe(true);
+      expect((await me(grant)).status).toBe(200);
+      await executor.hooks.closed(room);
+      expect(said(await me(grant))).toEqual({ status: 401, json: { error: "signedOut" } });
+    });
   });
 
   test("every route under /api says what it has of a project, and the tables here have each", async () => {

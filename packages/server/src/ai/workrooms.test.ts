@@ -85,6 +85,7 @@ describe.skipIf(!TEST_DATABASE)("workrooms of cloud AI, on a database", () => {
           memoryMb: 4096,
           pageMemoryMb: 2048,
           toolsMemoryMb: 2048,
+          grant: expect.stringMatching(/^aqw_[A-Za-z0-9_-]{43}$/),
         },
       },
     ]);

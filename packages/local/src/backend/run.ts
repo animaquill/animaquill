@@ -11,6 +11,7 @@ import { createDatabase, MIGRATIONS, migrationsDue } from "@animaquill/server/da
 import { localRoutes } from "@animaquill/server/local/routes.ts";
 import { OneTimeTokens, TOKEN_MS } from "@animaquill/server/local/tokens.ts";
 import { startServer } from "@animaquill/server/server.ts";
+import { FileExecutor } from "@animaquill/server/ai/file-executor.ts";
 import { upgradeOf } from "@animaquill/server/sync/socket.ts";
 import { startWorker } from "@animaquill/server/worker.ts";
 import { startLocalServer, type LocalApi, type LocalServer } from "../server.ts";
@@ -627,6 +628,15 @@ async function start(
     },
     restart: () => void restart(),
   };
+  const aiForTests =
+    process.env["AQ_TEST_AI"] === "1"
+      ? new FileExecutor(join(dataDir, "ai", "workrooms"), log)
+      : undefined;
+  if (aiForTests)
+    log.warn(
+      {},
+      "AQ_TEST_AI=1: cloud AI for the browser tests, whose grants lie in the data folder",
+    );
   /** The API and the worker, with the settings as they are now: what a restart makes again. */
   const launch = () => {
     const withGitHub =
@@ -641,6 +651,9 @@ async function start(
         withoutWebhooks: { everyMs: options.github?.pollMs },
       }),
       chatImagesIn: dataDir,
+      // Only the browser tests: cloud AI whose keeper and tools the tests play themselves, with
+      // the grant and the tokens as files in the data folder, see FileExecutor.
+      ...(aiForTests && { aiExecutor: aiForTests }),
       build: (settings, platform) =>
         buildApp(
           settings,

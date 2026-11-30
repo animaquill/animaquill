@@ -94,7 +94,7 @@ import { phaseOf } from "../chat/turn/work.ts";
 import { livePhase } from "../chat/useLive.ts";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import { TOOLSET_VERSION, createToolset, mcpListHash, parseAddress } from "@animaquill/tools";
-import { BridgeExecutor } from "../local-ai/bridge/executor.ts";
+import { BridgeExecutor, type BridgeExecutorOptions } from "../local-ai/bridge/executor.ts";
 import {
   ToolBridge,
   browserRelayTrust,
@@ -3664,15 +3664,16 @@ export class Workbench {
   }
 
   /**
-   * The editor's end of the AI tools on this computer (docs/design/online-offline.md of AnimaQuill
-   * Cloud, 5): their calls run here with the same tools and the same parts of the editor as the
-   * assistant in the browser, on the project of this window.
+   * Runs the calls of AI tools in this editor, with the same tools and the same parts of the
+   * editor as the assistant in the browser, on the project of this window: those of the AI tools on
+   * this computer (`#toolBridge`), and, given `originOf`, those of the tasks of a workroom of cloud
+   * AI on the page of the workroom (ai-page/).
    */
-  #toolBridge(): ToolBridge {
+  toolExecutor(extra: Pick<BridgeExecutorOptions, "originOf"> = {}): BridgeExecutor {
     // Pictures of looks go to the AI tool, and nowhere in this browser.
     const pictures = memoryChatImages();
     const looks = this.#frameLooks(pictures);
-    const executor = new BridgeExecutor({
+    return new BridgeExecutor({
       store: () => this.session.getSnapshot().store,
       project: () => {
         const { store, key } = this.session.getSnapshot();
@@ -3720,7 +3721,17 @@ export class Workbench {
       wrote: (write) => this.tools.wrote(write),
       // The conversations of the chat, as others it sees and sends to.
       agents: (id, name) => this.chat.agentsFor(id, name),
+      ...extra,
     });
+  }
+
+  /**
+   * The editor's end of the AI tools on this computer (docs/design/online-offline.md of AnimaQuill
+   * Cloud, 5): their calls run here with the same tools and the same parts of the editor as the
+   * assistant in the browser, on the project of this window.
+   */
+  #toolBridge(): ToolBridge {
+    const executor = this.toolExecutor();
     this.#toolSessions = executor;
     const page = (): BridgePage => {
       const { store, key } = this.session.getSnapshot();

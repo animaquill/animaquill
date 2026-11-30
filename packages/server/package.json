@@ -16,6 +16,7 @@
     "@animaquill/core": "workspace:*",
     "@animaquill/host": "workspace:*",
     "@animaquill/schema": "workspace:*",
+    "@animaquill/tools": "workspace:*",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",
     "isomorphic-git": "1.44.10",

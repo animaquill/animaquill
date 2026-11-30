@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./ai-page": "./src/ai-page.ts",
     "./eval": "./src/texts/eval/directive.ts",
     "./eval/alternatives": "./src/texts/eval/alternatives.ts"
   },

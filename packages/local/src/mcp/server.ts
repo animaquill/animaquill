@@ -16,6 +16,7 @@ import {
   mcpInstructions,
   mcpToolsOf,
   type BridgeResult,
+  type McpPlace,
   type Tool,
 } from "@animaquill/tools";
 import type { McpSession } from "./session.ts";
@@ -150,13 +151,13 @@ function propose(tools: readonly Tool[], server: Server, args: unknown, ctx: Ser
 }
 
 /** One server for one connection, around one session. */
-export function serverOf(session: McpSession, version: string): Server {
+export function serverOf(session: McpSession, version: string, place: McpPlace = "editor"): Server {
   const tools = listedTools();
   const server = new Server(
     { name: "animaquill", title: "AnimaQuill", version },
     {
       capabilities: { tools: {} },
-      instructions: mcpInstructions("editor"),
+      instructions: mcpInstructions(place),
       cacheHints: { "tools/list": { ttlMs: LIST_TTL_MS, cacheScope: "public" } },
     },
   );
@@ -198,15 +199,17 @@ export function serverOf(session: McpSession, version: string): Server {
 export interface McpOptions {
   readonly session: McpSession;
   readonly version: string;
+  /** Where the calls run: the editor on this computer unless said. */
+  readonly place?: McpPlace;
   /** Another transport than the stdio of this process, for tests. */
   readonly transport?: Transport;
 }
 
 /** Serves MCP on stdio until the client goes. */
-export function serveMcp({ session, version, transport }: McpOptions): StdioServerHandle {
+export function serveMcp({ session, version, place, transport }: McpOptions): StdioServerHandle {
   // The project is found while the client gets to know the server.
   void session.open();
-  return serveStdio(() => serverOf(session, version), {
+  return serveStdio(() => serverOf(session, version, place), {
     ...(transport && { transport }),
     onerror: (error) => console.error(error),
   });

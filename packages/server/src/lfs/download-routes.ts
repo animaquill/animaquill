@@ -92,7 +92,26 @@ export const lfsDownloadRoutes = async (app: FastifyInstance, options: DownloadR
     request: FastifyRequest,
     reply: FastifyReply,
     limit: Limits,
-  ): Promise<{ user: SignedIn; work: LfsDownloads } | undefined> => {
+  ): Promise<{ user: Pick<SignedIn, "userId">; work: LfsDownloads } | undefined> => {
+    // The page of a workroom of cloud AI, as its person, on its project only (auth/grants.ts).
+    const grant = request.grant;
+    if (grant) {
+      const own = grant.room.workroom;
+      if (!limit.take(clientOf(request.ip), own)) {
+        await reply
+          .code(429)
+          .header("retry-after", String(limit.retryAfter(clientOf(request.ip), own)))
+          .send({ error: "busy" });
+        return undefined;
+      }
+      const work = options.downloads();
+      if (!work) {
+        await reply.code(503).send({ error: "unavailable" });
+        return undefined;
+      }
+      if (!(await options.gate(request, reply, grant.room.userId))) return undefined;
+      return { user: { userId: grant.room.userId }, work };
+    }
     const session = options.credentials.sessionOf(request);
     if (!session) {
       await reply.code(401).send({ error: "signedOut" });
@@ -132,7 +151,7 @@ export const lfsDownloadRoutes = async (app: FastifyInstance, options: DownloadR
 
   app.post<{ Params: Params; Body: unknown }>(
     "/api/projects/:id/lfs/lookup",
-    { config: { access: { project: "id", action: "read" } }, preHandler: guard },
+    { config: { access: { project: "id", action: "read" }, grant: true }, preHandler: guard },
     async (request, reply) => {
       const who = await signedIn(request, reply, limits.lookup);
       if (!who) return reply;
@@ -166,7 +185,7 @@ export const lfsDownloadRoutes = async (app: FastifyInstance, options: DownloadR
     "/api/projects/:id/lfs/objects/:oid",
     // A HEAD would fetch from the storage what nobody reads.
     {
-      config: { access: { project: "id", action: "read" } },
+      config: { access: { project: "id", action: "read" }, grant: true },
       preHandler: fromHere,
       exposeHeadRoute: false,
     },

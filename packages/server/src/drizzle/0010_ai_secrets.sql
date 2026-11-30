@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "ai_tasks_token" ON "ai_tasks" USING btree ("token_hash") WHERE "ai_tasks"."token_hash" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "ai_workrooms_grant" ON "ai_workrooms" USING btree ("grant_hash") WHERE "ai_workrooms"."grant_hash" is not null;

@@ -10,7 +10,7 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { versio
  * built by vite.server.config.ts, first, because this one empties its folder.
  */
 export default defineConfig({
-  plugins: [webApp({ main: "src/main.ts" })],
+  plugins: [webApp({ main: "src/main.ts", ai: "src/ai-main.ts" })],
   define: { "import.meta.env.VITE_VERSION": JSON.stringify(version) },
   build: {
     outDir: "dist/site",

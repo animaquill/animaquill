@@ -437,6 +437,14 @@ export interface SyncWho {
   readonly userId: string;
   /** What the session is known by, so that signing out can close what it opened. */
   readonly session: string;
+  /**
+   * The page of a workroom of cloud AI, with its grant in place of a session (auth/grants.ts): it
+   * says hello only for the projects the grant reaches now, and makes none.
+   */
+  readonly grant?: {
+    readonly workroom: string;
+    projects(): Promise<readonly string[]>;
+  };
 }
 
 /** A connection as the socket talks to it. */
@@ -1553,6 +1561,13 @@ export class SyncHub {
     if (message.base === true && message.readOnly !== true)
       throw new Closed(SYNC_CLOSE.protocol, "only a window that only reads asks for the base");
     connection.readOnly = message.readOnly === true;
+    // The page of a workroom: its project, or a draft of its tasks, and nothing else, not even made.
+    const grant = connection.who.grant;
+    if (grant) {
+      if (message.create) throw new Closed(SYNC_CLOSE.protocol, "a page of cloud AI makes nothing");
+      if (!(await grant.projects()).includes(message.project))
+        throw new Closed(SYNC_CLOSE.missing, "no such project");
+    }
     let project = await this.#projectFor(connection, message.project);
     // A project the person may not read, or edit as the window would, is not even read.
     if (project && !(await this.#may(connection, project))) {

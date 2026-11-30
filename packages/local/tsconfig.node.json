@@ -5,5 +5,5 @@
     "types": ["node"]
   },
   "include": ["src", "e2e", "scripts", "vite-plugins", "*.config.ts"],
-  "exclude": ["src/main.ts"]
+  "exclude": ["src/main.ts", "src/ai-main.ts"]
 }

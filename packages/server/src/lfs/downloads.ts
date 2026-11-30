@@ -1,6 +1,9 @@
 import { Readable, Transform, type TransformCallback } from "node:stream";
 import { and, eq, inArray } from "drizzle-orm";
 import type { SignedIn } from "../auth/accounts.ts";
+
+/** Who asks, as far as downloads go by it: the person, also where a grant of a workroom asks. */
+type Asker = Pick<SignedIn, "userId">;
 import { describeError, type Db, type Logger } from "../database.ts";
 import { GitHubUnavailable } from "../github/client.ts";
 import { isUnusable, linkOf } from "../archive/links.ts";
@@ -295,7 +298,7 @@ export class LfsDownloads {
    * The repository of a project, or why not. Whether this person may read it, the route asks
    * (access.ts); one that is not there has no link.
    */
-  async #repoOf(_user: SignedIn, projectId: string) {
+  async #repoOf(_user: Asker, projectId: string) {
     const { db } = this.#options;
     const [there] = await db
       .select({ id: projects.id })
@@ -387,7 +390,7 @@ export class LfsDownloads {
    * there in another size ("changed"), on its way into it ("uploading"), or not ("missing").
    */
   async lookup(
-    user: SignedIn,
+    user: Asker,
     projectId: string,
     objects: readonly { readonly oid: string; readonly size: number }[],
   ): Promise<readonly LookupAnswer[]> {
@@ -471,7 +474,7 @@ export class LfsDownloads {
   }
 
   /** How many bytes a person may download today still (`lfs.downloads.daily`). */
-  async #allowance(user: SignedIn): Promise<number> {
+  async #allowance(user: Asker): Promise<number> {
     const daily = await (this.#options.personLimits ?? NO_LIMITS).of(
       this.#options.db,
       user.userId,
@@ -496,7 +499,7 @@ export class LfsDownloads {
     this.#bytesOf = new Map();
   }
 
-  #counted(user: SignedIn, bytes: number): void {
+  #counted(user: Asker, bytes: number): void {
     this.#roll();
     this.#bytesOf.set(user.userId, (this.#bytesOf.get(user.userId) ?? 0) + bytes);
   }
@@ -506,7 +509,7 @@ export class LfsDownloads {
    * place it takes goes once `body` closes, however that happens. Rejects with `DownloadRefused`.
    */
   async piece(
-    user: SignedIn,
+    user: Asker,
     projectId: string,
     object: { readonly oid: string; readonly size: number },
     range: { readonly start: number; readonly end: number },
