@@ -154,6 +154,8 @@ export const accessGate =
         Record<string, unknown> | undefined
     )?.[rule.project];
     if (typeof id !== "string" || id.length === 0) return refuse();
+    // A page of a workroom of cloud AI reaches only its own, see auth/grants.ts: first of all.
+    if (!(await grantReaches(request, id))) return refuse();
     const database = db();
     // The route says that it cannot be reached now.
     if (!database) return true;
@@ -162,7 +164,5 @@ export const accessGate =
       .from(projects)
       .where(eq(projects.id, id));
     if (!row || !(await access.may(database, userId, row, rule.action))) return refuse();
-    // A page of a workroom of cloud AI reaches only its own, see auth/grants.ts.
-    if (!(await grantReaches(request, row.id))) return refuse();
     return true;
   };

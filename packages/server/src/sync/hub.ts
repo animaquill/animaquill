@@ -429,6 +429,9 @@ export interface SyncPeer {
   buffered?(): number;
 }
 
+/** Connections the page of one workroom of cloud AI may have at once: its project and drafts. */
+export const GRANT_CONNECTIONS = 4;
+
 /** Bytes a socket may have on their way out before more goes into it, see `Outbox`. */
 const SOCKET_HIGH = 1024 * 1024;
 
@@ -1018,8 +1021,19 @@ export class SyncHub {
       connection.close(SYNC_CLOSE.unavailable, "the platform is stopping");
       return connection;
     }
-    const theirs = [...this.#connections].filter((other) => other.who.userId === who.userId);
-    if (theirs.length >= this.#limits.connectionsPerUser || !this.#mayStart(who.userId)) {
+    // The page of a workroom of cloud AI counts apart, so that it never takes the windows of its
+    // person: a few of its own, `GRANT_CONNECTIONS`.
+    const workroom = who.grant?.workroom;
+    const theirs = [...this.#connections].filter((other) =>
+      workroom === undefined
+        ? other.who.userId === who.userId && other.who.grant === undefined
+        : other.who.grant?.workroom === workroom,
+    );
+    const most = workroom === undefined ? this.#limits.connectionsPerUser : GRANT_CONNECTIONS;
+    if (
+      theirs.length >= most ||
+      !this.#mayStart(workroom === undefined ? who.userId : `aiw:${workroom}`)
+    ) {
       connection.close(SYNC_CLOSE.tooMany, "too many connections");
       return connection;
     }

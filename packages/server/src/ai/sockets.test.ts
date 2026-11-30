@@ -183,6 +183,17 @@ describe.skipIf(!TEST_DATABASE)("the WebSockets of cloud AI", () => {
     }
   });
 
+  test("the page of a workroom syncs with 4 connections at most, which are not its person's", async () => {
+    const room = await workroom();
+    const offered = ["aq-sync-1", `aq-grant.${room.grant}`];
+    const four = [];
+    for (let n = 0; n < 4; n += 1)
+      four.push(await open(`${base}/api/sync`, { origin: ORIGIN }, offered));
+    const fifth = await open(`${base}/api/sync`, { origin: ORIGIN }, offered);
+    expect((await fifth.closed).code).toBe(SYNC_CLOSE.tooMany);
+    for (const each of four) each.socket.close();
+  });
+
   test("the page's channel: from this site, with the grant, answered without it", async () => {
     const room = await workroom();
     const page = `${base}/api/ai/page`;

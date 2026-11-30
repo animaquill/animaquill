@@ -22,6 +22,9 @@ import { describeError } from "../database.ts";
  *   and besides, the project has to be one the grant reaches, see `accessGate`; asked again on
  *   every request, as it ends with its workroom.
  * - A grant that does not work (any more) is 401 `{error: "signedOut"}`: its workroom closed.
+ *
+ * The prefixes `aqw_` and `aqt_` are taken by these: no other secret of a deployment may have them,
+ * or every request with it is turned away here.
  */
 
 declare module "fastify" {

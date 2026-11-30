@@ -147,6 +147,24 @@ test("a task's tool calls the tools in the page of its workroom, through the bac
   const ai = await keeper.newPage();
   const problems: string[] = [];
   ai.on("pageerror", (error) => problems.push(String(error)));
+  // Everything the page asks of the backend, which is only what the grant is for.
+  const asked = new Set<string>();
+  ai.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === backend.editor && url.pathname.startsWith("/api/"))
+      asked.add(
+        url.pathname
+          .replace(
+            /^\/api\/projects\/[^/]+\/lfs\/objects\/.+$/,
+            "/api/projects/:id/lfs/objects/:oid",
+          )
+          .replace(/^\/api\/projects\/[^/]+\/lfs\/lookup$/, "/api/projects/:id/lfs/lookup"),
+      );
+  });
+  ai.on("websocket", (socket) => {
+    const url = new URL(socket.url());
+    if (url.host === new URL(backend.editor).host) asked.add(url.pathname);
+  });
   const said: string[] = [];
   ai.on("console", (message) => said.push(`${message.type()}: ${message.text()}`));
   await ai.goto(`${backend.editor}/ai`);
@@ -234,6 +252,17 @@ test("a task's tool calls the tools in the page of its workroom, through the bac
   expect(logged).not.toContain(grant);
   expect(logged).not.toContain(token);
   expect(problems).toEqual([]);
+  const allowed = [
+    "/api/ai/page/me",
+    "/api/sync",
+    "/api/ai/page",
+    "/api/projects/:id/lfs/lookup",
+    "/api/projects/:id/lfs/objects/:oid",
+  ];
+  expect([...asked].filter((path) => !allowed.includes(path))).toEqual([]);
+  expect(asked).toContain("/api/ai/page/me");
+  expect(asked).toContain("/api/sync");
+  expect(asked).toContain("/api/ai/page");
 
   // The person closes the workroom: the page and the tool are done with, for good.
   const closed = await fromEditor(page, "DELETE", `/api/ai/workrooms/${room}`);

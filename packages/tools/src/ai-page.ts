@@ -198,6 +198,8 @@ export const AI_CLOSE = {
   replaced: 4409,
   /** Something came that is not of the protocol. */
   protocol: 4400,
+  /** More connections than one may have at once: come back later. */
+  tooMany: 4429,
   /** The backend stops, or is not ready: come back. */
   unavailable: 4503,
 } as const;

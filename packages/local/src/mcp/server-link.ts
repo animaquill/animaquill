@@ -1,4 +1,5 @@
-import { lstat, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
 import {
   AI_MAX_BYTES,
@@ -31,29 +32,52 @@ export class TokenRefused extends Error {}
 
 /**
  * The token of a task, from its folder: a file of this user that nobody else can read (600, not a
- * link), with nothing else in it.
+ * link), with nothing else in it, in a folder nobody else can change. Opened once, without following
+ * a link, and checked and read through what was opened, so that nothing can be put in its place in
+ * between.
  */
 export async function readTaskToken(folder: string): Promise<string> {
   const file = join(folder, TOKEN_FILE);
-  let info;
+  const posix = process.platform !== "win32";
+  const uid = process.getuid?.();
+  if (posix) {
+    let place;
+    try {
+      place = await lstat(folder);
+    } catch {
+      throw new TokenRefused(`没有找到任务的文件夹：${folder}`);
+    }
+    if (!place.isDirectory()) throw new TokenRefused(`任务的文件夹不是一个文件夹：${folder}`);
+    if ((place.mode & 0o022) !== 0)
+      throw new TokenRefused(`任务的文件夹别的用户也能改（权限要是 700）：${folder}`);
+    if (uid !== undefined && uid !== 0 && place.uid !== uid)
+      throw new TokenRefused(`任务的文件夹不归当前用户：${folder}`);
+  }
+  let handle;
   try {
-    info = await lstat(file);
+    handle = await open(file, constants.O_RDONLY | (posix ? constants.O_NOFOLLOW : 0));
   } catch {
-    throw new TokenRefused(`没有找到任务的令牌：${file}`);
+    throw new TokenRefused(`没有找到任务的令牌，或者它是一个链接：${file}`);
   }
-  if (!info.isFile()) throw new TokenRefused(`任务的令牌不是一个文件：${file}`);
-  if (process.platform !== "win32") {
-    if ((info.mode & 0o077) !== 0)
-      throw new TokenRefused(`任务的令牌别的用户也能读（权限要是 600）：${file}`);
-    // Root reads anyone's files anyway: only someone else's that others could plant is refused.
-    const uid = process.getuid?.();
-    if (uid !== undefined && uid !== 0 && info.uid !== uid)
-      throw new TokenRefused(`任务的令牌不归当前用户：${file}`);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new TokenRefused(`任务的令牌不是一个文件：${file}`);
+    if (posix) {
+      if ((info.mode & 0o077) !== 0)
+        throw new TokenRefused(`任务的令牌别的用户也能读（权限要是 600）：${file}`);
+      // Root reads anyone's files anyway: what counts for it is that nobody else could change the
+      // folder, as checked above.
+      if (uid !== undefined && uid !== 0 && info.uid !== uid)
+        throw new TokenRefused(`任务的令牌不归当前用户：${file}`);
+    }
+    if (info.size > 1024) throw new TokenRefused(`任务的令牌文件里不是一个令牌：${file}`);
+    const token = (await handle.readFile("utf8")).trim();
+    if (!/^aqt_[A-Za-z0-9_-]{43}$/.test(token))
+      throw new TokenRefused(`任务的令牌文件里不是一个令牌：${file}`);
+    return token;
+  } finally {
+    await handle.close();
   }
-  const token = (await readFile(file, "utf8")).trim();
-  if (!/^aqt_[A-Za-z0-9_-]{43}$/.test(token))
-    throw new TokenRefused(`任务的令牌文件里不是一个令牌：${file}`);
-  return token;
 }
 
 const textOf = (data: RawData): string =>
@@ -83,6 +107,9 @@ interface Pending {
   sent: boolean;
 }
 
+/** How many answers other than 401 in a row it takes before it gives up. */
+const MOST_REFUSED = 10;
+
 /** Once the backend says this, the task is over, and nothing comes back. */
 const ENDED = 4401;
 const PROTOCOL = 4400;
@@ -98,6 +125,8 @@ export class ServerRelayLink implements RelayLink {
   /** Why it ended for good, as every call says from then on. */
   #ended: string | undefined;
   #tries = 0;
+  /** Answers other than 401 in a row, before it gives up. */
+  #refused = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: ServerRelayOptions) {
@@ -123,15 +152,21 @@ export class ServerRelayLink implements RelayLink {
       new WebSocket(url.href, { headers, maxPayload: AI_MAX_BYTES, handshakeTimeout: 10_000 });
     this.#ws = ws;
     ws.on("unexpected-response", (_request, response) => {
-      // The token does not work: the task is over, or it never was one.
-      if (response.statusCode === 401 || response.statusCode === 403)
+      // The token does not work: the task is over, or it never was one. Anything else, such as a
+      // gateway that says no for a moment, is tried again, a few times.
+      if (response.statusCode === 401)
         this.#end(
           "error task-ended: this task of cloud AI has ended, or its token does not work, so nothing was done.",
+        );
+      else if ((this.#refused += 1) > MOST_REFUSED)
+        this.#end(
+          `error editor-unreachable: the server kept answering ${response.statusCode} to this task, so nothing was done.`,
         );
       ws.terminate();
     });
     ws.on("open", () => {
       this.#tries = 0;
+      this.#refused = 0;
       ws.send(
         JSON.stringify({
           t: "hello",

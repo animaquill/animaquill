@@ -31,6 +31,7 @@ import { ElectedLink } from "./mcp/link.ts";
 import { allowOrigin, allowedOrigins } from "./mcp/origins.ts";
 import { listedTools, serveMcp } from "./mcp/server.ts";
 import { McpSession } from "./mcp/session.ts";
+import { isLoopback } from "./backend/run.ts";
 import { readTaskToken, ServerRelayLink } from "./mcp/server-link.ts";
 import { findTarget } from "./mcp/target.ts";
 import { TOOLSET_VERSION, mcpListHash } from "@animaquill/tools";
@@ -686,6 +687,12 @@ async function main(argv: readonly string[]): Promise<number> {
       return 1;
     }
     listen = checked.options;
+  }
+  if (process.env["AQ_TEST_AI"] === "1" && listen && !isLoopback(listen.address)) {
+    console.error(
+      "AQ_TEST_AI=1 只给这台电脑上的浏览器测试用（云端 AI 的令牌会留在数据目录里），不能和对外监听的 --listen 一起用，没有启动。",
+    );
+    return 2;
   }
 
   console.log(`AnimaQuill ${version}`);

@@ -92,10 +92,16 @@ interface Call {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-/** How many answers are kept to give again, for how long, and how large each at most. */
+/**
+ * How many answers are kept to give again, for how long, how large each at most, and all of them
+ * together: past that the oldest go.
+ */
 const KEPT = 500;
 const KEPT_MS = 10 * 60_000;
 const KEPT_BYTES = 256 * 1024;
+const KEPT_TOTAL = 32 * 1024 * 1024;
+/** Connections of the tool of one task at once, as for the agents of an AI tool. */
+const TOOLS_PER_TASK = 4;
 
 export const EDITOR_RESTARTING =
   "error editor-restarting: the editor that runs the tools on the server is restarting, so this call did not run (or did not finish); call it again in about 15 seconds. A change sent again with the same request_id is made once.";
@@ -123,7 +129,11 @@ export class AiRelay {
   /** Calls without an answer, by their key. */
   readonly #calls = new Map<string, Call>();
   /** Answers given lately, by the key of their call, to give again: see `KEPT`. */
-  readonly #answers = new Map<string, { readonly at: number; readonly result: AnswerResult }>();
+  readonly #answers = new Map<
+    string,
+    { readonly at: number; readonly result: AnswerResult; readonly bytes: number }
+  >();
+  #answerBytes = 0;
   /** When each task's calls of the last minute came. */
   readonly #sent = new Map<string, number[]>();
   /** The tasks each workroom has now, as its page is told. */
@@ -241,6 +251,10 @@ export class AiRelay {
     const tool: Tool = { task: task.task, room: task.workroom, link, hello: undefined };
     let set = this.#tools.get(task.task);
     if (!set) this.#tools.set(task.task, (set = new Set()));
+    if (set.size >= TOOLS_PER_TASK) {
+      link.close(AI_CLOSE.tooMany, "too many connections of the task");
+      return { receive: () => {}, closed: () => {} };
+    }
     set.add(tool);
     link.send({ t: "welcome", protocol: AI_RELAY_PROTOCOL, task: task.task, project });
     return {
@@ -313,6 +327,9 @@ export class AiRelay {
     }
     sent.push(now);
     this.#sent.set(tool.task, sent);
+    // Tasks that sent nothing for a minute, ended or not, are forgotten here.
+    for (const [task, times] of this.#sent)
+      if (now - (times.at(-1) ?? 0) >= 60_000) this.#sent.delete(task);
     const call: Call = {
       key,
       id: message.call,
@@ -373,7 +390,10 @@ export class AiRelay {
     if (call.timer) clearTimeout(call.timer);
     this.#calls.delete(call.key);
     call.sentTo?.calls.delete(call.key);
-    if (keep && JSON.stringify(result).length <= KEPT_BYTES) this.#keep(call.key, result);
+    if (keep) {
+      const bytes = JSON.stringify(result).length;
+      if (bytes <= KEPT_BYTES) this.#keep(call.key, result, bytes);
+    }
     for (const tool of call.waiting) tool.link.send({ t: "answer", call: call.id, result });
   }
 
@@ -382,14 +402,28 @@ export class AiRelay {
     this.#calls.delete(call.key);
   }
 
-  #keep(key: string, result: AnswerResult): void {
+  #keep(key: string, result: AnswerResult, bytes: number): void {
     const now = this.#now();
-    this.#answers.delete(key);
-    this.#answers.set(key, { at: now, result });
+    this.#forget(key);
+    this.#answers.set(key, { at: now, result, bytes });
+    this.#answerBytes += bytes;
     for (const [each, { at }] of this.#answers) {
-      if (this.#answers.size <= KEPT && now - at < KEPT_MS) break;
-      this.#answers.delete(each);
+      if (this.#answers.size <= KEPT && this.#answerBytes <= KEPT_TOTAL && now - at < KEPT_MS)
+        break;
+      this.#forget(each);
     }
+  }
+
+  #forget(key: string): void {
+    const kept = this.#answers.get(key);
+    if (!kept) return;
+    this.#answerBytes -= kept.bytes;
+    this.#answers.delete(key);
+  }
+
+  /** What answers are kept, all together: for tests. */
+  get keptBytes(): number {
+    return this.#answerBytes;
   }
 
   // ---- what ends

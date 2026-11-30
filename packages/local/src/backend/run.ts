@@ -632,6 +632,11 @@ async function start(
     process.env["AQ_TEST_AI"] === "1"
       ? new FileExecutor(join(dataDir, "ai", "workrooms"), log)
       : undefined;
+  // Never for a server other computers reach: its grants lie in the data folder.
+  if (aiForTests && options.listen && !isLoopback(options.listen.address))
+    throw new Error(
+      "AQ_TEST_AI=1 is only for the browser tests on this computer, not with --listen",
+    );
   if (aiForTests)
     log.warn(
       {},
@@ -922,3 +927,7 @@ async function ownPostgres(
     upgradeFailed: { from, to: MAJOR, reason: outcome.reason },
   };
 }
+
+/** Whether an address to listen at is this computer's alone. */
+export const isLoopback = (address: string): boolean =>
+  address === "localhost" || address === "::1" || address.startsWith("127.");

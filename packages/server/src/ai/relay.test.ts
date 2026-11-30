@@ -232,6 +232,49 @@ describe("the relay of cloud AI", () => {
     ]);
   });
 
+  test("a task has at most 4 connections of its tool at once", () => {
+    const four = [tool(), tool(), tool(), tool()];
+    const fifth = tool();
+    expect(fifth.link.closed?.code).toBe(AI_CLOSE.tooMany);
+    expect(four.every((each) => each.link.closed === undefined)).toBe(true);
+    four[0]!.end.closed();
+    expect(tool().link.closed).toBeUndefined();
+  });
+
+  test("the answers kept to give again take 32 MB at most, the oldest going first", () => {
+    const p = page();
+    p.link.take();
+    const a = tool();
+    const big = "x".repeat(200 * 1024);
+    for (let n = 0; n < 200; n += 1) {
+      a.end.receive({ t: "call", call: `c${n}`, answer: "1", tool: "aq_file_read", args: {} });
+      p.end.receive({ t: "result", call: `task-a.c${n}`, result: ok(big) });
+    }
+    expect(relay.keptBytes).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(relay.keptBytes).toBeGreaterThan(30 * 1024 * 1024);
+    // The newest is there to give again; the first is not, and goes to the page again.
+    p.link.take();
+    a.link.take();
+    a.end.receive({
+      t: "call",
+      call: "c199",
+      answer: "1",
+      tool: "aq_file_read",
+      args: {},
+      again: true,
+    });
+    expect(a.link.take()).toEqual([{ t: "answer", call: "c199", result: ok(big) }]);
+    a.end.receive({
+      t: "call",
+      call: "c0",
+      answer: "1",
+      tool: "aq_file_read",
+      args: {},
+      again: true,
+    });
+    expect(calls(p.link)).toEqual([expect.objectContaining({ call: "task-a.c0" })]);
+  });
+
   test("a call before hello closes the tool's connection", () => {
     const link = new Link<FromAiRelay>();
     const end = relay.toolConnected({ task: "task-a", workroom: ROOM.workroom }, link, {
