@@ -21,6 +21,7 @@ import {
   agentMail,
   agentWatches,
   agentWindows,
+  aiWorkrooms,
   deletedProjects,
   lfsObjects,
   lfsUploads,
@@ -37,6 +38,9 @@ import {
   workspacePeople,
 } from "./schema.ts";
 import { WORKSPACE } from "./workspace.ts";
+import { Workrooms } from "./ai/workrooms.ts";
+import { fixedLimits } from "./limits.ts";
+import { FakeExecutor } from "./test/fake-executor.ts";
 import { SyncHub } from "./sync/hub.ts";
 import { wakeCopy } from "./sync/wake.ts";
 import { linkTo, newProject, quiet, world, type World } from "./test/archive-support.ts";
@@ -365,6 +369,7 @@ const INSIDE_ROUTES = [
   "POST /api/projects/restore",
   "GET /api/local-repositories",
   "GET /api/repository-moves",
+  "POST /api/ai/tasks",
 ];
 
 describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a database", () => {
@@ -399,7 +404,7 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
   });
 
   /** The server as `who` sees it, with this policy, and what it has of routes. */
-  const serverOf = async (who: World, access: AccessPolicy) => {
+  const serverOf = async (who: World, access: AccessPolicy, workrooms?: Workrooms) => {
     const hub = new SyncHub({ db: t.db, log: quiet, access });
     hubs.push(hub);
     const staging = new RoomyStaging(mkdtempSync(join(tmpdir(), "aq-access-")));
@@ -425,6 +430,7 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
       lfs,
       lfsDownloads,
       rebuild: async () => {},
+      ...(workrooms && { workrooms }),
       extend: (app) => {
         app.addHook("onRoute", (route) => {
           for (const method of [route.method].flat())
@@ -833,6 +839,35 @@ describe.skipIf(!TEST_DATABASE)("access to projects, route by route, on a databa
         );
       expect(await listedFor(OWNER_ONLY)).not.toContain(f.id);
       expect(await listedFor(ANYONE)).toContain(f.id);
+    });
+
+    test("POST /api/ai/tasks: no task of cloud AI on someone else's project, but with anyone let in", async () => {
+      const f = await fixture();
+      const start = async (policy: AccessPolicy) => {
+        const asked: Asked[] = [];
+        const workrooms = new Workrooms({
+          db: t.db,
+          executor: new FakeExecutor(),
+          limits: fixedLimits({}),
+          access: recording(policy, asked),
+          log: quiet,
+        });
+        const { p } = await serverOf(b, policy, workrooms);
+        const answer = await p.send("POST", "/api/ai/tasks", {
+          payload: JSON.stringify({ project: f.id, tool: "pi", kind: "chat" }),
+          headers: { "content-type": "application/json" },
+        });
+        return { status: answer.status, json: answer.json, asked };
+      };
+      const before = await stateOf(f.id);
+      const refused = await start(OWNER_ONLY);
+      expect(said(refused)).toEqual(NOT_FOUND);
+      expect(refused.asked).toEqual([{ userId: b.userId, project: f.id, action: "edit" }]);
+      expect(await stateOf(f.id)).toBe(before);
+      expect(await t.db.select().from(aiWorkrooms).where(eq(aiWorkrooms.projectId, f.id))).toEqual(
+        [],
+      );
+      expect((await start(ANYONE)).status).toBe(201);
     });
 
     test("GET /api/me/lfs: what someone else's project has in the large file storage is not said", async () => {

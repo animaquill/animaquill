@@ -128,6 +128,11 @@ export type Migrations = Readonly<
 export interface DataScope {
   readonly schemas: readonly string[];
   readonly migrations: readonly string[];
+  /**
+   * The tables of `public` left out as lasting a while only: `TRANSIENT_TABLES` unless said. Only
+   * for a database of a layout before, whose tables of these names were others.
+   */
+  readonly transient?: readonly string[];
 }
 
 export const SERVER_SCOPE: DataScope = {
@@ -171,7 +176,8 @@ export class Digest {
 /**
  * Tables of the server's that last a while only, and go in neither direction: what the windows of
  * people's conversations say to each other (me/agents.ts), which a server made again from an export
- * is without, as when it starts.
+ * is without, as when it starts; and the workrooms of cloud AI and their tasks (ai/workrooms.ts),
+ * which run on this server only.
  */
 export const TRANSIENT_TABLES: readonly string[] = [
   "agent_budgets",
@@ -180,6 +186,9 @@ export const TRANSIENT_TABLES: readonly string[] = [
   "agent_mail",
   "agent_watches",
   "agent_windows",
+  "ai_calls",
+  "ai_tasks",
+  "ai_workrooms",
 ];
 
 /** The tables of the scope, with their columns in order, as the database has them. */
@@ -200,7 +209,7 @@ const tablesOf = async (client: pg.ClientBase, scope: DataScope) => {
        and not (n.nspname = 'public' and c.relname = any($2))
      group by n.nspname, c.relname
      order by array_position($1, n.nspname::text), c.relname`,
-    [scope.schemas, TRANSIENT_TABLES],
+    [scope.schemas, scope.transient ?? TRANSIENT_TABLES],
   );
   return rows;
 };

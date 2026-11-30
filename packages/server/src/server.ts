@@ -33,6 +33,10 @@ import { syncAppInstallations } from "./auth/installations.ts";
 import { users } from "./schema.ts";
 import { eq } from "drizzle-orm";
 import type { ProjectHolds } from "./holds.ts";
+import type { AiExecutor } from "./ai/executor.ts";
+import type { AiPolicy } from "./ai/policy.ts";
+import { scheduleAiSweep } from "./ai/sweep.ts";
+import { WORKROOM_HOLDS, Workrooms } from "./ai/workrooms.ts";
 import { scheduleCleanup, startJobs, type Jobs } from "./jobs.ts";
 import { LfsDownloads } from "./lfs/downloads.ts";
 import { enqueuePush, setUpLfsQueues } from "./lfs/jobs.ts";
@@ -78,8 +82,18 @@ export interface ServerParts {
    * server (AQ_LIMITS, `Config.limits`), and nothing is limited where they say nothing.
    */
   readonly limits?: PersonLimits;
-  /** What else may change a project, see holds.ts: nothing unless said. */
+  /**
+   * What else may change a project, see holds.ts: the workrooms of cloud AI unless said
+   * (`WORKROOM_HOLDS`), which a deployment that says something has among what it says.
+   */
   readonly holds?: ProjectHolds;
+  /**
+   * What runs cloud AI, see ai/executor.ts: none unless said, and then there is no cloud AI
+   * (`/api/ai/tasks` says `unavailable`).
+   */
+  readonly aiExecutor?: AiExecutor | undefined;
+  /** Who may start a task of cloud AI, see ai/policy.ts: everyone unless said. */
+  readonly aiPolicy?: AiPolicy | undefined;
   /** The switches of a release, see switches.ts. */
   readonly switches?: ReleaseSwitches;
   /** What a deployment migrates after the server's own, see database.ts. */
@@ -169,6 +183,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
   let lfsDownloads: LfsDownloads | undefined;
   let chatImages: ChatImages | undefined;
   let settings: Settings | undefined;
+  let workrooms: Workrooms | undefined;
   let links: ReturnType<typeof listenForLinks> | undefined;
   let people: ReturnType<typeof listenForPeople> | undefined;
   let agents: ReturnType<typeof listenForAgents> | undefined;
@@ -216,6 +231,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
     lfsDownloads: () => lfsDownloads,
     chatImages: () => chatImages,
     settings: () => settings,
+    workrooms: () => workrooms,
     rebuild,
     limits,
     ...(switches && { switches }),
@@ -349,7 +365,7 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
         const hub = new SyncHub({
           db: database.db,
           log,
-          ...(parts.holds && { holds: parts.holds }),
+          holds: parts.holds ?? WORKROOM_HOLDS,
           access,
           personLimits: limits,
           oldestEditor: switches?.oldestEditor,
@@ -405,6 +421,21 @@ export const startServer = (config: Config, parts: ServerParts = {}): Server => 
           log.warn({ err: describeError(error) }, "uploads that wait for their check stay for now");
         });
         settings = new Settings({ db: database.db, log });
+        // Cloud AI, where there is something to run it, looked after every minute.
+        if (parts.aiExecutor) {
+          const rooms = new Workrooms({
+            db: database.db,
+            executor: parts.aiExecutor,
+            policy: parts.aiPolicy,
+            limits,
+            access,
+            log,
+          });
+          workrooms = rooms;
+          await scheduleAiSweep(jobs, rooms, log).catch((error: unknown) => {
+            log.warn({ err: describeError(error) }, "cloud AI will not be looked after");
+          });
+        }
         // The pictures of conversations, in the storage of the cloud space (or a folder of the
         // server's own), and their hourly round.
         const objects = LibraryStorage.of(config.library);

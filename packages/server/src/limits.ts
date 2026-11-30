@@ -58,8 +58,8 @@ export const LIMIT_KEYS = {
   },
   "ai.workspaces": {
     unit: "count",
-    what: "workspaces of cloud AI at once",
-    checks: ["platform:ai/scheduler.ts"],
+    what: "workrooms of cloud AI open at once (one project each, however many tasks run in it)",
+    checks: ["server:ai/workrooms.ts", "platform:ai/scheduler.ts"],
   },
   "ai.minutes.monthly": {
     unit: "minutes",
@@ -68,8 +68,8 @@ export const LIMIT_KEYS = {
   },
   "ai.memory": {
     unit: "bytes",
-    what: "memory of one task of cloud AI",
-    checks: ["platform:ai/scheduler.ts"],
+    what: "memory of one workroom of cloud AI, its page and its tools together; its time counts as many times as this is 2 GB",
+    checks: ["server:ai/workrooms.ts", "platform:ai/scheduler.ts"],
   },
 } as const satisfies Record<string, LimitInfo>;
 

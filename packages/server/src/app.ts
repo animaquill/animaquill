@@ -33,6 +33,8 @@ import { meRoutes } from "./me/routes.ts";
 import { agentsRoutes } from "./me/agents.ts";
 import { personEventsRoutes, type PersonEvents } from "./me/events.ts";
 import { ModelCatalogCache, catalogRoutes } from "./ai/catalog.ts";
+import { aiRoutes } from "./ai/routes.ts";
+import type { Workrooms } from "./ai/workrooms.ts";
 import { createSealer } from "./seal.ts";
 import type { PersonLimits } from "./limits.ts";
 import type { ReleaseSwitches } from "./switches.ts";
@@ -81,6 +83,11 @@ export interface Platform {
   readonly rebuild?: ((projectId: string) => Promise<void>) | undefined;
   /** What admins set while the platform runs, see settings.ts. Only asked once `ready`. */
   settings?(): Settings | undefined;
+  /**
+   * The workrooms of cloud AI, see ai/workrooms.ts: there where the server has an executor of
+   * them, none otherwise, and then `/api/ai/tasks` says `unavailable`. Only asked once `ready`.
+   */
+  workrooms?(): Workrooms | undefined;
   /**
    * The way from the editor's site into a site of its own that takes the sign-in of this one, as
    * the admin site of the platform, see auth/routes.ts. None unless said.
@@ -337,6 +344,14 @@ export const buildApp = (
     accounts,
     credentials,
     catalog: new ModelCatalogCache(platform.modelCatalog ?? {}),
+    now: platform.now,
+  });
+  // Tasks of cloud AI, and the workrooms they run in.
+  app.register(aiRoutes, {
+    origin: config.publicOrigin,
+    accounts,
+    credentials,
+    workrooms: () => (platform.ready() ? platform.workrooms?.() : undefined),
     now: platform.now,
   });
   // Saving projects to GitHub.

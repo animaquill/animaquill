@@ -22,6 +22,7 @@ import type { ReleaseSwitches } from "../switches.ts";
 import { API, type World } from "./archive-support.ts";
 import { FakeGitHub, type FakeDelivery } from "./fake-github.ts";
 import type { PersonEvents } from "../me/events.ts";
+import type { Workrooms } from "../ai/workrooms.ts";
 
 /**
  * The platform as the editor reaches it, for tests of saving to GitHub: the HTTP API with a person
@@ -73,6 +74,8 @@ export const platform = async (
     readonly extend?: ServerPlatform["extend"];
     /** The streams of what changed of people's lists, see me/events.ts. */
     readonly events?: PersonEvents;
+    /** The workrooms of cloud AI, see ai/workrooms.ts: none unless given. */
+    readonly workrooms?: Workrooms;
   } = {},
 ) => {
   const config = loadConfig(
@@ -144,6 +147,7 @@ export const platform = async (
       ...(options.access && { access: options.access }),
       ...(options.extend && { extend: options.extend }),
       ...(options.events && { events: options.events }),
+      ...(options.workrooms && { workrooms: () => options.workrooms }),
     },
     false,
   );

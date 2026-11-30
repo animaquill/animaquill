@@ -1757,3 +1757,135 @@ export const agentBudgets = pgTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.projectId] })],
 );
+
+/**
+ * Cloud AI (ai/workrooms.ts): workrooms, one person's one project each, and the tasks that run in
+ * them. They point at their person and project without a foreign key: what runs for a workroom has
+ * to be closed by its executor before it goes, which the sweep does for one whose project or person
+ * is gone (a cascade would leave it running with nothing to find it by). Not in an export of the
+ * data (data/transfer.ts): what runs now is of this server only.
+ */
+export const aiWorkrooms = pgTable(
+  "ai_workrooms",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    userId: uuid("user_id").notNull(),
+    projectId: text("project_id").notNull(),
+    state: text("state").notNull(),
+    /** Why it waits, or why it closed, see `WorkroomReason`. */
+    reason: jsonb("reason"),
+    /** What runs it, `AiExecutor.kind`. */
+    executor: text("executor").notNull(),
+    /** The SHA-256 of the token its page works with, while it is open. */
+    grantHash: bytes("grant_hash"),
+    /** Its memory, page and tools together, and what of it is for the tools of its tasks. */
+    memoryMb: integer("memory_mb").notNull(),
+    toolsMemoryMb: integer("tools_memory_mb").notNull(),
+    /** Since when it is in its state, for what times out. */
+    stateAt: moment("state_at").notNull(),
+    openedAt: moment("opened_at"),
+    /** When its last task ended, while none is active. */
+    idleSince: moment("idle_since"),
+    /** When its page started again lately, as its executor said. */
+    pageRestarts: jsonb("page_restarts").notNull().default([]),
+    createdAt: moment("created_at").notNull(),
+    closedAt: moment("closed_at"),
+  },
+  (table) => [
+    check(
+      "ai_workrooms_state",
+      sql`${table.state} in ('queued', 'opening', 'open', 'closing', 'closed', 'failed')`,
+    ),
+    check("ai_workrooms_executor", sql`${table.executor} in ('host', 'gvisor')`),
+    check(
+      "ai_workrooms_memory",
+      sql`${table.toolsMemoryMb} > 0 and ${table.toolsMemoryMb} <= ${table.memoryMb}`,
+    ),
+    // One of a person's project that is not done with, at most: a second task that comes at the
+    // same moment finds the first one's.
+    uniqueIndex("ai_workrooms_one")
+      .on(table.userId, table.projectId)
+      .where(sql`${table.state} not in ('closed', 'failed')`),
+    index("ai_workrooms_live")
+      .on(table.state, table.stateAt)
+      .where(sql`${table.state} not in ('closed', 'failed')`),
+    index("ai_workrooms_user").on(table.userId, table.createdAt),
+    index("ai_workrooms_project").on(table.projectId),
+    index("ai_workrooms_closed").on(table.closedAt),
+  ],
+);
+
+/** A task of cloud AI: one AI tool in a workroom, for one person's project. Goes with its workroom. */
+export const aiTasks = pgTable(
+  "ai_tasks",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    workroomId: uuid("workroom_id")
+      .notNull()
+      .references(() => aiWorkrooms.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    projectId: text("project_id").notNull(),
+    kind: text("kind").notNull(),
+    tool: text("tool").notNull(),
+    state: text("state").notNull(),
+    /** Why it waits, or why it ended, see `TaskReason`. */
+    reason: jsonb("reason"),
+    /** The SHA-256 of the token its tool calls with, until it ends. */
+    tokenHash: bytes("token_hash"),
+    /** The draft it writes in place of the project, once the person went away. */
+    draftId: text("draft_id"),
+    /** What it takes of its workroom's memory for tools, as it is counted. */
+    memoryMb: integer("memory_mb").notNull(),
+    /** Its turns so far, which number its batches. */
+    turn: integer("turn").notNull().default(0),
+    stateAt: moment("state_at").notNull(),
+    createdAt: moment("created_at").notNull(),
+    startedAt: moment("started_at"),
+    endedAt: moment("ended_at"),
+  },
+  (table) => [
+    check("ai_tasks_kind", sql`${table.kind} in ('chat', 'terminal', 'probe')`),
+    check("ai_tasks_tool", sql`${table.tool} in ('pi', 'claude-code', 'codex', 'probe')`),
+    check(
+      "ai_tasks_state",
+      sql`${table.state} in ('queued', 'starting', 'running', 'idle', 'ending', 'ended')`,
+    ),
+    check("ai_tasks_memory", sql`${table.memoryMb} > 0`),
+    index("ai_tasks_workroom").on(table.workroomId, table.state),
+    index("ai_tasks_user").on(table.userId, table.state),
+    index("ai_tasks_ended").on(table.endedAt),
+  ],
+);
+
+/**
+ * What a call of a task's tool did that changed something: a call that comes again (the tool lost
+ * its connection, the page started again) is answered with what it did, not done twice. Kept a day
+ * after its task ended.
+ */
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => aiTasks.id, { onDelete: "cascade" }),
+    /** The id the relay gave the call, the same when it comes again. */
+    call: text("call").notNull(),
+    /** The id the tool gave the request in its arguments, if any. */
+    requestId: text("request_id"),
+    /** The project, or draft, it changed. */
+    projectId: text("project_id").notNull(),
+    /** The update of that project it went into. */
+    seq: count("seq"),
+    at: moment("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.call] }),
+    uniqueIndex("ai_calls_request")
+      .on(table.taskId, table.requestId)
+      .where(sql`${table.requestId} is not null`),
+  ],
+);

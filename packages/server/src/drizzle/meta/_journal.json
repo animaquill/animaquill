@@ -64,6 +64,13 @@
       "when": 1795959832867,
       "tag": "0008_repo_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796045624539,
+      "tag": "0009_ai_workrooms",
+      "breakpoints": true
     }
   ]
 }
