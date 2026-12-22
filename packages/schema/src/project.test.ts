@@ -50,11 +50,9 @@ function reverseKeys(value: unknown): unknown {
 }
 
 describe("the example project", () => {
-  it("is valid, and only says what this editor does not do yet", () => {
+  it("is valid", () => {
     const { project, problems } = readProject(fixture());
-    expect(problems.map(({ severity, code, path }) => [severity, code, path])).toEqual([
-      ["warning", "transition-missing", "tracks.0.joins.1"],
-    ]);
+    expect(problems).toEqual([]);
     expect(project?.manifest.name).toBe("原子是什么");
     expect(project?.timelines.get("main")?.overrides.size).toBe(3);
   });

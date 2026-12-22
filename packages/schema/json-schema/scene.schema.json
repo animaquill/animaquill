@@ -17,7 +17,37 @@
             "type": "string",
             "enum": ["text", "number", "color", "boolean", "choice", "asset"]
           },
-          "default": { "$ref": "#/$defs/__schema0" },
+          "default": {
+            "anyOf": [
+              { "type": "number" },
+              { "type": "string" },
+              { "type": "boolean" },
+              {
+                "type": "array",
+                "items": { "type": "number" }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "string": { "type": "string", "minLength": 1 }
+                },
+                "required": ["string"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                  }
+                },
+                "required": ["asset"],
+                "additionalProperties": false
+              }
+            ]
+          },
           "min": { "type": "number" },
           "max": { "type": "number" },
           "options": {
@@ -32,60 +62,12 @@
     "tags": {
       "maxItems": 30,
       "type": "array",
-      "items": { "$ref": "#/$defs/__schema1" }
-    },
-    "presets": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "values": {
-            "type": "object",
-            "propertyNames": { "$ref": "#/$defs/__schema2" },
-            "additionalProperties": { "$ref": "#/$defs/__schema0" }
-          }
-        },
-        "required": ["name", "values"],
-        "additionalProperties": false
-      }
+      "items": { "$ref": "#/$defs/__schema0" }
     }
   },
   "required": ["name", "entry", "runtime"],
   "additionalProperties": false,
   "$defs": {
-    "__schema0": {
-      "anyOf": [
-        { "type": "number" },
-        { "type": "string" },
-        { "type": "boolean" },
-        {
-          "type": "array",
-          "items": { "type": "number" }
-        },
-        {
-          "type": "object",
-          "properties": {
-            "string": { "type": "string", "minLength": 1 }
-          },
-          "required": ["string"],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "asset": {
-              "type": "string",
-              "maxLength": 64,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-            }
-          },
-          "required": ["asset"],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "__schema1": { "type": "string", "minLength": 1, "maxLength": 40 },
-    "__schema2": { "type": "string" }
+    "__schema0": { "type": "string", "minLength": 1, "maxLength": 40 }
   }
 }

@@ -1,7 +1,8 @@
 import {
   RETIRED_ASSET_FIELDS,
   currentChange,
-  currentParams,
+  currentScene,
+  currentSound,
   isRetiredSource,
   isRetiredTransition,
   isRetiredValue,
@@ -95,10 +96,9 @@ const CONTAINERS: Tree = {
 /**
  * What documents can still have that is no part of a project any more: the fades of clips and the
  * transitions of a timeline, from before transitions came as they are now (2026-11-08), where the
- * files of assets were kept besides the project, the libraries of a project, the presets of
- * scenes, and the buses, beats and groups of tracks of timelines (2026-12-22). The effects of a clip
- * were one list under `effects` before they sat flat (2026-11-09): that key holds no map, and reading it finds nothing, so it needs nothing
- * here. They stay in the document, where a page that is still open from before goes on writing
+ * files of assets were kept besides the project, the libraries of a project, and the buses, beats and groups of tracks of timelines (2026-12-22). The effects of a
+ * clip were one list under `effects` before they sat flat (2026-11-09): that key holds no map, and
+ * reading it finds nothing, so it needs nothing here. They stay in the document, where a page that is still open from before goes on writing
  * them, and nothing reads them. Everything under one of these is gone as well. What is only part of
  * a value goes by `withoutRetired`, and clips that have nothing left by `withoutRetiredClips`.
  */
@@ -107,7 +107,6 @@ const RETIRED: Tree = {
   places: {},
   libraries: {},
   lock: {},
-  scenes: { [ANY]: { presets: {} } },
   timelines: {
     [ANY]: {
       transitions: {},
@@ -137,9 +136,8 @@ export function withoutRetired(path: Path, value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
   if (path[0] === "timelines") return withoutRetiredIn(path.slice(2), value);
   if (path[0] === "assets" && path.length === 2) return assetOf(value);
-  if ((path[0] === "scenes" || path[0] === "sounds") && path[2] === "params") {
-    return currentParams(value);
-  }
+  if (path[0] === "scenes" && path.length === 2) return currentScene(value);
+  if (path[0] === "sounds" && path.length === 2) return currentSound(value);
   return value;
 }
 
@@ -170,8 +168,8 @@ const cleared = new WeakMap<object, object>();
 
 /**
  * A project without the clips that have nothing left to show, because their source is one that the
- * format has no more, without the joins at their edges, and without joins that are such a transition. They stay in the document, as all of
- * `RETIRED` does. The same project gives the same object, and one without any is that itself.
+ * format has no more, without the joins at their edges, and without joins that are such a
+ * transition. They stay in the document, as all of `RETIRED` does. The same project gives the same object, and one without any is that itself.
  */
 export function withoutRetiredClips(state: ProjectState): ProjectState {
   const known = cleared.get(state);

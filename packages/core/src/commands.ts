@@ -190,12 +190,14 @@ export type OperationGroup =
 
 /**
  * A parameter that AI does not see: one that only people can use (`human`), which the store refuses
- * from anyone else, or one that another operation is for (`instead`), which people still use.
- * Parameters inside an object are named by their path, such as `changes.path`.
+ * from anyone else, one that another operation is for (`instead`), which people still use, or one
+ * that the format keeps and nothing follows yet (`idle`). Parameters inside an object are named by
+ * their path, such as `changes.path`. With `value`, only that choice of the parameter is hidden.
  */
 export interface HiddenParam {
   readonly name: string;
-  readonly why: "human" | "instead";
+  readonly value?: string;
+  readonly why: "human" | "instead" | "idle";
   /** The operation to use instead. */
   readonly instead?: string;
 }
@@ -1383,7 +1385,10 @@ export const OPERATIONS = [
         ...JoinsRemoved,
       }),
       failures: ["not-found", "wrong-track", "id-taken", "not-animatable", "overlap", "not-moved"],
-      hiddenParams: [{ name: "movedFrom", why: "human" }],
+      hiddenParams: [
+        { name: "movedFrom", why: "human" },
+        { name: "sectionFit", why: "idle" },
+      ],
     },
   ),
 
@@ -1571,6 +1576,8 @@ export const OPERATIONS = [
       hiddenParams: [
         { name: "changes.start", why: "instead", instead: "clip.move" },
         { name: "changes.duration", why: "instead", instead: "clip.trim" },
+        { name: "changes.sectionFit", why: "idle" },
+        { name: "clear", value: "sectionFit", why: "idle" },
       ],
     },
   ),

@@ -42,6 +42,7 @@ describe("where a resource is used", () => {
     const state = example().getState();
     expect(usesOf(state, { kind: "scene", id: "title" })).toEqual([
       { timeline: "main", clip: "clip_title" },
+      { timeline: "main", clip: "clip_card" },
     ]);
     expect(usesOf(state, { kind: "sound", id: "impacts" })).toEqual([
       { timeline: "main", clip: "clip_hit" },

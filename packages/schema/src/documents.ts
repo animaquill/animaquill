@@ -11,7 +11,7 @@ import {
   sortKeys,
   without,
 } from "./basics.ts";
-import { currentParams, isRecord } from "./retired.ts";
+import { currentScene, currentSound } from "./retired.ts";
 import { Value } from "./values.ts";
 
 const Language = z.strictObject({
@@ -245,22 +245,9 @@ export const SoundManifest = z.strictObject({
   outputs: z.array(z.string().min(1)).optional(),
 });
 
-/** Scenes had sets of values of their parameters once, `presets`. */
-const RETIRED_SCENE_FIELDS = ["presets"];
-
-/** What a scene or a sound is, without what the format has no more. See `SceneFile`. */
-const currentManifest = (value: unknown): unknown => {
-  if (!isRecord(value)) return value;
-  const params = currentParams(value["params"]);
-  return params === value["params"] ? value : { ...value, params };
-};
-
 /** scene.json and sound.json as files, which can still have what the format has no more. */
-export const SceneFile = z.preprocess(
-  (value) => currentManifest(without(RETIRED_SCENE_FIELDS)(value)),
-  SceneManifest,
-);
-export const SoundFile = z.preprocess(currentManifest, SoundManifest);
+export const SceneFile = z.preprocess(currentScene, SceneManifest);
+export const SoundFile = z.preprocess(currentSound, SoundManifest);
 
 /** locales/<language>.json */
 export const Locale = z.strictObject({

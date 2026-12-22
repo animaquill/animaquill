@@ -317,14 +317,8 @@ function joinCall(
 
 /** What puts the pick in the place of a join, as long as that one is. */
 function replaceJoinCall(model: TimelineModel, join: string, pick: TransitionPick): CommandCall {
-  const { type, transition, library, resource } = pick.name;
-  const names = { type, transition, library, resource };
-  const changes: Record<string, unknown> = Object.fromEntries(
-    Object.entries(names).filter(([, value]) => value !== undefined),
-  );
   // What the one before set is about the one before.
-  changes["values"] = null;
-  changes["curve"] = pick.curve ?? null;
+  const changes = { type: pick.name.type, values: null, curve: pick.curve ?? null };
   return { type: "join.update", params: { timeline: model.id, join, changes } };
 }
 
@@ -627,7 +621,8 @@ export function attachCalls(
       return [];
     case "edge": {
       const call = replaceEdgeCall(model, context.box, context.edge, pick);
-      return call && !isPicked(context.box.clip[context.edge] ?? {}, pick) ? [call] : [];
+      const current = context.box.clip[context.edge];
+      return call && !(current && isPicked(current, pick)) ? [call] : [];
     }
     case "join":
       return isPicked(context.join.join.transition, pick)

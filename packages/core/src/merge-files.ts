@@ -1499,10 +1499,7 @@ export function planMerge(
     docs.filter(({ kind }) => kind === "overrides"),
   );
   const waits = () =>
-    waiting.size +
-    heldMore +
-    relist.size +
-    docs.filter(({ blocked }) => blocked).length;
+    waiting.size + heldMore + relist.size + docs.filter(({ blocked }) => blocked).length;
   let admitted = admit();
   let previous = -1;
   for (;;) {

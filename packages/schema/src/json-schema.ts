@@ -1,12 +1,5 @@
 import { z } from "zod";
-import {
-  Assets,
-  Locale,
-  ManifestFile,
-  Notes,
-  SceneManifest,
-  SoundManifest,
-} from "./documents.ts";
+import { Assets, Locale, ManifestFile, Notes, SceneManifest, SoundManifest } from "./documents.ts";
 import { Overrides, Timeline } from "./timeline.ts";
 
 const DOCUMENTS: Readonly<Record<string, z.ZodType>> = {

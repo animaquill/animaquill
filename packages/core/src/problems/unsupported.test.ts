@@ -41,7 +41,11 @@ function example(): ProjectState {
 describe("what this editor does not do yet", () => {
   it("is all there in the example project, which uses every part of the format", () => {
     const state = example();
-    const codes = new Set(unsupportedProblems(state).map(({ code }) => code));
+    // All its effects of sound are ones that this editor does, so its master gets another here.
+    const main = state.timelines["main"] as ProjectState["timelines"][string];
+    const mix = { master: { effects: [{ id: "room", type: "plugin.room" }] } };
+    const withRoom = { ...state, timelines: { ...state.timelines, main: { ...main, mix } } };
+    const codes = new Set(unsupportedProblems(withRoom).map(({ code }) => code));
     expect(UNSUPPORTED_CODES.filter((code) => !codes.has(code))).toEqual([]);
   });
 

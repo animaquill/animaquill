@@ -154,10 +154,7 @@ export const TransitionShape = z.strictObject(transitionFields);
 const RETIRED_TRANSITION_FIELDS = ["variant"];
 
 /** At the start or the end of a clip, from nothing to the clip or from the clip to nothing. */
-export const Transition = z.preprocess(
-  without(RETIRED_TRANSITION_FIELDS),
-  TransitionShape,
-);
+export const Transition = z.preprocess(without(RETIRED_TRANSITION_FIELDS), TransitionShape);
 
 /** What a clip does when a section gets longer, for example because English takes more time. */
 const SectionFit = z.enum(["stretch", "hold", "span"]);
@@ -231,12 +228,15 @@ function currentTrack(value: unknown): unknown {
   };
 }
 
-/** A timeline as a file has it, without what the format has no more outside of its tracks. */
+/**
+ * A timeline as a file has it, without what the format has no more outside of its tracks: buses,
+ * and its grid of beats, `beatGrid`.
+ */
 function currentTimeline(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  const mix = withoutBuses(value["mix"]);
-  if (mix === value["mix"]) return value;
-  const { mix: _mix, ...rest } = value;
+  const { mix: was, beatGrid, ...rest } = value;
+  const mix = withoutBuses(was);
+  if (mix === was && beatGrid === undefined) return value;
   return mix === undefined ? rest : { ...rest, mix };
 }
 
@@ -364,20 +364,20 @@ const timelineOf = <T extends z.ZodType>(track: T) =>
   z.preprocess(
     currentTimeline,
     z
-    .strictObject({
-      name: z.string().min(1),
-      background: Color.optional(),
-      /** At least one. Their durations add up to the length of the timeline, kept nowhere else. */
-      sections: z.array(Section).min(1),
-      markers: z
-        .array(Marker)
-        .overwrite((markers) => sortByTime(markers, (marker) => marker.time))
-        .optional(),
-      /** The first track is at the back of the picture. */
-      tracks: z.array(z.preprocess(currentTrack, track)),
-      mix: Mix.optional(),
-    })
-    .superRefine((timeline, context) => checkTimeline(timeline as OutlinedTimeline, context)),
+      .strictObject({
+        name: z.string().min(1),
+        background: Color.optional(),
+        /** At least one. Their durations add up to the length of the timeline, kept nowhere else. */
+        sections: z.array(Section).min(1),
+        markers: z
+          .array(Marker)
+          .overwrite((markers) => sortByTime(markers, (marker) => marker.time))
+          .optional(),
+        /** The first track is at the back of the picture. */
+        tracks: z.array(z.preprocess(currentTrack, track)),
+        mix: Mix.optional(),
+      })
+      .superRefine((timeline, context) => checkTimeline(timeline as OutlinedTimeline, context)),
   );
 
 export const Timeline = timelineOf(Track);

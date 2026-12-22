@@ -45,8 +45,21 @@ export const currentValues = (properties: unknown): unknown =>
 export const currentValueChanges = (properties: unknown): unknown =>
   mapped(properties, (change) => currentChange(change, isRetiredValue));
 
-/** Parameters of a scene or a sound without defaults that are files of libraries. */
-export function currentParams(params: unknown): unknown {
+/** What a sound is, without defaults of its parameters that are files of libraries. */
+export function currentSound(manifest: unknown): unknown {
+  if (!isRecord(manifest)) return manifest;
+  const params = currentParams(manifest["params"]);
+  return params === manifest["params"] ? manifest : { ...manifest, params };
+}
+
+/** The same for a scene, which had sets of values of its parameters once as well, `presets`. */
+export function currentScene(manifest: unknown): unknown {
+  if (!isRecord(manifest) || !Object.hasOwn(manifest, "presets")) return currentSound(manifest);
+  const { presets: _presets, ...rest } = manifest;
+  return currentSound(rest);
+}
+
+function currentParams(params: unknown): unknown {
   if (!Array.isArray(params)) return params;
   if (!params.some((param) => isRecord(param) && isRetiredValue(param["default"]))) return params;
   return params.map((param: unknown) => {

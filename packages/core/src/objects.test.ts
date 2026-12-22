@@ -60,12 +60,9 @@ describe("what a clip offers", () => {
     ]);
   });
 
-  it.each(["timeline", "caption", "plugin.lottie"])(
-    "a %s has nothing to place yet",
-    (kind) => {
-      expect(objectsOf(clip({ kind }))).toEqual([]);
-    },
-  );
+  it.each(["timeline", "caption", "plugin.lottie"])("a %s has nothing to place yet", (kind) => {
+    expect(objectsOf(clip({ kind }))).toEqual([]);
+  });
 });
 
 describe("the size of media", () => {

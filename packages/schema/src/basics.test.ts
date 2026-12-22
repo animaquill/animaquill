@@ -1,15 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import {
-  Color,
-  Duration,
-  Id,
-  LanguageId,
-  RelativePath,
-  Time,
-  newId,
-  sortKeys,
-} from "./basics.ts";
+import { Color, Duration, Id, LanguageId, RelativePath, Time, newId, sortKeys } from "./basics.ts";
 
 const accepts = (schema: { safeParse(value: unknown): { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;

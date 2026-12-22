@@ -133,11 +133,7 @@ export function browse<T>(
   };
   for (const resource of found) {
     if (grouping === "source") {
-      add(
-        `source:${resource.source.kind}`,
-        { kind: "source", source: resource.source },
-        resource,
-      );
+      add(`source:${resource.source.kind}`, { kind: "source", source: resource.source }, resource);
     } else if (grouping === "type") {
       add(`type:${resource.type}`, { kind: "type", type: resource.type }, resource);
     } else if (resource.tags.length === 0) {

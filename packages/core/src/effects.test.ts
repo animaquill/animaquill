@@ -162,6 +162,10 @@ describe("the commands", () => {
     expect(failure(run(store, "effect.add", { type: "crop", values: { width: 1 } }))).toBe(
       "not-found",
     );
+    const manifest = { name: "音", entry: "main.js", runtime: 1 };
+    const files = { "main.js": "export default () => {};" };
+    const tone = { type: "sound.add", params: { id: "tone", manifest, files } };
+    expect(store.execute(tone).ok).toBe(true);
     const sound = store.execute({
       type: "clip.add",
       params: {

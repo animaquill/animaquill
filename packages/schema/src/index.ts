@@ -67,7 +67,8 @@ export {
 } from "./properties.ts";
 export {
   currentChange,
-  currentParams,
+  currentScene,
+  currentSound,
   isRetiredSource,
   isRetiredTransition,
   isRetiredValue,
