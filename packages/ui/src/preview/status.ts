@@ -2,6 +2,10 @@ import type { ScenePhase, SceneProblem } from "@animaquill/scene";
 import { Strikes, WATCHDOG_RULES } from "@animaquill/scene";
 import type { SceneStatus } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
+import type { OpeningRecord } from "./opening-record.ts";
+
+/** How long opening scenes one by one waits for the first picture of one before the next. */
+const ONE_AT_MOST_MS = 20_000;
 
 /** How the preview is doing as a whole. */
 export type CompositorState =
@@ -17,12 +21,26 @@ export type CompositorState =
    */
   | "unreachable";
 
+export interface Trying {
+  readonly scene: string;
+  /** Counted from 1. */
+  readonly index: number;
+  readonly count: number;
+}
+
 export interface PreviewSnapshot {
   readonly compositor: CompositorState;
   /** Goes up when the compositor has to start again. A new frame is what gets rid of a hung one. */
   readonly generation: number;
   /** False after somebody asked for a preview without scenes, to get out of one that takes it down. */
   readonly runScenes: boolean;
+  /**
+   * Scenes that do not run in this state of their code, see `SceneSetup.skip`: the page went down
+   * with them when the project was open last. Every compositor gets it, also those nobody sees.
+   */
+  readonly skip: readonly string[];
+  /** Which scene opens now, while they open one by one, see `openOneByOne`. */
+  readonly trying: Trying | undefined;
   /** How scenes are doing, by clip, as far as there is anything to say. */
   readonly scenes: ReadonlyMap<string, SceneStatus>;
 }
@@ -53,6 +71,9 @@ const isWorthSaying = ({ state }: SceneStatus) => state !== "ready" && state !==
 export class PreviewStatus {
   readonly #emitter = new Emitter();
   readonly #messages: PreviewMessages;
+  readonly #record: OpeningRecord | undefined;
+  /** What each clip shows, as `SceneSetup.skip` has it. */
+  #shows: ReadonlyMap<string, string> = new Map();
   /** The state of each clip people heard of problems in. A new start of a scene starts it over. */
   readonly #told = new Map<string, string>();
   /** Where scenes must not run any more, which only ends with this page. */
@@ -62,11 +83,14 @@ export class PreviewStatus {
     compositor: "running",
     generation: 0,
     runScenes: true,
+    skip: [],
+    trying: undefined,
     scenes: new Map(),
   };
 
-  constructor(messages: PreviewMessages) {
+  constructor(messages: PreviewMessages, record?: OpeningRecord) {
     this.#messages = messages;
+    this.#record = record;
   }
 
   subscribe = this.#emitter.subscribe;
@@ -77,17 +101,112 @@ export class PreviewStatus {
     this.#emitter.emit();
   }
 
+  /**
+   * A project is about to open: finds out which of its scenes took the page down the last time.
+   * Has to be over before anything of the project shows, or they would run again.
+   */
+  async opening(project: string, { runScenes }: { readonly runScenes: boolean }): Promise<void> {
+    const skip = (await this.#record?.open(project)) ?? [];
+    this.#set({ runScenes, skip, trying: undefined });
+  }
+
+  /** The compositor is about to run these, see `OpeningRecord.starting`. */
+  noteStarting(scenes: Iterable<string>): void {
+    this.#record?.starting(scenes);
+  }
+
+  /** The compositor of the preview goes, and what ran in it. */
+  noteGone(): void {
+    this.#record?.gone();
+  }
+
+  /** Runs scenes of `skip` again, all at once. */
+  openAll(): void {
+    const { skip } = this.#snapshot;
+    this.#record?.release(skip);
+    this.#set({ skip: [], trying: undefined });
+  }
+
+  /**
+   * Runs scenes of `skip` again, each once the one before shows something or is not going to. One
+   * that hangs stops by itself, as any scene does. One that takes the compositor along waits again.
+   * Those that are not near the playhead run when it gets to them.
+   */
+  async openOneByOne(scenes: readonly string[]): Promise<void> {
+    if (this.#snapshot.trying) return;
+    for (const [at, scene] of scenes.entries()) {
+      // One that took the compositor along: the next one runs in the new one, which says how
+      // scenes are before it answers for the first time.
+      // oxlint-disable-next-line no-await-in-loop -- one after the other is what this is for
+      await this.#until(() => this.#snapshot.compositor !== "restarting");
+      if (this.#snapshot.compositor !== "running") break;
+      // Somebody opened it meanwhile, or another project.
+      if (!this.#snapshot.skip.includes(scene)) return;
+      const trying = { scene, index: at + 1, count: scenes.length };
+      const waiting = [...this.#snapshot.scenes].flatMap(([clip, { skipped }]) =>
+        skipped && this.#shows.get(clip) === scene ? [clip] : [],
+      );
+      const opening = new Map(this.#snapshot.scenes);
+      for (const clip of waiting) opening.set(clip, { state: "opening" });
+      this.#record?.release([scene]);
+      const skip = this.#snapshot.skip.filter((each) => each !== scene);
+      this.#set({ skip, trying, scenes: opening });
+      // oxlint-disable-next-line no-await-in-loop -- one after the other is what this is for
+      await this.#until(() => this.#snapshot.trying !== trying || this.#areOver(waiting));
+      if (this.#snapshot.trying !== trying && this.#snapshot.trying !== undefined) return;
+    }
+    this.#set({ trying: undefined });
+  }
+
+  /** Whether none of the clips is on its way to a picture any more. */
+  #areOver(clips: readonly string[]): boolean {
+    return clips.every((clip) => {
+      const state = this.#snapshot.scenes.get(clip)?.state;
+      return state !== "opening" && state !== "retrying" && state !== "off";
+    });
+  }
+
+  #until(isSo: () => boolean): Promise<void> {
+    return new Promise((resolve) => {
+      if (isSo()) {
+        resolve();
+        return;
+      }
+      const done = () => {
+        clearTimeout(timer);
+        stop();
+        resolve();
+      };
+      const timer = setTimeout(done, ONE_AT_MOST_MS);
+      const stop = this.#emitter.subscribe(() => {
+        if (isSo()) done();
+      });
+    });
+  }
+
   /** It answers. That alone proves little, see `Strikes`. */
   worked(): void {
+    this.#record?.answered();
     this.#strikes.worked(performance.now());
     if (this.#snapshot.compositor !== "running") this.#set({ compositor: "running" });
   }
 
   /** It stopped answering. A new one gets all scenes to start over, so it knows nothing of them. */
   hung(phase: ScenePhase = "running"): void {
-    const { generation } = this.#snapshot;
-    if (phase === "hello") {
-      this.#set({ compositor: "unreachable", scenes: new Map() });
+    const { generation, trying, skip } = this.#snapshot;
+    if (trying && phase !== "hello") {
+      // Known to be the one, so the others need not suffer for it.
+      this.#record?.hold([trying.scene]);
+      this.#set({
+        compositor: "restarting",
+        generation: generation + 1,
+        skip: [...skip, trying.scene],
+        trying: undefined,
+        scenes: new Map(),
+      });
+      this.#messages.restarted();
+    } else if (phase === "hello") {
+      this.#set({ compositor: "unreachable", trying: undefined, scenes: new Map() });
     } else if (this.#strikes.hung(performance.now())) {
       this.#set({ compositor: "restarting", generation: generation + 1, scenes: new Map() });
       this.#messages.restarted();
@@ -136,7 +255,8 @@ export class PreviewStatus {
   }
 
   /** A new plan. Nothing else says that a scene changed: it takes over without opening again. */
-  noteRevisions(revisions: ReadonlyMap<string, string>): void {
+  noteRevisions(revisions: ReadonlyMap<string, string>, shows?: ReadonlyMap<string, string>): void {
+    if (shows) this.#shows = shows;
     this.#messages.revisions(revisions);
   }
 }

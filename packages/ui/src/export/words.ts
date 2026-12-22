@@ -85,6 +85,9 @@ export function describeFailure(
   }
   const { status } = failure;
   if (status.state === "unsupported") return t("export.failure.sceneUnsupported");
+  if (status.state === "off" && status.skipped) {
+    return t("export.failure.sceneHeld", { name, ...plain });
+  }
   if (status.state === "off") return t("export.failure.sceneOff");
   if (status.state === "too-new") return t("preview.tooNew", { name, ...plain });
   if (status.state === "stopped") return describeStatus(t, name, status);

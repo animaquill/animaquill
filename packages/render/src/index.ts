@@ -8,6 +8,7 @@ import type {
 } from "@animaquill/scene";
 import type { StillFailure } from "./still.ts";
 
+export { comesUpAfter, showsAt } from "./cursor.ts";
 export { layerWith, type LayerChanges } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
 export { DIFF_THRESHOLD, diffPixels, diffPicture, markRect, sheetSize } from "./look.ts";
@@ -59,6 +60,9 @@ export type ContentChanges = Readonly<
   Record<string, NonNullable<RenderLayer["content"]>[string] | null>
 >;
 
+/** A scene in one state of its code, for `SceneSetup.skip`: with other code it is another one. */
+export const sceneKey = (scene: string, revision: string): string => `${scene}@${revision}`;
+
 /** What the compositor needs to know to run scenes. Comes first, and only comes once. */
 export interface SceneSetup {
   /** Where scenes run. None means a host that has no way of running them. */
@@ -71,6 +75,11 @@ export interface SceneSetup {
   readonly stage?: "plain";
   /** False to get out of a project that takes the preview down whenever it opens. */
   readonly run: boolean;
+  /**
+   * Scenes that do not run in this state of their code, see `sceneKey`: they took the page down
+   * when the project was open last. Other code of the same scene runs.
+   */
+  readonly skip?: readonly string[];
 }
 
 /** How a scene is doing, for showing that to people. */
@@ -85,7 +94,7 @@ export interface SceneStatus {
     | "unsupported"
     /** It was written for a newer editor. */
     | "too-new"
-    /** Scenes are not running, because somebody said so. */
+    /** It is not running, because somebody said so, or because of `skipped`. */
     | "off"
     /** It failed for good, until somebody retries. */
     | "stopped"
@@ -97,6 +106,8 @@ export interface SceneStatus {
   readonly phase?: ScenePhase;
   readonly frame?: number;
   readonly target?: number;
+  /** For `off`: only this one is, see `SceneSetup.skip`. */
+  readonly skipped?: true;
 }
 
 /** The time of something that goes on by itself. */
@@ -242,6 +253,8 @@ export type ToCompositor =
       /** By id. */
       readonly assets: ReadonlyMap<string, Blob>;
     }
+  /** Which scenes do not run from now on, in place of `SceneSetup.skip`. */
+  | { readonly type: "skip"; readonly scenes: readonly string[] }
   /** Somebody wants to give a scene that stopped another chance. */
   | { readonly type: "scene-retry"; readonly layer: string }
   /**

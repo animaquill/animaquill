@@ -12,7 +12,10 @@ import {
 } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
+  comesUpAfter,
   layerWith,
+  sceneKey,
+  showsAt,
   type ChannelChanges,
   type ContentChanges,
   type FrameTiming,
@@ -155,6 +158,15 @@ function revisionsOf({ layers }: RenderPlan): ReadonlyMap<string, string> {
   return revisions;
 }
 
+/** Which scene each clip shows, in which state of it, see `sceneKey`. */
+function shownBy({ layers }: RenderPlan): ReadonlyMap<string, string> {
+  const shows = new Map<string, string>();
+  for (const { id, source } of layers) {
+    if (source.kind === "scene") shows.set(id, sceneKey(source.scene, source.revision));
+  }
+  return shows;
+}
+
 /**
  * The line to the compositor in its sandbox. The sandbox has no network and no storage, so the plan,
  * the time and the files all go through here.
@@ -200,6 +212,10 @@ export class PreviewLink {
   #recording = false;
   #plan: RenderPlan | undefined;
   #layers: ReadonlyMap<string, RenderLayer> = new Map();
+  /** The layers with scenes that may run, with their keys, see `#noteStarting`. */
+  #scenes: readonly (readonly [layer: RenderLayer, key: string])[] = [];
+  /** What the compositor heard last does not run. */
+  #skip: readonly string[] = [];
   /** What the plan was last made from. */
   #planned: ProjectState | undefined;
   /** What the compositor has on top of the plan, by layer. */
@@ -266,11 +282,14 @@ export class PreviewLink {
     });
     const stopProperties = properties.subscribe(this.#sendPreview);
     const stopQuality = quality.subscribe(this.#sendPlan);
+    const stopStatus = status.subscribe(this.#sendSkip);
     const stopHandles = handles?.subscribeWanted(this.#sendHandles);
     // A stand-in that comes or goes, or full quality, has the compositor decode another file.
     const stopStandIns = standIns?.subscribe(this.#followStandIns);
     const stopQualityChoice = quality.subscribe(this.#followStandIns);
     this.#stop = () => {
+      stopStatus();
+      status.noteGone();
       stopStandIns?.();
       stopQualityChoice();
       stopHandles?.();
@@ -326,7 +345,14 @@ export class PreviewLink {
       this.#failedStandIns.clear();
       this.#watch.ready();
       this.#status.forgetScenes();
-      this.#send({ type: "setup", ...this.#setup, retired: this.#status.retiredOrigins });
+      this.#skip = this.#status.getSnapshot().skip;
+      const { retiredOrigins: retired } = this.#status;
+      this.#send({
+        type: "setup",
+        ...this.#setup,
+        retired,
+        ...(this.#skip.length > 0 && { skip: this.#skip }),
+      });
       this.#sendAll();
       this.#sendRecording();
       this.#sendHandles();
@@ -420,6 +446,29 @@ export class PreviewLink {
     this.#send({ type: "record", on });
   };
 
+  /** People open scenes again that did not run, without the others starting over. */
+  #sendSkip = (): void => {
+    const { skip } = this.#status.getSnapshot();
+    if (!this.#ready || skip === this.#skip) return;
+    this.#skip = skip;
+    this.#noteStarting(this.#lastSeconds ?? 0);
+    this.#send({ type: "skip", scenes: skip });
+  };
+
+  /**
+   * Which scenes the compositor starts at a moment, written down before it hears of it: should one
+   * take this page down, the next opening leaves it out, see `OpeningRecord`.
+   */
+  #noteStarting(seconds: number): void {
+    if (!this.#setup.run || this.#scenes.length === 0) return;
+    const starting = this.#scenes.flatMap(([layer, key]) =>
+      (showsAt(layer, seconds) || comesUpAfter(layer, seconds)) && !this.#skip.includes(key)
+        ? [key]
+        : [],
+    );
+    if (starting.length > 0) this.#status.noteStarting(starting);
+  }
+
   /** Only the scene of one clip says where its objects are, and only while somebody looks. */
   #sendHandles = (): void => {
     const wanted = this.#handles?.wanted;
@@ -447,7 +496,13 @@ export class PreviewLink {
     this.#plan = plan;
     this.#scale = scale;
     this.#layers = new Map(plan.layers.map((layer) => [layer.id, layer]));
-    this.#status.noteRevisions(revisionsOf(plan));
+    const shows = shownBy(plan);
+    this.#scenes = plan.layers.flatMap((layer) => {
+      const key = shows.get(layer.id);
+      return key === undefined ? [] : [[layer, key] as const];
+    });
+    this.#status.noteRevisions(revisionsOf(plan), shows);
+    this.#noteStarting(this.#lastSeconds ?? 0);
     // A new plan replaces everything. What is shown on top of it goes along, because the compositor
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
     this.#shown = this.#properties.getPreviewed();
@@ -503,6 +558,7 @@ export class PreviewLink {
     const seconds = held ? held.seconds : frame / model.rate.fps;
     if (seconds !== this.#lastSeconds) {
       this.#lastSeconds = seconds;
+      this.#noteStarting(seconds);
       this.#send({ type: "seek", seconds, jump: !carried });
     }
     this.#sendPlaying(playing, Boolean(carried), seconds, rate);

@@ -413,3 +413,38 @@ describe("aq_render_frames", () => {
     );
   });
 });
+
+describe("scenes the editor does not run", () => {
+  const failing = (extra: { readonly skipped?: true }) =>
+    setUp(() => ({
+      ok: false,
+      shot: 0,
+      failure: { reason: "scene", layer: "clip_title", state: "off", ...extra },
+    }));
+
+  it("says of one held back that its code has to change, and that trying again is no use", async () => {
+    const { text } = await failing({ skipped: true }).call("aq_render_frames", { times: ["2"] });
+    expect(text).toContain("the page hung with this code");
+    expect(text).toContain("Rendering again gives the same");
+    expect(text).toContain("fix the code of the scene");
+  });
+
+  it("says of all of them that only the user runs them again", async () => {
+    const { text } = await failing({}).call("aq_render_frames", { times: ["2"] });
+    expect(text).toContain("only the user turns them on again");
+  });
+
+  it("are in the overview of the project, and nothing is where all run", async () => {
+    const status = async (extra: Partial<ToolHost>) =>
+      (await setUp(undefined, extra).call("aq_project_status")).text;
+    expect(await status({})).not.toContain("not running");
+    const none = { all: false, held: [] };
+    expect(await status({ scenesOff: () => none })).not.toContain("not running");
+    const held = await status({ scenesOff: () => ({ all: false, held: ["star-sky"] }) });
+    expect(held).toMatch(/scenes not running, the page hung with them .*\(1\): star-sky\./);
+    expect(held).toContain("runs again by itself once its code changes");
+    expect(await status({ scenesOff: () => ({ all: true, held: [] }) })).toContain(
+      "scenes not running: all.",
+    );
+  });
+});

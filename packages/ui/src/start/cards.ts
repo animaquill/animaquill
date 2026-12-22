@@ -121,6 +121,8 @@ export function cardStatus(
 
 export type CardAction =
   | "open"
+  /** ...without running any scene, for one that takes the page down. */
+  | "openWithoutScenes"
   | "rename"
   | "star"
   | "unstar"
@@ -162,11 +164,15 @@ export function cardActions(card: ProjectCard, context: CardContext): CardAction
     ...when(context.covers === true, "setCover"),
     ...when(context.covers === true && context.coverChosen === true, "autoCover"),
   ];
-  if (card.kind === "browser") return [common, ["saveCopy"], ["delete"]];
+  if (card.kind === "browser") return [common, ["saveCopy", "openWithoutScenes"], ["delete"]];
   const isGone = context.folder === "gone" || context.folder === "blocked";
   return [
     common,
-    [...when(isGone, "findAgain", "saveElsewhere"), ...when(context.copies > 0, "releaseCopies")],
+    [
+      ...when(isGone, "findAgain", "saveElsewhere"),
+      ...when(context.copies > 0, "releaseCopies"),
+      ...when(!isGone, "openWithoutScenes"),
+    ],
     ["removeFromList" as const],
   ].filter((group) => group.length > 0);
 }

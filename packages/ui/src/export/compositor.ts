@@ -424,13 +424,15 @@ export function exportCompositorOptions(
   plan: RenderPlan,
 ): ExportCompositorOptions {
   const media = projects.media(project);
-  const { runScenes } = preview.getSnapshot();
+  const { runScenes, skip } = preview.getSnapshot();
   const setup: SceneSetup = {
     // The preview starts at the other end: scenes on one origin hang together.
     origins: sceneOrigins.toReversed(),
     retired: preview.retiredOrigins,
     compositor: new URL(compositorUrl, document.baseURI).origin,
     run: runScenes,
+    // What took the page down would do so here as well, where nobody sees it.
+    skip,
     ...(sceneStage && { stage: sceneStage }),
   };
   return {

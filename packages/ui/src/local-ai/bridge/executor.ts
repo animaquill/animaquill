@@ -42,7 +42,7 @@ const KEPT_BYTES = 4 * 1024 * 1024;
 /** What the tools need of the editor, as the assistant in the browser has it too. */
 export type EditorToolParts = Pick<
   ToolHost,
-  "selection" | "problems" | "describe" | "problemInputs" | "ranNow" | "whoIs"
+  "selection" | "problems" | "describe" | "problemInputs" | "ranNow" | "scenesOff" | "whoIs"
 > & {
   readonly look?: (request: LookRequest, signal: AbortSignal) => Promise<LookAnswer>;
   readonly listen?: (request: ListenRequest, signal: AbortSignal) => Promise<ListenAnswer>;
@@ -231,6 +231,7 @@ export class BridgeExecutor {
       ...(parts.describe && { describe: parts.describe }),
       ...(parts.problemInputs && { problemInputs: parts.problemInputs }),
       ...(parts.ranNow && { ranNow: parts.ranNow }),
+      ...(parts.scenesOff && { scenesOff: parts.scenesOff }),
       ...(parts.whoIs && { whoIs: parts.whoIs }),
       ...(this.#options.agents && {
         agents: this.#options.agents(`mcp:${call.session}`, () => nameOf(state.client)),

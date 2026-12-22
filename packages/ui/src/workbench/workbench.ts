@@ -33,13 +33,7 @@ import { isSameHash } from "@animaquill/media";
 import type { SceneStatus } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
-import {
-  TOOLSET_VERSION,
-  createToolset,
-  mcpListHash,
-  parseAddress,
-  type BridgeWaiting,
-} from "@animaquill/tools";
+import { TOOLSET_VERSION, createToolset, mcpListHash, parseAddress, type BridgeWaiting, type ToolHost } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import type { FrameShot } from "../chat/attachments.ts";
 import { proposedIn } from "../chat/conversations.ts";
@@ -141,6 +135,8 @@ import { SwitchSetting } from "./switch-setting.ts";
 import { ToolActivity, toolName } from "./tool-activity.ts";
 import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
 import { keptByOf, tellTakenBack } from "./undo-text.ts";
+import { linkOf } from "../chat/refs.ts";
+import { heldScenes, pageOpeningRecord } from "../preview/opening-record.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -393,14 +389,17 @@ export class Workbench {
       registered: (revision) => this.registrations.problemsOf(revision),
       fix: (call) => this.#fix(call),
     });
-    this.preview = new PreviewStatus({
-      problem: (clip, revision, problem, first) =>
-        this.#noteSceneProblem(clip, revision, problem, first),
-      stopped: (clip, status) => this.#noteStoppedScene(clip, status),
-      revisions: (revisions) => this.problems.keepRevisions(revisions),
-      ran: (scene, revision) => this.#ranScenes.set(scene, revision),
-      restarted: () => this.notifications.push(t("preview.restarted")),
-    });
+    this.preview = new PreviewStatus(
+      {
+        problem: (clip, revision, problem, first) =>
+          this.#noteSceneProblem(clip, revision, problem, first),
+        stopped: (clip, status) => this.#noteStoppedScene(clip, status),
+        revisions: (revisions) => this.problems.keepRevisions(revisions),
+        ran: (scene, revision) => this.#ranScenes.set(scene, revision),
+        restarted: () => this.notifications.push(t("preview.restarted")),
+      },
+      pageOpeningRecord(),
+    );
     this.layout = new LayoutController(
       host.settings,
       host.windowMemory,
@@ -451,7 +450,10 @@ export class Workbench {
         saveFailed: () => this.notifications.push(t("notice.projectSaveFailed")),
         saveRecovered: () => this.notifications.push(t("notice.projectSaveRecovered")),
       },
-      { startingFiles: () => this.startingFiles() },
+      {
+        beforeOpen: (key) => this.#beforeOpen(key),
+        startingFiles: () => this.startingFiles(),
+      },
     );
     this.registrations = new SceneRegistrations(host.caches);
     let open = this.session.store;
@@ -604,6 +606,7 @@ export class Workbench {
       problems: () => this.problems.set,
       describe: (clip) => this.keyframes.describe(clip),
       ranNow: (object, state) => this.#ranNow(object, state),
+      scenesOff: (state) => this.#scenesOff(state),
       problemInputs: () => ({
         describe: (clip) => this.keyframes.describe(clip),
         registered: (revision) => this.registrations.problemsOf(revision),
@@ -1360,6 +1363,63 @@ export class Workbench {
     });
   }
 
+  /** Which scenes the editor does not run, for AI, see `ToolHost.scenesOff`. */
+  #scenesOff(state: ProjectState): ReturnType<NonNullable<ToolHost["scenesOff"]>> {
+    const { runScenes, skip } = this.preview.getSnapshot();
+    if (!runScenes) return { all: true, held: [] };
+    return { all: false, held: heldScenes(state, skip) };
+  }
+
+  /** The project opened last, and whether its scenes run, which goes for that one only. */
+  #openedLast: string | undefined;
+  #withoutScenes = false;
+
+  async #beforeOpen(key: string): Promise<void> {
+    const again = key === this.#openedLast && this.#reopening === key;
+    const runScenes = !this.#withoutScenes && (!again || this.preview.getSnapshot().runScenes);
+    this.#openedLast = key;
+    await this.preview.opening(key, { runScenes });
+  }
+
+  /** Opens a project, the way `open` does, and runs none of its scenes until people say so. */
+  async withoutScenes(open: () => Promise<unknown>): Promise<void> {
+    this.#withoutScenes = true;
+    try {
+      await open();
+    } finally {
+      this.#withoutScenes = false;
+    }
+  }
+
+  /** Asks AI in the chat why scenes took the page down: it is in the box, and people send it. */
+  askAboutScenes(scenes: readonly { readonly id: string; readonly name: string }[]): void {
+    const project = this.chat.projectKey;
+    const id = this.chat.getSnapshot().id;
+    this.layout.openPanel("chat");
+    if (project === undefined || id === undefined) return;
+    const names = scenes
+      .map((scene) => linkOf({ label: scene.name, href: `aq://object/${scene.id}` }))
+      .join("、");
+    const text = this.t("preview.held.ask", { names, interpolation: { escapeValue: false } });
+    // Pressed again, it is there already.
+    if (!this.chat.drafts.read(project, id).includes(text))
+      this.chat.drafts.restore(project, id, text);
+    requestAnimationFrame(() => this.#compose("focus")?.());
+  }
+
+  /**
+   * Goes to what a conflict with GitHub is about, from the list of them: the lines of code, the
+   * file, the clip on the timeline, the scene.
+   */
+  #locateConflict(conflict: RepositoryConflict): void {
+    if (conflict.kind === "lines" && conflict.lines) {
+      this.showCode(conflict.file, { line: conflict.lines.from + 1 });
+      return;
+    }
+    const object = objectOfConflict(conflict);
+    if (object) this.goToObject(object);
+  }
+
   /** Resolves to whether the project has that file. */
   showCode(path: string, place?: CodePlace): boolean {
     const opened = this.code.open(path, place);
@@ -1728,6 +1788,7 @@ export class Workbench {
         problems: () => this.problems.set,
         describe: (clip) => this.keyframes.describe(clip),
         ranNow: (object, state) => this.#ranNow(object, state),
+        scenesOff: (state) => this.#scenesOff(state),
         problemInputs: () => ({
           describe: (clip) => this.keyframes.describe(clip),
           registered: (revision) => this.registrations.problemsOf(revision),

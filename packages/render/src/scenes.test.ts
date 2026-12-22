@@ -1154,6 +1154,40 @@ describe("what cannot run", () => {
     expect(scenes.showsPlaceholder("a")).toBe(true);
   });
 
+  it("one that is skipped does not run, and other code of it does", () => {
+    const { scenes, hosts, lastStatus } = setup({ skip: ["s@r1"] });
+    scenes.follow(planOf(layer("a")), 12);
+    scenes.handle(CONTENT);
+    expect(hosts).toEqual([]);
+    expect(lastStatus()).toEqual({ state: "off", skipped: true });
+    expect(scenes.showsPlaceholder("a")).toBe(true);
+    scenes.follow(planOf(layer("a", { source: source({ revision: "r2" }) })), 12);
+    scenes.handle({ ...CONTENT, revision: "r2" });
+    expect(lastStatus()).toEqual({ state: "opening" });
+    expect(hosts).toHaveLength(1);
+  });
+
+  it("only the one that is skipped does not run", () => {
+    const { scenes, hosts, lastStatus } = setup({ skip: ["s@r1"] });
+    const other = layer("b", { source: source({ scene: "s2" }) });
+    scenes.follow(planOf(layer("a"), other), 12);
+    scenes.handle({ ...CONTENT, scene: "s2" });
+    expect(hosts).toHaveLength(1);
+    expect(lastStatus("a")).toMatchObject({ state: "off" });
+  });
+
+  it("one that is not skipped any more runs right away, and the others go on", () => {
+    const { scenes, hosts, lastStatus } = setup({ skip: ["s@r1"] });
+    const other = layer("b", { source: source({ scene: "s2" }) });
+    scenes.follow(planOf(layer("a"), other), 12);
+    scenes.handle({ ...CONTENT, scene: "s2" });
+    scenes.handle({ type: "skip", scenes: [] });
+    scenes.handle(CONTENT);
+    expect(hosts).toHaveLength(2);
+    expect(hosts[0]?.state).not.toBe("closed");
+    expect(lastStatus("a")).toEqual({ state: "opening" });
+  });
+
   it("a normal page has no picture, and shows that", () => {
     const { scenes, hosts } = showing({ stage: "plain" });
     hosts[0]?.ready();
@@ -1319,6 +1353,12 @@ describe("the picture of one frame", () => {
     const off = showing({ run: false });
     expect(await reasonFor(off.scenes.exactPicture("a"))).toMatchObject({
       status: { state: "off" },
+    });
+    const skipped = showing({ skip: ["s@r1"] });
+    expect(await reasonFor(skipped.scenes.exactPicture("a"))).toMatchObject({
+      reason: "scene",
+      layer: "a",
+      status: { state: "off", skipped: true },
     });
     const { scenes } = setup();
     scenes.follow(planOf(layer("a", { source: source({ runtime: 999 }) })), 12);

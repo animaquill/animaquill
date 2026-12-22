@@ -1,6 +1,6 @@
 import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
-import { ProjectStore, orderedTracks, type CommandCall } from "@animaquill/core";
+import { ProjectStore, orderedTracks, sceneSourceOf, type CommandCall } from "@animaquill/core";
 import type { FromCompositor, ToCompositor } from "@animaquill/render";
 import type { ProjectLibrary } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
@@ -1184,5 +1184,69 @@ describe("a video with a stand-in", () => {
     expect(events.find(({ kind }) => kind === "frame")?.["coldClips"]).toBe(
       "vc video 960x540 proxy",
     );
+  });
+});
+
+describe("scenes that may take the page down", () => {
+  function withScene() {
+    const context = setup();
+    const { status, run, clip, sent } = context;
+    /** What was written down, with how much the compositor had heard by then. */
+    const starting: { readonly scenes: readonly string[]; readonly after: string[] }[] = [];
+    vi.spyOn(status, "noteStarting").mockImplementation((scenes) =>
+      starting.push({ scenes: [...scenes], after: sent.map(({ type }) => type) }),
+    );
+    run({
+      type: "scene.add",
+      params: {
+        id: "s",
+        manifest: { name: "场景", entry: "index.html", runtime: 1 },
+        files: { "index.html": "one" },
+      },
+    });
+    clip("sc", { start: "5", source: { kind: "scene", scene: "s" } });
+    const key = () => `s@${sceneSourceOf(context.store.getState(), "s")?.revision}`;
+    return { ...context, starting, key };
+  }
+
+  it("are written down before the compositor hears of the moment they start at", () => {
+    const { hello, tick, starting, key } = withScene();
+    hello();
+    expect(starting).toEqual([]);
+    // A little before its clip it gets ready.
+    tick(4 * 30);
+    expect(starting.map(({ scenes }) => scenes)).toEqual([[key()]]);
+    expect(starting[0]?.after.filter((type) => type === "seek")).toHaveLength(1);
+  });
+
+  it("are written down again with other code, before the plan with it", () => {
+    const { hello, tick, run, starting, key } = withScene();
+    hello();
+    tick(6 * 30);
+    run({ type: "file.write", params: { path: "scenes/s/index.html", text: "two" } });
+    expect(starting.at(-1)?.scenes).toEqual([key()]);
+    expect(starting.at(-1)?.after.filter((type) => type === "plan")).toHaveLength(1);
+  });
+
+  it("are left out while they are held back, and open without a new compositor", async () => {
+    const { hello, tick, status, starting, key, ofType } = withScene();
+    const snapshot = status.getSnapshot();
+    const now = vi.spyOn(status, "getSnapshot").mockReturnValue({ ...snapshot, skip: [key()] });
+    hello();
+    tick(6 * 30);
+    expect(ofType("setup")[0]?.skip).toEqual([key()]);
+    expect(starting).toEqual([]);
+    now.mockRestore();
+    status.openAll();
+    expect(ofType("skip")).toEqual([{ type: "skip", scenes: [] }]);
+    expect(ofType("setup")).toHaveLength(1);
+    expect(starting.map(({ scenes }) => scenes)).toEqual([[key()]]);
+  });
+
+  it("are over once the link goes", () => {
+    const { link, status } = withScene();
+    const gone = vi.spyOn(status, "noteGone");
+    link.dispose();
+    expect(gone).toHaveBeenCalled();
   });
 });

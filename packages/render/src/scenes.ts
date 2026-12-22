@@ -22,6 +22,7 @@ import {
 import { comesUpAfter, showsAt } from "./cursor.ts";
 import {
   SCENE_CORNER,
+  sceneKey,
   type FromCompositor,
   type PlayBase,
   type SceneSetup,
@@ -54,7 +55,9 @@ const MAX_PICTURE_SIDE = 8192;
 /** What this takes care of. */
 type SceneMessage = Extract<
   ToCompositor,
-  { type: "setup" | "scene-files" | "scene-retry" | "evict" | "play" | "pause" | "handles" }
+  {
+    type: "setup" | "skip" | "scene-files" | "scene-retry" | "evict" | "play" | "pause" | "handles";
+  }
 >;
 
 /** What this needs of a scene. */
@@ -293,6 +296,10 @@ export class SceneLayers {
         this.#origins = this.#poolOf(message);
         this.#follow();
         return true;
+      case "skip":
+        if (this.#setup) this.#setup = { ...this.#setup, skip: message.scenes };
+        this.#follow();
+        return true;
       case "scene-files": {
         const key = contentKey(message);
         const had = this.#contents.has(key);
@@ -457,8 +464,9 @@ export class SceneLayers {
   }
 
   #setStatus(entry: Entry, status: SceneStatus): void {
-    const { state, reason, message } = entry.status;
-    if (state === status.state && reason === status.reason && message === status.message) return;
+    const { state, reason, message, skipped } = entry.status;
+    const same = state === status.state && reason === status.reason && message === status.message;
+    if (same && skipped === status.skipped) return;
     entry.status = status;
     this.#options.send({ type: "scene-status", layer: entry.layer.id, status });
     if (this.#isOut(entry)) this.#endExact(entry, this.#notRunning(entry));
@@ -578,6 +586,8 @@ export class SceneLayers {
       this.#setStatus(entry, blocked);
       return;
     }
+    // It may run after all: people said so, or its code is another one.
+    if (entry.status.state === "off") this.#setStatus(entry, { state: "opening" });
     const key = this.#keyOf(layer, plan);
     const failed = this.#failed.get(layer.id);
     if (failed?.key === key) {
@@ -627,6 +637,9 @@ export class SceneLayers {
     plan: RenderPlan,
   ): SceneStatus | undefined {
     if (this.#setup?.run === false) return { state: "off" };
+    const { scene, revision } = layer.source;
+    if (this.#setup?.skip?.includes(sceneKey(scene, revision)))
+      return { state: "off", skipped: true };
     if (layer.source.runtime > RUNTIME_VERSION) return { state: "too-new" };
     if (isOutOfReach(layer, plan.scenes.fps)) {
       return { state: "stopped", reason: "failed", message: "frame-out-of-range" };

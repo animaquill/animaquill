@@ -303,7 +303,9 @@ function failureWords(
     case "scene": {
       const why =
         failure.state === "off"
-          ? "scenes are turned off in this editor"
+          ? failure.skipped
+            ? "the editor does not run its scene, because the page hung with this code when the project was open last. Rendering again gives the same: fix the code of the scene (such as a loop that never ends, or far too much work or memory in a frame), and it runs again by itself"
+            : "the user opened the project without running scenes, and only the user turns them on again, with the button on the preview"
           : failure.state === "unsupported"
             ? "this browser cannot capture scenes"
             : failure.state === "too-new"

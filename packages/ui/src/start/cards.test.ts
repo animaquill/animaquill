@@ -175,16 +175,17 @@ describe("what the menu of a card offers", () => {
   it("offers only what works now, by kind", () => {
     expect(actions("课程片头")).toEqual([
       ["open", "rename", "star", "moveToGroup"],
+      ["openWithoutScenes"],
       ["removeFromList"],
     ]);
     expect(actions("课程片头", { copies: 1024 })).toEqual([
       ["open", "rename", "star", "moveToGroup"],
-      ["releaseCopies"],
+      ["releaseCopies", "openWithoutScenes"],
       ["removeFromList"],
     ]);
     expect(actions("旧项目")).toEqual([
       ["open", "rename", "star", "moveToGroup"],
-      ["saveCopy"],
+      ["saveCopy", "openWithoutScenes"],
       ["delete"],
     ]);
   });

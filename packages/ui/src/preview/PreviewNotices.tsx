@@ -1,21 +1,12 @@
-import { TriangleAlert } from "lucide-react";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import type { SceneStatus } from "@animaquill/render";
 import type { TimelineEditor } from "../timeline/editor.ts";
+import { HeldScenes } from "./HeldScenes.tsx";
+import { Notice } from "./Notice.tsx";
 import { describeStatus, sceneClipName } from "./problems.ts";
 import styles from "./PreviewNotices.module.css";
-
-function Notice({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className={styles.notice} role="status">
-      <TriangleAlert size={14} className={styles.icon} />
-      <span className={styles.text}>{children}</span>
-      {actions}
-    </div>
-  );
-}
 
 function useClipName(timeline: TimelineEditor) {
   const { t } = useTranslation();
@@ -95,6 +86,7 @@ export function PreviewNotices({ onRetry }: { onRetry: (clip: string) => void })
           {t("preview.scenesOff")}
         </Notice>
       )}
+      {runScenes && <HeldScenes />}
       {unsupported && <Notice>{t("preview.unsupported")}</Notice>}
       {noOrigin && <Notice actions={reload}>{t("preview.noOrigin")}</Notice>}
       {others.map(([clip, status]) => (

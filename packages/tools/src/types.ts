@@ -86,6 +86,12 @@ export interface ToolHost {
     state: ProjectState,
   ): boolean;
   /**
+   * Which scenes of `state` the editor does not run: all, as the user asked for, or those (ids)
+   * whose code took the page down when the project was open last, until it changes or the user runs
+   * them. Hosts that run no code leave it out.
+   */
+  scenesOff?(state: ProjectState): { readonly all: boolean; readonly held: readonly string[] };
+  /**
    * Renders frames, as the export renders them, which only a place with an editor can: see
    * `aq_render_frames`. It waits for people to stop playing and for the page to show, and never
    * gives a picture with something missing in it.
@@ -230,6 +236,8 @@ export type LookFailure =
       /** How the scene is doing, as `SceneStatus.state` has it. */
       readonly state: string;
       readonly message?: string;
+      /** For `off`: the editor holds back this scene only, see `ToolHost.scenesOff`. */
+      readonly skipped?: true;
     }
   | { readonly reason: "transition"; readonly layer: string }
   | {

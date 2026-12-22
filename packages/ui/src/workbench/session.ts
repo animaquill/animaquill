@@ -48,6 +48,8 @@ export interface SessionSnapshot {
 export interface SessionOptions {
   /** For tests: how long a log gets before it is made shorter when the project opens. */
   readonly compactAfter?: number;
+  /** Hears of a project before it opens, by its key. Nothing of it shows until this resolves. */
+  readonly beforeOpen?: (key: string) => Promise<void>;
   /** The files a new project starts with, see `startingFiles`, as people set it up. */
   readonly startingFiles?: () => Readonly<Record<string, string>>;
 }
@@ -179,6 +181,7 @@ export class ProjectSession {
   /** Resolves to whether the project is open. */
   async open(id: string): Promise<boolean> {
     await this.close();
+    await this.#options.beforeOpen?.(id);
     let log: ProjectLog | undefined;
     try {
       log = await this.#projects.open(id);

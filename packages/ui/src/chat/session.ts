@@ -296,6 +296,8 @@ export interface ChatSessionOptions {
   readonly problemInputs?: () => StaticInputs;
   /** Whether the code of a scene or a sound, as it is now, ran in the editor, see `ToolHost`. */
   readonly ranNow?: ToolHost["ranNow"];
+  /** Which scenes the editor does not run, see `ToolHost`. */
+  readonly scenesOff?: ToolHost["scenesOff"];
   /** What taking back or doing again came to, for people. */
   readonly undone: (result: UndoResult) => void;
   /**
@@ -1018,6 +1020,7 @@ export class ChatSession {
     const project = this.#project;
     const { conversation, caller } = run;
     const { selection, problems, describe, problemInputs, ranNow, look, listen } = this.#options;
+    const { scenesOff } = this.#options;
     // A task tried again goes on from where it was: it started where it started the first time.
     if (project && !this.#started.has(task)) {
       this.#started.set(task, project.store.getState());
@@ -1063,6 +1066,7 @@ export class ChatSession {
         ...(describe && { describe }),
         ...(problemInputs && { problemInputs }),
         ...(ranNow && { ranNow }),
+        ...(scenesOff && { scenesOff }),
         ...(look && {
           look: (request: LookRequest) => look(request, sees(), signal),
         }),

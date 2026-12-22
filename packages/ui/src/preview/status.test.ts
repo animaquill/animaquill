@@ -1,5 +1,6 @@
 import type { SceneProblem } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpeningRecord } from "./opening-record.ts";
 import { PreviewStatus, type PreviewMessages } from "./status.ts";
 
 function setup() {
@@ -164,5 +165,94 @@ describe("how scenes are doing", () => {
       ["a", failed],
       ["a", undefined],
     ]);
+  });
+});
+
+describe("scenes that took the page down the last time", () => {
+  /** A project that opened with these held back, one clip with each. */
+  async function held(...scenes: string[]) {
+    const record = {
+      open: vi.fn(() => Promise.resolve(scenes)),
+      release: vi.fn(),
+      hold: vi.fn(),
+      answered: vi.fn(),
+    };
+    const messages = { problem: vi.fn(), stopped: vi.fn(), revisions: vi.fn(), restarted: vi.fn() };
+    const status = new PreviewStatus(messages, record as unknown as OpeningRecord);
+    await status.opening("p", { runScenes: true });
+    const shows = new Map(scenes.map((scene) => [`clip-${scene}`, scene]));
+    /** What a new compositor says at first. */
+    const say = () => {
+      status.noteRevisions(new Map(), shows);
+      for (const [clip, scene] of shows) {
+        const skipped = status.getSnapshot().skip.includes(scene);
+        status.noteScene(clip, skipped ? { state: "off", skipped: true } : { state: "opening" });
+      }
+    };
+    say();
+    return { status, record, messages, say };
+  }
+  const rest = () => vi.advanceTimersByTimeAsync(0);
+
+  it("wait until people open them, all at once", async () => {
+    const { status, record } = await held("a@1", "b@1");
+    expect(status.getSnapshot().skip).toEqual(["a@1", "b@1"]);
+    status.openAll();
+    expect(status.getSnapshot().skip).toEqual([]);
+    expect(record.release).toHaveBeenCalledWith(["a@1", "b@1"]);
+  });
+
+  it("open one by one, the next once the one before shows something or stopped", async () => {
+    const { status, messages } = await held("a@1", "b@1", "c@1");
+    const opened = status.openOneByOne(["a@1", "b@1", "c@1"]);
+    await rest();
+    expect(status.getSnapshot()).toMatchObject({
+      skip: ["b@1", "c@1"],
+      trying: { scene: "a@1", index: 1, count: 3 },
+    });
+    status.noteScene("clip-a@1", { state: "retrying", reason: "silent" });
+    await rest();
+    expect(status.getSnapshot().trying?.scene).toBe("a@1");
+    const stopped = { state: "stopped", reason: "silent" } as const;
+    status.noteScene("clip-a@1", stopped);
+    await rest();
+    expect(messages.stopped).toHaveBeenCalledWith("clip-a@1", stopped);
+    expect(status.getSnapshot().trying?.scene).toBe("b@1");
+    status.noteScene("clip-b@1", { state: "ready" });
+    await rest();
+    // One that never says anything holds up nobody for ever.
+    expect(status.getSnapshot().trying?.scene).toBe("c@1");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await opened;
+    expect(status.getSnapshot()).toMatchObject({ skip: [], trying: undefined });
+  });
+
+  it("wait again when they take the compositor along, and the next one opens in the new one", async () => {
+    const { status, record, say } = await held("a@1", "b@1");
+    void status.openOneByOne(["a@1", "b@1"]);
+    await rest();
+    status.hung();
+    expect(status.getSnapshot()).toMatchObject({ compositor: "restarting", generation: 1 });
+    expect(record.hold).toHaveBeenCalledWith(["a@1"]);
+    await rest();
+    // Nothing opens before the new compositor answers.
+    expect(status.getSnapshot().skip).toEqual(["b@1", "a@1"]);
+    say();
+    status.worked();
+    await rest();
+    expect(status.getSnapshot()).toMatchObject({ skip: ["a@1"], trying: { scene: "b@1" } });
+    status.noteScene("clip-b@1", { state: "ready" });
+    await rest();
+    expect(status.getSnapshot()).toMatchObject({ skip: ["a@1"], trying: undefined });
+  });
+
+  it("stop opening when another project opens", async () => {
+    const { status, record } = await held("a@1", "b@1");
+    const opened = status.openOneByOne(["a@1", "b@1"]);
+    await rest();
+    record.open.mockResolvedValue([]);
+    await status.opening("q", { runScenes: false });
+    await opened;
+    expect(status.getSnapshot()).toMatchObject({ skip: [], trying: undefined, runScenes: false });
   });
 });

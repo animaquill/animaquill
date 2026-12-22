@@ -146,6 +146,19 @@ describe("exporting the frame at the playhead", () => {
     await running;
   });
 
+  it("takes along which scenes took the page down, and says which one is in the way", async () => {
+    const context = setup();
+    vi.spyOn(context.preview, "getSnapshot").mockReturnValue({
+      ...context.preview.getSnapshot(),
+      skip: ["s@r1"],
+    });
+    const running = context.stills.run();
+    const options = context.opened[0] as ExportCompositorOptions;
+    expect(options.setup).toMatchObject({ run: true, skip: ["s@r1"] });
+    context.answer.resolve({} as ImageBitmap);
+    await running;
+  });
+
   it("shows that it is working, and cleans up", async () => {
     const context = setup();
     const running = context.stills.run();
@@ -288,6 +301,13 @@ describe("what people hear when there is no frame", () => {
   ] as const)("says what a scene that is %s means", async (state, key) => {
     const message = await failing({ reason: "scene", layer: "c", status: { state } });
     expect(message).toContain(key);
+  });
+
+  it("says that a scene is held back, by its name", async () => {
+    const status = { state: "off", skipped: true } as const;
+    const message = await failing({ reason: "scene", layer: "c", status });
+    expect(message).toContain("export.failure.sceneHeld");
+    expect(message).toContain("name");
   });
 
   it("says why a scene stopped, in the words of the preview", async () => {

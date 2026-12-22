@@ -836,6 +836,9 @@ function useCardActions(
         case "open":
           actions.open(card);
           return;
+        case "openWithoutScenes":
+          run(() => workbench.withoutScenes(() => open(card)));
+          return;
         case "rename":
           setRenaming(card.id);
           return;

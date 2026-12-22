@@ -106,6 +106,7 @@ function failureOf(error: unknown): LookFailure {
         layer: failure.layer,
         state: failure.status.state,
         ...(failure.status.message !== undefined && { message: failure.status.message }),
+        ...(failure.status.skipped && { skipped: true as const }),
       };
     default:
       return failure;

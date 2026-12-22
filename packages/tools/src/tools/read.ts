@@ -87,6 +87,21 @@ const noTimeline = (state: ProjectState, id: string | undefined): ToolResult => 
 
 const StatusParams = z.strictObject({});
 
+/** Which scenes the editor does not run and what helps, if any. */
+function scenesOffLines({ host, limits }: Call, state: ProjectState): readonly string[] {
+  const off = host.scenesOff?.(state);
+  if (off?.all) {
+    return [
+      "scenes not running: all. The user opened the project without running scenes; only the user turns them on again, with the button on the preview. Until then frames with scenes cannot be rendered.",
+    ];
+  }
+  if (!off || off.held.length === 0) return [];
+  const names = off.held.map((id) => named(id, entryOf(state.scenes, id)?.name));
+  return [
+    `${listLine("scenes not running, the page hung with them when the project was open last", names, limits.listed)}. Their frames cannot be rendered. A scene runs again by itself once its code changes: look for a loop that never ends, or far too much work or memory in a frame.`,
+  ];
+}
+
 /** How long the description of a project is shown, in characters: it is what people wrote. */
 const MAX_DESCRIPTION = 500;
 
@@ -147,6 +162,7 @@ export const projectStatus: ToolDefinition<z.output<typeof StatusParams>> = {
       editable,
       `timelines (${timelines.length}): ${timelines.join(" | ")}`,
       listLine("scenes", scenes, call.limits.listed),
+      ...scenesOffLines(call, state),
       listLine("sounds", sounds, call.limits.listed),
       listLine("assets", assets, call.limits.listed),
       listLine("code files", code, call.limits.listed),
