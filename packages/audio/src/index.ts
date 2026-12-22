@@ -37,6 +37,22 @@ export { createPitchKeeper, semitonesFor, type PitchKeeper } from "./pitch.ts";
 export { computePeaks, PEAKS_PER_SECOND } from "./peaks.ts";
 export { wavOf } from "./wav.ts";
 export { backwards, type SoundReader } from "./time/reverse-reader.ts";
+export { listenToMicrophone } from "./microphone.ts";
+export {
+  LONGEST_LOOP_SECONDS,
+  TakePeaks,
+  TakeTape,
+  chirp,
+  decodeTake,
+  encodeTake,
+  firstFrame,
+  loopDelay,
+  peakOf,
+  takeFile,
+  takeFrames,
+  type TakeBlock,
+  type TakeClock,
+} from "./take.ts";
 export {
   MOST_PLACES,
   SoundMeter,
@@ -226,6 +242,14 @@ export class PlaybackAudio {
     this.#lastWall = wall;
     this.#lastContext = audio;
     return this.#time;
+  }
+
+  /**
+   * The context that plays, for what records next to it: on one clock with what is heard. Undefined
+   * where the browser has none.
+   */
+  get context(): AudioContext | undefined {
+    return this.#ensureContext();
   }
 
   /**
