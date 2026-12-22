@@ -2,15 +2,15 @@
 
 exports[`results > of aq_check_run read as they did 1`] = `
 "rev <epoch>:0
-0 errors, 17 warnings; format: ok
+0 errors, 12 warnings; format: ok
 sources: project data; scene runtime: not checked here
-problems 1-5 of 17:
+problems 1-5 of 12:
 W unsupported-audio-property clip_interview "采访" at time.speed: time.speed is not applied by this editor version yet; preview and export ignore it
-W unsupported-library clip_logo: uses library lib_7f3a, which this editor version cannot read yet: missing from preview and export
-W unsupported-library clip_card: uses library lib_7f3a, which this editor version cannot read yet: missing from preview and export
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version
 W unsupported-audio-property clip_interview_audio at audio.pitch: audio.pitch is not applied by this editor version yet; preview and export ignore it
-12 more; cursor "c1" gives the next ones."
+W unsupported-audio-property clip_interview_audio at audio.preservePitch: audio.preservePitch is not applied by this editor version yet; preview and export ignore it
+W unsupported-loop clip_bed: loop is not applied by this editor version yet: the media does not start again
+7 more; cursor "c1" gives the next ones."
 `;
 
 exports[`results > of aq_guide read as they did 1`] = `
@@ -78,13 +78,13 @@ ops/timeline.closeGap — takes empty stretches out of a timeline; what follows 
 ops/timeline.openGap — puts empty time into a timeline; what follows moves on
 ops/timeline.removeRange — takes away what is on tracks between two moments; with ripple, closes that time too
 ops/track.add — adds a video, audio or caption track
-ops/track.update — changes the name, hidden, muted, solo, locked, group or role of a track
+ops/track.update — changes the name, hidden, muted, solo, locked or role of a track
 ops/track.move — moves a track behind another one, or in front of all
 ops/track.remove — removes a track with all its clips
 ops/source.replace — makes every clip that uses an asset, scene or sound use another one of the same kind
 ops/clip.add — puts a clip on a track: an asset, a scene, a sound, a color or a caption
 ops/clip.remove — removes clips; with ripple, what follows moves back into their place
-ops/clip.update — changes the name, source, offset, loop, hidden, draft, link or section fit of a clip
+ops/clip.update — changes the name, source, offset, loop, hidden, draft or link of a clip
 ops/clip.move — moves clips to other starts or tracks, in one step
 ops/clip.trim — moves the start or end of a clip; what it shows stays in place; with ripple, what follows moves along
 ops/clip.slip — slips clips: where they are and how long stay, what they show goes later or earlier within them
@@ -107,7 +107,7 @@ ops/marker.add — adds a marker to a timeline
 ops/marker.update — changes the time, name, note, color or duration of a marker
 ops/marker.remove — removes a marker
 ops/scene.add — creates a scene (HTML, CSS and JavaScript that draw a picture) with its files
-ops/scene.update — changes the manifest of a scene: name, entry, params, presets
+ops/scene.update — changes the manifest of a scene: name, entry, params
 ops/scene.remove — removes a scene and its files, and with withUses the clips that use it
 ops/sound.add — creates a sound made by code, with its files
 ops/sound.update — changes the manifest of a sound: name, entry, params, outputs
@@ -131,16 +131,12 @@ format/目录结构 — folder layout (目录结构)
 format/通用规则 — general rules: times, ids, world coordinates (通用规则)
 format/animaquill.json — the project manifest (animaquill.json)
 format/时间轴 — timelines: sections, tracks, clips, transitions, joins, effects, properties and keyframes (时间轴)
-format/差异 — versions: overrides by language and format (差异)
 format/场景和声音 — scenes and sounds (场景和声音)
 format/agents.md — AGENTS.md: the instructions for AI that a project keeps (AGENTS.md)
 format/素材 — assets (素材)
-format/字符串表 — string tables, for translations (字符串表)
-format/库 — libraries (库)
 format/批注 — notes (批注)
 format/校验和问题 — checks and problems (校验和问题)
 format/导出和导入 — export and import (导出和导入)
-format/版本和迁移 — format versions and migration (版本和迁移)
 
 The scene runtime: what scene and sound code can use (in Chinese):
 scene-runtime/场景在哪里跑 — where scenes run (场景在哪里跑)
@@ -156,7 +152,7 @@ scene-runtime/声音 — sound code (声音)"
 exports[`results > of aq_object_read read as they did 1`] = `
 "rev <epoch>:0
 clip clip_interview "采访" timeline=main track=track_video 5..17.5
-  id="clip_interview" name="采访" start="5" duration="12.5" source(2) offset="1.5" link="link_interview" sectionFit="hold" properties(5) effects(3)
+  id="clip_interview" name="采访" start="5" duration="12.5" source(2) offset="1.5" link="link_interview" properties(5) effects(3)
 track track_voice "配音" timeline=main
   id="track_voice" name="配音" kind="audio" role="voice" properties(1)
 project settings
@@ -173,14 +169,14 @@ scenes (1): title "标题卡" entry=index.html
 sounds (1): impacts "打击音效" entry=main.js
 assets (7): font-sans font path="assets/fonts/sans.woff2" | interview "采访" video path="assets/interview.mp4" 12.5s 1920x1080 | logo image path="assets/logo.svg" | narration-en audio path="assets/voice/en.flac" 26s | narration-zh audio path="assets/voice/zh.flac" 20s | raw-footage video path="assets/raw.mov" | studio-loop audio path="assets/loop.wav"
 code files (1): code/animate.js
-problems: 0 errors, 17 warnings (aq_check_run lists them)"
+problems: 0 errors, 12 warnings (aq_check_run lists them)"
 `;
 
 exports[`results > of aq_search read as they did 1`] = `
 "rev <epoch>:0
 found 1-3 of 3:
-clip timeline=main clip_logo track=track_video 17.5..25 image library=lib_7f3a:assets/logo.png props=4
-join timeline=main join_2 clip_logo>clip_card lib_7f3a:ink-wipe(0.8)
+clip timeline=main clip_logo track=track_video 17.5..25 image asset=logo props=4
+join timeline=main join_2 clip_logo>clip_card wipe(0.8)
 asset logo image path="assets/logo.svg""
 `;
 
@@ -195,13 +191,12 @@ clip_voice track=track_voice 0..20 audio asset=narration-zh effects=fx_clean:eq 
 clip_hit track=track_music 5..6 sound=impacts
 clip_interview "采访" track=track_video 5..17.5 video asset=interview offset=1.5 link=link_interview effects=fx_crop:crop,fx_blur:blur,fx_grade:plugin.film-grade props=5 animated=2
 clip_line track=track_captions 5..8 caption props=1
-clip_bed track=track_music 6..30 audio library=lib_7f3a:music/bed.flac loop props=1 animated=1
+clip_bed track=track_music 6..30 audio asset=studio-loop loop props=1 animated=1
 clip_lottie track=track_overlay 6..10 kind=plugin.lottie loop
 clip_idea "样片：换个开场" track=track_overlay 10..12 color=#000000 hidden draft
-clip_logo track=track_video 17.5..25 image library=lib_7f3a:assets/logo.png props=4
+clip_logo track=track_video 17.5..25 image asset=logo props=4
 clip_interview_audio track=track_voice 20..25 audio asset=studio-loop link=link_interview enter=fade(0.2) exit=fade-linear(0.2) props=3
-clip_card track=track_video 25..30.005 scene library=lib_7f3a:title-card exit=fade(1/3)
-joins: join_1 clip_title>clip_interview fade(1) | join_2 clip_logo>clip_card lib_7f3a:ink-wipe(0.8)
-markers: marker_hook "钩子" 0.342 | marker_turn "转折" 5
-versions with overrides: format.vertical, language.en, version.en.vertical"
+clip_card track=track_video 25..30.005 scene=title exit=fade(1/3)
+joins: join_1 clip_title>clip_interview fade(1) | join_2 clip_logo>clip_card wipe(0.8)
+markers: marker_hook "钩子" 0.342 | marker_turn "转折" 5"
 `;

@@ -55,8 +55,9 @@ export const OPERATION_TEXTS = {
 
   "ops.project.setFormats.summary": "sets the picture formats, the first the master",
   "ops.project.setFormats.description":
-    "Sets formats of animaquill.json, as a whole list of at least one: each has id, name, width and height in pixels, fps (the export frame rate) and may have safeArea (fractions of each side that platforms cover, 0 to 1). The first one is the master: the preview and AI read it, and its aspect ratio decides how wide the stage is (the short side is 1080 world units at any size, so a size of the same ratio changes no position). Positions stay as they are when the ratio changes, so content near the edges can end up outside of the picture. A format left out of the list takes its versions along in the same step (timelines/<id>/overrides/format.<format>.json and version.<language>.<format>.json); the result lists them as filesRemoved, and dry_run lists them without changing anything. A format whose id changes is one taken away and another added: its versions go, so a format keeps its id when it is renamed or resized. The same id twice fails. At most 16 formats, sides of at most 16384 pixels, frame rates of at most 1000, names of at most 100 characters; top and bottom of a safe area together, and left and right, leave some of the picture.",
-  "ops.project.setFormats.fields.formats.id": "Id of the format; versions refer to it.",
+    "Sets formats of animaquill.json, as a whole list of at least one: each has id, name, width and height in pixels, fps (the export frame rate) and may have safeArea (fractions of each side that platforms cover, 0 to 1). The first one is the master: the preview and AI read it, and its aspect ratio decides how wide the stage is (the short side is 1080 world units at any size, so a size of the same ratio changes no position). Positions stay as they are when the ratio changes, so content near the edges can end up outside of the picture. A format left out of the list takes the files that are only about it along in the same step; the result lists them as filesRemoved, and dry_run lists them without changing anything. A format whose id changes is one taken away and another added: its files go, so a format keeps its id when it is renamed or resized. The same id twice fails. At most 16 formats, sides of at most 16384 pixels, frame rates of at most 1000, names of at most 100 characters; top and bottom of a safe area together, and left and right, leave some of the picture.",
+  "ops.project.setFormats.fields.formats.id":
+    "Id of the format; aq_render_frames takes it as version.",
   "ops.project.setFormats.fields.formats.name": "Name people see.",
   "ops.project.setFormats.fields.formats.width": "Width in pixels, a whole number above 0.",
   "ops.project.setFormats.fields.formats.height": "Height in pixels, a whole number above 0.",
@@ -89,7 +90,7 @@ export const OPERATION_TEXTS = {
       },
     },
     {
-      title: "Only the landscape format: the versions of the vertical one go along",
+      title: "Only the landscape format: what is only about the vertical one goes along",
       params: {
         formats: [{ id: "landscape", name: "Landscape", width: 1920, height: 1080, fps: "30" }],
       },
@@ -98,9 +99,8 @@ export const OPERATION_TEXTS = {
 
   "ops.project.setLanguages.summary": "sets the languages, the first the master",
   "ops.project.setLanguages.description":
-    'Sets languages of animaquill.json, as a whole list of at least one: each has id (a language tag such as "en" or "zh-CN"), name, and may have font (a family of fonts). The first one is the master. A language left out of the list takes its string table (locales/<id>.json) and its versions (language.<id>.json and version.<id>.<format>.json of each timeline) along in the same step; the result lists them as filesRemoved, and dry_run lists them without changing anything. A language whose id changes is one taken away and another added: its string table and versions go, so a language keeps its id when it is renamed. The same id twice fails. At most 64 languages, names of at most 100 characters.',
-  "ops.project.setLanguages.fields.languages.id":
-    'Language tag, such as "en" or "zh-CN"; string tables and versions refer to it.',
+    'Sets languages of animaquill.json, as a whole list of at least one: each has id (a language tag such as "en" or "zh-CN"), name, and may have font (a family of fonts). The first one is the master. A language left out of the list takes the files that are only about it along in the same step; the result lists them as filesRemoved, and dry_run lists them without changing anything. A language whose id changes is one taken away and another added: its files go, so a language keeps its id when it is renamed. The same id twice fails. At most 64 languages, names of at most 100 characters.',
+  "ops.project.setLanguages.fields.languages.id": 'Language tag, such as "en" or "zh-CN".',
   "ops.project.setLanguages.fields.languages.name": "Name people see.",
   "ops.project.setLanguages.fields.languages.font":
     "Family of fonts for this language, from fonts of animaquill.json.",
@@ -171,10 +171,10 @@ export const OPERATION_TEXTS = {
 
   "ops.asset.remove.summary": "removes an asset, and with withUses the clips that use it",
   "ops.asset.remove.description":
-    "Takes an asset out of assets.json; its file stays in the project folder. While clips use it, or versions make clips use it, it fails with asset-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges, and so does what versions change to use it. While code refers to it with aq.asset, it fails with asset-in-use whatever withUses says. dry_run lists everything it would remove.",
+    "Takes an asset out of assets.json; its file stays in the project folder. While clips use it, it fails with asset-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges. While code refers to it with aq.asset, it fails with asset-in-use whatever withUses says. dry_run lists everything it would remove.",
   "ops.asset.remove.errors.not-found": "There is no asset with this id.",
   "ops.asset.remove.errors.asset-in-use":
-    "Clips or versions use the asset and withUses is not true, or the code of a scene refers to it (the error names the file).",
+    "Clips use the asset and withUses is not true, or the code of a scene refers to it (the error names the file).",
   "ops.asset.remove.examples": [
     { title: "An asset that no clip uses", params: { asset: "font-sans" } },
     {
@@ -256,10 +256,9 @@ export const OPERATION_TEXTS = {
   "ops.scene.remove.summary":
     "removes a scene and its files, and with withUses the clips that use it",
   "ops.scene.remove.description":
-    "Takes a scene out of the project with all the files of its folder. While clips use it, or versions make clips use it, it fails with scene-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges, and so does what versions change to use it. dry_run lists everything it would remove.",
+    "Takes a scene out of the project with all the files of its folder. While clips use it, it fails with scene-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges. dry_run lists everything it would remove.",
   "ops.scene.remove.errors.not-found": "There is no scene with this id.",
-  "ops.scene.remove.errors.scene-in-use":
-    "Clips or versions use the scene and withUses is not true.",
+  "ops.scene.remove.errors.scene-in-use": "Clips use the scene and withUses is not true.",
   "ops.scene.remove.examples": [
     { title: "A scene and its clips", params: { scene: "title", withUses: true } },
   ],
@@ -307,10 +306,9 @@ export const OPERATION_TEXTS = {
   "ops.sound.remove.summary":
     "removes a sound and its files, and with withUses the clips that use it",
   "ops.sound.remove.description":
-    "Takes a sound out of the project with all the files of its folder. While clips use it, or versions make clips use it, it fails with sound-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges, and so does what versions change to use it.",
+    "Takes a sound out of the project with all the files of its folder. While clips use it, it fails with sound-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges.",
   "ops.sound.remove.errors.not-found": "There is no sound with this id.",
-  "ops.sound.remove.errors.sound-in-use":
-    "Clips or versions use the sound and withUses is not true.",
+  "ops.sound.remove.errors.sound-in-use": "Clips use the sound and withUses is not true.",
   "ops.sound.remove.examples": [
     { title: "A sound and its clips", params: { sound: "impacts", withUses: true } },
   ],
@@ -318,14 +316,14 @@ export const OPERATION_TEXTS = {
   "ops.source.replace.summary":
     "makes every clip that uses an asset, scene or sound use another one of the same kind",
   "ops.source.replace.description":
-    "Every clip of every timeline that uses from, and every version that makes a clip use it, uses to instead; everything else about the clips stays as it is. from need not be in the project any more, as when a file took it away; to has to be. An asset takes the place of an asset that clips can show: a video or image clip needs one of its own kind, and an audio clip an audio or video asset.",
+    "Every clip of every timeline that uses from uses to instead; everything else about the clips stays as it is. from need not be in the project any more, as when a file took it away; to has to be. An asset takes the place of an asset that clips can show: a video or image clip needs one of its own kind, and an audio clip an audio or video asset.",
   "ops.source.replace.params.kind": '"asset", "scene" or "sound".',
   "ops.source.replace.params.from": "Id of what clips use now.",
   "ops.source.replace.params.to": "Id to use instead, same kind.",
   "ops.source.replace.errors.invalid-value":
     "from and to are the same, or a clip cannot show the asset to (the error names the clip).",
   "ops.source.replace.errors.not-found": "There is no asset, scene or sound to of this kind.",
-  "ops.source.replace.errors.not-in-use": "No clip and no version uses from.",
+  "ops.source.replace.errors.not-in-use": "No clip uses from.",
   "ops.source.replace.examples": [
     {
       title: "The English narration in place of the Chinese one",
@@ -406,7 +404,7 @@ export const OPERATION_TEXTS = {
 
   "ops.section.split.summary": "splits a section in two at a moment; the length stays",
   "ops.section.split.description":
-    "Splits the section that at is in: the part before at keeps the section, its id, name and version durations; the part after it is a new section right after it, with id and name. at has to be inside a section, not where one starts or ends. The length of the timeline and everything on it stay. Sections, tracks and clips of one timeline share their ids.",
+    "Splits the section that at is in: the part before at keeps the section, its id and name; the part after it is a new section right after it, with id and name. at has to be inside a section, not where one starts or ends. The length of the timeline and everything on it stay. Sections, tracks and clips of one timeline share their ids.",
   "ops.section.split.params.at": "Moment of the timeline to split at, seconds.",
   "ops.section.split.errors.not-found": "There is no timeline with this id.",
   "ops.section.split.errors.id-taken":
@@ -438,7 +436,7 @@ export const OPERATION_TEXTS = {
 
   "ops.section.remove.summary": "removes a section; its time goes to the one before it",
   "ops.section.remove.description":
-    "Takes a section away and adds its duration to the section before it, or to the next one when it is the first; version durations of the two add up the same way. The length of the timeline, the other boundaries and everything on the timeline stay. The last section of a timeline stays.",
+    "Takes a section away and adds its duration to the section before it, or to the next one when it is the first. The length of the timeline, the other boundaries and everything on the timeline stay. The last section of a timeline stays.",
   "ops.section.remove.errors.not-found": "There is no timeline or section with this id.",
   "ops.section.remove.errors.last-section": "It is the only section of the timeline.",
   "ops.section.remove.examples": [
@@ -470,8 +468,7 @@ export const OPERATION_TEXTS = {
     },
   ],
 
-  "ops.track.update.summary":
-    "changes the name, hidden, muted, solo, locked or role of a track",
+  "ops.track.update.summary": "changes the name, hidden, muted, solo, locked or role of a track",
   "ops.track.update.description":
     "Changes settings of a track. hidden is for video and caption tracks; muted, solo and role are for audio tracks: a setting that a kind of track does not have fails with invalid-value. locked only keeps people from changing its clips in the editor: AI changes them all the same.",
   "ops.track.update.fields.changes.locked":
@@ -482,7 +479,7 @@ export const OPERATION_TEXTS = {
   "ops.track.update.fields.changes.solo":
     "true plays only the tracks that are solo, while any is; audio tracks.",
   "ops.track.update.fields.changes.role":
-    '"voice" follows the language, "music" plays across sections, or "effects"; audio tracks.',
+    'What the track is for, a label: "voice", "music" or "effects"; audio tracks.',
   "ops.track.update.errors.not-found": "There is no timeline or track with this id.",
   "ops.track.update.errors.invalid-value": "The kind of track does not have one of these settings.",
   "ops.track.update.examples": [
@@ -664,7 +661,7 @@ export const OPERATION_TEXTS = {
   ],
 
   "ops.clip.update.summary":
-    "changes the name, source, offset, loop, hidden, draft, link or section fit of a clip",
+    "changes the name, source, offset, loop, hidden, draft or link of a clip",
   "ops.clip.update.description":
     "Changes fields of a clip itself. What it shows (source) can change, as long as its track holds the new kind. Where the clip is and how long are for clip.move and clip.trim; its transitions for clip.setTransition; its properties and keyframes for property.edit; its effects for the effect operations. clear takes the fields it names away.",
   "ops.clip.update.fields.changes.source":
@@ -676,8 +673,6 @@ export const OPERATION_TEXTS = {
   "ops.clip.update.fields.changes.draft": "true marks it a sketch to look at an idea.",
   "ops.clip.update.fields.changes.link":
     "Clips with the same link move together when people drag them, like the picture and sound of a video; clip.move moves only the clips it lists.",
-  "ops.clip.update.fields.changes.sectionFit":
-    'What it does when its section gets longer in a version: "stretch" scales it, "hold" holds its end, "span" runs on across sections.',
   "ops.clip.update.errors.not-found":
     "There is no timeline or clip with this id, or the scene, sound or asset of the new source is not there.",
   "ops.clip.update.errors.invalid-value":
@@ -707,7 +702,7 @@ export const OPERATION_TEXTS = {
     'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, wipe and push; for sound fade and fade-linear (topic "howto/transitions"). enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
   "ops.clip.setTransition.errors.not-found": "There is no timeline or clip with this id.",
   "ops.clip.setTransition.errors.transition-missing":
-    "There is no such transition, it comes from a plugin that is not installed, or it does not work on this kind of clip (wipe on sound).",
+    "There is no such transition, or it does not work on this kind of clip (wipe on sound).",
   "ops.clip.setTransition.errors.transition-unsupported":
     "This editor cannot do this transition at this edge yet, such as transitions of captions.",
   "ops.clip.setTransition.errors.invalid-value":
@@ -738,7 +733,7 @@ export const OPERATION_TEXTS = {
   "ops.join.add.params.duration":
     "Length, seconds; without it, the transition's default (0.5 for pictures, 0.2 for sound), or less where less fits.",
   "ops.join.add.fields.type":
-    "Built in: fade, dip, wipe or push for pictures, fade or fade-linear for sound; a name with a dot is a transition of a plugin.",
+    "Built in: fade, dip, wipe or push for pictures, fade or fade-linear for sound.",
   "ops.join.add.errors.not-found":
     "There is no timeline with this id, or one of the clips is not on it.",
   "ops.join.add.errors.invalid-value":
@@ -781,7 +776,7 @@ export const OPERATION_TEXTS = {
   "ops.effect.add.params.start": "Seconds from the clip's start; only for a clip.",
   "ops.effect.add.params.end": "Seconds from the clip's start; only for a clip.",
   "ops.effect.add.fields.type":
-    "Pictures: brightness, contrast, saturation, temperature, blur or crop. Sound: eq, compressor, limiter or reverb. A name with a dot is an effect of a plugin.",
+    "Pictures: brightness, contrast, saturation, temperature, blur or crop. Sound: eq, compressor, limiter or reverb.",
   "ops.effect.add.fields.values":
     'Parameter → a value or keyframes, such as {"radius":8} for blur or {"mid2.gain":-6} for eq; the effect\'s own parameter names, without effect.<id>.',
   "ops.effect.add.errors.not-found":
@@ -842,7 +837,7 @@ export const OPERATION_TEXTS = {
 
   "ops.effect.remove.summary": "takes effects off a clip, an audio track or the master",
   "ops.effect.remove.description":
-    "Takes effects off a clip, an audio track (track) or the master (master: true) with their parameters (the properties effect.<effect id>.*), also in versions.",
+    "Takes effects off a clip, an audio track (track) or the master (master: true) with their parameters (the properties effect.<effect id>.*).",
   "ops.effect.remove.params.effects": "Effect ids of the clip, track or master.",
   "ops.effect.remove.errors.not-found":
     "There is no timeline, clip or track with this id, or it has no effect with one of these ids.",
@@ -1210,7 +1205,7 @@ export const OPERATION_TEXTS = {
   "ops.property.rename.summary":
     "gives properties of a clip another path, with their keyframes, after code renamed what they are about",
   "ops.property.rename.description":
-    'Moves the values and keyframes of properties of a clip to another path, in every version, as one step: for scene code that renamed an object or a property, such as object.arm.* to object.arm_l.*. A path that ends in ".*" moves everything under it. scale and offset convert numbers: what is stored becomes value × scale + offset. Two properties can swap paths in one step.',
+    'Moves the values and keyframes of properties of a clip to another path, as one step: for scene code that renamed an object or a property, such as object.arm.* to object.arm_l.*. A path that ends in ".*" moves everything under it. scale and offset convert numbers: what is stored becomes value × scale + offset. Two properties can swap paths in one step.',
   "ops.property.rename.errors.not-found":
     "There is no timeline or clip with this id, or the clip has no property at from.",
   "ops.property.rename.errors.invalid-value":

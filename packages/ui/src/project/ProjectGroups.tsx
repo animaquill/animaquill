@@ -2,7 +2,6 @@ import {
   orderedSections,
   projectFrameRate,
   timelineLength,
-  versionsAbout,
   type ProjectState,
   type ProjectStore,
 } from "@animaquill/core";
@@ -13,7 +12,6 @@ import {
   parseTime,
   toSeconds,
 } from "@animaquill/schema";
-import type { TFunction } from "i18next";
 import { Copy, Lock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -385,7 +383,6 @@ export function PictureGroup({ store, locked: disabled }: GroupProps) {
     );
   };
   const presets = formatPresets(fps);
-  const versionsOf = (format: string) => versionsAbout(state, { format }).length;
 
   return (
     <Group title={t("projectProps.groups.picture")}>
@@ -423,11 +420,7 @@ export function PictureGroup({ store, locked: disabled }: GroupProps) {
                     {t("projectProps.formats.fps", { fps: rateLabel(format.fps) })}
                   </span>
                   <span className={styles.cellNote} role="cell">
-                    {index === 0
-                      ? t("projectProps.formats.masterNote")
-                      : versionsOf(format.id) > 0
-                        ? t("projectProps.formats.versionsNote")
-                        : ""}
+                    {index === 0 && t("projectProps.formats.masterNote")}
                   </span>
                   <span className={styles.cellActions} role="cell">
                     {index > 0 && (
@@ -816,19 +809,7 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
   );
 }
 
-// ---- 语言和版本
-
-/** What a version is about, from the name of its file. */
-function versionWords(t: TFunction, name: string, state: ProjectState): string {
-  const [kind, first, second] = name.split(".");
-  const language = (id: string | undefined) =>
-    state.manifest.languages.find((each) => each.id === id)?.name ?? id ?? "";
-  const format = (id: string | undefined) =>
-    state.manifest.formats.find((each) => each.id === id)?.name ?? id ?? "";
-  if (kind === "language") return t("projectProps.versions.language", { name: language(first) });
-  if (kind === "format") return t("projectProps.versions.format", { name: format(first) });
-  return t("projectProps.versions.both", { language: language(first), format: format(second) });
-}
+// ---- 语言
 
 export function LanguagesGroup({ store, locked: disabled }: GroupProps) {
   const { projectEdits } = useWorkbench();
@@ -838,9 +819,6 @@ export function LanguagesGroup({ store, locked: disabled }: GroupProps) {
   if (!state) return null;
   const { languages } = state.manifest;
   const set = (next: readonly Language[]) => projectEdits.setLanguages(next);
-  const versions = Object.entries(state.timelines).flatMap(([id, timeline]) =>
-    Object.keys(timeline.overrides).map((name) => ({ timeline: id, name, of: timeline.name })),
-  );
   const validTag = isLanguageTag;
   return (
     <Group title={t("projectProps.groups.languages")}>
@@ -953,32 +931,6 @@ export function LanguagesGroup({ store, locked: disabled }: GroupProps) {
               </div>
             )}
           </div>
-        }
-      />
-      <Row
-        id="versions"
-        name={t("projectProps.versions.title")}
-        help={t("projectProps.versions.help")}
-        wide
-        below={
-          versions.length === 0 ? (
-            <span className={settings.note}>{t("projectProps.versions.none")}</span>
-          ) : (
-            <ul className={styles.plainList} data-testid="project-versions">
-              {versions.map(({ timeline, name, of }) => (
-                <li key={`${timeline}/${name}`}>
-                  <code
-                    className={styles.code}
-                  >{`timelines/${timeline}/overrides/${name}.json`}</code>{" "}
-                  {t("projectProps.versions.line", {
-                    timeline: of,
-                    what: versionWords(t, name, state),
-                    interpolation: { escapeValue: false },
-                  })}
-                </li>
-              ))}
-            </ul>
-          )
         }
       />
     </Group>

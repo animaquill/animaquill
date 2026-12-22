@@ -230,11 +230,11 @@ export const FAILURE_TEXTS: Texts = {
   "asset-in-use": ({ asset, by, file }) =>
     by === "code"
       ? `Code uses asset ${asset} (${file ?? ""}); the asset can be removed once no code refers to it.`
-      : `Clips or versions use asset ${asset}; withUses: true removes them too.`,
+      : `Asset ${asset} is in use; withUses: true removes the clips that use it too.`,
   "scene-in-use": ({ scene }) =>
-    `Clips or versions use scene ${scene}; withUses: true removes them too.`,
+    `Scene ${scene} is in use; withUses: true removes the clips that use it too.`,
   "sound-in-use": ({ sound }) =>
-    `Clips or versions use sound ${sound}; withUses: true removes them too.`,
+    `Sound ${sound} is in use; withUses: true removes the clips that use it too.`,
   "entry-in-use": ({ path, why }) =>
     why === "remove"
       ? `${path} is the entry of its scene or sound.`

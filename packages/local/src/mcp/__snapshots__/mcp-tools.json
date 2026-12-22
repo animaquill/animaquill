@@ -583,7 +583,7 @@
                     "type": "string"
                   },
                   "manifest": {
-                    "description": "As its manifest file: name, entry (first file), runtime 1, params, presets.",
+                    "description": "As its manifest file: name, entry (first file), runtime 1, params.",
                     "$ref": "#/properties/operations/$defs/SceneManifest"
                   },
                   "files": {
@@ -603,7 +603,7 @@
               },
               {
                 "type": "object",
-                "description": "Changes the manifest of a scene: name, entry, params, presets.",
+                "description": "Changes the manifest of a scene: name, entry, params.",
                 "properties": {
                   "op": {
                     "const": "scene.update"
@@ -624,7 +624,6 @@
                       "enum": [
                         "description",
                         "params",
-                        "presets",
                         "tags"
                       ]
                     }
@@ -671,7 +670,7 @@
                     "type": "string"
                   },
                   "manifest": {
-                    "description": "As its manifest file: name, entry (first file), runtime 1, params, presets.",
+                    "description": "As its manifest file: name, entry (first file), runtime 1, params.",
                     "$ref": "#/properties/operations/$defs/SoundManifest"
                   },
                   "files": {
@@ -1088,7 +1087,7 @@
               },
               {
                 "type": "object",
-                "description": "Changes the name, hidden, muted, solo, locked, group or role of a track.",
+                "description": "Changes the name, hidden, muted, solo, locked or role of a track.",
                 "properties": {
                   "op": {
                     "const": "track.update"
@@ -1110,9 +1109,6 @@
                       },
                       "locked": {
                         "type": "boolean"
-                      },
-                      "group": {
-                        "type": "string"
                       },
                       "hidden": {
                         "type": "boolean"
@@ -1250,15 +1246,6 @@
                   "link": {
                     "description": "Clips with one link move together.",
                     "type": "string"
-                  },
-                  "sectionFit": {
-                    "description": "How it follows a section that changes length in a version.",
-                    "type": "string",
-                    "enum": [
-                      "stretch",
-                      "hold",
-                      "span"
-                    ]
                   },
                   "properties": {
                     "description": "Properties by path: values, or keyframes (aq_object_read lists a scene's paths).",
@@ -1494,7 +1481,7 @@
               },
               {
                 "type": "object",
-                "description": "Changes the name, source, offset, loop, hidden, draft, link or section fit of a clip.",
+                "description": "Changes the name, source, offset, loop, hidden, draft or link of a clip.",
                 "properties": {
                   "op": {
                     "const": "clip.update"
@@ -1531,14 +1518,6 @@
                       },
                       "link": {
                         "type": "string"
-                      },
-                      "sectionFit": {
-                        "type": "string",
-                        "enum": [
-                          "stretch",
-                          "hold",
-                          "span"
-                        ]
                       }
                     }
                   },
@@ -1553,8 +1532,7 @@
                         "loop",
                         "hidden",
                         "draft",
-                        "link",
-                        "sectionFit"
+                        "link"
                       ]
                     }
                   }
@@ -1623,18 +1601,6 @@
                     "description": "Kind of transition or effect, such as \"fade\" or \"blur\".",
                     "$ref": "#/properties/operations/$defs/TypeName"
                   },
-                  "transition": {
-                    "description": "Id of a transition of the project, instead of type.",
-                    "type": "string"
-                  },
-                  "library": {
-                    "description": "Library id, with resource, instead of type.",
-                    "type": "string"
-                  },
-                  "resource": {
-                    "description": "What the library has, with library.",
-                    "type": "string"
-                  },
                   "duration": {
                     "description": "Length, seconds; without it, the transition's default (0.5 for pictures, 0.2 for sound), or less where less fits.",
                     "type": "string"
@@ -1681,6 +1647,7 @@
                 },
                 "required": [
                   "op",
+                  "type",
                   "timeline",
                   "from",
                   "to"
@@ -1904,15 +1871,6 @@
                     "properties": {
                       "type": {
                         "$ref": "#/properties/operations/$defs/TypeName"
-                      },
-                      "transition": {
-                        "type": "string"
-                      },
-                      "library": {
-                        "type": "string"
-                      },
-                      "resource": {
-                        "type": "string"
                       },
                       "duration": {
                         "type": "string"
@@ -2610,16 +2568,11 @@
                         },
                         "scene": {
                           "type": "string"
-                        },
-                        "library": {
-                          "type": "string"
-                        },
-                        "resource": {
-                          "type": "string"
                         }
                       },
                       "required": [
-                        "kind"
+                        "kind",
+                        "scene"
                       ]
                     },
                     {
@@ -2631,33 +2584,13 @@
                         "sound": {
                           "type": "string"
                         },
-                        "library": {
-                          "type": "string"
-                        },
-                        "resource": {
-                          "type": "string"
-                        },
                         "output": {
                           "type": "string"
                         }
                       },
                       "required": [
-                        "kind"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "const": "music"
-                        },
-                        "music": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
                         "kind",
-                        "music"
+                        "sound"
                       ]
                     },
                     {
@@ -2697,22 +2630,7 @@
                           "const": "caption"
                         },
                         "text": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "string": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "string"
-                              ]
-                            }
-                          ]
+                          "type": "string"
                         },
                         "words": {
                           "type": "array",
@@ -2854,35 +2772,16 @@
               "description": "A keyframe: {\"time\":\"<seconds>\",\"value\":…}, with how it goes on to the next one. time is on the clip's clock, which reads the clip's offset (0 by default) at its first frame."
             },
             "MediaRef": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "asset": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "asset"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "library": {
-                      "type": "string"
-                    },
-                    "path": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "library",
-                    "path"
-                  ]
+              "type": "object",
+              "properties": {
+                "asset": {
+                  "type": "string"
                 }
+              },
+              "required": [
+                "asset"
               ],
-              "description": "A file: {\"asset\":\"<asset id>\"}, or {\"library\":\"<library id>\",\"path\":\"…\"}."
+              "description": "A file: {\"asset\":\"<asset id>\"}."
             },
             "PropertyEdit": {
               "oneOf": [
@@ -3524,27 +3423,6 @@
                   "items": {
                     "type": "string"
                   }
-                },
-                "presets": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "values": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "$ref": "#/properties/operations/$defs/Value"
-                        }
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "values"
-                    ]
-                  }
                 }
               },
               "required": [
@@ -3671,15 +3549,6 @@
                 "type": {
                   "$ref": "#/properties/operations/$defs/TypeName"
                 },
-                "transition": {
-                  "type": "string"
-                },
-                "library": {
-                  "type": "string"
-                },
-                "resource": {
-                  "type": "string"
-                },
                 "duration": {
                   "type": "string"
                 },
@@ -3697,13 +3566,14 @@
                 }
               },
               "required": [
+                "type",
                 "duration"
               ]
             },
             "TypeName": {
               "type": "string",
               "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)?$",
-              "description": "The name of a kind of effect or transition, such as \"blur\" or \"plugin.effect\"."
+              "description": "The name of a kind of effect or transition, such as \"blur\" or \"fade\"."
             },
             "Value": {
               "anyOf": [
@@ -3723,21 +3593,10 @@
                   }
                 },
                 {
-                  "type": "object",
-                  "properties": {
-                    "string": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "string"
-                  ]
-                },
-                {
                   "$ref": "#/properties/operations/$defs/MediaRef"
                 }
               ],
-              "description": "A plain value: a number, a string, true or false, numbers, text or a file."
+              "description": "A plain value: a number, a string, true or false, numbers or a file."
             }
           }
         },

@@ -38,7 +38,6 @@ export const PARAM_TEXTS = {
   "params.hidden": "true leaves it out.",
   "params.draft": "true marks it a sketch no export has.",
   "params.link": "Clips with one link move together.",
-  "params.sectionFit": "How it follows a section that changes length in a version.",
   "params.properties":
     "Properties by path: values, or keyframes (aq_object_read lists a scene's paths).",
   "params.effects": "Effects, in the order they work.",

@@ -133,15 +133,12 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "format/animaquill.json": "the project manifest",
   "format/时间轴":
     "timelines: sections, tracks, clips, transitions, joins, effects, properties and keyframes",
-  "format/差异": "versions: overrides by language and format",
   "format/场景和声音": "scenes and sounds",
   "format/agents.md": "AGENTS.md: the instructions for AI that a project keeps",
   "format/素材": "assets",
-  "format/字符串表": "string tables, for translations",
   "format/批注": "notes",
   "format/校验和问题": "checks and problems",
   "format/导出和导入": "export and import",
-  "format/版本和迁移": "format versions and migration",
   "scene-runtime/场景在哪里跑": "where scenes run",
   "scene-runtime/aq": "the aq object of scene code",
   "scene-runtime/可以打关键帧的对象": "objects whose properties have keyframes: registering them",
@@ -151,6 +148,12 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "scene-runtime/限制": "limits",
   "scene-runtime/声音": "sound code",
 };
+
+/**
+ * Sections of the project format that AI does not get: what the format keeps and nothing follows
+ * yet, and what it had once. Whatever AI writes by this manual does something.
+ */
+const NOT_FOR_AI: ReadonlySet<string> = new Set(["format/保留的字段", "format/版本和迁移"]);
 
 /** How many pages a search lists. */
 const MAX_FOUND = 10;
@@ -176,11 +179,13 @@ async function allPages(texts: TextTable): Promise<readonly Page[]> {
       text: () => operationPage(op, texts),
     })),
     ...TYPE_PAGES.map(written),
-    ...sectionsOf(PROJECT_FORMAT, "format").map(({ topic, title, body }) => ({
-      topic,
-      title: `${ENGLISH[topic] ?? ""} (${title})`,
-      text: () => body,
-    })),
+    ...sectionsOf(PROJECT_FORMAT, "format")
+      .filter(({ topic }) => !NOT_FOR_AI.has(topic))
+      .map(({ topic, title, body }) => ({
+        topic,
+        title: `${ENGLISH[topic] ?? ""} (${title})`,
+        text: () => body,
+      })),
     ...sectionsOf(SCENE_RUNTIME, "scene-runtime").map(({ topic, title, body }) => ({
       topic,
       title: `${ENGLISH[topic] ?? ""} (${title})`,

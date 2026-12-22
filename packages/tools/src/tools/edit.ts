@@ -133,6 +133,13 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
     const lines: string[] = [];
     for (const hidden of definition.hiddenParams ?? []) {
       if (!hasPath(params, hidden.name)) continue;
+      const { value } = hidden;
+      if (value !== undefined) {
+        const given = params[hidden.name];
+        if (Array.isArray(given) && given.includes(value))
+          lines.push(`${hidden.name}: ${JSON.stringify(value)} is not one of the choices here`);
+        continue;
+      }
       if (hidden.why === "human") {
         return failed(
           `error not-allowed in ${where} (${op}): only the user can set ${hidden.name}; the operation works without it. Nothing was written.`,
@@ -144,7 +151,9 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
     }
     const parsed = definition.params.safeParse(params);
     if (!parsed.success) {
-      const hidden = (definition.hiddenParams ?? []).map(({ name }) => name);
+      const hidden = (definition.hiddenParams ?? []).flatMap(({ name, value }) =>
+        value === undefined ? [name] : [],
+      );
       for (const issue of parsed.error.issues) {
         lines.push(issueLine(issue, definition.params as z.ZodType, params, "", hidden));
       }

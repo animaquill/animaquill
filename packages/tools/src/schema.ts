@@ -81,6 +81,10 @@ const isNode = (value: unknown): value is Node =>
  */
 const PLAIN_STRINGS: ReadonlySet<z.ZodType> = new Set([Id, Time, Duration, Color]);
 
+/** Whether a schema is a reference to a text of the string tables, `{"string":"<key>"}`. */
+const isStringRef = (schema: unknown): boolean =>
+  isNode(schema) && isNode(schema.properties) && Object.keys(schema.properties).join() === "string";
+
 /** Limits of strings and lists, which the tools check and say, and which take room here. */
 const LIMITS: ReadonlySet<string> = new Set(["minLength", "maxLength", "maxItems"]);
 
@@ -124,10 +128,20 @@ function withoutParam(schema: Node, path: readonly string[]): void {
   }
 }
 
+/** Takes one of the choices of a parameter out of a schema, wherever they are listed in it. */
+function withoutChoice(schema: Node | undefined, value: string): void {
+  if (!schema) return;
+  if (Array.isArray(schema.enum)) schema.enum = schema.enum.filter((each) => each !== value);
+  else withoutChoice(schema.items as Node | undefined, value);
+}
+
 /** The branch of one operation: `op` first, then its parameters, without what AI does not see. */
 function branchOf(op: Operation, generated: Node, texts: TextTable): Node {
-  for (const { name } of op.hiddenParams ?? []) withoutParam(generated, name.split("."));
   const properties = (generated.properties ?? {}) as Record<string, Node>;
+  for (const { name, value } of op.hiddenParams ?? []) {
+    if (value === undefined) withoutParam(generated, name.split("."));
+    else withoutChoice(properties[name], value);
+  }
   for (const [name, schema] of Object.entries(properties)) {
     const words = paramText(texts, op.name, name);
     if (words !== undefined && schema.description === undefined) {
@@ -167,6 +181,10 @@ function operationsSchema(texts: TextTable): Node {
     // Refinements have no form in JSON Schema: the tools check them anyway.
     unrepresentable: "any",
     override: ({ zodSchema, jsonSchema }) => {
+      // Text of the string tables: the format keeps it, and nothing shows it yet.
+      if (Array.isArray(jsonSchema.anyOf)) {
+        jsonSchema.anyOf = jsonSchema.anyOf.filter((choice) => !isStringRef(choice));
+      }
       if (!PLAIN_STRINGS.has(zodSchema as unknown as z.ZodType)) return;
       for (const key of Object.keys(jsonSchema)) delete (jsonSchema as Node)[key];
       jsonSchema.type = "string";

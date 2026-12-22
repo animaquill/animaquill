@@ -221,7 +221,6 @@ export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
       .slice(0, MAX_SMALL)
       .map((marker) => `${named(marker.id, marker.name)} ${marker.time}`)
       .join(" | ");
-    const versions = Object.keys(timeline.overrides);
     sawAll(call, [
       { kind: "timeline", id },
       ...Object.keys(timeline.tracks).map(
@@ -253,7 +252,6 @@ export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
         ...(markers.length > 0
           ? [`markers: ${markersLine}${listed(markers.length, "marker")}`]
           : []),
-        ...(versions.length > 0 ? [`versions with overrides: ${versions.join(", ")}`] : []),
       ],
       // Only the clips the result shows are read.
       shown: (first, end) =>
@@ -288,6 +286,12 @@ interface Found {
   readonly head: string;
   readonly value: unknown;
   readonly clip?: ClipState;
+}
+
+/** A clip as aq_edit takes it: what follows sections is kept, and nothing goes by it yet. */
+function shownClip(clip: ClipState): Omit<ReturnType<typeof clipFileOf>, "sectionFit"> {
+  const { sectionFit: _sectionFit, ...shown } = clipFileOf(clip);
+  return shown;
 }
 
 /** Everything an id can be, on the timelines asked for. */
@@ -332,7 +336,7 @@ function findAll(state: ProjectState, id: string, only: string | undefined): rea
     const clip = entryOf(each.clips, id);
     if (clip) {
       const head = `clip ${named(id, clip.name)} ${on} track=${clip.track} ${clip.start}..${formatTime(safeEnd(clip))}`;
-      found.push({ ref: { kind: "clip", id, timeline: key }, head, value: clipFileOf(clip), clip });
+      found.push({ ref: { kind: "clip", id, timeline: key }, head, value: shownClip(clip), clip });
     }
     const track = entryOf(each.tracks, id);
     if (track) {

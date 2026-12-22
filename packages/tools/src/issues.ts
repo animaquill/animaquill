@@ -12,7 +12,7 @@ const RULES: Readonly<Record<string, string>> = {
   "只能用英文字母、数字、下划线和连字符，不能以符号开头":
     "an id: letters, digits, _ and -, starting with a letter or digit, at most 64 characters",
   "语言要写成 zh-CN 这样的标记": 'a language tag such as "zh-CN"',
-  "要写成 blur 或 plugin.effect 这样的名称": 'a name such as "blur" or "plugin.effect"',
+  "要写成 blur 或 plugin.effect 这样的名称": 'a name such as "blur" or "fade-linear"',
   "颜色要写成 #rrggbb 或 #rrggbbaa": 'a color such as "#rrggbb" or "#rrggbbaa"',
   "只支持 https 地址": "an https address",
   '时间要写成字符串，单位是秒，比如 "12.5" 或 "1001/30000"':

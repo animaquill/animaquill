@@ -2,6 +2,8 @@
 
 版本 1。这份说明和 [JSON Schema](../packages/schema/json-schema/) 都是公开的，其他工具和 AI 工具可以照着直接读写项目。完整的示例在 [packages/schema/fixtures/v1](../packages/schema/fixtures/v1/)。
 
+为以后留着、编辑器现在不用的内容（按语言和画幅的差异、字符串表），都写在[保留的字段](#保留的字段)一节，别处不提。
+
 JSON Schema 现在只写了每个文件的结构和取值范围，没有字段的说明，字段是什么意思看这份说明。有些规则 JSON Schema 表达不了，比如 ID 不能重名、关键帧要按时间排、`bezier` 关键帧要有 `out`，这些写在这份说明里，编辑器读文件时都会检查。
 
 ## 目录结构
@@ -13,11 +15,9 @@ animaquill.json                    项目信息：语言、画幅、时间轴、
 assets.json                        项目用到的所有素材文件
 notes.json                         批注
 timelines/<id>/timeline.json       时间轴的母版
-timelines/<id>/overrides/          语言和画幅的差异
 scenes/<id>/scene.json             场景：真实的 HTML、CSS、SVG 和 JavaScript
 sounds/<id>/sound.json             声音：用代码生成的音效和音乐
 code/                              场景和声音共用的代码
-locales/<语言>.json                字符串表
 AGENTS.md                          给 AI 的说明
 assets/                            素材文件
 .animaquill/                       本机内容，不进 Git
@@ -94,13 +94,13 @@ assets/                            素材文件
 | `project.setCredits` | `credits`，整份 | 每条的 `name` 不能空；空列表去掉这个字段 |
 | `project.setTags` | `tags`，整份 | 只有用户本人能用，项目锁定时也能用（这是解锁的办法） |
 | `project.setFrameRate` | `fps` | 时间按秒存，片段、关键帧、标记都不动；不落在新帧率格子上的时间列入问题 `time-off-grid` |
-| `project.setFormats` | `formats`，整份，第一个是母版 | 去掉的画幅，它的差异文件（`format.<画幅>.json`、`version.<语言>.<画幅>.json`）同一步删掉，结果里列在 `filesRemoved` |
-| `project.setLanguages` | `languages`，整份，第一种是母版 | 去掉的语言，它的字符串表 `locales/<语言>.json` 和差异文件同一步删掉，结果里列在 `filesRemoved` |
+| `project.setFormats` | `formats`，整份，第一个是母版 | 去掉的画幅，只和它有关的文件同一步删掉，结果里列在 `filesRemoved` |
+| `project.setLanguages` | `languages`，整份，第一种是母版 | 去掉的语言，只和它有关的文件同一步删掉，结果里列在 `filesRemoved` |
 | `project.setCover` | `cover` | 时间轴要在 `timelines` 里，时刻要在它的结尾之前；`null` 去掉 |
 | `timeline.setBackground` | 一条时间轴的 `background` | `null` 去掉，也就是黑色 |
 | `timeline.setDefault` | `timelines` 的顺序 | 这条排到最前面，其余的顺序不变 |
 
-整份改的命令写入前按本节的规则校验整个 `animaquill.json`，比如画幅和语言的 ID 不能重复，不对就整条拒绝，什么都不写。改画幅或语言的 ID 等于删掉再加，它的差异文件和字符串表会一起删掉，所以改名、改尺寸时 ID 不变。
+整份改的命令写入前按本节的规则校验整个 `animaquill.json`，比如画幅和语言的 ID 不能重复，不对就整条拒绝，什么都不写。改画幅或语言的 ID 等于删掉再加，只和它有关的文件会一起删掉，所以改名、改尺寸时 ID 不变。
 
 这些命令只写到一定的量为止：画幅最多 16 个，边长最多 16384 像素，帧率（剪辑和导出）最多 1000，语言最多 64 种，说明最多 5000 字，署名最多 100 条，名字最多 100 字；安全区上加下、左加右都要小于 1。手写的文件超过了照样能读，列入问题（`manifest-over-limit`）。开始页的卡片只记说明的前 300 个字。
 
@@ -117,7 +117,7 @@ assets/                            素材文件
 }
 ```
 
-时间轴的长度是所有段落时长的和，没有单独的字段。段落的时长可以按语言变化，后面的段落自动后移，所以至少要有一个段落。
+时间轴的长度是所有段落时长的和，没有单独的字段。所以至少要有一个段落。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -184,10 +184,9 @@ assets/                            素材文件
 | `properties` | 属性，见[属性和关键帧](#属性和关键帧) |
 | `loop` | 素材放完后重复，直到片段结束（这一版还不生效） |
 | `enter`、`exit` | 入转场和出转场，比如淡入、淡出，见[转场](#转场) |
-| `hidden` | 不显示。版本可以单独改变它 |
+| `hidden` | 不显示 |
 | `draft` | 样片，只用来看想法，不该进成片（这一版的编辑器还照常显示和导出它）。和 AI 草稿无关 |
 | `link` | `link` 相同的片段一起移动，比如视频的画面和声音 |
-| `sectionFit` | 段落变长时：`stretch` 按比例伸缩，`hold` 末尾定格，`span` 跨段落连续 |
 | `effects` | 效果，按顺序作用在片段的画面上，见[效果](#效果) |
 
 ### 片段的来源
@@ -201,7 +200,7 @@ assets/                            素材文件
 | `color` | `color` | 纯色 |
 | `caption` | `text`，可选 `words` | 字幕。`words` 给每个词一个时刻，用于逐字歌词。这一版预览里不显示，导出时提示不烧进视频 |
 
-`media` 是 `{ "asset": "<id>" }`。文字可以直接写，也可以是字符串表的引用 `{ "string": "<键>" }`。
+`media` 是 `{ "asset": "<id>" }`。
 
 ### 转场
 
@@ -327,7 +326,7 @@ assets/                            素材文件
 | 衔接转场比两边的片段放得下的长 | 剪切点两边的部分各自截短到放得下，进度照样从 0 走到 1 |
 | 找不到实现：名称写错、带点的名字，或者用在不能用的地方 | 预览按 `fade` 显示或播放，导出停在这里 |
 
-这一版的编辑器做画面和声音的全部内置转场，入、出和衔接都有。找不到实现的转场预览按 `fade` 显示或播放，导出的文件要和项目说的一样，所以导出停在这里并说明，不悄悄换成别的。复制片段时入、出转场原样带上，放不下时按修剪的规则缩短。项目里的转场和素材库里的转场这一版还用不了，列入问题。
+这一版的编辑器做画面和声音的全部内置转场，入、出和衔接都有。找不到实现的转场预览按 `fade` 显示或播放，导出的文件要和项目说的一样，所以导出停在这里并说明，不悄悄换成别的。复制片段时入、出转场原样带上，放不下时按修剪的规则缩短。
 
 格式上线前的转场可能还有 `variant`（比如擦除的方向），现在是 `values` 里的属性。它读到时丢弃，不算错误，这个转场用属性的默认值。
 
@@ -634,36 +633,6 @@ k = 1080 / min(format.width, format.height)
 
 缩放片段时改 `transform.scale`，不改宽高，这样片段继续跟随舞台。宽高只在要固定大小、或者 `stretch` 要拉成别的形状时才写。
 
-## 差异
-
-版本不是副本，而是母版加差异。编辑器现在还不按差异显示和导出：预览和导出都用母版，差异文件照常读写、原样保留。
-
-差异文件放在 `timelines/<id>/overrides/`，文件名由范围决定，和文件里的 `scope` 对不上时这个文件算错误：
-
-| 文件 | 范围 |
-| --- | --- |
-| `language.en.json` | 一种语言 |
-| `format.vertical.json` | 一种画幅 |
-| `version.en.vertical.json` | 一个版本 |
-
-```json
-{
-  "scope": { "language": "en" },
-  "sections": { "section_body": { "duration": { "value": "26", "base": "20" } } },
-  "clips": {
-    "clip_title": { "properties": { "param.size": { "value": 48, "base": 64 } } }
-  }
-}
-```
-
-`scope` 至少写 `language` 和 `format` 中的一个。`value` 是这个范围的值，`base` 是记录差异时母版的值。母版后来变了，就能发现这个差异要确认。差异按整个属性覆盖，包括它的全部关键帧。
-
-差异能改的：段落的 `duration`；片段的 `start`、`duration`、`offset`、`hidden`、`source` 和 `properties` 里的任何属性。片段的转场、效果和名字不能按版本改。
-
-取值顺序是：版本、画幅、语言、母版，找到就停。
-
-差异只能改已有的对象，不能增加。只在某个版本出现的片段，在母版里设 `hidden`，再在差异里取消。
-
 ## 场景和声音
 
 ```json
@@ -679,7 +648,7 @@ k = 1080 / min(format.width, format.height)
 
 场景的文件夹只放文本。图片、字体这些放进 `assets.json`，代码里用 `aq.asset(id)` 取。
 
-参数的 `type` 是 `text`、`number`、`color`、`boolean`、`choice` 或 `asset`。片段用 `param.<id>` 赋值，也可以打关键帧。参数的 `id` 要能写进属性路径，只用英文字母、数字、下划线和连字符，否则片段不能给它赋值。差异可以覆盖片段的任何属性，场景文件本身不能差异化。
+参数的 `type` 是 `text`、`number`、`color`、`boolean`、`choice` 或 `asset`。片段用 `param.<id>` 赋值，也可以打关键帧。参数的 `id` 要能写进属性路径，只用英文字母、数字、下划线和连字符，否则片段不能给它赋值。
 
 `scene.json` 和 `sound.json` 必填 `name`、`entry` 和 `runtime`，可以写 `description`、`params` 和 `tags`。每个参数必填 `id`、`name` 和 `type`，可以写 `default`、`min`、`max`，`choice` 用 `options` 列出能选的值。
 
@@ -753,18 +722,6 @@ k = 1080 / min(format.width, format.height)
 
 项目是电脑上的一个文件夹时，素材文件就在这个文件夹里，编辑器按 `path` 读，不复制进浏览器。从别处拿进来的文件复制进 `assets/`，用原来的文件名（换掉系统不允许的字符，重名时加编号），写完才加进 `assets.json`；本来就在项目文件夹里的文件直接用它所在的路径。文件的内容和 `hash` 对不上（在外面被换过）或者文件不见了，编辑器列为问题，由人决定用新文件还是改成新的位置。
 
-## 字符串表
-
-```json
-{
-  "strings": {
-    "intro.title": { "text": "What is an atom", "base": "原子是什么" }
-  }
-}
-```
-
-每条必填 `text`，可以写 `base` 和 `note`（备注）。`base` 是翻译时母版的文字。它和现在的母版不同时，这条翻译要更新。
-
 ## 批注
 
 `notes.json` 保存批注，跟项目一起存档，不进成片。每条批注必填 `id`、`status`（`pending`、`working`、`review`、`done` 或 `rejected`）、`text`、`timeline`、`time` 和 `createdAt`（ISO 8601 时间），可以写 `end`、`language` 和 `format`（写在哪个版本里）、`targets`（指着哪些片段和属性）、`marks`（画在画面上的框、箭头和笔画，坐标是画面的比例）和 `changes`（拖动演示的改动，只是示意，不改项目）。
@@ -773,8 +730,8 @@ k = 1080 / min(format.width, format.height)
 
 校验分两层：
 
-- **错误：** 这个文件不能用，其他文件不受影响。包括：不是有效的 JSON、不符合格式、文件夹名不能当 ID、时间轴嵌套了自己、差异文件的名字和它的 `scope` 对不上。`animaquill.json` 不能用，或者 `formatVersion` 和编辑器的不同时，项目打不开。`animaquill.json` 列出的时间轴不存在时，打开文件夹和导入时用一条空的时间轴代替。
-- **问题：** 引用的东西不存在，或者这一版做不到，比如素材没了、翻译缺失、差异指向已删除的片段、这一版还不能显示的转场。项目照常打开，问题列出来等人处理。
+- **错误：** 这个文件不能用，其他文件不受影响。包括：不是有效的 JSON、不符合格式、文件夹名不能当 ID、时间轴嵌套了自己。`animaquill.json` 不能用，或者 `formatVersion` 和编辑器的不同时，项目打不开。`animaquill.json` 列出的时间轴不存在时，打开文件夹和导入时用一条空的时间轴代替。
+- **问题：** 引用的东西不存在，或者这一版做不到，比如素材没了、这一版没有的转场。项目照常打开，问题列出来等人处理。
 
 每条错误和问题都有一个 `code`，比如 `invalid-document`、`asset-missing`。工具和 AI 按它判断，不要按文字判断。
 
@@ -786,9 +743,6 @@ k = 1080 / min(format.width, format.height)
 - 字幕预览里不显示，也不烧进导出的视频（`unsupported-caption-display`，一条轨道一条）。
 - `audio.pitch`、`audio.preservePitch` 和 `time.speed` 不生效（`unsupported-audio-property`）。
 - `loop` 不生效（`unsupported-loop`）；`draft` 的片段照常显示和导出（`unsupported-draft`）。
-- 语言和画幅的差异不生效，预览和导出都用母版（`unsupported-override`）；导出那个画幅时导出前会停下。
-
-清单和文件对不上时也列入问题，项目照常打开：差异文件属于清单里没有的语言或画幅（`version-unlisted`），字符串表属于清单里没有的语言（`strings-unlisted`），母版以外的语言没有字符串表（`language-without-strings`，它的文字都用母版的）。两个人同时改画幅或语言时可能留下这些。
 
 关键帧里写了用不上的东西时也列入问题，项目照常打开：`preset` 的名字不在表里，或者预设、弹簧的参数不合格，那一段按线性算（`unknown-ease-preset`、`ease-params-invalid`，导出前的确认里和别的做不到的列在一起，可以仍然导出）；`noise` 加在颜色、开关这类不能抖动的值上，不起作用（`noise-not-applicable`）。
 
@@ -817,6 +771,60 @@ k = 1080 / min(format.width, format.height)
 - `AGENTS.md` 和 `scenes/`、`sounds/`、`code/` 里的文本文件原样带入。不是 UTF-8 文本的文件、超过 8 MiB 的代码文件和格式之外的文件（比如 `README.md`）不带入，列出来。原来的文件夹不会被改动，所以它们还在那里。超过 8 MiB 的代码文件在导出时也会提醒。文档没有大小限制。
 - 不读 `.git`、`.animaquill` 和 `node_modules`。
 - 浏览器看不到符号链接。链接本身带不进来，Chrome 还会漏掉文件夹里被链接指向的子文件夹。素材、时间轴和场景的入口文件缺了会列出来，`code/` 里的文件没有办法发现。
+
+## 保留的字段
+
+这些是为以后按语言和画幅出不同版本留的。编辑器照常读写它们，不改也不丢，但现在不起作用，界面里没有，AI 的手册里也不写。
+
+### 差异
+
+版本不是副本，而是母版加差异。编辑器现在还不按差异显示和导出：预览和导出都用母版（问题 `unsupported-override`，导出那个画幅时导出前会停下），差异文件照常读写、原样保留。
+
+差异文件放在 `timelines/<id>/overrides/`，文件名由范围决定，和文件里的 `scope` 对不上时这个文件算错误：
+
+| 文件 | 范围 |
+| --- | --- |
+| `language.en.json` | 一种语言 |
+| `format.vertical.json` | 一种画幅 |
+| `version.en.vertical.json` | 一个版本 |
+
+```json
+{
+  "scope": { "language": "en" },
+  "sections": { "section_body": { "duration": { "value": "26", "base": "20" } } },
+  "clips": {
+    "clip_title": { "properties": { "param.size": { "value": 48, "base": 64 } } }
+  }
+}
+```
+
+`scope` 至少写 `language` 和 `format` 中的一个。`value` 是这个范围的值，`base` 是记录差异时母版的值。母版后来变了，就能发现这个差异要确认。差异按整个属性覆盖，包括它的全部关键帧。
+
+差异能改的：段落的 `duration`，后面的段落跟着后移；片段的 `start`、`duration`、`offset`、`hidden`、`source` 和 `properties` 里的任何属性。片段的转场、效果和名字不能按版本改。
+
+取值顺序是：版本、画幅、语言、母版，找到就停。
+
+差异只能改已有的对象，不能增加。只在某个版本出现的片段，在母版里设 `hidden`，再在差异里取消。
+
+片段还可以写 `sectionFit`，说段落在某个版本里变长时片段怎么办：`stretch` 按比例伸缩，`hold` 末尾定格，`span` 跨段落连续。它和差异一样，现在只是原样保留。
+
+### 字符串表
+
+给翻译用，现在只是原样保留：能写文字的地方可以写引用 `{ "string": "<键>" }`，编辑器还不按它取文字。场景的文字参数拿到的也是这个引用本身。
+
+```json
+{
+  "strings": {
+    "intro.title": { "text": "What is an atom", "base": "原子是什么" }
+  }
+}
+```
+
+每条必填 `text`，可以写 `base` 和 `note`（备注）。`base` 是翻译时母版的文字。它和现在的母版不同时，这条翻译要更新。
+
+### 对不上的地方
+
+项目照常打开，列入问题：差异文件属于清单里没有的语言或画幅（`version-unlisted`），字符串表属于清单里没有的语言（`strings-unlisted`），母版以外的语言没有字符串表（`language-without-strings`，它的文字都用母版的），差异指向已删除的片段。两个人同时改画幅或语言时可能留下这些。去掉一种画幅或语言时，它的差异文件和字符串表同一步删掉。
 
 ## 版本和迁移
 

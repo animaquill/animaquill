@@ -4343,7 +4343,7 @@
       "picture": "画面和帧率",
       "sound": "声音",
       "timelines": "时间轴",
-      "languages": "语言和版本",
+      "languages": "语言",
       "cover": "封面",
       "fonts": "字体",
       "storage": "存放位置",
@@ -4400,7 +4400,6 @@
       "help": "项目按画幅导出，第一个是母版：预览、AI 看的都是母版。改母版的大小或者比例会先告诉你后果。",
       "master": "母版",
       "masterNote": "预览和 AI 默认用它",
-      "versionsNote": "有差异，还不生效，导出前会提示",
       "fps": "{{fps}} 帧",
       "makeMaster": "设为母版",
       "edit": "改",
@@ -4420,7 +4419,7 @@
       "save": "保存",
       "unnamed": "未命名画幅",
       "removeTitle": "删掉这个画幅？",
-      "removeMessage": "有 {{count}} 个差异文件只属于这个画幅，会一起删掉。",
+      "removeMessage": "有 {{count}} 个文件只属于这个画幅，会一起删掉。",
       "remove": "删掉"
     },
     "fps": {
@@ -4491,31 +4490,22 @@
       "default": "默认打开",
       "background": "背景色",
       "backgroundLabel": "时间轴“{{name}}”的背景色",
-      "later": "新建和删除时间轴在做（多时间轴）。标记和节拍线等时间轴补全后在时间轴上编辑。"
+      "later": "新建和删除时间轴在做（多时间轴）。标记在时间轴上编辑。"
     },
     "languages": {
       "title": "语言",
-      "help": "第一种是母版。删一种语言会一起删掉它的字符串表和差异文件，删之前会列出来。",
+      "help": "第一种是母版。删一种语言会一起删掉只属于它的文件，删之前会列出来。",
       "nameLabel": "语言 {{id}} 的名字",
       "font": "字体：{{font}}",
       "removeLabel": "删掉语言“{{name}}”",
       "removeTitle": "删掉语言“{{name}}”？",
       "removeFiles": "这些文件会一起删掉（{{count}} 个），能撤销。",
-      "removeNothing": "这种语言没有字符串表和差异文件，只从语言列表里去掉。",
+      "removeNothing": "没有只属于这种语言的文件，只从语言列表里去掉。",
       "remove": "删掉",
       "tag": "语言标记",
       "name": "名字",
       "add": "加上",
       "addOne": "加一种语言"
-    },
-    "versions": {
-      "title": "版本（差异文件）",
-      "help": "语言和画幅的差异这一版还不生效，预览和导出都用母版；导出那个画幅时会先提示。",
-      "none": "没有差异文件",
-      "line": "{{timeline}} · {{what}} · 还不生效",
-      "language": "语言“{{name}}”",
-      "format": "画幅“{{name}}”",
-      "both": "语言“{{language}}”的画幅“{{format}}”"
     },
     "cover": {
       "intro": "开始页卡片上的封面。选定的一帧跟着项目走，换一台设备也一样；用图片的话，图片存在这个浏览器里。",

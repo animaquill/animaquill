@@ -90,8 +90,7 @@ export const DIRECTIVE_OVERRIDES = {
   "ops.section.moveBoundary.summary": "move the boundary after a section; the length stays",
   "ops.section.remove.summary": "remove a section; its time goes to the one before it",
   "ops.track.add.summary": "add a video, audio or caption track",
-  "ops.track.update.summary":
-    "change the name, hidden, muted, solo, locked or role of a track",
+  "ops.track.update.summary": "change the name, hidden, muted, solo, locked or role of a track",
   "ops.track.move.summary": "move a track before another one, or last",
   "ops.track.remove.summary": "remove a track with all its clips",
   "ops.clip.add.summary": "put a clip on a track: an asset, a scene, a sound, a color or a caption",
@@ -102,7 +101,7 @@ export const DIRECTIVE_OVERRIDES = {
   "ops.timeline.removeRange.summary":
     "take away what is on tracks between two moments; with ripple, close that time too",
   "ops.clip.update.summary":
-    "change the name, source, offset, loop, hidden, draft, link or section fit of a clip",
+    "change the name, source, offset, loop, hidden, draft or link of a clip",
   "ops.clip.setTransition.summary":
     "put a transition at the start (enter) or end (exit) of a clip, or take it away with null",
   "ops.join.add.summary": "put a transition on the cut between two clips that touch",

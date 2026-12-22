@@ -21,7 +21,6 @@ export const TYPE_TEXTS = {
   "types.SpeedCurve": "How it speeds up and slows down: [x1, y1, x2, y2] as in CSS cubic-bezier().",
   "types.Transition":
     'A transition at the edge of a clip, such as {"type":"fade","duration":"0.5"}.',
-  "types.TypeName":
-    'The name of a kind of effect or transition, such as "blur" or "plugin.effect".',
-  "types.Value": "A plain value: a number, a string, true or false, numbers, text or a file.",
+  "types.TypeName": 'The name of a kind of effect or transition, such as "blur" or "fade".',
+  "types.Value": "A plain value: a number, a string, true or false, numbers or a file.",
 } satisfies TextTable;

@@ -54,7 +54,7 @@ const GROUPS = [
   "画面和帧率",
   "声音",
   "时间轴",
-  "语言和版本",
+  "语言",
   "封面",
   "字体",
   "给 AI 的说明",
@@ -91,8 +91,8 @@ test.describe("the project properties of a project folder", () => {
       await page.keyboard.press("Escape");
       await expect(props(page)).toBeHidden();
     }
-    await palette(page, "项目属性：语言和版本");
-    await expect(current(page)).toHaveText("语言和版本");
+    await palette(page, "项目属性：语言");
+    await expect(current(page)).toHaveText("语言");
     await page.keyboard.press("Escape");
   });
 
@@ -224,7 +224,7 @@ test.describe("the project properties of a project folder", () => {
   test("list what goes with a language before it goes", async ({ page }) => {
     const disk = await example(page);
     await statusName(page, "原子是什么").click();
-    await goTo(page, "语言和版本");
+    await goTo(page, "语言");
     await props(page).getByRole("button", { name: "删掉语言“English”" }).click();
     const asking = confirmDialog(page);
     await expect(asking).toContainText("locales/en.json");
@@ -236,7 +236,7 @@ test.describe("the project properties of a project folder", () => {
       .poll(() => existsSync(join(disk, "locales/en.json")), { timeout: 10_000 })
       .toBe(false);
     // And back, as one step.
-    await props(page).getByRole("heading", { name: "语言和版本", level: 2 }).click();
+    await props(page).getByRole("heading", { name: "语言", level: 2 }).click();
     await page.keyboard.press("Control+KeyZ");
     await expect
       .poll(() => existsSync(join(disk, "locales/en.json")), { timeout: 10_000 })

@@ -46,10 +46,12 @@ import type { Tool } from "./types.ts";
  * 2026.20 gave the operations of effects tracks and the master, and property.edit the master, and
  * took 75 475 (2026-11-18); 2026.21 says in aq_edit that a track the batch leaves without clips goes
  * with it, and took 75 721 (2026-11-26); 2026.22 added aq_agents_list, aq_send and aq_agents_notify,
- * for the other conversations of the project, and took 77 297 (2026-11-28). It is a ceiling, so that
- * the list does not grow unnoticed.
+ * for the other conversations of the project, and took 77 297 (2026-11-28); 2026.23 left out what the
+ * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
+ * yet, such as versions of clips, and took 75 770 (2026-12-23). It is a ceiling, so that the list does
+ * not grow unnoticed.
  */
-const MOST_CHARACTERS = 77_350;
+const MOST_CHARACTERS = 75_850;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

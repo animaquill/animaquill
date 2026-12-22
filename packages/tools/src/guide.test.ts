@@ -121,6 +121,67 @@ describe("the manual", () => {
   });
 });
 
+/**
+ * What the format has no more, and what it keeps and nothing follows yet: whatever AI writes by its
+ * tools and its manual does something, so neither names any of it.
+ */
+const DOES_NOTHING =
+  /sectionFit|section fit|overrides|locales\/|字符串表|差异文件|string table|\{\s*"string"|beatGrid|"?\bsends\b"?:|\bbuses\b|librar(y|ies)|素材库|"music" clip|music\/|transitions\/|"resource"|"presets"/i;
+
+describe("what does nothing", () => {
+  it("is in no page of the manual, and in no tool", async () => {
+    const { call, tools } = toolsOn();
+    const topics = [
+      ...(await call("aq_guide")).text.matchAll(/^(\S+\/\S+?)(?: \(also .*\))? — /gm),
+    ];
+    expect(topics.length).toBeGreaterThan(80);
+    const found: string[] = [];
+    const check = (where: string, text: string) => {
+      const match = DOES_NOTHING.exec(text);
+      if (match) found.push(`${where}: ${text.slice(match.index - 40, match.index + 60)}`);
+    };
+    for (const [, topic] of topics) {
+      let part: string | undefined = topic as string;
+      for (let number = 2; part !== undefined; number += 1) {
+        const { text, isError }: { text: string; isError: boolean } = await call("aq_guide", {
+          topic: part,
+        });
+        if (isError) break;
+        check(part, text);
+        part = number < 20 ? `${topic}:${number}` : undefined;
+      }
+    }
+    for (const { name, description, inputSchema } of tools.values()) {
+      check(name, description);
+      check(name, JSON.stringify(inputSchema));
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("is in no reading of a timeline and its clips, and stays in the project", async () => {
+    const { call, host } = toolsOn();
+    const timeline = await call("aq_timeline_read", { timeline: "main" });
+    const clip = await call("aq_object_read", { ids: ["clip_title"] });
+    expect(timeline.isError || clip.isError).toBe(false);
+    expect(timeline.text).not.toMatch(/version|sectionFit/);
+    expect(clip.text).not.toContain("sectionFit");
+    const change = { op: "clip.update", timeline: "main", clip: "clip_title" };
+    const set = await call("aq_edit", {
+      summary: "试一下",
+      operations: [{ ...change, changes: { sectionFit: "hold" } }],
+    });
+    expect(set.text).toContain("changes.sectionFit: not a parameter of clip.update here");
+    const cleared = await call("aq_edit", {
+      summary: "试一下",
+      operations: [{ ...change, changes: {}, clear: ["sectionFit"] }],
+    });
+    expect(cleared.text).toContain('clear: "sectionFit" is not one of the choices here');
+    expect(host.store()?.getState().timelines["main"]?.clips["clip_title"]?.sectionFit).toBe(
+      "stretch",
+    );
+  });
+});
+
 describe("the table of contents", () => {
   it("says in English what every section of the two documents is about", async () => {
     const { call } = toolsOn();

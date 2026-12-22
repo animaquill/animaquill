@@ -2,7 +2,7 @@
  {
   "id": "animaquill/default",
   "name": "Default",
-  "version": "2026.22",
+  "version": "2026.23",
   "description": "The words AnimaQuill writes for every model.",
   "author": {
    "name": "AnimaQuill"
@@ -13,7 +13,7 @@
   "call": {},
   "variants": [],
   "edits": [],
-  "hash": "9h6p02bgzk"
+  "hash": "1rlylqvmqh1"
  },
  {
   "id": "animaquill/claude-5",
