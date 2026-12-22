@@ -163,7 +163,6 @@ describe("sizes of the panels", () => {
     }
     expect(builtinPanels.map((definition) => definition.type).toSorted()).toEqual(
       [
-        "annotations",
         "assets",
         "cache",
         "chat",

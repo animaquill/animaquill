@@ -63,7 +63,6 @@ test("the view menu ticks the panels that are open, and says so", async ({ page 
     "版本矩阵",
     "历史记录",
     "经验库",
-    "批注",
     "差异列表",
     "终端",
     "缓存",

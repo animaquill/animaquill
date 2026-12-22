@@ -13,7 +13,6 @@ import {
   HardDrive,
   History,
   Images,
-  MessageSquareText,
   MessagesSquare,
   Mic,
   MonitorPlay,
@@ -214,7 +213,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
   },
   planned("history", "right", TALL, History),
   planned("notes", "right", ["tall", "large"], BookOpen),
-  planned("annotations", "right", TALL, MessageSquareText),
   {
     type: "timeline",
     title: (t) => t("panel.timeline.title"),
