@@ -286,7 +286,7 @@ test.describe("the editor on this computer", () => {
       const panel = content(page, "performance");
       await panel.getByRole("button", { name: "开始记录" }).click();
       await panel.getByRole("button", { name: "结束记录" }).click();
-      await expect(panel.getByRole("button", { name: /保存|下载/ }).first()).toBeVisible();
+      await expect(panel.getByRole("button", { name: "存成文件" })).toBeVisible();
       await expect(panel.getByRole("button", { name: /发送/ })).toHaveCount(0);
     });
 

@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type UserConfig } from "vite";
 import { caddyfileOf } from "./src/caddyfile.ts";
 import { checkSites, sceneSites, type Sites } from "./src/sites.ts";
 import { webApp } from "./src/vite.ts";
@@ -78,7 +78,7 @@ const caddyfile = (sites: Sites): Plugin => ({
   },
 });
 
-export default defineConfig(() => {
+export default defineConfig((): UserConfig => {
   const sites = sitesFromEnvironment();
   return {
     plugins: [webApp({ main: "src/site.ts", sites }), caddyfile(sites), mapsOutOfTheSite()],
