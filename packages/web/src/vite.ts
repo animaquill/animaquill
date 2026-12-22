@@ -6,6 +6,7 @@ import { SCENE_PAGE_PATH, scenePage } from "@animaquill/scene/policy";
 import { sceneRuntime } from "@animaquill/scene/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin, PluginOption } from "vite";
+import { thirdPartyLicenses } from "./licenses.ts";
 import type { Sites } from "./sites.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -38,12 +39,15 @@ export interface WebAppOptions {
 
 /**
  * Builds the editor as a web app: its page and the compositor's, from this package, with the module
- * of the deployment in the editor's page. Each deployment only says what it adds.
+ * of the deployment in the editor's page. Each deployment only says what it adds. The licenses of
+ * the code of others in it go along, see licenses.ts.
  */
 export function webApp(options: WebAppOptions): PluginOption[] {
   let root = process.cwd();
   const pageAt = (id: string) => PAGES.find((name) => id === resolve(root, name));
   const pageText = (name: string) => readFileSync(here(`../pages/${name}`), "utf8");
+
+  const licenses = thirdPartyLicenses({ adapted: true });
 
   const pages: Plugin = {
     name: "animaquill-web-app",
@@ -52,6 +56,7 @@ export function webApp(options: WebAppOptions): PluginOption[] {
       root = resolve(config.root ?? process.cwd());
       return {
         publicDir: PUBLIC,
+        worker: { plugins: () => [licenses.workers()] },
         build: { rolldownOptions: { input: PAGES.map((name) => resolve(root, name)) } },
       };
     },
@@ -97,5 +102,6 @@ export function webApp(options: WebAppOptions): PluginOption[] {
     react(),
     sceneRuntime(options.minify === undefined ? undefined : { minify: options.minify }),
     pages,
+    licenses.main,
   ];
 }

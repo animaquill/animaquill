@@ -21,7 +21,8 @@ export function sceneRuntime(options?: { readonly minify?: boolean }): Plugin {
       if (!kind) return undefined;
       const { code, files } = await bundleRuntime({ ...options, kind });
       for (const file of files) if (!file.startsWith("\0")) this.addWatchFile(file);
-      return `export default ${JSON.stringify(code)};`;
+      // `bundledFrom` is for who lists the packages in a build: to it, this is one module.
+      return { code: `export default ${JSON.stringify(code)};`, meta: { bundledFrom: files } };
     },
   };
 }

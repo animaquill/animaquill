@@ -8,6 +8,7 @@
     "vite.config.ts",
     "src/sites.ts",
     "src/vite.ts",
+    "src/licenses.ts",
     "src/serve.ts",
     "src/caddyfile.ts",
     "src/*.test.ts"

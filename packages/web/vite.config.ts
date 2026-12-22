@@ -90,7 +90,7 @@ export default defineConfig((): UserConfig => {
       outDir: SITE,
       emptyOutDir: true,
       // Hidden: written, without a word about them in the code. See `mapsOutOfTheSite`.
-      sourcemap: "hidden",
+      sourcemap: "hidden" as const,
       // Monaco and the code of the compositor are large, and come in only when used.
       chunkSizeWarningLimit: 10_000,
     },

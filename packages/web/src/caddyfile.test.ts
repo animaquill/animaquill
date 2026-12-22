@@ -28,6 +28,8 @@ test("every site sends its headers, word for word, on its own port", () => {
 test("addresses of projects, old ones too, are the editor's page, and code is kept", () => {
   expect(blocks["8080"]).toContain("@editor path / /p/* /offline /offline/*\n");
   expect(blocks["8080"]).toContain(CACHE.hashed);
+  // Everything else is a file of the site, the licenses of others' code (licenses.ts) among them.
+  expect(blocks["8080"]).toMatch(/^\tfile_server$/m);
   expect(blocks["8081"]).not.toContain("index.html");
   expect(blocks["8082"]).not.toContain("/assets");
 });

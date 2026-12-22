@@ -1,6 +1,6 @@
+import { thirdPartyLicenses } from "@animaquill/web/licenses";
 import { scenePageTemplate } from "@animaquill/web/vite";
 import { defineConfig } from "vite";
-import { thirdPartyLicenses } from "./vite-plugins/licenses.ts";
 
 /**
  * The command line and the server, with what they take from the other packages, as files that Node
@@ -25,7 +25,7 @@ export default defineConfig({
   },
   ssr: { noExternal: true },
   plugins: [
-    thirdPartyLicenses(),
+    thirdPartyLicenses({ adapted: false }).main,
     {
       name: "animaquill-scene-page-template",
       generateBundle() {

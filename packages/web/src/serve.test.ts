@@ -68,6 +68,7 @@ describe("the server of given sites", () => {
     mkdirSync(join(site, "assets"), { recursive: true });
     writeFileSync(join(site, "index.html"), "<!doctype html><html><head><title>AnimaQuill</title>");
     writeFileSync(join(site, "compositor.html"), "<!doctype html><title>合成器</title>");
+    writeFileSync(join(site, "THIRD_PARTY_LICENSES.txt"), "react (MIT)");
     writeFileSync(join(site, "assets", "index-abc.js"), "export {};");
     server = createServer(siteHandler({ site, scenePage: TEMPLATE, sites: SITES }));
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -103,6 +104,16 @@ describe("the server of given sites", () => {
     expect(page.status).toBe(200);
     expect(page.body).toContain("<title>AnimaQuill</title>");
     expect(page.headers["content-security-policy"]).toBe(editorPolicy(SITES));
+  });
+
+  test("the licenses of others' code are there to read", async () => {
+    const { status, headers, body } = await get(
+      "animaquill.example.com",
+      "/THIRD_PARTY_LICENSES.txt",
+    );
+    expect(status).toBe(200);
+    expect(headers["content-type"]).toBe("text/plain; charset=utf-8");
+    expect(body).toContain("react");
   });
 
   test("the compositor and the scenes have their pages, by their names", async () => {

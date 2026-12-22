@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./licenses": "./src/licenses.ts",
     "./serve": "./src/serve.ts",
     "./sites": "./src/sites.ts",
     "./vite": "./src/vite.ts"
