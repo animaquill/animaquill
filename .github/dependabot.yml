@@ -1,0 +1,24 @@
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  # The packages of npm: only what fixes a known hole, all together. New versions otherwise come in by
+  # hand, as several are pinned for a reason (pi, Monaco, Yjs). The repository's settings have to have
+  # Dependabot security updates on for this.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0 # no updates but security ones
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # The actions of the workflows, which are pinned to commits.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
