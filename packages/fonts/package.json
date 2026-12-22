@@ -1,0 +1,34 @@
+{
+  "name": "@animaquill/fonts",
+  "version": "1.0.0",
+  "description": "AnimaQuill 自带的字体，全部是 OFL 1.1",
+  "license": "OFL-1.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/animaquill/animaquill.git",
+    "directory": "packages/fonts"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./characters": "./src/shapes.ts",
+    "./files": "./src/files.ts",
+    "./vite": "./scripts/vite.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "files"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@types/node": "26.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.6",
+    "vitest": "5.1.0"
+  }
+}
