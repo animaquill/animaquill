@@ -390,8 +390,7 @@ export async function knownModels(
  * (`base`): its name, whether it thinks and takes pictures, how much it reads and writes, its
  * prices, how each step of reasoning is sent (the map as a whole: people's replaces pi's), the
  * largest picture, headers on top of pi's, and switches of the protocol on top of pi's. Where the
- * model is and how it is talked to are the endpoint's (`Endpoint.baseUrl`, `protocol`). The same
- * for the browser and for the cloud: both build the model with this.
+ * model is and how it is talked to are the endpoint's (`Endpoint.baseUrl`, `protocol`).
  */
 export function applyModelSettings(
   base: Model<Api>,
@@ -455,8 +454,8 @@ async function modelOf(endpoint: Endpoint, provider: string): Promise<Model<Api>
 }
 
 /**
- * The model of an endpoint as pi takes it, with everything people set of it: what the browser's
- * chat and the cloud's AI both send with (see `applyModelSettings`).
+ * The model of an endpoint as pi takes it, with everything people set of it, see
+ * `applyModelSettings`: what the chat sends with.
  */
 export async function piModelOf(endpoint: Endpoint): Promise<Model<Api>> {
   return modelOf(endpoint, providerOf(endpoint.service));
