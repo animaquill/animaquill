@@ -4,10 +4,13 @@ import type { Duplex } from "node:stream";
 import {
   BRIDGE_MAX_BYTES,
   BRIDGE_PROTOCOL,
+  bridgeFit,
   fromPage,
+  pagePeerOf,
   proofText,
   readMessage,
   type BridgeClient,
+  type BridgePeer,
   type BridgeResult,
   type BridgeSession,
   type BridgeWaiting,
@@ -20,7 +23,8 @@ import type { RelayIdentity } from "./identity.ts";
 import type { AllowedOrigins } from "./origins.ts";
 import { openBrowser } from "../open-browser.ts";
 import { peerAuth, peerProof, readPeer, relayProof } from "./peer.ts";
-import { lastOrigin, rememberOrigin } from "./state.ts";
+import { editorSite, isAllowed } from "./editor-site.ts";
+import { rememberOrigin } from "./state.ts";
 import { isOwnUser } from "./uid.ts";
 
 /**
@@ -71,6 +75,16 @@ export interface CallRequest {
   readonly args: unknown;
   /** It went before, to a relay that went away: see `ToPage`. */
   readonly again?: boolean;
+  /**
+   * What it reads is in the folder too: where no editor has the project open it says so at once,
+   * and no editor is opened or waited for.
+   */
+  readonly reads?: boolean;
+}
+
+/** An editor in the browser that speaks another version of the bridge, see `bridgeFit`. */
+export interface Mismatch extends BridgePeer {
+  readonly origin: string;
 }
 
 /** What the router tells of a call before its answer. */
@@ -85,14 +99,25 @@ export type CallAnswer =
   | { readonly kind: "result"; readonly result: BridgeResult; readonly bound: Bound }
   /**
    * No page has the project open and takes calls for it. `gaveUp`: an editor was waited for since
-   * `WAIT_GIVE_UP_MS` ago, and none came.
+   * `WAIT_GIVE_UP_MS` ago, and none came. `url`: where it opens. `mismatch`: an editor is there that
+   * speaks another version.
    */
-  | { readonly kind: "no-page"; readonly gaveUp?: true }
+  | {
+      readonly kind: "no-page";
+      readonly gaveUp?: true;
+      readonly url?: string;
+      readonly mismatch?: Mismatch;
+    }
   /**
    * An editor is waited for, and did not come in `OPEN_WAIT_MS`: nothing ran. `opened`: the browser
    * was opened on it; `asked`: the editors that are open say that AI tools wait for it.
    */
-  | { readonly kind: "opening"; readonly name: string; readonly how: "opened" | "asked" }
+  | {
+      readonly kind: "opening";
+      readonly name: string;
+      readonly how: "opened" | "asked";
+      readonly url?: string;
+    }
   /** A page has the project open, and the browser does not let it at its folder. */
   | { readonly kind: "needs-permission"; readonly name: string }
   /** The page went away while the call ran. */
@@ -108,13 +133,15 @@ export const MAX_PEERS = 64;
 /** How long a call waits for a page that has its project, before it says there is none. */
 export const PAGE_WAIT_MS = 5_000;
 /**
- * How long a call waits for an editor once it waits for one, and how long after the
- * first such wait an editor is still waited for at all.
+ * How long a call waits for an editor once it waits for one, which with `PAGE_WAIT_MS` stays well
+ * under the shortest time AI tools give a call (30 seconds), and how long after the first such wait an editor is still waited for at all.
  */
-export const OPEN_WAIT_MS = 20_000;
+export const OPEN_WAIT_MS = 15_000;
 export const WAIT_GIVE_UP_MS = 2 * 60_000;
 /** How long after one project was opened in the browser it is not opened again. */
 const OPENED_AGAIN_MS = 2 * 60_000;
+/** How long an editor of another version counts after it was here last: it tries again meanwhile. */
+const MISMATCH_MS = 2 * 60_000;
 
 /** How long a page has to look for the file of a probe. */
 const PROBE_MS = 5_000;
@@ -144,8 +171,8 @@ interface Session extends SessionInfo {
 
 /** What the router needs to open an editor in the browser, see `Router.call`. */
 export interface Opening {
-  /** The origin of the editor that connected last, which a folder opens on. */
-  readonly lastOrigin: () => Promise<string | undefined>;
+  /** The site a folder opens on, where nothing is known of it yet: see `editorSites`. */
+  readonly site: () => Promise<string | undefined>;
   /** Whether a site is one that may take calls, as people allowed it now. */
   readonly allowed: (origin: string) => Promise<boolean>;
   readonly open: (url: string) => void;
@@ -196,6 +223,9 @@ export class Router {
   readonly #probes = new Map<string, (found: boolean | undefined) => void>();
   readonly #listeners = new Set<() => void>();
   readonly #searching = new Map<string, Promise<PageConnection | undefined>>();
+  /** When the relay started, or a page last connected: which project that has takes a moment. */
+  #unsettledAt = Date.now();
+  #mismatch: { readonly editor: Mismatch; readonly at: number } | undefined;
 
   constructor(opening?: Opening) {
     this.#opening = opening;
@@ -246,10 +276,36 @@ export class Router {
   ): Promise<CallAnswer> {
     const session = this.#sessions.get(request.session);
     if (!session) return { kind: "no-page" };
-    // One that waits for an editor already waits for it at once.
-    const first = session.waitingSince === undefined ? PAGE_WAIT_MS : 0;
-    let page = await this.#waitForPage(session, signal, first);
+    // One that waits for an editor already waits for it at once, and one that only reads waits only
+    // where a page is likely on its way: after the relay started or a page connected, or after its
+    // page went.
+    const settling = this.#unsettledAt + PAGE_WAIT_MS - Date.now();
+    const first =
+      request.reads && (session.waitingSince !== undefined || session.bound === undefined)
+        ? Math.max(0, settling)
+        : session.waitingSince !== undefined
+          ? 0
+          : PAGE_WAIT_MS;
+    let page = await this.#waitForPage(session, signal, 0);
+    if (!page && first > 0) {
+      const name = waitingOf(session)?.name;
+      events.progress?.(
+        `looking for an AnimaQuill editor that has ${name === undefined ? "a project" : `"${name}"`} open, up to ${Math.ceil(first / 1000)} seconds`,
+      );
+      page = await this.#waitForPage(session, signal, first);
+    }
     if (!page) {
+      const blocked = request.reads ? this.#blockedFor(session) : undefined;
+      if (blocked !== undefined) return { kind: "needs-permission", name: blocked };
+      const mismatch = this.#mismatchNow();
+      if (request.reads || mismatch) {
+        const url = this.#opening && (await this.#addressOf(session, this.#opening));
+        return {
+          kind: "no-page",
+          ...(url !== undefined && { url }),
+          ...(mismatch && { mismatch }),
+        };
+      }
       const waited = await this.#waitForEditor(session, signal, events);
       if (waited.kind !== "page") return waited;
       page = waited.page;
@@ -327,16 +383,17 @@ export class Router {
   > {
     const blocked = this.#blockedFor(session);
     if (blocked) return { kind: "needs-permission", name: blocked };
-    // Waited for in vain once: not again, until an editor has the project.
-    if (session.gaveUp) return { kind: "no-page", gaveUp: true };
     const opening = this.#opening;
+    const url = opening && (await this.#addressOf(session, opening));
+    const at = url === undefined ? {} : { url };
+    // Waited for in vain once: not again, until an editor has the project.
+    if (session.gaveUp) return { kind: "no-page", gaveUp: true, ...at };
     const waiting = waitingOf(session);
-    if (!opening || !waiting) return { kind: "no-page" };
+    if (!opening || !waiting) return { kind: "no-page", ...at };
     const now = Date.now();
     // Where nothing can bring an editor, there is nothing to wait for: no page that people see, and
     // nothing to open in the browser.
     const shown = [...this.#pages.values()].some(({ info }) => info !== undefined);
-    const url = await this.#addressOf(session, opening);
     if (!shown && !session.opened && url === undefined) return { kind: "no-page" };
     if (session.waitingSince === undefined) {
       const since = now;
@@ -353,21 +410,27 @@ export class Router {
       session.waitingSince = undefined;
       session.gaveUp = true;
       this.#tellWaiting();
-      return { kind: "no-page", gaveUp: true };
+      return { kind: "no-page", gaveUp: true, ...at };
     }
     this.#tellWaiting();
+    const wait = opening.openWaitMs ?? OPEN_WAIT_MS;
+    const upTo = `, up to ${Math.round(wait / 1000)} seconds`;
+    const last = this.#openedAt.get(waiting.key);
     if (shown) {
-      events.progress?.(`waiting for the AnimaQuill editor to open "${waiting.name}"`);
-    } else if (!session.opened) {
-      const last = this.#openedAt.get(waiting.key);
-      if (url && (last === undefined || now - last >= OPENED_AGAIN_MS)) {
-        session.opened = true;
-        this.#openedAt.set(waiting.key, now);
-        opening.open(url);
-        events.progress?.(`opening the AnimaQuill editor on "${waiting.name}"`);
-      }
+      events.progress?.(
+        `waiting for the user to open "${waiting.name}" in the AnimaQuill editor in the browser${upTo}`,
+      );
+    } else if (!session.opened && url && (last === undefined || now - last >= OPENED_AGAIN_MS)) {
+      session.opened = true;
+      this.#openedAt.set(waiting.key, now);
+      opening.open(url);
+      events.progress?.(`opening the AnimaQuill editor on "${waiting.name}": ${url}${upTo}`);
+    } else {
+      events.progress?.(
+        `waiting for the AnimaQuill editor that was opened on "${waiting.name}" to connect${upTo}`,
+      );
     }
-    const page = await this.#waitForPage(session, signal, opening.openWaitMs ?? OPEN_WAIT_MS);
+    const page = await this.#waitForPage(session, signal, wait);
     if (!page) {
       const late = this.#blockedFor(session);
       return late
@@ -376,6 +439,7 @@ export class Router {
             kind: "opening",
             name: waiting.name,
             how: session.opened || this.#openedAt.has(waiting.key) ? "opened" : "asked",
+            ...at,
           };
     }
     session.waitingSince = undefined;
@@ -402,7 +466,7 @@ export class Router {
     const { target } = session;
     const bound = target.kind === "front" ? (session.bound ?? target.bound) : undefined;
     const id = target.kind === "folder" ? target.id : bound?.project.id;
-    const origin = bound ? bound.origin : await opening.lastOrigin();
+    const origin = bound ? bound.origin : await opening.site();
     if (id === undefined || origin === undefined) return undefined;
     let url: URL;
     try {
@@ -447,10 +511,22 @@ export class Router {
     for (const page of this.#pages.values()) send(page.ws, message);
   }
 
+  /** An editor came that speaks another version of the bridge: calls that find no page name it. */
+  addMismatch(editor: Mismatch): void {
+    this.#mismatch = { editor, at: Date.now() };
+    this.#changed();
+  }
+
+  #mismatchNow(): Mismatch | undefined {
+    const known = this.#mismatch;
+    return known && Date.now() - known.at < MISMATCH_MS ? known.editor : undefined;
+  }
+
   /** A page connected, already checked. */
   addPage(ws: WebSocket, origin: string): void {
     const page: PageConnection = { ws, origin, info: undefined, heardAt: Date.now() };
     this.#pages.set(ws, page);
+    this.#unsettledAt = Date.now();
     ws.on("message", (data) => this.#fromPage(page, textOf(data)));
     ws.on("close", () => this.#pageGone(page));
     ws.on("error", () => ws.terminate());
@@ -658,6 +734,12 @@ export interface RelayOptions {
   /** `TOOLSET_VERSION` and the hash of the list, which pages compare with theirs. */
   readonly toolset: string;
   readonly list: string;
+  /** The version of `animaquill` this is, which editors name where they do not fit it. */
+  readonly version?: string;
+  /** The site an editor opens on where `npx animaquill` does not run, see `editorSites`. */
+  readonly editor?: string;
+  /** Finds the editor of `npx animaquill` where it runs; `runningEditor` but in tests. */
+  readonly running?: (last: string | undefined) => Promise<string | undefined>;
   /**
    * Where this user's things are (`animaquill mcp`'s home): with it, the relay opens an editor in
    * the browser for a call that finds none, see `Router.call`.
@@ -723,11 +805,8 @@ export class Relay {
       home === undefined
         ? undefined
         : {
-            lastOrigin: () => lastOrigin(home),
-            allowed: async (origin) => {
-              await allowed.reload().catch(() => {});
-              return allowed.has(origin);
-            },
+            site: () => editorSite({ ...options, home }),
+            allowed: (origin) => isAllowed(allowed, origin),
             open: options.open ?? openBrowser,
             ...(options.openWaitMs !== undefined && { openWaitMs: options.openWaitMs }),
             ...(options.giveUpMs !== undefined && { giveUpMs: options.giveUpMs }),
@@ -765,8 +844,9 @@ export class Relay {
 
   /**
    * `GET /ping`, the one thing here without a WebSocket: whether this is a relay, and whether it
-   * takes the site that asks, so that the editor can tell people why it cannot connect. It says
-   * nothing else, and proves nothing: the editor connects only to a relay that proves its key.
+   * takes the site that asks, so that the editor can tell people why it cannot connect; a site it
+   * takes hears its version too. It says nothing else, and proves nothing: the editor connects only
+   * to a relay that proves its key.
    */
   async #request(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const host = request.headers.host?.toLowerCase();
@@ -781,7 +861,8 @@ export class Relay {
       response.writeHead(404, { "content-type": "text/plain" }).end();
       return;
     }
-    await this.#options.allowed.reload().catch(() => {});
+    const allowed = await isAllowed(this.#options.allowed, origin);
+    const { version } = this.#options;
     response
       .writeHead(200, {
         "content-type": "application/json",
@@ -789,7 +870,13 @@ export class Relay {
         vary: "Origin",
         "cache-control": "no-store",
       })
-      .end(JSON.stringify({ relay: true, allowed: this.#options.allowed.has(origin) }));
+      .end(
+        JSON.stringify({
+          relay: true,
+          allowed,
+          ...(allowed && { protocol: BRIDGE_PROTOCOL, ...(version !== undefined && { version }) }),
+        }),
+      );
   }
 
   async #upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -829,20 +916,30 @@ export class Relay {
   }
 
   #page(ws: WebSocket, request: IncomingMessage, origin: string): void {
-    const nonce = new URL(request.url ?? "/", "http://relay").searchParams.get("nonce") ?? "";
+    const address = new URL(request.url ?? "/", "http://relay");
+    const nonce = address.searchParams.get("nonce") ?? "";
     if (!/^[A-Za-z0-9_-]{16,100}$/.test(nonce)) {
       ws.close(1008, "nonce");
       return;
     }
-    const { identity, toolset, list } = this.#options;
+    const { identity, toolset, list, version } = this.#options;
     send(ws, {
       t: "hello",
       protocol: BRIDGE_PROTOCOL,
+      ...(version !== undefined && { version }),
       toolset,
       list,
       key: identity.publicKey,
       signature: identity.sign(proofText(nonce, origin, this.port)),
     });
+    // Both sides know the other's version now: this page cannot work with this relay.
+    const editor = pagePeerOf(address.searchParams);
+    if (editor && bridgeFit(editor) !== "same") {
+      this.router.addMismatch({ ...editor, origin });
+      ws.on("error", () => ws.terminate());
+      ws.close(1008, "protocol");
+      return;
+    }
     this.router.addPage(ws, origin);
     // The site an editor for a folder opens on, next time one is opened.
     if (this.#options.home !== undefined) {

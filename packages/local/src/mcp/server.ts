@@ -24,8 +24,7 @@ import type { McpSession } from "./session.ts";
  * `animaquill mcp`: the tools of AnimaQuill for AI tools on this computer (Claude Code, Codex,
  * Cursor, VS Code, Claude Desktop), over stdio only. The calls run in the editor in the browser that
  * has the project open (see `McpSession`); the list of the tools and their instructions are the same
- * as there and answer at once, without an editor. It speaks MCP from
- * 2024-11-05 to 2026-07-28 through the official SDK: an `initialize` handshake for clients of 2025,
+ * as there and answer at once, without an editor, as does the manual. It speaks MCP from 2024-11-05 to 2026-07-28 through the official SDK: an `initialize` handshake for clients of 2025,
  * `server/discover` and the envelope of each request for those of 2026. It answers what it is at
  * once and opens the project meanwhile, as Codex gives a server 10 seconds to start.
  */

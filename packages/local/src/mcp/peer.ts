@@ -40,6 +40,7 @@ const request = z.object({
   tool: z.string().max(100),
   args: z.unknown(),
   again: z.boolean().optional(),
+  reads: z.boolean().optional(),
 });
 
 /** What a peer sends, once both proved the key. */
@@ -97,11 +98,23 @@ export const toPeer = z.discriminatedUnion("t", [
         result,
         bound: z.object({ origin: z.string(), project }),
       }),
-      z.object({ kind: z.literal("no-page"), gaveUp: z.literal(true).optional() }),
+      z.object({
+        kind: z.literal("no-page"),
+        gaveUp: z.literal(true).optional(),
+        url: z.string().max(2000).optional(),
+        mismatch: z
+          .object({
+            origin: z.string().max(2000),
+            protocol: z.number(),
+            version: z.string().max(50).optional(),
+          })
+          .optional(),
+      }),
       z.object({
         kind: z.literal("opening"),
         name: z.string().max(500),
         how: z.enum(["opened", "asked"]),
+        url: z.string().max(2000).optional(),
       }),
       z.object({ kind: z.literal("needs-permission"), name: z.string().max(500) }),
       z.object({ kind: z.literal("gone") }),

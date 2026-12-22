@@ -1,13 +1,15 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { BRIDGE_PROTOCOL } from "@animaquill/tools";
+import { BRIDGE_PROTOCOL, readMessage, toPage } from "@animaquill/tools";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
+import { editorSite, runningEditor } from "./editor-site.ts";
 import { IdentityRefused, KEY_FILE, loadIdentity, type RelayIdentity } from "./identity.ts";
 import { ElectedLink } from "./link.ts";
 import { OFFICIAL_EDITOR, allowOrigin, allowedOrigins } from "./origins.ts";
-import { openCommand } from "../open-browser.ts";
+import { openCommand, opensAsPage } from "../open-browser.ts";
 import { peerProof } from "./peer.ts";
 import { rememberOrigin } from "./state.ts";
 import { admit } from "./relay.ts";
@@ -359,7 +361,10 @@ describe("a site added while the relay runs", { timeout: 30_000 }, () => {
     });
     await expect(page.connect()).rejects.toThrow();
     await allowOrigin(home, ORIGIN);
-    expect(await ping(ORIGIN)).toEqual({ status: 200, body: { relay: true, allowed: true } });
+    expect(await ping(ORIGIN)).toEqual({
+      status: 200,
+      body: { relay: true, allowed: true, protocol: BRIDGE_PROTOCOL },
+    });
     await page.connect();
     page.close();
     store.destroy();
@@ -403,7 +408,7 @@ describe("a call that waited at a relay that went", { timeout: 30_000 }, () => {
 });
 
 describe("a call that finds no editor", { timeout: 30_000 }, () => {
-  async function opener(home: string, ports: { first: number; count: number }) {
+  async function opener(home: string, ports: { first: number; count: number }, running?: string) {
     const opened: string[] = [];
     const link = new ElectedLink({
       identity: await loadIdentity(home),
@@ -412,7 +417,9 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
       list: "l",
       ports,
       home,
+      version: "1.2.3",
       open: (url) => opened.push(url),
+      running: async () => running,
       openWaitMs: 300,
       giveUpMs: 1_500,
     });
@@ -442,27 +449,115 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
     link.session({ session: "s", target: folderTarget, since: 0 });
     const said: string[] = [];
     const first = await link.call(call(1), undefined, { progress: (text) => said.push(text) });
-    expect(first).toEqual({ kind: "opening", name: "宣传片", how: "opened" });
-    expect(opened).toEqual([`${ORIGIN}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`]);
-    expect(said[0]).toMatch(/opening the AnimaQuill editor on "宣传片"/);
+    const url = `${ORIGIN}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`;
+    expect(first).toEqual({ kind: "opening", name: "宣传片", how: "opened", url });
+    expect(opened).toEqual([url]);
+    // What it waits for, all along.
+    expect(said[0]).toMatch(/looking for an AnimaQuill editor that has "宣传片" open/);
+    expect(said[1]).toMatch(/opening the AnimaQuill editor on "宣传片": https/);
     // Once a session.
     expect((await link.call(call(2))).kind).toBe("opening");
     expect(opened).toHaveLength(1);
     await new Promise((done) => setTimeout(done, 1_600));
-    expect(await link.call(call(3))).toEqual({ kind: "no-page", gaveUp: true });
+    expect(await link.call(call(3))).toEqual({ kind: "no-page", gaveUp: true, url });
   });
 
-  it("opens no site that is not allowed now, nor where none connected ever", async () => {
+  it("opens the official site where none connected ever, or the last one is not allowed now", async () => {
+    const official = "https://app.animaquill.com/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87";
     const home = tempFolder();
     await rememberOrigin(home, "https://elsewhere.test");
+    for (const each of [home, tempFolder()]) {
+      const { link, opened } = await opener(each, portsOfTest());
+      link.session({ session: "s", target: folderTarget, since: 0 });
+      expect(await link.call(call(1))).toMatchObject({ kind: "opening", url: official });
+      expect(opened).toEqual([official]);
+    }
+  });
+
+  it("opens the editor of `npx animaquill` where that runs, before any other", async () => {
+    const home = tempFolder();
+    await rememberOrigin(home, ORIGIN);
+    const here = "http://animaquill.localhost:7651";
+    const { link, opened } = await opener(home, portsOfTest(), here);
+    link.session({ session: "s", target: folderTarget, since: 0 });
+    await link.call(call(1));
+    expect(opened).toEqual([`${here}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`]);
+  });
+
+  it("opens nothing and waits for nothing for a call that only reads, and says where it opens", async () => {
+    const home = tempFolder();
+    await rememberOrigin(home, ORIGIN);
     const { link, opened } = await opener(home, portsOfTest());
     link.session({ session: "s", target: folderTarget, since: 0 });
-    // Nothing can bring an editor: it says so, without waiting.
-    expect((await link.call(call(1))).kind).toBe("no-page");
-    const none = await opener(tempFolder(), portsOfTest());
-    none.link.session({ session: "s", target: folderTarget, since: 0 });
-    await none.link.call(call(1));
-    expect([...opened, ...none.opened]).toEqual([]);
+    // The first may wait for a page that is on its way to a new relay.
+    await link.call({ ...call(1), reads: true });
+    const started = Date.now();
+    expect(await link.call({ ...call(2), reads: true })).toEqual({
+      kind: "no-page",
+      url: `${ORIGIN}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`,
+    });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(opened).toEqual([]);
+  });
+
+  it("waits for what a page that just connected has open, also for a call that only reads", async () => {
+    const ports = portsOfTest();
+    const { link } = await opener(tempFolder(), ports);
+    link.session({ session: "s", target: folderTarget, since: 0 });
+    // One that changes something waited in vain before, for longer than the relay itself is new.
+    expect((await link.call(call(0))).kind).toBe("opening");
+    await new Promise((done) => setTimeout(done, 200));
+    const store = await storeOf(sampleFolder());
+    const page = new FakePage({
+      port: ports.first,
+      origin: ORIGIN,
+      store,
+      sayAfterMs: 400,
+      folder: folderTarget.root,
+      project: { key: "p", id: folderTarget.id, name: "宣传片" },
+      finds: true,
+    });
+    await page.connect();
+    expect((await link.call({ ...call(1), reads: true })).kind).toBe("result");
+    page.close();
+    store.destroy();
+  });
+
+  it("names an editor of another version, to a peer too, and opens no second one", async () => {
+    const home = tempFolder();
+    await rememberOrigin(home, ORIGIN);
+    const ports = portsOfTest();
+    const { link, opened } = await opener(home, ports);
+    const peer = await opener(home, ports);
+    expect(peer.link.role?.kind).toBe("peer");
+    for (const [protocol, version] of [
+      [BRIDGE_PROTOCOL + 1, "9.1.0"],
+      [BRIDGE_PROTOCOL - 1, "0.9.0"],
+    ] as const) {
+      const ws = new WebSocket(
+        `ws://127.0.0.1:${ports.first}/page?nonce=${"n".repeat(20)}&protocol=${protocol}&version=${version}`,
+        { origin: ORIGIN },
+      );
+      const hello = new Promise<string>((done) => ws.once("message", (data) => done(String(data))));
+      const closed = new Promise<number>((done) => ws.once("close", done));
+      // The page hears which version this is before it is let go.
+      expect(readMessage(toPage, await hello)).toMatchObject({
+        t: "hello",
+        protocol: BRIDGE_PROTOCOL,
+        version: "1.2.3",
+      });
+      expect(await closed).toBe(1008);
+      for (const [index, each] of [link, peer.link].entries()) {
+        const session = `s${index}${protocol}`;
+        each.session({ session, target: folderTarget, since: 0 });
+        expect(await each.call({ ...call(1), call: `${session}-1`, session })).toEqual({
+          kind: "no-page",
+          url: `${ORIGIN}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`,
+          mismatch: { origin: ORIGIN, protocol, version },
+        });
+      }
+    }
+    expect([...opened, ...peer.opened]).toEqual([]);
   });
 
   it("tells the pages that are open, and opens nothing, where there are some", async () => {
@@ -510,7 +605,56 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
   });
 });
 
+describe("the site an editor opens on", () => {
+  const site = async (home: string, options: { editor?: string; running?: string } = {}) =>
+    editorSite({
+      home,
+      allowed: await allowedOrigins(home, [ORIGIN]),
+      ...(options.editor && { editor: options.editor }),
+      running: async () => options.running,
+    });
+
+  it("is the running one, the one named, the last one, or the official one", async () => {
+    const home = tempFolder();
+    expect(await site(home)).toBe("https://app.animaquill.com");
+    // One of `npx animaquill` that does not run any more would open on nothing.
+    await rememberOrigin(home, "http://animaquill.localhost:7651");
+    expect(await site(home)).toBe("https://app.animaquill.com");
+    await rememberOrigin(home, ORIGIN);
+    expect(await site(home)).toBe(ORIGIN);
+    // Named, and not one that may connect: not opened.
+    expect(await site(home, { editor: "https://named.test" })).toBe(ORIGIN);
+    await allowOrigin(home, "https://named.test");
+    expect(await site(home, { editor: "https://named.test/x" })).toBe("https://named.test");
+    expect(await site(home, { running: "http://animaquill.localhost:7651" })).toBe(
+      "http://animaquill.localhost:7651",
+    );
+  });
+
+  it("finds the editor of `npx animaquill` at the port it had last", async () => {
+    const seen: (string | undefined)[] = [];
+    const server = createServer((asked, response) => {
+      seen.push(asked.headers.host);
+      response.end("{}");
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const editor = `http://animaquill.localhost:${port}`;
+    expect(await runningEditor(editor)).toBe(editor);
+    expect(seen).toEqual([`animaquill.localhost:${port}`]);
+    await new Promise((done) => server.close(done));
+    expect(await runningEditor(editor)).toBeUndefined();
+  });
+});
+
 describe("opening the browser", () => {
+  it("opens pages of sites and of this computer, and nothing else", () => {
+    expect(opensAsPage("https://app.animaquill.com/?open=a")).toBe(true);
+    expect(opensAsPage("http://animaquill.localhost:7651/")).toBe(true);
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "calc.exe", "ms-settings:"])
+      expect(opensAsPage(url), url).toBe(false);
+  });
+
   it("gives the address as one argument, through no shell, on every system", () => {
     const url = "https://editor.test/?open=a&b=c";
     expect(openCommand(url, "win32", undefined)).toEqual({
@@ -534,6 +678,7 @@ describe("the notice that a project waits", { timeout: 30_000 }, () => {
       ports,
       home,
       open: () => {},
+      running: async () => undefined,
       openWaitMs: 300,
       giveUpMs: 1_500,
     });

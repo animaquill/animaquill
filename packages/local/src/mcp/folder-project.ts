@@ -46,16 +46,21 @@ export class FolderProject {
   readonly store: ProjectStore;
   /** What reading the folder found as it opened: what stayed out, and why. */
   readonly reading: FolderReading;
+  /** The same while no file of the project changed. */
+  readonly stamp: string;
 
-  private constructor(root: string, store: ProjectStore, reading: FolderReading) {
+  private constructor(root: string, store: ProjectStore, reading: FolderReading, stamp: string) {
     this.root = root;
     this.store = store;
     this.reading = reading;
+    this.stamp = stamp;
   }
 
   /**
    * Reads the project in a folder, which has to have animaquill.json at its top. Rejects with
-   * `FolderRefused` when it cannot be a project, as the editor would. No link is followed.
+   * `FolderRefused` when it cannot be a project, as the editor would. No link is followed. A
+   * timeline whose file cannot be used is not there, rather than empty as in the editor: whoever
+   * reads this would take it for an empty one.
    */
   static async open(root: string): Promise<FolderProject> {
     const folder = await diskFolder(root);
@@ -63,7 +68,19 @@ export class FolderProject {
     const reader = await diskWriter(root);
     const { known, texts } = await readAll(folder, reader);
     const reading = await readFolder(snapshotOf(texts, known));
-    return new FolderProject(root, ProjectStore.create(reading.project, reading.sources), reading);
+    const missing = new Set(
+      reading.lost.flatMap(({ part }) => (part.kind === "timeline" ? [part.id] : [])),
+    );
+    const { manifest, timelines } = reading.project;
+    const project = {
+      ...reading.project,
+      manifest: { ...manifest, timelines: manifest.timelines.filter((id) => !missing.has(id)) },
+      timelines: new Map([...timelines].filter(([id]) => !missing.has(id))),
+    };
+    const stamp = JSON.stringify(
+      [...known].map(([path, { stat }]) => [path, stat.size, stat.mtimeMs]).toSorted(),
+    );
+    return new FolderProject(root, ProjectStore.create(project, reading.sources), reading, stamp);
   }
 
   destroy(): void {

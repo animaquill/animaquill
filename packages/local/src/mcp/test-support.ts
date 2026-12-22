@@ -69,6 +69,10 @@ export interface FakePageOptions {
   /** The key the page trusts; any where not given. */
   readonly trusts?: string;
   readonly blocked?: "needs-permission";
+  /** Says what it has open only after this long, as a page on a busy computer. */
+  readonly sayAfterMs?: number;
+  /** Every probe finds its file, where the folder of the test is none. */
+  readonly finds?: boolean;
 }
 
 /**
@@ -116,7 +120,9 @@ export class FakePage {
               return;
             }
             this.key = message.key;
-            this.#say();
+            const { sayAfterMs } = this.#options;
+            if (sayAfterMs === undefined) this.#say();
+            else setTimeout(() => this.#say(), sayAfterMs);
             resolve();
           });
         } else if (message.t === "ping") {
@@ -151,8 +157,8 @@ export class FakePage {
   }
 
   async #probe(probe: string, path: string, nonce: string): Promise<void> {
-    let found = false;
-    if (this.#options.folder) {
+    let found = this.#options.finds === true;
+    if (this.#options.folder && !found) {
       try {
         const text = await readFile(`${this.#options.folder}/${path}`, "utf8");
         found = (JSON.parse(text) as { nonce?: unknown }).nonce === nonce;

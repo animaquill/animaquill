@@ -231,8 +231,9 @@ test.describe("AI tools on this computer", () => {
       const made = () =>
         page.evaluate(() => (window as unknown as { madeSockets: string[] }).madeSockets);
       expect((await made()).filter((url) => url.includes("127.0.0.1"))).toEqual([]);
-      const nothing = await claude.callTool({ name: "aq_project_status", arguments: {} });
-      expect(textOf(nothing)).toMatch(/^error editor-not-open: /);
+      const unconnected = await claude.callTool({ name: "aq_project_status", arguments: {} });
+      expect(unconnected.isError, textOf(unconnected)).toBeFalsy();
+      expect(textOf(unconnected)).toMatch(/^from the files on the disk: .*does not have this/);
       await connectEditor(page, tools);
       await guide(page)
         .getByRole("button", { name: /好了|关闭/ })
@@ -274,10 +275,14 @@ test.describe("AI tools on this computer", () => {
       const editor = new URL(page.url());
       await page.goto("about:blank");
       const said: string[] = [];
-      const waited = await claude.callTool(
-        { name: "aq_project_status", arguments: {} },
-        { onprogress: (progress) => said.push(progress.message ?? ""), timeout: 60_000 },
-      );
+      const change = {
+        name: "aq_file_write",
+        arguments: { path: "code/ai.js", text: "export const a = 1;\n" },
+      };
+      const waited = await claude.callTool(change, {
+        onprogress: (progress) => said.push(progress.message ?? ""),
+        timeout: 60_000,
+      });
       expect(textOf(waited)).toMatch(/^error editor-opening: .*being opened in the browser/);
       expect(said.join("\n")).toMatch(/opening the AnimaQuill editor/);
       const [address] = openedIn(tools);
@@ -285,8 +290,9 @@ test.describe("AI tools on this computer", () => {
       expected.searchParams.set("open", id);
       expected.searchParams.set("name", "原子是什么");
       expect(address).toBe(expected.href);
+      expect(textOf(waited)).toContain(expected.href);
       // Once a session.
-      await claude.callTool({ name: "aq_project_status", arguments: {} }, { timeout: 60_000 });
+      await claude.callTool(change, { timeout: 60_000 });
       expect(openedIn(tools)).toHaveLength(1);
       // The browser opens it: the folder opens, and the address forgets what it was for.
       await page.goto(address ?? "");
@@ -295,6 +301,9 @@ test.describe("AI tools on this computer", () => {
       await connectEditor(page, tools);
       const ran = await claude.callTool({ name: "aq_project_status", arguments: {} });
       expect(ran.isError, textOf(ran)).toBeFalsy();
+      expect(textOf(ran)).not.toContain("from the files on the disk");
+      const written = await claude.callTool(change);
+      expect(written.isError, textOf(written)).toBeFalsy();
     } finally {
       await Promise.all(tools.clients.map((client) => client.close()));
     }
@@ -317,8 +326,14 @@ test.describe("AI tools on this computer", () => {
         .getByRole("button", { name: /好了|关闭/ })
         .last()
         .click();
-      const calls = [claude, codex].map((client) =>
-        client.callTool({ name: "aq_project_status", arguments: {} }, { timeout: 60_000 }),
+      const calls = [claude, codex].map((client, index) =>
+        client.callTool(
+          {
+            name: "aq_file_write",
+            arguments: { path: `code/ai-${index}.js`, text: "export const a = 1;\n" },
+          },
+          { timeout: 60_000 },
+        ),
       );
       const notice = page.locator("[data-notifications] > div > div", {
         hasText: "2 个 AI 工具在等「原子是什么」",

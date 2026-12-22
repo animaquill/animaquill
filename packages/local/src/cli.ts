@@ -3,23 +3,17 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { LOCAL_PORT, localSites } from "@animaquill/web/sites";
 import { openBrowser } from "./open-browser.ts";
+import { proxyFrom } from "./ai-relay/proxy.ts";
 import { PortInUse, startLocalServer } from "./server.ts";
-import { check, describe, guide } from "./mcp/commands.ts";
-import { findProject } from "./mcp/find.ts";
-import { animaquillHome } from "./mcp/home.ts";
-import { IdentityRefused, loadIdentity } from "./mcp/identity.ts";
-import { ElectedLink } from "./mcp/link.ts";
-import { allowOrigin, allowedOrigins } from "./mcp/origins.ts";
-import { listedTools, serveMcp } from "./mcp/server.ts";
-import { McpSession } from "./mcp/session.ts";
-import { findTarget } from "./mcp/target.ts";
-import { TOOLSET_VERSION, mcpListHash } from "@animaquill/tools";
+import { misused } from "./arguments.ts";
+import { OFFICIAL_EDITOR } from "./mcp/origins.ts";
 
 /**
  * `npx animaquill`: the editor on this computer, in Chrome or Edge: project folders, editing,
  * preview, export, scenes, and the browser agent with people's own keys. There is nothing to sign
  * in to, and nothing is kept here: projects are in folders or in the browser. And the commands for
- * AI tools and scripts: `mcp`, `check`, `describe`, `guide`.
+ * AI tools and scripts: `mcp`, `check`, `describe`, `guide` (run-command.ts), whose code is large
+ * and only loaded for them.
  */
 
 // Next to this file once built, and the same place from the sources.
@@ -35,11 +29,14 @@ const HELP = `用法：animaquill [选项]
 项目存在你选的文件夹里，不用登录。
 
 命令（项目默认是当前文件夹，或者往上最近的有 animaquill.json 的文件夹）：
-  mcp              给电脑上的 AI 工具（Claude Code、Codex 等）用的 MCP 服务器（stdio）：
-                   工具在浏览器里打开的编辑器里执行，编辑器要开着这个项目、连着电脑上的 AI 工具。
-                   --allow-origin <网址> 让那个网站上的编辑器连接
+  mcp              给电脑上的 AI 工具（Claude Code、Codex 等）用的 MCP 服务器（stdio）。
+                   修改和看画面在浏览器里打开的编辑器里执行；编辑器没开时，看项目和查手册
+                   直接读文件夹，要修改时自动打开编辑器。
+                   --editor <网址> 自动打开哪个网站的编辑器，默认 ${OFFICIAL_EDITOR}
+                   （npx animaquill 正开着就用它的）；也可以用环境变量 ANIMAQUILL_EDITOR
   mcp allow-origin <网址>
-                   记住一个网站（自己部署的；官方站点和 npx animaquill 的编辑器不用）上的编辑器，让它连接；已经开着的 AI 工具不用重启
+                   让自己部署的网站上的编辑器也能连接（官网和 npx animaquill 的不用加），
+                   已经开着的 AI 工具不用重启
   check [--json]   检查项目，有错误时退出码是 1
   describe         项目概要和时间轴
   guide [<主题>]   手册，比如 guide ops/clip.move；--query <词> 按关键词找
@@ -50,6 +47,10 @@ const HELP = `用法：animaquill [选项]
   --no-open        不自动打开浏览器
   -v, --version    显示版本
   -h, --help       显示这段说明
+
+有些 AI 服务不允许网页直接连接（比如月之暗面、智谱、MiniMax），编辑器里的 AI 助手经这个程序
+连它们：只转发，不保存 key 和内容。上网要经代理的话，设好环境变量 HTTPS_PROXY 再启动，比如
+HTTPS_PROXY=http://127.0.0.1:7890；不走代理的域名写进 NO_PROXY。
 `;
 
 function portFrom(value: string | undefined): number {
@@ -63,118 +64,22 @@ function portFrom(value: string | undefined): number {
 
 const COMMANDS = new Set(["mcp", "check", "describe", "guide"]);
 
-/** `animaquill <command>`: the tools on a project folder, without the editor. */
-async function runCommand(name: string, argv: readonly string[]): Promise<number> {
-  let parsed;
-  try {
-    parsed = parseArgs({
-      args: [...argv],
-      options: {
-        project: { type: "string" },
-        "allow-origin": { type: "string", multiple: true },
-        json: { type: "boolean" },
-        query: { type: "string" },
-        help: { type: "boolean", short: "h" },
-      },
-      allowPositionals: name === "guide" || name === "mcp",
-      strict: true,
-    });
-  } catch (error) {
-    console.error(`${(error as Error).message}\n\n${HELP}`);
-    return 2;
-  }
-  const { values, positionals } = parsed;
-  if (values.help) {
-    console.log(HELP);
-    return 0;
-  }
-  const output = {
-    out: (text: string) => console.log(text),
-    err: (text: string) => console.error(text),
-  };
-  if (name === "guide") return guide(positionals[0], values.query, output);
-  if (name === "mcp" && positionals.length > 0) {
-    const [what, address] = positionals;
-    if (what !== "allow-origin" || address === undefined || positionals.length !== 2) {
-      console.error(HELP);
-      return 2;
-    }
-    try {
-      const origin = await allowOrigin(animaquillHome(), address);
-      console.log(
-        `电脑上的 AI 工具现在也连接 ${origin} 上的编辑器，已经开着的不用重启：回到编辑器再点一次“连接”。`,
-      );
-      return 0;
-    } catch (error) {
-      console.error((error as Error).message);
-      return 2;
-    }
-  }
-  if (name === "check")
-    return check(await findProject(values.project), values.json === true, output);
-  if (name === "describe") return describe(await findProject(values.project), output);
-
-  // mcp: stdout is the protocol from here on, and what is said to people goes to stderr.
-  console.log = console.error;
-  const home = animaquillHome();
-  let identity;
-  try {
-    identity = await loadIdentity(home);
-  } catch (error) {
-    if (!(error instanceof IdentityRefused)) throw error;
-    console.error(error.message);
-    return 1;
-  }
-  const allowed = await allowedOrigins(home, values["allow-origin"] ?? []);
-  const link = new ElectedLink({
-    identity,
-    allowed,
-    // An editor opens in the browser for a call that finds none.
-    home,
-    toolset: TOOLSET_VERSION,
-    list: mcpListHash(listedTools()),
-    ...portsFromEnvironment(),
-    log: (text) => console.error(text),
-  });
-  void link.start().catch((error: unknown) => console.error(error));
-  const session = new McpSession({
-    link,
-    find: (id) => findTarget(values.project, id),
-  });
-  const handle = serveMcp({ session, version });
-  let stopping = false;
-  const stop = () => {
-    if (stopping) return;
-    stopping = true;
-    session.close();
-    void session
-      .open()
-      .then((found) => (found.kind === "target" ? found.cleanup() : undefined))
-      .catch(() => {})
-      .then(() => Promise.allSettled([handle.close(), link.close()]))
-      .then(() => process.exit(0));
-  };
-  process.stdin.once("end", stop);
-  process.stdin.once("close", stop);
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-  return -1;
-}
-
-/** The ports of the relay, where `ANIMAQUILL_RELAY_PORTS` (`<first>:<count>`) moves them: for tests. */
-function portsFromEnvironment(): { ports?: { first: number; count: number } } {
-  const given = /^(\d+):(\d+)$/.exec(process.env["ANIMAQUILL_RELAY_PORTS"] ?? "");
-  return given ? { ports: { first: Number(given[1]), count: Number(given[2]) } } : {};
-}
-
 /** `npx animaquill`: serves the editor on this computer until it is stopped. */
 async function startEditor(port: number, open: boolean): Promise<number> {
+  let proxy;
+  try {
+    proxy = proxyFrom(process.env);
+  } catch (error) {
+    // The editor works without: only the services it cannot reach straight go this way.
+    console.error((error as Error).message);
+  }
   let server;
   try {
     server = await startLocalServer({
       site: built("site"),
       scenePage: readFileSync(built("scene.html"), "utf8"),
       port,
+      relay: { proxy, env: process.env },
     });
   } catch (error) {
     if (error instanceof PortInUse) {
@@ -202,7 +107,14 @@ async function startEditor(port: number, open: boolean): Promise<number> {
 
 async function main(argv: readonly string[]): Promise<number> {
   const [first, ...rest] = argv;
-  if (first !== undefined && COMMANDS.has(first)) return runCommand(first, rest);
+  if (first !== undefined && COMMANDS.has(first)) {
+    const { runCommand } = await import("./run-command.ts");
+    return runCommand(first, rest, { version, help: HELP });
+  }
+  if (first !== undefined && !first.startsWith("-")) {
+    console.error(`没有 ${first} 这个命令，运行 animaquill --help 看有哪些`);
+    return 2;
+  }
   let options;
   try {
     ({ values: options } = parseArgs({
@@ -216,7 +128,7 @@ async function main(argv: readonly string[]): Promise<number> {
       strict: true,
     }));
   } catch (error) {
-    console.error(`${(error as Error).message}\n\n${HELP}`);
+    console.error(misused(error as NodeJS.ErrnoException, "animaquill"));
     return 2;
   }
   if (options.help) {

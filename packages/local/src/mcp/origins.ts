@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { LOCAL_NAMES } from "@animaquill/web/sites";
 
 /**
- * Which pages may take the calls of AI tools on this computer: the editor of `npx animaquill`, the official site, and editors people add, with
- * `--allow-origin` or `animaquill mcp allow-origin <address>`, which keeps it in `mcp.json`. The
- * browser sends `Origin` and no page can make it say another. Only the editor itself: scenes run on
+ * Which pages may take the calls of AI tools on this computer: the editor of `npx animaquill`, the
+ * official site, and editors people add with `animaquill mcp allow-origin <address>`, which keeps
+ * them in `mcp.json`, where every running `animaquill mcp` sees them at once. The browser sends `Origin` and no page can make it say another. Only the editor itself: scenes run on
  * sites of their own next to it (`animaquill-scene-0.localhost`), and their code is the project's.
  */
 
@@ -35,7 +35,7 @@ function isLocalEditor(origin: string): boolean {
 
 export interface AllowedOrigins {
   has(origin: string | undefined): boolean;
-  /** What people added, as given and as `mcp.json` says now. */
+  /** What people added, as `mcp.json` says now. */
   readonly added: readonly string[];
   /**
    * Reads `mcp.json` again, as `allow-origin` writes it while a relay runs: what it cannot read

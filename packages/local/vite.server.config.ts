@@ -12,6 +12,7 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "node22",
+    // Smaller to download and faster to start; names stay, for what an error says.
     minify: false,
     sourcemap: false,
     rolldownOptions: {
@@ -19,6 +20,7 @@ export default defineConfig({
       output: {
         entryFileNames: "[name].js",
         chunkFileNames: "[name]-[hash].js",
+        minify: { compress: true, mangle: false, codegen: { removeWhitespace: true } },
         banner: (chunk) => (chunk.name === "cli" ? "#!/usr/bin/env node" : ""),
       },
     },

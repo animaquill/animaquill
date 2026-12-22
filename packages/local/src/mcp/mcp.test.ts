@@ -6,6 +6,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diskWriter } from "@animaquill/core/disk-folder";
@@ -18,6 +19,7 @@ import {
   mcpToolsOf,
   type ToolHost,
 } from "@animaquill/tools";
+import { WebSocket } from "ws";
 import { afterEach, describe, expect, it } from "vitest";
 import { check, describe as describeProject, guide } from "./commands.ts";
 import { findProject } from "./find.ts";
@@ -182,11 +184,70 @@ describe("the command line", () => {
     writeFileSync(join(root, "timelines/highlight/timeline.json"), "{ 坏了");
     const broken = capture();
     expect(await check({ kind: "folder", root }, false, broken.output)).toBe(1);
-    expect(broken.out.join("\n")).toMatch(/timelines\/highlight\/timeline\.json/);
+    expect(broken.out.join("\n")).toMatch(
+      /^E invalid-json timelines\/highlight\/timeline\.json: is no valid JSON: /m,
+    );
     const none = capture();
     expect(
       await check({ kind: "none", reason: "error no-project: none" }, false, none.output),
     ).toBe(2);
+  });
+
+  it("says where in a file something is wrong, and describes no timeline it could not read", async () => {
+    const root = sampleFolder();
+    const path = "timelines/main/timeline.json";
+    const timeline = JSON.parse(read(root, path));
+    timeline.tracks[0].clips[1].start = 12;
+    timeline.tracks[0].clips[1].properties = { opacity: { keyframes: [] } };
+    writeFileSync(join(root, path), JSON.stringify(timeline));
+    const text = capture();
+    expect(await check({ kind: "folder", root }, false, text.output)).toBe(1);
+    expect(text.out.join("\n")).toContain(`E invalid-document ${path} at tracks.0.clips.1.start: `);
+    const json = capture();
+    expect(await check({ kind: "folder", root }, true, json.output)).toBe(1);
+    expect(JSON.parse(json.out.join("\n")).problems).toContainEqual({
+      severity: "error",
+      code: "invalid-document",
+      file: path,
+      path: "tracks.0.clips.1.start",
+      message: expect.stringMatching(/\S/),
+    });
+    // Nothing a person or a script reads there is in Chinese.
+    expect([...text.out, ...json.out].join("\n").replaceAll(/"[^"]*"/g, "")).not.toMatch(
+      /\p{sc=Han}/u,
+    );
+    const said = capture();
+    expect(await describeProject({ kind: "folder", root }, said.output)).toBe(1);
+    expect(said.err[0]).toMatch(/could not be read/);
+    expect(said.err[1]).toContain(`${path} at tracks.0.clips.1.start: `);
+    expect(said.out.join("\n")).not.toMatch(/^(?:timeline )?main /m);
+    expect(said.out.join("\n")).toContain("highlight");
+    // A manifest that cannot be used is said the same way.
+    const manifest = JSON.parse(read(root, "animaquill.json"));
+    writeFileSync(join(root, "animaquill.json"), JSON.stringify({ ...manifest, fps: 30 }));
+    const none = capture();
+    expect(await check({ kind: "folder", root }, false, none.output)).toBe(2);
+    expect(none.err.join("\n")).toMatch(/E invalid-document animaquill\.json at fps: /);
+  });
+
+  it("answers a command that is not there in one line", () => {
+    const run = (...args: string[]) => {
+      const { status, stderr } = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+      return { status, said: stderr.trim() };
+    };
+    expect(run("chekc")).toEqual({
+      status: 2,
+      said: "没有 chekc 这个命令，运行 animaquill --help 看有哪些",
+    });
+    expect(run("serve").said).toBe("没有 serve 这个命令，运行 animaquill --help 看有哪些");
+    expect(run("check", "--jsn").said).toBe(
+      "animaquill check 没有 --jsn 这个选项，运行 animaquill --help 看用法",
+    );
+    // It is a command of its own now, which every AI tool that runs goes by.
+    expect(run("mcp", "--allow-origin", "https://a.test")).toEqual({
+      status: 2,
+      said: "animaquill mcp 没有 --allow-origin 这个选项，运行 animaquill --help 看用法",
+    });
   });
 
   it("describes a project, and reads the manual without one", async () => {
@@ -241,8 +302,14 @@ const portsOfTest = () => {
 
 const ORIGIN = "https://editor.test";
 
+/** A home whose `mcp.json` lets the editor of the tests in, as `mcp allow-origin` keeps it. */
+function allowing(home: string): string {
+  writeFileSync(join(home, "mcp.json"), JSON.stringify({ allowOrigins: [ORIGIN] }));
+  return home;
+}
+
 describe("animaquill mcp", { timeout: 120_000 }, () => {
-  it("serves the tools of the browser to clients of 2026 and of 2025, and says there is no editor", async () => {
+  it("serves the tools of the browser to clients of 2026 and of 2025, and reads the folder without an editor", async () => {
     const root = sampleFolder();
     const ports = portsOfTest();
     const env = {
@@ -257,9 +324,33 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
         mcpToolsOf(listedTools()).map(({ name }) => name),
       );
       expect(client.getInstructions()).toBe(mcpInstructions());
-      const status = await client.callTool({ name: "aq_project_status", arguments: {} });
-      expect(status.isError).toBe(true);
-      expect(textOf(status)).toMatch(/^error editor-not-open: .*the folder /s);
+      const said = async (name: string, args: Record<string, unknown> = {}) => {
+        const result = await client.callTool({ name, arguments: args });
+        return { isError: result.isError === true, text: textOf(result) };
+      };
+      // The first line of what the files say: that no editor is open, and where it opens.
+      const { id, name } = JSON.parse(read(root, "animaquill.json")) as Record<string, string>;
+      const url = `https://app.animaquill.com/?${new URLSearchParams({ open: id ?? "", name: name ?? "" })}`;
+      for (const [tool, args, holds] of [
+        ["aq_project_status", {}, /main .*tracks=/],
+        ["aq_timeline_read", { timeline: "main" }, /clip_/],
+        ["aq_object_read", { ids: ["track_video"], timeline: "main" }, /track_video/],
+        ["aq_search", { query: "title" }, /title/],
+        ["aq_file_read", { path: "scenes/title/index.html" }, /<!doctype html>/i],
+        ["aq_check_run", {}, /errors/],
+      ] as const) {
+        const { isError, text } = await said(tool, args);
+        expect(isError, `${tool}: ${text}`).toBe(false);
+        const [first = "", ...rest] = text.split("\n");
+        expect(first).toMatch(/^from the files on the disk: the AnimaQuill editor does not have/);
+        expect(first).toContain(root);
+        expect(first).toContain(url);
+        expect(rest.join("\n"), tool).toMatch(holds);
+        expect(text).not.toMatch(/^rev /m);
+      }
+      const manual = await said("aq_guide", { topic: "ops/clip.move" });
+      expect(manual.isError).toBe(false);
+      expect(manual.text).toMatch(/^topic ops\/clip\.move\n# clip\.move/);
       await client.close();
     }
   });
@@ -269,9 +360,8 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     const ports = portsOfTest();
     const home = tempFolder();
     const env = { ANIMAQUILL_HOME: home, ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}` };
-    // One is told on its command line, and every one by what `allow-origin` keeps.
-    writeFileSync(join(home, "mcp.json"), JSON.stringify({ allowOrigins: [ORIGIN] }));
-    const first = await connect(root, env, ["--allow-origin", ORIGIN], false, "claude-code");
+    allowing(home);
+    const first = await connect(root, env, [], false, "claude-code");
     const second = await connect(tempFolder(), env, ["--project", root], false, "codex");
     // The first one listens; the page finds it there.
     await first.listTools();
@@ -299,7 +389,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     await waitFor(async () => {
       const result = await first.callTool({ name: "aq_project_status", arguments: {} });
       const said = textOf(result);
-      return !(said.startsWith("error editor-not-open") || said.startsWith("error editor-opening"));
+      return said.startsWith("project: ");
     }, 50_000);
     const status = await call(first, "aq_project_status", {});
     expect(status).toMatch(new RegExp(`^project: "${manifest.name}" \\(the folder `));
@@ -359,10 +449,10 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     const copy = sampleFolder();
     const ports = portsOfTest();
     const env = {
-      ANIMAQUILL_HOME: tempFolder(),
+      ANIMAQUILL_HOME: allowing(tempFolder()),
       ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
     };
-    const client = await connect(copy, env, ["--allow-origin", ORIGIN]);
+    const client = await connect(copy, env);
     await client.listTools();
     const store = await storeOf(root);
     const manifest = store.getState().manifest;
@@ -380,9 +470,16 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       ),
     );
     // The page of the other folder shows that AI tools wait for this one; nothing runs there.
-    const result = await client.callTool({ name: "aq_project_status", arguments: {} });
+    const result = await client.callTool({
+      name: "aq_file_write",
+      arguments: { path: "code/a.js", text: "export {};\n" },
+    });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toMatch(/^error editor-opening: .*wait for the project/);
+    expect(store.getState().files["code/a.js"]).toBeUndefined();
+    // What only reads is of this folder, not of the page's.
+    const status = await client.callTool({ name: "aq_project_status", arguments: {} });
+    expect(textOf(status)).toContain(`what the folder ${copy} holds now`);
     await client.close();
     page.close();
     store.destroy();
@@ -392,10 +489,10 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     const root = sampleFolder();
     const ports = portsOfTest();
     const env = {
-      ANIMAQUILL_HOME: tempFolder(),
+      ANIMAQUILL_HOME: allowing(tempFolder()),
       ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
     };
-    const client = await connect(root, env, ["--allow-origin", ORIGIN]);
+    const client = await connect(root, env);
     await client.listTools();
     const store = await storeOf(root);
     const page = new FakePage({
@@ -412,6 +509,86 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     ).then((how) => expect(how).toBe("out"));
     await client.close();
     store.destroy();
+  });
+
+  it("opens the editor for a change, says where and what it waits for, and reads meanwhile", async () => {
+    const root = sampleFolder();
+    const ports = portsOfTest();
+    const opened = join(tempFolder(), "opened");
+    const opener = join(tempFolder(), "open.sh");
+    writeFileSync(opener, `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 });
+    const client = await connect(root, {
+      ANIMAQUILL_HOME: tempFolder(),
+      ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
+      ANIMAQUILL_OPEN: opener,
+    });
+    const progress: string[] = [];
+    const started = Date.now();
+    const result = await client.callTool(
+      { name: "aq_file_write", arguments: { path: "code/a.js", text: "export {};\n" } },
+      { onprogress: ({ message }) => progress.push(message ?? "") },
+    );
+    // Well under the shortest time AI tools give a call.
+    expect(Date.now() - started).toBeLessThan(27_000);
+    expect(result.isError).toBe(true);
+    const url = readFileSync(opened, "utf8").trim();
+    expect(url).toMatch(/^https:\/\/app\.animaquill\.com\/\?open=/);
+    expect(textOf(result)).toMatch(/^error editor-opening: .*is being opened in the browser/);
+    expect(textOf(result)).toContain(url);
+    expect(progress.join("\n")).toMatch(/looking for .*\n.*opening the AnimaQuill editor on /);
+    const before = Date.now();
+    const status = await client.callTool({ name: "aq_project_status", arguments: {} });
+    expect(status.isError).toBeFalsy();
+    expect(Date.now() - before).toBeLessThan(5_000);
+    // A file that changes is read again, and one that cannot be read is said with its place.
+    const path = "timelines/highlight/timeline.json";
+    const broken = JSON.parse(read(root, path));
+    broken.tracks[0].clips[0].start = 3;
+    writeFileSync(join(root, path), JSON.stringify(broken));
+    const place = `${path} at tracks.0.clips.0.start: `;
+    const again = textOf(await client.callTool({ name: "aq_project_status", arguments: {} }));
+    expect(again).toContain(place);
+    const checked = textOf(await client.callTool({ name: "aq_check_run", arguments: {} }));
+    expect(checked).toContain(place);
+    await client.close();
+  });
+
+  it("says which side is the older one where the versions do not fit", async () => {
+    const root = sampleFolder();
+    const ports = portsOfTest();
+    const client = await connect(root, {
+      ANIMAQUILL_HOME: allowing(tempFolder()),
+      ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
+    });
+    await client.listTools();
+    const change = async () =>
+      textOf(
+        await client.callTool({
+          name: "aq_file_write",
+          arguments: { path: "code/a.js", text: "export {};\n" },
+        }),
+      );
+    for (const [protocol, version, holds] of [
+      [99, "9.1.0", /9\.1\.0, bridge 99.*this MCP server is the older one.*animaquill@latest/],
+      [1, "0.9.0", /0\.9\.0, bridge 1\).*the editor is the older one.*[Rr]eloading its page/],
+    ] as const) {
+      const address = `ws://127.0.0.1:${ports.first}/page?nonce=${"n".repeat(20)}&protocol=${protocol}&version=${version}`;
+      await waitFor(
+        () =>
+          new Promise<boolean>((done) => {
+            const ws = new WebSocket(address, { headers: { origin: ORIGIN } });
+            ws.once("message", () => done(true));
+            ws.once("error", () => done(false));
+          }),
+      );
+      const said = await change();
+      expect(said).toMatch(/^error version-mismatch: /);
+      expect(said).toMatch(holds);
+      const status = await client.callTool({ name: "aq_project_status", arguments: {} });
+      expect(status.isError).toBeFalsy();
+      expect(textOf(status).split("\n")[0]).toMatch(holds);
+    }
+    await client.close();
   });
 
   it("says what to do where --project names no project", async () => {

@@ -19,7 +19,7 @@ export interface OpenCommand {
   readonly args: readonly string[];
 }
 
-/** Whether an address is one of a page: `http:`, or a `file:` of an `.html`. */
+/** Whether an address is one of a page: `http:` or `https:`, or a `file:` of an `.html`. */
 export function opensAsPage(url: string): boolean {
   let parsed: URL;
   try {
@@ -27,7 +27,7 @@ export function opensAsPage(url: string): boolean {
   } catch {
     return false;
   }
-  if (parsed.protocol === "http:") return true;
+  if (parsed.protocol === "http:" || parsed.protocol === "https:") return true;
   return (
     parsed.protocol === "file:" &&
     parsed.search === "" &&
