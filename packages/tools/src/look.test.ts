@@ -74,7 +74,7 @@ function project(): ProjectStore {
     name: "海边",
     kind: "image",
     path: "assets/pic.png",
-    storage: "git",
+
     hash: "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU=",
     info: { width: 1000, height: 1000 },
   };

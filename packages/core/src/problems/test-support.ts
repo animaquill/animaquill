@@ -69,7 +69,6 @@ export const TONE = {
   tone: {
     kind: "audio" as const,
     path: "assets/tone.wav",
-    storage: "git" as const,
     info: { duration: "10" },
   },
 };

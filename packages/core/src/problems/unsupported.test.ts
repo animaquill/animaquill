@@ -255,7 +255,7 @@ describe("what this editor does not do yet", () => {
     expect(looped({ duration: "12" })).toEqual(["unsupported-loop t {} sound"]);
     // Without a length that is known, it may well.
     const unknown = {
-      tone: { kind: "audio" as const, path: "assets/tone.wav", storage: "git" as const },
+      tone: { kind: "audio" as const, path: "assets/tone.wav" },
     };
     expect(looped({ duration: "5" }, unknown)).toEqual(["unsupported-loop t {} sound"]);
     expect(said({ tracks: [video([color("red", { loop: true })])] })).toEqual([]);

@@ -23,7 +23,6 @@ import {
   ProjectStore,
   USER,
   aiTask,
-  folderBatch,
   mergeUpdates,
   type CommandResult,
   type ExecuteOptions,

@@ -56,7 +56,7 @@ function project(muted = false): ProjectStore {
     name: "片头音乐",
     kind: "audio",
     path: "assets/music.wav",
-    storage: "git",
+
     hash: "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU=",
     info: { duration: "30" },
   };

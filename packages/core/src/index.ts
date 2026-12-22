@@ -405,7 +405,6 @@ export {
 } from "./model.ts";
 export { deepEqual, getIn, type Patch } from "./patch.ts";
 export { beforeAfter, patchedState, type BeforeAfter } from "./before-after.ts";
-export { sourceKindOf, type SourceKind } from "./source-kind.ts";
 export {
   MAX_BATCHES,
   ProjectStore,

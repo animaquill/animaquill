@@ -3,7 +3,7 @@ import type { TextTable } from "../table.ts";
 /**
  * Other ways to say what the default words say, where nothing measured yet tells which works better:
  * each one changes a few keys of the default table, and an evaluation with real models compares it
- * with the default (6.17). Only for tests and evaluations; no conversation uses them.
+ * with the default. Only for tests and evaluations; no conversation uses them.
  */
 export const ALTERNATIVES: Readonly<
   Record<string, { readonly about: string; readonly texts: TextTable }>

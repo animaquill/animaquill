@@ -98,7 +98,7 @@ export function settledMap(map: ThinkingLevelMap | undefined): ThinkingLevelMap 
 }
 
 /**
- * What the catalogs say of a model, in the order they are trusted (6.3): what the service listed,
+ * What the catalogs say of a model, in the order they are trusted: what the service listed,
  * then pi's catalog, then models.dev, with whether the price of models.dev can be taken.
  */
 export interface CatalogSay {

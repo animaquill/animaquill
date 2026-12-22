@@ -506,10 +506,8 @@ function mergeAsset(
     file = assetPart(ours, true);
   } else {
     const inner: Found[] = [];
-    const [was = {}, editor = {}, folder = {}] = [base, ours, theirs].map((value) =>
-      assetPart(value, true),
-    );
-    file = mergeEntries(path, was, editor, folder, inner) ?? {};
+    const parts = [base, ours, theirs].map((value) => assetPart(value, true));
+    file = mergeEntries(path, parts[0], parts[1], parts[2], inner) ?? {};
     for (const each of inner) conflicts.push({ ...each, kind: "asset-file" });
   }
   const rest = mergeEntries(

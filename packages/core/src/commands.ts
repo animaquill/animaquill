@@ -23,7 +23,6 @@ import {
   compare,
   findTransition,
   formatTime,
-  isSameHash,
   isSupported,
   mediaOfTrack,
   newId,
