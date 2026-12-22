@@ -10,7 +10,7 @@ import { effectValuesAt, effectWorksAt } from "./view.ts";
 
 /**
  * The effects of clips: how files and the live project keep them, the commands that change them,
- * and what the render plan makes of them. See docs/design/transitions.md, section 7.
+ * and what the render plan makes of them.
  */
 
 function withClip(effects?: readonly object[], properties?: object) {

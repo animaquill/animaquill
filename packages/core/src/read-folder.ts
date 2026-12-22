@@ -29,8 +29,7 @@ export interface ReadableFile {
 }
 
 /**
- * The files of a folder, wherever it is: on a disk, chosen in a browser, in a repository. Nothing
- * here writes. Paths are from the top of the folder, with forward slashes. Turning bytes into text
+ * The files of a folder, wherever it is: on a disk, or chosen in a browser. Nothing here writes. Paths are from the top of the folder, with forward slashes. Turning bytes into text
  * is left to whoever reads, so that what is text is the same everywhere.
  */
 export interface ReadOnlyFolder {

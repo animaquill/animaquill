@@ -10,7 +10,6 @@ import {
   ProjectStore,
   aiTask,
   folderBatch,
-  repoBatch,
   type CommandResult,
   type ExecuteOptions,
 } from "./store.ts";
@@ -108,7 +107,7 @@ describe("undo logs saved and read again", () => {
     expect(again.undoOrigin(AI).ok).toBe(false);
   });
 
-  it("keep what another device wrote after they were saved", () => {
+  it("keep what another window wrote after they were saved", () => {
     const store = open();
     const other = new ProjectStore(new Y.Doc());
     Y.applyUpdate(other.doc, store.encodeState());
@@ -215,7 +214,7 @@ describe("undo logs saved and read again", () => {
     expect(reopened(before, records).undoOrigin(AI)).toMatchObject({ ok: true, kept: [] });
   });
 
-  it("take back batches of the folder and of the repository, also one the platform wrote", () => {
+  it("take back batches of the folder", () => {
     const store = open();
     const code = Object.keys(store.getState().files)[0] as string;
     const base = store.getState().files[code] as string;
@@ -225,12 +224,11 @@ describe("undo logs saved and read again", () => {
         baseOf: (path) => store.exportFiles().files.get(path),
       });
     expect(merge(folderBatch("tool-1"), `${base}// tool\n`, base).ok).toBe(true);
-    const repo = store.writeAsPlatform(() =>
-      merge(repoBatch("r1"), `// repo\n${base}// tool\n`, `${base}// tool\n`),
+    expect(merge(folderBatch("tool-2"), `// top\n${base}// tool\n`, `${base}// tool\n`).ok).toBe(
+      true,
     );
-    expect(repo.ok).toBe(true);
     const again = reopened(store, saved(store));
-    expect(again.undoOrigin(repoBatch("r1")).ok).toBe(true);
+    expect(again.undoOrigin(folderBatch("tool-2")).ok).toBe(true);
     expect(again.undoOrigin(folderBatch("tool-1")).ok).toBe(true);
     expect(again.getState().files[code]).toBe(base);
   });
@@ -362,7 +360,7 @@ describe("undo logs saved and read again", () => {
     }
   });
 
-  it("keep what another device wrote below a place a record knew", () => {
+  it("keep what another window wrote below a place a record knew", () => {
     const store = open();
     const id = addClip(store, AI, "40");
     const ra = JSON.parse(JSON.stringify(store.saveUndo(AI)));

@@ -16,23 +16,8 @@ export const aiTask = (task: string): Origin => `ai:${task}`;
  */
 export const folderBatch = (batch: string): Origin => `folder:${batch}`;
 
-/**
- * One batch of changes that came from the repository of the project on GitHub, as the platform
- * merges it: what somebody committed there. It is no person, and like a batch of the folder it is an
- * origin of its own, so that it can be taken back as a whole.
- */
-export const repoBatch = (batch: string): Origin => `repo:${batch}`;
-
-/** Whether a change comes from a batch of files, of the folder or of the repository. */
-export const isFileBatch = (origin: Origin): boolean =>
-  origin.startsWith("folder:") || origin.startsWith("repo:");
+/** Whether a change comes from a batch of files, see `folderBatch`. */
+export const isFileBatch = (origin: Origin): boolean => origin.startsWith("folder:");
 
 /** What did not say where it comes from. That is no person either. */
 export const NOBODY: Origin = "nobody";
-
-/**
- * Uploads, as they write down where the file of an asset is kept once it got there and was checked,
- * see `asset.setStorage`. That is no person, and nothing to undo: taking it back would say something
- * about the file that is not so. Only uploads use it, and they write nothing else.
- */
-export const STORAGE: Origin = "storage";

@@ -14,7 +14,6 @@ import {
   ProjectStore,
   aiTask,
   folderBatch,
-  repoBatch,
   type CommandCall,
   type Origin,
   type UndoResult,
@@ -106,7 +105,7 @@ function withIds<T>(seed: number, run: () => T): T {
   }
 }
 
-/** A small edit of a text, which the folder or GitHub brings. */
+/** A small edit of a text, which the folder brings. */
 function edited(text: string, random: ReturnType<typeof randomFrom>): string {
   const at = random.int(text.length + 1);
   if (random.chance(0.4) && text.length > 4) return text.slice(0, at) + text.slice(at + 3);
@@ -145,16 +144,13 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
         const call: CommandCall = randomCommand(live, random);
         both((store) => store.execute(call, origin ? { origin } : {}).ok, `${origin} ${call.type}`);
       };
-      const batch = (origin: Origin, asPlatform: boolean, where: string) => {
+      const batch = (origin: Origin, where: string) => {
         const files = Object.keys(live.getState().files);
         const path = random.pick(files);
         if (path === undefined) return;
         const base = live.getState().files[path] as string;
         const change = [{ path, base, text: edited(base, random) }];
-        both((store) => {
-          const merge = () => store.mergeFiles(change, { origin, baseOf: () => undefined });
-          return (asPlatform ? store.writeAsPlatform(merge) : merge()).ok;
-        }, where);
+        both((store) => store.mergeFiles(change, { origin, baseOf: () => undefined }).ok, where);
         origins.add(origin);
       };
 
@@ -177,15 +173,10 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
           command(origin);
           origins.add(origin);
           save(origin);
-        } else if (roll < 48) {
+        } else if (roll < 52) {
           const origin = folderBatch(`tool-${step}`);
           writer = origin;
-          batch(origin, false, where);
-          save(origin);
-        } else if (roll < 52) {
-          const origin = repoBatch(`r${step}`);
-          writer = origin;
-          batch(origin, true, where);
+          batch(origin, where);
           save(origin);
         } else if (roll < 58) {
           // People take back their own steps, which only go as far as this store has them.

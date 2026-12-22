@@ -213,7 +213,7 @@ describe("setting the transitions of a clip", () => {
     const clip = { id: "s", start: "0", duration: "4", source: sound };
     store.execute({
       type: "asset.add",
-      params: { id: "nothing", asset: { kind: "audio", path: "a.wav", storage: "local" } },
+      params: { id: "nothing", asset: { kind: "audio", path: "a.wav" } },
     });
     success(
       store.execute({ type: "clip.add", params: { timeline: "main", track: audio?.id, ...clip } }),
@@ -758,7 +758,7 @@ describe("what an export stops at", () => {
       type: "asset.add",
       params: {
         id: "tone",
-        asset: { kind: "audio", path: "a.wav", storage: "local", hash: "sha256-a" },
+        asset: { kind: "audio", path: "a.wav", hash: "sha256-a" },
       },
     });
     expect(notDone()).toEqual([
@@ -780,7 +780,7 @@ describe("what an export stops at", () => {
         { id: "m", from: "t", to: "u", type: "plugin.melt", duration: "1/2", align: "before" },
       ];
     });
-    const asset = { kind: "audio", path: "a.wav", storage: "local", hash: "sha256-a" };
+    const asset = { kind: "audio", path: "a.wav", hash: "sha256-a" };
     success(store.execute({ type: "asset.add", params: { id: "tone", asset } }));
     const state = store.getState();
     const timeline = state.timelines["main"] as NonNullable<(typeof state.timelines)["main"]>;

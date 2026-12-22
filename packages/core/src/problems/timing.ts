@@ -19,11 +19,10 @@ import { withId, type ProjectProblem } from "./model.ts";
 
 /**
  * Times that are not on a frame of the editing frame rate. Times are exact seconds, so changing the
- * frame rate moves nothing (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5.3); what
- * was on the frames of the old rate can then be between two of the new one. Playing and exporting
- * do not mind, and an export does not stop for it; dragging lands on the frames of the new rate.
- * One problem a clip (its edges and keys, on the timeline), and one a timeline for the ends of its
- * sections and its markers.
+ * frame rate moves nothing; what was on the frames of the old rate can then be between two of the
+ * new one. Playing and exporting do not mind, and an export does not stop for it; dragging lands on
+ * the frames of the new rate. One problem a clip (its edges and keys, on the timeline), and one a
+ * timeline for the ends of its sections and its markers.
  */
 export const TIMING_CODES = ["time-off-grid"] as const;
 

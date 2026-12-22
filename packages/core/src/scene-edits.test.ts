@@ -364,7 +364,7 @@ describe("files", () => {
 });
 
 describe("an asset that code asks for", () => {
-  const image = { kind: "image", path: "assets/a.png", storage: "local", hash: "sha256-a" };
+  const image = { kind: "image", path: "assets/a.png", hash: "sha256-a" };
 
   function withLogo() {
     const project = open();

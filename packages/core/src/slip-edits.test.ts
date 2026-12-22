@@ -54,7 +54,6 @@ function project(layout: { video?: object[]; audio?: object[]; joins?: object[] 
   assets.assets.file = {
     kind: "video",
     path: "assets/file.mp4",
-    storage: "local",
     hash: "sha256-f",
     info: { duration: "10" },
   };

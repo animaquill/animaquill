@@ -1,9 +1,8 @@
 /**
  * Every operation that the tests run keeps to what the registry says of it: it fails only with the
  * codes it declares (`failures`, besides `GENERAL_FAILURES`, which the store checks for all of them),
- * and gives back what its `result` says. Run with `pnpm test:platform`, see
- * vitest.platform.config.ts: the tests of all packages, each with this in front, so that every
- * command any test gives counts.
+ * and gives back what its `result` says. In front of the tests of all packages, see
+ * vitest.config.ts, so that every command any test gives counts.
  */
 import { afterAll, expect } from "vitest";
 import { operationOf } from "./commands.ts";

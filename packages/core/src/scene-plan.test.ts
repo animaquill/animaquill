@@ -129,7 +129,6 @@ describe("what a scene gets", () => {
     const asset = (hash: string) => ({
       kind: "image",
       path: `assets/${hash}.png`,
-      storage: "local",
       hash,
     });
     run("asset.add", { id: "logo", asset: asset("sha256-logo") });
@@ -147,7 +146,7 @@ describe("what a scene gets", () => {
 
   it("gets what shared code names", () => {
     const { run, addScene, addClip, source } = setup();
-    const asset = { kind: "image", path: "assets/a.png", storage: "local", hash: "sha256-a" };
+    const asset = { kind: "image", path: "assets/a.png", hash: "sha256-a" };
     run("asset.add", { id: "logo", asset });
     addScene();
     run("file.write", { path: "code/shared.js", text: `aq.asset("logo")` });
@@ -157,7 +156,7 @@ describe("what a scene gets", () => {
 
   it("gets what a parameter starts out with", () => {
     const { run, addScene, addClip, source } = setup();
-    const asset = { kind: "image", path: "assets/a.png", storage: "local", hash: "sha256-a" };
+    const asset = { kind: "image", path: "assets/a.png", hash: "sha256-a" };
     run("asset.add", { id: "logo", asset });
     const param = { id: "p", name: "图", type: "asset", default: { asset: "logo" } };
     addScene("title", undefined, { ...manifest, params: [param] } as SceneManifest);
@@ -167,7 +166,7 @@ describe("what a scene gets", () => {
 
   it("does not get what has no file yet", () => {
     const { run, addScene, addClip, source } = setup();
-    run("asset.add", { id: "logo", asset: { kind: "image", path: "a.png", storage: "local" } });
+    run("asset.add", { id: "logo", asset: { kind: "image", path: "a.png" } });
     addScene("title", { "index.html": `aq.asset("logo"); aq.asset("nothing")` });
     addClip();
     expect(source().assets).toEqual([]);
@@ -193,7 +192,7 @@ describe("the revision of a scene", () => {
 
   it("changes with the file of an asset", () => {
     const { run, addScene, addClip, source } = setup();
-    const asset = { kind: "image", path: "assets/a.png", storage: "local", hash: "sha256-a" };
+    const asset = { kind: "image", path: "assets/a.png", hash: "sha256-a" };
     run("asset.add", { id: "logo", asset });
     addScene("title", { "index.html": `aq.asset("logo")` });
     addClip();

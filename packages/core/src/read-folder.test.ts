@@ -292,7 +292,7 @@ describe("finding the project", () => {
 
 describe("reading files", () => {
   it("reads documents and code, and not what is neither", async () => {
-    const asset = { kind: "video", path: "assets/a.mp4", storage: "local" };
+    const asset = { kind: "video", path: "assets/a.mp4" };
     const { folder, looked } = memoryFolder(
       projectFiles((texts) => {
         texts.set("assets.json", stringifyDocument({ assets: { clip: asset } }));
@@ -603,9 +603,9 @@ describe("what a project has no place for", () => {
 
   it("never lists the file of an asset, whatever kind of file it is", async () => {
     const assets = {
-      logo: { kind: "image", path: "scenes/title/logo.svg", storage: "local" },
-      clip: { kind: "video", path: "assets/a.mp4", storage: "local" },
-      notes: { kind: "image", path: "README.md", storage: "local" },
+      logo: { kind: "image", path: "scenes/title/logo.svg" },
+      clip: { kind: "video", path: "assets/a.mp4" },
+      notes: { kind: "image", path: "README.md" },
     };
     const reading = await read(
       projectFiles((texts) => {
@@ -715,7 +715,7 @@ describe("the sample project", () => {
     expect(written).toEqual(texts);
   });
 
-  it("keeps all its assets where one is in Git LFS without its hash and size, as it was before", async () => {
+  it("keeps all its assets where one has no hash and size", async () => {
     const fixture = loadFixture("v1");
     const document = JSON.parse(fixture.get("assets.json") as string);
     delete document.assets["narration-zh"].hash;
@@ -723,7 +723,7 @@ describe("the sample project", () => {
     fixture.set("assets.json", JSON.stringify(document));
     const reading = await read(fixture);
     expect(reading.lost).toEqual([]);
-    expect(reading.project.assets?.assets["narration-zh"]).toMatchObject({ storage: "lfs" });
+    expect(reading.project.assets?.assets["narration-zh"]).toBeDefined();
     expect(Object.keys(reading.project.assets?.assets ?? {})).toHaveLength(7);
   });
 });

@@ -13,8 +13,8 @@ import { entryOf, type ClipState, type ProjectState, type TimelineState } from "
 
 /**
  * Where the resources of a project are used, and which of them it uses that are not there: for the
- * explorer, which says where something is used before it goes, and lists what is missing. See
- * docs/design/resource-panels.md, section 1. Nothing here changes the project.
+ * explorer, which says where something is used before it goes, and lists what is missing. Nothing
+ * here changes the project.
  */
 
 /** Something that clips use, by what the project writes about it. */

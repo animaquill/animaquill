@@ -270,7 +270,6 @@ function changeAssets(document: Json, random: Random, fresh: Fresh): void {
     document.assets[fresh("asset")] = {
       kind: "image",
       path: `assets/${fresh("b")}.png`,
-      storage: "local",
     };
   }
 }
@@ -812,7 +811,7 @@ describe.each([1, 2, 3, 4, 5, 6, 7, 8])(
           : undefined;
         // The editor wrote out an asset that it is going to take away, while the folder uses it.
         if (clash === "asset" && !store.getState().assets?.["raw-footage"]) {
-          const asset = { kind: "video", path: "assets/raw.mov", storage: "local" };
+          const asset = { kind: "video", path: "assets/raw.mov" };
           store.execute({ type: "asset.add", params: { id: "raw-footage", asset } });
         }
         // The editor wrote out an empty track, which the folder is going to make one for sound.

@@ -27,7 +27,6 @@ function withAsset() {
         name: "a.png",
         kind: "image",
         path: "assets/a.png",
-        storage: "local",
         hash: HASH,
         size: 3,
       },

@@ -1,3 +1,5 @@
+import { RETIRED_ASSET_FIELDS } from "@animaquill/schema";
+
 /** Where something is in a project: keys from the root down. */
 export type Path = readonly string[];
 
@@ -53,15 +55,6 @@ const version = flat({ sections: flat(), clips: flat({ [ANY]: flat({ properties 
 const CONTAINERS: Tree = {
   manifest: fields,
   assets: flat(),
-  /**
-   * Where the file of an asset is kept, by the id of the asset, as `asset.setStorage` wrote it
-   * down: what an upload says once the file got there, or people to keep it here only. An asset is
-   * one value, and uploads finish while people rename it, also on another computer: this sits next
-   * to it, so that neither change takes the other one away. It only counts for the file it was
-   * written down for, and where it is bound to, see places.ts and `withPlace`. Files have it in the
-   * asset, as `storage` and `url`.
-   */
-  places: flat(),
   notes: flat(),
   scenes: fields,
   sounds: fields,
@@ -92,13 +85,16 @@ const CONTAINERS: Tree = {
 
 /**
  * What documents can still have that is no part of a project any more: the fades of clips and the
- * transitions of a timeline, from before transitions came as they are now (2026-11-08). The effects
- * of a clip were one list under `effects` before they sat flat (2026-11-09): that key holds no map,
- * and reading it finds nothing, so it needs nothing here. They stay
- * in the document, where a page that is still open from before goes on writing them, and nothing
- * reads them. Everything under one of these is gone as well.
+ * transitions of a timeline, from before transitions came as they are now (2026-11-08), and where
+ * the files of assets were kept besides the project (2026-12-22). The effects of a clip were one
+ * list under `effects` before they sat flat (2026-11-09): that key holds no map, and reading it
+ * finds nothing, so it needs nothing here. They stay in the document, where a page that is still
+ * open from before goes on writing them, and nothing reads them. Everything under one of these is
+ * gone as well. What an asset said itself is one value with the rest of it, see `withoutRetired`.
  */
 const RETIRED: Tree = {
+  manifest: { defaultStorage: {} },
+  places: {},
   timelines: { [ANY]: { transitions: {}, clips: { [ANY]: { fadeIn: {}, fadeOut: {} } } } },
 };
 
@@ -111,6 +107,17 @@ export function isRetired(path: Path): boolean {
     if (Object.keys(node).length === 0) return true;
   }
   return false;
+}
+
+/** A value of the document without the fields that the format has no more, see `RETIRED`. */
+export function withoutRetired(path: Path, value: unknown): unknown {
+  if (path[0] !== "assets" || path.length !== 2 || typeof value !== "object" || value === null) {
+    return value;
+  }
+  if (!RETIRED_ASSET_FIELDS.some((field) => Object.hasOwn(value, field))) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([field]) => !RETIRED_ASSET_FIELDS.includes(field)),
+  );
 }
 
 function nodeAt(path: Path): Tree | undefined {

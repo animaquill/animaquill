@@ -11,8 +11,10 @@ import { FolderRefused, readFolder, type ReadOnlyFolder } from "./read-folder.ts
 
 /**
  * What the format says can change, and reading a folder must not depend on it saying only what it
- * says today. So here it says what it never does.
+ * says today. So here it says what it never does. What a setup file of the tests loaded before goes
+ * first, or it would go on with the format as it is.
  */
+vi.hoisted(() => vi.resetModules());
 vi.mock(import("@animaquill/schema"), async (importOriginal) => {
   const schema = await importOriginal();
   return { ...schema, readProject: vi.fn(schema.readProject) };

@@ -4,9 +4,9 @@ import {
   Libraries,
   LibrariesLock,
   Locale,
+  ManifestFile,
   Notes,
   Overrides,
-  ProjectManifest,
   RelativePath,
   SceneManifest,
   SoundManifest,
@@ -15,7 +15,6 @@ import {
   documentSchema,
   parseDocument,
   retiredFadesIn,
-  type Asset,
   type Problem,
   type PropertyValue,
 } from "@animaquill/schema";
@@ -25,13 +24,11 @@ import {
   entryOf,
   orderedSections,
   orderedTracks,
-  placedAssets,
   timelineToState,
   type ProjectState,
   type TimelineState,
 } from "./model.ts";
 import { USER } from "./origin.ts";
-import { anotherFileIsHere, writeAssets } from "./places.ts";
 import { isTooLargeSource } from "./source-size.ts";
 import { deepEqual } from "./patch.ts";
 import type { Path } from "./structure.ts";
@@ -183,7 +180,7 @@ export function readDocument(
   const locale = /^locales\/([^/]+)\.json$/.exec(path)?.[1];
 
   if (path === "animaquill.json") {
-    const value = parsed(path, text, ProjectManifest, problems);
+    const value = parsed(path, text, ManifestFile, problems);
     if (!value) return { problems };
     if (value.formatVersion !== CURRENT_FORMAT_VERSION) {
       throw new CommandError({ code: "format-mismatch", params: {} });
@@ -249,7 +246,7 @@ export function readDocument(
 /** Plans what a valid file changes, and says what is wrong with one that is not. */
 export function planDocument(draft: Draft, path: string, text: string): readonly Problem[] {
   if (isSourceFile(path)) {
-    // What the format has, as everything that writes a file keeps to: a platform takes no other.
+    // What the format has, as everything that writes a file keeps to.
     if (!RelativePath.safeParse(path).success) {
       const message = `文件名不能这样写：${path}。要写成项目内的相对路径，不能用 ..、反斜杠或绝对路径`;
       return [{ severity: "error", code: "invalid-name", file: path, message }];
@@ -269,19 +266,6 @@ export function planDocument(draft: Draft, path: string, text: string): readonly
   }
   const { at, value, problems } = readDocument(draft.state, draft.origin, path, text);
   if (problems.length > 0 || !at) return problems;
-  if (at[0] !== "assets") {
-    draft.replace(at, value);
-    return problems;
-  }
-  // A file has where each file of an asset is kept in the asset, a project also next to it. Another
-  // file of an asset is only here, unless the file says where it is, see `anotherFileIsHere`.
-  const known = placedAssets(draft.state);
-  const wanted = Object.fromEntries(
-    Object.entries(value as Readonly<Record<string, Asset>>).map(([id, asset]) => [
-      id,
-      anotherFileIsHere(entryOf(known, id), asset),
-    ]),
-  );
-  writeAssets(draft, wanted);
+  draft.replace(at, value);
   return problems;
 }

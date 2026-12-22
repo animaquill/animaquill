@@ -30,7 +30,6 @@ function state(info?: object) {
   const asset = {
     kind: "image",
     path: "assets/a.png",
-    storage: "local",
     ...(info ? { info } : {}),
   };
   store.execute({ type: "asset.add", params: { id: "a", asset } });

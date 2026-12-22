@@ -458,7 +458,7 @@ describe.each([1, 2, 3, 4, 5, 6, 7, 8])(
       const store = openUnlocked();
       expect(danglingIn(store.getState())).toEqual([]);
       const assets = ["a", "b", "c"];
-      const asset = { kind: "image", path: "assets/a.png", storage: "local" };
+      const asset = { kind: "image", path: "assets/a.png" };
       for (let round = 0; round < 500; round++) {
         const task = `t${random.int(3)}`;
         const roll = random.int(100);

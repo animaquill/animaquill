@@ -41,9 +41,7 @@ export type MergeRound =
  * tried again, a few times, and when the refusal says no file, or that does not help, each file
  * goes on its own, what others refer to first. A file that still would break the project waits, to
  * be tried again once the project changes. Each merge and each refusal goes to `each` as it
- * happens, before the next merge, so that whoever looks after the files can note it first: the
- * folder of a project, or the platform for a repository. That is the same for both, and so is what
- * comes in.
+ * happens, before the next merge, so that whoever looks after the files can note it first.
  *
  * What a file left out holds is what the batch has of it, for the merges after that: it is not in
  * the project, and not where it came from either. So `baseOf` says that for each file of the batch

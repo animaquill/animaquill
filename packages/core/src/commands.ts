@@ -23,7 +23,6 @@ import {
   compare,
   findTransition,
   formatTime,
-  isElsewhere,
   isSameHash,
   isSupported,
   mediaOfTrack,
@@ -96,7 +95,6 @@ import {
   type TimelineState,
   type TrackState,
 } from "./model.ts";
-import { STORAGE, type Origin } from "./origin.ts";
 import { moveBoundary, removeSection, splitSection } from "./section-edits.ts";
 import { rollEdges, slideClips, slipClips } from "./slip-edits.ts";
 import {
@@ -116,7 +114,6 @@ import {
   CoverSet,
   CreditsSet,
   DefaultSet,
-  DefaultStorageSet,
   DescriptionSet,
   FilesRemoved,
   FormatsSet,
@@ -126,13 +123,11 @@ import {
   setCover,
   setCredits,
   setDefault,
-  setDefaultStorage,
   setDescription,
   setFormats,
   setLanguages,
 } from "./project-edits.ts";
 import { deepEqual } from "./patch.ts";
-import { StorageChange, setStorage } from "./places.ts";
 import {
   PropertyEdit,
   TRACK_PATHS,
@@ -169,33 +164,7 @@ import {
   writeFile,
 } from "./scene-edits.ts";
 import { codeUsingAsset } from "./scene-plan.ts";
-import { takeTheirs } from "./merge-files.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
-
-/** A conflict of a merge, as `MergeConflict` says it, whose other side `conflict.take` takes. */
-const ConflictTake = z.strictObject({
-  conflict: z.object({
-    file: z.string().min(1),
-    path: z.array(z.string()).min(1),
-    kind: z.enum([
-      "value",
-      "lines",
-      "file",
-      "order",
-      "asset-file",
-      "removed-link",
-      "check-duplicate",
-    ]),
-    lines: z
-      .strictObject({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })
-      .optional(),
-    ours: z.unknown().optional(),
-    theirs: z.unknown().optional(),
-    around: z
-      .strictObject({ before: z.string().optional(), after: z.string().optional() })
-      .optional(),
-  }),
-});
 
 /**
  * How far an operation reaches. `edit` changes the project, and can be undone; `outside` would change
@@ -271,11 +240,6 @@ export interface Operation<P = unknown, R = unknown> {
   readonly ai: AiUse;
   /** Can run on a project with a locked tag: the way to take the tag off again. */
   readonly whileLocked?: boolean;
-  /**
-   * Who else than people can do what only people can: a part of the editor that is no person, such
-   * as the uploads that write down where files went. Never an AI task.
-   */
-  readonly alsoBy?: readonly Origin[];
 }
 
 /** An operation by its older name, which most of the editor still uses. */
@@ -289,7 +253,6 @@ interface Meta<R extends z.ZodType, A extends AiUse> {
   readonly ai?: A;
   readonly hiddenParams?: readonly HiddenParam[];
   readonly whileLocked?: boolean;
-  readonly alsoBy?: readonly Origin[];
 }
 
 function define<
@@ -879,13 +842,6 @@ function moveProperties(
   }
 }
 
-/** What `asset.add` takes: an asset of a file only here (the default), or in the person's own Git. */
-const AddedAsset = z.strictObject({
-  ...Asset.shape,
-  /** Elsewhere is for uploads to write down, once the file got there. */
-  storage: z.enum(["local", "git"]).default("local"),
-});
-
 const ClipFields = Clip.omit({ id: true });
 const ClipInput = ClipFields.extend({ id: Id.optional() });
 const ClearableField = z.enum(["name", "offset", "loop", "hidden", "draft", "link", "sectionFit"]);
@@ -955,24 +911,6 @@ export const OPERATIONS = [
     },
   ),
 
-  /**
-   * The other side of a conflict of a merge, such as what GitHub has where the editor's stayed. It
-   * is a decision of the person, which goes back with undo like any other change of theirs.
-   */
-  define(
-    "conflict.take",
-    "把合并时两边都改了、留了编辑器这边的一处，换成另一边（比如 GitHub 上）的内容。",
-    ConflictTake,
-    (draft, { conflict }) => takeTheirs(draft, conflict),
-    {
-      group: "project",
-      level: "human",
-      ai: { no: "human" },
-      result: Nothing,
-      failures: ["conflict-not-taken"],
-    },
-  ),
-
   define(
     "project.setDescription",
     "设置项目的说明，空的就去掉说明。",
@@ -1027,32 +965,10 @@ export const OPERATIONS = [
     },
   ),
 
-  /**
-   * Where files of assets imported from now on go. It is people's to say, as it spends the room
-   * of their GitHub account: no AI tool has it.
-   */
-  define(
-    "project.setDefaultStorage",
-    "设置项目的默认存储空间：以后新导入的素材传到哪里；null 跟着模式（在线是仓库的大文件存储，离线是只在这台电脑上）。已有的素材不动。",
-    DefaultStorageSet,
-    setDefaultStorage,
-    {
-      group: "project",
-      level: "human",
-      ai: { no: "human" },
-      result: Nothing,
-      failures: [],
-    },
-  ),
-
-  /**
-   * An asset of a file only here, or in the person's own Git: where else a file is kept, uploads
-   * write down once it got there (`asset.setStorage`), and files say.
-   */
   define(
     "asset.add",
     "在项目里登记一个素材文件：名字、类型和它在项目里的路径。不会上传文件本身。",
-    z.strictObject({ id: Id.optional(), asset: AddedAsset }),
+    z.strictObject({ id: Id.optional(), asset: Asset }),
     (draft, { id, asset }) => {
       const key = id ?? newId("asset");
       if (entryOf(draft.state.assets, key))
@@ -1066,8 +982,7 @@ export const OPERATIONS = [
   /**
    * What an asset is called and found by, and where its file is and what it is: for a file that
    * moved or was replaced, as people agreed. Clips stay on the asset. No tags at all takes them away.
-   * Another file, by its hash or its size, is only here: what the asset said about where else its
-   * file was is about the one before. What the file is, only people say: AI cannot see files.
+   * What the file is, only people say: AI cannot see files.
    */
   define(
     "asset.update",
@@ -1091,15 +1006,6 @@ export const OPERATIONS = [
       );
       const merged: Record<string, unknown> = { ...found, ...defined };
       if (changes.tags?.length === 0) delete merged.tags;
-      const before = found?.hash;
-      // Of one content there is one size: another size is another file, also with the same hash.
-      const isAnotherFile =
-        (before !== undefined && changes.hash !== undefined && !isSameHash(before, changes.hash)) ||
-        (changes.size !== undefined && changes.size !== found?.size);
-      if (isAnotherFile && found && isElsewhere(found.storage)) {
-        merged.storage = "local";
-        delete merged.url;
-      }
       const next = Asset.safeParse(merged);
       if (!next.success) formatFailure(next.error, "changes");
       // Assets are no layer of their own: each one is written as a whole, see structure.ts.
@@ -1129,32 +1035,8 @@ export const OPERATIONS = [
         fail("asset-in-use", { asset, by: "clips" });
       }
       draft.delete(["assets", asset]);
-      draft.delete(["places", asset]);
     },
     { group: "asset", result: Nothing, failures: ["not-found", "asset-in-use"] },
-  ),
-
-  /**
-   * Where the file of an asset is kept besides here, for the content it has now, which `hash` has
-   * to be: an upload writes it down once the file got there and was checked, as `STORAGE`, which is
-   * nothing to undo. People only take it back to `local`, which they can undo. AI cannot do either:
-   * it cannot tell where a file is, and where it goes is for people to choose. It only writes down
-   * where the file is, never changes what the project shows, so it can happen while it is locked.
-   */
-  define(
-    "asset.setStorage",
-    "记下素材文件放在哪里：上传完成后由上传记下 lfs、platform 或 remote；用户把它改回只在本机（local）。",
-    StorageChange,
-    setStorage,
-    {
-      group: "asset",
-      level: "human",
-      ai: { no: "human" },
-      result: Nothing,
-      failures: ["not-found", "asset-file-changed", "upload-only", "invalid-value"],
-      whileLocked: true,
-      alsoBy: [STORAGE],
-    },
   ),
 
   define("scene.add", "新建一个 HTML 场景（代码生成的画面），连同它的文件。", SceneAdd, addScene, {

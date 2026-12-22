@@ -23,7 +23,6 @@ import { isSourceFile, planFileImport } from "./import-file.ts";
 import {
   planMerge,
   rememberWritten,
-  takeTheirs,
   unmergedFiles,
   type BaseOf,
   type FileChange,
@@ -33,20 +32,10 @@ import {
   type MergeMemory,
 } from "./merge-files.ts";
 import { brokenDocument } from "./document-check.ts";
-import { editSpan } from "./doubled-text.ts";
+import { editSpan } from "./edit-span.ts";
 import { objectKey, objectOfPath } from "./object-of-path.ts";
-import { projectToState, stateToProject, type Here, type ProjectState } from "./model.ts";
-import {
-  NOBODY,
-  STORAGE,
-  USER,
-  aiTask,
-  folderBatch,
-  isFileBatch,
-  repoBatch,
-  type Origin,
-} from "./origin.ts";
-import { PLATFORM_CLIENT, cloudOrigin } from "./sync.ts";
+import { projectToState, stateToProject, type ProjectState } from "./model.ts";
+import { NOBODY, USER, aiTask, folderBatch, isFileBatch, type Origin } from "./origin.ts";
 import { Mutator, getIn, type Patch } from "./patch.ts";
 import { danglingAt } from "./references.ts";
 import {
@@ -56,6 +45,7 @@ import {
   isFlat,
   isRetired,
   isStanding,
+  withoutRetired,
   writePathOf,
   type Path,
 } from "./structure.ts";
@@ -69,7 +59,7 @@ import {
   type UndoRecord,
 } from "./undo-record.ts";
 
-export { STORAGE, USER, aiTask, folderBatch, isFileBatch, repoBatch, type Origin };
+export { USER, aiTask, folderBatch, isFileBatch, type Origin };
 
 const LOAD = "load";
 const REMOTE = "remote";
@@ -77,24 +67,9 @@ const ROOT = "project";
 const MAX_HISTORY = 1000;
 const MAX_UNDO = 500;
 /**
- * How many batches of files from the folder or the repository can still be taken back, see
- * mergeFiles(): as many as are kept of every kind after a reload, see `UNDO_KEPT`.
+ * How many batches of files from the folder can still be taken back, see mergeFiles(): as many as are kept of every kind after a reload, see `UNDO_KEPT`.
  */
 export const MAX_BATCHES = 50;
-
-/** Something an update wrote, at its place in the project, as Yjs has it, see `checkWritten`. */
-export interface WrittenKey {
-  readonly path: Path;
-  readonly raw: unknown;
-}
-
-/** What `applyChecked` took in. */
-export interface CheckedChange {
-  /** What it changed, as an update, or undefined when the project had all of it. */
-  readonly delta: Uint8Array | undefined;
-  /** Every key it wrote that shows, for `checkWritten`. */
-  readonly written: readonly WrittenKey[];
-}
 
 export interface CommandCall {
   readonly type: string;
@@ -130,7 +105,7 @@ export interface ExecuteOptions {
   /**
    * A last check of what the change writes, after every other check and before anything is written:
    * a failure stops it. For a change people allowed after they saw a dry run of it, which has to
-   * write exactly what they saw (S-D4).
+   * write exactly what they saw.
    */
   readonly expect?: (patches: readonly Patch[]) => CommandFailure | undefined;
 }
@@ -210,24 +185,17 @@ export type ImportResult =
 /**
  * How a batch of files comes in. Like a file, it has to say who changed it, see `ImportOptions`.
  * Changes in the folder are nobody's in particular: each batch gets an origin of its own, see
- * `folderBatch`, so that it can be taken back as a whole with `undoOrigin`. The same goes for a
- * batch from the repository on GitHub, see `repoBatch`.
+ * `folderBatch`, so that it can be taken back as a whole with `undoOrigin`.
  */
 export interface MergeOptions {
   readonly origin: Origin;
   /**
    * What each file of the folder outside the batch holds, which is its base: the merge has to know
-   * what the folder still has, to tell what only the editor took away. See `BaseOf`. Whoever does
-   * not know what those files hold, as the platform for a repository, leaves it out: then whatever
-   * could be there counts as there, which keeps more of the editor's side.
+   * what the folder still has, to tell what only the editor took away. See `BaseOf`. Where
+   * nobody knows what those files hold it is undefined: then whatever could be there counts as
+   * there, which keeps more of the editor's side.
    */
   readonly baseOf: BaseOf | undefined;
-  /**
-   * Where the files of assets are kept as counts for the copy the batch is from, see `Here`: the
-   * same as it was written out with, as `{ repo }` for the repository on GitHub, so that assets.json
-   * reads the same on both sides. Undefined counts every place, as a folder is written.
-   */
-  readonly here?: Here;
   /** Runs every check and writes nothing. */
   readonly dryRun?: boolean;
 }
@@ -299,8 +267,8 @@ export interface ChangeRecord {
   readonly revision: number;
   readonly origin: Origin;
   /**
-   * Where it wrote. A change of very many paths, such as the first one from a platform, keeps one
-   * of each object instead, see `objectOfPath`.
+   * Where it wrote. A change of very many paths, such as a large batch of files, keeps one of
+   * each object instead, see `objectOfPath`.
    */
   readonly paths: readonly Path[];
   /** It took changes of `origin` back, or did them again: that is people's doing. */
@@ -463,16 +431,16 @@ function mapDepth(path: Path): number {
 }
 
 /**
- * A value of flat levels, by its path from the map they sit in. An older document keeps it in maps
+ * A value of flat levels at a path, by the rest of it from the map they sit in. An older document keeps it in maps
  * of those levels instead, one inside the other, which only count where nothing has been written
  * since: the key of its own is always the newer one.
  */
-function readFlat(map: Y.Map<unknown>, parts: Path): unknown {
+function readFlat(map: Y.Map<unknown>, path: Path, parts: Path): unknown {
   const key = flatKey(parts);
-  if (map.has(key)) return map.get(key);
+  if (map.has(key)) return withoutRetired(path, map.get(key));
   const [level = "", ...rest] = parts;
   const old = rest.length > 0 ? map.get(level) : undefined;
-  return old instanceof Y.Map ? readFlat(old as Y.Map<unknown>, rest) : undefined;
+  return old instanceof Y.Map ? readFlat(old as Y.Map<unknown>, path, rest) : undefined;
 }
 
 /** Takes a value of flat levels out of the maps an older document keeps for them. */
@@ -523,7 +491,7 @@ function readFlatAll(map: Y.Map<unknown>, path: Path): Tree {
 /** Something in the document the way the rest of the code sees it. */
 function toState(path: Path, value: unknown): unknown {
   if (value instanceof Y.Text) return value.toString();
-  if (!(value instanceof Y.Map)) return value;
+  if (!(value instanceof Y.Map)) return withoutRetired(path, value);
   const map = value as Y.Map<unknown>;
   const state: Tree = {};
   map.forEach((item, key) => {
@@ -546,7 +514,7 @@ function readAt(root: Y.Map<unknown>, path: Path): unknown {
   }
   const parts = path.slice(depth);
   if (parts.length === 1 && !isFlat(path)) return toState(path, map.get(parts[0] as string));
-  if (!isFlat(path)) return readFlat(map, parts);
+  if (!isFlat(path)) return readFlat(map, path, parts);
   // A whole level, which only an older document changes like that. It is somewhere in all of this.
   return getIn(readFlatAll(map, path.slice(0, depth)), parts);
 }
@@ -601,11 +569,7 @@ const plain = (code: FailureCode): CommandFailure => ({ code, params: {} });
 
 const MISSING_UPDATES = plain("missing-updates");
 const PROJECT_LOCKED = plain("project-locked");
-/** Nothing may change the project for now, see `ProjectStore.readOnly`. */
-const READ_ONLY = plain("read-only");
 const NOTHING_TO_UNDO = plain("nothing-to-undo");
-/** What keeps no undo log only writes down where files are, see `STORAGE`. */
-const STORAGE_ONLY = plain("storage-only");
 const ONE_BY_ONE = plain("undo-one-by-one");
 const NOTHING_DONE: UndoResult = { ok: false, error: NOTHING_TO_UNDO };
 
@@ -661,7 +625,7 @@ export class ProjectStore {
   /** See `RevisionId`. */
   readonly #epoch = newEpoch();
   #history: HistoryEntry[] = [];
-  /** What every change wrote, whoever made it, also other windows and the platform: see `changesSince`. */
+  /** What every change wrote, whoever made it, also other windows: see `changesSince`. */
   #changes: ChangeRecord[] = [];
   /** The first revision after which `#changes` has every change. */
   #changesFrom = 0;
@@ -669,8 +633,6 @@ export class ProjectStore {
   #written: Written = UNWRITTEN;
   /** The change being written here, which already knows what it wrote. */
   #writing: Y.Transaction | undefined;
-  /** What an update from elsewhere writes, while `applyChecked` takes it in. */
-  #watching: { readonly origin: Origin; readonly written: WrittenKey[] } | undefined;
   #change: LocalChange | undefined;
   /** The last number an undo entry got. */
   #serial = 0;
@@ -678,10 +640,6 @@ export class ProjectStore {
   #made = 0;
   /** Whoever brings updates has said that what is missing is not coming. See catchUp(). */
   #isSettled = true;
-  /** See `readOnly`. */
-  #readOnly = false;
-  /** See `refuse`. */
-  #refusal: ((commands: readonly string[]) => CommandFailure | undefined) | undefined;
   /** The names of writes in saved undo logs, both ways, see `saveUndo`. */
   readonly #names = new Map<WriteId, string>();
   readonly #named = new Map<string, WriteId>();
@@ -695,12 +653,9 @@ export class ProjectStore {
   /** See `beforeAfterOf`. */
   readonly #beforeAfters = new Map<Origin, { readonly at: string; readonly value: BeforeAfter }>();
 
-  /** Opens a document that already has content, such as one that came from the platform. */
+  /** Opens a document that already has content. */
   constructor(doc: Y.Doc) {
     this.doc = doc;
-    // Only the platform writes as the platform, see `writeAsPlatform`. Yjs draws ids by chance.
-    while (doc.clientID === PLATFORM_CLIENT)
-      doc.clientID = 1 + Math.floor(Math.random() * 0xffff_fffe);
     this.#root = doc.getMap<unknown>(ROOT);
     this.#state = toState([], this.#root) as ProjectState;
     this.#latest = this.#state;
@@ -752,83 +707,7 @@ export class ProjectStore {
     this.#show();
   }
 
-  /**
-   * Takes in changes from the platform, as its update with this number there. They count as changes
-   * of somebody else, as from another window, and still reach `onLocalUpdate`: this browser has to
-   * keep them, while whoever sends changes to the platform must not send them back. Resolves to
-   * false when one of them could not be read: then nothing says the project has what came up to
-   * `seq`.
-   */
-  applyCloud(updates: readonly Uint8Array[], seq: number): boolean {
-    if (updates.length === 0) return true;
-    const before = this.missingKey;
-    const origin = cloudOrigin(seq);
-    // One change of the project, however many updates: as one entry of the log, and drawn once.
-    let damaged = 0;
-    this.doc.transact(() => {
-      damaged = applyAll(this.doc, updates, origin);
-    }, origin);
-    // Only what these leave waiting holds the project back: a gap it had before and went on
-    // without, as of a damaged log, stays one it goes on without.
-    if (this.missingKey !== before) this.#isSettled = false;
-    this.#show();
-    return damaged === 0;
-  }
-
-  /**
-   * Takes in an update from elsewhere as `origin`, for a copy that checks what it takes, such as the
-   * working copy on a platform. Resolves to what it changed, as an update of its own, or undefined
-   * when the project had all of it. Throws what Yjs throws for a damaged update: check updates with
-   * `checkUpdate` first, as a damaged one can leave a part of itself behind.
-   */
-  applyChecked(update: Uint8Array, origin: Origin): CheckedChange {
-    let delta: Uint8Array | undefined;
-    const onUpdate = (made: Uint8Array, from: unknown) => {
-      if (from === origin) delta = made;
-    };
-    const watching = { origin, written: [] as WrittenKey[] };
-    this.#watching = watching;
-    this.doc.on("update", onUpdate);
-    try {
-      this.#isSettled = false;
-      Y.applyUpdate(this.doc, update, origin);
-    } finally {
-      this.doc.off("update", onUpdate);
-      this.#watching = undefined;
-      this.#show();
-    }
-    return { delta, written: watching.written };
-  }
-
-  /**
-   * Writes what `write` does as the platform, with `PLATFORM_CLIENT` as the client id of Yjs, and
-   * goes back to the document's own id after it: a merge from GitHub, and whatever else the platform
-   * changes itself. That is what makes a person's change of the same key, made where the change of
-   * the platform had not arrived yet, win over it when the two meet, see `PLATFORM_CLIENT`.
-   *
-   * Only for the working copy on the platform, of which there is one at a time, and only once it
-   * has every update: Yjs numbers what a client writes one after the other from what the document
-   * has of it, so a second copy writing as the platform at the same time, or a copy without some of
-   * what the platform wrote before, would give two different changes the same number, and one of
-   * them would never arrive anywhere. It throws then, without writing anything. The id is set only
-   * while `write` runs, which is all at once: an update from elsewhere that numbered something as
-   * the document's own would make Yjs draw another id, see `Transaction.js`.
-   */
-  writeAsPlatform<T>(write: () => T): T {
-    const own = this.doc.clientID;
-    if (own === PLATFORM_CLIENT) throw new Error("This copy writes as the platform already");
-    if (this.isMissingUpdates) {
-      throw new Error("A copy that waits for updates cannot write as the platform");
-    }
-    this.doc.clientID = PLATFORM_CLIENT;
-    try {
-      return write();
-    } finally {
-      this.doc.clientID = own;
-    }
-  }
-
-  /** What this project has, as Yjs counts it, see `isAhead`. */
+  /** What this project has, as Yjs counts it. */
   stateVector(): Uint8Array {
     return Y.encodeStateVector(this.doc);
   }
@@ -842,19 +721,6 @@ export class ProjectStore {
     return this.#withoutWaiting(() => Y.encodeStateAsUpdate(this.doc, stateVector));
   }
 
-  /** Whether this project has every piece of an update in it, not waiting for anything. */
-  hasAllOf(update: Uint8Array): boolean {
-    try {
-      // Up to where each client goes: also one whose first piece in it is not its first one.
-      const { to } = Y.parseUpdateMeta(update);
-      const mine = Y.decodeStateVector(Y.encodeStateVector(this.doc));
-      for (const [client, clock] of to) if (clock > (mine.get(client) ?? 0)) return false;
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   /** The whole project as one update, without what waits for a change that is not here. */
   encodeWhole(): Uint8Array {
     return this.#withoutWaiting(() => Y.encodeStateAsUpdate(this.doc));
@@ -865,17 +731,6 @@ export class ProjectStore {
     return this.#withoutWaiting(() =>
       Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(this.doc)),
     );
-  }
-
-  /**
-   * What waits for a change that has not come, as a key that stays the same while that does, or
-   * undefined when nothing waits.
-   */
-  get missingKey(): string | undefined {
-    const { pendingStructs, pendingDs } = this.doc.store;
-    if (pendingStructs === null && pendingDs === null) return undefined;
-    const missing = pendingStructs ? [...pendingStructs.missing].toSorted(([a], [b]) => a - b) : [];
-    return JSON.stringify([missing, pendingDs === null ? 0 : pendingDs.length]);
   }
 
   /**
@@ -922,8 +777,8 @@ export class ProjectStore {
   }
 
   /**
-   * Calls back with every change made here, for saving and for sending to others, with who made it.
-   * Changes from the platform come here too, see `applyCloud`, but not those of other windows.
+   * Calls back with every change made here, for saving and for sending to other windows, with who
+   * made it. Not with those of other windows.
    */
   onLocalUpdate(listener: (update: Uint8Array, origin: Origin) => void): () => void {
     const onUpdate = (update: Uint8Array, origin: unknown) => {
@@ -988,20 +843,6 @@ export class ProjectStore {
   }
 
   /**
-   * Whether nothing may change the project for now: commands, files that are taken in, undo and
-   * redo all fail with "read-only", whoever asks, and the history stays as it is. What other
-   * windows and the platform already did still comes in, see `applyUpdates`. For a project that
-   * cannot be edited while it is so, as one of a platform whose repository cannot be used.
-   */
-  get readOnly(): boolean {
-    return this.#readOnly;
-  }
-
-  set readOnly(value: boolean) {
-    this.#readOnly = value;
-  }
-
-  /**
    * What batches of commands clean up after themselves from here on, in the same step: see
    * `Tidying`. Nothing by default. Only commands do: not files that come in, merges, undo or redo,
    * which have to end up as they say.
@@ -1012,16 +853,6 @@ export class ProjectStore {
 
   get tidying(): Tidying {
     return this.#tidying;
-  }
-
-  /**
-   * Has every change from here on asked first: a failure refuses it, with the names of what it runs
-   * (commands, or "file.import", "file.merge", "undo"). For what a project may not do here, such as
-   * a temporary copy that takes no new assets, see `ProjectCopy`. What other windows and the platform
-   * did still comes in, as with `readOnly`.
-   */
-  refuse(refusal: (commands: readonly string[]) => CommandFailure | undefined): void {
-    this.#refusal = refusal;
   }
 
   /** What listeners are hearing about, if it was made here. */
@@ -1044,7 +875,7 @@ export class ProjectStore {
 
   /**
    * Every change after a revision of this store, oldest first, with who made it and where it wrote:
-   * also those of other windows and the platform, which the history does not have. Undefined when
+   * also those of other windows, which the history does not have. Undefined when
    * the record no longer goes back that far, so that nobody takes "nothing changed" from it.
    */
   changesSince(revision: Revision): readonly ChangeRecord[] | undefined {
@@ -1064,7 +895,7 @@ export class ProjectStore {
   executeBatch(calls: readonly CommandCall[], options: ExecuteOptions = {}): CommandResult {
     const origin = options.origin ?? USER;
     const before = this.#state;
-    const tidies = this.#tidying.emptyTracks && origin !== STORAGE;
+    const tidies = this.#tidying.emptyTracks;
     const checked: CommitOptions = {
       ...options,
       checksDocuments: true,
@@ -1097,7 +928,6 @@ export class ProjectStore {
   importFile(path: string, text: string, options: ImportOptions): ImportResult {
     // Code that does not say who wrote the file gets nothing that only a person can do.
     const origin = (options as ImportOptions | undefined)?.origin ?? NOBODY;
-    if (origin === STORAGE) return { ok: false, error: STORAGE_ONLY };
     const given = { ...options, origin };
     let told: readonly Problem[] = [];
     const result = this.#commit(["file.import"], origin, given, (draft) => {
@@ -1134,8 +964,6 @@ export class ProjectStore {
     }
     // Code that does not say who changed the files gets nothing that only a person can do.
     const origin = (options as MergeOptions | undefined)?.origin ?? NOBODY;
-    if (origin === STORAGE)
-      return { ok: false, error: STORAGE_ONLY, files: unmergedFiles(changes) };
     const given = { origin, ...(options?.dryRun === true && { dryRun: true }) };
     let merge: FileMerge = { files: [], problems: [], conflicts: [], kept: [], held: [] };
     const result = this.#commit(["file.merge"], origin, given, (draft) => {
@@ -1143,9 +971,8 @@ export class ProjectStore {
       draft.knowsOnlyOutcome();
       // Code that does not say what the folder has gets the merge that assumes the most.
       const baseOf = typeof options?.baseOf === "function" ? options.baseOf : undefined;
-      const here = options?.here;
       try {
-        merge = planMerge(draft, changes, { baseOf, memory: this.#read, here });
+        merge = planMerge(draft, changes, { baseOf, memory: this.#read });
       } catch (error) {
         if (error instanceof CommandError) throw error;
         // Nothing is written of a draft that did not get through, so the project stays as it is.
@@ -1164,33 +991,6 @@ export class ProjectStore {
     if (result.patches.length > 0 && options?.dryRun !== true) this.#rememberBatch(origin);
     const { files, problems, conflicts, kept, held } = merge;
     return { ...result, files, problems, conflicts, kept, held };
-  }
-
-  /**
-   * Takes the other side of conflicts of a merge, as `conflict.take` does, for whoever is no person:
-   * the platform, right after it merged a batch from GitHub into a project whose people want what
-   * came from GitHub kept where both sides changed the same thing, as the same origin (see
-   * `project_repos.prefer` on the platform). Each conflict goes on its own, with the checks of the
-   * command: one that cannot be taken stays as it is. Only for batches of files. Resolves to those
-   * that it took.
-   */
-  takeConflicts(conflicts: readonly MergeConflict[], origin: Origin): readonly MergeConflict[] {
-    if (!isFileBatch(origin)) return [];
-    const taken: MergeConflict[] = [];
-    for (const conflict of conflicts) {
-      const result = this.#commit(
-        ["conflict.take"],
-        origin,
-        { origin, checksDocuments: true },
-        (draft) => {
-          this.#assertUnlocked(draft);
-          takeTheirs(draft, conflict);
-          return [];
-        },
-      );
-      if (result.ok) taken.push(conflict);
-    }
-    return taken;
   }
 
   /** Only the last few batches of files can be taken back: the oldest goes, with all of its log. */
@@ -1379,7 +1179,7 @@ export class ProjectStore {
    * as it is now, with the places it wrote holding what was there before it, and what it wrote
    * there. What somebody changed since at one of those places shows what this one wrote, done or
    * taken back. Only reads: nothing new is kept for it. Undefined where this store has no log of it,
-   * as on another device or once the log went.
+   * as once the log went.
    */
   beforeAfterOf(origin: Origin): BeforeAfter | undefined {
     const log = origin === USER ? undefined : this.#undo.get(origin);
@@ -1493,7 +1293,7 @@ export class ProjectStore {
       try {
         if (!isUndoRecord(record) || !this.#isOfThisDocument(record)) continue;
         const { origin } = record;
-        if (origin === USER || origin === STORAGE) continue;
+        if (origin === USER) continue;
         if (this.#undo.has(origin) && !replace) continue;
         const places = new Map<string, { readonly where: Path; readonly now: SavedWritten }>();
         for (const { steps } of [...record.done, ...record.undone]) {
@@ -1630,16 +1430,9 @@ export class ProjectStore {
     return { by, below };
   }
 
-  /**
-   * The project as files. Documents that became invalid stay out and are reported. Where the files
-   * of assets are kept goes by what counts `here`, see `Here`: everything that is written down,
-   * where that is not said.
-   */
-  exportFiles(options: { readonly here?: Here } = {}): {
-    files: Map<string, string>;
-    problems: readonly Problem[];
-  } {
-    const { project, problems } = stateToProject(this.#state, options.here);
+  /** The project as files. Documents that became invalid stay out and are reported. */
+  exportFiles(): { files: Map<string, string>; problems: readonly Problem[] } {
+    const { project, problems } = stateToProject(this.#state);
     const files = writeProject(project);
     for (const [path, text] of Object.entries(this.#state.files)) files.set(path, text);
     // What is written is often the base of the next merge, see `rememberWritten`.
@@ -1676,23 +1469,15 @@ export class ProjectStore {
 
   /** Why nothing can be taken back at the moment. The history stays as it is then. */
   get #whyNotNow(): CommandFailure | undefined {
-    const refused = this.#refusal?.(["undo"]);
-    if (refused) return refused;
-    if (this.#readOnly) return READ_ONLY;
     if (this.#isBehind) return MISSING_UPDATES;
     return this.#isLocked ? PROJECT_LOCKED : undefined;
   }
 
   #runCommand(command: Operation, call: CommandCall, draft: Draft): unknown {
     if (!command.whileLocked) this.#assertUnlocked(draft);
-    const isAlsoBy = (command.alsoBy ?? []).includes(draft.origin);
     const { name } = command;
-    if (command.level === "human" && draft.origin !== USER && !isAlsoBy) {
+    if (command.level === "human" && draft.origin !== USER) {
       throw new CommandError({ code: "user-only", params: { command: name } });
-    }
-    // What keeps no undo log only does what it is there for.
-    if (draft.origin === STORAGE && !isAlsoBy) {
-      throw new CommandError({ code: "storage-only", params: { command: name } });
     }
     const params = command.params.safeParse(call.params ?? {});
     if (!params.success) {
@@ -1741,9 +1526,6 @@ export class ProjectStore {
     options: CommitOptions,
     plan: (draft: Draft) => readonly unknown[],
   ): CommandResult {
-    const refused = this.#refusal?.(commands);
-    if (refused) return { ok: false, error: refused };
-    if (this.#readOnly) return { ok: false, error: READ_ONLY };
     if (this.#isBehind) return { ok: false, error: MISSING_UPDATES };
     const draft = new Draft(this.#state, origin, this.#written);
     let results: readonly unknown[];
@@ -1812,10 +1594,9 @@ export class ProjectStore {
     };
     for (const { path } of patches) this.#markWrite(path, write, false);
 
-    // Where uploads put files is nothing to undo, see `STORAGE`: that keeps no log.
     if (takesBack) {
       takesBack.to.push(entry);
-    } else if (origin !== STORAGE) {
+    } else {
       const log = this.#logOf(origin);
       log.done.push(entry);
       log.undone = [];
@@ -2093,12 +1874,10 @@ export class ProjectStore {
       if (transaction !== this.#writing) writes.put(path, written);
     };
 
-    const watching = this.#watching?.origin === transaction.origin ? this.#watching : undefined;
     const paths: Path[] = [];
     for (const event of events) {
       const base = event.path.map(String);
       if (event.target instanceof Y.Text) {
-        watching?.written.push({ path: base, raw: event.target });
         mutator.set(base, event.target.toString());
         remember(base);
         if (!isLoad) this.#markWrite(base, write, false);
@@ -2108,8 +1887,6 @@ export class ProjectStore {
       const target = event.target as Y.Map<unknown>;
       event.changes.keys.forEach((change, key) => {
         const { path, value } = readChange(this.#root, target, base, key);
-        if (watching && change.action !== "delete")
-          watching.written.push({ path, raw: target.get(key) });
         if (path.includes(UNSAFE_KEY) || isRetired(path)) return;
         const removed = value === undefined;
         if (removed) mutator.delete(path);

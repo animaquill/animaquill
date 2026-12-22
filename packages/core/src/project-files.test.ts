@@ -8,7 +8,7 @@ import {
   writeRank,
 } from "./project-files.ts";
 
-/** Which files are the project's, the same for the editor and a platform that saves it to Git. */
+/** Which files are the project's, as the editor and the command line tools go by. */
 
 describe("the files of a project", () => {
   test("are its documents and the code of its scenes and sounds", () => {

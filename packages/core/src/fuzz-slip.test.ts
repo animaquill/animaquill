@@ -210,11 +210,10 @@ function randomProject(random: Random): ProjectStore {
   assets.assets.file = {
     kind: "video",
     path: "assets/file.mp4",
-    storage: "local",
     hash: "sha256-f",
     info: { duration: t(frames(MEDIA_FRAMES)) },
   };
-  assets.assets.pic = { kind: "image", path: "assets/pic.png", storage: "local", hash: "sha256-p" };
+  assets.assets.pic = { kind: "image", path: "assets/pic.png", hash: "sha256-p" };
   files.set("assets.json", JSON.stringify(assets));
   const { store, problems } = ProjectStore.open(files);
   if (!store) throw new Error(JSON.stringify(problems));

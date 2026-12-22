@@ -4,7 +4,7 @@ import type { ProjectState, TimelineState } from "./model.ts";
 import { danglingAt, isInUse } from "./references.ts";
 import { ProjectStore } from "./store.ts";
 
-const ASSET = { kind: "image", path: "assets/a.png", storage: "local", hash: "sha256-a" };
+const ASSET = { kind: "image", path: "assets/a.png", hash: "sha256-a" };
 
 function project(change: (timeline: TimelineState) => Partial<TimelineState> = () => ({})) {
   const state = ProjectStore.create(createProject({ name: "引用" })).getState();

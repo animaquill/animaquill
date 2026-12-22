@@ -9,7 +9,6 @@ import {
   ProjectStore,
   aiTask,
   folderBatch,
-  repoBatch,
   type CommandCall,
   type CommandResult,
   type ExecuteOptions,
@@ -150,7 +149,7 @@ describe("taking back several turns at once", () => {
     expect(size(again)).toBe(64);
   });
 
-  it("leaves another conversation, a batch from the folder and one from GitHub", () => {
+  it("leaves another conversation and a batch from the folder", () => {
     const store = threeTurns();
     const other = aiTask("other-conversation");
     rename(store, "别的对话", { origin: other });
@@ -167,19 +166,6 @@ describe("taking back several turns at once", () => {
     expect(size(store)).toBe(64);
     expect(store.canUndoOrigin(other)).toBe(true);
     expect(store.canUndoOrigin(folderBatch("tool-1"))).toBe(true);
-
-    // What GitHub brought stays too.
-    const repo = threeTurns();
-    expect(
-      repo.writeAsPlatform(() =>
-        repo.mergeFiles([{ path: "code/two.js", base: "// two\n", text: "// repo\n" }], {
-          origin: repoBatch("r1"),
-          baseOf: (path) => repo.exportFiles().files.get(path),
-        }),
-      ).ok,
-    ).toBe(true);
-    repo.undoOrigins([ONE, TWO, THREE]);
-    expect(repo.getState().files["code/two.js"]).toBe("// repo\n");
 
     // Only because they are not asked for: given along, they go too.
     const asked = threeTurns();
@@ -255,14 +241,6 @@ describe("taking back several turns at once", () => {
       [THREE, "nothing-to-undo"],
     ]);
     expect(store.undoOrigins(["user"])).toMatchObject({ ok: false });
-  });
-
-  it("says nothing goes back while the project is read only", () => {
-    const store = threeTurns();
-    store.readOnly = true;
-    expect(store.undoOrigins([ONE], { dryRun: true })).toMatchObject({ ok: false });
-    expect(store.undoOrigins([ONE])).toMatchObject({ ok: false });
-    expect(store.canUndoOrigin(ONE)).toBe(true);
   });
 });
 

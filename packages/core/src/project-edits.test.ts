@@ -14,9 +14,9 @@ import {
 } from "./store.ts";
 
 /**
- * The commands of the project properties (docs/design/settings-and-properties.md of AnimaQuill
- * Cloud, 5 and S-B): each one checks before it writes, goes back with undo, and is refused while
- * the project is read-only or locked; changes reach another copy of the document.
+ * The commands of the project properties: each one checks before it writes, goes back with undo,
+ * and is refused while the project is read-only or locked; changes reach another copy of the
+ * document.
  */
 
 const AI = aiTask("t1");
@@ -129,14 +129,6 @@ describe("each command of the project properties", () => {
         expect(seen(other)).toEqual(seen(store));
       });
 
-      it("is refused while the project is read-only, and changes nothing", () => {
-        const store = open();
-        const before = structuredClone(seen(store));
-        store.readOnly = true;
-        expect(failure(store.execute(call)).code).toBe("read-only");
-        expect(seen(store)).toEqual(before);
-      });
-
       it("is refused while the project is locked, also to AI", () => {
         const store = open();
         success(
@@ -157,45 +149,6 @@ describe("each command of the project properties", () => {
       });
     });
   }
-});
-
-describe("project.setDefaultStorage", () => {
-  const set = (defaultStorage: unknown) => ({
-    type: "project.setDefaultStorage",
-    params: { defaultStorage },
-  });
-
-  it("writes where new assets go, takes it away with null, and goes back with undo", () => {
-    const store = open();
-    success(store.execute(set(null)));
-    expect(manifest(store).defaultStorage).toBeUndefined();
-    success(store.execute(set({ kind: "local" })));
-    expect(manifest(store).defaultStorage).toEqual({ kind: "local" });
-    expect(store.exportFiles().problems).toEqual([]);
-    expect(store.exportFiles().files.get("animaquill.json")).toContain(
-      '"defaultStorage": { "kind": "local" }',
-    );
-    const other = twin(store);
-    sync(store, other);
-    expect(manifest(other).defaultStorage).toEqual({ kind: "local" });
-    success(store.execute(set(null)));
-    expect(manifest(store).defaultStorage).toBeUndefined();
-    expect(store.exportFiles().files.get("animaquill.json")).not.toContain("defaultStorage");
-    success(store.undo());
-    expect(manifest(store).defaultStorage).toEqual({ kind: "local" });
-    success(store.undo());
-    expect(manifest(store).defaultStorage).toBeUndefined();
-    success(store.undo());
-    expect(manifest(store).defaultStorage).toEqual({ kind: "local" });
-  });
-
-  it("is for people only, and takes no kind it does not know", () => {
-    const store = open();
-    expect(failure(store.execute(set({ kind: "lfs" }), { origin: AI })).code).toBe("user-only");
-    expect(failure(store.execute(set({ kind: "platform" }))).code).toBe("invalid-params");
-    expect(failure(store.execute(set({ kind: "lfs", store: "a" }))).code).toBe("invalid-params");
-    expect(manifest(store).defaultStorage).toEqual({ kind: "local" });
-  });
 });
 
 describe("project.setDescription", () => {

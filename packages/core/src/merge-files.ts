@@ -3,7 +3,6 @@ import {
   LanguageId,
   MANIFEST_FILE,
   RelativePath,
-  isElsewhere,
   isSameHash,
   retiredFadesIn,
   type Libraries,
@@ -11,26 +10,22 @@ import {
   type Problem,
 } from "@animaquill/schema";
 import type { z } from "zod";
-import { CommandError, Draft, fail } from "./draft.ts";
+import { CommandError, Draft } from "./draft.ts";
 import type { CommandFailure } from "./failures.ts";
 import { isSourceFile, isUser, readDocument } from "./import-file.ts";
 import { linesOf, mergeText, type LineRange } from "./merge-text.ts";
 import {
   entryOf,
   orderedSections,
-  type Here,
   orderedTracks,
-  placedAssets,
   stateToProject,
   type ProjectState,
   type TimelineState,
 } from "./model.ts";
 import { USER } from "./origin.ts";
 import { deepEqual, getIn, settled, type Patch } from "./patch.ts";
-import { writeAssets } from "./places.ts";
 import { isNoneOfIt } from "./read-folder.ts";
 import { danglingAt } from "./references.ts";
-import { insertionOf, type Insertion } from "./doubled-text.ts";
 import { isTooLargeSource } from "./source-size.ts";
 import { assetsNamedIn, codeUsingAsset } from "./scene-plan.ts";
 import { isContainer, isStanding, type Path } from "./structure.ts";
@@ -114,34 +109,20 @@ export interface MergedFile {
    * editor kept its own side of something, or had changes there that were not written yet.
    */
   readonly rewrite: boolean;
-  /**
-   * For code that came in just as the file has it, over what the editor had: what that inserted,
-   * see `insertionOf`. Where the same change comes once more by another way, as from GitHub and
-   * from a folder that is a clone of the repository, the new lines are there twice, which
-   * `undoubled` finds.
-   */
-  readonly copied?: Insertion;
 }
 
 /**
- * What a conflict is about, which says what its two values are, and whether the other side can be
- * taken with `conflict.take`:
+ * What a conflict is about, which says what its two values are:
  * - `value`: one value, or a whole thing that one side took away and the other changed, or both
  *   brought under one id. Values are the way the project has them, apart from the number that
  *   says the order of a track or a section, which `order` is about.
  * - `lines`: lines of code, the editor's lines and the file's.
  * - `file`: a whole file of code, taken away on one side and changed on the other, or new on both.
  * - `order`: the order of tracks or sections, as their ids in a row.
- * - `asset-file`: which file an asset has, or where that file is kept, which goes as a whole. It
- *   cannot be taken from the other side without that file, so only people can settle it.
- * - `removed-link`: what the file starts to point at, which the editor took away. Only people can
- *   settle that, by bringing it back or by changing what points at it.
- * - `check-duplicate`: a file of code that the same change may have come into twice, by two ways
- *   that did not hear of each other, such as from GitHub and from a folder that is a clone of the
- *   repository, where it is not what `undoubled` can put right. Only people can tell.
+ * - `asset-file`: which file an asset has, which goes as a whole.
+ * - `removed-link`: what the file starts to point at, which the editor took away.
  */
-export type ConflictKind =
-  "value" | "lines" | "file" | "order" | "asset-file" | "removed-link" | "check-duplicate";
+export type ConflictKind = "value" | "lines" | "file" | "order" | "asset-file" | "removed-link";
 
 /** Something both sides changed, each in its own way. What the editor had stays. */
 export interface MergeConflict {
@@ -164,11 +145,6 @@ export interface MergeConflict {
    * file of code, or its order. Undefined where the folder took it away.
    */
   readonly theirs?: unknown;
-  /**
-   * For lines of code: the lines right before and after the editor's, where there are any, to find
-   * them again in a text that changed since, see `conflict.take`.
-   */
-  readonly around?: { readonly before?: string; readonly after?: string };
 }
 
 /** A conflict as the merge finds it, before it is said in words. */
@@ -192,11 +168,6 @@ export interface MergeContext {
   /** See `BaseOf`. Without it, whatever could be in the folder counts as there. */
   readonly baseOf: BaseOf | undefined;
   readonly memory?: MergeMemory;
-  /**
-   * Where the files of assets are kept as counts for the files of the batch, see `Here`: the same
-   * as they were written with, so that assets.json reads the same on both sides.
-   */
-  readonly here?: Here | undefined;
 }
 
 /** The kinds of files the project keeps, in the order they go into it. See `rankOf`. */
@@ -286,8 +257,6 @@ function fileOf(path: Path): string {
     case "manifest":
       return MANIFEST_FILE;
     case "assets":
-    // Where the file of an asset is kept is in its entry in assets.json, see `writeAssets`.
-    case "places":
       return "assets.json";
     case "libraries":
       return "libraries.json";
@@ -345,13 +314,10 @@ function withoutVersions(timeline: TimelineState | undefined): Timeline | undefi
   return rest;
 }
 
-/**
- * What the project holds of a file, as the file has it: assets with where their files are, as counts
- * `here`, see `Here`.
- */
-function valueIn(state: ProjectState, { kind, at }: Place, here?: Here): unknown {
+/** What the project holds of a file. */
+function valueIn(state: ProjectState, { kind, at }: Place): unknown {
   if (kind === "timeline") return withoutVersions(entryOf(state.timelines, at[1] as string));
-  return kind === "assets" ? placedAssets(state, here) : getIn(state, at);
+  return getIn(state, at);
 }
 
 /** Only so that a version can be read when its timeline is not there. */
@@ -501,11 +467,8 @@ function mergeChanged(
   return mergeEntries(path, base, ours, theirs, conflicts);
 }
 
-/**
- * What goes with the file of an asset: another file is of another size, and somewhere else. Where
- * it is kept is about the content that `hash` says, so these come from one side as a whole.
- */
-const FILE_FIELDS: readonly string[] = ["hash", "size", "storage", "url"];
+/** What goes with the file of an asset, which comes from one side as a whole: one content, one size. */
+const FILE_FIELDS: readonly string[] = ["hash", "size"];
 
 const assetPart = (value: unknown, keep: boolean): Plain =>
   Object.fromEntries(
@@ -521,10 +484,7 @@ const isSameContent = (a: unknown, b: unknown): boolean =>
 /**
  * An asset, as merges go: its own fields one by one, and its file as a whole, from the side that has
  * another one, see `FILE_FIELDS`. Where both have another file, the editor's stays, and that is a
- * conflict. Where the folder has another file and says of it what was said of the one before, that
- * is about the one before: the new file is only here, as when people replace a file. Where both have
- * the same one, its fields merge one by one, as long as that says no more than a side did, see
- * `sameFile`.
+ * conflict. Where both have the same one, its fields merge one by one.
  */
 function mergeAsset(
   path: Path,
@@ -539,35 +499,18 @@ function mergeAsset(
   let file: Plain;
   if (isTheirs && !isOurs) {
     file = assetPart(theirs, true);
-    const before = assetPart(base, true);
-    const isSaid = file.storage !== before.storage || file.url !== before.url;
-    if (!isSaid && typeof file.storage === "string" && isElsewhere(file.storage)) {
-      delete file.url;
-      file.storage = "local";
-    }
   } else if (isOurs && !isTheirs) {
     file = assetPart(ours, true);
   } else if (isOurs && isTheirs && !isSameContent(mine, theirsNow)) {
     conflicts.push({ path: [...path, "hash"], ours: mine, theirs: theirsNow, kind: "asset-file" });
     file = assetPart(ours, true);
   } else {
-    const [before = {}, editor = {}, folder = {}] = [base, ours, theirs].map((value) =>
+    const inner: Found[] = [];
+    const [was = {}, editor = {}, folder = {}] = [base, ours, theirs].map((value) =>
       assetPart(value, true),
     );
-    const found = conflicts.length;
-    const inner: Found[] = [];
-    const merged = mergeEntries(path, before, editor, folder, inner) ?? {};
+    file = mergeEntries(path, was, editor, folder, inner) ?? {};
     for (const each of inner) conflicts.push({ ...each, kind: "asset-file" });
-    const checked = sameFile(merged, before, editor, folder);
-    if (checked === undefined && conflicts.length === found) {
-      conflicts.push({
-        path: [...path, "storage"],
-        ours: editor.storage,
-        theirs: folder.storage,
-        kind: "asset-file",
-      });
-    }
-    file = checked ?? editor;
   }
   const rest = mergeEntries(
     path,
@@ -577,32 +520,6 @@ function mergeAsset(
     conflicts,
   );
   return { ...rest, ...file };
-}
-
-/** Whether two sides say the same about where a file is. */
-const isSamePlace = (a: Plain, b: Plain): boolean => a.storage === b.storage && a.url === b.url;
-
-/**
- * The file of an asset, merged field by field where all three sides have one content, as it is to
- * be: what says a file is elsewhere has to have been said of that file, as one side has it, with
- * the size it had there, for other computers to get the file by its hash and check it by its size.
- * Where it is said is the side that said it anew, or the base, where nobody did. That side's size
- * goes with it where the merge left the size out, as the folder can for a file only here: one
- * content has one size. Another size than that is another file, which is only here, as when people
- * replace a file. Undefined where the merge put together a place that no side said: both changed
- * where the file is, each in another way, and the editor's file is to stay as a whole, `editor`.
- */
-function sameFile(merged: Plain, base: Plain, editor: Plain, folder: Plain): Plain | undefined {
-  if (typeof merged.storage !== "string" || !isElsewhere(merged.storage)) return merged;
-  const saying =
-    [editor, folder].find((side) => !isSamePlace(side, base) && isSamePlace(side, merged)) ??
-    (isSamePlace(base, merged) ? base : undefined);
-  if (!saying) return undefined;
-  if (merged.size === undefined && saying.size !== undefined)
-    return { ...merged, size: saying.size };
-  if (merged.size === saying.size) return merged;
-  const { url: _url, ...rest } = merged;
-  return { ...rest, storage: "local" };
 }
 
 /**
@@ -666,7 +583,6 @@ function mergeCode(
   const lines = merged.conflicts.length > 0 ? linesOf(theirs) : [];
   const now = merged.conflicts.length > 0 ? linesOf(merged.text) : [];
   for (const { at, theirs: range } of merged.conflicts) {
-    const [before, after] = [now[at.from - 1], now[at.to]];
     conflicts.push({
       file,
       path,
@@ -674,10 +590,6 @@ function mergeCode(
       lines: at,
       ours: now.slice(at.from, at.to).join(""),
       theirs: lines.slice(range.from, range.to).join(""),
-      around: {
-        ...(before !== undefined && { before }),
-        ...(after !== undefined && { after }),
-      },
     });
   }
   return merged.text;
@@ -865,7 +777,7 @@ interface Doc extends Place {
  * Puts what a file is to be into a draft. A timeline keeps the versions the draft has, which are
  * files of their own. Returns false for a version whose timeline is not there.
  */
-function put(draft: Draft, { kind, at }: Place, value: unknown, here?: Here): boolean {
+function put(draft: Draft, { kind, at }: Place, value: unknown): boolean {
   if (kind === "source") {
     const now = entryOf(draft.state.files, at[1] as string);
     if (value === undefined) {
@@ -873,10 +785,6 @@ function put(draft: Draft, { kind, at }: Place, value: unknown, here?: Here): bo
     } else if (now !== value) {
       draft.setText(at, value as string);
     }
-    return true;
-  }
-  if (kind === "assets") {
-    writeAssets(draft, value as ProjectState["assets"], here);
     return true;
   }
   const owner = entryOf(draft.state.timelines, at[1] as string);
@@ -931,7 +839,6 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
   tags: "标签",
   cover: "封面",
   credits: "署名",
-  defaultStorage: "默认存储空间",
   fps: "帧率",
 };
 
@@ -957,8 +864,6 @@ function named(state: ProjectState, path: Path): string {
       return id ? `项目的${FIELD_NAMES[id] ?? ` ${id}`}` : "项目信息";
     case "assets":
       return id ? ofField(`素材“${nameIn(state.assets, id)}”`) : "素材表";
-    case "places":
-      return id ? `素材“${nameIn(state.assets, id)}”的存放位置` : "素材表";
     case "notes":
       return id ? ofField(`批注“${id}”`) : "批注";
     case "libraries":
@@ -1222,7 +1127,6 @@ function partOf(state: ProjectState, places: readonly Place[]): ProjectState {
   for (const { kind, at } of places) {
     const id = at[1] as string;
     if (kind === "assets" && state.assets) part.assets = state.assets;
-    if (kind === "assets" && state.places) part.places = state.places;
     if (kind === "libraries" && state.libraries) part.libraries = state.libraries;
     if (kind === "lock" && state.lock) part.lock = state.lock;
     if (kind === "notes" && state.notes) part.notes = state.notes;
@@ -1375,7 +1279,7 @@ interface Admitted {
 export function planMerge(
   draft: Draft,
   changes: readonly FileChange[],
-  { baseOf, memory, here }: MergeContext,
+  { baseOf, memory }: MergeContext,
 ): FileMerge {
   const before = draft.state;
   const { origin } = draft;
@@ -1439,7 +1343,7 @@ export function planMerge(
             ? known.value
             : readQuietly(before, path, place, baseText).value;
     if (text !== undefined && place.kind !== "source") remember(memory, path, text, next.value);
-    const ours = valueIn(before, place, here);
+    const ours = valueIn(before, place);
     const found: Found[] = [];
     let merged: unknown;
     if (place.kind === "source") {
@@ -1506,7 +1410,7 @@ export function planMerge(
         continue;
       }
     }
-    if (!put(planned, doc, doc.merged, here)) {
+    if (!put(planned, doc, doc.merged)) {
       const message = `没有这条时间轴：${doc.at[1]}`;
       block(doc, { severity: "error", code: "timeline-missing", file: doc.change.path, message });
     }
@@ -1516,7 +1420,7 @@ export function planMerge(
   const theirsOf = () => {
     if (folderState) return folderState;
     const theirs = new Draft(before, USER);
-    for (const doc of inRank(docs, ({ next }) => next)) put(theirs, doc, doc.next, here);
+    for (const doc of inRank(docs, ({ next }) => next)) put(theirs, doc, doc.next);
     folderState = theirs.state;
     return folderState;
   };
@@ -1631,11 +1535,10 @@ export function planMerge(
   /** Whether the project holds what a file has, which is asked more than once. See `isSame`. */
   const sameAsFile = new Map<Doc, { readonly held: unknown; readonly same: boolean }>();
   const holdsFile = (state: ProjectState, doc: Doc) => {
-    // Assets as the file has them, with their places: the same object while neither changed.
-    const held = doc.kind === "assets" ? placedAssets(state, here) : getIn(state, doc.at);
+    const held = getIn(state, doc.at);
     const was = sameAsFile.get(doc);
     if (was && was.held === held && typeof held === "object") return was.same;
-    const same = isSame(doc, valueIn(state, doc, here), doc.next);
+    const same = isSame(doc, valueIn(state, doc), doc.next);
     sameAsFile.set(doc, { held, same });
     return same;
   };
@@ -1831,7 +1734,7 @@ export function planMerge(
     }
 
     // What would be broken where neither the project before nor the folder was waits, file by file.
-    const broken = brokenBy(before, theirsOf, state, paths, docs, errorsBefore, holdsFile, here);
+    const broken = brokenBy(before, theirsOf, state, paths, docs, errorsBefore, holdsFile);
     if (broken.length > 0) {
       const waited = new Set(docs.filter(({ blocked }) => blocked));
       for (const problem of broken) {
@@ -1901,16 +1804,7 @@ export function planMerge(
     const doc = byFile.get(path);
     if (isWaiting(path)) return { path, status: "blocked", base, rewrite: false };
     if (!doc) return { path, status: "ignored", base: text, rewrite: false };
-    const merged = { path, status: "merged", base: text } as const;
-    const rewrite = !holdsFile(admitted.draft.state, doc);
-    // Code that came in as the file has it, over what the editor had.
-    const was = doc.kind === "source" ? entryOf(before.files, path) : undefined;
-    const now = doc.next as string | undefined;
-    const copied =
-      was !== undefined && now !== undefined && was !== now && !rewrite
-        ? insertionOf(was, now)
-        : undefined;
-    return { ...merged, rewrite, ...(copied && { copied }) };
+    return { path, status: "merged", base: text, rewrite: !holdsFile(admitted.draft.state, doc) };
   });
   return {
     files,
@@ -1937,7 +1831,6 @@ function brokenBy(
   docs: readonly Doc[],
   errorsBefore: ReadonlyMap<string, Problem>,
   holdsFile: (state: ProjectState, doc: Doc) => boolean,
-  here: Here | undefined,
 ): readonly Problem[] {
   const broken: Problem[] = [];
   const linksIn = (state: ProjectState) =>
@@ -1962,7 +1855,7 @@ function brokenBy(
       !doc.blocked &&
       doc.kind !== "source" &&
       !holdsFile(merged, doc) &&
-      !isSame(doc, valueIn(merged, doc, here), valueIn(before, doc, here)),
+      !isSame(doc, valueIn(merged, doc), valueIn(before, doc)),
   );
   const invalid = mixed.length > 0 ? stateToProject(partOf(merged, mixed)).problems : [];
   if (invalid.length > 0) {
@@ -1995,199 +1888,3 @@ function brokenBy(
   }
   return broken;
 }
-
-/** A conflict as a merge said it, see `MergeConflict`, to take the other side of it. */
-export interface TakenConflict {
-  readonly file: string;
-  readonly path: Path;
-  readonly kind: ConflictKind;
-  readonly lines?: LineRange | undefined;
-  readonly ours?: unknown;
-  readonly theirs?: unknown;
-  readonly around?:
-    { readonly before?: string | undefined; readonly after?: string | undefined } | undefined;
-}
-
-/** Why the other side of a conflict cannot be taken, see `takeTheirs`. */
-type NotTaken = "manual" | "changed" | "not-found" | "would-break";
-
-/** Whether `lines` has `pattern` at `at`. */
-const hasLinesAt = (lines: readonly string[], pattern: readonly string[], at: number) =>
-  pattern.every((line, index) => lines[at + index] === line);
-
-/**
- * Where the editor's lines of a conflict are in a text, with the lines around them: only where that
- * is one place. Before the first line or after the last there is nothing, which pins them to the
- * start or the end.
- */
-function findLines(
-  lines: readonly string[],
-  mine: readonly string[],
-  around: TakenConflict["around"],
-): number | undefined {
-  const before = around?.before === undefined ? [] : [around.before];
-  const after = around?.after === undefined ? [] : [around.after];
-  const pattern = [...before, ...mine, ...after];
-  if (pattern.length === 0) return lines.length === 0 ? 0 : undefined;
-  const found: number[] = [];
-  for (let at = 0; at + pattern.length <= lines.length; at++) {
-    if (before.length === 0 && at !== 0) break;
-    if (after.length === 0 && at + pattern.length !== lines.length) continue;
-    if (hasLinesAt(lines, pattern, at)) found.push(at + before.length);
-    if (found.length > 1) return undefined;
-  }
-  return found[0];
-}
-
-/** The order numbers that put the tracks or sections of a timeline in the order of `wanted`. */
-function ordersFor(
-  timeline: TimelineState,
-  level: keyof typeof LEVELS_IN_ORDER,
-  wanted: readonly string[],
-): ReadonlyMap<string, number> {
-  const items = LEVELS_IN_ORDER[level](timeline);
-  const now = sequenceOf(items);
-  return mergeOrder(now, items, wanted, new Set(now)).orders;
-}
-
-/**
- * Takes the other side of a conflict, where the editor's side stayed, see `MergeConflict`: the value,
- * the order, the lines of code or the whole file of code, as the file had it. Only while the project
- * still has the editor's side there: anything else is a change made since, which is not to be
- * written over, and the conflict is out of date (`changed`). Where the project has the other side
- * already, nothing happens. Lines of code are found by what they are, with the lines around them,
- * only where that is one place (`not-found`). Which file an asset has and what the file points at
- * that the editor took away only people can settle (`manual`). What it writes is checked like a
- * file that comes in: no document that was valid becomes invalid, which the store checks of every
- * command, and nothing new points at what is not there (`would-break`).
- */
-export function takeTheirs(draft: Draft, conflict: TakenConflict): void {
-  const { file, path, kind, ours, theirs } = conflict;
-  const refuse = (why: NotTaken): never => fail("conflict-not-taken", { why, file });
-  if (kind === "asset-file" || kind === "removed-link" || kind === "check-duplicate") {
-    refuse("manual");
-  }
-  const place = placeOf(file);
-  if (!place || isProblem(place) || !startsWith(path, place.at)) return refuse("not-found");
-  const before = draft.state;
-  const inside = path.slice(place.at.length);
-  const isText = (value: unknown): value is string | undefined =>
-    value === undefined || typeof value === "string";
-  switch (kind) {
-    case "file": {
-      if (place.kind !== "source" || !isText(ours) || !isText(theirs)) return refuse("not-found");
-      const now = entryOf(before.files, file);
-      if (now === theirs) return;
-      if (now !== ours) refuse("changed");
-      put(draft, place, theirs);
-      break;
-    }
-    case "lines": {
-      const now = entryOf(before.files, file);
-      if (place.kind !== "source" || now === undefined || typeof theirs !== "string") {
-        return refuse("not-found");
-      }
-      if (typeof ours !== "string") return refuse("not-found");
-      const lines = linesOf(now);
-      const mine = linesOf(ours);
-      const at = findLines(lines, mine, conflict.around);
-      if (at === undefined) {
-        // Taken already, where the file's lines are there instead, in the same place.
-        if (findLines(lines, linesOf(theirs), conflict.around) !== undefined) return;
-        return refuse("not-found");
-      }
-      const next = [...lines.slice(0, at), theirs, ...lines.slice(at + mine.length)].join("");
-      put(draft, place, next);
-      break;
-    }
-    case "order": {
-      const [level] = inside;
-      const timeline = entryOf(before.timelines, place.at[1] as string);
-      if (
-        place.kind !== "timeline" ||
-        inside.length !== 1 ||
-        (level !== "tracks" && level !== "sections") ||
-        !timeline ||
-        !Array.isArray(theirs) ||
-        !theirs.every((id) => typeof id === "string")
-      ) {
-        return refuse("not-found");
-      }
-      const now = sequenceIn(level, timeline);
-      if (deepEqual(now, theirs)) return;
-      if (!deepEqual(now, ours)) refuse("changed");
-      for (const [id, order] of ordersFor(timeline, level, theirs)) {
-        const items: Readonly<Record<string, Ordered>> = timeline[level];
-        if (entryOf(items, id)?.order !== order) {
-          draft.set([...place.at, level, id, "order"], order);
-        }
-      }
-      break;
-    }
-    default: {
-      const value = valueIn(before, place);
-      const [level, id = ""] = inside;
-      const isOrdered = level === "tracks" || level === "sections";
-      // The number of a track or a section says nothing on its own, only together with the others.
-      const isItem = place.kind === "timeline" && isOrdered && inside.length === 2;
-      const plain = (item: unknown) =>
-        isItem && isPlain(item) ? { ...item, order: undefined } : item;
-      const now = getIn(value, inside);
-      if (deepEqual(plain(now), plain(theirs))) return;
-      if (!deepEqual(plain(now), plain(ours))) refuse("changed");
-      let next = theirs;
-      if (isItem && isPlain(theirs)) {
-        // A track or a section that comes back goes last, one that stays keeps its place.
-        const items = (fieldOf(value, level) ?? {}) as Readonly<Record<string, Ordered>>;
-        const order =
-          entryOf(items, id)?.order ??
-          Math.max(-1, ...Object.values(items).map((item) => item.order)) + 1;
-        next = { ...theirs, order };
-      }
-      put(draft, place, withInner(value, inside, next));
-      break;
-    }
-  }
-  const written = draft.steps.map(({ patch }) => patch.path);
-  const known = new Set(written.flatMap((each) => danglingAt(before, each)));
-  if (written.flatMap((each) => danglingAt(draft.state, each)).some((link) => !known.has(link))) {
-    refuse("would-break");
-  }
-}
-
-/**
- * A conflict that is found after a merge, said as a merge says its own, so that `conflict.take`
- * takes it the same way: where a change made without the merge, which arrives after it, took away
- * what the merge wrote, or the merge what the change did, see late-writes.ts. `ours` is what the
- * project has there, `theirs` what went; either can be nothing, for what is not there.
- */
-export function conflictAt(
-  state: ProjectState,
-  {
-    path,
-    kind,
-    ours,
-    theirs,
-  }: {
-    readonly path: Path;
-    readonly kind: ConflictKind;
-    readonly ours?: unknown;
-    readonly theirs?: unknown;
-  },
-): MergeConflict {
-  const unnamed: Unnamed = {
-    file: fileOf(path),
-    path,
-    kind,
-    ...(ours !== undefined && { ours }),
-    ...(theirs !== undefined && { theirs }),
-  };
-  return { ...unnamed, label: labelOf(state, unnamed) };
-}
-
-/** The tracks or the sections of a timeline by their ids in their order, as `order` conflicts say it. */
-export const orderAt = (
-  state: ProjectState,
-  timeline: string,
-  level: "tracks" | "sections",
-): readonly string[] => sequenceIn(level, withoutVersions(entryOf(state.timelines, timeline)));

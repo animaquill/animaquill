@@ -1,8 +1,7 @@
 declare const TextEncoder: new () => { encode(text: string): Uint8Array };
 
 /**
- * A file that size is not code anybody writes. A platform takes no file larger in a change, see
- * `checkWritten`, nor a change much larger: the editor and a platform keep to the same limit.
+ * A file that size is not code anybody writes: no change writes one larger, and none reads one in.
  */
 export const MAX_SOURCE_BYTES = 8 * 1024 ** 2;
 

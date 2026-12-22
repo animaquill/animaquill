@@ -97,7 +97,7 @@ function success(result: CommandResult) {
   return result;
 }
 
-/** A second copy of the project, as on another device. */
+/** A second copy of the project, as in another window. */
 function twin(store: ProjectStore): ProjectStore {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, Y.encodeStateAsUpdate(store.doc), "sync");
@@ -596,7 +596,6 @@ describe("assets", () => {
     kind: "video",
     name: "采访.mp4",
     path: "assets/a.mp4",
-    storage: "local",
     info: { duration: "6" },
   };
 
@@ -2489,7 +2488,7 @@ describe("two devices writing different properties", () => {
     const b = twin(a);
     const asset = (id: string) => ({
       id,
-      asset: { kind: "image", path: `assets/${id}.png`, storage: "local", hash: `sha256-${id}` },
+      asset: { kind: "image", path: `assets/${id}.png`, hash: `sha256-${id}` },
     });
     success(a.execute({ type: "asset.add", params: asset("one") }));
     success(b.execute({ type: "asset.add", params: asset("two") }));
@@ -3134,7 +3133,7 @@ describe("taking several steps back in a row", () => {
     expect(keys(store)).toEqual(["0", "1"]);
   });
 
-  it("stops where somebody on another device changed it", () => {
+  it("stops where somebody in another window changed it", () => {
     const a = freshProject();
     const b = twin(a);
     setKey(a, "0");
@@ -3347,7 +3346,7 @@ describe("taking back a write the document no longer holds", () => {
     expect(opacity(store)).toBe(0.2);
   });
 
-  it("does not take back an AI task from the same value on another device", () => {
+  it("does not take back an AI task from the same value in another window", () => {
     const a = freshProject();
     setOpacity(a, 0.2, { origin: AI });
     const b = twin(a);
@@ -3717,50 +3716,6 @@ describe("a step that cannot go back", () => {
   });
 });
 
-describe("a project that is only to be looked at", () => {
-  it("takes no change from anyone while it is so, and keeps its history", () => {
-    const store = freshProject();
-    setOpacity(store, 0.5);
-    setOpacity(store, 0.6, { origin: AI });
-    const before = store.encodeState();
-    store.readOnly = true;
-    const code = (result: CommandResult | UndoResult) =>
-      result.ok ? undefined : result.error.code;
-    const set = (options: ExecuteOptions = {}) =>
-      edit(store, "c", { path: "opacity", op: "set", value: 0.7 }, options);
-    expect(code(set())).toBe("read-only");
-    expect(code(set({ origin: AI }))).toBe("read-only");
-    expect(code(set({ dryRun: true }))).toBe("read-only");
-    expect(code(store.undo())).toBe("read-only");
-    expect(code(store.redo())).toBe("read-only");
-    expect(code(store.undoTask("task-1"))).toBe("read-only");
-    expect(code(store.importFile(MAIN, JSON.stringify(timeline(store)), { origin: USER }))).toBe(
-      "read-only",
-    );
-    const text = JSON.stringify(timeline(store));
-    const merged = store.mergeFiles([{ path: MAIN, text, base: text }], {
-      origin: folderBatch("b"),
-      baseOf: () => undefined,
-    });
-    expect(merged.ok ? undefined : merged.error.code).toBe("read-only");
-    expect(store.hasAllOf(before)).toBe(true);
-    expect(store.encodeState()).toEqual(before);
-    expect(opacity(store)).toBe(0.6);
-    // Once it can be edited again, nothing was lost on the way.
-    store.readOnly = false;
-    taken(store.undoTask("task-1"));
-    expect(opacity(store)).toBe(0.5);
-    taken(store.undo());
-    expect(opacity(store)).toBeUndefined();
-    // What others did comes in all the same.
-    store.readOnly = true;
-    const other = twin(store);
-    setOpacity(other, 0.9);
-    sync(other, store);
-    expect(opacity(store)).toBe(0.9);
-  });
-});
-
 describe("what is on a locked track", () => {
   /** In the example, 叠加 is locked, with clip_lottie and clip_idea on it. */
   const LOCKED = "track_overlay";
@@ -3889,7 +3844,7 @@ describe("a level taken back one entry at a time", () => {
 
   it("does the same for assets", () => {
     const store = freshProject();
-    const asset = (id: string) => ({ kind: "image", path: `assets/${id}.png`, storage: "local" });
+    const asset = (id: string) => ({ kind: "image", path: `assets/${id}.png` });
     const assets = { one: asset("one"), two: asset("two") };
     success(store.importFile("assets.json", JSON.stringify({ assets }), { origin: USER }));
     const changed = { ...asset("two"), hash: "sha256-b" };
@@ -3932,7 +3887,7 @@ describe("a level taken back one entry at a time", () => {
 });
 
 describe("taking back what something else came to depend on", () => {
-  const image = { kind: "image", path: "assets/p.png", storage: "local" };
+  const image = { kind: "image", path: "assets/p.png" };
   const addAsset = (store: ProjectStore, options: ExecuteOptions = {}) =>
     success(store.execute({ type: "asset.add", params: { id: "pic", asset: image } }, options));
   const videoTrack = (store: ProjectStore) =>
@@ -4296,9 +4251,7 @@ describe("taking back what something else came to depend on", () => {
       const { assets } = store.getState();
       rewrite(store, "assets.json", without("studio-loop"));
       const broken = store.getState();
-      // Its file again, here: what people bring in is only here, wherever it was before.
-      const { url: _url, ...before } = assets?.["studio-loop"] ?? {};
-      const asset = { ...before, storage: "local" };
+      const asset = assets?.["studio-loop"];
       success(store.execute({ type: "asset.add", params: { id: "studio-loop", asset } }));
       expect(store.getState()).not.toEqual(broken);
       taken(store.undo());
@@ -4630,11 +4583,16 @@ describe("a version file for a timeline that is not there", () => {
 });
 
 /**
- * What a state from before transitions reads as now: the fades of clips and the transitions of
- * timelines are no part of a project any more, see `isRetired`.
+ * What a state from back then reads as now: the fades of clips, the transitions of timelines, and
+ * where the files of assets were stored are no part of a project any more, see `isRetired`.
  */
 function withoutRetired(state: any): any {
   const now = structuredClone(state);
+  delete now.manifest.defaultStorage;
+  for (const asset of Object.values(now.assets) as any[]) {
+    delete asset.storage;
+    delete asset.url;
+  }
   for (const each of Object.values(now.timelines) as any[]) {
     delete each.transitions;
     for (const piece of Object.values(each.clips) as any[]) {
@@ -4704,7 +4662,7 @@ describe("a real document from when assets, notes and properties had maps of the
   it("writes next to them, where two windows cannot get in each other's way", () => {
     const store = saved();
     setProperty(store, "opacity", 0.1, {}, "clip_interview");
-    const asset = { kind: "image", path: "assets/n.png", storage: "local" };
+    const asset = { kind: "image", path: "assets/n.png" };
     success(store.execute({ type: "asset.add", params: { id: "new", asset } }));
     rewrite(store, "notes.json", (document: { notes: { id: string; text: string }[] }) => {
       for (const note of document.notes) if (note.id === "note_later") note.text = "看过了";
@@ -4842,7 +4800,7 @@ describe("a real document from when assets, notes and properties had maps of the
 
   it("takes changes to assets", () => {
     const store = saved();
-    const asset = { kind: "image", path: "assets/n.png", storage: "local" };
+    const asset = { kind: "image", path: "assets/n.png" };
     success(store.execute({ type: "asset.add", params: { id: "new", asset } }));
     success(store.execute({ type: "asset.remove", params: { asset: "later" } }));
     const { assets } = reopened(store).getState();
@@ -4897,7 +4855,7 @@ describe("a real document from when assets, notes and properties had maps of the
     const b = twin(a);
     setProperty(a, "transform.y", 1, {}, "clip_interview");
     setProperty(b, "transform.scale", 2, {}, "clip_interview");
-    const asset = { kind: "image", path: "assets/n.png", storage: "local" };
+    const asset = { kind: "image", path: "assets/n.png" };
     success(a.execute({ type: "asset.add", params: { id: "from-a", asset } }));
     success(b.execute({ type: "asset.add", params: { id: "from-b", asset } }));
     sync(a, b);
@@ -5667,7 +5625,7 @@ describe("ids that every object knows", () => {
       success(store.execute({ type: "clip.add", params: { timeline: "main", track, ...added } }));
       success(edit(store, name, { path: "opacity", op: "set", value: 0.5 }));
       expect(timeline(store).clips[name]?.properties).toEqual({ opacity: 0.5 });
-      const asset = { kind: "image", path: "assets/a.png", storage: "local" };
+      const asset = { kind: "image", path: "assets/a.png" };
       success(store.execute({ type: "asset.add", params: { id: name, asset } }));
       expect(store.exportFiles().problems).toEqual([]);
     });
@@ -5961,7 +5919,7 @@ describe("a project saved before positions became world coordinates", () => {
 
   it("can take in more files, and take away the ones it had", () => {
     const store = saved();
-    const asset = { kind: "image", path: "assets/b.png", storage: "local", hash: "sha256-b" };
+    const asset = { kind: "image", path: "assets/b.png", hash: "sha256-b" };
     success(store.execute({ type: "asset.add", params: { id: "picture", asset } }));
     expect(Object.keys(store.getState().assets ?? {}).toSorted()).toEqual(["footage", "picture"]);
     success(

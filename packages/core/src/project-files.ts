@@ -3,10 +3,9 @@ import { isSourceFile } from "./import-file.ts";
 import { isNoneOfIt, isToolFolder } from "./read-folder.ts";
 
 /**
- * Which files of a folder, or of a repository, are the project's, as the format has them: its
- * documents, and the code of its scenes and sounds. The editor reads, writes and takes away only
- * these, and so does a platform that saves projects to Git; everything else stays as it is: notes,
- * a README, .git, what belongs to tools. Media files of assets are not among them.
+ * Which files of a folder are the project's, as the format has them: its documents, and the code of
+ * its scenes and sounds. The editor reads, writes and takes away only these; everything else stays as
+ * it is: notes, a README, .git, what belongs to tools. Media files of assets are not among them.
  */
 export const isDocument = (path: string): boolean => documentSchema(path) !== undefined;
 

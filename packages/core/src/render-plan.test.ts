@@ -35,7 +35,7 @@ function setup() {
   run("track.add", { timeline: "main", id: "upper", kind: "video" });
   run("asset.add", {
     id: "a",
-    asset: { kind: "video", path: "assets/a.mp4", storage: "local", hash: "sha256-a" },
+    asset: { kind: "video", path: "assets/a.mp4", hash: "sha256-a" },
   });
   const addClip = (id: string, track: string, extra: object) =>
     run("clip.add", {

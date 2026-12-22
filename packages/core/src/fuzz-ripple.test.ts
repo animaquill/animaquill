@@ -224,7 +224,7 @@ function randomProject(random: Random): ProjectStore {
   }));
   files.set(MAIN, JSON.stringify(timeline));
   const assets = JSON.parse(files.get("assets.json") ?? '{"assets":{}}');
-  assets.assets.pic = { kind: "image", path: "assets/pic.png", storage: "local", hash: "sha256-p" };
+  assets.assets.pic = { kind: "image", path: "assets/pic.png", hash: "sha256-p" };
   files.set("assets.json", JSON.stringify(assets));
   const { store, problems } = ProjectStore.open(files);
   if (!store) throw new Error(JSON.stringify(problems));

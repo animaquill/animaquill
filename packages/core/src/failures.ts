@@ -127,8 +127,6 @@ export const InvalidValue = z.discriminatedUnion("rule", [
   z.strictObject({ rule: z.literal("join-incomplete"), join: z.string() }),
   /** The entry of a sound has to be a script, as it runs in a worker. */
   z.strictObject({ rule: z.literal("sound-entry"), entry: z.string() }),
-  /** Where a file is kept elsewhere cannot be written down without its size. */
-  z.strictObject({ rule: z.literal("size-unknown"), asset: z.string() }),
   /** A moment that has to be on a timeline is at its end or after it. */
   z.strictObject({
     rule: z.literal("time-outside"),
@@ -188,10 +186,7 @@ export const FAILURES = {
   "unknown-command": z.strictObject({ command: z.string() }),
   /** Only a person can do this, or use this parameter. */
   "user-only": z.strictObject({ command: z.string().optional(), param: z.string().optional() }),
-  /** Uploads only write down where files are. */
-  "storage-only": z.strictObject({ command: z.string().optional() }),
   "project-locked": none,
-  "read-only": none,
   "missing-updates": none,
   /** Somebody else changed what this would change since the revision it was given, see `conflicts`. */
   conflict: none,
@@ -304,9 +299,6 @@ export const FAILURES = {
   "invalid-value": InvalidValue,
   "not-moved": z.strictObject({ clip: z.string() }),
   "not-in-use": z.strictObject({ kind: ResourceKind, id: z.string() }),
-  "upload-only": none,
-  /** The file of an asset is not the one an upload is about any more. */
-  "asset-file-changed": z.strictObject({ asset: z.string() }),
 
   // Taking things back.
   "nothing-to-undo": none,
@@ -324,24 +316,6 @@ export const FAILURES = {
   "merge-unsettled": none,
   /** What came in and what the editor has not written yet would break the project together. */
   "merge-would-break": z.strictObject({ why: z.enum(["uses-removed", "breaks"]) }),
-  /**
-   * The other side of a conflict of a merge cannot be taken, see `conflict.take`: only people can
-   * settle it (`manual`), the project changed there since (`changed`), the place or the lines are
-   * not there, or not only once (`not-found`), or it would leave something pointing at nothing
-   * (`would-break`).
-   */
-  "conflict-not-taken": z.strictObject({
-    why: z.enum(["manual", "changed", "not-found", "would-break"]),
-    file: z.string(),
-  }),
-
-  // Temporary copies of a project, see `ProjectCopy`.
-  /** The project is too large to copy: its update has `bytes`, more than `limit`. */
-  "copy-too-large": z.strictObject({ bytes: z.number(), limit: z.number() }),
-  /** The copy was discarded. */
-  "copy-discarded": none,
-  /** A copy cannot do this: take in new assets or files from a folder (`command`). */
-  "not-in-copy": z.strictObject({ command: z.string() }),
 } as const;
 
 export type FailureCode = keyof typeof FAILURES;
@@ -356,9 +330,7 @@ export const GENERAL_FAILURES = [
   "invalid-params",
   "unknown-command",
   "user-only",
-  "storage-only",
   "project-locked",
-  "read-only",
   "missing-updates",
   "conflict",
   "stale-revision",

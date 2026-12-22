@@ -39,7 +39,6 @@ function project(more: (video: any, timeline: any) => void = () => {}) {
   assets.assets.file = {
     kind: "video",
     path: "assets/file.mp4",
-    storage: "local",
     hash: "sha256-f",
     info: { duration: "10" },
   };

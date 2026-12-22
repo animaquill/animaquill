@@ -74,7 +74,7 @@ describe("the audio plan of transitions of sound", () => {
     files.set(
       "assets.json",
       JSON.stringify({
-        assets: { tone: { kind: "audio", path: "a.wav", storage: "git", hash: "sha256-a" } },
+        assets: { tone: { kind: "audio", path: "a.wav", hash: "sha256-a" } },
       }),
     );
     const { store, problems } = ProjectStore.open(files);

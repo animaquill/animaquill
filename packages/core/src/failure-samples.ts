@@ -41,7 +41,6 @@ const RULES: { readonly [R in InvalidValue["rule"]]: Extract<InvalidValue, { rul
   "join-one-clip": { rule: "join-one-clip", clip: "c1" },
   "join-incomplete": { rule: "join-incomplete", join: "j1" },
   "sound-entry": { rule: "sound-entry", entry: "index.html" },
-  "size-unknown": { rule: "size-unknown", asset: "a1" },
   "time-outside": { rule: "time-outside", path: "cover.time", time: "12", length: "10" },
   "section-edge": { rule: "section-edge", path: "at", time: "5" },
   "boundary-outside": { rule: "boundary-outside", path: "at", time: "12", from: "5", to: "10" },
@@ -62,9 +61,7 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
   },
   "unknown-command": { code: "unknown-command", params: { command: "clip.fly" } },
   "user-only": { code: "user-only", params: { command: "clip.add", param: "movedFrom" } },
-  "storage-only": { code: "storage-only", params: { command: "clip.add" } },
   "project-locked": { code: "project-locked", params: {} },
-  "read-only": { code: "read-only", params: {} },
   "missing-updates": { code: "missing-updates", params: {} },
   conflict: { code: "conflict", params: {}, conflicts: [["timelines", "main", "clips", "c1"]] },
   "stale-revision": { code: "stale-revision", params: { given: "ab12:5", current: "cd34:2" } },
@@ -135,8 +132,6 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
   "invalid-value": { code: "invalid-value", params: RULES["end-before-start"] },
   "not-moved": { code: "not-moved", params: { clip: "c1" } },
   "not-in-use": { code: "not-in-use", params: { kind: "scene", id: "title" } },
-  "upload-only": { code: "upload-only", params: {} },
-  "asset-file-changed": { code: "asset-file-changed", params: { asset: "a1" } },
   "nothing-to-undo": { code: "nothing-to-undo", params: {} },
   "undo-one-by-one": { code: "undo-one-by-one", params: {} },
   "undo-blocked": { code: "undo-blocked", params: {}, obstacle: "changed", conflicts: [] },
@@ -147,16 +142,6 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
   "manifest-deleted": { code: "manifest-deleted", params: {} },
   "merge-unsettled": { code: "merge-unsettled", params: {} },
   "merge-would-break": { code: "merge-would-break", params: { why: "breaks" } },
-  "conflict-not-taken": {
-    code: "conflict-not-taken",
-    params: { why: "changed", file: "timelines/main/timeline.json" },
-  },
-  "copy-too-large": {
-    code: "copy-too-large",
-    params: { bytes: 80 * 1024 ** 2, limit: 64 * 1024 ** 2 },
-  },
-  "copy-discarded": { code: "copy-discarded", params: {} },
-  "not-in-copy": { code: "not-in-copy", params: { command: "asset.add" } },
 };
 
 /** One failure of every code. */

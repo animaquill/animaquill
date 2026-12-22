@@ -34,9 +34,8 @@ export interface SavedEntry {
 
 /**
  * What it takes to take back, or do again, everything that came from one origin, as an AI task or a
- * batch of files, after the project was closed and opened again, also somewhere else that has the
- * same document, as the platform: `ProjectStore.saveUndo` and `restoreUndo`. A person's own steps
- * can be saved the same way, which nothing does yet.
+ * batch of files, after the project was closed and opened again: `ProjectStore.saveUndo` and
+ * `restoreUndo`. A person's own steps can be saved the same way, which nothing does yet.
  *
  * The store knows which write the document holds where only while it is open (`Written`). What it
  * knew is saved with each step (`now`), together with marks of what the document held at those

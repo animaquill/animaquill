@@ -147,16 +147,6 @@ describe("marks of what the document holds", () => {
     expect(markOf(reopened(doc), CODE)).toBe(markOf(root, CODE));
   });
 
-  it("of what the platform writes are those of its own client", () => {
-    const { doc, root } = project();
-    const own = doc.clientID;
-    doc.clientID = 0;
-    at(root, ["manifest"]).set("name", "from GitHub");
-    doc.clientID = own;
-    expect(markOf(root, NAME)).toMatch(/^0:\d+$/);
-    expect(markOf(reopened(doc), NAME)).toBe(markOf(root, NAME));
-  });
-
   it("tell another document of the same project by its manifest", () => {
     const one = project();
     const two = project();

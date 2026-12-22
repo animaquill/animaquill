@@ -61,8 +61,8 @@ async function contentOf(place: string, path: string, seen: Stats): Promise<Arra
 }
 
 /**
- * A folder on a disk, for Node: tools, the platform, an AI in a container. It reads what a browser
- * would read of it, so that a project is the same project wherever it is opened.
+ * A folder on a disk, for Node, as command line tools read it. It reads what a browser would read of
+ * it, so that a project is the same project wherever it is opened.
  */
 export async function diskFolder(folder: string): Promise<ReadOnlyFolder> {
   const root = await realpath(folder);

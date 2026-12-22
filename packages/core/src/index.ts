@@ -23,13 +23,6 @@ export {
   type FailureParams,
 } from "./failures.ts";
 export {
-  MAX_COPY_BYTES,
-  CopyDiscarded,
-  ProjectCopy,
-  type CopyChange,
-  type ForkResult,
-} from "./copy.ts";
-export {
   objectKey,
   objectOfPath,
   pathOfObject,
@@ -353,31 +346,7 @@ export type {
   MergedFile,
   MergedFileStatus,
 } from "./merge-files.ts";
-export { conflictAt, orderAt } from "./merge-files.ts";
 export { SALVAGEABLE, mergeInRounds, type MergeRound, type Mergeable } from "./merge-rounds.ts";
-export {
-  lateOf,
-  valuesWithout,
-  watch,
-  writeBatch,
-  type BatchCopy,
-  type BatchOrder,
-  type BatchRemoved,
-  type BatchWrite,
-  type IdRanges,
-  type KeyChange,
-  type LateConflict,
-  type LateOutcome,
-  type PlatformBatch,
-  type Watched,
-} from "./late-writes.ts";
-export {
-  editSpan,
-  insertionOf,
-  undoubled,
-  type Insertion,
-  type TextPiece,
-} from "./doubled-text.ts";
 export {
   linesOf,
   matchLines,
@@ -411,13 +380,9 @@ export {
   clipStateOf,
   effectsOf,
   effectStates,
-  elsewhereOf,
   entryOf,
-  isBoundHere,
   orderedSections,
   orderedTracks,
-  placedAsset,
-  placedAssets,
   projectFrameRate,
   projectToState,
   sourceLength,
@@ -427,12 +392,10 @@ export {
   timelineLength,
   timelineToState,
   trackKindFor,
-  withPlace,
   type ClipEffect,
   type ClipState,
   type EffectState,
   type ExportedProject,
-  type Here,
   type ProjectState,
   type SectionState,
   type TimelineState,
@@ -442,46 +405,16 @@ export {
 } from "./model.ts";
 export { deepEqual, getIn, type Patch } from "./patch.ts";
 export { beforeAfter, patchedState, type BeforeAfter } from "./before-after.ts";
-export { Place } from "./places.ts";
-export {
-  VALUE_LIMIT,
-  checkWhole,
-  checkWritten,
-  isProjectSource,
-  ruleAt,
-  type ChangeFault,
-} from "./check-change.ts";
-export {
-  EMPTY_UPDATE,
-  PROJECT_ROOT,
-  checkUpdate,
-  piecesOf,
-  type Pieces,
-  cloudOrigin,
-  cloudSeqOf,
-  hasDeletionsOf,
-  isAhead,
-  isEmptyUpdate,
-  PLATFORM_CLIENT,
-  platformClockOf,
-  platformFromOf,
-  sourceKindOf,
-  stateVectorOfUpdate,
-  type SourceKind,
-  type UpdateFault,
-} from "./sync.ts";
+export { sourceKindOf, type SourceKind } from "./source-kind.ts";
 export {
   MAX_BATCHES,
   ProjectStore,
-  STORAGE,
   USER,
   aiTask,
   folderBatch,
-  repoBatch,
   isFileBatch,
   mergeUpdates,
   type ChangeRecord,
-  type CheckedChange,
   type CommandCall,
   type CommandFailure,
   type CommandOutcome,
@@ -497,7 +430,6 @@ export {
   type MergeResult,
   type UndoObstacle,
   type UndoOutlook,
-  type WrittenKey,
   type UndoResult,
   type ManyUndoResult,
   type Origin,

@@ -37,7 +37,7 @@ describe("the problems that the project alone tells", () => {
       files: { "scenes/a/index.html": "<p>a</p>" },
     });
     const inputs = { describe: (each: ClipState) => describeClip(state, each, undefined) };
-    // Enough problems for the work to count: since the volume and the pan of sound are done (M2),
+    // Enough problems for the work to count: since the volume and the pan of sound are done,
     // those clips say nothing any more, and the scenes and the drafts still do (2026-11-25).
     expect(staticProblems(state, inputs).length).toBeGreaterThan(40);
     const times: number[] = [];

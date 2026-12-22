@@ -3,8 +3,8 @@
  * conversation (`ProjectStore.undoOrigins`), and doing them again (`redoOrigins`). It has to come to
  * exactly what taking back each of them on its own does, one after the other, the newest first; and
  * a dry run has to come to what the real one does. Meanwhile people change the project and take back
- * their own steps, other conversations and other windows change it, batches come from the folder
- * and from GitHub, single turns are taken back and done again, and the project is opened again with
+ * their own steps, other conversations and other windows change it, batches come from the folder,
+ * single turns are taken back and done again, and the project is opened again with
  * its undo logs read back in any order.
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,6 @@ import {
   ProjectStore,
   aiTask,
   folderBatch,
-  repoBatch,
   type CommandCall,
   type ManyUndoResult,
   type Origin,
@@ -188,16 +187,13 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
         }, `${where} ${origin} ${call.type}`);
         if (result && origin) lastDone.set(origin, ++clock);
       };
-      const batch = (origin: Origin, asPlatform: boolean, where: string) => {
+      const batch = (origin: Origin, where: string) => {
         const files = Object.keys(one.getState().files);
         const path = random.pick(files);
         if (path === undefined) return;
         const base = one.getState().files[path] as string;
         const change = [{ path, base, text: edited(base, random) }];
-        both((store) => {
-          const merge = () => store.mergeFiles(change, { origin, baseOf: () => undefined });
-          return (asPlatform ? store.writeAsPlatform(merge) : merge()).ok;
-        }, where);
+        both((store) => store.mergeFiles(change, { origin, baseOf: () => undefined }).ok, where);
       };
 
       const writers = new Map<string, string>();
@@ -219,12 +215,9 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
           const origin = aiTask(`elsewhere${random.int(3)}`);
           writer = origin;
           command(origin, where);
-        } else if (roll < 44) {
-          writer = folderBatch(`tool-${step}`);
-          batch(writer, false, where);
         } else if (roll < 47) {
-          writer = repoBatch(`r${step}`);
-          batch(writer, true, where);
+          writer = folderBatch(`tool-${step}`);
+          batch(writer, where);
         } else if (roll < 53) {
           const redo = random.chance(0.3);
           writer = "back";
