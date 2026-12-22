@@ -38,6 +38,7 @@ import {
   projectIdOf,
   textOf,
 } from "./project-files.ts";
+import { hasSeen } from "./crossed.ts";
 import { failureMessage } from "../i18n/failures.ts";
 
 /**
@@ -273,6 +274,20 @@ interface Known {
   readonly replaced?: string | undefined;
 }
 
+/** What the editor wrote last over a file, see `#crossed`. */
+interface Wrote {
+  readonly before: string;
+  readonly text: string;
+  readonly at: number;
+}
+
+/**
+ * A file that somebody else wrote this close to when the editor did was read before that. Longer
+ * than two editors with the same edit to write are apart, and shorter than any of them, or a
+ * program, takes to read what the editor wrote and then to change it on purpose.
+ */
+const CROSSED_MS = 1000;
+
 /** A version of a file that the editor writes over, and no other one. */
 interface Overwrite {
   readonly disk: Disk;
@@ -483,6 +498,7 @@ class Turn {
   #turn = 0;
   readonly #known = new Map<string, Known>();
   readonly #blocked = new Map<string, Blocked>();
+  readonly #wrote = new Map<string, Wrote>();
   /** Files that changed outside, or may have, to take in before anything gets written. */
   readonly #external = new Set<string>();
   /** Files that could not be looked at: they get looked at again after a while. */
@@ -805,6 +821,7 @@ class Turn {
     const folder = this.#folder;
     // What waited is looked at again with everything else.
     this.#blocked.clear();
+    this.#wrote.clear();
     const listed = await collect(folder.list({ includes }));
     const exported = this.#context.store.exportFiles().files;
     const paths = [
@@ -1082,7 +1099,7 @@ class Turn {
         }
         continue;
       }
-      changes.push({ path, base, text: textIn(now) });
+      changes.push({ path, base: this.#crossed(path, base, now), text: textIn(now) });
     }
     for (const [path, now] of damaged) await this.#recover(path, now);
     if (changes.length > 0 && !this.#dead) {
@@ -1096,6 +1113,21 @@ class Turn {
       await this.#merge(changes, all);
     }
     return isComplete && !this.#dead;
+  }
+
+  /**
+   * What a change of a file goes from. An editor in another browser, or at another address, writes
+   * the folder too, and nothing keeps the two from writing at the same moment: the later one then
+   * puts back what the first one changed, without having seen it. That is not somebody taking it
+   * away, so the change goes from what was there before both, and has what both did. One that has
+   * any of what the editor wrote did see it: what it put back is put back.
+   */
+  #crossed(path: string, base: string | undefined, now: Disk): string | undefined {
+    const wrote = this.#wrote.get(path);
+    if (!wrote || now.kind !== "text") return base;
+    const isClose = Math.abs(now.stat.lastModified - wrote.at) <= CROSSED_MS;
+    if (!isClose || base !== wrote.text || now.text === wrote.before) return base;
+    return hasSeen(wrote.before, wrote.text, now.text) ? base : wrote.before;
   }
 
   /** What the folder holds of a file outside of a batch, from what is known here, at once. */
@@ -1615,9 +1647,19 @@ class Turn {
     try {
       const file = await this.#folder.write(path, text, { expected: statIn(now) });
       if (this.#dead) return true;
+      if (now.kind === "text") {
+        this.#wrote.set(path, { before: now.text, text, at: file.lastModified });
+      }
+      // Somebody else can write right after, before the file is read: then it is not known yet.
+      const isOurs = await file.text().then(
+        (there) => there === text,
+        () => false,
+      );
+      if (this.#dead) return true;
+      if (!isOurs) this.#external.add(path);
       this.#known.set(path, {
         base: text,
-        stat: statOf(file),
+        stat: isOurs ? statOf(file) : statIn(now),
         synced: { hash, text },
         replaced: replacedOf(now),
       });

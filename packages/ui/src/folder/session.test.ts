@@ -124,6 +124,69 @@ describe("writing the folder", () => {
     expect(textOn(browser.disk, "code/notes.txt")).toBe("别人的");
   });
 
+  describe("while an editor in another browser writes it at the same moment", () => {
+    /** What that one writes: its own change on what it read before this one wrote. */
+    const withLogo = (text: string) => {
+      const document = JSON.parse(text);
+      clipIn(document, "clip_logo").name = "另一边改的";
+      return JSON.stringify(document, null, 2);
+    };
+    const names = (browser: TestBrowser) =>
+      ["clip_title", "clip_logo"].map(
+        (id) => clipIn(JSON.parse(textOn(browser.disk, MAIN)), id).name,
+      );
+
+    it.each(["before the file is read again", "right after"])(
+      "has what both changed, with the other one %s",
+      async (when) => {
+        const browser = new TestBrowser();
+        const { store, merges } = await browser.open();
+        const read = textOn(browser.disk, MAIN);
+        const cross = () => browser.disk.write(`${PROJECT}/${MAIN}`, withLogo(read));
+        renameClip(store, "clip_title", "这边改的");
+        if (when === "right after") {
+          await browser.settle(1500);
+          expect(names(browser)[0]).toBe("这边改的");
+          cross();
+        } else browser.disk.onNext("written", `${PROJECT}/${MAIN}`, cross);
+        await browser.settle(15_000);
+        expect(names(browser)).toEqual(["这边改的", "另一边改的"]);
+        expect(clipName(store, "clip_title")).toBe("这边改的");
+        expect(clipName(store, "clip_logo")).toBe("另一边改的");
+        expect(merges.flatMap(({ conflicts }) => conflicts)).toEqual([]);
+      },
+    );
+
+    it("takes back what a program put back on purpose, having read the rest", async () => {
+      const browser = new TestBrowser();
+      const { store } = await browser.open();
+      const file = `${PROJECT}/${MAIN}`;
+      renameClip(store, "clip_title", "这边改的");
+      renameClip(store, "clip_logo", "也是这边改的");
+      await browser.settle(1500);
+      expect(names(browser)).toEqual(["这边改的", "也是这边改的"]);
+      const document = JSON.parse(textOn(browser.disk, MAIN));
+      clipIn(document, "clip_title").name = "标题";
+      browser.disk.write(file, JSON.stringify(document, null, 2));
+      await browser.settle(10_000);
+      expect(names(browser)).toEqual(["标题", "也是这边改的"]);
+      expect(clipName(store, "clip_title")).toBe("标题");
+    });
+
+    it("lets what is taken away later be gone", async () => {
+      const browser = new TestBrowser();
+      const { store } = await browser.open();
+      const read = textOn(browser.disk, MAIN);
+      renameClip(store, "clip_title", "这边改的");
+      await browser.settle(10_000);
+      const file = `${PROJECT}/${MAIN}`;
+      const later = browser.disk.lastModified(file) + 10_000;
+      browser.disk.write(file, withLogo(read), { lastModified: later });
+      await browser.settle(10_000);
+      expect(names(browser)).toEqual(["标题", "另一边改的"]);
+    });
+  });
+
   it("does not write over a change that kept the size and the time, which nobody told of", async () => {
     const browser = new TestBrowser({ system: "linux" });
     const { store } = await browser.open();
