@@ -5,10 +5,10 @@ import type { TextTable } from "../table.ts";
 
 /**
  * The words of toolset 2026.1, before the default ones said only what tools are and do: they also
- * said when to call each tool and what to do first. Only for tests and evaluations with real models,
- * which compare the two (see the design of model packs: this is a pack that changes the default
- * words), and for the switch of the browser that lets people try both: the editor loads it only
- * when that is on. It changes descriptions and the system prompt; what tools give back stays.
+ * said when to call each tool and what to do first. Only for tests and evaluations with real
+ * models, which compare the two, and for the switch of the browser that lets people try both: the
+ * editor loads it only when that is on. It changes descriptions and the system prompt; what tools
+ * give back stays.
  */
 export const DIRECTIVE_OVERRIDES = {
   "tools.aq_object_read.params.response_format":

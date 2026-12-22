@@ -1,9 +1,9 @@
 import type { MessageFrom } from "./entries.ts";
 
 /**
- * Messages of other conversations of the project, or AI tools, for a conversation
- * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3): a task that runs reads them after a call of
- * a tool, the way pi steers a task. Whoever keeps them decides which may go in now.
+ * Messages of other conversations of the project, or AI tools, for a conversation: a task that runs
+ * reads them after a call of a tool, the way pi steers a task. Whoever keeps them decides which may
+ * go in now.
  */
 export interface Mail {
   readonly id: string;

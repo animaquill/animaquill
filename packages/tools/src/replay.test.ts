@@ -73,8 +73,8 @@ describe("replayed calls", () => {
   const said: string[] = [];
 
   /**
-   * Plays a scenario back. Where people want to be asked before a change (S-D4) and allow each one,
-   * every call gives what it gives without asking, and the project ends the same.
+   * Plays a scenario back. Where people want to be asked before a change and allow each one, every
+   * call gives what it gives without asking, and the project ends the same.
    */
   const play = async (scenario: Scenario, allowing = false) => {
     const host = testHost();

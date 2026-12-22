@@ -135,8 +135,8 @@ export const MediaInfo = z.strictObject({
 });
 
 /**
- * Free words that people find a resource by, each once: not what it is, which its kind says. See
- * docs/design/libraries.md, "分类". Unlike the tags of the project, they lock nothing.
+ * Free words that people find a resource by, each once: not what it is, which its kind says. Unlike
+ * the tags of the project, they lock nothing.
  */
 export const ResourceTags = z
   .array(z.string().trim().min(1, "标签不能是空的").max(40, "标签最多 40 个字"))
@@ -202,9 +202,7 @@ export const Asset = z.strictObject({
 export const RETIRED_ASSET_FIELDS: readonly string[] = ["storage", "url"];
 /** assets.json: every file a project uses, so that renaming one breaks nothing. */
 export const Assets = z.strictObject({
-  assets: z
-    .record(Id, z.preprocess(without(RETIRED_ASSET_FIELDS), Asset))
-    .overwrite(sortKeys),
+  assets: z.record(Id, z.preprocess(without(RETIRED_ASSET_FIELDS), Asset)).overwrite(sortKeys),
 });
 
 /** libraries.json */

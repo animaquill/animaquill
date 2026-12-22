@@ -5,7 +5,7 @@ import type { Approval, ApproveRequest } from "./approve.ts";
 import { testHost, toolsOn } from "./test-support.ts";
 
 /**
- * A track that a batch of AI leaves without clips goes in the same step, as for people (U2): AI is
+ * A track that a batch of AI leaves without clips goes in the same step, as for people: AI is
  * told which, so that it does not use them again, and what people allow shows it.
  */
 

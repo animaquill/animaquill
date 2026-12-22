@@ -240,7 +240,7 @@ export interface AiSettings {
   readonly autoCompact?: false;
   /**
    * AI asks before each change of the project, and changes it only once people allow it ("AI 改项目
-   * 前先问我", S-D4): off unless people turned it on. Only people change it: no tool does.
+   * 前先问我"): off unless people turned it on. Only people change it: no tool does.
    */
   readonly askBeforeEdit?: true;
   /**

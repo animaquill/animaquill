@@ -297,7 +297,7 @@ describe("a conversation", () => {
   });
 });
 
-describe("messages of other conversations (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3)", () => {
+describe("messages of other conversations", () => {
   /** An inbox as the chat keeps one: what is put in goes to the task that runs. */
   function inboxOf() {
     let waiting: Mail[] = [];

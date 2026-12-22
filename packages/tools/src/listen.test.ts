@@ -6,8 +6,8 @@ import type { ListenData } from "./tools/listen.ts";
 import type { Heard, ListenAnswer, ListenRequest } from "./types.ts";
 
 /**
- * aq_audio_analyze with a meter that pretends (mcp.md 8, 6.11a): what it asks the editor to mix,
- * the lines the model reads and the data people see, the clip alone, and what it refuses.
+ * aq_audio_analyze with a meter that pretends: what it asks the editor to mix, the lines the model
+ * reads and the data people see, the clip alone, and what it refuses.
  */
 
 /** A 30 s project with music on one track and a sound made by code on another, muted or not. */

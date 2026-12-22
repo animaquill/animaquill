@@ -222,7 +222,7 @@ describe("the toolset", () => {
   });
 
   it("keeps each text of the table within the limits of a model pack", () => {
-    // The limits of the design of model packs, section 3.1: the default pack keeps them too.
+    // The limits of model packs: the default pack keeps them too.
     const limit = (key: string): number => {
       if (key.startsWith("system.")) return 4_000;
       if (/^tools\.[a-z_]+\.description$/.test(key)) return 4_000;

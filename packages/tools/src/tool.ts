@@ -142,7 +142,7 @@ const NOT_RUN_DECLINED =
 const OTHER_REQUEST = (request: string | undefined) =>
   `error invalid-params: request_id ${JSON.stringify(request)} was used for a different call in this conversation; a new request_id runs a new call. Nothing was written.`;
 
-/** What a change answers that the user saw and did not allow (S-D4). */
+/** What a change answers that the user saw and did not allow. */
 export const DECLINED =
   "error declined: the user was shown this change and did not allow it. Nothing was written, and no later change of this answer runs.";
 /**
@@ -220,8 +220,8 @@ export function makeTool<P>(
     return undefined;
   };
   /**
-   * A change people are asked about (S-D4), once those asked before it are done: the preview, on a
-   * store that writes nothing; people's answer; and the write, on a store that writes only what the
+   * A change people are asked about, once those asked before it are done: the preview, on a store
+   * that writes nothing; people's answer; and the write, on a store that writes only what the
    * preview found, against its revision. `untried`: nothing was tried, as people did not allow it,
    * never answered, or it was held back or had no project: no failure, and no result to give again.
    */

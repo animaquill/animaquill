@@ -221,7 +221,7 @@ export class CallerState {
 
   /**
    * Holds back the changes after this one in the same answer: it failed, it asked the user, or the
-   * user did not allow it (S-D4).
+   * user did not allow it.
    */
   hold(why: "failed" | "asked" | "declined"): void {
     this.#heldAt = this.#now();

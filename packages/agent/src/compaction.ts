@@ -9,13 +9,13 @@ import {
 } from "./entries.ts";
 
 /**
- * When a conversation gets too long for its model, the earlier part goes to the model as a summary
- * (mcp.md 8 "压缩" and 11 "上下文" of AnimaQuill Cloud): before a request, once the last one took
- * 80 % of the context of the model or more, the same model sums up all but the last two turns with
- * a fixed prompt, and the summary is kept as an entry of its own. Nothing written before changes:
- * people see the whole conversation as it was. Old pictures go with the part summed up; where the
- * model cannot write a summary, only those pictures are left out. This file is what does not need
- * the library of the services; `pi.ts` asks the model.
+ * When a conversation gets too long for its model, the earlier part goes to the model as a summary:
+ * before a request, once the last one took 80 % of the context of the model or more, the same model
+ * sums up all but the last two turns with a fixed prompt, and the summary is kept as an entry of
+ * its own. Nothing written before changes: people see the whole conversation as it was. Old
+ * pictures go with the part summed up; where the model cannot write a summary, only those pictures
+ * are left out. This file is what does not need the library of the services; `pi.ts` asks the
+ * model.
  */
 
 /** From this share of the context of the model on, the next request first makes room. */

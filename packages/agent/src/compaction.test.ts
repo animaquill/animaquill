@@ -16,10 +16,10 @@ import type {
 import type { FakeEndpoint } from "./pi.ts";
 
 /**
- * Making room in the context (mcp.md 8 "压缩" of AnimaQuill Cloud): once the last request took
- * 80 % of it, the same model sums up all but the last two turns with a fixed prompt, kept as an
- * entry of its own; nothing before changes, old pictures go as a line; where no summary comes, only
- * the old pictures go, and a conversation that still does not fit says so.
+ * Making room in the context: once the last request took 80 % of it, the same model sums up all but
+ * the last two turns with a fixed prompt, kept as an entry of its own; nothing before changes, old
+ * pictures go as a line; where no summary comes, only the old pictures go, and a conversation that
+ * still does not fit says so.
  */
 
 const WINDOW = 10_000;

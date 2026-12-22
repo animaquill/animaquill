@@ -73,7 +73,7 @@ export interface UserEntry {
   readonly rewrites?: string;
   /**
    * Another conversation of the project, or an AI tool, sent it, not people: its turn started with
-   * it (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3). It goes to the model marked as such.
+   * it. It goes to the model marked as such.
    */
   readonly from?: MessageFrom;
   /** The seal its words go between to the model, see `framedMessage`. */
@@ -115,11 +115,10 @@ export function newSeal(text: string): string {
 }
 
 /**
- * What a message of another one says to the model, around its words (docs/design/ai-teamwork.md
- * of AnimaQuill Cloud, 3): who sent it, that it is not the user, and its words between two lines
- * of its seal (`newSeal`), which only the editor knows. A message kept from before seals, or whose
- * words have its seal in them, gets a new one. `forTool`: for an AI tool on this computer, which
- * can run commands, as its own words of caution.
+ * What a message of another one says to the model, around its words: who sent it, that it is not
+ * the user, and its words between two lines of its seal (`newSeal`), which only the editor knows. A
+ * message kept from before seals, or whose words have its seal in them, gets a new one. `forTool`:
+ * for an AI tool on this computer, which can run commands, as its own words of caution.
  */
 export function framedMessage(
   from: MessageFrom,
@@ -252,10 +251,10 @@ export interface ToolEntry {
 
 /**
  * The earlier part of a conversation in fewer tokens, for the model, kept as an entry of its own
- * once the context filled up or people asked (mcp.md 11 "上下文" of AnimaQuill Cloud): the entries
- * before `through` go to the model as this summary from then on, and stay as they were for people.
- * Nothing before it changes. Where the model could not write a summary, only the pictures of those
- * entries are left out (`kind` "pictures").
+ * once the context filled up or people asked: the entries before `through` go to the model as this
+ * summary from then on, and stay as they were for people. Nothing before it changes. Where the
+ * model could not write a summary, only the pictures of those entries are left out (`kind`
+ * "pictures").
  */
 export interface SummaryEntry {
   readonly role: "summary";
@@ -413,7 +412,7 @@ export function readSelection(value: unknown): SelectionFacts | undefined {
 /** A picture as kept, where it is one. */
 export function readImage(value: unknown): AttachedImage | undefined {
   if (!isRecord(value)) return undefined;
-  const { image, type, note, label, held } = value;
+  const { image, type, note, label } = value;
   const width = count(value.width);
   const height = count(value.height);
   const bytes = count(value.bytes);
@@ -433,7 +432,6 @@ export function readImage(value: unknown): AttachedImage | undefined {
     bytes,
     note,
     ...(typeof label === "string" && { label }),
-    ...((held === "full" || held === "many" || held === "unavailable") && { held }),
     ...(ok && {
       frame: {
         timeline: frame.timeline as string,

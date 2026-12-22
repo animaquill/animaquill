@@ -7,8 +7,8 @@ import { factLines, type LookData } from "./tools/look.ts";
 import type { LookAnswer, LookRequest, LookedShot, ToolHost } from "./types.ts";
 
 /**
- * aq_render_frames with a renderer that pretends (mcp.md 8, 6.11a): the moments it asks for, the
- * boxes it draws, what the list says is on a frame, comparisons, failures and models that cannot see.
+ * aq_render_frames with a renderer that pretends: the moments it asks for, the boxes it draws, what
+ * the list says is on a frame, comparisons, failures and models that cannot see.
  */
 
 /** A 1920×1080 project with a background, a title past the right edge, a logo and a picture. */

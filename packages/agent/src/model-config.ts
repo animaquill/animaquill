@@ -1,8 +1,8 @@
 /**
  * The settings of one model as people see them, cell by cell (`ModelField`): what each cell is now,
  * where its value came from, what a catalog would fill in, and the changes people make, including
- * undoing what a catalog filled (docs/design/settings-and-properties.md of AnimaQuill Cloud, 6.2 and
- * 6.3). Nothing here asks anything of anyone: what the catalogs say comes in as `CatalogSay`.
+ * undoing what a catalog filled. Nothing here asks anything of anyone: what the catalogs say comes
+ * in as `CatalogSay`.
  */
 import { REASONING } from "@animaquill/tools";
 import {

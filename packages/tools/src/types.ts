@@ -106,7 +106,7 @@ export interface ToolHost {
    */
   planFirst?(): boolean;
   /**
-   * People want to be asked before AI changes the project ("AI 改项目前先问我", S-D4): every tool that
+   * People want to be asked before AI changes the project ("AI 改项目前先问我"): every tool that
    * changes it previews the change, gives it here, and writes it only once this answers "once" or
    * "task", exactly as previewed and against the project as it was then, see `makeTool`. Read at
    * each call: a host gives it only while people want to be asked, and leaves it out otherwise, as
