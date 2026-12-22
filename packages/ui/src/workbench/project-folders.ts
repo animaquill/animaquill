@@ -5,7 +5,13 @@
  * `FolderSession`. What is in a folder and what this browser keeps of it is `FolderProjects`; this
  * is the part that asks people and tells them.
  */
-import { isNoneOfIt, isProjectFile, type ProjectStore, type UndoResult } from "@animaquill/core";
+import {
+  isNoneOfIt,
+  isProjectFile,
+  type ProjectStore,
+  type UndoResult,
+  type MergeConflict,
+} from "@animaquill/core";
 import {
   FolderError,
   type AccessAnswer,
@@ -57,6 +63,7 @@ import type { Notifications } from "./notifications.ts";
 import type { ProjectOpening } from "./opening.ts";
 import { projectKeyOf, type ProjectSession } from "./session.ts";
 import { failureMessage, translateWith } from "../i18n/failures.ts";
+import { describeBoth, isTakeable, takeSide } from "./both-changed.ts";
 
 /** The project folder that is open in this window, and how it is. */
 export interface OpenFolder {
@@ -183,17 +190,10 @@ interface OpeningFiles {
 const MAX_LISTED = 200;
 /** Batches of files that can be taken back from elsewhere than their notice, see `undoBatch`. */
 const MAX_KNOWN_BATCHES = 50;
-/** What of a value the folder had is shown, at most. */
-const MAX_SHOWN = 4000;
+/** Names from a project are text, whatever they look like. */
+const AS_TEXT = { interpolation: { escapeValue: false } } as const;
 
 const NOTHING: ProjectFoldersSnapshot = { open: undefined, waiting: undefined };
-
-/** A value the way people can read it. */
-function shown(value: unknown, t: TFunction): string {
-  if (value === undefined) return t("folder.theirsRemoved");
-  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  return text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}…` : text;
-}
 
 export class ProjectFolders {
   readonly projects: FolderProjects;
@@ -208,6 +208,8 @@ export class ProjectFolders {
   #snapshot = NOTHING;
   /** What of the folder did not come in, and why, as problems. */
   #notes: readonly Listed[] = [];
+  /** Those of them that people can settle, by the batch they came with. */
+  readonly #bothNotes = new WeakMap<Listed, string>();
   /** What came in from the folder, by origin, for taking it back later. */
   readonly #batches = new Map<string, { store: ProjectStore; merge: FolderMerge }>();
   /** Files of assets that are not right, as problems. */
@@ -1399,27 +1401,33 @@ export class ProjectFolders {
     }
     if (files.length === 0 && conflicts.length === 0 && problems.length === 0) return;
     const partly = conflicts.length > 0 || problems.length > 0;
+    // What people can settle with a press, and the rest, which is in the list of problems only.
+    const both = conflicts.filter(isTakeable);
+    // Core says each conflict as a problem as well, which starts with the same words for the place.
+    const isSaid = (message: string) =>
+      both.some(
+        ({ label }) => /^ ?在/.test(message.slice(label.length)) && message.startsWith(label),
+      );
+    const others = problems.filter(
+      ({ code, message }) => code !== "merge-conflict" || !isSaid(message),
+    );
     // Also what an AI tool on this computer changed with its own file tools: files of the folder.
-    this.#tellMerged(store, merge, partly);
+    this.#tellMerged(store, merge, both, others.length > 0);
     if (!partly) return;
     const kept = t("folder.keptIn", { folder: RECOVERED_FOLDER });
     const listed: Listed[] = [
-      ...conflicts.map((conflict) => ({
+      ...both.map((conflict) => ({
         severity: "warning" as const,
-        text: `${t("folder.conflict")}${kept}`,
+        text: `${t("folder.conflict", { name: describeBoth(t, merge.before, conflict).name, ...AS_TEXT })}${kept}`,
         file: conflict.file,
         place: conflict.path.join("."),
         origin: t("folder.origin"),
         action: {
-          label: t("folder.showTheirs"),
-          run: () =>
-            void this.#notice(
-              t("folder.theirsTitle", { file: conflict.file }),
-              shown(conflict.theirs, t),
-            ),
+          label: t("folder.both.compare"),
+          run: () => void this.#compare(store, merge, both),
         },
       })),
-      ...problems.map((problem) => ({
+      ...others.map((problem) => ({
         severity: problem.severity === "error" ? ("error" as const) : ("warning" as const),
         text: `${problem.message}${kept}`,
         file: problem.file,
@@ -1427,29 +1435,78 @@ export class ProjectFolders {
         origin: t("folder.origin"),
       })),
     ];
+    for (const each of listed.slice(0, both.length)) this.#bothNotes.set(each, merge.origin);
     this.#notes = [...this.#notes, ...listed].slice(-MAX_LISTED);
     this.#changed();
   }
 
-  /** Tells people that a batch from the folder came in, with a way to take it back. */
-  #tellMerged(store: ProjectStore, merge: FolderMerge, partly: boolean): void {
+  /** Both sides next to each other, to choose from. Once people saw them they are no problem. */
+  async #compare(
+    store: ProjectStore,
+    { before, origin }: FolderMerge,
+    conflicts: readonly MergeConflict[],
+  ): Promise<void> {
+    await this.#options.dialogs.bothChanged({
+      title: this.#options.t("folder.both.title"),
+      store,
+      state: before,
+      conflicts,
+    });
+    this.#settle(origin);
+  }
+
+  #settle(origin: string): void {
+    const left = this.#notes.filter((note) => this.#bothNotes.get(note) !== origin);
+    if (left.length === this.#notes.length) return;
+    this.#notes = left;
+    this.#changed();
+  }
+
+  /**
+   * Tells people that a batch from the folder came in, with a way to take it back, and which places
+   * they had changed as well, with a way to have the other side.
+   */
+  #tellMerged(
+    store: ProjectStore,
+    merge: FolderMerge,
+    both: readonly MergeConflict[],
+    hasOthers: boolean,
+  ): void {
     const { notifications, t } = this.#options;
     const { files } = merge;
+    const [only] = both;
+    const list = { label: t("folder.showMerged"), run: () => this.#options.showProblems() };
+    const undo = { label: t("folder.undoMerge"), run: () => void this.undoBatch(merge.origin) };
+    if (only && !hasOthers) {
+      const message =
+        both.length > 1
+          ? t("folder.both.count", { count: both.length })
+          : t("folder.both.one", { name: describeBoth(t, merge.before, only).name, ...AS_TEXT });
+      const take = () => {
+        const taken = takeSide(store, only, "theirs");
+        if (taken.ok) this.#settle(merge.origin);
+        else notifications.push(failureMessage(taken.error, translateWith(t)));
+      };
+      notifications.push(message, {
+        actions: [
+          ...(both.length === 1 ? [{ label: t("folder.both.take"), run: take }] : []),
+          {
+            label: t("folder.both.compare"),
+            run: () => void this.#compare(store, merge, both),
+          },
+          undo,
+        ],
+      });
+      return;
+    }
     const message =
       files.length === 0
         ? t("folder.notMerged")
-        : partly
+        : hasOthers
           ? t("folder.mergedPartly", { count: files.length })
           : t("folder.merged", { count: files.length });
     notifications.push(message, {
-      actions: [
-        ...(partly
-          ? [{ label: t("folder.showMerged"), run: () => this.#options.showProblems() }]
-          : []),
-        ...(files.length > 0
-          ? [{ label: t("folder.undoMerge"), run: () => void this.undoBatch(merge.origin) }]
-          : []),
-      ],
+      actions: [...(hasOthers ? [list] : []), ...(files.length > 0 ? [undo] : [])],
     });
   }
 

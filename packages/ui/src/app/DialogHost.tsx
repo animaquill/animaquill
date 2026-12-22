@@ -11,6 +11,7 @@ import type {
   FormAnswer,
   ProgressRequest,
 } from "../workbench/dialogs.ts";
+import { BothChangedDialog } from "./BothChangedDialog.tsx";
 import { useWorkbench } from "./context.ts";
 import { NewProjectDialog } from "./NewProjectDialog.tsx";
 import styles from "./DialogHost.module.css";
@@ -39,7 +40,10 @@ function Waiting({ request }: { request: ProgressRequest }) {
 type FormRequest = Extract<DialogRequest, { kind: "form" }>;
 type QuestionRequest = Exclude<
   DialogRequest,
-  ProgressRequest | FormRequest | Extract<DialogRequest, { kind: "newProject" }>
+  | ProgressRequest
+  | FormRequest
+  | Extract<DialogRequest, { kind: "newProject" }>
+  | Extract<DialogRequest, { kind: "bothChanged" }>
 >;
 
 /** Choices before something starts. A list each, because there are few options and no typing. */
@@ -248,6 +252,8 @@ export function DialogHost() {
   }, [showing, dialogs]);
   if (!request) return null;
   if (request.kind === "progress") return <Waiting key={request.id} request={request} />;
+  if (request.kind === "bothChanged")
+    return <BothChangedDialog key={request.id} request={request} />;
   if (request.kind === "form") return <Form key={request.id} request={request} />;
   if (request.kind === "newProject") return <NewProjectDialog key={request.id} request={request} />;
   return <Question key={request.id} request={request} />;

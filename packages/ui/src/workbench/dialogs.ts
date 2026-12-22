@@ -1,3 +1,4 @@
+import type { MergeConflict, ProjectState, ProjectStore } from "@animaquill/core";
 import { Emitter } from "./emitter.ts";
 import type { NewProjectDraft } from "./new-project.ts";
 
@@ -145,7 +146,17 @@ export type ProgressRequest = {
 } & ProgressOptions &
   ProgressState;
 
+/** Places that changed in the editor and outside of it, see both-changed.ts. */
+export interface BothChangedOptions {
+  readonly title: string;
+  readonly store: ProjectStore;
+  /** The project before they came together, for what people call things. */
+  readonly state: ProjectState;
+  readonly conflicts: readonly MergeConflict[];
+}
+
 export type DialogRequest =
+  | ({ readonly kind: "bothChanged"; readonly id: number } & BothChangedOptions)
   | ({ readonly kind: "prompt"; readonly id: number } & PromptOptions)
   | ({ readonly kind: "confirm"; readonly id: number } & ConfirmOptions)
   | ({ readonly kind: "choice"; readonly id: number } & ChoiceOptions)
@@ -206,6 +217,11 @@ export class Dialogs {
     return this.#ask({ kind: "form", id: this.#nextId++, ...options }) as Promise<
       FormAnswer | undefined
     >;
+  }
+
+  /** Resolves once people looked at them. What they choose there happens at once. */
+  async bothChanged(options: BothChangedOptions): Promise<void> {
+    await this.#ask({ kind: "bothChanged", id: this.#nextId++, ...options });
   }
 
   /** Stays until people go on or close it, or another dialog takes its place. */

@@ -1,0 +1,120 @@
+/* The places scroll, and the title and the button stay in sight. */
+.rows {
+  max-height: calc(100dvh - 230px);
+  margin: 0 -20px;
+  padding: 2px 20px;
+  overflow: auto;
+}
+
+@media (max-height: 640px) {
+  .rows {
+    max-height: calc(100dvh - 150px);
+  }
+}
+
+.row + .row {
+  margin-top: 16px;
+}
+
+.row h3 {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.stale,
+.more {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.stale {
+  flex: none;
+}
+
+.row .more {
+  margin: 4px 0 0;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.sides[data-labels] {
+  grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* The lines of both sides and what they are about stand in line, one line each. */
+.labels,
+.side {
+  display: grid;
+  grid-auto-rows: min-content;
+  gap: 4px;
+  padding: 8px 10px;
+  line-height: 18px;
+}
+
+.labels {
+  padding: 31px 4px 9px 0;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.side {
+  align-content: start;
+  color: var(--aq-text);
+  font: inherit;
+  line-height: 18px;
+  text-align: start;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.side:hover:not(:disabled) {
+  border-color: var(--aq-text-muted);
+}
+
+.side[aria-pressed="true"] {
+  color: var(--aq-text-strong);
+  border-color: var(--aq-on);
+  box-shadow: inset 0 0 0 1px var(--aq-on);
+  cursor: default;
+}
+
+.side:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.side:focus-visible {
+  outline: 2px solid var(--aq-you);
+  outline-offset: 2px;
+}
+
+.whose {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+.value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code {
+  max-height: 180px;
+  overflow: auto;
+  font-family: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
+  font-size: var(--aq-font-12);
+  white-space: pre;
+}
