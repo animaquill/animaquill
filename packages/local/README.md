@@ -19,14 +19,49 @@ AnimaQuill 1.0.0 已启动：http://animaquill.localhost:7651/
 
 如果打开的不是 Chrome 或 Edge，把这个地址复制到 Chrome 或 Edge 里打开。第一次用，看[使用说明](https://github.com/animaquill/animaquill/blob/main/docs/getting-started.md)。
 
-项目就是电脑上的文件夹。不能选文件夹的浏览器（比如 Firefox）把项目存在浏览器里。没有账号，项目不上传；你发给 AI 的内容只发到你自己填的 AI 服务。
+## 让 Claude Code / Codex 改项目
+
+**Claude Code：** 运行这两条，工具和用法说明一起装好：
+
+```bash
+claude plugin marketplace add animaquill/animaquill
+claude plugin install animaquill@animaquill
+```
+
+**Codex：**
+
+```bash
+codex mcp add animaquill -- npx -y animaquill@latest mcp
+```
+
+然后在项目文件夹里打开终端，输入 `claude` 或 `codex`，试一句：
+
+> 看看这个 AnimaQuill 项目，把片头的标题改成从下往上淡入。
+
+第一次要修改时，编辑器会在浏览器里自动打开。在它的“帮助 › 连接电脑上的 AI 工具”里点“连接”，浏览器询问时选“允许”。之后 AI 的每次修改马上出现在编辑器里，可以整批撤销。编辑器没开时，AI 也能看项目、查问题和手册。
+
+**别的 AI 工具：** MCP 服务器的命令是 `npx -y animaquill@latest mcp`，在项目文件夹里启动，或者加 `--project <项目文件夹>`。
+
+**不装插件，只给 Claude Code 装工具：**
+
+```bash
+claude mcp add --scope user animaquill -- npx -y animaquill@latest mcp
+```
+
+### 连不上的时候
+
+- **编辑器显示没有 AI 工具在运行**：先在工具里确认 animaquill 这个 MCP 服务器启动了（Claude Code 里输入 `/mcp`）。
+- **Codex 说服务器启动超时**：它默认只等 10 秒，第一次下载可能来不及。先运行 `npm install -g animaquill`，再把命令里的 `npx -y animaquill@latest` 换成 `animaquill`。
+- **提示版本不合**：网页比命令行新时，运行 `npm install -g animaquill@latest`（用 `npx -y animaquill@latest` 的不用），再重开 AI 工具；网页旧时刷新网页。
+- **AI 看不到画面**：把编辑器的标签页切到前台，后台标签页里浏览器不绘制。
+- **编辑器部署在自己的网站上**：先让 AI 工具认它，`npx -y animaquill@latest mcp allow-origin <网址>`；要自动打开它，给 `mcp` 加 `--editor <网址>`，或者设环境变量 `ANIMAQUILL_EDITOR`。
 
 ## 能做什么
 
 - 文件夹项目：项目就是电脑上的一个文件夹，可以放进 Git
 - 编辑、预览、导出视频和当前帧，代理文件
 - HTML 场景、关键帧、效果和转场，混音器
-- 浏览器里的 AI 助手：填你自己的 API key，浏览器直接连 AI 服务商，key 只存在这个浏览器里
+- 浏览器里的 AI 助手：填你自己的 API key，key 只存在这个浏览器里。有些服务不允许网页直接连接（比如月之暗面、智谱、MiniMax），这时经你电脑上的 `npx animaquill` 转发，它不保存 key 和内容
 - 可以安装成网页应用（Chrome 或 Edge 地址栏里的“安装”）
 
 ## 选项
@@ -41,45 +76,11 @@ animaquill mcp|check|describe|guide [--project <项目文件夹>]
 
 端口被占用时服务器不会自动换一个，而是报错退出。
 
-## 让电脑上的 AI 工具改项目（MCP）
-
-Claude Code、Codex 这类在你电脑上运行的 AI 工具，可以通过 AnimaQuill 的工具读、改浏览器里打开的项目，用的是它们自己的订阅和额度。`animaquill mcp` 是一个 MCP 服务器，经 stdio 和启动它的程序通信；工具在浏览器里开着这个项目的编辑器里执行，看画面、听声音也在那里。它只在本机地址 `127.0.0.1`（端口 47300 起）上等编辑器连过来，不联网。
-
-编辑器第一次要连接时，在编辑器的“帮助 › 连接电脑上的 AI 工具”里点“连接”（浏览器会问能不能访问这台设备上的应用，选允许）；以后可以让它自动连接。只有 Chrome 和 Edge 能连。
-
-**Claude Code：** 装一次插件，工具和“怎么做”的说明（技能）一起装好：
+上网要经代理时，设好环境变量 `HTTPS_PROXY` 再启动，转发 AI 服务就走代理；不走代理的域名写进 `NO_PROXY`：
 
 ```bash
-claude plugin marketplace add animaquill/animaquill
-claude plugin install animaquill@animaquill
+HTTPS_PROXY=http://127.0.0.1:7890 npx animaquill
 ```
-
-只装工具：
-
-```bash
-claude mcp add --scope user animaquill -- npx -y animaquill@latest mcp
-```
-
-以后在项目文件夹里打开终端，输入 `claude` 就能用。
-
-**Codex：**
-
-```bash
-codex mcp add animaquill -- npx -y animaquill@latest mcp
-```
-
-Codex 默认只等服务器启动 10 秒，第一次要下载时可能来不及：先运行一次 `npm install -g animaquill`，再把命令里的 `npx -y animaquill@latest` 换成 `animaquill`。以后在项目文件夹里输入 `codex`。
-
-**别的 AI 工具：** 命令是 `npx -y animaquill@latest mcp`。在项目文件夹（或者它里面的文件夹）里启动，或者加 `--project <项目文件夹>`，它改的就是编辑器里开着的这个文件夹；都没有时，它改编辑器里最近一次在前台的项目。
-
-要知道的：
-
-- 编辑器要开着这个项目、连着电脑上的 AI 工具；没开时工具回一个错误，说要打开哪个项目。
-- AI 的改动马上出现在编辑器里，一个工具连续改的算一批，可以整批撤销。
-- 官方站点和 `npx animaquill` 的编辑器不用先做什么；自己部署的编辑器要先让 AI 工具认它：`npx -y animaquill@latest mcp allow-origin <编辑器的网址>`（记在 `~/.animaquill/mcp.json`）。
-- 时间轴、片段和关键帧经 AnimaQuill 的工具改（它们检查格式和别人的改动）。场景代码也可以直接用 AI 工具自己的文件工具改，编辑器会并入。新建的项目里有一份 `AGENTS.md`，Claude Code 和 Codex 打开文件夹时会读它。
-- 编辑器在后台标签页时读和改照常，看画面要把它切到前台。
-- `~/.animaquill/mcp-key` 是这台电脑上 `animaquill mcp` 的身份，编辑器靠它认出连过来的是你允许过的那个；只有你自己能读。
 
 ## 命令行
 
@@ -102,6 +103,18 @@ Codex 默认只等服务器启动 10 秒，第一次要下载时可能来不及�
 Chrome 和 Edge 把 `*.localhost` 当成这台电脑，并当作安全的地址，不需要改 hosts 文件。服务器只监听本机回环地址（127.0.0.1 和 ::1），只回答这几个名字，别的网站借不到它。
 
 同一个端口上不要运行别的网页服务器：AnimaQuill 没在运行时，在这个端口回答 `animaquill.localhost` 的程序能读到编辑器在浏览器里存的东西。这一点防不住。
+
+### AI 工具怎么连过来
+
+`animaquill mcp` 经 stdio 和启动它的 AI 工具通信，在本机地址 `127.0.0.1`（端口 47300 起）等编辑器连过来，自己不联网。修改、看画面和听声音在浏览器里开着这个项目的编辑器里执行；编辑器没开时，看项目的工具直接读文件夹。在别的文件夹里启动、也没写 `--project` 时，改的是编辑器里最近一次在前台的项目。
+
+- 只有官网和 `npx animaquill` 的编辑器能连，别的网站要你用 `allow-origin` 加进来（记在 `~/.animaquill/mcp.json`）。
+- `~/.animaquill/mcp-key` 是这台电脑上 `animaquill mcp` 的身份，编辑器靠它认出连过来的是你允许过的那个；只有你自己能读。
+- 时间轴、片段和关键帧要经 AnimaQuill 的工具改，它们会检查格式和别人的改动。场景代码也可以用 AI 工具自己的文件工具改，编辑器会并入。新建的项目里有一份 `AGENTS.md`，Claude Code 和 Codex 打开文件夹时会读它。
+
+### 转发 AI 服务
+
+`npx animaquill` 只替编辑器页面转发，别的网站和场景里的代码用不了它；只连 https 的公网地址，默认只连内置的那些服务，你自己填的地址要在设置里选“经本机转发”。它不跟随重定向，不记录、不保存 key 和内容。
 
 ## 从源码运行
 

@@ -6,15 +6,16 @@ license: AGPL-3.0-only
 
 # Working on an AnimaQuill project
 
-An AnimaQuill project has timelines of clips, HTML scenes, sounds made by code, and the assets they use, in a folder with `animaquill.json` at its top. The `animaquill` MCP server (`npx -y animaquill@latest mcp`, started in the project folder) has the tools for it, which run in the AnimaQuill editor the user has open in the browser. In Claude Code they show as `mcp__animaquill__aq_edit` and so on; this skill calls them by their own names.
+An AnimaQuill project has timelines of clips, HTML scenes, sounds made by code, and the assets they use, in a folder with `animaquill.json` at its top. The `animaquill` MCP server (`npx -y animaquill@latest mcp`, started in the project folder) has the tools for it. They run in the AnimaQuill editor the user has open in the browser. While no editor has the project open, the tools that only read answer from the files of the folder, with a first line that says so and gives the address the project opens at; a change, a frame or a sound needs the editor, and the first such call opens it in the browser, where the user may have to click 连接 and allow it. In Claude Code they show as `mcp__animaquill__aq_edit` and so on; this skill calls them by their own names.
 
 ## How changes are made
 
-- Timelines, tracks, clips, keyframes, transitions, effects and markers change with `aq_edit`, one batch of operations at a time. Writing the JSON files of the project yourself skips the checks: a file that does not fit the format stays out of the editor, and a change the editor makes at the same time can be lost.
+- Timelines, tracks, clips, keyframes, transitions, effects and markers change with `aq_edit`, one batch of operations at a time. Writing the JSON files of the project yourself skips the checks: a file that does not fit the format stays out of the editor (results then say which file, and where in it), and a change the editor makes at the same time can be lost.
 - Code of scenes and sounds, under `scenes/`, `sounds/` and `code/`, is text. `aq_file_edit` changes it by replacing exact text, as your own file tools do.
 - `aq_edit` and the file tools check what they change against what you read: read an object (`aq_timeline_read`, `aq_object_read`, `aq_file_read`) before you change it, and again after a result says that somebody else changed it.
 - Each batch of `aq_edit` is one step that the user can undo in the editor. Changes that belong together go in one batch.
-- `aq_check_run` lists what is wrong with the project after a change. Scene code only runs in the editor: what a scene throws shows there, not here.
+- `aq_check_run` lists what is wrong with the project after a change. What scene code throws is in it once the editor has run that scene, which it does while one of its clips is in the preview or in a frame of `aq_render_frames`.
+- `aq_render_frames` shows frames as they export, and `aq_audio_analyze` measures the sound: what a change looks like can be checked with them, with the editor in the front tab.
 - The manual is `aq_guide`: a page for every operation (`ops/clip.add`), how-to pages (`howto/keyframes`, `howto/times`, `howto/scene-code`), the project format (`format/...`) and the scene runtime (`scene-runtime/...`).
 
 ## Start
