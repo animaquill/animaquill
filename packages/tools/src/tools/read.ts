@@ -106,11 +106,7 @@ export const projectStatus: ToolDefinition<z.output<typeof StatusParams>> = {
     const formats = manifest.formats.map(({ id, width, height }) => `${id}(${width}x${height})`);
     const languages = manifest.languages.map(({ id }) => id);
     const locked = manifest.tags?.some((tag) => tag.locked) === true;
-    const editable = store.readOnly
-      ? "editable=no reason=read-only"
-      : locked
-        ? "editable=no reason=locked"
-        : "editable=yes";
+    const editable = locked ? "editable=no reason=locked" : "editable=yes";
     const timelines = manifest.timelines.flatMap((id) => {
       const timeline = entryOf(state.timelines, id);
       if (!timeline) return [];

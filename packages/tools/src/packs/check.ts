@@ -393,7 +393,7 @@ export function packKeys(): ReadonlyMap<string, "text" | "examples"> {
   return keysOfPacks;
 }
 
-/** The decoder of the platform: the tools have no types of the page or of Node.js. */
+/** The decoder of the browser or of Node.js: the tools have no types of the page or of Node.js. */
 const Decoder = (
   globalThis as unknown as {
     readonly TextDecoder: new (
@@ -470,7 +470,7 @@ const NO_HOST: ToolHost = {
 
 /**
  * Checks a model pack and reads it, the same way wherever a pack comes in: when people install
- * one, whenever one installed before is loaded, when a task in the cloud gets one, and for
+ * one, whenever one installed before is loaded, and for
  * AnimaQuill's own packs in tests. It touches no network, page or key. See `PackProblemCode` for
  * what it refuses, and `PackHint` for what it only points out.
  */

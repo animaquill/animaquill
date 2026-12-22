@@ -5,7 +5,7 @@ import { openSample, testHost, toolsOn } from "./test-support.ts";
 import type { SelectionFacts, SentMessage } from "./types.ts";
 
 /**
- * aq_selection_read (docs/design/mcp.md of AnimaQuill Cloud, 3): what the editor shows now, or
+ * aq_selection_read: what the editor shows now, or
  * what it showed the moment a message of the user was sent, counted back from the latest; one of
  * them a call, named by the first words of the message.
  */

@@ -117,7 +117,7 @@ export interface ToolHost {
   /**
    * The conversation an origin of AI changes the project as, where the host knows it as one of
    * those it runs besides the caller, such as another conversation of the same chat: what others
-   * changed then names it (docs/design/ai-teamwork.md of AnimaQuill Cloud, 2). Nothing for any
+   * changed then names it. Nothing for any
    * other.
    */
   whoIs?(origin: Origin): { readonly id: string; readonly name: string } | undefined;

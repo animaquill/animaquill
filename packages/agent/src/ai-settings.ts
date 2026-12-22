@@ -1,16 +1,14 @@
 /**
  * Everything about AI that people set up, apart from keys: the services, the models they turned on
- * in each, the default model, and preferences. Shared by all windows, and one day by all devices of
- * an account, so reading it is strict and forgiving at once: what this editor does not know is kept
- * as it was and written back, and what a newer editor wrote is not written over at all.
+ * in each, the default model, and preferences. Shared by all windows, whatever their version, so
+ * reading it is strict and forgiving at once: what this editor does not know is kept as it was and written back, and what a newer editor wrote is not written over at all.
  *
  * Version 1 (until 0.3.55) had one model per service and a service "in use" (`current`). Version 2
  * turns on any number of models per service and has one default model. It still writes `current`
  * and each service's `model`, so that a page of before that is still open keeps working. Version 3
  * (0.3.65) has everything of each model people set up or a catalog filled in (`ModelConfig`), and
  * for servers of one's own the protocol and headers; version 2 had only a size for models people
- * named themselves, which version 3 reads as theirs (docs/design/settings-and-properties.md of
- * AnimaQuill Cloud, 6.5). Pages of version 2 leave settings of version 3 alone (`newer`). Version 4
+ * named themselves, which version 3 reads as theirs. Pages of version 2 leave settings of version 3 alone (`newer`). Version 4
  * (0.3.72) keeps the address and headers of each service and model apart, with its key, as what is
  * secret of it (`ServiceSecret`): the settings as saved have none of them (`writeAiSettings`,
  * `secretsOf`), and they are put back as they are read (`withSecrets`). It has no header of its
@@ -19,7 +17,7 @@
  */
 import { COMPARISON_PACK_ID, REASONING } from "@animaquill/tools";
 import type { ModelCost, ReasoningLevel, ThinkingLevelMap } from "./model-discovery.ts";
-import { checkBaseUrl, kindOf, type Route } from "./services.ts";
+import { checkBaseUrl, kindOf } from "./services.ts";
 
 export const AI_SETTINGS_VERSION = 4;
 
@@ -156,7 +154,6 @@ export interface ServiceConfig {
   /** What people call it, such as "公司的 DeepSeek". */
   readonly name: string;
   readonly baseUrl: string;
-  readonly route: Route;
   /** How a server of one's own is talked to, where people chose; else as its kind is. */
   readonly api?: ModelApi;
   /**
@@ -247,8 +244,7 @@ export interface AiSettings {
    */
   readonly askBeforeEdit?: true;
   /**
-   * What a conversation does with messages of other conversations and AI tools
-   * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3): takes them (without this), asks people
+   * What a conversation does with messages of other conversations and AI tools: takes them (without this), asks people
    * first, or takes none.
    */
   readonly fromAgents?: "ask" | "no";
@@ -369,6 +365,7 @@ const SERVICE_FIELDS = new Set([
   "kind",
   "name",
   "baseUrl",
+  // How the service was reached, which editors before 1.0 let people choose: read, and not kept.
   "route",
   "api",
   "headers",
@@ -418,8 +415,7 @@ const HEADER_VALUE = /^[\t\x20-\x7e]{0,4000}$/;
 export const MOST_HEADERS = 32;
 export const MOST_HEADER_BYTES = 8 * 1024;
 /**
- * Headers that are never people's own: those of the browser and the connection, and those of the
- * platform. A header named like a secret is theirs to send, such as the key of a server that wants
+ * Headers that are never people's own: those of the browser and the connection. A header named like a secret is theirs to send, such as the key of a server that wants
  * it in a header of its own: headers are kept as secret as keys.
  */
 const NOT_A_HEADER =
@@ -645,13 +641,12 @@ function readService(
     }
   | undefined {
   if (!isRecord(value)) return undefined;
-  const { id, kind, name, route } = value;
+  const { id, kind, name } = value;
   if (typeof id !== "string" || id === "" || typeof kind !== "string" || !kindOf(kind)) {
     return undefined;
   }
   const baseUrl = version === 4 && value.baseUrl === undefined ? "" : value.baseUrl;
   if (typeof name !== "string" || typeof baseUrl !== "string") return undefined;
-  if (route !== "direct" && route !== "relay") return undefined;
   let enabled: string[];
   if (version === 1) {
     if (typeof value.model !== "string") return undefined;
@@ -673,7 +668,6 @@ function readService(
       kind,
       name,
       baseUrl,
-      route,
       ...(version >= 3 && custom && isApi(value.api) && { api: value.api }),
       ...(headers && { headers }),
       ...(version === 4 &&
@@ -995,7 +989,6 @@ export function writeAiSettings(settings: AiSettings): Record<string, unknown> {
     id: service.id,
     kind: service.kind,
     name: service.name,
-    route: service.route,
     ...(service.api && { api: service.api }),
     ...(service.secretAt !== undefined && { secretAt: service.secretAt }),
     enabled: service.enabled,
@@ -1051,7 +1044,7 @@ export const enabledCountOf = (settings: Pick<AiSettings, "services">): number =
  * (kept apart, where pages of before do not write), `old` what is saved now.
  *
  * What the page of before changed is told by what differs from `latest` as version 1 has it, which
- * is what that page read: names, addresses and routes, services it added or took away, a model it
+ * is what that page read: names and addresses, services it added or took away, a model it
  * picked (turned on, and the default if it was the one in use), the limit, the packs. Everything
  * else is as `latest` has it, also what neither version understands (`KeptSettings`), which that
  * page never saw. A page older still, without packs, leaves them as they were.
@@ -1062,8 +1055,7 @@ export const enabledCountOf = (settings: Pick<AiSettings, "services">): number =
 export function recoverOldWrite(latest: AiSettings, old: unknown): AiSettings | undefined {
   const reading = readAiSettings(old);
   if (reading.kind === "ok" && reading.from === 2 && isRecord(old)) {
-    // Services the page wrote models of: in the others it said nothing of them at all (such as a
-    // page that made its settings from the entries of an account, which has no models in them).
+    // Services the page wrote models of: in the others it said nothing of them at all.
     const named = new Set(
       (Array.isArray(old.services) ? old.services : []).flatMap((service) =>
         isRecord(service) && Array.isArray(service.models) && typeof service.id === "string"
@@ -1102,13 +1094,12 @@ export function recoverOldWrite(latest: AiSettings, old: unknown): AiSettings | 
     if (!base || !seen) return service;
     const picked = service.enabled[0];
     const changed = picked !== undefined && picked !== seen.enabled[0];
-    const pick = <K extends "name" | "baseUrl" | "route">(field: K) =>
+    const pick = <K extends "name" | "baseUrl">(field: K) =>
       service[field] === seen[field] ? base[field] : service[field];
     return {
       ...base,
       name: pick("name"),
       baseUrl: pick("baseUrl"),
-      route: pick("route"),
       enabled: changed && !base.enabled.includes(picked) ? [...base.enabled, picked] : base.enabled,
     };
   });
@@ -1155,8 +1146,8 @@ export function recoverOldWrite(latest: AiSettings, old: unknown): AiSettings | 
  * were version 3, and what it wrote is everything as it was then, with its change. That is taken,
  * and what only version 3 has goes back on top: the protocol and headers of each service, and of
  * each model what version 2 does not have. Models people named that the page took away stay away
- * where it wrote the models of that service (`wroteModels`); where it wrote none at all, as a page that
- * made its settings from the entries of an account does, nothing is taken away. A size it gave a
+ * where it wrote the models of that service (`wroteModels`); where it wrote none at all, nothing
+ * is taken away. A size it gave a
  * model people named is theirs.
  */
 function recoverVersion2(

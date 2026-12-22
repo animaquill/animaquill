@@ -1,7 +1,6 @@
 /**
  * Other conversations of the same project, and AI tools on this computer, that AI can see and send
- * words to (docs/design/ai-teamwork.md of AnimaQuill Cloud, 2 and 3): what the host knows of them,
- * and what came of sending. The host decides how a message gets there; the tools only ask.
+ * words to: what the host knows of them, and what came of sending. The host decides how a message gets there; the tools only ask.
  */
 
 /** Who sent a message: another conversation of the chat, or an AI tool on this computer. */
@@ -26,11 +25,8 @@ export interface AgentCard {
    * can tell.
    */
   readonly state: "running" | "waiting" | "idle" | "closed" | "away" | "tool";
-  /**
-   * It is open in another window of this browser, or was until that went away ("tab"); online, in
-   * another window of the person's on this computer or another ("elsewhere").
-   */
-  readonly where?: "tab" | "elsewhere";
+  /** It is open in another window of this browser, or was until that went away. */
+  readonly inOtherTab?: true;
   /** What it does now, in the words of the chat, while a task runs. */
   readonly doing?: string;
   /** What it changed last, as results name objects. */
@@ -79,9 +75,9 @@ export interface AgentDirectory {
   list(): Promise<readonly AgentCard[]>;
   /**
    * Only what this browser has: the windows of another browser, which can have the same folder
-   * open, are not seen. Missing where the list has all there is.
+   * open, are not seen. False where the list has all there is.
    */
-  readonly only?: "browser" | undefined;
+  readonly onlyThisBrowser: boolean;
   /** Sends words to one of `list` by its id. */
   send(to: string, text: string): Promise<SendOutcome>;
   /** Asks to be told once, with a message, when that one is next idle: within 12 hours. */

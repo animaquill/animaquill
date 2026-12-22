@@ -1,6 +1,6 @@
 /**
- * The tools that AI uses on an AnimaQuill project, the same for the assistant in the browser, a
- * command line and the MCP of a platform: no pi, no page. See `createToolset`.
+ * The tools that AI uses on an AnimaQuill project, the same for the assistant in the browser and
+ * for other AI tools through MCP: no pi, no page. See `createToolset`.
  */
 export {
   formatAddress,
@@ -85,7 +85,7 @@ export type {
   ToolImage,
   ToolResult,
 } from "./types.ts";
-export { mcpInstructions, mcpListHash, mcpToolsOf, type McpPlace, type McpTool } from "./mcp.ts";
+export { mcpInstructions, mcpListHash, mcpToolsOf, type McpTool } from "./mcp.ts";
 export {
   BRIDGE_MAX_BYTES,
   BRIDGE_MAX_RESULT,

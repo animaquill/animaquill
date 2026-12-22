@@ -3,11 +3,8 @@ import { scoped } from "./scope.ts";
 
 /** Lets the browser come back to the place people used the last time. */
 const PICKER_ID = "animaquill-exports";
-/**
- * Where files wait in the private folder of the site until they are finished: in the scope of the
- * page, as what clearing an account takes away is, see `clearIfAsked`.
- */
-export const scratchFolder = (): string => scoped("exports");
+/** Where files wait in the private folder of the site until they are finished. */
+export const SCRATCH_FOLDER = scoped("exports");
 /** A download takes the file from there, and it should be done after this. */
 const KEEP_SCRATCH_MS = 60 * 60 * 1000;
 
@@ -107,18 +104,9 @@ export async function cleanUpDownloads(
   scratch: () => Promise<FileSystemDirectoryHandle>,
 ): Promise<void> {
   const root = await scratch();
-  const folder = await root.getDirectoryHandle(scratchFolder()).catch(() => undefined);
+  const folder = await root.getDirectoryHandle(SCRATCH_FOLDER).catch(() => undefined);
   if (folder) await cleanUp(folder);
-  // Where editors of before the scopes left theirs: the old files, and then the folder, once empty.
-  const before = await root.getDirectoryHandle(UNSCOPED_SCRATCH).catch(() => undefined);
-  if (before) {
-    await cleanUp(before);
-    await root.removeEntry(UNSCOPED_SCRATCH).catch(() => {});
-  }
 }
-
-/** The folder of before the scopes, see `scratchFolder`. */
-const UNSCOPED_SCRATCH = "exports";
 
 /** Old files of downloads that are surely over. Nothing else gets there. */
 async function cleanUp(folder: FileSystemDirectoryHandle): Promise<void> {
@@ -146,7 +134,7 @@ function downloadedFile(
   const open = () =>
     (opened ??= (async () => {
       const root = await scratch();
-      const folder = await root.getDirectoryHandle(scratchFolder(), { create: true });
+      const folder = await root.getDirectoryHandle(SCRATCH_FOLDER, { create: true });
       await cleanUp(folder);
       return { folder, handle: await folder.getFileHandle(own, { create: true }) };
     })());

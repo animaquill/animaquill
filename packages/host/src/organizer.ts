@@ -1,37 +1,33 @@
 import { scoped } from "./scope.ts";
-import {
-  CloudOtherAccount,
-  CloudSignedOut,
-  OrganizerOffline,
-  type AccountGroupOutcome,
-  type AccountMarksChange,
-  type AccountOrganized,
-  type OrganizerAccess,
-  type OrganizerContent,
-  type PutGroupOutcome,
-  type ProjectGroup,
-  type ProjectMarks,
-  type ProjectMarksChange,
-  type ProjectOrganizer,
-  type SettingsStore,
+import type {
+  OrganizerContent,
+  ProjectGroup,
+  ProjectMarks,
+  ProjectMarksChange,
+  ProjectOrganizer,
+  PutGroupOutcome,
 } from "./index.ts";
-import { groupNameKey } from "./organize-rules.ts";
 
-export {
-  cleanGroupName,
-  groupNameKey,
-  groupNameOf,
-  MAX_GROUP_NAME,
-  ORGANIZER_BATCH,
-} from "./organize-rules.ts";
+/** How long the name of a group of projects can be, in characters, see `ProjectGroup`. */
+export const MAX_GROUP_NAME = 60;
+
+/** What two names of groups are the same by: whatever the case and width of their letters. */
+export const groupNameKey = (name: string): string =>
+  name.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
 
 /**
- * How people organise their projects on the start page, see `ProjectOrganizer`: in this browser in
- * the offline mode (`browserOrganizer`), on the backend in the online mode (`platformOrganizer`,
- * docs/design/online-offline.md of AnimaQuill Cloud, 2.1). Never both: nothing is merged.
- *
- * A database of its own, like what is being tried: a new version of the main database would lock
- * out every page that is still open, for something that is not even a project.
+ * What no name of a group has: control and format characters, as a tab pasted from a table, or a
+ * space of no width that makes two names look the same; and the separators of lines and paragraphs.
+ */
+const NOT_IN_NAMES = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+
+/** What a name becomes as it is kept: what no name has becomes a space, and it is trimmed. */
+export const cleanGroupName = (name: string): string => name.replace(NOT_IN_NAMES, " ").trim();
+
+/**
+ * How people organise their projects on the start page, see `ProjectOrganizer`: a database of its
+ * own, like what is being tried, as a new version of the main database would lock out every page
+ * that is still open, for something that is not even a project.
  */
 const DATABASE = "animaquill-organizer";
 const VERSION = 1;
@@ -165,7 +161,7 @@ function windowListeners(channel: () => OrganizerChannel | undefined) {
   };
 }
 
-/** In IndexedDB, shared by every window of this browser: the offline mode's. */
+/** In IndexedDB, shared by every window of this browser. */
 export function browserOrganizer(
   factory: () => IDBFactory = () => indexedDB,
   channel: () => OrganizerChannel | undefined = broadcastChannel,
@@ -270,184 +266,5 @@ export function memoryOrganizer(): ProjectOrganizer {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-  };
-}
-
-// ---- the online mode's: on the backend
-
-/** Where the marks of a project of the backend are kept, see `ProjectMarks`. */
-const CLOUD = "cloud:";
-/** What the browser keeps of the backend's, for a page that cannot read it. */
-const CACHE_KEY = "organizer.cached";
-/** How often the start page looks again while it is in view. */
-const LOOK_MS = 60_000;
-
-export interface PlatformOrganizerOptions {
-  readonly access: OrganizerAccess;
-  /** Whose it is, see `AccountSnapshot.id`. */
-  readonly account: string;
-  /**
-   * The settings of the browser in the online scope: what the backend had last, for a page that
-   * cannot read it, read-only.
-   */
-  readonly cache?: SettingsStore;
-  /** The session is of somebody else, or of nobody: who is signed in is to be asked again. */
-  readonly signedOut?: () => void;
-  readonly channel?: () => OrganizerChannel | undefined;
-  /** Only tests: nothing looks again by itself. */
-  readonly watch?: boolean;
-}
-
-/** What the backend has, as the start page reads it. */
-function contentOf(state: AccountOrganized): OrganizerContent {
-  const marks = new Map<string, ProjectMarks>();
-  for (const each of state.marks) {
-    const at = Math.max(each.star?.at ?? 0, each.group?.at ?? 0);
-    marks.set(`${CLOUD}${each.project}`, {
-      ...(each.opened !== undefined && { openedAt: each.opened }),
-      ...(each.star && { starredAt: each.star.starred ? each.star.at : null }),
-      ...(each.group && { group: each.group.id }),
-      at,
-    });
-  }
-  return {
-    marks,
-    groups: state.groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      at: group.at,
-      ...(group.deleted && { deleted: true as const }),
-    })),
-  };
-}
-
-/** What the browser keeps of it: plain values, for the settings store. */
-interface Cached {
-  readonly version: 1;
-  readonly account: string;
-  readonly state: AccountOrganized;
-}
-
-const isCached = (value: unknown, account: string): value is Cached =>
-  typeof value === "object" &&
-  value !== null &&
-  (value as Cached).version === 1 &&
-  (value as Cached).account === account &&
-  typeof (value as Cached).state === "object";
-
-const isWhoProblem = (error: unknown) =>
-  error instanceof CloudOtherAccount || error instanceof CloudSignedOut;
-
-/**
- * On the backend, the online mode's (docs/design/online-offline.md of AnimaQuill Cloud, 2.1): read
- * from it every time the start page looks, written to it at once. Two computers show the same as
- * soon as each looks again: as the start page opens, the window comes to the front, the browser
- * goes online, every minute while it is in view, and whenever another window of this browser
- * changed something. While the backend cannot be reached, what it had last shows, and nothing
- * changes (`OrganizerOffline`).
- */
-export function platformOrganizer(options: PlatformOrganizerOptions): ProjectOrganizer {
-  const { access, account, cache } = options;
-  const windows = windowListeners(options.channel ?? broadcastChannel);
-  let last: AccountOrganized | undefined;
-  let watching = options.watch === false;
-
-  const keep = (state: AccountOrganized) => {
-    if (state.account !== account) throw new CloudOtherAccount("Somebody else is signed in");
-    last = state;
-    void cache
-      ?.save(CACHE_KEY, { version: 1, account, state } satisfies Cached)
-      .catch((error: unknown) => {
-        console.warn("How projects are organised could not be kept for while offline", error);
-      });
-  };
-
-  /** Looks again now and then while the window is there, see above. */
-  const watch = () => {
-    if (watching || typeof addEventListener !== "function") return;
-    watching = true;
-    const look = () => windows.tell();
-    addEventListener("focus", look);
-    addEventListener("online", look);
-    globalThis.document?.addEventListener("visibilitychange", () => {
-      if (globalThis.document?.visibilityState === "visible") look();
-    });
-    setInterval(() => {
-      if (globalThis.document?.visibilityState !== "hidden") look();
-    }, LOOK_MS);
-  };
-
-  const change = async (marks: AccountMarksChange[], groups: ProjectGroup[] = []) => {
-    let answer;
-    try {
-      answer = await access.change({
-        account,
-        groups: groups.map((group) => ({
-          id: group.id,
-          name: group.name,
-          at: group.at,
-          ...(group.deleted && { deleted: true as const }),
-        })),
-        marks,
-      });
-    } catch (error) {
-      if (isWhoProblem(error)) {
-        options.signedOut?.();
-        throw error;
-      }
-      // Whatever else: the backend could not take it now (no network, a gateway that answered
-      // 502, no answer in time, busy). Not what the browser says of its network, as a backend on
-      // this computer answers without one.
-      console.warn("How projects are organised could not change on the backend", error);
-      throw new OrganizerOffline();
-    }
-    keep(answer.state);
-    windows.changed();
-    return answer;
-  };
-
-  const outcomeOf = (outcome: AccountGroupOutcome | undefined): PutGroupOutcome => {
-    if (outcome === "kept" || outcome === "missing") return "kept";
-    if (outcome === "older") return "older";
-    if (typeof outcome === "object") return outcome;
-    return "refused";
-  };
-
-  return {
-    async read() {
-      watch();
-      try {
-        keep(await access.read());
-      } catch (error) {
-        if (isWhoProblem(error)) options.signedOut?.();
-        if (!last) {
-          const kept = await cache?.load(CACHE_KEY).catch(() => undefined);
-          if (isCached(kept, account)) last = kept.state;
-        }
-      }
-      const shown = last;
-      if (!shown) throw new Error("How projects are organised could not be read");
-      return contentOf(shown);
-    },
-    async mark(project, given) {
-      if (!project.startsWith(CLOUD)) return;
-      const marks: AccountMarksChange = {
-        project: project.slice(CLOUD.length),
-        ...(given.openedAt !== undefined && { opened: { at: given.openedAt } }),
-        ...(given.starredAt !== undefined && {
-          star: { starred: given.starredAt !== null, at: given.at },
-        }),
-        ...(given.group !== undefined && { group: { id: given.group, at: given.at } }),
-      };
-      const answer = await change([marks]);
-      if (answer.marks[0]?.missing) throw new Error("No such project on the backend");
-    },
-    async putGroup(group) {
-      const answer = await change([], [group]);
-      return outcomeOf(answer.groups[0]);
-    },
-    // The backend lets go of what a project had as the project goes.
-    forget: async () => {},
-    listen: windows.listen,
   };
 }

@@ -3,14 +3,14 @@ import type { ToolResult } from "./types.ts";
 
 /**
  * What `animaquill mcp` and the editor in the browser say to each other over a WebSocket on this
- * computer (docs/design/online-offline.md of AnimaQuill Cloud, 5.1): the AI tool's calls go to the
- * page that has the project open, and run there with the same tools as the assistant in the browser.
+ * computer: the AI tool's calls go to the page that has the project open, and run there with the
+ * same tools as the assistant in the browser.
  * The relay (the first `animaquill mcp`) listens on 127.0.0.1; pages connect to it. Every message is
  * one JSON object with a type `t`; both sides check what they get with these schemas.
  */
 
 /** A new version where either side would misread the other. */
-export const BRIDGE_PROTOCOL = 1;
+export const BRIDGE_PROTOCOL = 2;
 
 /** Where the relay listens: the first port that is free of these. */
 export const RELAY_PORTS: { readonly first: number; readonly count: number } = {
@@ -58,12 +58,9 @@ export type BridgeSession = z.infer<typeof session>;
 const waitingFor = z.object({
   /** Which project, the same for every session that waits for it. */
   key: z.string().max(500),
-  mode: z.enum(["online", "offline"]),
-  /** The id in animaquill.json, where it is known. */
-  id: z.string().max(200).optional(),
+  /** The id in animaquill.json. */
+  id: z.string().max(200),
   name: z.string().max(500),
-  /** Online: its address. */
-  link: z.string().max(2000).optional(),
   clients: z.array(client).max(100),
   /** Pages that have a project with this id open, in another folder: a copy. */
   notHere: z.array(id).max(100).optional(),
@@ -93,7 +90,7 @@ export const toPage = z.discriminatedUnion("t", [
     tool: z.string().max(100),
     args: z.unknown(),
     /** The project it is for, as the page said it has it open: the page runs it on no other. */
-    project: z.object({ mode: z.enum(["online", "offline"]), key: id }),
+    project: z.object({ key: id }),
     /**
      * It comes again, as after the relay changed: it may have run on a page that is gone. A page
      * that has no record of it runs no change for it.
@@ -112,14 +109,11 @@ export type ToPage = z.infer<typeof toPage>;
 
 /** A project as a page has it open. */
 const pageProject = z.object({
-  mode: z.enum(["online", "offline"]),
-  /** What the page keeps it by: the id on the backend online, of the folder's record offline. */
+  /** What the page keeps it by: the id of the folder's record. */
   key: id,
   /** The id in animaquill.json. */
   id: z.string().max(200),
   name: z.string().max(500),
-  /** Online: the address of the project, which `--project` takes. */
-  link: z.string().max(2000).optional(),
 });
 export type PageProject = z.infer<typeof pageProject>;
 

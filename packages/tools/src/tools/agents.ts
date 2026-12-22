@@ -7,8 +7,7 @@ import type { ToolDefinition } from "../tool.ts";
 
 /**
  * Other conversations of the project, and AI tools on this computer, which AI sees and sends words
- * to (docs/design/ai-teamwork.md of AnimaQuill Cloud, 2 and 3), the way Claude Code's sessions do
- * (ListAgents, SendMessage). Only words go; what comes back is a message of the other one.
+ * to, the way Claude Code's sessions do (ListAgents, SendMessage). Only words go; what comes back is a message of the other one.
  */
 
 const NOT_HERE =
@@ -35,14 +34,6 @@ const STATE: Readonly<Record<AgentCard["state"], string>> = {
   tool: "an AI tool on this computer; it cannot be woken and reads messages with its next call",
 };
 
-/** Away, online: the window it was open in, on this computer or another, went. */
-const AWAY_ELSEWHERE =
-  "the window it was open in was closed; a message waits until the user opens it again";
-
-/** An AI tool online, of the computer of another window: maybe not this one. */
-const TOOL_ELSEWHERE =
-  "an AI tool connected to that window; it cannot be woken and reads messages with its next call";
-
 const ACCEPTS: Readonly<Record<AgentCard["accepts"], string>> = {
   yes: "",
   ask: "; the user is asked before it reads a message",
@@ -68,7 +59,7 @@ export const agentsList: ToolDefinition<z.output<typeof AgentsListParams>> = {
         call,
         [
           "no other conversation of this project is open or kept, and no AI tool is connected",
-          ...(agents.only === "browser" ? [ONLY_BROWSER] : []),
+          ...(agents.onlyThisBrowser ? [ONLY_BROWSER] : []),
         ],
         {
           agents: [],
@@ -79,28 +70,15 @@ export const agentsList: ToolDefinition<z.output<typeof AgentsListParams>> = {
       const doing = card.doing ? `: ${card.doing}` : "";
       const changed =
         card.changed.length > 0 ? `; last changed ${card.changed.slice(0, 10).join(", ")}` : "";
-      const where =
-        card.where === undefined || (card.kind !== "chat" && card.where === "tab")
-          ? ""
-          : card.where === "tab"
-            ? ", in another tab"
-            : ", in another window or on another device";
-      const state =
-        card.where !== "elsewhere"
-          ? STATE[card.state]
-          : card.state === "away"
-            ? AWAY_ELSEWHERE
-            : card.state === "tool"
-              ? TOOL_ELSEWHERE
-              : STATE[card.state];
-      return `${JSON.stringify(card.name)} (${card.kind === "chat" ? "conversation" : "tool"}${where}) ${state}${doing}${changed}${ACCEPTS[card.accepts]}`;
+      const where = card.inOtherTab ? ", in another tab" : "";
+      return `${JSON.stringify(card.name)} (${card.kind === "chat" ? "conversation" : "tool"}${where}) ${STATE[card.state]}${doing}${changed}${ACCEPTS[card.accepts]}`;
     });
     return answer(
       call,
       [
         `${cards.length} other${cards.length === 1 ? "" : "s"} of this project; aq_send takes the name in quotes:`,
         ...lines,
-        ...(agents.only === "browser" ? [ONLY_BROWSER] : []),
+        ...(agents.onlyThisBrowser ? [ONLY_BROWSER] : []),
       ],
       { agents: cards.map(({ id, name, kind, state }) => ({ id, name, kind, state })) },
     );

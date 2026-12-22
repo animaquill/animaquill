@@ -14,7 +14,7 @@ import { withIds } from "@animaquill/schema";
 import type { ObjectChange } from "./changes.ts";
 
 /**
- * "AI 改项目前先问我" (S-D4, the design of changes and gates of AnimaQuill Cloud, section 4): while
+ * "AI 改项目前先问我": while
  * people want to be asked, a tool that changes the project works out what it would change without
  * writing it (a preview), shows that to people, and writes only once they allow it: exactly what
  * they saw, from the project as it was then. All of it happens in `makeTool`, around the tool,

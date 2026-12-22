@@ -107,7 +107,6 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
   "join-incomplete": ({ join }) => `Join ${join} is incomplete: it can only be removed.`,
   "sound-entry": ({ entry }) =>
     `The entry of a sound has to be a .js or .mjs file, not ${JSON.stringify(entry)}.`,
-  "size-unknown": ({ asset }) => `The size of the file of asset ${asset} is not known yet.`,
   "time-outside": ({ path, time, length }) =>
     `${path} ${time} is not before the end of the timeline, which is ${length} seconds long.`,
   "section-edge": ({ path, time }) =>
@@ -161,13 +160,10 @@ export const FAILURE_TEXTS: Texts = {
       : command !== undefined
         ? `Only the user can do ${command}. `
         : "Only the user can change the tags of the project.",
-  "storage-only": () => "Uploads only write down where files are.",
   "project-locked": () =>
     "The project has a tag that locks it; every change is refused until the user removes the tag.",
-  "read-only": () =>
-    "The project is read-only for now; every change is refused until it can be written again.",
   "missing-updates": () =>
-    "Changes from elsewhere are still arriving; the same call works once they are in, usually within seconds.",
+    "Changes of another window are still arriving; the same call works once they are in, usually within seconds.",
   conflict: () =>
     "Somebody else changed what you are changing after you last read it; a change sent after reading it again is checked against what was read then.",
   "stale-revision": () =>
@@ -258,8 +254,6 @@ export const FAILURE_TEXTS: Texts = {
   "invalid-value": invalidValue,
   "not-moved": ({ clip }) => `This batch did not take away clip ${clip}.`,
   "not-in-use": ({ kind, id }) => `No clip uses the ${kind} ${id}.`,
-  "upload-only": () => "Only uploads can write down that a file is kept elsewhere.",
-  "asset-file-changed": ({ asset }) => `The file of asset ${asset} is another one by now.`,
   "nothing-to-undo": () => "There is nothing to undo.",
   "undo-one-by-one": () => "The user's own changes are undone one at a time.",
   "undo-blocked": (_, { obstacle }) =>
@@ -277,19 +271,6 @@ export const FAILURE_TEXTS: Texts = {
     why === "uses-removed"
       ? "The files use what the editor just removed."
       : "The files and what the editor has not written yet would break the project together.",
-  "conflict-not-taken": ({ why, file }) =>
-    why === "manual"
-      ? `Only the user can settle this conflict in ${file}.`
-      : why === "changed"
-        ? `${file} changed there since the merge, so the conflict is out of date.`
-        : why === "not-found"
-          ? `The place of the conflict is not in ${file} any more, or not only once.`
-          : `Taking the other side would leave something in ${file} pointing at nothing.`,
-  "copy-too-large": ({ bytes, limit }) =>
-    `The project is too large to copy: ${Math.ceil(bytes / 1024 ** 2)} MiB, more than ${limit / 1024 ** 2} MiB.`,
-  "copy-discarded": () => "The copy was discarded.",
-  "not-in-copy": ({ command }) =>
-    `A temporary copy cannot do ${command}: it has the assets of the project, and no new ones.`,
 };
 
 /**

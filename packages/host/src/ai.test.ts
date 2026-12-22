@@ -8,7 +8,7 @@ import {
   memoryChatImages,
   memoryChats,
 } from "./ai.ts";
-import { createBrowserHost } from "./browser.ts";
+import { createHost } from "./browser.ts";
 
 const storage = (): Storage => {
   const values = new Map<string, string>();
@@ -96,7 +96,7 @@ describe("keys of AI services", () => {
   it("are nowhere settings are", async () => {
     const factory = new IDBFactory();
     const local = storage();
-    const host = createBrowserHost(
+    const host = createHost(
       () => local,
       () => factory,
       storage,

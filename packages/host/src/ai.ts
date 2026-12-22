@@ -1,5 +1,5 @@
 import { scoped } from "./scope.ts";
-import { readServiceSecret, type ServiceSecret } from "./ai-sync-rules.ts";
+import { readServiceSecret, type ServiceSecret } from "./service-secrets.ts";
 import type {
   ChatImageRef,
   ChatImageStore,
@@ -28,13 +28,6 @@ export const MAX_CHATS_PER_PROJECT = 50;
  * rest of its `ServiceSecret` beside it.
  */
 type KeyRecord = { readonly service: string } & ServiceSecret;
-
-/** What a record has, or undefined where it has nothing that can be read. */
-const secretOf = (found: unknown): ServiceSecret | undefined => {
-  if (typeof found !== "object" || found === null) return undefined;
-  const { service: _service, account: _account, ...rest } = found as Record<string, unknown>;
-  return readServiceSecret(rest);
-};
 
 export const resultOf = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -85,7 +78,7 @@ async function changeOne(
   const transaction = (await database()).transaction(KEYS, "readwrite");
   const store = transaction.objectStore(KEYS);
   const found: unknown = await resultOf(store.get(key));
-  const before = secretOf(found);
+  const before = readServiceSecret(found);
   if (found !== undefined && before === undefined) {
     transaction.abort();
     throw new Error("What is secret of a service could not be read: nothing was written");
@@ -115,7 +108,7 @@ export function browserKeys(factory: () => IDBFactory): KeyStore {
     where: KEYS_DATABASE,
     async read(service) {
       const transaction = (await database()).transaction(KEYS, "readonly");
-      return secretOf(await resultOf(transaction.objectStore(KEYS).get(service)));
+      return readServiceSecret(await resultOf(transaction.objectStore(KEYS).get(service)));
     },
     async list() {
       const transaction = (await database()).transaction(KEYS, "readonly");

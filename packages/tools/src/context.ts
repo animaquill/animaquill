@@ -1,6 +1,5 @@
 import {
   USER,
-  cloudSeqOf,
   type ChangeRecord,
   entryOf,
   objectKey,
@@ -84,7 +83,6 @@ export function whoMade(change: Pick<ChangeRecord, "origin" | "takesBack">, own 
   if (origin === USER) return "the user changed";
   if (origin.startsWith("ai:")) return "another AI task changed";
   if (origin.startsWith("folder:")) return "the files in the project folder changed";
-  if (cloudSeqOf(origin) !== undefined) return "another device changed";
   return "another window changed";
 }
 
@@ -135,9 +133,9 @@ export interface Call {
 
 /**
  * Who changed something besides this conversation, for people: the user, the user taking back or
- * doing again, another AI task, the files of the project folder, another device, another window.
+ * doing again, another AI task, the files of the project folder, another window.
  */
-export type OtherWho = "user" | "undo" | "redo" | "ai" | "folder" | "device" | "window";
+export type OtherWho = "user" | "undo" | "redo" | "ai" | "folder" | "window";
 
 /** One object that others changed since the last call of a caller, for people to see. */
 export interface OtherChange {
@@ -162,7 +160,6 @@ function whoOf(change: Pick<ChangeRecord, "origin" | "takesBack">): OtherWho {
   if (origin === USER) return "user";
   if (origin.startsWith("ai:")) return "ai";
   if (origin.startsWith("folder:")) return "folder";
-  if (cloudSeqOf(origin) !== undefined) return "device";
   return "window";
 }
 

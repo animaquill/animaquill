@@ -102,8 +102,8 @@ export interface ToolsetOptions {
 }
 
 /**
- * The tools that AI uses on a project, the same for the assistant in the browser, a command line
- * and the MCP of a platform: six that read, the manual, three that change, one that asks the user,
+ * The tools that AI uses on a project, the same for the assistant in the browser and for
+ * other AI tools through MCP: six that read, the manual, three that change, one that asks the user,
  * one that renders frames, one that
  * measures the sound, one that checks, and three for the other conversations of the project. The caller keeps what was read, over all messages of one conversation.
  * What the tools say comes from `texts`, with how much results give: the same table at the same

@@ -3,17 +3,13 @@
 /**
  * The open catalog of models at models.dev: what each provider there says of each model it has,
  * and how to tell which of those is the model people add to a service of theirs. It fills in what a
- * service and pi do not say (docs/design/settings-and-properties.md of AnimaQuill Cloud, 6.3).
- *
- * Nothing of a browser and nothing of anyone: the editor takes the catalog straight from models.dev,
- * and a platform takes it for the editor where the browser cannot (`ModelCatalogAccess`), both with
- * a request that says nothing of who asks. Both keep it flattened (`flattenModelsDev`), which is
- * also what the platform answers with.
+ * service and pi do not say. The editor takes it straight from models.dev, with a request that says
+ * nothing of who asks, and keeps it flattened (`flattenModelsDev`).
  */
 
 /** Where the catalog is, as anyone can read it. */
 export const MODELS_DEV_URL = "https://models.dev/api.json";
-/** How long a copy of the catalog is good for, on a device and on the platform. */
+/** How long a copy of the catalog is good for. */
 export const MODEL_CATALOG_MAX_AGE_MS = 60 * 60_000;
 
 /** Dollars per million tokens, as far as the catalog says them. */

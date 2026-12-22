@@ -21,7 +21,6 @@ describe("what failures say to AI", () => {
       failureText(FAILURE_SAMPLES.find((sample) => sample.code === code) as CommandFailure);
     expect(says("missing-updates")).toContain("the same call works once they are in");
     expect(says("project-locked")).toContain("until the user removes the tag");
-    expect(says("read-only")).toContain("until it can be written again");
     expect(says("conflict")).toContain("a change sent after reading it again is checked");
   });
 

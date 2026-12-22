@@ -1,19 +1,12 @@
 /**
- * Where the conversations and AI tools of a project in the windows of this browser, or online of
- * the person's windows anywhere, see each other and leave each other messages
- * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3; chat6 technical design, 6.2 and 6.3): without
- * a window that relays. Each window holds a lock for each one it has, which goes with the window
- * (the browser's, or the platform's once the window stops saying it is there); what they are is
- * kept where all windows read it; messages wait there until the window that holds the one they are
- * for takes them, which only one can; and a window is told that there is something for it. What a
- * card, a message or an answer says is for the editor to read: this only keeps and carries it.
+ * Where the conversations and AI tools of a project in the windows of this browser see each other and
+ * leave each other messages, without a window that relays. Each window holds a lock for each one it
+ * has, which goes with the window; what they are is kept where all windows read it; messages wait
+ * there until the window that holds the one they are for takes them, which only one can; and a
+ * window is told that there is something for it. What a card, a message or an answer says is for
+ * the editor to read: this only keeps and carries it.
  */
 export interface AgentPost {
-  /**
-   * Whose windows take part: those of this browser (offline, agents-browser.ts), or the person's on
-   * any computer, through the platform (online, agents-account.ts).
-   */
-  readonly reach: "browser" | "account";
   /** What this window takes part in for a project, until `close`. */
   enter(project: string, events: AgentRoomEvents): AgentRoom;
 }
@@ -43,13 +36,6 @@ export interface AgentRoomEvents {
    * gave back as it went.
    */
   readonly resumed?: () => void;
-  /**
-   * This window had one, and has it no more although it still wants it: it was not there for a
-   * while (asleep, or its timers held back), and another window has it now. What goes on in it here
-   * stops (the conversation is written to a copy; the tool call already running still ends and may
-   * change the project); online only.
-   */
-  readonly lost?: (id: string) => void;
 }
 
 /** One a window of the project has, as all windows see it, see `AgentRoom.roster`. */

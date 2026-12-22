@@ -18,8 +18,6 @@ import {
   writeAiSettings,
   type AiSettings,
 } from "./ai-settings.ts";
-import { entriesOfSettings } from "./ai-sync.ts";
-import { settingsOfEntries as settingsOfEntriesThen } from "./ai-sync-0363.test-support.ts";
 
 const KEY = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
@@ -30,7 +28,6 @@ const v1Service = (id: string, kind: string, model: string, more: object = {}) =
   name: id.toUpperCase(),
   baseUrl: `https://${id}.example`,
   model,
-  route: "direct",
   ...more,
 });
 
@@ -79,7 +76,6 @@ describe("AI settings of version 1", () => {
         kind: "anthropic",
         name: "A",
         baseUrl: "https://a.example",
-        route: "direct",
         enabled: ["claude-opus-5-5"],
       },
       {
@@ -87,7 +83,6 @@ describe("AI settings of version 1", () => {
         kind: "deepseek",
         name: "B",
         baseUrl: "https://b.example",
-        route: "direct",
         enabled: [],
       },
     ]);
@@ -156,7 +151,7 @@ describe("AI settings of version 1", () => {
       services: [
         v1Service("a", "anthropic", "claude-opus-5-5"),
         v1Service("b", "nope", "m"),
-        { id: "c", kind: "deepseek", name: "C", baseUrl: "https://x", model: "", key: KEY },
+        { id: "c", kind: "from-later", name: "C", baseUrl: "https://x", model: "", key: KEY },
         "not a service",
         v1Service("a", "deepseek", "twice"),
       ],
@@ -171,7 +166,7 @@ describe("AI settings of version 1", () => {
     expect(written.services).toEqual([
       expect.objectContaining({ id: "a", enabled: ["claude-opus-5-5"], model: "claude-opus-5-5" }),
       v1Service("b", "nope", "m"),
-      { id: "c", kind: "deepseek", name: "C", baseUrl: "https://x", model: "" },
+      { id: "c", kind: "from-later", name: "C", baseUrl: "https://x", model: "" },
       "not a service",
       v1Service("a", "deepseek", "twice"),
     ]);
@@ -194,7 +189,6 @@ describe("AI settings of version 2", () => {
         kind: "anthropic",
         name: "Anthropic",
         baseUrl: "https://api.anthropic.com",
-        route: "direct",
         enabled: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-5", 3, ""],
         models: [
           { id: "claude-test", contextWindow: 64000 },
@@ -244,7 +238,7 @@ describe("AI settings of version 2", () => {
     const written = writeAiSettings(settingsOf(two));
     expect(written.current).toBe("a");
     expect(written.services).toEqual([
-      expect.objectContaining({ id: "a", model: "claude-sonnet-5-5", route: "direct" }),
+      expect.objectContaining({ id: "a", model: "claude-sonnet-5-5" }),
     ]);
   });
 
@@ -282,10 +276,9 @@ describe("AI settings of version 2", () => {
           kind: "anthropic",
           name: "A",
           baseUrl: "",
-          route: "direct",
           enabled: ["m", "n"],
         },
-        { id: "b", kind: "anthropic", name: "B", baseUrl: "", route: "direct", enabled: ["m"] },
+        { id: "b", kind: "anthropic", name: "B", baseUrl: "", enabled: ["m"] },
       ],
     };
     expect(enabledCountOf(settings)).toBe(3);
@@ -306,7 +299,6 @@ describe("a page of version 1 that wrote over version 2", () => {
         kind: "anthropic",
         name: "Anthropic",
         baseUrl: "https://api.anthropic.com",
-        route: "direct",
         enabled: ["claude-opus-5-5", "claude-sonnet-5-5"],
         models: [{ id: "claude-mine", contextWindow: 64000 }],
       },
@@ -315,7 +307,6 @@ describe("a page of version 1 that wrote over version 2", () => {
         kind: "deepseek",
         name: "DeepSeek",
         baseUrl: "https://api.deepseek.com",
-        route: "direct",
         enabled: ["deepseek-flash", "deepseek-v4-pro"],
       },
     ],
@@ -332,13 +323,12 @@ describe("a page of version 1 that wrote over version 2", () => {
     > & {
       services: Record<string, unknown>[];
     };
-    value.services = value.services.map(({ id, kind, name, baseUrl, model, route }) => ({
+    value.services = value.services.map(({ id, kind, name, baseUrl, model }) => ({
       id,
       kind,
       name,
       baseUrl,
       model,
-      route,
     }));
     for (const field of ["version", "default", "reasoningFor", "autoTitle", "expandThinking"]) {
       delete value[field];
@@ -396,7 +386,6 @@ describe("a page of version 1 that wrote over version 2", () => {
             name: "OpenAI",
             baseUrl: "https://api.openai.com/v1",
             model: "gpt-6.1-sol",
-            route: "direct",
           },
         ];
         value.current = "c";
@@ -424,7 +413,6 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
         kind: "anthropic",
         name: "A",
         baseUrl: "https://api.anthropic.com",
-        route: "direct",
         enabled: ["m1", "m2"],
       },
       {
@@ -432,7 +420,6 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
         kind: "deepseek",
         name: "B",
         baseUrl: "https://api.deepseek.com",
-        route: "direct",
         enabled: ["d1", "d2"],
       },
     ],
@@ -454,13 +441,12 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
     const value = {
       services: written.services
         .filter((service) => ["anthropic", "deepseek", "openai"].includes(String(service.kind)))
-        .map(({ id, kind, name, baseUrl, model, route }) => ({
+        .map(({ id, kind, name, baseUrl, model }) => ({
           id,
           kind,
           name,
           baseUrl,
           model,
-          route,
         })),
       current: written.current,
       maxToolCalls: written.maxToolCalls,
@@ -481,7 +467,6 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
           kind: "from-later",
           name: "X",
           baseUrl: "https://x",
-          route: "direct",
           enabled: ["q"],
         },
       ],
@@ -504,13 +489,10 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
       latest,
       oldWriteOf(latest, (value) => {
         const second = value.services[1];
-        if (second) second.route = "relay";
+        if (second) second.name = "Second";
       }),
     );
-    expect(recovered?.services.map(({ name, route }) => [name, route])).toEqual([
-      ["Renamed", "direct"],
-      ["B", "relay"],
-    ]);
+    expect(recovered?.services.map(({ name }) => name)).toEqual(["Renamed", "Second"]);
     expect(recovered?.maxToolCalls).toBe(70);
   });
 
@@ -575,7 +557,6 @@ describe("AI settings of version 3", () => {
         kind: "openai-compatible",
         name: "公司网关",
         baseUrl: "https://gateway.example/v1",
-        route: "direct",
         api: "anthropic-messages",
         headers: { "x-team": "video", "x-api-key": KEY, Cookie: "a=b", "bad name": "x" },
         enabled: ["team-claude"],
@@ -697,7 +678,6 @@ describe("AI settings of version 3", () => {
           kind: "deepseek",
           name: "D",
           baseUrl: "https://api.deepseek.com",
-          route: "direct",
           enabled: ["mine", "deepseek-flash"],
           models: [{ id: "mine", contextWindow: 64000 }, { id: "other" }],
         },
@@ -798,7 +778,6 @@ describe("a page of version 2 that wrote over version 3", () => {
         kind: "openai-compatible",
         name: "网关",
         baseUrl: "https://gateway.example/v1",
-        route: "direct",
         api: "anthropic-messages",
         headers: { "x-team": "video" },
         enabled: ["team-claude", "mine"],
@@ -826,7 +805,6 @@ describe("a page of version 2 that wrote over version 3", () => {
           kind: "openai-compatible",
           name: "网关（改名）",
           baseUrl: "https://gateway.example/v1",
-          route: "direct",
           enabled: ["team-claude", "mine"],
           models: [
             { id: "team-claude", contextWindow: 128000 },
@@ -874,7 +852,6 @@ describe("a page of version 2 that wrote over version 3", () => {
           kind: "openai-compatible",
           name: "网关",
           baseUrl: "https://gateway.example/v1",
-          route: "direct",
           enabled: ["team-claude", "mine"],
           model: "team-claude",
         },
@@ -891,8 +868,8 @@ describe("a page of version 2 that wrote over version 3", () => {
   });
 });
 
-describe("a page of 0.3.57 to 0.3.63 that makes its settings from the entries of an account", () => {
-  it("takes away no model people added: it never knew of them", () => {
+describe("a page of 0.3.57 to 0.3.63 that wrote no models of a service", () => {
+  it("takes away none people added: it said nothing of them", () => {
     const latest = settingsOf({
       version: 3,
       services: [
@@ -901,7 +878,6 @@ describe("a page of 0.3.57 to 0.3.63 that makes its settings from the entries of
           kind: "openai-compatible",
           name: "gw",
           baseUrl: "https://gw.example/v1",
-          route: "direct",
           enabled: ["mine", "svc"],
           models: [
             {
@@ -918,16 +894,19 @@ describe("a page of 0.3.57 to 0.3.63 that makes its settings from the entries of
       ],
       default: { service: "g", model: "mine" },
     });
-    const entries = entriesOfSettings(withAddresses(writeAiSettings(latest), latest))!;
-    const old = settingsOfEntriesThen(entries) as Record<string, unknown>;
-    expect(old.version).toBe(2);
+    const written = withAddresses(writeAiSettings(latest), latest);
+    const old = {
+      ...written,
+      version: 2,
+      services: written.services.map(({ models: _models, ...service }) => service),
+    };
     const models = recoverOldWrite(latest, old)?.services[0]?.models ?? [];
     expect(models.map((model) => model.id)).toEqual(["mine", "svc"]);
     expect(models[0]).toMatchObject({ maxTokens: 4000, cost: { input: 1, output: 2 } });
     // Where it did write the models of the service, one it left out is one it took away.
     const wrote = {
       ...old,
-      services: (old.services as Record<string, unknown>[]).map((service) => ({
+      services: old.services.map((service) => ({
         ...service,
         models: [],
       })),
@@ -980,7 +959,6 @@ describe("favorite models", () => {
     id: "a",
     kind: "anthropic",
     name: "Anthropic",
-    route: "direct",
     enabled,
   });
   const ref = (model: string) => ({ service: "a", model });
@@ -1048,12 +1026,5 @@ describe("favorite models", () => {
     expect(back.favorites).toEqual([ref("opus"), ref("sonnet")]);
     expect(favoritesOf(back)).toEqual([ref("haiku"), ref("opus"), ref("sonnet")]);
     expect(back.default).toEqual(ref("haiku"));
-  });
-
-  it("go with the account as one field", () => {
-    const entries = entriesOfSettings(
-      writeAiSettings(settingsOf(saved({ default: ref("opus"), favorites: [ref("opus")] }))),
-    );
-    expect(entries?.get("field:favorites")).toEqual([ref("opus")]);
   });
 });

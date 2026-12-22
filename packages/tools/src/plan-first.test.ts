@@ -6,7 +6,7 @@ import { DEFINITIONS, WRITE_TOOLS } from "./toolset.ts";
 import type { ToolResult } from "./types.ts";
 
 /**
- * "先出方案" (docs/design/changes-and-gates.md of AnimaQuill Cloud, 3): while people asked for a plan
+ * "先出方案": while people asked for a plan
  * first, no tool changes the project, whatever it is called with. The gate is one, in `makeTool`, by
  * whether a tool writes; these tests are what keeps it there.
  */

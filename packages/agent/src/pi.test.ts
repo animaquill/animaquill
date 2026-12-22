@@ -183,7 +183,7 @@ describe("the wrapper of pi", () => {
   });
 });
 
-describe("a service through the relay of the platform", () => {
+describe("a service with a key", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -211,7 +211,7 @@ describe("a service through the relay of the platform", () => {
       "data: [DONE]\n\n",
     ].join("");
 
-  it("goes to the relay, with what it needs, and is still the service it is", async () => {
+  it("gets the request the way it takes it, which pi knows from its address", async () => {
     const sent: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -231,10 +231,6 @@ describe("a service through the relay of the platform", () => {
       baseUrl: "https://api.moonshot.cn/v1",
       model: "kimi-k2",
       catalog: "moonshotai-cn",
-      relay: {
-        baseUrl: "https://platform.example/api/llm-relay/https/api.moonshot.cn/v1",
-        headers: { "x-animaquill": "1" },
-      },
     };
     const events: RunEvent[] = [];
     const result = await runTask({
@@ -250,9 +246,8 @@ describe("a service through the relay of the platform", () => {
     expect(result).toEqual({ end: "done" });
     expect(sent).toHaveLength(1);
     expect(sent[0]?.url).toBe(
-      "https://platform.example/api/llm-relay/https/api.moonshot.cn/v1/chat/completions",
+      "https://api.moonshot.cn/v1/chat/completions",
     );
-    expect(sent[0]?.headers.get("x-animaquill")).toBe("1");
     expect(sent[0]?.headers.get("authorization")).toBe("Bearer sk-moonshot-0123456789");
     // Moonshot's ways, which pi knows from its address: max_tokens, and no store.
     expect(sent[0]?.body).toHaveProperty("max_tokens");
@@ -264,39 +259,6 @@ describe("a service through the relay of the platform", () => {
       text: "你好，世界",
       service: "moonshot",
     });
-  });
-
-  it("goes straight without it, with nothing of the relay", async () => {
-    const sent: { url: string; headers: Headers }[] = [];
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      sent.push({
-        url: input instanceof Request ? input.url : String(input),
-        headers: new Headers(init?.headers ?? {}),
-      });
-      return new Response(streamed(["好"]), {
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-      });
-    });
-    const result = await runTask({
-      endpoint: {
-        service: "deepseek",
-        protocol: "openai-completions",
-        baseUrl: "https://api.deepseek.com",
-        model: "deepseek-chat",
-        catalog: "deepseek",
-      },
-      key: async () => "sk-deepseek-0123456789",
-      system: "test",
-      tools: [],
-      history: [],
-      prompt: "你好",
-      signal: new AbortController().signal,
-      onEvent: () => {},
-    });
-    expect(result).toEqual({ end: "done" });
-    expect(sent[0]?.url).toBe("https://api.deepseek.com/chat/completions");
-    expect(sent[0]?.headers.has("x-animaquill")).toBe(false);
   });
 
   it("tests a model with a word, the way the chat goes, and says what went wrong without the key", async () => {
@@ -326,17 +288,12 @@ describe("a service through the relay of the platform", () => {
       baseUrl: "https://api.moonshot.cn/v1",
       model: "kimi-k3",
       catalog: "moonshotai-cn",
-      relay: {
-        baseUrl: "https://platform.example/api/llm-relay/https/api.moonshot.cn/v1",
-        headers: { "x-animaquill": "1" },
-      },
     };
     const passed = await testModel(endpoint, KEY);
     expect(passed).toMatchObject({ ok: true, text: "OK" });
     expect(sent[0]?.url).toBe(
-      "https://platform.example/api/llm-relay/https/api.moonshot.cn/v1/chat/completions",
+      "https://api.moonshot.cn/v1/chat/completions",
     );
-    expect(sent[0]?.headers.get("x-animaquill")).toBe("1");
     expect(sent[0]?.body).toMatchObject({ max_tokens: 16 });
     expect(JSON.stringify(sent[0]?.body.messages)).toContain("Reply with OK only.");
 
@@ -475,7 +432,7 @@ describe("what people set of a model, as pi gets it", () => {
     });
   });
 
-  it("sends the step of reasoning as its map says, with people's headers, also through the relay", async () => {
+  it("sends the step of reasoning as its map says, with people's headers", async () => {
     const sent: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       sent.push({
@@ -500,7 +457,7 @@ describe("what people set of a model, as pi gets it", () => {
       headers: { "x-gateway-team": "video" },
       compat: { thinkingFormat: "openai" as never },
     };
-    const go = (relay?: Endpoint["relay"]) =>
+    const go = () =>
       runTask({
         endpoint: {
           service: "openai-compatible",
@@ -508,7 +465,6 @@ describe("what people set of a model, as pi gets it", () => {
           baseUrl: "https://gateway.example/v1",
           model: "team-model",
           settings,
-          ...(relay && { relay }),
         },
         key: async () => "sk-gateway-0123456789",
         system: "test",
@@ -523,14 +479,6 @@ describe("what people set of a model, as pi gets it", () => {
     expect(sent[0]?.url).toBe("https://gateway.example/v1/chat/completions");
     expect(sent[0]?.headers.get("x-gateway-team")).toBe("video");
     expect(sent[0]?.body.reasoning_effort).toBe("max-effort");
-    expect(
-      await go({
-        baseUrl: "https://platform.example/api/llm-relay/https/gateway.example/v1",
-        headers: { "x-animaquill": "1" },
-        passPrefix: "aq-pass-",
-      }),
-    ).toEqual({ end: "done" });
-    expect(sent[1]?.headers.get("aq-pass-x-gateway-team")).toBe("video");
     // A pack's longest answer is no longer than the model's.
     expect(
       await runTask({
@@ -551,10 +499,9 @@ describe("what people set of a model, as pi gets it", () => {
         onEvent: () => {},
       }),
     ).toEqual({ end: "done" });
-    const body = sent[2]?.body ?? {};
+    const body = sent[1]?.body ?? {};
     expect(body.max_completion_tokens ?? body.max_tokens).toBe(777);
     expect(sent[1]?.headers.has("x-gateway-team")).toBe(false);
-    expect(sent[1]?.headers.get("x-animaquill")).toBe("1");
   });
 });
 
@@ -632,25 +579,6 @@ describe("a key that a server takes in a header of its own, among people's heade
     });
     expect(sent[0]?.get("api-key")).toBe(KEY);
     expect(sent[0]?.has("authorization")).toBe(false);
-  });
-
-  it("goes through the relay as people's headers do", async () => {
-    const headers = await headersSent({
-      service: "openai-compatible",
-      protocol: "openai-completions",
-      baseUrl: "https://gw.example/v1",
-      model: "gpt-x",
-      settings: own({ Authorization: `Bearer ${KEY}` }),
-      relay: {
-        baseUrl: "https://platform.example/api/llm-relay/https/gw.example/v1",
-        headers: { "x-animaquill": "1" },
-        passPrefix: "aq-pass-",
-      },
-    });
-    // The library's own goes empty, so the relay takes people's.
-    expect(headers.get("aq-pass-authorization")).toBe(`Bearer ${KEY}`);
-    expect(headers.has("authorization")).toBe(false);
-    expect(headers.get("x-animaquill")).toBe("1");
   });
 
   it("with a key, the libraries put it where the protocol does", async () => {

@@ -19,6 +19,7 @@ function directory(cards: AgentCard[], outcome: SendOutcome = { sent: "turn" }) 
   const sent: { to: string; text: string }[] = [];
   const watched: string[] = [];
   const agents: AgentDirectory = {
+    onlyThisBrowser: false,
     list: async () => cards,
     send: async (to, text) => {
       sent.push({ to, text });
@@ -57,10 +58,10 @@ describe("the tools for the other conversations of the project", () => {
 
   it("say which are in another tab, which tab went away, and that only this browser is seen", async () => {
     const { agents } = directory([
-      card("c1", "剪开场", { where: "tab" }),
-      card("c2", "配乐", { state: "away", where: "tab" }),
+      card("c1", "剪开场", { inOtherTab: true }),
+      card("c2", "配乐", { state: "away", inOtherTab: true }),
     ]);
-    const { call } = toolsOn({ ...testHost(), agents: { ...agents, only: "browser" } });
+    const { call } = toolsOn({ ...testHost(), agents: { ...agents, onlyThisBrowser: true } });
     const result = await call("aq_agents_list");
     expect(result.text).toContain('"剪开场" (conversation, in another tab) idle');
     expect(result.text).toContain(
@@ -136,6 +137,6 @@ describe("the tools for the other conversations of the project", () => {
     expect((await call("aq_agents_list")).text).toMatch(/^error not-available/);
     expect(systemPromptOf({ entry: "browser", agents: true })).toContain(AGENTS_FACT);
     expect(systemPromptOf({ entry: "browser" })).not.toContain(AGENTS_FACT);
-    expect(mcpInstructions("editor")).toContain(AGENTS_FACT);
+    expect(mcpInstructions()).toContain(AGENTS_FACT);
   });
 });

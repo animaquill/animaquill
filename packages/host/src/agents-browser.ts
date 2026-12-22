@@ -9,8 +9,8 @@ import type {
 } from "./index.ts";
 
 /**
- * The conversations and AI tools of a project in the windows of this browser, see `AgentPost`
- * (chat6 technical design of AnimaQuill Cloud, 6.2): Web Locks say which window has which, and
+ * The conversations and AI tools of a project in the windows of this browser, see `AgentPost`: Web
+ * Locks say which window has which, and
  * that one is gone with its window; IndexedDB keeps what they are, the messages that wait and who
  * waits to be told, in transactions that one window at a time gets; a BroadcastChannel only says
  * that something came. No window relays for the others, so none has to be chosen or taken over.
@@ -146,7 +146,6 @@ export function browserAgents({
     return () => removeEventListener("pageshow", shown);
   },
 }: BrowserAgentsOptions = {}): AgentPost {
-  const reach = "browser" as const;
   const database = connector(() => {
     const request = factory().open(scoped(DATABASE), VERSION);
     request.addEventListener("upgradeneeded", (event) => {
@@ -181,7 +180,6 @@ export function browserAgents({
   };
 
   return {
-    reach,
     enter(project, events: AgentRoomEvents): AgentRoom {
       const window = newWindowId();
       const held = new Map<string, Held>();

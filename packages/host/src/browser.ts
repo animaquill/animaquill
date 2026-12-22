@@ -1,17 +1,4 @@
-import {
-  RELAY_PORTS_KEY,
-  LOCAL_BINDING_KEY,
-  OFFLINE_HINT_KEY,
-  RELAY_TRUST_KEY,
-  OFFLINE_SCOPE,
-  UNSCOPED_DATABASES,
-  onlineScope,
-  scoped,
-  setStorageScope,
-  storageScope,
-} from "./scope.ts";
-import { browserDownloads } from "./downloads.ts";
-import { browserUploads } from "./uploads.ts";
+import { scoped } from "./scope.ts";
 import { browserChatImages, browserChats, browserKeys } from "./ai.ts";
 import { browserUndo } from "./undo.ts";
 import { createWorkCache } from "./caches.ts";
@@ -21,26 +8,20 @@ import { dropTarget } from "./growing.ts";
 import { isMadeFile } from "./index.ts";
 import { browserLocalFolders } from "./local-folders.ts";
 import { browserCoverStore } from "./covers.ts";
-import { browserOrganizer, platformOrganizer } from "./organizer.ts";
+import { browserOrganizer } from "./organizer.ts";
 import { browserPresence } from "./presence.ts";
 import { browserAgents } from "./agents-browser.ts";
 import type {
-  ChangeSource,
   Host,
-  LeftOver,
-  LeftOverContents,
-  LocalFolder,
-  LocalFolders,
-  SavedFolders,
   IncomingProject,
-  LogEntry,
+  LocalFolders,
   MediaStore,
+  NewProjectPlace,
   ProjectAddress,
   ProjectLibrary,
   ProjectLog,
   ProjectSummary,
   MadeFile,
-  MakingNotes,
   SettingsStore,
   StoragePersistence,
   WindowPlace,
@@ -96,18 +77,13 @@ interface UpdateRecord {
   readonly seq?: number;
   readonly project: string;
   readonly update: Uint8Array;
-  /** Who made it, see `ChangeSource`. Records of older editors have none. */
-  readonly source?: ChangeSource;
   /**
-   * The log it was written for (`logKey`), where nothing checked as it was written that this log
-   * is the project's: see `ProjectLog.append`. Reads take it only while it is, see `belongs`.
-   * Records written where that was checked have none.
+   * Which project it was written for (`ownerKey`), where nothing checked as it was written that the
+   * one with its id is still that: see `ProjectLog.append`. Reads take it only while it is, see
+   * `belongs`. Records written where that was checked have none.
    */
   readonly of?: string;
 }
-
-/** What the log puts together when it gets shorter, see `ProjectLog.compact`. */
-const MERGED: ChangeSource = { kind: "merged" };
 
 interface PlaceRecord {
   readonly project: string;
@@ -129,36 +105,21 @@ interface ProjectRecord extends ProjectSummary {
    * was added have none, and go on working: nothing else can be without one.
    */
   readonly instance?: string;
-  /**
-   * Which log of the project this is, once it started anew (`ProjectLibrary.renew`): windows of the
-   * log before neither write to this one nor hear from it. What windows keep of the project goes
-   * by `instance`, which stays. Projects whose log never started anew have none.
-   */
-  readonly log?: string;
-  /** What `renew` kept of the log before, by name, see `backupKey`. */
-  readonly backups?: readonly string[];
 }
-
-/**
- * The key that the records of a kept log go by, see `ProjectLibrary.renew`: nothing that reads the
- * log of a project by its id finds them.
- */
-const backupKey = (id: string, backup: string) => `${id}\u0000backup\u0000${backup}`;
 
 const newInstance = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
 
-/** Which log of which project, see `UpdateRecord.of`. */
-const logKey = (instance: string | undefined, log: string | undefined) =>
-  `${instance ?? ""}\n${log ?? ""}`;
+/** Which project an update was written for, see `UpdateRecord.of`. */
+const ownerKey = (instance: string | undefined) => `${instance ?? ""}\n`;
 
 /**
- * Whether an update is of the log a project has now: checked as it was written, or written for
- * this log. One a window wrote for a project that went meanwhile, or whose log started anew, is not:
- * nothing reads it, and what notices it takes it away.
+ * Whether an update is of the project that has its id now: checked as it was written, or written
+ * for this one. One a window wrote for a project that went meanwhile is not: nothing reads it, and
+ * what notices it takes it away.
  */
 const belongs = (update: UpdateRecord, record: ProjectRecord | undefined) =>
   update.of === undefined ||
-  (record !== undefined && !record.incoming && update.of === logKey(record.instance, record.log));
+  (record !== undefined && !record.incoming && update.of === ownerKey(record.instance));
 
 const resultOf = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -241,86 +202,28 @@ function openLog(
   database: () => Promise<IDBDatabase>,
   id: string,
   instance: string | undefined,
-  log: string | undefined,
 ): ProjectLog {
-  // Windows on another project with this id, or on its log before it started anew, have nothing
-  // to say to this one.
-  const channel = channelFor(
-    [id, ...(instance === undefined ? [] : [instance]), ...(log === undefined ? [] : [log])].join(
-      ".",
-    ),
-  );
-  const isOurs = (record: ProjectRecord | undefined) =>
-    isInstance(record, instance) && record?.log === log;
-  const ours = logKey(instance, log);
-  /**
-   * Rejects where the log of this project started anew since this one opened: what it has now is
-   * another document, which a window of the log before must not take for more of its own. Resolves
-   * to the project as it is.
-   */
-  const refuseRenewed = async (transaction: IDBTransaction) => {
-    const record = await resultOf<ProjectRecord | undefined>(
-      transaction.objectStore(PROJECTS).get(id),
-    );
-    if (record && isInstance(record, instance) && record.log !== log)
-      throw new Error("The log of the project started anew");
-    return record;
-  };
+  // Windows on another project with this id have nothing to say to this one.
+  const channel = channelFor(instance === undefined ? id : `${id}.${instance}`);
+  const isOurs = (record: ProjectRecord | undefined) => isInstance(record, instance);
+  const ours = ownerKey(instance);
 
   return {
-    async isCurrent() {
-      const transaction = (await database()).transaction(PROJECTS);
-      const record = await resultOf<ProjectRecord | undefined>(
-        transaction.objectStore(PROJECTS).get(id),
-      );
-      return record !== undefined && !record.incoming && isOurs(record);
-    },
     async load() {
       const transaction = (await database()).transaction([UPDATES, PROJECTS]);
-      const project = await refuseRenewed(transaction);
+      const project = await resultOf<ProjectRecord | undefined>(
+        transaction.objectStore(PROJECTS).get(id),
+      );
       const index = transaction.objectStore(UPDATES).index(BY_PROJECT);
       const records = await resultOf<UpdateRecord[]>(index.getAll(id));
       return records.filter((record) => belongs(record, project)).map((record) => record.update);
     },
-    async entries(after = 0) {
-      const transaction = (await database()).transaction([UPDATES, PROJECTS]);
-      const project = await refuseRenewed(transaction);
-      const index = transaction.objectStore(UPDATES).index(BY_PROJECT);
-      // The index has the records of a project in the order they came in: from the first one after
-      // the mark on, and nothing of other projects.
-      const found: LogEntry[] = [];
-      await new Promise<void>((resolve, reject) => {
-        const request = index.openCursor(IDBKeyRange.only(id));
-        let isFirst = true;
-        request.addEventListener("error", () => reject(request.error));
-        request.addEventListener("success", () => {
-          const cursor = request.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          const record = cursor.value as UpdateRecord;
-          const mark = record.seq as number;
-          if (isFirst && after > 0 && mark <= after) {
-            isFirst = false;
-            cursor.continuePrimaryKey(id, after + 1);
-            return;
-          }
-          isFirst = false;
-          if (mark > after && belongs(record, project))
-            found.push({ update: record.update, source: record.source, mark });
-          cursor.continue();
-        });
-      });
-      return found;
-    },
-    async append(update, name, source) {
+    async append(update, name) {
       // The change goes on its own, committed in the same turn as it opens: a page that goes right
       // after (a reload, the tab closes) keeps it only if nothing of the write waits for the page
       // any more. Whether the project is still this one is not asked first, which would take a
-      // read: the record says which log it is for (`of`), and reads take it only while that is the
-      // project's (`belongs`), so that a project that took over the id, or a log that started
-      // anew, never has it. "strict" waits for the disk, so that a power cut cannot take back what
+      // read: the record says which project it is for (`of`), and reads take it only while that is the
+      // one with the id (`belongs`), so that a project that took over the id never has it. "strict" waits for the disk, so that a power cut cannot take back what
       // looks saved. Slow writes do no harm: changes that arrive in the meantime go along with the
       // next one.
       const writing = (await database()).transaction(UPDATES, "readwrite", {
@@ -328,7 +231,7 @@ function openLog(
       });
       const added = writing
         .objectStore(UPDATES)
-        .add({ project: id, update, ...(source && { source }), of: ours } satisfies UpdateRecord);
+        .add({ project: id, update, of: ours } satisfies UpdateRecord);
       writing.commit?.();
       await committed(writing);
       const seq = added.result as number;
@@ -369,7 +272,7 @@ function openLog(
       });
       await committed(transaction);
     },
-    async compact(merge, { through } = {}) {
+    async compact(merge) {
       const transaction = (await database()).transaction([UPDATES, PROJECTS], "readwrite");
       const updates = transaction.objectStore(UPDATES);
       const owner = transaction.objectStore(PROJECTS).get(id);
@@ -378,19 +281,14 @@ function openLog(
         const project = owner.result as ProjectRecord | undefined;
         if (!isOurs(project)) return;
         const all = read.result as UpdateRecord[];
-        // What a window wrote for what is not this project's log is of nobody: it goes.
+        // What a window wrote for another project with this id is of nobody: it goes.
         for (const record of all)
           if (!belongs(record, project)) updates.delete(record.seq as number);
-        // What is not on a platform yet stays as it is, see `ProjectLog.compact`.
-        const records = all.filter(
-          (record) =>
-            belongs(record, project) &&
-            (through === undefined || (record.seq as number) <= through),
-        );
+        const records = all.filter((record) => belongs(record, project));
         if (records.length < 2) return;
         const merged = merge(records.map((record) => record.update));
         for (const record of records) updates.delete(record.seq as number);
-        updates.add({ project: id, update: merged, source: MERGED } satisfies UpdateRecord);
+        updates.add({ project: id, update: merged } satisfies UpdateRecord);
       });
       await committed(transaction);
     },
@@ -495,14 +393,7 @@ function openMedia(database: () => Promise<IDBDatabase>, project: string): Media
 
 /** Removes all there is of a project, as part of a transaction on all stores. */
 function removeFrom(transaction: IDBTransaction, id: string): void {
-  const projects = transaction.objectStore(PROJECTS);
-  // What its log kept of before goes with it.
-  const read = projects.get(id);
-  read.addEventListener("success", () => {
-    const record = read.result as ProjectRecord | undefined;
-    for (const backup of record?.backups ?? []) deleteLog(transaction, backupKey(id, backup));
-    projects.delete(id);
-  });
+  transaction.objectStore(PROJECTS).delete(id);
   for (const name of [UPDATES, MEDIA]) {
     const store = transaction.objectStore(name);
     const keys = store.index(BY_PROJECT).getAllKeys(id);
@@ -510,41 +401,6 @@ function removeFrom(transaction: IDBTransaction, id: string): void {
       for (const key of keys.result) store.delete(key);
     });
   }
-}
-
-/** Takes away the records of a log by the key they go by, as part of a transaction. */
-function deleteLog(transaction: IDBTransaction, key: string): void {
-  const updates = transaction.objectStore(UPDATES);
-  const keys = updates.index(BY_PROJECT).getAllKeys(key);
-  keys.addEventListener("success", () => {
-    for (const each of keys.result) updates.delete(each);
-  });
-}
-
-/**
- * Moves the records of a log from one key to another, as part of a transaction: they keep where they
- * are in it (`seq`), and so their order. With `project`, the log is that project's: what is not of
- * it (`belongs`) goes. What is moved counts as checked from then on (no `of`): the log it goes to is
- * a backup, or becomes the project's.
- */
-function moveLog(
-  transaction: IDBTransaction,
-  from: string,
-  to: string,
-  project?: ProjectRecord,
-): void {
-  const updates = transaction.objectStore(UPDATES);
-  const read = updates.index(BY_PROJECT).getAll(from);
-  read.addEventListener("success", () => {
-    for (const record of read.result as UpdateRecord[]) {
-      if (project && !belongs(record, project)) {
-        updates.delete(record.seq as number);
-        continue;
-      }
-      const { of: _of, ...checked } = record;
-      updates.put({ ...checked, project: to } satisfies UpdateRecord);
-    }
-  });
 }
 
 /**
@@ -699,7 +555,7 @@ function createLibrary(
       const transaction = (await database()).transaction(PROJECTS);
       const request = transaction.objectStore(PROJECTS).get(id);
       const record = await resultOf<ProjectRecord | undefined>(request);
-      return openLog(database, id, record?.instance, record?.log);
+      return openLog(database, id, record?.instance);
     },
     media: (id) => openMedia(database, id),
     async remove(id, { folder = false } = {}) {
@@ -747,122 +603,6 @@ function createLibrary(
       return records.flatMap(({ hash, file }) =>
         isMadeFile(hash) ? [] : [{ name: hash, size: file.size }],
       );
-    },
-    async renew(id, entries, backup, { expectedLast } = {}) {
-      const transaction = (await database()).transaction([UPDATES, PROJECTS], "readwrite", {
-        durability: "strict",
-      });
-      const projects = transaction.objectStore(PROJECTS);
-      const updates = transaction.objectStore(UPDATES);
-      const read = projects.get(id);
-      // The last entry of the log, by its mark, in the same step: what came since stays where it is.
-      // Only what is of the log counts, as `entries` has it (the project is read by then).
-      const last = updates.index(BY_PROJECT).openCursor(IDBKeyRange.only(id), "prev");
-      let refused: string | undefined;
-      let moved = false;
-      last.addEventListener("success", () => {
-        const at = last.result;
-        if (at && !belongs(at.value as UpdateRecord, read.result as ProjectRecord | undefined)) {
-          at.continue();
-          return;
-        }
-        const mark = (at?.primaryKey as number | undefined) ?? 0;
-        if (expectedLast === undefined || mark === expectedLast) return;
-        moved = true;
-        transaction.abort();
-      });
-      read.addEventListener("success", () => {
-        const record = read.result as ProjectRecord | undefined;
-        if (!record || record.incoming) refused = `No project ${id} to start anew`;
-        else if (record.backups?.includes(backup)) refused = `A backup ${backup} is there already`;
-        if (!record || refused !== undefined) {
-          transaction.abort();
-          return;
-        }
-        // What the log had goes out of its way first: the new entries come after it.
-        moveLog(transaction, id, backupKey(id, backup), record);
-        for (const { update, source } of entries) {
-          updates.add({ project: id, update, ...(source && { source }) } satisfies UpdateRecord);
-        }
-        projects.put({
-          ...record,
-          updatedAt: Date.now(),
-          log: newInstance(),
-          backups: [...(record.backups ?? []), backup],
-        } satisfies ProjectRecord);
-      });
-      try {
-        await committed(transaction);
-      } catch (error) {
-        if (moved && refused === undefined) return false;
-        throw new Error(refused ?? "The log could not start anew", { cause: error });
-      }
-      return !moved;
-    },
-    async backupUpdates(id, backup) {
-      const transaction = (await database()).transaction([UPDATES, PROJECTS]);
-      const record = await resultOf<ProjectRecord | undefined>(
-        transaction.objectStore(PROJECTS).get(id),
-      );
-      if (!record?.backups?.includes(backup)) throw new Error(`No backup ${backup} of ${id}`);
-      const index = transaction.objectStore(UPDATES).index(BY_PROJECT);
-      const records = await resultOf<UpdateRecord[]>(index.getAll(backupKey(id, backup)));
-      return records.map((each) => each.update);
-    },
-    async backups(id) {
-      const transaction = (await database()).transaction(PROJECTS);
-      const record = await resultOf<ProjectRecord | undefined>(
-        transaction.objectStore(PROJECTS).get(id),
-      );
-      return record?.incoming ? [] : [...(record?.backups ?? [])];
-    },
-    async restoreBackup(id, backup) {
-      const transaction = (await database()).transaction([UPDATES, PROJECTS], "readwrite", {
-        durability: "strict",
-      });
-      const projects = transaction.objectStore(PROJECTS);
-      const read = projects.get(id);
-      let isThere = false;
-      read.addEventListener("success", () => {
-        const record = read.result as ProjectRecord | undefined;
-        if (!record || record.incoming || !record.backups?.includes(backup)) {
-          transaction.abort();
-          return;
-        }
-        isThere = true;
-        // What the log has now goes, and what it had comes back, in its order.
-        deleteLog(transaction, id);
-        moveLog(transaction, backupKey(id, backup), id);
-        projects.put({
-          ...record,
-          updatedAt: Date.now(),
-          log: newInstance(),
-          backups: record.backups.filter((name) => name !== backup),
-        } satisfies ProjectRecord);
-      });
-      await committed(transaction).catch((error: unknown) => {
-        throw new Error(
-          isThere ? "The log could not be put back" : `No backup ${backup} of ${id}`,
-          {
-            cause: error,
-          },
-        );
-      });
-    },
-    async dropBackup(id, backup) {
-      const transaction = (await database()).transaction([UPDATES, PROJECTS], "readwrite");
-      const projects = transaction.objectStore(PROJECTS);
-      const read = projects.get(id);
-      read.addEventListener("success", () => {
-        const record = read.result as ProjectRecord | undefined;
-        if (!record?.backups?.includes(backup)) return;
-        deleteLog(transaction, backupKey(id, backup));
-        projects.put({
-          ...record,
-          backups: record.backups.filter((name) => name !== backup),
-        } satisfies ProjectRecord);
-      });
-      await committed(transaction);
     },
     async dropCopies(id, names) {
       const transaction = (await database()).transaction([PROJECTS, MEDIA], "readwrite");
@@ -1034,24 +774,22 @@ function createPlaces(
   };
 }
 
-/** The address bar has exactly the right lifetime: one per window, kept through a reload. */
-/**
- * Where the mode is in the address of the page, and the project after it (docs/design/
- * online-offline.md of AnimaQuill Cloud, 2.2): `/` and `/p/<project>` online, `/offline` and
- * `/offline/p/<project>` offline. A reload stays in the mode, and with the project.
- */
-export const OFFLINE_PATH = "/offline";
+/** Where the project is in the address of the page: `/p/<project>`, and `/` is the start page. */
 const PROJECT_PATH = "/p/";
-
-/** The mode an address is of. */
-export const modeOfPath = (pathname: string): "online" | "offline" =>
-  pathname === OFFLINE_PATH || pathname.startsWith(`${OFFLINE_PATH}/`) ? "offline" : "online";
+/**
+ * What the addresses of before 1.0 began with: `/offline`, `/offline/p/<project>` and
+ * `/offline/<project>`. People have them as bookmarks: they open what they always did, and become
+ * what they are now.
+ */
+const OLD_PATH = "/offline";
 
 /** The project an address shows, by its path: undefined on the start page. */
 export function projectOfPath(pathname: string): string | undefined {
-  const rest = modeOfPath(pathname) === "offline" ? pathname.slice(OFFLINE_PATH.length) : pathname;
-  if (!rest.startsWith(PROJECT_PATH)) return undefined;
-  const id = rest.slice(PROJECT_PATH.length);
+  const isOld = pathname === OLD_PATH || pathname.startsWith(`${OLD_PATH}/`);
+  const path = isOld ? pathname.slice(OLD_PATH.length) : pathname;
+  const isProject = path.startsWith(PROJECT_PATH);
+  if (!isProject && !isOld) return undefined;
+  const id = path.slice(isProject ? PROJECT_PATH.length : 1);
   if (id === "" || id.includes("/")) return undefined;
   try {
     return decodeURIComponent(id);
@@ -1060,20 +798,19 @@ export function projectOfPath(pathname: string): string | undefined {
   }
 }
 
-/** The path of a project, or of the start page, in a mode. */
-export function pathOf(mode: "online" | "offline", project: string | undefined): string {
-  const base = mode === "offline" ? OFFLINE_PATH : "";
-  return project === undefined
-    ? base || "/"
-    : `${base}${PROJECT_PATH}${encodeURIComponent(project)}`;
-}
+/** The path of a project, or of the start page. */
+export const pathOf = (project: string | undefined): string =>
+  project === undefined ? "/" : `${PROJECT_PATH}${encodeURIComponent(project)}`;
 
-/** The address of this page in a mode, as the page asks for it: what else it says stays. */
-function browserAddress(mode: "online" | "offline"): ProjectAddress {
+/**
+ * The address bar has exactly the right lifetime for which project this window shows: one per
+ * window, kept through a reload. What else the address says stays.
+ */
+function browserAddress(): ProjectAddress {
   const at = (project: string | undefined) => {
     const url = new URL(location.href);
     url.hash = "";
-    url.pathname = pathOf(mode, project);
+    url.pathname = pathOf(project);
     // From before the project was in the path.
     url.searchParams.delete(OLD_PROJECT_PARAM);
     return url;
@@ -1091,12 +828,9 @@ function browserAddress(mode: "online" | "offline"): ProjectAddress {
 }
 
 /**
- * Settings of the device rather than of a mode or an account, in no scope (docs/design/
- * online-offline.md of AnimaQuill Cloud, 2.1): the screen and the keyboard are this computer's,
- * whichever mode and account it is in. How the editor looks, which web/public/boot.js puts on the
- * page before anything knows the mode; the layouts and how panels are placed in them; the keys;
- * whether a mouse or a trackpad scrolls; which groups of the properties tab are folded up. None of
- * it goes to a backend.
+ * Settings of the device, whose names have no scope: how the editor looks, which web/public/boot.js
+ * puts on the page before the editor is there; the layouts and how panels are placed in them; the
+ * keys; whether a mouse or a trackpad scrolls; which groups of the properties tab are folded up.
  */
 export const DEVICE_SETTINGS: ReadonlySet<string> = new Set([
   "appearance",
@@ -1127,38 +861,11 @@ function createWindowMemory(storage: () => Storage): WindowMemory {
   };
 }
 
-/**
- * Says that projects stay in this browser here, as where it cannot write folders, see `LocalFolders`.
- * Tests of everything else set it, as a page cannot answer the browser's dialog for a folder.
- */
-export { browserCloud, browserCloudLinks, webSocketConnection } from "./cloud.ts";
-export { browserOrganizer } from "./organizer.ts";
-export { browserCoverAccess, browserCoverStore, memoryCoverStore } from "./covers.ts";
-export { browserOrganizerAccess, OrganizerBusy } from "./organizer-access.ts";
-export { AiSyncBusy, browserAiSyncAccess, browserChatSyncAccess } from "./ai-sync-access.ts";
-export { browserModelCatalogAccess } from "./model-catalog-access.ts";
-export type { BrowserCoverAccessOptions } from "./covers.ts";
-export type { BrowserCloudOptions } from "./cloud.ts";
-export { browserRepository, statusOf } from "./repository.ts";
-export type { BrowserRepositoryOptions } from "./repository.ts";
-export { browserLfs, browserLfsAccount, lfsAccountOf, uploadOf } from "./lfs.ts";
-export { browserUploads, uploadRecordOf } from "./uploads.ts";
-export { browserDownloads } from "./downloads.ts";
-export type { BrowserLfsOptions } from "./lfs.ts";
-export {
-  browserCloudProjects,
-  platformSpaceOf,
-  projectSummaryOf,
-  releaseOf,
-} from "./cloud-projects.ts";
-export type { BrowserCloudProjectsOptions } from "./cloud-projects.ts";
-export { browserPersonEvents } from "./person-events.ts";
-export { accountAgents, type AccountAgentsOptions } from "./agents-account.ts";
+export { memoryCoverStore } from "./covers.ts";
 
 /**
- * For tests: the browser cannot write folders, as Firefox and Safari, and projects of the offline
- * mode stay in it, as a test cannot answer the browser's dialog for a folder. For the whole browser,
- * whatever the scope.
+ * For tests: the browser cannot write folders, as Firefox and Safari, and projects stay in it, as a
+ * test cannot answer the browser's dialog for a folder.
  */
 export const PROJECTS_HERE_KEY = "animaquill.projectsInBrowser";
 
@@ -1226,59 +933,6 @@ export function browserPersistence(
 /** Where this browser remembers that it was asked to keep what the site stores, see `persist`. */
 const PERSIST_ASKED_KEY = "animaquill.persistAsked";
 
-/** Where the projects of the platform that windows began to make are noted, see `MakingNotes`. */
-const MAKING_KEY = "animaquill.cloud.making";
-
-/** The notes in local storage, and the holds as locks: a page that goes away lets go of them. */
-export function browserMakingNotes(
-  local: () => Storage = () => localStorage,
-  locks: () => LockManager | undefined = () => navigator.locks,
-): MakingNotes {
-  const read = (): string[] => {
-    try {
-      const kept: unknown = JSON.parse(local().getItem(scoped(MAKING_KEY)) || "[]");
-      return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : [];
-    } catch {
-      return [];
-    }
-  };
-  const write = (ids: readonly string[]) => {
-    try {
-      local().setItem(scoped(MAKING_KEY), JSON.stringify(ids));
-    } catch (error) {
-      console.warn("What is being made on the platform could not be noted", error);
-    }
-  };
-  const lockOf = (project: string) => scoped(`${PREFIX}making.${project}`);
-  return {
-    list: read,
-    note: (project) => write([...read().filter((id) => id !== project), project]),
-    forget: (project) => write(read().filter((id) => id !== project)),
-    hold: async (project) => {
-      const manager = locks();
-      if (!manager) return () => {};
-      return new Promise<() => void>((resolve, reject) => {
-        manager
-          .request(lockOf(project), () => new Promise<void>((release) => resolve(release)))
-          .catch(reject);
-      });
-    },
-    isHeld: async (project) => {
-      const manager = locks();
-      if (!manager) return true;
-      try {
-        return await manager.request(
-          lockOf(project),
-          { ifAvailable: true },
-          (lock) => lock === null,
-        );
-      } catch {
-        return true;
-      }
-    },
-  };
-}
-
 function keepsProjectsHere(storage: () => Storage): boolean {
   try {
     return storage().getItem(PROJECTS_HERE_KEY) === "yes";
@@ -1287,8 +941,11 @@ function keepsProjectsHere(storage: () => Storage): boolean {
   }
 }
 
-/** Keeps everything in this browser. Used until an account or a local folder can hold it. */
-export function createBrowserHost(
+/**
+ * The host of the editor in a browser: projects in folders on this computer, or in the browser
+ * where it cannot write folders, and everything else the editor keeps in the browser.
+ */
+export function createHost(
   storage: () => Storage = () => localStorage,
   database: () => IDBFactory = () => indexedDB,
   windowStorage: () => Storage = () => sessionStorage,
@@ -1327,8 +984,6 @@ export function createBrowserHost(
   const exports = createExportStore(database, locks);
   const chats = browserChats(database);
   const covers = browserCoverStore(database);
-  const uploads = browserUploads(database, locks);
-  const downloads = browserDownloads(database, locks);
   const undo = browserUndo(database, locks);
   // What an export kept of a project that is gone would only take room on the disk.
   const forget = async (project: string) => {
@@ -1337,7 +992,6 @@ export function createBrowserHost(
       drafts.forget(project),
       chats.forget(project).catch(() => {}),
       covers.forget(project).catch(() => {}),
-      uploads.forget(project).catch(() => {}),
       undo.forget(project).catch(() => {}),
     ]);
     for (const saved of await exports.list(project).catch(() => [])) {
@@ -1358,709 +1012,60 @@ export function createBrowserHost(
     }
   };
   const persistence = browserPersistence(storage);
-  const making = browserMakingNotes(storage, locks);
   const localFolders = keepsProjectsHere(storage)
     ? undefined
     : browserLocalFolders(database, locks);
   return {
-    mode: "offline",
     settings,
     projects: createLibrary(projects, locks, forget),
-    address: browserAddress("offline"),
+    address: browserAddress(),
     windowMemory,
     folders: browserFolders(),
-    ...(localFolders && { localFolders }),
-    // Offline it keeps where new projects went, see `SavedFolders.lastPlace`.
-    ...(localFolders && { savedFolders: browserSavedFolders(localFolders) }),
+    ...(localFolders && {
+      localFolders,
+      newProjectPlace: browserNewProjectPlace(localFolders, database),
+    }),
     ...(persistence && { persistence }),
-    making,
     trials: trials.store,
     drafts: drafts.store,
     exports,
     caches: createWorkCache(database),
     presence: browserPresence(locks),
+    agentPost: browserAgents({ database, locks, storage }),
     keys: browserKeys(database),
     chats,
     chatImages: browserChatImages(database),
     organizer: browserOrganizer(database),
-    leftOver: browserLeftOver(database, storage, locks),
     covers,
-    uploads,
-    downloads,
     undo,
   };
 }
 
-/** What the offline mode adds to the browser's host. */
-export interface OfflineHostOptions {
-  /** What signs in, where the site has a backend, see `Host.goOnline`. */
-  readonly goOnline?: () => void;
-}
-
-/**
- * The host of the offline mode: no backend, projects in folders, or in this browser where it
- * cannot write folders. It keeps what it keeps in the offline scope, see `setStorageScope`.
- */
-export function createOfflineHost({ goOnline }: OfflineHostOptions = {}): Host {
-  setStorageScope(OFFLINE_SCOPE);
-  const host = createBrowserHost();
-  const { localFolders } = host;
-  return {
-    ...host,
-    // Online the backend will carry what the conversations say to each other.
-    agentPost: browserAgents(),
-    ...(goOnline && { goOnline }),
-    ...(localFolders && { handedOver: () => takeHandedOver(localFolders) }),
-  };
-}
-
-/**
- * How many projects the offline mode has in this browser, from a page of any scope, see
- * `Host.offlineProjects`: those kept in the browser, and the folders opened, of the offline scope
- * and of before the scopes. Nothing is made where it is not there; 0 where it cannot tell.
- */
-export async function offlineProjectsHere(
-  factory: () => IDBFactory = () => indexedDB,
-): Promise<number> {
-  try {
-    const names = new Set((await factory().databases()).map((each) => each.name));
-    const count = async (name: string, store: string): Promise<number> => {
-      if (!names.has(name)) return 0;
-      const request = factory().open(name);
-      request.addEventListener("upgradeneeded", () => request.transaction?.abort());
-      let database: IDBDatabase;
-      try {
-        database = await resultOf(request);
-      } catch {
-        return 0;
-      }
-      try {
-        if (!database.objectStoreNames.contains(store)) return 0;
-        return await resultOf(database.transaction(store).objectStore(store).count());
-      } finally {
-        database.close();
-      }
-    };
-    let total = 0;
-    for (const prefix of [OFFLINE_SCOPE, ""])
-      total +=
-        (await count(`${prefix}${DATABASE}`, PROJECTS)) +
-        (await count(`${prefix}animaquill-folders`, "folders"));
-    return total;
-  } catch {
-    return 0;
-  }
-}
-
-/** What the online mode adds to the browser's host, see `Host`. */
-export interface OnlineHostOptions {
-  /** The backend, as the site of the page: part of the scope. */
-  readonly backend: string;
-  /** Whose the scope is: the id of the account on the backend, see `AccountSnapshot.id`. */
-  readonly account: string;
-  readonly parts: Pick<Host, "account" | "cloud" | "aiRelay" | "diagnostics" | "localServer">;
-  /**
-   * The offline mode of the same site, to go to and open folders in, see `Host.openOffline`.
-   * Missing where this browser gets no offline mode, as Safari.
-   */
-  readonly offlineAddress?: string;
-}
-
-/**
- * The host of the online mode: an account on a backend, which has the projects. What it keeps in
- * this browser is in the scope of the backend and the account, see `setStorageScope`.
- */
-export function createOnlineHost({
-  backend,
-  account,
-  parts,
-  offlineAddress,
-}: OnlineHostOptions): Host {
-  setStorageScope(onlineScope(backend, account));
-  // The keys are the backend's, and only ever in the memory of the page here (2.1).
-  const { keys: _keys, ...host } = createBrowserHost();
-  const { localFolders } = host;
-  const offline = () => {
-    const url = new URL(offlineAddress ?? OFFLINE_PATH, location.href);
-    return url;
-  };
-  const organizer = parts.cloud?.organizer;
-  return {
-    ...host,
-    ...parts,
-    mode: "online",
-    accountId: account,
-    clearHere: () => {
-      clearOnNextStart();
-      location.reload();
-    },
-    // The backend's, never this browser's (2.1).
-    ...(organizer && {
-      organizer: platformOrganizer({
-        access: organizer,
-        account,
-        cache: host.settings,
-        ...(parts.account && { signedOut: () => void parts.account?.refresh() }),
-      }),
-    }),
-    address: browserAddress("online"),
-    ...(offlineAddress !== undefined && { goOffline: () => location.assign(offline()) }),
-    ...(offlineAddress !== undefined && { offlineProjects: () => offlineProjectsHere() }),
-    ...(localFolders && { savedFolders: browserSavedFolders(localFolders) }),
-    ...(localFolders &&
-      offlineAddress !== undefined && {
-        openOffline: async (folder: LocalFolder) => {
-          const id = await handOver(localFolders, folder);
-          const url = offline();
-          url.searchParams.set(HANDED_OVER_PARAM, id);
-          window.open(url, "_blank");
-        },
-      }),
-  };
-}
-
-// ---- clearing what this browser keeps of an account
-
-/** The scope whose things go the next time a page of it starts, see `clearOnNextStart`. */
-const CLEAR_KEY = "animaquill.clearScope";
-/**
- * How long asking for that holds: the page loads again right away, and one that did not (as
- * people stayed) must not clear the account at some start much later, without a word.
- */
-const CLEAR_MS = 10 * 60_000;
-
-/**
- * Online: has everything this browser keeps of the account of this page go ("清掉这台电脑上的数
- * 据", docs/design/online-offline.md of AnimaQuill Cloud, 2.1): the next time a page of this scope
- * starts, before anything opens it, see `clearIfAsked`. The page loads again for it, once nothing
- * of it is only here, and no other window of it is open.
- */
-export function clearOnNextStart(
-  storage: () => Storage = () => localStorage,
-  now: () => number = Date.now,
-): void {
-  storage().setItem(CLEAR_KEY, JSON.stringify({ scope: storageScope(), at: now() }));
-}
-
-/**
- * What came of `clearIfAsked`: "cleared"; "blocked" where a window of before still had a database
- * of the scope open, which goes once it lets go, and all of it is tried again at the next start;
- * "none" where nothing was asked for, or not lately.
- */
-export type Cleared = "cleared" | "blocked" | "none";
-
-/**
- * Takes away what this browser keeps in `scope`, where a page of it asked for that as it went
- * (`clearOnNextStart`) within `CLEAR_MS`: its databases, its files waiting in the private folder
- * of the site, and its keys in the local and the session storage. Before anything of the scope is
- * opened.
- */
-export async function clearIfAsked(
-  scope: string,
-  factory: () => IDBFactory = () => indexedDB,
-  storage: () => Storage = () => localStorage,
-  windowStorage: () => Storage = () => sessionStorage,
-  {
-    now = Date.now,
-    files = () => globalThis.navigator?.storage?.getDirectory?.(),
-  }: {
-    readonly now?: () => number;
-    readonly files?: () => Promise<FileSystemDirectoryHandle> | undefined;
-  } = {},
-): Promise<Cleared> {
-  try {
-    const asked: unknown = JSON.parse(storage().getItem(CLEAR_KEY) ?? "null");
-    const { scope: of, at } = (asked ?? {}) as { scope?: unknown; at?: unknown };
-    if (typeof at !== "number" || now() - at > CLEAR_MS || at > now() + CLEAR_MS) {
-      // Too long ago: it holds no more.
-      if (asked !== null) storage().removeItem(CLEAR_KEY);
-      return "none";
-    }
-    if (of !== scope) return "none";
-  } catch {
-    return "none";
-  }
-  const all =
-    (await factory()
-      .databases?.()
-      .catch(() => undefined)) ?? [];
-  let blocked = false;
-  for (const { name } of all) {
-    if (name === undefined || !name.startsWith(scope)) continue;
-    const request = factory().deleteDatabase(name);
-    await new Promise<void>((resolve) => {
-      request.addEventListener("success", () => resolve());
-      request.addEventListener("error", () => resolve());
-      request.addEventListener("blocked", () => {
-        blocked = true;
-        resolve();
-      });
-    });
-  }
-  // Not done: everything again the next time, once nothing holds it.
-  if (blocked) return "blocked";
-  try {
-    await (await files())?.removeEntry(`${scope}exports`, { recursive: true });
-  } catch {
-    // None there.
-  }
-  for (const place of [storage, windowStorage]) {
-    try {
-      const keys: string[] = [];
-      for (let index = 0; index < place().length; index += 1) {
-        const key = place().key(index);
-        if (key?.startsWith(scope)) keys.push(key);
-      }
-      for (const key of keys) place().removeItem(key);
-    } catch (error) {
-      console.warn("What this browser kept of the account stays in its storage for now", error);
-    }
-  }
-  storage().removeItem(CLEAR_KEY);
-  return "cleared";
-}
-
-// ---- folders saved to, and handed over to the offline mode
-
-const SAVED_FOLDERS_DATABASE = "animaquill-saved-folders";
-const SAVED = "folders";
-/** Where the last new project of the offline mode went, see `SavedFolders.lastPlace`. */
+/** Where people last put a new project, see `NewProjectPlace`. */
+const PLACE_DATABASE = "animaquill-saved-folders";
+const PLACE_STORE = "folders";
 const PLACE_KEY = ["place", "newProject"];
 
-function openSavedFolders(factory: IDBFactory, name: string): Promise<IDBDatabase> {
-  const request = factory.open(name, 1);
-  request.addEventListener("upgradeneeded", () => {
-    request.result.createObjectStore(SAVED);
-  });
-  return resultOf(request);
-}
-
-/** The folders projects were saved to, see `SavedFolders`, in the scope of the page. */
-export function browserSavedFolders(
+export function browserNewProjectPlace(
   folders: Pick<LocalFolders, "keep" | "fromKept">,
   factory: () => IDBFactory = () => indexedDB,
-): SavedFolders {
-  const database = connector(() => openSavedFolders(factory(), scoped(SAVED_FOLDERS_DATABASE)));
-  const change = async (work: (store: IDBObjectStore) => void) => {
-    const transaction = (await database()).transaction(SAVED, "readwrite");
-    work(transaction.objectStore(SAVED));
-    await committed(transaction);
-  };
-  return {
-    async get(project) {
-      const read = (await database()).transaction(SAVED).objectStore(SAVED).get(project);
-      return folders.fromKept(await resultOf<unknown>(read));
-    },
-    put: (project, folder) => change((store) => store.put(folders.keep(folder), project)),
-    forget: (project) => change((store) => store.delete(project)),
-    // A key that is a list is never one of the ids of projects, which are strings.
-    async lastPlace() {
-      const read = (await database()).transaction(SAVED).objectStore(SAVED).get(PLACE_KEY);
-      return folders.fromKept(await resultOf<unknown>(read));
-    },
-    keepPlace: (folder) => change((store) => store.put(folders.keep(folder), PLACE_KEY)),
-  };
-}
-
-/**
- * Folders that a window of the online mode handed over to one of the offline mode, see
- * `Host.openOffline`: in no scope, as they go from one to the other, each taken once.
- */
-const HANDOVER_DATABASE = "aq-handover";
-/** Where the address of the offline window says which, see `takeHandedOver`. */
-export const HANDED_OVER_PARAM = "folder";
-/** One that nobody took for this long is from a window that never opened. */
-const HANDOVER_MS = 10 * 60_000;
-
-async function handOver(
-  folders: Pick<LocalFolders, "keep">,
-  folder: LocalFolder,
-  factory: () => IDBFactory = () => indexedDB,
-): Promise<string> {
-  const id = crypto.randomUUID();
-  const database = await openSavedFolders(factory(), HANDOVER_DATABASE);
-  try {
-    const transaction = database.transaction(SAVED, "readwrite");
-    transaction.objectStore(SAVED).put({ kept: folders.keep(folder), at: Date.now() }, id);
-    await committed(transaction);
-  } finally {
-    database.close();
-  }
-  return id;
-}
-
-/** The folder handed over to this window, once, see `HANDED_OVER_PARAM`. */
-async function takeHandedOver(
-  folders: Pick<LocalFolders, "fromKept">,
-  factory: () => IDBFactory = () => indexedDB,
-): Promise<LocalFolder | undefined> {
-  const url = new URL(location.href);
-  const id = url.searchParams.get(HANDED_OVER_PARAM);
-  if (id === null) return undefined;
-  url.searchParams.delete(HANDED_OVER_PARAM);
-  history.replaceState(history.state, "", url);
-  const database = await openSavedFolders(factory(), HANDOVER_DATABASE);
-  try {
-    const transaction = database.transaction(SAVED, "readwrite");
-    const store = transaction.objectStore(SAVED);
-    const read = store.get(id);
-    let found: { kept?: unknown; at?: unknown } | undefined;
-    read.addEventListener("success", () => {
-      found = read.result as typeof found;
-      store.delete(id);
-      // What nobody took goes too.
-      const all = store.openCursor();
-      all.addEventListener("success", () => {
-        const cursor = all.result;
-        if (!cursor) return;
-        const { at } = (cursor.value ?? {}) as { at?: unknown };
-        if (typeof at !== "number" || Date.now() - at > HANDOVER_MS) cursor.delete();
-        cursor.continue();
-      });
+): NewProjectPlace {
+  const database = connector(() => {
+    const request = factory().open(scoped(PLACE_DATABASE), 1);
+    request.addEventListener("upgradeneeded", () => {
+      request.result.createObjectStore(PLACE_STORE);
     });
-    await committed(transaction);
-    return found ? folders.fromKept(found.kept) : undefined;
-  } finally {
-    database.close();
-  }
-}
-
-// ---- which mode, as this browser remembers it
-
-/** People chose the offline mode on the entry page: next time it opens right away. */
-export const MODE_KEY = "animaquill.mode";
-/** Who was signed in last, by backend: the online mode opens for them where the backend cannot be reached. */
-export const LAST_ACCOUNT_KEY = "animaquill.lastAccount";
-
-export interface ModeMemory {
-  /** People chose the offline mode, and have not signed in since. */
-  prefersOffline(): boolean;
-  setPrefersOffline(offline: boolean): void;
-  /** Who was signed in last on a backend, see `AccountSnapshot.id`. */
-  lastAccount(backend: string): { readonly id: string; readonly name?: string } | undefined;
-  setLastAccount(
-    backend: string,
-    account: { readonly id: string; readonly name?: string } | undefined,
-  ): void;
-}
-
-/** What this browser remembers of the modes, for every page of the site. */
-export function browserModeMemory(storage: () => Storage = () => localStorage): ModeMemory {
-  const read = (key: string): string | null => {
-    try {
-      return storage().getItem(key);
-    } catch {
-      return null;
-    }
-  };
-  const write = (key: string, value: string | undefined) => {
-    try {
-      if (value === undefined) storage().removeItem(key);
-      else storage().setItem(key, value);
-    } catch {
-      // Not remembered, then: the entry page asks again.
-    }
-  };
-  const accounts = (): Record<string, { id: string; name?: string }> => {
-    try {
-      const kept: unknown = JSON.parse(read(LAST_ACCOUNT_KEY) ?? "{}");
-      return typeof kept === "object" && kept !== null
-        ? (kept as Record<string, { id: string }>)
-        : {};
-    } catch {
-      return {};
-    }
-  };
+    return resultOf(request);
+  });
   return {
-    prefersOffline: () => read(MODE_KEY) === "offline",
-    setPrefersOffline: (offline) => write(MODE_KEY, offline ? "offline" : undefined),
-    lastAccount(backend) {
-      const found = accounts()[backend];
-      return typeof found?.id === "string" && found.id !== ""
-        ? { id: found.id, ...(typeof found.name === "string" && { name: found.name }) }
-        : undefined;
+    async get() {
+      const read = (await database()).transaction(PLACE_STORE).objectStore(PLACE_STORE);
+      return folders.fromKept(await resultOf<unknown>(read.get(PLACE_KEY)));
     },
-    setLastAccount(backend, account) {
-      const all = accounts();
-      if (account) all[backend] = { id: account.id, ...(account.name && { name: account.name }) };
-      else delete all[backend];
-      write(LAST_ACCOUNT_KEY, JSON.stringify(all));
+    async put(folder) {
+      const transaction = (await database()).transaction(PLACE_STORE, "readwrite");
+      transaction.objectStore(PLACE_STORE).put(folders.keep(folder), PLACE_KEY);
+      await committed(transaction);
     },
   };
-}
-
-// ---- what the editor kept before there were scopes
-
-/** Keys of the local storage of before the scopes: all that begin so, but these. */
-const UNSCOPED_PREFIX = "animaquill.";
-const UNSCOPED_KEPT: ReadonlySet<string> = new Set([
-  PROJECTS_HERE_KEY,
-  RELAY_TRUST_KEY,
-  RELAY_PORTS_KEY,
-  LOCAL_BINDING_KEY,
-  OFFLINE_HINT_KEY,
-  PERSIST_ASKED_KEY,
-  ...Array.from(DEVICE_SETTINGS, (key) => PREFIX + key),
-  MODE_KEY,
-  LAST_ACCOUNT_KEY,
-  CLEAR_KEY,
-]);
-
-/**
- * Takes away what the editor kept before there were scopes (0.3.117 and before): its databases,
- * and its keys in the local storage. The online mode is where this goes first, once the changes
- * of its projects that this browser had are on the backend, see `dropUnscoped` in the editor. Each
- * database goes once every page that has it open let go of it; one that a page of before holds
- * goes the next time. Resolves to the names of the databases it took away.
- */
-export async function dropUnscopedData(
-  factory: () => IDBFactory = () => indexedDB,
-  storage: () => Storage = () => localStorage,
-  locks: () => LockManager | undefined = () => globalThis.navigator?.locks,
-): Promise<readonly string[]> {
-  // A page of before that is still open could change what is there after it was looked at, and
-  // its databases would go only once it closes: nothing goes while one is, see `oldPageOpen`.
-  if (await oldPageOpen(locks)) return [];
-  try {
-    const keys: string[] = [];
-    for (let index = 0; index < storage().length; index += 1) {
-      const key = storage().key(index);
-      if (key?.startsWith(UNSCOPED_PREFIX) && !UNSCOPED_KEPT.has(key)) keys.push(key);
-    }
-    for (const key of keys) storage().removeItem(key);
-  } catch (error) {
-    console.warn("What the editor kept before stays in the local storage for now", error);
-  }
-  const there = await unscopedDatabases(factory);
-  const gone: string[] = [];
-  for (const name of there) {
-    const request = factory().deleteDatabase(name);
-    await new Promise<void>((resolve) => {
-      request.addEventListener("success", () => {
-        gone.push(name);
-        resolve();
-      });
-      request.addEventListener("error", () => resolve());
-      // A page of before holds it: it goes once that one lets go, without anybody waiting.
-      request.addEventListener("blocked", () => resolve());
-    });
-  }
-  return gone;
-}
-
-/**
- * Whether a page of the editor of before the scopes is open in this browser, as the locks it holds
- * or waits for say: they have no scope. Where the browser cannot say, it is taken to be.
- */
-async function oldPageOpen(locks: () => LockManager | undefined): Promise<boolean> {
-  const manager = locks();
-  if (!manager) return false;
-  try {
-    const { held = [], pending = [] } = await manager.query();
-    return [...held, ...pending].some(({ name }) => name?.startsWith("animaquill") === true);
-  } catch {
-    return true;
-  }
-}
-
-/**
- * About how many bytes the databases of before the scopes take: what their values hold, files by
- * their size, text by its length. Zero where there are none, or nothing can be read.
- */
-export async function unscopedBytes(factory: () => IDBFactory = () => indexedDB): Promise<number> {
-  const sizeOf = (value: unknown, depth = 0): number => {
-    if (depth > 20 || value === null || value === undefined) return 0;
-    if (typeof value === "string") return value.length * 2;
-    if (typeof value === "number" || typeof value === "boolean") return 8;
-    if (value instanceof Blob) return value.size;
-    if (value instanceof ArrayBuffer) return value.byteLength;
-    if (ArrayBuffer.isView(value)) return value.byteLength;
-    if (Array.isArray(value))
-      return value.reduce((sum: number, each) => sum + sizeOf(each, depth + 1), 0);
-    if (typeof value === "object")
-      return Object.entries(value).reduce(
-        (sum, [key, each]) => sum + key.length * 2 + sizeOf(each, depth + 1),
-        0,
-      );
-    return 0;
-  };
-  let total = 0;
-  for (const name of await unscopedDatabases(factory)) {
-    const request = factory().open(name);
-    request.addEventListener("upgradeneeded", () => request.transaction?.abort());
-    let database: IDBDatabase;
-    try {
-      database = await resultOf(request);
-    } catch {
-      continue;
-    }
-    try {
-      for (const store of Array.from(database.objectStoreNames)) {
-        const all = await resultOf<unknown[]>(
-          database.transaction(store).objectStore(store).getAll(),
-        );
-        for (const value of all) total += sizeOf(value);
-      }
-    } catch (error) {
-      console.warn("What the editor kept before could not be measured", error);
-    } finally {
-      database.close();
-    }
-  }
-  return total;
-}
-
-/** How many records a store of a database of before the scopes has; none where it has none. */
-async function countOf(factory: () => IDBFactory, name: string, store: string): Promise<number> {
-  const database = await openUnscoped(factory, name);
-  if (!database) return 0;
-  try {
-    if (!database.objectStoreNames.contains(store)) return 0;
-    return await resultOf(database.transaction(store).objectStore(store).count());
-  } finally {
-    database.close();
-  }
-}
-
-/** What is in the databases of before the scopes that may be nowhere else, see `LeftOverContents`. */
-export async function unscopedContents(
-  factory: () => IDBFactory = () => indexedDB,
-): Promise<LeftOverContents> {
-  // One that is there and cannot be read (broken, held) could have anything in it: that is no
-  // zero, and nothing goes by itself.
-  for (const name of await unscopedDatabases(factory)) {
-    if (!(await openUnscoped(factory, name).then((database) => (database?.close(), database))))
-      throw new Error(`What the editor kept before in ${name} cannot be read`);
-  }
-  const changes = await unscopedUnsent(factory);
-  // Projects without a link to a platform were only ever here.
-  let projects = 0;
-  const library = await openUnscoped(factory, "animaquill");
-  if (library) {
-    try {
-      if (library.objectStoreNames.contains(PROJECTS)) {
-        const ids = await resultOf<IDBValidKey[]>(
-          library.transaction(PROJECTS).objectStore(PROJECTS).getAllKeys(),
-        );
-        const cloud = await openUnscoped(factory, "animaquill-cloud");
-        let linked = new Set<IDBValidKey>();
-        if (cloud) {
-          try {
-            if (cloud.objectStoreNames.contains("links"))
-              linked = new Set(
-                await resultOf<IDBValidKey[]>(
-                  cloud.transaction("links").objectStore("links").getAllKeys(),
-                ),
-              );
-          } finally {
-            cloud.close();
-          }
-        }
-        projects = ids.filter((id) => !linked.has(id)).length;
-      }
-    } finally {
-      library.close();
-    }
-  }
-  const keys =
-    (await countOf(factory, "animaquill-keys", "keys")) +
-    (await countOf(factory, "animaquill-account-keys", "keys"));
-  const chats = await countOf(factory, "animaquill-chats", "chats");
-  return { changes, projects, keys, chats };
-}
-
-/** What the editor of before the scopes left here, see `LeftOver`. */
-export function browserLeftOver(
-  factory: () => IDBFactory = () => indexedDB,
-  storage: () => Storage = () => localStorage,
-  locks: () => LockManager | undefined = () => globalThis.navigator?.locks,
-): LeftOver {
-  return {
-    databases: () => unscopedDatabases(factory),
-    bytes: () => unscopedBytes(factory),
-    contents: () => unscopedContents(factory),
-    // What may have changes goes too: people said so, knowing it.
-    drop: async () => {
-      await dropUnscopedData(factory, storage, locks);
-      return unscopedDatabases(factory);
-    },
-  };
-}
-
-/** Which databases of before the scopes this browser has, where it can say. */
-export async function unscopedDatabases(
-  factory: () => IDBFactory = () => indexedDB,
-): Promise<readonly string[]> {
-  const all = await factory()
-    .databases?.()
-    .catch(() => undefined);
-  // A browser that cannot list them: all of them, as taking away one that is not there is nothing.
-  if (!all) return UNSCOPED_DATABASES;
-  const names = new Set(all.map(({ name }) => name));
-  return UNSCOPED_DATABASES.filter((name) => names.has(name));
-}
-
-/** What a database of before the scopes is, opened only where it is there. */
-async function openUnscoped(
-  factory: () => IDBFactory,
-  name: string,
-): Promise<IDBDatabase | undefined> {
-  if (!(await unscopedDatabases(factory)).includes(name)) return undefined;
-  const request = factory().open(name);
-  // Never made here: nothing of it to read.
-  request.addEventListener("upgradeneeded", () => request.transaction?.abort());
-  try {
-    return await resultOf(request);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * How many projects of the platform the editor of before the scopes had changes of here that the
- * platform may not have: what `dropUnscopedData` must not take away. As syncing counts them: an
- * entry of the log after `CloudLink.pushed` that did not come from the platform; and a link that
- * is not on the platform yet (`creating`), or in the middle of something (`resync`, `renewing`).
- * Not by `CloudLink.pending`, which is a hint noted a while after the change. Zero where it kept
- * no links.
- */
-export async function unscopedUnsent(factory: () => IDBFactory = () => indexedDB): Promise<number> {
-  const cloud = await openUnscoped(factory, "animaquill-cloud");
-  if (!cloud) return 0;
-  let links: {
-    key?: unknown;
-    pushed?: unknown;
-    creating?: unknown;
-    resync?: unknown;
-    renewing?: unknown;
-  }[];
-  try {
-    if (!cloud.objectStoreNames.contains("links")) return 0;
-    links = await resultOf(cloud.transaction("links").objectStore("links").getAll());
-  } finally {
-    cloud.close();
-  }
-  if (links.length === 0) return 0;
-  const library = await openUnscoped(factory, "animaquill");
-  try {
-    let unsent = 0;
-    for (const link of links) {
-      if (link.creating === true || link.resync !== undefined || link.renewing !== undefined) {
-        unsent += 1;
-        continue;
-      }
-      if (!library || typeof link.key !== "string" || !library.objectStoreNames.contains(UPDATES))
-        continue;
-      const pushed = typeof link.pushed === "number" ? link.pushed : 0;
-      const records = await resultOf<UpdateRecord[]>(
-        library.transaction(UPDATES).objectStore(UPDATES).index(BY_PROJECT).getAll(link.key),
-      );
-      const isHere = (record: UpdateRecord) =>
-        (record.seq ?? 0) > pushed && !["cloud", "merged"].includes(record.source?.kind ?? "other");
-      if (records.some(isHere)) unsent += 1;
-    }
-    return unsent;
-  } finally {
-    library?.close();
-  }
 }

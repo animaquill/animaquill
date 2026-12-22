@@ -22,13 +22,6 @@ export const PROTOCOLS: readonly Protocol[] = [
   "mistral-conversations",
 ];
 
-/**
- * How the browser reaches a service: straight, or through the relay of the platform, which is for
- * services whose answers the browser may not read (no CORS). Only where the editor is hosted on a
- * platform, for people signed in to it: see `AiRelay` of the host.
- */
-export type Route = "direct" | "relay";
-
 export interface ServiceKind {
   readonly id: string;
   /** What the service calls itself. Names of products are not translated. */
@@ -38,13 +31,11 @@ export interface ServiceKind {
   readonly baseUrl: string;
   /** What the library knows about the models of this service, by its name there. */
   readonly catalog?: string;
-  /** How it is reached unless people say otherwise. */
-  readonly route: Route;
   /**
-   * Whether a browser was seen reading its answers. Others are worth a try, and get a hint when
-   * they fail. See docs/research/pi-agent.md, section 3, of the closed repository.
+   * It does not let a web page read its answers (no CORS), so that nothing of it works from here:
+   * tested 2026-11-09 from Chrome.
    */
-  readonly tested: boolean;
+  readonly blocksBrowsers?: true;
   /** People give the address, as for a server of their own. */
   readonly custom?: true;
   /** Where adding a service lists it. */
@@ -60,11 +51,7 @@ export interface ServiceKind {
 export type ServiceGroup = "common" | "china" | "more" | "own";
 export const SERVICE_GROUPS: readonly ServiceGroup[] = ["common", "china", "more", "own"];
 
-/**
- * The kinds of services, and how each is reached by default: tested 2026-11-09 from Chrome with a
- * key that is not valid. Change this table when a service changes; people can change the route of
- * a service they set up, and nothing else depends on it.
- */
+/** The kinds of services. Change this table when a service changes: nothing else depends on it. */
 export const SERVICE_KINDS: readonly ServiceKind[] = [
   {
     id: "anthropic",
@@ -72,8 +59,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
     catalog: "anthropic",
-    route: "direct",
-    tested: true,
     group: "common",
     recommended: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
   },
@@ -83,8 +68,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-responses",
     baseUrl: "https://api.openai.com/v1",
     catalog: "openai",
-    route: "direct",
-    tested: false,
     group: "common",
     recommended: ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"],
   },
@@ -94,8 +77,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "google-generative-ai",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     catalog: "google",
-    route: "direct",
-    tested: true,
     group: "common",
     recommended: ["gemini-4-argon", "gemini-3.8-flash"],
   },
@@ -105,8 +86,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.deepseek.com",
     catalog: "deepseek",
-    route: "direct",
-    tested: true,
     group: "common",
     recommended: ["deepseek-v4-pro", "deepseek-flash"],
   },
@@ -115,8 +94,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "通义千问 DashScope",
     protocol: "openai-completions",
     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    route: "direct",
-    tested: true,
     group: "china",
   },
   {
@@ -124,8 +101,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "硅基流动 SiliconFlow",
     protocol: "openai-completions",
     baseUrl: "https://api.siliconflow.cn/v1",
-    route: "direct",
-    tested: true,
     group: "china",
   },
   {
@@ -133,8 +108,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "百度千帆",
     protocol: "openai-completions",
     baseUrl: "https://qianfan.baidubce.com/v2",
-    route: "direct",
-    tested: true,
     group: "china",
   },
   {
@@ -143,8 +116,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://openrouter.ai/api/v1",
     catalog: "openrouter",
-    route: "direct",
-    tested: false,
     group: "common",
     recommended: [
       "~openai/gpt-sol-latest",
@@ -158,8 +129,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-responses",
     baseUrl: "https://api.x.ai/v1",
     catalog: "xai",
-    route: "direct",
-    tested: true,
     group: "more",
     recommended: ["grok-4.7"],
   },
@@ -169,8 +138,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.z.ai/api/paas/v4",
     catalog: "zai",
-    route: "direct",
-    tested: true,
     group: "more",
     recommended: ["glm-5.3", "glm-5.3-flash"],
   },
@@ -180,8 +147,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.groq.com/openai/v1",
     catalog: "groq",
-    route: "direct",
-    tested: true,
     group: "more",
     recommended: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
   },
@@ -191,8 +156,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "mistral-conversations",
     baseUrl: "https://api.mistral.ai",
     catalog: "mistral",
-    route: "direct",
-    tested: true,
     group: "more",
     recommended: ["mistral-large-latest", "mistral-medium-latest"],
   },
@@ -202,8 +165,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.together.ai/v1",
     catalog: "together",
-    route: "direct",
-    tested: true,
     group: "more",
     recommended: ["moonshotai/Kimi-K3", "zai-org/GLM-5.3"],
   },
@@ -213,8 +174,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://router.huggingface.co/v1",
     catalog: "huggingface",
-    route: "direct",
-    tested: true,
     group: "more",
     recommended: ["deepseek-ai/DeepSeek-V4-Pro", "moonshotai/Kimi-K2.6"],
   },
@@ -224,8 +183,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.cerebras.ai/v1",
     catalog: "cerebras",
-    route: "direct",
-    tested: false,
     group: "more",
     recommended: ["gpt-oss-120b", "qwen-3.8-27b"],
   },
@@ -234,8 +191,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "火山方舟",
     protocol: "openai-completions",
     baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
-    route: "direct",
-    tested: false,
     group: "china",
   },
   {
@@ -244,8 +199,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.moonshot.cn/v1",
     catalog: "moonshotai-cn",
-    route: "relay",
-    tested: true,
+    blocksBrowsers: true,
     group: "china",
     recommended: ["kimi-k3.1-pro", "kimi-k3"],
   },
@@ -254,8 +208,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "智谱 BigModel",
     protocol: "openai-completions",
     baseUrl: "https://open.bigmodel.cn/api/paas/v4",
-    route: "relay",
-    tested: true,
+    blocksBrowsers: true,
     group: "china",
   },
   {
@@ -264,8 +217,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "anthropic-messages",
     baseUrl: "https://api.minimaxi.com/anthropic",
     catalog: "minimax-cn",
-    route: "relay",
-    tested: true,
+    blocksBrowsers: true,
     group: "china",
     recommended: ["MiniMax-M3", "MiniMax-M3.1-Flash"],
   },
@@ -275,8 +227,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://api.fireworks.ai/inference/v1",
     catalog: "fireworks",
-    route: "relay",
-    tested: true,
+    blocksBrowsers: true,
     group: "more",
     recommended: ["accounts/fireworks/models/kimi-k3", "accounts/fireworks/models/glm-5p3"],
   },
@@ -286,8 +237,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     protocol: "openai-completions",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     catalog: "nvidia",
-    route: "relay",
-    tested: true,
+    blocksBrowsers: true,
     group: "more",
     recommended: ["z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash"],
   },
@@ -296,8 +246,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "OpenAI 兼容",
     protocol: "openai-completions",
     baseUrl: "",
-    route: "direct",
-    tested: false,
     custom: true,
     group: "own",
   },
@@ -306,8 +254,6 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     name: "Anthropic 兼容",
     protocol: "anthropic-messages",
     baseUrl: "",
-    route: "direct",
-    tested: false,
     custom: true,
     group: "own",
   },
@@ -415,7 +361,7 @@ export async function listModels(
     readonly fetch?: typeof fetch;
     /**
      * What goes with the request besides the key: the service's own headers (a key it wants in a
-     * header of its own among them), and what the relay of the platform needs.
+     * header of its own among them).
      */
     readonly headers?: Readonly<Record<string, string>>;
   } = {},

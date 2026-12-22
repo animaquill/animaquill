@@ -8,8 +8,7 @@ import type { AgentFrom, SelectionFacts, TextsUsed } from "@animaquill/tools";
 
 /**
  * A picture kept with a conversation, by what it is: the SHA-256 of its bytes, so that the same
- * picture is kept once, here and, for a project of the platform, there (a design of its own). The
- * conversation has only this; the bytes are where the host keeps pictures.
+ * picture is kept once. The conversation has only this; the bytes are where the host keeps pictures.
  */
 export interface ImageRef {
   /** `sha256:` and the hash of its bytes, in hex. */
@@ -19,11 +18,6 @@ export interface ImageRef {
   readonly width: number;
   readonly height: number;
   readonly bytes: number;
-  /**
-   * Of a conversation of a project of a platform: it stayed on the device that has it, and why
-   * (`full`, `many`, `unavailable`, see the host's `ChatImageHeld`).
-   */
-  readonly held?: "full" | "many" | "unavailable";
 }
 
 /** Which moment of the project a picture is a frame of. */

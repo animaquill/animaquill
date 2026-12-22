@@ -14,7 +14,7 @@ import { WRITE_TOOLS } from "./toolset.ts";
 import type { ToolResult } from "./types.ts";
 
 /**
- * "AI 改项目前先问我" (S-D4, the design of changes and gates of AnimaQuill Cloud, section 4): while
+ * "AI 改项目前先问我": while
  * people want to be asked, no tool changes the project before they allow it, and what is written is
  * what they saw, against the project as they saw it. These tests are what keeps it so.
  */

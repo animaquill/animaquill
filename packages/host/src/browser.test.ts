@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBrowserHost } from "./browser.ts";
+import { createHost } from "./browser.ts";
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -11,9 +11,9 @@ function memoryStorage(): Storage {
 
 describe("browser settings", () => {
   it("reads back what it saved", async () => {
-    const { settings } = createBrowserHost(() => memoryStorage());
+    const { settings } = createHost(() => memoryStorage());
     const shared = memoryStorage();
-    const host = createBrowserHost(() => shared);
+    const host = createHost(() => shared);
     await host.settings.save("layout", { a: 1 });
     expect(await host.settings.load("layout")).toEqual({ a: 1 });
     expect(await settings.load("layout")).toBeUndefined();
@@ -22,11 +22,11 @@ describe("browser settings", () => {
   it("rejects when the stored text is not JSON", async () => {
     const storage = memoryStorage();
     storage.setItem("aq-offline-animaquill.palette", "{oops");
-    await expect(createBrowserHost(() => storage).settings.load("palette")).rejects.toThrow();
+    await expect(createHost(() => storage).settings.load("palette")).rejects.toThrow();
   });
 
   it("rejects when the browser blocks storage", async () => {
-    const host = createBrowserHost(() => {
+    const host = createHost(() => {
       throw new DOMException("denied", "SecurityError");
     });
     await expect(host.settings.load("palette")).rejects.toThrow("denied");
@@ -52,7 +52,7 @@ describe("settings saved in another window", () => {
 
   it("reports the new value of the key", () => {
     const write = listenWith();
-    const { settings } = createBrowserHost(() => memoryStorage());
+    const { settings } = createHost(() => memoryStorage());
     const listener = vi.fn<(value: unknown) => void>();
     settings.listen("palette", listener);
     write("aq-offline-animaquill.palette", '{"a":1}');
@@ -66,7 +66,7 @@ describe("settings saved in another window", () => {
     ["everything cleared", null, null],
   ])("stays quiet on %s", (_, key, value) => {
     const write = listenWith();
-    const { settings } = createBrowserHost(() => memoryStorage());
+    const { settings } = createHost(() => memoryStorage());
     const listener = vi.fn<(value: unknown) => void>();
     settings.listen("palette", listener);
     write(key, value);
@@ -76,7 +76,7 @@ describe("settings saved in another window", () => {
   it("survives a value it cannot read", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const write = listenWith();
-    const { settings } = createBrowserHost(() => memoryStorage());
+    const { settings } = createHost(() => memoryStorage());
     const listener = vi.fn<(value: unknown) => void>();
     settings.listen("layout", listener);
     expect(() => write("aq-offline-animaquill.layout", "{oops")).not.toThrow();
@@ -85,7 +85,7 @@ describe("settings saved in another window", () => {
 
   it("stops when asked", () => {
     const write = listenWith();
-    const { settings } = createBrowserHost(() => memoryStorage());
+    const { settings } = createHost(() => memoryStorage());
     const listener = vi.fn<(value: unknown) => void>();
     settings.listen("layout", listener)();
     write("aq-offline-animaquill.layout", "{}");
@@ -95,7 +95,7 @@ describe("settings saved in another window", () => {
 
 describe("window memory", () => {
   const hostWith = (storage: () => Storage) =>
-    createBrowserHost(memoryStorage, () => indexedDB, storage);
+    createHost(memoryStorage, () => indexedDB, storage);
 
   it("reads back what it wrote", () => {
     const shared = memoryStorage();

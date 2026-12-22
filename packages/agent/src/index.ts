@@ -73,7 +73,6 @@ export type {
   ModelTest,
   FakeEndpoint,
   Pictures,
-  Relayed,
   SmallAsk,
   ToolOutput,
   ToolSpec,
@@ -123,15 +122,7 @@ export {
   type ServiceConfig,
   type ServiceSecret,
 } from "./ai-settings.ts";
-export {
-  canonical,
-  entriesOfPacks,
-  entriesOfSettings,
-  entryChanges,
-  isPackEntry,
-  packsOfEntries,
-  settingsOfEntries,
-} from "./ai-sync.ts";
+export { canonical } from "./canonical.ts";
 export {
   bulkActions,
   filterModels,
@@ -181,7 +172,6 @@ export {
   type FailureKind,
   type ModelList,
   type Protocol,
-  type Route,
   type ServiceFailure,
   type ServiceGroup,
   type ServiceKind,
