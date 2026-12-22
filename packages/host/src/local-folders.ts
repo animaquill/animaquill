@@ -117,7 +117,8 @@ export interface LocalFoldersEnvironment {
 /** The handle that each folder and file of this module stands for. */
 const handles = new WeakMap<object, HandleLike>();
 
-function directoryOf(folder: LocalFolder): DirectoryHandleLike {
+/** Also for a file that grows in it, see `FolderAccess.fileIn`. */
+export function directoryOf(folder: LocalFolder): DirectoryHandleLike {
   const handle = handles.get(folder);
   if (handle?.kind !== "directory") throw new Error(`${folder.name} is not a folder of this host`);
   return handle;

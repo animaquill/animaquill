@@ -191,6 +191,7 @@ export {
   effectParamAt,
   effectParamMoves,
   PARAMETER_STEP,
+  louderMix,
   type MixEffect,
   type MixMaster,
   type MixPlan,
@@ -199,6 +200,35 @@ export {
 } from "./mix-plan.ts";
 export { effectFilesOf, type EffectFile } from "./effect-files.ts";
 export { isCubeName, parseCube, type Cube } from "./cube.ts";
+export {
+  MAX_OUTPUT_SIDE,
+  MIN_OUTPUT_SIDE,
+  OUTPUT_FITS,
+  OUTPUT_PRESETS,
+  SHORT_SIDES,
+  encodableSize,
+  isSameShape,
+  outputPlan,
+  outputSize,
+  pictureOnFrame,
+  pixelsPerUnit,
+  presetSize,
+  presetsFor,
+  sizeWithShortSide,
+  type OutputFit,
+  type OutputPreset,
+  type OutputShape,
+} from "./output.ts";
+export {
+  GLIMPSE_SECONDS,
+  GLIMPSE_SIZE,
+  outputIssues,
+  type Glimpse,
+  type GlimpsedText,
+  type OutputIssue,
+  type OutputIssueKind,
+  type OutputSound,
+} from "./output-check.ts";
 export {
   buildAudioPlan,
   buildMixPlan,
@@ -220,6 +250,7 @@ export {
   type AudioPlan,
   type HeldClip,
   type LayerSource,
+  type OntoFrame,
   type PlannedTransition,
   type RenderJoin,
   type RenderLayer,

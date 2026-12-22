@@ -1,4 +1,6 @@
+import type { DirectoryHandleLike } from "./handles.ts";
 import type { FileKind, GrowingFile } from "./index.ts";
+import { sameNameKey } from "./paths.ts";
 import { scoped } from "./scope.ts";
 
 /** Lets the browser come back to the place people used the last time. */
@@ -60,6 +62,7 @@ function chosenFile(handle: FileSystemFileHandle): GrowingFile {
     write: async (data, position) =>
       (await writable.get()).write({ type: "write", position, data }),
     finish: async () => (await writable.get()).close(),
+    read: () => handle.getFile(),
     async abandon(others = []) {
       await writable.abort();
       // Only the empty file the dialog made is this one's to take away. What has something in it
@@ -182,6 +185,42 @@ export async function growingFile(
   }
   if (!scratch) throw new Error("No way to save a file here");
   return downloadedFile(scratch, name, kind, saveFile);
+}
+
+/** A new file in the downloads, once it is finished. */
+export function downloadFile(
+  name: string,
+  kind: FileKind,
+  { scratch, saveFile }: Pick<GrowingFileOptions, "scratch" | "saveFile">,
+): GrowingFile {
+  if (!scratch) throw new Error("No way to save a file here");
+  return downloadedFile(scratch, name, kind, saveFile);
+}
+
+/** A name taken many times over gets no more numbers than this. */
+const MAX_NUMBER = 1000;
+
+/**
+ * A new file in a folder, by the first name like this that nothing has. It is there right away, and
+ * empty, as one from the dialog of the browser is, so that no other export takes the name.
+ */
+export async function fileInFolder(
+  root: DirectoryHandleLike,
+  path: readonly string[],
+  name: string,
+): Promise<GrowingFile> {
+  let folder = root;
+  for (const part of path) folder = await folder.getDirectoryHandle(part, { create: true });
+  const taken = new Set<string>();
+  for await (const { name: each } of folder.values()) taken.add(sameNameKey(each));
+  const [, stem = name, extension = ""] = /^(.*)(\.[^.]*)$/su.exec(name) ?? [];
+  for (let number = 1; number <= MAX_NUMBER; number += 1) {
+    const free = number === 1 ? name : `${stem} (${number})${extension}`;
+    if (taken.has(sameNameKey(free))) continue;
+    const handle = await folder.getFileHandle(free, { create: true });
+    return chosenFile(handle as unknown as FileSystemFileHandle);
+  }
+  throw new Error(`No free name for ${name}`);
 }
 
 /**

@@ -27,6 +27,7 @@ export {
   type EncodedFrame,
   type SoundCodecName,
   type VideoCodecName,
+  type CoverPicture,
   type VideoFileOptions,
 } from "./video-file.ts";
 

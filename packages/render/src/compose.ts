@@ -12,6 +12,7 @@ import {
 import { Shaders } from "./shaders.ts";
 import { codeOf } from "./transitions/built-in.ts";
 import type { Corners, TransitionFrame, TransitionUse } from "./transitions/code.ts";
+import { pixelsPerUnit } from "@animaquill/core/output";
 
 /** What the compositor draws on: its picture, or a picture of a layer on its own. */
 export type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -226,7 +227,7 @@ export class Composer {
   ): void {
     this.#width = Math.max(plan.width, 1);
     this.#height = Math.max(plan.height, 1);
-    this.#pixelRatio = plan.stage.width > 0 ? plan.width / plan.stage.width : 1;
+    this.#pixelRatio = pixelsPerUnit(plan, seconds);
     const chains = chainsOf(plan.joins.filter((join) => showsAt(join, seconds)));
     const index = new Map(showing.map((layer, at) => [layer.id, at]));
     const byId = new Map(showing.map((layer) => [layer.id, layer]));

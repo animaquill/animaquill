@@ -62,6 +62,11 @@ export interface MixMaster {
   readonly gain: number;
   /** Its volume with keys, on the time of the timeline. */
   readonly volume?: Channel;
+  /**
+   * What brings all of it to the loudness of an export, after its volume and before its safe
+   * limiter, see `louderMix`. The project does not have it. Without, 1.
+   */
+  readonly loudness?: number;
   /** The safe limiter at its end, with its ceiling in dBTP. Without, it is off. */
   readonly limit?: { readonly ceiling: number };
 }
@@ -229,3 +234,19 @@ export function effectParamRange(type: string, name: string): readonly [number, 
 
 /** The effects of sound there are, see `@animaquill/schema/effects`. */
 export { BUILT_IN_SOUND_EFFECTS };
+
+/**
+ * A mix made louder or quieter as a whole, by so many decibels, with its peaks under a ceiling (dBTP)
+ * whatever the project says of its limiter: how an export gets to the loudness players expect.
+ */
+export function louderMix(plan: MixPlan, decibels: number, ceiling: number): MixPlan {
+  const master: MixMaster = plan.master ?? { gain: 1 };
+  return {
+    ...plan,
+    master: {
+      ...master,
+      loudness: 10 ** (decibels / 20),
+      limit: { ceiling: Math.min(master.limit?.ceiling ?? ceiling, ceiling) },
+    },
+  };
+}

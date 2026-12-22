@@ -10,6 +10,8 @@
     "./curve": "./src/curve.ts",
     "./view": "./src/view.ts",
     "./look": "./src/look.ts",
+    "./output": "./src/output.ts",
+    "./output-check": "./src/output-check.ts",
     "./registration": "./src/registration.ts",
     "./handles": "./src/handles.ts",
     "./disk-folder": "./src/disk-folder.ts",

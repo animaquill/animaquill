@@ -927,6 +927,8 @@ export interface GrowingFile {
   readonly target: unknown;
   write(data: Uint8Array<ArrayBuffer>, position: number): Promise<void>;
   finish(): Promise<void>;
+  /** What is in it once it is finished, to play it. Missing for what went to the downloads. */
+  read?(): Promise<Blob>;
   /**
    * Takes back what was written. The file only goes while it is still empty and none of `others`,
    * targets of other exports, is the same file. Rejects when something had to stay, such as an
@@ -956,6 +958,24 @@ export interface FolderAccess {
    * to run right after people did something. Resolves to undefined when they changed their minds.
    */
   chooseFile(name: string, kind: FileKind): Promise<GrowingFile | undefined>;
+  /**
+   * A new file in a folder the editor may write already, such as `exports` in the folder of a
+   * project, without asking. `path` are folders inside it, which are made. A name that is taken
+   * gets a number, so nothing there is ever replaced. Missing where there are no folders to write.
+   */
+  fileIn?(
+    folder: LocalFolder,
+    path: readonly string[],
+    name: string,
+    kind: FileKind,
+  ): Promise<GrowingFile>;
+  /** A new file that goes to the downloads once it is finished, without asking. */
+  downloadFile?(name: string, kind: FileKind): Promise<GrowingFile>;
+  /**
+   * The folder people chose for exports, as `LocalFolders.keep` gives it, for the next time.
+   * Resolves to undefined where there is none, or it cannot be read.
+   */
+  readonly exportFolder?: { load(): Promise<unknown>; save(kept: unknown): Promise<void> };
   /**
    * A file from `chooseFile` again, after a reload, to write it from the start. The browser may ask
    * whether that is all right, which has to run right after people did something. "gone" when it

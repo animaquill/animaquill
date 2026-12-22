@@ -66,6 +66,43 @@ describe("a video file", () => {
     expect((await readBack(file.bytes)).packets).toHaveLength(120);
   });
 
+  it("has its index at the front, a title and a cover, when it is known how long it gets", async () => {
+    const file = new MemoryFile();
+    const cover = { data: new Uint8Array([255, 216, 255, 224, 1, 2, 3]), mimeType: "image/jpeg" };
+    const writer = await VideoFileWriter.start(file, {
+      codec: "avc",
+      frameRate: 30,
+      most: { frames: 60, sounds: 0 },
+      title: "片子",
+      cover: { ...cover, mimeType: "image/jpeg" },
+    });
+    const config = {
+      codec: "avc1.64001e",
+      codedWidth: 64,
+      codedHeight: 36,
+      description: new Uint8Array([1, 100, 0, 30, 255, 225, 0, 0, 1, 0, 0]),
+    };
+    // Frames of H.264 in MP4 are units after their length.
+    const unit = (index: number) => {
+      const data = new Uint8Array(1000).fill(index + 1);
+      new DataView(data.buffer).setUint32(0, 996);
+      data[4] = index % 30 === 0 ? 0x65 : 0x41;
+      return { ...frame(index), data };
+    };
+    for (let index = 0; index < 60; index += 1) await writer.add(unit(index), config);
+    await writer.finish();
+    const text = new TextDecoder("latin1").decode(file.bytes);
+    const at = (box: string) => text.indexOf(box);
+    expect(at("moov")).toBeGreaterThan(0);
+    expect(at("moov")).toBeLessThan(at("mdat"));
+    expect((await readBack(file.bytes)).packets).toHaveLength(60);
+    const input = new Input({ source: new BufferSource(file.bytes), formats: ALL_FORMATS });
+    const tags = await input.getMetadataTags();
+    expect(tags.title).toBe("片子");
+    expect(tags.images?.[0]).toMatchObject({ kind: "coverFront", mimeType: "image/jpeg" });
+    expect([...(tags.images?.[0]?.data ?? [])]).toEqual([...cover.data]);
+  });
+
   it("writes nothing more once it is cancelled", async () => {
     const file = new MemoryFile();
     const writer = await VideoFileWriter.start(file, { codec: "vp9", frameRate: 30 });

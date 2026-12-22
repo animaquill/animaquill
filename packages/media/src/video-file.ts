@@ -38,6 +38,21 @@ export interface VideoFileOptions {
   readonly frameRate: number;
   /** A track of sound, if there is any. */
   readonly sound?: SoundCodecName;
+  /**
+   * The most frames and packets of sound there will be, when that is known before the first one: an
+   * MP4 then has its index at the front, so that it starts playing before all of it is there.
+   */
+  readonly most?: { readonly frames: number; readonly sounds: number };
+  /** What the file says of itself: players and folders show it. */
+  readonly title?: string;
+  /** The picture that stands for the video in folders and players. MP4 only. */
+  readonly cover?: CoverPicture;
+}
+
+/** An encoded picture. */
+export interface CoverPicture {
+  readonly data: Uint8Array<ArrayBuffer>;
+  readonly mimeType: "image/jpeg" | "image/png";
 }
 
 /**
@@ -48,8 +63,9 @@ const CHUNK_BYTES = 2 * 1024 * 1024;
 
 /**
  * A video file that frames go into one after the other, and that gets written while that happens.
- * An MP4 has its index at the end, which takes going back to the start once to say how long the data
- * is. It does not keep the frames: nothing about it grows with the length of the video but that index.
+ * An MP4 has its index at the end, or at the front where it is known how much to leave free for it,
+ * see `VideoFileOptions.most`. It does not keep the frames: nothing about it grows with the length of
+ * the video but that index.
  */
 export class VideoFileWriter {
   readonly #output: Output;
@@ -68,20 +84,35 @@ export class VideoFileWriter {
     this.#sound = sound;
   }
 
-  static async start(sink: ByteSink, { codec, frameRate, sound }: VideoFileOptions) {
+  static async start(sink: ByteSink, options: VideoFileOptions) {
+    const { codec, frameRate, sound, most, title, cover } = options;
+    const isMp4 = containerOf(codec) === "mp4";
     const writable = new WritableStream<StreamTargetChunk>({
       write: ({ data, position }) => sink.write(data, position),
     });
-    const format =
-      containerOf(codec) === "mp4"
-        ? new Mp4OutputFormat({ fastStart: false })
-        : new WebMOutputFormat();
+    const format = isMp4
+      ? new Mp4OutputFormat({ fastStart: most ? "reserve" : false })
+      : new WebMOutputFormat();
     const target = new StreamTarget(writable, { chunked: true, chunkSize: CHUNK_BYTES });
     const output = new Output({ format, target });
     const source = new EncodedVideoPacketSource(codec);
-    output.addVideoTrack(source, { frameRate });
+    output.addVideoTrack(source, {
+      frameRate,
+      ...(most && { maximumPacketCount: Math.max(most.frames, 1) }),
+    });
     const soundSource = sound ? new EncodedAudioPacketSource(sound) : undefined;
-    if (soundSource) output.addAudioTrack(soundSource);
+    if (soundSource) {
+      output.addAudioTrack(
+        soundSource,
+        most ? { maximumPacketCount: Math.max(most.sounds, 1) } : {},
+      );
+    }
+    if (title !== undefined || cover) {
+      output.setMetadataTags({
+        ...(title !== undefined && { title }),
+        ...(cover && isMp4 && { images: [{ ...cover, kind: "coverFront" as const }] }),
+      });
+    }
     await output.start();
     return new VideoFileWriter(output, source, soundSource);
   }

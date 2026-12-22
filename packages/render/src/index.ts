@@ -1,5 +1,6 @@
 import type { Channel, Insets, PageText, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
 import type { LayerChanges } from "./plan.ts";
+import type { Channel, Glimpse, RenderLayer, RenderPlan } from "@animaquill/core";
 import type {
   SceneBox,
   SceneFailure,
@@ -342,6 +343,8 @@ export type ToCompositor =
   | { readonly type: "still"; readonly request: number; readonly seconds: number }
   /** A picture for AI, see `LookSpec`: answered by "look". */
   | ({ readonly type: "look"; readonly request: number } & LookSpec)
+  /** Draws a moment the way `still` does, and says what it looks like, see `Glimpse` of the core. */
+  | { readonly type: "glimpse"; readonly request: number; readonly seconds: number }
   /** Starts the encoder of an export. There is one, and it gets the frames that follow. */
   | { readonly type: "encode-start"; readonly request: number; readonly config: VideoEncoderConfig }
   /** Draws a moment the way `still` does, and encodes it. */
@@ -474,7 +477,13 @@ export type FromCompositor =
       readonly failure: StillFailure;
     }
   /** What came of an `encode-` message. */
-  | { readonly type: "encode-answer"; readonly request: number; readonly failure?: StillFailure }
+  | {
+      readonly type: "encode-answer";
+      readonly request: number;
+      readonly failure?: StillFailure;
+      /** Of a frame that was to be glimpsed at. */
+      readonly glimpse?: GlimpseAnswer;
+    }
   /** A frame came out of the encoder. They come in the order to decode them in. */
   | ({ readonly type: "encoded" } & EncodedChunk);
 
@@ -486,7 +495,12 @@ export interface FrameToEncode {
   readonly timestamp: number;
   readonly duration: number;
   readonly keyFrame: boolean;
+  /** The picture gets looked at too, small, see `Glimpse` of the core. */
+  readonly glimpse?: boolean;
 }
+
+/** What a glimpse of a picture came to, see `Glimpse` of the core. */
+export type GlimpseAnswer = Pick<Glimpse, "gray" | "texts">;
 
 /** What an encoder gave, as it can cross to another page. */
 export interface EncodedChunk {

@@ -1,4 +1,4 @@
-import type { MixEffect, MixPlan } from "@animaquill/core";
+import { louderMix, type MixEffect, type MixPlan } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import { MeterChannel } from "../meter.ts";
 import { MixEngine, mixMemory } from "./engine.ts";
@@ -65,6 +65,18 @@ describe("the master's safe limiter", () => {
     expect(truePeakDb(plain.left, plain.right)).toBeLessThan(-1);
     expect(limited.left).toEqual(plain.left);
     expect(limited.right).toEqual(plain.right);
+  });
+
+  it("holds what an export makes louder as a whole under its ceiling", () => {
+    const stores = { a: tone(0.3) };
+    const plan = { ...planOf([sound({ id: "a", file: "a", start: 0, end: 2 })], [track()]) };
+    const louder = louderMix({ ...plan, master: { gain: 0.5 } }, 6, -1.5);
+    const quiet = mix(louder, stores, 0, 2 * MIX_RATE);
+    // Half of it, and 6 dB more: as it was.
+    expect(truePeakDb(quiet.left, quiet.right)).toBeCloseTo(20 * Math.log10(0.3), 1);
+    const loud = mix(louderMix(plan, 20, -1.5), stores, 0, 2 * MIX_RATE);
+    expect(truePeakDb(loud.left, loud.right)).toBeLessThanOrEqual(-1.5 + 1e-6);
+    expect(truePeakDb(loud.left, loud.right)).toBeGreaterThan(-2.2);
   });
 
   it("brings a mix that clips down to −1 dBTP, where it was, without clipping", () => {

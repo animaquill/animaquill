@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  downloadFile,
   dropTarget,
+  fileInFolder,
   growingFile,
   reopenTarget,
   SCRATCH_FOLDER,
@@ -78,9 +80,54 @@ class FakeFolder {
   async *keys() {
     yield* this.files.keys();
   }
+
+  async *values() {
+    yield* this.files.values();
+  }
 }
 
 const bytes = (...values: number[]) => new Uint8Array(values);
+
+describe("a file in a folder of people", () => {
+  const inFolder = (root: FakeFolder, name: string) =>
+    fileInFolder(root as unknown as Parameters<typeof fileInFolder>[0], ["exports"], name);
+
+  it("is made in a folder of its own there, and only counts once it is finished", async () => {
+    const root = new FakeFolder();
+    const target = await inFolder(root, "片子.mp4");
+    await target.write(bytes(1, 2) as Uint8Array<ArrayBuffer>, 0);
+    const file = root.folders.get("exports")?.files.get("片子.mp4");
+    expect(file?.content).toEqual(bytes());
+    await target.finish();
+    expect(file?.content).toEqual(bytes(1, 2));
+  });
+
+  it("never goes over one that is there, however its name is written", async () => {
+    const root = new FakeFolder();
+    const there = await root.getDirectoryHandle("exports");
+    await there.getFileHandle("Clip.MP4", { create: true });
+    expect((await inFolder(root, "clip.mp4")).name).toBe("clip (2).mp4");
+    // The one of an export that still goes has its name taken from the start.
+    expect((await inFolder(root, "clip.mp4")).name).toBe("clip (3).mp4");
+    expect([...there.files.keys()]).toEqual(["Clip.MP4", "clip (2).mp4", "clip (3).mp4"]);
+  });
+});
+
+describe("a file for the downloads", () => {
+  it("asks nobody, and is a download once it is finished", async () => {
+    const root = new FakeFolder();
+    const saveFile = vi.fn();
+    const target = downloadFile("片子.mp4", KIND, {
+      scratch: async () => root as unknown as FileSystemDirectoryHandle,
+      saveFile,
+    });
+    expect(target.kind).toBe("download");
+    await target.write(bytes(1, 2) as Uint8Array<ArrayBuffer>, 0);
+    expect(saveFile).not.toHaveBeenCalled();
+    await target.finish();
+    expect(saveFile).toHaveBeenCalledWith(expect.any(Blob), "片子.mp4");
+  });
+});
 
 describe("a file people chose", () => {
   const chosen = () => {

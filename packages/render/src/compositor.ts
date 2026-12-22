@@ -37,18 +37,7 @@ import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
 import { failureOf, FileArrivals, stillPictures, StillFailed, stillEffectFiles } from "./still.ts";
 import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize, SHEET_BAR } from "./look.ts";
-import type {
-  ColdClip,
-  FrameTiming,
-  FrameToEncode,
-  FromCompositor,
-  FullPicture,
-  LookLayerTexts,
-  LookMarkSpec,
-  ToCompositor,
-  LookCheck,
-  LookedCell,
-} from "./index.ts";
+import type { ColdClip, FrameTiming, FrameToEncode, FromCompositor, FullPicture, LookLayerTexts, LookMarkSpec, ToCompositor, LookCheck, LookedCell, GlimpseAnswer } from "./index.ts";
 import {
   inkShows,
   isFlat,
@@ -63,6 +52,9 @@ import {
 } from "@animaquill/core/look";
 import { Shaders } from "./shaders.ts";
 import { parseCube, type Cube } from "@animaquill/core/cube";
+import { putOnFrame } from "./frame.ts";
+import { grayOf, placeText } from "./glimpse.ts";
+import { outputSize } from "@animaquill/core/output";
 
 /**
  * The compositor. It runs in a sandbox on a site of its own, where it can decode, draw and later
@@ -626,6 +618,25 @@ async function drawFrame(frame: PendingFrame): Promise<boolean> {
   }
 }
 
+/** The picture of a plan that goes onto a larger frame, before it does, see `RenderPlan.onto`. */
+let beside: CanvasRenderingContext2D | undefined;
+
+/** Has the canvas hold a frame of the plan, and gives what its picture is painted on. */
+function pictureFor(shown: RenderPlan): CanvasRenderingContext2D {
+  const frame = outputSize(shown);
+  if (canvas.width !== frame.width) canvas.width = frame.width;
+  if (canvas.height !== frame.height) canvas.height = frame.height;
+  if (!shown.onto) {
+    beside = undefined;
+    return draw;
+  }
+  beside ??= document.createElement("canvas").getContext("2d", { alpha: false }) ?? undefined;
+  if (!beside) throw new Error("No 2D context");
+  if (beside.canvas.width !== shown.width) beside.canvas.width = shown.width;
+  if (beside.canvas.height !== shown.height) beside.canvas.height = shown.height;
+  return beside;
+}
+
 function paintAll(
   shown: RenderPlan,
   showing: readonly RenderLayer[],
@@ -634,17 +645,16 @@ function paintAll(
   /** Gets how long each clip took. */
   paints?: Map<string, number>,
 ): void {
-  if (canvas.width !== shown.width) canvas.width = shown.width;
-  if (canvas.height !== shown.height) canvas.height = shown.height;
-  draw.resetTransform();
-  draw.globalAlpha = 1;
-  draw.globalCompositeOperation = "source-over";
-  draw.fillStyle = shown.background;
-  draw.fillRect(0, 0, canvas.width, canvas.height);
+  const picture = pictureFor(shown);
+  picture.resetTransform();
+  picture.globalAlpha = 1;
+  picture.globalCompositeOperation = "source-over";
+  picture.fillStyle = shown.background;
+  picture.fillRect(0, 0, shown.width, shown.height);
   const view = viewMatrix(shown, seconds);
   const pictureOfLayer = new Map(showing.map((layer, index) => [layer, pictures[index]]));
   try {
-    composer.compose(draw, shown, showing, seconds, (target, layer, opacity, operation) => {
+    composer.compose(picture, shown, showing, seconds, (target, layer, opacity, operation) => {
       const startedAt = performance.now();
       const corners = paint(
         target,
@@ -664,6 +674,7 @@ function paintAll(
     effects.end();
     shaders.end();
   }
+  if (shown.onto) putOnFrame(draw, picture.canvas, shown);
 }
 
 /** Whether time goes on by itself, from what the editor says, see "play". */
@@ -797,6 +808,15 @@ async function paintStill(seconds: number): Promise<void> {
 async function makeStill(seconds: number): Promise<ImageBitmap> {
   await paintStill(seconds);
   return createImageBitmap(canvas);
+}
+
+/** What the picture that was just painted looks like, small, and where the text on it is. */
+async function glimpseNow(shown: RenderPlan, seconds: number): Promise<GlimpseAnswer> {
+  const gray = grayOf(canvas);
+  const texts = (await textsOn(shown, seconds)).flatMap(({ layer, texts: found }) =>
+    found.flatMap((text) => placeText(shown, layer, text, seconds) ?? []),
+  );
+  return { gray, ...(texts.length > 0 && { texts }) };
 }
 
 async function answerStill(request: number, seconds: number): Promise<void> {
@@ -1107,7 +1127,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
   try {
     const shown = plan;
     if (!shown) throw new StillFailed({ reason: "failed", message: "No plan" });
-    const size = { width: shown.width, height: shown.height };
+    const size = outputSize(shown);
     const across = Math.max(1, Math.min(data.columns, data.cells.length));
     const bar = data.cells.some(({ label }) => label !== undefined) ? SHEET_BAR : 0;
     const sheet = sheetSize(data.cells.length, across, size, bar);
@@ -1316,7 +1336,13 @@ async function roomInEncoder(current: Encoding): Promise<void> {
   if (current.failed !== undefined) throw current.failed;
 }
 
-async function encodeFrame({ seconds, timestamp, duration, keyFrame }: FrameToEncode) {
+async function encodeFrame({
+  seconds,
+  timestamp,
+  duration,
+  keyFrame,
+  glimpse,
+}: FrameToEncode): Promise<GlimpseAnswer | undefined> {
   const current = encoderOf();
   await paintStill(seconds);
   const frame = new VideoFrame(canvas, { timestamp, duration });
@@ -1327,7 +1353,9 @@ async function encodeFrame({ seconds, timestamp, duration, keyFrame }: FrameToEn
   } finally {
     frame.close();
   }
+  const seen = glimpse && plan ? await glimpseNow(plan, seconds) : undefined;
   await roomInEncoder(current);
+  return seen;
 }
 
 async function flushEncoding(): Promise<void> {
@@ -1349,10 +1377,13 @@ async function finishEncoding(): Promise<void> {
   if (current.failed !== undefined) throw current.failed;
 }
 
-async function answerEncoding(request: number, work: () => Promise<void> | void): Promise<void> {
+async function answerEncoding(
+  request: number,
+  work: () => Promise<GlimpseAnswer | undefined | void> | void,
+): Promise<void> {
   try {
-    await work();
-    send({ type: "encode-answer", request });
+    const glimpse = await work();
+    send({ type: "encode-answer", request, ...(glimpse && { glimpse }) });
   } catch (error) {
     console.warn("Not encoded", error);
     send({ type: "encode-answer", request, failure: failureOf(error) });
@@ -1510,6 +1541,7 @@ function handle(data: ToCompositor): void {
     return;
   }
   if (
+    data.type === "glimpse" ||
     data.type === "encode-start" ||
     data.type === "encode-frame" ||
     data.type === "encode-flush" ||
@@ -1517,13 +1549,18 @@ function handle(data: ToCompositor): void {
   ) {
     const { request } = data;
     const work =
-      data.type === "encode-start"
-        ? () => startEncoding(data.config)
-        : data.type === "encode-frame"
-          ? () => encodeFrame(data)
-          : data.type === "encode-flush"
-            ? flushEncoding
-            : finishEncoding;
+      data.type === "glimpse"
+        ? async () => {
+            await paintStill(data.seconds);
+            return plan && glimpseNow(plan, data.seconds);
+          }
+        : data.type === "encode-start"
+          ? () => startEncoding(data.config)
+          : data.type === "encode-frame"
+            ? () => encodeFrame(data)
+            : data.type === "encode-flush"
+              ? flushEncoding
+              : finishEncoding;
     stills = stills.then(() => answerEncoding(request, loop.exporting ? work : notExporting));
     return;
   }

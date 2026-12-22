@@ -59,6 +59,13 @@ import type { SoundFade } from "./sound-fades.ts";
 import { madeSoundOf } from "./sound-plan.ts";
 import { stageOf, type Size } from "./view.ts";
 
+/** What a picture goes onto, and what is around it there: black, or itself, blurred. */
+export interface OntoFrame {
+  readonly width: number;
+  readonly height: number;
+  readonly around: "black" | "blur";
+}
+
 /** What a compositor draws from. It knows nothing about projects, versions or Yjs. */
 export interface RenderPlan {
   /** Pixels of the picture. */
@@ -69,6 +76,11 @@ export interface RenderPlan {
   /** Empty, which is a camera that stands still, until cameras exist: see viewMatrix. */
   readonly camera: Channels;
   readonly background: string;
+  /**
+   * A frame larger than the picture that it goes onto the middle of, as in an export of another
+   * shape with room around it, see `outputPlan`. Without it the picture is the frame.
+   */
+  readonly onto?: OntoFrame;
   /** What scenes get told about the version they are shown in. */
   readonly scenes: SceneContext;
   /**
@@ -695,12 +707,21 @@ export function buildRenderPlan(
   };
 }
 
+const sameOnto = (a: OntoFrame | undefined, b: OntoFrame | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.around === b.around);
+
 /** Whether two plans draw the same. Layers that did not change are the same objects: see layerOf. */
 export function samePlan(a: RenderPlan, b: RenderPlan): boolean {
   return (
     a.width === b.width &&
     a.height === b.height &&
     a.background === b.background &&
+    sameOnto(a.onto, b.onto) &&
     a.camera === b.camera &&
     a.scenes.format === b.scenes.format &&
     a.scenes.language === b.scenes.language &&

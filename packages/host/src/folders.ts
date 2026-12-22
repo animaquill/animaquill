@@ -1,10 +1,14 @@
+import { keptValue } from "./kept-value.ts";
 import {
   cleanUpDownloads,
+  downloadFile,
   dropTarget,
+  fileInFolder,
   growingFile,
   reopenTarget,
   type SaveFilePicker,
 } from "./growing.ts";
+import { directoryOf } from "./local-folders.ts";
 import type { FolderAccess, SourceFolder, TargetFolder, WriteOptions } from "./index.ts";
 import { FALLBACK_NAME, fileNameFor, folderNameFor, isToolFolder, partsOf } from "./paths.ts";
 import { zipTarget } from "./zip.ts";
@@ -34,6 +38,8 @@ export interface FolderAccessOptions {
   readonly savePicker?: () => SaveFilePicker | undefined;
   /** The private folder of the site, for a file that goes to the downloads once it is finished. */
   readonly scratch?: () => Promise<FileSystemDirectoryHandle>;
+  /** Where the folder for exports is kept, see `FolderAccess.exportFolder`. */
+  readonly exportFolder?: FolderAccess["exportFolder"];
 }
 
 const isNamed = (error: unknown, ...names: readonly string[]) =>
@@ -181,7 +187,7 @@ function directoryTarget(
 
 /** How people get to folders, in the ways that do not lose anything without saying so. */
 export function createFolderAccess(options: FolderAccessOptions): FolderAccess {
-  const { picker, chooseFiles, saveFile, savePicker, scratch } = options;
+  const { picker, chooseFiles, saveFile, savePicker, scratch, exportFolder } = options;
 
   return {
     asksToUpload: true,
@@ -214,6 +220,10 @@ export function createFolderAccess(options: FolderAccessOptions): FolderAccess {
     },
     chooseFile: (name, kind) =>
       growingFile(fileNameFor(name), kind, { picker: savePicker?.(), scratch, saveFile }),
+    fileIn: (folder, path, name) => fileInFolder(directoryOf(folder), path, fileNameFor(name)),
+    downloadFile: async (name, kind) =>
+      downloadFile(fileNameFor(name), kind, { scratch, saveFile }),
+    ...(exportFolder && { exportFolder }),
     reopen: (target, kind) =>
       reopenTarget(target, kind, { picker: savePicker?.(), scratch, saveFile }),
     dropTarget,
@@ -267,5 +277,6 @@ export function browserFolders(): FolderAccess {
     savePicker: () =>
       (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker?.bind(globalThis),
     scratch,
+    exportFolder: keptValue(() => indexedDB, "animaquill-export-folder"),
   });
 }

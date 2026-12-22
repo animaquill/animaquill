@@ -111,6 +111,7 @@ const planOf = (
     width: WIDTH,
     height: HEIGHT,
     stage: { width: WIDTH, height: HEIGHT },
+    camera: {},
     background,
     layers,
     joins,

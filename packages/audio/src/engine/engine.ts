@@ -744,10 +744,11 @@ export class MixEngine {
     finiteAndSilent(this.#master, BLOCK);
     if (!dry) this.#masterChain?.process(this.#master, BLOCK, masterAt);
     const { volume } = master;
-    const still = f32(master.gain);
+    const loudness = master.loudness ?? 1;
+    const still = f32(master.gain * loudness);
     if (volume || still !== 1) {
       for (let index = 0; index < BLOCK; index += 1) {
-        const gain = volume ? decibelGain(volume, (limitAt + index) / MIX_RATE) : still;
+        const gain = volume ? decibelGain(volume, (limitAt + index) / MIX_RATE) * loudness : still;
         masterLeft[index] = f32((masterLeft[index] as number) * gain);
         masterRight[index] = f32((masterRight[index] as number) * gain);
       }
