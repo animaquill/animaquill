@@ -900,7 +900,7 @@ export const OPERATION_TEXTS = {
 
   "ops.join.update.summary": "changes the type, duration, align, curve or values of a join",
   "ops.join.update.description":
-    "Changes a join. A new type (or transition, or library with resource) names another transition and takes the place of what it was, with values, unless values comes along. values is all of them at once: what it leaves out is the default. null takes curve, align or values away. A longer join has to fit the clips at the cut.",
+    "Changes a join. A new type names another transition and takes the place of what it was, with values, unless values comes along. values is all of them at once: what it leaves out is the default. null takes curve, align or values away. A longer join has to fit the clips at the cut.",
   "ops.join.update.fields.changes.type": 'Another built-in transition, such as "dip" or "wipe".',
   "ops.join.update.fields.changes.duration": "Length, seconds.",
   "ops.join.update.fields.changes.curve":

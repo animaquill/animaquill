@@ -1,0 +1,51 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_all", "duration": "10" }
+  ],
+  "tracks": [
+    {
+      "id": "track_video",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "clip_a",
+          "start": "0",
+          "duration": "4",
+          "source": { "kind": "color", "color": "#102030" },
+          "enter": { "transition": "ink", "duration": "0.5" },
+          "exit": { "type": "fade", "duration": "0.5" }
+        },
+        {
+          "id": "clip_b",
+          "start": "4",
+          "duration": "3",
+          "source": { "kind": "color", "color": "#203040" }
+        },
+        {
+          "id": "clip_c",
+          "start": "7",
+          "duration": "3",
+          "source": { "kind": "color", "color": "#304050" },
+          "exit": { "library": "lib_old", "resource": "ink-wipe", "duration": "0.5" }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_a",
+          "from": "clip_a",
+          "to": "clip_b",
+          "transition": "ink",
+          "duration": "0.4"
+        },
+        {
+          "id": "join_b",
+          "from": "clip_b",
+          "to": "clip_c",
+          "type": "fade",
+          "duration": "0.4"
+        }
+      ]
+    }
+  ]
+}

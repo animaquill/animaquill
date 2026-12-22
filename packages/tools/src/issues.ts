@@ -46,8 +46,6 @@ const RULES: Readonly<Record<string, string>> = {
   文件要放在场景或声音的文件夹里: "a file inside the folder of a scene or a sound",
   "场景要写 scene，或者同时写 library 和 resource": "scene, or both library and resource",
   "声音要写 sound，或者同时写 library 和 resource": "sound, or both library and resource",
-  "转场要写 type、transition，或者同时写 library 和 resource":
-    "type or transition, or both library and resource",
 };
 
 /** What the format says about values, as `specValueProblem` and the checks of documents word it. */

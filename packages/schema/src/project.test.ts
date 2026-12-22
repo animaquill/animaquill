@@ -406,10 +406,7 @@ describe("rules inside a timeline", () => {
       document.tracks[0].clips[0].enter.transition = "ink";
     });
     invalid((document) => {
-      document.tracks[0].clips[0].enter = { library: "lib_7f3a", duration: "1" };
-    });
-    invalid((document) => {
-      document.tracks[0].joins[1].type = "fade";
+      delete document.tracks[0].joins[1].type;
     });
   });
 
@@ -726,12 +723,6 @@ describe("transitions that do not do what they say", () => {
       "tracks.0.clips.0.enter",
       (d) => (d.tracks[0].clips[0].enter = { type: "dip", duration: "1", values: { hold: 2 } }),
     ],
-    [
-      "transition-missing",
-      "tracks.0.clips.0.enter",
-      (d) => (d.tracks[0].clips[0].enter = { transition: "ink", duration: "1" }),
-    ],
-    ["library-missing", "tracks.0.joins.1", (d) => (d.tracks[0].joins[1].library = "gone")],
     // Sound has its fades, but no wipe.
     [
       "transition-missing",

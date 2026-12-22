@@ -23,7 +23,6 @@ export function transitionName(
   media: TransitionMedia,
 ): string {
   const { type } = transition;
-  if (type === undefined) return transition.transition ?? transition.resource ?? "";
   // A name with a dot in it comes from a plugin, and would not be a key of the texts.
   if (type.includes(".")) return type;
   return textOf(t, `transition.names.${media}.${type}.${use}`, type);

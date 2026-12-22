@@ -12,7 +12,13 @@ import {
   sortKeys,
   without,
 } from "./basics.ts";
-import { currentChange, isRecord, isRetiredSource, withoutBuses } from "./retired.ts";
+import {
+  currentChange,
+  isRecord,
+  isRetiredSource,
+  isRetiredTransition,
+  withoutBuses,
+} from "./retired.ts";
 import { JOIN_ALIGNS, SPEED_CURVE_REACH } from "./transitions.ts";
 import {
   KnownProperties,
@@ -142,12 +148,7 @@ export const TransitionCurve = z.tuple([share, reach, share, reach]);
 /** What a transition is, how long it takes and how it gets along. See transitions.ts. */
 const transitionFields = {
   /** One that comes with the editor, or with a plugin, which has a dot. */
-  type: ExtensionName.optional(),
-  /** One of the project, in transitions/<id>/. */
-  transition: Id.optional(),
-  /** One of a library. */
-  library: Id.optional(),
-  resource: Id.optional(),
+  type: ExtensionName,
   duration: Duration,
   /** Without it the speed is even. */
   curve: TransitionCurve.optional(),
@@ -158,25 +159,8 @@ const transitionFields = {
   values: z.record(PropertyPath, Value).overwrite(sortKeys).optional(),
 };
 
-/**
- * The fields of a transition, each checked on its own: what commands take apart and put together
- * again. A whole one also names one thing that it is, see `Transition`.
- */
+/** The fields of a transition, what commands take apart and put together again. */
 export const TransitionShape = z.strictObject(transitionFields);
-
-const hasOneReference = (transition: {
-  readonly type?: string | undefined;
-  readonly transition?: string | undefined;
-  readonly library?: string | undefined;
-  readonly resource?: string | undefined;
-}) => {
-  const { type, transition: own, library, resource } = transition;
-  const fromLibrary = library !== undefined && resource !== undefined;
-  const named = [type !== undefined, own !== undefined, fromLibrary].filter(Boolean).length;
-  return named === 1 && (library === undefined) === (resource === undefined);
-};
-
-const ONE_REFERENCE = "转场要写 type、transition，或者同时写 library 和 resource";
 
 /**
  * What transitions had once: kinds of one by name, such as which way a wipe goes, which are values
@@ -187,7 +171,7 @@ const RETIRED_TRANSITION_FIELDS = ["variant"];
 /** At the start or the end of a clip, from nothing to the clip or from the clip to nothing. */
 export const Transition = z.preprocess(
   without(RETIRED_TRANSITION_FIELDS),
-  z.strictObject(transitionFields).refine(hasOneReference, ONE_REFERENCE),
+  TransitionShape,
 );
 
 /** What a clip does when a section gets longer, for example because English takes more time. */
@@ -231,9 +215,16 @@ const RETIRED_TRANSITIONS = "transitions";
 /** Fields of tracks, and of their mix: what they sent to buses, and which bus they went to. */
 const RETIRED_TRACK_FIELDS = [RETIRED_TRANSITIONS, "sends", "output"];
 
+/** A clip as a file has it, without fades and transitions that the format has no more. */
+function currentClip(value: unknown): unknown {
+  const clip = without(RETIRED_CLIP_FIELDS)(value);
+  if (!isRecord(clip)) return clip;
+  return without(["enter", "exit"].filter((edge) => isRetiredTransition(clip[edge])))(clip);
+}
+
 /**
  * A track as a file has it, without what the format has no more: fields of its own, clips that have
- * nothing left to show, and the joins at the edges of those.
+ * nothing left to show, the joins at the edges of those, and joins that are no transition any more.
  */
 function currentTrack(value: unknown): unknown {
   const track = without(RETIRED_TRACK_FIELDS)(value);
@@ -242,16 +233,14 @@ function currentTrack(value: unknown): unknown {
   const gone = new Set<unknown>(
     track["clips"].filter(isGone).map((clip) => (clip as Record<string, unknown>)["id"]),
   );
-  if (gone.size === 0) return track;
-  const { joins } = track;
+  const isJoinGone = (join: unknown) =>
+    isRetiredTransition(join) ||
+    (isRecord(join) && (gone.has(join["from"]) || gone.has(join["to"])));
+  const { clips, joins } = track;
   return {
     ...track,
-    clips: track["clips"].filter((clip) => !isGone(clip)),
-    ...(Array.isArray(joins) && {
-      joins: joins.filter(
-        (join) => !isRecord(join) || !(gone.has(join["from"]) || gone.has(join["to"])),
-      ),
-    }),
+    ...(gone.size > 0 && { clips: (clips as unknown[]).filter((clip) => !isGone(clip)) }),
+    ...(Array.isArray(joins) && { joins: joins.filter((join) => !isJoinGone(join)) }),
   };
 }
 
@@ -283,22 +272,20 @@ export function retiredFieldOf(file: unknown): string | undefined {
 }
 
 const Clips = z
-  .array(z.preprocess(without(RETIRED_CLIP_FIELDS), Clip))
+  .array(z.preprocess(currentClip, Clip))
   .overwrite((clips) => sortByTime(clips, (clip) => clip.start));
 
 /** On the cut between two clips that follow each other on its track, from the first to the second. */
 export const Join = z.preprocess(
   without(RETIRED_TRANSITION_FIELDS),
-  z
-    .strictObject({
-      id: Id,
-      from: Id,
-      to: Id,
-      ...transitionFields,
-      /** Where it is around the cut. Without it, half before and half after. */
-      align: z.enum(JOIN_ALIGNS).optional(),
-    })
-    .refine(hasOneReference, ONE_REFERENCE),
+  z.strictObject({
+    id: Id,
+    from: Id,
+    to: Id,
+    ...transitionFields,
+    /** Where it is around the cut. Without it, half before and half after. */
+    align: z.enum(JOIN_ALIGNS).optional(),
+  }),
 );
 
 const Joins = z.array(Join).overwrite(sortById);

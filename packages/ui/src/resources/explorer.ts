@@ -19,7 +19,6 @@ export const EXPLORER_NODES = [
   "project.media",
   "project.scenes",
   "project.sounds",
-  "project.transitions",
   "project.effects",
   "project.soundEffects",
   "missing",

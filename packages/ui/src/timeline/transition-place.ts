@@ -36,16 +36,13 @@ import {
 
 /** What the project writes for a transition, apart from how long it is and how it goes. */
 export interface TransitionName {
-  readonly type?: string | undefined;
-  readonly transition?: string | undefined;
-  readonly library?: string | undefined;
-  readonly resource?: string | undefined;
+  readonly type: string;
 }
 
 /**
  * A transition as people pick it, with what it comes with: where it can go, what on, and how long it
- * is and how it goes when it is put somewhere. Only the editor's own so far. Those of the project
- * and of libraries bring the same from their descriptions.
+ * is and how it goes when it is put somewhere. Only the editor's own so far. Those of
+ * plugins would bring the same from their descriptions.
  */
 export interface TransitionPick {
   readonly name: TransitionName;
@@ -94,10 +91,7 @@ const mediaOf = (row: Row): TransitionMedia => mediaOfTrack(row.track.kind);
 
 /** Whether a transition is the one picked, whatever it sets for its properties. */
 export const isPicked = (transition: TransitionName, { name }: TransitionPick): boolean =>
-  transition.type === name.type &&
-  transition.transition === name.transition &&
-  transition.library === name.library &&
-  transition.resource === name.resource;
+  transition.type === name.type;
 
 const atMost = (value: Rational, limit: Rational) => (compare(value, limit) > 0 ? limit : value);
 

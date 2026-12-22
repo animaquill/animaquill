@@ -2758,7 +2758,6 @@
       "project_media": "素材",
       "project_scenes": "场景",
       "project_sounds": "声音",
-      "project_transitions": "转场",
       "project_effects": "效果",
       "project_soundEffects": "声音效果",
       "missing": "缺失的资源",
@@ -2769,7 +2768,6 @@
     "list": "{{node}}的资源",
     "notes": {
       "built-in": "编辑器自带的转场、过渡和效果，只读。",
-      "project_transitions": "项目里还不能放自己的转场，以后再做。现在用的都是内置转场，在“内置”里能看到它们用在了哪里。",
       "missing": "文件找不到、素材库没装、或者这一版的编辑器不认识的资源。片段还留着，找回来就能用。",
       "libraries": "还不能关联素材库，以后再做。"
     },

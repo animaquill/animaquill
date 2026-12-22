@@ -104,18 +104,12 @@ function checkImplementation(
   track: Track,
   use: TransitionUse,
   report: (code: string, message: string) => void,
-  libraries: ReadonlySet<string>,
 ): void {
   const media = mediaOfTrack(track.kind);
   const found = findTransition(ref, media, use);
   const instead = insteadOf(media, use);
   if (found.kind === "missing") {
-    const { why } = found;
-    if (why.reason === "library" && !libraries.has(why.library)) {
-      report("library-missing", `没有关联这个库：${why.library}`);
-    } else {
-      report("transition-missing", `${describeMissing(why)}${instead}`);
-    }
+    report("transition-missing", `${describeMissing(found.why)}${instead}`);
   } else {
     if (track.kind !== "caption" && !isSupported(found, media, use)) {
       report("transition-unsupported", `${describeUnsupported(found.type, media, use)}${instead}`);
@@ -141,7 +135,6 @@ function checkTransitions(
   trackPath: string,
   file: string,
   problems: Problem[],
-  libraries: ReadonlySet<string>,
 ): void {
   const clips = new Map<string, Clip>(track.clips.map((clip) => [clip.id, clip]));
   const joins: readonly Join[] = track.kind === "caption" ? [] : (track.joins ?? []);
@@ -179,7 +172,7 @@ function checkTransitions(
     } else {
       report("join-detached", JOIN_PROBLEMS.apart(join.from, join.to));
     }
-    checkImplementation(join, track, "join", report, libraries);
+    checkImplementation(join, track, "join", report);
   }
 
   track.clips.forEach((clip, index) => {
@@ -204,7 +197,7 @@ function checkTransitions(
         report("transition-shadowed", `片段的${end}有衔接转场 ${join.id}，${name}不生效`);
         continue;
       }
-      checkImplementation(transition, track, use, report, libraries);
+      checkImplementation(transition, track, use, report);
       const duration = parseTime(transition.duration);
       if (compare(duration, length) > 0) {
         report("transition-too-long", `${TRANSITION_USE_NAMES[use]}比片段长，只用到片段的长度`);
@@ -521,7 +514,7 @@ export function checkProject(project: Project): Problem[] {
           }
         }
       });
-      checkTransitions(track, trackPath, file, problems, libraries);
+      checkTransitions(track, trackPath, file, problems);
       checkEffects(track, trackPath, file, problems);
     });
 

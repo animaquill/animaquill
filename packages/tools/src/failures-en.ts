@@ -136,9 +136,6 @@ const MISSING_TRANSITION: Readonly<Record<string, (why: Record<string, string>) 
   unknown: ({ type }) =>
     `There is no transition ${type}. Built-in transitions: ${Object.keys(BUILT_IN_TRANSITIONS.picture).join(", ")} for pictures; ${Object.keys(BUILT_IN_TRANSITIONS.sound).join(", ") || "none"} for sound.`,
   plugin: ({ type }) => `Transition ${type} comes from a plugin that is not installed.`,
-  project: ({ transition }) => `Transitions of the project (${transition}) cannot be used yet.`,
-  library: ({ library, resource }) =>
-    `Transitions of libraries (${library}/${resource}) cannot be used yet.`,
   use: ({ type, use }) => `Transition ${type} cannot be used as ${use}.`,
   media: ({ type, media }) => `Transition ${type} does not work on ${media}.`,
 };

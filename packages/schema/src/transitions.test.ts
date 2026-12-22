@@ -37,8 +37,6 @@ describe("what a transition is", () => {
     [{ type: "melt" }, "picture", "enter", { reason: "unknown", type: "melt" }],
     [{ type: "plugin.star" }, "picture", "enter", { reason: "plugin", type: "plugin.star" }],
     [{ type: "fade-linear" }, "picture", "exit", { reason: "media", media: "picture" }],
-    [{ transition: "ink" }, "picture", "join", { reason: "project", transition: "ink" }],
-    [{ library: "lib", resource: "ink" }, "picture", "join", { reason: "library", library: "lib" }],
   ] as const)("is missing for %j on %s at %s", (ref, media, use, why) => {
     const found = findTransition(ref, media, use);
     expect(found.kind).toBe("missing");

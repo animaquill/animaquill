@@ -106,9 +106,8 @@ describe("a join that is put on a cut", () => {
     ["invalid-params", { from: "a", to: "b", type: "wipe", variant: "left" }],
     ["invalid-params", { from: "a", to: "b", type: "wipe", values: { direction: { keys: [] } } }],
     ["transition-missing", { from: "a", to: "b", type: "plugin.star" }],
-    ["transition-missing", { from: "a", to: "b", library: "lib", resource: "ink" }],
-    ["invalid-value", { from: "a", to: "b" }],
-    ["invalid-value", { from: "a", to: "b", type: "fade", transition: "ink" }],
+    ["invalid-params", { from: "a", to: "b" }],
+    ["invalid-params", { from: "a", to: "b", type: "fade", transition: "ink" }],
     ["transition-too-long", { from: "a", to: "b", type: "fade", duration: "4.5" }],
     ["transition-too-long", { from: "a", to: "b", type: "fade", duration: "3", align: "before" }],
     ["invalid-params", { from: "a", to: "b", type: "fade", duration: "0" }],
@@ -352,7 +351,7 @@ describe("changing a join", () => {
     ["transition-too-long", { duration: "4.5" }],
     ["transition-too-long", { align: "after", duration: "3" }],
     ["invalid-params", { duration: "-1" }],
-    ["invalid-value", { type: "fade", transition: "ink" }],
+    ["invalid-params", { type: "fade", transition: "ink" }],
   ])("is refused with %s for %j", (code, changes) => {
     const { run, joinOf } = joined();
     expect(failure(run("join.update", { join: "j", changes })).code).toBe(code);

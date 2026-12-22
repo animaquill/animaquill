@@ -209,8 +209,6 @@ export function addJoin(draft: Draft, params: z.output<typeof JoinAdd>) {
   return { id, align: place };
 }
 
-const REFERENCE = ["type", "transition", "library", "resource"] as const;
-
 export function updateJoin(
   draft: Draft,
   { timeline, join: id, changes }: z.output<typeof JoinUpdate>,
@@ -219,10 +217,8 @@ export function updateJoin(
   const join = entryOf(target.joins, id) ?? fail("not-found", { kind: "join", id });
   const current = join.transition ?? fail("invalid-value", { rule: "join-incomplete", join: id });
   const next: Record<string, unknown> = { ...current };
-  const renamed = REFERENCE.some((field) => changes[field] !== undefined);
-  // What it is goes as a whole, so that it never names two things, and what the one before set
-  // is about the one before.
-  if (renamed) for (const field of [...REFERENCE, "values"]) delete next[field];
+  // What the one before set is about the one before.
+  if (changes.type !== undefined) delete next["values"];
   for (const [field, value] of Object.entries(changes)) {
     if (value === null) delete next[field];
     else if (value !== undefined) next[field] = value;
@@ -230,7 +226,7 @@ export function updateJoin(
   if (next["align"] === "center") delete next["align"];
   const transition = checked({ id, from: join.from ?? id, to: join.to ?? id, ...next });
   if (deepEqual(transition, current)) return;
-  const sameThing = REFERENCE.every((field) => transition[field] === current[field]);
+  const sameThing = transition.type === current.type;
   const track = join.track === undefined ? undefined : entryOf(target.tracks, join.track);
   // One that is there already can always get another length or speed. Something else in its
   // place has to be what this editor does, and so does what it sets.

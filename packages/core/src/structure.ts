@@ -2,6 +2,7 @@ import {
   RETIRED_ASSET_FIELDS,
   currentChange,
   isRetiredSource,
+  isRetiredTransition,
   withoutBuses,
 } from "@animaquill/schema";
 import type { ClipState, JoinState, ProjectState, TimelineState } from "./model.ts";
@@ -138,6 +139,9 @@ function withoutRetiredIn([level, , field, , what]: Path, value: object): unknow
   if (level === "overrides" && field === "clips" && what === "source") {
     return currentChange(value, isRetiredSource);
   }
+  if (level === "clips" && (field === "enter" || field === "exit")) {
+    return isRetiredTransition(value) ? undefined : value;
+  }
   if (level === "mix" && field === undefined) return withoutBuses(value);
   return value;
 }
@@ -153,7 +157,7 @@ const cleared = new WeakMap<object, object>();
 
 /**
  * A project without the clips that have nothing left to show, because their source is one that the
- * format has no more, and without the joins at their edges. They stay in the document, as all of
+ * format has no more, without the joins at their edges, and without joins that are such a transition. They stay in the document, as all of
  * `RETIRED` does. The same project gives the same object, and one without any is that itself.
  */
 export function withoutRetiredClips(state: ProjectState): ProjectState {
@@ -176,12 +180,14 @@ function timelineWithoutRetired(timeline: TimelineState): TimelineState {
   // A plain walk: this runs with every change, and a timeline has thousands of clips.
   const all = timeline.clips;
   for (const id in all) if (isRetiredSource(all[id]?.source)) gone.add(id);
+  const allJoins = Object.entries(timeline.joins ?? {});
+  const joins = allJoins.filter(
+    ([, { from, to, transition }]) =>
+      !gone.has(from ?? "") && !gone.has(to ?? "") && !isRetiredTransition(transition),
+  );
   let now = timeline;
-  if (gone.size > 0) {
+  if (gone.size > 0 || joins.length < allJoins.length) {
     const clips = Object.entries(all).filter(([id]) => !gone.has(id));
-    const joins = Object.entries(timeline.joins ?? {}).filter(
-      ([, { from, to }]) => !gone.has(from ?? "") && !gone.has(to ?? ""),
-    );
     const { joins: _joins, ...rest } = timeline;
     now = {
       ...rest,

@@ -191,8 +191,6 @@ describe("setting the transitions of a clip", () => {
     ["invalid-value", { enter: fade("1", { values: { direction: "left" } }) }],
     ["invalid-params", { enter: fade("1", { type: "wipe", values: { direction: { keys: [] } } }) }],
     ["transition-missing", { enter: fade("1", { type: "fade-linear" }) }],
-    ["transition-missing", { enter: { transition: "ink", duration: "1" } }],
-    ["transition-missing", { enter: { library: "lib", resource: "ink", duration: "1" } }],
     ["invalid-params", { enter: fade("0") }],
     ["invalid-params", { enter: fade("1", { curve: [1.5, 0, 0.5, 1] }) }],
     ["invalid-params", { enter: fade("1", { curve: [0.5, 10.5, 0.5, 1] }) }],
@@ -747,7 +745,7 @@ describe("what an export stops at", () => {
         { id: "d", start: "6", duration: "2", source: color },
       );
       video.joins = [
-        { id: "j1", from: "a", to: "b", library: "lib", resource: "ink", duration: "1" },
+        { id: "j1", from: "a", to: "b", type: "plugin.ink", duration: "1" },
         { id: "j2", from: "b", to: "c", type: "plugin.melt", duration: "1", align: "before" },
         // What comes with the editor is done: a wipe, which a join is now too.
         { id: "j3", from: "c", to: "d", type: "wipe", values: { direction: "up" }, duration: "1" },

@@ -89,7 +89,6 @@ export function ExplorerPanel() {
         );
       case "missing":
         return gone;
-      case "project.transitions":
       case "libraries":
         return [];
     }
@@ -116,7 +115,7 @@ export function ExplorerPanel() {
     if (at === "missing")
       return resources.length === 0 ? t("explorer.noMissing") : t("explorer.notes.missing");
     if (at.startsWith("built-in")) return t("explorer.notes.built-in");
-    if (at === "project.transitions" || at === "libraries") {
+    if (at === "libraries") {
       return textOf(t, `explorer.notes.${at.replace(".", "_")}`, at);
     }
     return undefined;
@@ -135,7 +134,7 @@ export function ExplorerPanel() {
         />
         <div className={styles.main}>
           {note && <p className={styles.note}>{note}</p>}
-          {node !== "libraries" && node !== "project.transitions" && (
+          {node !== "libraries" && (
             <div className={styles.browser}>
               <ResourceBrowser<ExplorerItem>
                 tab="explorer"

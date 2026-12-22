@@ -32,11 +32,19 @@ const GONE: Readonly<Record<string, Readonly<Record<string, Edits[string] | null
       delete document.mix.buses;
     },
   },
+  transitions: {
+    [MAIN]: (document) => {
+      const [track] = document.tracks;
+      delete track.clips[0].enter;
+      delete track.clips[2].exit;
+      track.joins.shift();
+    },
+  },
   "beat-grid": { [MAIN]: (document) => delete document.beatGrid },
 };
 
 /** The documents of the format in a folder: the rest is not the editor's, and stays as it is. */
-const isDocument = (path: string) => path.endsWith(".json") && !path.startsWith("music/");
+const isDocument = (path: string) => path.endsWith(".json") && !/^(music|transitions)\//.test(path);
 
 describe("what the format has no more", () => {
   it("has a project for each kind of it", () => {

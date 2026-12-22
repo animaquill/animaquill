@@ -68,7 +68,7 @@ export interface TransitionSpec {
   /**
    * What people can set for it, besides how long it takes and how it gets along, such as which way
    * a wipe goes. Each has a default, which is what a transition gets that does not say. None of
-   * them can have keys. A transition of a project or a library declares its own the same way.
+   * them can have keys. One of a plugin declares its own the same way.
    */
   readonly properties?: readonly PropertySpec[];
 }
@@ -252,12 +252,9 @@ export const SUPPORTED_TRANSITIONS: Readonly<
   sound: { enter: SOUNDS, exit: SOUNDS, join: SOUNDS },
 };
 
-/** How a transition says what it is. One of `type`, `transition`, or `library` with `resource`. */
+/** How a transition says what it is. */
 export interface TransitionRef {
-  readonly type?: string | undefined;
-  readonly transition?: string | undefined;
-  readonly library?: string | undefined;
-  readonly resource?: string | undefined;
+  readonly type: string;
   /** What it sets for its properties. */
   readonly values?: Readonly<Record<string, unknown>> | undefined;
 }
@@ -267,10 +264,6 @@ export type TransitionMissing =
   | { readonly reason: "unknown"; readonly type: string }
   /** A name with a dot comes from a plugin, and none is installed. */
   | { readonly reason: "plugin"; readonly type: string }
-  /** Transitions of the project itself are not there yet. */
-  | { readonly reason: "project"; readonly transition: string }
-  /** Nor transitions of libraries. */
-  | { readonly reason: "library"; readonly library: string; readonly resource: string }
   /** It cannot go there, such as one that only goes between clips put at the start of one. */
   | { readonly reason: "use"; readonly type: string; readonly use: TransitionUse }
   /** It is not for this, such as one for sound on a picture. */
@@ -299,12 +292,6 @@ export function findTransition(
 ): TransitionFound {
   const missing = (why: TransitionMissing): TransitionFound => ({ kind: "missing", why });
   const { type } = ref;
-  if (type === undefined) {
-    if (ref.transition !== undefined) {
-      return missing({ reason: "project", transition: ref.transition });
-    }
-    return missing({ reason: "library", library: ref.library ?? "", resource: ref.resource ?? "" });
-  }
   if (type.includes(".")) return missing({ reason: "plugin", type });
   const own = BUILT_IN_TRANSITIONS[media];
   const spec = Object.hasOwn(own, type) ? own[type] : undefined;
@@ -339,10 +326,6 @@ export function describeMissing(why: TransitionMissing): string {
       return `没有这个转场：${why.type}`;
     case "plugin":
       return `没有安装提供这个转场的插件：${why.type}`;
-    case "project":
-      return `这一版还不能用项目里的转场：${why.transition}`;
-    case "library":
-      return `这一版还不能用素材库里的转场：${why.library} 的 ${why.resource}`;
     case "use":
       return `转场 ${why.type} 不能用作${TRANSITION_USE_NAMES[why.use]}`;
     case "media":

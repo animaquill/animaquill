@@ -157,15 +157,6 @@
             {
               "type": "object",
               "properties": {
-                "kind": { "type": "string", "const": "music" },
-                "music": { "$ref": "#/$defs/__schema1" }
-              },
-              "required": ["kind", "music"],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
                 "kind": { "type": "string", "const": "timeline" },
                 "timeline": { "$ref": "#/$defs/__schema1" }
               },

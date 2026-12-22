@@ -908,7 +908,7 @@ describe("an export that does not finish", () => {
     const path = "timelines/main/timeline.json";
     const timeline = JSON.parse(store.exportFiles().files.get(path) as string);
     const video = timeline.tracks.find(({ kind }: { kind: string }) => kind === "video");
-    video.joins = [{ id: "j", from: "c", to: "d", library: "lib", resource: "ink", duration: "1" }];
+    video.joins = [{ id: "j", from: "c", to: "d", type: "plugin.ink", duration: "1" }];
     expect(store.importFile(path, JSON.stringify(timeline), { origin: USER }).ok).toBe(true);
     const running = context.videos.start();
     await answer(context);

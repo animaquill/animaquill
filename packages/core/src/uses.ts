@@ -89,12 +89,6 @@ function librarySourceOf(
   return undefined;
 }
 
-const sameRef = (a: TransitionRef, b: TransitionRef): boolean =>
-  a.type === b.type &&
-  a.transition === b.transition &&
-  a.library === b.library &&
-  a.resource === b.resource;
-
 /** Clips by where they start, so that a list of uses reads like the timeline. */
 const byStart = (timeline: TimelineState) => {
   const startOf = (clip: ClipState) => {
@@ -208,7 +202,7 @@ function usesIn(id: string, timeline: TimelineState, resource: UsedResource): Re
         for (const [join, { from, to, track, transition }] of Object.entries(
           timeline.joins ?? {},
         )) {
-          if (!transition || !sameRef(transition, resource.ref) || !onIt(track)) continue;
+          if (!transition || !transition.type === resource.ref.type || !onIt(track)) continue;
           const clip = from ?? to;
           uses.push({ timeline: id, join, ...(clip !== undefined && { clip }) });
         }
@@ -216,7 +210,7 @@ function usesIn(id: string, timeline: TimelineState, resource: UsedResource): Re
       }
       for (const clip of Object.values(timeline.clips)) {
         const transition = clip[resource.use];
-        if (transition && sameRef(transition, resource.ref) && onIt(clip.track)) {
+        if (transition && transition.type === resource.ref.type && onIt(clip.track)) {
           uses.push({ timeline: id, clip: clip.id, edge: resource.use });
         }
       }
@@ -261,18 +255,12 @@ type WithoutUses<T> = T extends unknown ? Omit<T, "uses"> : never;
  * Why a transition is not there, as opposed to put where it cannot go: the second is about the
  * place, and the problems of the project tell about it.
  */
-const GONE: ReadonlySet<TransitionMissing["reason"]> = new Set([
-  "unknown",
-  "plugin",
-  "project",
-  "library",
-]);
+const GONE: ReadonlySet<TransitionMissing["reason"]> = new Set(["unknown", "plugin"]);
 
 const mediaOf = (timeline: TimelineState, track: string | undefined): TransitionMedia =>
   track !== undefined && entryOf(timeline.tracks, track)?.kind === "audio" ? "sound" : "picture";
 
-const refKey = (use: TransitionUse, ref: TransitionRef) =>
-  JSON.stringify([use, ref.type, ref.transition, ref.library, ref.resource]);
+const refKey = (use: TransitionUse, ref: TransitionRef) => JSON.stringify([use, ref.type]);
 
 /**
  * What clips use that is not there: assets, scenes and sounds that the project does not have, and

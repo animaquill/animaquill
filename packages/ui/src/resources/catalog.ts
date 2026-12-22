@@ -1,5 +1,5 @@
 import { missingIn, type MissingResource, type UsedResource } from "@animaquill/core";
-import type { EffectMedia, TransitionMedia, TransitionRef } from "@animaquill/schema";
+import type { EffectMedia, TransitionMedia } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import { useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,10 +18,6 @@ export type ExplorerItem =
   | { readonly kind: "missing"; readonly missing: MissingResource };
 
 export const as = <T, D>(resource: Resource<T>, data: D): Resource<D> => ({ ...resource, data });
-
-/** What a reference to a transition says it is, as people read it. */
-const refName = (ref: TransitionRef): string =>
-  ref.type ?? ref.transition ?? `${ref.library ?? ""}/${ref.resource ?? ""}`;
 
 /** Something that is missing, as a resource of the list. */
 function missingResource(t: TFunction, missing: MissingResource): Resource<ExplorerItem> {
@@ -55,9 +51,9 @@ function missingResource(t: TFunction, missing: MissingResource): Resource<Explo
     case "transition":
       return {
         ...base,
-        id: `missing:transition:${missing.use}:${refName(missing.ref)}`,
+        id: `missing:transition:${missing.use}:${missing.ref.type}`,
         type: `transition.${missing.use}`,
-        name: refName(missing.ref),
+        name: missing.ref.type,
       };
   }
 }

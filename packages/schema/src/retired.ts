@@ -13,6 +13,20 @@ export function isRetiredSource(source: unknown): boolean {
   return isRecord(source) && source["kind"] === "music";
 }
 
+const RETIRED_REFERENCES = ["transition", "library", "resource"];
+
+/**
+ * Whether a transition says that it is one the format has no more, instead of a `type`: one of the
+ * project itself, in transitions/, or one of a library. There is nothing to show in place of it.
+ */
+export function isRetiredTransition(transition: unknown): boolean {
+  return (
+    isRecord(transition) &&
+    !Object.hasOwn(transition, "type") &&
+    RETIRED_REFERENCES.some((field) => Object.hasOwn(transition, field))
+  );
+}
+
 /**
  * What a version changes, `{ value, base }`, without what the format has no more: undefined when it
  * changes to such a thing, and without its base when only that was one.

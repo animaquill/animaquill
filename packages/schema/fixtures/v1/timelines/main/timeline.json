@@ -131,8 +131,7 @@
           "id": "join_2",
           "from": "clip_logo",
           "to": "clip_card",
-          "library": "lib_7f3a",
-          "resource": "ink-wipe",
+          "type": "wipe",
           "duration": "0.8",
           "values": { "direction": "left" },
           "align": "before"

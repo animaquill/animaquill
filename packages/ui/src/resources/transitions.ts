@@ -59,8 +59,7 @@ export const isBuiltInSoundId = (id: string): boolean =>
  * can go, each with the name it has there: `fade` comes in as 淡入 and goes out as 淡出, and goes
  * between two clips as 叠化 on pictures and as 交叉淡化 on sound. Pictures have theirs in the
  * transitions tab and sound in the fades tab, so a `fade` is listed in each, for that one only.
- * Which way one goes and such are its properties, which people set once it is there. Those of the
- * project and of libraries come with their own lists later, see `ResourceSource`.
+ * Which way one goes and such are its properties, which people set once it is there.
  */
 export function builtInTransitions(
   t: TFunction,

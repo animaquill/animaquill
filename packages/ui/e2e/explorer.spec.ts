@@ -180,8 +180,6 @@ test("lists the sources, and what each of them has", async ({ page }) => {
   await expect(details(page)).toContainText("编辑器自带");
   await panel(page).screenshot(shot("explorer-built-in.png"));
 
-  await node(page, "project.transitions").click();
-  await expect(panel(page).getByText("项目里还不能放自己的转场")).toBeVisible();
   await node(page, "libraries").click();
   await expect(panel(page).getByText("还不能关联素材库")).toBeVisible();
   // The keyboard goes through the tree.

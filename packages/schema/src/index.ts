@@ -66,7 +66,12 @@ export {
   type ValueIssue,
   type ValueType,
 } from "./properties.ts";
-export { currentChange, isRetiredSource, withoutBuses } from "./retired.ts";
+export {
+  currentChange,
+  isRetiredSource,
+  isRetiredTransition,
+  withoutBuses,
+} from "./retired.ts";
 export * from "./time.ts";
 export * from "./transitions.ts";
 export {

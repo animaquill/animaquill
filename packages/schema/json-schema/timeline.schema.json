@@ -8,7 +8,7 @@
     "markers": { "$ref": "#/$defs/__schema8" },
     "beatGrid": { "$ref": "#/$defs/__schema11" },
     "tracks": { "$ref": "#/$defs/__schema13" },
-    "mix": { "$ref": "#/$defs/__schema66" }
+    "mix": { "$ref": "#/$defs/__schema65" }
   },
   "required": ["name", "sections", "tracks"],
   "additionalProperties": false,
@@ -117,12 +117,7 @@
               "clips": { "$ref": "#/$defs/__schema17" },
               "joins": { "$ref": "#/$defs/__schema62" },
               "properties": { "$ref": "#/$defs/__schema44" },
-              "effects": { "$ref": "#/$defs/__schema60" },
-              "sends": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/__schema65" }
-              },
-              "output": { "$ref": "#/$defs/__schema5" }
+              "effects": { "$ref": "#/$defs/__schema60" }
             },
             "required": ["id", "kind", "clips"],
             "additionalProperties": false
@@ -210,15 +205,6 @@
                     "output": { "$ref": "#/$defs/__schema28" }
                   },
                   "required": ["kind"],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": { "type": "string", "const": "music" },
-                    "music": { "$ref": "#/$defs/__schema5" }
-                  },
-                  "required": ["kind", "music"],
                   "additionalProperties": false
                 },
                 {
@@ -521,35 +507,6 @@
     "__schema65": {
       "type": "object",
       "properties": {
-        "bus": { "$ref": "#/$defs/__schema5" },
-        "properties": { "$ref": "#/$defs/__schema44" }
-      },
-      "required": ["bus"],
-      "additionalProperties": false
-    },
-    "__schema66": {
-      "type": "object",
-      "properties": {
-        "buses": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": { "$ref": "#/$defs/__schema5" },
-              "name": { "type": "string" },
-              "muted": { "type": "boolean" },
-              "properties": { "$ref": "#/$defs/__schema44" },
-              "effects": { "$ref": "#/$defs/__schema60" },
-              "sends": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/__schema65" }
-              },
-              "output": { "$ref": "#/$defs/__schema5" }
-            },
-            "required": ["id"],
-            "additionalProperties": false
-          }
-        },
         "master": {
           "type": "object",
           "properties": {
