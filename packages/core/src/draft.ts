@@ -82,10 +82,13 @@ export interface Step {
 export class Draft {
   readonly #mutator: Mutator<ProjectState>;
   readonly #writes: WriteTree;
+  readonly #start: Written;
   readonly #write: WriteId = Symbol("write");
   readonly #steps: Step[] = [];
   readonly #before: ProjectState;
   readonly #followers = new Set<Step>();
+  readonly #carried = new Set<Step>();
+  #isCarrying = false;
   #facts: ClipFact[] | undefined = [];
 
   /** Who is asking. */
@@ -95,11 +98,17 @@ export class Draft {
     this.#before = state;
     this.#mutator = new Mutator(state);
     this.#writes = new WriteTree(written);
+    this.#start = written;
     this.origin = origin;
   }
 
   get state(): ProjectState {
     return this.#mutator.root;
+  }
+
+  /** The project as it was when this started. */
+  get before(): ProjectState {
+    return this.#before;
   }
 
   get steps(): readonly Step[] {
@@ -134,6 +143,36 @@ export class Draft {
   /** This change comes from somewhere that says nothing about what happened, like a file. */
   knowsOnlyOutcome(): void {
     this.#facts = undefined;
+  }
+
+  /**
+   * Writes what only keeps up with a change and is not what it says, such as notes that stay with
+   * their clip. Whether somebody else changed the same thing meanwhile is not asked of it: a note
+   * people just wrote must not stop AI from moving the clip it is on. Nor does it count as written
+   * by this change: whoever wrote it before still did, and can take it back, see `Step`.
+   */
+  carry(write: () => void): void {
+    const outer = this.#isCarrying;
+    this.#isCarrying = true;
+    try {
+      write();
+    } finally {
+      this.#isCarrying = outer;
+    }
+  }
+
+  /** Whether a step was written in `carry`. */
+  isCarried(step: Step): boolean {
+    return this.#carried.has(step);
+  }
+
+  /** Who wrote what is at a path now, and who had when this started. */
+  writtenAt(path: Path): Written {
+    return this.#writes.at(path);
+  }
+
+  writtenBefore(path: Path): Written {
+    return new WriteTree(this.#start).at(path);
   }
 
   /** Whether what was at this path when this started is gone by now. */
@@ -190,7 +229,7 @@ export class Draft {
     return merged.value;
   }
 
-  #record(patch: Patch, left: Written): void {
+  #record(patch: Patch, by: Written): void {
     const { path } = patch;
     const standing = isStanding(path);
     const before = getIn(this.state, path);
@@ -205,8 +244,11 @@ export class Draft {
     const replaced = this.#writes.at(where);
     if (standing) this.#stand(patch);
     else this.#mutator.apply(patch);
-    this.#writes.put(where, left);
-    this.#steps.push({ patch, inverse, replaced, left });
+    const left = this.#isCarrying ? replaced : by;
+    if (!this.#isCarrying) this.#writes.put(where, left);
+    const step = { patch, inverse, replaced, left };
+    this.#steps.push(step);
+    if (this.#isCarrying) this.#carried.add(step);
   }
 
   /**

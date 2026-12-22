@@ -345,6 +345,7 @@ export type {
   MergeConflict,
   MergedFile,
   MergedFileStatus,
+  isNotePlace,
 } from "./merge-files.ts";
 export type { Clash } from "./merge-parts.ts";
 export { SALVAGEABLE, mergeInRounds, type MergeRound, type Mergeable } from "./merge-rounds.ts";
@@ -452,6 +453,15 @@ export {
   type ResourceUse,
   type UsedResource,
 } from "./uses.ts";
+export {
+  areaOfNote,
+  noteView,
+  placeOfNote,
+  type Note,
+  type NotePlace,
+  type NoteTarget,
+  type NoteView,
+} from "./note-edits.ts";
 export { versionsAbout } from "./project-edits.ts";
 export {
   applyGapPlan,

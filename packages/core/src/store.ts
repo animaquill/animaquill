@@ -49,6 +49,8 @@ import {
   withoutRetiredClips,
   writePathOf,
   type Path,
+  wholeNote,
+  wholeNoteParts,
 } from "./structure.ts";
 import { UNWRITTEN, WriteTree, type WriteId, type Written } from "./write-tree.ts";
 import {
@@ -74,6 +76,17 @@ import {
   type UndoPart,
 } from "./undo-parts.ts";
 import { FOLLOWS, unitsOf, type RanCommand } from "./undo-units.ts";
+import { followNotes, followShown } from "./note-edits.ts";
+import {
+  incompleteNotes,
+  isPlaceOfNote,
+  movesOf,
+  notesBack,
+  promptOf,
+  targetsPath,
+  type NoteMove,
+  withWholeNotes,
+} from "./note-moves.ts";
 
 export { USER, aiTask, folderBatch, isFileBatch, type Origin };
 
@@ -144,6 +157,11 @@ interface CommitOptions extends ExecuteOptions {
   readonly tidy?: (draft: Draft) => readonly TrackOf[];
   /** The commands that ran, for what of the change can go back on its own, see `unitsOf`. */
   readonly ran?: readonly RanCommand[];
+  /**
+   * Notes stay with what they point at, see `followNotes`. Not for files that come in: what those say
+   * is taken as it is, and a note on a clip that is not there shows as one.
+   */
+  readonly followsNotes?: boolean;
   /** For taking changes back, which is not something to undo in turn. */
   readonly takesBack?: {
     readonly entries: readonly UndoEntry[];
@@ -343,6 +361,10 @@ interface Write {
   readonly takesBack?: true;
 }
 
+/** What the document holds, without what is left of clips and notes that are gone. */
+const shownState = (state: ProjectState): ProjectState =>
+  withWholeNotes(withoutRetiredClips(state));
+
 /** What it takes to undo one change. */
 interface UndoEntry {
   /** Counts up with every entry, so it says what came later whatever the log has forgotten. */
@@ -368,6 +390,8 @@ interface UndoEntry {
    * saved before anybody kept this.
    */
   readonly parts?: readonly number[] | undefined;
+  /** The notes it moved, apart from its steps: see `NoteMove`. */
+  readonly moves: readonly NoteMove[];
 }
 
 /**
@@ -422,6 +446,25 @@ function slice(entry: UndoEntry, keep: (index: number) => boolean): UndoEntry | 
     facts: entry.facts?.length === 0 ? entry.facts : undefined,
   };
 }
+
+/** Where each command ends among the steps that are its own, see `Draft.carry`. */
+function withoutCarried(ran: readonly RanCommand[], draft: Draft): readonly RanCommand[] {
+  let own = 0;
+  const ends = [0, ...draft.steps.map((step) => (draft.isCarried(step) ? own : ++own))];
+  return ran.map((each) => ({ ...each, end: ends[each.end] as number }));
+}
+
+/** What stays of changes of which only some steps went back, see `notesBack`. */
+const restOf = (
+  entries: readonly UndoEntry[],
+  back: ReadonlySet<Step>,
+  left: ReadonlyMap<object, readonly NoteMove[]>,
+): readonly UndoEntry[] =>
+  entries.flatMap((entry) => {
+    const rest = slice(entry, (index) => !back.has(entry.steps[index] as Step));
+    const moves = left.get(entry);
+    return rest ? [moves ? { ...rest, moves } : rest] : [];
+  });
 
 const sliceAll = (
   entries: readonly UndoEntry[],
@@ -554,6 +597,12 @@ function mapDepth(path: Path): number {
 function readFlat(map: Y.Map<unknown>, path: Path, parts: Path): unknown {
   const key = flatKey(parts);
   if (map.has(key)) return withoutRetired(path, map.get(key));
+  const above = path.slice(0, path.length - parts.length);
+  const note = parts.slice(0, -1);
+  if (note.length > 0 && wholeNoteParts(above, flatKey(note))) {
+    const field = wholeNote(map.get(flatKey(note)))?.[parts.at(-1) as string];
+    if (field !== undefined) return field;
+  }
   const [level = "", ...rest] = parts;
   const old = rest.length > 0 ? map.get(level) : undefined;
   return old instanceof Y.Map ? readFlat(old as Y.Map<unknown>, path, rest) : undefined;
@@ -567,6 +616,23 @@ function forgetOld(map: Y.Map<unknown>, parts: Path): void {
   // Such a map can itself have values that sit flat, from the time when only the lower levels did.
   (old as Y.Map<unknown>).delete(flatKey(rest));
   forgetOld(old as Y.Map<unknown>, rest);
+}
+
+/** Takes a note apart that an older document holds whole, as each write is about a field of it. */
+function takeApartNote(root: Y.Map<unknown>, [top, id = ""]: Path): void {
+  if (top !== "notes") return;
+  const old = root.get(top);
+  const places: (readonly [Y.Map<unknown>, string])[] = [[root, flatKey([top, id])]];
+  if (old instanceof Y.Map) places.push([old as Y.Map<unknown>, id]);
+  for (const [map, key] of places) {
+    const note = wholeNote(map.get(key));
+    if (!note) continue;
+    for (const [field, value] of Object.entries(note)) {
+      const own = flatKey([top, id, field]);
+      if (value !== undefined && !root.has(own)) root.set(own, value);
+    }
+    map.delete(key);
+  }
 }
 
 type Tree = Record<string, unknown>;
@@ -596,6 +662,13 @@ function readFlatAll(map: Y.Map<unknown>, path: Path): Tree {
     if (Object.keys(inner).length > 0 || isStanding(level)) tree[key] = inner;
   });
   map.forEach((item, key) => {
+    const note = wholeNoteParts(path, key);
+    if (!note || note.includes(UNSAFE_KEY)) return;
+    for (const [field, value] of Object.entries(wholeNote(item) ?? {})) {
+      if (field !== UNSAFE_KEY) putIn(tree, [...note, field], value);
+    }
+  });
+  map.forEach((item, key) => {
     const parts = flatParts(path, key);
     if (parts && !parts.includes(UNSAFE_KEY)) {
       const value = toState([...path, ...parts], item);
@@ -613,7 +686,8 @@ function toState(path: Path, value: unknown): unknown {
   const state: Tree = {};
   map.forEach((item, key) => {
     const child = [...path, key];
-    if (key !== UNSAFE_KEY && !isFlat(child) && !flatParts(path, key) && !isRetired(child)) {
+    const isElsewhere = isFlat(child) || flatParts(path, key) || wholeNoteParts(path, key);
+    if (key !== UNSAFE_KEY && !isElsewhere && !isRetired(child)) {
       const inner = toState(child, item);
       if (inner !== undefined) state[key] = inner;
     }
@@ -639,7 +713,7 @@ function readAt(root: Y.Map<unknown>, path: Path): unknown {
 
 /** Where a key of a map in the document is in the state, and what is there now. */
 function readChange(root: Y.Map<unknown>, map: Y.Map<unknown>, path: Path, key: string) {
-  const parts = flatParts(path, key);
+  const parts = flatParts(path, key) ?? wholeNoteParts(path, key);
   const where = parts ? [...path, ...parts] : [...path, key];
   // What sits flat can be in more than one place, so it has to be looked for from the top.
   if (parts || isFlat(where)) return { path: where, value: readAt(root, where) };
@@ -725,14 +799,20 @@ const EPOCH_LENGTH = 4;
 /** A new epoch, different for every store that opens, see `RevisionId`. */
 const newEpoch = (): string => newId("epoch").slice(-EPOCH_LENGTH);
 
-/** What a hidden parameter, by its path such as `changes.path`, was given in parameters. */
+/**
+ * What a hidden parameter, by its path such as `changes.path`, was given in parameters: of a list,
+ * in the first of its items that has it.
+ */
 function givenAt(params: unknown, name: string): unknown {
-  let value = params;
-  for (const key of name.split(".")) {
-    if (typeof value !== "object" || value === null || !Object.hasOwn(value, key)) return undefined;
-    value = (value as Record<string, unknown>)[key];
+  if (Array.isArray(params)) {
+    return params.map((item) => givenAt(item, name)).find((value) => value !== undefined);
   }
-  return value;
+  if (typeof params !== "object" || params === null) return undefined;
+  const dot = name.indexOf(".");
+  const key = dot < 0 ? name : name.slice(0, dot);
+  if (!Object.hasOwn(params, key)) return undefined;
+  const value = (params as Record<string, unknown>)[key];
+  return dot < 0 ? value : givenAt(value, name.slice(dot + 1));
 }
 
 /**
@@ -797,7 +877,7 @@ export class ProjectStore {
     this.doc = doc;
     this.#root = doc.getMap<unknown>(ROOT);
     this.#latest = toState([], this.#root) as ProjectState;
-    this.#state = withoutRetiredClips(this.#latest);
+    this.#state = shownState(this.#latest);
     this.#root.observeDeep(this.#onChange);
   }
 
@@ -1040,6 +1120,7 @@ export class ProjectStore {
       ...options,
       ran,
       checksDocuments: true,
+      followsNotes: true,
       ...(tidies && { tidy: (draft: Draft) => removeEmptiedTracks(before, draft) }),
     };
     return this.#commit(
@@ -1412,22 +1493,29 @@ export class ProjectStore {
     const steps = [...plan.steps]
       .toSorted((a, b) => b - a)
       .map((index) => parts.steps[index] as Step);
-    const entries = sliceAll(parts.entries, (step) => taken.has(step));
+    // Whole, as what they did to notes is, see `notesBack`.
+    const from = parts.entries.filter((entry) => entry.steps.some((step) => taken.has(step)));
+    const entries = sliceAll(from, (step) => taken.has(step));
     const { aside } = log;
-    const [from, to]: ["done" | "undone", "done" | "undone"] =
+    const [here, there]: ["done" | "undone", "done" | "undone"] =
       direction === "undo" ? ["done", "undone"] : ["undone", "done"];
     const isPart = true as const;
     const facts = entries.every((entry) => entry.facts?.length === 0) ? [] : undefined;
     const units = unitsTaken(entries, steps);
-    const takesBack = { entries, to: log[to], facts, direction, isPart, parts: units };
+    const takesBack = { entries, to: log[there], facts, direction, isPart, parts: units };
+    let left: ReadonlyMap<object, readonly NoteMove[]> = new Map();
     const result = this.#commit(["undo"], origin, { takesBack }, (draft) => {
-      for (const step of steps) draft.takeBack(step);
+      const back = {
+        back: new Set(steps),
+        isWhole:
+          from.length === entries.length && from.every((entry, index) => entry === entries[index]),
+      };
+      left = this.#goBack(draft, from, back, direction);
       return [];
     });
     if (!result.ok) return result;
-    const stays = (step: Step) => !taken.has(step);
-    log[from] = [...sliceAll(log[from], stays)];
-    aside[from] = [...sliceAll(aside[from], stays)];
+    log[here] = [...restOf(log[here], taken, left)];
+    aside[here] = [...restOf(aside[here], taken, left)];
     const { revision, patches } = result;
     return {
       ok: true,
@@ -1531,7 +1619,7 @@ export class ProjectStore {
       const plan = this.#planBack(entries, origin, state, written, byKey);
       if (plan.back.size === 0) return { origin, result: blockedBy(plan) };
       const draft = new Draft(state, origin, written);
-      for (const step of plan.back) draft.takeBack(step, byKey);
+      this.#goBack(draft, entries, { back: plan.back, isWhole: plan.kept.length === 0 }, direction);
       state = draft.state;
       written = draft.written;
       const result: UndoResult = {
@@ -1654,6 +1742,17 @@ export class ProjectStore {
       danglingBefore: entry.danglingBefore,
       danglingAfter: entry.danglingAfter,
       ...(entry.parts && { parts: entry.parts }),
+      ...(entry.moves.length > 0 && {
+        moves: entry.moves.map((move) => {
+          const where = targetsPath(move.note);
+          marksAround(this.#root, where, marks);
+          return {
+            ...move,
+            mark: this.#saveWritten(move.mark),
+            now: this.#saveWritten(writes.at(where)),
+          };
+        }),
+      }),
     });
     const { aside } = log;
     const hasAside = aside.done.length + aside.undone.length > 0;
@@ -1718,10 +1817,15 @@ export class ProjectStore {
         if (this.#undo.has(origin) && !replace) continue;
         const places = new Map<string, { readonly where: Path; readonly now: SavedWritten }>();
         const { done, undone, aside = { done: [], undone: [] } } = record;
-        for (const { steps } of [...done, ...undone, ...aside.done, ...aside.undone]) {
+        for (const { steps, moves = [] } of [...done, ...undone, ...aside.done, ...aside.undone]) {
           for (const step of steps) {
             const where = writePathOf(step.patch.path);
             places.set(keyOf(where), { where, now: step.now });
+            marksNow(where);
+          }
+          for (const { note, now } of moves) {
+            const where = targetsPath(note);
+            places.set(keyOf(where), { where, now });
             marksNow(where);
           }
         }
@@ -1740,6 +1844,10 @@ export class ProjectStore {
           danglingBefore: saved.danglingBefore,
           danglingAfter: saved.danglingAfter,
           ...(saved.parts && { parts: saved.parts }),
+          moves: (saved.moves ?? []).map(({ now: _now, ...move }) => ({
+            ...move,
+            mark: this.#readWritten(move.mark),
+          })),
         });
         const all = [...done, ...undone, ...aside.done, ...aside.undone].map(toEntry);
         this.#serial += all.length;
@@ -1791,7 +1899,8 @@ export class ProjectStore {
       if (isCovered && !known) continue;
       const from = known ?? (holding.at(-1) as Taken);
       writes.put(where, this.#readWritten((from.places.get(key) as { now: SavedWritten }).now));
-      if (known) {
+      // Edits of the timeline take notes along, which is nobody's write, see `Draft.carry`.
+      if (known || isPlaceOfNote(where)) {
         sure.push(placePathOf(where));
         continue;
       }
@@ -1889,7 +1998,7 @@ export class ProjectStore {
   /** Shows what the document holds, unless the holes in it are about to be filled. */
   #show(): void {
     if (this.#isBehind) return;
-    const state = withoutRetiredClips(this.#latest);
+    const state = shownState(this.#latest);
     if (state === this.#state) return;
     this.#state = state;
     for (const listener of this.#listeners) listener();
@@ -1971,6 +2080,7 @@ export class ProjectStore {
       results = plan(draft);
       own = draft.steps.length;
       if (options.tidy) tracksRemoved = options.tidy(draft);
+      if (options.followsNotes) followNotes(draft);
     } catch (error) {
       if (error instanceof BatchFailure) return { ok: false, error: error.failure };
       if (error instanceof CommandError) return { ok: false, error: failureOf(error) };
@@ -1985,7 +2095,9 @@ export class ProjectStore {
     }
     if (options.baseRevision !== undefined) {
       // What the change cleans up is decided on the project as it is now, see `CommitOptions.tidy`.
-      const said = patches.slice(0, own);
+      const said = draft.steps
+        .slice(0, own)
+        .flatMap((step) => (draft.isCarried(step) ? [] : [step.patch]));
       const conflict = this.#findConflicts(said, origin, options.baseRevision, options.isOwn);
       if (conflict) return { ok: false, error: conflict };
     }
@@ -2032,7 +2144,10 @@ export class ProjectStore {
       origin,
       ...(takesBack && { takesBack: true }),
     };
-    for (const { path } of patches) this.#markWrite(path, write, false);
+    this.#markWrites(
+      patches.map(({ path }) => ({ path, removed: false })),
+      write,
+    );
 
     if (takesBack) {
       takesBack.to.push(entry);
@@ -2064,7 +2179,8 @@ export class ProjectStore {
 
   /** What it takes to undo a change that is about to be written. */
   #entryOf(draft: Draft, { takesBack, ran }: CommitOptions): UndoEntry {
-    const { steps } = draft;
+    const steps = draft.steps.filter((step) => !draft.isCarried(step));
+    const moves = movesOf(draft);
     this.#serial += 1;
     const serial = this.#serial;
     this.#made = Math.max(Date.now(), this.#made + 1);
@@ -2078,6 +2194,7 @@ export class ProjectStore {
         danglingBefore: takesBack.entries.flatMap((entry) => entry.danglingAfter),
         danglingAfter: takesBack.entries.flatMap((entry) => entry.danglingBefore),
         parts: takesBack.parts,
+        moves,
       };
     }
     const danglingIn = (state: ProjectState) =>
@@ -2090,7 +2207,10 @@ export class ProjectStore {
       danglingBefore: danglingIn(this.#state),
       danglingAfter: danglingIn(draft.state),
       ...(ran &&
-        draft.origin !== USER && { parts: unitsOf(steps, ran, draft.followers, draft.state) }),
+        draft.origin !== USER && {
+          parts: unitsOf(steps, withoutCarried(ran, draft), draft.followers, draft.state),
+        }),
+      moves,
     };
   }
 
@@ -2149,7 +2269,12 @@ export class ProjectStore {
       const back = steps.filter(
         (step) => !stuck.has(step) && !held.has(step) && draft.takeBack(step, byKey),
       );
-      const onTop = onKept(steps, new Set(back));
+      // A note goes as a whole: with an answer or other words from somebody else on it, it stays.
+      const half = incompleteNotes(draft.state);
+      const ofHalf = back.filter(
+        ({ patch: { path } }) => path[0] === "notes" && half.has(path[1] ?? ""),
+      );
+      const onTop = ofHalf.length > 0 ? ofHalf : onKept(steps, new Set(back));
       if (onTop.length > 0) {
         for (const step of onTop) held.add(step);
         continue;
@@ -2189,19 +2314,47 @@ export class ProjectStore {
     const plan = this.#planBack(entries, origin, this.#state, this.#written, byKey);
     const { back, obstacle, kept: paths } = plan;
     const log = origin === USER ? undefined : this.#undo.get(origin);
-    const stay = sliceAll(entries, (step) => !back.has(step));
-    log?.aside[direction === "undo" ? "done" : "undone"].push(...stay);
-    if (back.size === 0) return blockedBy(plan);
+    let left: ReadonlyMap<object, readonly NoteMove[]> = new Map();
+    const setAside = () =>
+      log?.aside[direction === "undo" ? "done" : "undone"].push(...restOf(entries, back, left));
+    if (back.size === 0) {
+      setAside();
+      return blockedBy(plan);
+    }
     const facts = paths.length === 0 ? factsOf(entries) : undefined;
     const parts = unitsTaken(entries, [...back]);
     const takesBack = { entries, to, facts, direction, parts };
     const result = this.#commit(["undo"], origin, { takesBack }, (draft) => {
-      for (const step of back) draft.takeBack(step, byKey);
+      left = this.#goBack(draft, entries, { back, isWhole: paths.length === 0 }, direction);
       return [];
     });
+    setAside();
     if (!result.ok) return result;
     const { revision, patches } = result;
     return { ok: true, revision, patches, kept: paths, ...(paths.length ? { obstacle } : {}) };
+  }
+
+  /**
+   * Takes back what `#planBack` found can go, and leaves notes on what they are about. Returns what
+   * these changes still do to notes where only a part of them went, see `notesBack`.
+   */
+  #goBack(
+    draft: Draft,
+    entries: readonly UndoEntry[],
+    { back, isWhole }: { readonly back: ReadonlySet<Step>; readonly isWhole: boolean },
+    direction: "undo" | "redo",
+  ): ReadonlyMap<object, readonly NoteMove[]> {
+    const byKey = isByKey(draft.origin, direction);
+    for (const step of back) draft.takeBack(step, byKey);
+    const { known: moved, left } = notesBack(draft, entries, back, direction);
+    const facts = factsOf(entries);
+    // What files brought says nothing about clips, and goes back to how it was, notes as well. An AI
+    // task can say nothing only because a part of it went before: notes still hear what is gone.
+    if (!facts && !draft.origin.startsWith("ai:")) return left;
+    const known = isWhole ? facts : facts?.filter(({ kind }) => kind !== "clock");
+    if (!facts || !isWhole) followShown(draft);
+    followNotes(draft, known, moved);
+    return left;
   }
 
   /**
@@ -2236,6 +2389,10 @@ export class ProjectStore {
         isNewer(this.#writes.get(keyOf(path))) ||
         path.some((_, index) => isNewer(this.#removals.get(keyOf(path.slice(0, index + 1)))));
       if (isConflict) conflicts.push(path);
+      // An answer is to what the note said when it was read.
+      for (const asked of promptOf(path)) {
+        if (isNewer(this.#writes.get(keyOf(asked)))) conflicts.push(asked);
+      }
     }
     if (conflicts.length === 0) return undefined;
     return { code: "conflict", params: {}, conflicts };
@@ -2261,6 +2418,7 @@ export class ProjectStore {
     const map = this.#mapAt(path.slice(0, depth));
     const parts = path.slice(depth);
     const key = flatKey(parts);
+    takeApartNote(this.#root, path);
     if (isStanding(path)) {
       // Only that it is there. The map of an older document says the same, together with what is in it.
       const old = map.get(key);
@@ -2310,6 +2468,20 @@ export class ProjectStore {
     }
   }
 
+  /**
+   * As `#markWrite`, for all that one change wrote. Notes that a change of a timeline took along are
+   * where they were, on what they are about: that stops nobody.
+   */
+  #markWrites(
+    written: readonly { readonly path: Path; readonly removed: boolean }[],
+    write: Write,
+  ): void {
+    const isEdit = written.some(({ path }) => path[0] === "timelines");
+    for (const { path, removed } of written) {
+      if (!isEdit || !isPlaceOfNote(path)) this.#markWrite(path, write, removed);
+    }
+  }
+
   #markWrite(path: Path, write: Write, removed: boolean): void {
     for (let length = 1; length <= path.length; length++) {
       this.#writes.set(keyOf(path.slice(0, length)), write);
@@ -2333,16 +2505,18 @@ export class ProjectStore {
     const writes = new WriteTree(this.#written);
     const written = { by: Symbol("write") };
     const remember = (path: Path) => {
-      if (transaction !== this.#writing) writes.put(path, written);
+      // Where a note is says nothing about who put it there: another window's edits take it along.
+      if (transaction !== this.#writing && !isPlaceOfNote(path)) writes.put(path, written);
     };
 
     const paths: Path[] = [];
+    const marked: { path: Path; removed: boolean }[] = [];
     for (const event of events) {
       const base = event.path.map(String);
       if (event.target instanceof Y.Text) {
         mutator.set(base, event.target.toString());
         remember(base);
-        if (!isLoad) this.#markWrite(base, write, false);
+        marked.push({ path: base, removed: false });
         paths.push(base);
         continue;
       }
@@ -2358,11 +2532,12 @@ export class ProjectStore {
         const isOld = change.oldValue instanceof Y.Map || target.get(key) instanceof Y.Map;
         const where = isStanding(path) && !isOld ? writePathOf(path) : path;
         remember(where);
-        if (!isLoad) this.#markWrite(where, write, removed || isContainer(where));
+        marked.push({ path: where, removed: removed || isContainer(where) });
         paths.push(where);
       });
     }
     if (!isLoad) {
+      this.#markWrites(marked, write);
       const kept = paths.length > MAX_RECORDED_PATHS ? onePathEach(paths) : paths;
       const takesBack = local ? this.#change?.takesBack : undefined;
       this.#changes.push({

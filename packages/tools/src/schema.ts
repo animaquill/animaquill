@@ -112,8 +112,9 @@ function rehome(value: unknown, depth = 0): unknown {
   return node;
 }
 
-/** Takes a parameter out of a schema, by its path such as `changes.path`. */
+/** Takes a parameter out of a schema, by its path such as `changes.path`: of a list, of its items. */
 function withoutParam(schema: Node, path: readonly string[]): void {
+  if (isNode(schema.items)) return withoutParam(schema.items, path);
   const [name, ...rest] = path;
   const properties = schema.properties as Record<string, Node> | undefined;
   if (name === undefined || !properties) return;

@@ -3,6 +3,7 @@ import type { Origin } from "./origin.ts";
 import type { Patch } from "./patch.ts";
 import type { Path } from "./structure.ts";
 import type { Mark } from "./undo-marks.ts";
+import type { NoteMove } from "./note-moves.ts";
 
 /**
  * Who wrote what at a path, as `Written`, with each write by a name that stays the same when it is
@@ -32,6 +33,14 @@ export interface SavedEntry {
   readonly danglingAfter: readonly string[];
   /** For each step which others it goes back with, see `UndoEntry.parts`. Not there: with all. */
   readonly parts?: readonly number[];
+  /** Which notes went along, see `NoteMove`. Records saved before 2026-12-23 do not say. */
+  readonly moves?: readonly SavedMove[];
+}
+
+export interface SavedMove extends Omit<NoteMove, "mark"> {
+  readonly mark: SavedWritten;
+  /** Who had said what the note points at when this was saved: no step is there to tell. */
+  readonly now: SavedWritten;
 }
 
 /**
@@ -120,6 +129,23 @@ const isStep = (value: unknown): value is SavedStep =>
   isWritten(value.left) &&
   isWritten(value.now);
 
+const isPosition = (value: unknown): boolean =>
+  isObject(value) &&
+  typeof value.time === "string" &&
+  (value.end === undefined || typeof value.end === "string") &&
+  (value.targets === undefined ||
+    (Array.isArray(value.targets) &&
+      value.targets.every((target) => isObject(target) && typeof target.clip === "string")));
+
+const isMove = (value: unknown): value is SavedMove =>
+  isObject(value) &&
+  typeof value.note === "string" &&
+  typeof value.timeline === "string" &&
+  isPosition(value.from) &&
+  isPosition(value.to) &&
+  isWritten(value.mark) &&
+  isWritten(value.now);
+
 const isEntry = (value: unknown): value is SavedEntry =>
   isObject(value) &&
   Array.isArray(value.steps) &&
@@ -128,6 +154,7 @@ const isEntry = (value: unknown): value is SavedEntry =>
   (value.made === undefined || Number.isFinite(value.made)) &&
   isStrings(value.danglingBefore) &&
   isStrings(value.danglingAfter) &&
+  (value.moves === undefined || (Array.isArray(value.moves) && value.moves.every(isMove))) &&
   (value.parts === undefined ||
     (Array.isArray(value.parts) &&
       value.parts.length === value.steps.length &&

@@ -278,35 +278,72 @@ const Mark = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("stroke"), points: z.array(Point).min(2) }),
 ]);
 
+/** How much a note says at most, as commands write it: what a file has is read as it is. */
+export const NOTE_LIMITS = {
+  /** Characters of what it asks for. */
+  text: 2000,
+  /** Characters of what is said back once it is done. */
+  reply: 500,
+  targets: 8,
+} as const;
+
+const NoteTarget = z.strictObject({
+  clip: Id,
+  /** An object of the clip, such as "element.title"; without it, the clip itself. */
+  path: z.string().min(1).optional(),
+  /** Finds an element of a scene that has no id, and so no path. */
+  selector: z.string().min(1).optional(),
+  /** What the element read as the note was written, which also helps to find it. */
+  text: z.string().optional(),
+  /** What people saw it called. */
+  name: z.string().optional(),
+});
+
 const Note = z.strictObject({
   id: Id,
-  status: z.enum(["pending", "working", "review", "done", "rejected"]),
+  /** To do; done by AI, for people to look at; done, as people said. */
+  status: z.enum(["pending", "review", "done"]),
   text: z.string(),
   timeline: Id,
+  /**
+   * With `targets`, on the clock of the first clip, as the times of its keyframes are, so that the
+   * note stays with what the clip shows; without them, on the timeline.
+   */
   time: Time,
   end: Time.optional(),
   /** The version it was written in. */
   language: z.string().optional(),
   format: z.string().optional(),
-  /** Objects it points at, by clip and property tree path. */
-  targets: z
-    .array(
-      z.strictObject({ clip: Id, path: z.string().min(1).optional(), name: z.string().optional() }),
-    )
-    .optional(),
-  /** Coordinates are fractions of the picture. */
+  /** What it points at. */
+  targets: z.array(NoteTarget).optional(),
+  /** Coordinates are fractions of the picture of `format`. */
   marks: z.array(Mark).optional(),
-  /** What was shown by dragging: an illustration, not a change to the project. */
-  changes: z
-    .array(z.strictObject({ path: z.string().min(1), from: Value.optional(), to: Value }))
-    .optional(),
+  /** What was said back when it was done. */
+  reply: z.string().optional(),
+  /** The task that answered it, as changes name who made them. */
+  task: z.string().min(1).optional(),
+  /** AI wrote it, to ask people something; without it, people did. */
+  by: z.literal("ai").optional(),
   createdAt: z.iso.datetime(),
 });
+
+/** What notes said once: changes shown by dragging, which never were changes to the project. */
+const RETIRED_NOTE_FIELDS: readonly string[] = ["changes"];
+/** States a note no longer has: whether AI is at it is not of the project, and "no" is to do again. */
+const RETIRED_NOTE_STATES: readonly unknown[] = ["working", "rejected"];
+
+/** A note as it may be from before, without what the format has no more. */
+export function currentNote(value: unknown): unknown {
+  const note = without(RETIRED_NOTE_FIELDS)(value);
+  if (typeof note !== "object" || note === null || Array.isArray(note)) return note;
+  const { status } = note as { readonly status?: unknown };
+  return RETIRED_NOTE_STATES.includes(status) ? { ...note, status: "pending" } : note;
+}
 
 /** notes.json: annotations, which live with the project but never reach an export. */
 export const Notes = z.strictObject({
   notes: z
-    .array(Note)
+    .array(z.preprocess(currentNote, Note))
     .overwrite((notes) =>
       notes.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
     )

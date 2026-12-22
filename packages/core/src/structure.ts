@@ -8,6 +8,7 @@ import {
   isRetiredValue,
   withoutBuses,
   withoutChangesOf,
+  currentNote,
 } from "@animaquill/schema";
 import type { ClipState, JoinState, ProjectState, TimelineState } from "./model.ts";
 
@@ -66,7 +67,12 @@ const version = flat({ sections: flat(), clips: flat({ [ANY]: flat({ properties 
 const CONTAINERS: Tree = {
   manifest: fields,
   assets: flat(),
-  notes: flat(),
+  /**
+   * The fields of a note each sit on their own, `notes/<id>/status`: AI answers one while people
+   * change what it says, and edits of the timeline take it along. See `withWholeNotes` for what two
+   * windows can leave of one.
+   */
+  notes: flat({ [ANY]: flat() }),
   scenes: fields,
   sounds: fields,
   files: fields,
@@ -284,6 +290,27 @@ export function wholesAbove(path: Path): readonly Path[] {
 }
 
 const SEPARATOR = "/";
+
+/**
+ * Which note a key of the map at a path holds whole, as its path from there: documents from before
+ * 2026-12-23 have each note as one value. The fields of their own count over what is in it, and the
+ * first write to such a note takes it apart, see `ProjectStore`.
+ */
+export function wholeNoteParts(path: Path, key: string): Path | undefined {
+  const parts = key.split(SEPARATOR);
+  const [top, , more] = [...path, ...parts];
+  return top === "notes" && path.length + parts.length === 2 && more === undefined
+    ? parts
+    : undefined;
+}
+
+/** The fields of a note that a document holds whole; nothing for anything else. */
+export function wholeNote(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  // Not a map of its own, nor a list.
+  if (Object.getPrototypeOf(value) !== Object.prototype) return undefined;
+  return currentNote(value) as Readonly<Record<string, unknown>>;
+}
 
 /** The key of a value of flat levels in the nearest map above them: its path from there. */
 export const flatKey = (parts: Path): string => parts.join(SEPARATOR);

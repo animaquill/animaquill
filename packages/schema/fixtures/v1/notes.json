@@ -15,10 +15,40 @@
         { "type": "area", "x": 0.2, "y": 0.1, "width": 0.6, "height": 0.2 },
         { "type": "arrow", "from": [0.5, 0.5], "to": [0.5, 0.2] }
       ],
-      "changes": [
-        { "path": "param.size", "from": 64, "to": 96 }
-      ],
       "createdAt": "2026-11-05T10:00:00.000Z"
+    },
+    {
+      "id": "note_2",
+      "status": "review",
+      "text": "这一块留给字幕",
+      "timeline": "main",
+      "time": "12",
+      "end": "14",
+      "format": "landscape",
+      "marks": [
+        { "type": "area", "x": 0.1875, "y": 0.75, "width": 0.625, "height": 0.15 }
+      ],
+      "reply": "人名条移到了左上角",
+      "task": "ai:t_81",
+      "createdAt": "2026-11-05T10:05:00.000Z"
+    },
+    {
+      "id": "note_3",
+      "status": "pending",
+      "text": "这里放哪个标志？",
+      "timeline": "main",
+      "time": "0.5",
+      "targets": [
+        { "clip": "clip_logo" },
+        {
+          "clip": "clip_title",
+          "selector": "main > p:nth-of-type(2)",
+          "text": "为什么天是蓝的",
+          "name": "副标题"
+        }
+      ],
+      "by": "ai",
+      "createdAt": "2026-11-05T10:06:00.000Z"
     }
   ]
 }

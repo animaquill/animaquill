@@ -1,5 +1,6 @@
 import { Draft } from "./draft.ts";
 import type { ProjectState } from "./model.ts";
+import { withWholeNotes } from "./note-moves.ts";
 import { objectOfPath, pathOfObject } from "./object-of-path.ts";
 import { getIn, type Patch } from "./patch.ts";
 import { isFlat, type Path } from "./structure.ts";
@@ -54,7 +55,7 @@ export function patchedState(state: ProjectState, patches: readonly Patch[]): Pr
   for (const patch of patches) {
     if (hasPlace(draft.state, patch.path)) draft.repeat(patch);
   }
-  return draft.state;
+  return withWholeNotes(draft.state);
 }
 
 /**

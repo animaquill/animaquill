@@ -35,6 +35,7 @@ import {
   type ClipState,
   type TimelineState,
 } from "./model.ts";
+import { notesAfterGaps, notesAfterRoom } from "./note-edits.ts";
 import { applyGapPlan, closingPlan, openingPlan } from "./section-edits.ts";
 
 /*
@@ -222,6 +223,7 @@ export function closeRoom(
     applyGapPlan(draft, timeline, plan);
     sectionsRemoved.push(...plan.removed);
   }
+  if (!stays) notesAfterGaps(draft, timeline, gaps);
 
   // What stayed where it was can now be past the end, which must not cut it off.
   const reach = reachOf(timelineOf(draft, timeline));
@@ -332,6 +334,7 @@ export function openRoom(
   );
   if (!stays && compare(at, timelineLength(target)) <= 0) {
     applyGapPlan(draft, timeline, openingPlan(timelineOf(draft, timeline), at, length));
+    notesAfterRoom(draft, timeline, at, length);
   }
   // What moved on can end past the end, when sections stayed or it was there already.
   extendToFit(draft, timeline, reachOf(timelineOf(draft, timeline)));

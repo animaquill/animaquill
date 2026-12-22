@@ -422,8 +422,9 @@ const isWhole = (path: Path) =>
 const FIELDED = new Set(["assets", "notes", "scenes", "sounds"]);
 
 /**
- * One value in the document whose fields still merge one by one, like those of a whole: an asset,
- * a note, what a scene or a sound is. It is written as one value all the same.
+ * Something whose fields merge one by one, like those of a whole, though the document has it as one
+ * value: an asset, what a scene or a sound is. A note, which has its fields apart there too, is
+ * there as a whole or not at all.
  */
 const isFielded = (path: Path) => path.length === 2 && FIELDED.has(path[0] as string);
 
@@ -482,6 +483,8 @@ function mergeChanged(
   }
   if (path.length === 2 && path[0] === "assets")
     return mergeAsset(path, base, ours, theirs, conflicts);
+  if (path.length === 2 && path[0] === "notes")
+    return mergeNote(path, base, ours, theirs, conflicts);
   return mergeEntries(path, base, ours, theirs, conflicts);
 }
 
@@ -536,6 +539,44 @@ function mergeAsset(
     conflicts,
   );
   return { ...rest, ...file };
+}
+
+/** Where a note is: its times are on the clock of the first of its targets, see note-edits.ts. */
+const PLACE_FIELDS: readonly string[] = ["timeline", "time", "end", "targets"];
+
+/** Those fields of a note, or with `keep` false the others. */
+const placeFields = (note: unknown, keep = true): Plain =>
+  Object.fromEntries(
+    Object.entries(isPlain(note) ? note : {}).filter(
+      ([key]) => PLACE_FIELDS.includes(key) === keep,
+    ),
+  );
+
+/** Whether a conflict is about where a note is, which has all of `PLACE_FIELDS` on both sides. */
+export const isNotePlace = (path: Path): boolean =>
+  path.length === 3 && path[0] === "notes" && path[2] === "time";
+
+/** A note, as merges go: its fields one by one, and where it is as a whole, from one side. */
+function mergeNote(
+  path: Path,
+  base: unknown,
+  ours: unknown,
+  theirs: unknown,
+  conflicts: Found[],
+): Plain {
+  const [was, mine, theirsNow] = [base, ours, theirs].map((value) => placeFields(value));
+  const isOurs = !deepEqual(was, mine);
+  if (isOurs && !deepEqual(was, theirsNow) && !deepEqual(mine, theirsNow)) {
+    conflicts.push({ path: [...path, "time"], ours: mine, theirs: theirsNow });
+  }
+  const rest = mergeEntries(
+    path,
+    placeFields(base, false),
+    placeFields(ours, false),
+    placeFields(theirs, false),
+    conflicts,
+  );
+  return { ...rest, ...(isOurs ? mine : theirsNow) };
 }
 
 /**
@@ -1880,6 +1921,16 @@ export function takeTheirs(draft: Draft, conflict: TakenConflict): void {
     default: {
       const value = valueIn(before, place);
       const [level, id = ""] = inside;
+      if (isNotePlace(path)) {
+        // Its time says nothing without what it points at, so all of where it is goes together.
+        const note = entryOf(before.notes ?? {}, level ?? "");
+        if (!note || !isPlain(theirs)) return refuse("not-found");
+        if (deepEqual(placeFields(note), theirs)) return;
+        if (!deepEqual(placeFields(note), ours)) refuse("changed");
+        const next = { ...placeFields(note, false), ...placeFields(theirs) };
+        put(draft, place, withInner(value, [note.id], next));
+        break;
+      }
       const isOrdered = level === "tracks" || level === "sections";
       // The number of a track or a section says nothing on its own, only together with the others.
       const isItem = place.kind === "timeline" && isOrdered && inside.length === 2;

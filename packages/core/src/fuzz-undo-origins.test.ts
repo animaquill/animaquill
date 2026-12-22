@@ -152,7 +152,7 @@ function reopen(
   return again;
 }
 
-describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
+describe.each(Array.from({ length: 16 }, (_, i) => i + 1))(
   "several turns taken back at once, seed %i",
   FUZZ,
   (seed) => {

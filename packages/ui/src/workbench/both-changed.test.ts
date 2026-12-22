@@ -93,6 +93,36 @@ describe("a place that changed in the editor and outside of it", () => {
     ]);
   });
 
+  it("says when a note is and on which clip, and takes both together", async () => {
+    const { store } = await new TestBrowser().open();
+    const base = store.exportFiles().files.get("notes.json") as string;
+    const edit = (change: (note: any) => void) => {
+      const document = JSON.parse(base);
+      change(document.notes[0]);
+      return JSON.stringify(document);
+    };
+    const mine = edit((note) => {
+      delete note.targets;
+      note.time = "7";
+    });
+    expect(store.importFile("notes.json", mine).ok).toBe(true);
+    const text = edit((note) => {
+      note.time = "2";
+    });
+    const result = store.mergeFiles([{ path: "notes.json", base, text }], {
+      origin: folderBatch("1"),
+      baseOf: undefined,
+    });
+    if (!result.ok) throw new Error(result.error.code);
+    const [conflict] = result.conflicts as [MergeConflict];
+    const { ours, theirs } = describeBoth(t, store.getState(), conflict).details[0]!;
+    expect(ours).toBe("0:07/00");
+    expect(theirs).toMatch(/^0:\d\d\/\d\d「标题」$/);
+    expect(takeSide(store, conflict, "theirs").ok).toBe(true);
+    expect(store.getState().notes?.["note_1"]?.targets?.[0]?.clip).toBe("clip_title");
+    expect(sideOf(store, conflict)).toBe("theirs");
+  });
+
   it("says a value with its unit, and a name as it is", async () => {
     const { before, all } = await both(
       (store) => {

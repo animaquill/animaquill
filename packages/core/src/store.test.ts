@@ -4596,6 +4596,8 @@ function withoutRetired(state: any): any {
     delete asset.storage;
     delete asset.url;
   }
+  // Notes had changes that were shown by dragging, until they got answers (2026-12-22).
+  for (const note of Object.values(now.notes) as any[]) delete note.changes;
   for (const each of Object.values(now.timelines) as any[]) {
     delete each.transitions;
     delete each.beatGrid;
@@ -4697,7 +4699,10 @@ describe("a real document from when assets, notes and properties had maps of the
     expect((voice.get("properties") as Level).has("audio.volume")).toBe(false);
     expect(root.get("assets/new")).toEqual(asset);
     expect((root.get("assets") as Level).has("new")).toBe(false);
-    expect(root.get("notes/note_later")).toMatchObject({ text: "看过了" });
+    // The fields of a note sit on their own too: all of them came along, and the whole is gone.
+    expect(root.get("notes/note_later/text")).toBe("看过了");
+    expect(root.get("notes/note_later/status")).toBe("pending");
+    expect(root.has("notes/note_later")).toBe(false);
     expect((root.get("notes") as Level).has("note_later")).toBe(false);
   });
 

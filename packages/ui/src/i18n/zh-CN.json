@@ -497,6 +497,8 @@
       "scene": "场景",
       "sound": "声音",
       "asset": "素材",
+      "note": "批注",
+      "format": "画面格式",
       "file": "文件",
       "folder": "文件夹",
       "property": "属性",
@@ -528,6 +530,8 @@
       "scene": "没有这个场景：{{id}}",
       "sound": "没有这个声音：{{id}}",
       "asset": "没有这个素材：{{id}}",
+      "note": "没有这条批注：{{id}}",
+      "format": "没有这个画面格式：{{id}}",
       "file": "没有这个文件：{{id}}",
       "folder": "没有这个文件夹：{{id}}",
       "property": "没有这个属性：{{id}}",
@@ -594,6 +598,7 @@
     "file-too-large": "文件不能超过 {{size}} MiB：{{path}}",
     "runtime-too-new": "这个编辑器只有运行时版本 {{current}}，要先更新编辑器",
     "not-moved": "这一批改动没有移走这个片段：{{clip}}",
+    "note-done": "这条批注已经标为完成，要改先改回待处理",
     "not-in-use": "没有片段在用这个{{kind}}：{{id}}",
     "nothing-to-undo": "没有可以撤销的步骤",
     "undo-one-by-one": "自己的改动一步一步撤销",
@@ -636,6 +641,7 @@
       "end-before-start": "片段的结尾要在开头之后",
       "before-zero": "片段不能从时间轴开头之前开始",
       "cut-outside": "切割点要在片段中间",
+      "note-outside": "片段 {{clip}} 在 {{from}} 秒到 {{to}} 秒之间，批注的 {{time}} 秒不在里面",
       "key-taken": "同一时刻只能有一个关键帧：{{time}}",
       "key-moved-twice": "同一个关键帧不能移动两次：{{time}}",
       "unknown-preset": "没有叫 {{preset}} 的缓动预设",
@@ -716,10 +722,6 @@
     "chat": {
       "title": "聊天",
       "hint": "和 AI 工具对话。"
-    },
-    "annotations": {
-      "title": "批注",
-      "hint": "在画面上标出要改的地方，发给 AI。"
     },
     "timeline": {
       "title": "时间轴",
@@ -3745,6 +3747,7 @@
       "clip": "片段",
       "join": "衔接转场",
       "marker": "标记",
+      "note": "批注",
       "scene": "场景",
       "sound": "声音",
       "asset": "素材",

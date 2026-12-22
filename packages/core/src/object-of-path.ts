@@ -15,6 +15,7 @@ export type ObjectKind =
   | "scene"
   | "sound"
   | "asset"
+  | "note"
   | "file";
 
 export interface ObjectRef {
@@ -48,6 +49,8 @@ export function objectOfPath(path: Path): ObjectRef {
     case "assets":
     case "places":
       return { kind: "asset", id };
+    case "notes":
+      return { kind: "note", id };
     case "scenes":
       return { kind: "scene", id };
     case "sounds":
@@ -83,6 +86,8 @@ export function pathOfObject({ kind, id, timeline = "" }: ObjectRef): Path {
       return ["sounds", id];
     case "asset":
       return ["assets", id];
+    case "note":
+      return ["notes", id];
     case "file":
       return ["files", id];
     default:

@@ -177,13 +177,15 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
   return failed([...text, "nothing was written"].join("\n"));
 }
 
-function hasPath(params: Readonly<Record<string, unknown>>, name: string): boolean {
-  let node: unknown = params;
-  for (const key of name.split(".")) {
-    if (typeof node !== "object" || node === null || !Object.hasOwn(node, key)) return false;
-    node = (node as Record<string, unknown>)[key];
-  }
-  return node !== undefined;
+/** Whether parameters have one at a path; in a list, whether any of its items does. */
+function hasPath(params: unknown, name: string): boolean {
+  if (Array.isArray(params)) return params.some((item) => hasPath(item, name));
+  if (typeof params !== "object" || params === null) return false;
+  const dot = name.indexOf(".");
+  const key = dot < 0 ? name : name.slice(0, dot);
+  if (!Object.hasOwn(params, key)) return false;
+  const value = (params as Record<string, unknown>)[key];
+  return dot < 0 ? value !== undefined : hasPath(value, name.slice(dot + 1));
 }
 
 /** What objects of a kind are most like an id that is not there. */
@@ -205,6 +207,7 @@ function similarTo(
     scene: state.scenes as Named,
     sound: state.sounds as Named,
     asset: state.assets as Named | undefined,
+    note: state.notes as Named | undefined,
   };
   const map = maps[kind];
   if (kind === "file") return mostLike(id, Object.keys(state.files));
@@ -505,6 +508,7 @@ export const GROUPS: readonly string[] = [
   "effect",
   "property",
   "marker",
+  "note",
   "scene",
   "sound",
   "asset",

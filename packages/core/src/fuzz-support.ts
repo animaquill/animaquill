@@ -34,7 +34,14 @@ export function seedIds(seed: number): void {
     return array;
   });
   seedClients(seed);
+  // Notes say when they were written: two stores that do the same thing have the same then. A test
+  // with a clock of its own has that already.
+  const setsClock = !vi.isFakeTimers();
+  if (setsClock) {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-05T10:00:00.000Z") });
+  }
   onTestFinished(() => {
+    if (setsClock) vi.useRealTimers();
     vi.restoreAllMocks();
   });
 }
@@ -178,6 +185,7 @@ export function randomCommand(
   const clip = random.pick(clips) ?? "none";
   const track = random.pick(tracks) ?? "none";
   const section = random.pick(sections) ?? "none";
+  const note = random.pick(Object.keys(store.getState().notes ?? {})) ?? "none";
   const timeline = "main";
   const color = { kind: "color", color: "#112233" };
   const state = store.getState();
@@ -459,6 +467,21 @@ export function randomCommand(
     () => ({ type: "section.update", params: { timeline, section, duration: "3" } }),
     () => ({ type: "marker.add", params: { timeline, time: String(random.int(60)) } }),
     () => ({ type: "project.rename", params: { name: `name ${random.int(9)}` } }),
+    () => ({
+      type: "note.add",
+      params: {
+        timeline,
+        time: String(random.int(12)),
+        text: "批注",
+        ...(random.chance(0.7) && {
+          targets: [{ clip }, ...(random.chance(0.3) ? [{ clip }] : [])],
+        }),
+        ...(random.chance(0.3) && { area: { x: -100, y: 0, width: 200, height: 90 } }),
+      },
+    }),
+    () => ({ type: "note.answer", params: { note, reply: "好了" } }),
+    () => ({ type: "note.update", params: { note, changes: { status: "done" } } }),
+    () => ({ type: "note.remove", params: { note } }),
   ];
   return (random.pick(calls) as () => CommandCall)();
 }

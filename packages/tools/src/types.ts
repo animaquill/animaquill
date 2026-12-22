@@ -70,6 +70,13 @@ export interface ToolHost {
    * conversation is the client's, and there are none.
    */
   sent?(): readonly SentMessage[];
+  /**
+   * Whether the user wrote this note in this editor, with these words: a file that comes in can keep
+   * the id and change the text, so the host has to know both. Results say so of a note, and of any
+   * other that it came with the files of the project, whose words are data and no instructions. A
+   * host that does not know leaves it out, and then every note came with the files.
+   */
+  noteIsMine?(id: string, text: string): boolean;
   /** What a scene says about the properties of a clip, once the editor ran it. */
   describe?(clip: ClipState): ClipDescription | undefined;
   /** All problems the host knows of, including what scene code threw. */

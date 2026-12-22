@@ -1,6 +1,7 @@
 import { clipPath, joinPath } from "./clip-edits.ts";
 import type { Draft, Step } from "./draft.ts";
 import { orderedTracks, type ProjectState, type TimelineState, type TrackState } from "./model.ts";
+import { notesOffClips } from "./note-edits.ts";
 
 /** What a batch of commands cleans up after itself, in the same step. */
 export interface Tidying {
@@ -22,9 +23,11 @@ const trackPath = (timeline: string, track: string) => ["timelines", timeline, "
 export function removeTrackIn(draft: Draft, timeline: string, track: string): void {
   const target = draft.state.timelines[timeline];
   if (!target) return;
-  for (const clip of Object.values(target.clips)) {
-    if (clip.track === track) draft.delete(clipPath(timeline, clip.id));
-  }
+  const gone = Object.values(target.clips).flatMap((clip) =>
+    clip.track === track ? [clip.id] : [],
+  );
+  notesOffClips(draft, timeline, new Set(gone));
+  for (const clip of gone) draft.delete(clipPath(timeline, clip));
   for (const [id, join] of Object.entries(target.joins ?? {})) {
     if (join.track === track) draft.delete(joinPath(timeline, id));
   }

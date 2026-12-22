@@ -7,6 +7,7 @@
  *   aq://time?timeline=main&t=73/6            a moment, `t` as times of the project are written
  *   aq://object/clip_7Hq2?timeline=main        an object, by its stable id
  *   aq://keyframe/clip_7Hq2?timeline=main&property=position&t=3   a keyframe of a clip
+ *   aq://note/note_4Hs9Lx                      a note, by its id
  *   aq://file/scenes/intro/scene.html#L12-18   lines of a code file
  *   aq://objects?timeline=main&ids=clip_a,clip_b   several objects
  *   aq://agent/chat-mx2…                       another conversation, or an AI tool, by its id
@@ -31,6 +32,10 @@ export type Address =
       readonly timeline: string | undefined;
       readonly property: string;
       readonly t: string;
+    }
+  | {
+      readonly kind: "note";
+      readonly id: string;
     }
   | {
       readonly kind: "file";
@@ -118,6 +123,7 @@ export function parseAddress(text: string): Address | undefined {
       const ids = (query.get("ids") ?? "").split(",").filter((id) => id !== "");
       return ids.length > 0 ? { kind, ids, timeline } : undefined;
     }
+    case "note":
     case "agent":
       return tail ? { kind, id: tail } : undefined;
     default:
@@ -167,8 +173,9 @@ export function formatAddress(address: Address): string {
         ["timeline", address.timeline],
         ["ids", address.ids.join(",")],
       ])}`;
+    case "note":
     case "agent":
-      return `${PREFIX}agent/${part(address.id)}`;
+      return `${PREFIX}${address.kind}/${part(address.id)}`;
   }
 }
 
@@ -184,6 +191,7 @@ export function valueOfAddress(text: string): string | readonly string[] | undef
       return address.t;
     case "object":
     case "keyframe":
+    case "note":
     case "agent":
       return address.id;
     case "file":

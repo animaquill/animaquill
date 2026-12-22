@@ -43,7 +43,7 @@ import { ProjectStore, USER, type CommandCall } from "./store.ts";
  * and tracks that take no part. After each edit, what the design asks of them (pro-editing.md,
  * P3a): it is all or nothing; no new overlaps; no clip gets lost, and each part shows what it did;
  * linked clips stay in step; tracks that take no part stay as they were, to the letter; clips keep
- * their order; sections and markers move by what was taken out; joins either still join or are
+ * their order; sections and markers move by what was taken out; notes stay with what they are about; joins either still join or are
  * said to be gone; properties and keyframes stay; undo and redo give back exactly what was there.
  * Putting a stretch in and taking it out again leaves everything where it was. Two devices that do
  * ripple edits and other edits at once end up with the same valid project.
@@ -226,10 +226,117 @@ function randomProject(random: Random): ProjectStore {
   const assets = JSON.parse(files.get("assets.json") ?? '{"assets":{}}');
   assets.assets.pic = { kind: "image", path: "assets/pic.png", hash: "sha256-p" };
   files.set("assets.json", JSON.stringify(assets));
+  files.set("notes.json", JSON.stringify({ notes: randomNotes(random, timeline, clips) }));
   const { store, problems } = ProjectStore.open(files);
   if (!store) throw new Error(JSON.stringify(problems));
   return store;
 }
+
+/**
+ * A note at every marker, as long as it is, that points at no clip; and one on every clip, at its
+ * second key if it has keys, or somewhere in it.
+ */
+function randomNotes(
+  random: Random,
+  timeline: { readonly markers: readonly { id: string; time: string; duration?: string }[] },
+  clips: Readonly<Record<string, readonly ClipFile[]>>,
+): readonly object[] {
+  const note = (id: string, time: Rational, more: object) => ({
+    id: `note_${id}`,
+    status: "pending",
+    text: "批注",
+    timeline: "main",
+    time: t(time),
+    createdAt: "2026-11-05T10:00:00.000Z",
+    ...more,
+  });
+  const timed = timeline.markers.map(({ id, time, duration }) =>
+    note(id, parseTime(time), {
+      ...(duration && { end: t(add(parseTime(time), parseTime(duration))) }),
+    }),
+  );
+  const onClips = Object.values(clips)
+    .flat()
+    .map((clip) => {
+      const key = secondKey(clip.properties);
+      const length = parseTime(clip.duration);
+      const within = frames(random.int(Number((length.n * FPS) / length.d) + 1));
+      const time = key ? parseTime(key) : add(parseTime(clip.offset ?? "0"), within);
+      return note(clip.id, time, { targets: [{ clip: clip.id }] });
+    });
+  return [...timed, ...onClips];
+}
+
+const secondKey = (properties: object | undefined): string | undefined =>
+  Object.values(properties ?? {}).flatMap(
+    (value) => (value as { keys?: { time: string }[] }).keys?.[1]?.time ?? [],
+  )[0];
+
+type NotesState = NonNullable<ReturnType<ProjectStore["getState"]>["notes"]>;
+
+/**
+ * Notes that point at no clip went as the markers they are at did. Those on a clip are on it, or on
+ * the part of it that has their moment, at the same key, or, where it has none, the same moment of
+ * its clock; and those whose clip is gone are still there, about a moment of the timeline.
+ */
+function checkNotes(
+  step: Step,
+  notesBefore: NotesState,
+  notesAfter: NotesState,
+  before: TimelineState,
+  after: TimelineState,
+  added: string | undefined,
+): void {
+  expect(Object.keys(notesAfter).toSorted()).toEqual(Object.keys(notesBefore).toSorted());
+  for (const marker of Object.values(after.markers)) {
+    const note = notesAfter[`note_${marker.id}`]!;
+    const end = marker.duration && t(add(parseTime(marker.time), parseTime(marker.duration)));
+    expect([note.time, note.end]).toEqual([marker.time, end]);
+  }
+  for (const [id, was] of Object.entries(notesBefore)) {
+    const now = notesAfter[id]!;
+    const about = JSON.stringify({ call: step.call, was, now });
+    const from = was.targets?.[0]?.clip;
+    const to = now.targets?.[0]?.clip;
+    if (from === undefined) {
+      expect(to, about).toBeUndefined();
+      continue;
+    }
+    if (to === undefined) {
+      expect(after.clips[from], about).toBeUndefined();
+      expect(parseTime(now.time).n >= 0n, about).toBe(true);
+      continue;
+    }
+    const [old, clip] = [before.clips[from]!, after.clips[to]];
+    expect(clip, about).toBeDefined();
+    if (to !== from) expect(before.clips[to], about).toBeUndefined();
+    const key = secondKey(old.properties);
+    if (key === was.time) expect(now.time, about).toBe(secondKey(clip!.properties));
+    else if (!isTimeless(old)) expect(now.time, about).toBe(was.time);
+    // Where one of two parts has the moment, the note is on that one.
+    const has = (part: ClipState) =>
+      compare(clipOffset(part), parseTime(now.time)) < 0 &&
+      compare(parseTime(now.time), add(clipOffset(part), parseTime(part.duration))) < 0;
+    const parts = Object.values(after.clips).filter(
+      (each) =>
+        each.id === from ||
+        (!before.clips[each.id] && each.id !== added && isPart(old, after.clips[from], each)),
+    );
+    if (parts.filter(has).length === 1) expect(has(clip!), about).toBe(true);
+  }
+}
+
+/** Whether a new clip is what was after a cut of this one: it ends where this did, which is shorter. */
+const isPart = (was: ClipState, now: ClipState | undefined, part: ClipState) => {
+  const endOf = (clip: ClipState) => add(clipOffset(clip), parseTime(clip.duration));
+  return (
+    now !== undefined &&
+    compare(endOf(now), endOf(was)) < 0 &&
+    compare(endOf(part), endOf(was)) === 0 &&
+    part.track === was.track &&
+    deepEqual(without(part), { ...without(was), id: part.id })
+  );
+};
 
 /** Moments on frames from the start to the end. */
 function momentIn(random: Random, timeline: TimelineState): Rational {
@@ -1186,14 +1293,19 @@ describe.each(SEEDS)("ripple edits at random, seed %i", FUZZ, (seed) => {
     let made = 0;
     for (let round = 0; round < 60; round++) {
       const before = structuredClone(main(store));
+      const notes = store.getState().notes ?? {};
       const step = randomStep(store, random);
       const result = store.execute(step.call);
       if (!result.ok) {
         // 1. Nothing changed.
         expect(main(store)).toEqual(before);
+        expect(store.getState().notes).toEqual(notes);
         continue;
       }
       const after = structuredClone(main(store));
+      const notesAfter = store.getState().notes ?? {};
+      const added = (result.results[0] as { readonly id?: string } | undefined)?.id;
+      checkNotes(step, notes, notesAfter, before, after, added);
       checkTransitionsFit(after, step.call);
       checkJoinsKept(before, after, step.call.params);
       if (step.kind === "other") checkGroups(before, after, undefined);
@@ -1209,8 +1321,10 @@ describe.each(SEEDS)("ripple edits at random, seed %i", FUZZ, (seed) => {
       if (random.chance(0.4) && !deepEqual(before, after)) {
         expect(store.undo().ok).toBe(true);
         expect(main(store)).toEqual(before);
+        expect(store.getState().notes).toEqual(notes);
         expect(store.redo().ok).toBe(true);
         expect(main(store)).toEqual(after);
+        expect(store.getState().notes).toEqual(notesAfter);
       }
     }
     expect(done).toBeGreaterThan(0);

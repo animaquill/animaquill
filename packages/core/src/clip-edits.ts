@@ -30,6 +30,7 @@ import {
   type ClipState,
   type TimelineState,
 } from "./model.ts";
+import { notesAtCut, notesLater, notesOffClips } from "./note-edits.ts";
 
 interface CaptionWord {
   readonly text: string;
@@ -108,6 +109,7 @@ export function assertFree(
 export function removeClips(draft: Draft, timeline: string, clips: readonly string[]): void {
   const removed = new Set(clips);
   const { joins } = timelineOf(draft, timeline);
+  notesOffClips(draft, timeline, removed);
   for (const id of clips) draft.delete(clipPath(timeline, id));
   const freed: (readonly [string, "start" | "end"])[] = [];
   for (const [id, { from, to }] of Object.entries(joins ?? {})) {
@@ -161,6 +163,7 @@ export function moveClockForward(
   by: Rational,
 ): void {
   draft.note({ kind: "clock", clip: clip.id, by: formatTime(by) });
+  notesLater(draft, timeline, clip.id, by);
   const path = clipPath(timeline, clip.id);
   for (const [name, value] of Object.entries(clip.properties ?? {})) {
     if (isAnimation(value)) draft.set([...path, "properties", name], laterKeys(value, by));
@@ -568,6 +571,7 @@ export function splitClip(
   const offset = add(clipOffset(clip), subtract(at, clipStart(clip)));
   const rightLength = subtract(clipEnd(clip), at);
   draft.note({ kind: "cut", clip: clip.id, piece: rightId });
+  notesAtCut(draft, timeline, clip.id, at, rightId);
   draft.set(clipPath(timeline, rightId), {
     ...rest,
     id: rightId,

@@ -729,7 +729,37 @@ k = 1080 / min(format.width, format.height)
 
 ## 批注
 
-`notes.json` 保存批注，跟项目一起存档，不进成片。每条批注必填 `id`、`status`（`pending`、`working`、`review`、`done` 或 `rejected`）、`text`、`timeline`、`time` 和 `createdAt`（ISO 8601 时间），可以写 `end`、`language` 和 `format`（写在哪个版本里）、`targets`（指着哪些片段和属性）、`marks`（画在画面上的框、箭头和笔画，坐标是画面的比例）和 `changes`（拖动演示的改动，只是示意，不改项目）。
+`notes.json` 保存批注，跟项目一起存档，不进成片：
+
+```json
+{
+  "notes": [
+    {
+      "id": "note_k2m9",
+      "status": "review",
+      "text": "再大一点，和主标题对齐",
+      "timeline": "main",
+      "time": "1.2",
+      "targets": [{ "clip": "clip_7Hq2", "path": "element.title", "text": "三个例子", "name": "副标题" }],
+      "marks": [{ "type": "area", "x": 0.22, "y": 0.61, "width": 0.31, "height": 0.08 }],
+      "reply": "字号加到 96，和主标题左对齐",
+      "task": "ai:t_81",
+      "createdAt": "2026-12-22T10:12:00Z"
+    }
+  ]
+}
+```
+
+- **必填：** `id`、`status`、`text`、`timeline`、`time` 和 `createdAt`（ISO 8601 时间）。
+- **`status`：** `pending` 待处理，`review` AI 做完了、等用户看，`done` 用户确认完成。
+- **`time` 和 `end`：** 有 `targets` 时按第一个片段的时钟，和关键帧一样，所以片段移动、修剪以后批注还在同一处内容上；没有 `targets` 时按时间轴。`end` 可以不写。
+- **`targets`：** 指着什么，每一项是一个片段（`clip`），可以写 `path`（片段里的对象，比如 `element.title`）、`selector`（元素没有 ID 时怎么找到它）、`text`（元素写批注时的文字）和 `name`（当时叫什么）。
+- **`marks`：** 画在画面上的框（`area`）、箭头（`arrow`）和笔画（`stroke`），坐标是画面的比例，左上角是 0。
+- **`language` 和 `format`：** 写在哪个版本里。
+- **`reply`、`task`：** 做完时回的一句话，和是哪个任务回的。
+- **`by`：** `ai` 是 AI 写给用户的，不写是用户写的。
+
+编辑器里切割片段时，切点以后的批注跟着后半段；波纹编辑时，不指片段的批注和标记一样移动；片段删除后批注留着，变成不指片段的批注，位置是片段原来的开头。文件里的批注指着不存在的片段时照原样留着。旧文件里的 `working` 和 `rejected` 读成 `pending`，`changes` 不再读，下次保存时去掉。
 
 ## 校验和问题
 

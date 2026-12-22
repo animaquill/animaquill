@@ -25,8 +25,8 @@ const MAX_NAME = 40;
 const MAX_OTHERS = 5;
 
 /** A name as results show it: quoted as JSON, cut short when it is long. */
-export function quoted(name: string): string {
-  const short = [...name].length > MAX_NAME ? `${[...name].slice(0, MAX_NAME).join("")}…` : name;
+export function quoted(name: string, max = MAX_NAME): string {
+  const short = [...name].length > max ? `${[...name].slice(0, max).join("")}…` : name;
   return JSON.stringify(short);
 }
 

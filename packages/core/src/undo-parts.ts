@@ -275,6 +275,8 @@ function belongsTo(path: Path): Path | undefined {
     const [folder = "", owner = ""] = id.split("/");
     return folder === "scenes" || folder === "sounds" ? [folder, owner] : undefined;
   }
+  // A note is there with its id, and goes as a whole, see `incompleteNotes`.
+  if (root === "notes") return level === "id" ? undefined : [root, id, "id"];
   if (root !== "timelines") return undefined;
   if (level === "overrides" && field === "clips" && path.length > 5) {
     return ["timelines", id, "clips", name];

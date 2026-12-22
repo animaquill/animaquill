@@ -19,6 +19,7 @@ describe("addresses of the editor", () => {
       { kind: "file", path: "scenes/intro/scene.html", from: 12, to: 18 },
       { kind: "file", path: "scenes/a b/[x].html", from: 3, to: 3 },
       { kind: "objects", ids: ["clip_a", "clip_b"], timeline: "main" },
+      { kind: "note", id: "note_4Hs9Lx" },
     ];
     for (const address of all) expect(parseAddress(formatAddress(address))).toEqual(address);
   });
@@ -44,6 +45,7 @@ describe("addresses of the editor", () => {
     expect(valueOfAddress("aq://file/scenes/intro/scene.html#L12-18")).toBe(
       "scenes/intro/scene.html",
     );
+    expect(valueOfAddress("aq://note/note_4Hs9Lx")).toBe("note_4Hs9Lx");
     expect(valueOfAddress("aq://objects?ids=a,b")).toEqual(["a", "b"]);
     expect(valueOfAddress("clip_7Hq2")).toBeUndefined();
     expect(valueOfAddress("aq://nothing/x")).toBeUndefined();

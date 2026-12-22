@@ -36,6 +36,8 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   scene: "scene",
   sound: "sound",
   asset: "asset",
+  note: "note",
+  format: "picture format",
   file: "file",
   folder: "folder of a scene or sound",
   property: "property",
@@ -81,6 +83,8 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
   "end-before-start": ({ clip }) => `The end of clip ${clip} has to come after its start.`,
   "before-zero": ({ clip }) => `Clip ${clip} would start before the timeline starts, at 0.`,
   "cut-outside": ({ clip, at }) => `${at} is not inside clip ${clip}: a cut has to be within it.`,
+  "note-outside": ({ clip, time, from, to }) =>
+    `Clip ${clip} is not on at ${time}: it is from ${from} to ${to}, and a note on it is within that.`,
   "key-taken": ({ time }) => `There can be only one key at a time: two at ${time}.`,
   "key-moved-twice": ({ time }) => `The same key cannot be moved twice in one step: ${time}.`,
   "unknown-preset": ({ preset }) =>
@@ -250,6 +254,7 @@ export const FAILURE_TEXTS: Texts = {
     `Runtime ${runtime} is newer than this editor's ${current}: the runtime it takes is ${current}.`,
   "invalid-value": invalidValue,
   "not-moved": ({ clip }) => `This batch did not take away clip ${clip}.`,
+  "note-done": ({ note }) => `The user marked note ${note} as done: only the user opens it again.`,
   "not-in-use": ({ kind, id }) => `No clip uses the ${kind} ${id}.`,
   "nothing-to-undo": () => "There is nothing to undo.",
   "undo-one-by-one": () => "The user's own changes are undone one at a time.",

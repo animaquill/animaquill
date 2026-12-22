@@ -16,6 +16,7 @@ import {
   type Origin,
   type ProjectState,
   type UndoResult,
+  placeOfNote,
 } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
@@ -2660,6 +2661,15 @@ export class Workbench {
           address.path,
           address.from === undefined ? undefined : { line: address.from },
         );
+      case "note": {
+        const note = entryOf(state.notes, address.id);
+        const place = note && placeOfNote(state, note);
+        if (!note || !place || !model) return false;
+        if (note.timeline !== model.id) return this.#elsewhere(note.timeline);
+        this.timeline.goTo(frameAt(toSeconds(place.time), model.rate));
+        this.layout.openPanel("timeline");
+        return true;
+      }
       case "agent":
         // Another conversation: the chat shows it; an AI tool has nothing to show.
         if (address.id.startsWith("mcp:")) return false;

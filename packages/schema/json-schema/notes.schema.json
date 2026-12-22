@@ -14,10 +14,7 @@
       "type": "object",
       "properties": {
         "id": { "$ref": "#/$defs/__schema1" },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "working", "review", "done", "rejected"]
-        },
+        "status": { "type": "string", "enum": ["pending", "review", "done"] },
         "text": { "type": "string" },
         "timeline": { "$ref": "#/$defs/__schema1" },
         "time": { "$ref": "#/$defs/__schema2" },
@@ -31,6 +28,8 @@
             "properties": {
               "clip": { "$ref": "#/$defs/__schema1" },
               "path": { "type": "string", "minLength": 1 },
+              "selector": { "type": "string", "minLength": 1 },
+              "text": { "type": "string" },
               "name": { "type": "string" }
             },
             "required": ["clip"],
@@ -79,19 +78,9 @@
             ]
           }
         },
-        "changes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "path": { "type": "string", "minLength": 1 },
-              "from": { "$ref": "#/$defs/__schema4" },
-              "to": { "$ref": "#/$defs/__schema4" }
-            },
-            "required": ["path", "to"],
-            "additionalProperties": false
-          }
-        },
+        "reply": { "type": "string" },
+        "task": { "type": "string", "minLength": 1 },
+        "by": { "type": "string", "const": "ai" },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -112,33 +101,6 @@
       "items": false,
       "minItems": 2,
       "maxItems": 2
-    },
-    "__schema4": {
-      "anyOf": [
-        { "type": "number" },
-        { "type": "string" },
-        { "type": "boolean" },
-        {
-          "type": "array",
-          "items": { "type": "number" }
-        },
-        {
-          "type": "object",
-          "properties": {
-            "string": { "type": "string", "minLength": 1 }
-          },
-          "required": ["string"],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "asset": { "$ref": "#/$defs/__schema1" }
-          },
-          "required": ["asset"],
-          "additionalProperties": false
-        }
-      ]
     }
   }
 }

@@ -56,6 +56,9 @@
 - 一批文件是一次改动、一个来源（`folderBatch`，不算用户本人），用 `undoOrigin` 整批撤销，只留最近 `MAX_BATCHES` 批。
 - 不管是谁做的、按时间一步步退用 `undoLatest`、`redoLatest`，来源由调用方给。用户做了新改动、那个任务继续写了或别的任务开始写以后，先前撤掉的 AI 改动不再由 `redoLatest` 做回来，只能指名重做（`redoOrigin`、`redoOriginPart`）。
 - AI 做的单独退一处用 `partsOf`、`undoOriginPart`。一条命令写的默认同进退；各处互不相干的命令在登记时写 `separable`。只为给片段腾地方而加长时间轴用 `Draft.follow`，没有片段需要了它自己跟着退。单独一个字段退不回已经不在的片段、轨道、段落或时间轴上（`Draft.takeBack`、`wholesAbove`），留着算没撤，否则会存下空片段，项目导不出。改这里要跑 `fuzz-undo*.test.ts`。
+- 批注指着片段时，时间在第一个片段的时钟上（`note-edits.ts`）。删片段、切片段、挪时钟只走 `removeClips`、`splitClip`、`moveClockForward`，批注在那里跟着走；一批的最后 `followNotes` 收拾指着没了的片段的。跟着走的写入用 `Draft.carry`（和给片段腾地方的 `Draft.follow` 是两回事）：不算冲突，不改“谁写的”，也不进撤销步骤，否则人动过时间轴以后 AI 的回话就撤不掉了。
+- 撤销时批注的位置由 `note-moves.ts` 从现在的位置倒推（每次改动记着 `NoteMove`），不写回旧值，别人后来又挪过也留在同一处内容上。只退一部分时，剩下的那次改动记着的 `NoteMove` 也减掉退了的，不然再退其余时批注会多挪一次。改这里要跑 `fuzz-notes.test.ts`。
+- 批注在文档里按字段存，两边同时改会剩下没有 `id` 的半条，`withWholeNotes` 不让它露出来。改批注的文字、状态和删批注只有用户能做，AI 只能写新的（`note.add`）和回（`note.answer`）。
 - 不是用户本人时，文件里对标签的改动不并入，列在 `kept`。
 - 外面删掉、项目还在用的东西留着。整份文件被删时，这个文件挡住等用户决定。
 - 格式不对的文件挡住；它是时间轴时，连带挡住它的版本文件和登记它的清单，其余照常并入。

@@ -126,6 +126,17 @@ import {
   setFormats,
   setLanguages,
 } from "./project-edits.ts";
+import {
+  NoteAdd,
+  NoteAnswer,
+  NoteRemove,
+  NoteUpdate,
+  addNote,
+  answerNote,
+  notesToMoved,
+  removeNote,
+  updateNote,
+} from "./note-edits.ts";
 import { deepEqual } from "./patch.ts";
 import {
   PropertyEdit,
@@ -202,6 +213,7 @@ export type OperationGroup =
   | "effect"
   | "property"
   | "marker"
+  | "note"
   | "scene"
   | "sound"
   | "asset"
@@ -1422,6 +1434,7 @@ export const OPERATIONS = [
           fail("not-moved", { clip: movedFrom });
         }
         draft.note({ kind: "moved", from: movedFrom, to: id });
+        notesToMoved(draft, timeline);
       }
       return {
         id,
@@ -2221,6 +2234,47 @@ export const OPERATIONS = [
     },
     { group: "marker", result: Nothing, failures: ["not-found"] },
   ),
+
+  /** What people point at and ask for, and what AI asks people: see note-edits.ts. */
+  define(
+    "note.add",
+    "在时间轴的一个时刻写一条批注，可以指着片段、片段里的对象，或画面里的一块。",
+    NoteAdd,
+    addNote,
+    {
+      group: "note",
+      result: Made,
+      failures: ["not-found", "invalid-value"],
+      hiddenParams: [
+        { name: "targets.selector", why: "human" },
+        { name: "targets.text", why: "human" },
+        { name: "targets.name", why: "human" },
+      ],
+    },
+  ),
+
+  define("note.answer", "说一条批注做好了，等用户来看；可以附一句回复。", NoteAnswer, answerNote, {
+    group: "note",
+    result: Nothing,
+    failures: ["not-found", "note-done"],
+  }),
+
+  /** Only people say what a note asks and whether it is finished: AI answers it. */
+  define("note.update", "改批注的文字、状态、指着的东西或圈出的地方。", NoteUpdate, updateNote, {
+    group: "note",
+    level: "human",
+    ai: { no: "human" },
+    result: Nothing,
+    failures: ["not-found"],
+  }),
+
+  define("note.remove", "删除一条批注。", NoteRemove, removeNote, {
+    group: "note",
+    level: "human",
+    ai: { no: "human" },
+    result: Nothing,
+    failures: ["not-found"],
+  }),
 ] as const satisfies readonly Operation[];
 
 /** Every operation, by the name it had first. Kept until the tools of 6.5b are all in. */

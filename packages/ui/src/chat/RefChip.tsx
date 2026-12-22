@@ -11,6 +11,7 @@ const ICONS: Record<RefKind, readonly string[]> = {
   keyframe: ["M12 3 21 12 12 21 3 12z"],
   file: ["m16 18 6-6-6-6", "m8 6-6 6 6 6"],
   objects: ["M12 2 2 7l10 5 10-5-10-5z", "m2 17 10 5 10-5", "m2 12 10 5 10-5"],
+  note: ["M4 4h16v12l-4 4H4z", "M8 9h8", "M8 13h5"],
   agent: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
   unknown: [
     "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7",

@@ -307,6 +307,10 @@ export class ChatPointing {
         return entryOf(state.files, address.path) !== undefined ? "here" : "gone";
       case "objects":
         return "here";
+      case "note": {
+        const note = entryOf(state.notes, address.id);
+        return note ? onTimeline(note.timeline) : "gone";
+      }
       case "agent":
         return this.#options.agentHere?.(address.id) === false ? "gone" : "here";
     }

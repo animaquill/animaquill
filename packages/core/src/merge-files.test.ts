@@ -976,6 +976,38 @@ describe("more of what the folder can change", () => {
     expect(same.files[0]).toMatchObject({ status: "merged", rewrite: false });
   });
 
+  it("takes where a note is from one side, as its time is on the clock of what it points at", () => {
+    const store = open();
+    const base = written(store);
+    const mine = changesOf(base, (files) =>
+      editJson(files, "notes.json", (document) => {
+        delete document.notes[0].targets;
+        document.notes[0].time = "7";
+      }),
+    );
+    success(store.importFile("notes.json", mine[0]?.text as string, { origin: USER }));
+    const batch = changesOf(base, (files) =>
+      editJson(files, "notes.json", (document) => {
+        document.notes[0].time = "2";
+        document.notes[0].text = "外面改的";
+      }),
+    );
+    const { conflicts } = merged(mergeFiles(store, batch, { origin: FOLDER }));
+    expect(conflicts.map(({ path }) => path)).toEqual([["notes", "note_1", "time"]]);
+    // Where it is goes to the other side as one: its time is on the clock of what it points at.
+    const taken = store.execute({ type: "conflict.take", params: { conflict: conflicts[0] } });
+    if (!taken.ok) throw new Error(JSON.stringify(taken.error));
+    expect(store.getState().notes?.["note_1"]).toMatchObject({
+      time: "2",
+      targets: [{ clip: "clip_title" }],
+      text: "外面改的",
+    });
+    expect(store.undo()).toMatchObject({ ok: true });
+    const note = store.getState().notes?.["note_1"];
+    expect(note).toMatchObject({ time: "7", text: "外面改的" });
+    expect(note).not.toHaveProperty("targets");
+  });
+
   it("merges notes one at a time", () => {
     const store = open();
     const base = written(store);
@@ -994,7 +1026,13 @@ describe("more of what the folder can change", () => {
     );
     const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
     const notes = store.getState().notes ?? {};
-    expect(Object.keys(notes).toSorted()).toEqual(["note_1", "note_mine", "note_theirs"]);
+    expect(Object.keys(notes).toSorted()).toEqual([
+      "note_1",
+      "note_2",
+      "note_3",
+      "note_mine",
+      "note_theirs",
+    ]);
     expect(notes["note_1"]?.text).toBe("外面改的");
     expect(result.conflicts).toEqual([]);
   });

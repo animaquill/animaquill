@@ -44,7 +44,7 @@ describe("the registry of operations", () => {
   it("has every operation once, each with what it runs on", () => {
     const names = OPERATIONS.map(({ name }) => name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toHaveLength(63);
+    expect(names).toHaveLength(67);
     for (const op of OPERATIONS as readonly Operation[]) {
       expect(op.type).toBe(op.name);
       expect(["edit", "outside", "human"]).toContain(op.level);
@@ -59,10 +59,10 @@ describe("the registry of operations", () => {
     }
   });
 
-  it("says who can use what: people only, and the 57 that AI can", () => {
+  it("says who can use what: people only, and the 59 that AI can", () => {
     const human = OPERATIONS.filter(({ level }) => level === "human").map(({ name }) => name);
-    expect(human).toEqual(["project.setTags", "conflict.take"]);
-    expect(OPERATIONS.filter((op) => op.ai === "yes")).toHaveLength(57);
+    expect(human).toEqual(["project.setTags", "conflict.take", "note.update", "note.remove"]);
+    expect(OPERATIONS.filter((op) => op.ai === "yes")).toHaveLength(59);
     expect(OPERATIONS.filter((op) => op.ai !== "yes").map(({ name }) => name)).toEqual([
       "project.setTags",
       "conflict.take",
@@ -70,21 +70,27 @@ describe("the registry of operations", () => {
       "file.write",
       "clip.setProperty",
       "clip.clearProperty",
+      "note.update",
+      "note.remove",
     ]);
   });
 
   it("keeps hidden parameters to ones that are there", () => {
     for (const op of OPERATIONS as readonly Operation[]) {
       for (const { name } of op.hiddenParams ?? []) {
+        interface Shaped {
+          readonly shape?: Readonly<Record<string, Shaped>>;
+          readonly unwrap?: () => Shaped;
+          /** The items of a list. */
+          readonly element?: Shaped;
+        }
+        const objectIn = (schema: Shaped | undefined): Shaped | undefined =>
+          !schema || schema.shape ? schema : objectIn(schema.element ?? schema.unwrap?.());
         const shape = name
           .split(".")
-          .reduce<unknown>(
-            (schema, key) =>
-              (schema as { shape?: Record<string, unknown> } | undefined)?.shape?.[key] ??
-              (
-                schema as { unwrap?: () => { shape?: Record<string, unknown> } } | undefined
-              )?.unwrap?.()?.shape?.[key],
-            op.params,
+          .reduce<Shaped | undefined>(
+            (schema, key) => objectIn(schema)?.shape?.[key],
+            op.params as Shaped,
           );
         expect(shape, `${op.name} ${name}`).toBeDefined();
       }
@@ -510,7 +516,8 @@ describe("objects of paths", () => {
     [["sounds", "bell"], "sound", "bell", undefined],
     [["files", "scenes/title/index.html"], "file", "scenes/title/index.html", undefined],
     [["manifest", "name"], "project", "project", undefined],
-    [["notes", "n1"], "project", "project", undefined],
+    [["notes", "n1"], "note", "n1", undefined],
+    [["libraries"], "project", "project", undefined],
   ])("%j is a %s", (path, kind, id, timeline) => {
     expect(objectOfPath(path)).toEqual({ kind, id, ...(timeline && { timeline }) });
   });

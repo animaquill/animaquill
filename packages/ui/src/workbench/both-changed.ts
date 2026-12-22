@@ -3,6 +3,7 @@ import {
   clipStart,
   describeClip,
   entryOf,
+  isNotePlace,
   objectOfPath,
   projectFrameRate,
   type Clash,
@@ -145,6 +146,23 @@ function momentText(state: ProjectState, path: readonly string[], time: string):
   return formatTimecode(frameAt(toSeconds(at), rate), rate);
 }
 
+/** Where a note is: when, as people see it on the timeline, and on which clip. */
+function notePlaceText(t: TFunction, state: ProjectState, value: unknown): string {
+  if (!isRecord(value)) return t("folder.both.none");
+  const { timeline, time, end, targets } = value;
+  const [first] = Array.isArray(targets) ? targets : [];
+  const id = isRecord(first) && typeof first["clip"] === "string" ? first["clip"] : undefined;
+  const path = ["timelines", String(timeline), "clips", id ?? ""];
+  const when = [time, end]
+    .filter((each) => typeof each === "string")
+    .map((each) => momentText(state, path, each))
+    .join(" – ");
+  if (id === undefined) return when;
+  const name =
+    changeName(t, { kind: "clip", id, timeline: String(timeline) } as Named, state) ?? id;
+  return t("folder.both.object", { kind: when, name, ...asText });
+}
+
 /** How a key goes on, with the numbers people can set where it has some. */
 function curveText(t: TFunction, value: unknown): string {
   const { interp, out, preset, spring } = isRecord(value) ? value : {};
@@ -284,6 +302,7 @@ export function describeBoth(
     return { name, details, more: clashes.length - details.length, isCode };
   }
   const say = (value: unknown): string => {
+    if (isNotePlace(path)) return notePlaceText(t, state, value);
     if (kind === "file") return value === undefined ? t("folder.both.none") : conflict.file;
     if (isCode) return typeof value === "string" ? value.replace(/\n$/, "") : "";
     if (kind === "order" && Array.isArray(value)) {

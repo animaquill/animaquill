@@ -21,6 +21,9 @@ export const FailedKind = z.enum([
   "scene",
   "sound",
   "asset",
+  "note",
+  /** A picture format of the project. */
+  "format",
   "file",
   /** The folder of a scene or sound that a file would go in. */
   "folder",
@@ -89,6 +92,14 @@ export const InvalidValue = z.discriminatedUnion("rule", [
   z.strictObject({ rule: z.literal("before-zero"), clip: z.string() }),
   /** A cut has to be inside the clip. */
   z.strictObject({ rule: z.literal("cut-outside"), clip: z.string(), at: z.string() }),
+  /** A note on a clip is written at a moment that the clip is on, from `from` to `to`. */
+  z.strictObject({
+    rule: z.literal("note-outside"),
+    clip: z.string(),
+    time: z.string(),
+    from: z.string(),
+    to: z.string(),
+  }),
   /** Two keys at one moment. */
   z.strictObject({ rule: z.literal("key-taken"), time: z.string() }),
   /** One key moved twice in a step. */
@@ -298,6 +309,8 @@ export const FAILURES = {
   "runtime-too-new": z.strictObject({ runtime: z.number(), current: z.number() }),
   "invalid-value": InvalidValue,
   "not-moved": z.strictObject({ clip: z.string() }),
+  /** People said that this note is done: only they open it again. */
+  "note-done": z.strictObject({ note: z.string() }),
   "not-in-use": z.strictObject({ kind: ResourceKind, id: z.string() }),
 
   // Taking things back.
