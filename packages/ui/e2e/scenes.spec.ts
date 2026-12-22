@@ -196,6 +196,7 @@ test.describe("a scene from the start", () => {
             runtime: 1,
             revision: "new",
             assets: [],
+            params: [],
             seed: 1,
           },
         };
@@ -207,6 +208,7 @@ test.describe("a scene from the start", () => {
           background: "#000000",
           scenes: { format: "landscape", language: "zh-CN", fps: { num: 30, den: 1 } },
           layers: [layer],
+          joins: [],
         };
         const say = (message: unknown) => frame?.contentWindow?.postMessage(message, "*");
         const files = new Map([["scenes/a/index.html", new Blob([blue])]]);

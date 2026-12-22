@@ -397,14 +397,18 @@ test.describe("a scene that hangs", () => {
   });
 
   test("on the way in stops by itself, with a way to try again", async ({ page, problems }) => {
-    test.setTimeout(120000);
+    test.setTimeout(180000);
     await start(page);
     const html = `<!doctype html><script>for (;;);</script>`;
     await importFolder(page, projectFolder({ bad: { "index.html": html } }, [{}]));
     await expectEditorWorks(page);
     await expect(notice(page, "卡死了")).toBeVisible({ timeout: 100000 });
-    // See above: a frame that hangs takes a moment to be gone for the browser.
-    await expect.poll(() => sceneFrames(page).length).toBe(0);
+    // The compositor took it out. The browser lets go of what hung before its page was there only
+    // after a while, one try after the other.
+    const frames = async () =>
+      (await compositor(page)).evaluate(() => document.querySelectorAll("iframe").length);
+    await expect.poll(frames).toBe(0);
+    await expect.poll(() => sceneFrames(page).length, { timeout: 60000 }).toBe(0);
     await content(page, "preview").getByRole("button", { name: "重试" }).click();
     await expect(notice(page, "卡死了")).toHaveCount(0);
     await expect.poll(() => sceneFrames(page).length).toBe(1);

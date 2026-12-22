@@ -957,6 +957,8 @@ test.describe("several windows", () => {
 });
 
 test.describe("behind another tab", () => {
+  // On the ruler, a place left of the first timecode: its letters have coloured edges, which reach
+  // a pixel further on some machines than on others.
   const pixelAt = (page: Page, x: number, y: number) =>
     panel(page)
       .locator("canvas")
@@ -985,7 +987,7 @@ test.describe("behind another tab", () => {
     await expect(content(page, "problems")).toBeVisible();
     await showTab(page, "timeline");
     await expect(stage(page)).toBeVisible();
-    await expect.poll(() => pixelAt(page, 5, 5)).toEqual([24, 24, 24]);
+    await expect.poll(() => pixelAt(page, 2, 5)).toEqual([24, 24, 24]);
     await expect.poll(() => pixelAt(page, 400, 250)).toEqual([22, 22, 22]);
   });
 
@@ -997,7 +999,7 @@ test.describe("behind another tab", () => {
     await expect(content(page, "problems")).toBeVisible();
     await showTab(page, "timeline");
     await expect(clips(page)).toHaveCount(1);
-    await expect.poll(() => pixelAt(page, 5, 5)).toEqual([24, 24, 24]);
+    await expect.poll(() => pixelAt(page, 2, 5)).toEqual([24, 24, 24]);
   });
 
   test("zooming with its tab closed does no harm", async ({ page }) => {
