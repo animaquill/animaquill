@@ -58,6 +58,12 @@ const GONE: Readonly<Record<string, Readonly<Record<string, Edits[string] | null
       delete properties["param.size"];
     },
   },
+  "track-group": {
+    [MAIN]: (document) => {
+      for (const track of document.tracks) delete track.group;
+    },
+  },
+  "scene-presets": { "scenes/title/scene.json": (document) => delete document.presets },
   "beat-grid": { [MAIN]: (document) => delete document.beatGrid },
 };
 

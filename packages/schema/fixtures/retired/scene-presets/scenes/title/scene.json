@@ -1,0 +1,14 @@
+{
+  "name": "标题",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "size", "name": "大小", "type": "number", "default": 48 }
+  ],
+  "presets": [
+    {
+      "name": "大标题",
+      "values": { "size": 96 }
+    }
+  ]
+}

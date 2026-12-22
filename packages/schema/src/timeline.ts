@@ -197,8 +197,8 @@ export const Clip = z.strictObject({
 /** What clips and tracks had before transitions. */
 const RETIRED_CLIP_FIELDS = ["fadeIn", "fadeOut"];
 const RETIRED_TRANSITIONS = "transitions";
-/** Fields of tracks, and of their mix: what they sent to buses, and which bus they went to. */
-const RETIRED_TRACK_FIELDS = [RETIRED_TRANSITIONS, "sends", "output"];
+/** Of the mix there were what a track sent to buses, and which bus it went to; `group` was a name. */
+const RETIRED_TRACK_FIELDS = [RETIRED_TRANSITIONS, "sends", "output", "group"];
 
 /** A clip as a file has it, without fades, transitions and values that the format has no more. */
 function currentClip(value: unknown): unknown {
@@ -281,7 +281,6 @@ const trackBase = {
   id: Id,
   name: z.string().optional(),
   locked: z.boolean().optional(),
-  group: z.string().optional(),
 };
 
 /** The tracks of a timeline, with what they take as their clips, see `TimelineOutline`. */

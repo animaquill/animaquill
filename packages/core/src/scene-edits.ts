@@ -137,7 +137,7 @@ export function addScene(draft: Draft, params: z.output<typeof SceneAdd>): { id:
   return { id };
 }
 
-const ClearableSceneField = z.enum(["description", "params", "presets", "tags"]);
+const ClearableSceneField = z.enum(["description", "params", "tags"]);
 
 export const SceneUpdate = z.strictObject({
   scene: Id,

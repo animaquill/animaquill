@@ -229,9 +229,9 @@ export const OPERATION_TEXTS = {
     },
   ],
 
-  "ops.scene.update.summary": "changes the manifest of a scene: name, entry, params, presets",
+  "ops.scene.update.summary": "changes the manifest of a scene: name, entry, params",
   "ops.scene.update.description":
-    "Changes fields of the manifest of a scene (its scene.json): name, description, entry, runtime, params, tags and presets. The fields in changes take the place of what they were, whole: params with a new param is the full list of params. clear takes the fields it names away. The entry has to be one of the files of the scene. The code of the scene is for aq_file_edit and aq_file_write; aq_object_read gives the manifest as it is.",
+    "Changes fields of the manifest of a scene (its scene.json): name, description, entry, runtime, params and tags. The fields in changes take the place of what they were, whole: params with a new param is the full list of params. clear takes the fields it names away. The entry has to be one of the files of the scene. The code of the scene is for aq_file_edit and aq_file_write; aq_object_read gives the manifest as it is.",
   "ops.scene.update.params.changes": "The fields of the SceneManifest to change; the rest stay.",
   "ops.scene.update.errors.not-found": "There is no scene with this id.",
   "ops.scene.update.errors.invalid-value":
@@ -244,11 +244,11 @@ export const OPERATION_TEXTS = {
       params: { scene: "title", changes: { name: "Opening title" } },
     },
     {
-      title: "A new description, and no presets",
+      title: "A new description, and no tags",
       params: {
         scene: "title",
         changes: { description: "A numbered chapter title" },
-        clear: ["presets"],
+        clear: ["tags"],
       },
     },
   ],
@@ -471,12 +471,11 @@ export const OPERATION_TEXTS = {
   ],
 
   "ops.track.update.summary":
-    "changes the name, hidden, muted, solo, locked, group or role of a track",
+    "changes the name, hidden, muted, solo, locked or role of a track",
   "ops.track.update.description":
     "Changes settings of a track. hidden is for video and caption tracks; muted, solo and role are for audio tracks: a setting that a kind of track does not have fails with invalid-value. locked only keeps people from changing its clips in the editor: AI changes them all the same.",
   "ops.track.update.fields.changes.locked":
     "true keeps people from dragging, trimming or deleting its clips in the editor; aq_edit changes them all the same.",
-  "ops.track.update.fields.changes.group": "Name of a group of tracks, as people see it.",
   "ops.track.update.fields.changes.hidden":
     "true leaves the track out of the picture; video and caption tracks.",
   "ops.track.update.fields.changes.muted": "true silences the track; audio tracks.",

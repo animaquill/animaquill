@@ -353,7 +353,7 @@ const UNREAD = "unread:0";
 /** Fields of an object that only reading it whole shows: values of properties, keys, effects, params. */
 const DETAIL: Readonly<Record<string, ReadonlySet<string>>> = {
   clip: new Set(["properties", "effects"]),
-  scene: new Set(["params", "presets"]),
+  scene: new Set(["params"]),
   sound: new Set(["params", "outputs"]),
 };
 

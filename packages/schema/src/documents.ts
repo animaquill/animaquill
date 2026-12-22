@@ -236,17 +236,7 @@ const scriptManifest = {
 };
 
 /** scenes/<id>/scene.json */
-export const SceneManifest = z.strictObject({
-  ...scriptManifest,
-  presets: z
-    .array(
-      z.strictObject({
-        name: z.string().min(1),
-        values: z.record(z.string(), Value).overwrite(sortKeys),
-      }),
-    )
-    .optional(),
-});
+export const SceneManifest = z.strictObject(scriptManifest);
 
 /** sounds/<id>/sound.json: code that makes sound, the way a scene makes pictures. */
 export const SoundManifest = z.strictObject({
@@ -255,7 +245,10 @@ export const SoundManifest = z.strictObject({
   outputs: z.array(z.string().min(1)).optional(),
 });
 
-/** What a scene or a sound was, without what the format has no more. See `SceneFile`. */
+/** Scenes had sets of values of their parameters once, `presets`. */
+const RETIRED_SCENE_FIELDS = ["presets"];
+
+/** What a scene or a sound is, without what the format has no more. See `SceneFile`. */
 const currentManifest = (value: unknown): unknown => {
   if (!isRecord(value)) return value;
   const params = currentParams(value["params"]);
@@ -263,7 +256,10 @@ const currentManifest = (value: unknown): unknown => {
 };
 
 /** scene.json and sound.json as files, which can still have what the format has no more. */
-export const SceneFile = z.preprocess(currentManifest, SceneManifest);
+export const SceneFile = z.preprocess(
+  (value) => currentManifest(without(RETIRED_SCENE_FIELDS)(value)),
+  SceneManifest,
+);
 export const SoundFile = z.preprocess(currentManifest, SoundManifest);
 
 /** locales/<language>.json */

@@ -195,7 +195,7 @@ export const TYPE_PAGES: readonly ManualPage[] = [
     text: lines(
       "# SceneManifest",
       "",
-      "What a scene is, as its scene.json says: manifest of scene.add, changes of scene.update. SoundManifest is the same for a sound (sound.json), with outputs in place of presets.",
+      "What a scene is, as its scene.json says: manifest of scene.add, changes of scene.update. SoundManifest is the same for a sound (sound.json), and has outputs too.",
       "",
       "Fields:",
       "- name: the name people see. Required.",
@@ -204,11 +204,10 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       "- runtime: the version of the scene runtime the code is written for; 1 in this editor. Required.",
       '- params: what a clip can set, each {"id","name","type",…}. type is "text", "number", "color", "boolean", "choice" or "asset"; default, min and max as they fit; options lists the strings of a choice. A clip sets one as the property param.<id>, also with keyframes, so an id is made of letters, digits, _ and -. For a sound, param.duration (seconds, at most 300) and param.seed (the seed of its random numbers) mean that.',
       "- tags: words to find it by.",
-      '- presets (scenes): sets of values of params, each {"name","values":{"<param id>":…}}.',
       "- outputs (sounds): names of several sounds that one program makes; a clip picks one with source.output.",
       "",
       "Example (illustrative; its ids come from a sample project):",
-      '[{"op":"scene.update","scene":"title","changes":{"params":[{"id":"title","name":"Title","type":"text"},{"id":"size","name":"Size","type":"number","default":64,"min":12,"max":200}],"presets":[{"name":"Large","values":{"size":120}}]}}]',
+      '[{"op":"scene.update","scene":"title","changes":{"params":[{"id":"title","name":"Title","type":"text"},{"id":"size","name":"Size","type":"number","default":64,"min":12,"max":200}]}}]',
     ),
   },
 ];

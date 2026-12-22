@@ -14,11 +14,5 @@
       "default": "plain",
       "options": ["plain", "outlined"]
     }
-  ],
-  "presets": [
-    {
-      "name": "大标题",
-      "values": { "size": 96, "style": "outlined" }
-    }
   ]
 }

@@ -72,7 +72,7 @@ export const DIRECTIVE_OVERRIDES = {
   "ops.asset.remove.summary": "remove an asset, and with withUses the clips that use it",
   "ops.scene.add.summary":
     "create a scene (HTML, CSS and JavaScript that draw a picture) with its files",
-  "ops.scene.update.summary": "change the manifest of a scene: name, entry, params, presets",
+  "ops.scene.update.summary": "change the manifest of a scene: name, entry, params",
   "ops.scene.remove.summary":
     "remove a scene and its files, and with withUses the clips that use it",
   "ops.sound.add.summary": "create a sound made by code, with its files",
@@ -91,7 +91,7 @@ export const DIRECTIVE_OVERRIDES = {
   "ops.section.remove.summary": "remove a section; its time goes to the one before it",
   "ops.track.add.summary": "add a video, audio or caption track",
   "ops.track.update.summary":
-    "change the name, hidden, muted, solo, locked, group or role of a track",
+    "change the name, hidden, muted, solo, locked or role of a track",
   "ops.track.move.summary": "move a track before another one, or last",
   "ops.track.remove.summary": "remove a track with all its clips",
   "ops.clip.add.summary": "put a clip on a track: an asset, a scene, a sound, a color or a caption",

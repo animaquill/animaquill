@@ -19,7 +19,7 @@ export const PARAM_TEXTS = {
   "params.changes": "Fields to change; the rest stay.",
   "params.clear": "Fields to take away.",
   "params.withUses": "true also removes what uses it; without, it fails while used.",
-  "params.manifest": "As its manifest file: name, entry (first file), runtime 1, params, presets.",
+  "params.manifest": "As its manifest file: name, entry (first file), runtime 1, params.",
   "params.files":
     'Its files by path in its folder, with their text: {"index.html":"…"}. Has the entry.',
   "params.kind": "Which kind.",

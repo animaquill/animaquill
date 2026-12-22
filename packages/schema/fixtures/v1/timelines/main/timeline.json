@@ -142,7 +142,6 @@
       "id": "track_overlay",
       "name": "叠加",
       "locked": true,
-      "group": "画面组",
       "kind": "video",
       "hidden": false,
       "clips": [

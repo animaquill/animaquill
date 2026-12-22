@@ -132,7 +132,7 @@ assets/                            素材文件
 
 ### 轨道
 
-`kind` 是 `video`、`audio` 或 `caption`。第一条轨道在画面最下层。每条轨道必填 `id`、`kind` 和 `clips`，可以写 `name`、`group`（分组名）和 `locked`。视频和字幕轨道可以写 `hidden`（不显示）；音频轨道可以写 `muted`（静音）和 `solo`（独奏：有轨道独奏时，只有独奏的轨道出声）。
+`kind` 是 `video`、`audio` 或 `caption`。第一条轨道在画面最下层。每条轨道必填 `id`、`kind` 和 `clips`，可以写 `name`和 `locked`。视频和字幕轨道可以写 `hidden`（不显示）；音频轨道可以写 `muted`（静音）和 `solo`（独奏：有轨道独奏时，只有独奏的轨道出声）。
 
 每种轨道只能放这些片段，放错了整个时间轴文件算错误：
 
@@ -681,7 +681,7 @@ k = 1080 / min(format.width, format.height)
 
 参数的 `type` 是 `text`、`number`、`color`、`boolean`、`choice` 或 `asset`。片段用 `param.<id>` 赋值，也可以打关键帧。参数的 `id` 要能写进属性路径，只用英文字母、数字、下划线和连字符，否则片段不能给它赋值。差异可以覆盖片段的任何属性，场景文件本身不能差异化。
 
-`scene.json` 和 `sound.json` 必填 `name`、`entry` 和 `runtime`，可以写 `description`、`params` 和 `tags`。每个参数必填 `id`、`name` 和 `type`，可以写 `default`、`min`、`max`，`choice` 用 `options` 列出能选的值。场景还可以写 `presets`：几组预设的参数值，每组有 `name` 和 `values`（按参数的 `id` 写值）。
+`scene.json` 和 `sound.json` 必填 `name`、`entry` 和 `runtime`，可以写 `description`、`params` 和 `tags`。每个参数必填 `id`、`name` 和 `type`，可以写 `default`、`min`、`max`，`choice` 用 `options` 列出能选的值。
 
 声音和场景一样，放在 `sounds/`，代码生成音频。`outputs` 列出一段程序能产生的多个声音，片段用 `source.output` 选一个。入口要是 `.js` 或 `.mjs` 文件，代码能用什么见[场景运行时](scene-runtime.md#声音)。
 
@@ -826,7 +826,8 @@ k = 1080 / min(format.width, format.height)
 - **上线前去掉的：** 旧项目里还有时照常打开，不算错误，也不列入问题，保存时不再写。去掉的那部分本来就没有效果：
   - `music` 片段（音符形式的音乐）和 `music/`：片段整个丢弃，连同它两边的衔接转场。
   - 总线：`mix.buses`，音频轨道的 `sends` 和 `output`。
-  - 时间轴的节拍线 `beatGrid`。
+  - 时间轴的节拍线 `beatGrid`，轨道的分组名 `group`。
+  - 场景的参数预设：`scene.json` 的 `presets`。
   - 项目自己的转场（`transitions/`，转场的 `transition`）和库里的转场（转场的 `library` 加 `resource`）：没有 `type` 的转场整个丢弃。
   - 库：`libraries.json` 和 `libraries.lock.json` 成了编辑器不管的文件，留在文件夹里不动。内容来自库的片段（`library` 加 `resource`，或 `media` 是库里的文件）整个丢弃，连同它两边的衔接转场；属性的值、关键帧和场景参数的默认值里有库里的文件时，丢弃这一个属性或默认值。
 - **正式上线以后：** 改格式就提高版本号并提供迁移。打开旧版本的项目时先升级，升级不改原文件，用户确认后才写入；新格式的项目不能用旧版编辑器打开，避免丢掉旧版不认识的内容。只补充说明、不改格式时不升版本。每个版本的示例项目保留在 `packages/schema/fixtures/`，上线以后不再修改，自动测试保证它们一直能打开。

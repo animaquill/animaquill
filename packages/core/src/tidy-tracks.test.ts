@@ -178,7 +178,6 @@ describe("empty tracks go with the change that emptied them", () => {
     }
     const kept: readonly object[] = [
       { name: "旁白" },
-      { group: "g" },
       { role: "voice" },
       { properties: { "audio.volume": 0 } },
       { effects: [{ id: "e", type: "eq" }] },

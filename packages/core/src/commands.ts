@@ -849,7 +849,6 @@ const TrackChanges = z
   .strictObject({
     name: z.string(),
     locked: z.boolean(),
-    group: z.string(),
     hidden: z.boolean(),
     muted: z.boolean(),
     solo: z.boolean(),

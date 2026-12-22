@@ -1,0 +1,22 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_all", "duration": "10" }
+  ],
+  "tracks": [
+    {
+      "id": "track_video",
+      "name": "画面",
+      "group": "主画面",
+      "kind": "video",
+      "clips": []
+    },
+    {
+      "id": "track_audio",
+      "group": "声音",
+      "kind": "audio",
+      "role": "voice",
+      "clips": []
+    }
+  ]
+}

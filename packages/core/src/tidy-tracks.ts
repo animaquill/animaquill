@@ -36,14 +36,14 @@ const isNotEmpty = (value: unknown) => Array.isArray(value) && value.length > 0;
 
 /**
  * Whether a track keeps what people set on it, so that it stays when its clips go: a name, a lock,
- * hidden, muted or solo, a group or a role, or anything of the mixer. What is `false` is
+ * hidden, muted or solo, a role, or anything of the mixer. What is `false` is
  * as good as not there, so nothing would get lost with it. A volume set back to 0 dB still counts.
  */
 export function keepsEmptyTrack(track: TrackState): boolean {
   const fields = track as Partial<Record<string, unknown>>;
   if (typeof track.name === "string" && track.name.trim() !== "") return true;
   if (["locked", "hidden", "muted", "solo"].some((key) => fields[key] === true)) return true;
-  if (["group", "role"].some((key) => isSet(fields[key]))) return true;
+  if (isSet(fields["role"])) return true;
   const properties = fields["properties"];
   if (typeof properties === "object" && properties !== null && Object.keys(properties).length > 0)
     return true;
