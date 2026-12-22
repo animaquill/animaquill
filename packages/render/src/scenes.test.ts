@@ -30,6 +30,7 @@ class FakeHost implements Host {
   seeks: number[] = [];
   plays: { frame: number; at: number; rate: number }[] = [];
   pauses = 0;
+  durations: number[] = [];
   evicted: unknown[] = [];
   focusChecks = 0;
   /** What every seek answers. */
@@ -61,6 +62,10 @@ class FakeHost implements Host {
 
   play(base: { frame: number; at: number; rate: number }): void {
     this.plays.push(base);
+  }
+
+  duration(seconds: number): void {
+    this.durations.push(seconds);
   }
 
   pause(): void {
@@ -140,6 +145,8 @@ const source = (extra: Partial<SceneSource> = {}): SceneSource => ({
   entry: "scenes/s/index.html",
   runtime: 1,
   revision: "r1",
+  libraries: [],
+  fonts: [],
   assets: [],
   params: [],
   seed: 1,
@@ -490,6 +497,16 @@ describe("following the time", () => {
     scenes.follow(plan, 11);
     scenes.handle(CONTENT);
     expect(hosts[0]?.seeks).toEqual([60]);
+  });
+
+  it("knows where its clip ends on that clock, and follows when that moves", () => {
+    const { scenes, hosts } = setup();
+    scenes.follow(planOf(layer("a", { offset: 2 })), 12);
+    scenes.handle(CONTENT);
+    expect(hosts[0]?.options.load.duration).toBe(12);
+    scenes.follow(planOf(layer("a", { offset: 2, end: 25 })), 12);
+    expect(hosts[0]?.durations.at(-1)).toBe(17);
+    expect(hosts).toHaveLength(1);
   });
 
   it("goes back like it goes forward", () => {

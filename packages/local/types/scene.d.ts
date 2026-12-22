@@ -112,6 +112,11 @@ declare namespace AnimaQuill {
     /** The version of this interface. */
     readonly runtime: number;
     readonly view: View;
+    /**
+     * Where the clip ends, in seconds of the time that `frame` calls back with. It changes when the
+     * clip is cut or stretched, and the callbacks run again then, so it belongs in them.
+     */
+    readonly duration: number;
     /** Where the file of an asset is, by its id written as it is in the code; "data:," for none. */
     asset(id: string): string;
     /** Calls back for each frame with the time on the clock of the clip. Returns how to stop. */

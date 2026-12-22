@@ -73,6 +73,11 @@ export interface SceneLoad {
    * `object.*`. Code that reads a parameter right away gets it from here. Changes come as `channels`.
    */
   readonly values?: Readonly<Record<string, unknown>>;
+  /**
+   * What the clock of the scene reads where its clip ends, in seconds, for `aq.duration`. Changes
+   * come as `duration`: a clip that gets longer or shorter goes on with the scene it has.
+   */
+  readonly duration: number;
 }
 
 /**
@@ -206,6 +211,8 @@ export type ToScene =
       readonly layer: string;
       readonly channels: Readonly<Record<string, unknown>>;
     }
+  /** The clip ends at another reading of the clock of the scene now, see `SceneLoad.duration`. */
+  | { readonly type: "duration"; readonly seconds: number }
   /**
    * Say where the objects of the code are and what can be grabbed of them, whenever that changes
    * while the scene stands still, or stop doing that. Answered by `handles`.

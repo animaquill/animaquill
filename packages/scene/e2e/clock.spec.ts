@@ -36,6 +36,27 @@ const PURE_SCENE = `<!doctype html>${STYLE}<body>
     aq.frame((seconds) => (scripted.style.translate = seconds * 100 + "px"));
   </script>`;
 
+test("aq.duration follows the clip, and the callbacks run again without a new page", async ({
+  page,
+}) => {
+  const scene = await pageScene(
+    page,
+    `<!doctype html><script>
+      window.seen = [];
+      aq.frame((seconds) => window.seen.push([seconds, aq.duration]));
+    </script>`,
+    { duration: 5 },
+  );
+  await scene.seek(60);
+  const seen = () =>
+    scene.read(() => (window as unknown as { seen: [number, number][] }).seen.at(-1));
+  expect(await seen()).toEqual([1, 5]);
+  await scene.read(() => ((window as unknown as { kept: boolean }).kept = true));
+  await scene.call("duration", 8.5);
+  await expect.poll(seen).toEqual([1, 8.5]);
+  expect(await scene.read(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+});
+
 /** Runs in the scene. Each value is the place of something, and the same goes for the rest. */
 function readPure() {
   const place = (element: Element, pseudo?: string) => {

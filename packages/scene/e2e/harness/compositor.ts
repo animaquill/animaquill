@@ -120,6 +120,7 @@ function open(scene: OpenScene) {
       assets: new Map(Object.entries(assets ?? {}).map(([name, value]) => [name, blobOf(value)])),
       fps: { num: fps ?? 60, den: 1 },
       seed: seed ?? 1,
+      duration: scene.duration ?? 60,
       params: [],
       view: {
         width: 1280,
@@ -191,6 +192,7 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   seek: (id: number, frame: number) => sceneOf(id).host.seek(frame),
   play: (id: number, frame: number, rate = 1) =>
     sceneOf(id).host.play({ frame, rate, at: performance.timeOrigin + performance.now() }),
+  duration: (id: number, seconds: number) => sceneOf(id).host.duration(seconds),
   pause: (id: number) => sceneOf(id).host.pause(),
   channels: (id: number, layer: string, channels: Readonly<Record<string, unknown>>) =>
     sceneOf(id).host.channels(layer, channels),

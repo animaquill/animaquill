@@ -80,6 +80,7 @@ export type Host = Pick<
   | "play"
   | "pause"
   | "channels"
+  | "duration"
   | "handles"
   | "resolution"
   | "evict"
@@ -271,6 +272,9 @@ export function viewOf(layer: RenderLayer, plan: RenderPlan, full: FullPicture =
     language: plan.scenes.language,
   };
 }
+
+/** What the clock of a scene reads where its clip ends, also where a join shows it for longer. */
+const endOnClock = (layer: RenderLayer): number => clockOf(layer, layer.end);
 
 /** How a scene follows a time base from its own point of view. */
 export function baseFor(layer: RenderLayer, plan: RenderPlan, base: PlayBase): TimeBase {
@@ -586,6 +590,7 @@ export class SceneLayers {
     const content = this.#shownLayer(entry.layer).content ?? {};
     for (const run of [entry.current, entry.next]) {
       if (!run) continue;
+      run.host.duration(endOnClock(entry.layer));
       const changes: Record<string, unknown> = {};
       let changed = false;
       for (const [path, value] of Object.entries(content)) {
@@ -812,6 +817,7 @@ export class SceneLayers {
         fps: { num, den },
         seed: source.seed,
         params: source.params,
+        duration: endOnClock(layer),
         view,
         capture,
       },

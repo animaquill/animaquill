@@ -191,6 +191,7 @@ export class SceneHost {
   readonly #channels = new Map<string, Readonly<Record<string, unknown>>>();
   /** How many pixels of its pictures a unit of the world should take. */
   #resolution: number;
+  #duration: number;
   /** Whether it says where the objects of its code are. A new frame gets told as well. */
   #handles = false;
   /** The elements it says the places of. A new frame gets told as well. */
@@ -209,6 +210,7 @@ export class SceneHost {
   constructor(options: SceneHostOptions) {
     this.#options = options;
     this.#resolution = options.load.capture;
+    this.#duration = options.load.duration;
     this.#rules = options.rules ?? WATCHDOG_RULES;
     this.#strikes = new Strikes(this.#rules.strikes, this.#rules.forgiveAfterMs);
     this.#replays = this.#replayBucket();
@@ -315,6 +317,14 @@ export class SceneHost {
     this.#channels.set(layer, merged);
     this.#send(this.#current, { type: "channels", layer, channels });
     this.#send(this.#next, { type: "channels", layer, channels });
+  }
+
+  /** Where its clip ends on its clock, in seconds, which it goes on with as it is. */
+  duration(seconds: number): void {
+    if (seconds === this.#duration) return;
+    this.#duration = seconds;
+    this.#send(this.#current, { type: "duration", seconds });
+    this.#send(this.#next, { type: "duration", seconds });
   }
 
   /**
@@ -639,6 +649,7 @@ export class SceneHost {
         capture: this.#resolution,
         stage,
         values: this.#values(),
+        duration: this.#duration,
       },
     });
   }
@@ -651,6 +662,8 @@ export class SceneHost {
     for (const [layer, channels] of this.#channels) {
       this.#send(frame, { type: "channels", layer, channels });
     }
+    // It may have changed while the scene was loading, when nothing in there was listening yet.
+    this.#send(frame, { type: "duration", seconds: this.#duration });
     if (this.#handles) this.#send(frame, { type: "handles", on: true });
     if (this.#elements.length > 0) this.#send(frame, { type: "elements", ids: this.#elements });
     if (frame === this.#current) {

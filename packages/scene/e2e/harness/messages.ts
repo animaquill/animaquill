@@ -9,6 +9,8 @@ export interface OpenScene {
   readonly stage?: "canvas" | "plain";
   readonly fps?: number;
   readonly seed?: number;
+  /** Where the clip ends, in seconds of the scene. */
+  readonly duration?: number;
   readonly pixelRatio?: number;
   /** How many pixels a unit of its pictures takes to begin with. The same as `pixelRatio` without. */
   readonly capture?: number;

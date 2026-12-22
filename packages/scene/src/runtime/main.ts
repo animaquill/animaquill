@@ -298,6 +298,9 @@ function sendHandles(): void {
 }
 
 const frameCallbacks = new Set<(seconds: number) => void>();
+/** Where the clip ends on the clock of the scene, in seconds, for `aq.duration`. */
+let { duration } = scene;
+
 
 /** These run again for the same frame, in any order, so they get the same numbers each time. */
 function runFrameCallbacks(): void {
@@ -416,6 +419,12 @@ function onMessage(event: MessageEvent<ToScene>): void {
       break;
     }
     case "handles":
+    case "duration":
+      if (data.seconds === duration) break;
+      duration = data.seconds;
+      if (ready) transport.refresh();
+      handlesChanged();
+      break;
       handlesWanted = data.on === true;
       // Somebody new looks, who has not heard anything yet.
       handlesText = undefined;
@@ -492,6 +501,9 @@ function installApi(project: LoadedProject): void {
       view: Object.freeze({ width, height, pixelRatio, format, language }),
       asset,
       frame,
+      get duration() {
+        return duration;
+      },
       object: (id: unknown, options: unknown) => {
         const object = objects.register(id, options, misused);
         places.note(object, options);
