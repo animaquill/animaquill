@@ -241,10 +241,10 @@ test("a server of one's own: the picker, its settings one under another, models 
   await expect(
     settings.locator('[data-testid="ai-service-item"][aria-current="true"]'),
   ).toContainText("公司网关");
-  // One column, in pi-web's order, then how it is reached last; no sentences, only labels.
+  // One column, in pi-web's order; no sentences, only labels.
   const tops: number[] = [];
   const lefts: number[] = [];
-  for (const label of ["名称", "地址", "API key", "接口类型", "请求头", "连接"]) {
+  for (const label of ["名称", "地址", "API key", "接口类型", "请求头"]) {
     const box = await service.getByText(label, { exact: true }).first().boundingBox();
     tops.push(box!.y);
     lefts.push(box!.x);

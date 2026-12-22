@@ -216,7 +216,7 @@ test.describe("the start page with folders", () => {
     await newInFolder(page, "课程片头", "intro");
     await close(page);
     const link = projectCard(page, "课程片头").getByRole("link");
-    await expect(link).toHaveAttribute("href", /^\/p\//);
+    await expect(link).toHaveAttribute("href", /^http:\/\/[^/]+\/p\/[^/]+$/);
     const opening = context.waitForEvent("page");
     await link.click({ modifiers: ["ControlOrMeta"] });
     const other = await opening;

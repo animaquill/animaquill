@@ -5,7 +5,7 @@ import { isBuiltInSoundId } from "./transitions.ts";
 
 /**
  * Where people are in the explorer: which source of resources, and which resource. This is the
- * state of the window, not of the project
+ * state of the window, not of the project.
  */
 
 /** The places of the tree of sources, in the order they show. */

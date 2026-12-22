@@ -156,7 +156,7 @@ export const InputArea = forwardRef<
   const choose = () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/* ";
+    input.accept = "image/*";
     input.multiple = true;
     input.addEventListener("change", () => addFiles([...(input.files ?? [])]));
     input.click();

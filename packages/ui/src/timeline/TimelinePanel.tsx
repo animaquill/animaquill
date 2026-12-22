@@ -1075,7 +1075,7 @@ function Surface({
       const current = join.join.transition;
       const align = current.align ?? "center";
       // Where it is around the cut, and taking it away. Another one takes its place from the
-      // transitions tab
+      // transitions tab.
       showMenu({
         x,
         y,
