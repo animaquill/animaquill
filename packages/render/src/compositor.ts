@@ -2,7 +2,14 @@
 /// <reference path="./virtual.d.ts" />
 import code from "virtual:animaquill-scene-runtime";
 import soundCode from "virtual:animaquill-sound-runtime";
-import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type VideoSample } from "mediabunny";
+import {
+  ALL_FORMATS,
+  BlobSource,
+  Input,
+  VideoSampleSink,
+  type VideoSample,
+  EncodedPacketSink,
+} from "mediabunny";
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { pictureFormatIn } from "@animaquill/media/pictures";
 import {
@@ -13,6 +20,7 @@ import {
   effectWorksAt,
   fitIn,
   layerMatrix,
+  mediaTimeOf,
   multiply,
   transformPoint,
   viewMatrix,
@@ -22,7 +30,7 @@ import {
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
-import { showsAt } from "./cursor.ts";
+import { showsAt, type FrameSource } from "./cursor.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
 import { PlaybackHealth } from "./health.ts";
@@ -102,7 +110,7 @@ const TIMINGS_EVERY_MS = 500;
 const PAINTED_EVERY_MS = 250;
 
 interface VideoFile {
-  readonly sink: VideoSampleSink;
+  readonly source: FrameSource<VideoSample>;
   readonly input: Input;
   /** As it shows, for telling which videos are hard to decode. */
   readonly width: number;
@@ -213,7 +221,7 @@ function imageOf(id: string, file: Blob): Promise<OpenedImage | undefined> {
   return image;
 }
 
-/** What the image of a layer shows at a moment, which for one that moves goes by the clip's clock. */
+/** What the image of a layer shows at a moment, which for one that moves goes by its media. */
 async function imagePictureOf(
   layer: RenderLayer,
   id: string,
@@ -223,7 +231,7 @@ async function imagePictureOf(
   const opening = imageOf(id, file);
   const image = await opening;
   try {
-    return await image?.at(clockOf(layer, seconds), layer.loop === true);
+    return await image?.at(mediaTimeOf(layer, seconds), layer.loop === true);
   } catch (error) {
     // Let go of meanwhile, for another file: the next frame has that one.
     if (images.get(id) !== opening) return undefined;
@@ -295,7 +303,14 @@ async function openVideo(
   const track = await input.getPrimaryVideoTrack();
   if (track && (await track.canDecode())) {
     const { displayWidth: width, displayHeight: height } = track;
-    return { sink: new VideoSampleSink(track), input, width, height, standsFor };
+    const sink = new VideoSampleSink(track);
+    const packets = new EncodedPacketSink(track);
+    const source: FrameSource<VideoSample> = {
+      samples: (seconds) => sink.samples(seconds),
+      keyframeBefore: async (seconds) =>
+        (await packets.getKeyPacket(seconds, { metadataOnly: true }))?.timestamp,
+    };
+    return { source, input, width, height, standsFor };
   }
   input.dispose();
   cannotDecode(id, file, standsFor);
@@ -363,7 +378,7 @@ async function pictureOf(layer: RenderLayer, frame: PendingFrame): Promise<Pictu
 const videoParts: VideoLayerParts<VideoFile, VideoSample> = {
   fileOf: (id) => files.get(id),
   videoOf,
-  frameAt: (layer, id, video, seconds) => reads.frameAt(layer, id, video.sink, seconds),
+  frameAt: (layer, id, video, seconds) => reads.frameAt(layer, id, video.source, seconds),
   readFailed(id, file, video, error) {
     // A stand-in that cannot be read, such as one that went away, gives way to the video.
     if (video.standsFor) cannotDecode(id, file, video.standsFor, error);
@@ -382,7 +397,7 @@ async function getReady(layer: RenderLayer, seconds: number): Promise<void> {
     return;
   }
   const video = await videoOf(source.file, file);
-  if (video) await reads.prepare(layer, source.file, video.sink, seconds);
+  if (video) await reads.prepare(layer, source.file, video.source, seconds);
 }
 
 /** When each file was last needed, for letting go of the ones that have not been for longest. */
@@ -799,7 +814,7 @@ async function paintStill(seconds: number): Promise<void> {
     video: async (layer, id, file) => {
       const video = await videoOf(id, file);
       if (!video) return undefined;
-      const read = await reads.frameAt(layer, id, video.sink, seconds);
+      const read = await reads.frameAt(layer, id, video.source, seconds);
       return read.frame && videoPicture(read.frame, video.standsFor);
     },
     scene: async ({ id }) => {

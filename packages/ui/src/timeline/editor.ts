@@ -19,8 +19,6 @@ import {
   effectsOf,
   longestJoin,
   projectFrameRate,
-  isTimeless,
-  sourceLength,
   timelineLength,
   trackKindFor,
   type ClipState,
@@ -30,6 +28,7 @@ import {
   type WholeJoin,
   type CommandFailure,
   placedSections,
+  clockRange,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -5041,13 +5040,9 @@ export class TimelineEditor implements TouchTarget {
         this.#clampScroll();
         this.#viewEmitter.emit();
       },
-      sourceLength: (clip) => {
+      clockRange: (clip) => {
         const state = this.#store?.getState();
-        return state && sourceLength(state, clip);
-      },
-      isTimeless: (clip) => {
-        const state = this.#store?.getState();
-        return state !== undefined && isTimeless(state, clip);
+        return state ? clockRange(state, clip) : {};
       },
       select: (clips) => this.#select(this.#withLinked(clips)),
       selectTransition: (clip, edge) => this.selectTransition(clip, edge),

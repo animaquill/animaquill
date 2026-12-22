@@ -21,8 +21,7 @@ export interface PropertySection {
 function pictureGroupOf(path: string): "transform" | "opacity" | "speed" | undefined {
   if (path.startsWith("transform.") || path === "fit") return "transform";
   if (path === "opacity" || path === "blend") return "opacity";
-  if (path === "time.speed" || path === "audio.pitch" || path === "audio.preservePitch")
-    return "speed";
+  if (path === "audio.pitch" || path === "audio.preservePitch") return "speed";
   return undefined;
 }
 

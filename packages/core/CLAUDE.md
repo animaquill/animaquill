@@ -13,7 +13,10 @@
 - 判断属性是不是动画用 `isAnimation`：数组也有 `keys`。
 - 会挪动片段边缘的命令（移动、修剪、改时长、覆盖着放下）开头用 `joinsTogether` 记下首尾相接的衔接转场，最后用 `followJoins`：两边还相接就跟着走（包括换轨道），分开了就同一步删掉，结果里写 `joinsRemoved`。文件导入和多方同时改造成的分开不删，留给问题列表。
 - 衔接转场在哪里生效、各占两边多少，都用 `src/joins.ts`，不要自己算。
-- 会动的图片也是 `image`，时长在素材的 `info.duration`。片段有没有开头一律问 `isTimeless`，不要按 `source.kind` 判断。它放完停在最后一帧，所以右端不设上限（`sourceLength` 没有值）；要知道内容到哪里为止（转场的余量）问 `contentLength`。
+- 会动的图片也是 `image`，时长在素材的 `info.duration`。片段有没有开头、能不能变速一律问 `isTimeless`、`isTimed`，不要按 `source.kind` 判断。它放完停在最后一帧，所以右端不设上限（`clockRange` 没有 `to`）；要知道内容到哪里为止（转场的余量）问 `contentRange`。
+- 片段时钟永远和时间轴同速，素材时间只从 `src/clip-time.ts`（精确，给命令）和 `src/time-map.ts`（浮点，给画面、声音、场景，不带 core 的其余部分）来，不要自己写 `offset + …`。素材露到哪里是 `clockRange`，画面和声音的素材时刻是 `mediaTimeOf`。
+- `time.until` 是片段结尾在素材里的准确位置，凡是让结尾落到素材别处的命令（修剪、切开、滑移、改 offset）都要用 `withoutUntil` 去掉它，不然下次改速度会少几帧。
+- 改速度时关键帧、效果范围、差异、试改都在 `src/speed-edits.ts` 里换算，连带的片段怎么走在 `src/time-warp.ts`。
 - 段落、轨道、片段在一条时间轴里共用一套 ID，新建它们的命令按整条时间轴查重。
 - 时间轴有多长只问 `src/model.ts` 的 `placedSections`、`timelineLength`，不读 `Section.duration`：最后一段可以没写时长，那就到最后一个片段的结尾为止（新项目就是这样），空时间轴的长度是 0。
 

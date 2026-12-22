@@ -10,14 +10,18 @@ import {
   formatTime,
   isAnimation,
   parseTime,
+  multiply,
   subtract,
+  toSeconds,
+  ClipTime,
   type Animation,
   type Rational,
 } from "@animaquill/schema";
 import { z } from "zod";
 import { laterValue, looksLikeClockMoved } from "./clip-edits.ts";
+import { convertedBy, stretchOf, timeOf } from "./clip-time.ts";
 import { checkWrite } from "./commands.ts";
-import { CommandError, fail, type ClipFact } from "./draft.ts";
+import { CommandError, factTakenBack, fail, type ClipFact } from "./draft.ts";
 import { failureOf, paramIssues } from "./failures.ts";
 import { clipEnd, clipOffset, clipStart, entryOf, type ClipState } from "./model.ts";
 
@@ -48,6 +52,10 @@ const MAX_SET_ASIDE = 200;
 const SET_ASIDE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** What happened to the clock of a clip: all on it moved, or its speed changed. */
+type ClockStep = Without<Extract<ClipFact, { readonly kind: "clock" | "retimed" }>, "clip">;
+type Without<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
 /** One property that is being tried out. */
 export interface TrialChange {
   /** What the project held when this started. Anything else there now came from somebody else. */
@@ -55,10 +63,10 @@ export interface TrialChange {
   /** What it is being tried with. Undefined takes the property away. */
   readonly value: PropertyValue | undefined;
   /**
-   * How far the clock of the clip went since, where the keys do not fit on it any more: they would
-   * end up before it starts. They stay as they are and get set aside, until the clock comes back.
+   * What happened to the clock of the clip since, where the keys do not fit on it any more: they
+   * would end up before it starts. They stay as they are and get set aside, until it comes back.
    */
-  readonly moved?: string;
+  readonly moved?: readonly ClockStep[];
   /** When this got set aside, in milliseconds since 1970. */
   readonly asideSince?: number;
 }
@@ -106,8 +114,8 @@ interface Touch {
   readonly clip: string;
   readonly path: string;
   readonly change: TrialChange | undefined;
-  /** How far that clock had moved by then, compared to when this started. */
-  readonly clock: Rational;
+  /** What had happened to that clock by then, since this started. */
+  readonly clock: readonly ClockStep[];
 }
 
 /**
@@ -121,6 +129,8 @@ interface Step {
   after: number;
 }
 
+/** What happened to the clocks of clips. */
+type Clocks = Map<string, readonly ClockStep[]>;
 type Clips = Readonly<Record<string, ClipState>>;
 type Entries = Map<string, ReadonlyMap<string, TrialChange>>;
 
@@ -128,13 +138,24 @@ const NO_CHANGES: TrialChanges = new Map();
 const NO_CLIPS: Clips = {};
 const DONE: TrialResult = { ok: true };
 
+const StoredTime = z.string().regex(TIME_PATTERN);
+const StoredStep = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("clock"), by: StoredTime }),
+  z.strictObject({
+    kind: z.literal("retimed"),
+    from: ClipTime.optional(),
+    to: ClipTime.optional(),
+    keys: StoredTime.optional(),
+  }),
+]);
+
 /** A property as it gets kept on this device. */
 const StoredChange = z.strictObject({
   clip: Id,
   path: PropertyPath,
   base: PropertyValue.optional(),
   value: PropertyValue.optional(),
-  moved: z.string().regex(TIME_PATTERN).optional(),
+  moved: z.union([z.string().regex(TIME_PATTERN), z.array(StoredStep).max(MAX_STEPS)]).optional(),
   asideSince: z.number().optional(),
 });
 
@@ -178,31 +199,87 @@ function put(entries: Entries, clip: string, path: string, change: TrialChange |
 const isValid = (value: PropertyValue | undefined) =>
   value === undefined || PropertyValue.safeParse(value).success;
 
-const later = (value: PropertyValue | undefined, by: Rational) =>
-  value === undefined ? undefined : laterValue(value, by);
+const NOT_MOVED: readonly ClockStep[] = [];
 
-/**
- * A change on a clock that moved. Keys go along, the way they do in the project. Where they would end
- * up before the clock starts they cannot be saved, so they wait as they are until they fit again.
- */
-function onMovedClock(change: TrialChange, by: Rational): TrialChange {
-  const total = add(change.moved === undefined ? ZERO : parseTime(change.moved), by);
-  const { moved: _moved, ...rest } = change;
-  const value = later(change.value, total);
-  const base = later(change.base, total);
-  if (isValid(value) && isValid(base)) return { ...rest, base, value };
-  return { ...rest, moved: formatTime(total) };
+/** What takes a step of a clock back. */
+const stepBack = (step: ClockStep): ClockStep =>
+  withoutClip(factTakenBack({ ...step, clip: "" }) as ClipFact & ClockStep);
+
+const withoutClip = ({ clip: _clip, ...step }: ClockStep & { readonly clip?: string }) =>
+  step as ClockStep;
+
+/** Steps with some more after them: one that takes back the last one leaves neither. */
+function followedBy(steps: readonly ClockStep[], more: readonly ClockStep[]): readonly ClockStep[] {
+  const all = [...steps];
+  for (const step of more) {
+    const last = all.at(-1);
+    if (last && deepEqual(stepBack(last), step)) all.pop();
+    else all.push(step);
+  }
+  return all;
 }
 
+/** What leads from a clock as it was at one moment to how it was at another one. */
+function stepsBetween(from: readonly ClockStep[], to: readonly ClockStep[]): readonly ClockStep[] {
+  let shared = 0;
+  while (shared < from.length && shared < to.length && deepEqual(from[shared], to[shared]))
+    shared += 1;
+  return [...from.slice(shared).toReversed().map(stepBack), ...to.slice(shared)];
+}
+
+function onClock(
+  path: string,
+  value: PropertyValue | undefined,
+  steps: readonly ClockStep[],
+): PropertyValue | undefined {
+  if (value === undefined) return undefined;
+  return steps.reduce(
+    (now, step) =>
+      step.kind === "clock"
+        ? laterValue(now, parseTime(step.by))
+        : convertedBy(
+            step.from,
+            step.to,
+            step.keys === undefined ? undefined : parseTime(step.keys),
+          )(path, now),
+    value,
+  );
+}
+
+/**
+ * A change on a clock that moved, or whose clip changed its speed. Keys go along, the way they do in the project. Where they would end
+ * up before the clock starts they cannot be saved, so they wait as they are until they fit again.
+ */
+function onMovedClock(path: string, change: TrialChange, steps: readonly ClockStep[]): TrialChange {
+  const total = followedBy(change.moved ?? NOT_MOVED, steps);
+  const { moved: _moved, ...rest } = change;
+  const value = onClock(path, change.value, total);
+  const base = onClock(path, change.base, total);
+  if (isValid(value) && isValid(base)) return { ...rest, base, value };
+  return { ...rest, moved: total };
+}
+
+/** How far a clock moved is one time, as long as nothing else happened to it. */
+const storedSteps = (steps: readonly ClockStep[]) =>
+  steps.every((step) => step.kind === "clock")
+    ? formatTime(steps.reduce((sum, { by }) => add(sum, parseTime(by)), ZERO))
+    : [...steps];
+
+const readSteps = (stored: string | readonly unknown[]): readonly ClockStep[] =>
+  typeof stored === "string" ? [{ kind: "clock", by: stored }] : (stored as readonly ClockStep[]);
+
 /** Takes what happened to a clip over to what is tried on it right now. */
-function applyFact(entries: Entries, fact: ClipFact, clocks: Map<string, Rational>): void {
+function applyFact(entries: Entries, fact: ClipFact, clocks: Clocks): void {
   switch (fact.kind) {
-    case "clock": {
-      const by = parseTime(fact.by);
-      clocks.set(fact.clip, add(clocks.get(fact.clip) ?? ZERO, by));
+    case "clock":
+    case "retimed": {
+      const steps = [withoutClip(fact)];
+      clocks.set(fact.clip, followedBy(clocks.get(fact.clip) ?? NOT_MOVED, steps));
       const held = entries.get(fact.clip);
       if (held) {
-        const moved = [...held].map(([path, change]) => [path, onMovedClock(change, by)] as const);
+        const moved = [...held].map(
+          ([path, change]) => [path, onMovedClock(path, change, steps)] as const,
+        );
         entries.set(fact.clip, new Map(moved));
       }
       break;
@@ -239,7 +316,7 @@ function applyFact(entries: Entries, fact: ClipFact, clocks: Map<string, Rationa
 type RenamedFact = Extract<ClipFact, { kind: "renamed" }>;
 
 /** Facts in their order. What one step renames moves all at once, see `applyRenames`. */
-function applyFacts(entries: Entries, facts: readonly ClipFact[], clocks: Map<string, Rational>) {
+function applyFacts(entries: Entries, facts: readonly ClipFact[], clocks: Clocks) {
   let renames: RenamedFact[] = [];
   const rename = () => {
     if (renames.length > 0) applyRenames(entries, renames);
@@ -353,6 +430,40 @@ function clockByKeys(was: ClipState, now: ClipState): Rational | "mixed" | undef
   return found;
 }
 
+/**
+ * How the clock of a clip changed that has another speed now: its keys say it, or else its length,
+ * which goes with its speed when somebody changes that and stays when a file only says another one.
+ */
+function retimedBetween(was: ClipState, now: ClipState): ClipFact | undefined {
+  const [from, to] = [timeOf(was), timeOf(now)];
+  const fact = { kind: "retimed", clip: was.id, ...(from && { from }), ...(to && { to }) } as const;
+  const kept = subtract(clipOffset(now), clipOffset(was));
+  const before = effectiveProperties(was);
+  const after = effectiveProperties(now);
+  const animated = Object.keys(before).filter((path) => {
+    const other = entryOf(after, path);
+    return isAnimation(before[path] as PropertyValue) && other !== undefined && isAnimation(other);
+  });
+  const goBy = (by: Rational | undefined) => {
+    const convert = convertedBy(from, to, by);
+    return animated.every((path) =>
+      deepEqual(convert(path, before[path] as PropertyValue), after[path]),
+    );
+  };
+  if (animated.length > 0) {
+    if (goBy(undefined)) return fact;
+    return goBy(kept) ? { ...fact, keys: formatTime(kept) } : undefined;
+  }
+  const ratio = stretchOf(from, to);
+  const length = ratio && multiply(parseTime(was.duration), ratio);
+  // Its end went to the nearest frame, of whatever rate.
+  const off = length && Math.abs(toSeconds(subtract(length, parseTime(now.duration))));
+  return off !== undefined && off <= SLOWEST_FRAME ? fact : undefined;
+}
+
+/** Two ends that both went to the nearest frame, at the slowest rate that anybody edits with. */
+const SLOWEST_FRAME = 1 / 12;
+
 interface Guess {
   readonly facts: readonly ClipFact[];
   /** Something happened that may have meant more, and nothing was done about it. */
@@ -378,7 +489,11 @@ function guessFacts(before: Clips, after: Clips, held: ReadonlySet<string>): Gue
     const was = entryOf(before, id);
     const now = entryOf(after, id);
     if (!was || !now || was === now) continue;
-    if (!sameSpan(was, now)) {
+    if (!deepEqual(timeOf(was), timeOf(now))) {
+      const retimed = retimedBetween(was, now);
+      if (retimed) facts.push(retimed);
+      else unsure = true;
+    } else if (!sameSpan(was, now)) {
       const by = clockByKeys(was, now);
       if (by === "mixed" || (by === undefined && looksLikeClockMoved(was, now))) unsure = true;
       else if (by && compare(by, ZERO) !== 0) {
@@ -398,14 +513,14 @@ function guessFacts(before: Clips, after: Clips, held: ReadonlySet<string>): Gue
 function touchesBetween(
   from: TrialChanges,
   to: TrialChanges,
-  clocks: ReadonlyMap<string, Rational>,
+  clocks: ReadonlyMap<string, readonly ClockStep[]>,
 ): readonly Touch[] {
   const touches: Touch[] = [];
   for (const clip of new Set([...from.keys(), ...to.keys()])) {
     const was = from.get(clip);
     const now = to.get(clip);
     if (was === now) continue;
-    const clock = clocks.get(clip) ?? ZERO;
+    const clock = clocks.get(clip) ?? NOT_MOVED;
     for (const path of new Set([...(was?.keys() ?? []), ...(now?.keys() ?? [])])) {
       const change = was?.get(path);
       if (change !== now?.get(path)) touches.push({ clip, path, change, clock });
@@ -447,8 +562,8 @@ export class Trial {
   readonly #returning = new Map<number, readonly Touch[]>();
   /** The clips as they were the last time this looked. */
   #seen: Clips;
-  /** How far the clocks of clips moved while this was looking, for steps from before that. */
-  readonly #clocks = new Map<string, Rational>();
+  /** What happened to the clocks of clips while this was looking, for steps from before that. */
+  readonly #clocks: Clocks = new Map();
 
   constructor(store: ProjectStore, timeline: string) {
     this.#store = store;
@@ -648,11 +763,12 @@ export class Trial {
       clip,
       path,
       change: next.get(clip)?.get(path),
-      clock: this.#clocks.get(clip) ?? ZERO,
+      clock: this.#clocks.get(clip) ?? NOT_MOVED,
     }));
     for (const { clip, path, change, clock } of touches) {
-      const by = subtract(this.#clocks.get(clip) ?? ZERO, clock);
-      put(next, clip, path, change && compare(by, ZERO) !== 0 ? onMovedClock(change, by) : change);
+      const steps = stepsBetween(clock, this.#clocks.get(clip) ?? NOT_MOVED);
+      const moved = change && steps.length > 0 ? onMovedClock(path, change, steps) : change;
+      put(next, clip, path, moved);
     }
     this.#withoutSaved(next);
     this.#entries = next;
@@ -718,7 +834,7 @@ export class Trial {
           path,
           ...(base === undefined ? {} : { base }),
           ...(value === undefined ? {} : { value }),
-          ...(moved === undefined ? {} : { moved }),
+          ...(moved === undefined ? {} : { moved: storedSteps(moved) }),
           ...(asideSince === undefined ? {} : { asideSince }),
         };
       }),
@@ -762,7 +878,7 @@ export class Trial {
         const change: TrialChange = {
           base,
           value,
-          ...(moved === undefined ? {} : { moved }),
+          ...(moved === undefined ? {} : { moved: readSteps(moved) }),
           ...(asideSince === undefined ? {} : { asideSince }),
         };
         this.#beneathSteps(id, path, change);
@@ -897,7 +1013,7 @@ export class Trial {
     );
     for (const fact of facts) {
       if (fact.kind !== "joined") continue;
-      const clock = this.#clocks.get(fact.piece) ?? ZERO;
+      const clock = this.#clocks.get(fact.piece) ?? NOT_MOVED;
       for (const path of entries.get(fact.clip)?.keys() ?? []) {
         if (entries.get(fact.piece)?.has(path) === true) continue;
         touches.push({ clip: fact.piece, path, change: undefined, clock });

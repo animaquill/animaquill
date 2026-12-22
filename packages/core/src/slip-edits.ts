@@ -1,4 +1,12 @@
-import { ZERO, add, compare, formatTime, subtract, type Rational } from "@animaquill/schema";
+import {
+  ZERO,
+  add,
+  compare,
+  formatTime,
+  subtract,
+  type Rational,
+  parseTime,
+} from "@animaquill/schema";
 import {
   clipPath,
   extendToFit,
@@ -11,6 +19,7 @@ import {
   timelineOf,
   trimClip,
   type Span,
+  setTime,
 } from "./clip-edits.ts";
 import { fail, type Draft } from "./draft.ts";
 import { nameOf, named } from "./failures.ts";
@@ -19,11 +28,10 @@ import {
   clipOffset,
   clipStart,
   entryOf,
-  isTimeless,
-  sourceLength,
   type ClipState,
   type TimelineState,
 } from "./model.ts";
+import { clockRange, mediaLength, withoutUntil } from "./clip-time.ts";
 
 /*
  * Slip, slide and roll, as video editors have them: edits that change what clips show or where
@@ -111,17 +119,26 @@ export function checkNoNewOverlap(
   }
 }
 
-/** Where a clock reads at the end of a clip at a span, and whether its media goes on that long. */
+/** Whether the media of a clip goes from where its clock reads at a span up to its end. */
 function checkSource(draft: Draft, clip: ClipState, span: Span): void {
   const offset = add(clipOffset(clip), subtract(span.from, clipStart(clip)));
-  if (compare(offset, ZERO) < 0 && !isTimeless(draft.state, clip)) {
+  const { from, to } = clockRange(draft.state, clip);
+  if (from && compare(offset, from) < 0) {
     fail("source-start", { clip: clip.id, ...nameOf(clip) });
   }
-  const length = sourceLength(draft.state, clip);
   const clockAtEnd = add(clipOffset(clip), subtract(span.to, clipStart(clip)));
-  if (length && compare(clockAtEnd, length) > 0) {
+  if (to && compare(clockAtEnd, to) > 0) {
     fail("source-end", { clip: clip.id, ...nameOf(clip) });
   }
+}
+
+/** The moment that a clip standing still shows, `by` later in its media, which has to have it. */
+function stillAt(draft: Draft, clip: ClipState, by: Rational): string {
+  const at = add(parseTime(clip.time?.zero ?? "0"), by);
+  if (compare(at, ZERO) < 0) fail("source-start", { clip: clip.id, ...nameOf(clip) });
+  const length = mediaLength(draft.state, clip);
+  if (length && compare(at, length) > 0) fail("source-end", { clip: clip.id, ...nameOf(clip) });
+  return formatTime(at);
 }
 
 function checkSpan(clip: ClipState, span: Span): void {
@@ -183,19 +200,27 @@ export function slipClips(
   const target = timelineOf(draft, timeline);
   const clips = ids.map((id) => clipIn(target, id));
   for (const clip of clips) {
+    if (clip.time?.speed === 0) stillAt(draft, clip, by);
     const span = spanOf(clip);
     // The same as its frame going by as much over content that stays.
     checkSource(draft, clip, { from: add(span.from, by), to: add(span.to, by) });
   }
   if (compare(by, ZERO) === 0) return;
   for (const clip of clips) {
-    const offset = add(clipOffset(clip), by);
-    if (compare(offset, ZERO) >= 0) {
-      setOffset(draft, timeline, clip, offset);
+    if (clip.time?.speed === 0) {
+      setTime(draft, timeline, clip, { ...clip.time, zero: stillAt(draft, clip, by) });
       continue;
     }
-    moveClockForward(draft, timeline, clip, subtract(ZERO, offset));
-    setOffset(draft, timeline, timelineOf(draft, timeline).clips[clip.id] as ClipState, ZERO);
+    const offset = add(clipOffset(clip), by);
+    const now = () => timelineOf(draft, timeline).clips[clip.id] as ClipState;
+    if (compare(offset, ZERO) >= 0) setOffset(draft, timeline, clip, offset);
+    else {
+      moveClockForward(draft, timeline, clip, subtract(ZERO, offset));
+      setOffset(draft, timeline, now(), ZERO);
+    }
+    // It ends at another moment of its media now, even when that is less than a frame away.
+    const { time } = now();
+    if (time?.until !== undefined) setTime(draft, timeline, now(), withoutUntil(time));
   }
 }
 

@@ -2,7 +2,9 @@ import type { MixPlan, MixSound, SoundLayer } from "@animaquill/core";
 import { readSamples, type SampleReader } from "./engine/decode.ts";
 import { MixEngine } from "./engine/engine.ts";
 import { MIX_RATE } from "./engine/resample.ts";
-import { SampleStore, type DecodedChunk } from "./engine/samples.ts";
+import { SampleStore, type DecodedChunk, firstFrameOf } from "./engine/samples.ts";
+import { fileReader } from "./time/reader.ts";
+import { readerOf } from "./time/resample.ts";
 
 /** What a mix is rendered at. Every encoder takes it, and video works with it. */
 export const MIX_SAMPLE_RATE = MIX_RATE;
@@ -55,9 +57,9 @@ export interface MixedPiece {
 interface Stream {
   readonly chunks: AsyncIterator<DecodedChunk>;
   readonly store: SampleStore;
-  /** Seconds in the file up to which it was read. */
+  /** Up to where it was read, on the clock of its clip, which is the time in its file. */
   read: number;
-  /** Seconds in the file from which on what was read is still here. */
+  /** From where on, there too, what was read is still here. */
   held: number;
   done: boolean;
 }
@@ -67,8 +69,8 @@ const BACK_TOLERANCE = 1e-6;
 /** Further ahead than this is quicker to get to by finding the place than by reading through. */
 const SKIP_AHEAD_SECONDS = 5;
 
-/** Where a moment of the timeline is in the file of a sound. */
-const toFile = (sound: SoundLayer, seconds: number) => seconds - sound.start + sound.offset;
+/** Where a moment of the timeline is on the clock of a sound: in its file, at its own speed. */
+const toClock = (sound: SoundLayer, seconds: number) => seconds - sound.start + sound.offset;
 
 /**
  * Mixes what a plan says, one piece of the timeline at a time, with the mix engine (`MixEngine`),
@@ -139,27 +141,28 @@ export class SoundMixer {
     const file = own ?? (await this.#options.fileOf(sound.file).catch(() => undefined));
     if (!file) throw new SoundFailed(sound, "missing-file");
     const read = this.#options.read ?? readSamples;
+    const reader = readerOf(sound, fileReader(sound.file, file, read));
     // Before the file begins there is nothing to read: it is silent there.
-    const begin = Math.max(from - MARGIN_SECONDS, 0);
-    const chunks = read(file, begin, toFile(sound, sound.end) + MARGIN_SECONDS)[
-      Symbol.asyncIterator
-    ]();
-    return { chunks, store: new SampleStore(), read: begin, held: from, done: false };
+    const first = firstFrameOf(sound);
+    const begin = Math.max(from - MARGIN_SECONDS, first);
+    const reading = reader.read(begin, toClock(sound, sound.end) + MARGIN_SECONDS);
+    const chunks = reading[Symbol.asyncIterator]();
+    return { chunks, store: new SampleStore(first), read: begin, held: from, done: false };
   }
 
   /** Has the samples of a sound from `from` up to `to` on the timeline read, and those around. */
   async #read(sound: MixSound, from: number, to: number): Promise<void> {
-    const fileFrom = toFile(sound, from);
-    const fileTo = toFile(sound, to);
+    const clockFrom = toClock(sound, from);
+    const clockTo = toClock(sound, to);
     let stream = this.#streams.get(sound.id);
     const elsewhere =
       stream &&
-      (fileFrom + BACK_TOLERANCE < stream.held ||
+      (clockFrom + BACK_TOLERANCE < stream.held ||
         // Past the end of the file there is nothing to get to: a clip can be longer than its file.
-        (!stream.done && fileFrom - stream.read > SKIP_AHEAD_SECONDS));
+        (!stream.done && clockFrom - stream.read > SKIP_AHEAD_SECONDS));
     if (!stream || elsewhere) {
       if (stream) this.#end(sound.id);
-      stream = await this.#open(sound, fileFrom);
+      stream = await this.#open(sound, clockFrom);
       this.#streams.set(sound.id, stream);
     }
     const { store } = stream;
@@ -168,12 +171,12 @@ export class SoundMixer {
     // last one read, by as much as limiters look ahead: that is still here, and opening the file
     // again for it would be heard, because a decoder that starts in the middle is not where one that
     // got there is.
-    stream.held = fileFrom;
+    stream.held = clockFrom;
     if (rate !== undefined) {
-      store.keepOnly(Math.floor((fileFrom - MARGIN_SECONDS) * rate), Number.POSITIVE_INFINITY);
+      store.keepOnly(Math.floor((clockFrom - MARGIN_SECONDS) * rate), Number.POSITIVE_INFINITY);
     }
     try {
-      while (!stream.done && stream.read < fileTo + MARGIN_SECONDS) {
+      while (!stream.done && stream.read < clockTo + MARGIN_SECONDS) {
         const next = await stream.chunks.next();
         if (next.done) {
           stream.done = true;

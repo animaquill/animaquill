@@ -6,8 +6,18 @@
  * the person wrote stays, and the same again after the project was closed and opened, and when
  * some of it went back, and was done again, part by part before.
  */
-import { add, compare, createProject, parseTime, writeProject } from "@animaquill/schema";
+import {
+  add,
+  compare,
+  createProject,
+  formatTime,
+  parseTime,
+  subtract,
+  writeProject,
+  type Rational,
+} from "@animaquill/schema";
 import { afterAll, describe, expect, it } from "vitest";
+import { mediaMoment } from "./clip-time.ts";
 import { FUZZ, randomFrom, seedIds, type Random } from "./fuzz-support.ts";
 import { clipEnd, clipOffset, clipStart, type ClipState } from "./model.ts";
 import { placeOfNote, type Note } from "./note-edits.ts";
@@ -70,6 +80,14 @@ function open(): ProjectStore {
   return store;
 }
 
+/** Whether a clip shows a time of its video, its edges too. */
+function showsTime(clip: ClipState, time: Rational): boolean {
+  const from = clipOffset(clip);
+  const to = add(from, parseTime(clip.duration));
+  const [first, last] = [mediaMoment(clip.time, from), mediaMoment(clip.time, to)];
+  return compare(first, time) <= 0 && compare(time, last) <= 0;
+}
+
 const videoOf = (clip: ClipState): string =>
   (clip.source as { media?: { asset?: string } }).media?.asset ?? "none";
 const clipsOf = (store: ProjectStore) => store.getState().timelines["main"]!.clips;
@@ -79,7 +97,7 @@ const notesOf = (store: ProjectStore) => store.getState().notes ?? {};
 function aboutOf(store: ProjectStore, note: Note): string | undefined {
   const [target] = note.targets ?? [];
   const clip = target && clipsOf(store)[target.clip];
-  return clip && `${videoOf(clip)}@${note.time}`;
+  return clip && `${videoOf(clip)}@${formatTime(mediaMoment(clip.time, parseTime(note.time)))}`;
 }
 
 /** What shows at a moment of the timeline, when it is one clip and not the edge of one. */
@@ -91,8 +109,8 @@ function shownAt(store: ProjectStore, note: Note): { video: string; time: number
   const [clip] = shown;
   if (!clip || shown.length > 1) return undefined;
   const seconds = (value: { n: bigint; d: bigint }) => Number(value.n) / Number(value.d);
-  const time = seconds(clipOffset(clip)) + seconds(at) - seconds(clipStart(clip));
-  return { video: videoOf(clip), time };
+  const clock = add(clipOffset(clip), subtract(at, clipStart(clip)));
+  return { video: videoOf(clip), time: seconds(mediaMoment(clip.time, clock)) };
 }
 
 function randomEdit(store: ProjectStore, random: Random, origin: Origin): CommandCall {
@@ -115,6 +133,15 @@ function randomEdit(store: ProjectStore, random: Random, origin: Origin): Comman
     () => ({
       type: "timeline.openGap",
       params: { timeline, at: String(within), duration: String(1 + random.int(3)) },
+    }),
+    () => ({
+      type: "clip.setSpeed",
+      params: {
+        timeline,
+        clips: [clip.id],
+        speed: random.pick([0.5, 1, 2]) ?? 1,
+        ripple: random.chance(0.7),
+      },
     }),
     () => ({
       type: "clip.setProperty",
@@ -153,15 +180,10 @@ function checkOnClips(store: ProjectStore, first: Readonly<Record<string, string
     if (note.id.startsWith("two") && !about.startsWith(was.split("@")[0] as string)) continue;
     expect(about, `${where} ${note.id}`).toBe(was);
     // It is on the part that shows that time, as long as one does: what goes back can leave none.
-    const time = parseTime(note.time);
-    const isShown = Object.values(clipsOf(store)).some((clip) => {
-      const [from, length] = [clipOffset(clip), parseTime(clip.duration)];
-      return (
-        videoOf(clip) === about.split("@")[0] &&
-        compare(from, time) <= 0 &&
-        compare(time, add(from, length)) <= 0
-      );
-    });
+    const [video, time] = about.split("@") as [string, string];
+    const isShown = Object.values(clipsOf(store)).some(
+      (clip) => videoOf(clip) === video && showsTime(clip, parseTime(time)),
+    );
     expect(placeOfNote(store.getState(), note)?.shown, `${where} ${note.id}`).toBe(isShown);
     counts.onClip += 1;
   }
@@ -208,6 +230,8 @@ describe.each(Array.from({ length: 120 }, (_, index) => index + 1))(
        */
       const isFree = (id: string) => byParts && !/^(on|note)_/.test(id);
       let rippled = false;
+      // Then other things show at moments that nothing moved, and notes about those stay there.
+      let spedInPlace = false;
       for (let step = 0; step < 10; step++) {
         const origin = isAlone || random.chance(0.5) ? AI : USER;
         const call = randomEdit(store, random, origin);
@@ -217,6 +241,8 @@ describe.each(Array.from({ length: 120 }, (_, index) => index + 1))(
         const params = call.params as { note?: string; changes?: { text: string } };
         if (call.type === "note.update") words[params.note as string] = params.changes!.text;
         if (origin === USER && call.type !== "note.update") rippled = true;
+        const { ripple } = call.params as { ripple?: boolean };
+        if (origin === USER && call.type === "clip.setSpeed" && !ripple) spedInPlace = true;
         checkOnClips(store, about, where);
       }
       const where = `seed ${seed}`;
@@ -275,10 +301,7 @@ describe.each(Array.from({ length: 120 }, (_, index) => index + 1))(
         const isGone = old !== undefined && !before.timelines["main"]!.clips[old];
         const clip = old === undefined ? undefined : clipsOf(store)[old];
         const time = parseTime(start.notes?.[note.id]?.time ?? "0");
-        const isBack =
-          clip !== undefined &&
-          compare(clipOffset(clip), time) <= 0 &&
-          compare(time, add(clipOffset(clip), parseTime(clip.duration))) <= 0;
+        const isBack = clip !== undefined && showsTime(clip, time);
         if (isGone && isBack && !isFree(note.id)) {
           expect(aboutOf(store, note), text).toBe(about[note.id]);
           counts.moved += 1;
@@ -298,7 +321,7 @@ describe.each(Array.from({ length: 120 }, (_, index) => index + 1))(
           ]);
         }
         counts.exact += 1;
-      } else if (result.kept.length === 0) {
+      } else if (result.kept.length === 0 && !spedInPlace) {
         // All of it went back: a note about a moment still shows what it did.
         for (const [id, was] of Object.entries(shown)) {
           if (isFree(id) || shownBefore[id]?.video !== was.video) continue;

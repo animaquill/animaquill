@@ -12,6 +12,7 @@ import {
   frameOf,
   HeldPicture,
   MAX_SCENE_FRAME,
+  paceOf,
   PICTURE_GRACE_MS,
   SceneLayers,
   viewOf,
@@ -88,6 +89,13 @@ class FakeHost implements Host {
 
   evict(source: unknown): void {
     this.evicted.push(source);
+  }
+
+  /** The speeds it was told. */
+  times: unknown[] = [];
+
+  time(time: unknown): void {
+    this.times.push(time);
   }
 
   focusTaken(): void {
@@ -509,6 +517,16 @@ describe("following the time", () => {
     expect(hosts).toHaveLength(1);
   });
 
+  it("knows the last moment of itself that a clip with a speed gets to", () => {
+    const { scenes, hosts } = setup();
+    const time = { zero: 2, direction: 1 as const, speed: 0.5 };
+    scenes.follow(planOf(layer("a", { time })), 12);
+    scenes.handle(CONTENT);
+    expect(hosts[0]?.options.load.duration).toBe(7);
+    scenes.follow(planOf(layer("a", { time: { ...time, zero: 9, direction: -1 } })), 12);
+    expect(hosts[0]?.durations.at(-1)).toBe(9);
+  });
+
   it("goes back like it goes forward", () => {
     const { scenes, hosts, plan } = showing();
     scenes.follow(plan, 15);
@@ -655,6 +673,13 @@ describe("frames and time", () => {
     expect(base.frame).toBe(75);
     // 75 frames are 12.5 seconds in, so that was 10 ms before the moment it says.
     expect(base.at).toBeCloseTo(990);
+  });
+
+  it("a clip with a speed tells its scene, and the frames of the base are its own", () => {
+    const time = { zero: 2, direction: 1 as const, speed: 0.5 };
+    const slow = layer("a", { time, offset: 1 });
+    const base = baseFor(slow, planOf(), { seconds: 12, at: 1000, rate: 1, jump: false });
+    expect(base).toEqual({ frame: 60, at: 1000, rate: 1, time: { map: time, clock: 1 } });
   });
 
   it("a clip that has not started waits for its first frame", () => {
@@ -1654,5 +1679,15 @@ describe("a join that comes while a scene plays", () => {
     expect(hosts[0]?.plays[1]?.frame).toBe(30);
     expect(hosts[0]?.plays[1]?.at).toBeCloseTo(1400, 6);
     expect(hosts[0]?.plays[1]?.rate).toBe(1);
+  });
+});
+
+describe("how well a scene keeps up", () => {
+  const fps = { num: 30, den: 1 };
+  it("is counted in frames of the picture, whatever the speed of its clip", () => {
+    const fast = layer("a", { time: { zero: 0, direction: 1, speed: 4 } });
+    expect(paceOf(fast, 11, 120, fps)).toEqual({ wanted: 30, shown: 30 });
+    expect(paceOf(fast, 11, 112, fps)).toEqual({ wanted: 30, shown: 28 });
+    expect(paceOf(layer("a"), 11, 28, fps)).toEqual({ wanted: 30, shown: 28 });
   });
 });

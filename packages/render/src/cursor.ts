@@ -1,5 +1,5 @@
 import type { RenderLayer } from "@animaquill/core";
-import { TIME_TOLERANCE, clockOf, isShownAt, rangeOf } from "@animaquill/core/view";
+import { TIME_TOLERANCE, isShownAt, mediaTimeOf, rangeOf } from "@animaquill/core/view";
 
 /** Whether a layer is in the picture at a moment, also where a join has it show past its clip. */
 export { isShownAt as showsAt };
@@ -17,12 +17,18 @@ export function comesUpAfter(layer: RenderLayer, seconds: number): boolean {
 }
 
 /**
- * Where in its file a video is at a moment on the timeline: on its own clock, also past its clip for
+ * Going forwards, this much of a file is worth a look for a keyframe on the way: a clip that plays
+ * many times as fast skips past them, and starting over at one is cheaper than decoding all of it.
+ */
+const LOOK_AHEAD_SECONDS = 0.25;
+
+/**
+ * Where in its file a video is at a moment on the timeline: at its own speed, also past its clip for
  * a join, where it stays on its first frame before the file starts. After the last frame there is
  * nothing more to read, so the last one stays.
  */
 export const fileTimeOf = (layer: RenderLayer, seconds: number): number =>
-  Math.max(clockOf(layer, seconds), 0);
+  Math.max(mediaTimeOf(layer, seconds), 0);
 
 /** Where in its file a clip gets read when the playhead is at a moment, if at all. */
 export function readingAt(layer: RenderLayer, seconds: number): number | undefined {
@@ -42,6 +48,8 @@ export interface FrameSource<Frame extends TimedFrame> {
    * Mediabunny does this, which an `async function*` would not.
    */
   samples(seconds: number): AsyncGenerator<Frame, void, unknown>;
+  /** When the last keyframe at or before a moment is, which decoding can start at. */
+  keyframeBefore?(seconds: number): Promise<number | undefined>;
 }
 
 /**
@@ -161,8 +169,7 @@ export class VideoCursor<Frame extends TimedFrame> {
     // each time is another decoder that decodes from a keyframe, for the same frame.
     const since = this.#since;
     const behind = since === undefined || seconds + TIME_TOLERANCE < since;
-    const farAhead = this.#next && seconds - this.#next.timestamp > MAX_WALK_SECONDS;
-    if (behind || farAhead) await this.#restart(seconds, round);
+    if (behind || (await this.#startsOverFor(seconds))) await this.#restart(seconds, round);
     // A frame that starts at this moment is the one that shows, also with a float a little short.
     while (this.#next && this.#next.timestamp <= seconds + TIME_TOLERANCE) {
       this.#current?.close();
@@ -171,6 +178,15 @@ export class VideoCursor<Frame extends TimedFrame> {
       this.#next = await this.#pull();
     }
     return this.#current;
+  }
+
+  /** Whether what is read next is so far before a moment that starting over is the shorter way. */
+  async #startsOverFor(seconds: number): Promise<boolean> {
+    const next = this.#next?.timestamp;
+    if (next === undefined || seconds - next <= LOOK_AHEAD_SECONDS) return false;
+    if (seconds - next > MAX_WALK_SECONDS) return true;
+    const keyframe = await this.#source.keyframeBefore?.(seconds);
+    return keyframe !== undefined && keyframe > next + TIME_TOLERANCE;
   }
 
   async #release(): Promise<void> {

@@ -21,6 +21,11 @@ describe("times as AI reads them", () => {
     expect(
       shownTimes({ start: "131/15", name: "131/15", fps: "30000/1001", range: { from: "1/3" } }),
     ).toEqual({ start: "8.733", name: "131/15", fps: "30000/1001", range: { from: "0.333" } });
+    // What clip.setSpeed answers: seconds of the media and moments of the timeline.
+    expect(shownTimes({ map: [["1/3", "131/15"]], time: { speed: 2, zero: "2/3" } })).toEqual({
+      map: [["0.333", "8.733"]],
+      time: { speed: 2, zero: "0.667" },
+    });
     expect(shownLinks("把 [0:08/22](aq://time?timeline=main&t=131/15) 这里的 1/2 剪掉")).toBe(
       "把 [0:08/22](aq://time?timeline=main&t=8.733) 这里的 1/2 剪掉",
     );

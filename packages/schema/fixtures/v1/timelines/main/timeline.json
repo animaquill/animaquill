@@ -71,6 +71,12 @@
             "media": { "asset": "interview" }
           },
           "offset": "1.5",
+          "time": {
+            "speed": [
+              { "at": "1.5", "speed": 1 },
+              { "at": "7.5", "speed": 0.5 }
+            ]
+          },
           "link": "link_interview",
           "sectionFit": "hold",
           "properties": {
@@ -82,13 +88,7 @@
             },
             "effect.fx_crop.left": 0.1,
             "effect.fx_grade.strength": 0.4,
-            "fit": "cover",
-            "time.speed": {
-              "keys": [
-                { "time": "0", "value": 1 },
-                { "time": "6", "value": 0.5 }
-              ]
-            }
+            "fit": "cover"
           },
           "effects": [
             { "id": "fx_crop", "type": "crop" },

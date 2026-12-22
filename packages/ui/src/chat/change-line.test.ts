@@ -4,7 +4,7 @@ import { loadFixture } from "../../../schema/scripts/fixture.ts";
 import { createI18n } from "../i18n/i18n.ts";
 import { changeLine, rowWords, newPlaceOf } from "./change-line.ts";
 import { rowsOf } from "./change-rows.ts";
-import { fieldName, valueWords } from "./change-value.ts";
+import { fieldName, toldWords, valueWords } from "./change-value.ts";
 import type { TurnChange } from "./summary.ts";
 
 const change = (given: Partial<TurnChange>): TurnChange => ({
@@ -113,6 +113,13 @@ describe("a value, as the editor shows it elsewhere", () => {
       text: "#ff8800",
       color: "#ff8800",
     });
+    expect(text("time", { speed: 1.25, reverse: true, zero: "2" })).toBe("−1.25×");
+    expect(text("time", undefined)).toBe("1×");
+    expect(toldWords(t, "time", '{"speed":0.5,"zero":"12345678…', about)?.text).toBe("0.5×");
+    expect(fieldName(t, "time", about)).toBe("速度");
+    expect(fieldName(t, "time", { change: { ...about.change, kind: "marker" }, state })).toBe(
+      "时间",
+    );
     expect(text("name", "<b>x</b>")).toBe("<b>x</b>");
     expect(text("name", undefined)).toBeUndefined();
     // What people cannot tell anything from is only said to have changed.

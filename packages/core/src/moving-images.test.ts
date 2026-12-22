@@ -1,7 +1,8 @@
 import { createProject, writeProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { handleOf } from "./joins.ts";
-import { isMovingImage, isTimeless, sourceLength, type ClipState } from "./model.ts";
+import { clockRange, isTimeless } from "./clip-time.ts";
+import { isMovingImage, type ClipState } from "./model.ts";
 import { buildRenderPlan } from "./render-plan.ts";
 import { ProjectStore } from "./store.ts";
 
@@ -86,7 +87,7 @@ describe("an image that moves", () => {
   it("goes on past its end with loop, and its layer says so", () => {
     const { store, trim, now } = open({ loop: true });
     expect(trim({ end: "9" })).toBe("ok");
-    expect(sourceLength(store.getState(), now())).toBeUndefined();
+    expect(clockRange(store.getState(), now()).to).toBeUndefined();
     expect(buildRenderPlan(store.getState(), "main")?.layers[0]?.loop).toBe(true);
   });
 

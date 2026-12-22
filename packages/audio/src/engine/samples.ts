@@ -1,3 +1,5 @@
+import type { SoundLayer } from "@animaquill/core";
+
 /**
  * The decoded samples of one sound, by their place in its file, and how they come down to what the
  * mix takes: one channel for mono, two for anything else, by the "speakers" rules of Web Audio,
@@ -83,6 +85,16 @@ export class SampleStore {
   #known: Span[] = [];
   /** Where the last read found its chunk, as reads mostly go on from there. */
   #cursor = 0;
+  /** The first frame there can be anything at: before it nothing is missed. */
+  readonly #first: number;
+
+  /**
+   * A file starts at frame 0. A sound at another speed is on the clock of its clip (see `retimed`),
+   * which can read less than zero: `first` is −Infinity for it.
+   */
+  constructor(first = 0) {
+    this.#first = first;
+  }
 
   /** The rate of the file, once a chunk of it is here. */
   get rate(): number | undefined {
@@ -159,7 +171,7 @@ export class SampleStore {
   /** Whether frames `from` up to `from + count` of the file are all here (or silence). */
   has(from: number, count: number): boolean {
     const to = Math.min(from + count, this.#end);
-    const frame = Math.max(from, 0);
+    const frame = Math.max(from, this.#first);
     if (frame >= to) return true;
     return this.#known.some((span) => span.from <= frame && span.to >= to);
   }
@@ -173,7 +185,7 @@ export class SampleStore {
     if (this.#channels === 2) right.fill(0, at, at + count);
     const to = Math.min(from + count, this.#end);
     // Before the file there is nothing to be missed.
-    let frame = Math.max(from, 0);
+    let frame = Math.max(from, this.#first);
     if (frame >= to) return true;
     const complete = this.#known.some((span) => span.from <= frame && span.to >= to);
     const chunks = this.#chunks;
@@ -212,3 +224,7 @@ export class SampleStore {
     return low;
   }
 }
+
+/** The first frame a sound can have anything at, for its store: see `SampleStore`. */
+export const firstFrameOf = ({ time }: Pick<SoundLayer, "time">): number =>
+  time ? Number.NEGATIVE_INFINITY : 0;

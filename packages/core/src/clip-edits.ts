@@ -9,7 +9,6 @@ import {
   newId,
   parseTime,
   subtract,
-  type Animation,
   type Overrides,
   type PropertyValue,
   type Rational,
@@ -24,13 +23,20 @@ import {
   clipStart,
   effectsOf,
   entryOf,
-  isTimeless,
   orderedSections,
   timelineLength,
   type ClipState,
   type TimelineState,
 } from "./model.ts";
 import { notesAtCut, notesLater, notesOffClips } from "./note-edits.ts";
+import {
+  clockRange,
+  mediaMoment,
+  movedKeys,
+  settledTime,
+  timeOf,
+  withoutUntil,
+} from "./clip-time.ts";
 
 interface CaptionWord {
   readonly text: string;
@@ -140,21 +146,25 @@ function fitFreed(
   }
 }
 
-function laterKeys(animation: Animation, by: Rational): Animation {
-  const keys = animation.keys.map((key) => ({
-    ...key,
-    time: formatTime(add(parseTime(key.time), by)),
-  }));
-  return { ...animation, keys };
-}
-
 /** A value at another place on the clock of its clip. Only keys have a place. */
-export const laterValue = (value: PropertyValue, by: Rational): PropertyValue =>
-  isAnimation(value) ? laterKeys(value, by) : value;
+export { movedKeys as laterValue } from "./clip-time.ts";
+
+/** Writes the `time` of a clip, or takes it away. */
+export function setTime(
+  draft: Draft,
+  timeline: string,
+  clip: ClipState,
+  time: ClipState["time"],
+): void {
+  const path = [...clipPath(timeline, clip.id), "time"];
+  if (time !== undefined) draft.set(path, time);
+  else if (clip.time !== undefined) draft.delete(path);
+}
 
 /**
  * Moves everything on the clock of a clip later. Only needed when a clip grows past the point where
- * its clock reads zero, which is the one thing its clock cannot do by itself.
+ * its clock reads zero, which is the one thing its clock cannot do by itself. Its media stays where
+ * it is, so with a speed the clock reads zero at another moment of it then.
  */
 export function moveClockForward(
   draft: Draft,
@@ -165,8 +175,13 @@ export function moveClockForward(
   draft.note({ kind: "clock", clip: clip.id, by: formatTime(by) });
   notesLater(draft, timeline, clip.id, by);
   const path = clipPath(timeline, clip.id);
+  const time = timeOf(clip);
+  if (time) {
+    const zero = formatTime(mediaMoment(time, subtract(ZERO, by)));
+    setTime(draft, timeline, clip, settledTime({ ...time, zero }));
+  }
   for (const [name, value] of Object.entries(clip.properties ?? {})) {
-    if (isAnimation(value)) draft.set([...path, "properties", name], laterKeys(value, by));
+    if (isAnimation(value)) draft.set([...path, "properties", name], movedKeys(value, by));
   }
   const { source } = clip;
   if (source.kind === "caption" && Array.isArray(source.words)) {
@@ -179,7 +194,7 @@ export function moveClockForward(
   forEachOverride(draft, timeline, clip.id, (changes, overridePath) => {
     for (const [name, change] of Object.entries(changes.properties ?? {})) {
       const later = (value: PropertyValue | undefined) =>
-        value !== undefined && isAnimation(value) ? laterKeys(value, by) : value;
+        value === undefined ? undefined : movedKeys(value, by);
       if (isAnimation(change.value) || (change.base && isAnimation(change.base))) {
         draft.set([...overridePath, "properties", name], {
           value: later(change.value),
@@ -191,13 +206,13 @@ export function moveClockForward(
 }
 
 /** Kinds of clips that can: an image that moves cannot, but only its file says so. */
-const HAS_NO_BEGINNING = new Set(["color", "image", "caption"]);
+export const HAS_NO_BEGINNING = new Set(["color", "image", "caption"]);
 
 /** How far a clip that went from one state to the other would have moved its clock forward. */
 function movedForward(was: ClipState, now: ClipState): Rational {
   const offset = add(clipOffset(was), subtract(clipStart(now), clipStart(was)));
   const grewPastZero =
-    HAS_NO_BEGINNING.has(now.source.kind) &&
+    (HAS_NO_BEGINNING.has(now.source.kind) || now.time !== undefined) &&
     was.duration !== now.duration &&
     compare(offset, ZERO) < 0 &&
     compare(clipOffset(now), ZERO) === 0;
@@ -442,10 +457,13 @@ export function trimClip(
   // Only what changes gets written. Somebody else can move this clip while its end is trimmed.
   if (!startStays) {
     const offset = add(clipOffset(clip), moved);
+    const { from } = clockRange(draft.state, clip);
+    if (from && compare(offset, from) < 0 && compare(moved, ZERO) < 0) {
+      fail("source-start", { clip: clip.id, ...nameOf(clip) });
+    }
     if (compare(offset, ZERO) >= 0) {
       setOffset(draft, timeline, clip, offset);
     } else {
-      if (!isTimeless(draft.state, clip)) fail("source-start", { clip: clip.id, ...nameOf(clip) });
       moveClockForward(draft, timeline, clip, subtract(ZERO, offset));
       setOffset(draft, timeline, clip, ZERO);
     }
@@ -454,6 +472,10 @@ export function trimClip(
   const length = subtract(span.to, span.from);
   const duration = formatTime(length);
   if (duration !== clip.duration) draft.set([...path, "duration"], duration);
+  if (!endStays && clip.time?.until !== undefined) {
+    const now = entryOf(timelineOf(draft, timeline).clips, clip.id) as ClipState;
+    if (now.time) setTime(draft, timeline, now, withoutUntil(now.time));
+  }
   fitTransitions(draft, timeline, clip, length, startStays ? "end" : "start", joined);
   fitEffects(draft, timeline, clip.id, moved, length);
 }
@@ -596,6 +618,7 @@ export function splitClip(
   const path = clipPath(timeline, clip.id);
   const leftLength = subtract(at, clipStart(clip));
   draft.set([...path, "duration"], formatTime(leftLength));
+  if (clip.time?.until !== undefined) setTime(draft, timeline, clip, withoutUntil(clip.time));
   if (clip.exit !== undefined) draft.delete([...path, "exit"]);
   const { exit: _exit, ...left } = clip;
   fitTransitions(draft, timeline, left, leftLength, "end", enter && { enter });

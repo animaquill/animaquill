@@ -231,7 +231,6 @@ describe("when something is wrong with a file", () => {
     ["a rotation as text", "transform.rotation", "90deg"],
     ["an unknown choice", "fit", "stretchy"],
     ["a number for a yes or no", "audio.preservePitch", 1],
-    ["a negative speed", "time.speed", -1],
     ["a pan out of range", "audio.pan", 3],
     ["a negative width", "transform.width", -10],
     ["a display name in a path", "object.秤砣.x", 1],

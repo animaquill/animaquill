@@ -14,6 +14,7 @@ import {
   type ValueType,
 } from "@animaquill/schema";
 import { componentsOf } from "./components.ts";
+import { mediaAt, timeMapOf } from "./clip-time.ts";
 import { sample } from "./curve.ts";
 import {
   clipEnd,
@@ -433,7 +434,9 @@ function isPresent(object: ObjectDescriptor, clip: ClipState, clock: number): bo
  */
 export function objectIsHere(object: ObjectDescriptor, clip: ClipState, clock: number): boolean {
   const { spans } = object;
-  if (spans && !spans.some(([from, to]) => clock >= from && clock < to)) return false;
+  // Spans are in the time of the scene, which is the clock of the clip only at its own speed.
+  const at = spans && mediaAt(timeMapOf(clip), clock);
+  if (at !== undefined && !spans?.some(([from, to]) => at >= from && at < to)) return false;
   return isPresent(object, clip, clock);
 }
 

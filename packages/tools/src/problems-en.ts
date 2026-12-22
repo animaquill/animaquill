@@ -74,6 +74,14 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
     `${str(p.count)} sound effects on this ${str(p.where)} are of a type this editor version does not know (or for pictures); the mix leaves them out`,
   "unsupported-audio-property": (p) =>
     `${str(p.property)} is not applied by this editor version yet; preview and export ignore it`,
+  "unsupported-time": (p) =>
+    p.what === "reverse"
+      ? "playing backwards is not finished in this editor version: preview and export may differ"
+      : p.what === "freeze"
+        ? "a still (speed 0) is not finished in this editor version"
+        : "a speed that changes on the way is not finished in this editor version",
+  "speed-changes-pitch": (p) =>
+    `${str(p.count)} clips on this track have a speed, which changes their pitch in this editor version: faster is higher, slower is lower`,
   "unsupported-loop": () =>
     "loop is not applied to video and sound by this editor version yet: the media does not start again",
   "version-unlisted": (p) =>

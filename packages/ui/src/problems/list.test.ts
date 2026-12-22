@@ -287,6 +287,8 @@ describe("the words of a problem", () => {
     const params: Record<string, ProjectProblem["params"]> = {
       "unsupported-audio-effect": { where: "clip", count: 1 },
       "unsupported-audio-property": { property: "audio.pan" },
+      "unsupported-time": { what: "reverse" },
+      "speed-changes-pitch": { count: 1 },
       "property-mismatch": { path: "x", type: "number" },
     };
     for (const code of [...REFERENCE_CODES, ...UNSUPPORTED_CODES, ...PROPERTY_CODES]) {
@@ -298,7 +300,10 @@ describe("the words of a problem", () => {
     for (const where of ["clip", "track", "master"]) {
       expect(about("unsupported-audio-effect", { where, count: 2 })).not.toContain("problems.");
     }
-    for (const property of ["audio.pan", "audio.pitch", "audio.preservePitch", "time.speed"]) {
+    for (const what of ["reverse", "freeze", "curve"]) {
+      expect(about("unsupported-time", { what })).not.toContain("problems.");
+    }
+    for (const property of ["audio.pan", "audio.pitch", "audio.preservePitch"]) {
       expect(about("unsupported-audio-property", { property })).not.toContain(
         property.slice(0, 0) + "problems.",
       );

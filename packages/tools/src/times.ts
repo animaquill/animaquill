@@ -56,6 +56,10 @@ export const TIME_KEYS: ReadonlySet<string> = new Set([
   "by",
   "length",
   "downbeat",
+  // Of the speed of a clip: `zero` and `until` in its `time`, and what clip.setSpeed answers.
+  "zero",
+  "until",
+  "map",
 ]);
 
 /** A time that three decimals may not give: a fraction, or more decimals. */

@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./cube": "./src/cube.ts",
     "./curve": "./src/curve.ts",
+    "./time-map": "./src/time-map.ts",
     "./view": "./src/view.ts",
     "./look": "./src/look.ts",
     "./output": "./src/output.ts",

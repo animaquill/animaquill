@@ -39,10 +39,10 @@ describe("the groups of the properties tab", () => {
     expect(sectionsOf([params, empty]).map(({ id }) => id)).toEqual(["object:params"]);
   });
 
-  it("put speed in a group of its own, and keep what they do not know with its object", () => {
-    const speed = { path: "time.speed", type: "number" } as const;
+  it("put the pitch in a group of its own, and keep what they do not know with its object", () => {
+    const pitch = { path: "audio.pitch", type: "number" } as const;
     const own = { path: "glow", type: "number" } as const;
-    const visual = { ...CLIP_VISUAL, properties: [...CLIP_VISUAL.properties, speed, own] };
+    const visual = { ...CLIP_VISUAL, properties: [...CLIP_VISUAL.properties, pitch, own] };
     const sections = sectionsOf([visual]);
     expect(sections.map(({ id }) => id)).toEqual([
       "transform",

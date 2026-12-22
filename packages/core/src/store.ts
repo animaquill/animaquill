@@ -2376,7 +2376,14 @@ export class ProjectStore {
     // What files brought says nothing about clips, and goes back to how it was, notes as well. An AI
     // task can say nothing only because a part of it went before: notes still hear what is gone.
     if (!facts && !draft.origin.startsWith("ai:")) return left;
-    const known = isWhole ? facts : facts?.filter(({ kind }) => kind !== "clock");
+    // A speed goes back or stays as one value, which tells whether what it did went.
+    const isSpeedBack = (clip: string) =>
+      [...back].some(({ patch: { path } }) => path[3] === clip && path[4] === "time");
+    const known = isWhole
+      ? facts
+      : facts?.filter(
+          (fact) => fact.kind !== "clock" && (fact.kind !== "retimed" || isSpeedBack(fact.clip)),
+        );
     if (!facts || !isWhole) followShown(draft);
     followNotes(draft, known, moved);
     return left;

@@ -45,13 +45,12 @@ export interface PropertyWriterMessages {
 const NOTHING: PreviewedValues = new Map();
 
 /**
- * Whether keys on a property do something in this version. The pitch of sound and the speed of a
- * clip take only one value yet (see the problems of the project), so recording writes them as
- * values; the volume and the pan of sound take keys.
+ * Whether keys on a property do something in this version. The pitch of sound takes only one value
+ * yet (see the problems of the project), so recording writes it as a value; the volume and the pan
+ * of sound take keys.
  */
 export const keysTakeEffect = (path: string): boolean =>
-  (!path.startsWith("audio.") || path === "audio.volume" || path === "audio.pan") &&
-  path !== "time.speed";
+  !path.startsWith("audio.") || path === "audio.volume" || path === "audio.pan";
 
 /** Where a property is described, among the objects of a clip. */
 function specIn(objects: readonly ObjectDescriptor[], path: string): PropertySpec | undefined {

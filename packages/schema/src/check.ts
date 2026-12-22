@@ -9,7 +9,14 @@ import {
 } from "./effects.ts";
 import { cannotHaveKeys, isAnimation, specValueProblem } from "./properties.ts";
 import { add, compare, parseTime, type Rational } from "./time.ts";
-import type { Clip, ClipSource, Join, Timeline, Track } from "./timeline.ts";
+import {
+  TIMED_KINDS,
+  type Clip,
+  type ClipSource,
+  type Join,
+  type Timeline,
+  type Track,
+} from "./timeline.ts";
 
 type Effect = NonNullable<Clip["effects"]>[number];
 import {
@@ -460,6 +467,10 @@ export function checkProject(project: Project): Problem[] {
         clips.add(clip.id);
         const path = `${trackPath}.clips.${clipIndex}`;
         checkSource(clip.source, file, `${path}.source`);
+        if (clip.time !== undefined && !TIMED_KINDS.includes(clip.source.kind)) {
+          const message = `${clip.source.kind} 片段没有自己的时间，不能变速`;
+          problems.push(error("time-kind", file, `${path}.time`, message));
+        }
         for (const key of stringRefs(clip.properties)) checkString(key, file, `${path}.properties`);
         for (const [property, value] of Object.entries(clip.properties ?? {})) {
           if (cannotHaveKeys(property, value)) {

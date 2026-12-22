@@ -161,8 +161,6 @@ const DESCRIBED: Readonly<Record<string, Described>> = {
       "luminosity",
     ],
   },
-  /** Playback speed: 2 is twice as fast. Keys on it make a speed ramp. */
-  "time.speed": { type: "number", default: 1, min: 0 },
   /** 0 leaves the sound as it is. */
   "audio.volume": { type: "number", unit: "db", default: 0, max: 24 },
   "audio.pan": { type: "number", default: 0, min: -1, max: 1 },
@@ -293,14 +291,16 @@ export const OPEN_PROPERTY_PREFIXES = [
 ] as const;
 
 /**
- * Built-in properties that the format had once and has no more: cropping is an effect now. A file
- * that still has them opens without them, see the project format.
+ * Built-in properties that the format had once and has no more: cropping is an effect now, and
+ * the speed of a clip is its field `time`. A file that still has them opens without them, see the
+ * project format.
  */
 export const RETIRED_PROPERTIES: readonly string[] = [
   "crop.left",
   "crop.top",
   "crop.right",
   "crop.bottom",
+  "time.speed",
 ];
 
 export const isKnownProperty = (path: string): boolean =>

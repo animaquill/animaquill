@@ -35,6 +35,10 @@ const RULES: { readonly [R in InvalidValue["rule"]]: Extract<InvalidValue, { rul
   "noise-needs-numbers": { rule: "noise-needs-numbers", path: "param.tint" },
   "retime-span": { rule: "retime-span", path: "transform.rotation" },
   "keys-collide": { rule: "keys-collide", path: "transform.rotation", time: "1" },
+  "speed-kind": { rule: "speed-kind", clip: "c1", kind: "image" },
+  "speed-range": { rule: "speed-range", clip: "c1", speed: 250, least: 0.1, most: 100 },
+  "speed-or-duration": { rule: "speed-or-duration" },
+  "speed-lengths": { rule: "speed-lengths", path: "duration" },
   "effect-outside": { rule: "effect-outside" },
   "effect-backwards": { rule: "effect-backwards" },
   "replace-same": { rule: "replace-same", kind: "asset", id: "a1" },
@@ -82,6 +86,10 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
   "ripple-blocked": {
     code: "ripple-blocked",
     params: { clips: [{ id: "clip_bed", name: "配乐" }], tracks: ["track_music"] },
+  },
+  "would-vanish": {
+    code: "would-vanish",
+    params: { clips: [{ id: "clip_flash", name: "闪光" }] },
   },
   "not-adjacent": { code: "not-adjacent", params: { from: "c1", to: "c2", why: "gap" } },
   "last-section": { code: "last-section", params: { timeline: "main" } },

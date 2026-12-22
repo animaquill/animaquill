@@ -28,6 +28,7 @@ import {
   type TransitionValues,
   type Value,
   type ValueType,
+  type ClipTime,
 } from "@animaquill/schema";
 import { compileChannel, type Channel, type Channels } from "./curve.ts";
 import { effectFilesOf, plannedFilesOf } from "./effect-files.ts";
@@ -58,6 +59,7 @@ import {
 import type { SoundFade } from "./sound-fades.ts";
 import { madeSoundOf } from "./sound-plan.ts";
 import { stageOf, type Size } from "./view.ts";
+import { timeMapOf, type TimeMap } from "./clip-time.ts";
 
 /** What a picture goes onto, and what is around it there: black, or itself, blurred. */
 export interface OntoFrame {
@@ -179,8 +181,10 @@ export interface RenderLayer {
   /** Seconds on the timeline. */
   readonly start: number;
   readonly end: number;
-  /** What the clock of the clip reads at its start, which for a video is the time in the file. */
+  /** What the clock of the clip reads at its start: without `time`, the time in the file. */
   readonly offset: number;
+  /** How its media goes along its clock, see time-map.ts. Without it both are the same. */
+  readonly time?: TimeMap;
   readonly source: LayerSource;
   /**
    * What it shows starts over when it ends, until the clip does. Only images that move do that so
@@ -223,10 +227,12 @@ export interface SoundLayer {
   readonly start: number;
   readonly end: number;
   /**
-   * The time in the file at `start`. A join can have it start before the file does, or go on past
-   * its end: there it is silent.
+   * What its clock reads at `start`: without `time`, the time in the file. A join can have it start
+   * before the file does, or go on past its end: there it is silent.
    */
   readonly offset: number;
+  /** How the file goes along its clock, see time-map.ts. Without it both are the same. */
+  readonly time?: TimeMap;
   /** 1 is the original volume. */
   readonly gain: number;
   /** Its transitions, which change its gain over their time, see `fadesGainAt`. Without, none. */
@@ -567,11 +573,13 @@ function layerOf(
   const end = toSeconds(clipEnd(clip));
   const shows = joins.from !== undefined || joins.to !== undefined;
   const effects = plannedEffects(clip, state);
+  const time = timeMapOf(clip);
   const layer: RenderLayer | undefined = source && {
     id: clip.id,
     start,
     end,
     offset: toSeconds(clipOffset(clip)),
+    ...(time && { time }),
     source,
     ...(clip.loop && source.kind === "image" && { loop: true as const }),
     // A scene is laid out for its box, so there is nothing to keep in proportion.
@@ -644,16 +652,25 @@ export interface HeldClip {
   readonly start: string;
   readonly duration: string;
   readonly offset?: string;
+  /** Its speed while that changes, null for its own. Without it, the one it has. */
+  readonly time?: ClipTime | null;
 }
 
 /** A timeline with some of its clips where a drag holds them, see `HeldClip`. */
 function withHeld(timeline: TimelineState, held: ReadonlyMap<string, HeldClip>): TimelineState {
   const clips = { ...timeline.clips };
-  for (const [id, { start, duration, offset }] of held) {
+  for (const [id, { start, duration, offset, time }] of held) {
     const clip = entryOf(timeline.clips, id);
     if (!clip) continue;
-    const { offset: _offset, ...rest } = clip;
-    clips[id] = { ...rest, start, duration, ...(offset !== undefined && { offset }) };
+    const { offset: _offset, time: was, ...rest } = clip;
+    const now = time === undefined ? was : (time ?? undefined);
+    clips[id] = {
+      ...rest,
+      start,
+      duration,
+      ...(offset !== undefined && { offset }),
+      ...(now && { time: now }),
+    };
   }
   return { ...timeline, clips };
 }
@@ -883,6 +900,7 @@ function clipSounds(
       const fade = edgeFade(clip, "exit");
       if (fade) fades.push(fade);
     }
+    const time = timeMapOf(clip);
     sounds.push({
       clip,
       track,
@@ -894,6 +912,7 @@ function clipSounds(
         end: toSeconds(end),
         // Its own clock, which reads less before the clip.
         offset: toSeconds(subtract(clipOffset(clip), subtract(clipStart(clip), start))),
+        ...(time && { time }),
         ...(fades.length > 0 && { fades }),
         ...(clip.source.kind === "sound" && { made: true as const }),
       },

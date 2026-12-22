@@ -18,7 +18,7 @@ While it plays, the scene goes along the timeline by itself and draws each frame
 | --- | --- |
 | `aq.runtime` | version of this interface |
 | `aq.view` | `width`, `height`, `pixelRatio`, `format`, `language` |
-| `aq.duration` | where the clip ends, in seconds of the clock that `aq.frame` gives. With the start of the clip cut off, that part counts too; what a transition shows past the end does not. It changes with the length of the clip without opening the scene again, and the callbacks of `aq.frame` run again: read there, a way out stays at the end. A clip cut in two ends its first part at the cut, and the way out plays there too; a boolean param can turn it off on that part |
+| `aq.duration` | where the clip ends, in seconds of the clock that `aq.frame` gives. With the start of the clip cut off, that part counts too; what a transition shows past the end does not. It changes with the length of the clip without opening the scene again, and the callbacks of `aq.frame` run again: read there, a way out stays at the end. With a speed on the clip it is the last moment of the scene the clip gets to. A clip cut in two ends its first part at the cut, and the way out plays there too; a boolean param can turn it off on that part |
 | `aq.asset(id)` | address of an asset. The editor finds the assets of a scene in its code, so `id` is written as a literal: `aq.asset("logo")`. An asset it does not have gives an empty address and a problem. Defaults of `asset` params count as used |
 | `aq.frame(callback)` | calls back for each frame with the seconds; returns a function that stops it |
 | `aq.object(id, options)` | an object with properties that take keyframes, see [objects](#objects-with-keyframes) |
@@ -189,6 +189,15 @@ The timeline has the time, frame by frame, and no real clock does. A scene opens
 - `requestAnimationFrame`, `setTimeout`, `setInterval`, `requestIdleCallback`, `AbortSignal.timeout`, `scheduler.postTask`
 - `Date`, `performance.now` and the rest of `performance`, `document.timeline`, `Event.timeStamp`, `Temporal.Now`
 - `Math.random`, `crypto.getRandomValues`, `crypto.randomUUID`, from a fixed seed
+
+### Clips with a speed
+
+A clip can go faster or slower. The time in the scene goes at that speed, and the code does nothing for it:
+
+- CSS animations, Web Animations, SMIL and `aq.frame` are at that very moment, which can be between two frames, so slow motion is smooth.
+- Timers and `requestAnimationFrame` run on whole frames of the scene only, the same as at its own speed: at half the speed each of them stays for two frames. Faster, all of them run and not all are shown.
+- A moment of the scene looks the same at any speed.
+- Keyframes of params, objects and elements are on the clock of the clip. `aq.param(id, seconds)` still takes seconds of the scene.
 
 ### Going to a moment
 

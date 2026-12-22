@@ -1,4 +1,5 @@
 import type { RenderLayer, RenderPlan, SceneSource } from "@animaquill/core";
+import { rateAt } from "@animaquill/core/time-map";
 import {
   MAX_SCENE_FRAME,
   clockOf,
@@ -6,6 +7,10 @@ import {
   sceneFrameOf as frameOf,
   sceneViewOf,
   viewMatrix,
+  frameInClip,
+  mediaTimeOf,
+  scenePositionAt,
+  sceneTimeOf,
 } from "@animaquill/core/view";
 import {
   OriginPool,
@@ -82,6 +87,7 @@ export type Host = Pick<
   | "pause"
   | "channels"
   | "duration"
+  | "time"
   | "handles"
   | "resolution"
   | "evict"
@@ -156,12 +162,17 @@ interface Run {
   readonly host: Host;
   /** How many pixels of its pictures a unit of the world should take now. */
   capture: number;
-  /** The frame it was last sent to. Undefined while it follows the time. */
+  /**
+   * The frame it was last sent to, which can be between two for a clip with a speed. Undefined
+   * while it follows the time.
+   */
   frame: number | undefined;
   /** It stopped a little past `frame` and stays there, see `#stayIfAhead`. */
   ahead?: boolean;
   /** What it got of what the clip holds for it, by path, as text to tell a change by. */
   readonly sent: Map<string, { readonly value: unknown; readonly text: string }>;
+  /** The speed of the clip as it got it, as text. */
+  time?: string | undefined;
 }
 
 /** Somebody who only takes the picture of one frame. */
@@ -233,13 +244,18 @@ function whenOnScreen(run: () => void): void {
 const isNotCode = ({ kind, message }: SceneProblem) =>
   kind === "error" && message !== undefined && /\bSyntaxError\b/.test(message);
 
+/** Plans come from another page, so the same speed is another object every time. */
+const isSameTime = (one: RenderLayer["time"], other: RenderLayer["time"]): boolean =>
+  one === other || JSON.stringify(one) === JSON.stringify(other);
+
 /** Whether a clip gets to a moment of its scene that no scene can get to, by its offset or rate. */
 export function isOutOfReach(
   layer: RenderLayer,
   { num, den }: RenderPlan["scenes"]["fps"],
 ): boolean {
-  const last = (clockOf(layer, rangeOf(layer).end) * num) / den;
-  return !(last <= MAX_SCENE_FRAME);
+  const { start, end } = rangeOf(layer);
+  const last = Math.max(mediaTimeOf(layer, start), mediaTimeOf(layer, end));
+  return !((last * num) / den <= MAX_SCENE_FRAME);
 }
 
 /** How many pixels of a picture a unit of the world takes, as the camera has it. */
@@ -276,8 +292,34 @@ export function viewOf(layer: RenderLayer, plan: RenderPlan, full: FullPicture =
   };
 }
 
-/** What the clock of a scene reads where its clip ends, also where a join shows it for longer. */
-const endOnClock = (layer: RenderLayer): number => clockOf(layer, layer.end);
+/**
+ * What the clock of a scene reads where its clip ends, also where a join shows it for longer. With
+ * a speed that is the last moment of the scene the clip gets to. One that stands still on a moment
+ * has the rest of its clip after it, or it would show what the scene does at its very end.
+ */
+function endOnClock(layer: RenderLayer): number {
+  if (!layer.time) return clockOf(layer, layer.end);
+  const [first, last] = [mediaTimeOf(layer, layer.start), mediaTimeOf(layer, layer.end)];
+  return first === last ? first + layer.end - layer.start : Math.max(first, last);
+}
+
+/**
+ * The frame a scene should be on and the one it shows. With a speed these are counted in frames of
+ * the picture, one of which can be several of the scene or a part of one.
+ */
+export function paceOf(
+  layer: RenderLayer,
+  seconds: number,
+  frame: number,
+  fps: RenderPlan["scenes"]["fps"],
+): { readonly wanted: number; readonly shown: number } {
+  const { time } = layer;
+  if (!time) return { wanted: frameOf(clockOf(layer, seconds), fps), shown: frame };
+  const wanted = frameInClip(layer, seconds, fps);
+  const rate = rateAt(time, clockOf(layer, seconds));
+  if (rate === 0) return { wanted, shown: wanted };
+  return { wanted, shown: wanted - (scenePositionAt(layer, seconds, fps) - frame) / rate };
+}
 
 /** How a scene follows a time base from its own point of view. */
 export function baseFor(layer: RenderLayer, plan: RenderPlan, base: PlayBase): TimeBase {
@@ -287,6 +329,14 @@ export function baseFor(layer: RenderLayer, plan: RenderPlan, base: PlayBase): T
   // be earlier for a join. Before its clock reads zero it stays on its first frame.
   const from = Math.max(base.seconds, rangeOf(layer).start);
   const at = base.at + ((from - base.seconds) * 1000) / (rate || 1);
+  const time = sceneTimeOf(layer);
+  if (time) {
+    // Its frames are those of the picture, counted from its clip, and the scene knows its speed.
+    const passed = frameInClip(layer, from, fps);
+    const over = ((from - layer.start) * fps.num) / fps.den - passed;
+    const since = (over * fps.den * 1000) / fps.num / (rate || 1);
+    return { frame: passed, at: at - since, rate, time };
+  }
   const exact = (clockOf(layer, from) * fps.num) / fps.den;
   const frame = frameOf(clockOf(layer, from), fps);
   const late =
@@ -485,8 +535,7 @@ export class SceneLayers {
       paces.push({
         layer: layer.id,
         run: current,
-        wanted: frameOf(clockOf(layer, seconds), plan.scenes.fps),
-        shown: picture.frame,
+        ...paceOf(layer, seconds, picture.frame, plan.scenes.fps),
         pictures,
       });
     }
@@ -586,6 +635,7 @@ export class SceneLayers {
     for (const layer of wanted) this.#keepUp(layer, plan);
     this.#forgetContent();
     for (const entry of this.#entries.values()) {
+      this.#sendTime(entry);
       this.#sendValues(entry);
       if (!entry.stopLingering) this.#sendResolution(entry, plan);
     }
@@ -603,6 +653,19 @@ export class SceneLayers {
       };
     }
     return this.#shownLayers.layers.get(layer.id) ?? layer;
+  }
+
+  #tellTime({ layer }: Entry, run: Run): void {
+    const time = sceneTimeOf(layer);
+    const text = time && JSON.stringify(time);
+    if (run.time === text) return;
+    run.time = text;
+    run.host.time(time);
+  }
+
+  /** Where the keys of what the clip holds are goes by its speed. */
+  #sendTime(entry: Entry): void {
+    for (const run of [entry.current, entry.next]) if (run) this.#tellTime(entry, run);
   }
 
   /**
@@ -681,6 +744,7 @@ export class SceneLayers {
     const moved =
       entry.layer.start !== layer.start ||
       entry.layer.offset !== layer.offset ||
+      !isSameTime(entry.layer.time, layer.time) ||
       rangeOf(entry.layer).start !== rangeOf(layer).start;
     entry.stopLingering?.();
     entry.stopLingering = undefined;
@@ -899,6 +963,7 @@ export class SceneLayers {
   /** Time only goes forwards by itself, so getting somewhere else always takes a seek first. */
   #startMoving(entry: Entry, run: Run, plan: RenderPlan): void {
     const { layer } = entry;
+    this.#tellTime(entry, run);
     this.#goTo(entry, run, this.#frameFor(layer, plan));
     if (!this.#base) return;
     run.frame = undefined;
@@ -909,7 +974,7 @@ export class SceneLayers {
   #frameFor(layer: RenderLayer, plan: RenderPlan): number {
     const { start, end } = rangeOf(layer);
     const seconds = Math.min(Math.max(this.#seconds, start), end);
-    return frameOf(clockOf(layer, seconds), plan.scenes.fps);
+    return scenePositionAt(layer, seconds, plan.scenes.fps);
   }
 
   #seek(entry: Entry, plan: RenderPlan): void {

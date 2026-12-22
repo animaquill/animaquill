@@ -3293,6 +3293,7 @@ export class Workbench {
             start: toSeconds(clipStart(clip)),
             end: toSeconds(clipEnd(clip)),
             offset: toSeconds(clipOffset(clip)),
+            ...(clip.time && { time: clip.time }),
           })),
       ),
       assets: Object.entries(state.assets ?? {}).map(([id, { kind, size, info }]) => {

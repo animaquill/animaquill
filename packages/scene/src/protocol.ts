@@ -1,5 +1,6 @@
 import type { SceneParam } from "@animaquill/core";
 import { REGISTRATION_LIMITS } from "@animaquill/core/registration";
+import { positionOfFrame, type SceneTime } from "@animaquill/core/time-map";
 
 /**
  * What the compositor and a scene say to each other. A scene runs code from the project, so what
@@ -78,6 +79,8 @@ export interface SceneLoad {
    * come as `duration`: a clip that gets longer or shorter goes on with the scene it has.
    */
   readonly duration: number;
+  /** For a clip with a speed: how the scene goes along its clock, which the keys above are on. */
+  readonly time?: SceneTime;
 }
 
 /**
@@ -179,13 +182,19 @@ export function readSamples(
 
 /** Where the time of a playing scene comes from. Sent once, not with every frame. */
 export interface TimeBase {
-  /** The frame at the moment `at`. */
+  /** The frame at the moment `at`. With `time` it is one of the picture, from its clip on. */
   readonly frame: number;
   /** `performance.timeOrigin + performance.now()`, which agrees between processes. */
   readonly at: number;
   /** Timeline seconds per real second. */
   readonly rate: number;
+  /** For a clip with a speed: where the scene is on a frame follows from this. */
+  readonly time?: SceneTime;
 }
+
+/** Where a scene is on a frame of a base: that frame, or where the speed of its clip has it. */
+export const positionAt = ({ time }: Pick<TimeBase, "time">, frame: number, rate: FrameRate) =>
+  time ? positionOfFrame(time, frame, rate) : frame;
 
 /** From the compositor to a scene. */
 export type ToScene =
@@ -196,7 +205,10 @@ export type ToScene =
       readonly code: Blob;
       readonly scene: SceneLoad | SoundLoad;
     }
-  /** Go to a frame and hold it. Answered by `seeked` or `needs-replay`. */
+  /**
+   * Go to a frame and hold it. Answered by `seeked` or `needs-replay`. Positions can be between two
+   * frames, for a clip with a speed, here and in every message about where a scene is.
+   */
   | { readonly type: "seek"; readonly request: number; readonly frame: number }
   /** Follow the time from now on, by itself. Sending it again corrects the time. */
   | { readonly type: "play"; readonly base: TimeBase }
@@ -213,6 +225,8 @@ export type ToScene =
     }
   /** The clip ends at another reading of the clock of the scene now, see `SceneLoad.duration`. */
   | { readonly type: "duration"; readonly seconds: number }
+  /** The clip has another speed, or none any more, see `SceneLoad.time`. */
+  | { readonly type: "time"; readonly time: SceneTime | null }
   /**
    * Say where the objects of the code are and what can be grabbed of them, whenever that changes
    * while the scene stands still, or stop doing that. Answered by `handles`.
@@ -410,6 +424,10 @@ const number = (value: unknown): number | undefined =>
 const count = (value: unknown): number | undefined =>
   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
 
+/** Where a scene is: on a frame, or between two of them. */
+const place = (value: unknown): number | undefined =>
+  typeof value === "number" && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? value : undefined;
+
 const text = (value: unknown, limit = MAX_TEXT): string | undefined =>
   typeof value === "string" ? value.slice(0, limit) : undefined;
 
@@ -447,7 +465,7 @@ export function readPicture(data: unknown): ScenePicture | "malformed" | undefin
   if (type !== "frame") return undefined;
   // A picture goes without weighing, so nothing may come along with it.
   const keys = Object.keys(data);
-  const position = count(frame);
+  const position = place(frame);
   const isPicture = typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap;
   if (keys.length !== 3 || position === undefined || !isPicture) return "malformed";
   return { frame: position, image };
@@ -563,21 +581,21 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
       return { type: "failed", message: text(message.message) ?? "" };
     case "seeked": {
       const request = count(message.request);
-      const frame = count(message.frame);
+      const frame = place(message.frame);
       return request === undefined || frame === undefined
         ? undefined
         : { type: "seeked", request, frame, stateful: message.stateful === true };
     }
     case "needs-replay": {
       const request = count(message.request);
-      const frame = count(message.frame);
+      const frame = place(message.frame);
       return request === undefined || frame === undefined
         ? undefined
         : { type: "needs-replay", request, frame };
     }
     case "position":
     case "progress": {
-      const frame = count(message.frame);
+      const frame = place(message.frame);
       return frame === undefined ? undefined : { type: message.type, frame };
     }
     case "problem": {
@@ -593,7 +611,7 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
     case "objects-unsure":
       return { type: "objects-unsure" };
     case "handles": {
-      const frame = count(message.frame);
+      const frame = place(message.frame);
       const { handles } = message;
       return frame === undefined || !Array.isArray(handles)
         ? undefined

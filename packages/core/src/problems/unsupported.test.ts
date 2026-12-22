@@ -41,18 +41,29 @@ function example(): ProjectState {
 describe("what this editor does not do yet", () => {
   it("is all there in the example project, which uses every part of the format", () => {
     const state = example();
-    // All its effects of sound are ones that this editor does, so its master gets another here.
+    // All its effects of sound are ones that this editor does, so its master gets another here. The
+    // clips of the project with a speed change it on the way, which is a problem of its own.
     const main = state.timelines["main"] as ProjectState["timelines"][string];
     const mix = { master: { effects: [{ id: "room", type: "plugin.room" }] } };
-    const withRoom = { ...state, timelines: { ...state.timelines, main: { ...main, mix } } };
-    const codes = new Set(unsupportedProblems(withRoom).map(({ code }) => code));
+    const fast = {
+      id: "fast",
+      track: "music",
+      start: "2",
+      duration: "1",
+      source: { kind: "audio", media: { asset: "studio-loop" } },
+      time: { speed: 2 },
+    };
+    const tracks = { ...main.tracks, music: { id: "music", kind: "audio", order: 9 } };
+    const changed = { ...main, mix, tracks, clips: { ...main.clips, fast } };
+    const withMore = { ...state, timelines: { ...state.timelines, main: changed } } as ProjectState;
+    const codes = new Set(unsupportedProblems(withMore).map(({ code }) => code));
     expect(UNSUPPORTED_CODES.filter((code) => !codes.has(code))).toEqual([]);
   });
 
   it("is nothing in a project that uses none of it", () => {
     const setup = {
       tracks: [
-        video([color("red", { properties: { "time.speed": 1, opacity: 0.5 } })]),
+        video([color("red", { time: { speed: 1 }, properties: { opacity: 0.5 } })]),
         audio([tone("tone", { properties: { "audio.volume": -6, "audio.pan": 0 } })]),
       ],
       assets: TONE,
@@ -122,33 +133,48 @@ describe("what this editor does not do yet", () => {
     expect(heard({ "audio.pitch": keys(0, 2) })).toEqual([
       'unsupported-audio-property t {"property":"audio.pitch"} sound',
     ]);
-    expect(heard({ "audio.pan": 0, "audio.pitch": keys(0, 0), "time.speed": 1 })).toEqual([]);
+    expect(heard({ "audio.pan": 0, "audio.pitch": keys(0, 0) })).toEqual([]);
     // Keeping the pitch is a choice that only matters while the speed changes.
     expect(heard({ "audio.preservePitch": true })).toEqual([
       'unsupported-audio-property t {"property":"audio.preservePitch"} -',
     ]);
-    expect(heard({ "audio.preservePitch": true, "time.speed": 2 }).toSorted()).toEqual(
-      [
-        'unsupported-audio-property t {"property":"audio.preservePitch"} sound',
-        'unsupported-audio-property t {"property":"time.speed"} sound',
-      ].toSorted(),
-    );
-    const film = clip(
-      "film",
-      { kind: "video", media: { asset: "film" } },
-      {
-        properties: { "time.speed": keys(1, 0.5) },
-      },
-    );
-    expect(said({ tracks: [video([film])] })).toEqual([
-      'unsupported-audio-property film {"property":"time.speed"} picture',
+    const fast = tone("t", { time: { speed: 2 }, properties: { "audio.preservePitch": true } });
+    // It wants to keep the pitch: that it cannot is all there is to say.
+    expect(said({ tracks: [video([]), audio([fast])], assets: TONE })).toEqual([
+      'unsupported-audio-property t {"property":"audio.preservePitch"} sound',
     ]);
     // Neither a picture that does not move nor a clip that makes no sound has any of that.
-    const still = color("red", { properties: { "time.speed": 2, "audio.pan": 1 } });
+    const still = color("red", { properties: { "audio.pan": 1 } });
     expect(said({ tracks: [video([still])] })).toEqual([]);
     expect(said({ tracks: [video([]), audio([], { properties: { "audio.pan": -1 } })] })).toEqual(
       [],
     );
+  });
+
+  it("says which speeds are not done yet, and that one that is changes the pitch", () => {
+    const film = (time: object) =>
+      said({
+        tracks: [video([clip("film", { kind: "video", media: { asset: "film" } }, { time })])],
+      });
+    expect(film({ speed: 2 })).toEqual([]);
+    expect(film({ speed: 0, zero: "1" })).toEqual([
+      'unsupported-time film {"what":"freeze"} picture',
+    ]);
+    expect(film({ speed: 1, reverse: true, zero: "4" })).toEqual([
+      'unsupported-time film {"what":"reverse"} picture',
+    ]);
+    const speed = [
+      { at: "0", speed: 1 },
+      { at: "2", speed: 4 },
+    ];
+    expect(film({ speed })).toEqual(['unsupported-time film {"what":"curve"} picture']);
+    const two = [
+      tone("t", { time: { speed: 2 } }),
+      tone("u", { start: "9", time: { speed: 0.5 } }),
+    ];
+    expect(said({ tracks: [video([]), audio(two)], assets: TONE })).toEqual([
+      'speed-changes-pitch a {"count":2} -',
+    ]);
   });
 
   it("says nothing of keys on the volume, which the mix follows", () => {
@@ -192,9 +218,7 @@ describe("what this editor does not do yet", () => {
       },
     };
     expect(said({ tracks: [video([{ ...gif, loop: true }])], assets })).toEqual([]);
-    expect(
-      said({ tracks: [video([{ ...gif, properties: { "time.speed": 2 } }])], assets }),
-    ).toEqual(['unsupported-audio-property gif {"property":"time.speed"} picture']);
+    expect(said({ tracks: [video([{ ...gif, time: { speed: 2 } }])], assets })).toEqual([]);
   });
 
   it("says which clips are drafts, which an export still has", () => {

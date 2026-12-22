@@ -1,4 +1,15 @@
-import { add, parseTime, toSeconds, type SoundManifest, type Value } from "@animaquill/schema";
+import {
+  ZERO,
+  add,
+  compare,
+  fromSeconds,
+  parseTime,
+  toSeconds,
+  type Rational,
+  type SoundManifest,
+  type Value,
+} from "@animaquill/schema";
+import { mediaMoment, timeOf } from "./clip-time.ts";
 import {
   clipOffset,
   entryOf,
@@ -61,11 +72,21 @@ const seedOf = (value: Value | undefined, sound: string) =>
     : Number.parseInt(hashOfText(sound).slice(0, 6), 36);
 
 /**
- * How long it is when nothing says: as far as the clip can reach. Cutting such a clip makes the
+ * How long it is when nothing says: as far as the clip reaches into it. It comes about at its own
+ * speed, and only then goes at that of the clip. Cutting such a clip makes the
  * first half another sound, which is why the editor writes the length down when it places one.
  */
 const lengthOf = (state: ProjectState, clip: ClipState) =>
-  statedSoundLength(state, clip) ?? toSeconds(add(clipOffset(clip), parseTime(clip.duration)));
+  statedSoundLength(state, clip) ?? toSeconds(reachOf(clip));
+
+/** The latest second of its media that a clip gets to. */
+function reachOf(clip: ClipState): Rational {
+  const time = timeOf(clip);
+  const start = mediaMoment(time, clipOffset(clip));
+  const end = mediaMoment(time, add(clipOffset(clip), parseTime(clip.duration)));
+  const last = compare(start, end) > 0 ? start : end;
+  return compare(last, ZERO) > 0 ? last : fromSeconds(1 / SOUND_SAMPLE_RATE);
+}
 
 /** What the files of a sound come to, once for each state of the files. */
 const revisions = new WeakMap<ProjectState["files"], Map<string, string>>();

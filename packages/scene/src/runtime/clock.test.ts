@@ -359,6 +359,64 @@ describe("SceneClock", () => {
     });
   });
 
+  describe("between two frames", () => {
+    const go = async (clock: SceneClock, position: number) => {
+      while (clock.position < position) await clock.step(position);
+    };
+
+    it("stands there, with what follows time by itself, and runs no code", async () => {
+      const settled: number[] = [];
+      const setting: { clock?: SceneClock } = {};
+      const { clock } = clockAt(10, { settle: () => settled.push(setting.clock?.now ?? 0) });
+      setting.clock = clock;
+      const seen: number[] = [];
+      const loop = (time: number) => {
+        seen.push(time);
+        clock.requestFrame(loop);
+      };
+      clock.requestFrame(loop);
+      clock.setTimer(() => seen.push(-clock.now), 150, false);
+      await go(clock, 1.5);
+      expect([clock.position, clock.frame, clock.now, settled.at(-1)]).toEqual([1.5, 1, 150, 150]);
+      // Its timer was due just then, and runs on its frame, as at its own speed.
+      expect(seen).toEqual([0, 100]);
+      await go(clock, 2.25);
+      expect(seen).toEqual([0, 100, -150, 200]);
+      expect(clock.now).toBe(225);
+    });
+
+    it("has code do the same whatever stops there are on the way", async () => {
+      const runs = await Promise.all(
+        [[12], [0.5, 1, 1.5, 7.25, 12], [3.999999, 11.1, 12]].map(async (stops) => {
+          const { clock } = clockAt(30);
+          const seen: string[] = [];
+          const loop = (time: number) => {
+            seen.push(`frame ${time}`);
+            clock.requestFrame(loop);
+          };
+          clock.requestFrame(loop);
+          clock.setTimer(() => seen.push(`timer ${clock.now}`), 40, true);
+          for (const stop of stops) await go(clock, stop);
+          return seen;
+        }),
+      );
+      expect(runs[1]).toEqual(runs[0]);
+      expect(runs[2]).toEqual(runs[0]);
+    });
+
+    it("goes back within the frame that code ran on, and not before it", async () => {
+      const { clock } = clockAt(10);
+      clock.requestFrame(() => {});
+      await go(clock, 0.75);
+      expect(clock.rewind(0.25)).toBe(true);
+      expect(clock.position).toBe(0.25);
+      clock.setTimer(() => {}, 100, false);
+      await go(clock, 2.5);
+      expect(clock.rewind(1.5)).toBe(true);
+      expect(clock.rewind(0.5)).toBe(false);
+    });
+  });
+
   it("hands on what code throws and keeps going", async () => {
     const { clock, failures } = clockAt(10);
     const after = vi.fn();

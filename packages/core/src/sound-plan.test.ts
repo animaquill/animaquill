@@ -1,6 +1,7 @@
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
-import { orderedTracks, sourceLength, type ClipState } from "./model.ts";
+import { mediaLength } from "./clip-time.ts";
+import { orderedTracks, type ClipState } from "./model.ts";
 import { objectsOf } from "./objects.ts";
 import { buildAudioPlan, buildMixPlan } from "./render-plan.ts";
 import { madeSoundOf, madeSoundsOf, SOUND_SAMPLE_RATE } from "./sound-plan.ts";
@@ -209,7 +210,7 @@ describe("the length of a sound", () => {
     expect(made().duration).toBe(4);
     addClip("d", { start: "5", properties: { "param.duration": 1 } });
     expect(made("d").duration).toBe(1);
-    expect(sourceLength(store.getState(), clip("c"))).toEqual({ n: 4n, d: 1n });
+    expect(mediaLength(store.getState(), clip("c"))).toEqual({ n: 4n, d: 1n });
   });
 
   it("is as far as the clip reaches when nothing says, and has no end then", () => {
@@ -217,7 +218,7 @@ describe("the length of a sound", () => {
     addSound();
     addClip("c", { offset: "1", properties: {} });
     expect(made().duration).toBe(3);
-    expect(sourceLength(store.getState(), clip())).toBeUndefined();
+    expect(mediaLength(store.getState(), clip())).toBeUndefined();
   });
 
   it("goes by the first key of a parameter that has keys", () => {

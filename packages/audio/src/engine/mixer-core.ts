@@ -2,7 +2,7 @@ import type { MixPlan, MixSound } from "@animaquill/core";
 import { BLOCK, MixEngine } from "./engine.ts";
 import { LEVELS_PER_SECOND, MasterLevels, type Levels } from "./levels.ts";
 import { MIX_RATE } from "./resample.ts";
-import { SampleStore } from "./samples.ts";
+import { SampleStore, firstFrameOf } from "./samples.ts";
 
 /** What the page tells the mixer in the audio thread. `run` tells one playing from the next. */
 export type MixerMessage =
@@ -165,7 +165,7 @@ export class MixerCore {
         if (message.run !== this.#run) return;
         // One that ended with nothing in it was not there before, and is now.
         if (this.#stores.get(message.id)?.rate === undefined) {
-          this.#stores.set(message.id, new SampleStore());
+          this.#stores.set(message.id, this.#newStore(message.id));
         }
         return;
       case "chunk": {
@@ -311,10 +311,15 @@ export class MixerCore {
     this.#post({ kind: "levels", tracks, peaks, ...this.#levels.take(), reductions });
   }
 
+  #newStore(id: string): SampleStore {
+    const sound = this.#sounds.get(id);
+    return new SampleStore(sound && firstFrameOf(sound));
+  }
+
   #storeOf(id: string): SampleStore {
     let store = this.#stores.get(id);
     if (!store) {
-      store = new SampleStore();
+      store = this.#newStore(id);
       this.#stores.set(id, store);
     }
     return store;

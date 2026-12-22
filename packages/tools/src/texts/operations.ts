@@ -552,6 +552,11 @@ export const OPERATION_TEXTS = {
   "ops.clip.add.errors.id-taken": "A section, track or clip of the timeline has this id already.",
   "ops.clip.add.errors.not-animatable":
     "A property in properties that cannot have keyframes has them, such as fit.",
+  "ops.clip.add.errors.invalid-value":
+    "Its time (speed) is given for a source that has none, such as a color or a caption.",
+  "ops.clip.add.errors.source-start": "With its time, the clip would begin before its media does.",
+  "ops.clip.add.errors.source-end":
+    "With its time, the clip would go on after its media ends: shorter, or slower.",
   "ops.clip.add.errors.overlap":
     'Clips on the track are in the way and overlap is "reject" (the error names them).',
   "ops.clip.add.errors.not-moved":
@@ -1034,10 +1039,42 @@ export const OPERATION_TEXTS = {
     },
   ],
 
+  "ops.clip.setSpeed.summary":
+    "makes clips faster or slower; with ripple, captions, pictures and what follows go along",
+  "ops.clip.setSpeed.description":
+    'Changes how fast clips of video, audio, moving images, scenes and sounds play: speed is how many times as fast as the media (2 is twice as fast, 0.5 half, 1 its own speed again), or duration is how long the clips take then; one of the two. A clip starts where it did and shows the same stretch of its media, so its length changes, to a whole frame. Keyframes, and the times of its effects, go along with what it shows. Clips change only when listed: list the picture and the sound of a video together. With ripple: true everything that is not on a locked track goes along: what is over the clips, such as captions with their words and pictures, stays with what the clips show there, and what comes after moves as much as they got shorter or longer; clips that run under it, such as music and backgrounds, are not cut. rippleTracks lists the tracks that go along instead. Without ripple nothing else changes, and clips that get longer fail with overlap where others are in the way. The result gives each clip with its new times, map (seconds of the media of the first clip against seconds of the timeline), moved, resized, and short: clips whose media ends before what they should cover, with the seconds missing. Pitch changes with the speed in this editor version. Topic "howto/speed" has more.',
+  "ops.clip.setSpeed.params.clips": "Clip ids (aq_timeline_read), each once; the linked clips too.",
+  "ops.clip.setSpeed.params.speed":
+    "How many times as fast as the media, 0.1 to 100; this or duration.",
+  "ops.clip.setSpeed.params.duration":
+    "How long the clips take then, in seconds as a string; with several, they have to be as long as each other now.",
+  "ops.clip.setSpeed.params.keys":
+    '"scale" (the default): keyframes go along with what the clip shows. "keep": those of transform, opacity, effects and volume keep their own pace.',
+  "ops.clip.setSpeed.params.ripple":
+    "true takes captions, pictures and what follows along; leave out rippleTracks for all tracks that are not locked.",
+  "ops.clip.setSpeed.errors.not-found":
+    "There is no timeline or clip with this id, or one of rippleTracks is not on it.",
+  "ops.clip.setSpeed.errors.invalid-value":
+    "Neither or both of speed and duration, a speed outside 0.1 to 100, duration with clips that are not as long as each other, or a clip that has no speed (colors, still images, captions).",
+  "ops.clip.setSpeed.errors.overlap":
+    "A clip that gets longer would run into others on its track: ripple: true moves them along.",
+  "ops.clip.setSpeed.errors.would-vanish":
+    "A clip that goes along would be shorter than a frame (the error names it): remove it first, or leave its track out with rippleTracks.",
+  "ops.clip.setSpeed.examples": [
+    {
+      title: "A narration a quarter faster, with captions, pictures and what follows",
+      params: { timeline: "main", clips: ["clip_voice"], speed: 1.25, ripple: true },
+    },
+    {
+      title: "A video in exactly 6 seconds",
+      params: { timeline: "main", clips: ["clip_interview"], duration: "6", ripple: true },
+    },
+  ],
+
   "ops.clip.slip.summary":
     "slips clips: where they are and how long stay, what they show goes later or earlier within them",
   "ops.clip.slip.description":
-    "Slips clips, as video editors do: each stays where it is on the timeline and as long, and shows what is by seconds later in its media (earlier for less than 0), as if its media moved the other way under it: its offset goes up by by. Keyframes are on the clip's clock and go with what it shows. Effects and transitions stay with the clip. Clips that are linked change only when listed; list the picture and the sound of a video together to keep them in step. Video and sound cannot slip to before their media starts nor past its end, and when one of the clips cannot, none changes. Colors, images and captions show the same at any moment: their keyframes go along by as much.",
+    "Slips clips, as video editors do: each stays where it is on the timeline and as long, and shows what is by seconds later in its media (earlier for less than 0), as if its media moved the other way under it: its offset goes up by by. Keyframes are on the clip's clock and go with what it shows. Effects and transitions stay with the clip. Clips that are linked change only when listed; list the picture and the sound of a video together to keep them in step. Video and sound cannot slip to before their media starts nor past its end, and when one of the clips cannot, none changes. Colors, still images and captions show the same at any moment: their keyframes go along by as much.",
   "ops.clip.slip.params.clips": "Clip ids (aq_timeline_read), each once; the linked clips too.",
   "ops.clip.slip.params.by":
     'Seconds as a string, such as "1.5"; less than 0 shows what is earlier.',

@@ -1,5 +1,5 @@
 import { PEAKS_PER_SECOND } from "@animaquill/audio";
-import { bezierProgress, type ClipState } from "@animaquill/core";
+import { bezierProgress, type ClipState, mediaAt, timeMapOf } from "@animaquill/core";
 import {
   parseTime,
   toSeconds,
@@ -1179,6 +1179,7 @@ export class TimelinePainter extends StagePainter {
     const moved = look.end - look.start === box.end - box.start ? look.start - box.start : 0;
     const { offset } = box;
     const last = offset + look.end - moved - box.start - 0.001;
+    const time = timeMapOf(box.clip);
 
     // Tiles stay on a grid that starts at the clip, and only the ones that show get drawn.
     const skipped = Math.max(Math.floor(-area.left / tile), 0);
@@ -1186,7 +1187,10 @@ export class TimelinePainter extends StagePainter {
     for (let x = area.left + skipped * tile; x < end; x += tile) {
       const at = offset + editor.timeAt(x + tile / 2) - moved - box.start;
       // The last tile may reach past the clip: what starts over there is not to be seen.
-      const clock = box.clip.loop && at > 0 ? Math.min(at, last) % duration : at;
+      // Those of a file go by its own seconds, those of a scene by the clock of its clip.
+      const own = (clock: number) => (strip.from === undefined ? mediaAt(time, clock) : clock);
+      const clock =
+        box.clip.loop && own(at) > 0 ? Math.min(own(at), own(last)) % duration : own(at);
       const share = (clock - first) / duration;
       const slot = Math.min(Math.max(Math.floor(share * count), 0), count - 1);
       const from = slot * (frameWidth + gap);
@@ -1213,8 +1217,11 @@ export class TimelinePainter extends StagePainter {
     // A clip that moves takes its sound along. An edge that moves uncovers what is there.
     const moved = look.end - look.start === box.end - box.start ? look.start - box.start : 0;
     const { offset } = box;
+    const time = timeMapOf(box.clip);
+    // Standing still, there is no sound.
+    if (time && !time.knots && time.speed === 0) return;
     const slotAt = (x: number) =>
-      Math.floor((offset + editor.timeAt(x) - moved - box.start) * PEAKS_PER_SECOND);
+      Math.floor(mediaAt(time, offset + editor.timeAt(x) - moved - box.start) * PEAKS_PER_SECOND);
     const middle = area.top + area.height / 2;
     const alpha = context.globalAlpha;
     context.globalAlpha = alpha * 0.6;
@@ -1225,8 +1232,9 @@ export class TimelinePainter extends StagePainter {
     // As loud as the volume of the clip makes it: a lower line, a smaller waveform.
     const gainAt = editor.onClips?.gainOf(box);
     for (let x = first; x < last; x += 1) {
-      const from = Math.max(slotAt(x), 0);
-      const to = Math.min(Math.max(slotAt(x + 1), from + 1), peaks.length);
+      const [here, next] = [slotAt(x), slotAt(x + 1)];
+      const from = Math.max(Math.min(here, next), 0);
+      const to = Math.min(Math.max(here, next, from + 1), peaks.length);
       const step = Math.max(Math.floor((to - from) / MAX_SLOTS_PER_BAR), 1);
       let level = 0;
       for (let slot = from; slot < to; slot += step) level = Math.max(level, peaks[slot] ?? 0);

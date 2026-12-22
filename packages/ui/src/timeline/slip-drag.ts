@@ -137,9 +137,9 @@ export class SlipGesture implements Gesture {
     for (const { box: item } of this.#items) {
       const { clip } = item;
       const offset = clipOffset(clip);
-      if (!host.isTimeless(clip)) this.#bounds.atLeast(subtract(ZERO, offset));
-      const length = host.sourceLength(clip);
-      if (length) this.#bounds.atMost(subtract(length, add(offset, lengthOf(clip))));
+      const { from, to } = host.clockRange(clip);
+      if (from) this.#bounds.atLeast(subtract(from, offset));
+      if (to) this.#bounds.atMost(subtract(to, add(offset, lengthOf(clip))));
     }
   }
 
@@ -236,14 +236,14 @@ export class SlideGesture implements Gesture {
       // Earlier: what is before gets shorter, or the empty time does; what is after starts earlier.
       if (before) this.#bounds.atLeast(subtract(frame, lengthOf(before.clip)));
       else this.#bounds.atLeast(subtract(previousEnd, start));
-      if (after && !host.isTimeless(after.clip))
-        this.#bounds.atLeast(subtract(ZERO, clipOffset(after.clip)));
+      const { from } = after ? host.clockRange(after.clip) : {};
+      if (after && from) this.#bounds.atLeast(subtract(from, clipOffset(after.clip)));
       // Later: what is after gets shorter, or the empty time does; what is before ends later.
       if (after) this.#bounds.atMost(subtract(lengthOf(after.clip), frame));
       else if (nextStart !== undefined) this.#bounds.atMost(subtract(nextStart, end));
-      const length = before && host.sourceLength(before.clip);
-      if (before && length) {
-        this.#bounds.atMost(subtract(length, add(clipOffset(before.clip), lengthOf(before.clip))));
+      const { to } = before ? host.clockRange(before.clip) : {};
+      if (before && to) {
+        this.#bounds.atMost(subtract(to, add(clipOffset(before.clip), lengthOf(before.clip))));
       }
       return { ...item, before, after };
     });
@@ -399,9 +399,9 @@ export class RollGesture implements Gesture {
       const aside = new Set([left?.id, right?.id].filter((id): id is string => id !== undefined));
       if (left) {
         this.#bounds.atLeast(subtract(frame, lengthOf(left.clip)));
-        const length = host.sourceLength(left.clip);
-        if (length) {
-          this.#bounds.atMost(subtract(length, add(clipOffset(left.clip), lengthOf(left.clip))));
+        const { to } = host.clockRange(left.clip);
+        if (to) {
+          this.#bounds.atMost(subtract(to, add(clipOffset(left.clip), lengthOf(left.clip))));
         }
       } else {
         const { previousEnd } = neighboursOf(own, right as ClipBox, aside);
@@ -409,8 +409,8 @@ export class RollGesture implements Gesture {
       }
       if (right) {
         this.#bounds.atMost(subtract(lengthOf(right.clip), frame));
-        if (!host.isTimeless(right.clip))
-          this.#bounds.atLeast(subtract(ZERO, clipOffset(right.clip)));
+        const { from } = host.clockRange(right.clip);
+        if (from) this.#bounds.atLeast(subtract(from, clipOffset(right.clip)));
       } else {
         const { nextStart } = neighboursOf(own, left as ClipBox, aside);
         if (nextStart !== undefined) this.#bounds.atMost(subtract(nextStart, at));

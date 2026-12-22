@@ -10,10 +10,12 @@ import {
   newId,
   parseTime,
   subtract,
+  type ClipTime,
   type Notes,
   type Rational,
 } from "@animaquill/schema";
 import { z } from "zod";
+import { mediaMoment, retimedClock } from "./clip-time.ts";
 import { fail, type ClipFact, type Draft } from "./draft.ts";
 import { joinsInEffect, partsOf } from "./joins.ts";
 import {
@@ -33,7 +35,7 @@ import { stageOf, type Point, type Rect } from "./view.ts";
 /**
  * Notes: what people point at and ask for, and what AI asks people. A note on clips keeps its time
  * on the clock of the first one, as keyframes do, so moving and trimming that clip need nothing here.
- * Cutting a clip, taking it away, moving its clock and moving the timeline do: each edit of clips
+ * Cutting a clip, taking it away, moving its clock, its speed and moving the timeline do: each edit of clips
  * calls what is here where it happens, so that a batch of several goes in the order it ran.
  */
 
@@ -181,6 +183,39 @@ function later(note: Note, by: Rational): Note {
 export function notesLater(draft: Draft, timeline: string, clip: string, by: Rational): void {
   for (const note of notesOn(draft.state, timeline, clip)) {
     const next = anchorOf(note) === clip ? read(() => later(note, by)) : undefined;
+    if (next) write(draft, next);
+  }
+}
+
+function retimed(note: Note, from: ClipTime | undefined, to: ClipTime | undefined): Note {
+  const moved = (time: string) => {
+    const next = retimedClock(parseTime(time), from, to);
+    return next.n < 0n ? ZERO : next;
+  };
+  const end = note.end === undefined ? undefined : moved(note.end);
+  return placed(note, moved(note.time), end, note.targets ?? []);
+}
+
+/**
+ * A clip got another speed, and is there with it already: the notes that go by its clock stay with
+ * what it shows. Its end is on a frame, so one at the very end goes to where that is now.
+ */
+export function notesRetimed(draft: Draft, timeline: string, was: ClipState): void {
+  const clip = entryOf(entryOf(draft.state.timelines, timeline)?.clips ?? {}, was.id);
+  if (!clip) return;
+  const endOf = (each: ClipState) => add(clipOffset(each), parseTime(each.duration));
+  const [last, end] = [endOf(was), endOf(clip)];
+  for (const note of notesOn(draft.state, timeline, was.id)) {
+    if (anchorOf(note) !== was.id) continue;
+    const next = read(() => {
+      const moved = retimed(note, was.time, clip.time);
+      const within = (before: string, now: string) =>
+        compare(parseTime(before), last) <= 0 && compare(parseTime(now), end) > 0
+          ? end
+          : parseTime(now);
+      const until = note.end && moved.end ? within(note.end, moved.end) : undefined;
+      return placed(moved, within(note.time, moved.time), until, moved.targets ?? []);
+    });
     if (next) write(draft, next);
   }
 }
@@ -334,12 +369,29 @@ export function notesAfterRoom(draft: Draft, timeline: string, at: Rational, by:
   }
 }
 
+/** The moments of a timeline went elsewhere: notes about them go along, as its markers do. */
+export function notesAfterWarp(
+  draft: Draft,
+  timeline: string,
+  at: (moment: Rational) => Rational,
+): void {
+  for (const { id, time, end } of timedNotesOn(draft.state, timeline)) {
+    shiftNote(draft, id, at(time), end && at(end));
+  }
+}
+
 /** On what is there in place of a clip that is gone. */
 const replaced = (note: Note, from: string, to: string, now: TimelineState): Note =>
   !entryOf(now.clips, from) && entryOf(now.clips, to) ? pointedTo(note, from, to) : note;
 
-/** What happened to a clip, for a note that did not hear of it. */
-function afterFact(note: Note, fact: ClipFact, now: TimelineState): Note {
+/** What clips said about their speed at one point of a change, by id. */
+type Speeds = Map<string, ClipTime | undefined>;
+
+/**
+ * What happened to a clip, for a note that did not hear of it. `speeds` are those from before that:
+ * where the clips are now is after all of the change, and so is how fast they go.
+ */
+function afterFact(note: Note, fact: ClipFact, now: TimelineState, speeds: Speeds): Note {
   const on = (clip: string) => note.targets?.some((target) => target.clip === clip) === true;
   switch (fact.kind) {
     case "clock":
@@ -347,14 +399,19 @@ function afterFact(note: Note, fact: ClipFact, now: TimelineState): Note {
     case "cut": {
       const piece = on(fact.clip) ? entryOf(now.clips, fact.piece) : undefined;
       if (!piece) return note;
-      // By the clock, which a cut leaves as it is: where the clips are now is after all of the change.
+      // By what is shown, which neither a cut nor a speed changes for either part.
+      const anchor = anchorOf(note) as string;
+      const second = mediaMoment(speeds.get(anchor), parseTime(note.time));
       const clip = entryOf(now.clips, fact.clip);
-      const place = placeOn(now, note);
-      const clock =
-        anchorOf(note) === fact.clip
-          ? parseTime(note.time)
-          : clip && place && add(clipOffset(clip), subtract(place.time, clipStart(clip)));
-      return clock && compare(clock, clipOffset(piece)) >= 0
+      const own = entryOf(now.clips, anchor);
+      const place = own && placeOn(now, retimed(note, speeds.get(anchor), own.time));
+      const shown =
+        anchor === fact.clip
+          ? second
+          : clip &&
+            place &&
+            mediaMoment(clip.time, add(clipOffset(clip), subtract(place.time, clipStart(clip))));
+      return shown && compare(shown, mediaMoment(piece.time, clipOffset(piece))) >= 0
         ? pointedTo(note, fact.clip, fact.piece)
         : note;
     }
@@ -362,22 +419,29 @@ function afterFact(note: Note, fact: ClipFact, now: TimelineState): Note {
       return on(fact.piece) ? replaced(note, fact.piece, fact.clip, now) : note;
     case "moved":
       return on(fact.from) ? replaced(note, fact.from, fact.to, now) : note;
+    case "retimed":
+      return anchorOf(note) === fact.clip ? retimed(note, fact.from, fact.to) : note;
     case "renamed":
       return note;
   }
 }
 
+/** Whether a clip shows a second of its media, at its edges too. */
+function showsMedia(clip: ClipState, second: Rational): boolean {
+  const from = clipOffset(clip);
+  const first = mediaMoment(clip.time, from);
+  const last = mediaMoment(clip.time, add(from, parseTime(clip.duration)));
+  const [low, high] = compare(first, last) <= 0 ? [first, last] : [last, first];
+  return compare(low, second) <= 0 && compare(second, high) <= 0;
+}
+
 /**
  * Notes when only a part of a change goes back or is done again, which has no facts to say what
  * became of clips: one that the clip it is on no longer shows goes on to the clip that shows it
- * instead since, as the other side of a cut. A cut leaves the clock as it is, so that tells.
+ * instead since, as the other side of a cut. A cut leaves what is shown as it is, so that tells.
  */
 export function followShown(draft: Draft): void {
   const { before, state } = draft;
-  const shows = (clip: ClipState | undefined, time: Rational) =>
-    clip !== undefined &&
-    compare(clipOffset(clip), time) <= 0 &&
-    compare(time, add(clipOffset(clip), parseTime(clip.duration))) <= 0;
   for (const note of Object.values(state.notes ?? {})) {
     const anchor = anchorOf(note);
     const was = entryOf(before.timelines, note.timeline);
@@ -385,19 +449,22 @@ export function followShown(draft: Draft): void {
     const last = entryOf(before.notes, note.id);
     if (anchor === undefined || !was || !now) continue;
     const next = read(() => {
-      const time = parseTime(note.time);
       const old = last && entryOf(was.clips, anchorOf(last) ?? "");
-      if (!old || !shows(old, parseTime(last.time)) || shows(entryOf(now.clips, anchor), time)) {
-        return undefined;
-      }
-      const other = Object.values(now.clips).find(
-        (each) =>
+      if (!old || !showsMedia(old, mediaMoment(old.time, parseTime(last.time)))) return undefined;
+      const clip = entryOf(now.clips, anchor);
+      const time = parseTime(note.time);
+      const second = clip ? mediaMoment(clip.time, time) : time;
+      if (clip && showsMedia(clip, second)) return undefined;
+      const other = Object.values(now.clips).find((each) => {
+        const earlier = entryOf(was.clips, each.id);
+        return (
           each.id !== anchor &&
-          shows(each, time) &&
-          !shows(entryOf(was.clips, each.id), time) &&
-          deepEqual(each.source, old.source),
-      );
-      return other && pointedTo(note, anchor, other.id);
+          showsMedia(each, second) &&
+          !(earlier && showsMedia(earlier, second)) &&
+          deepEqual(each.source, old.source)
+        );
+      });
+      return other && pointedTo(retimed(note, clip?.time, other.time), anchor, other.id);
     });
     if (next) write(draft, next);
   }
@@ -424,7 +491,13 @@ export function followNotes(
     if (!was || !now) continue;
     let next = note;
     if (!back.has(note.id) && entryOf(before.notes, note.id)) {
-      for (const fact of takenBack) next = read(() => afterFact(next, fact, now)) ?? next;
+      const speeds: Speeds = new Map(Object.values(was.clips).map(({ id, time }) => [id, time]));
+      for (const fact of takenBack) {
+        next = read(() => afterFact(next, fact, now, speeds)) ?? next;
+        if (fact.kind === "retimed") speeds.set(fact.clip, fact.to);
+        else if (fact.kind === "cut") speeds.set(fact.piece, speeds.get(fact.clip));
+        else if (fact.kind === "moved") speeds.set(fact.to, speeds.get(fact.from));
+      }
     }
     const gone = new Set(
       (next.targets ?? []).flatMap(({ clip }) =>

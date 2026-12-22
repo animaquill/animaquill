@@ -12,7 +12,6 @@ import {
   ZERO,
   canHold,
   add,
-  fromSeconds,
   isAnimation,
   parseTime,
   type Join,
@@ -287,50 +286,21 @@ export function statedSoundLength(state: ProjectState, clip: ClipState): number 
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-/**
- * How far the clock of a clip can run. Undefined when nothing stops it: a loop, a changing speed,
- * or content of no known length. Nor does an image that moves, whose last frame stays: it can be as
- * long as anybody wants, as one that stands still.
- */
-export const sourceLength = (state: ProjectState, clip: ClipState): Rational | undefined =>
-  clip.source.kind === "image" ? undefined : contentLength(state, clip);
-
-/**
- * Where on the clock of a clip its content ends, if it does. An image that moves ends too: from
- * there on it shows its last frame, which only `sourceLength` lets it do.
- */
-export function contentLength(state: ProjectState, clip: ClipState): Rational | undefined {
-  const { source } = clip;
-  if (clip.loop || clip.properties?.["time.speed"] !== undefined) return undefined;
-  if (source.kind === "sound") {
-    const seconds = statedSoundLength(state, clip);
-    return seconds === undefined ? undefined : fromSeconds(seconds);
-  }
-  if (source.kind !== "video" && source.kind !== "audio" && source.kind !== "image")
-    return undefined;
-  const duration = mediaDuration(state, clip);
+/** How long the file of a clip is, as the project knows it. A picture that stands still has none. */
+export function fileLength(
+  state: ProjectState,
+  { source }: Pick<ClipState, "source">,
+): Rational | undefined {
+  const { media } = source as { readonly media?: MediaRef };
+  const duration =
+    media && "asset" in media ? entryOf(state.assets, media.asset)?.info?.duration : undefined;
   return duration === undefined ? undefined : parseTime(duration);
 }
 
-/** How long the file of a clip is, as the project knows it. A picture that stands still has none. */
-function mediaDuration(state: ProjectState, { source }: ClipState): string | undefined {
-  const { media } = source as { readonly media?: MediaRef };
-  return media && "asset" in media ? entryOf(state.assets, media.asset)?.info?.duration : undefined;
-}
-
 /** Whether a clip shows an image that moves, such as a GIF, which has a length as a video has. */
-export const isMovingImage = (state: ProjectState, clip: ClipState): boolean =>
-  clip.source.kind === "image" && mediaDuration(state, clip) !== undefined;
+export const isMovingImage = (state: ProjectState, clip: Pick<ClipState, "source">): boolean =>
+  clip.source.kind === "image" && fileLength(state, clip) !== undefined;
 
-/**
- * Whether a clip shows the same at any moment, so that it has as much before its start and past its
- * end as anybody wants. Everything else has a beginning, and anything unknown is treated that way
- * to be safe.
- */
-export const isTimeless = (state: ProjectState, clip: ClipState): boolean =>
-  clip.source.kind === "color" ||
-  clip.source.kind === "caption" ||
-  (clip.source.kind === "image" && !isMovingImage(state, clip));
 /** Where the last clip of a timeline ends, whatever it is and also when it is hidden. */
 export function contentEnd(timeline: TimelineState): Rational {
   let last = ZERO;

@@ -236,6 +236,8 @@ function otherText(say: Say, row: OtherRow): string {
   const what = `${say(`chat.kinds.${kind}`)}${name ? `「${name}」` : ` ${id}`}`;
   const named = fields
     .slice(0, SHOWN_FIELDS)
-    .map((path) => fieldName(say as unknown as TFunction, path));
+    .map((path) =>
+      fieldName(say as unknown as TFunction, path, { change: { kind, id }, state: undefined }),
+    );
   return named.length > 0 ? `${what} ${named.join("、")}` : what;
 }

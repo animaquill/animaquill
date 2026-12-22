@@ -37,6 +37,7 @@ import {
 import { measureTexts, measureBoxes } from "./texts.ts";
 import { installTime, realTime } from "./time.ts";
 import { Transport } from "./transport.ts";
+import { clockOfScene } from "@animaquill/core/time-map";
 
 /** The global that the rewritten project calls. */
 const GLOBAL = "__aq";
@@ -194,9 +195,14 @@ const misused = (code: SceneApiCode, target?: string) =>
 /** Where the scene is in time, in seconds, which is what code reads values at. */
 const seconds = () => clock.now / 1000;
 
+/** The speed of the clip, and with it what its clock reads at a second of the scene. */
+let clipTime = scene.time;
+const clockAt = (at: number) => clockOfScene(clipTime, at);
+
 const values = new ClipValues(scene.values);
-const objects = new CodeObjects(values, seconds, () => registering.changed());
-const params = new SceneParams(scene.params, values, seconds, misused, () => registering.changed());
+const registeredMore = () => registering.changed();
+const objects = new CodeObjects(values, seconds, registeredMore, clockAt);
+const params = new SceneParams(scene.params, values, seconds, misused, registeredMore, clockAt);
 const places = new ObjectPlaces();
 const elements = new PageElements(
   values,
@@ -274,7 +280,7 @@ function sendHandles(): void {
   }
   const message = (count: number) => ({
     type: "handles" as const,
-    frame: clock.frame,
+    frame: clock.position,
     handles: read.objects.slice(0, count),
   });
   let fits = read.objects.length;
@@ -303,7 +309,10 @@ let { duration } = scene;
 
 const frameCallbacks = new Set<(seconds: number) => void>();
 
-/** These run again for the same frame, in any order, so they get the same numbers each time. */
+/**
+ * These run again for the same frame, in any order, so they get the same numbers each time. Between
+ * two frames, for slow motion, they run for that moment, with the numbers of the frame before it.
+ */
 function runFrameCallbacks(): void {
   for (const callback of frameCallbacks) {
     random.forFrame(clock.frame, () => {
@@ -365,7 +374,7 @@ const transport = new Transport(clock, {
     animations.sync();
     // What the clip says about elements comes last, so that it wins over code and animations.
     try {
-      elements.apply(seconds());
+      elements.apply(clockAt(seconds()));
     } catch (error) {
       reportError(error);
     }
@@ -373,9 +382,9 @@ const transport = new Transport(clock, {
     registering.framesRan();
     handlesChanged();
     await contentReady(true);
-    await capture?.take(clock.frame);
+    await capture?.take(clock.position);
   },
-  retake: async () => capture?.take(clock.frame),
+  retake: async () => capture?.take(clock.position),
   seeked: (request, frame, stateful) => send({ type: "seeked", request, frame, stateful }),
   needsReplay: (request, frame) => send({ type: "needs-replay", request, frame }),
   position: (frame) => send({ type: "position", frame }),
@@ -389,6 +398,7 @@ const transport = new Transport(clock, {
   onScreenFrame: (run) => real.requestFrame(run),
   broke: (error) => fail(error),
   fps,
+  rate: scene.fps,
 });
 
 function onMessage(event: MessageEvent<ToScene>): void {
@@ -422,6 +432,12 @@ function onMessage(event: MessageEvent<ToScene>): void {
     case "duration":
       if (data.seconds === duration) break;
       duration = data.seconds;
+      if (ready) transport.refresh();
+      handlesChanged();
+      break;
+    case "time":
+      if (JSON.stringify(clipTime) === JSON.stringify(data.time ?? undefined)) break;
+      clipTime = data.time ?? undefined;
       if (ready) transport.refresh();
       handlesChanged();
       break;

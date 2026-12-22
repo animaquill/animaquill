@@ -60,7 +60,7 @@ const NONE: ReadonlySet<string> = new Set();
 /** Which clips a ripple edit is about: those on the tracks it names, or all of them. */
 export type RippleTracks = readonly string[] | undefined;
 
-const isRippling = (tracks: RippleTracks) => {
+export const isRippling = (tracks: RippleTracks) => {
   const listed = tracks && new Set(tracks);
   return (clip: ClipState) => listed === undefined || listed.has(clip.track);
 };
@@ -132,7 +132,7 @@ function firstEndingAfter(spans: readonly Span[], moment: Rational): number {
 const ONE = rational(1n);
 
 /** One frame of the project: the shortest a section can be. */
-function oneFrame(draft: Draft): Rational {
+export function oneFrame(draft: Draft): Rational {
   try {
     const rate = parseTime(projectFrameRate(draft.state.manifest));
     if (rate.n > 0n) return divide(ONE, rate);

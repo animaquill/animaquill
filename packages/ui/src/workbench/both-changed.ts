@@ -26,6 +26,7 @@ import { timeText } from "../chat/toolSummary.ts";
 import { formatTimecode, frameAt, frameRate } from "../timeline/frames.ts";
 import { groupOf, nameOf } from "../properties/names.ts";
 import { formatNumber } from "../properties/scrub.ts";
+import { speedWords } from "../chat/change-value.ts";
 
 /**
  * The places that people changed in the editor while something else changed them in the folder, such
@@ -114,6 +115,10 @@ const wordOf = (t: TFunction, step: string): string =>
 
 /** What a value is of: a property, or a field by its name. */
 type About = PropertySpec | string | undefined;
+
+/** Whether a place is the `time` of a clip, which is how fast it goes. */
+const isClipSpeed = (path: readonly string[]) =>
+  objectOfPath(path).kind === "clip" && path.at(-1) === "time";
 
 function valueText(t: TFunction, value: unknown, about: About): string {
   if (value === undefined) return t("folder.both.none");
@@ -283,7 +288,9 @@ function placeOf(t: TFunction, state: ProjectState, conflict: MergeConflict): st
       ? propertyName(t, specOf(state, path, property), property)
       : field === undefined
         ? undefined
-        : wordOf(t, field);
+        : isClipSpeed(path)
+          ? t("chat.fields.speed")
+          : wordOf(t, field);
   const whole = t(`chat.kinds.${object.kind}`);
   if (object.kind === "project") return part ?? whole;
   const name = changeName(t, object as Named, state);
@@ -316,6 +323,7 @@ export function describeBoth(
       );
       return names.join(" → ");
     }
+    if (isClipSpeed(path)) return speedWords(value) ?? "";
     const property = propertyOf(path);
     return valueText(
       t,

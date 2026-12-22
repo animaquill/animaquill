@@ -5,6 +5,7 @@ import {
   ExtensionName,
   Id,
   LanguageId,
+  Moment,
   Time,
   checkUnique,
   sortById,
@@ -21,6 +22,7 @@ import {
   withoutBuses,
 } from "./retired.ts";
 import { JOIN_ALIGNS, SPEED_CURVE_REACH } from "./transitions.ts";
+import { compare, parseTime } from "./time.ts";
 import {
   KnownProperties,
   MediaRef,
@@ -155,6 +157,71 @@ const RETIRED_TRANSITION_FIELDS = ["variant"];
 /** At the start or the end of a clip, from nothing to the clip or from the clip to nothing. */
 export const Transition = z.preprocess(without(RETIRED_TRANSITION_FIELDS), TransitionShape);
 
+export const LEAST_SPEED = 0.1;
+export const MOST_SPEED = 100;
+/** A speed is exact within this many places, so that times worked out from it are exact as well. */
+export const SPEED_PLACES = 6;
+
+/** Whether a number is a speed that something can play at. Standing still, 0, is not one of them. */
+export const isSpeed = (value: number): boolean =>
+  value >= LEAST_SPEED && value <= MOST_SPEED && Number(value.toFixed(SPEED_PLACES)) === value;
+
+const SPEED_MESSAGE = `速度要在 ${LEAST_SPEED} 到 ${MOST_SPEED} 之间，最多 ${SPEED_PLACES} 位小数`;
+const Speed = z.number().refine(isSpeed, SPEED_MESSAGE);
+
+/** How fast a clip goes at a moment of its media. */
+export const SpeedPoint = z.strictObject({ at: Time, speed: Speed });
+
+/**
+ * How the clock of a clip goes along its media, see the project format. Without it both are the
+ * same. Commands work out `zero` and `until`; people and AI say how fast.
+ */
+export const ClipTime = z.strictObject({
+  /** One speed for all of it, 0 to stand still, or points in the media that it changes between. */
+  speed: z.union([
+    z.number().refine((value) => value === 0 || isSpeed(value), `${SPEED_MESSAGE}，0 是定格`),
+    z
+      .array(SpeedPoint)
+      .min(2)
+      .superRefine((points, context) => {
+        points.forEach(({ at }, index) => {
+          const [previous, first] = [points[index - 1], points[index - 2]];
+          if (!previous) return;
+          const order = compare(parseTime(previous.at), parseTime(at));
+          const third = order === 0 && first !== undefined && first.at === at;
+          if (order <= 0 && !third) return;
+          context.addIssue({
+            code: "custom",
+            path: [index, "at"],
+            message: "速度点要按素材时间从小到大排列，同一时刻最多两个",
+          });
+        });
+      }),
+  ]),
+  /** Backwards. A speed is never less than zero: which way it goes is said here. */
+  reverse: z.boolean().optional(),
+  /** The media time where the clock reads 0. Without it 0. */
+  zero: Moment.optional(),
+  /**
+   * The media time that the clip goes up to, where its end had to go to the nearest frame. Whoever
+   * changes the speed again starts from this one, so that going back gives the same length.
+   */
+  until: Moment.optional(),
+});
+
+/**
+ * The kinds of sources whose clips can have a `time`: what plays along a media time. Of the images
+ * only those that move do, and it does nothing for the others.
+ */
+export const TIMED_KINDS: readonly string[] = [
+  "video",
+  "audio",
+  "image",
+  "scene",
+  "sound",
+  "timeline",
+];
+
 /** What a clip does when a section gets longer, for example because English takes more time. */
 const SectionFit = z.enum(["stretch", "hold", "span"]);
 
@@ -167,9 +234,11 @@ export const Clip = z.strictObject({
   source: ClipSource,
   /**
    * What the clock of the clip reads at its first frame. Keys are on this clock, so trimming and
-   * cutting a clip leave them alone. Without `time.speed` it is also where in the source it begins.
+   * cutting a clip leave them alone. Without `time` it is also where in the source it begins.
    */
   offset: Time.optional(),
+  /** How the clock goes along the media, when that is not at its own speed. */
+  time: ClipTime.optional(),
   loop: z.boolean().optional(),
   /** From nothing to the clip, from its start on. */
   enter: Transition.optional(),
@@ -473,6 +542,8 @@ export const Overrides = z.preprocess(
 
 export type ClipSource = z.output<typeof ClipSource>;
 export type Clip = z.output<typeof Clip>;
+export type ClipTime = z.output<typeof ClipTime>;
+export type SpeedPoint = z.output<typeof SpeedPoint>;
 export type Transition = z.output<typeof Transition>;
 export type Join = z.output<typeof Join>;
 export type Track = z.output<typeof Track>;

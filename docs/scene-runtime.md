@@ -22,7 +22,7 @@
 | --- | --- |
 | `aq.runtime` | 运行时接口版本 |
 | `aq.view` | `width`、`height`、`pixelRatio`、`format`、`language` |
-| `aq.duration` | 片段在哪一刻结束，单位秒，和 `aq.frame` 给的时刻是同一个时钟。片段没有裁过开头时就是片段的长度；裁掉了开头，要加上裁掉的那段。和下一个片段的转场里多显示的那一段不算进去。改片段的长短不重开场景：这个值跟着变，`aq.frame` 的回调再跑一次，所以在回调里读它，出场动画就总在结尾。把片段切成两段，前一段就在切口结束，出场动画也会在切口前播一次；不想要的话，给出场动画加一个开关参数，在前一段上关掉 |
+| `aq.duration` | 片段在哪一刻结束，单位秒，和 `aq.frame` 给的时刻是同一个时钟。片段没有裁过开头时就是片段的长度；裁掉了开头，要加上裁掉的那段。和下一个片段的转场里多显示的那一段不算进去。改片段的长短不重开场景：这个值跟着变，`aq.frame` 的回调再跑一次，所以在回调里读它，出场动画就总在结尾。片段变速时，它是片段放到的最后那个场景时刻。把片段切成两段，前一段就在切口结束，出场动画也会在切口前播一次；不想要的话，给出场动画加一个开关参数，在前一段上关掉 |
 | `aq.asset(id)` | 素材的地址。只有这个场景用到的素材才有，没有时返回空地址，并列进问题选项卡。编辑器从代码里找用到的素材，所以 `id` 要写成字面量，比如 `aq.asset("logo")`。`asset` 类型参数的默认值也算用到。这样用到的素材不能删除，要先改掉代码 |
 | `aq.frame(callback)` | 注册帧回调，返回取消注册的函数 |
 | `aq.object(id, options)` | 登记一个能打关键帧的对象，见下面[可以打关键帧的对象](#可以打关键帧的对象) |
@@ -235,6 +235,15 @@ aq.object("arm_l", {
 - `requestAnimationFrame`、`setTimeout`、`setInterval`、`requestIdleCallback`、`AbortSignal.timeout`、`scheduler.postTask`
 - `Date`、`performance.now`、`performance.timeOrigin`、`performance.mark`、`performance.measure`、`performance.timing`、`document.lastModified`、`document.timeline`、`Event.timeStamp`、`Temporal.Now`、`Intl.DateTimeFormat` 的默认时刻
 - `Math.random`、`crypto.getRandomValues`、`crypto.randomUUID`，种子固定
+
+### 片段变速时
+
+片段可以按别的速度放。场景里的时间就按那个速度走，代码不用管：
+
+- CSS 动画、Web Animations、SMIL 和 `aq.frame` 停在那一刻，可以在两帧之间，所以慢放是平滑的。
+- 定时器和 `requestAnimationFrame` 的代码只在场景自己的整帧上执行，和原速时一帧不差，所以慢到 0.5 倍时每帧停两次，不会更平滑。快放时每一帧照样都执行，只是不都显示。
+- 快到、慢到多少，同一个场景时刻的样子都相同。
+- 参数、对象和元素的关键帧在片段时钟上，`aq.param(id, seconds)` 的 `seconds` 仍然是场景的时间，运行时自己换算。
 
 ### 定位快不快
 

@@ -656,6 +656,10 @@
       "plain": "别的轨道上有片段挡着，后面的内容没法一起左移：{{names}}",
       "more": "别的轨道上有片段挡着，后面的内容没法一起左移：{{names}} 等 {{count}} 个"
     },
+    "would-vanish": {
+      "plain": "速度太快，跟着变短的片段会不到一帧：{{names}}",
+      "more": "速度太快，跟着变短的片段会不到一帧：{{names}} 等 {{count}} 个"
+    },
     "not-adjacent": {
       "tracks": "衔接转场的两个片段要在同一条轨道上",
       "gap": "两个片段之间有空隙，先把它们接上，才能加衔接转场"
@@ -730,6 +734,11 @@
       "format": "{{path}}：{{message}}",
       "formatPlain": "{{message}}",
       "retired-property": "没有这个属性：{{path}}，裁切是效果",
+      "retired-speed": "速度不是属性，改片段的速度",
+      "speed-kind": "这种片段没有快慢，不能变速：{{name}}",
+      "speed-range": "速度要在 {{least}} 到 {{most}} 倍之间，{{speed}} 倍不行",
+      "speed-or-duration": "变速要写速度或时长，写其中一个",
+      "speed-lengths": "几个片段一样长才能一起改成同一个时长",
       "unknown-property": "转场 {{transition}} 没有这个属性：{{path}}",
       "no-keys": "转场的属性不能打关键帧：{{path}}",
       "not-a-path": "不是属性路径：{{path}}",
@@ -2327,8 +2336,7 @@
     "audioProperty": {
       "audio-pan": "声像（audio.pan）",
       "audio-pitch": "移调（audio.pitch）",
-      "audio-preservePitch": "变速时保持音高（audio.preservePitch）",
-      "time-speed": "变速（time.speed）"
+      "audio-preservePitch": "变速时保持音高（audio.preservePitch）"
     },
     "picture": {
       "edge": "片段的边",
@@ -2374,6 +2382,12 @@
         "master": "主输出上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音"
       },
       "unsupported-audio-property": "{{property}}这一版还不生效，预览和导出里都是没有它的样子",
+      "unsupported-time": {
+        "reverse": "倒放这一版还没做好：画面会慢，声音接不顺",
+        "freeze": "定格这一版还没做好",
+        "curve": "速度中途变化这一版还没做好"
+      },
+      "speed-changes-pitch": "这条轨道上有 {{count}} 个片段变了速，这一版的变速会变调：快了声音变高，慢了变低",
       "unsupported-loop": "视频和声音的循环这一版还不生效：素材放完以后不会从头再放",
       "drawing-font": "这张 SVG 里的文字要用字体“{{font}}”，这台电脑上没有，画面里换成了别的字体。装上这个字体，或者在画图软件里把文字转成轮廓",
       "drawing-outside": "这张 SVG 里引用了别的图片文件，画面里不显示。在画图软件里把它们嵌入 SVG 再导入",
@@ -4471,6 +4485,7 @@
       "draft": "样片",
       "loop": "循环",
       "time": "时间",
+      "speed": "速度",
       "note": "备注",
       "color": "颜色",
       "transition": "转场",
@@ -5225,7 +5240,11 @@
       "connect": "连接 AI",
       "again": "重新选“{{name}}”",
       "try": "试试",
-      "tries": ["解释复利，竖屏 45 秒", "把这段口播配上动画", "勾股定理的图形证明"],
+      "tries": [
+        "解释复利，竖屏 45 秒",
+        "把这段口播配上动画",
+        "勾股定理的图形证明"
+      ],
       "script": "照这份稿子，配上画面",
       "voice": "给这段配音配上画面",
       "unreadable": "稿子读不出来，请再选一次。",

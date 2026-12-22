@@ -118,6 +118,25 @@ export const InvalidValue = z.discriminatedUnion("rule", [
   z.strictObject({ rule: z.literal("retime-span"), path: z.string() }),
   /** Two keys that move would land on one moment, which only frames can do. */
   z.strictObject({ rule: z.literal("keys-collide"), path: z.string(), time: z.string() }),
+  /** This kind of clip has no time of its own that could go faster, such as a picture. */
+  z.strictObject({
+    rule: z.literal("speed-kind"),
+    clip: z.string(),
+    name: z.string().optional(),
+    kind: z.string(),
+  }),
+  /** Slower or faster than a clip can go, as asked for or as a length comes to. */
+  z.strictObject({
+    rule: z.literal("speed-range"),
+    clip: z.string(),
+    speed: z.number(),
+    least: z.number(),
+    most: z.number(),
+  }),
+  /** Changing how fast clips go takes a speed or a length, one of the two. */
+  z.strictObject({ rule: z.literal("speed-or-duration") }),
+  /** Only clips that are as long as each other can be given one length. */
+  z.strictObject({ rule: z.literal("speed-lengths"), path: z.string() }),
   /** An effect works within its clip. */
   z.strictObject({ rule: z.literal("effect-outside") }),
   /** An effect starts before it ends. */
@@ -243,6 +262,10 @@ export const FAILURES = {
   "ripple-blocked": z.strictObject({
     clips: z.array(z.strictObject({ id: z.string(), name: z.string().optional() })),
     tracks: z.array(z.string()),
+  }),
+  /** With the timeline going along with a speed, nothing would be left of these clips. */
+  "would-vanish": z.strictObject({
+    clips: z.array(z.strictObject({ id: z.string(), name: z.string().optional() })),
   }),
   /** A join needs two clips next to each other on one track. */
   "not-adjacent": z.strictObject({

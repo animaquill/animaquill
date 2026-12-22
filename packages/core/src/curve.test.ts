@@ -1136,7 +1136,16 @@ describe("what goes into a sandbox", () => {
 
   it.each([
     ["curve.ts", ["@animaquill/schema/properties", "@animaquill/schema/time"]],
-    ["view.ts", ["./curve.ts", "@animaquill/schema/effects", "@animaquill/schema/properties"]],
+    ["time-map.ts", ["@animaquill/schema/time"]],
+    [
+      "view.ts",
+      [
+        "./curve.ts",
+        "./time-map.ts",
+        "@animaquill/schema/effects",
+        "@animaquill/schema/properties",
+      ],
+    ],
   ])("%s only needs what does not bring in Yjs and Zod", (file, allowed) => {
     expect(importsOf(read(file)).toSorted()).toEqual(allowed);
   });

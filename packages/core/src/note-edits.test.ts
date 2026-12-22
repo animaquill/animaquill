@@ -333,6 +333,44 @@ describe("a note on a clip", () => {
     expect(onTimeline(store, "clip")).toBe(12);
   });
 
+  it("stays on what the clip shows when that gets faster or slower, and is back exactly", () => {
+    const store = open([
+      note("n", "3", { end: "4", ...on("b") }),
+      note("last", "6", on("b")),
+      note("other", "3", on("c", "b")),
+      note("later", "13"),
+    ]);
+    const all = () => ["n", "last", "other", "later"].map((id) => at(store, id));
+    const before = all();
+    run(store, "clip.setSpeed", { timeline: "main", clips: ["b"], speed: 2, ripple: true });
+    // A second into it, and now half of one. What came after is two seconds earlier.
+    expect(["n", "last", "other", "later"].map((id) => onTimeline(store, id))).toEqual([
+      6.5, 8, 13, 11,
+    ]);
+    expect(at(store)).toBe("b@1.5-2");
+    store.undo();
+    expect(all()).toEqual(before);
+    // To a length that is no whole number of frames of it: still at the very end, and shown.
+    run(store, "clip.setSpeed", { timeline: "main", clips: ["b"], speed: 1.7 });
+    const place = placeOfNote(store.getState(), noteOf(store, "last"));
+    expect(place?.shown).toBe(true);
+    run(store, "clip.setSpeed", { timeline: "main", clips: ["b"], speed: 1 });
+    expect(at(store)).toBe(before[0]);
+  });
+
+  it("written on a clip that AI sped up stays on what it shows when that goes back", () => {
+    const store = open();
+    run(store, "clip.setSpeed", { timeline: "main", clips: ["b"], speed: 2 }, AI);
+    const { id } = run(store, "note.add", {
+      timeline: "main",
+      time: "7",
+      text: "这里",
+      targets: [{ clip: "b" }],
+    });
+    success(store.undoOrigin(AI));
+    expect(onTimeline(store, id)).toBe(8);
+  });
+
   it("goes along when the clip is cut and pasted, to where that is", () => {
     const store = open([
       note("n", "3", { end: "4", ...on("b", "d") }),

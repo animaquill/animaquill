@@ -15,15 +15,14 @@ import {
 } from "@animaquill/schema";
 import {
   clipOffset,
-  contentLength,
   entryOf,
-  isTimeless,
   type ClipState,
   type JoinState,
   type JoinTransition,
   type ProjectState,
   type TimelineState,
 } from "./model.ts";
+import { contentRange } from "./clip-time.ts";
 
 /**
  * Joins: transitions on the cut between two clips that follow each other on a track. Where they
@@ -237,20 +236,22 @@ export function joinFits(
 
 /**
  * How much a clip has to show past one of its edges, for a join: the part of its file before its
- * start or after its end, where its clock still reads something it has. Undefined is no end to it,
- * as for a picture, or a scene after its end. A scene has nothing before its clock reads zero.
+ * start or after its end, where its clock still reads something it has, see `clockRange`. Undefined
+ * is no end to it, as for a picture, or a scene after its end. A scene has nothing before its first
+ * frame.
  */
 export function handleOf(
   state: ProjectState,
   clip: ClipState,
   side: "before" | "after",
 ): Rational | undefined {
-  if (isTimeless(state, clip)) return undefined;
-  if (side === "before") return clipOffset(clip);
-  const length = contentLength(state, clip);
-  if (length === undefined) return undefined;
-  const used = add(clipOffset(clip), parseTime(clip.duration));
-  const left = subtract(length, used);
+  const { from, to } = contentRange(state, clip);
+  const start = clipOffset(clip);
+  if (side === "before" ? !from : !to) return undefined;
+  const left =
+    side === "before"
+      ? subtract(start, from as Rational)
+      : subtract(to as Rational, add(start, parseTime(clip.duration)));
   return compare(left, ZERO) > 0 ? left : ZERO;
 }
 
@@ -299,7 +300,7 @@ export function stillDuring(
   const still: { from: number; to: number }[] = [];
   const before = handleOf(state, join.to, "before");
   if (before !== undefined) {
-    // The clock of the clip after the cut reads zero here.
+    // The clip after the cut is at the first frame of its file here.
     const zero = subtract(parseTime(join.to.start), before);
     if (compare(zero, span.from) > 0) {
       const end = compare(zero, join.at) < 0 ? zero : join.at;

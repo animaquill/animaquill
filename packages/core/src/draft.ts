@@ -6,6 +6,7 @@ import {
   subtract,
   type Animation,
   type PropertyValue,
+  type ClipTime,
 } from "@animaquill/schema";
 import { mergeKeys } from "./merge-keys.ts";
 import type { ProjectState } from "./model.ts";
@@ -41,9 +42,21 @@ export type ClipFact =
       readonly to: string;
       readonly scale?: number;
       readonly offset?: number;
+    }
+  /**
+   * The clock of a clip goes along its media in another way: `from` and `to` are what the clip
+   * said about that. Its keys went to where it shows what it did, or, with `keys`, those around
+   * what it shows only moved by that much.
+   */
+  | {
+      readonly kind: "retimed";
+      readonly clip: string;
+      readonly from?: ClipTime;
+      readonly to?: ClipTime;
+      readonly keys?: string;
     };
 
-function factTakenBack(fact: ClipFact): ClipFact {
+export function factTakenBack(fact: ClipFact): ClipFact {
   switch (fact.kind) {
     case "clock":
       return { ...fact, by: formatTime(subtract(ZERO, parseTime(fact.by))) };
@@ -57,6 +70,16 @@ function factTakenBack(fact: ClipFact): ClipFact {
       const { clip, from, to, scale = 1, offset = 0 } = fact;
       const back = scale === 1 && offset === 0 ? {} : { scale: 1 / scale, offset: -offset / scale };
       return { kind: "renamed", clip, from: to, to: from, ...back };
+    }
+    case "retimed": {
+      const { clip, from, to, keys } = fact;
+      return {
+        kind: "retimed",
+        clip,
+        ...(to && { from: to }),
+        ...(from && { to: from }),
+        ...(keys !== undefined && { keys: formatTime(subtract(ZERO, parseTime(keys))) }),
+      };
     }
   }
 }

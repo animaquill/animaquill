@@ -35,6 +35,10 @@ type FrameCallback = (time: number) => void;
  * Time in a scene. It stands still until somebody moves it, and it only moves in frames, so that
  * whatever the project does happens at the same moments every time.
  *
+ * Between two frames it can stand still too, for slow motion. What follows time by itself, like CSS
+ * animations, is in its place there. Timers and frames of animation still only run on frames, or
+ * code would do something else than at its own speed.
+ *
  * A moment always comes from the number of its frame. Added up, 60 steps of 1/60 make
  * 999.9999999999999 ms, and something due at 1000 comes a frame late.
  */
@@ -42,6 +46,8 @@ export class SceneClock {
   readonly #rate: FrameRate;
   readonly #hooks: ClockHooks;
   #frame = -1;
+  /** Where between `#frame` and the one after it time stands, in frames. */
+  #position = -1;
   #now = 0;
   /** In the order they are due. */
   readonly #timers: Timer[] = [];
@@ -63,9 +69,14 @@ export class SceneClock {
     return this.#now;
   }
 
-  /** The frame the scene is on. −1 before its first one. */
+  /** The last frame the scene got to. −1 before its first one. */
   get frame(): number {
     return this.#frame;
+  }
+
+  /** Where the scene is: on that frame, or a part of a frame after it, for a clip with a speed. */
+  get position(): number {
+    return this.#position;
   }
 
   /** The frame that the present moment belongs to, also while frames are still being run up to it. */
@@ -197,10 +208,16 @@ export class SceneClock {
    * What order frames are asked for in changes nothing about what happens on them.
    */
   async step(target: number): Promise<void> {
-    const frame = this.#nextStop(target);
+    const whole = Math.floor(target);
+    if (whole <= this.#frame) {
+      this.#place(target);
+      return;
+    }
+    const frame = this.#nextStop(whole);
     const moment = this.momentOf(frame);
     await this.#runTimers(moment);
     this.#frame = frame;
+    this.#position = frame;
     this.#now = moment;
     this.#hooks.settle();
     if (await this.#hooks.announce()) {
@@ -217,9 +234,15 @@ export class SceneClock {
   rewind(frame: number): boolean {
     const moment = this.momentOf(frame);
     if (moment < this.#lastRanAt - SAME_MOMENT_MS) return false;
-    this.#frame = frame;
-    this.#now = moment;
-    this.#hooks.settle();
+    this.#frame = Math.floor(frame);
+    this.#place(frame);
     return true;
+  }
+
+  /** Stands still at a moment on the frame it is on or after it, where no code runs. */
+  #place(position: number): void {
+    this.#position = position;
+    this.#now = this.momentOf(position);
+    this.#hooks.settle();
   }
 }

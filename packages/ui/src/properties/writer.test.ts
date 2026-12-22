@@ -559,11 +559,9 @@ describe("automatic keys", () => {
     const { writer, value } = await setup();
     writer.setRecording(true);
     writer.commit([
-      write(2, "2", "time.speed"),
       write(3, "2", "audio.pitch"),
       { owner, path: "fit", op: "set", value: "cover" },
     ]);
-    expect(value("time.speed")).toBe(2);
     expect(value("audio.pitch")).toBe(3);
     expect(value("fit")).toBe("cover");
   });

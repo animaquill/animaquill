@@ -45,7 +45,8 @@ const isNotNegative = (time: string) =>
   !TIME_PATTERN.test(time) || compare(parseTime(time), ZERO) >= 0;
 const isPositive = (time: string) => !TIME_PATTERN.test(time) || compare(parseTime(time), ZERO) > 0;
 
-const anyTime = z
+/** A reading of a clock, which can be before zero. */
+export const Moment = z
   .string()
   .regex(TIME_PATTERN, '时间要写成字符串，单位是秒，比如 "12.5" 或 "1001/30000"')
   .overwrite(normalizeTime);
@@ -58,8 +59,8 @@ export const Rate = z
   .refine(isPositive, "帧率要大于 0");
 
 /** A moment or length in seconds. See time.ts. */
-export const Time = anyTime.refine(isNotNegative, "时间不能是负数");
-export const Duration = anyTime.refine(isPositive, "时长要大于 0");
+export const Time = Moment.refine(isNotNegative, "时间不能是负数");
+export const Duration = Moment.refine(isPositive, "时长要大于 0");
 
 const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 const ID_LENGTH = 10;

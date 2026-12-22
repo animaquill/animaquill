@@ -6,8 +6,13 @@ import {
   type ClipState,
   type ProjectState,
   type TimelineState,
+  clipOffset,
+  clipStart,
+  mediaAt,
+  timeMapOf,
+  timeOf,
 } from "@animaquill/core";
-import { isAnimation, type Asset, type Transition } from "@animaquill/schema";
+import { isAnimation, type Asset, type Transition, parseTime, toSeconds } from "@animaquill/schema";
 import { named, quoted } from "./context.ts";
 import { seconds } from "./times.ts";
 
@@ -46,6 +51,62 @@ export function transitionText(transition: Partial<Transition> | undefined): str
   return `${String(transition.type)}(${transition.duration === undefined ? "?" : seconds(String(transition.duration))})`;
 }
 
+const rounded = (value: number) => String(Math.round(value * 1000) / 1000);
+
+/**
+ * How fast a clip with a speed goes and which seconds of its media it goes over, first to last.
+ * Nothing for one at its own speed: its media is where its clock is.
+ */
+function speedParts(clip: ClipState): readonly string[] {
+  const time = timeOf(clip);
+  if (!time) return [];
+  const map = timeMapOf(clip);
+  let from: number;
+  let to: number;
+  try {
+    from = toSeconds(clipOffset(clip));
+    to = from + toSeconds(parseTime(clip.duration));
+  } catch {
+    return [];
+  }
+  const [first, last] = [mediaAt(map, from), mediaAt(map, to)];
+  if (time.speed === 0) return [`frozen@${rounded(first)}`];
+  const speed =
+    typeof time.speed === "number"
+      ? String(time.speed)
+      : `curve(${time.speed.map((point) => `${seconds(point.at)}@${point.speed}`).join(",")})`;
+  return [
+    `speed=${speed}`,
+    ...(time.reverse ? ["reversed"] : []),
+    `media=${rounded(first)}..${rounded(last)}`,
+  ];
+}
+
+/**
+ * Pairs of a second of the media of a clip and its moment on the timeline, where its speed changes
+ * and at both ends: in between it goes evenly. Nothing for a clip without a speed.
+ */
+export function mapLine(clip: ClipState): string | undefined {
+  const map = timeMapOf(clip);
+  if (!map) return undefined;
+  try {
+    const start = toSeconds(clipStart(clip));
+    const offset = toSeconds(clipOffset(clip));
+    const last = offset + toSeconds(parseTime(clip.duration));
+    const inside = (map.knots ?? [])
+      .map(({ clock }) => map.direction * (clock - (map.start ?? 0)))
+      .filter((clock) => clock > offset && clock < last)
+      .toSorted((a, b) => a - b);
+    const pairs = [offset, ...inside, last].map((clock) => [
+      rounded(mediaAt(map, clock)),
+      rounded(start + clock - offset),
+    ]);
+    return `  map (seconds of its media, seconds on the timeline): ${JSON.stringify(pairs)}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One clip, as timeline lists show it, called what people see it called. Its words come later. */
 export function clipLine(state: ProjectState, clip: ClipState): string {
   const words = typeof (clip.source as { readonly text?: unknown }).text === "string";
@@ -58,6 +119,7 @@ export function clipLine(state: ProjectState, clip: ClipState): string {
     `${seconds(clip.start)}..${end(clip)}`,
     sourceText(clip.source),
     ...(clip.offset !== undefined ? [`offset=${seconds(clip.offset)}`] : []),
+    ...speedParts(clip),
     ...(clip.loop ? ["loop"] : []),
     ...(clip.hidden ? ["hidden"] : []),
     ...(clip.draft ? ["draft"] : []),

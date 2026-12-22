@@ -22,6 +22,7 @@ import {
   type TimeBase,
   type ToScene,
   type SceneElementBox,
+  positionAt,
 } from "./protocol.ts";
 import {
   Strikes,
@@ -30,6 +31,7 @@ import {
   type ScenePhase,
   type WatchdogRules,
 } from "./watchdog.ts";
+import type { SceneTime } from "@animaquill/core/time-map";
 
 /** How long the text of a page may take to come: it is measured at once, or the page is stuck. */
 const TEXTS_WAIT_MS = 2000;
@@ -192,6 +194,7 @@ export class SceneHost {
   /** How many pixels of its pictures a unit of the world should take. */
   #resolution: number;
   #duration: number;
+  #time: SceneTime | undefined;
   /** Whether it says where the objects of its code are. A new frame gets told as well. */
   #handles = false;
   /** The elements it says the places of. A new frame gets told as well. */
@@ -280,7 +283,8 @@ export class SceneHost {
 
   /** Goes to a frame and stays there. Gives whether it got there. */
   seek(frame: number): Promise<boolean> {
-    if (!Number.isSafeInteger(frame) || frame < 0) throw new RangeError(`No frame ${frame}`);
+    if (!(frame >= 0 && frame <= Number.MAX_SAFE_INTEGER))
+      throw new RangeError(`No frame ${frame}`);
     if (!this.#current) return Promise.resolve(false);
     this.#base = undefined;
     this.#wanted = frame;
@@ -295,7 +299,7 @@ export class SceneHost {
   /** Follows the time from now on. Send it again to correct the time. */
   play(base: TimeBase): void {
     this.#base = base;
-    this.#wanted = base.frame;
+    this.#wanted = positionAt(base, base.frame, this.#options.load.fps);
     this.#send(this.#next ?? this.#current, { type: "play", base });
   }
 
@@ -325,6 +329,13 @@ export class SceneHost {
     this.#duration = seconds;
     this.#send(this.#current, { type: "duration", seconds });
     this.#send(this.#next, { type: "duration", seconds });
+  }
+
+  /** The speed of the clip, for the keys of what it holds. It survives like `channels` does. */
+  time(time: SceneTime | undefined): void {
+    this.#time = time;
+    this.#send(this.#current, { type: "time", time: time ?? null });
+    this.#send(this.#next, { type: "time", time: time ?? null });
   }
 
   /**
@@ -650,6 +661,7 @@ export class SceneHost {
         stage,
         values: this.#values(),
         duration: this.#duration,
+        ...(this.#time && { time: this.#time }),
       },
     });
   }
@@ -664,6 +676,7 @@ export class SceneHost {
     }
     // It may have changed while the scene was loading, when nothing in there was listening yet.
     this.#send(frame, { type: "duration", seconds: this.#duration });
+    if (this.#time) this.#send(frame, { type: "time", time: this.#time });
     if (this.#handles) this.#send(frame, { type: "handles", on: true });
     if (this.#elements.length > 0) this.#send(frame, { type: "elements", ids: this.#elements });
     if (frame === this.#current) {
@@ -773,8 +786,8 @@ export class SceneHost {
     const failure: SceneFailure = {
       reason,
       phase: frame.dog.phase,
-      frame: frame.position,
-      ...(target !== undefined && { target }),
+      frame: Math.floor(frame.position),
+      ...(target !== undefined && { target: Math.floor(target) }),
       retrying,
       ...(message !== undefined && { message }),
     };

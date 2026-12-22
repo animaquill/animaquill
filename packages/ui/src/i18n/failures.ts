@@ -56,6 +56,12 @@ function invalidValue(t: Translate, params: Params): string {
         ...params,
         kind: t(`failures.kinds.${str(params.kind)}`),
       });
+    case "retired-property":
+      return params.path === "time.speed"
+        ? t("failures.invalid-value.retired-speed", params)
+        : t("failures.invalid-value.retired-property", params);
+    case "speed-kind":
+      return t(`failures.invalid-value.${rule}`, { name: params.name ?? params.clip });
     case "source-kind":
       return params.version === undefined
         ? t("failures.invalid-value.source-kind", params)
@@ -121,6 +127,13 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
         : t(`${key}.plain`, { names: names[0] ?? "" });
     }
     case "ripple-blocked": {
+      const names = namesOf(params);
+      const shown = names.slice(0, 3).join("、");
+      return names.length > 3
+        ? t(`${key}.more`, { names: shown, count: names.length })
+        : t(`${key}.plain`, { names: shown });
+    }
+    case "would-vanish": {
       const names = namesOf(params);
       const shown = names.slice(0, 3).join("、");
       return names.length > 3

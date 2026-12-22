@@ -149,6 +149,7 @@ export class CodeObjects {
   readonly #objects = new Map<string, Registered>();
   readonly #values: ClipValues;
   readonly #now: () => number;
+  readonly #clockAt: (seconds: number) => number;
   readonly #changed: () => void;
   /** Goes up whenever objects come or go, which is what aliases depend on. */
   #version = 0;
@@ -161,9 +162,19 @@ export class CodeObjects {
   /** Code registered something after its first frame, which it may do again at any moment. */
   #late = false;
 
-  constructor(values: ClipValues, now: () => number, changed: () => void) {
+  /**
+   * `now` is a second of the scene. `clockAt` says what the clock of the clip reads there, which is
+   * what keys are on: the same, unless the clip has a speed.
+   */
+  constructor(
+    values: ClipValues,
+    now: () => number,
+    changed: () => void,
+    clockAt: (seconds: number) => number = (seconds) => seconds,
+  ) {
     this.#values = values;
     this.#now = now;
+    this.#clockAt = clockAt;
     this.#changed = changed;
   }
 
@@ -221,6 +232,7 @@ export class CodeObjects {
     const values = this.#values;
     const result: Record<string, Value> = {};
     const now = this.#now;
+    const clockAt = this.#clockAt;
     const objects = this.#objects;
     const versionOf = () => this.#version;
     const specs = descriptor?.properties ?? [];
@@ -231,7 +243,8 @@ export class CodeObjects {
     return freeze({
       id: descriptor && registered ? descriptor.id : "",
       at(seconds?: number) {
-        const clock = typeof seconds === "number" && Number.isFinite(seconds) ? seconds : now();
+        const at = typeof seconds === "number" && Number.isFinite(seconds) ? seconds : now();
+        const clock = clockAt(at);
         const version = `${values.version} ${versionOf()}`;
         if (preparedFor !== version && descriptor) {
           preparedFor = version;
@@ -268,6 +281,7 @@ export class SceneParams {
   readonly #params: ReadonlyMap<string, SceneParam>;
   readonly #values: ClipValues;
   readonly #now: () => number;
+  readonly #clockAt: (seconds: number) => number;
   readonly #report: ContentReport;
   /** Read before the scene was ready, and later. A value read only once does not follow changes. */
   readonly #early = new Set<string>();
@@ -279,19 +293,24 @@ export class SceneParams {
   readonly #seenMore: () => void;
   #ready = false;
 
-  /** `seenMore` hears of a parameter that code read for the first time, see `seen`. */
+  /**
+   * `seenMore` hears of a parameter that code read for the first time, see `seen`. `clockAt` is as
+   * for `CodeObjects`.
+   */
   constructor(
     params: readonly SceneParam[],
     values: ClipValues,
     now: () => number,
     report: ContentReport,
     seenMore: () => void = () => {},
+    clockAt: (seconds: number) => number = (seconds) => seconds,
   ) {
     this.#params = new Map(params.map((param) => [param.id, param]));
     this.#values = values;
     this.#now = now;
     this.#report = report;
     this.#seenMore = seenMore;
+    this.#clockAt = clockAt;
   }
 
   read(id: unknown, seconds?: unknown): Value | undefined {
@@ -308,8 +327,8 @@ export class SceneParams {
       this.#first.set(path, this.#values.raw(path) ?? null);
       this.#seenMore();
     }
-    const clock = typeof seconds === "number" && Number.isFinite(seconds) ? seconds : this.#now();
-    return this.#values.at(path, param.type, clock) ?? param.default;
+    const at = typeof seconds === "number" && Number.isFinite(seconds) ? seconds : this.#now();
+    return this.#values.at(path, param.type, this.#clockAt(at)) ?? param.default;
   }
 
   /**

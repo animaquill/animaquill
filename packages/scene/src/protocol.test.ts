@@ -19,6 +19,9 @@ describe("readFromScene", () => {
     [{ type: "seeked", request: 3, frame: 7, stateful: false }],
     [{ type: "needs-replay", request: 3, frame: 7 }],
     [{ type: "position", frame: 7 }],
+    // Between two frames is where a clip in slow motion has it.
+    [{ type: "position", frame: 7.5 }],
+    [{ type: "handles", frame: 0.25, handles: [] }],
     [{ type: "progress", frame: 7 }],
     [{ type: "problem", problem }],
     [{ type: "pong", nonce: 9 }],
@@ -42,7 +45,7 @@ describe("readFromScene", () => {
     { type: "handles", frame: 3 },
     { type: "handles", frame: 3, handles: { object: "arm" } },
     { type: "handles", frame: -1, handles: [] },
-    { type: "handles", frame: 0.5, handles: [] },
+    { type: "handles", frame: Number.NaN, handles: [] },
   ])("takes no handles without a list and a frame, as in %j", (message) => {
     expect(readFromScene(message)).toBeUndefined();
   });

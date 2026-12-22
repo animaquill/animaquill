@@ -147,7 +147,8 @@ function sameHeld(a: TimelineEditor["held"], b: TimelineEditor["held"]): boolean
       !other ||
       other.start !== clip.start ||
       other.duration !== clip.duration ||
-      other.offset !== clip.offset
+      other.offset !== clip.offset ||
+      other.time !== clip.time
     ) {
       return false;
     }

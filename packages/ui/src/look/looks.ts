@@ -1,5 +1,6 @@
 import {
   buildRenderPlan,
+  momentOfSceneFrame,
   type ProjectState,
   type RenderPlan,
   onlyClip,
@@ -201,9 +202,8 @@ class Heard implements SceneEars {
     const shown = this.sceneOf(id);
     if (!shown || shown.source.revision !== revision || PASSING.has(problem.code ?? "")) return;
     const { layer, source } = shown;
-    const { num, den } = this.#plan.scenes.fps;
     // On its first frame before anything was asked of it, it was only loading.
-    const at = layer.start - layer.offset + (problem.frame * den) / num;
+    const at = momentOfSceneFrame(layer, problem.frame, this.#plan.scenes.fps);
     const seconds =
       problem.frame > 0 || at >= layer.start ? Math.round(at * 1000) / 1000 : undefined;
     const said = sceneProblem(problem, { kind: "scene", id: source.scene });
@@ -232,8 +232,8 @@ class Heard implements SceneEars {
     { layer, source }: NonNullable<ReturnType<Heard["sceneOf"]>>,
     { state, reason, message, target }: SceneStatus,
   ): RanProblem {
-    const { num, den } = this.#plan.scenes.fps;
-    const at = target === undefined ? undefined : layer.start - layer.offset + (target * den) / num;
+    const at =
+      target === undefined ? undefined : momentOfSceneFrame(layer, target, this.#plan.scenes.fps);
     return {
       problem: withId({
         source: "runtime",

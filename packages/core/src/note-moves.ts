@@ -5,8 +5,11 @@ import {
   formatTime,
   parseTime,
   subtract,
+  type ClipTime,
   type Rational,
 } from "@animaquill/schema";
+import { retimedClock } from "./clip-time.ts";
+import { HAS_NO_BEGINNING } from "./clip-edits.ts";
 import type { Draft, Step } from "./draft.ts";
 import {
   clipEnd,
@@ -28,7 +31,7 @@ import {
   type NotePosition,
   type NoteTarget,
 } from "./note-edits.ts";
-import { deepEqual } from "./patch.ts";
+import { deepEqual, type Patch } from "./patch.ts";
 import type { Path } from "./structure.ts";
 import { sameWrites, type Written } from "./write-tree.ts";
 
@@ -159,6 +162,10 @@ interface Span {
 
 const spanOf = (clip: ClipState): Span => ({ start: clipStart(clip), end: clipEnd(clip) });
 
+interface SpeedBack {
+  readonly back?: { readonly from: ClipTime | undefined; readonly to: ClipTime | undefined };
+}
+
 /** What is there around a note while something goes back. */
 interface Around {
   /** The timeline after its clips went back. */
@@ -167,6 +174,8 @@ interface Around {
   readonly moved: ReadonlyMap<string, boolean>;
   /** Where those were before anything goes back. */
   readonly spans: readonly (Span & { readonly back: boolean })[];
+  /** The clips whose speed the change set, with what that goes from and to where it goes back. */
+  readonly speeds: ReadonlyMap<string, SpeedBack>;
   /** Whether the sections it made longer or shorter go back too. */
   readonly sections: boolean;
   /** Where the note is on the timeline before anything goes back. */
@@ -174,6 +183,19 @@ interface Around {
 }
 
 const minus = (a: string, b: string): Rational => subtract(parseTime(a), parseTime(b));
+
+/** A position on the clock of a clip whose speed changed: at the same of what the clip shows. */
+function retimed(
+  { time, end, ...rest }: NotePosition,
+  from: ClipTime | undefined,
+  to: ClipTime | undefined,
+): NotePosition {
+  const moved = (value: string) => {
+    const next = retimedClock(parseTime(value), from, to);
+    return formatTime(next.n < 0n ? ZERO : next);
+  };
+  return { ...rest, time: moved(time), ...(end !== undefined && { end: moved(end) }) };
+}
 
 /** A position with its times later by this, never before zero. */
 function shifted({ time, end, ...rest }: NotePosition, by: Rational): NotePosition {
@@ -347,6 +369,12 @@ function clipsBack(
     // The clock of its clip moved, unless the clip stays where others put it.
     const isSame = first.of === 0 && toLeft.get(0) === 0;
     const goes = isSame && moved.get(first.target.clip) !== false;
+    // Another speed is no shift: times go by how that went back, and stay where it did not.
+    const speed = around.speeds.get(first.target.clip);
+    if (speed) {
+      const backTo = speed.back;
+      return { ...(isSame && backTo ? retimed(times, backTo.from, backTo.to) : times), targets };
+    }
     return { ...(goes ? shifted(times, minus(from.time, to.time)) : times), targets };
   }
   if (first.of === 0) return { ...from, targets };
@@ -375,19 +403,31 @@ function settled(
   return onClip(clip, targets, place.time, place.end);
 }
 
+/** What a step writes as the `time` of a clip; nothing where it takes it away. */
+const timeIn = (patch: Patch) =>
+  patch.op === "set" ? (patch.value as ClipTime | undefined) : undefined;
+
 /** What a change moved along a timeline, and whether that goes back, see `Around`. */
 function movedOn(
   { steps }: Going,
   timeline: string,
   was: TimelineState,
   back: ReadonlySet<Step>,
-): Pick<Around, "moved" | "spans" | "sections"> {
+): Pick<Around, "moved" | "spans" | "speeds" | "sections"> {
   const moved = new Map<string, boolean>();
+  const speeds = new Map<string, SpeedBack>();
   let sections = true;
   for (const step of steps) {
     const [top, id, level, clip, field] = step.patch.path;
     if (top !== "timelines" || id !== timeline) continue;
     if (level === "sections" && !back.has(step)) sections = false;
+    if (level === "clips" && field === "time" && clip !== undefined) {
+      // The first one says what it goes to, the last one what it goes from.
+      const { back: last } = speeds.get(clip) ?? {};
+      const to = last ? last.to : timeIn(step.inverse);
+      const from = timeIn(step.patch);
+      speeds.set(clip, back.has(step) ? { back: { from, to } } : {});
+    }
     if (level !== "clips" || field !== "start" || clip === undefined) continue;
     moved.set(clip, moved.get(clip) !== false && back.has(step));
   }
@@ -395,26 +435,34 @@ function movedOn(
     const clip = entryOf(was.clips, id);
     return clip ? [{ ...spanOf(clip), back: goes }] : [];
   });
-  return { moved, spans, sections };
+  return { moved, spans, speeds, sections };
 }
 
 /** What a change still does to a note after a part of it went back, which took the note there. */
-function moveLeft(move: NoteMove, was: NotePosition, is: NotePosition): NoteMove | undefined {
+function moveLeft(
+  move: NoteMove,
+  was: NotePosition,
+  is: NotePosition,
+  speeds: Around["speeds"],
+): NoteMove | undefined {
   if (deepEqual(was, is)) return move;
   const isAlong =
     deepEqual(was.targets ?? [], is.targets ?? []) && anchorOf(move.to) === anchorOf(was);
   const { toAt: _toAt, ...rest } = move;
-  const to = isAlong
-    ? {
-        ...shifted({ time: move.to.time }, minus(is.time, was.time)),
-        ...(move.to.end !== undefined &&
-          was.end !== undefined &&
-          is.end !== undefined && {
-            end: shifted({ time: move.to.end }, minus(is.end, was.end)).time,
-          }),
-        ...(move.to.targets && { targets: move.to.targets }),
-      }
-    : is;
+  const speed = speeds.get(anchorOf(was) ?? "")?.back;
+  const to = !isAlong
+    ? is
+    : speed
+      ? retimed(move.to, speed.from, speed.to)
+      : {
+          ...shifted({ time: move.to.time }, minus(is.time, was.time)),
+          ...(move.to.end !== undefined &&
+            was.end !== undefined &&
+            is.end !== undefined && {
+              end: shifted({ time: move.to.end }, minus(is.end, was.end)).time,
+            }),
+          ...(move.to.targets && { targets: move.to.targets }),
+        };
   if (deepEqual(to, move.from)) return undefined;
   return { ...rest, to, ...(anchorOf(to) === undefined && { toAt: to.time }) };
 }
@@ -526,19 +574,34 @@ export function notesBack(
         // On a clip that does not come back yet it stays where it is, see `settled`.
         const isThere =
           current.targets?.every(({ clip }) => entryOf(there.now.clips, clip)) ?? true;
-        const rest = isThere ? moveLeft(move, from, current) : move;
+        const rest = isThere ? moveLeft(move, from, current, there.speeds) : move;
         const others = (left.get(entry) ?? entry.moves).filter((each) => each !== move);
         left.set(entry, rest ? [...others, rest] : others);
       }
       at = momentOf(draft.state, timeline, current);
     }
     if (!known.has(id)) continue;
+    // While it is about the same media it stays at the same second of that, whatever speed the clip
+    // has, and also where it is on another part of what was one clip.
+    const [anchor, next] = [anchorOf(was), anchorOf(current)];
+    const old = anchor === undefined ? undefined : entryOf(timelines.was?.clips, anchor);
+    const clip = next === undefined ? undefined : entryOf(timelines.now?.clips, next);
+    const isOther = next !== anchor && was.targets?.some((target) => target.clip === next);
+    const isSame = !isOther && !moves.some(({ move }) => move.pointed);
+    if (!isExact && isSame && old && clip && deepEqual(old.source, clip.source)) {
+      // The clock of a clip without a beginning can move with nothing else saying so.
+      if (!HAS_NO_BEGINNING.has(clip.source.kind) || !deepEqual(old.time, clip.time)) {
+        const { targets } = current;
+        const times = read(() => retimed({ time: was.time, end: was.end }, old.time, clip.time));
+        if (times) current = { ...times, targets };
+      }
+    }
     if (!isExact && timelines.now) {
       const { now } = timelines;
       const last = current;
       current = read(() => settled(last, positionOf(was), before, timeline, now)) ?? last;
     }
-    const next = read(() =>
+    const written = read(() =>
       placed(
         note,
         parseTime(current.time),
@@ -546,7 +609,7 @@ export function notesBack(
         current.targets ?? [],
       ),
     );
-    if (next) write(draft, next);
+    if (written) write(draft, written);
   }
   return { known, left };
 }

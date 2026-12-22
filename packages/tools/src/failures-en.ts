@@ -66,7 +66,16 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
       : `${path || "The value"} ${rule}.`;
   },
   "retired-property": ({ path }) =>
-    `There is no property ${path} any more: cropping is an effect now (effect.add with type "crop").`,
+    path === "time.speed"
+      ? "The speed of a clip is no property: clip.setSpeed changes it."
+      : `There is no property ${path} any more: cropping is an effect now (effect.add with type "crop").`,
+  "speed-kind": ({ clip, kind }) =>
+    `Clip ${clip} is ${an(kind)} clip and has no speed: only video, audio, scenes, sounds, timelines and images that move do. How long it shows is clip.trim.`,
+  "speed-range": ({ clip, speed, least, most }) =>
+    `Clip ${clip} would go at ${speed}: a speed is between ${least} and ${most} (2 is twice as fast).`,
+  "speed-or-duration": () => "Give either speed or duration, not both and not neither.",
+  "speed-lengths": () =>
+    "One duration only fits clips that are as long as each other: give speed, or change each clip on its own.",
   type: ({ path, expects, length }) =>
     `${path} has to be ${length === undefined ? EXPECTS[expects] : `an array of ${length} numbers`}.`,
   min: ({ path, min }) => `${path} cannot be less than ${min}.`,
@@ -201,6 +210,8 @@ export const FAILURE_TEXTS: Texts = {
       : `There are clips in the way: ${clips.map((clip) => clip.id).join(", ")}; overlap: "overwrite" cuts them away.`,
   "ripple-blocked": ({ clips, tracks }) =>
     `Clips ${clips.map((clip) => clip.id).join(", ")} are in the time that would be taken out, on tracks ${tracks.join(", ")}, which move with it: nothing moved. rippleTracks without those tracks leaves them where they are.`,
+  "would-vanish": ({ clips }) =>
+    `Clips ${clips.map((clip) => clip.id).join(", ")} would get shorter than one frame along with the speed: nothing changed. A slower speed works, or making them longer or removing them first, or rippleTracks without their tracks.`,
   "not-adjacent": ({ from, to, why }) =>
     why === "tracks"
       ? `Clips ${from} and ${to} are on different tracks: a join needs both on one track.`

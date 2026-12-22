@@ -3368,7 +3368,7 @@ describe("the diamond of an object", () => {
     );
   });
 
-  it("leaves out the pitch of sound and speed, whose keys do nothing yet", async () => {
+  it("leaves out the pitch of sound, whose keys do nothing yet", async () => {
     const { keyframes, keyed } = await onObject();
     const property = (spec: PropertySpec): PropertyNode => ({
       kind: "property",
@@ -3377,7 +3377,7 @@ describe("the diamond of an object", () => {
       spec,
       rows: [],
     });
-    const specs = ["opacity", "audio.pan", "audio.volume", "audio.pitch", "time.speed"].map(
+    const specs = ["opacity", "audio.pan", "audio.volume", "audio.pitch"].map(
       (path) => BUILT_IN_PROPERTIES[path] as PropertySpec,
     );
     const object: ObjectNode = {

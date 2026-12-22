@@ -3,6 +3,7 @@ import {
   buildAudioPlan,
   fadesGainAt,
   gainAt,
+  mediaAt,
   trackGainAt,
   type MixPlan,
   type MixSound,
@@ -151,7 +152,9 @@ export function soundLevels(
     const size = depth < pyramid.length ? block : 2 ** (pyramid.length - 1);
     const first = Math.max(Math.floor(view.xAt(sound.start)), 0);
     const last = Math.min(Math.ceil(view.xAt(sound.end)), width);
-    const { fades, end: soundEnd } = sound;
+    const { fades, end: soundEnd, time } = sound;
+    // Standing still, there is no sound.
+    if (time && !time.knots && time.speed === 0) continue;
     const soundStart = sound.start;
     const shift = sound.offset - soundStart;
     for (let x = first; x < last; x += 1) {
@@ -159,8 +162,12 @@ export function soundLevels(
       const t1 = t0 + perPixel;
       const before = t0 > soundStart ? t0 : soundStart;
       const after = t1 < soundEnd ? t1 : soundEnd;
-      const slot = Math.floor((shift + before) * perSecond);
-      const stop = Math.max(Math.floor((shift + after) * perSecond), slot + 1);
+      const [mediaBefore, mediaAfter] = time
+        ? [mediaAt(time, shift + before), mediaAt(time, shift + after)]
+        : [shift + before, shift + after];
+      const low = Math.min(mediaBefore, mediaAfter);
+      const slot = Math.floor(low * perSecond);
+      const stop = Math.max(Math.floor(Math.max(mediaBefore, mediaAfter) * perSecond), slot + 1);
       let index = slot > 0 ? Math.floor(slot / size) : 0;
       const past = Math.min(Math.ceil(stop / size), level.length);
       let loudest = 0;

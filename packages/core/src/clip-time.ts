@@ -1,0 +1,309 @@
+import {
+  TIMED_KINDS,
+  ZERO,
+  add,
+  compare,
+  divide,
+  formatTime,
+  fromSeconds,
+  isAnimation,
+  multiply,
+  parseTime,
+  rational,
+  subtract,
+  toSeconds,
+  type Animation,
+  type ClipTime,
+  type Key,
+  type PropertyValue,
+  type Rational,
+} from "@animaquill/schema";
+import {
+  fileLength,
+  isMovingImage,
+  statedSoundLength,
+  type ClipState,
+  type ProjectState,
+} from "./model.ts";
+import { isSceneOwned } from "./registration.ts";
+import { reversedEases, swappedEnds } from "./retime.ts";
+import { clockAt, mapOfTime, mediaAt, type TimeMap } from "./time-map.ts";
+
+export { clockAt, mapOfTime, mediaAt, mostRate, rateAt, takesBefore } from "./time-map.ts";
+export type { SpeedKnot, TimeMap } from "./time-map.ts";
+
+/*
+ * How the clock of a clip and the time of its media go together, exactly, for what gets saved.
+ * This is the only place that knows: everything else asks here which part of its media a clip
+ * shows, how far its edges can go, and where its keys end up when its speed changes. How it is
+ * drawn and heard goes by the same in floats, see time-map.ts.
+ */
+
+/** What a clip says about its speed, as far as its kind has any. */
+export const timeOf = ({ source, time }: Pick<ClipState, "source" | "time">) =>
+  time !== undefined && TIMED_KINDS.includes(source.kind) ? time : undefined;
+
+/** How the media of a clip goes along its clock. Undefined for one at its own speed. */
+export function timeMapOf(clip: Pick<ClipState, "source" | "time">): TimeMap | undefined {
+  const time = timeOf(clip);
+  if (!time || isOwnSpeed(time)) return undefined;
+  return mapOfTime(time);
+}
+
+/** Whether a `time` comes to the same as none, such as one that only says where its end was. */
+const isOwnSpeed = ({ speed, reverse, zero }: ClipTime) =>
+  speed === 1 && !reverse && (zero === undefined || compare(parseTime(zero), ZERO) === 0);
+
+const ONE = rational(1n);
+const MICRO = rational(1n, 1_000_000n);
+
+/** How the media goes along a clock at one speed: `media = zero + rate × clock`. */
+interface Steady {
+  readonly zero: Rational;
+  readonly rate: Rational;
+}
+
+const OWN_SPEED: Steady = { zero: ZERO, rate: ONE };
+
+function steadyOf(time: ClipTime | undefined): Steady | undefined {
+  if (!time) return OWN_SPEED;
+  if (typeof time.speed !== "number") return undefined;
+  const rate = fromSeconds(time.speed);
+  return {
+    zero: time.zero === undefined ? ZERO : parseTime(time.zero),
+    rate: time.reverse ? subtract(ZERO, rate) : rate,
+  };
+}
+
+/** Whole microseconds: `way` is where to go when it is between two of them. */
+function micros(seconds: number, way: "near" | "down" | "up" = "near"): Rational {
+  const whole = seconds * 1e6;
+  const near = Math.round(whole);
+  // What is a hair off a whole one is that one, whichever way.
+  const steps =
+    way === "near" || Math.abs(whole - near) < 1e-3
+      ? near
+      : way === "down"
+        ? Math.floor(whole)
+        : Math.ceil(whole);
+  return rational(BigInt(steps), 1_000_000n);
+}
+
+/** Which second of its media a clip is at when its clock reads this. Exact at one speed. */
+export function mediaMoment(time: ClipTime | undefined, clock: Rational): Rational {
+  const steady = steadyOf(time);
+  if (steady) return add(steady.zero, multiply(steady.rate, clock));
+  return micros(mediaAt(mapOfTime(time as ClipTime), toSeconds(clock)));
+}
+
+/** What the clock reads when a clip is at this second. Undefined for one that stands still. */
+export function clockMoment(
+  time: ClipTime | undefined,
+  media: Rational,
+  way: "near" | "down" | "up" = "near",
+): Rational | undefined {
+  const steady = steadyOf(time);
+  if (steady) {
+    if (compare(steady.rate, ZERO) === 0) return undefined;
+    return divide(subtract(media, steady.zero), steady.rate);
+  }
+  return micros(clockAt(mapOfTime(time as ClipTime), toSeconds(media)) as number, way);
+}
+
+/**
+ * Whether a clip can have a speed: whether what it shows goes along a time of its own. An image does
+ * when it moves, which only its file says.
+ */
+export const isTimed = (state: ProjectState, clip: Pick<ClipState, "source">): boolean =>
+  TIMED_KINDS.includes(clip.source.kind) &&
+  (clip.source.kind !== "image" || isMovingImage(state, clip));
+
+/**
+ * Whether a clip shows the same at any moment, so that its clock can read anything. Everything else
+ * has a beginning, and anything unknown is taken to have one, to be safe.
+ */
+export const isTimeless = (state: ProjectState, clip: Pick<ClipState, "source">): boolean =>
+  clip.source.kind === "color" ||
+  clip.source.kind === "caption" ||
+  (clip.source.kind === "image" && !isMovingImage(state, clip));
+
+/** Kinds of clips whose files have a length, an image when it moves. */
+const WITH_LENGTH = new Set(["video", "audio", "image"]);
+
+/**
+ * How long the media of a clip is, in its own seconds. Undefined for what has no end, or none that
+ * anybody knows, such as a scene.
+ */
+export function mediaLength(state: ProjectState, clip: ClipState): Rational | undefined {
+  const { source } = clip;
+  if (source.kind === "sound") {
+    const seconds = statedSoundLength(state, clip);
+    return seconds === undefined ? undefined : fromSeconds(seconds);
+  }
+  return WITH_LENGTH.has(source.kind) ? fileLength(state, clip) : undefined;
+}
+
+/** A stretch of a clock: from `from` up to `to`, without an end where one is left out. */
+export interface ClockRange {
+  readonly from?: Rational;
+  readonly to?: Rational;
+}
+
+const NO_LIMITS: ClockRange = {};
+
+/**
+ * Between which readings of its clock the media of a clip goes by: how much a join has to take
+ * from. A clock before zero can well be in here: only at its own speed does the media of a clip
+ * start where its clock reads zero.
+ */
+export function contentRange(state: ProjectState, clip: ClipState): ClockRange {
+  if (isTimeless(state, clip)) return NO_LIMITS;
+  const time = timeOf(clip);
+  const length = clip.loop ? undefined : mediaLength(state, clip);
+  if (time?.speed === 0) return NO_LIMITS;
+  const start = clockMoment(time, ZERO, time?.reverse ? "down" : "up");
+  const end = length && clockMoment(time, length, time?.reverse ? "up" : "down");
+  const [from, to] = time?.reverse ? [end, start] : [start, end];
+  return { ...(from && { from }), ...(to && { to }) };
+}
+
+/**
+ * Between which readings of its clock a clip has something to show. Whatever moves an edge of a
+ * clip, or what it shows, stays within this. An image that moves stays on its last frame, as long
+ * as anybody wants, so it has no end here.
+ */
+export function clockRange(state: ProjectState, clip: ClipState): ClockRange {
+  const { from, to } = contentRange(state, clip);
+  return { ...(from && { from }), ...(to && clip.source.kind !== "image" && { to }) };
+}
+
+/** Whether a property is about something inside of what a clip shows, and goes as it goes. */
+export const isInContent = isSceneOwned;
+
+/** A rate that was multiplied and divided back is a hair off the short one it was: that one then. */
+function shortRate(rate: number): number {
+  const short = Number(rate.toPrecision(9));
+  return Math.abs(short - rate) <= Math.abs(rate) * 1e-12 ? short : rate;
+}
+
+const DEFAULT_NOISE_RATE = 1;
+
+/** Shaking on another clock: as fast against what the clip shows as it was. */
+function retimedModifiers(animation: Animation, ratio: Rational): Animation {
+  if (!animation.modifiers || compare(ratio, ONE) === 0) return animation;
+  const modifiers = animation.modifiers.map((modifier) => ({
+    ...modifier,
+    frequency: shortRate((modifier.frequency ?? DEFAULT_NOISE_RATE) / toSeconds(ratio)),
+  }));
+  return { ...animation, modifiers };
+}
+
+const magnitude = (value: Rational) => (compare(value, ZERO) < 0 ? subtract(ZERO, value) : value);
+
+/**
+ * How much longer something takes on the clock of `to` than on that of `from`: the old speed over
+ * the new one. Undefined when one of them stands still or changes its speed on the way.
+ */
+export function stretchOf(
+  from: ClipTime | undefined,
+  to: ClipTime | undefined,
+): Rational | undefined {
+  const [was, now] = [steadyOf(from), steadyOf(to)];
+  if (!was || !now) return undefined;
+  if (compare(was.rate, ZERO) === 0 || compare(now.rate, ZERO) === 0) return undefined;
+  return divide(magnitude(was.rate), magnitude(now.rate));
+}
+
+/**
+ * A moment on the clock of `from`, on the clock of `to`: where the clip shows the same as it did.
+ * One that stood still, or does now, has no such moment, and keeps the ones it has.
+ */
+export function retimedClock(
+  clock: Rational,
+  from: ClipTime | undefined,
+  to: ClipTime | undefined,
+): Rational {
+  if (from?.speed === 0 || to?.speed === 0) return clock;
+  return clockMoment(to, mediaMoment(from, clock)) as Rational;
+}
+
+/**
+ * The value of a property for a clip that goes from one `time` to another: each key goes to where
+ * the clip shows what it did when that key came, and shaking keeps up with it. It is exact between
+ * two steady speeds, so changing back gives back what was there. When the clip turns around, what
+ * is inside of what it shows turns around with it, and what is around it, such as fading in at the
+ * start, does not.
+ */
+export function retimedValue(
+  path: string,
+  value: PropertyValue,
+  from: ClipTime | undefined,
+  to: ClipTime | undefined,
+): PropertyValue {
+  if (!isAnimation(value) || from?.speed === 0 || to?.speed === 0) return value;
+  const ratio = stretchOf(from, to);
+  const turned = (from?.reverse === true) !== (to?.reverse === true);
+  if (turned && !isInContent(path)) {
+    // Only slower or faster. Where the start of the clip is now is for who turned it to say.
+    if (!ratio) return value;
+    const keys = value.keys.map((key) => ({
+      ...key,
+      time: formatTime(multiply(parseTime(key.time), ratio)),
+    }));
+    return retimedModifiers({ ...value, keys }, ratio);
+  }
+  const moments = value.keys.map((key) => retimedClock(parseTime(key.time), from, to));
+  let keys: readonly Key[] = turned ? reversedEases(value.keys) : value.keys;
+  keys = keys.map((key, index) => ({ ...key, time: formatTime(moments[index] as Rational) }));
+  if (turned) keys = keys.toReversed();
+  if (!ratio) keys = apart(keys);
+  const next = { ...(turned ? swappedEnds(value) : value), keys: [...keys] };
+  return ratio ? retimedModifiers(next, ratio) : next;
+}
+
+/** Everything on the clock of a clip, moved by as much. */
+export function movedKeys(value: PropertyValue, by: Rational): PropertyValue {
+  if (!isAnimation(value)) return value;
+  const keys = value.keys.map((key) => ({
+    ...key,
+    time: formatTime(add(parseTime(key.time), by)),
+  }));
+  return { ...value, keys };
+}
+
+/**
+ * What a property of a clip becomes when its speed changed: its keys go along with what the clip
+ * shows. With `kept`, those around what it shows keep their pace instead, and move by that much, as
+ * the start of the clip on its clock does.
+ */
+export const convertedBy =
+  (from: ClipTime | undefined, to: ClipTime | undefined, kept: Rational | undefined) =>
+  (path: string, value: PropertyValue): PropertyValue =>
+    kept === undefined || isInContent(path)
+      ? retimedValue(path, value, from, to)
+      : movedKeys(value, kept);
+
+/** Keys that rounding put on one moment, each a microsecond after the one before. */
+function apart(keys: readonly Key[]): readonly Key[] {
+  let last: Rational | undefined;
+  return keys.map((key) => {
+    let moment = parseTime(key.time);
+    if (last && compare(moment, last) <= 0) moment = add(last, MICRO);
+    last = moment;
+    return compare(moment, parseTime(key.time)) === 0 ? key : { ...key, time: formatTime(moment) };
+  });
+}
+
+/** The spelling of a `time`, or nothing for one that says no more than its absence does. */
+export function settledTime(time: ClipTime): ClipTime | undefined {
+  const { zero, until, ...rest } = time;
+  const moved = zero !== undefined && compare(parseTime(zero), ZERO) !== 0;
+  if (rest.speed === 1 && !rest.reverse && !moved && until === undefined) return undefined;
+  return { ...rest, ...(moved && { zero }), ...(until !== undefined && { until }) };
+}
+
+/** A `time` without the exact end of its media, for a clip whose end moved. See `ClipTime.until`. */
+export function withoutUntil(time: ClipTime): ClipTime | undefined {
+  const { until: _until, ...rest } = time;
+  return settledTime(rest);
+}

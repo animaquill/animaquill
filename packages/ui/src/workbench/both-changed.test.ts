@@ -123,6 +123,19 @@ describe("a place that changed in the editor and outside of it", () => {
     expect(sideOf(store, conflict)).toBe("theirs");
   });
 
+  it("says how fast a clip goes, not at what time", async () => {
+    const { before, conflict } = await both(
+      (store) =>
+        run(store, "clip.setSpeed", { timeline: "main", clips: ["clip_title"], speed: 1.25 }),
+      (clip) => {
+        clip.time = { speed: 4 };
+      },
+    );
+    const said = describeBoth(t, before, conflict);
+    expect(said.name).toBe("片段「标题」的速度");
+    expect(said.details).toEqual([{ ours: "1.25×", theirs: "4×" }]);
+  });
+
   it("says a value with its unit, and a name as it is", async () => {
     const { before, all } = await both(
       (store) => {

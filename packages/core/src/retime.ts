@@ -244,7 +244,7 @@ function indexOf(keys: readonly Key[], time: string): number {
  * the last one did; the last one arrives as the first one did. So reversing twice changes nothing.
  * Keys in between that do not move do not count: what goes on to one of them is a guess either way.
  */
-function reversedEases(keys: readonly Key[]): readonly Key[] {
+export function reversedEases(keys: readonly Key[]): readonly Key[] {
   const count = keys.length;
   if (count < 2) return keys;
   const leaving: Leaving[] = keys.map(leavingOf);
@@ -261,7 +261,7 @@ function reversedEases(keys: readonly Key[]): readonly Key[] {
 }
 
 /** What happens before the first key happens after the last one now, and the other way round. */
-function swappedEnds(animation: Animation): Animation {
+export function swappedEnds(animation: Animation): Animation {
   const { before, after, ...rest } = animation;
   return {
     ...rest,

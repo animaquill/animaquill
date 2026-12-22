@@ -15,6 +15,7 @@ import {
   type ClipState,
   type ProjectState,
 } from "../model.ts";
+import { timeMapOf } from "../clip-time.ts";
 import { withId, type ProjectProblem } from "./model.ts";
 
 /**
@@ -42,10 +43,12 @@ function offGridOf(clip: ClipState, fps: string, rate: Rational): number {
     const start = clipStart(clip);
     if (!onGrid(start, rate)) count += 1;
     if (!onGrid(clipEnd(clip), rate)) count += 1;
-    // A key is at a reading of the clip's clock: the clip starts at `offset`.
+    // A key is at a reading of the clip's clock: the clip starts at `offset`. With a speed, keys
+    // are where what the clip shows is, which is hardly ever on a frame.
     const shift = subtract(start, clipOffset(clip));
+    const own = timeMapOf(clip) === undefined;
     const keys = new Set<string>();
-    for (const value of Object.values(clip.properties ?? {}) as PropertyValue[]) {
+    for (const value of Object.values(own ? (clip.properties ?? {}) : {}) as PropertyValue[]) {
       if (!isAnimation(value)) continue;
       for (const key of value.keys) keys.add(key.time);
     }

@@ -1,6 +1,7 @@
 import {
   clipEnd,
   clipOffset,
+  clockMoment,
   clipStart,
   joinedEdges,
   joinedEndsOf,
@@ -11,6 +12,7 @@ import {
   followsContent,
   timelineLength,
   trackKindFor,
+  timeOf,
   type ClipState,
   type JoinedEnds,
   type ProjectState,
@@ -221,6 +223,12 @@ function fileOf(clip: ClipState): string | undefined {
   return JSON.stringify((source as { readonly media?: unknown }).media);
 }
 
+/** How fast and which way a clip plays: only those that go alike can be in step. */
+const paceOf = (clip: ClipState): string => {
+  const time = timeOf(clip);
+  return JSON.stringify([time?.speed ?? 1, time?.reverse === true]);
+};
+
 /** Whether clips are the picture and the sound of one file, as a video with sound brings them. */
 export function isPictureAndSound(clips: readonly ClipState[]): boolean {
   const files = new Set(clips.map(fileOf));
@@ -233,7 +241,7 @@ export function isPictureAndSound(clips: readonly ClipState[]): boolean {
  * are in step when their clocks line up, start − offset being the same. The two parts of a cut show
  * different parts and are never compared, so a group of a picture cut in two and its sound is fine.
  * A clip that is in step with none of its partners is measured against the first of them, pictures
- * first. A clip whose clock has a speed is measured all the same, as its partner then has it too.
+ * first. Clips at different speeds are not measured against each other: no move brings them in step.
  */
 export function outOfSyncOf(
   clips: ReadonlyMap<string, ClipBox>,
@@ -251,8 +259,10 @@ export function outOfSyncOf(
     for (const id of ids) {
       const clip = clips.get(id)?.clip;
       const file = clip && fileOf(clip);
-      if (!clip || file === undefined) continue;
-      byFile.set(file, [...(byFile.get(file) ?? []), clip]);
+      // A clip that stands still is in step with nothing.
+      if (!clip || file === undefined || timeOf(clip)?.speed === 0) continue;
+      const alike = `${file} ${paceOf(clip)}`;
+      byFile.set(alike, [...(byFile.get(alike) ?? []), clip]);
     }
     for (const same of byFile.values()) {
       if (same.length < 2) continue;
@@ -275,21 +285,25 @@ export function outOfSyncOf(
   return found;
 }
 
-/** Whether two clips show some of the same part of their file, by what their clocks read. */
+/** Where a clip starts on the clock that reads 0 at the start of its file. */
+const startInFile = (clip: ClipState): Rational =>
+  subtract(clipOffset(clip), clockMoment(timeOf(clip), ZERO) ?? ZERO);
+
+/** Whether two clips at one speed show some of the same part of their file. */
 function sharesPart(a: ClipState, b: ClipState): boolean {
-  const [fromA, fromB] = [clipOffset(a), clipOffset(b)];
+  const [fromA, fromB] = [startInFile(a), startInFile(b)];
   const toA = add(fromA, subtract(clipEnd(a), clipStart(a)));
   const toB = add(fromB, subtract(clipEnd(b), clipStart(b)));
   return compare(fromA, toB) < 0 && compare(fromB, toA) < 0;
 }
 
-/** Where the clock of a clip reads 0 on the timeline. Unchanged clips keep theirs. */
+/** Where the file of a clip would start on the timeline. Unchanged clips keep theirs. */
 const clocks = new WeakMap<ClipState, Rational>();
 
 function clockOf(clip: ClipState): Rational {
   let clock = clocks.get(clip);
   if (!clock) {
-    clock = subtract(clipStart(clip), clipOffset(clip));
+    clock = subtract(clipStart(clip), startInFile(clip));
     clocks.set(clip, clock);
   }
   return clock;

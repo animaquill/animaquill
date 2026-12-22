@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { frameAt, Transport, type TransportHooks, type Walkable } from "./transport.ts";
 
-/** A clock that goes one frame per step, and that can be told how far back it can go. */
+/**
+ * A clock that goes one frame per step, or to a place before the next one, and that can be told how
+ * far back it can go.
+ */
 function setup(
   options: {
     readonly oldest?: number;
@@ -14,7 +17,7 @@ function setup(
   let position = -1;
   const steps: number[] = [];
   const clock: Walkable = {
-    get frame() {
+    get position() {
       return position;
     },
     get stateful() {
@@ -22,7 +25,7 @@ function setup(
     },
     step: async (target) => {
       steps.push(target);
-      position += 1;
+      position = Math.min(Math.floor(position) + 1, target);
       await Promise.resolve();
     },
     rewind: (frame) => {
@@ -177,6 +180,29 @@ describe("Transport", () => {
       await screenFrame(300);
       await screenFrame(500);
       expect(log).toEqual(["position 3", "position 5"]);
+    });
+
+    it("goes from part to part of a frame where the clip is in slow motion", async () => {
+      const { transport, log, steps, screenFrame } = setup();
+      const time = { map: { zero: 0, direction: 1 as const, speed: 0.5 }, clock: 0 };
+      transport.play({ frame: 0, at: 0, rate: 1, time });
+      await screenFrame(0);
+      await screenFrame(120);
+      await screenFrame(200);
+      await screenFrame(300);
+      expect(log).toEqual(["position 0", "position 0.5", "position 1", "position 1.5"]);
+      expect(steps).toEqual([0, 0.5, 1, 1.5]);
+    });
+
+    it("skips frames of the scene where the clip is faster", async () => {
+      const { transport, log, steps, screenFrame } = setup();
+      const time = { map: { zero: 0.3, direction: 1 as const, speed: 2 }, clock: 0.1 };
+      transport.play({ frame: 0, at: 0, rate: 1, time });
+      await screenFrame(0);
+      await screenFrame(100);
+      expect(log).toEqual(["position 5", "position 7"]);
+      // It still goes over every frame on the way, which is where its code runs.
+      expect(steps).toEqual([5, 5, 5, 5, 5, 5, 7, 7]);
     });
 
     it("does nothing while the frame has not changed", async () => {

@@ -54,6 +54,16 @@ const clipOf = (about: About | undefined) =>
     ? entryOf(entryOf(about.state?.timelines, about.change.timeline ?? "")?.clips, about.change.id)
     : undefined;
 
+/** A marker has a time it is at; the one of a clip is how fast it goes. */
+const isSpeed = (path: string, about: About | undefined) =>
+  path === "time" && about?.change.kind === "clip";
+
+/** How fast a clip goes: at its own speed where nothing says so. Undefined where that changes. */
+export function speedWords(value: unknown): string | undefined {
+  const { speed, reverse } = (value ?? { speed: 1 }) as { speed?: unknown; reverse?: unknown };
+  return typeof speed === "number" ? `${reverse ? "−" : ""}${plainNumber(speed)}×` : undefined;
+}
+
 /** The type of an effect of the clip, by its id: the id itself where the effect is gone. */
 const effectTypeOf = (about: About | undefined, id: string) =>
   entryOf(clipOf(about)?.effects, id)?.type ?? id;
@@ -92,6 +102,7 @@ function specOf(property: string, about: About | undefined): PropertySpec | unde
  * and what an effect takes goes with the name of the effect.
  */
 export function fieldName(t: TFunction, path: string, about?: About): string {
+  if (isSpeed(path, about)) return t("chat.fields.speed");
   if (path.startsWith("properties.")) {
     const property = path.slice("properties.".length);
     const [head, id = ""] = property.split(".");
@@ -148,6 +159,9 @@ export function fromTold(path: string, text: string | undefined): unknown {
       return JSON.parse(text);
     } catch {
       // Cut short: what it is of is in there all the same.
+      const [, speed] = (path === "time" && /^\{"speed":(\d+(?:\.\d+)?)/.exec(text)) || [];
+      if (speed !== undefined)
+        return { speed: Number(speed), reverse: text.includes('"reverse":true') };
       const [, kind, id] = /"(asset|scene|sound|color|type)":"([^"]+)"/.exec(text) ?? [];
       return kind === undefined ? undefined : { [kind]: id };
     }
@@ -218,6 +232,10 @@ export function valueWords(
   about: About,
 ): ValueWords | undefined {
   const { state } = about;
+  if (isSpeed(path, about)) {
+    const text = speedWords(value);
+    return text === undefined ? undefined : { text };
+  }
   const property = path.startsWith("properties.") ? path.slice("properties.".length) : undefined;
   const spec = property === undefined ? undefined : specOf(property, about);
   // A property nobody set has a value all the same, which is what the picture shows.

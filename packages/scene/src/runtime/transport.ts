@@ -1,8 +1,9 @@
-import type { TimeBase } from "../protocol.ts";
+import { type TimeBase, positionAt, type FrameRate } from "../protocol.ts";
 
 /** The part of the clock that moving through time needs. */
 export interface Walkable {
-  readonly frame: number;
+  /** Where it is, on a frame or between two of them. Less than zero before the first one. */
+  readonly position: number;
   readonly stateful: boolean;
   step(target: number): Promise<void>;
   rewind(frame: number): boolean;
@@ -27,6 +28,8 @@ export interface TransportHooks {
   broke(error: unknown): void;
   /** Frames per second. */
   readonly fps: number;
+  /** The same, exactly. */
+  readonly rate?: FrameRate;
 }
 
 /** The frame a base says it is at a moment. */
@@ -80,12 +83,12 @@ export class Transport {
    * there again, and is seen again. Whatever is under way gets there with the change anyway.
    */
   refresh(): void {
-    if (this.#base || this.#clock.frame < 0) return;
+    if (this.#base || this.#clock.position < 0) return;
     if (this.#walking) {
       this.#again = true;
       return;
     }
-    this.#wanted = this.#clock.frame;
+    this.#wanted = this.#clock.position;
     void this.#walk();
   }
 
@@ -95,7 +98,7 @@ export class Transport {
    * is seen with those pixels anyway.
    */
   retake(): void {
-    if (this.#clock.frame < 0) return;
+    if (this.#clock.position < 0) return;
     this.#retake = true;
     void this.#walk();
   }
@@ -114,9 +117,10 @@ export class Transport {
     this.#nextTick();
     // Somebody is waiting to hear about the frame they asked for, and time catches up after that.
     if (this.#request !== undefined) return;
-    const frame = frameAt(base, this.#hooks.wall(), this.#hooks.fps);
+    const { fps, rate = { num: fps, den: 1 } } = this.#hooks;
+    const frame = positionAt(base, frameAt(base, this.#hooks.wall(), fps), rate);
     // Time that went back a little is a correction, and it passes by itself.
-    if (frame > (this.#wanted ?? this.#clock.frame)) {
+    if (frame > (this.#wanted ?? this.#clock.position)) {
       this.#wanted = frame;
       void this.#walk();
     }
@@ -129,17 +133,17 @@ export class Transport {
       for (;;) {
         while (this.#wanted !== undefined) {
           const wanted = this.#wanted;
-          if (wanted > this.#clock.frame) {
+          if (wanted > this.#clock.position) {
             await this.#clock.step(wanted);
-            this.#hooks.walked(this.#clock.frame);
-          } else if (wanted === this.#clock.frame || this.#clock.rewind(wanted))
+            this.#hooks.walked(this.#clock.position);
+          } else if (wanted === this.#clock.position || this.#clock.rewind(wanted))
             await this.#arrive(wanted);
           else this.#cannotGoBack(wanted);
         }
         // Playing gets to the next frame anyway, with whatever changed.
         if (this.#again && !this.#base) {
           this.#again = false;
-          this.#wanted = this.#clock.frame;
+          this.#wanted = this.#clock.position;
         } else if (this.#retake) {
           this.#retake = false;
           await this.#hooks.retake();

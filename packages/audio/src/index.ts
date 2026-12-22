@@ -2,12 +2,14 @@ import { audibleTracks, type MixPlan, type MixSound } from "@animaquill/core";
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from "mediabunny";
 
 import { readSamples, type SampleReader } from "./engine/decode.ts";
-import type { DecodedChunk } from "./engine/samples.ts";
+import { firstFrameOf, type DecodedChunk } from "./engine/samples.ts";
 import type { Levels } from "./engine/levels.ts";
 import { prerollSeconds } from "./engine/engine.ts";
 import { MIX_RATE } from "./engine/resample.ts";
 import type { MixerNode } from "./mixer.ts";
 import { semitonesFor, type PitchKeeper } from "./pitch.ts";
+import { fileReader, type SoundReader } from "./time/reader.ts";
+import { readerOf } from "./time/resample.ts";
 
 export {
   MixEngine,
@@ -34,9 +36,10 @@ export {
   type ToMixer,
 } from "./mix-port.ts";
 export { createPitchKeeper, semitonesFor, type PitchKeeper } from "./pitch.ts";
+export { fileReader, type SoundReader } from "./time/reader.ts";
+export { FASTEST_HEARD, readerOf, retimed } from "./time/resample.ts";
 export { computePeaks, PEAKS_PER_SECOND } from "./peaks.ts";
 export { wavOf } from "./wav.ts";
-export { backwards, type SoundReader } from "./time/reverse-reader.ts";
 export { listenToMicrophone } from "./microphone.ts";
 export {
   LONGEST_LOOP_SECONDS,
@@ -53,6 +56,7 @@ export {
   type TakeBlock,
   type TakeClock,
 } from "./take.ts";
+export { backwards } from "./time/reverse-reader.ts";
 export {
   MOST_PLACES,
   SoundMeter,
@@ -495,8 +499,9 @@ export class PlaybackAudio {
     const mixer = await run.ready;
     if (!mixer || run.stopped) return;
     mixer.send({ kind: "open", run: run.id, id: sound.id });
-    if (run.rate < 0) await this.#feedBackwards(run, context, mixer, sound, file, since);
-    else await this.#feedForwards(run, context, mixer, sound, file, since);
+    const reader = readerOf(sound, fileReader(sound.file, file, this.#read));
+    if (run.rate < 0) await this.#feedBackwards(run, context, mixer, sound, reader, since);
+    else await this.#feedForwards(run, context, mixer, sound, reader, since);
   }
 
   async #feedForwards(
@@ -504,15 +509,18 @@ export class PlaybackAudio {
     context: AudioContext,
     mixer: MixerNode,
     sound: MixSound,
-    file: Blob,
+    reader: SoundReader,
     since: number,
   ): Promise<void> {
-    const toFile = (seconds: number) => seconds - sound.start + sound.offset;
+    const toClock = (seconds: number) => seconds - sound.start + sound.offset;
     // Before the file begins there is nothing to read: it is silent there.
-    const from = Math.max(toFile(Math.max(sound.start, since)) - MARGIN_SECONDS, 0);
+    const from = Math.max(
+      toClock(Math.max(sound.start, since)) - MARGIN_SECONDS,
+      firstFrameOf(sound),
+    );
     let read: number | undefined;
     try {
-      for await (const chunk of this.#read(file, from, toFile(sound.end) + MARGIN_SECONDS)) {
+      for await (const chunk of reader.read(from, toClock(sound.end) + MARGIN_SECONDS)) {
         if (!(await this.#whileRunning(run, context))) return;
         const end = chunk.start + (chunk.channels[0]?.length ?? 0);
         this.#send(mixer, run, sound, chunk, read ?? Math.round(from * chunk.rate));
@@ -537,19 +545,19 @@ export class PlaybackAudio {
     context: AudioContext,
     mixer: MixerNode,
     sound: MixSound,
-    file: Blob,
+    reader: SoundReader,
     since: number,
   ): Promise<void> {
-    const toFile = (seconds: number) => seconds - sound.start + sound.offset;
+    const toClock = (seconds: number) => seconds - sound.start + sound.offset;
     const toTimeline = (seconds: number) => sound.start + seconds - sound.offset;
     const length = BACKWARDS_SECONDS * Math.max(Math.abs(run.rate), 1);
-    const bottom = Math.max(toFile(sound.start) - MARGIN_SECONDS, 0);
-    let top = toFile(Math.min(sound.end, since)) + MARGIN_SECONDS;
+    const bottom = Math.max(toClock(sound.start) - MARGIN_SECONDS, firstFrameOf(sound));
+    let top = toClock(Math.min(sound.end, since)) + MARGIN_SECONDS;
     let any = false;
     while (top > bottom) {
       const from = Math.max(top - length, bottom);
       let read: number | undefined;
-      for await (const chunk of this.#read(file, from, top)) {
+      for await (const chunk of reader.read(from, top)) {
         if (run.stopped) return;
         this.#send(mixer, run, sound, chunk, read ?? Math.round(from * chunk.rate));
         read = chunk.start + (chunk.channels[0]?.length ?? 0);

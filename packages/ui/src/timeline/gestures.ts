@@ -11,6 +11,7 @@ import {
   type HeldClip,
   type WholeJoin,
   type ProjectState,
+  type ClockRange,
 } from "@animaquill/core";
 import {
   EVEN_SPEED,
@@ -226,10 +227,8 @@ export interface GestureHost {
   laneAt(y: number): number;
   /** How close in seconds something has to be to snap. Zero when it should not. */
   snapDistance(pointer: Pointer): number;
-  /** How far the clock of a clip can run. */
-  sourceLength(clip: ClipState): Rational | undefined;
-  /** Whether a clip shows the same at any moment, see `isTimeless` of core. */
-  isTimeless(clip: ClipState): boolean;
+  /** Between which readings of its clock a clip has something to show. */
+  clockRange(clip: ClipState): ClockRange;
   setPreview(preview: Preview | undefined): void;
   select(clips: ReadonlySet<string>): void;
   /** Selects the transition at an edge of a clip, instead of clips. */
@@ -810,9 +809,9 @@ export class TrimGesture implements Gesture {
       const neighbour = next
         ? { seconds: next.start, exact: () => clipStart(next.clip) }
         : { seconds: Number.POSITIVE_INFINITY, exact: () => ZERO };
-      const length = this.#host.sourceLength(clip);
-      if (!length) return [lower, neighbour];
-      const contentEnd = add(clipStart(clip), subtract(length, clipOffset(clip)));
+      const { to } = this.#host.clockRange(clip);
+      if (!to) return [lower, neighbour];
+      const contentEnd = add(clipStart(clip), subtract(to, clipOffset(clip)));
       const seconds = toSeconds(contentEnd);
       const content = { seconds, exact: () => contentEnd };
       return [lower, seconds < neighbour.seconds ? content : neighbour];
@@ -821,9 +820,8 @@ export class TrimGesture implements Gesture {
       seconds: end - 1 / rate.fps,
       exact: () => subtract(clipEnd(clip), frame),
     };
-    const beginning = this.#host.isTimeless(clip)
-      ? ZERO
-      : subtract(clipStart(clip), clipOffset(clip));
+    const { from } = this.#host.clockRange(clip);
+    const beginning = from ? add(clipStart(clip), subtract(from, clipOffset(clip))) : ZERO;
     const floor =
       compare(beginning, ZERO) < 0
         ? { seconds: 0, exact: () => ZERO }

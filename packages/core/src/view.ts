@@ -3,8 +3,17 @@ import { BUILT_IN_PROPERTIES } from "@animaquill/schema/properties";
 import type { Value } from "@animaquill/schema";
 import { bezierProgress, clampToUnit, numberAt, sample, type Channel } from "./curve.ts";
 import type { PlannedEffect, PlannedTransition, RenderLayer, RenderPlan } from "./render-plan.ts";
+import {
+  TIME_TOLERANCE,
+  clockOfScene,
+  mediaAt,
+  positionOfFrame,
+  sceneFrameOf,
+  type SceneTime,
+} from "./time-map.ts";
 
 export { effectOfPath } from "@animaquill/schema/effects";
+export { MAX_SCENE_FRAME, TIME_TOLERANCE, sceneFrameOf, scenePositionOf } from "./time-map.ts";
 
 /**
  * How the world ends up on the picture. The editor page and the compositor both work with these, so
@@ -106,13 +115,6 @@ export function invert([a, b, c, d, e, f]: Matrix): Matrix | undefined {
   ];
 }
 
-/**
- * Moments this close are the same moment. Times are floats, and `1/30 + 5/30` is a little less than
- * `6/30`: without this a clip that starts on a frame would start one frame late, and a video would
- * show the frame before the right one.
- */
-export const TIME_TOLERANCE = 1e-6;
-
 /** Whether a layer is in the picture at a moment. Its end belongs to what comes after it. */
 export const showsAt = (
   { start, end }: Pick<RenderLayer, "start" | "end">,
@@ -133,24 +135,50 @@ export const isShownAt = (
   seconds: number,
 ): boolean => showsAt(rangeOf(layer), seconds);
 
-/**
- * The last frame a scene can be on, years into it. A clip can say anything about its clock, and
- * what is not a safe integer cannot even be asked for.
- */
-export const MAX_SCENE_FRAME = 2 ** 31 - 1;
-
-/** What frame a scene is on when the clock of its clip reads this. */
-export function sceneFrameOf(
-  clock: number,
-  { num, den }: { readonly num: number; readonly den: number },
-): number {
-  const frame = Math.floor((clock * num) / den + TIME_TOLERANCE);
-  return Number.isNaN(frame) ? 0 : Math.min(Math.max(frame, 0), MAX_SCENE_FRAME);
-}
-
 /** What the clock of a clip reads at a moment on the timeline. */
 export const clockOf = (layer: Pick<RenderLayer, "offset" | "start">, time: number): number =>
   layer.offset + time - layer.start;
+
+/** Which second of its media a layer shows at a moment on the timeline. */
+export const mediaTimeOf = (
+  layer: Pick<RenderLayer, "offset" | "start" | "time">,
+  time: number,
+): number => mediaAt(layer.time, clockOf(layer, time));
+
+/** Which frame of the picture it is, counted from the start of the clip of a layer. */
+export function frameInClip(
+  layer: Pick<RenderLayer, "start">,
+  time: number,
+  { num, den }: { readonly num: number; readonly den: number },
+): number {
+  const frame = Math.floor(((time - layer.start) * num) / den + TIME_TOLERANCE);
+  return Number.isNaN(frame) ? 0 : frame;
+}
+
+/** What the scene of a layer needs to know of its speed. Nothing where it has none. */
+export const sceneTimeOf = (layer: Pick<RenderLayer, "offset" | "time">): SceneTime | undefined =>
+  layer.time && { map: layer.time, clock: layer.offset };
+
+/** Where the scene of a layer is at a moment on the timeline, see `scenePositionOf`. */
+export function scenePositionAt(
+  layer: Pick<RenderLayer, "offset" | "start" | "time">,
+  time: number,
+  fps: { readonly num: number; readonly den: number },
+): number {
+  const mapped = sceneTimeOf(layer);
+  if (!mapped) return sceneFrameOf(clockOf(layer, time), fps);
+  return positionOfFrame(mapped, frameInClip(layer, time, fps), fps);
+}
+
+/** When on the timeline a scene is on this frame of its own: the other way around. */
+export function momentOfSceneFrame(
+  layer: Pick<RenderLayer, "offset" | "start" | "time">,
+  frame: number,
+  fps: { readonly num: number; readonly den: number },
+): number {
+  const clock = clockOfScene(sceneTimeOf(layer), (frame * fps.den) / fps.num);
+  return layer.start - layer.offset + clock;
+}
 
 /**
  * From world units to pixels of the picture. Without a camera it stands still in the middle of the

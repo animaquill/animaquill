@@ -4,7 +4,7 @@ exports[`results > of aq_check_run read as they did 1`] = `
 "rev <epoch>:0
 0 errors, 12 warnings; code does not run here; format ok
 problems 1-5 of 12:
-W unsupported-audio-property clip_interview "采访" at time.speed: time.speed is not applied by this editor version yet; preview and export ignore it
+W unsupported-time clip_interview "采访": a speed that changes on the way is not finished in this editor version
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version
 W unsupported-audio-property clip_interview_audio "loop.wav" at audio.pitch: audio.pitch is not applied by this editor version yet; preview and export ignore it
 W unsupported-audio-property clip_interview_audio "loop.wav" at audio.preservePitch: audio.preservePitch is not applied by this editor version yet; preview and export ignore it
@@ -58,6 +58,7 @@ howto/portrait — upright and wide: 9:16 for phones, safe areas, what to change
 How the editor does things (short pages):
 howto/batches — batches of aq_edit: ids of new objects, dry runs, what was read, and the errors any batch can give
 howto/times — times and frames: how times are written, and which clock each time is on
+howto/speed — faster and slower: the speed of clips, and what goes along with it
 howto/keyframes — keyframes: which properties a clip has, and how property.edit sets values and keys
 howto/transitions — transitions: at the edges of a clip, and joins between two clips that touch
 howto/choose-transition — which transition when: hard cuts first, then dissolves, and the others only for a reason
@@ -100,6 +101,7 @@ ops/clip.remove — removes clips; with ripple, what follows moves back into the
 ops/clip.update — changes the name, source, offset, loop, hidden, draft or link of a clip
 ops/clip.move — moves clips to other starts or tracks, in one step
 ops/clip.trim — moves the start or end of a clip; what it shows stays in place; with ripple, what follows moves along
+ops/clip.setSpeed — makes clips faster or slower; with ripple, captions, pictures and what follows go along
 ops/clip.slip — slips clips: where they are and how long stay, what they show goes later or earlier within them
 ops/clip.slide — slides clips; the clips right next to them on their track get longer and shorter to make up
 ops/clip.roll — moves the cut between two clips: one gets longer and the other shorter, together as long
@@ -169,7 +171,8 @@ scene-runtime/sound — sound code"
 exports[`results > of aq_object_read read as they did 1`] = `
 "rev <epoch>:0
 clip clip_interview "采访" timeline=main track=track_video 5..17.5
-  id="clip_interview" name="采访" start="5" duration="12.5" source(2) offset="1.5" link="link_interview" properties(5) effects(3)
+  id="clip_interview" name="采访" start="5" duration="12.5" source(2) offset="1.5" time(1) link="link_interview" properties(4) effects(3)
+  map (seconds of its media, seconds on the timeline): [["1.5","5"],["7.5","13"],["9.75","17.5"]]
 track track_voice "配音" timeline=main
   id="track_voice" name="配音" kind="audio" role="voice" properties(1)
 project settings
@@ -212,7 +215,7 @@ clips 1-11 of 11, by start:
 clip_title "标题" track=track_video 0..5 scene=title enter=fade(0.5) props=5 animated=2
 clip_voice "zh.flac" track=track_voice 0..20 audio asset=narration-zh effects=fx_clean:eq props=5
 clip_hit "打击音效" track=track_music 5..6 sound=impacts
-clip_interview "采访" track=track_video 5..17.5 video asset=interview offset=1.5 link=link_interview effects=fx_crop:crop,fx_blur:blur,fx_grade:plugin.film-grade props=5 animated=2
+clip_interview "采访" track=track_video 5..17.5 video asset=interview offset=1.5 speed=curve(1.5@1,7.5@0.5) media=1.5..9.75 link=link_interview effects=fx_crop:crop,fx_blur:blur,fx_grade:plugin.film-grade props=4 animated=1
 clip_line track=track_captions 5..8 caption props=1
 clip_bed "loop.wav" track=track_music 6..30 audio asset=studio-loop loop props=1 animated=1
 clip_lottie track=track_overlay 6..10 kind=plugin.lottie loop

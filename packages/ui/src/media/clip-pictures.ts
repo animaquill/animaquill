@@ -34,12 +34,15 @@ import { Emitter } from "../workbench/emitter.ts";
  * run on the same origin, and after one hung none is rendered any more until the page is new.
  */
 
-/** Pictures side by side, evenly spread over `duration` seconds of the clock of a clip. */
+/** Pictures side by side, evenly spread over `duration` seconds: of a file, or of a clip. */
 export interface ClipStrip {
   readonly image: ImageBitmap;
   readonly count: number;
   readonly duration: number;
-  /** What the clock of the clip reads where the first picture begins. Without it, 0. */
+  /**
+   * What the clock of the clip reads where the first picture begins, where they are of a clip as it
+   * goes. Without it, they are of a file from its start on, whatever speed the clip has.
+   */
   readonly from?: number;
   /** Pixels between two pictures. */
   readonly gap?: number;
@@ -181,6 +184,7 @@ function plain(layer: RenderLayer, plan: RenderPlan, start: number): RenderLayer
       "transform.scale": { kind: "still", value: scale },
     },
     ...(layer.content && { content: layer.content }),
+    ...(layer.time && { time: layer.time }),
   };
 }
 
@@ -497,7 +501,16 @@ export class ClipPictures {
     const box = boxOf(layer, layer.start, undefined, plan.stage);
     const length = Math.round((layer.end - layer.start) * 1e6);
     const key = hashOfText(
-      JSON.stringify([about, revision, seed, layer.offset, length, box, layer.content ?? null]),
+      JSON.stringify([
+        about,
+        revision,
+        seed,
+        layer.offset,
+        length,
+        box,
+        layer.content ?? null,
+        ...(layer.time ? [layer.time] : []),
+      ]),
     );
     this.#keys.set(layer, { about, key });
     return key;

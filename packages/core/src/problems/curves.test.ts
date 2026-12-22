@@ -121,7 +121,7 @@ describe("problems of keys", () => {
   it("leaves sound and speed alone, whose keys are another problem", () => {
     const properties = {
       "audio.volume": ramp({ interp: "preset", preset: "wobble" }),
-      "time.speed": ramp({ interp: "preset", preset: "wobble" }),
+      "audio.pitch": ramp({ interp: "preset", preset: "wobble" }),
     };
     expect(said({ tracks: [video([]), audio([color("t", { properties })])] })).toEqual([]);
   });

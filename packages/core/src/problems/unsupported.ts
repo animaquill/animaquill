@@ -5,20 +5,17 @@ import {
   isAnimation,
   parseTime,
   type PropertyValue,
-  type Rational,
 } from "@animaquill/schema";
 import {
   clipOffset,
-  entryOf,
-  isMovingImage,
   orderedTracks,
-  statedSoundLength,
   type ClipState,
   type ProjectState,
   type TimelineState,
   type TrackState,
 } from "../model.ts";
 import { withId, type OutputPart, type ProblemSubject, type ProjectProblem } from "./model.ts";
+import { clockRange, timeMapOf, timeOf } from "../clip-time.ts";
 
 /**
  * What the format has and this editor does not do yet. Each is a problem as soon as a project uses
@@ -31,6 +28,8 @@ export const UNSUPPORTED_CODES = [
   "unsupported-caption-display",
   "unsupported-audio-effect",
   "unsupported-audio-property",
+  "unsupported-time",
+  "speed-changes-pitch",
   "unsupported-loop",
   "unsupported-draft",
   "unsupported-override",
@@ -60,8 +59,6 @@ const unknownSoundEffects = (
 
 /** Kinds of clips that make sound here: the others are a problem of their own, or silent. */
 const SOUNDING = new Set(["audio", "sound"]);
-/** Kinds of clips that have a clock that `time.speed` would change. */
-const WITH_TIME = new Set(["video", "audio", "scene", "sound", "timeline"]);
 
 /** Whether a value is something else than the default at some moment. */
 function differs(value: PropertyValue | undefined, fallback: number | boolean): boolean {
@@ -70,22 +67,13 @@ function differs(value: PropertyValue | undefined, fallback: number | boolean): 
   return value !== fallback;
 }
 
-/** How long the content of a clip is, in its own time, when that is known. */
-function lengthOf(state: ProjectState, clip: ClipState): Rational | undefined {
-  const { source } = clip;
-  if (source.kind === "sound") {
-    const seconds = statedSoundLength(state, clip);
-    return seconds === undefined ? undefined : parseTime(String(seconds));
-  }
-  const media = (source as { readonly media?: { readonly asset?: unknown } }).media;
-  if (typeof media?.asset !== "string") return undefined;
-  const duration = entryOf(state.assets, media.asset)?.info?.duration;
-  if (duration === undefined) return undefined;
-  try {
-    return parseTime(duration);
-  } catch {
-    return undefined;
-  }
+/** What of the speed of a clip cannot be set or drawn yet: all but one speed forwards. */
+function timeNotDone(clip: ClipState): "reverse" | "freeze" | "curve" | undefined {
+  const time = timeOf(clip);
+  if (!time) return undefined;
+  if (typeof time.speed !== "number") return "curve";
+  if (time.speed === 0) return "freeze";
+  return time.reverse ? "reverse" : undefined;
 }
 
 /**
@@ -95,12 +83,9 @@ function lengthOf(state: ProjectState, clip: ClipState): Rational | undefined {
 function loopMatters(state: ProjectState, clip: ClipState): boolean {
   if (!clip.loop) return false;
   if (!["video", "audio", "sound"].includes(clip.source.kind)) return false;
-  // A changing speed makes the end of the content another moment of the clip.
-  if (differs(clip.properties?.["time.speed"], 1)) return true;
-  const length = lengthOf(state, clip);
-  if (length === undefined) return true;
   try {
-    return compare(add(clipOffset(clip), parseTime(clip.duration)), length) > 0;
+    const { to } = clockRange(state, { ...clip, loop: false });
+    return to === undefined || compare(add(clipOffset(clip), parseTime(clip.duration)), to) > 0;
   } catch {
     return true;
   }
@@ -167,6 +152,8 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
     const whole: ProblemSubject = { kind: "timeline", id: timelineId };
 
     const captions = new Map<string, ClipState[]>();
+    /** How many clips of each track sound higher or lower for their speed. */
+    const shifted = new Map<string, number>();
     for (const clip of Object.values(timeline.clips)) {
       const subject = clipOf(clip);
       const part = partOf(clip);
@@ -190,16 +177,13 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         else captions.set(track.id, [clip]);
       }
       const properties = clip.properties ?? {};
-      const hasTime = WITH_TIME.has(kind) || isMovingImage(state, clip);
-      const speed = differs(properties["time.speed"], 1) && hasTime;
-      if (speed)
-        report(
-          "unsupported-audio-property",
-          subject,
-          { property: "time.speed" },
-          part,
-          "time.speed",
-        );
+      const speed = timeMapOf(clip) !== undefined;
+      const missing = timeNotDone(clip);
+      if (missing) report("unsupported-time", subject, { what: missing }, part);
+      if (sounding && speed && !missing && !clip.hidden) {
+        const kept = differs(properties["audio.preservePitch"], false);
+        if (!kept) shifted.set(clip.track, (shifted.get(clip.track) ?? 0) + 1);
+      }
       if (sounding) {
         for (const [path, fallback] of Object.entries(AUDIO_PROPERTIES)) {
           if (!differs(properties[path], fallback)) continue;
@@ -229,6 +213,9 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
           shown ? "picture" : undefined,
         );
       }
+      const count = shifted.get(track.id);
+      // This is what their clips say, as keeping the pitch is off: no export stops for it.
+      if (count) report("speed-changes-pitch", trackOf(track), { count }, undefined);
       if (track.kind !== "audio") continue;
       const part = heard(track) ? "sound" : undefined;
       const unknown = unknownSoundEffects(track.effects ?? []);

@@ -15,7 +15,7 @@ import {
   objectsOf,
   paramTextOf,
   placementOf,
-  sceneFrameOf,
+  scenePositionAt,
   sceneMatrix,
   sceneViewOf,
   showsAt,
@@ -527,7 +527,7 @@ export class OverlaySceneMaker {
       paramTextOf(box.clip, path),
     );
     const registration = found?.registration;
-    const sceneFrame = sceneFrameOf(clockOf(layer, frame.seconds), frame.plan.scenes.fps);
+    const sceneFrame = scenePositionAt(layer, frame.seconds, frame.plan.scenes.fps);
     const settled = frame.settled.get(layer.id) ?? layer;
     const view = sceneViewOf(settled, frame.plan.stage);
     const reach = handleReach(view);

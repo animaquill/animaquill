@@ -29,6 +29,7 @@ import {
   normalizeTime,
   parseTime,
   subtract,
+  TIMED_KINDS,
 } from "@animaquill/schema";
 import { z } from "zod";
 import {
@@ -87,7 +88,6 @@ import {
   entryOf,
   orderedSections,
   orderedTracks,
-  sourceLength,
   timelineLength,
   trackKindFor,
   type ClipState,
@@ -113,6 +113,7 @@ import {
   type Opened,
   type RippleTrimmed,
   type Rippled,
+  oneFrame,
 } from "./ripple-edits.ts";
 import {
   BackgroundSet,
@@ -184,6 +185,8 @@ import { takeTheirs } from "./merge-files.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
 import type { Separable } from "./undo-units.ts";
 import { atItsSpeed } from "./transition-speed.ts";
+import { clockRange, isTimed, withoutUntil } from "./clip-time.ts";
+import { setSpeed } from "./speed-edits.ts";
 
 /** A conflict of a merge, as `MergeConflict` says it, whose other side `conflict.take` takes. */
 const ConflictTake = z.strictObject({
@@ -475,6 +478,28 @@ function checkCode(state: Draft["state"], { source }: { readonly source: ClipSou
 }
 
 const EDGES: readonly Edge[] = ["enter", "exit"];
+
+/** What a clip says about its speed has to be something that its kind can do. */
+function checkTime({ id, name, source, time }: Pick<ClipState, "id" | "name" | "source" | "time">) {
+  if (time === undefined || TIMED_KINDS.includes(source.kind)) return;
+  fail("invalid-value", {
+    rule: "speed-kind",
+    clip: id,
+    ...nameOf({ name }),
+    kind: source.kind,
+  });
+}
+
+/** A clip that comes with a speed has to show something from its first frame to its last one. */
+function checkWithinMedia(draft: Draft, clip: ClipState): void {
+  checkTime(clip);
+  if (clip.time === undefined) return;
+  const { from, to } = clockRange(draft.state, clip);
+  const start = clipOffset(clip);
+  const last = subtract(add(start, parseTime(clip.duration)), oneFrame(draft));
+  if (from && compare(start, from) < 0) fail("source-start", { clip: clip.id, ...nameOf(clip) });
+  if (to && compare(last, to) >= 0) fail("source-end", { clip: clip.id, ...nameOf(clip) });
+}
 
 /** How long the transitions at the edges of a clip are together. */
 const edgesLength = (clip: Pick<ClipState, Edge>) =>
@@ -1428,6 +1453,7 @@ export const OPERATIONS = [
         }),
       );
       const added = clipStateOf({ ...clip, ...edges, id }, track);
+      checkWithinMedia(draft, added);
       const together = joinsTogether(target);
       const links = new PieceLinks();
       if (overlap === "overwrite") expectCuts(target, track, [spanOf(added)], new Set(), links);
@@ -1469,10 +1495,22 @@ export const OPERATIONS = [
         split: Split.optional(),
         ...JoinsRemoved,
       }),
-      failures: ["not-found", "wrong-track", "id-taken", "not-animatable", "overlap", "not-moved"],
+      failures: [
+        "not-found",
+        "wrong-track",
+        "id-taken",
+        "not-animatable",
+        "invalid-value",
+        "source-start",
+        "source-end",
+        "overlap",
+        "not-moved",
+      ],
+      // Copies and pastes bring the speed of what they copy, worked out as it is.
       hiddenParams: [
         { name: "movedFrom", why: "human" },
         { name: "sectionFit", why: "idle" },
+        { name: "time", why: "instead", instead: "clip.setSpeed" },
       ],
     },
   ),
@@ -1627,7 +1665,20 @@ export const OPERATIONS = [
       const current = clipOf(target, clip);
       const next: Record<string, unknown> = { ...current, ...changes };
       for (const field of clear ?? []) delete next[field];
+      // A speed goes with what had it, when something without a time of its own comes instead.
+      if (changes.source && !changes.time && !isTimed(draft.state, next as ClipState)) {
+        delete next.time;
+      }
+      // Where its media ended says nothing any more once it shows another stretch of it.
+      const { time, offset, duration } = next as ClipState;
+      const elsewhere = offset !== current.offset || duration !== current.duration;
+      if (time?.until !== undefined && !changes.time && elsewhere) {
+        const plain = withoutUntil(time);
+        if (plain) next.time = plain;
+        else delete next.time;
+      }
       checkClip(next as ClipState);
+      checkTime(next as ClipState);
       const home = entryOf(target.tracks, current.track);
       if (home) checkFits(home, next as ClipState);
       if (changes.source) checkCode(draft.state, next as ClipState);
@@ -1669,6 +1720,7 @@ export const OPERATIONS = [
         { name: "changes.duration", why: "instead", instead: "clip.trim" },
         { name: "changes.sectionFit", why: "idle" },
         { name: "clear", value: "sectionFit", why: "idle" },
+        { name: "changes.time", why: "instead", instead: "clip.setSpeed" },
       ],
     },
   ),
@@ -1944,9 +1996,9 @@ export const OPERATIONS = [
         const span = spans[index] as Span;
         if (compare(span.to, span.from) <= 0)
           fail("invalid-value", { rule: "end-before-start", clip: each.id });
-        const length = sourceLength(draft.state, each);
+        const { to } = clockRange(draft.state, each);
         const clockAtEnd = add(clipOffset(each), subtract(span.to, clipStart(each)));
-        if (length && compare(clockAtEnd, length) > 0) {
+        if (to && compare(clockAtEnd, to) > 0) {
           fail("source-end", { clip: each.id, ...nameOf(each) });
         }
       });
@@ -1998,6 +2050,60 @@ export const OPERATIONS = [
         "overlap",
         "ripple-blocked",
       ],
+    },
+  ),
+
+  /**
+   * How fast clips go, see speed-edits.ts. With ripple the whole timeline goes along with it, so
+   * that captions and pictures stay with the words they are about, see time-warp.ts.
+   */
+  define(
+    "clip.setSpeed",
+    "改片段的速度：speed 是倍数（2 是两倍快），或者用 duration 说改成多长；开头和放的内容不变，长度跟着变；ripple 为 true 时字幕、配图和后面的内容都跟着走。",
+    z.strictObject({
+      timeline: Id,
+      /** Linked clips are listed by whoever changes them, as a picture and its sound. */
+      clips: DistinctClips.min(1),
+      speed: z.number().positive().optional(),
+      duration: Duration.optional(),
+      /**
+       * Keys go along with what the clip shows (`scale`); with `keep`, those around it, such as
+       * its position and its volume, keep their own pace.
+       */
+      keys: z.enum(["scale", "keep"]).optional(),
+      ripple: z.boolean().optional(),
+      /** Without them all tracks that nobody locked go along; those of the clips always do. */
+      rippleTracks: RippleTracks,
+    }),
+    (draft, { timeline, ...change }) => {
+      const { clips, map, moved, resized, short, joinsRemoved } = setSpeed(draft, timeline, change);
+      return {
+        clips,
+        map,
+        ...(moved.length > 0 && { moved }),
+        ...(resized.length > 0 && { resized }),
+        ...(short.length > 0 && { short }),
+        ...apart(joinsRemoved),
+      };
+    },
+    {
+      group: "clip",
+      result: z.strictObject({
+        clips: z
+          .array(z.strictObject({ id: Id, start: Time, end: Time, speed: z.number() }))
+          .readonly(),
+        /** Pairs of a second of the media of the first clip and its moment on the timeline. */
+        map: z.array(z.tuple([z.string(), Time]).readonly()).readonly(),
+        moved: z.array(Id).readonly().optional(),
+        resized: z.array(Id).readonly().optional(),
+        /** Clips that did not reach as far as they should, and by how many seconds. */
+        short: z
+          .array(z.strictObject({ id: Id, by: Duration }))
+          .readonly()
+          .optional(),
+        ...JoinsRemoved,
+      }),
+      failures: ["not-found", "invalid-value", "would-vanish", "overlap"],
     },
   ),
 

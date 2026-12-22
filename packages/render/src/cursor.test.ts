@@ -75,6 +75,12 @@ class FakeSource implements FrameSource<FakeFrame> {
   instant = false;
   /** When the first frame starts, which is a little after the start of some files. */
   first = 0;
+  /** Keyframes this far apart, where the test has any. */
+  apart: number | undefined;
+
+  keyframeBefore(seconds: number): Promise<number | undefined> {
+    return Promise.resolve(this.apart && Math.floor(seconds / this.apart) * this.apart);
+  }
 
   samples(seconds: number): AsyncGenerator<FakeFrame, void, unknown> {
     const read = new FakeRead(this, seconds);
@@ -122,6 +128,21 @@ describe("reading a video", () => {
     expect(source.reads).toHaveLength(2);
     expect((await cursor.at(50))?.timestamp).toBe(50);
     expect(source.reads).toHaveLength(3);
+  });
+
+  it("skips to a keyframe on the way, for a clip that is faster than its file", async () => {
+    const { source, cursor } = setup();
+    source.apart = 1;
+    await cursor.at(0);
+    // A frame of a clip that plays 30 times as fast, and then one of a clip that does not.
+    expect((await cursor.at(1.5))?.timestamp).toBe(1.5);
+    expect(source.reads).toHaveLength(2);
+    expect((await cursor.at(1.75))?.timestamp).toBe(1.75);
+    expect(source.reads).toHaveLength(2);
+    // No keyframe on the way: decoding on is all there is.
+    source.apart = 40;
+    expect((await cursor.at(3.5))?.timestamp).toBe(3.5);
+    expect(source.reads).toHaveLength(2);
   });
 
   it("holds on to two frames, and to none once closed", async () => {
@@ -335,6 +356,13 @@ describe("where a clip gets read", () => {
 
   it("stays at the start while the clip is getting ready", () => {
     expect(readingAt(layer, 9)).toBe(3);
+  });
+
+  it("goes at the speed of the clip", () => {
+    const fast = { ...layer, time: { zero: 1, direction: 1, speed: 2 } } as RenderLayer;
+    expect([9, 10, 12.5].map((moment) => readingAt(fast, moment))).toEqual([7, 7, 12]);
+    const back = { ...layer, time: { zero: 5, direction: -1, speed: 1 } } as RenderLayer;
+    expect([10, 11, 13].map((moment) => readingAt(back, moment))).toEqual([2, 1, 0]);
   });
 
   it("is nowhere otherwise", () => {
