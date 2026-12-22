@@ -1,15 +1,6 @@
 import type { Page } from "@playwright/test";
 import { cardMenu, noProjects, projectCard, sidebar } from "./start-support.ts";
-import {
-  content,
-  createProject,
-  expect,
-  layoutMenu,
-  needsDevPage,
-  waitSaved,
-  tab,
-  test,
-} from "./support.ts";
+import { content, createProject, expect, layoutMenu, waitSaved, tab, test } from "./support.ts";
 
 const statusName = (page: Page, name: string) =>
   page.locator("footer").getByRole("button", { name, exact: true });
@@ -55,11 +46,7 @@ test.describe("without a project", () => {
     await expect(page.getByRole("button", { name: /^布局：/ })).toHaveCount(0);
   });
 
-  test("says where projects are kept", async ({ page, devPage }) => {
-    // The offline mode of a browser that cannot write folders: in the browser. The site asks
-    // people to sign in or choose the offline mode first, see deployment-start.spec.ts of
-    // AnimaQuill Cloud.
-    test.skip(!devPage, needsDevPage("no platform"));
+  test("says where projects are kept, in a browser that cannot write folders", async ({ page }) => {
     await expect(page.getByRole("button", { name: /^新建项目/ }).last()).toContainText(
       "项目存在这个浏览器里",
     );
@@ -83,7 +70,7 @@ test.describe("without a project", () => {
   });
 
   test("says so when the address names a project that is not there", async ({ page }) => {
-    await page.goto("/offline/p/project_missing?from=mail#top");
+    await page.goto("/p/project_missing?from=mail#top");
     await expect(page.getByText("没有找到这个项目")).toBeVisible();
     await noProjects(page);
     expect(new URL(page.url()).search).toBe("?from=mail");
@@ -101,10 +88,7 @@ test.describe("without a project", () => {
     await expect(sidebar(page)).toHaveCount(0);
   });
 
-  test("suggests a name, and needs one", async ({ page, devPage }) => {
-    // Where there is no platform, the name is all a new project needs here. The dialog of the
-    // site is tested in deployment-create.spec.ts of AnimaQuill Cloud.
-    test.skip(!devPage, needsDevPage("no platform"));
+  test("suggests a name, and needs one", async ({ page }) => {
     await page.getByRole("button", { name: "新建项目" }).first().click();
     const input = page.getByRole("textbox", { name: "项目名称" });
     await expect(input).toHaveValue("未命名项目");
@@ -350,7 +334,7 @@ test.describe("with a project", () => {
 
   test("the address says which project is open", async ({ page }) => {
     const opened = page.url();
-    expect(new URL(opened).pathname).toMatch(/^\/offline\/p\/project_/);
+    expect(new URL(opened).pathname).toMatch(/^\/p\/project_/);
 
     await chooseFrom(page, "文件", "关闭项目");
     await expect(sidebar(page)).toBeVisible();
@@ -458,7 +442,7 @@ test.describe("when saving fails", () => {
     await page.evaluate(() => {
       (window as unknown as { restoreStorage: () => void }).restoreStorage();
     });
-    // Saved again: offline, a project only in this browser says nothing more about it.
+    // Saved again: a project only in this browser says nothing more about it.
     await expect(page.locator("footer").getByText("没有保存")).toHaveCount(0, { timeout: 8000 });
     await expect(page.getByText("改动已经保存好了")).toBeVisible();
     await page.reload();

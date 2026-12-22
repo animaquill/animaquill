@@ -16,10 +16,10 @@ import { dirOf, scene, sceneBothThemes } from "./shots-support.ts";
 import { content, expect, test, showTab } from "./support.ts";
 
 /**
- * The chat as people see it, in each step of its new design (docs/design/chat-panel.md of
- * AnimaQuill Cloud, 11): each scene in light and dark colours, about 320, 420 and 560 wide. Nothing
- * of the chat may stick out of it at any of them, which is what this checks; the pictures it takes
- * go to `test-results/chat-shots/<step>/`, for people to look at.
+ * The chat as people see it, in each step of its new design: each scene in light and dark colours,
+ * about 320, 420 and 560 wide. Nothing of the chat may stick out of it at any of them, which is
+ * what this checks; the pictures it takes go to `test-results/chat-shots/<step>/`, for people to
+ * look at.
  */
 
 const KEY = "sk-ant-test-0123456789abcdef";

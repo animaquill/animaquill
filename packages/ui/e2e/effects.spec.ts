@@ -6,8 +6,7 @@ import { content, expect, findCompositor, tabScrolls, test, showTab } from "./su
 /**
  * Effects: the effects tab, what it puts on clips, the list of a clip in the properties tab, and
  * what each effect does to the picture, as the compositor draws it from a plan it gets straight
- * from here and as an export of the same moment has it. See docs/design/resource-panels.md,
- * section 4, and docs/design/transitions.md, section 7.
+ * from here and as an export of the same moment has it.
  */
 
 test.use({ withProject: false });

@@ -5,9 +5,9 @@ import { clickFirstClip } from "./scene-support.ts";
 import { animateBesideTimeline, content, expect, test, showTab } from "./support.ts";
 
 /**
- * Automatic keys (docs/design/keyframes-and-fit.md of AnimaQuill Cloud, 1.4): a round switch in the
- * keyframes and in the properties, a red frame around the keyframes and the picture while it is on,
- * and a change then animates a property from what it was at the start of its clip.
+ * Automatic keys: a round switch in the keyframes and in the properties, a red frame around the
+ * keyframes and the picture while it is on, and a change then animates a property from what it was
+ * at the start of its clip.
  */
 
 const RED = [255, 0, 0] as const;

@@ -5,9 +5,9 @@ import { importFolder, projectFolder } from "./scene-support.ts";
 import { content, expect, test, showTab } from "./support.ts";
 
 /**
- * The theme and the size of words (docs/design/settings-and-properties.md of AnimaQuill Cloud,
- * S-E): following the system by default, also as it changes; dark or light whatever the system;
- * three sizes of words with nothing out of its place; what is drawn on a canvas follows.
+ * The theme and the size of words: following the system by default, also as it changes; dark or
+ * light whatever the system; three sizes of words with nothing out of its place; what is drawn on a
+ * canvas follows.
  */
 
 const root = (page: Page) => page.locator("html");

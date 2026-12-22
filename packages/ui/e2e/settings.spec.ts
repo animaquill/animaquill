@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { addAnthropic, closeSettings, goToSettingsGroup, settingsOf } from "./ai-support.ts";
-import { createOnline } from "./online-support.ts";
 import {
   chooseLayout,
   createProject,
@@ -12,9 +11,9 @@ import {
 } from "./support.ts";
 
 /**
- * The settings, a dialog over the editor or the start page (docs/design/settings-and-properties.md
- * of AnimaQuill Cloud, 4 and step S-A): every way to open them, Esc, searching across the groups,
- * a narrow window one level at a time, saved layouts with the tabs they used to be, and two windows.
+ * The settings, a dialog over the editor or the start page: every way to open them, Esc, searching
+ * across the groups, a narrow window one level at a time, saved layouts with the tabs they used to
+ * be, and two windows.
  */
 
 const KEY = "sk-ant-test-0123456789abcdefSECRET";
@@ -126,76 +125,27 @@ test.describe("as on the site, where React runs each effect once", () => {
   });
 });
 
-/** Comes to the site as somebody who is signed in: the online mode, as the start page. */
-async function arriveSignedIn(page: Page, address: string) {
-  await page.addInitScript(() => {
-    if (window !== window.top) return;
-    if (sessionStorage.getItem("animaquill.fakeAccount") === null)
-      sessionStorage.setItem(
-        "animaquill.fakeAccount",
-        JSON.stringify({ signedIn: true, installed: true }),
-      );
-  });
-  await page.goto(address);
-}
-
-test.describe("with an account", () => {
-  devPageOnly("a fake account with ?account=fake");
+test.describe("without a project", () => {
   test.use({ withProject: false });
 
-  test("opens on the start page: the side bar, the title bar and its key; the account menu", async ({
+  test("opens on the start page: the side bar, the title bar and its key; each setting says that it is of this device", async ({
     page,
   }) => {
-    await arriveSignedIn(page, "/?account=fake");
     const settingsButton = page.getByTestId("start-settings");
     await expect(settingsButton).toBeVisible();
     await opensAndCloses(page, () => settingsButton.click());
     await opensAndCloses(page, () => header(page).getByRole("button", { name: "设置" }).click());
     await opensAndCloses(page, () => page.keyboard.press("Control+Comma"));
-    const menu = header(page).getByRole("button", { name: "账号：octo" });
-    await expect(menu).toBeVisible();
-    // Signed in: from the account menu, at the account; and where each setting is kept.
-    await opensAndCloses(
-      page,
-      async () => {
-        await menu.click();
-        await page.getByRole("menuitem", { name: "账号设置…" }).click();
-      },
-      "账号",
-    );
     await page.keyboard.press("Control+Comma");
-    await expect(settingsOf(page).getByTestId("settings-account")).toContainText("octo");
     await goToSettingsGroup(page, "常规");
-    // A picture left of the name, which says it as the pointer rests on it: no words beside it.
-    const where = settingsOf(page).locator(
-      '[data-setting="general.language"] [data-where="device"]',
-    );
-    await expect(where).toHaveAttribute("title", "只在这台设备");
-    const [box, name] = await Promise.all([
-      where.boundingBox(),
-      settingsOf(page)
-        .locator('[data-setting="general.language"]')
-        .getByText("语言", { exact: true })
-        .boundingBox(),
-    ]);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(name!.x);
-    // The theme and the size of words: of this device, following the system by default.
+    // The theme and the size of words: following the system by default.
     for (const [id, chosen] of [
       ["general.theme", "跟随系统"],
       ["general.fontSize", "标准"],
     ] as const) {
       const row = settingsOf(page).locator(`[data-setting="${id}"]`);
-      await expect(row.locator('[data-where="device"]')).toHaveAttribute("title", "只在这台设备");
       await expect(row.getByRole("radio", { checked: true })).toHaveText(chosen);
     }
-    for (const group of ["常规", "编辑", "预览和播放", "导出", "AI 聊天", "存储和数据"]) {
-      await goToSettingsGroup(page, group);
-      await expect(settingsOf(page).getByText(/^(这台设备|跟账号)$/)).toHaveCount(0);
-    }
-    await goToSettingsGroup(page, "AI 模型");
-    await expect(
-      settingsOf(page).getByTestId("settings-crumb").locator("[data-where]"),
-    ).toHaveCount(1);
   });
 });
 
@@ -423,7 +373,6 @@ test("two windows: what one changes, the other shows", async ({ page }) => {
 
 test.describe("pictures of every group", () => {
   test.use({ withProject: false, viewport: { width: 1440, height: 900 } });
-  devPageOnly("a fake account with ?account=fake");
 
   test("1440 wide, each group; 390 wide, the general one and AI models; on the start page", async ({
     page,
@@ -433,11 +382,10 @@ test.describe("pictures of every group", () => {
       await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
     };
-    await arriveSignedIn(page, "/?account=fake&cloud=fake");
     await page.getByTestId("start-settings").click();
     await save("start-page");
     await page.keyboard.press("Escape");
-    await createOnline(page);
+    await createProject(page);
     await addAnthropic(page, KEY, "claude-test");
     for (const name of [
       "常规",
@@ -449,7 +397,6 @@ test.describe("pictures of every group", () => {
       "模型适配包",
       "AI 聊天",
       "电脑上的 AI 工具",
-      "账号",
       "存储和数据",
       "关于",
     ]) {
@@ -471,43 +418,4 @@ test.describe("pictures of every group", () => {
     await settingsOf(page).getByTestId("ai-service-item").click();
     await save("390-AI模型-服务");
   });
-});
-
-test("what an editor of before left, as it may have changes, shows and can go", async ({
-  page,
-}) => {
-  // An editor of 0.3.117 left a project of the platform that never got there.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open("animaquill-cloud", 1);
-        request.addEventListener("upgradeneeded", () =>
-          request.result.createObjectStore("links", { keyPath: "key" }),
-        );
-        request.addEventListener("error", () => reject(request.error));
-        request.addEventListener("success", () => {
-          const transaction = request.result.transaction("links", "readwrite");
-          transaction.objectStore("links").put({ key: "old", creating: true, name: "旧的片子" });
-          transaction.addEventListener("complete", () => {
-            request.result.close();
-            resolve();
-          });
-        });
-      }),
-  );
-  await page.reload();
-  await editorReady(page);
-  await page.keyboard.press("Control+Comma");
-  await goToSettingsGroup(page, "存储和数据");
-  const row = settingsOf(page).locator('[data-setting="storage.leftOver"]');
-  await expect(row.getByTestId("settings-left-over")).toHaveText(/^旧版本留下的数据：占 /);
-  await row.getByRole("button", { name: "清掉…" }).click();
-  const asked = page.getByRole("dialog", { name: "清掉旧版本留下的数据？" });
-  await expect(asked).toContainText("里面有 1 个服务器上的项目还没传上去的改动");
-  await asked.getByRole("button", { name: "清掉", exact: true }).click();
-  await expect(page.getByText("已清掉旧版本留下的数据。")).toBeVisible();
-  await expect(row).toHaveCount(0);
-  expect(
-    await page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name)),
-  ).not.toContain("animaquill-cloud");
 });

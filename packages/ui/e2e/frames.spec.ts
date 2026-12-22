@@ -31,7 +31,7 @@ function projectWithVideo(start: string, offset: string | undefined): string {
   written.set(
     "assets.json",
     JSON.stringify({
-      assets: { clip: { name: "片子", kind: "video", path: "assets/clip.mp4", storage: "git" } },
+      assets: { clip: { name: "片子", kind: "video", path: "assets/clip.mp4" } },
     }),
   );
   const root = join(mkdtempSync(join(tmpdir(), "animaquill-frames-")), "项目");

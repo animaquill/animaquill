@@ -10,12 +10,11 @@ import {
 import { content, expect, test, showTab } from "./support.ts";
 
 /**
- * The page of AI models, as pi-web's (S-M2): the tree and what is picked in it, as people set up a
- * server of their own (docs/design/settings-and-
- * properties.md of AnimaQuill Cloud, 6): models got from the service, filled in from the catalogs,
- * the details of one, filling again and undoing, testing a model and its pictures, headers that go
- * with every request, and the order of the models in the chat's picker. A pretend gateway and a
- * pretend models.dev answer in place of the real ones.
+ * The page of AI models, as pi-web's: the tree and what is picked in it, as people set up a server
+ * of their own: models got from the service, filled in from the catalogs, the details of one,
+ * filling again and undoing, testing a model and its pictures, headers that go with every request,
+ * and the order of the models in the chat's picker. A pretend gateway and a pretend models.dev
+ * answer in place of the real ones.
  */
 
 const GATEWAY = "https://gw.example.test/v1";

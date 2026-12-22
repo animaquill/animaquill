@@ -2,8 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { addAnthropic, closeSettings } from "./ai-support.ts";
 import { content, expect, group, tab, test, showTab } from "./support.ts";
 
-// Where panels go from the view menu, and what the menu says about them: section 11 of
-// docs/design/settings-and-properties.md of AnimaQuill Cloud. The numbers are the rows of 11.5.
+// Where panels go from the view menu, and what the menu says about them.
 
 const viewMenu = (page: Page) => page.getByRole("menu", { name: "视图" });
 const viewItem = (page: Page, name: string) =>
@@ -28,7 +27,10 @@ async function box(locator: Locator) {
   return value;
 }
 
-/** The layout of the first rows of the table: preview; files, assets; timeline, keyframes; properties, chat. */
+/**
+ * The layout of the first rows of the table: preview; files, assets; timeline, keyframes;
+ * properties, chat.
+ */
 async function tableLayout(page: Page) {
   await close(
     page,

@@ -7,7 +7,7 @@ import { content, expect, test, showTab } from "./support.ts";
  * real OpenAI-compatible service. It costs quota, so it is skipped unless AQ_REAL_AI_URL (the base
  * address, ending in /v1) and AQ_REAL_AI_KEY are in the environment; `scripts/real-ai-smoke` reads
  * them from a file outside the repository. Such a service refuses the browser (no CORS), so the
- * test stands in for the platform's relay: it takes what the browser sends the service and sends
+ * test stands in between: it takes what the browser sends the service and sends
  * it on from Node, and hands the answer back. The key only comes from the environment: it is never
  * logged, and what the test notes has it taken out.
  * Four turns at most: add a clip (there is nothing to read in a new project), read, look, plan.

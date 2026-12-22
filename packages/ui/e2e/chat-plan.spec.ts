@@ -10,9 +10,9 @@ import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 import { markers, reload } from "./undo-support.ts";
 
 /**
- * "先出方案" (S-D3): the switch under the input box; while it is on, AI only reads and hands a plan,
- * and what it tries to change is held, not shown as a failure. The plan's lines change with a click,
- * go with ×, come with +; its times go to their moment; "按这个做" sends it as people's message and
+ * "先出方案": the switch under the input box; while it is on, AI only reads and hands a plan, and
+ * what it tries to change is held, not shown as a failure. The plan's lines change with a click, go
+ * with ×, come with +; its times go to their moment; "按这个做" sends it as people's message and
  * switches it off, and AI does it. Pictures of each go to the output of the test.
  */
 

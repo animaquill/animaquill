@@ -82,7 +82,6 @@ function projectWith(video: Buffer): string {
     name: "手机.mp4",
     kind: "video",
     path: "assets/手机.mp4",
-    storage: "local",
     hash: hashOf(video),
     size: video.length,
     info: { width: SHAPE.width, height: SHAPE.height, fps: "30", duration: "3" },

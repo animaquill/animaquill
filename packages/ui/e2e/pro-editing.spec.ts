@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { content, expect, resourcesIn, test, newAsset, showTab } from "./support.ts";
 
-/** In and out, and J, K and L (pro-editing P1 of AnimaQuill Cloud). */
+/** In and out, and J, K and L. */
 
 const panel = (page: Page) => content(page, "timeline");
 const stage = (page: Page) => panel(page).getByRole("group", { name: "时间轴" });
@@ -30,7 +30,10 @@ async function shoot(page: Page, name: string, of: "ruler" | "transport" = "rule
 /** The frame the playhead is on, as the timeline says it. */
 const frameOf = async (page: Page) => Number(await playhead(page).getAttribute("aria-valuenow"));
 
-/** Frames on from the playhead, five at a time where it can: each key press is a round trip, and a test that walks 300 frames one by one takes the whole of its time on a busy machine. */
+/**
+ * Frames on from the playhead, five at a time where it can: each key press is a round trip, and a
+ * test that walks 300 frames one by one takes the whole of its time on a busy machine.
+ */
 async function stepRight(page: Page, frames: number) {
   for (let index = 0; index < Math.floor(frames / 5); index++)
     await page.keyboard.press("Shift+ArrowRight");
@@ -252,7 +255,7 @@ test.describe("in light colours", () => {
   });
 });
 
-/* Markers and sections (pro-editing P2 of AnimaQuill Cloud). */
+/* Markers and sections. */
 
 const markers = (page: Page) =>
   panel(page).getByRole("list", { name: "标记" }).getByRole("listitem");
@@ -490,7 +493,7 @@ test.describe("markers and sections in light colours", () => {
   });
 });
 
-/* Linked clips taken apart and put together again (pro-editing P4 of AnimaQuill Cloud). */
+/* Linked clips taken apart and put together again. */
 
 const clips = (page: Page) =>
   panel(page)
@@ -805,7 +808,7 @@ test.describe("only the picture or only the sound of a video", () => {
   });
 });
 
-/* Ripple delete, gaps, lift and extract (pro-editing P3a of AnimaQuill Cloud). */
+/* Ripple delete, gaps, lift and extract. */
 
 /** The same video again at the playhead, after the one there is. */
 async function placeAgain(page: Page) {
@@ -994,7 +997,7 @@ test.describe("ripple edits in light colours", () => {
   });
 });
 
-/* Inserting and ripple trims (pro-editing P3b of AnimaQuill Cloud). */
+/* Inserting and ripple trims. */
 
 const toolbar = (page: Page) => panel(page).getByRole("toolbar", { name: "时间轴工具" });
 const switchNamed = (page: Page, name: string) =>
@@ -1196,7 +1199,7 @@ test.describe("inserting and ripple trims in light colours", () => {
   });
 });
 
-/* Nudging, slip, slide and roll (pro-editing P5 of AnimaQuill Cloud). */
+/* Nudging, slip, slide and roll. */
 
 const preview = (page: Page) => content(page, "preview").locator("iframe");
 const startOf = async (what: Locator) =>

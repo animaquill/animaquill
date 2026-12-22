@@ -5,11 +5,10 @@ import type { Page } from "@playwright/test";
 import { devPageOnly, expect, test } from "./support.ts";
 
 /**
- * The mix engine against what it took over from, and the preview against the export (audio-mixing.md
- * 4 and 6 of AnimaQuill Cloud, M1). The engine must not change the sound of a project: files at
- * 48 kHz mix as the browser mixed them before, up to the last bit of a 32-bit float; other rates
- * within −60 dB, because the engine resamples itself now. And the preview, in the audio thread, gives
- * the same samples as the export.
+ * The mix engine against what it took over from, and the preview against the export. The engine
+ * must not change the sound of a project: files at 48 kHz mix as the browser mixed them before, up
+ * to the last bit of a 32-bit float; other rates within −60 dB, because the engine resamples itself
+ * now. And the preview, in the audio thread, gives the same samples as the export.
  */
 
 test.use({ withProject: false });
@@ -297,7 +296,7 @@ test("the preview plays what the export mixes, sample by sample, also with keys 
       noise: new Float64Array(0),
       segment: 0,
     });
-    // Volume and pan with keys (M2), on a sound and on its track, worked out at every sample.
+    // Volume and pan with keys, on a sound and on its track, worked out at every sample.
     const plan = {
       tracks: [
         {

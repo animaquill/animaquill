@@ -13,12 +13,12 @@ import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 import { execute, reload } from "./undo-support.ts";
 
 /**
- * Several conversations at once (docs/design/ai-teamwork.md of AnimaQuill Cloud, 1): one runs on
- * while people open another and send there; both change the project, also the same marker, where
- * the one that read it before the other changed it is refused and reads it again; each takes back
- * only what it changed, and says who changed what stayed; after a reload both conversations and
- * their cards are there. A conversation not shown that waits for people to allow a change says so
- * in the corner and with a dot. Pictures go to the output of the test.
+ * Several conversations at once: one runs on while people open another and send there; both change
+ * the project, also the same marker, where the one that read it before the other changed it is
+ * refused and reads it again; each takes back only what it changed, and says who changed what
+ * stayed; after a reload both conversations and their cards are there. A conversation not shown
+ * that waits for people to allow a change says so in the corner and with a dot. Pictures go to the
+ * output of the test.
  */
 
 devPageOnly("window.aqExecute, window.aqState and the undo hooks");

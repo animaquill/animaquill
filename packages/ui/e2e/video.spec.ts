@@ -528,7 +528,7 @@ test.describe("an export under way", () => {
           },
         ],
         { "assets/blue.png": square },
-        { blue: { name: "蓝色", kind: "image", path: "assets/blue.png", storage: "git" } },
+        { blue: { name: "蓝色", kind: "image", path: "assets/blue.png" } },
       ),
     );
     await page.evaluate(async () => {
@@ -717,8 +717,8 @@ test.describe("a long export", () => {
         [picture],
         { "assets/noise.png": noise, "assets/tone.wav": tones([{ hz: 440, seconds }]) },
         {
-          noise: { name: "噪点", kind: "image", path: "assets/noise.png", storage: "git" },
-          tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" },
+          noise: { name: "噪点", kind: "image", path: "assets/noise.png" },
+          tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" },
         },
         [{ clips: [tone] }],
       ),
@@ -1016,8 +1016,8 @@ test.describe("the sound of a video", () => {
           "assets/high.wav": tones([{ hz: 1000, seconds: 4 }], 0.9),
         },
         {
-          tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" },
-          high: { name: "高音", kind: "audio", path: "assets/high.wav", storage: "git" },
+          tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" },
+          high: { name: "高音", kind: "audio", path: "assets/high.wav" },
         },
         [{ clips: [wanted] }, { muted: true, clips: [muted] }],
       ),
@@ -1068,7 +1068,7 @@ test.describe("the effects of sound and the safe limiter in the sound of a video
     source: { kind: "audio", media: { asset: "tone" } },
   });
   const toneAssets = {
-    tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" },
+    tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" },
   };
   /** The level of a channel of the export from 1 to 2 s, in dBFS of a sine's RMS. */
   const levelOf = async (page: Page) => {
@@ -1217,7 +1217,7 @@ test.describe("the volume and the pan of a clip in the sound of a video", () => 
         4,
         [movingSquare(4)],
         { "assets/tone.wav": tones([{ hz: 1000, seconds: 4 }]) },
-        { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" } },
+        { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" } },
         [{ clips: [keyed] }],
       ),
     );
@@ -1317,7 +1317,7 @@ test.describe("the sound of a video with transitions", () => {
         10,
         [movingSquare(10)],
         { "assets/tone.wav": tones([{ hz: 440, seconds: 11 }]) },
-        { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" } },
+        { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" } },
         [{ clips, joins }],
       ),
     );
@@ -1380,7 +1380,7 @@ test.describe("a video of what this editor does not do yet", () => {
         2,
         [movingSquare(2)],
         { "assets/tone.wav": tones([{ hz: 440, seconds: 2 }]) },
-        { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" } },
+        { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" } },
         [{ clips: [pitched] }],
       ),
     );
@@ -2117,7 +2117,7 @@ test("a new export that stops early leaves the file of the one left for later, w
         { ...movingSquare(37, "rest"), start: "3" },
       ],
       { "assets/blue.png": square },
-      { blue: { name: "蓝色", kind: "image", path: "assets/blue.png", storage: "git" } },
+      { blue: { name: "蓝色", kind: "image", path: "assets/blue.png" } },
     ),
   );
   await startExport(page);
@@ -2180,7 +2180,6 @@ test.describe("a slide show", () => {
         name: `第 ${index} 张`,
         kind: "image",
         path: `assets/slide${index}.png`,
-        storage: "git",
       };
       pictures.push({
         id: `slide${index}`,

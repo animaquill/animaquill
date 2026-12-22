@@ -7,9 +7,9 @@ import { chooseFolder } from "./scene-support.ts";
 import { content, expect, tab, test, showTab } from "./support.ts";
 
 /**
- * The volume line on clips of sound (audio-mixing.md 1.1 and 1.2 of AnimaQuill Cloud, M2): over the
- * waveform, 0 dB a third from the top; a drag sets the volume, Ctrl and a click puts a key, Delete
- * takes a selected one away, and undo takes each back. The properties tab has its volume and pan.
+ * The volume line on clips of sound: over the waveform, 0 dB a third from the top; a drag sets the
+ * volume, Ctrl and a click puts a key, Delete takes a selected one away, and undo takes each back.
+ * The properties tab has its volume and pan.
  */
 
 /** A WAV file of a sine tone, mono at 48 kHz, at half of full scale. */
@@ -77,7 +77,7 @@ function soundFolder(properties: Record<string, unknown> = {}, picture = false):
   files.set(
     "assets.json",
     JSON.stringify({
-      assets: { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" } },
+      assets: { tone: { name: "测试音", kind: "audio", path: "assets/tone.wav" } },
     }),
   );
   files.set("assets/tone.wav", tone(6));

@@ -68,7 +68,7 @@ export async function importClips(
     const audio = timeline.tracks.find(({ kind }) => kind === "audio");
     if (!audio) throw new Error("no room for sound");
     audio.clips = [...sound];
-    const asset = { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" };
+    const asset = { name: "测试音", kind: "audio", path: "assets/tone.wav" };
     files.set("assets.json", JSON.stringify({ assets: { [TONE]: asset } }));
     files.set("assets/tone.wav", tone);
   }

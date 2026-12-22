@@ -1,7 +1,6 @@
 /**
- * The guide to the AI tools on this computer (docs/design/mcp.md of AnimaQuill Cloud, 6.16a) where
- * there is no project folder: a project only in the browser, which they change through the editor
- * as well (docs/design/online-offline.md 5), and the start page; its ways in from
+ * The guide to the AI tools on this computer where there is no project folder: a project only in
+ * the browser, which they change through the editor as well, and the start page; its ways in from
  * the chat and the palette; the switch for AGENTS.md of new projects, and the group of the project
  * properties. With a folder, see local-ai-folders.spec.ts.
  */

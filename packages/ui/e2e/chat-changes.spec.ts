@@ -10,10 +10,10 @@ import {
 import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 
 /**
- * The card of a task opens each line to what it changed, before and after (S-D1 of the design of
- * changes and gates): a property as two values, keys as two curves, code line by line and side by
- * side in the code editor, and the picture before and after. From the undo log of the task, so
- * also after a reload and once it was taken back; not where this device has no log of it.
+ * The card of a task opens each line to what it changed, before and after: a property as two
+ * values, keys as two curves, code line by line and side by side in the code editor, and the
+ * picture before and after. From the undo log of the task, so also after a reload and once it was
+ * taken back; not where this device has no log of it.
  */
 
 devPageOnly("window.aqExecute, window.aqState and the undo hooks");
@@ -287,15 +287,14 @@ test("after a reload, once the task was taken back, and in a conversation opened
   await checkLogo(page);
 });
 
-test("without the undo log of a task, as on another device, nothing opens", async ({ page }) => {
+test("without the undo log of a task, as once it was cleared, nothing opens", async ({ page }) => {
   test.setTimeout(150_000);
   await prepare(page);
   await aiChanges(page);
   await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(3);
 
-  // Another device has the conversation and none of the logs.
   await page.evaluate(() =>
-    (window as unknown as { aqUndoElsewhere: () => Promise<unknown> }).aqUndoElsewhere(),
+    (window as unknown as { aqUndoCleared: () => Promise<unknown> }).aqUndoCleared(),
   );
   await expect(card(page).getByTestId("chat-change")).toHaveCount(3);
   await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(0);

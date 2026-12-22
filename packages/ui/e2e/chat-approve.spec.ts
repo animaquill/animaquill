@@ -13,11 +13,11 @@ import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 import { execute } from "./undo-support.ts";
 
 /**
- * "AI 改项目前先问我" (S-D4): the switch in the settings of the chat; while it is on, each change AI
- * wants to make waits under the turn as the card of changes, with three answers. Allowed, it is
- * written and the next is asked again; for the task, the rest of that task is not asked; not
- * allowed, nothing is written and the rest of the answer neither; and what people changed meanwhile
- * at the same place is a conflict, nothing written. Pictures of each go to the output of the test.
+ * "AI 改项目前先问我": the switch in the settings of the chat; while it is on, each change AI wants
+ * to make waits under the turn as the card of changes, with three answers. Allowed, it is written
+ * and the next is asked again; for the task, the rest of that task is not asked; not allowed,
+ * nothing is written and the rest of the answer neither; and what people changed meanwhile at the
+ * same place is a conflict, nothing written. Pictures of each go to the output of the test.
  */
 
 devPageOnly("window.aqExecute and window.aqState");

@@ -16,9 +16,9 @@ import { sceneBothThemes } from "./shots-support.ts";
 import { content, expect, tab, test, showTab } from "./support.ts";
 
 /**
- * `/` and `@` in the input box of the chat (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3):
- * commands at the start of what is written, also as `、` from Chinese input; blocks of what the
- * project has, by their names, from a menu where the caret is.
+ * `/` and `@` in the input box of the chat: commands at the start of what is written, also as `、`
+ * from Chinese input; blocks of what the project has, by their names, from a menu where the caret
+ * is.
  */
 
 const KEY = "sk-ant-test-0123456789abcdef";

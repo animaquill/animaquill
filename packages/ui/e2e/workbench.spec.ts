@@ -100,8 +100,7 @@ test("the title bar has the search in the middle and the layouts on the right", 
   expect(Math.abs(search.x + search.width / 2 - (bar.x + bar.width / 2))).toBeLessThan(2);
   const layouts = await box(layoutMenu(page, "剪辑"));
   expect(layouts.x).toBeGreaterThan(search.x + search.width);
-  // Right of it only the settings and the account of the platform, where the editor has one (it
-  // can come a moment later, so everything is measured at once).
+  // Right of it only the settings.
   const end = await page
     .locator("header")
     .first()
@@ -115,7 +114,7 @@ test("the title bar has the search in the middle and the layouts on the right", 
   const layoutButton = end.find(({ name }) => name === "布局：剪辑");
   if (!layoutButton) throw new Error("No layout menu");
   const after = end.filter(({ left }) => left >= layoutButton.right - 1);
-  for (const { name } of after) expect(name).toMatch(/^(设置|登录|账号：.*)$/);
+  for (const { name } of after) expect(name).toBe("设置");
   const last = after.at(-1) ?? layoutButton;
   expect(last.right).toBeGreaterThan(bar.x + bar.width - 20);
   // Its menu opens towards the window, not past its edge.
@@ -568,7 +567,10 @@ async function expectTabInView(page: Page, type: string) {
   expect(active.y + active.height).toBeLessThanOrEqual(strip.y + strip.height + 1);
 }
 
-/** Panels that are also made for large room, which go to the preview, enough to fill its strip in a small window. */
+/**
+ * Panels that are also made for large room, which go to the preview, enough to fill its strip in a
+ * small window.
+ */
 const MORE_IN_THE_MIDDLE = [
   ["assets", "素材"],
   ["transitions", "转场"],
@@ -597,7 +599,10 @@ test("the active tab stays in view when the strip first runs out of room", async
   await expectTabInView(page, "effects");
 });
 
-/** Tall panels, which go down the right side once it was used last, enough to fill its strip in a low window. */
+/**
+ * Tall panels, which go down the right side once it was used last, enough to fill its strip in a
+ * low window.
+ */
 const MORE_ON_THE_RIGHT = [
   ["files", "文件"],
   ["explorer", "资源管理器"],

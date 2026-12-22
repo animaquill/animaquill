@@ -137,8 +137,7 @@ export async function compositor(page: Page): Promise<Frame> {
  * the hooks of the development page are not there yet. On a busy machine that takes a while.
  */
 export const editorReady = (page: Page) =>
-  // Or the entry page, which is what a site with a backend shows before anybody signed in.
-  expect(page.locator("header").first().or(page.getByTestId("entry"))).toBeVisible({ timeout: 0 });
+  expect(page.locator("header").first()).toBeVisible({ timeout: 0 });
 
 /**
  * Chooses `item` from the menu `menu` of the title bar, also in a narrow window, where the menus are
@@ -227,7 +226,6 @@ async function watchOutside(
 export const test = base.extend<{
   problems: string[];
   withProject: boolean;
-  offlineFirst: boolean;
   onDisk: boolean;
   trying: boolean;
   quality: "auto" | "full";
@@ -243,11 +241,6 @@ export const test = base.extend<{
    */
   allowExternal: [[], { option: true }],
   withProject: [true, { option: true }],
-  /**
-   * Whether the offline mode is chosen on the entry page also without a project: `scripts/e2e-prod`
-   * turns it on for the tests of this folder, which are all of the offline mode.
-   */
-  offlineFirst: [false, { option: true }],
   /**
    * Whether projects are folders on the disk, as in Chrome and Edge. Off for everything that is not
    * about that: then projects stay in the browser, as in Firefox, because a test cannot answer the
@@ -292,7 +285,7 @@ export const test = base.extend<{
     rmSync(folder, { recursive: true, force: true });
   },
   problems: [
-    async ({ page, withProject, offlineFirst, trying, quality, folders }, use) => {
+    async ({ page, withProject, trying, quality, folders }, use) => {
       const problems: string[] = [];
       page.on("pageerror", (error) => problems.push(error.message));
       page.on("console", (message) => {
@@ -320,7 +313,7 @@ export const test = base.extend<{
           // A scene opened directly has no origin and no storage: its sandbox works.
           try {
             localStorage.setItem("animaquill.projectsInBrowser", "yes");
-            // People heard once that projects of the offline mode stay in this browser.
+            // People heard once that projects stay in this browser.
             localStorage.setItem("aq-offline-animaquill.offline.browserProjects", "1");
           } catch {}
           // The browser has agreed to keep the projects (the notice that it did not is no part of
@@ -355,17 +348,6 @@ export const test = base.extend<{
       }
       await page.goto("/");
       await editorReady(page);
-      // On a site with a backend (scripts/e2e-edge, scripts/e2e-prod) the page asks first. A test
-      // with a project is of the offline mode, where nobody is signed in; so is every test of this
-      // folder against the site (`offlineFirst`, 2026-11-23: there they all stopped at the entry
-      // page), while those of the site itself sign in from it.
-      const offline = page.getByTestId("entry").getByRole("button", {
-        name: "不登录，使用离线模式",
-      });
-      if ((withProject || offlineFirst) && (await offline.isVisible())) {
-        await offline.click();
-        await expect(page.locator("header").first()).toBeVisible({ timeout: 0 });
-      }
       if (withProject) await createProject(page);
       await use(problems);
       expect(problems).toEqual([]);
@@ -394,9 +376,8 @@ export async function waitSaved(page: Page) {
     .poll(
       async () => {
         const count = await page.evaluate(async () => {
-          const names = (await indexedDB.databases()).map((one) => one.name ?? "");
-          const name = names.find((one) => /^aq-(offline|online-.*)-animaquill$/.test(one));
-          if (name === undefined) return 0;
+          const name = "aq-offline-animaquill";
+          if (!(await indexedDB.databases()).some((one) => one.name === name)) return 0;
           return new Promise<number>((resolve) => {
             const open = indexedDB.open(name);
             open.addEventListener("error", () => resolve(0));
@@ -430,7 +411,7 @@ export async function waitSaved(page: Page) {
 
 /**
  * Makes something new from the "新建" menu of the assets tab: a scene, a clip of a colour at the
- * playhead, or a sound made by code, see the design of U1, 1.
+ * playhead, or a sound made by code
  */
 export async function newAsset(page: Page, item: "场景" | "纯色片段" | "代码生成的声音") {
   await content(page, "assets").getByRole("button", { name: "新建", exact: true }).click();

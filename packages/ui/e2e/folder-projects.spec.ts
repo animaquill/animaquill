@@ -39,7 +39,7 @@ test.describe("a project folder", () => {
     await page.reload();
     await page.getByRole("button", { name: "新建项目" }).first().click();
     await page.getByRole("textbox", { name: "项目名称" }).fill("新的片子");
-    // The offline mode, also on the site: the name, and where it goes, chosen the first time.
+    // The name, and where it goes, chosen the first time.
     await expect(dialog(page).locator("[data-place]")).toHaveText("还没选");
     await dialog(page).getByRole("button", { name: "新建", exact: true }).click();
     await expect(tab(page, "preview")).toBeVisible();
@@ -70,7 +70,7 @@ test.describe("a project folder", () => {
     await page.getByRole("textbox", { name: "项目名称" }).fill("片子");
     await expect(dialog(page).locator("[data-place]")).toHaveText("选的");
     await expect(dialog(page).locator("[data-new-folder]")).toHaveText("选的 › 片子 (2)");
-    await page.screenshot({ path: test.info().outputPath("new-offline-place.png") });
+    await page.screenshot({ path: test.info().outputPath("new-place.png") });
     await dialog(page).getByRole("button", { name: "新建", exact: true }).click();
     await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
     await expect
@@ -258,7 +258,7 @@ test.describe("the list of project folders", () => {
     await expect(page.getByRole("link", { name: /^原子是什么/ })).toBeVisible({
       timeout: 4000,
     });
-    await expect(page.locator('main li[data-kind="onlyHere"]')).toHaveCount(0);
+    await expect(page.locator('main li[data-kind="browser"]')).toHaveCount(0);
   });
 
   test("opens one by its address after its log went, once the page can ask about its code", async ({

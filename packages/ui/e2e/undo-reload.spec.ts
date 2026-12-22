@@ -1,14 +1,12 @@
 import type { Page } from "@playwright/test";
 import { closeSettings, goToSettingsGroup, openSettingsPage, settingsOf } from "./ai-support.ts";
-import { content, devPageOnly, editorReady, expect, test } from "./support.ts";
+import { content, devPageOnly, expect, test } from "./support.ts";
 import { aiAdds, execute, markers, reload, send } from "./undo-support.ts";
-import { onlineProjects } from "./start-support.ts";
 
 /**
- * AI tasks taken back as a whole after the page was loaded again (the design of AI collaboration,
- * "整批撤销跨刷新"): from the card of the task, from the list of what happened, in part where people
- * changed something since, and not at all where they changed all of it. Pictures of each go to the
- * output of the test.
+ * AI tasks taken back as a whole after the page was loaded again: from the card of the task, from
+ * the list of what happened, in part where people changed something since, and not at all where they
+ * changed all of it. Pictures of each go to the output of the test.
  */
 
 devPageOnly("window.aqExecute and window.aqState");
@@ -143,47 +141,4 @@ test("the undo logs show in the settings, and go", async ({ page }) => {
   await closeSettings(page);
   await reload(page);
   await expect(card(page).getByRole("button", { name: /撤销这一轮|重做这一轮/ })).toHaveCount(0);
-});
-
-test.describe("a project of the platform", () => {
-  test.use({ withProject: false });
-
-  test("on a device that did not make the changes, the button is grey and says where", async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-    await page.addInitScript(() => {
-      if (window !== window.top) return;
-      if (sessionStorage.getItem("animaquill.fakeAccount") === null)
-        sessionStorage.setItem(
-          "animaquill.fakeAccount",
-          JSON.stringify({ signedIn: true, installed: true }),
-        );
-    });
-    await page.goto("/?account=fake&cloud=fake");
-    await editorReady(page);
-    await page.evaluate(() =>
-      (
-        window as unknown as { aqCloud: { seed(name: string, options: object): string } }
-      ).aqCloud.seed("年会视频", { repository: "annual" }),
-    );
-    await onlineProjects(page);
-    await page.getByText("年会视频").first().click();
-    await expect(page.locator("footer [data-cloud]")).toHaveAttribute("data-cloud", "online");
-    await aiAdds(page, [[["m1", "一"]]]);
-    await send(page, "加一个标记");
-    await expect(card(page).getByRole("button", { name: "撤销这一轮" })).not.toHaveAttribute(
-      "aria-disabled",
-    );
-    // What the other device has: the conversation, which goes with the account, and no undo log.
-    await page.evaluate(() =>
-      (window as unknown as { aqUndoElsewhere: () => Promise<unknown> }).aqUndoElsewhere(),
-    );
-    const button = card(page).getByRole("button", { name: "撤销这一轮" });
-    await expect(button).toHaveAttribute("aria-disabled", "true");
-    await expect(card(page).getByTestId("chat-card-why-not")).toHaveText(
-      "在做这次改动的那台电脑上能撤销",
-    );
-    await shot(page, "other-device");
-  });
 });

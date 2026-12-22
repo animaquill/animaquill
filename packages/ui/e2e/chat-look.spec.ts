@@ -19,11 +19,11 @@ import { chooseFolder } from "./scene-support.ts";
 import { content, expect, tab, test, showTab } from "./support.ts";
 
 /**
- * AI looks at the picture itself (mcp.md 8, 6.11a of AnimaQuill Cloud): aq_render_frames renders
- * frames as the export does, and the chat shows them right under the call, with their times and
- * boxes, open large, with the playhead moved there; comparisons, overviews and parts shown large;
- * the line over the input while it waits for people to stop playing or come back to the page; a
- * frame that cannot be rendered, red, with why; and a model that cannot see.
+ * AI looks at the picture itself: aq_render_frames renders frames as the export does, and the chat
+ * shows them right under the call, with their times and boxes, open large, with the playhead moved
+ * there; comparisons, overviews and parts shown large; the line over the input while it waits for
+ * people to stop playing or come back to the page; a frame that cannot be rendered, red, with why;
+ * and a model that cannot see.
  */
 
 const KEY = "sk-ant-test-0123456789abcdefSECRET";

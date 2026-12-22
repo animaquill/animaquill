@@ -2,7 +2,6 @@ import type { Page } from "@playwright/test";
 import { dialog, footer, installChosen, privateText } from "./folder-support.ts";
 import {
   cardMenu,
-  onlineProjects,
   openCard,
   projectCard,
   projectList,
@@ -10,52 +9,18 @@ import {
   sidebar,
   statusOf,
 } from "./start-support.ts";
-import {
-  chooseFromMenu,
-  createProject,
-  devPageOnly,
-  editorReady,
-  expect,
-  tab,
-  test,
-} from "./support.ts";
+import { chooseFromMenu, createProject, editorReady, expect, tab, test } from "./support.ts";
 
 /**
- * The start page, "作品墙" (the design of the start page of AnimaQuill Cloud, 6): the views of the
- * side bar, the cards and what they offer, organising projects, and how it is in each browser and
- * for whoever is signed in or not. The development page has a platform in the tab for it with
- * `?account=fake&cloud=fake`, see dev/cloud.ts. Pictures of every state go to the output of each
- * test, for people to look at.
+ * The start page, "作品墙": the views of the side bar, the cards and what they offer, organising
+ * projects, and how it is with folders and in a browser without. Pictures of every state go to the
+ * output of each test, for people to look at.
  */
 
-devPageOnly("a platform in the tab, with ?cloud=fake");
 test.use({
   withProject: false,
   launchOptions: { args: ["--enable-experimental-web-platform-features"] },
 });
-
-const CLOUD = "/?account=fake&cloud=fake";
-
-interface Lab {
-  seed(name: string, options?: { repository?: string; ago?: number }): string;
-}
-
-const withLab = <T, A = undefined>(page: Page, work: (lab: Lab, arg: A) => T, arg?: A) =>
-  page.evaluate(`(${work.toString()})(window.aqCloud, ${JSON.stringify(arg)})`) as Promise<T>;
-
-/** Opens the page as somebody who is signed in, or not, with a platform or without. */
-async function arrive(page: Page, { signedIn = true, cloud = true } = {}) {
-  await page.addInitScript(
-    (kept) => {
-      if (window !== window.top) return;
-      if (sessionStorage.getItem("animaquill.fakeAccount") === null)
-        sessionStorage.setItem("animaquill.fakeAccount", JSON.stringify(kept));
-    },
-    { signedIn, installed: true },
-  );
-  await page.goto(cloud ? CLOUD : "/");
-  await editorReady(page);
-}
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: test.info().outputPath(`${name}.png`) });
@@ -80,7 +45,7 @@ const updatesIn = (page: Page) =>
       }),
   );
 
-/** A new project in a folder of its name, in that place, in the offline mode, through the dialog. */
+/** A new project in a folder of its name, in that place, through the dialog. */
 async function newInFolder(page: Page, name: string, place: string) {
   await page.evaluate((chosen) => {
     window.chosenFolder = chosen;
@@ -96,33 +61,26 @@ async function newInFolder(page: Page, name: string, place: string) {
   await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
 }
 
-const names = (page: Page, list = "项目") =>
-  projectList(page, list).locator("li[data-project]").locator("[data-card-name]").allInnerTexts();
+const names = (page: Page) =>
+  projectList(page).locator("li[data-project]").locator("[data-card-name]").allInnerTexts();
 
-test.describe("the start page of the online mode", () => {
+test.describe("the start page", () => {
   test("shows them as a wall, which people search, sort and organise", async ({ page }) => {
     test.setTimeout(120_000);
-    await arrive(page);
-    await withLab(page, (lab) => {
-      lab.seed("产品发布短片", { repository: "launch" });
-      lab.seed("年会开场", { repository: "annual", ago: 3 * 24 * 3_600_000 });
-      lab.seed("教程：关键帧入门", { repository: "keyframes" });
-      lab.seed("旅行 Vlog 第 3 集", { repository: "travel-vlog" });
-    });
-    await onlineProjects(page);
-    await expect(page.getByRole("group", { name: "筛选" })).toHaveCount(0);
-    await openCard(page, "产品发布短片");
-    await expect(page).toHaveTitle("产品发布短片 - AnimaQuill");
-    await close(page);
+    for (const name of ["旅行 Vlog 第 3 集", "教程：关键帧入门", "年会开场", "产品发布短片"]) {
+      await createProject(page, name);
+      await close(page);
+    }
 
-    // What was opened here, the last first; nothing else is "recent".
+    // The last opened first.
     await expect(sidebar(page).getByRole("button", { name: "最近打开" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await expect.poll(() => names(page)).toEqual(["产品发布短片"]);
-    // Nothing of where a project is, and a line with the repository.
-    await expect(statusOf(page, "产品发布短片")).toHaveText(/^octo\/launch/);
+    await expect
+      .poll(() => names(page))
+      .toEqual(["产品发布短片", "年会开场", "教程：关键帧入门", "旅行 Vlog 第 3 集"]);
+    await expect(statusOf(page, "产品发布短片")).toHaveText(/^只在浏览器里/);
     // Recent has no sort of its own.
     await expect(page.getByRole("button", { name: /^排序：/ })).toHaveCount(0);
     await projectCard(page, "产品发布短片")
@@ -165,34 +123,19 @@ test.describe("the start page of the online mode", () => {
       .getByRole("button", { name: "卡片" })
       .click();
 
-    // Only what works now: the same for what was opened here and what was not.
-    const menuOf = async (name: string) => {
-      await projectCard(page, name)
-        .getByRole("button", { name: `“${name}”的更多操作` })
-        .click();
-      return page.getByRole("menu").getByRole("menuitem").allInnerTexts();
-    };
-    expect(await menuOf("产品发布短片")).toEqual([
+    await projectCard(page, "产品发布短片")
+      .getByRole("button", { name: "“产品发布短片”的更多操作" })
+      .click();
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
       "打开",
       "重命名…",
       "取消收藏",
       "移到分组…",
       "设置封面…",
-      "保存到文件夹…",
-      "在 GitHub 上打开",
-      "删除项目…",
+      "另存一份…",
+      "删除…",
     ]);
     await shot(page, "05-menu");
-    await page.keyboard.press("Escape");
-    expect(await menuOf("年会开场")).toEqual([
-      "打开",
-      "收藏",
-      "移到分组…",
-      "设置封面…",
-      "保存到文件夹…",
-      "在 GitHub 上打开",
-      "删除项目…",
-    ]);
     await page.keyboard.press("Escape");
 
     // A group, which cards go into by dragging, or from their menu.
@@ -234,39 +177,22 @@ test.describe("the start page of the online mode", () => {
     await expect(projectList(page).locator("li[data-project]")).toHaveCount(4);
   });
 
-  test("welcomes people with nothing yet, and lists their projects there", async ({ page }) => {
-    await arrive(page);
+  test("welcomes people with nothing yet", async ({ page }) => {
     const welcome = page.getByRole("region", { name: "欢迎使用 AnimaQuill" });
     await expect(welcome).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("最近打开");
     await expect(welcome.getByRole("button", { name: /^新建项目/ })).toBeEnabled();
-    await expect(welcome.getByRole("button", { name: /^新建在线项目/ })).toHaveCount(0);
-    await expect(welcome.getByRole("button", { name: /^新建离线项目/ })).toHaveCount(0);
     await shot(page, "07-empty");
-
-    // Another computer: what is on the platform shows under it, and is no project lost.
-    await withLab(page, (lab) => {
-      lab.seed("产品发布短片", { repository: "launch" });
-      lab.seed("年会开场", { repository: "annual", ago: 26 * 3_600_000 });
-    });
-    // As when people come back to the window; the page reads the list again then.
-    await onlineProjects(page);
-    await expect.poll(() => names(page)).toEqual(["产品发布短片", "年会开场"]);
-    await showView(page, "最近打开");
-    await expect(welcome).toBeVisible();
-    await expect.poll(() => names(page, "你的在线项目")).toEqual(["产品发布短片", "年会开场"]);
-    await shot(page, "08-cloud-not-opened-here");
-    await openCard(page, "年会开场");
-    await expect(page).toHaveTitle("年会开场 - AnimaQuill");
+    await createProject(page, "年会开场");
+    await close(page);
+    await expect(projectCard(page, "年会开场")).toBeVisible();
+    await expect(welcome).toHaveCount(0);
   });
 
   test("is the same in a narrow window, with the side bar on top", async ({ page }) => {
+    await createProject(page, "年会开场");
+    await close(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await arrive(page);
-    await withLab(page, (lab) => {
-      lab.seed("产品发布短片", { repository: "launch" });
-      lab.seed("年会开场", { repository: "annual" });
-    });
-    await onlineProjects(page);
     await expect(projectCard(page, "年会开场")).toBeVisible();
     const bar = await sidebar(page).boundingBox();
     const main = await page.getByRole("main").boundingBox();
@@ -278,7 +204,7 @@ test.describe("the start page of the online mode", () => {
   });
 });
 
-test.describe("the start page of the offline mode, with folders", () => {
+test.describe("the start page with folders", () => {
   test.use({ folders: true });
 
   test("opens a card in this tab with a click, and in a new one with Ctrl", async ({
@@ -286,17 +212,16 @@ test.describe("the start page of the offline mode, with folders", () => {
     context,
   }) => {
     await installChosen(page);
-    await arrive(page, { cloud: false });
     await newInFolder(page, "课程片头", "intro");
     await close(page);
     const link = projectCard(page, "课程片头").getByRole("link");
-    await expect(link).toHaveAttribute("href", /\/offline\/p\//);
+    await expect(link).toHaveAttribute("href", /^\/p\//);
     const opening = context.waitForEvent("page");
     await link.click({ modifiers: ["ControlOrMeta"] });
     const other = await opening;
     await editorReady(other);
     // The new tab has the project in its address; this one stays on the start page.
-    expect(new URL(other.url()).pathname).toMatch(/^\/offline\/p\//);
+    expect(new URL(other.url()).pathname).toMatch(/^\/p\//);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("最近打开");
     await other.close();
     // With the keyboard, as any link.
@@ -307,7 +232,6 @@ test.describe("the start page of the offline mode, with folders", () => {
 
   test("renames a folder from its card, which the folder gets once it opens", async ({ page }) => {
     await installChosen(page);
-    await arrive(page, { cloud: false });
     await newInFolder(page, "课程片头", "intro");
     await close(page);
     await cardMenu(page, "课程片头", "重命名…");
@@ -326,30 +250,8 @@ test.describe("the start page of the offline mode, with folders", () => {
   });
 });
 
-test.describe("the start page of the offline mode, where the editor runs on this computer", () => {
-  test.use({ folders: true });
-
-  test("has only projects of this computer, and no account", async ({ page }) => {
-    await installChosen(page);
-    await arrive(page, { cloud: false });
-    await expect(page.getByRole("button", { name: /^新建在线项目/ })).toHaveCount(0);
-    await shot(page, "12-local-empty");
-    await sidebar(page).getByRole("button", { name: "新建项目" }).click();
-    await page.getByRole("textbox", { name: "项目名称" }).fill("课程片头");
-    await page.keyboard.press("Enter");
-    await expect(tab(page, "preview")).toBeVisible();
-    await close(page);
-    await expect(projectCard(page, "课程片头")).toBeVisible();
-    await expect(page.getByRole("group", { name: "筛选" })).toHaveCount(0);
-    await shot(page, "12-local");
-  });
-});
-
 test.describe("the start page in a browser without folders", () => {
-  test("on this computer, says to use Edge or Chrome, and still opens what this browser has", async ({
-    page,
-  }) => {
-    await arrive(page, { cloud: false });
+  test("says where projects are kept, and opens what this browser has", async ({ page }) => {
     await createProject(page, "旧项目");
     await close(page);
     await expect(page.getByRole("button", { name: /^新建项目/ }).last()).toContainText(
@@ -364,7 +266,6 @@ test.describe("the start page in a browser without folders", () => {
   test("renames once, however the field is left, and says once why a locked one cannot be", async ({
     page,
   }) => {
-    await arrive(page, { cloud: false });
     await createProject(page, "片头");
     await page.evaluate(() => (window as unknown as { aqSave: () => Promise<void> }).aqSave());
     const before = await updatesIn(page);
@@ -407,7 +308,6 @@ test.describe("the start page in a browser without folders", () => {
     page,
     context,
   }) => {
-    await arrive(page, { cloud: false });
     await createProject(page, "片头");
     const other = await context.newPage();
     await other.goto(page.url());

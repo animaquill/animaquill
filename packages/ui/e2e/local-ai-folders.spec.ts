@@ -1,8 +1,7 @@
 /**
- * The AI tools on this computer (docs/design/mcp.md of AnimaQuill Cloud, 6.16a), as people meet
- * them in the editor with a project folder: the guide and its ways in, and the settings. What AI
- * tools do through `animaquill mcp`, which runs their calls in the editor (docs/design/
- * online-offline.md 5), is in packages/local/e2e/mcp.spec.ts.
+ * The AI tools on this computer, as people meet them in the editor with a project folder: the guide
+ * and its ways in, and the settings. What AI tools do through `animaquill mcp`, which runs their
+ * calls in the editor, is in packages/local/e2e/mcp.spec.ts.
  */
 import type { Page } from "@playwright/test";
 import { openSettingsPage, settingsOf } from "./ai-support.ts";

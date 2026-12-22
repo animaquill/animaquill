@@ -2,14 +2,13 @@ import type { Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { footer, nameIn, openDropped, projectOnDisk, text } from "./folder-support.ts";
-import { onlineProjects, openCard, projectCard } from "./start-support.ts";
-import { content, devPageOnly, editorReady, expect, test, showTab } from "./support.ts";
+import { projectCard } from "./start-support.ts";
+import { content, expect, test, showTab } from "./support.ts";
 
 /**
- * The project properties (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5 and step
- * S-B): the example project as a folder, so that every group has something to show and what changes
- * can be read in the folder; a project of the platform in a folder and one only in this browser;
- * and no project at all. Pictures of each group and dialog go to the output of the tests.
+ * The project properties: the example project as a folder, so that every group has something to show
+ * and what changes can be read in the folder; one only in this browser; and no project at all.
+ * Pictures of each group and dialog go to the output of the tests.
  */
 
 test.use({
@@ -60,7 +59,7 @@ const GROUPS = [
   "字体",
   "关联的库",
   "给 AI 的说明",
-  "存放和同步",
+  "存放位置",
 ] as const;
 
 test.describe("the project properties of a project folder", () => {
@@ -89,7 +88,7 @@ test.describe("the project properties of a project folder", () => {
     ]) {
       await open();
       await expect(props(page)).toBeVisible();
-      await expect(current(page)).toHaveText("存放和同步");
+      await expect(current(page)).toHaveText("存放位置");
       await page.keyboard.press("Escape");
       await expect(props(page)).toBeHidden();
     }
@@ -293,27 +292,6 @@ test.describe("the project properties of a project folder", () => {
 });
 
 test.describe("without a project", () => {
-  test("say where new assets go: only on this computer offline, the repository grey until signed in", async ({
-    page,
-  }) => {
-    await example(page);
-    await statusName(page, "原子是什么").click();
-    await goTo(page, "存放和同步");
-    const choice = props(page).getByRole("combobox", { name: "默认存储空间" });
-    await expect(choice).toHaveValue("local");
-    await expect(choice.locator('option[value="lfs"]')).toBeDisabled();
-    await expect(choice.locator('option[value="lfs"]')).toHaveText(
-      "GitHub 大文件存储（登录后可用）",
-    );
-    await expect(props(page)).toContainText("素材放在项目文件夹里。");
-    // Offline nothing is uploaded: no line of where the assets are.
-    await expect(props(page).getByTestId("project-assets")).toHaveCount(0);
-    for (const scheme of ["dark", "light"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await shot(page, `default-storage-offline-${scheme}`);
-    }
-  });
-
   test("have no way in", async ({ page }) => {
     await page.keyboard.press("Control+Alt+Comma");
     await expect(props(page)).toHaveCount(0);
@@ -323,58 +301,5 @@ test.describe("without a project", () => {
     await page.keyboard.press("Escape");
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "项目属性…" })).toHaveCount(0);
-  });
-});
-
-test.describe("the project properties of projects of the platform", () => {
-  devPageOnly("a platform in the tab, with ?cloud=fake");
-
-  const ADDRESS = "/?account=fake&cloud=fake";
-
-  async function arrive(page: Page) {
-    await page.addInitScript(() => {
-      if (window !== window.top) return;
-      if (sessionStorage.getItem("animaquill.fakeAccount") === null)
-        sessionStorage.setItem(
-          "animaquill.fakeAccount",
-          JSON.stringify({ signedIn: true, installed: true }),
-        );
-    });
-    await page.goto(ADDRESS);
-    await editorReady(page);
-  }
-
-  test("say where a project of the platform is", async ({ page }) => {
-    test.setTimeout(120_000);
-    await arrive(page);
-    // One of the platform, opened.
-    await page.evaluate(() => {
-      (window as unknown as { aqCloud: { seed(name: string, more: object): string } }).aqCloud.seed(
-        "片头动画",
-        { repository: "opening" },
-      );
-    });
-    await onlineProjects(page);
-    await openCard(page, "片头动画");
-    await expect(page).toHaveTitle("片头动画 - AnimaQuill");
-    await statusName(page, "片头动画").click();
-    await goTo(page, "存放和同步");
-    const storage = props(page).getByTestId("project-properties-storage");
-    await expect(storage).toContainText("在线项目");
-    await expect(storage).toContainText("octo/opening");
-    await expect(storage).toContainText("保存到文件夹…");
-    // Nothing of a folder that the project could be tied to: that is gone.
-    await expect(storage).not.toContainText("关联");
-    await shot(page, "B-storage-cloud-browser");
-    // Its description goes to the platform, and comes back with its list on the start page.
-    await goTo(page, "常规");
-    const description = props(page).getByRole("textbox", { name: "说明" });
-    await description.fill("在线项目的说明");
-    await description.press("Control+Enter");
-    await page.keyboard.press("Escape");
-    await chooseFrom(page, "文件", "关闭项目");
-    const card = projectCard(page, "片头动画");
-    await card.hover();
-    await expect(card.locator("[data-card-description]")).toHaveText("在线项目的说明");
   });
 });

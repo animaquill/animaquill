@@ -19,10 +19,10 @@ import { canCapture, chooseFolder, openForScenes, openScene } from "./scene-supp
 import { content, editorReady, expect, tab, test, showTab } from "./support.ts";
 
 /**
- * What people point at in their words to AI (docs/design/settings-and-properties.md of AnimaQuill
- * Cloud, 10): the moment of the playhead, the objects selected and a frame of the playhead, as
- * blocks in the box and links or pictures to the model; AI's links as blocks; a model that takes no
- * pictures; the notice when AI is done in the background; and the small things of the box.
+ * What people point at in their words to AI: the moment of the playhead, the objects selected and a
+ * frame of the playhead, as blocks in the box and links or pictures to the model; AI's links as
+ * blocks; a model that takes no pictures; the notice when AI is done in the background; and the
+ * small things of the box.
  */
 
 const KEY = "sk-ant-test-0123456789abcdefSECRET";

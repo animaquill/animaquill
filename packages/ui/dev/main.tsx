@@ -1,8 +1,7 @@
-import type { Host } from "@animaquill/host";
+import { createHost } from "@animaquill/host/browser";
 import { Bug, Frame } from "lucide-react";
 import { useState } from "react";
-import { startApp, type PanelDefinition } from "../src/index.ts";
-import { fakeAccount } from "./account.ts";
+import { mountEditor, type PanelDefinition } from "../src/index.ts";
 
 function CrashTest() {
   const [crashed, setCrashed] = useState(false);
@@ -61,8 +60,6 @@ const soundLimit = new URLSearchParams(location.search).get("soundLimit");
 
 /** A small video is made a proxy of in a moment, which a test of what happens meanwhile cannot catch. */
 const proxyFrameMs = new URLSearchParams(location.search).get("proxyFrameMs");
-/** For the tests of opening a project: how long it waits for the platform. */
-const catchUpMs = new URLSearchParams(location.search).get("catchUpMs");
 
 /**
  * The editor gets ready only once a test says so, `aqLoad()`, for what people drop on the page
@@ -75,61 +72,17 @@ const holdLoad = new URLSearchParams(location.search).has("holdLoad")
 /** Without React's strict mode, as the site is in effect: `?strict=off`, see `strict` of the editor. */
 const strict = new URLSearchParams(location.search).get("strict") !== "off";
 
-/**
- * Reports go where they go on a site, which the development server does not answer: tests stand in
- * for the server there. Only online: the offline mode asks nothing of a backend.
- */
-const diagnostics = {
-  async send(report: unknown): Promise<string> {
-    const response = await fetch("/api/diagnostics", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(report),
-    });
-    if (!response.ok) throw new Error(`The server answered ${response.status}`);
-    const { id } = (await response.json()) as { id: string };
-    return id;
-  },
-};
-
-/**
- * A backend to sign in to, for the tests of the online mode (`?account=fake`): the development
- * page has none, and is only offline without it. `&cloud=fake` adds a platform in this tab to keep
- * projects, see dev/cloud.ts, made of what the unit tests have: loaded only then.
- */
-const account =
-  new URLSearchParams(location.search).get("account") === "fake" ? fakeAccount() : undefined;
-const fake =
-  account && new URLSearchParams(location.search).get("cloud") === "fake"
-    ? (await import("./cloud.ts")).fakeCloud(account)
-    : undefined;
-if (fake) Object.assign(window, { aqCloud: fake.lab });
-// What the person keeps on the pretend platform, as the account says it.
-if (fake && account) Object.assign(account, { space: fake.space });
-
-/** The host the page got, for the hooks of the tests. */
-let host: Host | undefined;
+const host = createHost();
 const root = document.querySelector<HTMLElement>("#root");
 if (root)
-  await startApp(root, {
-    ...(account && {
-      online: {
-        backend: location.host,
-        account: () => account,
-        parts: () => ({ diagnostics, ...(fake && { cloud: fake.cloud }) }),
-      },
-    }),
-    extend: (made) => {
-      host = made;
-      return made;
-    },
+  await mountEditor(root, {
+    host,
     version: "dev",
     compositorUrl: "/compositor.html",
     sceneOrigins,
     ...(sceneStage && { sceneStage: "plain" }),
     ...(soundLimit !== null && { soundLimitMs: Number(soundLimit) }),
     ...(proxyFrameMs !== null && { proxyFrameMs: Number(proxyFrameMs) }),
-    ...(catchUpMs !== null && { catchUpMs: Number(catchUpMs) }),
     ...(!strict && { strict: false }),
     ...(holdLoad && { holdLoad }),
     panels: [crashTest, frameTest],
@@ -147,8 +100,8 @@ if (root)
           }),
         // Resolves once the undo logs are kept, for tests that reload right after.
         aqUndoSaved: () => workbench.undo.flush(),
-        // What a device sees that did not make the changes: no undo logs of its own.
-        aqUndoElsewhere: async () => {
+        // What people see whose undo logs went, as when the browser cleared them.
+        aqUndoCleared: async () => {
           await workbench.undo.clear();
           await workbench.undo.readAgain();
         },

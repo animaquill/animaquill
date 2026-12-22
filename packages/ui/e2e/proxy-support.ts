@@ -253,7 +253,6 @@ export function projectWith(
     name: "数字.mp4",
     kind: "video",
     path: "assets/数字.mp4",
-    storage: "local",
     hash,
     size: video.length,
     info: {

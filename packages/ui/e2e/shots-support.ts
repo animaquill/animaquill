@@ -3,10 +3,10 @@ import type { Locator, Page } from "@playwright/test";
 import { content, expect } from "./support.ts";
 
 /**
- * Pictures of the chat for people to look at, in each step of its new design (docs/design/
- * chat-panel.md of AnimaQuill Cloud, 11): each scene about 320, 420 and 560 wide, made so by the
- * edge of the chat as people drag it. Nothing of the chat may stick out of it at any width, which
- * this checks; the pictures go to `test-results/chat-shots/<step>/`.
+ * Pictures of the chat for people to look at, in each step of its new design: each scene about 320,
+ * 420 and 560 wide, made so by the edge of the chat as people drag it. Nothing of the chat may
+ * stick out of it at any width, which this checks; the pictures go to
+ * `test-results/chat-shots/<step>/`.
  */
 
 const chat = (page: Page) => content(page, "chat");

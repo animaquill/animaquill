@@ -1,34 +1,12 @@
 import type { Page } from "@playwright/test";
-import { devPageOnly, editorReady, expect, tab, test } from "./support.ts";
+import { expect, test } from "./support.ts";
 
 /**
  * The title bar at every width: nothing in it lies over anything else, everything stays inside the
- * bar, and every menu can be opened. The widest it gets is the offline mode of a site with a
- * backend, where "登录" is there besides everything else, with a project open. Pictures go to the
- * output.
+ * bar, and every menu can be opened, with a project open. Pictures go to the output.
  */
 
-devPageOnly("a backend in the tab, with ?account=fake&cloud=fake");
-test.use({ withProject: false });
-
 const WIDTHS = [320, 390, 480, 640, 800, 1024, 1280, 1440];
-
-async function offlineWithProject(page: Page) {
-  await page.addInitScript(() => {
-    if (window !== window.top) return;
-    if (sessionStorage.getItem("animaquill.fakeAccount") === null)
-      sessionStorage.setItem(
-        "animaquill.fakeAccount",
-        JSON.stringify({ signedIn: false, installed: true }),
-      );
-  });
-  await page.goto("/offline?account=fake&cloud=fake");
-  await editorReady(page);
-  await page.getByRole("button", { name: "新建项目" }).first().click();
-  await page.getByRole("textbox", { name: "项目名称" }).fill("顶栏");
-  await page.keyboard.press("Enter");
-  await expect(tab(page, "preview")).toBeVisible();
-}
 
 /** The boxes of what can be seen in the bar, each thing that is pressed or read on its own. */
 const parts = (page: Page) =>
@@ -59,8 +37,6 @@ test("the title bar: nothing over anything else at any width, every menu within 
 }) => {
   // Every width from 320 to 1440, with every menu opened: a quarter of a minute where it is quick.
   test.setTimeout(120_000);
-  await offlineWithProject(page);
-  await expect(page.locator("header").getByRole("button", { name: "登录" })).toBeVisible();
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(100);
@@ -119,7 +95,6 @@ const help = (page: Page) => page.getByRole("menu", { name: "帮助" });
 test("on a phone the menu of an item takes the place of the menu, and only a click opens it", async ({
   page,
 }) => {
-  await offlineWithProject(page);
   await page.setViewportSize({ width: 390, height: 800 });
   await all(page).click();
   const item = inAll(page, "帮助");
@@ -192,7 +167,6 @@ test("on a phone the menu of an item takes the place of the menu, and only a cli
 test("where there is room the menu of an item opens beside it as the mouse rests on it", async ({
   page,
 }) => {
-  await offlineWithProject(page);
   await page.setViewportSize({ width: 560, height: 800 });
   await all(page).click();
   const item = inAll(page, "帮助");

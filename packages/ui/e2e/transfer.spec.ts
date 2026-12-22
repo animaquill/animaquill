@@ -1130,12 +1130,8 @@ test.describe("a browser that cannot write to folders", () => {
 
     const report = dialog(page);
     await expect(report.getByRole("heading", { name: "项目已导入" })).toBeVisible();
-    // Of the seven files the example has none, three can come from where they are kept.
-    await expect(report.getByText("这些素材的文件不在文件夹里（4）")).toBeVisible();
-    await expect(
-      report.getByText("这些素材的文件不在文件夹里，可以从它们存放的地方下载（3）"),
-    ).toBeVisible();
-    await expect(report.getByText("采访：可以从 GitHub 大文件存储下载")).toBeVisible();
+    // Of the seven files the example has none.
+    await expect(report.getByText("这些素材的文件不在文件夹里（7）")).toBeVisible();
     // What the format has no place for is listed; AGENTS.md is the project's, and comes along.
     await expect(report.getByText("制作笔记/分镜.md")).toBeVisible();
     await expect(report.getByText("AGENTS.md")).toHaveCount(0);
@@ -1348,7 +1344,6 @@ test.describe("a project brought into a window that keeps nothing on the disk", 
       name: "红色.webm",
       kind: "video",
       path: "assets/红色.webm",
-      storage: "local",
       hash: RED,
       size: files.video.buffer.length,
     };

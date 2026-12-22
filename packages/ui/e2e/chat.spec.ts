@@ -617,11 +617,10 @@ test("says what to do when the service cannot be reached, or refuses the key", a
   // Each task keeps what went wrong in it: the newest is last.
   const failure = chat(page).getByTestId("chat-failure").last();
   await expect(failure).toHaveAttribute("data-kind", "network");
-  // This page has no relay: nothing to switch to; another model is a way out.
+  // Another model is a way out.
   await expect(failure.locator("p").first()).toHaveText(
     /^连不上 .+，可能断网了，也可能这家服务不让浏览器直接连。$/u,
   );
-  await expect(failure.getByTestId("chat-failure-relay")).toHaveCount(0);
   await expect(failure.getByTestId("chat-failure-model")).toHaveText("换个模型");
   await expect(failure.getByTestId("chat-failure-retry")).toBeVisible();
 
@@ -634,7 +633,6 @@ test("says what to do when the service cannot be reached, or refuses the key", a
   await failure.getByText("详情").click();
   await expect(failure).toContainText("401");
   await expect(failure.getByTestId("chat-failure-key")).toHaveText("去填 key");
-  await expect(failure.getByTestId("chat-failure-relay")).toHaveCount(0);
   expect(await page.content()).not.toContain("SECRET");
   expectedInConsole(problems);
 });

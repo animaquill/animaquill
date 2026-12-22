@@ -8,7 +8,7 @@ import { content, expect, resourcesIn, tab, test, newAsset, showTab } from "./su
 
 /**
  * The explorer: the sources of resources, where each is used, and looking after those of the
- * project, also the ones that are missing. See docs/design/resource-panels.md, section 1.
+ * project, also the ones that are missing.
  */
 
 test.use({ withProject: false });
@@ -59,9 +59,9 @@ async function open(page: Page) {
     "assets.json",
     JSON.stringify({
       assets: {
-        cover: { name: "封面.png", kind: "image", path: "assets/cover.png", storage: "local" },
-        voice: { name: "配音.wav", kind: "audio", path: "assets/voice.wav", storage: "local" },
-        gone: { name: "丢了.png", kind: "image", path: "assets/gone.png", storage: "local" },
+        cover: { name: "封面.png", kind: "image", path: "assets/cover.png" },
+        voice: { name: "配音.wav", kind: "audio", path: "assets/voice.wav" },
+        gone: { name: "丢了.png", kind: "image", path: "assets/gone.png" },
       },
     }),
   );
@@ -183,7 +183,7 @@ test("lists the sources, and what each of them has", async ({ page }) => {
   await node(page, "project.transitions").click();
   await expect(panel(page).getByText("项目里还不能放自己的转场")).toBeVisible();
   await node(page, "libraries").click();
-  await expect(panel(page).getByText("阶段 8")).toBeVisible();
+  await expect(panel(page).getByText("还不能关联素材库")).toBeVisible();
   // The keyboard goes through the tree.
   await node(page, "libraries").press("ArrowUp");
   await expect(node(page, "missing")).toHaveAttribute("aria-selected", "true");

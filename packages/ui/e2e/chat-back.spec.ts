@@ -3,10 +3,10 @@ import { content, devPageOnly, expect, test } from "./support.ts";
 import { aiAdds, execute, markers, reload, send } from "./undo-support.ts";
 
 /**
- * Back to before a turn (S-D2): from a message, the list of what goes for each turn from there on,
- * grey with why for one that cannot; it goes, the newest first, and comes again as a whole. What
- * people changed since, and what another conversation changed, stay. Pictures of each go to the
- * output of the test.
+ * Back to before a turn: from a message, the list of what goes for each turn from there on, grey
+ * with why for one that cannot; it goes, the newest first, and comes again as a whole. What people
+ * changed since, and what another conversation changed, stay. Pictures of each go to the output of
+ * the test.
  */
 
 devPageOnly("window.aqExecute and window.aqState");

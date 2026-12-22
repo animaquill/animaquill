@@ -11,12 +11,11 @@ import {
 import { content, devPageOnly, editorReady, expect, test, showTab } from "./support.ts";
 
 /**
- * Conversations of one project in several tabs of a browser (docs/design/ai-teamwork.md of
- * AnimaQuill Cloud, 3; chat6 technical design, 6.2): a conversation sees the one of another tab
- * and sends to it, which answers there; a message for one whose tab was closed waits, and it gets
- * it once a tab opens it again; of two tabs that have the same one open, only the one that has it
- * first takes a message, and the other takes over when that one crashes. Pictures go to the output
- * of the test, and to /root/aq-work/chat-shots/6c/ from there.
+ * Conversations of one project in several tabs of a browser: a conversation sees the one of another
+ * tab and sends to it, which answers there; a message for one whose tab was closed waits, and it
+ * gets it once a tab opens it again; of two tabs that have the same one open, only the one that has
+ * it first takes a message, and the other takes over when that one crashes. Pictures go to the
+ * output of the test, and to /root/aq-work/chat-shots/6c/ from there.
  */
 
 devPageOnly("window.aqExecute and window.aqState");

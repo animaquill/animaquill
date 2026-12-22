@@ -18,12 +18,12 @@ import { chooseFolder } from "./scene-support.ts";
 import { content, expect, tab, test, showTab } from "./support.ts";
 
 /**
- * AI hears the sound itself, and the conversation makes room when it fills up (mcp.md 8, 6.11a of
- * AnimaQuill Cloud): aq_audio_analyze mixes as the export does, and the chat shows the loudness, a
- * small picture of the level with the clips red and the silences grey, a click there moves the
- * playhead; a sound alone says its attack and decay. A request too long for the model sums up the
- * earlier conversation first, with the line that says so, the summary to read, the button to sum up
- * now, and where nothing more fits, a new conversation from here.
+ * AI hears the sound itself, and the conversation makes room when it fills up: aq_audio_analyze
+ * mixes as the export does, and the chat shows the loudness, a small picture of the level with the
+ * clips red and the silences grey, a click there moves the playhead; a sound alone says its attack
+ * and decay. A request too long for the model sums up the earlier conversation first, with the line
+ * that says so, the summary to read, the button to sum up now, and where nothing more fits, a new
+ * conversation from here.
  */
 
 const KEY = "sk-ant-test-0123456789abcdefSECRET";
@@ -118,7 +118,7 @@ function soundProject(): string {
     "assets.json",
     JSON.stringify({
       assets: {
-        music: { name: "片头音乐", kind: "audio", path: "assets/music.wav", storage: "git" },
+        music: { name: "片头音乐", kind: "audio", path: "assets/music.wav" },
       },
     }),
   );

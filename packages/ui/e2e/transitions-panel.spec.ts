@@ -5,8 +5,7 @@ import { content, expect, findCompositor, tab, tabScrolls, test, showTab } from 
 /**
  * The transitions tab, and what it puts on the timeline: dragged onto a clip or a cut, or clicked
  * with something selected; and what each transition has people set, in the properties. The
- * transitions of sound are in a tab of their own, the fades tab, which works the same. See
- * docs/design/resource-panels.md, sections 2, 3 and 7.
+ * transitions of sound are in a tab of their own, the fades tab, which works the same.
  */
 
 test.use({ withProject: false });
