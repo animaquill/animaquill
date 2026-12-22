@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { AI_RELAY_META } from "@animaquill/host/ai-relay";
 import { webApp } from "@animaquill/web/vite";
 import { defineConfig } from "vite";
 
@@ -10,7 +11,18 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { versio
  * built by vite.server.config.ts, first, because this one empties its folder.
  */
 export default defineConfig({
-  plugins: [webApp({ main: "src/main.ts" })],
+  plugins: [
+    webApp({ main: "src/main.ts" }),
+    {
+      // The server these files come from has a relay for AI services: the static site has none, and
+      // its page says nothing.
+      name: "animaquill-ai-relay",
+      transformIndexHtml: (_html, { path }) =>
+        path.endsWith("/index.html")
+          ? [{ tag: "meta", attrs: { name: AI_RELAY_META, content: "1" }, injectTo: "head" }]
+          : [],
+    },
+  ],
   define: { "import.meta.env.VITE_VERSION": JSON.stringify(version) },
   build: {
     outDir: "dist/site",

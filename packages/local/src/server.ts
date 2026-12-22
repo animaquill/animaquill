@@ -1,12 +1,15 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { answer, hostOf, pathOf, siteHandler } from "@animaquill/web/serve";
+import { RELAY_PATH } from "@animaquill/host/ai-relay";
+import { answer, hostOf, pathOf, siteHandler, siteNamed } from "@animaquill/web/serve";
 import { localSites, type Sites } from "@animaquill/web/sites";
+import type { AiRelayOptions, AiRelayServer } from "./ai-relay/relay.ts";
 
 /**
  * The server of the editor on this computer: the files of the built site, each site with the
  * headers it has wherever the editor is deployed, by `siteHandler` of `@animaquill/web/serve`.
  * Every site is a name under `localhost` at the same port, and the other names of this computer
- * lead to the editor's.
+ * lead to the editor's. The editor's name has the relay of AI services besides (ai-relay/relay.ts),
+ * and no other name does: scenes and the compositor are other people's code.
  */
 
 export interface LocalServerOptions {
@@ -15,6 +18,8 @@ export interface LocalServerOptions {
   /** The scene page as it comes, from `@animaquill/scene/page`. */
   readonly scenePage: string;
   readonly port: number;
+  /** The proxy for the relay of AI services, and what tests change of it. */
+  readonly relay?: Omit<AiRelayOptions, "origin">;
 }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -51,9 +56,23 @@ function loopbackHandler(sites: Sites) {
 }
 
 /** Answers the requests of all sites. */
-export function localHandler({ site, scenePage, port }: LocalServerOptions) {
+export function localHandler({ site, scenePage, port, relay: options }: LocalServerOptions) {
   const sites = localSites(port);
-  return siteHandler({ site, scenePage, sites, elsewhere: loopbackHandler(sites) });
+  const files = siteHandler({ site, scenePage, sites, elsewhere: loopbackHandler(sites) });
+  // Loaded for the first request to it: most days it has none, and the editor starts sooner.
+  let relay: Promise<AiRelayServer> | undefined;
+  const loaded = () =>
+    (relay ??= import("./ai-relay/relay.ts").then(({ createAiRelay }) =>
+      createAiRelay({ ...options, origin: sites.editor }),
+    ));
+  const handler = (request: IncomingMessage, response: ServerResponse) => {
+    const isRelay =
+      request.url?.startsWith(RELAY_PATH) === true &&
+      siteNamed(request.headers.host, sites) === "editor";
+    if (isRelay) void loaded().then((ready) => ready.handle(request, response));
+    else files(request, response);
+  };
+  return { handler, close: () => relay?.then((ready) => ready.close()) };
 }
 
 /** The port is taken, by another program or another copy of this one. */
@@ -110,7 +129,7 @@ const closeAll = (servers: readonly Server[]) =>
  * taken: what answers there would get the editor's storage.
  */
 export async function startLocalServer(options: LocalServerOptions): Promise<LocalServer> {
-  const handler = localHandler(options);
+  const { handler, close: closeHandler } = localHandler(options);
   const servers: Server[] = [];
   try {
     for (const address of ["127.0.0.1", "::1"]) {
@@ -121,5 +140,11 @@ export async function startLocalServer(options: LocalServerOptions): Promise<Loc
     await closeAll(servers);
     throw error;
   }
-  return { sites: localSites(options.port), close: () => closeAll(servers) };
+  return {
+    sites: localSites(options.port),
+    close: async () => {
+      await closeAll(servers);
+      await closeHandler();
+    },
+  };
 }

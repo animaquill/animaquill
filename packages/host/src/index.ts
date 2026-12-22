@@ -49,6 +49,14 @@ export {
   newNameFor,
   sameNameKey,
 } from "./paths.ts";
+export {
+  AI_RELAY_META,
+  aiRelayOf,
+  relayAddressOf,
+  relayRefusalIn,
+  type AiRelay,
+  type RelayRefusal,
+} from "./ai-relay.ts";
 export { RELAY_PORTS_KEY, RELAY_TRUST_KEY, STORAGE_SCOPE, scoped } from "./scope.ts";
 export type {
   AgentPost,

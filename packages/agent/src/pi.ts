@@ -85,6 +85,12 @@ export interface Endpoint {
   /** What pi knows about the models of this kind of service, by pi's name for it. */
   readonly catalog?: string | undefined;
   /**
+   * Where the requests go instead, for a service reached through the relay of `npx animaquill`: the
+   * relay's address for `baseUrl`, and what has to go with every request. The service is still the
+   * same one: pi tells services apart by their address, which the relay's keeps in it.
+   */
+  readonly relay?: Relayed | undefined;
+  /**
    * What people set of the model, or a catalog filled in, over what pi knows of it: see
    * `applyModelSettings`. `baseUrl` and `api` of it are already in the endpoint's `baseUrl` and
    * `protocol`; `headers` are the service's and the model's together.
@@ -100,19 +106,44 @@ const KEY_HEADERS = ["authorization", "x-api-key", "x-goog-api-key"] as const;
  * one, put "none" in their key header, which goes empty here (a `null` takes a header away in
  * them), so that a server that takes its key in a header of people's own (`api-key: …`) gets only
  * that. One of people's own of the same name (`Authorization: Bearer …`) takes the place of the
- * library's.
+ * library's: through the relay theirs go under its prefix, so the libraries' all go empty.
  */
 export function keylessHeaders(
   key: string | undefined,
   own: Readonly<Record<string, string>> | undefined,
+  relay?: Relayed,
 ): Record<string, string> {
   if (key) return {};
   const theirs = new Map(
     Object.entries(own ?? {}).map(([name, value]) => [name.toLowerCase(), value]),
   );
   return Object.fromEntries(
-    KEY_HEADERS.map((each) => [each, theirs.get(each) ?? null]),
+    KEY_HEADERS.map((each) => [each, (!relay?.passPrefix && theirs.get(each)) || null]),
   ) as unknown as Record<string, string>;
+}
+
+/** A service through the relay of `npx animaquill`, see `Endpoint.relay`. */
+export interface Relayed {
+  readonly baseUrl: string;
+  readonly headers: Readonly<Record<string, string>>;
+  /**
+   * What the relay takes headers of the model by, on their way to the service: it passes on only
+   * those of the libraries of services otherwise. Without it they do not go through the relay.
+   */
+  readonly passPrefix?: string;
+}
+
+/** The model as it goes to the relay: its address, and its headers as the relay takes them. */
+function relayed(model: Model<Api>, relay: Relayed): Model<Api> {
+  const { headers, ...rest } = model;
+  const prefix = relay.passPrefix;
+  const passed =
+    prefix && headers
+      ? Object.fromEntries(
+          Object.entries(headers).map(([name, value]) => [`${prefix}${name.toLowerCase()}`, value]),
+        )
+      : undefined;
+  return { ...rest, baseUrl: relay.baseUrl, ...(passed && { headers: passed }) } as Model<Api>;
 }
 
 /** One step of a pretend service, for tests: what it answers to the next request. */
@@ -972,11 +1003,15 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
       ) as AgentMessage[],
     },
     streamFn: (request, context, streamOptions) => {
-      const keyHeaders = isFake(endpoint) ? {} : keylessHeaders(key, endpoint.settings?.headers);
-      return models.streamSimple(request, context, {
+      // Through the relay, only where requests go changes, and what goes with them.
+      const relay = isFake(endpoint) ? undefined : endpoint.relay;
+      const keyHeaders = isFake(endpoint)
+        ? {}
+        : keylessHeaders(key, endpoint.settings?.headers, relay);
+      return models.streamSimple(relay ? relayed(request as Model<Api>, relay) : request, context, {
         ...streamOptions,
         ...settings,
-        headers: { ...streamOptions?.headers, ...keyHeaders },
+        headers: { ...streamOptions?.headers, ...relay?.headers, ...keyHeaders },
         // Retrying is for people to decide: a failure shows right away.
         maxRetries: 0,
       });
@@ -1212,7 +1247,8 @@ export type ModelTest =
   | { readonly ok: false; readonly ms: number; readonly error: string };
 
 /**
- * Asks a model to answer "OK" and nothing else, the way the chat asks it, to see that the key, the address and the model work: at most 16 tokens, no retry, 20
+ * Asks a model to answer "OK" and nothing else, the way the chat asks it (straight or through the
+ * relay), to see that the key, the address and the model work: at most 16 tokens, no retry, 20
  * seconds at most. It never throws, and what it says has no key in it.
  */
 export async function testModel(
@@ -1257,7 +1293,7 @@ export interface SmallAsk {
 }
 
 /**
- * One small request to a model, the way the chat asks it, with no
+ * One small request to a model, the way the chat asks it (straight or through the relay), with no
  * tools, no retry and no cache: such as a test, or the title of a conversation. It never throws,
  * and what it says has no key in it.
  */
@@ -1295,8 +1331,9 @@ export async function askModel(
         api: API[endpoint.protocol](),
       }),
     );
+    const relay = endpoint.relay;
     const message = await models.completeSimple(
-      model,
+      relay ? relayed(model, relay) : model,
       {
         messages: [
           {
@@ -1316,7 +1353,7 @@ export async function askModel(
         maxRetries: 0,
         cacheRetention: "none",
         signal,
-        headers: keylessHeaders(key, endpoint.settings?.headers),
+        headers: { ...relay?.headers, ...keylessHeaders(key, endpoint.settings?.headers, relay) },
       },
     );
     const ms = Date.now() - started;
@@ -1364,7 +1401,7 @@ const SUMMED_CHARACTERS_PER_TOKEN = 3;
 
 /**
  * Asks the model of the conversation for a summary of its earlier part, with the fixed prompt
- * (`COMPACT_PROMPT`), the way the chat asks it, without tools. What
+ * (`COMPACT_PROMPT`), the way the chat asks it (straight or through the relay), without tools. What
  * is too long for its context is cut in the middle. It never throws, and what it says has no key.
  */
 export async function summarize(ask: SummaryAsk): Promise<SummaryAnswer> {
@@ -1411,15 +1448,16 @@ export async function summarize(ask: SummaryAsk): Promise<SummaryAnswer> {
       ask.transcript.length <= most
         ? ask.transcript
         : `${ask.transcript.slice(0, Math.floor(most * 0.2))}\n[… ${ask.transcript.length - most} characters of the middle left out …]\n${ask.transcript.slice(-Math.floor(most * 0.8))}`;
+    const relay = isFake(endpoint) ? undefined : endpoint.relay;
     const message = await models.completeSimple(
-      model,
+      relay ? relayed(model, relay) : model,
       { messages: [{ role: "user", content: compactRequest(text), timestamp: Date.now() }] },
       {
         maxTokens: model.maxTokens > 0 ? Math.min(SUMMARY_TOKENS, model.maxTokens) : SUMMARY_TOKENS,
         maxRetries: 0,
         signal,
         ...(!isFake(endpoint) && {
-          headers: keylessHeaders(key, endpoint.settings?.headers),
+          headers: { ...relay?.headers, ...keylessHeaders(key, endpoint.settings?.headers, relay) },
         }),
       },
     );

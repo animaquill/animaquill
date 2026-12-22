@@ -259,9 +259,15 @@ importers:
 
   packages/local:
     devDependencies:
+      '@animaquill/agent':
+        specifier: workspace:*
+        version: link:../agent
       '@animaquill/core':
         specifier: workspace:*
         version: link:../core
+      '@animaquill/host':
+        specifier: workspace:*
+        version: link:../host
       '@animaquill/scene':
         specifier: workspace:*
         version: link:../scene

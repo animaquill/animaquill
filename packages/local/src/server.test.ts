@@ -101,7 +101,7 @@ describe("the server", () => {
     writeFileSync(join(site, "assets", "index-abc.js"), "export {};");
     writeFileSync(join(site, "assets", "index-abc.js.map"), "{}");
     writeFileSync(join(folder, "secret.txt"), "secret");
-    server = createServer(localHandler({ site, scenePage: TEMPLATE, port: PORT }));
+    server = createServer(localHandler({ site, scenePage: TEMPLATE, port: PORT }).handler);
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     port = (server.address() as AddressInfo).port;
   });

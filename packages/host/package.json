@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./ai-relay": "./src/ai-relay.ts",
     "./browser": "./src/browser.ts",
     "./memory": "./src/memory-disk.ts",
     "./model-catalog": "./src/model-catalog.ts"

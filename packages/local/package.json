@@ -42,7 +42,9 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
+    "@animaquill/agent": "workspace:*",
     "@animaquill/core": "workspace:*",
+    "@animaquill/host": "workspace:*",
     "@animaquill/scene": "workspace:*",
     "@animaquill/schema": "workspace:*",
     "@animaquill/tools": "workspace:*",

@@ -50,6 +50,8 @@ export interface TaskOutcome {
   readonly task: string;
   readonly end: TaskEnd;
   readonly failure?: ServiceFailure;
+  /** It went through the relay of `npx animaquill`, which is what the browser could not reach. */
+  readonly relayed?: true;
 }
 
 /** A tool that runs now, as AI called it. */
@@ -401,6 +403,8 @@ export class Conversation {
     /** A failed answer that is tried again: kept back, and only kept if the tries run out. */
     let held: AssistantEntry | undefined;
     const max = target.maxToolCalls;
+    const relayed =
+      "relay" in target.endpoint && target.endpoint.relay !== undefined ? true : undefined;
     const onEvent = (event: RunEvent) => {
       const running = this.#snapshot.running;
       if (!running) return;
@@ -556,11 +560,12 @@ export class Conversation {
             ? { kind: "contextFull" as const, message: result.error ?? "" }
             : failureOf(result.error ?? ""),
         }),
+        ...(relayed && { relayed }),
       };
     } catch (error) {
       // Loading the library can fail, such as when the network went away after an update.
       const message = error instanceof Error ? error.message : String(error);
-      outcome = { task, end: "failed", failure: failureOf(message) };
+      outcome = { task, end: "failed", failure: failureOf(message), ...(relayed && { relayed }) };
     }
     if (this.#controller === controller) this.#controller = undefined;
     if (unread.length > 0) target.inbox?.putBack(unread);
