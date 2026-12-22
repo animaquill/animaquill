@@ -22,7 +22,6 @@ export const mediaOfEffect = (type: string): EffectMedia =>
 /**
  * What an effect of sound put on from the interface starts with, so that it is heard at once: the
  * format's defaults change nothing (a reverb all dry, a compressor at 1:1). An equalizer stays flat.
- * See docs/decisions.md 2026-11-18.
  */
 export const STARTING_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   reverb: { mix: 0.2 },

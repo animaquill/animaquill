@@ -152,8 +152,8 @@ const DESCRIBED: Readonly<Record<string, Described>> = {
   "audio.preservePitch": { type: "boolean", default: false },
   /**
    * The safe limiter at the very end of the master, after its volume: see the project format. Only
-   * the master has these. Without `limit.on` it is on, in old projects too (2026-11-18, see
-   * docs/decisions.md): this default is the one place that says so.
+   * the master has these. Without `limit.on` it is on, in old projects too: this default
+   * is the one place that says so.
    */
   "limit.on": { type: "boolean", default: true, animatable: false },
   "limit.ceiling": {
