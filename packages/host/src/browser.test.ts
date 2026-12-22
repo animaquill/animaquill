@@ -94,8 +94,7 @@ describe("settings saved in another window", () => {
 });
 
 describe("window memory", () => {
-  const hostWith = (storage: () => Storage) =>
-    createHost(memoryStorage, () => indexedDB, storage);
+  const hostWith = (storage: () => Storage) => createHost(memoryStorage, () => indexedDB, storage);
 
   it("reads back what it wrote", () => {
     const shared = memoryStorage();

@@ -124,7 +124,9 @@ export function browserCoverStore(
       if (keys.length === 0) return found;
       const store = (await database()).transaction([COVERS], "readonly").objectStore(COVERS);
       const records = await Promise.all(
-        [...new Set(keys)].map((key) => resultOf(store.get(key) as IDBRequest<CoverRecord | undefined>)),
+        [...new Set(keys)].map((key) =>
+          resultOf(store.get(key) as IDBRequest<CoverRecord | undefined>),
+        ),
       );
       for (const record of records) {
         const cover = coverOf(record);

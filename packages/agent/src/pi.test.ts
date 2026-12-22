@@ -245,9 +245,7 @@ describe("a service with a key", () => {
     });
     expect(result).toEqual({ end: "done" });
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.url).toBe(
-      "https://api.moonshot.cn/v1/chat/completions",
-    );
+    expect(sent[0]?.url).toBe("https://api.moonshot.cn/v1/chat/completions");
     expect(sent[0]?.headers.get("authorization")).toBe("Bearer sk-moonshot-0123456789");
     // Moonshot's ways, which pi knows from its address: max_tokens, and no store.
     expect(sent[0]?.body).toHaveProperty("max_tokens");
@@ -291,9 +289,7 @@ describe("a service with a key", () => {
     };
     const passed = await testModel(endpoint, KEY);
     expect(passed).toMatchObject({ ok: true, text: "OK" });
-    expect(sent[0]?.url).toBe(
-      "https://api.moonshot.cn/v1/chat/completions",
-    );
+    expect(sent[0]?.url).toBe("https://api.moonshot.cn/v1/chat/completions");
     expect(sent[0]?.body).toMatchObject({ max_tokens: 16 });
     expect(JSON.stringify(sent[0]?.body.messages)).toContain("Reply with OK only.");
 

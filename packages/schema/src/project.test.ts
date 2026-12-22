@@ -580,10 +580,7 @@ describe("names a project could not keep", () => {
   });
 
   it.each([
-    [
-      "assets.json",
-      '{ "assets": { "__proto__": { "kind": "video", "path": "a" } } }',
-    ],
+    ["assets.json", '{ "assets": { "__proto__": { "kind": "video", "path": "a" } } }'],
     ["locales/en.json", '{ "strings": { "__proto__": { "text": "x" } } }'],
   ])("does not lose a key called __proto__ in %s without a word", (path, text) => {
     const files = fixture();

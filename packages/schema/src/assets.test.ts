@@ -10,7 +10,9 @@ const base = { kind: "video", path: "assets/a.mp4" } as const;
 describe("what assets and the project said once", () => {
   it("is dropped as a file is read, without a word", () => {
     const text = JSON.stringify({
-      assets: { a: { ...base, hash: HASH, size: 3, storage: "remote", url: "ftp://example.com/a" } },
+      assets: {
+        a: { ...base, hash: HASH, size: 3, storage: "remote", url: "ftp://example.com/a" },
+      },
     });
     expect(parseDocument("assets.json", text, Assets)).toEqual({
       value: { assets: { a: { ...base, hash: HASH, size: 3 } } },
