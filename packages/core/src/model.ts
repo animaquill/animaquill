@@ -1,7 +1,5 @@
 import {
   Assets,
-  Libraries,
-  LibrariesLock,
   Locale,
   Notes,
   Overrides,
@@ -134,7 +132,7 @@ export function clipStateOf(clip: Clip, track: string): ClipState {
 /**
  * What a join is, apart from where it is: which transition, how long, how it goes, and where around
  * the cut. One value, so that two people who each pick another one at the same time never end up
- * with half of each, such as a `type` and a `library`.
+ * with half of each, such as the `type` of one and the `values` of the other.
  */
 export type JoinTransition = Omit<Join, "id" | "from" | "to">;
 
@@ -171,8 +169,6 @@ export interface TimelineState {
 export interface ProjectState {
   readonly manifest: ProjectManifest;
   readonly assets?: Assets["assets"];
-  readonly libraries?: Libraries;
-  readonly lock?: LibrariesLock;
   readonly notes?: Readonly<Record<string, Note>>;
   readonly scenes: Readonly<Record<string, SceneManifest>>;
   readonly sounds: Readonly<Record<string, SoundManifest>>;
@@ -227,12 +223,10 @@ export function projectToState(
   project: Project,
   files: Readonly<Record<string, string>> = {},
 ): ProjectState {
-  const { manifest, assets, libraries, lock, notes } = project;
+  const { manifest, assets, notes } = project;
   return {
     manifest,
     ...(assets ? { assets: assets.assets } : {}),
-    ...(libraries ? { libraries } : {}),
-    ...(lock ? { lock } : {}),
     ...(notes ? { notes: byId(notes.notes) } : {}),
     scenes: Object.fromEntries(project.scenes),
     sounds: Object.fromEntries(project.sounds),
@@ -457,11 +451,6 @@ export function stateToProject(state: ProjectState): ExportedProject {
   const project: Project = {
     manifest,
     ...optional("assets", state.assets && check("assets.json", Assets, { assets: state.assets })),
-    ...optional(
-      "libraries",
-      state.libraries && check("libraries.json", Libraries, state.libraries),
-    ),
-    ...optional("lock", state.lock && check("libraries.lock.json", LibrariesLock, state.lock)),
     ...optional("notes", notes && check("notes.json", Notes, notes)),
     timelines,
     scenes: validMap(
@@ -649,10 +638,6 @@ export function documentAt(path: readonly string[]): StateDocument | undefined {
       return of("assets.json", Assets, (state) =>
         state.assets === undefined ? undefined : { assets: state.assets },
       );
-    case "libraries":
-      return of("libraries.json", Libraries, (state) => state.libraries);
-    case "lock":
-      return of("libraries.lock.json", LibrariesLock, (state) => state.lock);
     case "notes":
       return of("notes.json", Notes, (state) =>
         state.notes === undefined ? undefined : { notes: Object.values(state.notes) },

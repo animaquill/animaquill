@@ -2,7 +2,6 @@ export {
   Color,
   Duration,
   ExtensionName,
-  HttpsUrl,
   Id,
   LanguageId,
   Rate,
@@ -68,8 +67,10 @@ export {
 } from "./properties.ts";
 export {
   currentChange,
+  currentParams,
   isRetiredSource,
   isRetiredTransition,
+  isRetiredValue,
   withoutBuses,
 } from "./retired.ts";
 export * from "./time.ts";

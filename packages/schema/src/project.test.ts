@@ -489,7 +489,6 @@ describe("project content is not trusted", () => {
     ["scenes/title/scene.json", (d: any) => (d.entry = "../../secret.html")],
     ["assets.json", (d: any) => (d.assets.logo.path = "/etc/passwd")],
     ["assets.json", (d: any) => (d.assets.logo.path = "assets/../../key.pem")],
-    ["libraries.json", (d: any) => (d.libraries[0].source = "ext::sh -c id")],
     ["animaquill.json", (d: any) => (d.timelines[0] = "../other")],
     [MAIN, (d: any) => (d.tracks[0].clips[0].source.scene = "../../outside")],
   ];
@@ -593,7 +592,6 @@ describe("problems that do not stop a project from opening", () => {
     ["asset-missing", MAIN, (d: any) => (d.tracks[0].clips[1].source.media.asset = "gone")],
     ["scene-missing", MAIN, (d: any) => (d.tracks[0].clips[0].source.scene = "gone")],
     ["sound-missing", MAIN, (d: any) => (d.tracks[3].clips[0].source.sound = "gone")],
-    ["library-missing", MAIN, (d: any) => (d.tracks[0].clips[2].source.media.library = "gone")],
     [
       "timeline-missing",
       "timelines/highlight/timeline.json",
@@ -624,7 +622,6 @@ describe("problems that do not stop a project from opening", () => {
       (d: any) => (d.strings["intro.title"].text = "新标题"),
     ],
     ["translation-missing", "locales/en.json", (d: any) => delete d.strings["intro.title"]],
-    ["library-unlocked", "libraries.lock.json", (d: any) => delete d.libraries.lib_7f3a],
   ];
 
   it.each(reported)("reports %s", (code, path, change) => {
@@ -820,7 +817,7 @@ describe("checking a single file", () => {
 describe("the published JSON Schema", () => {
   it("exists for every document and refuses unknown fields", () => {
     const schemas = jsonSchemas() as Record<string, { additionalProperties?: boolean }>;
-    expect(Object.keys(schemas)).toHaveLength(10);
+    expect(Object.keys(schemas)).toHaveLength(8);
     expect(schemas["timeline"]?.additionalProperties).toBe(false);
     expect(schemas["project"]?.additionalProperties).toBe(false);
   });

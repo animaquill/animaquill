@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, RelativePath, Time, sortKeys } from "./basics.ts";
+import { Id, Time, sortKeys } from "./basics.ts";
 import {
   RETIRED_PROPERTIES,
   STEP_PRESETS,
@@ -9,11 +9,8 @@ import {
 } from "./properties.ts";
 import { compare, parseTime } from "./time.ts";
 
-/** A file of the project, by its entry in assets.json, or a file of a linked library. */
-export const MediaRef = z.union([
-  z.strictObject({ asset: Id }),
-  z.strictObject({ library: Id, path: RelativePath }),
-]);
+/** A file of the project, by its entry in assets.json. */
+export const MediaRef = z.strictObject({ asset: Id });
 
 /** Text from the string tables, so that it can be translated. */
 export const StringRef = z.strictObject({ string: z.string().min(1) });

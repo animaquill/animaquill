@@ -44,8 +44,6 @@ const RULES: Readonly<Record<string, string>> = {
   "只能写 scenes、sounds、code 里的代码文件": "a code file under scenes/, sounds/ or code/",
   这个名字的文件不会跟项目走: "no file or folder whose name starts with a dot, nor node_modules",
   文件要放在场景或声音的文件夹里: "a file inside the folder of a scene or a sound",
-  "场景要写 scene，或者同时写 library 和 resource": "scene, or both library and resource",
-  "声音要写 sound，或者同时写 library 和 resource": "sound, or both library and resource",
 };
 
 /** What the format says about values, as `specValueProblem` and the checks of documents word it. */

@@ -6,11 +6,10 @@ import { fuzzyMatch } from "../workbench/fuzzy.ts";
  * and assets tabs and the explorer list them the same way. Nothing here touches the DOM.
  */
 
-/** Where a resource is: with the editor, in the project, or in a library that the project uses. */
-export type ResourceSource =
-  | { readonly kind: "built-in" }
-  | { readonly kind: "project" }
-  | { readonly kind: "library"; readonly library: string; readonly name: string };
+/** Where a resource is: with the editor, or in the project. */
+export interface ResourceSource {
+  readonly kind: "built-in" | "project";
+}
 
 export interface Resource<T = unknown> {
   /** Unique among all resources, and the same from one session to the next: recent use goes by it. */
@@ -53,21 +52,10 @@ export interface ResourceGroup<T> {
 /** How many recently used resources show first. */
 export const RECENT_SHOWN = 6;
 
-/** Where a source is, as a key that stays the same: one for each library. */
-export const sourceKey = (source: ResourceSource): string =>
-  source.kind === "library" ? `library:${source.library}` : source.kind;
-
 const SOURCE_ORDER: Readonly<Record<ResourceSource["kind"], number>> = {
   "built-in": 0,
   project: 1,
-  library: 2,
 };
-
-function compareSources(a: ResourceSource, b: ResourceSource): number {
-  const order = SOURCE_ORDER[a.kind] - SOURCE_ORDER[b.kind];
-  if (order !== 0) return order;
-  return a.kind === "library" && b.kind === "library" ? a.name.localeCompare(b.name, "zh-CN") : 0;
-}
 
 /** How well a resource fits what people typed, or undefined when it does not. */
 function scoreOf(resource: Resource, query: string): number | undefined {
@@ -146,7 +134,7 @@ export function browse<T>(
   for (const resource of found) {
     if (grouping === "source") {
       add(
-        `source:${sourceKey(resource.source)}`,
+        `source:${resource.source.kind}`,
         { kind: "source", source: resource.source },
         resource,
       );
@@ -169,7 +157,7 @@ export function browse<T>(
   };
   const rest = [...by.values()].toSorted((a, b) => {
     if (a.key.kind === "source" && b.key.kind === "source") {
-      return compareSources(a.key.source, b.key.source);
+      return SOURCE_ORDER[a.key.source.kind] - SOURCE_ORDER[b.key.source.kind];
     }
     const [first, firstName] = order(a.key);
     const [second, secondName] = order(b.key);

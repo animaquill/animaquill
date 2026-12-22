@@ -293,7 +293,6 @@ describe("the words of a problem", () => {
       expect(words, code).not.toContain("problems.");
       expect(words, code).toMatch(/[一-鿿]/);
     }
-    expect(about("unsupported-library", { library: "lib", join: "join_2" })).toContain("join_2");
     for (const where of ["clip", "track", "master"]) {
       expect(about("unsupported-audio-effect", { where, count: 2 })).not.toContain("problems.");
     }
@@ -308,9 +307,7 @@ describe("the words of a problem", () => {
     expect(about("unsupported-audio-property", { property: "audio.pan" })).toBe(
       "声像（audio.pan）这一版还不生效，预览和导出里都是没有它的样子",
     );
-    expect(about("unsupported-library", { library: "<库>" })).toBe(
-      "用到了库“<库>”里的内容，这一版还不能取库里的东西，预览和导出里没有它",
-    );
+    expect(about("unsupported-timeline-clip", { timeline: "<线>" })).toContain("“<线>”");
   });
 
   it("go to a file or to what the problem is about, or nowhere", () => {

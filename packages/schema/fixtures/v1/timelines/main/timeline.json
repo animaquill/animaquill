@@ -102,7 +102,7 @@
           "duration": "7.5",
           "source": {
             "kind": "image",
-            "media": { "library": "lib_7f3a", "path": "assets/logo.png" }
+            "media": { "asset": "logo" }
           },
           "properties": {
             "blend": "screen",
@@ -115,7 +115,7 @@
           "id": "clip_card",
           "start": "25",
           "duration": "5.005",
-          "source": { "kind": "scene", "library": "lib_7f3a", "resource": "title-card" },
+          "source": { "kind": "scene", "scene": "title" },
           "exit": { "type": "fade", "duration": "1/3", "curve": [0.42, 0, 0.58, 1] }
         }
       ],
@@ -230,7 +230,7 @@
           "duration": "24",
           "source": {
             "kind": "audio",
-            "media": { "library": "lib_7f3a", "path": "music/bed.flac" }
+            "media": { "asset": "studio-loop" }
           },
           "loop": true,
           "properties": {

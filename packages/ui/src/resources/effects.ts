@@ -37,8 +37,7 @@ export const effectName = (t: TFunction, type: string): string =>
 
 /**
  * The effects that come with the editor for pictures or for sound, as the project writes them: the
- * effects tab has those of pictures, the tab of sound effects the others. Those of the project and
- * of libraries come with their own lists later, see `ResourceSource`.
+ * effects tab has those of pictures, the tab of sound effects the others.
  */
 export function builtInEffects(
   t: TFunction,

@@ -20,7 +20,7 @@ const list = [
   resource("淡入", "transition.enter", ["柔和"]),
   resource("叠化", "transition.join", ["柔和"]),
   resource("推入", "transition.enter", ["运动", "有方向"]),
-  resource("墨迹", "transition.join", [], { kind: "library", library: "lib", name: "品牌库" }),
+  resource("墨迹", "transition.join", [], { kind: "project" }),
   resource("我的", "transition.exit", [], { kind: "project" }),
 ];
 const types = ["transition.enter", "transition.join", "transition.exit"];
@@ -49,12 +49,11 @@ describe("browsing resources", () => {
     expect(groups[0]?.id).toBe("type:transition.join");
   });
 
-  it("groups by where they are: built in, the project, then libraries by name", () => {
+  it("groups by where they are: built in, then the project", () => {
     const groups = browse(list, { query: "", grouping: "source", recent: [], types });
     expect(shape(groups)).toEqual([
       ["source:built-in", ["淡入", "叠化", "推入"]],
-      ["source:project", ["我的"]],
-      ["source:library:lib", ["墨迹"]],
+      ["source:project", ["墨迹", "我的"]],
     ]);
   });
 

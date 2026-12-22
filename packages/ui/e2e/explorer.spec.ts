@@ -155,11 +155,9 @@ test("lists the sources, and what each of them has", async ({ page }) => {
     "素材",
     "场景",
     "声音",
-    "转场",
     "效果",
     "声音效果",
     "缺失的资源（1）",
-    "关联的素材库",
   ]);
   await node(page, "project").click();
   await expect(items(page)).toHaveCount(3);
@@ -180,11 +178,10 @@ test("lists the sources, and what each of them has", async ({ page }) => {
   await expect(details(page)).toContainText("编辑器自带");
   await panel(page).screenshot(shot("explorer-built-in.png"));
 
-  await node(page, "libraries").click();
-  await expect(panel(page).getByText("还不能关联素材库")).toBeVisible();
+  await node(page, "missing").click();
   // The keyboard goes through the tree.
-  await node(page, "libraries").press("ArrowUp");
-  await expect(node(page, "missing")).toHaveAttribute("aria-selected", "true");
+  await node(page, "missing").press("ArrowUp");
+  await expect(node(page, "project.soundEffects")).toHaveAttribute("aria-selected", "true");
 });
 
 test("says where something is used, and goes there", async ({ page }) => {

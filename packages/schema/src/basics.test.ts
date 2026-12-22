@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   Color,
   Duration,
-  HttpsUrl,
   Id,
   LanguageId,
   RelativePath,
@@ -68,24 +67,6 @@ describe("paths", () => {
     "..",
   ])("refuses %j, which could point outside", (path) => {
     expect(accepts(RelativePath, path)).toBe(false);
-  });
-});
-
-describe("urls", () => {
-  it("accepts https", () => {
-    expect(accepts(HttpsUrl, "https://github.com/example/assets.git")).toBe(true);
-  });
-
-  it.each([
-    "http://example.com/a.git",
-    "ext::sh -c touch% /tmp/pwned",
-    "file:///etc/passwd",
-    "git@github.com:a/b.git",
-    "ssh://git@github.com/a/b.git",
-    "https://",
-    "https://a b",
-  ])("refuses %j", (url) => {
-    expect(accepts(HttpsUrl, url)).toBe(false);
   });
 });
 

@@ -861,27 +861,6 @@ describe("the order of tracks and sections", () => {
 });
 
 describe("more of what the folder can change", () => {
-  it("takes in a library that a locked track uses, like the rest of the list", () => {
-    const store = open();
-    run(store, "track.update", {
-      timeline: "main",
-      track: "track_video",
-      changes: { locked: true },
-    });
-    const batch = changesOf(written(store), (files) =>
-      editJson(files, "libraries.json", (document) => {
-        document.libraries[0].priority = 5;
-        document.libraries[1].followLatest = false;
-      }),
-    );
-    const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
-    const libraries = store.getState().libraries?.libraries ?? [];
-    expect(libraries.find(({ id }) => id === "lib_7f3a")?.priority).toBe(5);
-    expect(libraries.find(({ id }) => id === "lib_91c0")?.followLatest).toBe(false);
-    expect(result.problems).toEqual([]);
-    expect(result.files[0]).toMatchObject({ status: "merged", rewrite: false });
-  });
-
   it("leaves the entry of a scene that stays, until people decide", () => {
     const store = open();
     const batch = changesOf(written(store), (files) => files.delete(TITLE_PAGE));
@@ -1821,22 +1800,6 @@ describe("fields of one value", () => {
 });
 
 describe("more that has to stay", () => {
-  it("keeps a library that clips use, when the folder takes it out of the list", () => {
-    const store = open();
-    const batch = changesOf(written(store), (files) =>
-      editJson(files, "libraries.json", (document) => {
-        document.libraries = document.libraries.filter(({ id }: any) => id !== "lib_7f3a");
-        document.libraries[0].followLatest = false;
-      }),
-    );
-    const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
-    const libraries = store.getState().libraries?.libraries ?? [];
-    expect(libraries.map(({ id }) => id).toSorted()).toEqual(["lib_7f3a", "lib_91c0"]);
-    expect(libraries.find(({ id }) => id === "lib_91c0")?.followLatest).toBe(false);
-    expect(result.held).toEqual([["libraries", "libraries", "lib_7f3a"]]);
-    expect(result.files[0]).toMatchObject({ status: "merged", rewrite: true });
-  });
-
   it("reads documents that start with a byte order mark", () => {
     const store = open();
     const batch = changesOf(written(store), (files) =>

@@ -28,10 +28,6 @@ const inVersion = (p: Params) => (p.version === undefined ? "" : ` in version ${
 export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>> = {
   "unsupported-timeline-clip": (p) =>
     `nested timeline ${str(p.timeline)} does not show in this editor version yet`,
-  "unsupported-library": (p) =>
-    p.join === undefined
-      ? `uses library ${str(p.library)}, which this editor version cannot read yet: missing from preview and export`
-      : `its join ${str(p.join)} is a transition of library ${str(p.library)}, which this editor version cannot read yet: missing from preview and export`,
   "asset-missing": (p) =>
     `uses asset ${str(p.asset)}${inVersion(p)}, which is not in assets.json: the clip shows and plays nothing of it`,
   "scene-missing": (p) =>

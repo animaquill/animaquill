@@ -170,7 +170,7 @@ describe("the commands", () => {
         id: "s",
         start: "0",
         duration: "1",
-        source: { kind: "audio", media: { library: "lib", path: "a.wav" } },
+        source: { kind: "sound", sound: "tone" },
       },
     });
     expect(sound.ok).toBe(true);

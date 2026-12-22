@@ -71,24 +71,6 @@ export function sourceResourceOf(
   return undefined;
 }
 
-/** What of a library a source of a clip takes its content from. */
-function librarySourceOf(
-  source: unknown,
-): { readonly kind: "library"; readonly library: string; readonly item: string } | undefined {
-  const { media, library, resource } = (source ?? {}) as {
-    readonly media?: { readonly library?: unknown; readonly path?: unknown };
-    readonly library?: unknown;
-    readonly resource?: unknown;
-  };
-  if (typeof media?.library === "string" && typeof media.path === "string") {
-    return { kind: "library", library: media.library, item: media.path };
-  }
-  if (typeof library === "string" && typeof resource === "string") {
-    return { kind: "library", library, item: resource };
-  }
-  return undefined;
-}
-
 /** Clips by where they start, so that a list of uses reads like the timeline. */
 const byStart = (timeline: TimelineState) => {
   const startOf = (clip: ClipState) => {
@@ -202,7 +184,7 @@ function usesIn(id: string, timeline: TimelineState, resource: UsedResource): Re
         for (const [join, { from, to, track, transition }] of Object.entries(
           timeline.joins ?? {},
         )) {
-          if (!transition || !transition.type === resource.ref.type || !onIt(track)) continue;
+          if (!transition || transition.type !== resource.ref.type || !onIt(track)) continue;
           const clip = from ?? to;
           uses.push({ timeline: id, join, ...(clip !== undefined && { clip }) });
         }
@@ -225,14 +207,6 @@ export type MissingResource =
   | {
       readonly kind: SourceKind;
       readonly id: string;
-      readonly uses: readonly ResourceUse[];
-    }
-  /** Something of a library, which this editor cannot reach yet. */
-  | {
-      readonly kind: "library";
-      readonly library: string;
-      /** Which of it: a resource by its id, or a file by its path. */
-      readonly item: string;
       readonly uses: readonly ResourceUse[];
     }
   | {
@@ -288,8 +262,6 @@ export function missingIn(state: ProjectState): readonly MissingResource[] {
     if (resource && !has(resource.kind, resource.id)) {
       note(`${resource.kind}:${resource.id}`, resource, use);
     }
-    const library = librarySourceOf(source);
-    if (library) note(`library:${library.library}:${library.item}`, library, use);
   };
   const noteTransition = (
     ref: TransitionRef,

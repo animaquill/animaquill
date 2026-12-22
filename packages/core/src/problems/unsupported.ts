@@ -27,7 +27,6 @@ import { withId, type OutputPart, type ProblemSubject, type ProjectProblem } fro
  */
 export const UNSUPPORTED_CODES = [
   "unsupported-timeline-clip",
-  "unsupported-library",
   "unsupported-caption-display",
   "unsupported-audio-effect",
   "unsupported-audio-property",
@@ -68,35 +67,6 @@ function differs(value: PropertyValue | undefined, fallback: number | boolean): 
   if (value === undefined) return false;
   if (isAnimation(value)) return value.keys.some((key) => key.value !== fallback);
   return value !== fallback;
-}
-
-/** A file of a library, wherever a value has one. */
-function libraryIn(value: PropertyValue | undefined): string | undefined {
-  const values =
-    value !== undefined && isAnimation(value) ? value.keys.map((key) => key.value) : [value];
-  for (const each of values) {
-    if (typeof each !== "object" || each === null || Array.isArray(each)) continue;
-    const library = (each as { readonly library?: unknown }).library;
-    if (typeof library === "string") return library;
-  }
-  return undefined;
-}
-
-/** The library that a clip takes something from, if any: its content, a value or a transition. */
-function libraryOf(clip: ClipState): string | undefined {
-  const { source } = clip;
-  const fields = source as { readonly media?: unknown; readonly library?: unknown };
-  if (typeof fields.library === "string") return fields.library;
-  const media = fields.media as { readonly library?: unknown } | undefined;
-  if (typeof media?.library === "string") return media.library;
-  for (const edge of [clip.enter, clip.exit]) {
-    if (typeof edge?.library === "string") return edge.library;
-  }
-  for (const value of Object.values(clip.properties ?? {})) {
-    const library = libraryIn(value);
-    if (library !== undefined) return library;
-  }
-  return undefined;
 }
 
 /** How long the content of a clip is, in its own time, when that is known. */
@@ -215,8 +185,6 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         if (list) list.push(clip);
         else captions.set(track.id, [clip]);
       }
-      const library = libraryOf(clip);
-      if (library !== undefined) report("unsupported-library", subject, { library }, part);
       const properties = clip.properties ?? {};
       const speed = differs(properties["time.speed"], 1) && WITH_TIME.has(kind);
       if (speed)
@@ -279,17 +247,6 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
           path,
         );
       }
-    }
-
-    for (const [id, join] of Object.entries(timeline.joins ?? {})) {
-      const library = join.transition?.library;
-      if (typeof library !== "string") continue;
-      const from = join.from === undefined ? undefined : timeline.clips[join.from];
-      const track = join.track === undefined ? undefined : timeline.tracks[join.track];
-      const subject = from ? clipOf(from) : track ? trackOf(track) : whole;
-      const part = from ? partOf(from) : undefined;
-      // The join, not the clip it starts at: a clip of the same library is another problem.
-      report("unsupported-library", subject, { library, join: id }, part);
     }
 
     const unknownOnMaster = unknownSoundEffects(timeline.mix?.master?.effects ?? []);

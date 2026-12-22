@@ -15,8 +15,6 @@ describe("the files of a project", () => {
     for (const path of [
       "animaquill.json",
       "assets.json",
-      "libraries.json",
-      "libraries.lock.json",
       "notes.json",
       "timelines/main/timeline.json",
       "timelines/main/overrides/language.en.json",

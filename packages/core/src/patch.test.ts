@@ -19,7 +19,6 @@ describe("structure", () => {
     [["timelines", "main", "clips", "c1", "start"]],
     [["timelines", "main", "clips", "c1", "properties", "opacity"]],
     [["timelines", "main", "clips", "c1", "source"]],
-    [["libraries"]],
   ])("%j is one value", (path) => {
     expect(isContainer(path)).toBe(false);
   });

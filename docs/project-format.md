@@ -11,8 +11,6 @@ JSON Schema 现在只写了每个文件的结构和取值范围，没有字段�
 ```
 animaquill.json                    项目信息：语言、画幅、时间轴、字体、标签
 assets.json                        项目用到的所有素材文件
-libraries.json                     关联的素材库和经验库
-libraries.lock.json                每个库固定的存档
 notes.json                         批注
 timelines/<id>/timeline.json       时间轴的母版
 timelines/<id>/overrides/          语言和画幅的差异
@@ -197,13 +195,13 @@ assets/                            素材文件
 | `kind` | 字段 | 内容 |
 | --- | --- | --- |
 | `video`、`image`、`audio` | `media` | 素材文件 |
-| `scene` | `scene`，或 `library` 加 `resource` | 项目或库里的场景 |
-| `sound` | `sound`，或 `library` 加 `resource`，可选 `output` | 代码生成的声音 |
+| `scene` | `scene` | 项目里的场景 |
+| `sound` | `sound`，可选 `output` | 代码生成的声音 |
 | `timeline` | `timeline` | 嵌套的时间轴，跟随外层的语言和画幅（这一版还不显示） |
 | `color` | `color` | 纯色 |
 | `caption` | `text`，可选 `words` | 字幕。`words` 给每个词一个时刻，用于逐字歌词。这一版预览里不显示，导出时提示不烧进视频 |
 
-`media` 是 `{ "asset": "<id>" }`，或者库里的文件 `{ "library": "<id>", "path": "…" }`。文字可以直接写，也可以是字符串表的引用 `{ "string": "<键>" }`。
+`media` 是 `{ "asset": "<id>" }`。文字可以直接写，也可以是字符串表的引用 `{ "string": "<键>" }`。
 
 ### 转场
 
@@ -356,7 +354,7 @@ assets/                            素材文件
 | 字段 | 含义 |
 | --- | --- |
 | `id` | 在这个片段的效果里唯一 |
-| `type` | 内置效果的名称；带点的名字见[通用规则](#通用规则)。项目和素材库里的效果这一版还不能引用 |
+| `type` | 内置效果的名称；带点的名字见[通用规则](#通用规则) |
 | `enabled` | `false` 时不起作用，位置和参数都留着。不写是开 |
 | `start`、`end` | 生效时间：从片段开头算的秒数，精确时间，在片段之内。从 `start` 开始，到 `end` 为止（不含）。不写 `start` 是从片段开头，不写 `end` 是到片段结尾，片段变长时跟着变长 |
 
@@ -767,14 +765,6 @@ k = 1080 / min(format.width, format.height)
 
 每条必填 `text`，可以写 `base` 和 `note`（备注）。`base` 是翻译时母版的文字。它和现在的母版不同时，这条翻译要更新。
 
-## 库
-
-`libraries.json` 声明依赖，`libraries.lock.json` 固定具体存档，这样库更新不会悄悄改变已有的成片。
-
-`libraries.json` 的每一项必填 `id`、`type`（`assets` 素材库或 `experience` 经验库）、`source`（https 地址）和 `track`（跟着哪个分支或发布），可以写 `priority`（两个库提供同一样东西时，数字小的优先）和 `followLatest`（跟着最新的，不用锁定）。`libraries.lock.json` 按库的 ID 记 `commit`（Git 提交的十六进制编号）和 `integrity`（`sha256-…`）。没写 `followLatest` 又没锁定的库列入问题。
-
-编辑器现在还不会取库里的内容。
-
 ## 批注
 
 `notes.json` 保存批注，跟项目一起存档，不进成片。每条批注必填 `id`、`status`（`pending`、`working`、`review`、`done` 或 `rejected`）、`text`、`timeline`、`time` 和 `createdAt`（ISO 8601 时间），可以写 `end`、`language` 和 `format`（写在哪个版本里）、`targets`（指着哪些片段和属性）、`marks`（画在画面上的框、箭头和笔画，坐标是画面的比例）和 `changes`（拖动演示的改动，只是示意，不改项目）。
@@ -784,7 +774,7 @@ k = 1080 / min(format.width, format.height)
 校验分两层：
 
 - **错误：** 这个文件不能用，其他文件不受影响。包括：不是有效的 JSON、不符合格式、文件夹名不能当 ID、时间轴嵌套了自己、差异文件的名字和它的 `scope` 对不上。`animaquill.json` 不能用，或者 `formatVersion` 和编辑器的不同时，项目打不开。`animaquill.json` 列出的时间轴不存在时，打开文件夹和导入时用一条空的时间轴代替。
-- **问题：** 引用的东西不存在，或者这一版做不到，比如素材没了、库没关联、翻译缺失、差异指向已删除的片段、这一版还不能显示的转场。项目照常打开，问题列出来等人处理。
+- **问题：** 引用的东西不存在，或者这一版做不到，比如素材没了、翻译缺失、差异指向已删除的片段、这一版还不能显示的转场。项目照常打开，问题列出来等人处理。
 
 每条错误和问题都有一个 `code`，比如 `invalid-document`、`asset-missing`。工具和 AI 按它判断，不要按文字判断。
 
@@ -793,7 +783,6 @@ k = 1080 / min(format.width, format.height)
 格式里有、这一版做不到的，编辑器列进问题，会让成片和项目不一样的，导出前停下来列出这些地方（每处可以定位），可以取消，也可以仍然导出，比如还不能显示的转场和效果。下面这些现在还做不到，括号里是问题的代码；只在确实会有影响时才列，比如没有超出素材长度的 `loop`、默认值的 `audio.pitch` 不列：
 
 - `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
-- 库里的文件、场景、声音和转场用不了：编辑器还不会取库里的内容（`unsupported-library`）。
 - 字幕预览里不显示，也不烧进导出的视频（`unsupported-caption-display`，一条轨道一条）。
 - `audio.pitch`、`audio.preservePitch` 和 `time.speed` 不生效（`unsupported-audio-property`）。
 - `loop` 不生效（`unsupported-loop`）；`draft` 的片段照常显示和导出（`unsupported-draft`）。
@@ -839,6 +828,7 @@ k = 1080 / min(format.width, format.height)
   - 总线：`mix.buses`，音频轨道的 `sends` 和 `output`。
   - 时间轴的节拍线 `beatGrid`。
   - 项目自己的转场（`transitions/`，转场的 `transition`）和库里的转场（转场的 `library` 加 `resource`）：没有 `type` 的转场整个丢弃。
+  - 库：`libraries.json` 和 `libraries.lock.json` 成了编辑器不管的文件，留在文件夹里不动。内容来自库的片段（`library` 加 `resource`，或 `media` 是库里的文件）整个丢弃，连同它两边的衔接转场；属性的值、关键帧和场景参数的默认值里有库里的文件时，丢弃这一个属性或默认值。
 - **正式上线以后：** 改格式就提高版本号并提供迁移。打开旧版本的项目时先升级，升级不改原文件，用户确认后才写入；新格式的项目不能用旧版编辑器打开，避免丢掉旧版不认识的内容。只补充说明、不改格式时不升版本。每个版本的示例项目保留在 `packages/schema/fixtures/`，上线以后不再修改，自动测试保证它们一直能打开。
 
 浏览器里保存的项目是 Yjs 文档，它的存法不属于文件格式，但也会随编辑器改变，比如差异和字符串表改成逐条存放。这类改动以后，旧文档照常打开；更新前就开着的页面要刷新，否则它写入的内容新页面可能看不到。

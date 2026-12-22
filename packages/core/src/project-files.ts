@@ -29,7 +29,7 @@ export const isProjectFolder = (path: string): boolean =>
 
 /**
  * In which turn a file gets written: what others refer to first, so that a program that reads the
- * folder in the middle sees at most a reference that is not there yet. Code, assets, libraries and
+ * folder in the middle sees at most a reference that is not there yet. Code, assets and
  * strings, then what scenes and sounds are, then timelines, then their versions and the notes on
  * them, and animaquill.json last. Taking files away goes the other way round.
  */

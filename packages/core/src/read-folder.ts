@@ -130,7 +130,7 @@ export type LostPart =
   /** What changes for a language or a format, by the name of its file. */
   | { readonly kind: "override"; readonly timeline: string; readonly version: string }
   | { readonly kind: "scene" | "sound" | "locale"; readonly id: string }
-  | { readonly kind: "assets" | "notes" | "libraries" | "lock" }
+  | { readonly kind: "assets" | "notes" }
   /** A document of a kind not named here. */
   | { readonly kind: "other" };
 
@@ -236,8 +236,6 @@ function partOf(file: string, project: Project): LostPart {
   if (language !== undefined) return { kind: "locale", id: language };
   if (file === "assets.json") return { kind: "assets" };
   if (file === "notes.json") return { kind: "notes" };
-  if (file === "libraries.json") return { kind: "libraries" };
-  if (file === "libraries.lock.json") return { kind: "lock" };
   return { kind: "other" };
 }
 

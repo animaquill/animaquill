@@ -131,25 +131,12 @@
           "additionalProperties": false
         },
         {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "asset": { "$ref": "#/$defs/__schema1" }
-              },
-              "required": ["asset"],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "library": { "$ref": "#/$defs/__schema1" },
-                "path": { "type": "string", "minLength": 1 }
-              },
-              "required": ["library", "path"],
-              "additionalProperties": false
-            }
-          ]
+          "type": "object",
+          "properties": {
+            "asset": { "$ref": "#/$defs/__schema1" }
+          },
+          "required": ["asset"],
+          "additionalProperties": false
         }
       ]
     }

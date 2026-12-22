@@ -1,15 +1,13 @@
 import {
   Assets,
   CURRENT_FORMAT_VERSION,
-  Libraries,
-  LibrariesLock,
   Locale,
   ManifestFile,
   Notes,
   Overrides,
   RelativePath,
-  SceneManifest,
-  SoundManifest,
+  SceneFile,
+  SoundFile,
   Timeline,
   cannotHaveKeys,
   documentSchema,
@@ -194,14 +192,6 @@ export function readDocument(
     const value = parsed(path, text, Assets, problems);
     return value ? read(["assets"], value.assets) : { problems };
   }
-  if (path === "libraries.json") {
-    const value = parsed(path, text, Libraries, problems);
-    return value ? read(["libraries"], value) : { problems };
-  }
-  if (path === "libraries.lock.json") {
-    const value = parsed(path, text, LibrariesLock, problems);
-    return value ? read(["lock"], value) : { problems };
-  }
   if (path === "notes.json") {
     const value = parsed(path, text, Notes, problems);
     if (!value) return { problems };
@@ -229,11 +219,11 @@ export function readDocument(
     return read(["timelines", owner, "overrides", name], value);
   }
   if (scene) {
-    const value = parsed(path, text, SceneManifest, problems);
+    const value = parsed(path, text, SceneFile, problems);
     return value ? read(["scenes", scene], value) : { problems };
   }
   if (sound) {
-    const value = parsed(path, text, SoundManifest, problems);
+    const value = parsed(path, text, SoundFile, problems);
     return value ? read(["sounds", sound], value) : { problems };
   }
   if (locale) {

@@ -36,12 +36,7 @@ export function sourceText(source: unknown): string {
   const kind = String(value.kind ?? "?");
   const media = value.media as Record<string, unknown> | undefined;
   if (media?.asset !== undefined) return `${kind} asset=${String(media.asset)}`;
-  if (media?.library !== undefined)
-    return `${kind} library=${String(media.library)}:${String(media.path)}`;
-  if (kind === "scene" || kind === "sound") {
-    if (value[kind] !== undefined) return `${kind}=${String(value[kind])}`;
-    return `${kind} library=${String(value.library)}:${String(value.resource)}`;
-  }
+  if (kind === "scene" || kind === "sound") return `${kind}=${String(value[kind])}`;
   if (kind === "color") return `color=${String(value.color)}`;
   if (kind === "caption") {
     const text = value.text;
@@ -53,10 +48,7 @@ export function sourceText(source: unknown): string {
 /** A transition, as `fade(0.5)`. */
 export function transitionText(transition: Partial<Transition> | undefined): string {
   if (!transition) return "none";
-  const value = transition as Record<string, unknown>;
-  const what =
-    value.type ?? value.transition ?? `${String(value.library)}:${String(value.resource)}`;
-  return `${String(what)}(${String(value.duration ?? "?")})`;
+  return `${String(transition.type)}(${String(transition.duration ?? "?")})`;
 }
 
 /** One clip, as timeline lists show it. */

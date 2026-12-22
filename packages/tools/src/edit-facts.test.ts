@@ -123,15 +123,6 @@ describe("aq_edit", () => {
     });
     expect(front.text).toContain("position behind track_video→in front of all");
   });
-
-  it("tells apart a clip of a library and its join of the same library", async () => {
-    const { call } = toolsOn();
-    const result = await call("aq_check_run", { subject: "clip_logo" });
-    const lines = result.text.split("\n").filter((line) => line.includes("unsupported-library"));
-    expect(lines).toHaveLength(2);
-    expect(new Set(lines).size).toBe(2);
-    expect(result.text).toContain("its join join_2 is a transition of library lib_7f3a");
-  });
 });
 
 describe("the page of an operation", () => {

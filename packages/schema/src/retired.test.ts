@@ -40,6 +40,24 @@ const GONE: Readonly<Record<string, Readonly<Record<string, Edits[string] | null
       track.joins.shift();
     },
   },
+  libraries: {
+    "libraries.json": null,
+    "libraries.lock.json": null,
+    "scenes/title/scene.json": (document) => delete document.params[0].default,
+    [MAIN]: (document) => {
+      const [video, audio] = document.tracks;
+      video.clips.splice(1);
+      video.joins = [];
+      delete video.clips[0].properties["param.logo"];
+      delete video.clips[0].properties["param.other"];
+      audio.clips = [];
+    },
+    [ENGLISH]: (document) => {
+      const { properties } = document.clips.clip_title;
+      delete properties["param.logo"].base;
+      delete properties["param.size"];
+    },
+  },
   "beat-grid": { [MAIN]: (document) => delete document.beatGrid },
 };
 

@@ -550,8 +550,6 @@ describe("documents that cannot be used", () => {
     }
     expect(Object.fromEntries(parts)).toEqual({
       "assets.json": { kind: "assets" },
-      "libraries.json": { kind: "libraries" },
-      "libraries.lock.json": { kind: "lock" },
       "notes.json": { kind: "notes" },
       "locales/en.json": { kind: "locale", id: "en" },
       "locales/zh-CN.json": { kind: "locale", id: "zh-CN" },

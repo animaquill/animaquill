@@ -2319,7 +2319,7 @@ describe("cleaning up", () => {
     store.destroy();
     const project = { ...createProject({ name: "x" }) } as Project;
     expect(project).toBeDefined();
-    store.doc.transact(() => store.doc.getMap("project").set("libraries", { libraries: [] }));
+    store.doc.transact(() => store.doc.getMap("project").set("notes/n1", {}));
     expect(listener).not.toHaveBeenCalled();
   });
 });
@@ -4582,18 +4582,30 @@ describe("a version file for a timeline that is not there", () => {
 });
 
 /**
- * What a state from back then reads as now: the fades of clips, the transitions of timelines, and
- * where the files of assets were stored are no part of a project any more, see `isRetired`.
+ * What a state from back then reads as now: the fades of clips, the transitions of timelines, where
+ * the files of assets were stored, libraries with all that came from them, buses and beats are no
+ * part of a project any more, see `isRetired`.
  */
 function withoutRetired(state: any): any {
   const now = structuredClone(state);
   delete now.manifest.defaultStorage;
+  delete now.libraries;
+  delete now.lock;
   for (const asset of Object.values(now.assets) as any[]) {
     delete asset.storage;
     delete asset.url;
   }
   for (const each of Object.values(now.timelines) as any[]) {
     delete each.transitions;
+    delete each.beatGrid;
+    delete each.mix?.buses;
+    for (const track of Object.values(each.tracks) as any[]) {
+      delete track.sends;
+      delete track.output;
+    }
+    for (const [id, { source }] of Object.entries(each.clips) as [string, any][]) {
+      if (source.library || source.media?.library) delete each.clips[id];
+    }
     for (const piece of Object.values(each.clips) as any[]) {
       delete piece.fadeIn;
       delete piece.fadeOut;
@@ -4747,11 +4759,11 @@ describe("a real document from when assets, notes and properties had maps of the
 
   it("takes them away for good, also the last one of a map", () => {
     const store = saved();
-    for (const path of Object.keys(clip(store, "clip_card")?.properties ?? {})) {
-      success(edit(store, "clip_card", { path, op: "clear" }));
+    for (const path of Object.keys(clip(store, "clip_voice")?.properties ?? {})) {
+      success(edit(store, "clip_voice", { path, op: "clear" }));
     }
-    expect(clip(store, "clip_card")).not.toHaveProperty("properties");
-    expect(clip(reopened(store), "clip_card")).not.toHaveProperty("properties");
+    expect(clip(store, "clip_voice")).not.toHaveProperty("properties");
+    expect(clip(reopened(store), "clip_voice")).not.toHaveProperty("properties");
   });
 
   it("writes into a map that was emptied", () => {
@@ -4764,7 +4776,7 @@ describe("a real document from when assets, notes and properties had maps of the
     const store = saved();
     const steps: (() => unknown)[] = [
       () => setProperty(store, "opacity", 0.1, {}, "clip_interview"),
-      () => edit(store, "clip_card", { path: "opacity", op: "clear" }),
+      () => edit(store, "clip_voice", { path: "audio.volume", op: "clear" }),
       () => store.execute({ type: "asset.remove", params: { asset: "later" } }),
       () =>
         rewrite(store, "notes.json", (document: { notes: unknown[] }) => {

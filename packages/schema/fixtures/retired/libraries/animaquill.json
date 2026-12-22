@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "id": "old-libraries",
+  "name": "旧项目：关联的库",
+  "languages": [
+    { "id": "zh-CN", "name": "中文" },
+    { "id": "en", "name": "English" }
+  ],
+  "formats": [
+    { "id": "landscape", "name": "横屏", "width": 1920, "height": 1080, "fps": "30" }
+  ],
+  "timelines": ["main"]
+}

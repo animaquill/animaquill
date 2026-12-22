@@ -1,8 +1,6 @@
 import { z } from "zod";
 import {
   Assets,
-  Libraries,
-  LibrariesLock,
   Locale,
   ManifestFile,
   Notes,
@@ -14,8 +12,6 @@ import { Overrides, Timeline } from "./timeline.ts";
 const DOCUMENTS: Readonly<Record<string, z.ZodType>> = {
   project: ManifestFile,
   assets: Assets,
-  libraries: Libraries,
-  "libraries-lock": LibrariesLock,
   notes: Notes,
   timeline: Timeline,
   overrides: Overrides,

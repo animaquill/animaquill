@@ -8,9 +8,52 @@
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether the source of a clip is one that the format has no more: notes of music, in music/. */
+/** Whether a value is a file of a library, or has one in one of its keys. */
+export function isRetiredValue(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof value["library"] === "string") return true;
+  const { keys } = value;
+  return Array.isArray(keys) && keys.some((key) => isRecord(key) && isRetiredValue(key["value"]));
+}
+
+/**
+ * Whether the source of a clip is one that the format has no more: notes of music, in music/, and
+ * anything of a library.
+ */
 export function isRetiredSource(source: unknown): boolean {
-  return isRecord(source) && source["kind"] === "music";
+  return (
+    isRecord(source) &&
+    (source["kind"] === "music" || isRetiredValue(source) || isRetiredValue(source["media"]))
+  );
+}
+
+/** The same record without what a function finds undefined, or itself when nothing changes. */
+function mapped(record: unknown, now: (value: unknown) => unknown): unknown {
+  if (!isRecord(record)) return record;
+  const entries = Object.entries(record).map(([key, value]) => [key, now(value), value] as const);
+  if (entries.every(([, value, was]) => value === was)) return record;
+  return Object.fromEntries(
+    entries.flatMap(([key, value]) => (value === undefined ? [] : [[key, value]])),
+  );
+}
+
+/** Properties without the values that are files of libraries. */
+export const currentValues = (properties: unknown): unknown =>
+  mapped(properties, (value) => (isRetiredValue(value) ? undefined : value));
+
+/** The same for what a version changes of them. */
+export const currentValueChanges = (properties: unknown): unknown =>
+  mapped(properties, (change) => currentChange(change, isRetiredValue));
+
+/** Parameters of a scene or a sound without defaults that are files of libraries. */
+export function currentParams(params: unknown): unknown {
+  if (!Array.isArray(params)) return params;
+  if (!params.some((param) => isRecord(param) && isRetiredValue(param["default"]))) return params;
+  return params.map((param: unknown) => {
+    if (!isRecord(param) || !isRetiredValue(param["default"])) return param;
+    const { default: _default, ...rest } = param;
+    return rest;
+  });
 }
 
 const RETIRED_REFERENCES = ["transition", "library", "resource"];

@@ -22,7 +22,6 @@ export const EXPLORER_NODES = [
   "project.effects",
   "project.soundEffects",
   "missing",
-  "libraries",
 ] as const;
 
 export type ExplorerNode = (typeof EXPLORER_NODES)[number];

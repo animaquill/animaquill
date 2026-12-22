@@ -57,13 +57,12 @@ const GROUPS = [
   "语言和版本",
   "封面",
   "字体",
-  "关联的库",
   "给 AI 的说明",
   "存放位置",
 ] as const;
 
 test.describe("the project properties of a project folder", () => {
-  test("open from the name in the status bar, the file menu, the palette and their key, with nine groups", async ({
+  test("open from the name in the status bar, the file menu, the palette and their key, with all groups", async ({
     page,
   }) => {
     await example(page);

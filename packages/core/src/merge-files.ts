@@ -5,7 +5,6 @@ import {
   RelativePath,
   isSameHash,
   retiredFadesIn,
-  type Libraries,
   type Overrides,
   type Problem,
 } from "@animaquill/schema";
@@ -174,15 +173,13 @@ export interface MergeContext {
 const RANKS = {
   manifest: 0,
   assets: 1,
-  libraries: 2,
-  lock: 3,
-  notes: 4,
-  locale: 5,
-  scene: 6,
-  sound: 7,
-  source: 8,
-  timeline: 9,
-  overrides: 10,
+  notes: 2,
+  locale: 3,
+  scene: 4,
+  sound: 5,
+  source: 6,
+  timeline: 7,
+  overrides: 8,
 } as const;
 
 type Kind = keyof typeof RANKS;
@@ -196,8 +193,6 @@ interface Place {
 const FIXED: Readonly<Record<string, Place>> = {
   [MANIFEST_FILE]: { kind: "manifest", at: ["manifest"] },
   "assets.json": { kind: "assets", at: ["assets"] },
-  "libraries.json": { kind: "libraries", at: ["libraries"] },
-  "libraries.lock.json": { kind: "lock", at: ["lock"] },
   "notes.json": { kind: "notes", at: ["notes"] },
 };
 
@@ -258,10 +253,6 @@ function fileOf(path: Path): string {
       return MANIFEST_FILE;
     case "assets":
       return "assets.json";
-    case "libraries":
-      return "libraries.json";
-    case "lock":
-      return "libraries.lock.json";
     case "notes":
       return "notes.json";
     case "scenes":
@@ -864,10 +855,6 @@ function named(state: ProjectState, path: Path): string {
       return id ? ofField(`素材“${nameIn(state.assets, id)}”`) : "素材表";
     case "notes":
       return id ? ofField(`批注“${id}”`) : "批注";
-    case "libraries":
-      return path.length === 3 ? `库“${path[2]}”` : "库的列表";
-    case "lock":
-      return "库的锁定";
     case "scenes":
       return ofField(`场景“${nameIn(state.scenes, id)}”`);
     case "sounds":
@@ -951,23 +938,6 @@ const labelOf = (state: ProjectState, { file, path, lines }: Unnamed): string =>
 function conflictInWords(state: ProjectState, conflict: Unnamed): Problem {
   const { file, path } = conflict;
   return warningAt("merge-conflict", path, `${spaced(labelOf(state, conflict))}${KEPT_MINE}`, file);
-}
-
-/** Every library that a project points at, however deep: media, sources, joins, versions. */
-function librariesUsedIn(state: ProjectState): ReadonlySet<string> {
-  const used = new Set<string>();
-  const visit = (value: unknown): void => {
-    if (typeof value !== "object" || value === null) return;
-    const { library } = value as { readonly library?: unknown };
-    if (typeof library === "string") used.add(library);
-    for (const inner of Object.values(value)) visit(inner);
-  };
-  for (const timeline of Object.values(state.timelines)) {
-    visit(timeline.clips);
-    visit(timeline.joins);
-    visit(timeline.overrides);
-  }
-  return used;
 }
 
 /** Whether something that goes away is still in use, so that it has to stay. */
@@ -1125,8 +1095,6 @@ function partOf(state: ProjectState, places: readonly Place[]): ProjectState {
   for (const { kind, at } of places) {
     const id = at[1] as string;
     if (kind === "assets" && state.assets) part.assets = state.assets;
-    if (kind === "libraries" && state.libraries) part.libraries = state.libraries;
-    if (kind === "lock" && state.lock) part.lock = state.lock;
     if (kind === "notes" && state.notes) part.notes = state.notes;
     if (kind === "scene") pick(state.scenes, id, part.scenes as Record<string, never>);
     if (kind === "sound") pick(state.sounds, id, part.sounds as Record<string, never>);
@@ -1459,25 +1427,8 @@ export function planMerge(
   let heldMore = 0;
   const holdConflicts: Unnamed[] = [];
   const holdProblems: Problem[] = [];
-  const keepLibraries = new Set<string>();
   const relist = new Set<string>();
 
-  /** What the folder took out of the list of libraries that is still in use goes back in. */
-  const withUsedLibraries = (patch: Patch): Patch => {
-    if (keepLibraries.size === 0 || patch.path.length !== 1 || patch.path[0] !== "libraries") {
-      return patch;
-    }
-    const now = patch.op === "set" ? ((patch.value as Libraries).libraries ?? []) : [];
-    const back = (before.libraries?.libraries ?? []).filter(
-      ({ id }) => keepLibraries.has(id) && !now.some((each) => each.id === id),
-    );
-    if (back.length === 0) return patch;
-    const value = {
-      ...(patch.op === "set" ? (patch.value as Libraries) : before.libraries),
-      libraries: [...now, ...back],
-    };
-    return { op: "set", path: patch.path, value };
-  };
   /** A timeline that stays stays in the list of the manifest, where it was. */
   const withListed = (patch: Patch): Patch => {
     if (relist.size === 0 || patch.op !== "set" || patch.path.join("/") !== "manifest/timelines") {
@@ -1519,7 +1470,7 @@ export function planMerge(
         orphans.push(free);
         continue;
       }
-      const patch = withListed(withUsedLibraries(free));
+      const patch = withListed(free);
       if (!isUser(origin) && isTagChange(patch)) {
         personal.push(patch);
       } else {
@@ -1550,7 +1501,6 @@ export function planMerge(
   const waits = () =>
     waiting.size +
     heldMore +
-    keepLibraries.size +
     relist.size +
     docs.filter(({ blocked }) => blocked).length;
   let admitted = admit();
@@ -1600,27 +1550,6 @@ export function planMerge(
       admitted = admit();
       continue;
     }
-    const listOf = (libraries: Libraries | undefined) =>
-      new Set((libraries?.libraries ?? []).map(({ id }) => id));
-    const nowListed = listOf(state.libraries);
-    const unlisted = [...listOf(before.libraries)].filter((id) => !nowListed.has(id));
-    if (unlisted.length > 0) {
-      const inUse = librariesUsedIn(state);
-      const stillUsed = unlisted.filter((id) => inUse.has(id) && !keepLibraries.has(id));
-      if (stillUsed.length > 0) {
-        const doc = byFile.get("libraries.json");
-        if (doc && doc.change.text === undefined) {
-          const message = "外面删掉了库的列表，但项目还在用里面的库，先不删";
-          block(doc, warningAt("still-in-use", doc.at, message, doc.change.path));
-        } else {
-          for (const id of stillUsed) keepLibraries.add(id);
-        }
-        if (waits() === known) return unsettled(["libraries"]);
-        admitted = admit();
-        continue;
-      }
-    }
-
     // What the folder starts to point at, that only the editor took away.
     const uses = [...new Set(paths.flatMap((path) => danglingAt(state, path)))].flatMap((link) => {
       if (pointedBefore.has(link)) return [];
@@ -1783,11 +1712,6 @@ export function planMerge(
     const message = `外面删掉了${named(before, path)}，但项目还在用它，先不删`;
     problems.push(warningAt("still-in-use", path, message));
   }
-  const libraryPaths = [...keepLibraries].map((id) => ["libraries", "libraries", id]);
-  for (const path of libraryPaths) {
-    const message = `外面删掉了${named(before, path)}，但项目还在用它，先不删`;
-    problems.push(warningAt("still-in-use", path, message, "libraries.json"));
-  }
   for (const id of relist) {
     const message = `时间轴“${id}”留着，清单里也留着它`;
     problems.push(warningAt("kept-listed", ["manifest", "timelines"], message, MANIFEST_FILE));
@@ -1795,7 +1719,6 @@ export function planMerge(
 
   const held = [
     ...waiting.values(),
-    ...libraryPaths,
     ...docs.flatMap((doc) => (doc.blocked?.some(isInUse) ? [doc.at] : [])),
   ];
   const files = changes.map(({ path, base, text }): MergedFile => {

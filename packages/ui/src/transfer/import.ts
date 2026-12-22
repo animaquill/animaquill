@@ -18,7 +18,6 @@ import type { TransferStep } from "./export.ts";
 /** What a project still points at when something it needs stayed out. */
 const POINTS_AT_NOTHING = new Set([
   "asset-missing",
-  "library-missing",
   "scene-missing",
   "sound-missing",
   "string-missing",
@@ -114,10 +113,6 @@ function consequenceOf(file: string, part: LostPart, t: TFunction): string {
       return t("transfer.lost.assets");
     case "notes":
       return t("transfer.lost.notes");
-    case "libraries":
-      return t("transfer.lost.libraries");
-    case "lock":
-      return t("transfer.lost.lock");
     case "other":
       return file;
   }

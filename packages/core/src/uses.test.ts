@@ -110,20 +110,6 @@ describe("what is missing", () => {
     expect(missing).toContainEqual(
       expect.objectContaining({ kind: "effect", type: "plugin.film-grade" }),
     );
-    expect(missing).toContainEqual(
-      expect.objectContaining({
-        kind: "transition",
-        use: "join",
-        why: expect.objectContaining({ reason: "library" }),
-        uses: [{ timeline: "main", join: "join_2", clip: "clip_logo" }],
-      }),
-    );
-    expect(missing).toContainEqual({
-      kind: "library",
-      library: "lib_7f3a",
-      item: "title-card",
-      uses: [{ timeline: "main", clip: "clip_card" }],
-    });
     // What is there is not missing, and an effect that only does not fit is a problem of its place.
     expect(missing.some((each) => each.kind === "asset" && each.id === "narration-zh")).toBe(false);
     expect(missing.some((each) => each.kind === "effect" && each.type === "blur")).toBe(false);

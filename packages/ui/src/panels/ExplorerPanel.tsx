@@ -1,4 +1,4 @@
-import { Boxes, FolderTree, Library, TriangleAlert } from "lucide-react";
+import { Boxes, FolderTree, TriangleAlert } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -38,7 +38,6 @@ const TYPES: readonly string[] = [
   ...effectResourceTypes("sound"),
   "transition",
   "effect",
-  "library",
 ];
 
 /**
@@ -89,8 +88,6 @@ export function ExplorerPanel() {
         );
       case "missing":
         return gone;
-      case "libraries":
-        return [];
     }
   };
   const { node } = snapshot;
@@ -115,9 +112,6 @@ export function ExplorerPanel() {
     if (at === "missing")
       return resources.length === 0 ? t("explorer.noMissing") : t("explorer.notes.missing");
     if (at.startsWith("built-in")) return t("explorer.notes.built-in");
-    if (at === "libraries") {
-      return textOf(t, `explorer.notes.${at.replace(".", "_")}`, at);
-    }
     return undefined;
   };
   const note = noteOf(node);
@@ -134,54 +128,52 @@ export function ExplorerPanel() {
         />
         <div className={styles.main}>
           {note && <p className={styles.note}>{note}</p>}
-          {node !== "libraries" && (
-            <div className={styles.browser}>
-              <ResourceBrowser<ExplorerItem>
-                tab="explorer"
-                label={t("explorer.list", { node: nodeName(node) })}
-                searchLabel={t("explorer.search")}
-                resources={resources}
-                types={TYPES}
-                defaultGrouping="type"
-                typeName={(type) => resourceTypeName(t, type)}
-                unavailable={() => undefined}
-                Icon={ResourcePicture}
-                selected={snapshot.selected}
-                revealed={snapshot.revealed}
-                pointed={snapshot.pointed}
-                onSelect={(resource) => explorer.select(resource.id)}
-                onActivate={(resource) => workbench.openResource(resource.id, resource.name)}
-                menu={menu}
-                {...(node === "missing" && { empty: t("explorer.noMissing") })}
-                {...(node === "project.effects" && { empty: t("explorer.emptyUsed.effects") })}
-                {...(node === "project.soundEffects" && {
-                  empty: t("explorer.emptyUsed.soundEffects"),
-                })}
-                canDrag={({ data }) =>
-                  data.kind === "transition" ||
-                  data.kind === "effect" ||
-                  (data.kind === "project" && canDragProjectItem(data.item))
-                }
-                onDragStart={({ data, id }, event) => {
-                  if (data.kind === "project") startProjectItemDrag(data.item, event);
-                  else if (data.kind === "transition") startTransitionDrag(data.item, id, event);
-                  else if (data.kind === "effect") startEffectDrag(data.item, event);
-                }}
-                onDragEnd={({ data, id }, dropped) => {
-                  if (data.kind === "transition") endTransitionDrag(timeline);
-                  else if (data.kind === "effect") endEffectDrag(timeline);
-                  if (dropped) habits.used(id);
-                }}
-              />
-            </div>
-          )}
+          <div className={styles.browser}>
+            <ResourceBrowser<ExplorerItem>
+              tab="explorer"
+              label={t("explorer.list", { node: nodeName(node) })}
+              searchLabel={t("explorer.search")}
+              resources={resources}
+              types={TYPES}
+              defaultGrouping="type"
+              typeName={(type) => resourceTypeName(t, type)}
+              unavailable={() => undefined}
+              Icon={ResourcePicture}
+              selected={snapshot.selected}
+              revealed={snapshot.revealed}
+              pointed={snapshot.pointed}
+              onSelect={(resource) => explorer.select(resource.id)}
+              onActivate={(resource) => workbench.openResource(resource.id, resource.name)}
+              menu={menu}
+              {...(node === "missing" && { empty: t("explorer.noMissing") })}
+              {...(node === "project.effects" && { empty: t("explorer.emptyUsed.effects") })}
+              {...(node === "project.soundEffects" && {
+                empty: t("explorer.emptyUsed.soundEffects"),
+              })}
+              canDrag={({ data }) =>
+                data.kind === "transition" ||
+                data.kind === "effect" ||
+                (data.kind === "project" && canDragProjectItem(data.item))
+              }
+              onDragStart={({ data, id }, event) => {
+                if (data.kind === "project") startProjectItemDrag(data.item, event);
+                else if (data.kind === "transition") startTransitionDrag(data.item, id, event);
+                else if (data.kind === "effect") startEffectDrag(data.item, event);
+              }}
+              onDragEnd={({ data, id }, dropped) => {
+                if (data.kind === "transition") endTransitionDrag(timeline);
+                else if (data.kind === "effect") endEffectDrag(timeline);
+                if (dropped) habits.used(id);
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/** The tree of sources: built in, this project with its kinds and what is missing, libraries. */
+/** The tree of sources: built in, this project with its kinds and what is missing. */
 function SourceTree({
   node,
   missingCount,
@@ -218,7 +210,6 @@ function SourceTree({
     "built-in": <Boxes size={14} aria-hidden />,
     project: <FolderTree size={14} aria-hidden />,
     missing: <TriangleAlert size={14} aria-hidden />,
-    libraries: <Library size={14} aria-hidden />,
   };
   // In one line, as where the tab is narrow, the one chosen is in sight.
   useEffect(() => {

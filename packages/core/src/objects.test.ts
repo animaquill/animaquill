@@ -80,7 +80,6 @@ describe("the size of media", () => {
     ["no facts about the file", state(), image],
     ["only half of them", state({ width: 640 }), image],
     ["a file it does not know", state(), { kind: "image", media: { asset: "nope" } }],
-    ["a file of a library", state(), { kind: "image", media: { library: "l", path: "a.png" } }],
     ["no file at all", state(), color],
   ])("is not known with %s", (_, project, source) => {
     expect(naturalSizeOf(project, clip(source))).toBeUndefined();

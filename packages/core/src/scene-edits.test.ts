@@ -652,13 +652,6 @@ describe("a clip of a scene", () => {
     expect(code(run("clip.update", { timeline: "main", clip: "c", changes }))).toBe("not-found");
     expect(state().timelines["main"]?.clips["c"]?.source).toEqual(color);
   });
-
-  it("can be something from a library, which is not in the project", () => {
-    const { track, run, ok } = open();
-    const source = { kind: "scene", library: "l", resource: "r" };
-    const clip = { start: "0", duration: "1", source };
-    ok(run("clip.add", { timeline: "main", track, ...clip }));
-  });
 });
 
 describe("a locked project", () => {

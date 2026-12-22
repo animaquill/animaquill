@@ -38,14 +38,6 @@ function missingResource(t: TFunction, missing: MissingResource): Resource<Explo
         ),
         keywords: [missing.id],
       };
-    case "library":
-      return {
-        ...base,
-        id: `missing:library:${missing.library}:${missing.item}`,
-        type: "library",
-        name: missing.item.slice(missing.item.lastIndexOf("/") + 1),
-        keywords: [missing.library, missing.item],
-      };
     case "effect":
       return { ...base, id: `missing:effect:${missing.type}`, type: "effect", name: missing.type };
     case "transition":

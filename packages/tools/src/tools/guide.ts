@@ -138,7 +138,6 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "format/agents.md": "AGENTS.md: the instructions for AI that a project keeps",
   "format/素材": "assets",
   "format/字符串表": "string tables, for translations",
-  "format/库": "libraries",
   "format/批注": "notes",
   "format/校验和问题": "checks and problems",
   "format/导出和导入": "export and import",

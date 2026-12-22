@@ -5,8 +5,8 @@ import { withId, type ProjectProblem } from "./model.ts";
 /**
  * Clips that use an asset, scene or sound that the project does not have: a clip pasted from another
  * project, a file written elsewhere or two people at once can do that. The clip shows or plays
- * nothing of it. What libraries, effects and transitions that are not there do is told elsewhere:
- * libraries by `unsupported-library`, the others where they are used.
+ * nothing of it. What effects and transitions that are not there do is told where
+ * they are used.
  */
 export const REFERENCE_CODES = ["asset-missing", "scene-missing", "sound-missing"] as const;
 

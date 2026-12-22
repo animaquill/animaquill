@@ -138,12 +138,6 @@ describe("what points at nothing", () => {
     expect(danglingAt(state, ["assets", "gone"])).toEqual([]);
   });
 
-  it("is not about media from a library", () => {
-    const source = { kind: "image", media: { library: "l", path: "a.png" } };
-    const { state } = project((timeline) => withSource(timeline, source));
-    expect(danglingAt(state, CLIP)).toEqual([]);
-  });
-
   it("is a join without its clips or track", () => {
     const join = { from: "c", to: "e", track: "k", transition: { type: "fade", duration: "1" } };
     const { state, track } = project(() => ({ joins: { t: join } }));

@@ -664,8 +664,6 @@ function placeOfFile(path: string): Path {
   const fixed: Record<string, Path> = {
     "animaquill.json": ["manifest"],
     "assets.json": ["assets"],
-    "libraries.json": ["libraries"],
-    "libraries.lock.json": ["lock"],
     "notes.json": ["notes"],
   };
   if (Object.hasOwn(fixed, path)) return fixed[path] as Path;

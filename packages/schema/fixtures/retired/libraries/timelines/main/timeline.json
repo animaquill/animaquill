@@ -1,0 +1,72 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_all", "duration": "10" }
+  ],
+  "tracks": [
+    {
+      "id": "track_video",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "clip_title",
+          "start": "0",
+          "duration": "4",
+          "source": { "kind": "scene", "scene": "title" },
+          "properties": {
+            "param.logo": { "library": "lib_7f3a", "path": "assets/logo.png" },
+            "param.other": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": { "asset": "logo" }
+                },
+                {
+                  "time": "1",
+                  "value": { "library": "lib_7f3a", "path": "assets/logo.png" }
+                }
+              ]
+            },
+            "param.size": 64
+          }
+        },
+        {
+          "id": "clip_card",
+          "start": "4",
+          "duration": "3",
+          "source": { "kind": "scene", "library": "lib_7f3a", "resource": "title-card" }
+        },
+        {
+          "id": "clip_logo",
+          "start": "7",
+          "duration": "3",
+          "source": {
+            "kind": "image",
+            "media": { "library": "lib_7f3a", "path": "assets/logo.png" }
+          }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_a",
+          "from": "clip_title",
+          "to": "clip_card",
+          "type": "fade",
+          "duration": "0.5"
+        }
+      ]
+    },
+    {
+      "id": "track_audio",
+      "kind": "audio",
+      "clips": [
+        {
+          "id": "clip_hit",
+          "start": "1",
+          "duration": "1",
+          "source": { "kind": "sound", "library": "lib_7f3a", "resource": "hit", "output": "hit" }
+        }
+      ]
+    }
+  ]
+}

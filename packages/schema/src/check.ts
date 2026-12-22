@@ -334,7 +334,6 @@ export function checkProject(project: Project): Problem[] {
   const languages = new Set(manifest.languages.map((language) => language.id));
   const formats = new Set(manifest.formats.map((format) => format.id));
   const assets = project.assets?.assets ?? {};
-  const libraries = new Set(project.libraries?.libraries.map((library) => library.id));
   const masterLanguage = manifest.languages[0]?.id;
   const masterStrings = masterLanguage ? project.locales.get(masterLanguage)?.strings : undefined;
 
@@ -377,21 +376,9 @@ export function checkProject(project: Project): Problem[] {
       ),
     );
   }
-  for (const library of project.libraries?.libraries ?? []) {
-    if (!library.followLatest && !project.lock?.libraries[library.id]) {
-      problems.push(
-        warning("library-unlocked", "libraries.lock.json", library.id, `库没有锁定：${library.id}`),
-      );
-    }
-  }
-
   const checkMedia = (media: MediaRef, file: string, path: string) => {
-    if ("asset" in media) {
-      if (!(media.asset in assets)) {
-        problems.push(warning("asset-missing", file, path, `没有这个素材：${media.asset}`));
-      }
-    } else if (!libraries.has(media.library)) {
-      problems.push(warning("library-missing", file, path, `没有关联这个库：${media.library}`));
+    if (!(media.asset in assets)) {
+      problems.push(warning("asset-missing", file, path, `没有这个素材：${media.asset}`));
     }
   };
 
@@ -411,23 +398,15 @@ export function checkProject(project: Project): Problem[] {
         break;
       case "scene": {
         const scene = fields["scene"] as string | undefined;
-        const library = fields["library"] as string | undefined;
         if (scene && !project.scenes.has(scene)) {
           problems.push(warning("scene-missing", file, path, `没有这个场景：${scene}`));
-        }
-        if (library && !libraries.has(library)) {
-          problems.push(warning("library-missing", file, path, `没有关联这个库：${library}`));
         }
         break;
       }
       case "sound": {
         const sound = fields["sound"] as string | undefined;
-        const library = fields["library"] as string | undefined;
         if (sound && !project.sounds.has(sound)) {
           problems.push(warning("sound-missing", file, path, `没有这个声音：${sound}`));
-        }
-        if (library && !libraries.has(library)) {
-          problems.push(warning("library-missing", file, path, `没有关联这个库：${library}`));
         }
         break;
       }

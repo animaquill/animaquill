@@ -11,7 +11,6 @@ export const PROJECT_GROUPS = [
   "languages",
   "cover",
   "fonts",
-  "libraries",
   "agents",
   "storage",
 ] as const;

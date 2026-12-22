@@ -14,6 +14,8 @@ import {
 } from "./basics.ts";
 import {
   currentChange,
+  currentValueChanges,
+  currentValues,
   isRecord,
   isRetiredSource,
   isRetiredTransition,
@@ -85,31 +87,14 @@ const KnownSource = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("video"), media: MediaRef }),
   z.strictObject({ kind: z.literal("image"), media: MediaRef }),
   z.strictObject({ kind: z.literal("audio"), media: MediaRef }),
-  /** Real HTML, CSS, SVG and JavaScript from scenes/, or a scene template of a library. */
-  z
-    .strictObject({
-      kind: z.literal("scene"),
-      scene: Id.optional(),
-      library: Id.optional(),
-      resource: Id.optional(),
-    })
-    .refine(
-      ({ scene, library, resource }) => (scene ? !library && !resource : library && resource),
-      "场景要写 scene，或者同时写 library 和 resource",
-    ),
-  /** Sound made by code in sounds/ or in a library. One program can have several outputs. */
-  z
-    .strictObject({
-      kind: z.literal("sound"),
-      sound: Id.optional(),
-      library: Id.optional(),
-      resource: Id.optional(),
-      output: z.string().min(1).optional(),
-    })
-    .refine(
-      ({ sound, library, resource }) => (sound ? !library && !resource : library && resource),
-      "声音要写 sound，或者同时写 library 和 resource",
-    ),
+  /** Real HTML, CSS, SVG and JavaScript from scenes/. */
+  z.strictObject({ kind: z.literal("scene"), scene: Id }),
+  /** Sound made by code in sounds/. One program can have several outputs. */
+  z.strictObject({
+    kind: z.literal("sound"),
+    sound: Id,
+    output: z.string().min(1).optional(),
+  }),
   /** Another timeline. It follows the language and format of the one it is in. */
   z.strictObject({ kind: z.literal("timeline"), timeline: Id }),
   z.strictObject({ kind: z.literal("color"), color: Color }),
@@ -215,11 +200,13 @@ const RETIRED_TRANSITIONS = "transitions";
 /** Fields of tracks, and of their mix: what they sent to buses, and which bus they went to. */
 const RETIRED_TRACK_FIELDS = [RETIRED_TRANSITIONS, "sends", "output"];
 
-/** A clip as a file has it, without fades and transitions that the format has no more. */
+/** A clip as a file has it, without fades, transitions and values that the format has no more. */
 function currentClip(value: unknown): unknown {
   const clip = without(RETIRED_CLIP_FIELDS)(value);
   if (!isRecord(clip)) return clip;
-  return without(["enter", "exit"].filter((edge) => isRetiredTransition(clip[edge])))(clip);
+  const gone = ["enter", "exit"].filter((edge) => isRetiredTransition(clip[edge]));
+  const properties = currentValues(clip["properties"]);
+  return without(gone)(properties === clip["properties"] ? clip : { ...clip, properties });
 }
 
 /**
@@ -444,13 +431,18 @@ function checkTimeline(
 /** A change a version makes, with the master value it was based on. */
 const Change = <T extends z.ZodType>(value: T) => z.strictObject({ value, base: value.optional() });
 
-/** What a version changes about a clip, without a source that the format has no more. */
+/** What a version changes about a clip, without a source and values that the format has no more. */
 function currentChanges(value: unknown): unknown {
   if (!isRecord(value)) return value;
   const source = currentChange(value["source"], isRetiredSource);
-  if (source === value["source"]) return value;
-  const { source: _source, ...rest } = value;
-  return source === undefined ? rest : { ...rest, source };
+  const properties = currentValueChanges(value["properties"]);
+  if (source === value["source"] && properties === value["properties"]) return value;
+  const { source: _source, properties: _properties, ...rest } = value;
+  return {
+    ...rest,
+    ...(source !== undefined && { source }),
+    ...(properties !== undefined && { properties }),
+  };
 }
 
 const ClipFields = z.strictObject({

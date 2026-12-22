@@ -8,7 +8,6 @@ import {
   FileText,
   Globe,
   HardDrive,
-  Library,
   Lock,
   Monitor,
   Music,
@@ -37,7 +36,6 @@ import {
   FontsGroup,
   GeneralGroup,
   LanguagesGroup,
-  LibrariesGroup,
   PictureGroup,
   SoundGroup,
   TimelinesGroup,
@@ -54,7 +52,6 @@ const ICONS: Readonly<Record<ProjectGroup, ComponentType<{ size?: number }>>> = 
   languages: Globe,
   cover: BookImage,
   fonts: Type,
-  libraries: Library,
   agents: Bot,
   storage: HardDrive,
 };
@@ -246,8 +243,6 @@ function GroupPage(props: {
       return <CoverGroup store={props.store} locked={props.locked} />;
     case "fonts":
       return <FontsGroup store={props.store} />;
-    case "libraries":
-      return <LibrariesGroup store={props.store} />;
     case "agents":
       return <AgentsGroup store={props.store} locked={props.locked} />;
     case "storage":

@@ -2,14 +2,14 @@ import { z } from "zod";
 import { Id, LanguageId } from "./basics.ts";
 import {
   Assets,
-  Libraries,
-  LibrariesLock,
   Locale,
   ManifestFile,
   Notes,
   type ProjectManifest,
-  SceneManifest,
-  SoundManifest,
+  SceneFile,
+  type SceneManifest,
+  SoundFile,
+  type SoundManifest,
 } from "./documents.ts";
 import { stringifyDocument } from "./json.ts";
 import { checkProject } from "./check.ts";
@@ -44,8 +44,6 @@ export interface TimelineFiles {
 export interface Project {
   readonly manifest: ProjectManifest;
   readonly assets?: Assets;
-  readonly libraries?: Libraries;
-  readonly lock?: LibrariesLock;
   readonly notes?: Notes;
   readonly timelines: ReadonlyMap<string, TimelineFiles>;
   readonly scenes: ReadonlyMap<string, SceneManifest>;
@@ -58,13 +56,11 @@ export const MANIFEST_FILE = "animaquill.json";
 const DOCUMENTS: readonly (readonly [RegExp, z.ZodType])[] = [
   [/^animaquill\.json$/, ManifestFile],
   [/^assets\.json$/, Assets],
-  [/^libraries\.json$/, Libraries],
-  [/^libraries\.lock\.json$/, LibrariesLock],
   [/^notes\.json$/, Notes],
   [/^timelines\/[^/]+\/timeline\.json$/, Timeline],
   [/^timelines\/[^/]+\/overrides\/[^/]+\.json$/, Overrides],
-  [/^scenes\/[^/]+\/scene\.json$/, SceneManifest],
-  [/^sounds\/[^/]+\/sound\.json$/, SoundManifest],
+  [/^scenes\/[^/]+\/scene\.json$/, SceneFile],
+  [/^sounds\/[^/]+\/sound\.json$/, SoundFile],
   [/^locales\/[^/]+\.json$/, Locale],
 ];
 
@@ -245,12 +241,10 @@ export function readProject(files: ProjectFiles): ReadResult {
   const project: Project = {
     manifest,
     ...optional("assets", read("assets.json", Assets)),
-    ...optional("libraries", read("libraries.json", Libraries)),
-    ...optional("lock", read("libraries.lock.json", LibrariesLock)),
     ...optional("notes", read("notes.json", Notes)),
     timelines,
-    scenes: collect(/^scenes\/([^/]+)\/scene\.json$/, SceneManifest),
-    sounds: collect(/^sounds\/([^/]+)\/sound\.json$/, SoundManifest),
+    scenes: collect(/^scenes\/([^/]+)\/scene\.json$/, SceneFile),
+    sounds: collect(/^sounds\/([^/]+)\/sound\.json$/, SoundFile),
     locales: collect(/^locales\/([^/]+)\.json$/, Locale, LanguageId),
   };
 
@@ -265,8 +259,6 @@ export function writeProject(project: Project): Map<string, string> {
   };
   write(MANIFEST_FILE, project.manifest);
   write("assets.json", project.assets);
-  write("libraries.json", project.libraries);
-  write("libraries.lock.json", project.lock);
   write("notes.json", project.notes);
   for (const [id, timeline] of project.timelines) {
     write(`timelines/${id}/timeline.json`, timeline.document);

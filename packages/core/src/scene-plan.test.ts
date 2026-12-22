@@ -84,16 +84,6 @@ describe("a scene in the render plan", () => {
     expect(plan().layers).toEqual([]);
   });
 
-  it("is left out for a template of a library, which comes later", () => {
-    const { store, run, plan } = setup();
-    const main = store.getState().timelines["main"];
-    const track = main && orderedTracks(main).find(({ kind }) => kind === "video")?.id;
-    const source = { kind: "scene", library: "l", resource: "r" };
-    const clip = { id: "c", start: "0", duration: "1", source };
-    run("clip.add", { timeline: "main", track, ...clip });
-    expect(plan().layers).toEqual([]);
-  });
-
   it("tells scenes what they are shown as", () => {
     const { plan } = setup({ width: 1280, height: 720, fps: "30000/1001" });
     expect(plan().scenes).toEqual({

@@ -7,7 +7,7 @@ import {
   type TimelineState,
 } from "@animaquill/core";
 import { describeMissing, describeMissingEffect, parseTime, toSeconds } from "@animaquill/schema";
-import { FileQuestion, Library } from "lucide-react";
+import { FileQuestion } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -48,11 +48,7 @@ export function ResourcePicture({ resource, playing }: ResourceIconProps<Explore
         <EffectIcon resource={as(resource, data.item)} playing={playing} />
       );
     case "missing":
-      return data.missing.kind === "library" ? (
-        <Library size={24} aria-hidden />
-      ) : (
-        <FileQuestion size={24} aria-hidden />
-      );
+      return <FileQuestion size={24} aria-hidden />;
   }
 }
 
@@ -459,13 +455,7 @@ function ResourceDetails({
         ? describeMissingEffect(gone.why)
         : gone.kind === "transition"
           ? describeMissing(gone.why)
-          : gone.kind === "library"
-            ? t("explorer.missing.library", {
-                library: gone.library,
-                item: gone.item,
-                interpolation: { escapeValue: false },
-              })
-            : t(`explorer.missing.${gone.kind}`, { id: gone.id }),
+          : t(`explorer.missing.${gone.kind}`, { id: gone.id }),
     );
   } else {
     fields.push([t("explorer.fields.from"), t("explorer.from.built-in")]);

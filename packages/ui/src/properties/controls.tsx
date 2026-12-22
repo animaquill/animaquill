@@ -183,7 +183,7 @@ function plainText(value: Value): string {
   if (Array.isArray(value)) return value.join(", ");
   if (typeof value !== "object") return String(value);
   if ("asset" in value) return value.asset;
-  return "string" in value ? value.string : value.path;
+  return value.string;
 }
 
 export function PlainValue({ row, format }: ControlProps) {

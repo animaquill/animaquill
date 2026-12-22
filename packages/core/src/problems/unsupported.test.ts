@@ -64,57 +64,6 @@ describe("what this editor does not do yet", () => {
     expect(said({ tracks: [video([color("red")])] })).toEqual([]);
   });
 
-  it("says what comes from a library, whichever way it does", () => {
-    const fromLibrary = { library: "lib", path: "a.png" };
-    const setup = {
-      tracks: [
-        video(
-          [
-            clip("image", { kind: "image", media: fromLibrary }),
-            clip("scene", { kind: "scene", library: "lib", resource: "card" }, { start: "5" }),
-            color("enter", {
-              start: "10",
-              enter: { library: "lib", resource: "wipe", duration: "1" },
-            }),
-            clip(
-              "value",
-              { kind: "scene", scene: "s" },
-              {
-                start: "15",
-                properties: { "param.logo": { keys: [{ time: "0", value: fromLibrary }] } },
-              },
-            ),
-            color("before", { start: "20" }),
-            color("after", { start: "25" }),
-          ],
-          {
-            joins: [
-              {
-                id: "j",
-                from: "before",
-                to: "after",
-                library: "lib",
-                resource: "ink",
-                duration: "1",
-              },
-            ],
-          },
-        ),
-      ],
-    };
-    expect(said(setup).toSorted()).toEqual(
-      [
-        'unsupported-library image {"library":"lib"} picture',
-        'unsupported-library scene {"library":"lib"} picture',
-        'unsupported-library enter {"library":"lib"} picture',
-        'unsupported-library value {"library":"lib"} picture',
-        'unsupported-library before {"join":"j","library":"lib"} picture',
-      ].toSorted(),
-    );
-    const own = clip("own", { kind: "image", media: { asset: "logo" } });
-    expect(said({ tracks: [video([own])] })).toEqual([]);
-  });
-
   it("says once for a track of captions that they are not drawn", () => {
     const line = (id: string, start: string) =>
       clip(id, { kind: "caption", text: "字" }, { start, duration: "2" });

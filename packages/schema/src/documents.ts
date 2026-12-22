@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   Color,
   Duration,
-  HttpsUrl,
   Id,
   LanguageId,
   Rate,
@@ -12,6 +11,7 @@ import {
   sortKeys,
   without,
 } from "./basics.ts";
+import { currentParams, isRecord } from "./retired.ts";
 import { Value } from "./values.ts";
 
 const Language = z.strictObject({
@@ -205,36 +205,6 @@ export const Assets = z.strictObject({
   assets: z.record(Id, z.preprocess(without(RETIRED_ASSET_FIELDS), Asset)).overwrite(sortKeys),
 });
 
-/** libraries.json */
-export const Libraries = z.strictObject({
-  libraries: z.array(
-    z.strictObject({
-      id: Id,
-      type: z.enum(["assets", "experience"]),
-      source: HttpsUrl,
-      /** A branch or a release to follow. */
-      track: z.string().min(1),
-      /** When two libraries offer the same thing, the lower number wins. */
-      priority: z.number().int().optional(),
-      /** Own libraries can follow the latest state while they are being worked on. */
-      followLatest: z.boolean().optional(),
-    }),
-  ),
-});
-
-/** libraries.lock.json: what makes a render repeatable even when a library moves on. */
-export const LibrariesLock = z.strictObject({
-  libraries: z
-    .record(
-      Id,
-      z.strictObject({
-        commit: z.string().regex(/^[0-9a-f]{7,64}$/, "要写成 Git 提交的十六进制编号"),
-        integrity: z.string().regex(/^sha256-[A-Za-z0-9+/=_-]+$/, "要写成 sha256-…"),
-      }),
-    )
-    .overwrite(sortKeys),
-});
-
 const ParamType = z.enum(["text", "number", "color", "boolean", "choice", "asset"]);
 
 const Param = z.strictObject({
@@ -284,6 +254,17 @@ export const SoundManifest = z.strictObject({
   /** Named results of one program, for example one per kind of effect. */
   outputs: z.array(z.string().min(1)).optional(),
 });
+
+/** What a scene or a sound was, without what the format has no more. See `SceneFile`. */
+const currentManifest = (value: unknown): unknown => {
+  if (!isRecord(value)) return value;
+  const params = currentParams(value["params"]);
+  return params === value["params"] ? value : { ...value, params };
+};
+
+/** scene.json and sound.json as files, which can still have what the format has no more. */
+export const SceneFile = z.preprocess(currentManifest, SceneManifest);
+export const SoundFile = z.preprocess(currentManifest, SoundManifest);
 
 /** locales/<language>.json */
 export const Locale = z.strictObject({
@@ -352,8 +333,6 @@ export const Notes = z.strictObject({
 export type ProjectManifest = z.output<typeof ProjectManifest>;
 export type Asset = z.output<typeof Asset>;
 export type Assets = z.output<typeof Assets>;
-export type Libraries = z.output<typeof Libraries>;
-export type LibrariesLock = z.output<typeof LibrariesLock>;
 export type SceneManifest = z.output<typeof SceneManifest>;
 export type SoundManifest = z.output<typeof SoundManifest>;
 export type Locale = z.output<typeof Locale>;

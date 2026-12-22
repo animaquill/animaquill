@@ -1,0 +1,5 @@
+{
+  "assets": {
+    "logo": { "kind": "image", "path": "assets/logo.png" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "标题",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "logo",
+      "name": "标志",
+      "type": "asset",
+      "default": { "library": "lib_7f3a", "path": "assets/logo.png" }
+    },
+    { "id": "size", "name": "大小", "type": "number", "default": 48 }
+  ]
+}

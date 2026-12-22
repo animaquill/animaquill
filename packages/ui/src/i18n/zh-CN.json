@@ -310,8 +310,6 @@
       "override": "时间轴 {{id}} 的版本调整 {{version}}：这个语言或画幅的改动不会带入。",
       "assets": "素材清单：所有素材都不会带入，用到素材的片段没有画面和声音，素材要重新导入。",
       "notes": "批注：全部不会带入。",
-      "libraries": "库的关联：全部不会带入，用到库的片段没有内容。",
-      "lock": "库的版本记录：不会带入，库可能换成别的版本。",
       "scene": "场景 {{id}}：不会带入，用到它的片段没有内容。它的代码文件还在项目里。",
       "sound": "声音 {{id}}：不会带入，用到它的片段没有声音。它的代码文件还在项目里。",
       "locale": "语言 {{id}} 的文字：全部不会带入，用到这些文字的地方会空着。"
@@ -2048,8 +2046,6 @@
       "noise-not-applicable": "{{path}} 是{{type}}，抖动只能加在数字上，这里的抖动不起作用",
       "scene-param-id": "参数“{{name}}”的 ID 不能用作属性路径，片段不能给它赋值，也不能打关键帧。ID 只能用英文字母、数字、下划线和连字符",
       "unsupported-timeline-clip": "嵌套的时间轴“{{timeline}}”这一版还不显示，预览和导出里都没有它",
-      "unsupported-library": "用到了库“{{library}}”里的内容，这一版还不能取库里的东西，预览和导出里没有它",
-      "unsupported-library-join": "衔接转场“{{join}}”是库“{{library}}”里的转场，这一版还不能取库里的东西，预览和导出里没有它",
       "asset-missing": "用到的素材“{{asset}}”不在项目里，片段里没有它的画面和声音",
       "scene-missing": "用到的场景“{{scene}}”不在项目里，片段没有画面",
       "sound-missing": "用到的声音“{{sound}}”不在项目里，片段没有声音",
@@ -2570,8 +2566,7 @@
     "recent": "最近用过",
     "sources": {
       "built-in": "内置",
-      "project": "本项目",
-      "library": "素材库"
+      "project": "本项目"
     },
     "untagged": "没有标签",
     "notFound": "没有找到“{{query}}”",
@@ -2586,8 +2581,7 @@
       "sound": "代码生成的声音",
       "file": "其他文件",
       "transition": "转场",
-      "effect": "效果",
-      "library": "素材库里的资源"
+      "effect": "效果"
     }
   },
   "transitionPanel": {
@@ -2760,16 +2754,14 @@
       "project_sounds": "声音",
       "project_effects": "效果",
       "project_soundEffects": "声音效果",
-      "missing": "缺失的资源",
-      "libraries": "关联的素材库"
+      "missing": "缺失的资源"
     },
     "missingCount": "缺失的资源（{{count}}）",
     "search": "搜索资源",
     "list": "{{node}}的资源",
     "notes": {
       "built-in": "编辑器自带的转场、过渡和效果，只读。",
-      "missing": "文件找不到、素材库没装、或者这一版的编辑器不认识的资源。片段还留着，找回来就能用。",
-      "libraries": "还不能关联素材库，以后再做。"
+      "missing": "文件找不到，或者这一版的编辑器不认识的资源。片段还留着，找回来就能用。"
     },
     "noMissing": "没有缺失的资源。",
     "emptyUsed": {
@@ -2856,8 +2848,7 @@
       "moved": "在 {{found}} 找到了一模一样的文件。",
       "asset": "项目里没有这个素材了（{{id}}），但还有片段在用。",
       "scene": "项目里没有这个场景了（{{id}}），但还有片段在用。",
-      "sound": "项目里没有这个声音了（{{id}}），但还有片段在用。",
-      "library": "素材库“{{library}}”里的 {{item}}：这一版还不能用素材库。"
+      "sound": "项目里没有这个声音了（{{id}}），但还有片段在用。"
     },
     "missingName": {
       "asset": "不在了的素材 {{id}}",
@@ -4355,7 +4346,6 @@
       "languages": "语言和版本",
       "cover": "封面",
       "fonts": "字体",
-      "libraries": "关联的库",
       "storage": "存放位置",
       "agents": "给 AI 的说明"
     },
@@ -4557,20 +4547,6 @@
       },
       "languages": "每种语言用的字体",
       "noFont": "没有指定"
-    },
-    "libraries": {
-      "intro": "编辑器还不会取库里的内容，库的第一版做好后在这里管理。这里只列出 libraries.json 里写的库。",
-      "none": "没有关联库",
-      "type": "类型",
-      "types": {
-        "assets": "素材库",
-        "experience": "经验库"
-      },
-      "source": "来源",
-      "track": "跟着",
-      "pinned": "固定的存档",
-      "followLatest": "跟随最新",
-      "notPinned": "没有固定（会列进问题）"
     },
     "storage": {
       "kind": {

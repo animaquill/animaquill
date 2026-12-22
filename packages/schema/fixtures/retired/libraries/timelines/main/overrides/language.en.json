@@ -1,0 +1,17 @@
+{
+  "scope": { "language": "en" },
+  "clips": {
+    "clip_title": {
+      "start": { "value": "0.5", "base": "0" },
+      "properties": {
+        "param.logo": {
+          "value": { "asset": "logo" },
+          "base": { "library": "lib_7f3a", "path": "assets/logo.png" }
+        },
+        "param.size": {
+          "value": { "library": "lib_7f3a", "path": "assets/logo.png" }
+        }
+      }
+    }
+  }
+}

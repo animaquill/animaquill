@@ -220,9 +220,7 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
       case "recent":
         return t("resources.recent");
       case "source":
-        return key.source.kind === "library"
-          ? key.source.name
-          : t(`resources.sources.${key.source.kind}`);
+        return t(`resources.sources.${key.source.kind}`);
       case "tag":
         return key.tag ?? t("resources.untagged");
       case "type":

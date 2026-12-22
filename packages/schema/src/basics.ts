@@ -28,10 +28,7 @@ export const Color = z
   .regex(/^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, "颜色要写成 #rrggbb 或 #rrggbbaa")
   .overwrite((color) => color.toLowerCase());
 
-/** Only https: Git would run a command for an ext:: address, and projects are not trusted. */
-export const HttpsUrl = z.string().regex(/^https:\/\/\S+$/, "只支持 https 地址");
-
-/** A file inside the project or library. It can never point outside. */
+/** A file inside the project. It can never point outside. */
 export const RelativePath = z
   .string()
   .min(1)

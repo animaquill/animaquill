@@ -12,7 +12,7 @@ export type ProblemSeverity = "error" | "warning" | "check";
 export type ProblemSource =
   /** A document that does not fit the format. */
   | "format"
-  /** Something that is referred to and is not there: a file of an asset, a scene, a library. */
+  /** Something that is referred to and is not there: a file of an asset, a scene. */
   | "reference"
   /** What the format has and this editor does not do yet, see `unsupported.ts`. */
   | "unsupported"

@@ -141,13 +141,6 @@ export function describeProjectProblem(
       ...asText,
     });
   }
-  if (code === "unsupported-library" && params["join"] !== undefined) {
-    return t("problems.codes.unsupported-library-join", {
-      ...params,
-      defaultValue: code,
-      ...asText,
-    });
-  }
   if (code === "unsupported-audio-effect" || code === "ease-params-invalid") {
     const part = code === "unsupported-audio-effect" ? params["where"] : params["reason"];
     const key = `problems.codes.${code}.${part}`;
