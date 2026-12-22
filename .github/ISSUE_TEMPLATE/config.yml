@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题 / Security
+    url: https://github.com/animaquill/animaquill/security/advisories/new
+    about: 私下报告，不要开公开的 Issue / Report it privately
+  - name: 提问和交流 / Questions
+    url: https://github.com/animaquill/animaquill/discussions
+    about: 怎么用、分享作品 / How to use it, and what you made

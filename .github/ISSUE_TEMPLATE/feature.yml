@@ -1,0 +1,16 @@
+name: 想要的功能 / Feature request
+description: 想做什么、现在卡在哪
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 想做的事 / What you want to do
+      description: 要做出什么样的视频，现在是怎么绕过去的
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 希望是什么样（可选） / How it could work (optional)
+      description: 别的软件里的做法、截图

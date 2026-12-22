@@ -1,0 +1,39 @@
+name: 出问题了 / Bug
+description: 编辑器、命令行或 MCP 不按预期工作
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 做了哪几步、看到什么、本来以为会怎样。有截图或录屏更好。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: 编辑器的“设置 › 关于”里有
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: 怎么用的 / How you run it
+      options:
+        - 网页版 / Web app
+        - npx animaquill
+        - 自己部署的 / Self-hosted
+        - MCP 或命令行 / MCP or command line
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 浏览器和系统 / Browser and OS
+      placeholder: Chrome 150，Windows 11
+  - type: textarea
+    id: report
+    attributes:
+      label: 错误报告 / Report
+      description: 有的话贴在这里：编辑器的“运行情况”里能复制报告。这里是公开的，贴之前看一眼有没有不想公开的内容。
