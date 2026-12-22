@@ -17,6 +17,7 @@ export {
   SCENE_POLICY,
   SCENE_SANDBOX,
   scenePage,
+  sceneHeaders,
   scenePolicyHeader,
 } from "./policy.ts";
 export {

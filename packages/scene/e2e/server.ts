@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { build, type Rollup } from "vite";
-import { compositorFrameSource, scenePage, scenePolicyHeader } from "../src/policy.ts";
+import { compositorFrameSource, scenePage, sceneHeaders } from "../src/policy.ts";
 import { sceneRuntime } from "../src/vite.ts";
 import { COMPOSITOR, EDITOR, OUTSIDE, PORT, SCENES } from "./hosts.ts";
 
@@ -63,7 +63,7 @@ function send(
   response: ServerResponse,
   body: string,
   type: string,
-  headers: Record<string, string> = {},
+  headers: Readonly<Record<string, string>> = {},
 ) {
   response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", ...headers });
   response.end(body);
@@ -109,7 +109,7 @@ const server = createServer((request, response) => {
   if ((SCENES as readonly string[]).includes(origin)) {
     if (pathname === "/scene.html") {
       const scene = scenePage(readFileSync(here("../page/scene.html"), "utf8"), [EDITOR]);
-      send(response, scene, HTML, { "Content-Security-Policy": scenePolicyHeader() });
+      send(response, scene, HTML, sceneHeaders());
     } else {
       response.writeHead(404);
       response.end();

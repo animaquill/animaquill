@@ -1,8 +1,10 @@
 import code from "virtual:animaquill-scene-runtime";
+import soundCode from "virtual:animaquill-sound-runtime";
 import {
   MESSAGE_RULES,
   OriginPool,
   SceneHost,
+  SoundHost,
   WATCHDOG_RULES,
   type SceneFailure,
   type SceneHostOptions,
@@ -17,6 +19,7 @@ import type { Call, OpenScene, PictureInfo, Reply, SceneInfo } from "./messages.
  */
 const origins = new OriginPool(SCENES, COMPOSITOR);
 const runtime = new Blob([code], { type: "text/javascript" });
+const soundRuntime = new Blob([soundCode], { type: "text/javascript" });
 
 /**
  * A message only gets built when `data` is read, which is what can do damage. So that is what tests
@@ -190,6 +193,28 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   close: (id: number) => {
     sceneOf(id).host.close();
     scenes.delete(id);
+  },
+  /** Makes a sound from one module, and says how that went. */
+  sound: async (source: string) => {
+    const problems: SceneProblem[] = [];
+    const outcome = await new SoundHost({
+      mount: document.body,
+      origins,
+      runtime: soundRuntime,
+      load: {
+        entry: "sounds/test/main.js",
+        files: new Map([["sounds/test/main.js", new Blob([source])]]),
+        duration: 1,
+        frames: 48000,
+        sampleRate: 48000,
+        maxChannels: 2,
+        seed: 1,
+        params: {},
+        limitMs: 20_000,
+      },
+      onProblem: (problem) => problems.push(problem),
+    }).run();
+    return { ok: outcome?.ok, reason: outcome && !outcome.ok ? outcome.reason : "", problems };
   },
   /** The editor found out which frame keeps writing to it. */
   evict: (index: number) => {

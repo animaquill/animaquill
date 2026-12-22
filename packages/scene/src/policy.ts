@@ -35,6 +35,49 @@ export const scenePolicyHeader = (policy: Readonly<Record<string, string>> = SCE
     .join("; ");
 
 /**
+ * Everything the scene page is sent with. Wherever a scene site is served from has to send all of it.
+ *
+ * The policy above does not know WebRTC, and the browser gets a connection ready for a page to go to
+ * before the policy around it says no. Asking for a name is enough to say something. So
+ * `Connection-Allowlist` closes the network of the page as a whole, also of the frames and workers
+ * it makes. A browser that does not know it is left with the policy and with `sealRealm`.
+ */
+export const sceneHeaders = (): Readonly<Record<string, string>> => ({
+  "Content-Security-Policy": scenePolicyHeader(),
+  "Connection-Allowlist": "()",
+  "Permissions-Policy": NO_PERMISSIONS.map((name) => `${name}=()`).join(", "),
+});
+
+/** What a scene has no use for: devices, accounts, and what the browser does on behalf of a page. */
+const NO_PERMISSIONS = [
+  "accelerometer",
+  "bluetooth",
+  "camera",
+  "clipboard-read",
+  "clipboard-write",
+  "display-capture",
+  "encrypted-media",
+  "geolocation",
+  "gyroscope",
+  "hid",
+  "identity-credentials-get",
+  "local-fonts",
+  "local-network-access",
+  "magnetometer",
+  "microphone",
+  "midi",
+  "payment",
+  "publickey-credentials-create",
+  "publickey-credentials-get",
+  "screen-wake-lock",
+  "serial",
+  "storage-access",
+  "usb",
+  "window-management",
+  "xr-spatial-tracking",
+] as const;
+
+/**
  * The scene page of a deployment, from the file in `page/`. `editors` are the origins of the pages
  * it may run under. Any other site could put the page in a frame and start it. A frame with no origin
  * cannot be told apart by what the server gets to see, so the page looks at `location.ancestorOrigins`

@@ -1,4 +1,4 @@
-import { compositorFrameSource, scenePolicyHeader } from "@animaquill/scene/policy";
+import { compositorFrameSource, sceneHeaders } from "@animaquill/scene/policy";
 
 /**
  * The sites the editor runs on. Each is an origin of its own: the editor, the compositor in a frame
@@ -182,7 +182,7 @@ export function siteHeaders(sites: Sites): SiteHeaders {
       "Access-Control-Allow-Origin": "*",
       "Content-Security-Policy": compositorPolicy(sites),
     },
-    scene: { "Content-Security-Policy": scenePolicyHeader() },
+    scene: sceneHeaders(),
   };
 }
 

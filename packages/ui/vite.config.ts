@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SCENE_PAGE_PATH, scenePage, scenePolicyHeader } from "@animaquill/scene";
+import { SCENE_PAGE_PATH, scenePage, sceneHeaders } from "@animaquill/scene";
 import { sceneRuntime } from "@animaquill/scene/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, searchForWorkspaceRoot, type Connect, type Plugin } from "vite";
@@ -29,7 +29,7 @@ function scenePageOnEveryHost(): Plugin {
         return;
       }
       response.setHeader("Content-Type", "text/html; charset=utf-8");
-      response.setHeader("Content-Security-Policy", scenePolicyHeader());
+      for (const [name, value] of Object.entries(sceneHeaders())) response.setHeader(name, value);
       response.end(scenePage(readFileSync(path, "utf8"), [EDITOR]));
     });
   };

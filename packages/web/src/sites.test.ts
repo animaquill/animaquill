@@ -78,6 +78,7 @@ describe("policies", () => {
     expect(headers.editor["Content-Security-Policy"]).toBe(editorPolicy(deployed));
     expect(headers.compositor["Access-Control-Allow-Origin"]).toBe("*");
     expect(headers.scene["Content-Security-Policy"]).toContain("sandbox allow-scripts");
+    expect(headers.scene["Connection-Allowlist"]).toBe("()");
     expect(headers.editor["Access-Control-Allow-Origin"]).toBeUndefined();
     expect(() => siteHeaders({ ...deployed, compositor: deployed.editor })).toThrow();
   });

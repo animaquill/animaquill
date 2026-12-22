@@ -58,6 +58,7 @@ describe("what a problem says", () => {
         "slow-work",
         "too-many-problems",
         "top-layer",
+        "javascript-frame",
         "unclosed-script",
         "worker-import-cycle",
         "worker-timing",

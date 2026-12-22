@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { compositorFrameSource, SCENE_POLICY, scenePage, scenePolicyHeader } from "./policy.ts";
+import {
+  compositorFrameSource,
+  SCENE_POLICY,
+  scenePage,
+  sceneHeaders,
+  scenePolicyHeader,
+} from "./policy.ts";
 
 describe("the scene page's policy", () => {
   it("is the policy that was tested", () => {
@@ -23,6 +29,15 @@ describe("the scene page's policy", () => {
 
   it("gives the document no origin, and so no storage", () => {
     expect(SCENE_POLICY.sandbox).not.toContain("allow-same-origin");
+  });
+
+  it("closes the network of the page as a whole, and everything a page can ask people for", () => {
+    const headers = sceneHeaders();
+    expect(headers["Content-Security-Policy"]).toBe(scenePolicyHeader());
+    expect(headers["Connection-Allowlist"]).toBe("()");
+    const permissions = (headers["Permissions-Policy"] ?? "").split(", ");
+    expect(permissions).toEqual(expect.arrayContaining(["bluetooth=()", "payment=()", "usb=()"]));
+    expect(permissions.filter((permission) => !/^[a-z-]+=\(\)$/.test(permission))).toEqual([]);
   });
 
   it("does not try to name the pages around it, which nothing could match", () => {

@@ -212,6 +212,7 @@ describe("the server", () => {
     expect(status).toBe(200);
     expect(headers["content-security-policy"]).toBe(scenePolicyHeader());
     expect(headers["content-security-policy"]).toContain("sandbox allow-scripts");
+    expect(headers["connection-allowlist"]).toBe("()");
     expect(headers["content-type"]).toBe("text/html; charset=utf-8");
     expect(body).toContain('data-editors="[&quot;http://animaquill.localhost:7651&quot;]"');
     for (const path of [

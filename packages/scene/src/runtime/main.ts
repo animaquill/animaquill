@@ -21,6 +21,7 @@ import { SceneClock } from "./clock.ts";
 import { installFileAccess } from "./files.ts";
 import { ProblemLog } from "./problems.ts";
 import { installRandom } from "./random.ts";
+import { sealRealm } from "./seal.ts";
 import {
   describeDocument,
   enterStage,
@@ -533,6 +534,7 @@ async function waitForSize(): Promise<void> {
 
 async function main(): Promise<void> {
   listen();
+  sealRealm(() => problems.report({ kind: "api", code: "javascript-frame" }));
   installTime(clock);
   keepHistory();
   keepDrawings();

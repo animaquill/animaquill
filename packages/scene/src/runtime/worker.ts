@@ -1,5 +1,6 @@
 import { installIntl, installMeasures, installTemporal, clockDate } from "./time.ts";
 import { fillRandom, randomUuid, seededRandom } from "./random.ts";
+import { sealRealm } from "./seal.ts";
 
 /** What a worker gets to know about the scene it belongs to. */
 interface WorkerSetup {
@@ -15,6 +16,7 @@ interface WorkerSetup {
 /** What it takes from the runtime. These travel as text too, each of them on its own. */
 interface WorkerTools {
   readonly preludeText: typeof preludeText;
+  readonly sealRealm: typeof sealRealm;
   readonly installMeasures: typeof installMeasures;
   readonly seededRandom: typeof seededRandom;
   readonly fillRandom: typeof fillRandom;
@@ -46,6 +48,7 @@ interface WorkerTimer {
  * This function travels as text, so it has to stay on its own, with nothing from outside.
  */
 function setUpWorker(setup: WorkerSetup, tools: WorkerTools): void {
+  tools.sealRealm();
   const FRAME_MS = 16;
   const { files, base, seed, epoch, global } = setup;
   const scope = self as unknown as Record<string, unknown> & {
@@ -238,6 +241,7 @@ function preludeText(
 export function workerPrelude(setup: WorkerSetup): string {
   return preludeText(setUpWorker, setup, {
     preludeText,
+    sealRealm,
     installMeasures,
     seededRandom,
     fillRandom,
