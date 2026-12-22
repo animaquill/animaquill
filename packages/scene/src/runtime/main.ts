@@ -4,7 +4,13 @@ import { MESSAGE_RULES, weightOf } from "../budget.ts";
 import { startCapture, type Capture } from "./capture.ts";
 import { loadProject, type LoadedProject } from "../loader/project.ts";
 import { pathOfVirtual } from "../loader/paths.ts";
-import { RUNTIME_VERSION, type FromScene, type SceneLoad, type ToScene } from "../protocol.ts";
+import {
+  pixelSizeOf,
+  RUNTIME_VERSION,
+  type FromScene,
+  type SceneLoad,
+  type ToScene,
+} from "../protocol.ts";
 import { AnimationClock } from "./animations.ts";
 import { ClipValues, CodeObjects, SceneParams } from "./content.ts";
 import { ObjectPlaces } from "./places.ts";
@@ -335,6 +341,7 @@ const transport = new Transport(clock, {
     await contentReady(true);
     await capture?.take(clock.frame);
   },
+  retake: async () => capture?.take(clock.frame),
   seeked: (request, frame, stateful) => send({ type: "seeked", request, frame, stateful }),
   needsReplay: (request, frame) => send({ type: "needs-replay", request, frame }),
   position: (frame) => send({ type: "position", frame }),
@@ -395,6 +402,10 @@ function onMessage(event: MessageEvent<ToScene>): void {
       send({ type: "texts", request: data.request, ...measured });
       break;
     }
+    case "resolution":
+      capture?.resize(pixelSizeOf(scene.view, data.capture));
+      if (ready) transport.retake();
+      break;
     case "ping":
       send({ type: "pong", nonce: data.nonce });
       break;
@@ -479,7 +490,7 @@ function useStage(): void {
   if (staged) return;
   staged = true;
   if (scene.stage !== "canvas") return;
-  capture = startCapture(enterStage(scene.view), {
+  capture = startCapture(enterStage(pixelSizeOf(scene.view, scene.capture)), {
     send: (picture) => postToCompositor({ type: "frame", ...picture }, "*", [picture.image]),
     report: (code) => problems.report({ kind: "api", code }),
     sleep,

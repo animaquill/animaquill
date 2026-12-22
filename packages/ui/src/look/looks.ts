@@ -1,6 +1,12 @@
 import { buildRenderPlan, type ProjectState, type RenderPlan } from "@animaquill/core";
 import type { ChatImageStore } from "@animaquill/host";
-import { StillFailed, type LookResult, type LookSpec, type StillFailure } from "@animaquill/render";
+import {
+  StillFailed,
+  type FullPicture,
+  type LookResult,
+  type LookSpec,
+  type StillFailure,
+} from "@animaquill/render";
 import {
   LOOK_SIDES,
   type LookAnswer,
@@ -37,8 +43,11 @@ export interface LookCompositor {
 }
 
 export interface FrameLooksOptions {
-  /** A compositor of its own, for the project as it is in `state`, drawing `plan`. */
-  readonly compositor: (state: ProjectState, plan: RenderPlan) => LookCompositor;
+  /**
+   * A compositor of its own, for the project as it is in `state`, drawing `plan`, which is a smaller
+   * picture or a part of `full`.
+   */
+  readonly compositor: (state: ProjectState, plan: RenderPlan, full: FullPicture) => LookCompositor;
   readonly images: ChatImageStore;
   /** What people do with the computer now, which AI gives way to. */
   readonly busy: () => "playing" | "exporting" | undefined;
@@ -91,6 +100,12 @@ export function lookPlan(
     height: Math.max(1, Math.round(base.height * scale)),
   };
 }
+
+/**
+ * What a plan draws where nothing makes it smaller: the scenes in a look are told of that size, so
+ * that what their code draws is what an export has, however small or close the look is.
+ */
+const fullOf = ({ width, height, camera }: RenderPlan): FullPicture => ({ width, height, camera });
 
 /** Why a picture has nothing, in the words of the tools. */
 function failureOf(error: unknown): LookFailure {
@@ -197,11 +212,8 @@ export class FrameLooks {
       }
       let compositor: LookCompositor | undefined;
       try {
-        compositor = this.#options.compositor(state, {
-          ...plan,
-          width: size.width,
-          height: size.height,
-        });
+        const drawn = { ...plan, width: size.width, height: size.height };
+        compositor = this.#options.compositor(state, drawn, fullOf(plan));
         const result = await compositor.look({
           cells: [{ seconds, marks: [] }],
           columns: 1,
@@ -287,9 +299,10 @@ export class FrameLooks {
     try {
       await this.#free(signal);
       this.#set({ kind: "rendering", done, total });
-      const after = this.#options.compositor(request.state, plan);
+      const after = this.#options.compositor(request.state, plan, fullOf(now));
       compositors.push(after);
-      const earlier = before && request.before && this.#options.compositor(request.before, before);
+      const earlier =
+        before && request.before && this.#options.compositor(request.before, before, fullOf(was));
       if (earlier) compositors.push(earlier);
       const stop = () => {
         for (const compositor of compositors) compositor.dispose();

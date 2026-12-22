@@ -74,6 +74,13 @@ class FakeHost implements Host {
     this.values.push(channels);
   }
 
+  /** How many pixels a unit of its pictures should take, in the order it was told. */
+  resolutions: number[] = [];
+
+  resolution(capture: number): void {
+    this.resolutions.push(capture);
+  }
+
   evict(source: unknown): void {
     this.evicted.push(source);
   }
@@ -106,9 +113,9 @@ class FakeHost implements Host {
     this.options.onFailure?.(all as SceneFailure);
   }
 
-  picture(frame = 0): FakeImage {
+  picture(frame = 0, capture = this.resolutions.at(-1) ?? this.options.load.capture): FakeImage {
     const image = new FakeImage();
-    this.options.onPicture?.({ frame, image: image as unknown as ImageBitmap });
+    this.options.onPicture?.({ frame, image: image as unknown as ImageBitmap, capture });
     return image;
   }
 }
@@ -638,6 +645,99 @@ describe("the view of a scene", () => {
       "transform.height": { kind: "still", value: 0 },
     } as never;
     expect(viewOf(layer("a", { channels }), planOf())).toMatchObject({ width: 1, height: 1 });
+  });
+});
+
+describe("how sharp a scene is captured", () => {
+  const FULL = { width: 1920, height: 1080 };
+  const at = (plan: RenderPlan, scale: number): RenderPlan => ({
+    ...plan,
+    width: 1920 * scale,
+    height: 1080 * scale,
+  });
+
+  it("changes while it runs, and its code sees the size of the export all along", () => {
+    const { scenes, hosts, plan } = showing();
+    expect(hosts[0]?.options.load).toMatchObject({ view: { pixelRatio: 1 }, capture: 1 });
+    for (const scale of [0.5, 0.25, 1]) scenes.follow(at(plan, scale), 12, undefined, FULL);
+    expect(hosts).toHaveLength(1);
+    expect(hosts[0]?.resolutions).toEqual([0.5, 0.25, 1]);
+    scenes.follow(plan, 13, undefined, FULL);
+    expect(hosts[0]?.resolutions).toHaveLength(3);
+  });
+
+  it("is what the plan has when it starts, with the ratio of the whole picture", () => {
+    const { scenes, hosts } = setup();
+    scenes.handle(CONTENT);
+    scenes.follow(at(planOf(layer("a")), 0.25), 12, undefined, FULL);
+    expect(hosts[0]?.options.load).toMatchObject({ view: { pixelRatio: 1 }, capture: 0.25 });
+    expect(hosts[0]?.resolutions).toEqual([]);
+  });
+
+  it("goes by the camera of the plan, and the ratio by the one of the export", () => {
+    const { scenes, hosts } = setup();
+    scenes.handle(CONTENT);
+    const close = { ...planOf(layer("a")), camera: { "camera.zoom": { kind: "still", value: 4 } } };
+    scenes.follow(close as RenderPlan, 12, undefined, { ...FULL, camera: {} });
+    expect(hosts[0]?.options.load).toMatchObject({ view: { pixelRatio: 1 }, capture: 4 });
+  });
+
+  it("does start over for an export of another size, which code can tell", () => {
+    const { scenes, hosts, plan } = showing();
+    scenes.follow(at(plan, 2), 12);
+    expect(hosts).toHaveLength(2);
+    expect(hosts[1]?.options.load).toMatchObject({ view: { pixelRatio: 2 }, capture: 2 });
+  });
+
+  it("also changes for the one that is on its way to take over", () => {
+    const { scenes, hosts, plan } = showing();
+    const changed = planOf(layer("a", { source: source({ revision: "r2" }) }));
+    scenes.follow(changed, 12, undefined, FULL);
+    scenes.handle({ ...CONTENT, revision: "r2" });
+    scenes.follow(at(changed, 0.5), 12, undefined, FULL);
+    expect(plan).not.toBe(changed);
+    expect(hosts.map(({ resolutions }) => resolutions)).toEqual([[0.5], [0.5]]);
+  });
+
+  it("shows the picture there is until one with the new pixels comes", () => {
+    const { scenes, hosts, plan } = showing();
+    const old = hosts[0]?.picture(60);
+    scenes.follow(at(plan, 0.5), 12, undefined, FULL);
+    expect(scenes.pictureOf("a")?.image).toBe(old);
+    const sharp = hosts[0]?.picture(60);
+    expect(scenes.pictureOf("a")?.image).toBe(sharp);
+  });
+
+  it("does not go back to a picture with the old pixels that comes late", () => {
+    const { scenes, hosts, plan } = showing();
+    scenes.follow(at(plan, 0.5), 12, undefined, FULL);
+    const now = hosts[0]?.picture(60, 0.5);
+    const late = hosts[0]?.picture(60, 1);
+    expect(late?.closed).toBe(true);
+    expect(now?.closed).toBe(false);
+    expect(scenes.pictureOf("a")?.image).toBe(now);
+  });
+
+  it("counts for the picture of one frame: the same frame with other pixels is not it", async () => {
+    const { scenes, hosts, plan } = showing();
+    hosts[0]?.picture(60);
+    scenes.follow(at(plan, 0.5), 12, undefined, FULL);
+    const exact = scenes.exactPicture("a");
+    let done = false;
+    void exact.then(() => (done = true));
+    hosts[0]?.picture(60, 1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(done).toBe(false);
+    const wanted = hosts[0]?.picture(60, 0.5);
+    expect((await exact).image).toBe(wanted);
+  });
+
+  it("does not wait for another picture where the pixels come out the same", async () => {
+    const { scenes, hosts, plan } = showing();
+    const image = hosts[0]?.picture(60);
+    scenes.follow({ ...plan, height: 1080.1 }, 12, undefined, FULL);
+    expect((await scenes.exactPicture("a")).image).toBe(image);
   });
 });
 
@@ -1235,7 +1335,7 @@ describe("what comes from the editor", () => {
 describe("a held picture", () => {
   it("closes when it was replaced and nobody holds it", () => {
     const image = new FakeImage();
-    const picture = new HeldPicture(image as unknown as ImageBitmap, 0);
+    const picture = new HeldPicture(image as unknown as ImageBitmap, 0, 1);
     picture.hold();
     picture.hold();
     picture.replace();

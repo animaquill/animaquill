@@ -6,14 +6,15 @@ import {
   type MessageRules,
 } from "./budget.ts";
 import { OriginPool } from "./origins.ts";
+import { PictureSizes } from "./picture-sizes.ts";
 import { SCENE_PAGE_PATH, SCENE_SANDBOX } from "./policy.ts";
 import {
   isRegistration,
-  pixelSizeOf,
   readFromScene,
   readPicture,
   RUNTIME_VERSION,
   type FromScene,
+  type MeasuredPicture,
   type SceneLoad,
   type ScenePicture,
   type SceneProblem,
@@ -108,7 +109,7 @@ export interface SceneHostOptions {
   /** Where a playing scene got to. */
   readonly onPosition?: (frame: number) => void;
   /** What it looks like now. Whoever gets a picture has to close it. */
-  readonly onPicture?: (picture: ScenePicture) => void;
+  readonly onPicture?: (picture: MeasuredPicture) => void;
   /**
    * What its code registered, and the elements of its page with an id, as JSON. Nothing but its
    * length was checked: it is for `readRegistrationText`.
@@ -136,7 +137,9 @@ interface Frame {
   readonly focus: TokenBucket;
   readonly pictures: TokenBucket;
   /** The picture of a frame that has not taken over yet. */
-  held: ScenePicture | undefined;
+  held: MeasuredPicture | undefined;
+  /** Which sizes its pictures can have. */
+  sizes: PictureSizes;
   ready: boolean;
   /** Where it last said it was. */
   position: number;
@@ -183,6 +186,8 @@ export class SceneHost {
   #wanted: number | undefined;
   #base: TimeBase | undefined;
   readonly #channels = new Map<string, Readonly<Record<string, unknown>>>();
+  /** How many pixels of its pictures a unit of the world should take. */
+  #resolution: number;
   /** Whether it says where the objects of its code are. A new frame gets told as well. */
   #handles = false;
   readonly #pending: PendingSeek[] = [];
@@ -201,6 +206,7 @@ export class SceneHost {
 
   constructor(options: SceneHostOptions) {
     this.#options = options;
+    this.#resolution = options.load.capture;
     this.#rules = options.rules ?? WATCHDOG_RULES;
     this.#strikes = new Strikes(this.#rules.strikes, this.#rules.forgiveAfterMs);
     this.#replays = this.#replayBucket();
@@ -310,6 +316,22 @@ export class SceneHost {
   }
 
   /**
+   * Captures it with this many pixels for a unit of the world from now on. It goes on as it is: no
+   * page loads and no code runs. Until a picture of that size came, the ones before go on coming.
+   */
+  resolution(capture: number): void {
+    if (capture === this.#resolution) return;
+    this.#resolution = capture;
+    for (const frame of [this.#current, this.#next]) {
+      if (frame) this.#askForSize(frame, frame.sizes.want(capture));
+    }
+  }
+
+  #askForSize(frame: Frame, capture: number | undefined): void {
+    if (capture !== undefined) this.#send(frame, { type: "resolution", capture });
+  }
+
+  /**
    * Asks it to say where the objects of its code are, from now on, whenever that changes while it
    * stands still, or to stop. Only for the clip that somebody has selected.
    */
@@ -415,6 +437,7 @@ export class SceneHost {
       focus: new TokenBucket(FOCUS_BURST, FOCUS_PER_SECOND, now),
       pictures: new TokenBucket(messageRules.burstPictures, messageRules.picturesPerSecond, now),
       held: undefined,
+      sizes: new PictureSizes(this.#options.load.view, this.#resolution),
       ready: false,
       position: 0,
       asked: new Map(),
@@ -547,19 +570,21 @@ export class SceneHost {
       this.#fail(frame, "flood");
       return;
     }
-    const { width, height } = pixelSizeOf(this.#options.load.view);
-    if (image.width !== width || image.height !== height) {
+    const arrival = frame.sizes.arrived(image.width, image.height);
+    if (arrival.kind !== "picture") {
       image.close();
-      this.#fail(frame, "oversized");
+      if (arrival.kind === "wrong") this.#fail(frame, "oversized");
       return;
     }
+    this.#askForSize(frame, arrival.ask);
+    const measured = { ...picture, capture: arrival.capture };
     if (frame === this.#next) {
       frame.held?.image.close();
-      frame.held = picture;
-    } else this.#show(picture);
+      frame.held = measured;
+    } else this.#show(measured);
   }
 
-  #show(picture: ScenePicture): void {
+  #show(picture: MeasuredPicture): void {
     if (this.#options.onPicture) this.#options.onPicture(picture);
     else picture.image.close();
   }
@@ -582,11 +607,18 @@ export class SceneHost {
       return;
     }
     frame.dog.enter("loading");
+    // What was wanted by now goes along with everything else it starts with.
+    frame.sizes = new PictureSizes(this.#options.load.view, this.#resolution);
     this.#send(frame, {
       type: "boot",
       runtime: RUNTIME_VERSION,
       code: this.#options.runtime,
-      scene: { ...this.#options.load, stage, values: this.#values() },
+      scene: {
+        ...this.#options.load,
+        capture: this.#resolution,
+        stage,
+        values: this.#values(),
+      },
     });
   }
 

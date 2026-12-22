@@ -51,6 +51,147 @@ test.describe("capture", () => {
     expect((await scene.info()).pictures.at(-1)).toMatchObject({ width: 853, height: 480 });
   });
 
+  /** Text, boxes, an animation and a canvas of its own, and a counter that code going again would show. */
+  const RICH = `<!doctype html><style>
+    body { background: #234; color: #fff; font: 37px sans-serif }
+    #grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; width: 900px }
+    #box { position: absolute; left: 100px; top: 500px; width: 80px; height: 80px; background: #f80;
+      animation: move 2s linear both }
+    @keyframes move { to { transform: translateX(900px) rotate(200deg) } }
+    canvas { position: absolute; left: 1000px; top: 300px; width: 200px; height: 200px }
+  </style><div id="grid"></div><div id="box"></div><canvas></canvas><script>
+    window.ran = { page: 0, callback: 0, frame: 0, layout: 0, resize: 0, ratio: aq.view.pixelRatio };
+    ran.page += 1;
+    document.getElementById("grid").innerHTML = "<span>格子 1.5</span>".repeat(60);
+    const canvas = document.querySelector("canvas");
+    canvas.width = canvas.height = 200 * aq.view.pixelRatio;
+    const painter = canvas.getContext("2d");
+    aq.frame((seconds) => {
+      ran.callback += 1;
+      painter.reset();
+      painter.fillStyle = "#0fc";
+      painter.arc(canvas.width / 2, canvas.width / 2, canvas.width * (0.2 + seconds / 10), 0, 7);
+      painter.fill();
+    });
+    requestAnimationFrame(function step() { ran.frame += 1; requestAnimationFrame(step); });
+    addEventListener("resize", () => (ran.resize += 1));
+    new ResizeObserver(() => (ran.layout += 1)).observe(document.getElementById("grid"));
+  </script>`;
+
+  const ranIn = (scene: Awaited<ReturnType<typeof pageScene>>) =>
+    scene.read(() => {
+      const boxes = [...document.querySelectorAll("#box, #grid, #grid > *")].map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return [left, top, width, height];
+      });
+      return { ran: (window as unknown as { ran: object }).ran, boxes };
+    });
+
+  const newest = async (scene: Awaited<ReturnType<typeof pageScene>>, width: number) => {
+    await expect
+      .poll(async () => (await scene.info()).pictures.at(-1)?.width, { intervals: [20] })
+      .toBe(width);
+    return (await scene.info()).pictures.at(-1);
+  };
+
+  test("gets other pixels while it runs: no code runs, nothing is laid out, nothing is missed", async ({
+    page,
+  }) => {
+    const scene = await pageScene(page, RICH, { comparePictures: true });
+    await scene.seek(40);
+    const before = await ranIn(scene);
+    const frame = await scene.frame();
+    for (const capture of [0.5, 2, 0.75, 0.25, 1.5, 1]) {
+      await scene.call("resolution", capture);
+      expect(await newest(scene, 1280 * capture)).toMatchObject({
+        frame: 40,
+        height: 720 * capture,
+      });
+    }
+    expect(await ranIn(scene)).toEqual(before);
+    expect(await scene.frame()).toBe(frame);
+    const { pictures, failures, problems } = await scene.info();
+    expect(pictures).toHaveLength(7);
+    expect(failures).toEqual([]);
+    expect(problems.filter(({ code }) => code !== "canvas-layer")).toEqual([]);
+    // The same pixels again are the same picture, whatever came in between.
+    expect(pictures[0]?.hash).toBeDefined();
+    expect(pictures.at(-1)?.hash).toBe(pictures[0]?.hash);
+  });
+
+  test("shows the same frame at any number of pixels, as if it had started with them", async ({
+    page,
+  }) => {
+    const compared = { pixelRatio: 1, comparePictures: true };
+    const scene = await pageScene(page, RICH, compared);
+    await scene.seek(40);
+    const full = (await scene.info()).pictures.at(-1);
+    expect(full?.hash).toBeDefined();
+    for (const capture of [0.5, 1.5, 2]) {
+      await scene.call("resolution", capture);
+      const changed = await newest(scene, 1280 * capture);
+      const fresh = await pageScene(page, RICH, { ...compared, capture });
+      await fresh.seek(40);
+      expect((await fresh.info()).pictures.at(-1)?.hash).toBe(changed?.hash);
+      expect((await ranIn(fresh)).ran).toMatchObject({ ratio: 1 });
+      await fresh.call("close");
+      // Made as small as each other they differ by the edges, and by nothing else.
+      const small = changed?.small ?? [];
+      const off = small.map((part, index) => Math.abs(part - (full?.small?.[index] ?? 0)));
+      expect(off).toHaveLength(full?.small?.length ?? -1);
+      expect(off.reduce((sum, part) => sum + part, 0) / off.length).toBeLessThan(4);
+    }
+  });
+
+  test("asked for many sizes at once, ends up with the last, and is not taken away", async ({
+    page,
+  }) => {
+    const scene = await pageScene(page, RICH);
+    await scene.seek(40);
+    for (let step = 0; step < 60; step += 1) {
+      void scene.call("resolution", 0.3 + step / 100);
+    }
+    await scene.call("resolution", 1.25);
+    await newest(scene, 1600);
+    // On the way to another frame it is that frame that comes with the new pixels.
+    void scene.seek(50);
+    await scene.call("resolution", 0.5);
+    await expect
+      .poll(async () => (await scene.info()).pictures.at(-1), { intervals: [20] })
+      .toMatchObject({ frame: 50, width: 640 });
+    const { pictures, failures } = await scene.info();
+    expect(failures).toEqual([]);
+    expect(pictures.length).toBeLessThan(30);
+  });
+
+  test("a page that takes over after going back has the new pixels", async ({ page }) => {
+    const scene = await pageScene(page, RICH);
+    await scene.seek(40);
+    await scene.call("resolution", 0.5);
+    await newest(scene, 640);
+    expect(await scene.seek(20)).toBe(true);
+    expect((await scene.info()).pictures.at(-1)).toMatchObject({ frame: 20, width: 640 });
+  });
+
+  test("changes while it plays, and goes on playing", async ({ page }) => {
+    const scene = await pageScene(page, RICH, { pixelRatio: 1 });
+    await scene.seek(0);
+    await scene.call("play", 0);
+    await page.waitForTimeout(300);
+    await scene.call("resolution", 0.5);
+    await newest(scene, 640);
+    await page.waitForTimeout(300);
+    await scene.call("pause");
+    const { pictures, failures } = await scene.info();
+    expect(failures).toEqual([]);
+    const small = pictures.filter(({ width }) => width === 640);
+    expect(small.length).toBeGreaterThan(2);
+    // Once it changed there is no picture with the old pixels any more, and time only went on.
+    expect(pictures.slice(-small.length)).toEqual(small);
+    const frames = pictures.map(({ frame }) => frame);
+    expect(frames).toEqual(frames.toSorted((a, b) => a - b));
+  });
+
   test("the first picture does not wait for anybody to ask for a frame twice", async ({ page }) => {
     const scene = await pageScene(page, FADE);
     await scene.seek(0);

@@ -40,6 +40,7 @@ import type {
   FrameTiming,
   FrameToEncode,
   FromCompositor,
+  FullPicture,
   LookLayerTexts,
   LookMarkSpec,
   ToCompositor,
@@ -129,6 +130,8 @@ const send = (message: FromCompositor, transfer: Transferable[] = []) =>
 let plan: RenderPlan | undefined;
 /** The plan without what somebody is only trying out. A scene does not start over for that. */
 let settledPlan: RenderPlan | undefined;
+/** What the plan is a smaller picture or a part of, if it is, see "plan". */
+let full: FullPicture | undefined;
 const files = new Map<string, Blob>();
 /** What a file that stands in for a video stands in for, see "file". */
 interface StandsFor {
@@ -627,7 +630,7 @@ async function paintStill(seconds: number): Promise<void> {
   const shown = plan;
   if (!shown) throw new StillFailed({ reason: "failed", message: "No plan" });
   loop.wanted = seconds;
-  scenes.follow(settledPlan, seconds, shown);
+  scenes.follow(settledPlan, seconds, shown, full);
   const showing = shown.layers.filter((layer) => showsAt(layer, seconds));
   await closeCursorsExcept(showing);
   releaseFilesExcept(showing);
@@ -1168,6 +1171,7 @@ function handle(data: ToCompositor): void {
   }
   if (data.type === "plan") {
     plan = data.plan;
+    full = data.full;
     settledPlan = data.settled ?? data.plan;
   } else if (data.type === "channels") {
     if (plan) plan = withChannels(plan, data.layer, data);
@@ -1199,7 +1203,7 @@ function handle(data: ToCompositor): void {
   // It goes where `still` says, and a scene at the start of the plan is not worth opening for nothing.
   if (loop.exporting) return;
   try {
-    scenes.follow(settledPlan, loop.wanted, plan);
+    scenes.follow(settledPlan, loop.wanted, plan, full);
   } finally {
     // Whatever went wrong with a scene, the rest of the picture goes on.
     void refresh();

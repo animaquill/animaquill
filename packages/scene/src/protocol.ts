@@ -18,7 +18,8 @@ export interface FrameRate {
 /**
  * The view of a scene. One unit of the world is one CSS pixel, so `width` and `height` are the size
  * of the clip's box, and the size of the viewport the scene gets. `pixelRatio` is how many pixels of
- * the output that makes, which the scene's CSS never sees.
+ * the output that makes, at the full size of the output: code reads it, so it stays the same however
+ * sharp the preview is just now. How many pixels its picture gets is `SceneLoad.capture`.
  */
 export interface SceneView {
   readonly width: number;
@@ -30,10 +31,16 @@ export interface SceneView {
   readonly language: string;
 }
 
-/** How many pixels of the output a scene's picture has. The canvas it is captured from has as many. */
-export const pixelSizeOf = ({ width, height, pixelRatio }: SceneView) => ({
-  width: Math.round(width * pixelRatio),
-  height: Math.round(height * pixelRatio),
+/**
+ * How many pixels the picture of a scene has, captured with so many for a unit of the world. The
+ * canvas it is captured from has as many.
+ */
+export const pixelSizeOf = (
+  { width, height }: Pick<SceneView, "width" | "height">,
+  capture: number,
+) => ({
+  width: Math.round(width * capture),
+  height: Math.round(height * capture),
 });
 
 /** Everything a scene gets to run. It gets nothing else, so it can leak nothing else. */
@@ -49,6 +56,11 @@ export interface SceneLoad {
   /** Random numbers come from this, so that a frame always looks the same. */
   readonly seed: number;
   readonly view: SceneView;
+  /**
+   * How many pixels of its picture a unit of the world takes to begin with. That can change while it
+   * runs, see `ToScene` "resolution", and its code never hears of it.
+   */
+  readonly capture: number;
   /**
    * `canvas` puts the content into a canvas to capture it. `plain` leaves a normal page, which is
    * all a browser without capture can lay out.
@@ -201,6 +213,12 @@ export type ToScene =
   | { readonly type: "handles"; readonly on: boolean }
   /** Say where the text of the page is, on the frame it is on now. Answered by `texts`. */
   | { readonly type: "texts"; readonly request: number }
+  /**
+   * Its pictures have this many pixels for a unit of the world from now on, see `SceneLoad.capture`.
+   * The frame it is on is captured again. None of the project's code runs for that, and nothing is
+   * laid out again. Answered by a `frame` of that size.
+   */
+  | { readonly type: "resolution"; readonly capture: number }
   | { readonly type: "ping"; readonly nonce: number };
 
 /** A piece of text the page of a scene shows: its words, and its box in CSS pixels of the page. */
@@ -241,6 +259,14 @@ export interface ScenePicture {
   readonly frame: number;
   /** It belongs to whoever gets it, and has to be closed. */
   readonly image: ImageBitmap;
+}
+
+/**
+ * A picture with how many pixels a unit of the world takes on it. The scene does not say that: what
+ * it sends is measured against what it was asked for, see `PictureSizes`.
+ */
+export interface MeasuredPicture extends ScenePicture {
+  readonly capture: number;
 }
 
 /** From a scene to the compositor. */

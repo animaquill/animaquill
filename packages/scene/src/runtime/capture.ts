@@ -1,5 +1,5 @@
 import type { ScenePicture } from "../protocol.ts";
-import type { Stage } from "./stage.ts";
+import type { PixelSize, Stage } from "./stage.ts";
 
 /**
  * How long a picture waits for the browser to paint. A frame that is hidden gets no paint at all,
@@ -28,19 +28,27 @@ export interface CaptureHooks {
 export interface Capture {
   /** Goes on when the frame is on its way, or it is clear that there is not going to be a picture. */
   take(frame: number): Promise<void>;
+  /** From the next paint on, pictures have this size. Takes none by itself. */
+  resize(size: PixelSize): void;
 }
 
 /**
  * Makes pictures of the stage. This is where the browser rules for capture are: what is on the
  * screen is settled in the frame of the screen, and drawing it is only possible in the `paint` event
- * of that frame. The picture has the size of the canvas, which is the size of the output, so that
- * text gets drawn for that size and nothing has to be scaled afterwards.
+ * of that frame. The picture has the size of the canvas, so that text gets drawn for that size and
+ * nothing has to be scaled afterwards.
+ *
+ * The canvas gets another size in the `paint` event as well, right before it is drawn on. That costs
+ * no extra paint, and a picture that was asked for before has either size as a whole.
  *
  * Project code shares this page. It can draw on the canvas, which the next picture wipes out, or
  * replace these functions, which gets it the picture it deserves. Both only ever change what its
  * own scene looks like, and that is up to it anyway.
  */
-export function startCapture({ canvas, body }: Stage, hooks: CaptureHooks): Capture | undefined {
+export function startCapture(
+  { canvas, body, resize }: Stage,
+  hooks: CaptureHooks,
+): Capture | undefined {
   const context = canvas.getContext("2d") as CaptureContext | null;
   if (!context || !("drawElementImage" in context) || !("requestPaint" in canvas)) return undefined;
   const { requestPaint } = canvas as CaptureCanvas;
@@ -49,6 +57,8 @@ export function startCapture({ canvas, body }: Stage, hooks: CaptureHooks): Capt
   let onPaint: (() => void) | undefined;
   /** The frame that was asked for last, which is the only one worth another try. */
   let latest = -1;
+  /** What the canvas gets with the next paint. */
+  let size: PixelSize | undefined;
 
   canvas.addEventListener("paint", () => {
     const run = onPaint;
@@ -78,6 +88,8 @@ export function startCapture({ canvas, body }: Stage, hooks: CaptureHooks): Capt
   };
 
   const draw = () => {
+    if (size) resize(size);
+    size = undefined;
     reset.call(context);
     drawElementImage.call(context, body, 0, 0);
     drawCanvases();
@@ -117,5 +129,10 @@ export function startCapture({ canvas, body }: Stage, hooks: CaptureHooks): Capt
     }
   }
 
-  return { take };
+  return {
+    take,
+    resize: (wanted) => {
+      size = wanted;
+    },
+  };
 }

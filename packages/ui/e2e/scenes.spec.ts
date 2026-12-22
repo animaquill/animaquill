@@ -807,12 +807,15 @@ test.describe("a scene at a lower quality of the preview", () => {
     await openForScenes(page);
     await openScene(page, SLIDE);
     await expect.poll(() => ratioOf(sceneFrames(page)[0])).toEqual(["1", 1920]);
+    const [before] = sceneFrames(page);
     await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
     await page.getByRole("radio", { name: /^1\/4/ }).click();
-    // A canvas of another size takes another page, and the one before goes once that is ready.
-    await expect
-      .poll(async () => Promise.all(sceneFrames(page).map(ratioOf)), { timeout: 10_000 })
-      .toEqual([["0.25", 1920]]);
+    await expect(content(page, "preview").getByRole("button", { name: "预览画质" })).toHaveText(
+      "画质 1/4",
+    );
+    // The page stays, and what its code draws is as sharp as in an export: only the capture changes.
+    expect(sceneFrames(page)).toEqual([before]);
+    expect(await ratioOf(before)).toEqual(["1", 1920]);
     if (!canCapture) return;
     // Where the square is at the start, in a quarter of the pixels: the picture is as large as before.
     await expect

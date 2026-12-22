@@ -5,6 +5,7 @@ import {
   StillFailed,
   type EncodedChunk,
   type FrameToEncode,
+  type FullPicture,
   type FromCompositor,
   type LookResult,
   type LookSpec,
@@ -24,6 +25,8 @@ export interface ExportCompositorOptions {
   readonly setup: SceneSetup;
   /** What is saved. What somebody is only trying out does not leave the preview. */
   readonly plan: RenderPlan;
+  /** The picture as it would be exported, when the plan is a smaller one or a part of it. */
+  readonly full?: FullPicture;
   /** What the plan was made from. It does not follow the project: an export is of one moment. */
   readonly state: ProjectState;
   /** Resolves to undefined when the file is not there. */
@@ -348,10 +351,10 @@ export class ExportCompositor {
     }
     this.#saidHello = true;
     this.#watch.ready();
-    const { setup, plan } = this.#options;
+    const { setup, plan, full } = this.#options;
     this.#send({ type: "exporting" });
     this.#send({ type: "setup", ...setup });
-    this.#send({ type: "plan", plan });
+    this.#send({ type: "plan", plan, ...(full && { full }) });
     this.#ready.resolve();
   }
 

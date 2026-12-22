@@ -52,15 +52,31 @@ interface Scene {
   readonly pictures: PictureInfo[];
 }
 
-/** What a picture shows, as far as a test wants to know: here is its middle. */
-function look(frame: number, image: ImageBitmap): PictureInfo {
+const SMALL = { width: 64, height: 36 };
+
+/** All of a picture, to compare it with another one. */
+function wholeOf(painter: OffscreenCanvasRenderingContext2D, image: ImageBitmap) {
+  const all = painter.getImageData(0, 0, image.width, image.height).data.buffer;
+  let hash = 2166136261;
+  for (const pixel of new Uint32Array(all)) hash = Math.imul(hash ^ pixel, 16777619);
+  const reduced = new OffscreenCanvas(SMALL.width, SMALL.height);
+  const reducer = reduced.getContext("2d", { willReadFrequently: true });
+  if (reducer) reducer.imageSmoothingQuality = "high";
+  reducer?.drawImage(image, 0, 0, SMALL.width, SMALL.height);
+  const small = reducer?.getImageData(0, 0, SMALL.width, SMALL.height).data ?? [];
+  return { hash, small: [...small] };
+}
+
+/** What a picture shows, as far as a test wants to know: its middle, and all of it if it asks. */
+function look(frame: number, image: ImageBitmap, compare: boolean | undefined): PictureInfo {
   const { width, height } = image;
   const canvas = new OffscreenCanvas(width, height);
   const painter = canvas.getContext("2d", { willReadFrequently: true });
   painter?.drawImage(image, 0, 0);
   const middle = painter?.getImageData(width / 2, height / 2, 1, 1).data ?? [];
+  const whole = compare && painter ? wholeOf(painter, image) : undefined;
   image.close();
-  return { frame, width, height, middle: [...middle] };
+  return { frame, width, height, middle: [...middle], ...whole };
 }
 
 const scenes = new Map<number, Scene>();
@@ -104,6 +120,7 @@ function open(scene: OpenScene) {
         format: "landscape",
         language: "en",
       },
+      capture: scene.capture ?? scene.pixelRatio ?? 1,
     },
     ...(stage && { stage }),
     ...(scene.messageRules && { messageRules: { ...MESSAGE_RULES, ...scene.messageRules } }),
@@ -125,7 +142,7 @@ function open(scene: OpenScene) {
     onPosition: (frame) => positions.push(frame),
     onPicture: ({ frame, image }) => {
       if (scene.closePictures) image.close();
-      else pictures.push(look(frame, image));
+      else pictures.push(look(frame, image, scene.comparePictures));
     },
     rules: {
       ...WATCHDOG_RULES,
@@ -169,6 +186,7 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   pause: (id: number) => sceneOf(id).host.pause(),
   channels: (id: number, layer: string, channels: Readonly<Record<string, unknown>>) =>
     sceneOf(id).host.channels(layer, channels),
+  resolution: (id: number, capture: number) => sceneOf(id).host.resolution(capture),
   close: (id: number) => {
     sceneOf(id).host.close();
     scenes.delete(id);

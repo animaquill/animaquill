@@ -194,6 +194,15 @@ export interface LookResult {
   readonly texts: readonly LookLayerTexts[];
 }
 
+/**
+ * The picture as it would be exported, for a plan that has fewer pixels or shows only a part of it.
+ * Scenes get their `pixelRatio` from this, so that what their code draws is the same in all of them.
+ */
+export interface FullPicture extends Pick<RenderPlan, "width" | "height"> {
+  /** Where the camera is in it, if the plan has another one, as for a part made large. */
+  readonly camera?: RenderPlan["camera"];
+}
+
 /** From the editor to the compositor. */
 export type ToCompositor =
   | ({ readonly type: "setup" } & SceneSetup)
@@ -202,11 +211,8 @@ export type ToCompositor =
       readonly plan: RenderPlan;
       /** The project without what `plan` has on top of it, if it has anything. */
       readonly settled?: RenderPlan;
-      /**
-       * The pixels of the picture at full quality, when `plan` has fewer to make the preview
-       * faster. It still takes up as much room on the screen.
-       */
-      readonly full?: { readonly width: number; readonly height: number };
+      /** The picture as it would be exported, when `plan` is not just that. */
+      readonly full?: FullPicture;
     }
   /**
    * Where the picture goes in the frame of the compositor, in CSS pixels, however many pixels it is

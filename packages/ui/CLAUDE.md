@@ -71,6 +71,10 @@
 - 导出时总是等，播放时按设置等，页面在后台时等。
 - 出来的图存进对话的图片库，随 `ToolEntry.images` 发给模型；只给人看的标 `forPeople`。
 
+## 画面在预览里的位置
+
+- 只由 `overlay/screen.ts` 的 `placePicture` 算，合成器照 `view` 消息摆画布，手柄、指针和安全区用同一个结果：各算各的就会对不上。画多少像素由 `preview/draw-size.ts` 的 `drawSize` 定。
+
 ## 安全模式
 
 - 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。

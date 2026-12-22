@@ -1,4 +1,4 @@
-import { pixelSizeOf, type SceneLoad, type SceneView } from "../protocol.ts";
+import { type SceneLoad, type SceneView } from "../protocol.ts";
 
 /**
  * What holds the canvas that the scene gets captured from. The canvas is in a closed shadow root:
@@ -42,6 +42,16 @@ export function describeDocument({ language, format }: SceneView): void {
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
   readonly body: HTMLElement;
+  /**
+   * Gives the canvas other pixels, which wipes it. The box of the canvas on the page stays, and so
+   * does everything in it: the browser lays out nothing of the page again.
+   */
+  readonly resize: (size: PixelSize) => void;
+}
+
+export interface PixelSize {
+  readonly width: number;
+  readonly height: number;
 }
 
 /**
@@ -50,14 +60,13 @@ export interface Stage {
  * the page's own scripts and its markup land in the canvas from the start, in order, and scripts in
  * the body find everything in its final place.
  */
-export function enterStage(view: SceneView): Stage {
+export function enterStage({ width, height }: PixelSize): Stage {
   const body = document.body;
   const host = document.createElement(STAGE_TAG);
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = SHADOW_STYLE;
   const canvas = document.createElement("canvas");
-  const { width, height } = pixelSizeOf(view);
   canvas.setAttribute("content", "drawable");
   canvas.width = width;
   canvas.height = height;
@@ -66,9 +75,21 @@ export function enterStage(view: SceneView): Stage {
   document.documentElement.replaceChild(host, body);
   host.append(body);
   body.setAttribute("drawable", "");
+  // Project code runs later, and it can replace what these go through.
+  const set = (name: "width" | "height") =>
+    Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, name)?.set?.bind(canvas);
+  const setWidth = set("width");
+  const setHeight = set("height");
   // The browser only takes a child of <html> for the body.
   Object.defineProperty(Document.prototype, "body", { configurable: true, get: () => body });
-  return { canvas, body };
+  return {
+    canvas,
+    body,
+    resize: (size) => {
+      setWidth?.(size.width);
+      setHeight?.(size.height);
+    },
+  };
 }
 
 /**

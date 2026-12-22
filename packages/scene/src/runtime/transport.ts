@@ -11,6 +11,8 @@ export interface Walkable {
 export interface TransportHooks {
   /** The first frame of a `seek` got there. Goes on until what is on it is ready to be seen. */
   arrived(): Promise<void>;
+  /** Another picture of the frame as it is. No code of the project may run for it. */
+  retake(): Promise<void>;
   seeked(request: number, frame: number, stateful: boolean): void;
   needsReplay(request: number, frame: number): void;
   /** Where a playing scene got to. */
@@ -49,6 +51,8 @@ export class Transport {
    * there once more when it is there, or it would show what was before.
    */
   #again = false;
+  /** The frame has to be seen again as it is, see `retake`. */
+  #retake = false;
 
   constructor(clock: Walkable, hooks: TransportHooks) {
     this.#clock = clock;
@@ -82,6 +86,17 @@ export class Transport {
       return;
     }
     this.#wanted = this.#clock.frame;
+    void this.#walk();
+  }
+
+  /**
+   * The frame is to be seen again just as it is, for a picture with other pixels. That waits until
+   * nothing is under way: halfway to another frame it is no frame. A frame that gets there meanwhile
+   * is seen with those pixels anyway.
+   */
+  retake(): void {
+    if (this.#clock.frame < 0) return;
+    this.#retake = true;
     void this.#walk();
   }
 
@@ -122,13 +137,18 @@ export class Transport {
           else this.#cannotGoBack(wanted);
         }
         // Playing gets to the next frame anyway, with whatever changed.
-        if (!this.#again || this.#base) break;
-        this.#again = false;
-        this.#wanted = this.#clock.frame;
+        if (this.#again && !this.#base) {
+          this.#again = false;
+          this.#wanted = this.#clock.frame;
+        } else if (this.#retake) {
+          this.#retake = false;
+          await this.#hooks.retake();
+        } else break;
       }
     } catch (error) {
       this.#wanted = undefined;
       this.#again = false;
+      this.#retake = false;
       this.#hooks.broke(error);
     } finally {
       this.#walking = false;
@@ -136,6 +156,7 @@ export class Transport {
   }
 
   async #arrive(frame: number): Promise<void> {
+    this.#retake = false;
     await this.#hooks.arrived();
     // Somebody may have asked for something else in the meantime. A playing scene often gets here
     // with the next frame already wanted, and it did get here.

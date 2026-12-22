@@ -1,6 +1,6 @@
 import { ProjectStore } from "@animaquill/core";
 import { memoryChatImages } from "@animaquill/host";
-import { StillFailed, type LookSpec } from "@animaquill/render";
+import { StillFailed, type FullPicture, type LookSpec } from "@animaquill/render";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { LookRequest } from "@animaquill/tools";
 import { describe, expect, it, vi } from "vitest";
@@ -156,6 +156,26 @@ describe("frames for AI", () => {
     ]);
     expect(answer).toMatchObject({ ok: true, sees: false, shots: [{ changed: { ratio: 0.1 } }] });
     expect(answer.ok && answer.shots[0]?.picture).toBeUndefined();
+  });
+
+  it("are of the picture as it would be exported, however small or close they are", async () => {
+    const drawn: { width: number; camera: object; full: FullPicture }[] = [];
+    const { looks, look } = setUp({
+      compositor: (_, { width, camera }, full) => {
+        drawn.push({ width, camera, full });
+        return { look, dispose: () => {} };
+      },
+    });
+    const state = openStore().getState();
+    const region = { x: 0, y: 0, width: 480, height: 270 };
+    await looks.look(request(state, { size: "small", region, before: state }), true);
+    await looks.pictures({ before: state, after: state, timeline: "main", seconds: 0, side: 320 });
+    expect(drawn).toHaveLength(4);
+    for (const { width, full } of drawn) {
+      expect(width).toBeLessThan(1920);
+      expect(full).toEqual({ width: 1920, height: 1080, camera: {} });
+    }
+    expect(drawn[0]?.camera).toHaveProperty("camera.zoom");
   });
 
   it("say which moment has no picture, and why", async () => {

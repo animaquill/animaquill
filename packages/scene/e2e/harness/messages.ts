@@ -10,8 +10,12 @@ export interface OpenScene {
   readonly fps?: number;
   readonly seed?: number;
   readonly pixelRatio?: number;
+  /** How many pixels a unit of its pictures takes to begin with. The same as `pixelRatio` without. */
+  readonly capture?: number;
   /** Looking at pictures takes time, which a test about how many there are does not have. */
   readonly closePictures?: boolean;
+  /** Reads every pixel of its pictures, which takes too long for a test that plays or walks. */
+  readonly comparePictures?: boolean;
   /** Keeps asking for this frame until the scene is ready, without waiting for it. */
   readonly seekAtOnce?: number;
   /** Starts with a frame of no size, like a frame in a process that has not caught up yet. */
@@ -54,6 +58,10 @@ export interface PictureInfo {
   readonly height: number;
   /** The color in the middle of it, with its alpha. */
   readonly middle: readonly number[];
+  /** With `comparePictures`: all of its pixels as one number, to tell whether two are the same. */
+  readonly hash?: number;
+  /** With `comparePictures`: all of it made very small, as red, green, blue and alpha. */
+  readonly small?: readonly number[];
 }
 
 /** What the test can see of a scene. */

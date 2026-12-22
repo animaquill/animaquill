@@ -31,6 +31,7 @@ export {
 export type {
   FrameRate,
   FromScene,
+  MeasuredPicture,
   SceneLoad,
   ScenePicture,
   SceneProblem,

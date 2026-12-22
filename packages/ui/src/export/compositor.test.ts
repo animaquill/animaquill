@@ -151,6 +151,15 @@ describe("an export compositor", () => {
     compositor.dispose();
   });
 
+  it("says what its plan is a smaller picture or a part of, where it is one", () => {
+    const saved = plan();
+    const full = { width: 1920, height: 1080, camera: {} };
+    const compositor = open({ plan: saved, full });
+    say({ type: "ready" });
+    expect(sent()[2]).toEqual({ type: "plan", plan: saved, full });
+    compositor.dispose();
+  });
+
   it("writes through the port the compositor said hello with, which works from any window", () => {
     const compositor = open();
     const port = { postMessage: vi.fn(), close: vi.fn() };

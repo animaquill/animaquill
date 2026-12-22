@@ -2011,7 +2011,7 @@ export class Workbench {
   #frameLooks(images: ChatImageStore | undefined): FrameLooks {
     const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
     return new FrameLooks({
-      compositor: (state, plan) => {
+      compositor: (state, plan, full) => {
         const key = this.session.getSnapshot().key ?? "";
         const projects: ProjectLibrary = {
           ...this.projects,
@@ -2028,6 +2028,7 @@ export class Workbench {
         };
         return new ExportCompositor({
           ...exportCompositorOptions(site, state, key, plan),
+          full,
           unseen: "look",
         });
       },

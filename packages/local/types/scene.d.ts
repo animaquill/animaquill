@@ -100,6 +100,7 @@ declare namespace AnimaQuill {
   interface View {
     readonly width: number;
     readonly height: number;
+    /** How many pixels of the exported picture a unit takes. The same however sharp the preview is. */
     readonly pixelRatio: number;
     /** The id of the format the picture is made for. */
     readonly format: string;

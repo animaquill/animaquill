@@ -35,7 +35,8 @@ function setup({ canCapture = true, makesImages = true } = {}) {
   );
   vi.stubGlobal("window", {});
   const body = {} as HTMLElement;
-  const capture = startCapture({ canvas, body } as unknown as Stage, {
+  const resize = vi.fn();
+  const capture = startCapture({ canvas, body, resize } as unknown as Stage, {
     send: (picture) => sent.push(picture),
     report: (code) => reported.push(code),
     sleep: () => new Promise((resolve) => wake.push(resolve)),
@@ -54,6 +55,7 @@ function setup({ canCapture = true, makesImages = true } = {}) {
     context,
     canvas,
     body,
+    resize,
     nested,
     sent,
     reported,
@@ -82,6 +84,24 @@ describe("taking a picture", () => {
     expect(context.drawElementImage).toHaveBeenCalledWith(body, 0, 0);
     await taking;
     expect(sent).toEqual([{ frame: 7, image }]);
+  });
+
+  it("gets its new size in the paint, right before it is drawn, and only once", async () => {
+    const { capture, context, resize, paint } = setup();
+    capture?.resize({ width: 10, height: 10 });
+    capture?.resize({ width: 960, height: 540 });
+    const taking = capture?.take(7);
+    expect(resize).not.toHaveBeenCalled();
+    paint();
+    await taking;
+    expect(resize.mock.calls).toEqual([[{ width: 960, height: 540 }]]);
+    expect(resize.mock.invocationCallOrder[0]).toBeLessThan(
+      context.drawElementImage?.mock.invocationCallOrder[0] as number,
+    );
+    const again = capture?.take(7);
+    paint();
+    await again;
+    expect(resize).toHaveBeenCalledTimes(1);
   });
 
   it("goes on when there is no paint, and says so: a hidden frame gets none", async () => {

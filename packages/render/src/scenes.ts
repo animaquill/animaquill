@@ -11,6 +11,7 @@ import {
   OriginPool,
   RUNTIME_VERSION,
   SceneHost,
+  pixelSizeOf,
   type SceneFailure,
   type SceneHostOptions,
   type SceneHostState,
@@ -24,6 +25,7 @@ import {
   SCENE_CORNER,
   sceneKey,
   type FromCompositor,
+  type FullPicture,
   type PlayBase,
   type SceneSetup,
   type SceneStatus,
@@ -70,6 +72,7 @@ export type Host = Pick<
   | "pause"
   | "channels"
   | "handles"
+  | "resolution"
   | "evict"
   | "focusTaken"
   | "state"
@@ -98,12 +101,15 @@ export class HeldPicture {
   readonly image: ImageBitmap;
   /** The frame of the scene this is a picture of. */
   readonly frame: number;
+  /** How many of its pixels a unit of the world takes. */
+  readonly capture: number;
   #holders = 0;
   #replaced = false;
 
-  constructor(image: ImageBitmap, frame: number) {
+  constructor(image: ImageBitmap, frame: number, capture: number) {
     this.image = image;
     this.frame = frame;
+    this.capture = capture;
   }
 
   hold(): this {
@@ -137,6 +143,8 @@ interface SceneContent {
 interface Run {
   readonly key: string;
   readonly host: Host;
+  /** How many pixels of its pictures a unit of the world should take now. */
+  capture: number;
   /** The frame it was last sent to. Undefined while it follows the time. */
   frame: number | undefined;
   /** It stopped a little past `frame` and stays there, see `#stayIfAhead`. */
@@ -221,20 +229,35 @@ export function isOutOfReach(
   return !(last <= MAX_SCENE_FRAME);
 }
 
+/** How many pixels of a picture a unit of the world takes, as the camera has it. */
+function ratioOn(
+  layer: RenderLayer,
+  { stage }: RenderPlan,
+  picture: Pick<RenderPlan, "width" | "height" | "camera">,
+): number {
+  const { width, height } = sceneViewOf(layer, stage);
+  const [a, b] = viewMatrix(picture, 0);
+  return Math.min(Math.hypot(a, b), MAX_PICTURE_SIDE / Math.max(width, height));
+}
+
 /**
- * One unit of the world is one CSS pixel, and the picture has the pixels of the output: also where
- * a camera that stands still comes closer, as for a part of the picture rendered large.
+ * How many pixels of its picture a unit of the world takes, for a scene of a plan: those of the
+ * output, also where a camera that stands still comes closer, as for a part of the picture rendered
+ * large.
  */
-export function viewOf(layer: RenderLayer, plan: RenderPlan): SceneView {
+export const captureOf = (layer: RenderLayer, plan: RenderPlan): number =>
+  ratioOn(layer, plan, plan);
+
+/**
+ * What the code of a scene sees: one unit of the world is one CSS pixel. Its `pixelRatio` is the one
+ * of the whole picture as it would be exported, whatever this plan draws of that and how sharp.
+ */
+export function viewOf(layer: RenderLayer, plan: RenderPlan, full: FullPicture = plan): SceneView {
   const { width, height } = sceneViewOf(layer, plan.stage);
-  // How many pixels of the picture a unit of the world takes, as the camera has it.
-  const [a, b] = viewMatrix(plan, 0);
-  const wanted = Math.hypot(a, b);
-  const pixelRatio = Math.min(wanted, MAX_PICTURE_SIDE / Math.max(width, height));
   return {
     width,
     height,
-    pixelRatio,
+    pixelRatio: ratioOn(layer, plan, { camera: plan.camera, ...full }),
     format: plan.scenes.format,
     language: plan.scenes.language,
   };
@@ -274,6 +297,8 @@ export class SceneLayers {
   #plan: RenderPlan | undefined;
   /** What shows, with what is being tried and dragged, which is what scenes work out values of. */
   #shown: RenderPlan | undefined;
+  /** What the plan is a smaller picture or a part of, see `FullPicture`. */
+  #full: FullPicture | undefined;
   #shownLayers:
     { readonly plan: RenderPlan; readonly layers: Map<string, RenderLayer> } | undefined;
   #seconds = 0;
@@ -343,13 +368,16 @@ export class SceneLayers {
   /**
    * The plan or the time changed. Curves that changed count too: a box can get another size. Which
    * scenes run, and how large, goes by what is saved, so that trying something out does not open
-   * them again. What they show of their clips goes by what `shown` has on top of that.
+   * them again. What they show of their clips goes by what `shown` has on top of that. `full` is what
+   * the plan is a smaller picture or a part of, if it is.
    */
   follow(
     plan: RenderPlan | undefined,
     seconds: number,
     shown: RenderPlan | undefined = plan,
+    full?: FullPicture,
   ): void {
+    this.#full = full;
     this.#plan = plan;
     this.#shown = shown;
     this.#seconds = seconds;
@@ -375,7 +403,7 @@ export class SceneLayers {
       return Promise.reject(new StillFailed({ reason: "scene", layer, status }));
     }
     const frame = this.#frameFor(entry.layer, plan);
-    if (entry.picture?.frame === frame) return Promise.resolve(entry.picture.hold());
+    if (this.#isExact(entry, entry.picture, frame)) return Promise.resolve(entry.picture.hold());
     if (this.#isOut(entry)) return Promise.reject(this.#notRunning(entry));
     return new Promise((got, failed) => {
       this.#endExact(entry, this.#notRunning(entry));
@@ -386,6 +414,26 @@ export class SceneLayers {
       }
       this.#expectPicture(entry);
     });
+  }
+
+  /** Whether a picture is of the frame, with the pixels the plan has for it. */
+  #isExact(
+    { layer, current }: Entry,
+    picture: HeldPicture | undefined,
+    frame: number,
+  ): picture is HeldPicture {
+    return picture?.frame === frame && this.#hasPixels(layer, picture, current?.capture);
+  }
+
+  /** Whether a picture has the pixels it would have at this capture: the same number, or as good. */
+  #hasPixels(layer: RenderLayer, picture: HeldPicture, capture: number | undefined): boolean {
+    if (picture.capture === capture) return true;
+    const plan = this.#plan;
+    if (capture === undefined || !plan) return false;
+    const box = sceneViewOf(layer, plan.stage);
+    const has = pixelSizeOf(box, picture.capture);
+    const wants = pixelSizeOf(box, capture);
+    return has.width === wants.width && has.height === wants.height;
   }
 
   /**
@@ -491,7 +539,10 @@ export class SceneLayers {
     }
     for (const layer of wanted) this.#keepUp(layer, plan);
     this.#forgetContent();
-    for (const entry of this.#entries.values()) this.#sendValues(entry);
+    for (const entry of this.#entries.values()) {
+      this.#sendValues(entry);
+      if (!entry.stopLingering) this.#sendResolution(entry, plan);
+    }
     if (!this.#base) for (const entry of this.#entries.values()) this.#seek(entry, plan);
   }
 
@@ -536,6 +587,16 @@ export class SceneLayers {
         changed = true;
       }
       if (changed) run.host.channels(id, changes);
+    }
+  }
+
+  /** Other pixels for the same picture: whatever runs goes on, and is only captured differently. */
+  #sendResolution({ layer, current, next }: Entry, plan: RenderPlan): void {
+    const capture = captureOf(layer, plan);
+    for (const run of [current, next]) {
+      if (!run || run.capture === capture) continue;
+      run.capture = capture;
+      run.host.resolution(capture);
     }
   }
 
@@ -659,9 +720,12 @@ export class SceneLayers {
     this.#options.redraw();
   }
 
-  /** Whatever makes a scene another one, which is what takes a new document. */
+  /**
+   * Whatever makes a scene another one, which is what takes a new document. How many pixels it is
+   * captured with is no part of that.
+   */
   #keyOf(layer: RenderLayer & { source: SceneSource }, plan: RenderPlan): string {
-    const { width, height, pixelRatio } = viewOf(layer, plan);
+    const { width, height, pixelRatio } = viewOf(layer, plan, this.#full);
     const { format, language, fps } = plan.scenes;
     return JSON.stringify([
       layer.source,
@@ -714,7 +778,8 @@ export class SceneLayers {
   #start(entry: Entry, key: string, content: SceneContent, plan: RenderPlan): Run {
     const { layer } = entry;
     const { source } = layer as RenderLayer & { source: SceneSource };
-    const view = viewOf(layer, plan);
+    const view = viewOf(layer, plan, this.#full);
+    const capture = captureOf(layer, plan);
     const avoid = entry.current?.host.origin;
     const { num, den } = plan.scenes.fps;
     const { stage } = this.#setup as SceneSetup;
@@ -731,6 +796,7 @@ export class SceneLayers {
         seed: source.seed,
         params: source.params,
         view,
+        capture,
       },
       ...(stage && { stage }),
       ...(avoid !== undefined && { avoid }),
@@ -738,8 +804,8 @@ export class SceneLayers {
       onState: (state) => run && this.#onState(entry, run, state),
       onProblem: (problem) => run && this.#onProblem(entry, run, source.revision, problem),
       onFailure: (failure) => run && this.#onFailure(entry, run, failure),
-      onPicture: ({ frame, image }) => {
-        if (run) this.#onPicture(entry, run, new HeldPicture(image, frame));
+      onPicture: ({ frame, image, capture: measured }) => {
+        if (run) this.#onPicture(entry, run, new HeldPicture(image, frame, measured));
         else image.close();
       },
       onObjects: (registration) => {
@@ -760,7 +826,7 @@ export class SceneLayers {
       },
     };
     const host = (this.#options.makeHost ?? ((all) => new SceneHost(all)))(options);
-    const started: Run = { key, host, frame: undefined, sent: new Map() };
+    const started: Run = { key, host, capture, frame: undefined, sent: new Map() };
     run = started;
     try {
       if (layer.id === this.#handlesFor) host.handles(true);
@@ -915,11 +981,17 @@ export class SceneLayers {
       picture.image.close();
       return;
     }
+    // What was on its way when it was asked for other pixels. One that has them is better.
+    const isOld = !this.#hasPixels(entry.layer, picture, run.capture);
+    if (isOld && entry.picture && this.#hasPixels(entry.layer, entry.picture, run.capture)) {
+      picture.image.close();
+      return;
+    }
     entry.picture?.replace();
     entry.picture = picture;
     if (entry.status.state !== "ready") this.#setStatus(entry, { state: "ready" });
     const wait = entry.exact;
-    if (wait?.frame === picture.frame) {
+    if (wait && this.#isExact(entry, picture, wait.frame)) {
       entry.exact = undefined;
       wait.stopGrace?.();
       wait.got(picture.hold());

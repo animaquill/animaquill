@@ -6,6 +6,7 @@ function setup(
   options: {
     readonly oldest?: number;
     readonly arrived?: () => Promise<void>;
+    readonly retake?: () => Promise<void>;
     readonly fps?: number;
   } = {},
 ) {
@@ -36,6 +37,7 @@ function setup(
   const walked: number[] = [];
   const hooks: TransportHooks = {
     arrived: options.arrived ?? (() => Promise.resolve()),
+    retake: options.retake ?? (() => Promise.resolve()),
     seeked: (request, frame, stateful) => log.push(`seeked ${request} ${frame} ${stateful}`),
     needsReplay: (request, frame) => log.push(`replay ${request} ${frame}`),
     position: (frame) => log.push(`position ${frame}`),
@@ -274,6 +276,82 @@ describe("Transport", () => {
       const { transport, screen } = setup();
       transport.play({ frame: 0, at: 0, rate: 0 });
       expect(screen).toHaveLength(0);
+    });
+  });
+
+  describe("seeing a frame again as it is", () => {
+    /** Says what was drawn, in order, and lets each picture take as long as the test wants. */
+    function recorded() {
+      const seen: string[] = [];
+      let release: () => void = () => {};
+      const picture = (what: string) => () => {
+        seen.push(what);
+        return new Promise<void>((done) => (release = done));
+      };
+      const context = setup({ arrived: picture("arrived"), retake: picture("retake") });
+      const finish = async () => {
+        release();
+        await context.settled();
+      };
+      return { ...context, seen, finish };
+    }
+
+    it("runs nothing of the project and tells nobody, standing still or playing", async () => {
+      const { transport, seen, log, steps, settled, setPosition, finish } = recorded();
+      setPosition(4);
+      transport.retake();
+      await settled();
+      await finish();
+      transport.play({ frame: 4, at: 0, rate: 1 });
+      transport.retake();
+      await settled();
+      await finish();
+      expect(seen).toEqual(["retake", "retake"]);
+      expect(log).toEqual([]);
+      expect(steps).toEqual([]);
+    });
+
+    it("is nothing before the first frame", async () => {
+      const { transport, seen, settled } = recorded();
+      transport.retake();
+      await settled();
+      expect(seen).toEqual([]);
+    });
+
+    it("does not happen on the way to another frame, which is seen anyway", async () => {
+      const { transport, seen, log, settled, setPosition, finish } = recorded();
+      setPosition(0);
+      transport.seek(1, 3);
+      transport.retake();
+      await settled();
+      await finish();
+      expect(seen).toEqual(["arrived"]);
+      expect(log).toEqual(["seeked 1 3 false"]);
+    });
+
+    it("happens after a frame that was being seen already", async () => {
+      const { transport, seen, log, settled, setPosition, finish } = recorded();
+      setPosition(3);
+      transport.seek(1, 3);
+      await settled();
+      transport.retake();
+      transport.retake();
+      await finish();
+      await finish();
+      expect(seen).toEqual(["arrived", "retake"]);
+      expect(log).toEqual(["seeked 1 3 false"]);
+    });
+
+    it("lets go of the frame before the next one is asked for", async () => {
+      const { transport, seen, log, settled, setPosition, finish } = recorded();
+      setPosition(3);
+      transport.retake();
+      await settled();
+      transport.seek(1, 5);
+      await finish();
+      await finish();
+      expect(seen).toEqual(["retake", "arrived"]);
+      expect(log).toEqual(["seeked 1 5 false"]);
     });
   });
 
