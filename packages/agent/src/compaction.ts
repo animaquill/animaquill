@@ -138,14 +138,21 @@ export function cutOf(entries: readonly ChatEntry[]): Cut | undefined {
   if (byAnswers <= done || !anything(byAnswers)) return undefined;
   const user = entries[last];
   if (user?.role !== "user") return { through: byAnswers };
+  // What had changed since the turn before goes along, as it went with the message.
+  const since = user.since === undefined ? {} : { since: user.since };
   // A message of another goes as it went to the model, sealed, and never as the user's words.
   return user.from
     ? {
         through: byAnswers,
-        asked: framedMessage(user.from, user.text, user.seal),
+        asked: promptOf({
+          text: user.text,
+          from: user.from,
+          ...(user.seal !== undefined && { seal: user.seal }),
+          ...since,
+        }),
         askedFrom: true,
       }
-    : { through: byAnswers, asked: user.text };
+    : { through: byAnswers, asked: promptOf({ text: user.text, ...since }) };
 }
 
 /**
@@ -190,8 +197,8 @@ export function transcriptOf(entries: readonly ChatEntry[], through: number): st
         // A message of another is no word of the user's, also to whoever sums it up.
         lines.push(
           entry.from
-            ? `Another conversation (not the user): ${framedMessage(entry.from, entry.text, entry.seal)}`
-            : `User: ${promptOf({ text: entry.text, images: (entry.images ?? []).map((image) => ({ ...image, note: pictureLine(image.note) })) })}`,
+            ? `Another conversation (not the user): ${promptOf({ text: entry.text, from: entry.from, ...(entry.seal !== undefined && { seal: entry.seal }), ...(entry.since !== undefined && { since: entry.since }) })}`
+            : `User: ${promptOf({ text: entry.text, ...(entry.since !== undefined && { since: entry.since }), images: (entry.images ?? []).map((image) => ({ ...image, note: pictureLine(image.note) })) })}`,
         );
         break;
       case "message":

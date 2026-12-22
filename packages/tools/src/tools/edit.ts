@@ -6,7 +6,6 @@ import {
   operationOf,
   problemDelta,
   staticProblems,
-  type ChangeRecord,
   type CommandFailure,
   type ObjectRef,
   type Operation,
@@ -22,15 +21,18 @@ import {
   failed,
   fieldOf,
   isOwnOf,
+  nameOf,
   objectText,
-  whoMade,
   type Call,
+  type OtherChange,
 } from "../context.ts";
 import { failureWords, operationFailureText } from "../failures-en.ts";
+import { pathsMeet } from "../hands.ts";
 import { issueLine } from "../issues.ts";
 import { problemLines } from "../problems-en.ts";
 import { AI_OPERATIONS, MAX_OPERATIONS, operationsParameter, signatureOf } from "../schema.ts";
 import { didYouMean, mostLike } from "../similar.ts";
+import { isOthers, whoOf, whoWords, type Who } from "../since.ts";
 import {
   PARAM,
   editExamples,
@@ -45,6 +47,8 @@ import type { ToolResult } from "../types.ts";
 /** How many new and resolved problems a result lists; how many changed objects is up to the pack. */
 const MAX_PROBLEMS = 10;
 const MAX_ISSUES = 5;
+/** How many objects of a conflict its data keeps for people. */
+const MAX_CONFLICTS = 10;
 
 const EditParams = z.strictObject({
   operations: z.array(z.record(z.string(), z.unknown())),
@@ -218,26 +222,21 @@ function similarTo(
   });
 }
 
-/** Who changed what since the caller read it, for an error of conflict. */
-/** Whether a path written by one change and a path of another meet: the same, or one under the other. */
-const meet = (a: readonly string[], b: readonly string[]) => {
-  const length = Math.min(a.length, b.length);
-  for (let index = 0; index < length; index += 1) if (a[index] !== b[index]) return false;
-  return true;
-};
-
 /** Whether a change is somebody else's: not of this conversation, or people taking one back. */
-const byOthers = (call: Call) => {
-  const own = isOwnOf(call);
-  return (change: ChangeRecord) => change.takesBack !== undefined || !own(change.origin);
-};
+const byOthers = (call: Call) => isOthers(isOwnOf(call));
 
-/** Who changed what since the caller read it, for an error of conflict: only what they did change. */
-function conflictText(call: Call, failure: CommandFailure, bases: Bases): string {
+/**
+ * Who changed what since the caller read it, for an error of conflict: only what they did change.
+ * As data for people too, who see that AI looked again rather than an error.
+ */
+function conflictOf(call: Call, failure: CommandFailure, bases: Bases): ToolResult {
   const state = call.store.getState();
   const others = byOthers(call);
   const own = isOwnOf(call);
-  const byObject = new Map<string, { ref: ObjectRef; fields: Set<string>; who: Set<string> }>();
+  const byObject = new Map<
+    string,
+    { ref: ObjectRef; fields: Set<string>; who: Set<string>; by?: Who }
+  >();
   for (const path of failure.conflicts ?? []) {
     const ref = objectOfPath(path);
     const key = objectKey(ref);
@@ -248,8 +247,9 @@ function conflictText(call: Call, failure: CommandFailure, bases: Bases): string
     const since = bases.of(path);
     for (const change of (since === undefined ? undefined : call.store.changesSince(since)) ?? []) {
       if (!others(change)) continue;
-      if (change.paths.some((written) => meet(written, path))) {
-        entry.who.add(whoMade(change, own(change.origin)));
+      if (change.paths.some((written) => pathsMeet(written, path))) {
+        entry.by = whoOf(change, own, call.host.whoIs);
+        entry.who.add(whoWords(entry.by));
       }
     }
   }
@@ -262,13 +262,27 @@ function conflictText(call: Call, failure: CommandFailure, bases: Bases): string
     fields.length > 0
       ? `; aq_object_read with fields ${JSON.stringify(fields)} reads just what changed`
       : "";
-  return `error conflict: ${parts.join("; ")} after you last read it; a change sent after reading it again is checked against what was read then${narrow}\nnothing was written`;
+  const conflict: readonly OtherChange[] = [...byObject.values()].map(({ ref, fields: on, by }) => {
+    const name = nameOf(state, ref);
+    return {
+      who: "window",
+      ...by,
+      ...ref,
+      ...(name !== undefined && name !== "" && { name }),
+      fields: [...on],
+      ...(!existsIn(state, ref) && { removed: true }),
+    };
+  });
+  return failed(
+    `error conflict: ${parts.join("; ")} after you last read it; a change sent after reading it again is checked against what was read then${narrow}\nnothing was written`,
+    { conflict: conflict.slice(0, MAX_CONFLICTS) },
+  );
 }
 
 /** The text of a batch that failed, with what helps to fix it. */
 function failureOf(call: Call, args: EditArgs, failure: CommandFailure, bases: Bases): ToolResult {
   const names = args.operations.map(({ op }) => String(op));
-  if (failure.code === "conflict") return failed(conflictText(call, failure, bases));
+  if (failure.code === "conflict") return conflictOf(call, failure, bases);
   if (failure.code === "stale-revision" && bases.unread.size > 0) {
     const state = call.store.getState();
     const objects = [...bases.unread.values()].slice(0, 5).map((ref) => {

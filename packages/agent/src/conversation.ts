@@ -58,6 +58,11 @@ export interface RunningTool {
   readonly name: string;
   readonly args: Readonly<Record<string, unknown>>;
   readonly startedAt: number;
+  /**
+   * The object people hold that it is about to change, such as a clip they drag: it waits for them
+   * to let go (`ToolHost.waiting`).
+   */
+  readonly waits?: { readonly id: string; readonly timeline?: string };
 }
 
 /** A failure that passes, such as a busy service: the task waits, then tries again by itself. */
@@ -205,7 +210,7 @@ export class Conversation {
     target: TaskTarget,
     images: readonly AttachedImage[] = [],
     selection?: SelectionFacts,
-    marks: Pick<UserEntry, "plan" | "fromPlan" | "rewrites" | "from" | "seal"> = {},
+    marks: Pick<UserEntry, "plan" | "fromPlan" | "rewrites" | "from" | "seal" | "since"> = {},
   ): Promise<TaskOutcome | undefined> {
     if (this.running || (!text.trim() && images.length === 0)) return undefined;
     const now = this.#options.now ?? Date.now;
@@ -222,6 +227,7 @@ export class Conversation {
       ...(marks.rewrites !== undefined && { rewrites: marks.rewrites }),
       ...(marks.from && { from: marks.from }),
       ...(marks.from && marks.seal !== undefined && { seal: marks.seal }),
+      ...(marks.since !== undefined && { since: marks.since }),
     };
     const history = this.#snapshot.entries;
     this.#set({ entries: [...history, user] });
@@ -237,6 +243,14 @@ export class Conversation {
     const task = this.tasks.at(-1);
     if (task === undefined || this.failedTask() !== task) return undefined;
     return this.#run(task, target, this.#snapshot.entries, undefined);
+  }
+
+  /** The tool that runs waits for people to let go of what it changes, or does not any more. */
+  setWaits(waits: RunningTool["waits"]): void {
+    const { running } = this.#snapshot;
+    if (!running?.tool || running.tool.waits?.id === waits?.id) return;
+    const { waits: _waits, ...tool } = running.tool;
+    this.#set({ running: { ...running, tool: { ...tool, ...(waits && { waits }) } } });
   }
 
   /** The last task, where it ended in a failure: it can be tried again. */
@@ -463,6 +477,7 @@ export class Conversation {
             ...(first.plan && { plan: true }),
             ...(first.from && { from: first.from }),
             ...(first.seal !== undefined && { seal: first.seal }),
+            ...(first.since !== undefined && { since: first.since }),
           }),
           ...(target.inbox && { inbox: target.inbox }),
           ...(target.pictures && { pictures: target.pictures }),

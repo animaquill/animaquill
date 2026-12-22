@@ -484,8 +484,8 @@ describe("each message as a task of its own", () => {
     task = "t2";
     caller.beginAnswer();
     const next = await call("aq_project_status");
-    expect(next.text).toContain(
-      "others: since your last call the user undid your earlier changes of clip_logo (name)",
+    expect(next.text).toMatch(
+      /others: since your last call the user undid your earlier changes of clip_logo "AI 改的" \(name AI 改的→none\)/,
     );
     const again = await call("aq_edit", rename("clip_logo", "AI again"));
     expect(again.text).toContain(
@@ -521,7 +521,7 @@ describe("what others did", () => {
     await call("aq_timeline_read");
     user(store, "clip.remove", { timeline: "main", clips: ["clip_idea"] });
     const result = await call("aq_edit", rename("clip_idea", "AI"));
-    expect(result.text).toContain("the user changed clip_idea (removed)");
+    expect(result.text).toContain('the user changed clip_idea "样片：换个开场" (removed)');
   });
 });
 

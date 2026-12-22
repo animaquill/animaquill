@@ -1,9 +1,5 @@
 import {
-  USER,
-  type ChangeRecord,
   entryOf,
-  objectKey,
-  objectOfPath,
   pathOfObject,
   type ObjectRef,
   type ProjectState,
@@ -21,8 +17,6 @@ import type { ToolHost, ToolResult } from "./types.ts";
 export const MAX_RESULT = 40_000;
 /** How long a name is shown, in characters. */
 const MAX_NAME = 40;
-/** How many objects the line about the changes of others names. */
-const MAX_OTHERS = 5;
 
 /** A name as results show it: quoted as JSON, cut short when it is long. */
 export function quoted(name: string, max = MAX_NAME): string {
@@ -66,28 +60,10 @@ export function objectText(state: ProjectState, ref: ObjectRef): string {
   return `${kind}${named(ref.id, nameOf(state, ref))}`;
 }
 
-/**
- * Who made a change and how, in words that go before what it changed: "the user changed". What took
- * changes back is people's doing, whoever made the changes.
- */
-export function whoMade(change: Pick<ChangeRecord, "origin" | "takesBack">, own = false): string {
-  const { origin, takesBack } = change;
-  if (takesBack !== undefined) {
-    const whose = own
-      ? "your earlier changes of"
-      : origin.startsWith("ai:")
-        ? "changes of another AI task to"
-        : "changes of";
-    return `the user ${takesBack === "undo" ? "undid" : "redid"} ${whose}`;
-  }
-  if (origin === USER) return "the user changed";
-  if (origin.startsWith("ai:")) return "another AI task changed";
-  if (origin.startsWith("folder:")) return "the files in the project folder changed";
-  return "another window changed";
-}
-
 /** What of an object a path is about, as the parameters of operations name it: `start`, `properties.opacity`. */
 export function fieldOf(path: readonly string[], ref: ObjectRef): string | undefined {
+  // The settings of the project lie right under its manifest, which has no id in its paths.
+  if (ref.kind === "project") return path[0] === "manifest" ? path[1] : undefined;
   const at = path.indexOf(ref.id);
   const rest = at < 0 ? [] : path.slice(at + 1);
   const [first, second] = rest;
@@ -137,6 +113,13 @@ export interface Call {
  */
 export type OtherWho = "user" | "undo" | "redo" | "ai" | "folder" | "window";
 
+/** A conversation of the chat, or an AI tool on this computer, as people know it. */
+export interface AiName {
+  readonly id: string;
+  readonly name: string;
+  readonly kind?: "chat" | "tool";
+}
+
 /** One object that others changed since the last call of a caller, for people to see. */
 export interface OtherChange {
   readonly who: OtherWho;
@@ -147,121 +130,13 @@ export interface OtherChange {
   readonly fields: readonly string[];
   /** It is not in the project any more. */
   readonly removed?: true;
-  /** The conversation that changed it, where the host knows it as one: by its id and name. */
-  readonly by?: { readonly id: string; readonly name: string };
+  /** It was not in the project before. */
+  readonly added?: true;
+  /** The conversation or AI tool that changed it, where the host knows it: by its id and name. */
+  readonly by?: AiName;
+  /** Whose changes people took back or did again: the caller's own, or those of another AI task. */
+  readonly of?: { readonly you?: true } & Partial<AiName>;
 }
-
-/** How many objects changed by others a result keeps for people. */
-const MAX_OTHERS_KEPT = 20;
-
-function whoOf(change: Pick<ChangeRecord, "origin" | "takesBack">): OtherWho {
-  const { origin, takesBack } = change;
-  if (takesBack !== undefined) return takesBack;
-  if (origin === USER) return "user";
-  if (origin.startsWith("ai:")) return "ai";
-  if (origin.startsWith("folder:")) return "folder";
-  return "window";
-}
-
-/**
- * What others changed since the last call of this caller: as one line for the model that only says
- * what happened (who, which objects, which of their fields; what to do about it is for the system
- * prompt to say), and as a list for people, which goes with the data of the result.
- */
-export function othersOf(call: Call): {
-  readonly line: string | undefined;
-  readonly changes: readonly OtherChange[];
-} {
-  const { caller, store } = call;
-  const since = caller.lastCall;
-  const none = { line: undefined, changes: [] };
-  if (since === undefined) return none;
-  if (store.revisionOf(since) === undefined) {
-    return {
-      line: "others: the project was reopened since your last call, so what you read before may be out of date.",
-      changes: [],
-    };
-  }
-  const changes = store.changesSince(since);
-  if (!changes) {
-    return {
-      line: "others: there were more changes by others since your last call than the tools keep track of.",
-      changes: [],
-    };
-  }
-  const state = store.getState();
-  const own = isOwnOf(call);
-  const byWho = new Map<
-    string,
-    Map<
-      string,
-      { ref: ObjectRef; fields: Set<string>; code: OtherWho; by: OtherChange["by"] | undefined }
-    >
-  >();
-  for (const change of changes) {
-    const mine = own(change.origin);
-    if (mine && change.takesBack === undefined) continue;
-    // Another conversation the host knows, by its name, rather than "another AI task".
-    const by =
-      change.takesBack === undefined && change.origin.startsWith("ai:")
-        ? call.host.whoIs?.(change.origin)
-        : undefined;
-    const who = by ? `the conversation ${JSON.stringify(by.name)} changed` : whoMade(change, mine);
-    const objects = byWho.get(who) ?? new Map();
-    byWho.set(who, objects);
-    for (const path of change.paths) {
-      const ref = objectOfPath(path);
-      const key = objectKey(ref);
-      const known = objects.get(key) ?? {
-        ref,
-        fields: new Set<string>(),
-        code: whoOf(change),
-        by,
-      };
-      objects.set(key, known);
-      const field = fieldOf(path, ref);
-      if (field !== undefined && ref.kind !== "file") known.fields.add(field);
-    }
-  }
-  if (byWho.size === 0) return none;
-  let left = MAX_OTHERS;
-  let more = 0;
-  const kept: OtherChange[] = [];
-  const parts = [...byWho].map(([who, objects]) => {
-    const said = [...objects.values()].flatMap(({ ref, fields, code, by }) => {
-      const there = existsIn(state, ref);
-      if (kept.length < MAX_OTHERS_KEPT) {
-        const name = nameOf(state, ref);
-        kept.push({
-          who: code,
-          kind: ref.kind,
-          id: ref.id,
-          ...(ref.timeline !== undefined && { timeline: ref.timeline }),
-          ...(name !== undefined && name !== "" && { name }),
-          fields: [...fields],
-          ...(!there && { removed: true }),
-          ...(by && { by }),
-        });
-      }
-      if (left <= 0) {
-        more += 1;
-        return [];
-      }
-      left -= 1;
-      if (!there) return [`${objectText(state, ref)} (removed)`];
-      const list = fields.size > 0 ? ` (${[...fields].slice(0, 4).join(", ")})` : "";
-      return [`${objectText(state, ref)}${list}`];
-    });
-    return said.length > 0 ? `${who} ${said.join(", ")}` : `${who} more`;
-  });
-  return {
-    line: `others: since your last call ${parts.join("; ")}${more > 0 ? ` and ${more} more` : ""}.`,
-    changes: kept,
-  };
-}
-
-/** The line of `othersOf`, for the model. */
-export const othersLine = (call: Call): string | undefined => othersOf(call).line;
 
 /** Lines as one text, cut at a whole line when too long, with a word on what was left out. */
 const tooLong = (max: number) => `one result holds at most ${max.toLocaleString("en")} characters`;

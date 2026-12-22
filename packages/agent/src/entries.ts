@@ -78,6 +78,12 @@ export interface UserEntry {
   readonly from?: MessageFrom;
   /** The seal its words go between to the model, see `framedMessage`. */
   readonly seal?: string;
+  /**
+   * What people and others changed in the project since the turn before, in the words of the tools
+   * (`sinceText`), marked as the editor's: it goes to the model after the words. Kept as it went,
+   * never worked out again, so that the conversation goes the same way every time.
+   */
+  readonly since?: string;
 }
 
 /**
@@ -458,11 +464,12 @@ export function readToolPicture(value: unknown): ToolPicture | undefined {
 }
 
 /**
- * The text a message goes to the model with: its words, then the line of each of its pictures. A
+ * The text a message goes to the model with: its words, what changed since the turn before, that a
+ * plan is asked for first, then the line of each of its pictures. A
  * picture that does not go with it says so in its line, and why (`missing`).
  */
 export function promptOf(
-  entry: Pick<UserEntry, "text" | "images" | "plan" | "from" | "seal">,
+  entry: Pick<UserEntry, "text" | "images" | "plan" | "from" | "seal" | "since">,
   missing: (image: AttachedImage, index: number) => string | undefined = () => undefined,
 ): string {
   const notes = (entry.images ?? []).map((image, index) => {
@@ -472,7 +479,8 @@ export function promptOf(
       ? `${image.note.slice(0, -1)} — not attached: ${why}]`
       : `${image.note} (not attached: ${why})`;
   });
-  const words = entry.from ? framedMessage(entry.from, entry.text, entry.seal) : entry.text;
+  const said = entry.from ? framedMessage(entry.from, entry.text, entry.seal) : entry.text;
+  const words = entry.since === undefined ? said : `${said}\n\n${entry.since}`;
   const text = entry.plan ? `${words}\n\n${PLAN_FIRST_LINE}` : words;
   return notes.length === 0 ? text : `${text}\n\n${notes.join("\n")}`;
 }
@@ -518,6 +526,7 @@ export function readEntry(value: unknown): ChatEntry | undefined {
       ...(typeof value.rewrites === "string" && { rewrites: value.rewrites }),
       ...(from && { from }),
       ...(from && typeof value.seal === "string" && { seal: value.seal }),
+      ...(typeof value.since === "string" && { since: value.since }),
     };
   }
   if (role === "message") {

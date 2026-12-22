@@ -34,7 +34,10 @@
       },
       "expect": {
         "error": "not-found",
-        "lines": ["There is no clip clip_idea.", "clip_idea (removed)"]
+        "lines": [
+          "There is no clip clip_idea.",
+          "others: since your last call the user changed clip_idea \"样片：换个开场\" (removed)."
+        ]
       }
     }
   ]

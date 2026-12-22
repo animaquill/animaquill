@@ -3,8 +3,10 @@ import {
   type ObjectRef,
   type Origin,
   type ProjectState,
+  type ProjectStore,
   type RevisionId,
 } from "@animaquill/core";
+import type { UntoldChange } from "./since.ts";
 import type { ToolResult } from "./types.ts";
 
 /** How long a hold lasts where the host says nothing of answers, see `beginAnswer`. */
@@ -128,6 +130,13 @@ export class CallerState {
   lastRead: RevisionId | undefined;
   /** The revision after the last call, to tell what others changed since. */
   lastCall: RevisionId | undefined;
+  /**
+   * Up to where the caller was told what others changed: by its last call, or by a message since,
+   * see `tellSince`. Of the project as it is open now, so never kept with it.
+   */
+  toldAt: RevisionId | undefined;
+  /** What others changed that it was not told before the project opened again, see `carry`. */
+  carried: readonly UntoldChange[] = [];
   readonly #results = new Map<string, { readonly call: string; readonly result: ToolResult }>();
   readonly #cursors = new Map<string, Cursor>();
   #cursorCount = 0;
@@ -190,6 +199,39 @@ export class CallerState {
       if (this.#states.size <= KEPT_STATES) break;
       this.#states.delete(old);
     }
+  }
+
+  /** The caller was told of what others changed up to a revision: never one before what it was told. */
+  told(store: ProjectStore, at: RevisionId): void {
+    this.carried = [];
+    const last = this.toldAt === undefined ? undefined : store.revisionOf(this.toldAt);
+    const now = store.revisionOf(at);
+    if (last === undefined || now === undefined || now >= last) this.toldAt = at;
+  }
+
+  /**
+   * The project opened again: what others changed before that and the caller was not told, as the
+   * host kept it. What they change from here on is told with it, or from `at`, up to where the host
+   * kept it, where the project is still the one it was.
+   */
+  carry(store: ProjectStore, changes: readonly UntoldChange[], at = store.revisionId): void {
+    this.carried = changes;
+    this.toldAt = at;
+    if (at === store.revisionId) this.keepState(at, store.getState());
+  }
+
+  /** The latest project kept from before a revision, and not from before another one. */
+  stateBefore(store: ProjectStore, before: number, from: number): ProjectState | undefined {
+    let found: ProjectState | undefined;
+    let latest: number | undefined;
+    for (const [id, state] of this.#states) {
+      const revision = store.revisionOf(id);
+      if (revision === undefined || revision >= before || revision < from) continue;
+      if (latest !== undefined && revision <= latest) continue;
+      found = state;
+      latest = revision;
+    }
+    return found;
   }
 
   /** The project at a revision a result of this page told of, where it is still kept. */

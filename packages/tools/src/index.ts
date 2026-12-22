@@ -21,7 +21,17 @@ export {
 export { Approvals, type Approval, type ApproveRequest } from "./approve.ts";
 export { CallerState } from "./caller.ts";
 export { describeChanges, type ObjectChange } from "./changes.ts";
-export type { OtherChange, OtherWho } from "./context.ts";
+export type { AiName, OtherChange, OtherWho } from "./context.ts";
+export {
+  MAX_TOLD,
+  sinceText,
+  tellSince,
+  untoldOf,
+  type FieldValue,
+  type Untold,
+  type UntoldChange,
+  type UntoldSource,
+} from "./since.ts";
 export { aiCode, failureText, failureWords, operationFailureText } from "./failures-en.ts";
 export { textKeys, type TextKey } from "./text-keys.ts";
 export {

@@ -2,9 +2,11 @@ import { z } from "zod";
 import type { CallerState } from "./caller.ts";
 import { withoutAddresses } from "./address.ts";
 import { Approvals, allowedStore, previewStore, type Approval } from "./approve.ts";
-import { failed, othersOf, type Call } from "./context.ts";
+import { failed, type Call } from "./context.ts";
+import { busyResult, untilFree } from "./hands.ts";
 import { issueLine } from "./issues.ts";
 import type { DetailLimits } from "./packs/detail.ts";
+import { othersOf } from "./since.ts";
 import { PARAM, textOf, type TextTable } from "./texts/index.ts";
 import type { JsonSchema, Tool, ToolAnnotations, ToolHost, ToolResult } from "./types.ts";
 
@@ -153,6 +155,9 @@ export const declinedWith = (said: string) => `${DECLINED}\nThe user said: ${JSO
 /** What a change answers that waited for the user while the task stopped. */
 export const STOPPED =
   "error stopped: the task stopped while this change waited for the user. Nothing was written.";
+/** What a change answers that waited for people to let go of something while the task stopped. */
+const STOPPED_WAITING =
+  "error stopped: the task stopped before this change was made. Nothing was written.";
 const ASK_FAILED =
   "error internal: the editor could not ask the user about this change. Nothing was written.";
 const CLOSED =
@@ -220,6 +225,27 @@ export function makeTool<P>(
     return undefined;
   };
   /**
+   * Waits until people let go of what a change touches, see `untilFree`: nothing, or why the change
+   * is not made. Where it writes is found by a preview, only while people hold something.
+   */
+  const handsOff = async (call: Call, args: P): Promise<ToolResult | undefined> => {
+    if (!host.held || host.held().length === 0) return undefined;
+    const { store } = call;
+    const waited = await untilFree(host, async () => {
+      const preview = previewStore(store);
+      try {
+        const tried = await definition.run({ ...call, store: preview.store, preview: true }, args);
+        if (tried.isError) return undefined;
+      } catch {
+        return undefined;
+      }
+      return preview.found.flatMap(({ patches }) => patches.map(({ path }) => path));
+    });
+    if (host.store() !== store) return failed(CLOSED);
+    if (waited.end === "stopped") return failed(STOPPED_WAITING);
+    return waited.end === "busy" ? busyResult(store.getState(), waited.objects) : undefined;
+  };
+  /**
    * A change people are asked about, once those asked before it are done: the preview, on a store
    * that writes nothing; people's answer; and the write, on a store that writes only what the
    * preview found, against its revision. `untried`: nothing was tried, as people did not allow it,
@@ -241,6 +267,8 @@ export function makeTool<P>(
     const { store } = call;
     if (host.store() !== store) return { result: failed(CLOSED), untried: true };
     if (approvals.all) {
+      const inHand = await handsOff(call, args);
+      if (inHand) return { result: inHand, untried: true };
       const result = await definition.run(call, args);
       return { result: result.isError ? result : withData(result, { approved: "earlier" }) };
     }
@@ -290,6 +318,8 @@ export function makeTool<P>(
     }
     if (host.store() !== store) return { result: failed(CLOSED), untried: true };
     if (answer === "task") approvals.allowAll();
+    const inHand = await handsOff(call, args);
+    if (inHand) return { result: inHand, untried: true };
     const result = await definition.run(allowedHere, args);
     if (!result.isError) return { result: withData(result, { approved: answer }) };
     if (store.revisionId === revision) return { result };
@@ -343,6 +373,17 @@ export function makeTool<P>(
       }
       if (writes) caller.own.add(host.origin());
       const call: Call = { host, caller, store, texts, tool: name, limits };
+      if (writes && rest.dry_run !== true) {
+        const inHand = await handsOff(call, parsed.value);
+        if (inHand) {
+          // As any change that failed, but nothing was tried: sent again, it is a new call.
+          caller.hold("failed");
+          return inHand;
+        }
+        // What came of the changes beside it, while it waited.
+        const held = heldBack();
+        if (held) return held;
+      }
       // Read once for the call: people may turn it on or off meanwhile, for the next call.
       const ask = writes && rest.dry_run !== true ? host.approve : undefined;
       // What others did is told up to the revision it was told at, not the one after the call: a
@@ -360,7 +401,9 @@ export function makeTool<P>(
       const last = caller.lastCall === undefined ? undefined : store.revisionOf(caller.lastCall);
       const now = store.revisionOf(at);
       if (last === undefined || now === undefined || now >= last) caller.lastCall = at;
-      if (writes && result.isError && !asked.untried) caller.hold("failed");
+      caller.told(store, at);
+      const busy = result.data?.busy !== undefined;
+      if (writes && result.isError && (!asked.untried || busy)) caller.hold("failed");
       // What others changed goes to the model as a line, and to people as data with the result.
       const told = others.line ? { ...result, text: `${result.text}\n${others.line}` } : result;
       const done =

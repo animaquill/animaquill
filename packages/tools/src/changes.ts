@@ -32,7 +32,8 @@ export interface ObjectChange {
 
 const MAX_TEXT = 40;
 
-function valueAt(state: ProjectState, path: readonly string[]): unknown {
+/** What the project holds at a path. */
+export function valueAt(state: ProjectState, path: readonly string[]): unknown {
   let node: unknown = state;
   for (const key of path) {
     if (typeof node !== "object" || node === null) return undefined;

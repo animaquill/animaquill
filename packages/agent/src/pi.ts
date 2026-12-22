@@ -253,6 +253,8 @@ export interface RunOptions {
   readonly from?: MessageFrom;
   /** What its words go between, see `framedMessage`. */
   readonly seal?: string;
+  /** What changed in the project since the turn before, which goes after its words. */
+  readonly since?: string;
   /**
    * Messages of others for this conversation: the task reads those it may after each call of a
    * tool, and before its first request (`Agent.steer`). Each goes as an entry of its own.
@@ -859,7 +861,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
             : undefined;
   /** What people said in a message, with the pictures that go, and the lines of those that do not. */
   const said = (
-    entry: Pick<UserEntry, "text" | "images" | "plan" | "from" | "seal">,
+    entry: Pick<UserEntry, "text" | "images" | "plan" | "from" | "seal" | "since">,
     at: number,
   ): UserMessage["content"] => {
     const text = promptOf(entry, why(at));
@@ -1148,6 +1150,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
             images: options.images ?? [],
             ...(options.plan && { plan: true }),
             ...(options.from && { from: options.from }),
+            ...(options.since !== undefined && { since: options.since }),
           },
           -1,
         );

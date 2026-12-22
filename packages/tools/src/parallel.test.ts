@@ -93,7 +93,7 @@ describe("reading tools called at the same time", () => {
     );
     // Calls that start together may each tell it: that is all they can know.
     expect(told.length).toBeGreaterThanOrEqual(1);
-    expect(told[0]?.text).toContain('clip_title "Opening" (name)');
+    expect(told[0]?.text).toMatch(/clip_title "Opening" \(name 标题→Opening\)/);
     const next = await tools.call("aq_project_status");
     expect(next.text).not.toContain("others:");
   });
@@ -106,8 +106,8 @@ describe("reading tools called at the same time", () => {
     userRenames(tools, "clip_title", "Opening");
     expect((await waiting).isError).toBe(false);
     const next = await tools.call("aq_project_status");
-    expect(next.text).toContain(
-      'others: since your last call the user changed clip_title "Opening" (name)',
+    expect(next.text).toMatch(
+      /others: since your last call the user changed clip_title "Opening" \(name 标题→Opening\)/,
     );
     // The same for people, with the result, in data that never goes to the model.
     expect(next.data?.others).toEqual([
@@ -129,7 +129,7 @@ describe("reading tools called at the same time", () => {
     userRenames(tools, "clip_title", "Opening");
     const second = await tools.call("aq_project_status");
     await first;
-    expect(second.text).toContain('the user changed clip_title "Opening" (name)');
+    expect(second.text).toContain('the user changed clip_title "Opening" (name 标题→Opening)');
     const next = await tools.call("aq_project_status");
     expect(next.text).not.toContain("others:");
   });

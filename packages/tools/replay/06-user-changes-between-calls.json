@@ -37,7 +37,9 @@
       },
       "expect": {
         "ok": true,
-        "lines": ["others: since your last call the user changed clip_title \"用户改的\" (name)."]
+        "lines": [
+          "others: since your last call the user changed clip_title \"用户改的\" (name 标题→用户改的)."
+        ]
       }
     },
     {

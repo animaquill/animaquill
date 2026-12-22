@@ -4,12 +4,14 @@ import type {
   ClipDescription,
   Rect,
   ClipState,
+  ObjectRef,
   Origin,
   ProblemSet,
   ProjectStore,
   StaticInputs,
 } from "@animaquill/core";
 import type { Approval, ApproveRequest } from "./approve.ts";
+import type { AiName } from "./context.ts";
 
 /** A JSON Schema, as tools describe their parameters and results. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -128,12 +130,19 @@ export interface ToolHost {
    */
   readonly approve?: ((request: ApproveRequest) => Promise<Approval>) | undefined;
   /**
-   * The conversation an origin of AI changes the project as, where the host knows it as one of
-   * those it runs besides the caller, such as another conversation of the same chat: what others
-   * changed then names it. Nothing for any
-   * other.
+   * The conversation or AI tool an origin of AI changes the project as, where the host knows it as
+   * one of those besides the caller, such as another conversation of the same chat: what others
+   * changed then names it. Nothing for any other.
    */
-  whoIs?(origin: Origin): { readonly id: string; readonly name: string } | undefined;
+  whoIs?(origin: Origin): AiName | undefined;
+  /**
+   * The objects people hold in the editor right now: a clip they drag, a field they type in. A
+   * change of one of them waits until they let go, see `untilFree`; a change of anything else does
+   * not. Nothing held is an empty list: asked for each change, so it costs nothing then.
+   */
+  held?(): readonly ObjectRef[];
+  /** A change waits for people to let go of these objects, or, with nothing, does not any more. */
+  waiting?(objects: readonly ObjectRef[] | undefined): void;
   /**
    * The other conversations of the project and AI tools on this computer this caller can see and
    * send words to (`aq_agents_list`, `aq_send`): a host without others leaves it out.

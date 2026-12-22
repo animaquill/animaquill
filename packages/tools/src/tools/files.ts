@@ -4,6 +4,7 @@ import { describeChanges } from "../changes.ts";
 import { answer, failed, type Call } from "../context.ts";
 import { failureText } from "../failures-en.ts";
 import { mostLike } from "../similar.ts";
+import { fileConflict } from "../since.ts";
 import { syntaxOf } from "../syntax.ts";
 import { PARAM } from "../texts/index.ts";
 import type { ToolDefinition } from "../tool.ts";
@@ -70,7 +71,8 @@ function write(
     call.caller.saw({ kind: "file", id: path }, store.revisionId);
     return { after: result.state };
   }
-  return { refused: failed(`error ${failureText(result.error)} Nothing was written.`) };
+  const data = result.error.code === "conflict" ? fileConflict(call, path) : undefined;
+  return { refused: failed(`error ${failureText(result.error)} Nothing was written.`, data) };
 }
 
 /** The lines that changed, with some around them, numbered as aq_file_read numbers them. */
@@ -170,6 +172,7 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
       if (places.length === 0) {
         return failed(
           `error text-not-found in ${where}: old_text is not in ${args.path} as it is now; the file may have changed since you read it.${closest(text, wanted)}\nnothing was written`,
+          fileConflict(call, args.path),
         );
       }
       if (places.length > 1 && !all) {
@@ -269,6 +272,7 @@ export const fileWrite: ToolDefinition<z.output<typeof FileWriteParams>> = {
       if (seen.hash !== hash) {
         return failed(
           `error file-changed: ${path} changed since you read it, maybe by the user. Nothing was written.`,
+          fileConflict(call, path),
         );
       }
       if (!readWhole(seen, hash, count)) {

@@ -431,3 +431,71 @@ describe("messages of other conversations", () => {
     expect(readEntry(JSON.parse(JSON.stringify(user)))).toEqual(user);
   });
 });
+
+describe("what the editor says with a message", () => {
+  const SINCE =
+    "[From the editor, not the user's words: what changed in the project since your last turn]\n- the user changed clip_a: start 1→2";
+
+  it("goes after the words, is kept with them, and reads the same in every request after", async () => {
+    const heard: string[] = [];
+    const made = setup([{ text: "好" }, { text: "好" }]);
+    const { conversation } = made;
+    const endpoint: FakeEndpoint = {
+      ...made.endpoint,
+      heard: (messages) => {
+        const first = (messages as { role?: string; content?: unknown }[]).find(
+          ({ role }) => role === "user",
+        );
+        heard.push(JSON.stringify(first?.content));
+      },
+    };
+    const target: TaskTarget = { ...made.target, endpoint };
+    await conversation.send("把它放大", target, [], undefined, { since: SINCE });
+    const entry = conversation.getSnapshot().entries[0];
+    expect(entry).toMatchObject({ role: "user", text: "把它放大", since: SINCE });
+    if (entry?.role !== "user") throw new Error("no message");
+    expect(promptOf(entry)).toBe(`把它放大\n\n${SINCE}`);
+    // Read back from where it is kept, it is the same message to the byte.
+    const back = readEntry(JSON.parse(JSON.stringify(entry)));
+    expect(back).toEqual(entry);
+    await conversation.send("再来", target);
+    expect(heard).toHaveLength(2);
+    expect(heard[0]).toContain("start 1→2");
+    expect(heard[1]).toBe(heard[0]);
+  });
+
+  it("is left out of a message without it, and what is no text is not read", () => {
+    const entry = { role: "user", id: "e1", task: "t1", at: 1, text: "你好" };
+    expect(promptOf(readEntry(entry) as never)).toBe("你好");
+    expect(readEntry({ ...entry, since: 5 })).not.toHaveProperty("since");
+  });
+});
+
+describe("a tool that waits for people to let go", () => {
+  it("says of what while it does, and no longer", async () => {
+    const seen: unknown[] = [];
+    const { conversation, target } = setup([{ calls: [addMarker("1")] }, { text: "好" }]);
+    const waits = { id: "clip_a", timeline: "main" };
+    conversation.subscribe(() => {
+      const tool = conversation.getSnapshot().running?.tool;
+      if (tool) seen.push(tool.waits);
+    });
+    await conversation.send("加标记", {
+      ...target,
+      tools: (task) =>
+        target.tools(task).map((spec) => ({
+          ...spec,
+          run: async (...args: Parameters<typeof spec.run>) => {
+            conversation.setWaits(waits);
+            conversation.setWaits(waits);
+            conversation.setWaits(undefined);
+            return spec.run(...args);
+          },
+        })),
+    });
+    expect(seen.filter((each) => each !== undefined)).toEqual([waits]);
+    expect(seen.at(-1)).toBeUndefined();
+    conversation.setWaits(waits);
+    expect(conversation.getSnapshot().running).toBeUndefined();
+  });
+});
