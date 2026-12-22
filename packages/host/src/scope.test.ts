@@ -74,6 +74,7 @@ describe("what everything the editor keeps in the browser is called", () => {
     await host.localFolders?.records.list();
     await host.newProjectPlace?.get();
     await host.exports.all();
+    await host.takes?.list(project);
     await host.caches?.read("key");
     await host.undo?.list(project);
     await host.keys?.list();
@@ -101,6 +102,7 @@ describe("what everything the editor keeps in the browser is called", () => {
       "aq-offline-animaquill-keys": 1,
       "aq-offline-animaquill-organizer": 1,
       "aq-offline-animaquill-saved-folders": 1,
+      "aq-offline-animaquill-takes": 1,
       "aq-offline-animaquill-trials": 1,
       "aq-offline-animaquill-undo": 1,
     });

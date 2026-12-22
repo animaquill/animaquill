@@ -3,6 +3,7 @@ import { browserChatImages, browserChats, browserKeys } from "./ai.ts";
 import { browserUndo } from "./undo.ts";
 import { createWorkCache } from "./caches.ts";
 import { createExportStore } from "./exports.ts";
+import { browserTakes } from "./takes.ts";
 import { browserFolders } from "./folders.ts";
 import { dropTarget } from "./growing.ts";
 import { isMadeFile } from "./index.ts";
@@ -1001,6 +1002,7 @@ export function createHost(
   const trials = createPlaces(TRIALS, projects, database, locks, windowMemory);
   const drafts = createPlaces(DRAFTS, projects, database, locks, windowMemory);
   const exports = createExportStore(database, locks);
+  const takes = browserTakes(database, locks);
   const chats = browserChats(database);
   const covers = browserCoverStore(database);
   const undo = browserUndo(database, locks);
@@ -1014,6 +1016,7 @@ export function createHost(
       chats.forget(project).catch(() => {}),
       covers.forget(project).catch(() => {}),
       undo.forget(project).catch(() => {}),
+      takes.forget(project).catch(() => {}),
     ]);
     for (const saved of await exports.list(project).catch(() => [])) {
       // One that a window is at is that window's to finish or give up.
@@ -1052,6 +1055,7 @@ export function createHost(
     trials: trials.store,
     drafts: drafts.store,
     exports,
+    takes,
     caches: createWorkCache(database),
     presence: browserPresence(locks),
     agentPost: browserAgents({ database, locks, storage }),

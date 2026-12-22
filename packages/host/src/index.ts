@@ -1,6 +1,7 @@
 import type { AgentPost } from "./agents.ts";
 import type { ServiceSecret } from "./service-secrets.ts";
 import type { UnsentFiles, UnsentWords } from "./unsent.ts";
+import type { TakeStore } from "./takes.ts";
 
 export {
   KEYS_DATABASE,
@@ -78,6 +79,7 @@ export type {
   AgentRosterEntry,
   PostedMail,
 } from "./agents.ts";
+export type { SavedTake, TakeStore } from "./takes.ts";
 
 /** What the editor needs from the place it runs in: a browser, or a test. */
 export interface Host {
@@ -107,6 +109,8 @@ export interface Host {
   readonly undo?: UndoStore;
   /** Where an export keeps what it has done, so that a reload or a crash costs only a little. */
   readonly exports: ExportStore;
+  /** Where voices wait until they are in their project. Without it nothing can be recorded. */
+  readonly takes?: TakeStore;
   /** What the editor worked out and can work out again, kept to save time. Optional: see `WorkCache`. */
   readonly caches?: WorkCache;
   /** Which windows have which projects open. Without it every window is on its own. */
