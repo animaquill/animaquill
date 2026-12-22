@@ -132,6 +132,77 @@ describe("files changed in the folder, merged with what the editor has", () => {
     ]);
   });
 
+  describe("a property with keys", () => {
+    const path = ["timelines", "main", "clips", "clip_title", "properties", "transform.y"];
+    const keys = (...all: readonly (readonly [string, number])[]) => ({
+      keys: all.map(([time, value]) => ({ time, value })),
+    });
+
+    /** The editor and the folder both go on from three keys. */
+    function both(ours: unknown, theirs: unknown) {
+      const store = open();
+      setProperty(store, "transform.y", keys(["0", 0], ["1", 10], ["2", 20]));
+      const base = written(store);
+      setProperty(store, "transform.y", ours);
+      const batch = changesOf(base, (files) =>
+        editJson(files, MAIN, (document) => {
+          clipIn(document, "clip_title").properties["transform.y"] = theirs;
+        }),
+      );
+      return { store, result: merged(mergeFiles(store, batch, { origin: FOLDER })) };
+    }
+
+    it("has the keys both sides changed, and says nothing where nothing is lost", () => {
+      const { store, result } = both(
+        keys(["0", 0], ["1.5", 10], ["2", 20]),
+        keys(["0", 0], ["1", 10], ["2", 25], ["3", 30]),
+      );
+      expect(property(store, "transform.y")).toEqual(
+        keys(["0", 0], ["1.5", 10], ["2", 25], ["3", 30]),
+      );
+      expect(result.conflicts).toEqual([]);
+      expect(result.problems).toEqual([]);
+      expect(statusOf(result, MAIN)?.rewrite).toBe(true);
+    });
+
+    it("says which key both changed, and has the other side of it back and forth", () => {
+      const ours = keys(["0", 0], ["1", 11], ["2", 20], ["3", 30]);
+      const theirs = keys(["0", 5], ["1", 12], ["2", 20], ["3", 30]);
+      const { store, result } = both(
+        keys(["0", 0], ["1", 11], ["2", 20], ["3", 30]),
+        keys(["0", 5], ["1", 12], ["2", 20]),
+      );
+      const kept = { keys: [{ time: "0", value: 5 }, ...ours.keys.slice(1)] };
+      expect(property(store, "transform.y")).toEqual(kept);
+      expect(result.conflicts).toEqual([
+        {
+          file: MAIN,
+          path,
+          label: "片段“标题”的属性 transform.y",
+          kind: "parts",
+          ours: kept,
+          theirs,
+          clashes: [{ at: [], what: "value", time: "1", ours: 11, theirs: 12 }],
+        },
+      ]);
+      expect(result.problems).toHaveLength(1);
+      const [conflict] = result.conflicts;
+      const {
+        clashes: _clashes,
+        label: _label,
+        ...given
+      } = conflict as NonNullable<typeof conflict>;
+      const take = (params: object) =>
+        store.execute({ type: "conflict.take", params: { conflict: params } } as never);
+      expect(take(given)).toMatchObject({ ok: true });
+      expect(property(store, "transform.y")).toEqual(theirs);
+      expect(take({ ...given, ours: given.theirs, theirs: given.ours })).toMatchObject({
+        ok: true,
+      });
+      expect(property(store, "transform.y")).toEqual(kept);
+    });
+  });
+
   it("keep the editor's value where both changed the same one, and say where", () => {
     const store = open();
     const base = written(store);

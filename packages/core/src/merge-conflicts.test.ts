@@ -139,6 +139,8 @@ describe("conflicts of a merge", () => {
       lines: { from: 1, to: 2 },
       ours: "B 这里\n",
       theirs: "B 外面\n",
+      // What taking the other side finds the place by.
+      around: { before: "a\n", after: "c\n" },
     });
   });
 

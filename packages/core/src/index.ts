@@ -346,6 +346,7 @@ export type {
   MergedFile,
   MergedFileStatus,
 } from "./merge-files.ts";
+export type { Clash } from "./merge-parts.ts";
 export { SALVAGEABLE, mergeInRounds, type MergeRound, type Mergeable } from "./merge-rounds.ts";
 export {
   linesOf,

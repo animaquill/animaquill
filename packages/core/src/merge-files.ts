@@ -9,9 +9,11 @@ import {
   type Problem,
 } from "@animaquill/schema";
 import type { z } from "zod";
-import { CommandError, Draft } from "./draft.ts";
+import { CommandError, Draft, fail } from "./draft.ts";
 import type { CommandFailure } from "./failures.ts";
 import { isSourceFile, isUser, readDocument } from "./import-file.ts";
+import { mergeOrder, sameSequence, sequenceOf, type Ordered } from "./merge-order.ts";
+import { mergeInside, type Clash } from "./merge-parts.ts";
 import { linesOf, mergeText, type LineRange } from "./merge-text.ts";
 import {
   entryOf,
@@ -111,17 +113,25 @@ export interface MergedFile {
 }
 
 /**
- * What a conflict is about, which says what its two values are:
+ * What a conflict is about, which says what its two values are, and whether the other side can be
+ * taken with `conflict.take`:
  * - `value`: one value, or a whole thing that one side took away and the other changed, or both
  *   brought under one id. Values are the way the project has them, apart from the number that
  *   says the order of a track or a section, which `order` is about.
+ * - `parts`: a value whose parts merge, see merge-parts.ts, such as a property by its keyframes or
+ *   the formats of the project, where both changed the same part. `clashes` says which. Every other
+ *   change of both sides is in both values: `ours` is the merged value the project has now, with the
+ *   editor's side of the clashes, and `theirs` the same with the file's side of them.
  * - `lines`: lines of code, the editor's lines and the file's.
  * - `file`: a whole file of code, taken away on one side and changed on the other, or new on both.
  * - `order`: the order of tracks or sections, as their ids in a row.
- * - `asset-file`: which file an asset has, which goes as a whole.
- * - `removed-link`: what the file starts to point at, which the editor took away.
+ * - `asset-file`: which file an asset has, which goes as a whole. It cannot be taken from the other
+ *   side without that file, so only people can settle it.
+ * - `removed-link`: what the file starts to point at, which the editor took away. Only people can
+ *   settle that, by bringing it back or by changing what points at it.
  */
-export type ConflictKind = "value" | "lines" | "file" | "order" | "asset-file" | "removed-link";
+export type ConflictKind =
+  "value" | "parts" | "lines" | "file" | "order" | "asset-file" | "removed-link";
 
 /** Something both sides changed, each in its own way. What the editor had stays. */
 export interface MergeConflict {
@@ -144,6 +154,13 @@ export interface MergeConflict {
    * file of code, or its order. Undefined where the folder took it away.
    */
   readonly theirs?: unknown;
+  /** For `parts`: which parts both sides changed, each in its own way. */
+  readonly clashes?: readonly Clash[];
+  /**
+   * For lines of code: the lines right before and after the editor's, where there are any, to find
+   * them again in a text that changed since, see `conflict.take`.
+   */
+  readonly around?: { readonly before?: string; readonly after?: string };
 }
 
 /** A conflict as the merge finds it, before it is said in words. */
@@ -416,13 +433,14 @@ interface Found {
   readonly ours: unknown;
   readonly theirs: unknown;
   /** Undefined for a value. */
-  readonly kind?: "order" | "asset-file";
+  readonly kind?: "order" | "asset-file" | "parts";
+  readonly clashes?: readonly Clash[];
 }
 
 /**
  * A three-way merge as fine-grained as the document is, see structure.ts: what only one side changed
  * comes from that side, and where both changed one value differently, `ours` stays and the place
- * goes into `conflicts`.
+ * goes into `conflicts`. A value that has parts of its own merges by those, see merge-parts.ts.
  */
 function merge3(
   path: Path,
@@ -451,8 +469,16 @@ function mergeChanged(
   if (!goesDeeper) {
     if (deepEqual(ours, theirs)) return ours;
     if (deepEqual(base, ours)) return theirs;
-    conflicts.push({ path, ours, theirs });
-    return ours;
+    const inside = mergeInside(path, base, ours, theirs);
+    if (!inside) {
+      conflicts.push({ path, ours, theirs });
+      return ours;
+    }
+    const { value, other, clashes } = inside;
+    if (clashes.length > 0) {
+      conflicts.push({ path, ours: value, theirs: other, kind: "parts", clashes });
+    }
+    return value;
   }
   if (path.length === 2 && path[0] === "assets")
     return mergeAsset(path, base, ours, theirs, conflicts);
@@ -573,6 +599,7 @@ function mergeCode(
   const lines = merged.conflicts.length > 0 ? linesOf(theirs) : [];
   const now = merged.conflicts.length > 0 ? linesOf(merged.text) : [];
   for (const { at, theirs: range } of merged.conflicts) {
+    const [before, after] = [now[at.from - 1], now[at.to]];
     conflicts.push({
       file,
       path,
@@ -580,102 +607,13 @@ function mergeCode(
       lines: at,
       ours: now.slice(at.from, at.to).join(""),
       theirs: lines.slice(range.from, range.to).join(""),
+      around: {
+        ...(before !== undefined && { before }),
+        ...(after !== undefined && { after }),
+      },
     });
   }
   return merged.text;
-}
-
-type Ordered = { readonly id: string; readonly order: number };
-
-const sequenceOf = (items: readonly Ordered[]) => items.map(({ id }) => id);
-const among = (sequence: readonly string[], kept: ReadonlySet<string>) =>
-  sequence.filter((id) => kept.has(id));
-const sameSequence = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id, index) => id === b[index]);
-
-/**
- * The order of tracks or sections. Numbers say it, but only which is next to which means anything,
- * so the sequences are merged: a side moved something when what it shares with the base is in
- * another order. When only the folder moved things, its order counts; otherwise the editor's does,
- * and when both moved things differently, that is a conflict. The editor's numbers stay where they
- * can. What only one side has goes after what comes before it on that side, and what came last there
- * stays last.
- */
-function mergeOrder(
-  base: readonly string[],
-  ours: readonly Ordered[],
-  theirs: readonly string[],
-  present: ReadonlySet<string>,
-): { readonly orders: ReadonlyMap<string, number>; readonly conflict: boolean } {
-  const mine = sequenceOf(ours);
-  const inBase = new Set(base);
-  const inMine = new Set(mine);
-  const inTheirs = new Set(theirs);
-  const theyMoved = !sameSequence(among(base, inTheirs), among(theirs, inBase));
-  const iMoved = !sameSequence(among(base, inMine), among(mine, inBase));
-  const inAll = new Set(base.filter((id) => inMine.has(id) && inTheirs.has(id)));
-  const conflict = theyMoved && iMoved && !sameSequence(among(mine, inAll), among(theirs, inAll));
-  const isTheirs = theyMoved && !iMoved;
-  const [first, second] = isTheirs ? [theirs, mine] : [mine, theirs];
-  const sequence = first.filter((id) => present.has(id));
-  const placed = new Set(sequence);
-  const inFirst = new Set(sequence);
-  second.forEach((id, index) => {
-    if (!present.has(id) || placed.has(id)) return;
-    placed.add(id);
-    // What came last stays last, also when what was before it moved.
-    if (!second.slice(index + 1).some((other) => inFirst.has(other))) {
-      sequence.push(id);
-      return;
-    }
-    let at = 0;
-    for (let back = index - 1; back >= 0; back--) {
-      const position = sequence.indexOf(second[back] as string);
-      if (position >= 0) {
-        at = position + 1;
-        break;
-      }
-    }
-    sequence.splice(at, 0, id);
-  });
-  for (const id of present) if (!placed.has(id)) sequence.push(id);
-
-  const renumbered = () => new Map(sequence.map((id, index) => [id, index]));
-  if (isTheirs) return { orders: renumbered(), conflict };
-  const known = new Map(ours.map(({ id, order }) => [id, order]));
-  const orders = new Map<string, number>();
-  let fits = true;
-  let index = 0;
-  while (index < sequence.length) {
-    const order = known.get(sequence[index] as string);
-    if (order !== undefined) {
-      orders.set(sequence[index] as string, order);
-      index++;
-      continue;
-    }
-    // New ones, between two that keep their numbers.
-    let end = index;
-    while (end < sequence.length && !known.has(sequence[end] as string)) end++;
-    const low = index > 0 ? known.get(sequence[index - 1] as string) : undefined;
-    const high = end < sequence.length ? known.get(sequence[end] as string) : undefined;
-    const count = end - index;
-    for (let step = 0; step < count; step++) {
-      const value =
-        low !== undefined && high !== undefined
-          ? low + ((high - low) * (step + 1)) / (count + 1)
-          : low !== undefined
-            ? low + step + 1
-            : high !== undefined
-              ? high - (count - step)
-              : step;
-      if ((low !== undefined && !(value > low)) || (high !== undefined && !(value < high))) {
-        fits = false;
-      }
-      orders.set(sequence[index + step] as string, value);
-    }
-    index = end;
-  }
-  return { orders: fits ? orders : renumbered(), conflict };
 }
 
 /** Tracks and sections without their numbers, which `mergeOrder` takes care of. */
@@ -1328,8 +1266,15 @@ export function planMerge(
     } else {
       merged = merge3(place.at, base, ours, next.value, found);
     }
-    for (const { path: where, ours: mine, theirs, kind = "value" } of found)
-      conflicts.push({ file: path, path: where, kind, ours: mine, theirs });
+    for (const { path: where, ours: mine, theirs, kind = "value", clashes } of found)
+      conflicts.push({
+        file: path,
+        path: where,
+        kind,
+        ours: mine,
+        theirs,
+        ...(clashes && { clashes }),
+      });
     docs.push({ ...place, change, base, next: next.value, merged });
   }
   const byFile = new Map(docs.map((doc) => [doc.change.path, doc]));
@@ -1804,4 +1749,161 @@ function brokenBy(
     }
   }
   return broken;
+}
+
+/** A conflict as a merge said it, see `MergeConflict`, to take the other side of it. */
+export interface TakenConflict {
+  readonly file: string;
+  readonly path: Path;
+  readonly kind: ConflictKind;
+  readonly lines?: LineRange | undefined;
+  readonly ours?: unknown;
+  readonly theirs?: unknown;
+  readonly around?:
+    { readonly before?: string | undefined; readonly after?: string | undefined } | undefined;
+}
+
+/** Why the other side of a conflict cannot be taken, see `takeTheirs`. */
+type NotTaken = "manual" | "changed" | "not-found" | "would-break";
+
+/** Whether `lines` has `pattern` at `at`. */
+const hasLinesAt = (lines: readonly string[], pattern: readonly string[], at: number) =>
+  pattern.every((line, index) => lines[at + index] === line);
+
+/**
+ * Where the editor's lines of a conflict are in a text, with the lines around them: only where that
+ * is one place. Before the first line or after the last there is nothing, which pins them to the
+ * start or the end.
+ */
+function findLines(
+  lines: readonly string[],
+  mine: readonly string[],
+  around: TakenConflict["around"],
+): number | undefined {
+  const before = around?.before === undefined ? [] : [around.before];
+  const after = around?.after === undefined ? [] : [around.after];
+  const pattern = [...before, ...mine, ...after];
+  if (pattern.length === 0) return lines.length === 0 ? 0 : undefined;
+  const found: number[] = [];
+  for (let at = 0; at + pattern.length <= lines.length; at++) {
+    if (before.length === 0 && at !== 0) break;
+    if (after.length === 0 && at + pattern.length !== lines.length) continue;
+    if (hasLinesAt(lines, pattern, at)) found.push(at + before.length);
+    if (found.length > 1) return undefined;
+  }
+  return found[0];
+}
+
+/** The order numbers that put the tracks or sections of a timeline in the order of `wanted`. */
+function ordersFor(
+  timeline: TimelineState,
+  level: keyof typeof LEVELS_IN_ORDER,
+  wanted: readonly string[],
+): ReadonlyMap<string, number> {
+  const items = LEVELS_IN_ORDER[level](timeline);
+  const now = sequenceOf(items);
+  return mergeOrder(now, items, wanted, new Set(now)).orders;
+}
+
+/**
+ * Takes the other side of a conflict, where the editor's side stayed, see `MergeConflict`: the value,
+ * the order, the lines of code or the whole file of code, as the file had it. Only while the project
+ * still has the editor's side there: anything else is a change made since, which is not to be
+ * written over, and the conflict is out of date (`changed`). Where the project has the other side
+ * already, nothing happens. Lines of code are found by what they are, with the lines around them,
+ * only where that is one place (`not-found`). Which file an asset has and what the file points at
+ * that the editor took away only people can settle (`manual`). What it writes is checked like a
+ * file that comes in: no document that was valid becomes invalid, which the store checks of every
+ * command, and nothing new points at what is not there (`would-break`).
+ */
+export function takeTheirs(draft: Draft, conflict: TakenConflict): void {
+  const { file, path, kind, ours, theirs } = conflict;
+  const refuse = (why: NotTaken): never => fail("conflict-not-taken", { why, file });
+  if (kind === "asset-file" || kind === "removed-link") refuse("manual");
+  const place = placeOf(file);
+  if (!place || isProblem(place) || !startsWith(path, place.at)) return refuse("not-found");
+  const before = draft.state;
+  const inside = path.slice(place.at.length);
+  const isText = (value: unknown): value is string | undefined =>
+    value === undefined || typeof value === "string";
+  switch (kind) {
+    case "file": {
+      if (place.kind !== "source" || !isText(ours) || !isText(theirs)) return refuse("not-found");
+      const now = entryOf(before.files, file);
+      if (now === theirs) return;
+      if (now !== ours) refuse("changed");
+      put(draft, place, theirs);
+      break;
+    }
+    case "lines": {
+      const now = entryOf(before.files, file);
+      if (place.kind !== "source" || now === undefined || typeof theirs !== "string") {
+        return refuse("not-found");
+      }
+      if (typeof ours !== "string") return refuse("not-found");
+      const lines = linesOf(now);
+      const mine = linesOf(ours);
+      const at = findLines(lines, mine, conflict.around);
+      if (at === undefined) {
+        // Taken already, where the file's lines are there instead, in the same place.
+        if (findLines(lines, linesOf(theirs), conflict.around) !== undefined) return;
+        return refuse("not-found");
+      }
+      const next = [...lines.slice(0, at), theirs, ...lines.slice(at + mine.length)].join("");
+      put(draft, place, next);
+      break;
+    }
+    case "order": {
+      const [level] = inside;
+      const timeline = entryOf(before.timelines, place.at[1] as string);
+      if (
+        place.kind !== "timeline" ||
+        inside.length !== 1 ||
+        (level !== "tracks" && level !== "sections") ||
+        !timeline ||
+        !Array.isArray(theirs) ||
+        !theirs.every((id) => typeof id === "string")
+      ) {
+        return refuse("not-found");
+      }
+      const now = sequenceIn(level, timeline);
+      if (deepEqual(now, theirs)) return;
+      if (!deepEqual(now, ours)) refuse("changed");
+      for (const [id, order] of ordersFor(timeline, level, theirs)) {
+        const items: Readonly<Record<string, Ordered>> = timeline[level];
+        if (entryOf(items, id)?.order !== order) {
+          draft.set([...place.at, level, id, "order"], order);
+        }
+      }
+      break;
+    }
+    default: {
+      const value = valueIn(before, place);
+      const [level, id = ""] = inside;
+      const isOrdered = level === "tracks" || level === "sections";
+      // The number of a track or a section says nothing on its own, only together with the others.
+      const isItem = place.kind === "timeline" && isOrdered && inside.length === 2;
+      const plain = (item: unknown) =>
+        isItem && isPlain(item) ? { ...item, order: undefined } : item;
+      const now = getIn(value, inside);
+      if (deepEqual(plain(now), plain(theirs))) return;
+      if (!deepEqual(plain(now), plain(ours))) refuse("changed");
+      let next = theirs;
+      if (isItem && isPlain(theirs)) {
+        // A track or a section that comes back goes last, one that stays keeps its place.
+        const items = (fieldOf(value, level) ?? {}) as Readonly<Record<string, Ordered>>;
+        const order =
+          entryOf(items, id)?.order ??
+          Math.max(-1, ...Object.values(items).map((item) => item.order)) + 1;
+        next = { ...theirs, order };
+      }
+      put(draft, place, withInner(value, inside, next));
+      break;
+    }
+  }
+  const written = draft.steps.map(({ patch }) => patch.path);
+  const known = new Set(written.flatMap((each) => danglingAt(before, each)));
+  if (written.flatMap((each) => danglingAt(draft.state, each)).some((link) => !known.has(link))) {
+    refuse("would-break");
+  }
 }

@@ -614,6 +614,12 @@
       "uses-removed": "外面新用到的东西编辑器里刚删掉了，这一批没有并入",
       "breaks": "外面的改动和编辑器里还没写出去的改动合在一起会让项目出错，这一批没有并入"
     },
+    "conflict-not-taken": {
+      "manual": "这一处要你自己处理（{{file}}），不能一键换过来",
+      "changed": "{{file}} 里这一处后来又改过，不能再一键换了",
+      "not-found": "在 {{file}} 里找不到这几行，或者不止一处，请手动对比",
+      "would-break": "换成另一边会让 {{file}} 里有东西指向已经没有的内容，没有换"
+    },
     "invalid-value": {
       "format": "{{path}}：{{message}}",
       "formatPlain": "{{message}}",
