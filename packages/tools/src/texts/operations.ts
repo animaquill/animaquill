@@ -447,7 +447,7 @@ export const OPERATION_TEXTS = {
 
   "ops.track.add.summary": "adds a video, audio or caption track",
   "ops.track.add.description":
-    "Adds a track to a timeline: video tracks hold video, image, scene, timeline and color clips; audio tracks hold audio, sound, music and timeline clips; caption tracks hold captions. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
+    "Adds a track to a timeline: video tracks hold video, image, scene, timeline and color clips; audio tracks hold audio, sound and timeline clips; caption tracks hold captions. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
   "ops.track.add.params.kind": '"video", "audio" or "caption".',
   "ops.track.add.params.before":
     "Id of the track it goes right behind (tracks go from the back of the picture forward); without it, in front of all.",

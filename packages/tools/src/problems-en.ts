@@ -26,8 +26,6 @@ const inVersion = (p: Params) => (p.version === undefined ? "" : ` in version ${
 
 /** The words of problems that the project alone tells, by code. */
 export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>> = {
-  "unsupported-music-clip": () =>
-    "music clips do not play in this editor version yet: no sound in preview or export",
   "unsupported-timeline-clip": (p) =>
     `nested timeline ${str(p.timeline)} does not show in this editor version yet`,
   "unsupported-library": (p) =>

@@ -1,0 +1,11 @@
+{
+  "scope": { "language": "en" },
+  "clips": {
+    "clip_tail": {
+      "start": { "value": "7.5", "base": "7" },
+      "source": {
+        "value": { "kind": "music", "music": "theme" }
+      }
+    }
+  }
+}

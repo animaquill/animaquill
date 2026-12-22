@@ -18,7 +18,6 @@ timelines/<id>/timeline.json       时间轴的母版
 timelines/<id>/overrides/          语言和画幅的差异
 scenes/<id>/scene.json             场景：真实的 HTML、CSS、SVG 和 JavaScript
 sounds/<id>/sound.json             声音：用代码生成的音效和音乐
-music/<id>.json                    音符形式的音乐（预留）
 transitions/<id>/                  项目自己的转场（预留）
 code/                              场景和声音共用的代码
 locales/<语言>.json                字符串表
@@ -27,7 +26,7 @@ assets/                            素材文件
 .animaquill/                       本机内容，不进 Git
 ```
 
-标了“预留”的位置，格式里给它们留了名字，这一版的编辑器还不读也不写里面的文件。片段用到 `music`、转场用到 `transition` 时怎么样，见[校验和问题](#校验和问题)。
+标了“预留”的位置，格式里给它们留了名字，这一版的编辑器还不读也不写里面的文件。转场用到 `transition` 时怎么样，见[校验和问题](#校验和问题)。
 
 其他文件编辑器不管，也不会改动，比如 `README.md` 和制作笔记。
 
@@ -146,7 +145,7 @@ assets/                            素材文件
 | 轨道 | 片段的 `kind` |
 | --- | --- |
 | `video` | `video`、`image`、`scene`、`timeline`、`color` |
-| `audio` | `audio`、`sound`、`music`、`timeline` |
+| `audio` | `audio`、`sound`、`timeline` |
 | `caption` | `caption` |
 
 带点的来源不受这条限制。
@@ -204,7 +203,6 @@ assets/                            素材文件
 | `video`、`image`、`audio` | `media` | 素材文件 |
 | `scene` | `scene`，或 `library` 加 `resource` | 项目或库里的场景 |
 | `sound` | `sound`，或 `library` 加 `resource`，可选 `output` | 代码生成的声音 |
-| `music` | `music` | 音符形式的音乐（预留，这一版不出声） |
 | `timeline` | `timeline` | 嵌套的时间轴，跟随外层的语言和画幅（这一版还不显示） |
 | `color` | `color` | 纯色 |
 | `caption` | `text`，可选 `words` | 字幕。`words` 给每个词一个时刻，用于逐字歌词。这一版预览里不显示，导出时提示不烧进视频 |
@@ -801,7 +799,7 @@ k = 1080 / min(format.width, format.height)
 
 格式里有、这一版做不到的，编辑器列进问题，会让成片和项目不一样的，导出前停下来列出这些地方（每处可以定位），可以取消，也可以仍然导出，比如还不能显示的转场和效果。下面这些现在还做不到，括号里是问题的代码；只在确实会有影响时才列，比如没有超出素材长度的 `loop`、默认值的 `audio.pitch` 不列：
 
-- `music` 片段不出声（`unsupported-music-clip`）；`timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
+- `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
 - 库里的文件、场景、声音和转场用不了：编辑器还不会取库里的内容（`unsupported-library`）。
 - 字幕预览里不显示，也不烧进导出的视频（`unsupported-caption-display`，一条轨道一条）。
 - 总线（`mix.buses`）和轨道、总线的 `sends`、`output` 不生效（`unsupported-audio-effect`，有总线时才列）。

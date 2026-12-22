@@ -321,7 +321,6 @@ export const timelineLength = (timeline: TimelineState): Rational =>
 const KINDS_OF_TRACK: Readonly<Record<string, string>> = {
   audio: "audio",
   sound: "audio",
-  music: "audio",
   caption: "caption",
 };
 

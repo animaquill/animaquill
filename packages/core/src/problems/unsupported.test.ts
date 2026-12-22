@@ -41,27 +41,7 @@ function example(): ProjectState {
 describe("what this editor does not do yet", () => {
   it("is all there in the example project, which uses every part of the format", () => {
     const state = example();
-    // The example has no notes in music/, so it gets a clip of them here.
-    const highlight = state.timelines["highlight"] as ProjectState["timelines"][string];
-    const music = {
-      id: "m",
-      track: "music",
-      start: "0",
-      duration: "1",
-      source: { kind: "music", music: "x" },
-    };
-    const withMusic = {
-      ...state,
-      timelines: {
-        ...state.timelines,
-        highlight: {
-          ...highlight,
-          clips: { ...highlight.clips, m: music },
-          tracks: { ...highlight.tracks, music: { id: "music", kind: "audio", order: 9 } },
-        },
-      },
-    } as ProjectState;
-    const codes = new Set(unsupportedProblems(withMusic).map(({ code }) => code));
+    const codes = new Set(unsupportedProblems(state).map(({ code }) => code));
     expect(UNSUPPORTED_CODES.filter((code) => !codes.has(code))).toEqual([]);
   });
 
@@ -74,18 +54,6 @@ describe("what this editor does not do yet", () => {
       assets: TONE,
     };
     expect(said(setup)).toEqual([]);
-  });
-
-  it("says which clips are notes of music, which are silent", () => {
-    const music = clip("m", { kind: "music", music: "theme" });
-    expect(said({ tracks: [video([]), audio([music])] })).toEqual([
-      "unsupported-music-clip m {} sound",
-    ]);
-    // A muted track has nothing to say in an export, but the clip is still not heard.
-    expect(said({ tracks: [video([]), audio([music], { muted: true })] })).toEqual([
-      "unsupported-music-clip m {} -",
-    ]);
-    expect(said({ tracks: [video([]), audio([tone("t")])], assets: TONE })).toEqual([]);
   });
 
   it("says which clips are timelines, which do not show", () => {

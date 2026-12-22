@@ -1031,7 +1031,7 @@ export class TimelinePainter extends StagePainter {
     const { source } = clip;
     if (source.kind === "color" && typeof source["color"] === "string") return source["color"];
     if (source.kind === "caption") return this.theme.caption;
-    const sound = ["audio", "sound", "music"].includes(source.kind);
+    const sound = source.kind === "audio" || source.kind === "sound";
     return sound ? this.theme.sound : this.theme.picture;
   }
 

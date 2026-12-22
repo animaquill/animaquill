@@ -323,7 +323,6 @@ function an(noun: string, first = false): string {
 /** Where a clip of a kind goes. */
 function trackFor(kind: string | undefined): string {
   if (kind === "caption") return "captions go on caption tracks.";
-  if (kind === "audio" || kind === "sound" || kind === "music")
-    return "sound goes on audio tracks.";
+  if (kind === "audio" || kind === "sound") return "sound goes on audio tracks.";
   return "pictures go on video tracks.";
 }

@@ -1,0 +1,55 @@
+import { readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { loadFixture } from "../scripts/fixture.ts";
+import { stringifyDocument } from "./json.ts";
+import { readProject, writeProject } from "./project.ts";
+
+/**
+ * Projects from before 1.0 that still have what the format has no more, one for each kind of it in
+ * fixtures/retired: they open without a problem, and saved again they are the same without it.
+ */
+
+/* oxlint-disable typescript/no-explicit-any */
+type Edits = Readonly<Record<string, (document: any) => void>>;
+
+const MAIN = "timelines/main/timeline.json";
+const ENGLISH = "timelines/main/overrides/language.en.json";
+
+/** What goes from each file when a project is read, by fixture; `null` is the whole file. */
+const GONE: Readonly<Record<string, Readonly<Record<string, Edits[string] | null>>>> = {
+  music: {
+    [MAIN]: (document) => {
+      const [track] = document.tracks;
+      track.clips.splice(1, 1);
+      track.joins = [];
+    },
+    [ENGLISH]: (document) => delete document.clips.clip_tail.source,
+  },
+};
+
+/** The documents of the format in a folder: the rest is not the editor's, and stays as it is. */
+const isDocument = (path: string) => path.endsWith(".json") && !path.startsWith("music/");
+
+describe("what the format has no more", () => {
+  it("has a project for each kind of it", () => {
+    const folder = new URL("../fixtures/retired/", import.meta.url);
+    expect(readdirSync(folder).toSorted()).toEqual(Object.keys(GONE).toSorted());
+  });
+
+  it.each(Object.keys(GONE))("opens and is gone once saved, the rest as it was: %s", (name) => {
+    const files = loadFixture(`retired/${name}`);
+    const { project, problems } = readProject(files);
+    expect(problems).toEqual([]);
+    const expected = new Map<string, string>();
+    for (const [path, text] of files) {
+      const edit = GONE[name]?.[path];
+      if (!isDocument(path) || edit === null) continue;
+      const document = JSON.parse(text);
+      edit?.(document);
+      expected.set(path, edit ? stringifyDocument(document) : text);
+    }
+    const written = writeProject(project as NonNullable<typeof project>);
+    expect(Object.fromEntries(written)).toEqual(Object.fromEntries(expected));
+    expect(readProject(written).problems).toEqual([]);
+  });
+});

@@ -26,7 +26,6 @@ import { withId, type OutputPart, type ProblemSubject, type ProjectProblem } fro
  * code goes from here, and the list in the project format goes along.
  */
 export const UNSUPPORTED_CODES = [
-  "unsupported-music-clip",
   "unsupported-timeline-clip",
   "unsupported-library",
   "unsupported-caption-display",
@@ -62,7 +61,7 @@ const unknownSoundEffects = (
 /** Kinds of clips that make sound here: the others are a problem of their own, or silent. */
 const SOUNDING = new Set(["audio", "sound"]);
 /** Kinds of clips that have a clock that `time.speed` would change. */
-const WITH_TIME = new Set(["video", "audio", "scene", "sound", "music", "timeline"]);
+const WITH_TIME = new Set(["video", "audio", "scene", "sound", "timeline"]);
 
 /** Whether a value is something else than the default at some moment. */
 function differs(value: PropertyValue | undefined, fallback: number | boolean): boolean {
@@ -200,7 +199,6 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
       const kind = clip.source.kind;
       const track = timeline.tracks[clip.track];
       const sounding = track?.kind === "audio" && SOUNDING.has(kind);
-      if (kind === "music") report("unsupported-music-clip", subject, {}, part);
       if (track?.kind === "audio") {
         const unknown = unknownSoundEffects(Object.values(clip.effects ?? {}));
         if (unknown > 0) {

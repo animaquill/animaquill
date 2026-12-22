@@ -1268,7 +1268,6 @@
       "audio": "音频",
       "scene": "场景",
       "sound": "声音",
-      "music": "音乐",
       "timeline": "嵌套时间轴",
       "color": "纯色",
       "caption": "字幕"
@@ -2048,7 +2047,6 @@
       },
       "noise-not-applicable": "{{path}} 是{{type}}，抖动只能加在数字上，这里的抖动不起作用",
       "scene-param-id": "参数“{{name}}”的 ID 不能用作属性路径，片段不能给它赋值，也不能打关键帧。ID 只能用英文字母、数字、下划线和连字符",
-      "unsupported-music-clip": "音乐片段这一版还不能播放，预览和导出里都没有它的声音",
       "unsupported-timeline-clip": "嵌套的时间轴“{{timeline}}”这一版还不显示，预览和导出里都没有它",
       "unsupported-library": "用到了库“{{library}}”里的内容，这一版还不能取库里的东西，预览和导出里没有它",
       "unsupported-library-join": "衔接转场“{{join}}”是库“{{library}}”里的转场，这一版还不能取库里的东西，预览和导出里没有它",

@@ -2403,18 +2403,18 @@ describe("keys on the timeline", () => {
       params: {
         timeline: "main",
         track: audio,
-        id: "m",
+        id: "n",
         start: "2",
         duration: "1",
-        source: { kind: "music", music: "m" },
+        source: { kind: "timeline", timeline: "other" },
       },
     });
-    // A clip of sound has its volume and its pan; music has nothing yet.
+    // A clip of sound has its volume and its pan; a nested timeline has nothing yet.
     const sound = timeline.model?.boxes.get("s");
-    const music = timeline.model?.boxes.get("m");
-    if (!sound || !music) throw new Error("no clip");
+    const nested = timeline.model?.boxes.get("n");
+    if (!sound || !nested) throw new Error("no clip");
     expect(keyframes.inTimeline.canOpen(sound)).toBe(true);
-    expect(keyframes.inTimeline.canOpen(music)).toBe(false);
+    expect(keyframes.inTimeline.canOpen(nested)).toBe(false);
     expect(video).toBeDefined();
   });
 

@@ -185,7 +185,7 @@ describe("the tree of a clip", () => {
   });
 
   it("a clip with nothing to animate has nothing below it", () => {
-    expect(clipNodeOf(clip({}, { kind: "music", music: "m" })).children).toEqual([]);
+    expect(clipNodeOf(clip({}, { kind: "timeline", timeline: "t" })).children).toEqual([]);
   });
 
   it("objects go as deep as their parents, with groups inside of them", () => {

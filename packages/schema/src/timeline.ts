@@ -12,6 +12,7 @@ import {
   sortKeys,
   without,
 } from "./basics.ts";
+import { currentChange, isRecord, isRetiredSource } from "./retired.ts";
 import { JOIN_ALIGNS, SPEED_CURVE_REACH } from "./transitions.ts";
 import {
   KnownProperties,
@@ -103,8 +104,6 @@ const KnownSource = z.discriminatedUnion("kind", [
       ({ sound, library, resource }) => (sound ? !library && !resource : library && resource),
       "声音要写 sound，或者同时写 library 和 resource",
     ),
-  /** Notes in music/, so that a piece can still be changed after it was placed. */
-  z.strictObject({ kind: z.literal("music"), music: Id }),
   /** Another timeline. It follows the language and format of the one it is in. */
   z.strictObject({ kind: z.literal("timeline"), timeline: Id }),
   z.strictObject({ kind: z.literal("color"), color: Color }),
@@ -230,8 +229,29 @@ export const Clip = z.strictObject({
 const RETIRED_CLIP_FIELDS = ["fadeIn", "fadeOut"];
 const RETIRED_TRACK_FIELDS = ["transitions"];
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+/**
+ * A track as a file has it, without what the format has no more: fields of its own, clips that have
+ * nothing left to show, and the joins at the edges of those.
+ */
+function currentTrack(value: unknown): unknown {
+  const track = without(RETIRED_TRACK_FIELDS)(value);
+  if (!isRecord(track) || !Array.isArray(track["clips"])) return track;
+  const isGone = (clip: unknown) => isRecord(clip) && isRetiredSource(clip["source"]);
+  const gone = new Set<unknown>(
+    track["clips"].filter(isGone).map((clip) => (clip as Record<string, unknown>)["id"]),
+  );
+  if (gone.size === 0) return track;
+  const { joins } = track;
+  return {
+    ...track,
+    clips: track["clips"].filter((clip) => !isGone(clip)),
+    ...(Array.isArray(joins) && {
+      joins: joins.filter(
+        (join) => !isRecord(join) || !(gone.has(join["from"]) || gone.has(join["to"])),
+      ),
+    }),
+  };
+}
 
 /**
  * Where a timeline file, as JSON, still has fades the way they were before transitions, which
@@ -364,7 +384,7 @@ export const BeatGrid = z.strictObject({ segments: z.array(BeatSegment).min(1) }
 
 const SOURCES_BY_TRACK: Readonly<Record<string, ReadonlySet<string>>> = {
   video: new Set(["video", "image", "scene", "timeline", "color"]),
-  audio: new Set(["audio", "sound", "music", "timeline"]),
+  audio: new Set(["audio", "sound", "timeline"]),
   caption: new Set(["caption"]),
 };
 
@@ -397,7 +417,7 @@ const timelineOf = <T extends z.ZodType>(track: T) =>
         .optional(),
       beatGrid: BeatGrid.optional(),
       /** The first track is at the back of the picture. */
-      tracks: z.array(z.preprocess(without(RETIRED_TRACK_FIELDS), track)),
+      tracks: z.array(z.preprocess(currentTrack, track)),
       mix: Mix.optional(),
     })
     .superRefine((timeline, context) => checkTimeline(timeline as OutlinedTimeline, context));
@@ -452,7 +472,16 @@ function checkTimeline(
 /** A change a version makes, with the master value it was based on. */
 const Change = <T extends z.ZodType>(value: T) => z.strictObject({ value, base: value.optional() });
 
-const ClipChanges = z.strictObject({
+/** What a version changes about a clip, without a source that the format has no more. */
+function currentChanges(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const source = currentChange(value["source"], isRetiredSource);
+  if (source === value["source"]) return value;
+  const { source: _source, ...rest } = value;
+  return source === undefined ? rest : { ...rest, source };
+}
+
+const ClipFields = z.strictObject({
   start: Change(Time).optional(),
   duration: Change(Duration).optional(),
   offset: Change(Time).optional(),
@@ -470,6 +499,8 @@ const ClipChanges = z.strictObject({
     })
     .optional(),
 });
+
+const ClipChanges = z.preprocess(currentChanges, ClipFields);
 
 /**
  * What a language, a format or one version changes. Nothing can be added here: every object exists

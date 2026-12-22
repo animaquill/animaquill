@@ -1,0 +1,5 @@
+{
+  "assets": {
+    "bed": { "kind": "audio", "path": "assets/bed.wav" }
+  }
+}

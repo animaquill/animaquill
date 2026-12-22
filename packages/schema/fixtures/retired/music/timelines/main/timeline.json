@@ -1,0 +1,47 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_all", "duration": "10" }
+  ],
+  "tracks": [
+    {
+      "id": "track_audio",
+      "kind": "audio",
+      "clips": [
+        {
+          "id": "clip_bed",
+          "start": "0",
+          "duration": "4",
+          "source": {
+            "kind": "audio",
+            "media": { "asset": "bed" }
+          }
+        },
+        {
+          "id": "clip_theme",
+          "start": "4",
+          "duration": "3",
+          "source": { "kind": "music", "music": "theme" }
+        },
+        {
+          "id": "clip_tail",
+          "start": "7",
+          "duration": "3",
+          "source": {
+            "kind": "audio",
+            "media": { "asset": "bed" }
+          }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_a",
+          "from": "clip_bed",
+          "to": "clip_theme",
+          "type": "fade",
+          "duration": "0.2"
+        }
+      ]
+    }
+  ]
+}

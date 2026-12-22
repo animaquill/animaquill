@@ -1,4 +1,5 @@
-import { RETIRED_ASSET_FIELDS } from "@animaquill/schema";
+import { RETIRED_ASSET_FIELDS, currentChange, isRetiredSource } from "@animaquill/schema";
+import type { ClipState, JoinState, ProjectState, TimelineState } from "./model.ts";
 
 /** Where something is in a project: keys from the root down. */
 export type Path = readonly string[];
@@ -109,15 +110,74 @@ export function isRetired(path: Path): boolean {
   return false;
 }
 
-/** A value of the document without the fields that the format has no more, see `RETIRED`. */
+/**
+ * A value of the document without what the format has no more, see `RETIRED`: undefined when there
+ * is nothing left of it, and then it is as if it were not there.
+ */
 export function withoutRetired(path: Path, value: unknown): unknown {
-  if (path[0] !== "assets" || path.length !== 2 || typeof value !== "object" || value === null) {
-    return value;
+  if (typeof value !== "object" || value === null) return value;
+  if (path[0] === "timelines") return withoutRetiredIn(path.slice(2), value);
+  if (path[0] === "assets" && path.length === 2) return assetOf(value);
+  return value;
+}
+
+/** The same for a value of a timeline, by its path from there. */
+function withoutRetiredIn([level, , field, , what]: Path, value: object): unknown {
+  if (level === "overrides" && field === "clips" && what === "source") {
+    return currentChange(value, isRetiredSource);
   }
+  return value;
+}
+
+function assetOf(value: object): object {
   if (!RETIRED_ASSET_FIELDS.some((field) => Object.hasOwn(value, field))) return value;
   return Object.fromEntries(
     Object.entries(value).filter(([field]) => !RETIRED_ASSET_FIELDS.includes(field)),
   );
+}
+
+const cleared = new WeakMap<object, object>();
+
+/**
+ * A project without the clips that have nothing left to show, because their source is one that the
+ * format has no more, and without the joins at their edges. They stay in the document, as all of
+ * `RETIRED` does. The same project gives the same object, and one without any is that itself.
+ */
+export function withoutRetiredClips(state: ProjectState): ProjectState {
+  const known = cleared.get(state);
+  if (known) return known as ProjectState;
+  let timelines: Record<string, TimelineState> | undefined;
+  for (const [id, timeline] of Object.entries(state.timelines ?? {})) {
+    const now = timelineWithoutRetired(timeline);
+    if (now !== timeline) (timelines ??= { ...state.timelines })[id] = now;
+  }
+  const now = timelines ? { ...state, timelines } : state;
+  cleared.set(state, now);
+  return now;
+}
+
+function timelineWithoutRetired(timeline: TimelineState): TimelineState {
+  const known = cleared.get(timeline);
+  if (known) return known as TimelineState;
+  const gone = new Set<string>();
+  // A plain walk: this runs with every change, and a timeline has thousands of clips.
+  const all = timeline.clips;
+  for (const id in all) if (isRetiredSource(all[id]?.source)) gone.add(id);
+  let now = timeline;
+  if (gone.size > 0) {
+    const clips = Object.entries(all).filter(([id]) => !gone.has(id));
+    const joins = Object.entries(timeline.joins ?? {}).filter(
+      ([, { from, to }]) => !gone.has(from ?? "") && !gone.has(to ?? ""),
+    );
+    const { joins: _joins, ...rest } = timeline;
+    now = {
+      ...rest,
+      clips: Object.fromEntries<ClipState>(clips),
+      ...(joins.length > 0 && { joins: Object.fromEntries<JoinState>(joins) }),
+    };
+  }
+  cleared.set(timeline, now);
+  return now;
 }
 
 function nodeAt(path: Path): Tree | undefined {

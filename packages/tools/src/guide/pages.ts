@@ -25,7 +25,7 @@ export const TYPE_PAGES: readonly ManualPage[] = [
     text: lines(
       "# ClipSource",
       "",
-      "What a clip shows or plays: source of clip.add and clip.update. kind says what it is, and the track of the clip has to hold that kind: video tracks hold video, image, scene, timeline and color clips; audio tracks hold audio, sound, music and timeline clips; caption tracks hold caption clips.",
+      "What a clip shows or plays: source of clip.add and clip.update. kind says what it is, and the track of the clip has to hold that kind: video tracks hold video, image, scene, timeline and color clips; audio tracks hold audio, sound and timeline clips; caption tracks hold caption clips.",
       "",
       "Kinds and their fields:",
       '- "video", "image", "audio": media, a file (MediaRef). An audio clip can also play the sound of a video asset.',
@@ -34,7 +34,6 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       '- "color": color, "#rrggbb" or "#rrggbbaa". It fills the clip box.',
       '- "caption": text, a string or {"string":"<key>"} of the string tables; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, for lyrics word by word. This editor does not show captions in the preview yet.',
       '- "timeline": timeline, the id of another timeline of the project, nested in this one; this editor does not show it yet.',
-      '- "music": music, the id of notes under music/; reserved, this editor does not play them.',
       '- A kind with a dot, such as "plugin.lottie", comes from a plugin; this editor keeps it as it is.',
       "",
       'MediaRef is a file: {"asset":"<asset id>"} for an asset of assets.json (aq_project_status lists them), or {"library":"<library id>","path":"<path in the library>"} for a file of a linked library.',

@@ -46,6 +46,7 @@ import {
   isRetired,
   isStanding,
   withoutRetired,
+  withoutRetiredClips,
   writePathOf,
   type Path,
 } from "./structure.ts";
@@ -482,7 +483,8 @@ function readFlatAll(map: Y.Map<unknown>, path: Path): Tree {
   map.forEach((item, key) => {
     const parts = flatParts(path, key);
     if (parts && !parts.includes(UNSAFE_KEY)) {
-      putIn(tree, parts, toState([...path, ...parts], item));
+      const value = toState([...path, ...parts], item);
+      if (value !== undefined) putIn(tree, parts, value);
     }
   });
   return tree;
@@ -497,7 +499,8 @@ function toState(path: Path, value: unknown): unknown {
   map.forEach((item, key) => {
     const child = [...path, key];
     if (key !== UNSAFE_KEY && !isFlat(child) && !flatParts(path, key) && !isRetired(child)) {
-      state[key] = toState(child, item);
+      const inner = toState(child, item);
+      if (inner !== undefined) state[key] = inner;
     }
   });
   return Object.assign(state, readFlatAll(map, path));
@@ -657,8 +660,8 @@ export class ProjectStore {
   constructor(doc: Y.Doc) {
     this.doc = doc;
     this.#root = doc.getMap<unknown>(ROOT);
-    this.#state = toState([], this.#root) as ProjectState;
-    this.#latest = this.#state;
+    this.#latest = toState([], this.#root) as ProjectState;
+    this.#state = withoutRetiredClips(this.#latest);
     this.#root.observeDeep(this.#onChange);
   }
 
@@ -1456,8 +1459,10 @@ export class ProjectStore {
 
   /** Shows what the document holds, unless the holes in it are about to be filled. */
   #show(): void {
-    if (this.#isBehind || this.#state === this.#latest) return;
-    this.#state = this.#latest;
+    if (this.#isBehind) return;
+    const state = withoutRetiredClips(this.#latest);
+    if (state === this.#state) return;
+    this.#state = state;
     for (const listener of this.#listeners) listener();
   }
 
