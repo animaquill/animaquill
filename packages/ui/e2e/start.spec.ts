@@ -212,6 +212,7 @@ test.describe("the start page with folders", () => {
     context,
   }) => {
     await installChosen(page);
+    await page.reload();
     await newInFolder(page, "课程片头", "intro");
     await close(page);
     const link = projectCard(page, "课程片头").getByRole("link");
@@ -232,6 +233,7 @@ test.describe("the start page with folders", () => {
 
   test("renames a folder from its card, which the folder gets once it opens", async ({ page }) => {
     await installChosen(page);
+    await page.reload();
     await newInFolder(page, "课程片头", "intro");
     await close(page);
     await cardMenu(page, "课程片头", "重命名…");

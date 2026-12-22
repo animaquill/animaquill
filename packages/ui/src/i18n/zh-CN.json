@@ -638,7 +638,6 @@
       "join-one-clip": "衔接转场的两边要是两个片段",
       "join-incomplete": "这个衔接转场不完整：{{join}}",
       "sound-entry": "声音的入口要是 .js 或 .mjs 文件",
-      "size-unknown": "素材还不知道文件有多大，记不下它放在哪里：别的电脑要靠大小核对",
       "time-outside": "{{path}} 的 {{time}} 秒不在时间轴里：时间轴只有 {{length}} 秒长",
       "section-edge": "{{time}} 秒是段落的开头或结尾，要在段落中间才能分段",
       "boundary-outside": "段落的分界要在 {{from}} 秒和 {{to}} 秒之间，{{time}} 秒不行",
