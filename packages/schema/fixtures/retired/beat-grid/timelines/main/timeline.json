@@ -1,0 +1,15 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_all", "duration": "10" }
+  ],
+  "markers": [
+    { "id": "marker_hit", "time": "2", "name": "重音" }
+  ],
+  "beatGrid": {
+    "segments": [
+      { "start": "0", "bpm": 120, "meter": [4, 4] }
+    ]
+  },
+  "tracks": []
+}

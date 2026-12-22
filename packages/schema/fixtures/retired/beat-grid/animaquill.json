@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "id": "old-beat-grid",
+  "name": "旧项目：节拍线",
+  "languages": [
+    { "id": "zh-CN", "name": "中文" },
+    { "id": "en", "name": "English" }
+  ],
+  "formats": [
+    { "id": "landscape", "name": "横屏", "width": 1920, "height": 1080, "fps": "30" }
+  ],
+  "timelines": ["main"]
+}

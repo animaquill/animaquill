@@ -365,17 +365,6 @@ export const Marker = z.strictObject({
   duration: Duration.optional(),
 });
 
-const BeatSegment = z.strictObject({
-  start: Time,
-  bpm: z.number().positive(),
-  meter: z.tuple([z.number().int().positive(), z.number().int().positive()]),
-  /** The first beat of a bar, when that is not where the segment starts. */
-  downbeat: Time.optional(),
-});
-
-/** The beat lines of a timeline. Analysis fills them in, and people can correct them. */
-export const BeatGrid = z.strictObject({ segments: z.array(BeatSegment).min(1) });
-
 const SOURCES_BY_TRACK: Readonly<Record<string, ReadonlySet<string>>> = {
   video: new Set(["video", "image", "scene", "timeline", "color"]),
   audio: new Set(["audio", "sound", "timeline"]),
@@ -411,7 +400,6 @@ const timelineOf = <T extends z.ZodType>(track: T) =>
         .array(Marker)
         .overwrite((markers) => sortByTime(markers, (marker) => marker.time))
         .optional(),
-      beatGrid: BeatGrid.optional(),
       /** The first track is at the back of the picture. */
       tracks: z.array(z.preprocess(currentTrack, track)),
       mix: Mix.optional(),

@@ -10,12 +10,6 @@
     { "id": "marker_hook", "time": "0.342", "name": "钩子", "note": "第一句话抓住观众", "color": "#ff6b8a" },
     { "id": "marker_turn", "time": "5", "name": "转折", "duration": "2" }
   ],
-  "beatGrid": {
-    "segments": [
-      { "start": "0", "bpm": 120, "meter": [4, 4] },
-      { "start": "16", "bpm": 90, "meter": [3, 4], "downbeat": "16.5" }
-    ]
-  },
   "tracks": [
     {
       "id": "track_video",

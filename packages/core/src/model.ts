@@ -154,7 +154,6 @@ export interface JoinState {
 export interface TimelineState {
   readonly name: string;
   readonly background?: string;
-  readonly beatGrid?: Timeline["beatGrid"];
   readonly mix?: Timeline["mix"];
   readonly sections: Readonly<Record<string, SectionState>>;
   readonly tracks: Readonly<Record<string, TrackState>>;
@@ -208,11 +207,10 @@ export function timelineToState(
       joins[id] = { track: track.id, from, to, transition };
     }
   });
-  const { name, background, beatGrid, mix } = timeline;
+  const { name, background, mix } = timeline;
   return {
     name,
     ...(background === undefined ? {} : { background }),
-    ...(beatGrid === undefined ? {} : { beatGrid }),
     ...(mix === undefined ? {} : { mix }),
     sections: Object.fromEntries(
       timeline.sections.map((section, order) => [section.id, { ...section, order }]),
@@ -370,13 +368,12 @@ export function stateToTimeline(
 
   const sections = orderedSections(state).map(({ order: _order, ...section }) => section);
   const markers = Object.values(state.markers);
-  const { name, background, beatGrid, mix } = state;
+  const { name, background, mix } = state;
   return {
     name,
     ...(background === undefined ? {} : { background }),
     sections: sections.length > 0 ? sections : [FALLBACK_SECTION],
     ...(markers.length > 0 ? { markers } : {}),
-    ...(beatGrid === undefined ? {} : { beatGrid }),
     tracks: tracks.map(({ joins, ...track }) =>
       track.kind === "caption" || joins.length === 0 ? track : { ...track, joins },
     ),
@@ -548,7 +545,7 @@ function timelineIssue(timeline: TimelineState): DocumentIssue | undefined {
   return issueOf(TimelineOutline, stateToTimeline(timeline, "outline"));
 }
 
-const SHELL = ["name", "background", "beatGrid", "mix", "sections", "tracks", "joins", "markers"];
+const SHELL = ["name", "background", "mix", "sections", "tracks", "joins", "markers"];
 
 /** Where a clip goes in the export, as `stateToTimeline` puts it, see `mayBreak`. */
 function holds(kinds: ReadonlyMap<unknown, unknown>, clip: ClipState): boolean {

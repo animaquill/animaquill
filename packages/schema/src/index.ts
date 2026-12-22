@@ -70,7 +70,6 @@ export { currentChange, isRetiredSource, withoutBuses } from "./retired.ts";
 export * from "./time.ts";
 export * from "./transitions.ts";
 export {
-  BeatGrid,
   Clip,
   ClipSource,
   Effect,

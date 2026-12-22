@@ -751,7 +751,6 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
           );
         }
         const markers = Object.keys(timeline.markers).length;
-        const beats = timeline.beatGrid?.segments.length ?? 0;
         return (
           <Row
             key={id}
@@ -785,12 +784,6 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
                     [
                       t("projectProps.timelines.markers"),
                       t("projectProps.timelines.count", { count: markers }),
-                    ],
-                    [
-                      t("projectProps.timelines.beats"),
-                      beats === 0
-                        ? t("projectProps.timelines.noBeats")
-                        : t("projectProps.timelines.beatSegments", { count: beats }),
                     ],
                   ]}
                 />
