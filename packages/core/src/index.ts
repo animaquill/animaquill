@@ -417,6 +417,7 @@ export {
   folderBatch,
   isFileBatch,
   mergeUpdates,
+  type ChangeAuthor,
   type ChangeRecord,
   type CommandCall,
   type CommandFailure,

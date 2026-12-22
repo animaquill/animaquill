@@ -792,9 +792,10 @@ export interface ProjectLog {
   load(): Promise<readonly Uint8Array[]>;
   /**
    * Rejects when the project is gone, for example because another window removed it. That stays so
-   * when another project comes in with the same id: it is not the one this log belongs to.
+   * when another project comes in with the same id: it is not the one this log belongs to. `by` is
+   * who made all of the update: it goes to the other windows with it, and is not kept.
    */
-  append(update: Uint8Array, name: string): Promise<void>;
+  append(update: Uint8Array, name: string, by?: UpdateAuthor): Promise<void>;
   /**
    * Notes what the project says about itself, for the start page: see `ProjectSummary.description`.
    * The editor does as it opens the project and as the description changes. Hosts that list no
@@ -808,8 +809,19 @@ export interface ProjectLog {
    */
   compact(merge: (updates: readonly Uint8Array[]) => Uint8Array): Promise<void>;
   /** Updates from other windows on the same project. Returns how to stop listening. */
-  listen(listener: (update: Uint8Array) => void): () => void;
+  listen(listener: (update: Uint8Array, by?: UpdateAuthor) => void): () => void;
   close(): void;
+}
+
+/**
+ * Who made an update, for the other windows to say: what made it (as the store of the project names
+ * it), what this window calls that, and whether it took something back. Hosts only pass it on.
+ */
+export interface UpdateAuthor {
+  readonly origin: string;
+  readonly name?: string;
+  readonly kind?: "chat" | "tool";
+  readonly takesBack?: "undo" | "redo";
 }
 
 /** A file in a folder outside of the host. */

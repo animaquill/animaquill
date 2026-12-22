@@ -83,10 +83,12 @@ export class MemoryTrials implements TrialStore {
 }
 
 /** For tests: keeps projects in memory, and windows on the same project hear each other. */
+type UpdateListener = Parameters<ProjectLog["listen"]>[0];
+
 export class MemoryLibrary implements ProjectLibrary {
   readonly updates = new Map<string, Uint8Array[]>();
   readonly summaries = new Map<string, ProjectSummary>();
-  readonly listeners = new Map<string, Set<(update: Uint8Array) => void>>();
+  readonly listeners = new Map<string, Set<UpdateListener>>();
   readonly files = new Map<string, Blob>();
   /** Projects on their way in. */
   readonly incoming = new Set<string>();
@@ -141,7 +143,7 @@ export class MemoryLibrary implements ProjectLibrary {
     };
   }
 
-  #listenersOf(id: string): Set<(update: Uint8Array) => void> {
+  #listenersOf(id: string): Set<UpdateListener> {
     const listeners = this.listeners.get(id) ?? new Set();
     this.listeners.set(id, listeners);
     return listeners;
@@ -149,7 +151,7 @@ export class MemoryLibrary implements ProjectLibrary {
 
   async open(id: string): Promise<ProjectLog> {
     const listeners = this.#listenersOf(id);
-    const own = new Set<(update: Uint8Array) => void>();
+    const own = new Set<UpdateListener>();
     const instance = this.instances.get(id);
     const isOurs = () => this.instances.get(id) === instance;
     return {
@@ -158,7 +160,7 @@ export class MemoryLibrary implements ProjectLibrary {
         this.duringLoad?.();
         return updates;
       },
-      append: async (update, name) => {
+      append: async (update, name, by) => {
         if (this.failing) throw new Error("quota");
         const summary = this.summaries.get(id);
         if (!summary || !isOurs()) throw new Error("gone");
@@ -166,7 +168,7 @@ export class MemoryLibrary implements ProjectLibrary {
         if (!isOurs()) throw new Error("gone");
         this.summaries.set(id, { ...summary, name });
         this.updates.get(id)?.push(update);
-        for (const listener of listeners) if (!own.has(listener)) listener(update);
+        for (const listener of listeners) if (!own.has(listener)) listener(update, by);
       },
       describe: async (description) => {
         const summary = this.summaries.get(id);

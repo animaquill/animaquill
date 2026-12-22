@@ -337,6 +337,21 @@ export interface ChangeRecord {
   readonly paths: readonly Path[];
   /** It took changes of `origin` back, or did them again: that is people's doing. */
   readonly takesBack?: "undo" | "redo";
+  /** It came from another window, which said who made it there: see `ChangeAuthor`. */
+  readonly from?: ChangeAuthor;
+}
+
+/**
+ * Who made a change in another window, as that window said along with it. Only for telling people
+ * and AI: whether changes conflict and what can be taken back never goes by it.
+ */
+export interface ChangeAuthor {
+  readonly origin: Origin;
+  /** What that window calls them, such as the title of a conversation. */
+  readonly name?: string;
+  /** What an AI task is of: a conversation of the chat, or an AI tool on this computer. */
+  readonly kind?: "chat" | "tool";
+  readonly takesBack?: "undo" | "redo";
 }
 
 /** How many origins `beforeAfterOf` and `partsOf` keep what they worked out of. */
@@ -848,6 +863,8 @@ export class ProjectStore {
   /** The change being written here, which already knows what it wrote. */
   #writing: Y.Transaction | undefined;
   #change: LocalChange | undefined;
+  /** Who made the updates that come in now, see `applyUpdates`. */
+  #from: ChangeAuthor | undefined;
   /** The last number an undo entry got. */
   #serial = 0;
   /** When the last undo entry this store knows was made, see `UndoEntry.made`. */
@@ -917,12 +934,18 @@ export class ProjectStore {
    * document can have holes: a field that was overwritten is gone, but the new value is still
    * waiting. Until that is over or catchUp() says it never will be, the project shows the last
    * whole state and takes no changes. A hole would stop whatever draws the project, and from the
-   * undo history it would end up in the document, for good.
+   * undo history it would end up in the document, for good. `from` is who made all of them, where
+   * the other window said, for `changesSince`.
    */
-  applyUpdates(updates: readonly Uint8Array[]): void {
+  applyUpdates(updates: readonly Uint8Array[], from?: ChangeAuthor): void {
     if (updates.length === 0) return;
     this.#isSettled = false;
-    applyAll(this.doc, updates, REMOTE);
+    this.#from = from;
+    try {
+      applyAll(this.doc, updates, REMOTE);
+    } finally {
+      this.#from = undefined;
+    }
     this.#show();
   }
 
@@ -2545,6 +2568,7 @@ export class ProjectStore {
         origin,
         paths: kept,
         ...(takesBack && { takesBack }),
+        ...(this.#from && transaction.origin === REMOTE && { from: this.#from }),
       });
       if (this.#changes.length > MAX_HISTORY) {
         const gone = this.#changes.splice(0, this.#changes.length - MAX_HISTORY);

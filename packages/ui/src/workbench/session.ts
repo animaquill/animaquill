@@ -5,6 +5,7 @@ import {
   type ProjectLibrary,
   type ProjectLog,
   type ProjectSummary,
+  type UpdateAuthor,
 } from "@animaquill/host";
 import { CURRENT_FORMAT_VERSION, createProject, type NewProject } from "@animaquill/schema";
 import { Emitter } from "./emitter.ts";
@@ -52,6 +53,14 @@ export interface SessionOptions {
   readonly beforeOpen?: (key: string) => Promise<void>;
   /** The files a new project starts with, see `startingFiles`, as people set it up. */
   readonly startingFiles?: () => Readonly<Record<string, string>>;
+  /** What this window calls who made a change, for the other windows, see `UpdateAuthor`. */
+  readonly authorOf?: (origin: string) => Pick<UpdateAuthor, "name" | "kind"> | undefined;
+}
+
+/** A change that is not in the log yet, and who made it. */
+interface Unsaved {
+  readonly update: Uint8Array;
+  readonly by: UpdateAuthor;
 }
 
 export interface SessionMessages {
@@ -82,8 +91,8 @@ export class ProjectSession {
   #stop: (() => void)[] = [];
   /** Writing happens one step at a time, in order. */
   #queue: Promise<void> = Promise.resolve();
-  /** Changes that are not in the log yet, oldest first. */
-  #unsaved: Uint8Array[] = [];
+  /** Changes that are not in the log yet, oldest first, with who made each. */
+  #unsaved: Unsaved[] = [];
   #retry: ReturnType<typeof setTimeout> | undefined;
   #catchingUp = false;
   #readAgain = false;
@@ -242,8 +251,11 @@ export class ProjectSession {
     this.#described = UNKNOWN;
     keys.set(store, id);
     this.#stop = [
-      store.onLocalUpdate((update) => this.#save(update)),
-      log.listen((update) => this.#receive(store, log, update)),
+      store.onLocalUpdate((update, origin) => {
+        const takesBack = store.change?.takesBack;
+        this.#save(update, { origin, ...(takesBack && { takesBack }) });
+      }),
+      log.listen((update, by) => this.#receive(store, log, update, by)),
     ];
     this.#address.write(id);
     this.#snapshot = { store, key: id, save: "saved" };
@@ -277,26 +289,43 @@ export class ProjectSession {
     this.#emitter.emit();
   }
 
-  #save(update: Uint8Array): void {
-    this.#unsaved.push(update);
+  #save(update: Uint8Array, by: UpdateAuthor): void {
+    this.#unsaved.push({ update, by });
     if (this.#snapshot.save !== "failed") this.#setSave("saving");
     this.#enqueue(() => this.#flush());
   }
 
-  /** Writes what waits, all of it as one entry of the log. */
+  /**
+   * How many of the changes that wait, from the oldest, go as one entry of the log: those of one
+   * author, so that the other windows can say who made what.
+   */
+  #together(): number {
+    const [first] = this.#unsaved;
+    const other = this.#unsaved.findIndex(
+      ({ by }) => by.origin !== first?.by.origin || by.takesBack !== first?.by.takesBack,
+    );
+    return other < 0 ? this.#unsaved.length : other;
+  }
+
+  /** Writes what waits, what one author made in a row as one entry of the log. */
   async #flush(): Promise<void> {
     const log = this.#log;
     const { store } = this.#snapshot;
     if (!log || !store || this.#unsaved.length === 0) return;
     while (this.#unsaved.length > 0) {
-      const count = this.#unsaved.length;
-      const update = count === 1 ? (this.#unsaved[0] as Uint8Array) : mergeUpdates(this.#unsaved);
+      const count = this.#together();
+      const waiting = this.#unsaved.slice(0, count).map((each) => each.update);
+      const update = count === 1 ? (waiting[0] as Uint8Array) : mergeUpdates(waiting);
+      const { by } = this.#unsaved[0] as Unsaved;
       try {
-        await log.append(update, store.getState().manifest.name);
+        await log.append(update, store.getState().manifest.name, {
+          ...by,
+          ...this.#options.authorOf?.(by.origin),
+        });
       } catch (error) {
         console.warn("Change could not be saved", error);
         // What came meanwhile stays behind it, in order.
-        this.#unsaved = [update, ...this.#unsaved.slice(count)];
+        this.#unsaved = [{ update, by }, ...this.#unsaved.slice(count)];
         if (this.#snapshot.save !== "failed") this.#messages.saveFailed();
         this.#setSave("failed");
         clearTimeout(this.#retry);
@@ -329,8 +358,8 @@ export class ProjectSession {
     }
   }
 
-  #receive(store: ProjectStore, log: ProjectLog, update: Uint8Array): void {
-    store.applyUpdates([update]);
+  #receive(store: ProjectStore, log: ProjectLog, update: Uint8Array, by?: UpdateAuthor): void {
+    store.applyUpdates([update], by);
     this.#catchUp(store, log);
   }
 

@@ -789,3 +789,39 @@ describe("what a project says about itself, for the start page", () => {
     await vi.waitFor(() => expect(described(library, id)).toBe("早就写了的说明"));
   });
 });
+
+describe("who made a change in another window", () => {
+  it("goes along with it, by the name that window has for them, each author's apart", async () => {
+    const library = new MemoryLibrary();
+    const messages = setup(library).messages;
+    const session = new ProjectSession(library, memoryAddress(), messages, {
+      authorOf: (origin) =>
+        origin === "ai:t1" ? { name: "剪开场", kind: "chat" as const } : undefined,
+    });
+    await session.create("新项目");
+    const other = setup(library);
+    await other.session.open(idOf(session));
+    const theirs = other.session.store as ProjectStore;
+    const before = theirs.revisionId;
+    // All three before the first is written: they still go as the two authors made them.
+    const marker = (id: string, origin: string) =>
+      session.store?.execute(
+        { type: "marker.add", params: { timeline: "main", id, time: "1" } },
+        { origin },
+      );
+    marker("m1", "ai:t1");
+    marker("m2", "ai:t1");
+    marker("m3", "user");
+    session.store?.undoOrigin("ai:t1");
+    await vi.waitFor(() =>
+      expect(Object.keys(theirs.getState().timelines.main?.markers ?? {})).toEqual(["m3"]),
+    );
+    const from = theirs.changesSince(theirs.revisionOf(before) as number) ?? [];
+    expect(from.map((change) => change.origin)).toEqual(from.map(() => "remote"));
+    expect(from.map((change) => change.from)).toEqual([
+      { origin: "ai:t1", name: "剪开场", kind: "chat" },
+      { origin: "user" },
+      { origin: "ai:t1", name: "剪开场", kind: "chat", takesBack: "undo" },
+    ]);
+  });
+});

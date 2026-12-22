@@ -24,6 +24,7 @@ import type {
   MadeFile,
   SettingsStore,
   StoragePersistence,
+  UpdateAuthor,
   WindowPlace,
   WindowPlaces,
   WindowMemory,
@@ -187,6 +188,12 @@ function connector(open: () => Promise<IDBDatabase>): () => Promise<IDBDatabase>
   };
 }
 
+/** An update as it goes to the other windows, with who made it. */
+interface Authored {
+  readonly update: Uint8Array;
+  readonly by: UpdateAuthor;
+}
+
 /** Lets other windows of this browser see the changes of a project as they happen. */
 function channelFor(id: string): BroadcastChannel | undefined {
   return typeof BroadcastChannel === "undefined"
@@ -218,7 +225,7 @@ function openLog(
       const records = await resultOf<UpdateRecord[]>(index.getAll(id));
       return records.filter((record) => belongs(record, project)).map((record) => record.update);
     },
-    async append(update, name) {
+    async append(update, name, by) {
       // The change goes on its own, committed in the same turn as it opens: a page that goes right
       // after (a reload, the tab closes) keeps it only if nothing of the write waits for the page
       // any more. Whether the project is still this one is not asked first, which would take a
@@ -258,7 +265,7 @@ function openLog(
       await committed(transaction);
       if (isGone) throw new Error(`Project ${id} is gone, or not the one this window has`);
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- not a window
-      channel?.postMessage(update);
+      channel?.postMessage(by ? { update, by } : update);
     },
     async describe(description) {
       const transaction = (await database()).transaction(PROJECTS, "readwrite");
@@ -293,7 +300,8 @@ function openLog(
       await committed(transaction);
     },
     listen(listener) {
-      const onMessage = (event: MessageEvent<Uint8Array>) => listener(event.data);
+      const onMessage = ({ data }: MessageEvent<Uint8Array | Authored>) =>
+        data instanceof Uint8Array ? listener(data) : listener(data.update, data.by);
       channel?.addEventListener("message", onMessage);
       return () => channel?.removeEventListener("message", onMessage);
     },
