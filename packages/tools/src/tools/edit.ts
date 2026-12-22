@@ -31,7 +31,7 @@ import { pathsMeet } from "../hands.ts";
 import { issueLine } from "../issues.ts";
 import { missingLines } from "../loads.ts";
 import { tailLines } from "../look-report.ts";
-import { problemLines } from "../problems-en.ts";
+import { problemLines, notInFolder } from "../problems-en.ts";
 import { AI_OPERATIONS, MAX_OPERATIONS, operationsParameter, signatureOf } from "../schema.ts";
 import { didYouMean, mostLike } from "../similar.ts";
 import { isOthers, whoOf, whoWords, type Who } from "../since.ts";
@@ -67,6 +67,15 @@ const exampleOf = (texts: TextTable, name: string): string => {
   const params = operationExamples(texts, name)[0]?.params ?? {};
   return JSON.stringify({ op: name, ...params });
 };
+
+/** Where a fault is in the value of a property: of a clip or an effect as they are added, or an edit. */
+const IN_PROPERTY = /(?:^|\s)(?:properties|values)[.[]|(?:^|\s)edits\[\d+\]\.value\b/;
+
+/** The example a fault comes with: where a property was written wrong, how one is written. */
+const exampleLine = (texts: TextTable, name: string, faults: readonly string[]): string =>
+  faults.some((fault) => IN_PROPERTY.test(fault)) && !exampleOf(texts, name).includes('"keys"')
+    ? 'a property is a plain value, such as 0.8, or keyframes, such as {"keys":[{"time":"0","value":0},{"time":"1","value":1}]}'
+    : `example (ids from a sample project): ${exampleOf(texts, name)}`;
 
 /** Why an operation is not one AI can use, and what to use instead. */
 function notForAi(name: string, where: string): ToolResult | undefined {
@@ -173,12 +182,7 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
   const text = faults.flatMap(({ index, name, lines }) => [
     `error invalid-params in operations[${index}] (${name})`,
     ...lines.map((line) => `  ${line}`),
-    ...(name === "?"
-      ? []
-      : [
-          `shape: ${signatureOf(name)}`,
-          `example (ids from a sample project): ${exampleOf(texts, name)}`,
-        ]),
+    ...(name === "?" ? [] : [`shape: ${signatureOf(name)}`, exampleLine(texts, name, lines)]),
   ]);
   return failed([...text, "nothing was written"].join("\n"));
 }
@@ -325,10 +329,7 @@ function failureOf(call: Call, args: EditArgs, failure: CommandFailure, bases: B
   }
   const name = names[failure.index] ?? "";
   if (failure.code === "invalid-params" && operationOf(name)) {
-    lines.push(
-      `shape: ${signatureOf(name)}`,
-      `example (ids from a sample project): ${exampleOf(call.texts, name)}`,
-    );
+    lines.push(`shape: ${signatureOf(name)}`, exampleLine(call.texts, name, lines));
   }
   return failed(lines.join("\n"));
 }
@@ -644,6 +645,7 @@ export const edit: ToolDefinition<EditArgs> = {
         ...(shown.length > 0 ? ["changed:", ...shown, ...more] : []),
         ...problems.lines,
         ...finds,
+        ...(dry ? [] : notInFolder(host, changes)),
       ],
       {
         changes,

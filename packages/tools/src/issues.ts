@@ -48,6 +48,10 @@ const RULES: Readonly<Record<string, string>> = {
 
 /** What the format says about values, as `specValueProblem` and the checks of documents word it. */
 const PATTERNS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string])[] = [
+  [/^不是有效的 JSON：(.+)$/s, ([, why]) => `is no valid JSON: ${why}`],
+  [/^不能用 __proto__ 作为名字$/, () => "__proto__ cannot be a name"],
+  [/^没有这条时间轴：(.+)$/, ([, id]) => `there is no timeline ${id}`],
+  [/^代码文件不能超过 8 MiB$/, () => "a code file cannot be larger than 8 MiB"],
   [/^(.+) 要写成数字$/, ([, path]) => `${path} has to be a number`],
   [/^(.+) 不能小于 (.+)$/, ([, path, min]) => `${path} cannot be less than ${min}`],
   [/^(.+) 不能大于 (.+)$/, ([, path, max]) => `${path} cannot be more than ${max}`],

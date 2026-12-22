@@ -9,9 +9,11 @@ import {
   UNSUPPORTED_CODES,
   type ProjectProblem,
   type ProjectState,
+  type ObjectRef,
 } from "@animaquill/core";
 import { objectText } from "./context.ts";
-import { HAS_CHINESE } from "./issues.ts";
+import { HAS_CHINESE, englishRule } from "./issues.ts";
+import type { ToolHost } from "./types.ts";
 
 /**
  * Problems as AI reads them, one line each: E for errors, W for warnings, C for checks, the code,
@@ -163,7 +165,27 @@ export const STATIC_PROBLEM_CODES: readonly string[] = [
 /** The codes of what a look at the picture and at the length of a timeline finds, likewise. */
 export const PICTURE_PROBLEM_CODES: readonly string[] = [...PICTURE_CODES, ...STRETCH_CODES];
 
+/** A place in a file: its line, or for a document the path of the field, as `tracks.0.clips.2.start`. */
+function filePlace({ file, line, column, place }: ProjectProblem): string {
+  if (file === undefined) return "";
+  if (line !== undefined) return ` ${file}:${line}${column !== undefined ? `:${column}` : ""}`;
+  return place === undefined || place === "" ? ` ${file}` : ` ${file} at ${place}`;
+}
+
 const LETTERS = { error: "E", warning: "W", check: "C" } as const;
+
+/**
+ * A problem of a file of the project folder that did not come in, or only partly: with what reading
+ * it said, in English, which names the rule it breaks.
+ */
+export function fileProblemLine(problem: ProjectProblem): string {
+  const { severity, code, params, detail } = problem;
+  const known = PROBLEM_TEXTS[code]?.(params);
+  const said = detail === undefined ? undefined : englishRule(detail);
+  const why = said === undefined || HAS_CHINESE.test(said) ? undefined : said.slice(0, 300);
+  const words = known !== undefined && why !== undefined ? `${known}: ${why}` : (known ?? why);
+  return `${LETTERS[severity]} ${code}${filePlace(problem)}: ${words ?? code.replaceAll("-", " ")}`;
+}
 
 /** One problem as one line, with what fixes it on a line of its own. */
 export function problemLines(
@@ -171,12 +193,11 @@ export function problemLines(
   problem: ProjectProblem,
   note?: string,
 ): readonly string[] {
-  const { severity, code, params, subject, file, line, column, place, detail, fix } = problem;
+  if (problem.source === "folder") return [fileProblemLine(problem)];
+  const { severity, code, params, subject, file, place, detail, fix } = problem;
   const words = PROBLEM_TEXTS[code]?.(params) ?? code.replaceAll("-", " ");
   const about = subject ? ` ${objectText(state, subject)}` : "";
-  const where = file
-    ? ` ${file}${line !== undefined ? `:${line}${column !== undefined ? `:${column}` : ""}` : ""}`
-    : "";
+  const where = filePlace(problem);
   const at = place !== undefined && !file ? ` at ${place}` : "";
   // What the code said is data: as it was, unless it is in a language the words here are not.
   const said = detail === undefined ? "" : ` | said: ${JSON.stringify(detail.slice(0, 300))}`;
@@ -185,4 +206,43 @@ export function problemLines(
   const lines = [`${LETTERS[severity]} ${code}${about}${where}${at}: ${words}${noted}${saidWords}`];
   if (fix) lines.push(`  fix: ${JSON.stringify({ op: fix.type, ...(fix.params as object) })}`);
   return lines;
+}
+
+/** The file of the project folder that holds an object: its document, or the code file itself. */
+function fileOfObject({ kind, id, timeline }: ObjectRef): string | undefined {
+  if (timeline !== undefined) return `timelines/${timeline}/timeline.json`;
+  switch (kind) {
+    case "project":
+      return "animaquill.json";
+    case "timeline":
+      return `timelines/${id}/timeline.json`;
+    case "scene":
+      return `scenes/${id}/scene.json`;
+    case "sound":
+      return `sounds/${id}/sound.json`;
+    case "asset":
+      return "assets.json";
+    case "file":
+      return id;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The files that a change goes to and is not in yet, as they have a problem on the disk: the editor
+ * leaves such a file as whoever wrote it left it, until it can be read again.
+ */
+export function notInFolder(host: ToolHost, changed: readonly ObjectRef[]): string[] {
+  const files = new Set(changed.map(fileOfObject));
+  const held = new Map<string, string>();
+  for (const problem of host.problems().all()) {
+    const { source, severity, file } = problem;
+    if (source !== "folder" || severity !== "error" || file === undefined) continue;
+    if (files.has(file) && !held.has(file)) held.set(file, fileProblemLine(problem));
+  }
+  return [...held].flatMap(([file, line]) => [
+    `not in the folder yet: ${file} has an error on the disk, so this change is only in the editor until the file can be read again`,
+    `  ${line}`,
+  ]);
 }

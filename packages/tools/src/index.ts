@@ -55,6 +55,7 @@ export {
   textsAt,
   type ToolsetOptions,
 } from "./toolset.ts";
+export { fileProblemLine, problemLines } from "./problems-en.ts";
 export * from "./packs/index.ts";
 export {
   LOOK_SIDES,
@@ -110,13 +111,18 @@ export {
   BRIDGE_MAX_RESULT,
   BRIDGE_PROTOCOL,
   RELAY_PORTS,
+  bridgeFit,
   bridgeResult,
   fromPage,
   listHash,
+  pageAddress,
+  pagePeerOf,
   proofText,
   readMessage,
   toPage,
   type BridgeClient,
+  type BridgeFit,
+  type BridgePeer,
   type BridgeResult,
   type BridgeSession,
   type BridgeWaiting,

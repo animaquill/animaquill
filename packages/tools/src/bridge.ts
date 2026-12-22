@@ -12,6 +12,37 @@ import type { ToolResult } from "./types.ts";
 /** A new version where either side would misread the other. */
 export const BRIDGE_PROTOCOL = 2;
 
+/** What one side says of itself as they meet, so that each can name the other's version. */
+export interface BridgePeer {
+  readonly protocol: number;
+  /** The version of AnimaQuill, such as "1.2.0": older ones do not say it. */
+  readonly version?: string | undefined;
+}
+
+/**
+ * How the other side fits this one: "same" where they understand each other, or which of the two is
+ * the older one. The older one is what has to be updated.
+ */
+export type BridgeFit = "same" | "newer" | "older";
+
+export const bridgeFit = ({ protocol }: BridgePeer): BridgeFit =>
+  protocol === BRIDGE_PROTOCOL ? "same" : protocol > BRIDGE_PROTOCOL ? "newer" : "older";
+
+/** Where a page connects to the relay at a port: with its own version, for the relay to name. */
+export function pageAddress(port: number, nonce: string, version?: string): string {
+  const said = version === undefined ? "" : `&version=${encodeURIComponent(version)}`;
+  return `ws://127.0.0.1:${port}/page?nonce=${encodeURIComponent(nonce)}&protocol=${BRIDGE_PROTOCOL}${said}`;
+}
+
+/** What the address of a page (its `searchParams`) says of its version: undefined where it says none. */
+export function pagePeerOf(params: { get(name: string): string | null }): BridgePeer | undefined {
+  const protocol = params.get("protocol") ?? "";
+  if (!/^\d{1,6}$/.test(protocol)) return undefined;
+  const version = params.get("version");
+  const fits = version !== null && /^[0-9A-Za-z.+-]{1,50}$/.test(version);
+  return { protocol: Number(protocol), ...(fits && { version }) };
+}
+
 /** Where the relay listens: the first port that is free of these. */
 export const RELAY_PORTS: { readonly first: number; readonly count: number } = {
   first: 47_300,
@@ -72,6 +103,8 @@ export const toPage = z.discriminatedUnion("t", [
   z.object({
     t: z.literal("hello"),
     protocol: z.number(),
+    /** The version of `animaquill` it is, which the page names where the protocols differ. */
+    version: z.string().max(50).optional(),
     /** The tools as the relay lists them to AI tools: `TOOLSET_VERSION` and a hash of the list. */
     toolset: z.string().max(100),
     list: z.string().max(200),

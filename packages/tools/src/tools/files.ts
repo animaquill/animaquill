@@ -12,6 +12,7 @@ import type { ToolDefinition } from "../tool.ts";
 import type { ToolResult } from "../types.ts";
 import { isNoCodeFile, textHash } from "./read.ts";
 import { readWhole } from "../caller.ts";
+import { notInFolder } from "../problems-en.ts";
 
 /** How many changed lines a result shows, with what is around them. */
 const MAX_SHOWN = 30;
@@ -208,6 +209,7 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
         `syntax: ${await syntaxOf(args.path, text)}`,
         ...missingLines(written.after, args.path, text),
         RUNTIME,
+        ...(call.preview === true ? [] : notInFolder(call.host, changes)),
       ],
       { changes },
     );
@@ -300,6 +302,7 @@ export const fileWrite: ToolDefinition<z.output<typeof FileWriteParams>> = {
         `syntax: ${await syntaxOf(path, text)}`,
         ...missingLines(written.after, path, text),
         RUNTIME,
+        ...(call.preview === true ? [] : notInFolder(call.host, changes)),
       ],
       { changes },
     );
