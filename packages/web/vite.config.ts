@@ -50,7 +50,10 @@ function mapsOutOfTheSite(): Plugin {
     buildStart() {
       rmSync(MAPS, { recursive: true, force: true });
     },
-    closeBundle() {
+    // Also called where the build fails: no site to go through then, and what went wrong is what
+    // people are to see.
+    closeBundle(error) {
+      if (error) return;
       for (const file of filesIn(SITE)) {
         if (file.endsWith(".map")) {
           const map = JSON.parse(readFileSync(file, "utf8")) as { sourcesContent?: unknown };
