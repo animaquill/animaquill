@@ -15,71 +15,38 @@
     "__schema1": {
       "type": "object",
       "properties": {
-        "name": { "$ref": "#/$defs/__schema2" },
-        "kind": { "$ref": "#/$defs/__schema3" },
-        "path": { "$ref": "#/$defs/__schema4" },
-        "storage": { "$ref": "#/$defs/__schema5" },
-        "url": { "$ref": "#/$defs/__schema6" },
-        "hash": { "$ref": "#/$defs/__schema7" },
-        "size": { "$ref": "#/$defs/__schema8" },
-        "info": { "$ref": "#/$defs/__schema9" },
-        "license": { "$ref": "#/$defs/__schema10" },
-        "credit": { "$ref": "#/$defs/__schema11" },
-        "tags": { "$ref": "#/$defs/__schema12" }
-      },
-      "required": ["kind", "path", "storage"],
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "storage": { "const": "platform" }
+        "name": { "type": "string" },
+        "kind": { "type": "string", "enum": ["video", "audio", "image", "font", "model", "other"] },
+        "path": { "type": "string", "minLength": 1 },
+        "hash": { "type": "string", "pattern": "^sha256-[A-Za-z0-9+/=_-]+$" },
+        "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "info": {
+          "type": "object",
+          "properties": {
+            "duration": {
+              "type": "string",
+              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
             },
-            "required": ["storage"]
+            "width": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+            "height": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+            "fps": { "type": "string", "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$" },
+            "sampleRate": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+            "channels": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+            "hasAudio": { "type": "boolean" }
           },
-          "then": { "required": ["hash", "size"] }
+          "additionalProperties": false
         },
-        {
-          "if": {
-            "properties": {
-              "storage": { "const": "remote" }
-            },
-            "required": ["storage"]
-          },
-          "then": { "required": ["url"] }
+        "license": { "type": "string" },
+        "credit": { "type": "string" },
+        "tags": {
+          "maxItems": 30,
+          "type": "array",
+          "items": { "$ref": "#/$defs/__schema2" }
         }
-      ]
-    },
-    "__schema2": { "type": "string" },
-    "__schema3": {
-      "type": "string",
-      "enum": ["video", "audio", "image", "font", "model", "other"]
-    },
-    "__schema4": { "type": "string", "minLength": 1 },
-    "__schema5": { "type": "string", "enum": ["git", "lfs", "local", "platform", "remote"] },
-    "__schema6": { "type": "string", "pattern": "^https:\\/\\/\\S+$" },
-    "__schema7": { "type": "string", "pattern": "^sha256-[A-Za-z0-9+/=_-]+$" },
-    "__schema8": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-    "__schema9": {
-      "type": "object",
-      "properties": {
-        "duration": { "type": "string", "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$" },
-        "width": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-        "height": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-        "fps": { "type": "string", "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$" },
-        "sampleRate": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-        "channels": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-        "hasAudio": { "type": "boolean" }
       },
+      "required": ["kind", "path"],
       "additionalProperties": false
     },
-    "__schema10": { "type": "string" },
-    "__schema11": { "type": "string" },
-    "__schema12": {
-      "maxItems": 30,
-      "type": "array",
-      "items": { "$ref": "#/$defs/__schema13" }
-    },
-    "__schema13": { "type": "string", "minLength": 1, "maxLength": 40 }
+    "__schema2": { "type": "string", "minLength": 1, "maxLength": 40 }
   }
 }

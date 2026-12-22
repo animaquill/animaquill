@@ -493,7 +493,6 @@ describe("project content is not trusted", () => {
     ["scenes/title/scene.json", (d: any) => (d.entry = "../../secret.html")],
     ["assets.json", (d: any) => (d.assets.logo.path = "/etc/passwd")],
     ["assets.json", (d: any) => (d.assets.logo.path = "assets/../../key.pem")],
-    ["assets.json", (d: any) => (d.assets["studio-loop"].url = "file:///etc/passwd")],
     ["libraries.json", (d: any) => (d.libraries[0].source = "ext::sh -c id")],
     ["animaquill.json", (d: any) => (d.timelines[0] = "../other")],
     [MAIN, (d: any) => (d.tracks[0].clips[0].source.scene = "../../outside")],
@@ -583,7 +582,7 @@ describe("names a project could not keep", () => {
   it.each([
     [
       "assets.json",
-      '{ "assets": { "__proto__": { "kind": "video", "path": "a", "storage": "local" } } }',
+      '{ "assets": { "__proto__": { "kind": "video", "path": "a" } } }',
     ],
     ["locales/en.json", '{ "strings": { "__proto__": { "text": "x" } } }'],
   ])("does not lose a key called __proto__ in %s without a word", (path, text) => {

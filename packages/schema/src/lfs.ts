@@ -1,10 +1,10 @@
 import { hexDigestOf } from "./documents.ts";
 
 /**
- * The pointer files of Git LFS, spec v1 (https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md):
- * what a repository has at the path of an asset kept in its large file storage, `storage: "lfs"`,
- * made of the `hash` and `size` of the asset. A folder cloned without Git LFS has the pointer there
- * in place of the file: the file is not on this computer, and can be downloaded, see `isLfsPointerOf`.
+ * The pointer files of Git LFS, spec v1 (https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md).
+ * People can keep the folder of a project in a Git repository of their own: a folder cloned without
+ * Git LFS has the pointer at the path of an asset in place of its file, which is then not on this
+ * computer, and not another version of it, see `isLfsPointerOf`.
  */
 
 /** The version a pointer file says first. */
@@ -15,19 +15,9 @@ const EARLIER_VERSION = "https://hawser.github.com/spec/v1";
 export const LFS_POINTER_MAX_BYTES = 1024;
 
 /** An object of Git LFS: the SHA-256 of its content in lower-case hexadecimal, and its size. */
-export interface LfsObjectId {
+interface LfsObjectId {
   readonly oid: string;
   readonly size: number;
-}
-
-/** What Git LFS knows the content of a hash of the format by, or undefined for no hash. */
-export const lfsOidOf = (hash: string): string | undefined => hexDigestOf(hash);
-
-/** The pointer file of the content of this hash and size, or undefined for what is none. */
-export function lfsPointer(hash: string, size: number): string | undefined {
-  const oid = lfsOidOf(hash);
-  if (oid === undefined || !Number.isSafeInteger(size) || size < 0) return undefined;
-  return `version ${LFS_POINTER_VERSION}\noid sha256:${oid}\nsize ${size}\n`;
 }
 
 const LINE = /^([a-z0-9.-]+) ([^\r\n]*)$/;
@@ -67,7 +57,7 @@ export function isLfsPointerOf(
   file: { readonly hash: string; readonly size?: number | undefined },
 ): boolean {
   const pointer = readLfsPointer(text);
-  const oid = lfsOidOf(file.hash);
+  const oid = hexDigestOf(file.hash);
   if (!pointer || oid === undefined || pointer.oid !== oid) return false;
   return file.size === undefined || pointer.size === file.size;
 }

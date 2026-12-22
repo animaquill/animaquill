@@ -149,3 +149,14 @@ export function sortKeys<T>(map: Record<string, T>): Record<string, T> {
   for (const key of Object.keys(map).toSorted()) sorted[key] = map[key] as T;
   return sorted;
 }
+
+/** Takes fields the format has no more out of what is read, before it is checked. */
+export function without(fields: readonly string[]) {
+  return (value: unknown): unknown => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+    if (!fields.some((field) => Object.hasOwn(value, field))) return value;
+    const rest: Record<string, unknown> = { ...value };
+    for (const field of fields) delete rest[field];
+    return rest;
+  };
+}

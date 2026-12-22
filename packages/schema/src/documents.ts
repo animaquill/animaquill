@@ -10,6 +10,7 @@ import {
   Time,
   checkUnique,
   sortKeys,
+  without,
 } from "./basics.ts";
 import { Value } from "./values.ts";
 
@@ -71,7 +72,7 @@ const Tag = z.strictObject({
   locked: z.boolean().optional(),
 });
 
-/** animaquill.json: what makes a folder a project. */
+/** animaquill.json: what makes a folder a project. See `ManifestFile` for reading one. */
 export const ProjectManifest = z
   .strictObject({
     formatVersion: z.number().int().positive(),
@@ -95,12 +96,6 @@ export const ProjectManifest = z
     /** Which frame stands for the project. */
     cover: z.strictObject({ timeline: Id, time: Time }).optional(),
     credits: z.array(z.strictObject({ role: z.string(), name: z.string() })).optional(),
-    /**
-     * Where the files of assets imported from now on go, by default. Not written: as the mode
-     * has it, the repository's large file storage online and only this computer offline. It only
-     * says where uploads go; an asset says itself where its file is (`storage`).
-     */
-    defaultStorage: z.strictObject({ kind: z.enum(["lfs", "local"]) }).optional(),
   })
   .superRefine((project, context) => {
     const unique = (items: readonly string[], field: string) => {
@@ -120,6 +115,12 @@ export const ProjectManifest = z
     );
     unique(project.timelines, "timelines");
   });
+
+/** What the project said once: where the files of new assets went. See `RETIRED_ASSET_FIELDS`. */
+const RETIRED_PROJECT_FIELDS: readonly string[] = ["defaultStorage"];
+
+/** animaquill.json as a file has it, also one from before a field went. */
+export const ManifestFile = z.preprocess(without(RETIRED_PROJECT_FIELDS), ProjectManifest);
 
 /** What a video, a sound or a picture is like, as the editor found it out. */
 export const MediaInfo = z.strictObject({
@@ -179,98 +180,31 @@ export function isSameHash(a: string, b: string): boolean {
   return digest !== undefined && digest === hexDigestOf(b);
 }
 
-/**
- * Where the file of an asset is kept. The editor keeps the file in the project folder as well, on
- * the computer it came in on: this says where else it is, for other computers to get it from.
- *
- * - `local`: nowhere else. What the editor writes for a file that comes in.
- * - `lfs`: in Git LFS of the repository the project is kept in, which has a pointer file at the
- *   path of the asset. The pointer is made of `hash` and `size`, which the editor always writes;
- *   projects from before 2026-11-10 can be without them, and then the file cannot be downloaded.
- * - `platform`: in the cloud space of the platform that the project syncs with, found by `hash`. It
- *   needs `hash` and `size`.
- * - `remote`: at `url`, such as in the person's own object storage. The file of a private bucket
- *   only comes to an address signed with the keys on that person's computer: others see where it
- *   is, not the file.
- * - `git`: an ordinary file of the person's own Git repository. The editor never writes it, and a
- *   platform that keeps the project in Git leaves the file alone.
- *
- * The editor only says `lfs`, `platform` or `remote` once the file got there and was checked, see
- * `asset.setStorage`.
- */
-export const AssetStorage = z.enum(["git", "lfs", "local", "platform", "remote"]);
+export const Asset = z.strictObject({
+  name: z.string().optional(),
+  kind: z.enum(["video", "audio", "image", "font", "model", "other"]),
+  /** Where the file is, or would be, inside the project. */
+  path: RelativePath,
+  /** Caches and exports know by this whether the content changed. */
+  hash: AssetHash.optional(),
+  size: z.number().int().nonnegative().optional(),
+  info: MediaInfo.optional(),
+  license: z.string().optional(),
+  credit: z.string().optional(),
+  /** Free words for finding it, such as 片头 or 竖屏可用. See `ResourceTags`. */
+  tags: ResourceTags.optional(),
+});
 
 /**
- * Where the editor puts a file for other computers, which they can download it from: the person's
- * own Git is up to the person.
+ * What assets said once: where else than in the project their file was kept. A file that still says
+ * it opens without it: the format was not out yet, so this is no migration and no new version.
  */
-export type Elsewhere = "lfs" | "platform" | "remote";
-
-export const isElsewhere = (storage: string): storage is Elsewhere =>
-  storage === "lfs" || storage === "platform" || storage === "remote";
-
-/**
- * Where else than here the file of an asset can be downloaded from: where it is kept, with the
- * content known to check what comes by, `hash` and `size`. Undefined for a file only here, in the
- * person's own Git, or that nothing could check, such as an `lfs` asset of a project from before.
- */
-export function downloadableFrom(
-  asset: Pick<Asset, "storage" | "url" | "hash" | "size">,
-): Elsewhere | undefined {
-  const { storage } = asset;
-  if (!isElsewhere(storage) || asset.hash === undefined || asset.size === undefined) {
-    return undefined;
-  }
-  return storage === "remote" && asset.url === undefined ? undefined : storage;
-}
-
-/**
- * What a value of `storage` needs besides, see `AssetStorage`. Not `lfs`: projects from before
- * 2026-11-10 have it without, and the format goes on taking them.
- */
-const STORAGE_NEEDS: Readonly<Record<string, readonly ("hash" | "size" | "url")[]>> = {
-  platform: ["hash", "size"],
-  remote: ["url"],
-};
-
-export const Asset = z
-  .strictObject({
-    name: z.string().optional(),
-    kind: z.enum(["video", "audio", "image", "font", "model", "other"]),
-    /** Where the file is, or would be, inside the project. */
-    path: RelativePath,
-    storage: AssetStorage,
-    /** Where a `remote` file is. */
-    url: HttpsUrl.optional(),
-    /** Caches and exports know by this whether the content changed. */
-    hash: AssetHash.optional(),
-    size: z.number().int().nonnegative().optional(),
-    info: MediaInfo.optional(),
-    license: z.string().optional(),
-    credit: z.string().optional(),
-    /** Free words for finding it, such as 片头 or 竖屏可用. See `ResourceTags`. */
-    tags: ResourceTags.optional(),
-  })
-  .superRefine((asset, context) => {
-    const needs = Object.hasOwn(STORAGE_NEEDS, asset.storage) ? STORAGE_NEEDS[asset.storage] : [];
-    for (const field of needs ?? []) {
-      if (asset[field] !== undefined) continue;
-      const message = `${asset.storage} 素材要写 ${field}`;
-      context.addIssue({ code: "custom", path: [field], message });
-    }
-  })
-  // The same in the published JSON Schema, which has no other way to say it.
-  .meta({
-    allOf: Object.entries(STORAGE_NEEDS).map(([storage, fields]) => ({
-      if: { properties: { storage: { const: storage } }, required: ["storage"] },
-      // oxlint-disable-next-line unicorn/no-thenable -- it is what JSON Schema calls it
-      then: { required: fields },
-    })),
-  });
-
+export const RETIRED_ASSET_FIELDS: readonly string[] = ["storage", "url"];
 /** assets.json: every file a project uses, so that renaming one breaks nothing. */
 export const Assets = z.strictObject({
-  assets: z.record(Id, Asset).overwrite(sortKeys),
+  assets: z
+    .record(Id, z.preprocess(without(RETIRED_ASSET_FIELDS), Asset))
+    .overwrite(sortKeys),
 });
 
 /** libraries.json */

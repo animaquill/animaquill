@@ -5,8 +5,9 @@ import {
   Libraries,
   LibrariesLock,
   Locale,
+  ManifestFile,
   Notes,
-  ProjectManifest,
+  type ProjectManifest,
   SceneManifest,
   SoundManifest,
 } from "./documents.ts";
@@ -55,7 +56,7 @@ export interface Project {
 export const MANIFEST_FILE = "animaquill.json";
 
 const DOCUMENTS: readonly (readonly [RegExp, z.ZodType])[] = [
-  [/^animaquill\.json$/, ProjectManifest],
+  [/^animaquill\.json$/, ManifestFile],
   [/^assets\.json$/, Assets],
   [/^libraries\.json$/, Libraries],
   [/^libraries\.lock\.json$/, LibrariesLock],
@@ -188,7 +189,7 @@ export function readProject(files: ProjectFiles): ReadResult {
     return parsed.value;
   };
 
-  const manifest = read(MANIFEST_FILE, ProjectManifest);
+  const manifest = read(MANIFEST_FILE, ManifestFile);
   if (!manifest) return { problems };
 
   const refused = new Set<string>();

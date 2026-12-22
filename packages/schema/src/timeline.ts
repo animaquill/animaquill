@@ -10,6 +10,7 @@ import {
   sortById,
   sortByTime,
   sortKeys,
+  without,
 } from "./basics.ts";
 import { JOIN_ALIGNS, SPEED_CURVE_REACH } from "./transitions.ts";
 import {
@@ -249,16 +250,6 @@ export function retiredFieldOf(file: unknown): string | undefined {
     }
   }
   return undefined;
-}
-
-function without(fields: readonly string[]) {
-  return (value: unknown): unknown => {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
-    if (!fields.some((field) => Object.hasOwn(value, field))) return value;
-    const rest: Record<string, unknown> = { ...value };
-    for (const field of fields) delete rest[field];
-    return rest;
-  };
 }
 
 const Clips = z

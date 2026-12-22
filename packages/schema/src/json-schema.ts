@@ -4,15 +4,15 @@ import {
   Libraries,
   LibrariesLock,
   Locale,
+  ManifestFile,
   Notes,
-  ProjectManifest,
   SceneManifest,
   SoundManifest,
 } from "./documents.ts";
 import { Overrides, Timeline } from "./timeline.ts";
 
 const DOCUMENTS: Readonly<Record<string, z.ZodType>> = {
-  project: ProjectManifest,
+  project: ManifestFile,
   assets: Assets,
   libraries: Libraries,
   "libraries-lock": LibrariesLock,

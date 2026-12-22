@@ -1,12 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import {
-  LFS_POINTER_VERSION,
-  isLfsPointerOf,
-  lfsOidOf,
-  lfsPointer,
-  readLfsPointer,
-} from "./lfs.ts";
+import { LFS_POINTER_VERSION, isLfsPointerOf, readLfsPointer } from "./lfs.ts";
 
 /** The pointer files of Git LFS, as the spec has them and as a clone without Git LFS has them. */
 
@@ -18,20 +12,8 @@ const SIZE = CONTENT.length;
 const POINTER = `version https://git-lfs.github.com/spec/v1\noid sha256:${OID}\nsize ${SIZE}\n`;
 
 describe("the pointer files of Git LFS", () => {
-  it("names the content of a hash as Git LFS does, however the hash is written", () => {
-    expect(lfsOidOf(HASH)).toBe(OID);
-    expect(lfsOidOf(`sha256-${OID.toUpperCase()}`)).toBe(OID);
-    expect(lfsOidOf(HASH.replace(/=$/, ""))).toBe(OID);
-    expect(lfsOidOf("sha256-short")).toBeUndefined();
-    expect(lfsOidOf(OID)).toBeUndefined();
-  });
-
-  it("writes what Git LFS writes, and reads it back", () => {
-    expect(lfsPointer(HASH, SIZE)).toBe(POINTER);
+  it("reads what Git LFS writes", () => {
     expect(readLfsPointer(POINTER)).toEqual({ oid: OID, size: SIZE });
-    expect(lfsPointer("sha256-short", SIZE)).toBeUndefined();
-    expect(lfsPointer(HASH, -1)).toBeUndefined();
-    expect(lfsPointer(HASH, 1.5)).toBeUndefined();
   });
 
   it("reads one as it can come: with the earlier name of the version, other keys, Windows line ends, without the last one", () => {
