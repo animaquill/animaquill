@@ -8,10 +8,12 @@ export interface EditorSite {
   readonly sites: Sites;
   /** Shown in the status bar, so that a report can say which build it is about. */
   readonly version: string;
+  /** Where the source of this build is, see `sourceOf`: the page links to it, as the AGPL asks. */
+  readonly source: string;
 }
 
 /** Starts the editor as the page of a web app. */
-export async function startEditor({ root, sites, version }: EditorSite): Promise<void> {
+export async function startEditor({ root, sites, version, source }: EditorSite): Promise<void> {
   // Installed as an app, the browser keeps the folders people opened allowed. Nothing depends on
   // it: a page that cannot have it works the same.
   navigator.serviceWorker?.register("/sw.js").catch((error: unknown) => {
@@ -19,6 +21,7 @@ export async function startEditor({ root, sites, version }: EditorSite): Promise
   });
   await startApp(root, {
     version,
+    source,
     compositorUrl: `${sites.compositor}${COMPOSITOR_PAGE}`,
     sceneOrigins: sites.scenes,
   });

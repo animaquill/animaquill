@@ -7,6 +7,7 @@ import { sceneRuntime } from "@animaquill/scene/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin, PluginOption } from "vite";
 import { thirdPartyLicenses } from "./licenses.ts";
+import { sourceOf } from "./source.ts";
 import type { Sites } from "./sites.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -24,6 +25,13 @@ const COMPOSITOR = "/@animaquill/compositor";
 /** The page scenes run on, as it comes, before a deployment says who may use it. */
 export const scenePageTemplate = () =>
   readFileSync(createRequire(import.meta.url).resolve("@animaquill/scene/page"), "utf8");
+
+/** `AQ_SOURCE_URL`, where the source of this build is: the official repository without it. */
+function sourceUrl(): string {
+  const given = process.env["AQ_SOURCE_URL"] ?? "";
+  sourceOf(given, "1.0.0");
+  return given;
+}
 
 export interface WebAppOptions {
   /** The module that starts the editor on the page, with `startEditor`, relative to the root. */
@@ -56,6 +64,9 @@ export function webApp(options: WebAppOptions): PluginOption[] {
       root = resolve(config.root ?? process.cwd());
       return {
         publicDir: PUBLIC,
+        // What `sourceOf` of source.ts gets, on every page alike. Checked here, so that a wrong
+        // address stops the build and not the page.
+        define: { "import.meta.env.VITE_SOURCE_URL": JSON.stringify(sourceUrl()) },
         worker: { plugins: () => [licenses.workers()] },
         build: { rolldownOptions: { input: PAGES.map((name) => resolve(root, name)) } },
       };

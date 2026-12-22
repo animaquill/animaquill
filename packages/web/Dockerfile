@@ -6,6 +6,11 @@
 #     --build-arg AQ_SITE_COMPOSITOR=https://animaquill-sandbox.example.net \
 #     --build-arg AQ_SITE_SCENE='https://scene-{n}.example.net' .
 #
+# Changed the editor? The AGPL asks that people who use your site get the source of what it runs: say
+# where it is with --build-arg AQ_SOURCE_URL=https://github.com/you/your-fork, and which version it is
+# with --build-arg VERSION=1.2.3. The page then links to the tag v1.2.3 there. An address on another
+# host is used as it is, with {version} in it replaced.
+#
 # The compositor and the scenes (scene-0 to scene-7) run the code of projects: best on a domain
 # other than the editor's.
 FROM node:26.13.0-trixie-slim AS build
@@ -22,8 +27,10 @@ ARG VERSION=dev
 ARG AQ_SITE_EDITOR
 ARG AQ_SITE_COMPOSITOR
 ARG AQ_SITE_SCENE
+ARG AQ_SOURCE_URL=https://github.com/animaquill/animaquill
 RUN AQ_SITE_EDITOR="$AQ_SITE_EDITOR" AQ_SITE_COMPOSITOR="$AQ_SITE_COMPOSITOR" \
-  AQ_SITE_SCENE="$AQ_SITE_SCENE" VITE_VERSION="$VERSION" pnpm --filter @animaquill/web build
+  AQ_SITE_SCENE="$AQ_SITE_SCENE" AQ_SOURCE_URL="$AQ_SOURCE_URL" VITE_VERSION="$VERSION" \
+  pnpm --filter @animaquill/web build
 
 # The maps from the built code back to the sources, which the site does not have: take them out with
 # `--target maps --output <folder>`.

@@ -19,6 +19,8 @@ export interface EditorOptions {
   readonly host: Host;
   /** Shown in the status bar, so that a report can say which build it is about. */
   readonly version: string;
+  /** Where the source of this build is, a web address: the page links to it, as the AGPL asks. */
+  readonly source?: string;
   /** The page with the compositor, on a site of its own where that is possible. */
   readonly compositorUrl: string;
   /**

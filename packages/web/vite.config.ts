@@ -9,8 +9,9 @@ import { webApp } from "./src/vite.ts";
 /**
  * The editor as a static site, for anybody to put on servers of their own (see Dockerfile):
  * `AQ_SITE_EDITOR`, `AQ_SITE_COMPOSITOR` and `AQ_SITE_SCENE` say its addresses, the last with
- * `{n}` in its name, and `VITE_VERSION` its version. In `dist`: `site`, the files, all sites
- * together; `Caddyfile`, which serves each site what is its own, with its headers; and `maps`.
+ * `{n}` in its name, `VITE_VERSION` its version, and `AQ_SOURCE_URL` where its source is. In
+ * `dist`: `site`, the files, all sites together; `Caddyfile`, which serves each site what is its
+ * own, with its headers; and `maps`.
  */
 
 const DIST = fileURLToPath(new URL("dist", import.meta.url));
@@ -90,7 +91,7 @@ export default defineConfig((): UserConfig => {
       outDir: SITE,
       emptyOutDir: true,
       // Hidden: written, without a word about them in the code. See `mapsOutOfTheSite`.
-      sourcemap: "hidden" as const,
+      sourcemap: "hidden",
       // Monaco and the code of the compositor are large, and come in only when used.
       chunkSizeWarningLimit: 10_000,
     },

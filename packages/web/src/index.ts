@@ -1,5 +1,6 @@
 export { startEditor } from "./start.ts";
 export type { EditorSite } from "./start.ts";
+export { sourceOf } from "./source.ts";
 export {
   COMPOSITOR_PAGE,
   LOCAL_NAMES,
