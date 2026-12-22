@@ -2,8 +2,7 @@ import { BRIDGE_PROTOCOL } from "@animaquill/tools";
 import { z } from "zod";
 
 /**
- * What the `animaquill mcp` of one user say to each other (docs/design/online-offline.md of
- * AnimaQuill Cloud, 5.1): a peer proves that it can read the key of the user, the relay proves the
+ * What the `animaquill mcp` of one user say to each other: a peer proves that it can read the key of the user, the relay proves the
  * same back, and then the peer's sessions and calls go to the relay's router. Every message is
  * checked: a peer of another version, or anything else, is let go of, and takes nothing down.
  */
@@ -18,13 +17,7 @@ export const relayProof = (nonce: string, port: number): string =>
 
 const id = z.string().min(1).max(200);
 const client = z.object({ name: z.string().max(200), version: z.string().max(200).optional() });
-const project = z.object({
-  mode: z.enum(["online", "offline"]),
-  key: id,
-  id: z.string().max(200),
-  name: z.string().max(500),
-  link: z.string().max(2000).optional(),
-});
+const project = z.object({ key: id, id: z.string().max(200), name: z.string().max(500) });
 
 const target = z.discriminatedUnion("kind", [
   z.object({
@@ -34,7 +27,6 @@ const target = z.discriminatedUnion("kind", [
     root: z.string().max(4096),
     probe: z.object({ path: z.string().max(300), nonce: z.string().max(200) }),
   }),
-  z.object({ kind: z.literal("link"), origin: z.string().max(2000), project: id }),
   z.object({
     kind: z.literal("front"),
     bound: z.object({ origin: z.string().max(2000), project }).optional(),

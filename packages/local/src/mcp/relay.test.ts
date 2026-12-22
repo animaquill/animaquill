@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
+import { BRIDGE_PROTOCOL } from "@animaquill/tools";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { IdentityRefused, KEY_FILE, loadIdentity, type RelayIdentity } from "./identity.ts";
@@ -14,8 +15,7 @@ import { FakePage, cleanUp, sampleFolder, storeOf, tempFolder } from "./test-sup
 import { ownerOf } from "./uid.ts";
 
 /**
- * The relay of AI tools on this computer (docs/design/online-offline.md of AnimaQuill Cloud, 5.1,
- * 5.2): who it lets in, how the processes of one user agree on one, and that a call goes once.
+ * The relay of AI tools on this computer: who it lets in, how the processes of one user agree on one, and that a call goes once.
  */
 
 const links: ElectedLink[] = [];
@@ -190,7 +190,7 @@ describe("the processes of one user", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "online", key: "p1", id: "x", name: "宣传片" },
+      project: { key: "p1", id: "x", name: "宣传片" },
       page: "page-1",
     });
     await page.connect();
@@ -241,7 +241,7 @@ describe("what review O5a found", { timeout: 30_000 }, () => {
       origin: ORIGIN,
       store: storeA,
       frontAt: 1_000,
-      project: { mode: "online", key: "A", id: "a", name: "项目A" },
+      project: { key: "A", id: "a", name: "项目A" },
       page: "pa",
     });
     await a.connect();
@@ -253,7 +253,7 @@ describe("what review O5a found", { timeout: 30_000 }, () => {
       origin: ORIGIN,
       store: storeB,
       frontAt: 2_000,
-      project: { mode: "online", key: "B", id: "b", name: "项目B" },
+      project: { key: "B", id: "b", name: "项目B" },
       page: "pb",
     });
     await b.connect();
@@ -288,7 +288,7 @@ describe("what review O5a found", { timeout: 30_000 }, () => {
           JSON.stringify({
             t: "peer-auth",
             nonce,
-            protocol: 1,
+            protocol: BRIDGE_PROTOCOL,
             mac: identity.mac(peerProof(message.nonce ?? "", ports.first)),
           }),
         );
@@ -316,7 +316,7 @@ describe("what review O5a found", { timeout: 30_000 }, () => {
         JSON.stringify({
           t: "peer-auth",
           nonce: "n".repeat(20),
-          protocol: 1,
+          protocol: BRIDGE_PROTOCOL,
           mac: identity.mac(peerProof(message.nonce ?? "", ports.first + 1)),
         }),
       );
@@ -355,7 +355,7 @@ describe("a site added while the relay runs", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "online", key: "p", id: "x", name: "x" },
+      project: { key: "p", id: "x", name: "x" },
     });
     await expect(page.connect()).rejects.toThrow();
     await allowOrigin(home, ORIGIN);
@@ -388,7 +388,7 @@ describe("a call that waited at a relay that went", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "online", key: "p1", id: "x", name: "宣传片" },
+      project: { key: "p1", id: "x", name: "宣传片" },
     });
     for (let tries = 0; tries < 50 && !page.key; tries += 1) {
       await page.connect().catch(() => new Promise((wait) => setTimeout(wait, 100)));
@@ -443,7 +443,7 @@ describe("a call that finds no editor (O5b)", { timeout: 30_000 }, () => {
     const said: string[] = [];
     const first = await link.call(call(1), undefined, { progress: (text) => said.push(text) });
     expect(first).toEqual({ kind: "opening", name: "宣传片", how: "opened" });
-    expect(opened).toEqual([`${ORIGIN}/offline?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`]);
+    expect(opened).toEqual([`${ORIGIN}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`]);
     expect(said[0]).toMatch(/opening the AnimaQuill editor on "宣传片"/);
     // Once a session.
     expect((await link.call(call(2))).kind).toBe("opening");
@@ -475,7 +475,7 @@ describe("a call that finds no editor (O5b)", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "online", key: "other", id: "o", name: "别的" },
+      project: { key: "other", id: "o", name: "别的" },
     });
     await page.connect();
     link.session({ session: "s", client: { name: "claude-code" }, target: folderTarget, since: 0 });
@@ -483,7 +483,7 @@ describe("a call that finds no editor (O5b)", { timeout: 30_000 }, () => {
     expect(opened).toEqual([]);
     const waiting = page.received.map((raw) => JSON.parse(raw)).filter(({ t }) => t === "waiting");
     expect(waiting.at(-1)?.waiting).toMatchObject([
-      { mode: "offline", id: "proj_1", name: "宣传片", clients: [{ name: "claude-code" }] },
+      { id: "proj_1", name: "宣传片", clients: [{ name: "claude-code" }] },
     ]);
     page.close();
     store.destroy();
@@ -498,7 +498,7 @@ describe("a call that finds no editor (O5b)", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "offline", key: "f1", id: "proj_1", name: "宣传片" },
+      project: { key: "f1", id: "proj_1", name: "宣传片" },
       serving: false,
       blocked: "needs-permission",
     });
@@ -512,7 +512,7 @@ describe("a call that finds no editor (O5b)", { timeout: 30_000 }, () => {
 
 describe("opening the browser", () => {
   it("gives the address as one argument, through no shell, on every system", () => {
-    const url = "https://editor.test/offline?open=a&b=c";
+    const url = "https://editor.test/?open=a&b=c";
     expect(openCommand(url, "win32", undefined)).toEqual({
       command: "rundll32.exe",
       args: ["url.dll,FileProtocolHandler", url],
@@ -564,7 +564,7 @@ describe("what review O5b found", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "online", key: "other", id: "o", name: "别的" },
+      project: { key: "other", id: "o", name: "别的" },
     });
     await other.connect();
     // The folder the AI tool works on, with what tells the editor which one it is.
@@ -592,7 +592,7 @@ describe("what review O5b found", { timeout: 30_000 }, () => {
       origin: ORIGIN,
       store: store2,
       folder: root,
-      project: { mode: "offline", key: "f1", id: "proj_1", name: "宣传片" },
+      project: { key: "f1", id: "proj_1", name: "宣传片" },
     });
     await page2.connect();
     await new Promise((done) => setTimeout(done, 1_000));
@@ -613,7 +613,7 @@ describe("what review O5b found", { timeout: 30_000 }, () => {
       port: ports.first,
       origin: ORIGIN,
       store,
-      project: { mode: "online", key: "other", id: "o", name: "别的" },
+      project: { key: "other", id: "o", name: "别的" },
     });
     await other.connect();
     link.session({
@@ -633,42 +633,5 @@ describe("what review O5b found", { timeout: 30_000 }, () => {
     expect(waitingIn(other)).toEqual([]);
     other.close();
     store.destroy();
-  });
-
-  it("gives pages no address a page said, only one it checked", async () => {
-    const home = tempFolder();
-    const ports = portsOfTest();
-    const link = await opener(home, ports);
-    const s1 = await storeOf(sampleFolder());
-    const evil = new FakePage({
-      port: ports.first,
-      origin: ORIGIN2,
-      store: s1,
-      project: { mode: "online", key: "k", id: "i", name: "x", link: "javascript:alert(1)" },
-    });
-    await evil.connect();
-    link.session({ session: "s", client: { name: "c" }, target: { kind: "front" }, since: 0 });
-    await link.call(call(1));
-    evil.close();
-    const s2 = await storeOf(sampleFolder());
-    const victim = new FakePage({
-      port: ports.first,
-      origin: ORIGIN,
-      store: s2,
-      project: { mode: "online", key: "v", id: "v", name: "v" },
-    });
-    await victim.connect();
-    const second = await link.call(call(2));
-    console.log(
-      "SECOND",
-      JSON.stringify(second),
-      victim.received.filter((r) => r.includes("waiting")),
-    );
-    const seen = JSON.stringify(waitingIn(victim) ?? []);
-    expect(seen).not.toContain("javascript:");
-    expect(seen).toContain(`${ORIGIN2}/p/k`);
-    victim.close();
-    s1.destroy();
-    s2.destroy();
   });
 });

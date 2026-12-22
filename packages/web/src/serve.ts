@@ -1,7 +1,6 @@
 import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Duplex } from "node:stream";
 import { extname, isAbsolute, join, relative } from "node:path";
 import { SCENE_PAGE_PATH, scenePage } from "@animaquill/scene/policy";
 import {
@@ -9,23 +8,16 @@ import {
   COMPOSITOR_PAGE,
   checkSites,
   siteHeaders,
-  sitesMeta,
-  type PolicyOptions,
   type SiteHeaders,
   type Sites,
 } from "./sites.ts";
 
 /**
- * The server of the built site, for a deployment whose server is in Node: the server on people's
- * own computer, and a server of a team in Docker. Every site of `Sites` comes to the same server,
- * which knows which one a request is for by its `Host`, and answers each with the files and the
- * headers that site has wherever the editor is deployed (`siteHeaders`): the editor's page and
- * code, the compositor's page and code, and the scene page, nothing else. `/api` of the editor's
- * site, and its WebSocket, go to the backend, where there is one; never of another site.
- *
- * Behind a proxy that ends TLS, the `Host` is still the name of the site, and the scheme is the
- * proxy's: a request is matched by its host and port alone, which the sites have each of their own
- * (`checkSites` has them all on one scheme).
+ * The server of the built site in Node, for the server on people's own computer. Every site of
+ * `Sites` comes to the same server, which knows which one a request is for by its `Host`, and
+ * answers each with the files and the headers that site has wherever the editor is deployed
+ * (`siteHeaders`): the editor's page and code, the compositor's page and code, and the scene page,
+ * nothing else. It only reads files: there is nothing here that keeps anything.
  */
 
 export interface SiteServerOptions {
@@ -34,15 +26,6 @@ export interface SiteServerOptions {
   /** The scene page as it comes, from `@animaquill/scene/page`. */
   readonly scenePage: string;
   readonly sites: Sites;
-  /** Where else the editor may show pictures from, see `PolicyOptions`. */
-  readonly policy?: PolicyOptions;
-  /** What else the head of the editor's page has, before anything runs on it. */
-  readonly head?: string;
-  /**
-   * What answers `/api` of the editor's site: undefined where there is nothing there yet (503), or
-   * none at all (`api` not given: no `/api`, as the editor alone has none).
-   */
-  readonly api?: () => SiteApi | undefined;
   /**
    * Requests for none of the sites, by their `Host`, which the deployment answers itself: undefined
    * where it does not, and they get 421. The server on this computer takes its other names to the
@@ -50,15 +33,6 @@ export interface SiteServerOptions {
    */
   readonly elsewhere?: (request: IncomingMessage, response: ServerResponse) => boolean;
 }
-
-/** What answers `/api` of the editor's site: the backend's app (`app.routing`) and its WebSocket. */
-export interface SiteApi {
-  request(request: IncomingMessage, response: ServerResponse): void;
-  upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void;
-}
-
-export const isApi = (url: string | undefined) =>
-  url === "/api" || (url?.startsWith("/api/") ?? false) || (url?.startsWith("/api?") ?? false);
 
 /** The host and port of a `Host` header, as an origin of plain HTTP would have them, or undefined. */
 export function hostOf(header: string | undefined): string | undefined {
@@ -163,9 +137,12 @@ export function answer(
   response.end(text);
 }
 
-/** The editor is one page: the mode and the project are in its path, see `pathOf` of the host. */
+/**
+ * The editor is one page: which project it has open is in its path, `/p/<id>`. Addresses under
+ * `/offline` are older ones, which the editor takes to the same places.
+ */
 const isEditorPage = (path: string) =>
-  path === "/" || path === "/offline" || /^\/(?:offline\/)?p\/[^/]+$/.test(path);
+  path === "/" || path.startsWith("/p/") || path === "/offline" || path.startsWith("/offline/");
 
 async function sendFile(
   request: IncomingMessage,
@@ -173,13 +150,8 @@ async function sendFile(
   root: string,
   path: string,
   headers: Record<string, string>,
-  /** What the head of the editor's page gets; only the editor's page has one. */
-  head?: string,
 ) {
-  // The page of a workroom of cloud AI, at /ai, says what it has as the editor's does.
-  const aiPage = head !== undefined && path === "/ai";
-  const page = head !== undefined && (isEditorPage(path) || aiPage);
-  const file = join(root, aiPage ? "ai.html" : page ? "index.html" : path);
+  const file = join(root, path);
   const inside = relative(root, file);
   if (inside.startsWith("..") || isAbsolute(inside) || file.endsWith(".map")) {
     answer(response, 404, "Not found");
@@ -192,24 +164,6 @@ async function sendFile(
     size = found.size;
   } catch {
     answer(response, 404, "Not found");
-    return;
-  }
-  if (page) {
-    // The page says what it has before anything runs on it.
-    let html: Buffer;
-    try {
-      html = Buffer.from((await readFile(file, "utf8")).replace("<head>", `<head>${head}`));
-    } catch {
-      answer(response, 404, "Not found");
-      return;
-    }
-    response.writeHead(200, {
-      ...ALWAYS,
-      ...headers,
-      "Content-Type": TYPES[".html"]!,
-      "Content-Length": String(html.length),
-    });
-    response.end(request.method === "HEAD" ? undefined : html);
     return;
   }
   response.writeHead(200, {
@@ -239,25 +193,13 @@ function checkHosts(sites: Sites): void {
 export function siteHandler(options: SiteServerOptions) {
   const { sites } = options;
   checkHosts(sites);
-  const headers = siteHeaders(sites, options.policy ?? {});
+  const headers = siteHeaders(sites);
   const scene = scenePage(options.scenePage, [sites.editor]);
-  // The page says which sites it has, which it takes the compositor and the scenes from.
-  const head = `${sitesMeta(sites)}${options.head ?? ""}`;
   return (request: IncomingMessage, response: ServerResponse): void => {
     const site = siteNamed(request.headers.host, sites);
     if (!site) {
       if (!options.elsewhere?.(request, response))
         answer(response, 421, "This server only answers for the sites of the editor");
-      return;
-    }
-    if (options.api && isApi(request.url) && site === "editor") {
-      const api = options.api();
-      if (api) api.request(request, response);
-      else
-        answer(response, 503, JSON.stringify({ error: "unavailable" }), {
-          "Content-Type": "application/json; charset=utf-8",
-          "Retry-After": "1",
-        });
       return;
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -302,28 +244,10 @@ export function siteHandler(options: SiteServerOptions) {
           request,
           response,
           options.site,
-          path,
+          isEditorPage(path) ? "/index.html" : path,
           headersFor("editor", path, headers),
-          head,
         );
         return;
     }
-  };
-}
-
-/** Upgrades to a WebSocket: only `/api` of the editor's site, where the backend is there. */
-export function siteUpgradeHandler(options: Pick<SiteServerOptions, "sites" | "api">) {
-  return (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    socket.on("error", () => socket.destroy());
-    const api = options.api?.();
-    if (
-      siteNamed(request.headers.host, options.sites) !== "editor" ||
-      !isApi(request.url) ||
-      !api
-    ) {
-      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-      return;
-    }
-    api.upgrade(request, socket, head);
   };
 }

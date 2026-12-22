@@ -4,7 +4,7 @@ AI 时代的视频编辑器：AI 为主、人工为辅，手动编辑能力同�
 
 An AI-first video editor for CSS, 2D and 3D animation.
 
-这个仓库是 AnimaQuill 的开源版：编辑器的全部代码和公开的项目格式。在自己的电脑上用一条命令启动，不需要账号。开源版不内置 AI 服务：浏览器里的 AI 助手填你自己的 key 就能用；用命令行和 MCP 接入你自己的 AI 工具还在做。
+这个仓库是编辑器的全部代码和公开的项目格式。在自己的电脑上用一条命令启动，不需要账号。它不内置 AI 服务：浏览器里的 AI 助手填你自己的 key 就能用，Claude Code、Codex 这类电脑上的 AI 工具经 MCP 接进来。
 
 ## 当前状态
 
@@ -18,11 +18,11 @@ An AI-first video editor for CSS, 2D and 3D animation.
 npx animaquill
 ```
 
-文件夹项目、编辑、预览、导出、场景和转场、用自己 key 的浏览器 AI 助手都能用；不能登录，也不能用云服务。见 [packages/local](packages/local/README.md)。
+文件夹项目、编辑、预览、导出、场景和转场、用自己 key 的浏览器 AI 助手都能用，不用登录。见 [packages/local](packages/local/README.md)。
 
-## 给团队部署
+## 部署一份自己的
 
-一个团队共用的服务器（大家用 GitHub 登录、项目存到 GitHub）用 Docker 部署，见 [deploy/](deploy/README.md)。
+编辑器是一组静态文件，没有后端。[packages/web/Dockerfile](packages/web/Dockerfile) 用你自己的网址构建它，用 Caddy 提供，用法写在文件开头。
 
 ## 开发
 

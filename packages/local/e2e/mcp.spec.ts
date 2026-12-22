@@ -1,6 +1,6 @@
 /**
  * AI tools on this computer through `animaquill mcp`, whose calls run in the editor that has the
- * project open (docs/design/online-offline.md of AnimaQuill Cloud, 5): the real server, started by
+ * project open: the real server, started by
  * an MCP client as Claude Code and Codex start it, its relay, and the editor of `npx animaquill`,
  * which connects to the relay once people ask for it in the guide. Each test has ports of its own
  * (`ANIMAQUILL_RELAY_PORTS`, and `animaquill.mcp.ports` in the page), and a home of its own for the
@@ -128,7 +128,7 @@ test.describe("AI tools on this computer", () => {
       const { tools: listed } = await claude.listTools();
       expect(listed).toHaveLength(17);
       const status = await call(claude, "aq_project_status", {});
-      expect(status.text).toMatch(/^project: "原子是什么" \(offline, the folder .+\)\n/);
+      expect(status.text).toMatch(/^project: "原子是什么" \(the folder .+\)\n/);
       const timeline = await call(claude, "aq_timeline_read", { timeline: "main" });
       const clip = /\b(clip_[a-z0-9_]+)/.exec(timeline.text)?.[1] ?? "";
       await call(claude, "aq_object_read", { ids: [clip], timeline: "main" });
@@ -281,7 +281,7 @@ test.describe("AI tools on this computer", () => {
       expect(textOf(waited)).toMatch(/^error editor-opening: .*being opened in the browser/);
       expect(said.join("\n")).toMatch(/opening the AnimaQuill editor/);
       const [address] = openedIn(tools);
-      const expected = new URL("/offline", editor.origin);
+      const expected = new URL("/", editor.origin);
       expected.searchParams.set("open", id);
       expected.searchParams.set("name", "原子是什么");
       expect(address).toBe(expected.href);
@@ -311,7 +311,7 @@ test.describe("AI tools on this computer", () => {
       const claude = await startTool(tools, "claude-code", disk);
       const codex = await startTool(tools, "codex-mcp-client", disk);
       // The editor goes back to its start page, connected.
-      await page.goto("/offline");
+      await page.goto("/");
       await connectEditor(page, tools);
       await guide(page)
         .getByRole("button", { name: /好了|关闭/ })

@@ -6,23 +6,19 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./online": "./src/online/index.ts",
-    "./same-site": "./src/same-site.ts",
     "./serve": "./src/serve.ts",
     "./sites": "./src/sites.ts",
     "./vite": "./src/vite.ts"
   },
   "scripts": {
+    "build": "vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
-    "@animaquill/host": "workspace:*",
     "@animaquill/render": "workspace:*",
     "@animaquill/scene": "workspace:*",
-    "@animaquill/tools": "workspace:*",
     "@animaquill/ui": "workspace:*",
-    "@vitejs/plugin-react": "6.2.1",
-    "tldts": "7.5.2"
+    "@vitejs/plugin-react": "6.2.1"
   },
   "devDependencies": {
     "@types/node": "26.0.0",

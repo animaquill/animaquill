@@ -4,12 +4,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { siteHandler, siteNamed, siteUpgradeHandler } from "./serve.ts";
-import { editorPolicy, sceneSites, sitesMeta, type Sites } from "./sites.ts";
+import { siteHandler, siteNamed } from "./serve.ts";
+import { editorPolicy, sceneSites, type Sites } from "./sites.ts";
 
 /**
- * The server of the built site with the sites a deployment gives (serve.ts), as a team's server
- * has them behind a proxy that ends TLS: each site by its name alone, the API only on the editor's.
+ * The server of the built site (serve.ts), with sites of given names: each by its name alone.
  */
 
 const SITES: Sites = {
@@ -62,7 +61,6 @@ describe("the server of given sites", () => {
   let folder: string;
   let server: Server;
   let port: number;
-  const api: string[] = [];
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "animaquill-serve-"));
@@ -71,25 +69,7 @@ describe("the server of given sites", () => {
     writeFileSync(join(site, "index.html"), "<!doctype html><html><head><title>AnimaQuill</title>");
     writeFileSync(join(site, "compositor.html"), "<!doctype html><title>合成器</title>");
     writeFileSync(join(site, "assets", "index-abc.js"), "export {};");
-    const options = {
-      site,
-      scenePage: TEMPLATE,
-      sites: SITES,
-      head: '<meta name="animaquill-backend" content="listen">',
-      api: () => ({
-        request: (
-          incoming: { url?: string | undefined },
-          response: import("node:http").ServerResponse,
-        ) => {
-          api.push(incoming.url ?? "");
-          response.writeHead(200, { "content-type": "application/json" });
-          response.end('{"ok":true}');
-        },
-        upgrade: () => {},
-      }),
-    };
-    server = createServer(siteHandler(options));
-    server.on("upgrade", siteUpgradeHandler(options));
+    server = createServer(siteHandler({ site, scenePage: TEMPLATE, sites: SITES }));
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     port = (server.address() as AddressInfo).port;
   });
@@ -118,10 +98,10 @@ describe("the server of given sites", () => {
       },
     );
 
-  test("the editor's page says its sites, and has the policy of them", async () => {
+  test("the editor's page is there for every project, with its policy", async () => {
     const page = await get("animaquill.example.com", "/p/abc");
     expect(page.status).toBe(200);
-    expect(page.body).toContain(`<head>${sitesMeta(SITES)}<meta name="animaquill-backend"`);
+    expect(page.body).toContain("<title>AnimaQuill</title>");
     expect(page.headers["content-security-policy"]).toBe(editorPolicy(SITES));
   });
 
@@ -138,39 +118,12 @@ describe("the server of given sites", () => {
     expect((await get("scene-6.example-scenes.net", "/compositor.html")).status).toBe(404);
   });
 
-  test("the API answers only on the editor's site", async () => {
-    api.length = 0;
-    expect((await get("animaquill.example.com", "/api/health")).status).toBe(200);
-    for (const host of ["sandbox.example-scenes.net", "scene-0.example-scenes.net"])
-      expect((await get(host, "/api/health")).status, host).toBe(404);
-    expect((await get("sandbox.example-scenes.net", "/api/x", "POST")).status).toBe(405);
-    expect(api).toEqual(["/api/health"]);
-  });
-
   test("other names get nothing, this computer's names neither", async () => {
     for (const host of ["evil.example", "localhost", "127.0.0.1", `127.0.0.1:${port}`]) {
       const { status, body } = await get(host, "/");
       expect(status, host).toBe(421);
       expect(body).not.toContain("AnimaQuill<");
     }
-  });
-
-  test("a WebSocket only to the editor's API", async () => {
-    const upgrade = (host: string, path: string) =>
-      new Promise<number>((done) => {
-        const sent = request({
-          host: "127.0.0.1",
-          port,
-          path,
-          headers: { host, connection: "Upgrade", upgrade: "websocket" },
-        });
-        sent.on("response", (response) => done(response.statusCode ?? 0));
-        sent.on("upgrade", () => done(101));
-        sent.on("error", () => done(0));
-        sent.end();
-      });
-    expect(await upgrade("scene-1.example-scenes.net", "/api/sync")).toBe(404);
-    expect(await upgrade("animaquill.example.com", "/sync")).toBe(404);
   });
 });
 

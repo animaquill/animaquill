@@ -4,5 +4,12 @@
     "lib": ["ES2024"],
     "types": ["node"]
   },
-  "include": ["src/sites.ts", "src/vite.ts", "src/serve.ts", "src/same-site.ts", "src/*.test.ts"]
+  "include": [
+    "vite.config.ts",
+    "src/sites.ts",
+    "src/vite.ts",
+    "src/serve.ts",
+    "src/caddyfile.ts",
+    "src/*.test.ts"
+  ]
 }

@@ -156,13 +156,12 @@ test.describe("the editor on this computer", () => {
   test("is where localhost leads", async ({ page }) => {
     const { port } = new URL(page.url());
     await page.goto(`http://localhost:${port}/`);
-    // Without a backend there is only the offline mode, whose pages are under /offline.
-    expect(page.url()).toBe(`http://animaquill.localhost:${port}/offline`);
+    expect(page.url()).toBe(`http://animaquill.localhost:${port}/`);
     await expect(page.getByRole("button", { name: "新建项目", exact: true })).toBeVisible();
   });
 
   test("opens in the browser people use, the address one argument and no shell", () => {
-    const address = "http://animaquill.localhost:7651/offline?open=a&b=c";
+    const address = "http://animaquill.localhost:7651/?open=a&b=c";
     // Windows: what a link double-clicked does, not `start`, which a command prompt reads.
     expect(openCommand(address, "win32", undefined)).toEqual({
       command: "rundll32.exe",

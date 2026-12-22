@@ -17,7 +17,7 @@ import {
 /**
  * A project folder on this computer, read as a project for the command line (`check`, `describe`),
  * which only reads. The editor in the browser is what changes a project: AI tools on this computer
- * change it there, through `animaquill mcp` (docs/design/online-offline.md of AnimaQuill Cloud, 5).
+ * change it there, through `animaquill mcp`.
  */
 
 /** What was read of a file. */

@@ -4,15 +4,12 @@ import { join } from "node:path";
 import { diskWriter } from "@animaquill/core/disk-folder";
 import { MANIFEST_FILE } from "@animaquill/schema";
 import { findProject } from "./find.ts";
-import { originOf } from "./origins.ts";
 import type { Target } from "./relay.ts";
 
 /**
- * What a session of `animaquill mcp` works on (docs/design/online-offline.md of AnimaQuill Cloud,
- * 5.5): the project of the folder it starts in, or that `--project` names, which the page whose
+ * What a session of `animaquill mcp` works on: the project of the folder it starts in, or that `--project` names, which the page whose
  * folder has the file of a probe is the editor of: copies of a folder have the same id, and not the
- * file. An online project by its address with `--project <address>`. Otherwise whatever project was
- * in front last, and that one from then on.
+ * file. Otherwise whatever project was in front last, and that one from then on.
  */
 
 /** Where the file of a probe goes, in the folder of the project: `.animaquill` is the editor's. */
@@ -23,36 +20,12 @@ export type Found =
   /** Something was named that is no project: every call says so. */
   | { readonly kind: "none"; readonly reason: string };
 
-/** The project of an address of the editor, such as https://editor.example/p/<id>. */
-export function linkTarget(address: string): Target | undefined {
-  const origin = originOf(address);
-  if (!origin) return undefined;
-  const { pathname } = new URL(address);
-  const match = /^\/p\/([^/]+)\/?$/.exec(pathname);
-  if (!match?.[1]) return undefined;
-  let project: string;
-  try {
-    project = decodeURIComponent(match[1]);
-  } catch {
-    return undefined;
-  }
-  return { kind: "link", origin, project };
-}
-
 export async function findTarget(
   given: string | undefined,
   session: string,
   start?: string,
   workingIn?: string,
 ): Promise<Found> {
-  if (given !== undefined && /^https?:\/\//i.test(given)) {
-    const target = linkTarget(given);
-    if (target) return { kind: "target", target, cleanup: async () => {} };
-    return {
-      kind: "none",
-      reason: `error no-project: --project ${JSON.stringify(given)} is no address of a project of the AnimaQuill editor, which looks like https://<editor>/p/<project>.`,
-    };
-  }
   const place = await findProject(given, start, workingIn);
   if (place.kind === "none") {
     // Nothing named and no folder found: the project in front.

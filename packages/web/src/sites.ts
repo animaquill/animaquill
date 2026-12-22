@@ -81,47 +81,6 @@ export function sceneSites(template: string): string[] {
   return scenes;
 }
 
-/** The name of the editor page's mark that says which sites it has, see `sitesMeta`. */
-export const SITES_META = "animaquill-sites";
-
-/**
- * The mark of the editor's page that says which sites it has, for a server that learns them only
- * as it starts: the page reads it with `sitesOfPage`.
- */
-export function sitesMeta(sites: Sites): string {
-  checkSites(sites);
-  const text = JSON.stringify({
-    editor: sites.editor,
-    compositor: sites.compositor,
-    scenes: sites.scenes,
-  }).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-  return `<meta name="${SITES_META}" content="${text}">`;
-}
-
-/** The sites the page says it has (`sitesMeta`), where it says them, and they are sites. */
-export function sitesOfPage(page: {
-  querySelector(selectors: string): { getAttribute(name: string): string | null } | null;
-}): Sites | undefined {
-  const text = page.querySelector(`meta[name="${SITES_META}"]`)?.getAttribute("content");
-  if (!text) return undefined;
-  try {
-    const said = JSON.parse(text) as { editor?: unknown; compositor?: unknown; scenes?: unknown };
-    const { editor, compositor, scenes } = said;
-    if (
-      typeof editor !== "string" ||
-      typeof compositor !== "string" ||
-      !Array.isArray(scenes) ||
-      !scenes.every((scene) => typeof scene === "string")
-    )
-      return undefined;
-    const sites: Sites = { editor, compositor, scenes: scenes as string[] };
-    checkSites(sites);
-    return sites;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Says what is wrong with sites that would not keep the editor apart from what projects run. */
 export function checkSites(sites: Sites): void {
   const all = [sites.editor, sites.compositor, ...sites.scenes];
@@ -146,14 +105,6 @@ export function checkSites(sites: Sites): void {
   }
 }
 
-export interface PolicyOptions {
-  /**
-   * Where else the editor may show pictures from, such as the pictures of accounts where the
-   * deployment has accounts.
-   */
-  readonly images?: readonly string[];
-}
-
 /**
  * Where the README of a model pack shows pictures of its repository from (GitHub's raw files, of the
  * commit installed): where the pack's files come from too. Pictures from anywhere else are not shown,
@@ -164,10 +115,9 @@ export const PACK_PICTURES = "https://raw.githubusercontent.com";
 /**
  * The policy of the editor's page. It runs only its own scripts, and shows only the compositor in a
  * frame. It talks to any https address, and to services on this computer, because the browser agent
- * talks to the AI services people set up themselves (2026-11-10, user's decision), and to the relay
- * of AI tools on this computer over a WebSocket (`animaquill mcp`, docs/design/online-offline.md of
- * AnimaQuill Cloud, 5.3). Pictures come only
- * from the page, from the READMEs of model packs (`PACK_PICTURES`), and from what a deployment adds.
+ * talks to the AI services people set up themselves, and to the relay of AI tools on this computer
+ * over a WebSocket (`animaquill mcp`). Pictures come only from the page and from the READMEs of
+ * model packs (`PACK_PICTURES`).
  *
  * The code editor (Monaco) writes `<style>` elements and `style=""` attributes and does not work
  * without `'unsafe-inline'` for styles. A style can still reach nothing outside, because `img-src`
@@ -175,14 +125,13 @@ export const PACK_PICTURES = "https://raw.githubusercontent.com";
  * `'wasm-unsafe-eval'` lets WebAssembly compile, and nothing else: no `eval` of scripts. What keeps
  * the pitch of sound at other speeds (Signalsmith Stretch, in an audio worklet) is WebAssembly.
  */
-export function editorPolicy(sites: Sites, options: PolicyOptions = {}): string {
-  const images = ["'self'", "data:", "blob:", PACK_PICTURES, ...(options.images ?? [])];
-  return [
+export const editorPolicy = (sites: Sites): string =>
+  [
     "default-src 'none'",
     "script-src 'self' 'wasm-unsafe-eval'",
     "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    `img-src ${images.join(" ")}`,
+    `img-src 'self' data: blob: ${PACK_PICTURES}`,
     "font-src 'self'",
     "connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
     "manifest-src 'self'",
@@ -191,7 +140,6 @@ export function editorPolicy(sites: Sites, options: PolicyOptions = {}): string 
     "form-action 'none'",
     "frame-ancestors 'none'",
   ].join("; ");
-}
 
 /**
  * The policy of the compositor: no network, no storage, only its own code, and only scenes in
@@ -215,8 +163,8 @@ export const COMPOSITOR_PAGE = "/compositor.html";
 
 /**
  * What every site sends with its pages, by site. Where the sites are served from has to send exactly
- * this: the deployment checks its server's configuration against it, and the server on this computer
- * sends it as it is.
+ * this: a deployed site gets its server's configuration from it (caddyfile.ts), and the server on this
+ * computer sends it as it is.
  */
 export interface SiteHeaders {
   readonly editor: Readonly<Record<string, string>>;
@@ -226,10 +174,10 @@ export interface SiteHeaders {
   readonly scene: Readonly<Record<string, string>>;
 }
 
-export function siteHeaders(sites: Sites, options: PolicyOptions = {}): SiteHeaders {
+export function siteHeaders(sites: Sites): SiteHeaders {
   checkSites(sites);
   return {
-    editor: { "Content-Security-Policy": editorPolicy(sites, options) },
+    editor: { "Content-Security-Policy": editorPolicy(sites) },
     compositor: {
       "Access-Control-Allow-Origin": "*",
       "Content-Security-Policy": compositorPolicy(sites),

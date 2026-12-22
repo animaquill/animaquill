@@ -5,8 +5,7 @@ import type { Bound, Target } from "./relay.ts";
 import type { Found } from "./target.ts";
 
 /**
- * One session of an AI tool through `animaquill mcp` (docs/design/online-offline.md of AnimaQuill
- * Cloud, 5): what it works on, and its calls, which run in the editor in the browser that has that
+ * One session of an AI tool through `animaquill mcp`: what it works on, and its calls, which run in the editor in the browser that has that
  * project open. Calls that come in while others wait count as one answer of the model, as an AI tool
  * sends the calls of one answer together: a change that failed holds back the changes after it there,
  * not those of the next. Which project the calls work on is said in the first result, and again where
@@ -18,22 +17,12 @@ export const newId = (): string => randomBytes(6).toString("hex");
 const failed = (text: string): BridgeResult => ({ text, isError: true });
 
 const sameProject = (a: Bound | undefined, b: Bound | undefined) =>
-  a !== undefined &&
-  b !== undefined &&
-  a.origin === b.origin &&
-  a.project.mode === b.project.mode &&
-  a.project.key === b.project.key;
+  a !== undefined && b !== undefined && a.origin === b.origin && a.project.key === b.project.key;
 
 /** Which project it is, as the line before a result says it. */
 function projectLine(bound: Bound, target: Target): string {
-  const { name, mode, link } = bound.project;
-  const where =
-    mode === "online"
-      ? `online${link ? `, ${link}` : ""}`
-      : target.kind === "folder"
-        ? `offline, the folder ${target.root} on this computer`
-        : "offline, a folder on this computer";
-  return `project: ${JSON.stringify(name)} (${where})`;
+  const where = target.kind === "folder" ? ` (the folder ${target.root} on this computer)` : "";
+  return `project: ${JSON.stringify(bound.project.name)}${where}`;
 }
 
 /** What the editor not having the project open says, for the target there is. */
@@ -41,11 +30,9 @@ function notOpen(target: Target): string {
   const what =
     target.kind === "folder"
       ? `the project in the folder ${target.root}`
-      : target.kind === "link"
-        ? `the project ${target.origin}/p/${encodeURIComponent(target.project)}`
-        : target.bound
-          ? `the project ${JSON.stringify(target.bound.project.name)} that this session worked on`
-          : "any project";
+      : target.bound
+        ? `the project ${JSON.stringify(target.bound.project.name)} that this session worked on`
+        : "any project";
   return `error editor-not-open: no AnimaQuill editor on this computer has ${what} open and connected to AI tools on this computer, so nothing was done. The call runs once ${what === "any project" ? "a project" : "it"} is open in the AnimaQuill editor in Chrome or Edge, and the editor is connected: in the editor, 帮助 › 连接电脑上的 AI 工具 › 连接, then 允许 where the browser asks about this computer.`;
 }
 
@@ -54,9 +41,7 @@ function notOpenInTime(target: Target): string {
   const what =
     target.kind === "folder"
       ? `the project in the folder ${target.root}`
-      : target.kind === "link"
-        ? `the project ${target.origin}/p/${encodeURIComponent(target.project)}`
-        : `the project ${JSON.stringify(target.bound?.project.name ?? "")}`;
+      : `the project ${JSON.stringify(target.bound?.project.name ?? "")}`;
   return `error editor-not-open: no AnimaQuill editor opened ${what} in the two minutes since it was waited for, so nothing was done, and this session waits for an editor no more: a call runs once the user has it open in the AnimaQuill editor in Chrome or Edge, connected (帮助 › 连接电脑上的 AI 工具 › 连接), and fails at once until then.`;
 }
 

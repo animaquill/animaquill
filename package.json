@@ -13,13 +13,6 @@
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },
-  "optionalDependencies": {
-    "@embedded-postgres/darwin-arm64-pg17": "npm:@embedded-postgres/darwin-arm64@17.9.0-beta.17",
-    "@embedded-postgres/darwin-x64-pg17": "npm:@embedded-postgres/darwin-x64@17.9.0-beta.17",
-    "@embedded-postgres/linux-arm64-pg17": "npm:@embedded-postgres/linux-arm64@17.9.0-beta.17",
-    "@embedded-postgres/linux-x64-pg17": "npm:@embedded-postgres/linux-x64@17.9.0-beta.17",
-    "@embedded-postgres/windows-x64-pg17": "npm:@embedded-postgres/windows-x64@17.9.0-beta.17"
-  },
   "scripts": {
     "dev": "pnpm --filter @animaquill/ui dev",
     "start": "pnpm --filter animaquill start",
@@ -29,9 +22,7 @@
     "format:check": "prettier --check --cache --cache-strategy content .",
     "test": "vitest run",
     "test:perf": "vitest run --config vitest.perf.config.ts",
-    "test:platform": "vitest run --config vitest.platform.config.ts",
-    "test:server": "pnpm --filter @animaquill/server test",
     "e2e": "pnpm --filter @animaquill/ui --filter @animaquill/scene --filter animaquill --workspace-concurrency=1 e2e",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm test:platform && pnpm test:server"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   }
 }

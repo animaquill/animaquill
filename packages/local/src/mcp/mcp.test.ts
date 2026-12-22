@@ -64,7 +64,7 @@ describe("finding the project", () => {
     expect(given.kind === "none" && given.reason).toMatch(/has no animaquill\.json/);
   });
 
-  it("is a folder of a project, an address of an online one, or else the project in front", async () => {
+  it("is a folder of a project, or else the project in front", async () => {
     const root = sampleFolder();
     const found = await findTarget(undefined, "s1", root, "");
     expect(found.kind === "target" && found.target).toMatchObject({ kind: "folder", root });
@@ -74,10 +74,8 @@ describe("finding the project", () => {
       await found.cleanup();
       expect(existsSync(join(root, found.target.probe.path))).toBe(false);
     }
-    expect(await findTarget("https://editor.test/p/abc%20d", "s1")).toMatchObject({
-      target: { kind: "link", origin: "https://editor.test", project: "abc d" },
-    });
-    expect((await findTarget("https://editor.test/start", "s1")).kind).toBe("none");
+    // An address is no folder.
+    expect((await findTarget("https://editor.test/p/abc", "s1")).kind).toBe("none");
     expect(await findTarget(undefined, "s1", tempFolder(), "")).toMatchObject({
       target: { kind: "front" },
     });
@@ -137,7 +135,7 @@ describe("the tools through MCP", () => {
   });
 
   it("come with instructions whose first paragraph says it all, in 512 characters", () => {
-    const instructions = mcpInstructions("editor");
+    const instructions = mcpInstructions();
     const first = instructions.split("\n\n")[0] ?? "";
     expect(first.length).toBeLessThanOrEqual(512);
     expect(first).toMatch(/aq_project_status/);
@@ -258,7 +256,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       expect(tools.map(({ name }) => name)).toEqual(
         mcpToolsOf(listedTools()).map(({ name }) => name),
       );
-      expect(client.getInstructions()).toBe(mcpInstructions("editor"));
+      expect(client.getInstructions()).toBe(mcpInstructions());
       const status = await client.callTool({ name: "aq_project_status", arguments: {} });
       expect(status.isError).toBe(true);
       expect(textOf(status)).toMatch(/^error editor-not-open: .*the folder /s);
@@ -284,7 +282,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       origin: ORIGIN,
       store,
       folder: root,
-      project: { mode: "offline", key: "folder-1", id: manifest.id, name: manifest.name },
+      project: { key: "folder-1", id: manifest.id, name: manifest.name },
     });
     await waitFor(() =>
       page.connect().then(
@@ -304,7 +302,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       return !(said.startsWith("error editor-not-open") || said.startsWith("error editor-opening"));
     }, 50_000);
     const status = await call(first, "aq_project_status", {});
-    expect(status).toMatch(new RegExp(`^project: "${manifest.name}" \\(offline, the folder `));
+    expect(status).toMatch(new RegExp(`^project: "${manifest.name}" \\(the folder `));
     expect(await call(second, "aq_timeline_read", { timeline: "main" })).toMatch(/clip_/);
     await call(second, "aq_edit", {
       operations: [
@@ -337,7 +335,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
           origin: ORIGIN,
           store,
           folder: root,
-          project: { mode: "offline", key: "folder-1", id: manifest.id, name: manifest.name },
+          project: { key: "folder-1", id: manifest.id, name: manifest.name },
         });
         const connected = await next.connect().then(
           () => true,
@@ -373,7 +371,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       origin: ORIGIN,
       store,
       folder: root,
-      project: { mode: "offline", key: "folder-1", id: manifest.id, name: manifest.name },
+      project: { key: "folder-1", id: manifest.id, name: manifest.name },
     });
     await waitFor(() =>
       page.connect().then(
@@ -404,7 +402,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       port: ports.first,
       origin: "https://elsewhere.test",
       store,
-      project: { mode: "online", key: "p", id: "x", name: "x" },
+      project: { key: "p", id: "x", name: "x" },
     });
     await waitFor(() =>
       page.connect().then(

@@ -15,14 +15,12 @@ import {
 import { isOwnUser } from "./uid.ts";
 
 /**
- * How one `animaquill mcp` gets its calls to the relay (docs/design/online-offline.md of AnimaQuill
- * Cloud, 5.1): it is the relay itself where it got the first free port of the range, or else a peer
+ * How one `animaquill mcp` gets its calls to the relay: it is the relay itself where it got the first free port of the range, or else a peer
  * of the relay that has it. Port by port it tries to listen; where something listens already, it
  * tries to connect as a peer, which only the relay of this user lets it; something else there is
  * passed by. Once the relay goes, its peers do the same again, and one of them is the relay then:
  * sessions say again what they work on, and calls that had no answer go again under the same id,
- * which the page answers once (a later `animaquill mcp` of the backend on this computer, O4 of the
- * design, comes before all this, see `RelayLink`).
+ * which the page answers once.
  */
 
 /** What a session does with the relay, whichever process has it. */

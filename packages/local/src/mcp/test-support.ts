@@ -61,7 +61,7 @@ export interface FakePageOptions {
   readonly origin: string;
   readonly store: ProjectStore;
   readonly project: PageProject;
-  /** Offline: the folder the page has, which probes look in. */
+  /** The folder the page has, which probes look in. */
   readonly folder?: string;
   readonly serving?: boolean;
   readonly frontAt?: number;

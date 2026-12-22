@@ -7,8 +7,6 @@ import {
   localSites,
   sceneSites,
   siteHeaders,
-  sitesMeta,
-  sitesOfPage,
   type Sites,
 } from "./sites.ts";
 
@@ -56,17 +54,14 @@ describe("checkSites", () => {
 });
 
 describe("policies", () => {
-  test("the editor shows only the compositor, and adds the pictures a deployment has", () => {
-    expect(editorPolicy(deployed, { images: ["https://pictures.example"] })).toBe(
+  test("the editor shows only the compositor, and pictures of its own and of model packs", () => {
+    expect(editorPolicy(deployed)).toBe(
       "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; " +
         "style-src 'self' 'unsafe-inline'; " +
-        "img-src 'self' data: blob: https://raw.githubusercontent.com https://pictures.example; " +
+        "img-src 'self' data: blob: https://raw.githubusercontent.com; " +
         "font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; " +
         "manifest-src 'self'; frame-src https://compositor.example.net; base-uri 'none'; " +
         "form-action 'none'; frame-ancestors 'none'",
-    );
-    expect(editorPolicy(deployed)).toContain(
-      "img-src 'self' data: blob: https://raw.githubusercontent.com;",
     );
   });
 
@@ -118,37 +113,5 @@ describe("checkSites, of schemes", () => {
       /same scheme/,
     );
     expect(() => checkSites({ ...deployed, scenes: ["http://scene-0.example.net"] })).toThrow();
-  });
-});
-
-describe("the sites in the page", () => {
-  /** A page of a mark, as the browser's document finds it. */
-  const pageOf = (html: string) => ({
-    querySelector: () => {
-      const content = /content="([^"]*)"/.exec(html)?.[1];
-      if (content === undefined) return null;
-      const text = content.replace(/&#(\d+);/g, (_, code: string) =>
-        String.fromCharCode(Number(code)),
-      );
-      return { getAttribute: () => text };
-    },
-  });
-
-  test("are read as they were written", () => {
-    const meta = sitesMeta(deployed);
-    expect(meta).toMatch(/^<meta name="animaquill-sites" content="[^"<>]+">$/);
-    expect(sitesOfPage(pageOf(meta))).toEqual(deployed);
-  });
-
-  test("are not taken where they are none, or not sites apart", () => {
-    expect(sitesOfPage({ querySelector: () => null })).toBeUndefined();
-    const broken = (text: string) => ({
-      querySelector: () => ({ getAttribute: () => text }),
-    });
-    expect(sitesOfPage(broken("{"))).toBeUndefined();
-    expect(sitesOfPage(broken(JSON.stringify({ editor: "https://a.example" })))).toBeUndefined();
-    expect(
-      sitesOfPage(broken(JSON.stringify({ ...deployed, compositor: deployed.editor }))),
-    ).toBeUndefined();
   });
 });

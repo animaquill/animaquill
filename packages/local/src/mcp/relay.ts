@@ -24,13 +24,12 @@ import { lastOrigin, rememberOrigin } from "./state.ts";
 import { isOwnUser } from "./uid.ts";
 
 /**
- * The relay of the AI tools on this computer (docs/design/online-offline.md of AnimaQuill Cloud,
- * 5.1): the first `animaquill mcp` listens on 127.0.0.1, the others connect to it as peers, and
+ * The relay of the AI tools on this computer: the first `animaquill mcp` listens on 127.0.0.1, the others connect to it as peers, and
  * editors in the browser connect to it as pages. Each call of an AI tool goes to the one page that
  * has its project open and takes calls for it, and its result comes back the same way. Nothing of a
  * project is kept here: sessions say what they work on, pages say what they have open.
  *
- * Who gets in (5.2): only connections to 127.0.0.1 by that name or `localhost` (`Host`, which keeps
+ * Who gets in: only connections to 127.0.0.1 by that name or `localhost` (`Host`, which keeps
  * other sites out by DNS rebinding); pages only from origins that are allowed (`Origin`, which pages
  * cannot make up); peers only without `Origin`, as no page can connect without one, and only once
  * they prove the key of this user (`RelayIdentity.mac`); on Linux, only connections of this user.
@@ -48,8 +47,6 @@ export type Target =
       readonly root: string;
       readonly probe: { readonly path: string; readonly nonce: string };
     }
-  /** An online project by its address. */
-  | { readonly kind: "link"; readonly origin: string; readonly project: string }
   /** Whatever project was in front last, and the one found so once there is one. */
   | { readonly kind: "front"; readonly bound?: Bound };
 
@@ -91,7 +88,6 @@ export type CallAnswer =
    * `WAIT_GIVE_UP_MS` ago, and none came.
    */
   | { readonly kind: "no-page"; readonly gaveUp?: true }
-  /** An editor is being opened for it, and it did not come in `OPEN_WAIT_MS`: nothing ran. */
   /**
    * An editor is waited for, and did not come in `OPEN_WAIT_MS`: nothing ran. `opened`: the browser
    * was opened on it; `asked`: the editors that are open say that AI tools wait for it.
@@ -112,7 +108,7 @@ export const MAX_PEERS = 64;
 /** How long a call waits for a page that has its project, before it says there is none. */
 export const PAGE_WAIT_MS = 5_000;
 /**
- * How long a call waits for an editor once it waits for one (design 5.5), and how long after the
+ * How long a call waits for an editor once it waits for one, and how long after the
  * first such wait an editor is still waited for at all.
  */
 export const OPEN_WAIT_MS = 20_000;
@@ -144,8 +140,6 @@ interface Session extends SessionInfo {
   opened: boolean;
   /** It waited for an editor until `WAIT_GIVE_UP_MS`, and none came. */
   gaveUp: boolean;
-  /** Where the browser opens its project, as `#addressOf` checked it, while it waits. */
-  address: string | undefined;
 }
 
 /** What the router needs to open an editor in the browser, see `Router.call`. */
@@ -177,39 +171,16 @@ const textOf = (data: RawData): string =>
     ? Buffer.concat(data).toString("utf8")
     : Buffer.from(data as ArrayBuffer).toString("utf8");
 
-/**
- * Which project a session waits for, for people: none for one that has not found any yet. Its
- * address is none that a page said: only the one `#addressOf` checked goes to pages.
- */
-function waitingOf(
-  session: Session,
-): Omit<BridgeWaiting, "clients" | "notHere" | "link"> | undefined {
+/** Which project a session waits for, for people: none for one that has not found any yet. */
+function waitingOf(session: Session): Omit<BridgeWaiting, "clients" | "notHere"> | undefined {
   const { target } = session;
   switch (target.kind) {
     case "folder":
-      return {
-        key: `offline\n${target.id}`,
-        mode: "offline",
-        id: target.id,
-        name: target.name ?? target.id,
-      };
-    case "link": {
-      const link = `${target.origin}/p/${encodeURIComponent(target.project)}`;
-      return { key: `online\n${link}`, mode: "online", name: link };
-    }
+      return { key: target.id, id: target.id, name: target.name ?? target.id };
     case "front": {
       // What it found, which the session itself may not have said again yet.
-      const bound = session.bound ?? target.bound;
-      const project = bound?.project;
-      if (!project) return undefined;
-      return project.mode === "offline"
-        ? { key: `offline\n${project.id}`, mode: "offline", id: project.id, name: project.name }
-        : {
-            key: `online\n${bound?.origin}\n${project.key}`,
-            mode: "online",
-            id: project.id,
-            name: project.name,
-          };
+      const project = (session.bound ?? target.bound)?.project;
+      return project && { key: project.id, id: project.id, name: project.name };
     }
   }
 }
@@ -217,7 +188,7 @@ function waitingOf(
 /** Calls to pages and what they answer, for sessions of this process and of peers alike. */
 export class Router {
   readonly #opening: Opening | undefined;
-  /** When each project was last opened in the browser, by `waitingKey`. */
+  /** When each project was last opened in the browser, by `BridgeWaiting.key`. */
   readonly #openedAt = new Map<string, number>();
   readonly #pages = new Map<WebSocket, PageConnection>();
   readonly #sessions = new Map<string, Session>();
@@ -257,7 +228,6 @@ export class Router {
       waitingSince: known?.waitingSince,
       opened: known?.opened ?? false,
       gaveUp: known?.gaveUp ?? false,
-      address: known?.address,
     });
     void this.#bindAll();
   }
@@ -307,7 +277,7 @@ export class Router {
         answer: request.answer,
         tool: request.tool,
         args: request.args,
-        project: { mode: project.mode, key: project.key },
+        project: { key: project.key },
         ...(request.again && { again: true }),
       });
     });
@@ -342,8 +312,7 @@ export class Router {
   }
 
   /**
-   * Waits for an editor to open the project of a session, after `PAGE_WAIT_MS` found none (design
-   * 5.5): a page that has it open and is not let at its folder says so at once; otherwise the pages
+   * Waits for an editor to open the project of a session, after `PAGE_WAIT_MS` found none: a page that has it open and is not let at its folder says so at once; otherwise the pages
    * that are connected show that AI tools wait for it, and where none is, the browser opens it,
    * once a session and once in `OPENED_AGAIN_MS` a project. Then `OPEN_WAIT_MS`, and the call says
    * the editor is being opened; `WAIT_GIVE_UP_MS` after the first wait, that none came.
@@ -368,7 +337,6 @@ export class Router {
     // nothing to open in the browser.
     const shown = [...this.#pages.values()].some(({ info }) => info !== undefined);
     const url = await this.#addressOf(session, opening);
-    session.address = url;
     if (!shown && !session.opened && url === undefined) return { kind: "no-page" };
     if (session.waitingSince === undefined) {
       const since = now;
@@ -418,17 +386,12 @@ export class Router {
   /** The name of the project of a session, where a page has it open and is not let at its folder. */
   #blockedFor(session: Session): string | undefined {
     const { target } = session;
+    const bound = target.kind === "front" ? (session.bound ?? target.bound) : undefined;
     for (const { info } of this.#pages.values()) {
       const project = info?.project;
       if (info?.blocked !== "needs-permission" || !project) continue;
       const fits =
-        target.kind === "folder"
-          ? project.mode === "offline" && project.id === target.id
-          : target.kind === "link"
-            ? project.mode === "online" && project.key === target.project
-            : (session.bound ?? target.bound) !== undefined &&
-              project.mode === (session.bound ?? target.bound)?.project.mode &&
-              project.key === (session.bound ?? target.bound)?.project.key;
+        target.kind === "folder" ? project.id === target.id : project.key === bound?.project.key;
       if (fits) return project.name;
     }
     return undefined;
@@ -438,27 +401,16 @@ export class Router {
   async #addressOf(session: Session, opening: Opening): Promise<string | undefined> {
     const { target } = session;
     const bound = target.kind === "front" ? (session.bound ?? target.bound) : undefined;
-    let url: URL | undefined;
+    const id = target.kind === "folder" ? target.id : bound?.project.id;
+    const origin = bound ? bound.origin : await opening.lastOrigin();
+    if (id === undefined || origin === undefined) return undefined;
+    let url: URL;
     try {
-      if (target.kind === "link") {
-        url = new URL(`/p/${encodeURIComponent(target.project)}`, target.origin);
-      } else if (bound?.project.mode === "online") {
-        url = new URL(`/p/${encodeURIComponent(bound.project.key)}`, bound.origin);
-      } else {
-        const id =
-          target.kind === "folder"
-            ? target.id
-            : bound?.project.mode === "offline"
-              ? bound.project.id
-              : undefined;
-        const origin = bound ? bound.origin : await opening.lastOrigin();
-        if (id === undefined || origin === undefined) return undefined;
-        url = new URL("/offline", origin);
-        url.searchParams.set("open", id);
-        // What it is called, for a browser that has no folder of it yet.
-        const name = target.kind === "folder" ? target.name : bound?.project.name;
-        if (name) url.searchParams.set("name", name.slice(0, 200));
-      }
+      url = new URL("/", origin);
+      url.searchParams.set("open", id);
+      // What it is called, for a browser that has no folder of it yet.
+      const name = target.kind === "folder" ? target.name : bound?.project.name;
+      if (name) url.searchParams.set("name", name.slice(0, 200));
     } catch {
       return undefined;
     }
@@ -485,10 +437,8 @@ export class Router {
           ...[...session.notProbed].map((instance) => instance.split("\n")[0] ?? ""),
         ]),
       ];
-      const link = known?.link ?? (waiting.mode === "online" ? session.address : undefined);
       byProject.set(waiting.key, {
         ...waiting,
-        ...(link !== undefined && { link }),
         clients,
         ...(notHere.length > 0 && { notHere }),
       });
@@ -607,23 +557,12 @@ export class Router {
     switch (target.kind) {
       case "folder":
         return (
-          project.mode === "offline" &&
-          project.id === target.id &&
-          session.probed.has(`${page.info?.page ?? ""}\n${project.key}`)
-        );
-      case "link":
-        return (
-          project.mode === "online" &&
-          page.origin === target.origin &&
-          project.key === target.project
+          project.id === target.id && session.probed.has(`${page.info?.page ?? ""}\n${project.key}`)
         );
       case "front": {
         const bound = session.bound;
         return (
-          bound === undefined ||
-          (bound.origin === page.origin &&
-            bound.project.mode === project.mode &&
-            bound.project.key === project.key)
+          bound === undefined || (bound.origin === page.origin && bound.project.key === project.key)
         );
       }
     }
@@ -633,9 +572,7 @@ export class Router {
     const { target } = session;
     const serving = this.#serving();
     if (target.kind !== "folder") return serving.find((page) => this.#fits(session, page));
-    const candidates = serving.filter(
-      ({ info }) => info?.project?.mode === "offline" && info.project.id === target.id,
-    );
+    const candidates = serving.filter(({ info }) => info?.project?.id === target.id);
     for (const page of candidates) {
       // A page and the folder it has open: another folder in the same page is probed anew.
       const instance = `${page.info?.page ?? ""}\n${page.info?.project?.key ?? ""}`;
@@ -675,8 +612,8 @@ export class Router {
 
   /**
    * Finds pages for sessions that have none, so that pages show who works on them before a call.
-   * Not one whose project is whatever is in front: that is the one in front at its first call
-   * (design 5.5), not at its start.
+   * Not one whose project is whatever is in front: that is the one in front at its first call, not
+   * at its start.
    */
   async #bindAll(): Promise<void> {
     for (const session of this.#sessions.values()) {

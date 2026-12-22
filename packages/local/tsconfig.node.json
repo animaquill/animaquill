@@ -4,6 +4,6 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["src", "e2e", "scripts", "vite-plugins", "*.config.ts"],
-  "exclude": ["src/main.ts", "src/ai-main.ts"]
+  "include": ["src", "e2e", "vite-plugins", "*.config.ts"],
+  "exclude": ["src/main.ts"]
 }

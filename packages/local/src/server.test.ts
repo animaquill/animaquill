@@ -4,38 +4,46 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scenePolicyHeader } from "@animaquill/scene/policy";
+import { pathOf, siteNamed } from "@animaquill/web/serve";
 import { compositorPolicy, editorPolicy, localSites } from "@animaquill/web/sites";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import {
-  PortInUse,
-  destinationOf,
-  isLocal,
-  localHandler,
-  pathOf,
-  startLocalServer,
-} from "./server.ts";
+import { PortInUse, isLoopback, localHandler, startLocalServer } from "./server.ts";
 
 const PORT = 7651;
 const sites = localSites(PORT);
 const TEMPLATE = '<!doctype html><html data-editors="[]"><title>Scene</title></html>';
 
-describe("destinationOf", () => {
-  test("knows each site by its name and port", () => {
-    expect(destinationOf("animaquill.localhost:7651", sites)).toEqual({ site: "editor" });
-    expect(destinationOf("animaquill-sandbox.localhost:7651", sites)).toEqual({
-      site: "compositor",
-    });
-    for (let index = 0; index < 8; index++) {
-      expect(destinationOf(`animaquill-scene-${index}.localhost:7651`, sites)).toEqual({
-        site: "scene",
-      });
-    }
+describe("isLoopback", () => {
+  test("is this computer by another name, at the port of the sites", () => {
+    for (const host of ["localhost:7651", "127.0.0.1:7651", "[::1]:7651"])
+      expect(isLoopback(host, sites), host).toBe(true);
+    // On the port of http, where the origin has none.
+    expect(isLoopback("localhost", localSites(80))).toBe(true);
   });
 
-  test("takes this computer by another name to the editor", () => {
-    for (const host of ["localhost:7651", "127.0.0.1:7651", "[::1]:7651"]) {
-      expect(destinationOf(host, sites)).toEqual({ site: "loopback" });
+  test("is no other name, and no other port", () => {
+    for (const host of [
+      undefined,
+      "",
+      "evil.example:7651",
+      "animaquill.localhost.evil.example:7651",
+      "localhost:80",
+      "localhost",
+      "localhost:7651/x",
+      "user@localhost:7651",
+    ]) {
+      expect(isLoopback(host, sites), String(host)).toBe(false);
     }
+  });
+});
+
+describe("siteNamed, on this computer", () => {
+  test("knows each site by its name and port", () => {
+    expect(siteNamed("animaquill.localhost:7651", sites)).toBe("editor");
+    expect(siteNamed("animaquill-sandbox.localhost:7651", sites)).toBe("compositor");
+    for (let index = 0; index < 8; index++)
+      expect(siteNamed(`animaquill-scene-${index}.localhost:7651`, sites)).toBe("scene");
+    expect(siteNamed("animaquill.localhost", localSites(80))).toBe("editor");
   });
 
   test("answers no other name, and no other port", () => {
@@ -46,36 +54,12 @@ describe("destinationOf", () => {
       "animaquill.localhost.evil.example:7651",
       "animaquill.localhost:7652",
       "animaquill.localhost",
-      "localhost:80",
       "animaquill-scene-8.localhost:7651",
       "animaquill.localhost:7651/x",
       "user@animaquill.localhost:7651",
     ]) {
-      expect(destinationOf(host, sites), String(host)).toBeUndefined();
+      expect(siteNamed(host, sites), String(host)).toBeUndefined();
     }
-  });
-
-  test("works on the port of http, where the origin has none", () => {
-    const plain = localSites(80);
-    expect(destinationOf("animaquill.localhost", plain)).toEqual({ site: "editor" });
-    expect(destinationOf("localhost", plain)).toEqual({ site: "loopback" });
-  });
-});
-
-describe("destinationOf, with sites of a team's own", () => {
-  const given = {
-    editor: "https://animaquill.example.com",
-    compositor: "https://sandbox.example-scenes.net",
-    scenes: ["https://scene-0.example-scenes.net"],
-  };
-
-  test("knows each by its name, and leads none of this computer's names anywhere", () => {
-    expect(destinationOf("animaquill.example.com", given)).toEqual({ site: "editor" });
-    expect(destinationOf("scene-0.example-scenes.net", given)).toEqual({ site: "scene" });
-    for (const host of ["localhost:7651", "127.0.0.1:7651", "[::1]:7651", "localhost", "127.0.0.1"])
-      expect(destinationOf(host, given), host).toBeUndefined();
-    expect(isLocal(given)).toBe(false);
-    expect(isLocal(localSites(7651))).toBe(true);
   });
 });
 
@@ -165,13 +149,13 @@ describe("the server", () => {
     expect(headers["access-control-allow-origin"]).toBeUndefined();
   });
 
-  test("the page is the same for every mode and project its address says", async () => {
-    for (const path of ["/offline", "/offline/p/1a2b", "/p/project-1"]) {
+  test("the page is the same for every project its address says, older addresses too", async () => {
+    for (const path of ["/p/project-1", "/offline", "/offline/p/1a2b", "/offline/x"]) {
       const { status, body } = await get(EDITOR, path);
       expect(status, path).toBe(200);
       expect(body, path).toContain("<title>AnimaQuill</title>");
     }
-    for (const path of ["/offline/x", "/p/a/b", "/offline/p/"])
+    for (const path of ["/start", "/offlines", "/p"])
       expect((await get(EDITOR, path)).status, path).toBe(404);
   });
 
@@ -260,95 +244,6 @@ describe("the server", () => {
     const head = await get(EDITOR, "/", "HEAD");
     expect(head.status).toBe(200);
     expect(head.body).toBe("");
-  });
-});
-
-describe("GitHub's way back on 127.0.0.1", () => {
-  let folder: string;
-  let server: Server;
-  let port: number;
-  const reached: string[] = [];
-
-  beforeAll(async () => {
-    folder = mkdtempSync(join(tmpdir(), "animaquill-local-"));
-    writeFileSync(join(folder, "index.html"), "<!doctype html><title>AnimaQuill</title>");
-    server = createServer(
-      localHandler({
-        site: folder,
-        scenePage: TEMPLATE,
-        port: PORT,
-        backend: () => ({
-          request: (incoming, outgoing) => {
-            reached.push(`${incoming.headers.host} ${incoming.url}`);
-            outgoing.writeHead(200);
-            outgoing.end("api");
-          },
-          upgrade: (_request, socket) => socket.destroy(),
-        }),
-      }),
-    );
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    port = (server.address() as AddressInfo).port;
-  });
-
-  afterAll(async () => {
-    await new Promise((done) => server.close(done));
-    rmSync(folder, { recursive: true, force: true });
-  });
-
-  const ask = (host: string, path: string, method = "GET") =>
-    new Promise<{ status: number; headers: Record<string, unknown>; body: string }>(
-      (done, fail) => {
-        const sent = request(
-          { host: "127.0.0.1", port, path, method, headers: { host } },
-          (response) => {
-            let body = "";
-            response.setEncoding("utf8");
-            response.on("data", (part: string) => (body += part));
-            response.on("end", () =>
-              done({ status: response.statusCode ?? 0, headers: response.headers, body }),
-            );
-          },
-        );
-        sent.on("error", fail);
-        sent.end();
-      },
-    );
-
-  test("goes on to the route of the editor's site, with the query as it came, and answers nothing itself", async () => {
-    for (const host of ["127.0.0.1:7651", "localhost:7651", "[::1]:7651"]) {
-      const manifest = await ask(host, "/aq-github/manifest?code=abc&state=xyz");
-      expect(manifest.status).toBe(303);
-      expect(manifest.headers["location"]).toBe(
-        "http://animaquill.localhost:7651/api/local/github/manifest/back?code=abc&state=xyz",
-      );
-      expect(manifest.headers["referrer-policy"]).toBe("no-referrer");
-      const callback = await ask(host, "/aq-github/callback?code=c&state=s&x=%2F");
-      expect(callback.headers["location"]).toBe(
-        "http://animaquill.localhost:7651/api/auth/github/callback?code=c&state=s&x=%2F",
-      );
-    }
-    expect(reached).toEqual([]);
-  });
-
-  test("leaves the rest of the API where it was: nowhere but on the editor's site", async () => {
-    expect((await ask("127.0.0.1:7651", "/api/local/github/manifest/back?code=a")).status).toBe(
-      421,
-    );
-    expect((await ask("127.0.0.1:7651", "/api/auth/github/callback?code=a")).status).toBe(421);
-    expect((await ask("127.0.0.1:7651", "/aq-github/manifest", "POST")).status).toBe(400);
-    // Other paths lead to the editor's page, as before; never to the API.
-    const other = await ask("127.0.0.1:7651", "/aq-github/manifest/x?code=a");
-    expect(other.headers["location"]).toBe(
-      "http://animaquill.localhost:7651/aq-github/manifest/x?code=a",
-    );
-    // Not a way back on any other site.
-    expect(
-      (await ask("animaquill-scene-5.localhost:7651", "/aq-github/manifest?code=a")).status,
-    ).toBe(404);
-    expect((await ask("evil.example:7651", "/aq-github/manifest?code=a")).status).toBe(421);
-    expect(reached).toEqual([]);
-    expect((await ask("animaquill.localhost:7651", "/api/x")).body).toBe("api");
   });
 });
 

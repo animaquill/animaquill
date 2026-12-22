@@ -4,8 +4,7 @@ import { originOf } from "./origins.ts";
 
 /**
  * What the relays of this user remember between runs: the site of the editor that connected last,
- * which an editor for a folder opens on, as nothing else says which site that is
- * (docs/design/online-offline.md of AnimaQuill Cloud, 5.5).
+ * which an editor for a folder opens on, as nothing else says which site that is.
  */
 
 export const STATE_FILE = "mcp-state.json";

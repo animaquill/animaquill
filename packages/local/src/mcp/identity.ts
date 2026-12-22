@@ -12,7 +12,7 @@ import { chmod, mkdir, open, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
- * Who the relay of this computer user is (docs/design/online-offline.md of AnimaQuill Cloud, 5.2):
+ * Who the relay of this computer user is:
  * an ECDSA P-256 key in `mcp-key`, made the first time and readable by this user only. A page proves
  * the relay is the one it allowed by its signature, which WebCrypto checks; every `animaquill mcp`
  * of this user proves to the others that it can read the key, by a secret drawn from it. Other users

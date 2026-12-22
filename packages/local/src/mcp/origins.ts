@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { LOCAL_NAMES } from "@animaquill/web/sites";
 
 /**
- * Which pages may take the calls of AI tools on this computer (docs/design/online-offline.md of
- * AnimaQuill Cloud, 5.2): the editor of `npx animaquill`, the official site, and editors people add, with
+ * Which pages may take the calls of AI tools on this computer: the editor of `npx animaquill`, the official site, and editors people add, with
  * `--allow-origin` or `animaquill mcp allow-origin <address>`, which keeps it in `mcp.json`. The
  * browser sends `Origin` and no page can make it say another. Only the editor itself: scenes run on
  * sites of their own next to it (`animaquill-scene-0.localhost`), and their code is the project's.

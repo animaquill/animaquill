@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
  * Which user of this computer has the other end of a connection to this one, where the system tells
  * (Linux: /proc/net/tcp): the relay takes pages and other `animaquill mcp` of its own user only. On
  * Windows and macOS this takes a tool of the system per connection, so nothing is told there and
- * the identity (`identity.ts`) and `Origin` stand alone (docs/design/mcp.md 13 of AnimaQuill Cloud).
+ * the identity (`identity.ts`) and `Origin` stand alone.
  */
 
 /** "0100007F:B8D4" to its port. */

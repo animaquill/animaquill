@@ -152,12 +152,6 @@ export function licensesText(packages: readonly BundledPackage[]): string {
   return `${[...head, ...parts].join("\n")}\n`;
 }
 
-/**
- * What comes with the package besides the bundle, written out as it is: the PostgreSQL that npm
- * installs next to it (licenses/postgresql.txt), whose packages do not say all of it.
- */
-const BESIDES = [new URL("../licenses/postgresql.txt", import.meta.url)];
-
 /** Writes THIRD_PARTY_LICENSES.txt for every chunk of the build. */
 export function thirdPartyLicenses(): Plugin {
   return {
@@ -169,10 +163,7 @@ export function thirdPartyLicenses(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: LICENSES_FILE,
-        source: [
-          licensesText(bundledPackages(modules)),
-          ...BESIDES.map((file) => readFileSync(file, "utf8")),
-        ].join("\n"),
+        source: licensesText(bundledPackages(modules)),
       });
     },
   };

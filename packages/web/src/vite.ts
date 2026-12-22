@@ -12,8 +12,6 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 /** The pages every deployment has, the same everywhere, with what differs coming in as modules. */
 const PAGES = ["index.html", "compositor.html"] as const;
-/** The page of a workroom of cloud AI, where a deployment has one (`WebAppOptions.ai`). */
-const AI_PAGE = "ai.html";
 
 /** Icons, the manifest and what an installed app needs, served as they are. */
 export const PUBLIC = here("../public");
@@ -21,7 +19,6 @@ export const PUBLIC = here("../public");
 /** Where the pages ask for the module of the deployment, and for the compositor. */
 const MAIN = "/@animaquill/main";
 const COMPOSITOR = "/@animaquill/compositor";
-const AI = "/@animaquill/ai";
 
 /** The page scenes run on, as it comes, before a deployment says who may use it. */
 export const scenePageTemplate = () =>
@@ -30,11 +27,6 @@ export const scenePageTemplate = () =>
 export interface WebAppOptions {
   /** The module that starts the editor on the page, with `startEditor`, relative to the root. */
   readonly main: string;
-  /**
-   * The module that starts the page of a workroom of cloud AI (`/ai`), with `startAiPage`, relative
-   * to the root: none unless said, and then there is no such page.
-   */
-  readonly ai?: string;
   /**
    * The sites, when they are known as it builds. Then the build has the scene page for them. A
    * server that learns its sites only as it starts makes the page itself, see `scenePage`.
@@ -50,8 +42,7 @@ export interface WebAppOptions {
  */
 export function webApp(options: WebAppOptions): PluginOption[] {
   let root = process.cwd();
-  const pagesHere: readonly string[] = options.ai === undefined ? PAGES : [...PAGES, AI_PAGE];
-  const pageAt = (id: string) => pagesHere.find((name) => id === resolve(root, name));
+  const pageAt = (id: string) => PAGES.find((name) => id === resolve(root, name));
   const pageText = (name: string) => readFileSync(here(`../pages/${name}`), "utf8");
 
   const pages: Plugin = {
@@ -61,14 +52,13 @@ export function webApp(options: WebAppOptions): PluginOption[] {
       root = resolve(config.root ?? process.cwd());
       return {
         publicDir: PUBLIC,
-        build: { rolldownOptions: { input: pagesHere.map((name) => resolve(root, name)) } },
+        build: { rolldownOptions: { input: PAGES.map((name) => resolve(root, name)) } },
       };
     },
     resolveId(id) {
       if (pageAt(id)) return id;
       if (id === MAIN) return resolve(root, options.main);
       if (id === COMPOSITOR) return here("compositor.ts");
-      if (id === AI && options.ai !== undefined) return resolve(root, options.ai);
       return undefined;
     },
     load(id) {
@@ -78,12 +68,7 @@ export function webApp(options: WebAppOptions): PluginOption[] {
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const path = request.url?.split("?")[0];
-        const name =
-          path === "/"
-            ? "index.html"
-            : path === "/ai" && options.ai !== undefined
-              ? AI_PAGE
-              : pagesHere.find((page) => path === `/${page}`);
+        const name = path === "/" ? "index.html" : PAGES.find((page) => path === `/${page}`);
         if (!name) {
           next();
           return;
