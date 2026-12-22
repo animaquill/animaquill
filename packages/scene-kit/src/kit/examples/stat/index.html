@@ -1,0 +1,61 @@
+<!doctype html>
+<html data-theme="candy">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      .big {
+        display: flex;
+        align-items: baseline;
+        gap: calc(20 * var(--u));
+        color: var(--accent);
+        font-family: var(--font-display);
+      }
+      #number {
+        font-size: calc(340 * var(--u));
+        font-weight: 400;
+      }
+      .unit {
+        font-size: calc(110 * var(--u));
+      }
+      .track {
+        width: calc(840 * var(--u));
+        height: calc(34 * var(--u));
+        border-radius: calc(17 * var(--u));
+        background: var(--card);
+        overflow: hidden;
+      }
+      .track i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--accent-2), var(--accent));
+        transform-origin: left;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas class="k-fill" id="party"></canvas>
+    <div class="k-stage k-center">
+      <h2 class="k-title">人的一生要眨眼</h2>
+      <div class="big"><span class="k-num" id="number"></span><span class="unit">亿次</span></div>
+      <div class="track"><i></i></div>
+      <p class="k-body">平均每分钟 15 次，每次只有 0.3 秒</p>
+    </div>
+    <script type="module">
+      import { scene, timeline, springs, countUp, particles, leave } from "aq/kit";
+
+      scene(() => {
+        const run = { duration: 1.8, ease: "outQuart" };
+        particles("#party", { look: "bubbles", count: 40, seed: 4 });
+        countUp("#number", { to: 4.2, at: 0.5, ...run });
+        timeline()
+          .add("h2", { y: [50, 0], opacity: [0, 1] }, 0.1)
+          .add(".big", { scale: [0.5, 1], opacity: [0, 1], ease: springs.pop }, 0.4)
+          .add(".track", { scaleX: [0, 1], opacity: [0, 1] }, 0.4)
+          .add(".track i", { scaleX: [0, 1], ...run }, 0.5)
+          .add("p", { y: [30, 0], opacity: [0, 1] }, 1.4);
+        leave(".k-stage > *", { stagger: 0.05 });
+      });
+    </script>
+  </body>
+</html>

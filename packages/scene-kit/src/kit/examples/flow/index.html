@@ -1,0 +1,97 @@
+<!doctype html>
+<html data-theme="blueprint">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      .flow {
+        display: flex;
+        justify-content: space-between;
+        gap: calc(120 * var(--u));
+      }
+      .box {
+        flex: 1;
+        padding: calc(56 * var(--u)) calc(24 * var(--u));
+        border: calc(4 * var(--u)) solid var(--accent-2);
+        border-radius: var(--radius);
+        background: var(--card);
+        text-align: center;
+      }
+      .box h3 {
+        font-size: calc(62 * var(--u));
+        font-weight: 800;
+      }
+      .on {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .k-link {
+        --link: var(--accent);
+      }
+      @media (max-aspect-ratio: 7/5) {
+        .flow {
+          gap: calc(72 * var(--u));
+        }
+        .box {
+          padding-inline: 0;
+        }
+        .box h3 {
+          font-size: calc(46 * var(--u));
+        }
+      }
+      @media (max-aspect-ratio: 4/5) {
+        .flow {
+          flex-direction: column;
+          gap: calc(88 * var(--u));
+        }
+        .box {
+          padding-block: calc(20 * var(--u));
+        }
+        .box h3 {
+          font-size: calc(60 * var(--u));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="k-stage">
+      <h2 class="k-title">一次网页请求发生了什么</h2>
+      <div class="flow">
+        <div class="box">
+          <h3>浏览器</h3>
+          <p class="k-caption">输入网址</p>
+        </div>
+        <div class="box">
+          <h3>DNS</h3>
+          <p class="k-caption">查到地址</p>
+        </div>
+        <div class="box">
+          <h3>服务器</h3>
+          <p class="k-caption">准备内容</p>
+        </div>
+        <div class="box on">
+          <h3>页面</h3>
+          <p class="k-caption">画到屏幕</p>
+        </div>
+      </div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, springs, connect, leave } from "aq/kit";
+
+      scene(() => {
+        const boxes = document.querySelectorAll(".box");
+        const step = 0.7;
+        timeline()
+          .add("h2", { x: [-60, 0], opacity: [0, 1] }, 0.1)
+          .add(
+            boxes,
+            { scale: [0.8, 1], opacity: [0, 1], ease: springs.pop, delay: stagger(step) },
+            0.5,
+          );
+        for (let i = 1; i < boxes.length; i++) {
+          connect(boxes[i - 1], boxes[i], { at: 0.35 + i * step, duration: 0.5 });
+        }
+        leave("h2, .flow, .k-link");
+      });
+    </script>
+  </body>
+</html>

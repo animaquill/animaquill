@@ -1,0 +1,45 @@
+<!doctype html>
+<html data-theme="ink">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --bg: #070b1a;
+        --bg-2: #2a1d5c;
+        --backdrop: radial-gradient(90% 80% at 50% 100%, var(--bg-2), transparent 70%);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas class="k-fill"></canvas>
+    <div class="k-stage k-center">
+      <p class="k-eyebrow">宇宙小课堂</p>
+      <h1 class="k-display">我们都是星尘</h1>
+      <p class="k-body">你身体里的铁，来自一颗死去的恒星</p>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, fitText, splitText, particles, leave } from "aq/kit";
+
+      particles("canvas", { count: 160, seed: 7 });
+
+      scene(() => {
+        fitText("h1", { max: 220 });
+        timeline()
+          .add(".k-eyebrow", { opacity: [0, 1], y: [20, 0] }, 0.2)
+          .add(
+            splitText("h1").chars,
+            {
+              opacity: [0, 1],
+              scale: [1.5, 1],
+              filter: ["blur(18px)", "blur(0px)"],
+              duration: 1.2,
+              delay: stagger(0.08, { from: "center" }),
+            },
+            0.4,
+          )
+          .add("p.k-body", { opacity: [0, 1], y: [24, 0] }, 1.4);
+        leave(".k-stage > *");
+      });
+    </script>
+  </body>
+</html>

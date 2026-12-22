@@ -1,0 +1,73 @@
+<!doctype html>
+<html data-theme="mint">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      #rows {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: calc(22 * var(--u)) calc(32 * var(--u));
+        align-items: center;
+        margin-top: calc(12 * var(--u));
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: calc(20 * var(--u));
+      }
+      .bar i {
+        height: calc(68 * var(--u));
+        border-radius: 0 calc(14 * var(--u)) calc(14 * var(--u)) 0;
+        background: color-mix(in srgb, var(--accent) 34%, var(--bg));
+      }
+      .top i {
+        background: var(--accent);
+      }
+      .k-num {
+        font-size: calc(46 * var(--u));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="k-stage">
+      <h2 class="k-title" id="title"></h2>
+      <p class="k-body">2024 年各类能源发电量占比，%</p>
+      <div id="rows"></div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, countUp, fitText, leave } from "aq/kit";
+
+      scene(() => {
+        title.textContent = aq.param("title");
+        fitText("#title", { max: 92 });
+        const data = aq
+          .param("data")
+          .split("\n")
+          .map((line) => line.split(","));
+        const most = Math.max(...data.map(([, value]) => Number(value)));
+        for (const [index, [name, value]] of data.entries()) {
+          const top = Number(value) === most ? "top" : "";
+          rows.insertAdjacentHTML(
+            "beforeend",
+            `<div class="name">${name}</div>
+             <div class="bar ${top}"><i data-width="${(value / most) * 86}%"></i><b class="k-num"></b></div>`,
+          );
+          countUp(rows.lastElementChild.lastElementChild, {
+            to: Number(value),
+            digits: 1,
+            at: 0.6 + index * 0.12,
+          });
+        }
+        timeline()
+          .add("#title, #title + p", { y: [40, 0], opacity: [0, 1], delay: stagger(0.1) }, 0.1)
+          .add(".name, .k-num", { opacity: [0, 1], duration: 0.4, delay: stagger(0.06) }, 0.5)
+          .add(
+            ".bar i",
+            { width: ["0%", (bar) => bar.dataset.width], duration: 1.2, delay: stagger(0.12) },
+            0.6,
+          );
+        leave(".k-stage > *");
+      });
+    </script>
+  </body>
+</html>

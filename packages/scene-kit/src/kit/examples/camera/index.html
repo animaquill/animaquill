@@ -1,0 +1,90 @@
+<!doctype html>
+<html data-theme="ink">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --bg: #080c1c;
+      }
+      svg {
+        overflow: visible;
+      }
+      .orbit {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 2;
+        stroke-dasharray: 3 9;
+      }
+      text {
+        font-size: 30px;
+        font-weight: 700;
+        text-anchor: middle;
+      }
+      .note {
+        fill: var(--muted);
+        font-size: 8px;
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas class="k-fill"></canvas>
+    <div class="k-world">
+      <svg class="k-fill" viewBox="-540 -540 1080 1080">
+        <defs>
+          <radialGradient id="sun">
+            <stop stop-color="#fff1c9" />
+            <stop offset="1" stop-color="#ffa63d" />
+          </radialGradient>
+        </defs>
+        <circle class="orbit" r="280" />
+        <circle class="orbit" r="450" />
+        <g class="body">
+          <circle r="90" fill="url(#sun)" />
+          <text y="140">太阳</text>
+        </g>
+        <g transform="translate(242 -140)">
+          <g class="body" id="earth">
+            <circle r="34" fill="#4aa3ff" />
+            <path
+              d="M-20 -18Q-4 -30 8 -20Q4 -6 -8 -4Q-22 -4 -20 -18ZM6 4Q22 -2 26 8Q18 26 6 22Z"
+              fill="#7fe08a"
+            />
+            <text y="72">地球</text>
+            <text class="note" y="86">离太阳 1.5 亿千米</text>
+          </g>
+        </g>
+        <g transform="translate(-318 318)">
+          <g class="body" id="mars">
+            <circle r="24" fill="#ff6f4d" />
+            <circle cx="-7" cy="-5" r="5" fill="#d9502f" />
+            <circle cx="8" cy="8" r="3.5" fill="#d9502f" />
+            <text y="62">火星</text>
+            <text class="note" y="76">离太阳 2.3 亿千米</text>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, springs, camera, particles, leave } from "aq/kit";
+
+      particles("canvas", { look: "stars", count: 220 });
+
+      scene(() => {
+        timeline()
+          .add(
+            ".orbit",
+            { opacity: [0, 1], scale: [0.7, 1], duration: 1.2, delay: stagger(0.12) },
+            0,
+          )
+          .add(".body", { scale: [0, 1], ease: springs.pop, delay: stagger(0.12) }, 0.2)
+          .add(".note", { opacity: [0, 1] }, 1.8);
+        camera()
+          .focus("#earth", { at: 1.2, padding: 0.24 })
+          .focus("#mars", { at: 3, padding: 0.24, duration: 1.8 })
+          .reset({ at: 5.2 });
+        leave(".k-world", { y: 0 });
+      });
+    </script>
+  </body>
+</html>

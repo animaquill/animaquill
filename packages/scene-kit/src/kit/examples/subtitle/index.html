@@ -1,0 +1,55 @@
+<!doctype html>
+<html data-theme="mono">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --hl-pad: 0.12em;
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        gap: calc(28 * var(--u));
+      }
+      .foot i {
+        flex: 1;
+        height: calc(4 * var(--u));
+        background: var(--fg);
+        transform-origin: left;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="k-stage">
+      <p class="k-eyebrow">第 3 章</p>
+      <h1 class="k-display">我们为什么会<br /><b class="k-hl">做梦</b></h1>
+      <div class="foot">
+        <p class="k-body" id="sub">大脑在夜里整理白天的记忆</p>
+        <i></i>
+      </div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, fitText, splitText, leave } from "aq/kit";
+
+      scene(() => {
+        fitText("h1", { max: 230 });
+        const title = splitText("h1", { mask: true });
+        timeline()
+          .add(".k-eyebrow", { x: [-30, 0], opacity: [0, 1] }, 0.1)
+          .add(title.chars, { y: ["115%", "0%"], duration: 0.9, delay: stagger(0.045) }, 0.25)
+          .add(
+            ".k-hl",
+            { backgroundSize: ["0% 78%", "100% 78%"], duration: 0.6, ease: "inOutQuart" },
+            0.6,
+          )
+          .add(".foot i", { scaleX: [0, 1], duration: 1.1, ease: "inOutQuart" }, 0.8)
+          .add(
+            "#sub",
+            { clipPath: ["inset(0 100% 0 0)", "inset(0 0% 0 0)"], ease: "inOutCubic" },
+            1,
+          );
+        leave(".k-stage > *", { stagger: 0.06 });
+      });
+    </script>
+  </body>
+</html>

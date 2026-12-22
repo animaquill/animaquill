@@ -437,7 +437,9 @@ export function measureTexts(root: Element | null = document.body): {
   const visible = [...root.querySelectorAll("canvas")].filter(
     (canvas) => canvas.width > 0 && canvas.height > 0 && around.of(canvas).opacity > 0.5,
   );
-  const canvases = canvasesInFront(document.body, visible).map((one) => one.getBoundingClientRect());
+  const canvases = canvasesInFront(document.body, visible).map((one) =>
+    one.getBoundingClientRect(),
+  );
   for (const { element, words, boxes, faintest, opacity, masked } of blocks.values()) {
     const text = words.replaceAll(/\s+/g, " ").trim();
     if (!text || boxes.length === 0) continue;

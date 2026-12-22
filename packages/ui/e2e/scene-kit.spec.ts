@@ -356,6 +356,28 @@ test("particles stay behind the title over them, in the preview and in the file"
   await expect(problems(page)).not.toContainText("canvas");
 });
 
+test("a title that aq/kit takes apart is one text for AI, and particles behind it cover nothing", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const title = "为什么天空是蓝色的？因为光会散射";
+  const html = `<!doctype html><html data-theme="ink"><body><canvas class="k-fill" id="dots"></canvas>
+    <div class="k-stage"><h1 class="k-display" id="title">${title}</h1></div>
+    <script type="module">
+      import { fitText, particles, scene, splitText, timeline } from "aq/kit";
+      scene(() => {
+        particles("#dots", { look: "dust" });
+        fitText("#title");
+        timeline().add(splitText("#title").lines, { y: [40, 0], opacity: [0, 1] }, 0);
+      });
+    </script></body></html>`;
+  await importFolder(page, projectFolder({ a: { "index.html": html } }, [{}]));
+  const [looked] = await pretend(page, [{ name: "aq_render_frames", input: { times: ["3"] } }]);
+  const said = looked?.map(({ text = "" }) => text).join("\n") ?? "";
+  expect(said).toContain(title);
+  expect(said).not.toContain("a canvas lies over it");
+});
+
 test("aq.duration follows the clip in the preview, in what AI sees and in the file, and the scene goes on", async ({
   page,
 }) => {

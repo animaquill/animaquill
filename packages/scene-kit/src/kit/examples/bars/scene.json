@@ -1,0 +1,19 @@
+{
+  "name": "条形图",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "title",
+      "name": "标题",
+      "type": "text",
+      "default": "煤炭仍占一半以上"
+    },
+    {
+      "id": "data",
+      "name": "数据",
+      "type": "text",
+      "default": "煤炭,54.8\n水电,13.5\n风电,9.9\n太阳能,8.3\n核电,4.4\n天然气,3.2"
+    }
+  ]
+}

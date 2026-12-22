@@ -8,3 +8,10 @@
 - 取不到时预览照开并报 `library-missing`，联网后重发；导出和看画面直接失败，不出缺东西的画面。
 - 项目的 import map 先、自带的后。只有 import map 指向外部地址、而自带的有这个名字时用自带的（`scene/src/loader/project.ts`）：外部地址本来就加载不了。
 - 不带版本的名字永远指第一次带上的版本，旧场景的画面才不变。要新版就用 npm 别名另装一份，在 `LIBRARIES` 里加一条 `pinned` 的，原来那条不动。
+
+## `aq/kit`（`src/kit`）
+
+- 对外接口只写在 `kit.d.ts`，给 AI 的一页用法是 `GUIDE.md`，两处和实现一起改。
+- 每一帧只由时间决定：所有部件由 `runtime.ts` 里唯一的 `aq.frame` 回调带着走，不自己起 `requestAnimationFrame`，不逐帧累加。新接口在 `e2e/kit.spec.ts` 的 `CASES` 里加一条乱序测试。
+- 样式全在 `@layer aq-kit`，场景自己写的总是赢。主题只改变量，对比度由 `themes.test.ts` 守住。
+- 出不兼容的改动要另发 `aq/kit@2`，旧场景的画面不能变。

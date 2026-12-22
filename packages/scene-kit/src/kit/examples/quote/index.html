@@ -1,0 +1,56 @@
+<!doctype html>
+<html data-theme="paper">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      .mark {
+        height: calc(130 * var(--u));
+        /* The left half of a full width quotation mark is empty. */
+        text-indent: calc(-170 * var(--u));
+        color: var(--accent);
+        font: 900 calc(360 * var(--u)) / 1 var(--font-display);
+      }
+      blockquote {
+        line-height: 1.42;
+      }
+      .by {
+        display: flex;
+        align-items: center;
+        gap: calc(28 * var(--u));
+        margin-top: calc(16 * var(--u));
+      }
+      .by .k-rule {
+        width: calc(90 * var(--u));
+        height: calc(6 * var(--u));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="k-stage">
+      <div class="mark">“</div>
+      <blockquote class="k-display">知之为知之，不知为不知，是知也。</blockquote>
+      <div class="by">
+        <div class="k-rule"></div>
+        <p class="k-body">《论语·为政》</p>
+      </div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, springs, fitText, splitText, leave } from "aq/kit";
+
+      scene(() => {
+        fitText("blockquote", { max: 150, lines: 3 });
+        const { chars } = splitText("blockquote");
+        timeline()
+          .add(".mark", { scale: [0.4, 1], opacity: [0, 1], ease: springs.pop }, 0.1)
+          .add(
+            chars,
+            { opacity: [0.14, 1], duration: 0.4, ease: "linear", delay: stagger(0.11) },
+            0.5,
+          )
+          .add(".k-rule", { scaleX: [0, 1] }, "+=0.1")
+          .add(".by p", { x: [-24, 0], opacity: [0, 1] }, "<<+=0.15");
+        leave(".k-stage > *", { stagger: 0.06 });
+      });
+    </script>
+  </body>
+</html>

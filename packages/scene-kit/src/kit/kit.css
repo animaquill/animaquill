@@ -1,0 +1,515 @@
+/*
+ * Themes and layout. All of it is in a layer, so that anything a scene says for itself wins, however
+ * little specific it is.
+ *
+ * A theme is nothing but the variables in the first part. `--u` is 1/1080 of the short side of the
+ * picture: sizes in it look the same in every format.
+ */
+@layer aq-kit {
+  /* ---- themes ---- */
+
+  :root,
+  :root[data-theme="ink"] {
+    --bg: #0b1020;
+    --bg-2: #1b2550;
+    --fg: #f6f3ec;
+    --accent: #ffb454;
+    --accent-2: #6ee7d2;
+    --on-accent: #1a1206;
+
+    --muted: color-mix(in srgb, var(--fg) 70%, var(--bg-2));
+    --card: color-mix(in srgb, var(--fg) 8%, transparent);
+    --line: color-mix(in srgb, var(--fg) 18%, transparent);
+    --link: var(--muted);
+    --hl: var(--accent);
+    --hl-bg: transparent;
+    --shadow: none;
+    --backdrop: radial-gradient(110% 120% at 12% 0%, var(--bg-2), transparent 62%);
+
+    --font-body:
+      "Noto Sans SC", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans CJK SC",
+      system-ui, sans-serif;
+    --font-display: var(--font-body);
+    --weight-display: 900;
+    --radius: calc(28 * var(--u));
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+  }
+
+  :root[data-theme="paper"] {
+    --bg: #f7f2e8;
+    --bg-2: #ece2cf;
+    --fg: #211c16;
+    --accent: #c2370f;
+    --accent-2: #0a6675;
+    --on-accent: #fffaf2;
+    --card: #fffdf8;
+    --shadow: 0 calc(14 * var(--u)) calc(44 * var(--u)) rgb(66 48 20 / 11%);
+    --font-display: "Noto Serif SC", "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+  }
+
+  :root[data-theme="mono"] {
+    --bg: #ffffff;
+    --bg-2: #f0f0ee;
+    --fg: #0c0c0c;
+    --accent: #0c0c0c;
+    --accent-2: #6e6e6b;
+    --on-accent: #ffffff;
+    --card: #f3f3f1;
+    --hl: #ffffff;
+    --hl-bg: #0c0c0c;
+    --backdrop: none;
+    --radius: 0px;
+  }
+
+  :root[data-theme="mint"] {
+    --bg: #eaf8f0;
+    --bg-2: #c4ecd9;
+    --fg: #0d3328;
+    --accent: #00805a;
+    --accent-2: #d94f2b;
+    --on-accent: #ffffff;
+    --card: #ffffff;
+    --shadow: 0 calc(14 * var(--u)) calc(44 * var(--u)) rgb(13 77 56 / 12%);
+    --radius: calc(40 * var(--u));
+  }
+
+  :root[data-theme="candy"] {
+    --bg: #fff0f5;
+    --bg-2: #ffdca8;
+    --fg: #3a1246;
+    --accent: #d01765;
+    --accent-2: #5b3fd6;
+    --on-accent: #ffffff;
+    --card: #ffffff;
+    --shadow: 0 calc(12 * var(--u)) 0 rgb(208 23 101 / 14%);
+    --backdrop:
+      radial-gradient(90% 90% at 100% 0%, var(--bg-2), transparent 65%),
+      radial-gradient(80% 80% at 0% 100%, #d9d2ff, transparent 60%);
+    --font-display: "ZCOOL KuaiLe", "Yuanti SC", "YouYuan", var(--font-body);
+    --weight-display: 400;
+    --radius: calc(56 * var(--u));
+  }
+
+  :root[data-theme="blueprint"] {
+    --bg: #0d3a72;
+    --bg-2: #0a2c59;
+    --fg: #f1f7ff;
+    --accent: #ffd84d;
+    --accent-2: #86d8ff;
+    --on-accent: #0a2c59;
+    --card: color-mix(in srgb, #0a2c59 78%, transparent);
+    --line: color-mix(in srgb, var(--fg) 34%, transparent);
+    --backdrop:
+      linear-gradient(rgb(255 255 255 / 9%) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 9%) 1px, transparent 1px),
+      linear-gradient(rgb(255 255 255 / 4%) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 4%) 1px, transparent 1px);
+    --backdrop-size:
+      calc(120 * var(--u)) calc(120 * var(--u)), calc(120 * var(--u)) calc(120 * var(--u)),
+      calc(24 * var(--u)) calc(24 * var(--u)), calc(24 * var(--u)) calc(24 * var(--u));
+    --font-display: "Smiley Sans", "Smiley Sans Oblique", var(--font-body);
+    --weight-display: 400;
+    --radius: calc(6 * var(--u));
+
+    --series-1: #7fc1ff;
+    --series-2: #ff9a62;
+    --series-3: #3fe0bd;
+    --series-4: #ffd84d;
+    --series-5: #ff8dbb;
+    --series-6: #86e07f;
+    --series-7: #c3b6ff;
+    --series-8: #ff8a8a;
+  }
+
+  :root:is([data-theme="paper"], [data-theme="mono"], [data-theme="mint"], [data-theme="candy"]) {
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --series-4: #f2a600;
+    --series-5: #ee7fac;
+    --series-6: #008a17;
+    --series-7: #6a4ce2;
+    --series-8: #ec4647;
+  }
+
+  /* ---- sizes, by the shape of the picture ---- */
+
+  :root {
+    --u: calc(100vmin / 1080);
+    --safe-x: calc(120 * var(--u));
+    --safe-top: calc(90 * var(--u));
+    --safe-bottom: calc(90 * var(--u));
+    --size-display: calc(150 * var(--u));
+    --size-title: calc(80 * var(--u));
+    --size-body: calc(44 * var(--u));
+    --size-caption: calc(33 * var(--u));
+    --gap: calc(36 * var(--u));
+  }
+
+  /* 4:3 and 1:1 have less width to give away. */
+  @media (max-aspect-ratio: 7/5) {
+    :root {
+      --safe-x: calc(88 * var(--u));
+      --safe-top: calc(84 * var(--u));
+      --safe-bottom: calc(84 * var(--u));
+    }
+  }
+
+  /* Upright, one reads on a phone. The same limit as `isUpright` in runtime.ts. */
+  @media (max-aspect-ratio: 4/5) {
+    :root {
+      --size-title: calc(88 * var(--u));
+      --size-body: calc(48 * var(--u));
+      --size-caption: calc(36 * var(--u));
+      --gap: calc(44 * var(--u));
+    }
+  }
+
+  /* 9:16: apps put their buttons and the caption over the bottom, and tabs over the top. */
+  @media (max-aspect-ratio: 5/8) {
+    :root {
+      --safe-x: calc(84 * var(--u));
+      --safe-top: calc(220 * var(--u));
+      --safe-bottom: calc(380 * var(--u));
+    }
+  }
+
+  /* ---- the page ---- */
+
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    background-color: var(--bg);
+    background-image: var(--backdrop);
+    background-size: var(--backdrop-size, auto);
+    color: var(--fg);
+    font: 500 var(--size-body) / 1.5 var(--font-body);
+    line-break: strict;
+    overflow-wrap: anywhere;
+    text-autospace: normal;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* For a scene that goes over a video. */
+  :root[data-bg="none"] {
+    background: none;
+  }
+
+  /* There can be anything behind a card then, so the themes whose card lets it through get another. */
+  :root[data-bg="none"]:not(
+      [data-theme="paper"],
+      [data-theme="mono"],
+      [data-theme="mint"],
+      [data-theme="candy"],
+      [data-theme="blueprint"]
+    ) {
+    --card: color-mix(in srgb, var(--bg) 88%, transparent);
+  }
+
+  :root[data-theme="blueprint"][data-bg="none"] {
+    --card: color-mix(in srgb, var(--bg-2) 90%, transparent);
+  }
+
+  body {
+    margin: 0;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, figure, blockquote) {
+    margin: 0;
+    padding: 0;
+    font: inherit;
+  }
+
+  :where(ul, ol) {
+    list-style: none;
+  }
+
+  :where(b, strong) {
+    font-weight: 800;
+  }
+
+  :where(img, svg, canvas) {
+    display: block;
+    max-width: 100%;
+  }
+
+  :where(svg text) {
+    fill: currentcolor;
+    font-family: var(--font-body);
+  }
+
+  /* ---- type ---- */
+
+  .k-display,
+  .k-title {
+    font-family: var(--font-display);
+    font-weight: var(--weight-display);
+    line-height: 1.18;
+    text-wrap: balance;
+    white-space: pre-line;
+    /* Taken apart for a move, marks have no neighbor to move up to. So they never do. */
+    text-spacing-trim: space-all;
+    text-autospace: no-autospace;
+  }
+
+  .k-display {
+    font-size: var(--size-display);
+  }
+
+  .k-title {
+    font-size: var(--size-title);
+  }
+
+  .k-body {
+    color: var(--muted);
+    font-size: var(--size-body);
+    text-wrap: pretty;
+    white-space: pre-line;
+  }
+
+  .k-caption {
+    color: var(--muted);
+    font-size: var(--size-caption);
+    text-wrap: pretty;
+  }
+
+  /* A few words over a title. */
+  .k-eyebrow {
+    color: var(--accent);
+    font-size: calc(var(--size-body) * 0.85);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+  }
+
+  .k-num {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-weight: 800;
+    line-height: 1.1;
+    text-autospace: no-autospace;
+    white-space: nowrap;
+  }
+
+  .k-hl {
+    padding-inline: var(--hl-pad, 0);
+    /* An image, so that `backgroundSize: ["0% 78%", "100% 78%"]` can wipe it in. */
+    background: linear-gradient(var(--hl-bg), var(--hl-bg)) 0 54% / 100% 78% no-repeat;
+    color: var(--hl);
+  }
+
+  /* ---- layout ---- */
+
+  /* Everything one reads goes in here: one column, in the middle, clear of the edges. */
+  .k-stage {
+    position: absolute;
+    inset: var(--safe-top) var(--safe-x) var(--safe-bottom);
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    gap: var(--gap);
+  }
+
+  .k-stage > * {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+
+  .k-center {
+    align-items: center;
+    text-align: center;
+  }
+
+  /* As many columns as there are things in it, up to 4, or as many as `--cols` says. */
+  .k-grid,
+  .k-split {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: calc(32 * var(--u));
+  }
+
+  .k-grid {
+    --cols: 3;
+  }
+
+  .k-grid:has(> :last-child:nth-child(2)),
+  .k-split {
+    --cols: 2;
+  }
+
+  .k-grid:has(> :last-child:nth-child(4)) {
+    --cols: 4;
+  }
+
+  .k-split {
+    align-items: center;
+    gap: calc(72 * var(--u));
+  }
+
+  .k-card {
+    display: flex;
+    flex-direction: column;
+    gap: calc(14 * var(--u));
+    padding: calc(44 * var(--u));
+    border-radius: var(--radius);
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+
+  .k-card > .k-num:first-child {
+    /* As wide as the number, so that it grows from its own middle. */
+    align-self: start;
+    color: var(--accent);
+    font-family: var(--font-display);
+    font-size: calc(104 * var(--u));
+    font-weight: var(--weight-display);
+  }
+
+  /* The name of a card. */
+  .k-card > :is(h2, h3, h4, b, strong) {
+    font-size: calc(var(--size-body) * 1.25);
+    font-weight: 800;
+    line-height: 1.3;
+  }
+
+  .k-card > .k-body {
+    font-size: calc(var(--size-body) * 0.8);
+  }
+
+  /* Without the width for columns everything goes below each other, and a card goes across. */
+  @media (max-aspect-ratio: 6/5) {
+    .k-grid,
+    .k-split {
+      grid-template-columns: minmax(0, 1fr);
+      gap: calc(28 * var(--u));
+    }
+
+    .k-split {
+      gap: calc(56 * var(--u));
+    }
+
+    /* The number next to all of the rest, however wide it is: 3, or 1957. */
+    .k-card:has(> .k-num:first-child) {
+      display: grid;
+      grid-template-columns: minmax(calc(96 * var(--u)), max-content) minmax(0, 1fr);
+      /* What the number is higher than the rest goes above and below that. */
+      grid-template-rows: 1fr repeat(8, auto) 1fr;
+      gap: 0 calc(36 * var(--u));
+      padding-block: calc(36 * var(--u));
+    }
+
+    /* Takes the first row, so that the rest begins in the second. */
+    .k-card:has(> .k-num:first-child)::before {
+      content: "";
+    }
+
+    .k-card:has(> .k-num:first-child) > *,
+    .k-card:has(> .k-num:first-child)::before {
+      grid-column: 2;
+    }
+
+    .k-card > .k-num:first-child ~ * + * {
+      margin-top: calc(6 * var(--u));
+    }
+
+    .k-card:has(> .k-num:first-child) > .k-num:first-child {
+      grid-area: 1 / 1 / -1;
+      align-self: center;
+      font-size: calc(112 * var(--u));
+    }
+  }
+
+  /* A square has the least room of all for that. */
+  @media (max-aspect-ratio: 6/5) and (min-aspect-ratio: 4/5) {
+    .k-card:has(> .k-num:first-child) {
+      padding-block: calc(24 * var(--u));
+    }
+  }
+
+  /* A short thick line, to hold a title. */
+  .k-rule {
+    width: calc(150 * var(--u));
+    height: calc(12 * var(--u));
+    border-radius: calc(6 * var(--u));
+    background: var(--accent);
+    transform-origin: 0 50%;
+  }
+
+  /* A canvas or an SVG as large as the picture. */
+  .k-fill {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+  }
+
+  /* What the camera moves over. */
+  .k-world {
+    position: absolute;
+    inset: 0;
+  }
+
+  .k-path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* What `connect` makes. */
+  .k-link {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+    color: var(--link);
+  }
+
+  .k-link path:first-child {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: calc(6 * var(--u));
+    stroke-linejoin: round;
+  }
+
+  .k-link path + path {
+    fill: currentcolor;
+  }
+
+  /* ---- what splitText makes ---- */
+
+  .k-word {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .k-char {
+    display: inline-block;
+    white-space: pre;
+  }
+
+  .k-line {
+    display: block;
+    white-space: nowrap;
+  }
+
+  /* Clips below the line and above it, with room for what sticks out of it. */
+  .k-mask {
+    margin-block: -0.14em;
+    padding-block: 0.14em;
+    overflow: clip;
+  }
+}

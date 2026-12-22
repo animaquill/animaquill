@@ -1,0 +1,65 @@
+<!doctype html>
+<html data-theme="ink">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      .sun {
+        position: absolute;
+        right: calc(-130 * var(--u));
+        top: calc(-150 * var(--u));
+        width: calc(720 * var(--u));
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: radial-gradient(circle at 38% 62%, #ffe0a3, #ffae4d 45%, #ff7a3d);
+        box-shadow: 0 0 calc(220 * var(--u)) #ff8a3d66;
+      }
+      /* A square has the title right below it. */
+      @media (max-aspect-ratio: 7/5) and (min-aspect-ratio: 4/5) {
+        .sun {
+          top: calc(-190 * var(--u));
+          width: calc(480 * var(--u));
+        }
+      }
+      /* Side by side with the sun, where there is room for that. */
+      @media (min-aspect-ratio: 7/5) {
+        #title {
+          max-width: 64%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sun"></div>
+    <div class="k-stage">
+      <div class="k-rule"></div>
+      <h1 class="k-display" id="title"></h1>
+      <p class="k-body" id="subtitle"></p>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, springs, fitText, splitText, sway, leave } from "aq/kit";
+
+      scene(() => {
+        title.textContent = aq.param("title");
+        subtitle.textContent = aq.param("subtitle");
+        fitText("#title", { max: 190 });
+        timeline()
+          .add(".sun", { scale: [0.6, 1], opacity: [0, 1], duration: 1.6 }, 0)
+          .add(".k-rule", { scaleX: [0, 1] }, 0.2)
+          .add(
+            splitText("#title").chars,
+            {
+              y: ["0.7em", "0em"],
+              rotate: [10, 0],
+              opacity: [0, 1],
+              ease: springs.pop,
+              delay: stagger(0.05),
+            },
+            0.3,
+          )
+          .add("#subtitle", { x: [-40, 0], opacity: [0, 1] }, 0.9);
+        sway(".sun", { x: 14, y: 18, period: 7 });
+        leave(".k-stage > *", { stagger: 0.05 });
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "大标题",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "title",
+      "name": "标题",
+      "type": "text",
+      "default": "为什么天空是蓝色的？"
+    },
+    {
+      "id": "subtitle",
+      "name": "副标题",
+      "type": "text",
+      "default": "一分钟看懂瑞利散射"
+    }
+  ]
+}
