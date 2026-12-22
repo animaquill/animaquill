@@ -320,13 +320,6 @@ textarea.text {
   cursor: pointer;
 }
 
-.panel {
-  margin-top: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--aq-border);
-  border-radius: 6px;
-}
-
 /* Narrow, a row of a table goes on as many lines as it needs. */
 [data-narrow] .tableRow,
 [data-narrow] .tableRow[data-language] {
@@ -342,9 +335,4 @@ textarea.text {
 [data-narrow] .tableRow .cellActions {
   flex-basis: 100%;
   justify-content: flex-end;
-}
-
-/* What needs people, said in a line of facts: a move to GitHub that stopped. */
-.attention {
-  color: var(--aq-warning-text);
 }

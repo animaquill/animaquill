@@ -1,13 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { ErrorReports, MAX_ASKS, fingerprintOf, type ErrorReport } from "./errors.ts";
+import { ErrorReports, fingerprintOf } from "./errors.ts";
 import { DiagnosticsRecorder } from "./recorder.ts";
 
 const SITE = "https://editor.example";
 
 function setup({
-  send = vi.fn(async (_report: ErrorReport) => "20261107-1"),
   secrets = [] as string[],
-  sends = true,
   names = vi.fn(() => secrets),
   now = (): number => 5000,
 } = {}) {
@@ -19,13 +17,12 @@ function setup({
   const reports = new ErrorReports({
     version: "0.3.6",
     recorder,
-    ...(sends && { send }),
     origins: () => [SITE],
     secrets: names,
     device: () => ({ cores: 8 }),
     now,
   });
-  return { recorder, reports, send, names };
+  return { recorder, reports, names };
 }
 
 /** An error the way the editor would throw it, thrown from a given place in its code. */
@@ -41,14 +38,13 @@ function thrown(message: string, column = 100, name = "TypeError"): Error {
 }
 
 describe("taking in errors", () => {
-  it("asks about a new one, with a report of where it was and what came before", () => {
+  it("lists a new one, with a report of where it was and what came before", () => {
     const { recorder, reports } = setup();
     recorder.mark("action", { id: "view.open.timeline", way: "menu" });
     reports.capture("panel", thrown("x is not a function"), { panel: "timeline" });
-    const { asking, errors } = reports.getSnapshot();
+    const { errors } = reports.getSnapshot();
     expect(errors).toHaveLength(1);
-    expect(asking?.status).toBe("asking");
-    expect(asking?.report).toMatchObject({
+    expect(errors[0]?.report).toMatchObject({
       format: 1,
       kind: "error",
       version: "0.3.6",
@@ -73,19 +69,14 @@ describe("taking in errors", () => {
     });
   });
 
-  it("counts the same error again without asking again", () => {
+  it("counts the same error again", () => {
     const { recorder, reports } = setup();
     reports.capture("window", thrown("first"));
-    const [first] = reports.getSnapshot().errors;
-    if (!first) throw new Error("Nothing caught");
-    reports.decline(first.id);
     reports.capture("window", thrown("same place, other words"));
-    const { errors, asking } = reports.getSnapshot();
+    const { errors } = reports.getSnapshot();
     expect(errors).toHaveLength(1);
     expect(errors[0]?.count).toBe(2);
     expect(errors[0]?.report.error.count).toBe(2);
-    expect(errors[0]?.status).toBe("declined");
-    expect(asking).toBeUndefined();
     // One line in the black box, which keeps room for what led to it.
     const said = recorder.trail.entries().filter(({ kind }) => kind === "error");
     expect(said).toEqual([expect.objectContaining({ source: "window", times: 2 })]);
@@ -100,27 +91,6 @@ describe("taking in errors", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.count).toBe(1);
     expect(errors[0]?.report.error).toMatchObject({ source: "command", commands: ["clip.move"] });
-  });
-
-  it("asks about one at a time, and only a few times in all", () => {
-    const { reports } = setup();
-    reports.capture("window", thrown("a", 1));
-    reports.capture("window", thrown("b", 2));
-    expect(reports.getSnapshot().errors.map(({ status }) => status)).toEqual(["quiet", "asking"]);
-    for (let column = 3; column < 3 + MAX_ASKS * 2; column++) {
-      const { asking } = reports.getSnapshot();
-      if (asking) reports.decline(asking.id);
-      reports.capture("window", thrown("c", column));
-    }
-    const asked = reports.getSnapshot().errors.filter(({ status }) => status !== "quiet");
-    expect(asked).toHaveLength(MAX_ASKS);
-  });
-
-  it("does not ask when there is nowhere to send it", () => {
-    const { reports } = setup({ sends: false });
-    reports.capture("window", thrown("a"));
-    expect(reports.canSend).toBe(false);
-    expect(reports.getSnapshot().errors[0]?.status).toBe("quiet");
   });
 
   it("leaves out what the browser says about nothing", () => {
@@ -216,7 +186,7 @@ describe("storms", () => {
   });
 });
 
-describe("what leaves", () => {
+describe("what a report says", () => {
   it("has nothing of the project: no names, paths or code", () => {
     const secrets = ["SecretLaunch", "TeaserCut", "scenes/launch/intro.html", "intro"];
     const { recorder, reports } = setup({ secrets });
@@ -265,36 +235,6 @@ describe("what leaves", () => {
       droppedFrames: 1,
     });
     expect(JSON.stringify(report)).not.toMatch(/budget|Acme|10000/);
-  });
-
-  it("goes only when people send it, and says what became of it", async () => {
-    const { reports, send } = setup();
-    reports.capture("panel", thrown("a"));
-    expect(send).not.toHaveBeenCalled();
-    const { asking } = reports.getSnapshot();
-    if (!asking) throw new Error("Nothing to send");
-    await reports.send(asking.id);
-    expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0]?.[0]).toEqual(asking.report);
-    expect(reports.getSnapshot().errors[0]).toMatchObject({ status: "sent", sentId: "20261107-1" });
-    await reports.send(asking.id);
-    expect(send).toHaveBeenCalledOnce();
-  });
-
-  it("can be sent again when it did not arrive", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const send = vi.fn(async () => {
-      throw new Error("Offline");
-    });
-    const { reports } = setup({ send });
-    reports.capture("panel", thrown("a"));
-    const id = reports.getSnapshot().errors[0]?.id ?? 0;
-    await reports.send(id);
-    expect(reports.getSnapshot().errors[0]?.status).toBe("failed");
-    send.mockResolvedValueOnce("again" as never);
-    await reports.send(id);
-    expect(reports.getSnapshot().errors[0]).toMatchObject({ status: "sent", sentId: "again" });
-    warn.mockRestore();
   });
 });
 

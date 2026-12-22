@@ -45,10 +45,10 @@ const appLink = (href: string, label: string) => <RefChip chatRef={{ href, label
 const SHOWN_MS = 100;
 
 /**
- * The work of a turn, in one line before its answer (docs/design/chat-panel.md of AnimaQuill Cloud,
- * 5.2): while it runs, what it does now and for how long; once done, "想了 8 秒 · 做了 5 步 · 改了 3
- * 处 · $0.04"; stopped, "停了 · 做了 3 步". A click opens the steps, one a line on a thin line,
- * also while it runs, as they come. Folded, the pictures AI looked at hang under it.
+ * The work of a turn, in one line before its answer: while it runs, what it does now and for how
+ * long; once done, "想了 8 秒 · 做了 5 步 · 改了 3 处 · $0.04"; stopped, "停了 · 做了 3 步". A
+ * click opens the steps, one a line on a thin line, also while it runs, as they come. Folded, the
+ * pictures AI looked at hang under it.
  */
 export function WorkLine(props: {
   readonly turn: Turn;

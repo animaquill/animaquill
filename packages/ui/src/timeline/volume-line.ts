@@ -29,8 +29,8 @@ export const KEY_HALF = 3.5;
 const INSET = 3;
 
 /**
- * Which modifier adds a key where the line is clicked: Ctrl, or Cmd on a Mac, as in Premiere.
- * One place to change it (see docs/design/audio-mixing.md, section 8, question 1).
+ * Which modifier adds a key where the line is clicked: Ctrl, or Cmd on a Mac, as in Premiere. One
+ * place to change it.
  */
 export const ADD_KEY_MODIFIER: "mod" | "alt" = "mod";
 

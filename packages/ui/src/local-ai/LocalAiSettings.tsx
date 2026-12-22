@@ -34,9 +34,8 @@ export function useToolActivity() {
 }
 
 /**
- * 设置 › 电脑上的 AI 工具 (docs/design/settings-and-properties.md of AnimaQuill Cloud, 4.3): the way
- * to the guide, the AI tools that changed the open project, whether the editor connects to them by
- * itself, and whether new projects start with AGENTS.md.
+ * 设置 › 电脑上的 AI 工具: the way to the guide, the AI tools that changed the open project,
+ * whether the editor connects to them by itself, and whether new projects start with AGENTS.md.
  */
 export function LocalAiGroup() {
   const workbench = useWorkbench();

@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
 import { watchPage } from "./diagnostics/errors.ts";
-import { allLocal, createI18n, sayLocalRepositories } from "./i18n/i18n.ts";
+import { createI18n } from "./i18n/i18n.ts";
 import { builtinPanels } from "./panels/builtin.tsx";
 import type { PanelDefinition } from "./workbench/panels.ts";
 import { Workbench } from "./workbench/workbench.ts";
@@ -32,8 +32,6 @@ export interface EditorOptions {
   readonly soundLimitMs?: number;
   /** For tests: how long making a proxy waits after each frame, to see one on its way. */
   readonly proxyFrameMs?: number;
-  /** For tests: how long opening a project waits for the platform, see `OpeningTiming`. */
-  readonly catchUpMs?: number;
   /** For tests: what the editor waits for before it gets ready, to drop something meanwhile. */
   readonly holdLoad?: () => Promise<void>;
   /** Panels the host adds to the built-in ones. */
@@ -41,7 +39,7 @@ export interface EditorOptions {
   /** For tests: what no control can do yet, such as changing code. */
   readonly onWorkbench?: (workbench: Workbench) => void;
   /**
-   * For tests: `false` renders without React's strict mode, as the site does in effect. In
+   * For tests: `false` renders without React's strict mode, as a build for people does in effect. In
    * development strict mode runs every effect twice, which hides what goes wrong only when it runs
    * once, such as the focus of a dialog taken away by what closes in the same commit.
    */
@@ -129,20 +127,11 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     sceneOrigins: options.sceneOrigins ?? [],
     ...(options.sceneStage && { sceneStage: options.sceneStage }),
     ...(options.soundLimitMs !== undefined && { soundLimitMs: options.soundLimitMs }),
-    ...(options.catchUpMs !== undefined && { openingTiming: { catchUpMs: options.catchUpMs } }),
     // A large video takes a while to hash, and the page goes on meanwhile.
     hasher: workerHasher(),
     // The same for making smaller copies of large videos for the preview.
     proxyMaker: workerProxyMaker({ frameMs: options.proxyFrameMs }),
   });
-  // A platform that saves every project to repositories of its own says so in every text of them.
-  // One that has GitHub too says of each project what its own repository is.
-  const account = options.host.account;
-  const followAccount = () => {
-    if (allLocal(account?.getSnapshot())) sayLocalRepositories(i18n);
-  };
-  account?.subscribe(followAccount);
-  followAccount();
   // Before anything else runs, so that whatever fails from here on is caught.
   const stopWatching = watchPage(workbench.errors, workbench.diagnostics, options.compositorUrl);
   await workbench.load();
@@ -164,10 +153,6 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     void workbench.chat.flush();
     // AI tasks and batches can still be taken back after a reload.
     void workbench.undo.flush();
-    // The AI settings and keys of the online mode are only in this page until the backend has
-    // them, and conversations wait here: they go now.
-    void workbench.accountAi?.flush();
-    void workbench.chatSync?.flush();
   };
   document.addEventListener("visibilitychange", save);
   // A reload or a closing tab does not always say it hid first.
@@ -178,12 +163,8 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     leaving = false;
   });
 
-  // People come back from their files, where they may have taken proxies away, and perhaps from
-  // another tab, where they signed in or out.
-  const lookAgain = () => {
-    void workbench.proxies?.lookAgain();
-    void workbench.account?.refresh();
-  };
+  // People come back from their files, where they may have taken proxies away.
+  const lookAgain = () => void workbench.proxies?.lookAgain();
   window.addEventListener("focus", lookAgain);
 
   // A dialog has to be answered first: nothing behind it should change in the meantime. Keys
@@ -210,10 +191,7 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
   // takes, such as assets, it has taken already.
   const open = (dropped: Dropped) => {
     const { projectFolders, dialogs, notifications, t } = workbench;
-    if (!projectFolders)
-      notifications.push(
-        t(workbench.mode === "online" ? "folder.droppedOnline" : "folder.droppedNoFolders"),
-      );
+    if (!projectFolders) notifications.push(t("folder.droppedNoFolders"));
     // A dialog has to be answered first, and a new one would answer it.
     else if (dialogs.getSnapshot()) notifications.push(t("folder.droppedWhileAsking"));
     else projectFolders.dropped(dropped);
@@ -234,24 +212,14 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
 
   // Leaving now would lose work, which the browser can still ask about.
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
-    // It goes on purpose, with everything kept or people having said so, see `leavePage`.
-    if (workbench.leavingPage) return;
-    const { code, session, transfer, trials, videos, saveToFolders } = workbench;
+    const { code, session, transfer, trials, videos } = workbench;
     // An export that stops halfway can go on after a reload, but its sound has to catch up first.
     const exporting = videos.getSnapshot() !== undefined;
-    // A copy on its way into a folder would be half of one.
-    const moving = saveToFolders?.busy === true;
-    // Files of assets on their way stop, and go on once the project is open again: people are
-    // asked, as they are when they close it.
     const atRisk =
       session.hasUnsavedChanges ||
       transfer.running ||
       trials.notKept ||
       exporting ||
-      moving ||
-      workbench.uploading ||
-      // Changes of the AI settings or keys that the backend does not have: nowhere else.
-      workbench.accountAi?.hasUnsent === true ||
       // A task of AI stops, also one that runs in a conversation the chat does not show.
       workbench.chat.runningCount > 0;
     if (atRisk || code.hasUnsaved) event.preventDefault();

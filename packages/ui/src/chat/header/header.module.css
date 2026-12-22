@@ -1,9 +1,6 @@
-/*
- * The head of the chat (docs/design/chat-panel.md of AnimaQuill Cloud, 2): the title, which opens
- * the conversations under it, the pie of the context, a new conversation and "⋯"; and the page of
- * all conversations. Rules start from a class of their own, so that they go over the buttons of the
- * chat as they are by default (`.panel button`).
- */
+/* The head of the chat: the title, which opens the conversations under it, the pie of the context,
+   a new conversation and "⋯"; and the page of all conversations. Rules start from a class of their
+   own, so that they go over the buttons of the chat as they are by default (`.panel button`). */
 
 .head {
   position: relative;
@@ -178,13 +175,6 @@
 
 .group {
   padding: 6px 8px 2px;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-11);
-}
-
-.why {
-  margin: 0;
-  padding: 6px 10px 2px;
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
 }
@@ -441,12 +431,6 @@
   background: var(--aq-bg-raised);
 }
 
-.unsent {
-  display: inline-flex;
-  flex: none;
-  color: var(--aq-text-muted);
-}
-
 .confirm,
 .renameRow {
   display: flex;
@@ -494,21 +478,6 @@
 .newWrap {
   position: relative;
   display: inline-flex;
-}
-
-.note {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 9;
-  padding: 4px 8px;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-11);
-  white-space: nowrap;
-  background: var(--aq-bg-menu);
-  border: 1px solid var(--aq-border);
-  border-radius: 5px;
-  box-shadow: var(--aq-shadow);
 }
 
 .head .iconButton[aria-disabled="true"] {

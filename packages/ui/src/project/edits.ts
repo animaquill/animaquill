@@ -48,10 +48,9 @@ export interface ProjectEditsOptions {
 }
 
 /**
- * What the project properties change, each as one step of the project that undo takes back, and
- * the changes that change what people see first asked about, with what they come to
- * (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5.3). Says what went wrong where a
- * command did not happen; resolves to whether it did.
+ * What the project properties change, each as one step of the project that undo takes back, and the
+ * changes that change what people see first asked about, with what they come to. Says what went
+ * wrong where a command did not happen; resolves to whether it did.
  */
 export class ProjectEdits {
   readonly #options: ProjectEditsOptions;
@@ -102,7 +101,7 @@ export class ProjectEdits {
 
   /**
    * The tags, as a whole: locking or unlocking the project is asked about first, as it decides
-   * whether anybody can change the project (5.2).
+   * whether anybody can change the project.
    */
   async setTags(tags: readonly Tag[]): Promise<boolean> {
     const state = this.#state();
@@ -123,7 +122,7 @@ export class ProjectEdits {
   }
 
   /**
-   * The rate of editing (5.3): what it comes to is said first, with whether the export frame rate
+   * The rate of editing: what it comes to is said first, with whether the export frame rate
    * of the master goes along; both are one step.
    */
   async setFrameRate(fps: string): Promise<boolean> {
@@ -183,7 +182,7 @@ export class ProjectEdits {
   }
 
   /**
-   * The formats as a whole (5.3): a master of another size or shape, and formats that go with their
+   * The formats as a whole: a master of another size or shape, and formats that go with their
    * versions, are asked about first. A master of another shape can go in as a format of its own
    * instead, with the master as it is: what people most likely want.
    */
@@ -250,7 +249,7 @@ export class ProjectEdits {
     return this.#ok([...pin, writing]);
   }
 
-  /** What a master of another shape comes to, with the frame before and after it (5.3). */
+  /** What a master of another shape comes to, with the frame before and after it. */
   async #askRatio(
     state: ProjectState,
     formats: readonly ProjectFormat[],
@@ -323,7 +322,7 @@ export class ProjectEdits {
 
   /**
    * The languages as a whole: one that goes takes its strings and versions along, which people see
-   * listed first (5.2).
+   * listed first.
    */
   async setLanguages(languages: readonly Language[], asked = 0): Promise<boolean> {
     const store = this.#options.store();
@@ -388,11 +387,6 @@ export class ProjectEdits {
   setCover(cover: Cover | null): boolean {
     return this.#ok({ type: "project.setCover", params: { cover } });
   }
-
-  /** Where new assets go: `null` as the mode has it, see `defaultToWrite`. */
-  setDefaultStorage(defaultStorage: ProjectManifest["defaultStorage"] | null): boolean {
-    return this.#ok({ type: "project.setDefaultStorage", params: { defaultStorage } });
-  }
 }
 
 /** What a command would take along, as a dry run says now. */
@@ -408,7 +402,7 @@ const sameFiles = (a: readonly string[] | undefined, b: readonly string[] | unde
 
 /**
  * The formats with the new shape as a format of its own, and the master as it was: what the dialog
- * suggests in place of changing the shape of the master (5.3).
+ * suggests in place of changing the shape of the master.
  */
 export function asAnotherFormat(
   before: readonly ProjectFormat[],

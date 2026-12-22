@@ -2,11 +2,7 @@ import type { WindowMemory } from "@animaquill/host";
 import { Emitter } from "./emitter.ts";
 import { Flag } from "./flag.ts";
 
-/**
- * The groups of the settings, in the order of their list (docs/design/settings-and-properties.md of
- * AnimaQuill Cloud, 4.3). "account" only where there is a backend, or an online mode to go to: in
- * the offline mode it is there, grey, see `visibleGroups`.
- */
+/** The groups of the settings, in the order of their list. */
 export type SettingsGroup =
   | "general"
   | "editing"
@@ -17,19 +13,16 @@ export type SettingsGroup =
   | "packs"
   | "chat"
   | "localAi"
-  | "account"
-  | "server"
   | "storage"
   | "about";
 
 /** The groups in the order of the list, each in its section. */
 export const SETTINGS_SECTIONS: readonly (readonly [
-  section: "editor" | "ai" | "account" | "other",
+  section: "editor" | "ai" | "other",
   groups: readonly SettingsGroup[],
 ])[] = [
   ["editor", ["general", "editing", "playback", "export", "keys"]],
   ["ai", ["models", "packs", "chat", "localAi"]],
-  ["account", ["account", "server"]],
   ["other", ["storage", "about"]],
 ];
 
@@ -39,20 +32,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = SETTINGS_SECTIONS.flatM
 
 export const isSettingsGroup = (value: unknown): value is SettingsGroup =>
   SETTINGS_GROUPS.includes(value as SettingsGroup);
-
-/** What there is of the backend, which decides whether "account" and "server" are there. */
-export interface GroupsShown {
-  /** The host has accounts, or an online mode to go to: the group of the account. */
-  readonly account: boolean;
-  /** The online mode is of the server on this computer (`npx animaquill`): its group. */
-  readonly server?: boolean;
-}
-
-export const visibleGroups = (shown: GroupsShown): readonly SettingsGroup[] =>
-  SETTINGS_GROUPS.filter(
-    (group) =>
-      (group !== "account" || shown.account) && (group !== "server" || shown.server === true),
-  );
 
 /**
  * Where the settings of a window are: which group, and in the group of AI models which service, or

@@ -4,9 +4,9 @@ import { isHeld, type Names, type Say } from "../toolSummary.ts";
 import { durationText, type Step } from "../turns.ts";
 
 /**
- * The line of the work of a turn (docs/design/chat-panel.md of AnimaQuill Cloud, 5.2): while the
- * turn runs, what it does now in words people read, with how long; once done, how long it took,
- * how many steps, how many places it changed and what it cost.
+ * The line of the work of a turn: while the turn runs, what it does now in words people read, with
+ * how long; once done, how long it took, how many steps, how many places it changed and what it
+ * cost.
  */
 
 /** How long without a word from the service before the line says it went quiet. */

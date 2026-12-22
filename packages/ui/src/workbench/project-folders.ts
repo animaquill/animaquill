@@ -5,13 +5,7 @@
  * `FolderSession`. What is in a folder and what this browser keeps of it is `FolderProjects`; this
  * is the part that asks people and tells them.
  */
-import {
-  isNoneOfIt,
-  isProjectFile,
-  placedAsset,
-  type ProjectStore,
-  type UndoResult,
-} from "@animaquill/core";
+import { isNoneOfIt, isProjectFile, type ProjectStore, type UndoResult } from "@animaquill/core";
 import {
   FolderError,
   type AccessAnswer,
@@ -19,6 +13,7 @@ import {
   type Dropped,
   type FolderRecord,
   type FolderStatus,
+  type Host,
   type LocalEntry,
   type LocalFolder,
   type LocalFolders,
@@ -51,14 +46,13 @@ import {
   type FolderSnapshot,
   type FolderTiming,
 } from "../folder/session.ts";
-import type { NewFormat } from "../cloud/create.ts";
 import type { Hasher } from "../media/hasher.ts";
 import type { ProblemList } from "../problems/list.ts";
-import { storedIn, type HereOf } from "../storage/places.ts";
 import type { ImportRefused, ImportReport } from "../transfer/import.ts";
 import { formatSize } from "../transfer/transfer.ts";
 import type { ConfirmOptions, Dialogs } from "./dialogs.ts";
 import { Emitter } from "./emitter.ts";
+import type { NewFormat } from "./new-project.ts";
 import type { Notifications } from "./notifications.ts";
 import type { ProjectOpening } from "./opening.ts";
 import { projectKeyOf, type ProjectSession } from "./session.ts";
@@ -125,21 +119,11 @@ export interface ProjectFoldersOptions {
   /** What happens to the files of assets, see `MediaLibrary`. */
   readonly assetFiles: AssetFileActions;
   readonly hasher?: Hasher;
-  /** Where the project is, for what a file that is not here can be downloaded from. */
-  readonly here?: HereOf;
-  /**
-   * Assets whose files are on their way here out of where they are kept, see `AssetDownloads`:
-   * that they are not here yet is no problem to list, as it goes away by itself.
-   */
-  readonly downloading?: () => ReadonlySet<string>;
   readonly timing?: Partial<FolderTiming>;
   /** Which windows have which projects open, which a move into a folder has to know. */
   readonly presence?: ProjectPresence;
-  /** Where the last new project went, for the next one, see `SavedFolders.lastPlace`. */
-  readonly places?: {
-    last(): Promise<LocalFolder | undefined>;
-    keep(folder: LocalFolder): Promise<void>;
-  };
+  /** Where the last new project went, for the next one, see `Host.newProjectPlace`. */
+  readonly place?: Host["newProjectPlace"];
   /**
    * What closed windows left on a project of this browser, by its key: something tried out, code
    * typed and not saved, see `Host.trials` and `Host.drafts`. Nothing where it is not given.
@@ -148,8 +132,8 @@ export interface ProjectFoldersOptions {
   /** How people organised their projects, see `ProjectOrganizer`, which goes with a project. */
   readonly organizer?: Pick<ProjectOrganizer, "read" | "mark">;
   /**
-   * When the folder of a project that opens is compared with it, see `ProjectOpening.folder`: after
-   * what the platform has came. Right away where it is not given.
+   * When the folder of a project that opens is compared with it, see `ProjectOpening.folder`.
+   * Right away where it is not given.
    */
   readonly opening?: Pick<ProjectOpening, "folder">;
 }
@@ -175,12 +159,8 @@ interface Current {
   readonly stop: () => void;
   /** The watch of the files of the assets, of the folder that it watches. */
   assetWatch?: { readonly folder: LocalFolder; readonly stop: () => void };
-  /**
-   * The assets of the project and where their files are kept, as the files were last compared
-   * with: a file that is not here is missing, or can be downloaded from where it is kept.
-   */
+  /** The assets of the project, as their files were last compared with. */
   checkedAssets?: unknown;
-  checkedPlaces?: unknown;
   checkTimer?: ReturnType<typeof setTimeout>;
   checking?: Promise<void> | undefined;
   checkAgain?: boolean;
@@ -232,8 +212,6 @@ export class ProjectFolders {
   readonly #batches = new Map<string, { store: ProjectStore; merge: FolderMerge }>();
   /** Files of assets that are not right, as problems. */
   #assetNotes: readonly Listed[] = [];
-  /** What says that the files stayed where the project was before, as last compared. */
-  #leftBehind: readonly Listed[] = [];
   /** The same as they were found, for the explorer. */
   #assetIssues: readonly AssetIssue[] = [];
   /**
@@ -245,8 +223,6 @@ export class ProjectFolders {
   #progress: AssetProgress = NO_PROGRESS;
   /** The copies of the files of assets this browser keeps for folders, see `FolderCopies`. */
   readonly #copies: FolderCopies;
-  /** The folder of the open project is left as it is, see `hold`. */
-  #held = false;
 
   constructor(options: ProjectFoldersOptions) {
     this.#options = options;
@@ -361,9 +337,7 @@ export class ProjectFolders {
       return current.checking;
     }
     current.checkAgain = false;
-    const { assets, places } = current.store.getState();
-    current.checkedAssets = assets;
-    current.checkedPlaces = places;
+    current.checkedAssets = current.store.getState().assets;
     current.checking = current.assets
       .check(current.store)
       .catch((error: unknown): readonly AssetIssue[] => {
@@ -375,7 +349,7 @@ export class ProjectFolders {
         const { t } = this.#options;
         // Written somewhere new without its files: they are where the project was before.
         const leftBehind =
-          current.relocated && issues.some(({ kind }) => kind === "missing" || kind === "elsewhere")
+          current.relocated && issues.some(({ kind }) => kind === "missing")
             ? [
                 {
                   severity: "warning" as const,
@@ -384,8 +358,10 @@ export class ProjectFolders {
                 },
               ]
             : [];
-        this.#leftBehind = leftBehind;
-        this.#assetNotes = this.#notesOf(current, issues);
+        this.#assetNotes = [
+          ...leftBehind,
+          ...issues.map((issue) => this.#assetProblem(current, issue)),
+        ];
         this.#assetIssues = issues;
         this.#changed();
       })
@@ -394,45 +370,6 @@ export class ProjectFolders {
         if (current.checkAgain && this.#current === current) void this.#check(current);
       });
     return current.checking;
-  }
-
-  /** The lines of the problems for what is not right with the files of the assets. */
-  #notesOf(current: Current, issues: readonly AssetIssue[]): readonly Listed[] {
-    const { t } = this.#options;
-    const coming = this.#options.downloading?.() ?? new Set<string>();
-    // Many files that can come from where they are kept are one line, not one each; those on their
-    // way here none.
-    const elsewhere = issues.filter(
-      ({ kind, asset }) => kind === "elsewhere" && !coming.has(asset),
-    );
-    const together =
-      elsewhere.length > 1
-        ? [
-            {
-              severity: "warning" as const,
-              text: t("folder.asset.elsewhereMany", { count: elsewhere.length }),
-              origin: t("folder.origin"),
-            },
-          ]
-        : [];
-    return [
-      ...this.#leftBehind,
-      ...together,
-      ...issues
-        .filter(
-          ({ kind, asset }) =>
-            kind !== "elsewhere" || (elsewhere.length === 1 && !coming.has(asset)),
-        )
-        .map((issue) => this.#assetProblem(current, issue)),
-    ];
-  }
-
-  /** Which files are on their way here changed: the problems say so. */
-  downloadsChanged(): void {
-    const current = this.#current;
-    if (!current) return;
-    this.#assetNotes = this.#notesOf(current, this.#assetIssues);
-    this.#changed();
   }
 
   /**
@@ -471,12 +408,6 @@ export class ProjectFolders {
           run: () => after(assetFiles.useNewFile(issue.asset)),
         },
       };
-    }
-    if (issue.kind === "elsewhere") {
-      const here = this.#options.here?.();
-      const url = placedAsset(current.store.getState(), issue.asset, here)?.url;
-      const where = storedIn(t, issue.storage, url);
-      return { ...base, text: t("folder.asset.elsewhere", { where }) };
     }
     if (issue.hidden !== undefined) {
       return { ...base, text: t("folder.asset.hidden", { name: issue.hidden }) };
@@ -605,7 +536,6 @@ export class ProjectFolders {
     this.#setProgress(NO_PROGRESS);
     this.#notes = [];
     this.#assetNotes = [];
-    this.#leftBehind = [];
     this.#assetIssues = [];
     this.#changed();
     await current.session.close();
@@ -625,7 +555,7 @@ export class ProjectFolders {
     if (store && this.#waiting) this.#setWaiting(undefined);
   }
 
-  /** Makes a new project: what it is called, then where it goes, see the design, 3.2. */
+  /** Makes a new project: what it is called, then where it goes. */
   async create(): Promise<void> {
     const name = await this.#askName();
     if (!name) return;
@@ -634,9 +564,9 @@ export class ProjectFolders {
 
   /**
    * Makes a new project of this name in a folder of its own, called after it, in the place people
-   * chose for it (the design of U1, 2.3): the one they chose in the dialog, or the last one, or one
-   * they choose now. Has to be called right after people did something: the browser only asks for
-   * a folder, or to be let at one, then.
+   * chose for it: the one they chose in the dialog, or the last one, or one they choose now. Has to
+   * be called right after people did something: the browser only asks for a folder, or to be let at
+   * one, then.
    */
   async createNamed(name: string, format?: NewFormat): Promise<void> {
     const last = this.#newPlace ?? (await this.lastPlace());
@@ -679,13 +609,13 @@ export class ProjectFolders {
       return;
     }
     this.#newPlace = undefined;
-    await this.#options.places?.keep(place).catch(() => {});
+    await this.#options.place?.put(place).catch(() => {});
     await this.#options.changeProject(() => this.#open(record));
   }
 
   /** Where people last put a new project, if they did, and it is still there. */
   async lastPlace(): Promise<LocalFolder | undefined> {
-    const place = await this.#options.places?.last().catch(() => undefined);
+    const place = await this.#options.place?.get().catch(() => undefined);
     if (!place) return undefined;
     const status = await place.status().catch((): FolderStatus => "gone");
     return status === "gone" || status === "blocked" ? undefined : place;
@@ -746,29 +676,17 @@ export class ProjectFolders {
       .catch((error: unknown) => this.#failed(error));
   }
 
-  /**
-   * A folder given to this window to open, as one that a window of the online mode saved a copy
-   * of a project to: the browser may ask people first, with a button for it.
-   */
-  async openGiven(folder: LocalFolder): Promise<void> {
-    try {
-      await this.#openChosen(folder, await folder.requestAccess());
-    } catch (error) {
-      this.#failed(error);
-    }
-  }
-
   /** The folders opened in this browser, the most recent first. How each is now comes after. */
   list(): Promise<readonly FolderRecord[]> {
     return this.projects.records.list();
   }
 
   /**
-   * Opens the project an AI tool on this computer waits for, by the id in its animaquill.json
-   * (docs/design/online-offline.md of AnimaQuill Cloud, 5.5): the one folder this browser knows with
-   * it, or the one people choose of several (copies have the same id), or one they choose anew. With
-   * `clicked`, right after people did something, it may ask the browser to let it at the folder;
-   * without, it opens only a folder it may already, and says "ask" where people have to click.
+   * Opens the project an AI tool on this computer waits for, by the id in its animaquill.json: the
+   * one folder this browser knows with it, or the one people choose of several (copies have the same
+   * id), or one they choose anew. With `clicked`, right after people did something, it may ask the
+   * browser to let it at the folder; without, it opens only a folder it may already, and says "ask"
+   * where people have to click.
    */
   async openForAi(project: string, clicked: boolean, name?: string): Promise<"opened" | "ask"> {
     const records = [...(await this.projects.records.withProject(project))].toSorted(
@@ -909,20 +827,6 @@ export class ProjectFolders {
     await this.#options.changeProject(() => this.#open(moved, { relocated: true }));
   }
 
-  /**
-   * Leaves the folder of the open project as it is, while the project cannot be edited, or goes on
-   * with it, see `FolderSession.hold`. It holds for a folder that opens meanwhile too.
-   */
-  hold(held: boolean): void {
-    this.#held = held;
-    this.#current?.session.hold(held);
-  }
-
-  /** The folder is left as it is for now, see `hold`. */
-  get isHeld(): boolean {
-    return this.#held;
-  }
-
   /** Lets the editor at the open folder again, after the browser took that back. */
   async allowAgain(): Promise<void> {
     const current = this.#current;
@@ -1012,7 +916,6 @@ export class ProjectFolders {
         bases: folders.bases,
         browser: projects.media(record.id),
         ...(hasher && { hasher }),
-        ...(this.#options.here && { here: this.#options.here }),
       });
     let loaded: LoadedProject | undefined;
     try {
@@ -1070,7 +973,7 @@ export class ProjectFolders {
   }
 
   /**
-   * Where a project goes in a folder people chose, as people say, see the design, 3.2: undefined when
+   * Where a project goes in a folder people chose, as people say: undefined when
    * it does not go there. `open` is for a folder that is a project already, which people may want.
    */
   async #placeFor(
@@ -1370,7 +1273,6 @@ export class ProjectFolders {
       // What the editor makes of the files stays in the browser.
       browser: this.#options.projects.media(record.id),
       ...(this.#options.hasher && { hasher: this.#options.hasher }),
-      ...(this.#options.here && { here: this.#options.here }),
       onChanged: (paths) => {
         const current = this.#current;
         if (current?.assets !== assets) return;
@@ -1412,8 +1314,6 @@ export class ProjectFolders {
       ...(timing && { timing }),
     });
     files.follow(folderSession);
-    // A project that cannot be edited leaves its folder as it is from the start, see `hold`.
-    if (this.#held) folderSession.hold(true);
     const stops: (() => void)[] = [];
     const current: Current = {
       session: folderSession,
@@ -1435,18 +1335,14 @@ export class ProjectFolders {
         this.#changed();
       }),
       folderSession.onMerge((merge) => this.#merged(store, merge)),
-      // What the project says about its assets changed, as after an import or a merge, or where
-      // their files are kept, as after an upload.
+      // What the project says about its assets changed, as after an import or a merge.
       store.subscribe(() => {
-        const state = store.getState();
-        if (state.assets !== current.checkedAssets || state.places !== current.checkedPlaces) {
-          this.#checkSoon(current);
-        }
+        if (store.getState().assets !== current.checkedAssets) this.#checkSoon(current);
       }),
     );
     this.#current = current;
     this.#changed();
-    // Not before what the platform has came, see `ProjectOpening`.
+    // In its turn, see `ProjectOpening`.
     const start = () => folderSession.start();
     await (this.#options.opening ? this.#options.opening.folder(store, start) : start());
     if (this.#current === current && session.store === store) {

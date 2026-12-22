@@ -795,7 +795,7 @@ describe("how time goes over", () => {
 });
 
 describe("an asset whose file comes back", () => {
-  const asset = { kind: "image", path: "assets/logo.png", storage: "local", hash: "sha256-a" };
+  const asset = { kind: "image", path: "assets/logo.png", hash: "sha256-a" };
   const scene = { name: "标题", entry: "index.html", runtime: 1 };
 
   function withScene() {
@@ -1017,7 +1017,6 @@ describe("a video with a stand-in", () => {
   const asset = {
     kind: "video",
     path: "assets/4k.mp4",
-    storage: "local",
     hash: "sha256-v",
     info: { width: 3840, height: 2160 },
   };

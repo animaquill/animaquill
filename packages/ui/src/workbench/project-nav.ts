@@ -2,10 +2,7 @@ import type { WindowMemory } from "@animaquill/host";
 import { Emitter } from "./emitter.ts";
 import { Flag } from "./flag.ts";
 
-/**
- * The groups of the project properties, in the order of their list (docs/design/
- * settings-and-properties.md of AnimaQuill Cloud, 5.2).
- */
+/** The groups of the project properties, in the order of their list. */
 export const PROJECT_GROUPS = [
   "general",
   "picture",

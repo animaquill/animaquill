@@ -182,8 +182,8 @@ const opened = new WeakSet<object>();
 /**
  * The effects of a clip, in the order they work: each can be turned off, dragged to another place
  * (or moved with the arrow keys on its handle), and taken off, and works for a time of the clip.
- * What each takes has the rows of any property, with keys. One that just went on the clip comes into
- * view and stands out for a moment. See docs/design/resource-panels.md, sections 4 and 7.
+ * What each takes has the rows of any property, with keys. One that just went on the clip comes
+ * into view and stands out for a moment.
  */
 export function EffectsSection({
   clip,

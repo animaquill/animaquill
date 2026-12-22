@@ -56,8 +56,6 @@ describe("recording", () => {
     const report = recorder.finish({});
     expect(recorder.getSnapshot().report).toBe(report);
     expect(recorder.getSnapshot().counts).toMatchObject({ slowFrames: 1, cold: 2 });
-    recorder.markSent("abc");
-    expect(recorder.getSnapshot().sentId).toBe("abc");
     recorder.discard();
     expect(recorder.getSnapshot().report).toBeUndefined();
   });

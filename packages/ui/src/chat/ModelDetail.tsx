@@ -40,13 +40,12 @@ interface CellMark {
 }
 
 /**
- * One model of a service, as pi-web shows one (docs/design/settings-and-properties.md of
- * AnimaQuill Cloud, 6.2): a test, the default and removing on top; then one column down, its id and
- * name, filling it in from the catalogs, what it can do and how hard it reasons by default, how
- * much it reads and writes, its prices; folded under "高级", what it has apart from its service and
- * the steps of reasoning. A thin line left of a cell says whether a catalog filled it in or people
- * set it. Every change takes at once; a cell that is not right is marked, says why on hovering it,
- * and is not taken.
+ * One model of a service, as pi-web shows one: a test, the default and removing on top; then one
+ * column down, its id and name, filling it in from the catalogs, what it can do and how hard it
+ * reasons by default, how much it reads and writes, its prices; folded under "高级", what it has
+ * apart from its service and the steps of reasoning. A thin line left of a cell says whether a
+ * catalog filled it in or people set it. Every change takes at once; a cell that is not right is
+ * marked, says why on hovering it, and is not taken.
  */
 export function ModelDetail(props: { readonly service: ServiceConfig; readonly model: string }) {
   const { service } = props;
@@ -259,7 +258,6 @@ function TitleRow({
   const picture = snapshot.pictureTests.get(where);
   // The last model on anywhere stays: it cannot be removed, nor turned off.
   const last = row.enabled && service.enabled.length + otherOn(snapshot.services, service) <= 1;
-  const relay = { relayed: service.route === "relay", canRelay: ai.canRelay };
   return (
     <div className={styles.detailHead}>
       <span className={styles.kicker}>{t("ai.model")}</span>
@@ -274,7 +272,7 @@ function TitleRow({
             title={
               picture.state === "wrong"
                 ? t("ai.picture.wrong", { said: picture.said })
-                : failureText(t, picture.failure, relay).advice
+                : failureText(t, picture.failure, service).advice
             }
           >
             {t("ai.picture.failedShort")}
@@ -288,7 +286,7 @@ function TitleRow({
           </button>
         </>
       ) : (
-        <TestPill test={test} {...relay} />
+        <TestPill test={test} service={service} />
       )}
       <button
         type="button"

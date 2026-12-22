@@ -115,11 +115,6 @@ export class TimelineLanes extends KeyArea implements RowExtras, LaneKeys {
 
   /* When effects work: a bar in the row of each, see effect-ranges.ts. */
 
-  /** The bar of an effect being dragged, where it is so far. */
-  get rangePreview(): RangePreview | undefined {
-    return this.#range;
-  }
-
   /** The bar under a point on screen, and which part of it, on a track that is not locked. */
   #barAt(pointer: Pointer) {
     if (pointer.y < RULER_HEIGHT) return undefined;

@@ -17,9 +17,9 @@ export function sendStateOf(running: boolean, hasSomething: boolean, declining =
 }
 
 /**
- * One round button in one place (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): faint while
- * there is nothing to send, never greyed out as if it could not be pressed; ↑ to send; ■ to stop
- * while a task runs; ↑ with "排" on it to queue what was typed meanwhile.
+ * One round button in one place: faint while there is nothing to send, never greyed out as if it
+ * could not be pressed; ↑ to send; ■ to stop while a task runs; ↑ with "排" on it to queue what was
+ * typed meanwhile.
  */
 export function SendButton(props: {
   readonly state: SendState;

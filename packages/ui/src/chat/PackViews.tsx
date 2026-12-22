@@ -76,10 +76,7 @@ export const OpenPackView = createContext<((request: PackViewRequest) => void) |
   undefined,
 );
 
-/**
- * A pack's page over the chat (docs/design/settings-and-properties.md of AnimaQuill Cloud, 8.4):
- * `PackPage` under a bar with the way back (also Esc).
- */
+/** A pack's page over the chat: `PackPage` under a bar with the way back (also Esc). */
 export function PackViewer(props: PackViewerProps) {
   const { t } = useTranslation();
   const back = useRef<HTMLButtonElement>(null);
@@ -118,14 +115,13 @@ export function PackViewer(props: PackViewerProps) {
 }
 
 /**
- * The page of one model pack, as pi-web shows a plugin (docs/design/settings-and-properties.md of
- * AnimaQuill Cloud, 8.4): on top its label and version, an update with the way to look at it, and
- * what can be done with it (GitHub, reading it again, removing it; nothing for AnimaQuill's own);
- * under that a few rows of what it is (where from, the models it is for, those that use it,
- * licence); then four pages: its README, what it changes, a comparison with another pack, and all a
- * model gets with it. Which model uses which pack is chosen in the bubble of models, not here. What
- * packs say is text, never markup; the README is Markdown shown as `Readme` shows what someone else
- * wrote.
+ * The page of one model pack, as pi-web shows a plugin: on top its label and version, an update
+ * with the way to look at it, and what can be done with it (GitHub, reading it again, removing it;
+ * nothing for AnimaQuill's own); under that a few rows of what it is (where from, the models it is
+ * for, those that use it, licence); then four pages: its README, what it changes, a comparison with
+ * another pack, and all a model gets with it. Which model uses which pack is chosen in the bubble
+ * of models, not here. What packs say is text, never markup; the README is Markdown shown as
+ * `Readme` shows what someone else wrote.
  */
 export function PackPage(props: PackPageProps) {
   const { ai, packs, chat } = useWorkbench();

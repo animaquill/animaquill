@@ -229,7 +229,6 @@ describe("the proxy of a video in a project folder", () => {
       name: "第二个.mp4",
       kind: "video",
       path: "assets/第二个.mp4",
-      storage: "local",
       hash,
       size: second.byteLength,
     };

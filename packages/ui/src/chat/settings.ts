@@ -41,8 +41,6 @@ import {
   type AiSettingsReading,
   type Protocol,
   type ReasoningLevel,
-  type Relayed,
-  type Route,
   type ServiceConfig,
   type ServiceFailure,
   type ServiceKind,
@@ -53,13 +51,10 @@ import {
 import {
   MODEL_CATALOG_MAX_AGE_MS,
   MODELS_DEV_URL,
-  RELAY_PASS_PREFIX,
   flattenModelsDev,
   memoryKeys,
   readModelCatalog,
   recommendFromCatalog,
-  relayPassHeaders,
-  type AiRelay,
   type CatalogEntry,
   type KeyStore,
   type ModelCatalog,
@@ -82,9 +77,7 @@ const HINT_LENGTH = 4;
 export type ModelListing =
   | { readonly state: "loading" }
   | { readonly state: "ok"; readonly models: readonly ListedModel[] }
-  | { readonly state: "failed"; readonly failure: ServiceFailure }
-  /** Not asked: the way to the service is not there, see `ServiceRoute`. */
-  | { readonly state: "held"; readonly hold: "relayMissing" | "relayUrl" };
+  | { readonly state: "failed"; readonly failure: ServiceFailure };
 
 /**
  * What a test of a service or of one of its models came to, see `AiSettingsStore.test`: a word from
@@ -101,8 +94,8 @@ export type ConnectionTest =
       readonly models?: number;
     }
   | { readonly state: "failed"; readonly failure: ServiceFailure; readonly ms?: number }
-  /** Not tried: there is no way to the service, or nothing to ask. */
-  | { readonly state: "held"; readonly hold: "relayMissing" | "relayUrl" | "badUrl" };
+  /** Not tried: the service has no address. */
+  | { readonly state: "held"; readonly hold: "badUrl" };
 
 /**
  * What the test of a picture came to, for a model people say takes pictures: it named the colour,
@@ -120,19 +113,14 @@ export type CatalogState =
   | {
       readonly state: "ok";
       readonly fetchedAt: number;
-      /** Where it came from now: this device's copy, models.dev, or the platform. */
-      readonly from: "device" | "models.dev" | "platform";
+      /** Where it came from now: this device's copy, or models.dev. */
+      readonly from: "device" | "models.dev";
       readonly count: number;
     }
   | { readonly state: "failed" };
 
 /** Settings this editor cannot take as they are, which it leaves alone, see `readAiSettings`. */
-/**
- * Settings this editor cannot take as they are, which it leaves alone, see `readAiSettings`; or
- * that cannot change now, as the backend that has them cannot be reached ("offline"), see
- * `AiSettingsStore.holdFor`.
- */
-export type SettingsHeld = "newer" | "broken" | "offline";
+export type SettingsHeld = "newer" | "broken";
 
 export interface AiSettingsSnapshot extends AiSettings {
   /** The services that have a key in this browser. */
@@ -149,8 +137,6 @@ export interface AiSettingsSnapshot extends AiSettings {
   readonly keysWhere: string | undefined;
   /** The settings saved could not be taken, and are left as they are: nothing changes them. */
   readonly held: SettingsHeld | undefined;
-  /** People can start again over what is held, see `reset`: not where the backend holds them. */
-  readonly resettable: boolean;
   /** Tests of services (by id) and of models (by `testKey`), on this page. */
   readonly tests: ReadonlyMap<string, ConnectionTest>;
   /** Tests of pictures of models, by `testKey`, on this page. */
@@ -171,18 +157,10 @@ export interface AiSettingsMessages {
   headersLeftOut?(): void;
 }
 
-/**
- * Where requests to a service go: straight to its address, or to the relay's for it. A string says
- * why they cannot go through the relay: there is none here, or it does not take the address.
- */
-export type ServiceRoute =
-  { readonly baseUrl: string; readonly relay?: Relayed } | "relayMissing" | "relayUrl";
-
 /** A service as people fill it in before it is added. */
 export interface ServiceDraft {
   readonly kind: string;
   readonly baseUrl: string;
-  readonly route: Route;
   readonly api?: ModelApi;
   readonly headers?: Readonly<Record<string, string>>;
 }
@@ -211,8 +189,6 @@ export interface ServiceModel extends ListedModel {
 export interface CatalogOptions {
   /** This device's copy of the open catalog of models. */
   readonly cache?: WorkCache | undefined;
-  /** The platform's copy, where the browser cannot read models.dev itself. */
-  readonly platform?: (() => Promise<ModelCatalog>) | undefined;
   readonly fetch?: typeof fetch | undefined;
 }
 
@@ -262,7 +238,6 @@ export class AiSettingsStore {
   readonly #settings: SettingsStore;
   readonly #keys: KeyStore;
   readonly #messages: AiSettingsMessages;
-  readonly #relay: AiRelay | undefined;
   readonly #emitter = new Emitter();
   #snapshot: AiSettingsSnapshot;
   /** What this page knows of keys, by service, so that reports can leave them out. */
@@ -287,15 +262,12 @@ export class AiSettingsStore {
     settings: SettingsStore,
     keys: KeyStore | undefined,
     messages: AiSettingsMessages,
-    /** The relay of the platform, where the editor is hosted on one. */
-    relay?: AiRelay,
     /** Where the open catalog of models comes from. Without it, only pi's catalog fills in. */
     catalog?: CatalogOptions,
   ) {
     this.#settings = settings;
     this.#keys = keys ?? memoryKeys();
     this.#messages = messages;
-    this.#relay = relay;
     this.#catalogOptions = catalog;
     this.#snapshot = {
       ...EMPTY_AI_SETTINGS,
@@ -306,7 +278,6 @@ export class AiSettingsStore {
       known: new Map(),
       keysWhere: this.#keys.where,
       held: undefined,
-      resettable: false,
       tests: new Map(),
       pictureTests: new Map(),
       failing: new Map(),
@@ -367,8 +338,7 @@ export class AiSettingsStore {
           ? recoverOldWrite(this.#joined(before.settings), value)
           : undefined;
       if (recovered) {
-        this.#own = undefined;
-        this.#snapshot = { ...this.#snapshot, ...this.#heldNow() };
+        this.#snapshot = { ...this.#snapshot, held: undefined };
         this.#save(recovered);
         return;
       }
@@ -385,7 +355,7 @@ export class AiSettingsStore {
   async #taken(reading: Extract<AiSettingsReading, { kind: "ok" }>): Promise<void> {
     const moving = reading.inline === true || reading.keyHeaders !== undefined;
     if (!moving) {
-      this.#adopt(this.#joined(reading.settings), undefined);
+      this.#adopt(this.#joined(reading.settings));
       // Written back without them at once, so that they are said once, not at every load.
       if (reading.headersLeftOut) {
         this.#messages.headersLeftOut?.();
@@ -428,11 +398,11 @@ export class AiSettingsStore {
     } catch (error) {
       console.warn("The addresses and headers of the AI services could not move yet", error);
       this.#messages.keyFailed();
-      this.#adopt(moved, undefined);
+      this.#adopt(moved);
       return;
     }
     await this.#readSecrets();
-    this.#adopt(moved, undefined);
+    this.#adopt(moved);
     this.#save(this.#settingsNow());
     await this.#writing;
   }
@@ -499,28 +469,8 @@ export class AiSettingsStore {
     });
   }
 
-  #hold(held: SettingsHeld | undefined): void {
-    this.#own = held;
-    this.#snapshot = { ...this.#snapshot, ...this.#heldNow() };
-    this.#emitter.emit();
-  }
-
-  /** What holds the settings: what was read of them, or what holds them from outside. */
-  #own: SettingsHeld | undefined;
-  #outside: SettingsHeld | undefined;
-  #heldNow(): Pick<AiSettingsSnapshot, "held" | "resettable"> {
-    return { held: this.#own ?? this.#outside, resettable: this.#own !== undefined };
-  }
-
-  /**
-   * Holds the settings from outside, or lets go of them: while the backend that has them cannot be
-   * reached ("offline"), or a newer editor wrote them there ("newer"), nothing changes them here,
-   * keys neither.
-   */
-  holdFor(reason: "offline" | "newer" | undefined): void {
-    if (reason === this.#outside) return;
-    this.#outside = reason;
-    this.#snapshot = { ...this.#snapshot, ...this.#heldNow() };
+  #hold(held: SettingsHeld): void {
+    this.#snapshot = { ...this.#snapshot, held };
     this.#emitter.emit();
   }
 
@@ -532,40 +482,21 @@ export class AiSettingsStore {
     return this.#knownSet;
   }
 
-  /** Whether services can be reached through the relay of a platform here. */
-  get canRelay(): boolean {
-    return this.#relay !== undefined;
-  }
-
-  /** Where requests to a service go, see `ServiceRoute`. */
-  routeOf(service: Pick<ServiceConfig, "baseUrl" | "route">): ServiceRoute {
-    if (service.route !== "relay") return { baseUrl: service.baseUrl };
-    if (!this.#relay) return "relayMissing";
-    const relayed = this.#relay.addressOf(service.baseUrl);
-    if (relayed === undefined) return "relayUrl";
-    return {
-      baseUrl: service.baseUrl,
-      relay: { baseUrl: relayed, headers: this.#relay.headers, passPrefix: RELAY_PASS_PREFIX },
-    };
-  }
-
   /**
    * How the chat reaches a model of a service, or why it cannot: at the model's own address and
    * by its own protocol where people gave them, with everything people set of it or a catalog
    * filled in, and the headers of the service and the model.
    */
   endpointOf(
-    service: Pick<ServiceConfig, "kind" | "baseUrl" | "route"> &
+    service: Pick<ServiceConfig, "kind" | "baseUrl"> &
       Partial<Pick<ServiceConfig, "api" | "headers" | "models">>,
     model: string,
-  ): Endpoint | "badUrl" | "relayMissing" | "relayUrl" | undefined {
+  ): Endpoint | "badUrl" | undefined {
     const kind = kindOf(service.kind);
     if (!kind) return undefined;
     const config = service.models?.find((each) => each.id === model);
     const baseUrl = config?.baseUrl ?? service.baseUrl;
     if (!baseUrl) return "badUrl";
-    const route = this.routeOf({ baseUrl, route: service.route });
-    if (typeof route === "string") return route;
     const headers = headersOf(service, config);
     const {
       id: _id,
@@ -580,10 +511,9 @@ export class AiSettingsStore {
     return {
       service: service.kind,
       protocol: config?.api ?? protocolOf(service) ?? kind.protocol,
-      baseUrl: route.baseUrl,
+      baseUrl,
       model,
       catalog: kind.catalog,
-      ...(route.relay && { relay: route.relay }),
       ...(Object.keys(settings).length > 0 && { settings }),
     };
   }
@@ -599,7 +529,7 @@ export class AiSettingsStore {
     return service && ref ? { service, model: ref.model } : undefined;
   }
 
-  #adopt(settings: AiSettings, held: SettingsHeld | undefined): void {
+  #adopt(settings: AiSettings): void {
     // What the settings leave out is off: a field that went away takes its value with it.
     const {
       showHiddenPacks: _shown,
@@ -611,8 +541,7 @@ export class AiSettingsStore {
       kept: _kept,
       ...before
     } = this.#snapshot;
-    this.#own = held;
-    this.#snapshot = { ...before, ...settings, ...this.#heldNow() };
+    this.#snapshot = { ...before, ...settings, held: undefined };
     this.#emitter.emit();
   }
 
@@ -697,7 +626,7 @@ export class AiSettingsStore {
       services,
       default: settledDefault(services, changed.default, changed.favorites),
     };
-    this.#adopt(settings, undefined);
+    this.#adopt(settings);
     const written = writeAiSettings(settings);
     const write = () =>
       Promise.all([
@@ -746,9 +675,8 @@ export class AiSettingsStore {
    * they are kept apart.
    */
   reset(): void {
-    if (!this.#own) return;
-    this.#own = undefined;
-    this.#snapshot = { ...this.#snapshot, ...this.#heldNow() };
+    if (!this.#snapshot.held) return;
+    this.#snapshot = { ...this.#snapshot, held: undefined };
     this.#save(EMPTY_AI_SETTINGS);
   }
 
@@ -791,7 +719,6 @@ export class AiSettingsStore {
     name: string,
     options: {
       readonly baseUrl?: string;
-      readonly route?: Route;
       readonly enabled?: readonly string[];
       readonly api?: ModelApi | undefined;
       readonly headers?: Readonly<Record<string, string>> | undefined;
@@ -815,8 +742,6 @@ export class AiSettingsStore {
       kind,
       name,
       baseUrl: options.baseUrl ?? found.baseUrl,
-      // Where there is no relay, straight is all there is.
-      route: this.#relay ? (options.route ?? found.route) : "direct",
       ...(found.custom && options.api && { api: options.api }),
       ...(options.headers &&
         Object.keys(options.headers).length > 0 && { headers: options.headers }),
@@ -836,7 +761,7 @@ export class AiSettingsStore {
 
   update(
     id: string,
-    changes: Partial<Pick<ServiceConfig, "name" | "baseUrl" | "route" | "api" | "headers">>,
+    changes: Partial<Pick<ServiceConfig, "name" | "baseUrl" | "api" | "headers">>,
   ): void {
     const before = this.serviceOf(id);
     this.#changeService(id, (service) => {
@@ -857,8 +782,7 @@ export class AiSettingsStore {
       (("baseUrl" in changes && changes.baseUrl !== before.baseUrl) ||
         ("api" in changes && changes.api !== before.api) ||
         ("headers" in changes &&
-          JSON.stringify(changes.headers) !== JSON.stringify(before.headers)) ||
-        ("route" in changes && changes.route !== before.route))
+          JSON.stringify(changes.headers) !== JSON.stringify(before.headers)))
     )
       this.#forgetListing(id);
   }
@@ -941,17 +865,6 @@ export class AiSettingsStore {
     if (!service?.enabled.includes(model)) return;
     const enabled = service.enabled.filter((each) => each !== model);
     enabled.splice(Math.max(0, Math.min(to, enabled.length)), 0, model);
-    this.#changeService(id, (each) => ({ ...each, enabled }));
-  }
-
-  /** Puts the models that are on in the order of their names. */
-  sortModels(id: string): void {
-    const service = this.serviceOf(id);
-    if (!service) return;
-    const rows = new Map(this.modelsFor(id).map((row) => [row.id, row]));
-    const enabled = service.enabled.toSorted((a, b) =>
-      byName(rows.get(a) ?? { id: a }, rows.get(b) ?? { id: b }),
-    );
     this.#changeService(id, (each) => ({ ...each, enabled }));
   }
 
@@ -1249,19 +1162,17 @@ export class AiSettingsStore {
 
   /**
    * The open catalog of models: this page's copy, else this device's while it is less than an hour
-   * old, else models.dev, else the platform's (where the browser cannot read models.dev, and
-   * people are signed in). Undefined where none can be had: then only pi's catalog fills in.
-   * `fresh` takes it again from models.dev or the platform, whatever there is.
+   * old, else models.dev. Undefined where neither can be had: then only pi's catalog fills in.
    */
-  loadCatalog(fresh = false): Promise<readonly CatalogEntry[] | undefined> {
+  loadCatalog(): Promise<readonly CatalogEntry[] | undefined> {
     const options = this.#catalogOptions;
     if (!options) return Promise.resolve(undefined);
-    if (!fresh && this.#catalog) return Promise.resolve(this.#catalog);
+    if (this.#catalog) return Promise.resolve(this.#catalog);
     if (this.#catalogLoading) return this.#catalogLoading;
     this.#setCatalog({ state: "loading" });
     const load = (async () => {
       const cache = options.cache;
-      if (!fresh && cache) {
+      if (cache) {
         const kept = readModelCatalog(await cache.read(CATALOG_CACHE_KEY).catch(() => undefined));
         if (kept && Date.now() - kept.fetchedAt < MODEL_CATALOG_MAX_AGE_MS)
           return this.#tookCatalog(kept, "device");
@@ -1282,15 +1193,6 @@ export class AiSettingsStore {
       } catch (error) {
         console.warn("The open catalog of models could not be read", error);
       }
-      if (options.platform) {
-        try {
-          const catalog = await options.platform();
-          void cache?.write(CATALOG_CACHE_KEY, catalog);
-          return this.#tookCatalog(catalog, "platform");
-        } catch (error) {
-          console.warn("The platform did not give the catalog of models", error);
-        }
-      }
       this.#setCatalog({ state: "failed" });
       return this.#catalog;
     })().finally(() => {
@@ -1300,10 +1202,7 @@ export class AiSettingsStore {
     return load;
   }
 
-  #tookCatalog(
-    catalog: ModelCatalog,
-    from: "device" | "models.dev" | "platform",
-  ): readonly CatalogEntry[] {
+  #tookCatalog(catalog: ModelCatalog, from: "device" | "models.dev"): readonly CatalogEntry[] {
     this.#catalog = catalog.entries;
     this.#setCatalog({
       state: "ok",
@@ -1317,14 +1216,6 @@ export class AiSettingsStore {
   #setCatalog(catalog: CatalogState): void {
     this.#snapshot = { ...this.#snapshot, catalog };
     this.#emitter.emit();
-  }
-
-  /**
-   * The catalogs again: pi's of each kind, and the open one, fresh. Fills in nothing by itself:
-   * the details of a model offer to fill in again.
-   */
-  async refreshCatalog(): Promise<void> {
-    await this.loadCatalog(true);
   }
 
   /** What the open catalog says of a model, without loading it: for lists, as far as it is here. */
@@ -1359,7 +1250,6 @@ export class AiSettingsStore {
     this.#save({ ...this.#settingsNow(), expandThinking: on });
   }
 
-  /** Which key sends a message in the chat; the other makes a new line. */
   /** How large the frames AI renders are where it does not say. */
   setLookSize(size: "small" | "medium" | "large"): void {
     const { lookSize: _was, ...now } = this.#settingsNow();
@@ -1405,6 +1295,7 @@ export class AiSettingsStore {
     return this.#save({ ...now, ...(!on && { carrySelection: false as const }) });
   }
 
+  /** Which key sends a message in the chat; the other makes a new line. */
   setSendWith(key: SendWith): void {
     const { sendWith: _was, ...now } = this.#settingsNow();
     this.#save({ ...now, ...(key === "modEnter" && { sendWith: key }) });
@@ -1430,7 +1321,6 @@ export class AiSettingsStore {
   }
 
   async setKey(id: string, key: string): Promise<void> {
-    if (this.#outside) return;
     const trimmed = key.trim();
     if (!trimmed) return this.removeKey(id);
     this.#know(id, trimmed);
@@ -1452,7 +1342,6 @@ export class AiSettingsStore {
   }
 
   async removeKey(id: string): Promise<void> {
-    if (this.#outside) return;
     this.#forgetTests(id);
     this.#forgetListing(id);
     await this.#changeKey(id, undefined);
@@ -1463,7 +1352,6 @@ export class AiSettingsStore {
    * secret of those; services that are keep their addresses and headers.
    */
   async removeAllKeys(): Promise<void> {
-    if (this.#outside) return;
     try {
       await this.#writing;
       const ids = new Set(this.#snapshot.services.map((service) => service.id));
@@ -1486,19 +1374,11 @@ export class AiSettingsStore {
     const service = this.serviceOf(id);
     const kind = service && kindOf(service.kind);
     if (!service || !kind) return;
-    const route = this.routeOf(service);
-    if (typeof route === "string") {
-      this.#setListing(id, { state: "held", hold: route });
-      return;
-    }
     this.#setListing(id, { state: "loading" });
     const key = (await this.keyOf(id)) ?? "";
-    const listed = await listModels(
-      protocolOf(service) ?? kind.protocol,
-      route.relay?.baseUrl ?? route.baseUrl,
-      key,
-      { headers: this.#listHeaders(service, route) },
-    );
+    const listed = await listModels(protocolOf(service) ?? kind.protocol, service.baseUrl, key, {
+      headers: { ...service.headers },
+    });
     // Changed meanwhile: what it listed is of what it was, so it is asked again.
     if (this.serviceOf(id) !== service) {
       this.#forgetListing(id);
@@ -1511,15 +1391,6 @@ export class AiSettingsStore {
         ? { state: "ok", models: listed.models }
         : { state: "failed", failure: listed.failure },
     );
-  }
-
-  /** The headers of a service as its list of models is asked for: through the relay as it takes them. */
-  #listHeaders(
-    service: Pick<ServiceConfig, "headers">,
-    route: Exclude<ServiceRoute, string>,
-  ): Record<string, string> {
-    if (!route.relay) return { ...service.headers };
-    return { ...relayPassHeaders(service.headers), ...route.relay.headers };
   }
 
   /** What a service listed no longer counts: where it is or how it is talked to changed. */
@@ -1613,17 +1484,6 @@ export class AiSettingsStore {
   }
 
   /**
-   * Which models a new service of a kind starts with, see `recommendedOf`: from what pi knows of
-   * the kind, or else from what the service lists.
-   */
-  async recommendedFor(kindId: string, listed: readonly ListedModel[] = []): Promise<string[]> {
-    const kind = kindOf(kindId);
-    if (!kind) return [];
-    const catalog = await this.loadKnown(kindId);
-    return recommendedOf(kind, catalog.length > 0 ? catalog : listed);
-  }
-
-  /**
    * Tests a service before it is added: a word from the cheapest of the models it would start with,
    * or its list of models where pi knows none of its models. Says which models it would start with.
    */
@@ -1673,7 +1533,7 @@ export class AiSettingsStore {
     // A model people say takes pictures is asked about one too: only an answer shows it does.
     if (model !== undefined && test.state === "ok" && this.modelOf(id, model)?.image) {
       const endpoint = this.endpointOf(service, model);
-      if (endpoint !== undefined && typeof endpoint !== "string") {
+      if (endpoint !== undefined && endpoint !== "badUrl") {
         const said = await testModelPicture(endpoint, key);
         this.#setPictureTest(
           where,
@@ -1704,8 +1564,7 @@ export class AiSettingsStore {
 
   async #test(draft: ServiceDraft, key: string, model: string): Promise<ConnectionTest> {
     const endpoint = this.endpointOf(draft, model);
-    if (endpoint === undefined) return { state: "held", hold: "badUrl" };
-    if (typeof endpoint === "string") return { state: "held", hold: endpoint };
+    if (endpoint === undefined || endpoint === "badUrl") return { state: "held", hold: "badUrl" };
     const tested = await testModel(endpoint, key);
     if (tested.ok) return { state: "ok", ms: tested.ms, text: tested.text };
     return { state: "failed", ms: tested.ms, failure: failureOf(tested.error, [key]) };
@@ -1717,15 +1576,10 @@ export class AiSettingsStore {
     key: string,
   ): Promise<{ readonly test: ConnectionTest; readonly models?: readonly ListedModel[] }> {
     if (!draft.baseUrl) return { test: { state: "held", hold: "badUrl" } };
-    const route = this.routeOf(draft);
-    if (typeof route === "string") return { test: { state: "held", hold: route } };
     const started = Date.now();
-    const listed = await listModels(
-      draft.api ?? kind.protocol,
-      route.relay?.baseUrl ?? route.baseUrl,
-      key,
-      { headers: this.#listHeaders(draft, route) },
-    );
+    const listed = await listModels(draft.api ?? kind.protocol, draft.baseUrl, key, {
+      headers: { ...draft.headers },
+    });
     const ms = Date.now() - started;
     if (!listed.ok) return { test: { state: "failed", ms, failure: listed.failure } };
     return { test: { state: "ok", ms, models: listed.models.length }, models: listed.models };

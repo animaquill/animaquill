@@ -3,7 +3,13 @@
  * window has a workbench, and they share the disk, the log of projects and the address.
  */
 import { memoryOrganizer } from "@animaquill/host";
-import type { FolderAccess, Host, LocalFolder, LocalFolders, SavedFolders } from "@animaquill/host";
+import type {
+  FolderAccess,
+  Host,
+  LocalFolder,
+  LocalFolders,
+  NewProjectPlace,
+} from "@animaquill/host";
 import { MemoryDisk, memoryFolders } from "@animaquill/host/memory";
 import { MANIFEST_FILE } from "@animaquill/schema";
 import { expect, vi } from "vitest";
@@ -43,20 +49,16 @@ export function browserOf(disk = new MemoryDisk()) {
     /** Which windows have which projects open: every window of the browser shares it. */
     presence: new MemoryPresence(),
     organizer: memoryOrganizer(),
-    savedFolders: memorySavedFolders(),
+    newProjectPlace: memoryPlace(),
   };
 }
 
-/** The folders a browser keeps for later, as a database of it does, see `SavedFolders`. */
-function memorySavedFolders(): SavedFolders {
-  const saved = new Map<string, LocalFolder>();
+/** Where people last put a new project, as this browser keeps it. */
+function memoryPlace(): NewProjectPlace {
   let place: LocalFolder | undefined;
   return {
-    get: async (project) => saved.get(project),
-    put: async (project, folder) => void saved.set(project, folder),
-    forget: async (project) => void saved.delete(project),
-    lastPlace: async () => place,
-    keepPlace: async (folder) => {
+    get: async () => place,
+    put: async (folder) => {
       place = folder;
     },
   };
@@ -81,7 +83,6 @@ export function windowOf(
 ) {
   const { values } = browser;
   const host: Host = {
-    mode: "offline",
     projects: browser.library,
     address: browser.address,
     windowMemory: memoryWindow(),
@@ -97,7 +98,7 @@ export function windowOf(
     drafts: new MemoryTrials(),
     exports: new MemoryExports(),
     presence: browser.presence.window(),
-    savedFolders: browser.savedFolders,
+    newProjectPlace: browser.newProjectPlace,
   };
   const workbench = new Workbench({
     host,
@@ -130,11 +131,11 @@ export async function answer(workbench: Workbench, value: unknown) {
  * the project coming up) is for `newProject`'s promise to say.
  */
 export async function fillNew(workbench: Workbench, name: string) {
-  await vi.waitFor(() => expect(workbench.dialogs.getSnapshot()?.kind).toBe("create"));
+  await vi.waitFor(() => expect(workbench.dialogs.getSnapshot()?.kind).toBe("newProject"));
   const shown = workbench.dialogs.getSnapshot();
-  if (shown?.kind !== "create") throw new Error("No dialog that makes a project");
-  shown.create.setName(name);
-  void shown.create.submit();
+  if (shown?.kind !== "newProject") throw new Error("No dialog that makes a project");
+  shown.draft.setName(name);
+  void shown.draft.submit();
 }
 
 /** Opens a project folder that this browser does not know yet, which has code in it. */

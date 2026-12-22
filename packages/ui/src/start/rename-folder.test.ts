@@ -1,6 +1,6 @@
 /**
- * Renaming a project folder from the start page, without opening it (the design of the start page,
- * 6.6): only the window that writes the folder writes the name into it, the next time it opens.
+ * Renaming a project folder from the start page, without opening it: only the window that writes
+ * the folder writes the name into it, the next time it opens.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL, TestBrowser, editOnDisk, recovered, textOn } from "../folder/folder-support.ts";

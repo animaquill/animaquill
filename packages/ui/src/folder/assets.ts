@@ -2,10 +2,9 @@
  * The files of the assets of a project that is a folder: they are in the folder, at the path that
  * assets.json gives, and read from there, never copied into the browser. What the browser keeps of
  * them is what it can make again: their hashes, thumbnails and waveforms, and sounds made by code.
- * See the design of local projects, section 5.
  */
 import type { ProjectStore } from "@animaquill/core";
-import { elsewhereOf, isNoneOfIt, isProjectFile } from "@animaquill/core";
+import { isNoneOfIt, isProjectFile } from "@animaquill/core";
 import {
   FolderError,
   isRefusedByChrome,
@@ -16,9 +15,8 @@ import {
   type MediaStore,
 } from "@animaquill/host";
 import { isSameHash, type HashOptions } from "@animaquill/media";
-import type { Asset, Elsewhere } from "@animaquill/schema";
+import { LFS_POINTER_MAX_BYTES, isLfsPointerOf, type Asset } from "@animaquill/schema";
 import { hasherHere, type Hasher } from "../media/hasher.ts";
-import { isPointerTo, type HereOf } from "../storage/places.ts";
 
 /** Where files that people bring in go, in the folder of a project. */
 export const ASSETS_FOLDER = "assets";
@@ -52,16 +50,6 @@ export type AssetIssue =
       readonly kind: "changed";
       readonly asset: string;
       readonly path: string;
-    }
-  | {
-      /**
-       * Nothing at its path, and nowhere else in the folder or the browser, but the file is kept
-       * somewhere else, which it can be downloaded from: nothing is missing.
-       */
-      readonly kind: "elsewhere";
-      readonly asset: string;
-      readonly path: string;
-      readonly storage: Elsewhere;
     };
 
 /** Files read through for their hashes right now, which takes a while for a large video. */
@@ -92,11 +80,12 @@ export interface FolderAssetsOptions {
   readonly onProgress?: (progress: AssetProgress) => void;
   /** The clock, for tests. */
   readonly now?: () => number;
-  /** Where the project is, for what a file that is not here can be downloaded from. */
-  readonly here?: HereOf;
 }
 
-/** How fine the times of files can be, as on a FAT drive: a file changed within it may change again unseen. */
+/**
+ * How fine the times of files can be, as on a FAT drive: a file changed within it may change again
+ * unseen.
+ */
 export const RACY_MS = 2000;
 
 /** The pieces that a kept hash is checked with, see `FolderHash.samples`. */
@@ -118,6 +107,19 @@ async function samplesOf(file: Blob): Promise<string> {
 /** A content hash, which is what assets are known by: everything else is made by the editor. */
 const isAssetKey = (key: string): boolean => key.startsWith("sha256-");
 
+/**
+ * Whether a file is the pointer of Git LFS to the file of an asset, to its hash and, where the asset
+ * knows it, its size: what a folder cloned without Git LFS has in place of the file, which is then
+ * missing. Only a small file can be one, so a large one is not read for it.
+ */
+export async function isPointerTo(
+  file: Blob,
+  asset: { readonly hash: string; readonly size?: number | undefined },
+): Promise<boolean> {
+  if (file.size >= LFS_POINTER_MAX_BYTES) return false;
+  return isLfsPointerOf(await file.text().catch(() => ""), asset);
+}
+
 /** At most this many files are looked at to find a file that moved: more is no project folder. */
 const MAX_LOOKED_AT = 5000;
 
@@ -128,7 +130,10 @@ const isInAssets = (path: string): boolean => path.startsWith(`${ASSETS_FOLDER}/
 const isStill = (known: FolderHash | undefined, file: File): known is FolderHash =>
   known !== undefined && known.size === file.size && known.lastModified === file.lastModified;
 
-/** A time far ahead of the clock is a clock that is off, as on another computer, and no file being written. */
+/**
+ * A time far ahead of the clock is a clock that is off, as on another computer, and no file being
+ * written.
+ */
 const SKEWED_MS = 60_000;
 
 /** A hash of a file that changed right before it was read, which does not hold yet. */
@@ -405,54 +410,6 @@ export class FolderAssets {
     }
   }
 
-  /**
-   * Puts a file that was downloaded, and checked to be of this hash, where its asset says it is: only
-   * where nothing is there, or the pointer of Git LFS to this very file, as a folder cloned without
-   * Git LFS has. Any other file stays as it is ("occupied"). "access" where the folder may not be
-   * written now, until people allow it again.
-   */
-  async putDownloaded(
-    path: string,
-    file: Blob,
-    asset: { readonly hash: string; readonly size: number },
-  ): Promise<"written" | "access" | "occupied"> {
-    const folder = this.#folder;
-    let expected: File | "absent";
-    try {
-      expected = await folder.file(path);
-    } catch (error) {
-      if (error instanceof FolderError && error.reason === "denied") return "access";
-      if (!(error instanceof FolderError && error.reason === "missing")) throw error;
-      expected = "absent";
-    }
-    if (expected !== "absent" && expected.size > 0 && !(await isPointerTo(expected, asset))) {
-      // That very file got there meanwhile: nothing to do.
-      const there = await this.fileAt(path);
-      return there.kind === "there" && isSameHash(there.hash, asset.hash) ? "written" : "occupied";
-    }
-    const hashedAt = this.#now();
-    let written: File;
-    try {
-      written = await folder.write(path, file, { expected });
-    } catch (error) {
-      if (error instanceof FolderError && error.reason === "denied") return "access";
-      if (error instanceof FolderError && (error.reason === "changed" || error.reason === "exists"))
-        return "occupied";
-      throw error;
-    }
-    const { size, lastModified } = written;
-    this.#note({
-      path,
-      size,
-      lastModified,
-      hash: asset.hash,
-      samples: await samplesOf(written),
-      hashedAt,
-    });
-    this.#options.onChanged?.([path]);
-    return "written";
-  }
-
   /** Takes back a copy that came in for nothing, while it is still the one that was written. */
   async remove(path: string, written: File): Promise<void> {
     await this.#folder.remove(path, { expected: written }).catch(() => {});
@@ -461,10 +418,8 @@ export class FolderAssets {
   /**
    * Compares every asset of the project with its file: what is not there, and what another file
    * took the place of. A missing one may be somewhere else in the folder, as after people moved it,
-   * which is the file of the same size and hash. The file of an asset that is kept somewhere else
-   * as well is here too, as people keep it: only where it is not, it can be downloaded instead, see
-   * `elsewhereOf`, and is not missing. The pointer of Git LFS to the file, as a folder cloned
-   * without Git LFS has, is no other file: the file is not here, see `isPointerTo`.
+   * which is the file of the same size and hash. The pointer of Git LFS to the file, as a folder
+   * cloned without Git LFS has, is no other file: the file is missing, see `isPointerTo`.
    */
   async check(store: ProjectStore): Promise<readonly AssetIssue[]> {
     const issues: AssetIssue[] = [];
@@ -473,15 +428,8 @@ export class FolderAssets {
       readonly path: string;
       readonly hash: string;
       readonly size: number;
-      readonly elsewhere: Elsewhere | undefined;
     }[] = [];
-    const state = store.getState();
-    const all = Object.entries(state.assets ?? {});
-    /** What is not here, but somewhere else that it can come from, or else missing. */
-    const notHere = (asset: string, path: string, elsewhere: Elsewhere | undefined): AssetIssue =>
-      elsewhere
-        ? { kind: "elsewhere", asset, path, storage: elsewhere }
-        : { kind: "missing", asset, path };
+    const all = Object.entries(store.getState().assets ?? {});
     try {
       for (const [index, [asset, { path, hash, size }]] of all.entries()) {
         this.#checked = { done: index, total: all.length };
@@ -489,19 +437,18 @@ export class FolderAssets {
         const found = await this.fileAt(path);
         if (found.kind === "unknown") continue;
         if (found.kind === "missing") {
-          const elsewhere = elsewhereOf(state, asset, this.#options.here?.());
           const hidden = path.split("/").find(isRefusedByChrome);
           if (hidden !== undefined) issues.push({ kind: "missing", asset, path, hidden });
           else if (hash !== undefined && size !== undefined)
-            missing.push({ asset, path, hash, size, elsewhere });
-          else issues.push(notHere(asset, path, elsewhere));
+            missing.push({ asset, path, hash, size });
+          else issues.push({ kind: "missing", asset, path });
           continue;
         }
         if (hash !== undefined && !isSameHash(hash, found.hash)) {
           if (await isPointerTo(found.file, { hash, size })) {
             // As for a file that is not there, but not looked for in the folder or the browser:
             // what is found there could not go back to its place, which the pointer takes.
-            issues.push(notHere(asset, path, elsewhereOf(state, asset, this.#options.here?.())));
+            issues.push({ kind: "missing", asset, path });
           } else issues.push({ kind: "changed", asset, path });
         }
       }
@@ -511,15 +458,9 @@ export class FolderAssets {
     }
     if (missing.length > 0) {
       const places = await this.#lookFor(missing, store);
-      for (const { asset, path, hash, elsewhere } of missing) {
+      for (const { asset, path, hash } of missing) {
         const found = places.get(hash);
         const copy = await this.#options.browser.get(hash).catch(() => undefined);
-        // A file that is here after all, somewhere else in the folder or in the browser, is better
-        // than one to download.
-        if (found === undefined && !copy) {
-          issues.push(notHere(asset, path, elsewhere));
-          continue;
-        }
         issues.push({
           kind: "missing",
           asset,

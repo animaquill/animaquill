@@ -1,7 +1,6 @@
 /**
- * `/` and `@` in the input box (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): a command at
- * the start of what is written, a block of the project anywhere after a space. Pure, for the box to
- * ask where the caret is.
+ * `/` and `@` in the input box: a command at the start of what is written, a block of the project
+ * anywhere after a space. Pure, for the box to ask where the caret is.
  */
 
 /** What starts a command: `/`, the wide `／`, and `、`, which `/` types in Chinese input. */

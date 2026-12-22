@@ -732,7 +732,6 @@ export class TimelineEditor implements TouchTarget {
   #marked: ReadonlySet<string> = new Set();
   /** Who changed the clips marked, for the pointer to show, by clip: "「剪开场」刚改过". */
   #markedBy: ReadonlyMap<string, string> = new Map();
-  #repoMarked: ReadonlySet<string> = new Set();
   #roomBelow = NO_ROOM_BELOW;
   #effectContext:
     | {
@@ -885,20 +884,6 @@ export class TimelineEditor implements TouchTarget {
   /** The clips that the last turn of AI changed or made: they have a mark in a corner. */
   get marked(): ReadonlySet<string> {
     return this.#marked;
-  }
-
-  /** The clips that the latest merge of what changed on GitHub changed or made. */
-  get repoMarked(): ReadonlySet<string> {
-    return this.#repoMarked;
-  }
-
-  setRepoMarked(clips: ReadonlySet<string>): void {
-    const same =
-      clips.size === this.#repoMarked.size &&
-      [...clips].every((clip) => this.#repoMarked.has(clip));
-    if (same) return;
-    this.#repoMarked = clips;
-    this.redraw();
   }
 
   /** The clips to mark, and what the pointer says on those a conversation changed. */
@@ -3490,7 +3475,7 @@ export class TimelineEditor implements TouchTarget {
     return this.#run([{ type: "clip.setTransition", params }]);
   }
 
-  /* Transitions from the transitions tab, see docs/design/resource-panels.md, section 3. */
+  /* Transitions from the transitions tab */
 
   /** Where a transition dragged here would go, or nothing where it cannot go. */
   transitionDropAt(pointer: Pointer, pick: TransitionPick): TransitionDrop | undefined {
@@ -3618,7 +3603,7 @@ export class TimelineEditor implements TouchTarget {
     return { edges, joins };
   }
 
-  /* Effects from the effects tab, see docs/design/resource-panels.md, section 4. */
+  /* Effects from the effects tab */
 
   /** The clip that an effect dragged here would go on, or nothing where none can take it. */
   effectDropAt(pointer: Pointer, type = effectDrag.current()): ClipBox | undefined {

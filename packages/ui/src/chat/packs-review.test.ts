@@ -1,6 +1,6 @@
 /**
- * Cases of the review of S-P1 (2026-11-15): names, README links and pictures, what of a pack from
- * GitHub shows before it passed the checks, kept records, and a repository given to another account.
+ * Packs that mean harm: names, README links and pictures, what of a pack from GitHub shows before it
+ * passed the checks, kept records, and a repository given to another account.
  */
 import { checkPack, nameIssues } from "@animaquill/tools";
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const NEW = "1111111111111111111111111111111111111111";
 const place = { owner: "pipi", repo: "aq", commit: COMMIT, path: "sub/dir" };
 
-describe("S-P1 review: names", () => {
+describe("packs: names", () => {
   const bad: [string, string][] = [
     ["fullwidth paren", "Opus（内置）"],
     ["ornate paren", "Opus ﴾内置﴿"],
@@ -45,7 +45,7 @@ describe("S-P1 review: names", () => {
   }
 });
 
-describe("S-P1 review: README links and pictures", () => {
+describe("packs: README links and pictures", () => {
   const links = [
     "javascript:alert(1)",
     "JaVaScRiPt:alert(1)",
@@ -112,7 +112,7 @@ describe("S-P1 review: README links and pictures", () => {
   });
 });
 
-describe("S-P1 review: what is shown from GitHub before the pack passes the checks", () => {
+describe("packs: what is shown from GitHub before the pack passes the checks", () => {
   const manifest = (version: string) =>
     JSON.stringify({ format: 1, id: "lin/x", name: "X", version });
   const gitHub = (versionOnBranch: string) =>
@@ -154,8 +154,8 @@ describe("S-P1 review: what is shown from GitHub before the pack passes the chec
   });
 });
 
-describe("S-P1 review: kept records", () => {
-  it('[挡住] a settings record that says discover is not read before "发现" has packs (S-P2)', () => {
+describe("packs: kept records", () => {
+  it("[挡住] a settings record of a kind there is none of is not read", () => {
     const source = readSource({ kind: "discover", entry: "<b>x</b>", repo: "y", commit: COMMIT });
     expect(source).toBeUndefined();
     expect(originOf({ builtin: false }, source).kind).toBe("gone");
@@ -190,7 +190,7 @@ describe("S-P1 review: kept records", () => {
   });
 });
 
-describe("S-P1 review: hidden characters in names still stop an install", () => {
+describe("packs: hidden characters in names still stop an install", () => {
   for (const name of ["a\u200bb", "abc\u202e", "abc\u2067", "a\u2066b"]) {
     it(`[挡住] ${JSON.stringify(name)}`, () => {
       const { pack, problems } = checkPack(
@@ -203,7 +203,7 @@ describe("S-P1 review: hidden characters in names still stop an install", () => 
   }
 });
 
-describe("S-P1 review: an update from a repository that moved to another account", () => {
+describe("packs: an update from a repository that moved to another account", () => {
   it("[挡住] the update dialog warns when GitHub now says another owner", async () => {
     const { originDiffers } = await import("./packText.ts");
     const pack = { id: "lin/x", name: "X", version: "1.0.0", author: { name: "Lin" } } as never;
@@ -223,7 +223,7 @@ describe("S-P1 review: an update from a repository that moved to another account
   });
 });
 
-describe("S-P1 review: the newest tag of a repository with many", () => {
+describe("packs: the newest tag of a repository with many", () => {
   it("[挡住] tags are read page by page, so the newest is found past the first hundred", async () => {
     const names = Array.from({ length: 250 }, (_, index) => `v1.0.${index}`);
     const asked: string[] = [];

@@ -573,8 +573,8 @@ export class OverlayEditor {
   }
 
   /**
-   * The safe area of the master format, as a dashed frame inside the picture, also while it plays
-   * (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5.2). Nothing of an export.
+   * The safe area of the master format, as a dashed frame inside the picture, also while it plays.
+   * Nothing of an export.
    */
   #safeArea(): Mark | undefined {
     const area = this.#sources.session.store?.getState().manifest.formats[0]?.safeArea;
@@ -651,7 +651,10 @@ export class OverlayEditor {
     return x >= REACH && y >= REACH && x <= this.#width - REACH && y <= this.#height - REACH;
   }
 
-  /** Whether the handles of a clip can change anything now: not on a locked track, not while comparing. */
+  /**
+   * Whether the handles of a clip can change anything now: not on a locked track, not while
+   * comparing.
+   */
   #isChangeable({ layer }: Placed): boolean {
     const { timeline, trials } = this.#sources;
     if (trials.getSnapshot().comparing) return false;

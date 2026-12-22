@@ -1,5 +1,5 @@
 import type { SavedChatSummary } from "@animaquill/host";
-import { Check, ChevronDown, CloudOff, LoaderCircle, Search } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, Search } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -23,13 +23,13 @@ import { titleOf } from "./title.ts";
 const SHOWN = 10;
 
 /**
- * The title of the conversation (docs/design/chat-panel.md of AnimaQuill Cloud, 2.1–2.2), with ⌄:
- * a click opens the conversations under it, a double click changes its name in place (Enter keeps
- * it, Esc does not). The switcher does not cover the conversation: a search on top, which finds
- * what was said in any of them; the newest, today and earlier, each with when it changed, a
- * spinner for the one that runs, a dot for one that waits for people, a tick for this one; at its
- * foot the page of all of them. Any of them opens while others run: those go on where they are.
- * A dot before the title says another conversation has something for people.
+ * The title of the conversation, with ⌄: a click opens the conversations under it, a double click
+ * changes its name in place (Enter keeps it, Esc does not). The switcher does not cover the
+ * conversation: a search on top, which finds what was said in any of them; the newest, today and
+ * earlier, each with when it changed, a spinner for the one that runs, a dot for one that waits for
+ * people, a tick for this one; at its foot the page of all of them. Any of them opens while others
+ * run: those go on where they are. A dot before the title says another conversation has something
+ * for people.
  */
 export function TitleSwitcher(props: {
   readonly title: string;
@@ -260,16 +260,6 @@ function Switcher(props: {
           ) : null}
         </span>
         <span className={styles.optionTitle}>{titleOf(t, chat_)}</span>
-        {chat_.unsent && (
-          <span
-            className={styles.unsent}
-            role="img"
-            aria-label={t("chat.list.unsent")}
-            title={t("chat.list.unsent")}
-          >
-            <CloudOff size={12} aria-hidden />
-          </span>
-        )}
         <span className={styles.ago}>
           {running
             ? t("chat.switcher.running")

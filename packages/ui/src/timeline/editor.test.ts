@@ -1422,7 +1422,6 @@ describe("onto another clip, with neither overwriting nor inserting", () => {
           id: "film",
           asset: {
             path: "assets/film",
-            storage: "local",
             name: "影片",
             kind: "video",
             info: { duration: "2", hasAudio: true },
@@ -3199,7 +3198,7 @@ describe("changing the project from the keyboard and menus", () => {
           type: "asset.add",
           params: {
             id,
-            asset: { path: `assets/${id}`, storage: "local", name: `${id} 文件`, ...asset },
+            asset: { path: `assets/${id}`, name: `${id} 文件`, ...asset },
           },
         });
       add("pic", { kind: "image" });
@@ -4987,7 +4986,6 @@ describe("only the picture or only the sound of a video", () => {
         id: "film",
         asset: {
           path: "assets/film",
-          storage: "local",
           kind: "video",
           info: { duration: "2", hasAudio: true },
         },
@@ -5015,7 +5013,7 @@ describe("only the picture or only the sound of a video", () => {
     const { editor, clips, store } = await withFilm();
     store.execute({
       type: "asset.add",
-      params: { id: "song", asset: { path: "assets/song", storage: "local", kind: "audio" } },
+      params: { id: "song", asset: { path: "assets/song", kind: "audio" } },
     });
     editor.addMedia({ kind: "asset", id: "song", only: "video" });
     expect(clips().map(({ source }) => source.kind)).toEqual(["audio"]);
@@ -5293,7 +5291,6 @@ describe("inserting and ripple trims", () => {
           id: "film",
           asset: {
             path: "assets/film",
-            storage: "local",
             name: "film",
             kind: "video",
             info: { duration: "4", hasAudio: true },
@@ -5471,7 +5468,7 @@ describe("inserting and ripple trims", () => {
       type: "asset.add",
       params: {
         id: "pic",
-        asset: { path: "assets/pic", storage: "local", name: "pic", kind: "image" },
+        asset: { path: "assets/pic", name: "pic", kind: "image" },
       },
     });
     editor.chooseMedia({ kind: "asset", id: "pic" });
@@ -5482,7 +5479,7 @@ describe("inserting and ripple trims", () => {
       type: "asset.add",
       params: {
         id: "pic",
-        asset: { path: "assets/pic", storage: "local", name: "pic", kind: "image" },
+        asset: { path: "assets/pic", name: "pic", kind: "image" },
       },
     });
     expect(editor.hasChosenMedia).toBe(false);
@@ -5541,7 +5538,7 @@ describe("nudging, slipping, sliding and rolling", () => {
       type: "asset.add",
       params: {
         id: "film",
-        asset: { path: "assets/film", storage: "local", kind: "video", info: { duration: "10" } },
+        asset: { path: "assets/film", kind: "video", info: { duration: "10" } },
       },
     });
     const film = (id: string, start: number, duration: number, offset = 0, extra = {}) =>

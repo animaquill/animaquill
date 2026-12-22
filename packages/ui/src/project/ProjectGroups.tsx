@@ -17,7 +17,7 @@ import type { TFunction } from "i18next";
 import { Copy, Lock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { useProject, useRepositoryT, useWorkbench } from "../app/context.ts";
+import { useProject, useWorkbench } from "../app/context.ts";
 import { Choice, Segmented } from "../settings/parts.tsx";
 import settings from "../settings/Settings.module.css";
 import { frameSeconds } from "../timeline/frames.ts";
@@ -47,7 +47,6 @@ import {
   length,
   moment,
 } from "./parts.tsx";
-import type { Locked } from "./ProjectDialog.tsx";
 import styles from "./Project.module.css";
 import { copyText } from "../app/copy-text.ts";
 
@@ -59,7 +58,7 @@ type Language = Manifest["languages"][number];
 
 interface GroupProps {
   readonly store: ProjectStore;
-  readonly locked: Locked;
+  readonly locked: boolean;
 }
 
 const noSubscription = () => () => {};
@@ -67,89 +66,54 @@ const nothing = () => undefined;
 
 // ---- 常规
 
-/** Where the name of the project does not go, as the name row says: its repository and folder. */
-function useElsewhere(): { repository?: string; folder?: string } {
-  const { cloud, projectFolders } = useWorkbench();
-  const snapshot = useSyncExternalStore(
-    cloud?.subscribe ?? noSubscription,
-    cloud?.getSnapshot ?? nothing,
-  );
+/** The folder of the open project on this computer, which keeps its name whatever the project's is. */
+function useFolderName(): string | undefined {
+  const { projectFolders } = useWorkbench();
   const folders = useSyncExternalStore(
     projectFolders?.subscribe ?? noSubscription,
     projectFolders?.getSnapshot ?? nothing,
   );
-  const watch = snapshot?.kind === "linked" ? snapshot.repository : undefined;
-  const archive = useSyncExternalStore(
-    watch?.subscribe ?? noSubscription,
-    watch?.getSnapshot ?? nothing,
-  );
-  const repository =
-    snapshot?.kind === "linked"
-      ? (archive?.status?.repository?.fullName ?? snapshot.link.repository?.fullName ?? undefined)
-      : undefined;
-  const folder = folders?.open?.record.folder.name;
-  return {
-    ...(repository !== undefined && { repository }),
-    ...(folder !== undefined && { folder }),
-  };
+  return folders?.open?.record.folder.name;
 }
 
-/** When the project was made and last changed, as far as anything here knows. */
-function useTimes(): { created?: number; updated?: number } {
+/** When the project last changed, as far as this browser knows. */
+function useUpdatedAt(): number | undefined {
   const workbench = useWorkbench();
-  const [times, setTimes] = useState<{ created?: number; updated?: number }>({});
+  const [updated, setUpdated] = useState<number>();
   useEffect(() => {
     let live = true;
-    void (async () => {
-      const summary = await workbench.cloud?.summaryOfOpen();
-      const key = workbench.session.key;
-      const kept = summary
-        ? undefined
-        : (await workbench.projects.list().catch(() => [])).find((each) => each.id === key);
-      if (!live) return;
-      const created = summary?.createdAt;
-      const updated = summary?.updatedAt ?? kept?.updatedAt;
-      setTimes({
-        ...(created !== undefined && { created }),
-        ...(updated !== undefined && { updated }),
-      });
-    })();
+    const key = workbench.session.key;
+    void workbench.projects
+      .list()
+      .catch(() => [])
+      .then((list) => live && setUpdated(list.find((each) => each.id === key)?.updatedAt));
     return () => {
       live = false;
     };
   }, [workbench]);
-  return times;
+  return updated;
 }
 
-export function GeneralGroup({ store, locked }: GroupProps) {
+export function GeneralGroup({ store, locked: disabled }: GroupProps) {
   const { projectEdits, notifications } = useWorkbench();
   const { t } = useTranslation();
-  // Of where its repository is: one of the server's own has no name of its own to speak of.
-  const repositoryT = useRepositoryT();
   const state = useProject(store);
-  const elsewhere = useElsewhere();
-  const times = useTimes();
+  const folder = useFolderName();
+  const updatedAt = useUpdatedAt();
   if (!state) return null;
   const { manifest } = state;
-  const disabled = locked.locked;
-  const nameHelp = [
-    elsewhere.repository !== undefined &&
-      repositoryT("projectProps.general.nameRepository", { repository: elsewhere.repository }),
-    elsewhere.folder !== undefined &&
-      t("projectProps.general.nameFolder", { folder: elsewhere.folder }),
-  ].filter(Boolean);
   return (
     <Group title={t("projectProps.groups.general")}>
       <Row
         id="name"
         name={t("projectProps.general.name")}
         help={
-          nameHelp.length > 0
-            ? t("projectProps.general.nameHelpElsewhere", {
-                where: nameHelp.join(t("projectProps.and")),
+          folder === undefined
+            ? t("projectProps.general.nameHelp")
+            : t("projectProps.general.nameHelpFolder", {
+                folder,
                 interpolation: { escapeValue: false },
               })
-            : t("projectProps.general.nameHelp")
         }
       >
         <CommitText
@@ -179,7 +143,7 @@ export function GeneralGroup({ store, locked }: GroupProps) {
         }
       />
       <CreditsRow credits={manifest.credits ?? []} disabled={disabled} />
-      <TagsRow tags={manifest.tags ?? []} disabled={locked.why === "platform"} />
+      <TagsRow tags={manifest.tags ?? []} />
       <Heading>{t("projectProps.readOnly")}</Heading>
       <Row id="id" name={t("projectProps.general.id")} help={t("projectProps.general.idHelp")}>
         <code className={styles.code}>{manifest.id}</code>
@@ -204,17 +168,8 @@ export function GeneralGroup({ store, locked }: GroupProps) {
           })}
         </span>
       </Row>
-      <Row
-        id="times"
-        name={t("projectProps.general.times")}
-        help={times.created === undefined ? t("projectProps.general.noCreated") : undefined}
-      >
-        <Facts
-          items={[
-            [t("projectProps.general.created"), moment(times.created)],
-            [t("projectProps.general.updated"), moment(times.updated)],
-          ]}
-        />
+      <Row id="updated" name={t("projectProps.general.updated")}>
+        <span className={settings.value}>{moment(updatedAt)}</span>
       </Row>
     </Group>
   );
@@ -294,10 +249,10 @@ function CreditsRow({ credits, disabled }: { credits: readonly Credit[]; disable
 
 /**
  * The tags of the project, each with its colour, and whether it locks the project: only people
- * change them, and locking and unlocking are asked about first (5.2). They stay changeable while a
+ * change them, and locking and unlocking are asked about first. They stay changeable while a
  * tag locks the project, as that is the way to unlock it.
  */
-function TagsRow({ tags, disabled }: { tags: readonly Tag[]; disabled: boolean }) {
+function TagsRow({ tags }: { tags: readonly Tag[] }) {
   const { projectEdits, dialogs } = useWorkbench();
   const { t } = useTranslation();
   const set = (next: readonly Tag[]) => void projectEdits.setTags(next);
@@ -326,13 +281,11 @@ function TagsRow({ tags, disabled }: { tags: readonly Tag[]; disabled: boolean }
               <ColorPick
                 label={t("projectProps.tags.color", { name: tag.name })}
                 value={tag.color ?? "#8b949e"}
-                disabled={disabled}
                 onPick={(color) => change(index, { ...tag, color })}
               />
               <CommitText
                 label={t("projectProps.tags.name", { number: index + 1 })}
                 value={tag.name}
-                disabled={disabled}
                 className={styles.grow}
                 onCommit={(name) => {
                   if (name.trim() === "") return false;
@@ -344,7 +297,6 @@ function TagsRow({ tags, disabled }: { tags: readonly Tag[]; disabled: boolean }
                 <input
                   type="checkbox"
                   checked={tag.locked === true}
-                  disabled={disabled}
                   onChange={(event) => {
                     const { locked: _, ...rest } = tag;
                     change(index, event.target.checked ? { ...rest, locked: true } : rest);
@@ -354,7 +306,6 @@ function TagsRow({ tags, disabled }: { tags: readonly Tag[]; disabled: boolean }
               </label>
               <Small
                 label={t("projectProps.tags.remove", { name: tag.name })}
-                disabled={disabled}
                 onClick={() => set(tags.filter((_, at) => at !== index))}
               >
                 <Trash2 size={12} aria-hidden />
@@ -362,7 +313,7 @@ function TagsRow({ tags, disabled }: { tags: readonly Tag[]; disabled: boolean }
             </div>
           ))}
           <div>
-            <Small disabled={disabled} onClick={() => void add()}>
+            <Small onClick={() => void add()}>
               <Plus size={12} aria-hidden /> {t("projectProps.tags.add")}
             </Small>
           </div>
@@ -394,7 +345,7 @@ const draftOf = (format: ProjectFormat, index: number | undefined): FormatDraft 
   fps: format.fps,
 });
 
-export function PictureGroup({ store, locked }: GroupProps) {
+export function PictureGroup({ store, locked: disabled }: GroupProps) {
   const { projectEdits } = useWorkbench();
   const { t } = useTranslation();
   const state = useProject(store);
@@ -402,7 +353,6 @@ export function PictureGroup({ store, locked }: GroupProps) {
   if (!state) return null;
   const { manifest } = state;
   const { formats } = manifest;
-  const disabled = locked.locked;
   const fps = projectFrameRate(manifest);
 
   const save = async (edit: FormatDraft) => {
@@ -610,7 +560,7 @@ function FormatEditor(props: {
   );
 }
 
-/** The rate of editing: the common ones to pick, or one of people's own (5.3). */
+/** The rate of editing: the common ones to pick, or one of people's own. */
 function FrameRateRow({ fps, disabled }: { fps: string; disabled: boolean }) {
   const { projectEdits } = useWorkbench();
   const { t } = useTranslation();
@@ -687,7 +637,7 @@ function BackgroundRow({ state, disabled }: { state: ProjectState; disabled: boo
   );
 }
 
-/** The safe area of the master, which the preview draws as a frame (5.2). */
+/** The safe area of the master, which the preview draws as a frame. */
 function SafeAreaRow({
   formats,
   disabled,
@@ -787,12 +737,11 @@ export function SoundGroup({ store }: { readonly store: ProjectStore }) {
 
 // ---- 时间轴
 
-export function TimelinesGroup({ store, locked }: GroupProps) {
+export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
   const { projectEdits } = useWorkbench();
   const { t } = useTranslation();
   const state = useProject(store);
   if (!state) return null;
-  const disabled = locked.locked;
   const { timelines } = state.manifest;
   return (
     <Group title={t("projectProps.groups.timelines")}>
@@ -896,13 +845,12 @@ function versionWords(t: TFunction, name: string, state: ProjectState): string {
   return t("projectProps.versions.both", { language: language(first), format: format(second) });
 }
 
-export function LanguagesGroup({ store, locked }: GroupProps) {
+export function LanguagesGroup({ store, locked: disabled }: GroupProps) {
   const { projectEdits } = useWorkbench();
   const { t } = useTranslation();
   const state = useProject(store);
   const [adding, setAdding] = useState<{ id: string; name: string }>();
   if (!state) return null;
-  const disabled = locked.locked;
   const { languages } = state.manifest;
   const set = (next: readonly Language[]) => projectEdits.setLanguages(next);
   const versions = Object.entries(state.timelines).flatMap(([id, timeline]) =>
@@ -1054,16 +1002,15 @@ export function LanguagesGroup({ store, locked }: GroupProps) {
 
 // ---- 封面
 
-export function CoverGroup({ store, locked }: GroupProps) {
+export function CoverGroup({ store, locked: disabled }: GroupProps) {
   const workbench = useWorkbench();
   const { projectEdits, timeline: editor } = workbench;
   const { t } = useTranslation();
   const state = useProject(store);
   const picture = useCoverPicture();
   if (!state) return null;
-  const disabled = locked.locked;
   const { cover, timelines } = state.manifest;
-  const target = coverTarget(workbench, state);
+  const { key } = workbench.session;
   const named = (id: string) => state.timelines[id]?.name ?? id;
   const fromPlayhead = () => {
     const model = editor.getSnapshot().model;
@@ -1151,16 +1098,13 @@ export function CoverGroup({ store, locked }: GroupProps) {
               <span className={settings.note}>
                 {picture.chosen ? t("projectProps.cover.isChosen") : t("projectProps.cover.isAuto")}
               </span>
-              {target && workbench.canChooseCovers ? (
+              {key !== undefined && workbench.canChooseCovers ? (
                 <span className={styles.cellActions}>
-                  <Small disabled={disabled} onClick={() => void workbench.chooseCover(target)}>
+                  <Small disabled={disabled} onClick={() => void workbench.chooseCover(key)}>
                     {t("projectProps.cover.choose")}
                   </Small>
                   {picture.chosen && (
-                    <Small
-                      disabled={disabled}
-                      onClick={() => void workbench.restoreAutoCover(target)}
-                    >
+                    <Small disabled={disabled} onClick={() => void workbench.restoreAutoCover(key)}>
                       {t("projectProps.cover.restore")}
                     </Small>
                   )}
@@ -1174,25 +1118,6 @@ export function CoverGroup({ store, locked }: GroupProps) {
       />
     </Group>
   );
-}
-
-/** Where a cover people choose for the open project goes: as its card on the start page has it. */
-function coverTarget(
-  workbench: ReturnType<typeof useWorkbench>,
-  state: ProjectState,
-): { key: string; project: string | undefined; durationMs: number | undefined } | undefined {
-  const key = workbench.session.key;
-  if (key === undefined) return undefined;
-  const snapshot = workbench.cloud?.getSnapshot();
-  const own =
-    snapshot?.kind === "linked" && snapshot.made && workbench.cloud?.isOwn(snapshot.link) === true;
-  const main = state.manifest.timelines.find((id) => state.timelines[id]);
-  const timeline = main === undefined ? undefined : state.timelines[main];
-  return {
-    key,
-    project: own && snapshot?.kind === "linked" ? snapshot.link.project : undefined,
-    durationMs: timeline ? Math.round(toSeconds(timelineLength(timeline)) * 1000) : undefined,
-  };
 }
 
 /** The cover the start page shows for the open project, as this browser keeps it. */

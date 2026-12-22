@@ -74,7 +74,7 @@ const overshoots = (transition: TransitionRef, media: TransitionMedia): boolean 
 
 /**
  * Takes the transition away, as Delete on the timeline does. Another one takes its place from the
- * transitions tab, see docs/design/resource-panels.md, section 3: there is no button here for that.
+ * transitions tab: there is no button here for that.
  */
 function DeleteButton({ disabled, onDelete }: { disabled: boolean; onDelete: () => void }) {
   const { t } = useTranslation();

@@ -1,9 +1,7 @@
-/*
- * The card of what a turn changed (docs/design/chat-panel.md of AnimaQuill Cloud, 5.5): its title
- * with "对比" and "撤销这一轮", the first thing AI said of it, a row for each object, and at its foot
- * what people or others changed meanwhile and the problems. Rules start from a class of their own,
- * so that they go over the buttons of the chat as they are by default (`.panel button`).
- */
+/* The card of what a turn changed: its title with "对比" and "撤销这一轮", the first thing AI said
+   of it, a row for each object, and at its foot what people or others changed meanwhile and the
+   problems. Rules start from a class of their own, so that they go over the buttons of the chat as
+   they are by default (`.panel button`). */
 
 .card {
   display: flex;

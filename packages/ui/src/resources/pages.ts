@@ -5,8 +5,8 @@ import type { ProjectSession } from "../workbench/session.ts";
 /**
  * The tabs inside the resources tab: files of code, which the code editor shows, and the details of
  * other resources, side by side in the order they were opened. What is in the files is up to
- * `CodeDocuments`, this only follows which of them are open. Like the explorer, this is the state of
- * the window, not of the project, see docs/design/resource-panels.md.
+ * `CodeDocuments`, this only follows which of them are open. Like the explorer, this is the state
+ * of the window, not of the project.
  */
 
 export type ResourceTab =

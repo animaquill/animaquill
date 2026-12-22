@@ -10,11 +10,10 @@ import styles from "./AiSettings.module.css";
 const OWN_KIND = "openai-compatible";
 
 /**
- * Adding a service, as pi-web's picker of providers (docs/design/settings-and-properties.md of
- * AnimaQuill Cloud, 6.1): over the page, a search on top, a card for a server of one's own, then a
- * card for each service of the catalog, with how many models it has; those already added greyed.
- * A card picked adds the service at once, with the models recommended for it on, and opens it to
- * fill in the rest (the key, the address).
+ * Adding a service, as pi-web's picker of providers: over the page, a search on top, a card for a
+ * server of one's own, then a card for each service of the catalog, with how many models it has;
+ * those already added greyed. A card picked adds the service at once, with the models recommended
+ * for it on, and opens it to fill in the rest (the key, the address).
  */
 export function AddServicePicker(props: {
   /** A kind asked for from elsewhere, such as the chat: added right away. */
@@ -144,9 +143,13 @@ export function AddServicePicker(props: {
                   >
                     <span className={styles.cardText}>
                       <span>{kind.name}</span>
-                      {(added || count > 0) && (
+                      {(added || kind.blocksBrowsers || count > 0) && (
                         <span className={styles.cardSub}>
-                          {added ? t("ai.add.added") : t("ai.add.models", { count })}
+                          {added
+                            ? t("ai.add.added")
+                            : kind.blocksBrowsers
+                              ? t("ai.add.blocksBrowsers")
+                              : t("ai.add.models", { count })}
                         </span>
                       )}
                     </span>

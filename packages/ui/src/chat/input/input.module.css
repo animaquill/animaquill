@@ -1,9 +1,7 @@
-/*
- * The input of the chat (docs/design/chat-panel.md of AnimaQuill Cloud, 3): what is queued and why
- * nothing can go over one rounded card, "带上" under it. Every rule starts from `.area`, so that it
- * goes over the buttons of the chat as they are by default (`.panel button` of ChatPanel).
- * Narrow (under 380 the chat is about 320 wide) and wide go by the width of the chat, its container.
- */
+/* The input of the chat: what is queued and why nothing can go over one rounded card, "带上" under
+   it. Every rule starts from `.area`, so that it goes over the buttons of the chat as they are by
+   default (`.panel button` of ChatPanel). Narrow (under 380 the chat is about 320 wide) and wide go
+   by the width of the chat, its container. */
 
 .area {
   display: flex;

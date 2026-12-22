@@ -28,7 +28,6 @@ const WORDS: Readonly<Record<string, string>> = {
   "ai.packs.defaultName": "通用",
   "ai.packs.nameNotAllowed": "〔名字有不允许的字符〕",
   "ai.packs.origin.builtin": "内置",
-  "ai.packs.origin.discover": "发现",
   "ai.packs.origin.local": "本机",
   "ai.packs.origin.github": "GitHub",
   "ai.packs.origin.gone": "已卸载",
@@ -260,16 +259,11 @@ describe("5 存放", () => {
       expect(check.pack, name).toBeUndefined();
     }
     expect(packs.installedOf("mallory/other")).toBeUndefined();
-    // Where it says it is from is never a word of the pack: only the four kinds of the record.
-    const origins = (["builtin", "discover", "local", "gone"] as const).map((kind) =>
-      originText(t, { kind }),
-    );
+    // Where it says it is from is never a word of the pack: only the kinds of the record.
+    const origins = (["builtin", "local", "gone"] as const).map((kind) => originText(t, { kind }));
     origins.push(originText(t, { kind: "github", owner: undefined, repo: undefined }));
-    expect(origins).toEqual(["内置", "发现", "本机", "已卸载", "GitHub"]);
+    expect(origins).toEqual(["内置", "本机", "已卸载", "GitHub"]);
     expect(originOf(fake, { kind: "folder", name: "内置" })).toEqual({ kind: "local" });
-    expect(
-      originOf(fake, { kind: "discover", entry: "内置", repo: "内置", commit: COMMIT }),
-    ).toEqual({ kind: "discover" });
   });
 
   it("[挡住] 改写设置冒充来源：记录里的账号名不是 GitHub 账号的样子就不认，地址也认不出时只写 GitHub", async () => {

@@ -43,10 +43,10 @@ const COMMANDS = {
 } as const;
 
 /**
- * Where people write to AI (docs/design/chat-panel.md of AnimaQuill Cloud, 3): one rounded card
- * with what a message keeps of the editor ("带上") and the pictures at its top, the words, and a
- * row of "+", the switch "先出方案" where it is on, the model and one round button to send, stop or
- * queue. Over the card what is queued and why a message cannot go.
+ * Where people write to AI: one rounded card with what a message keeps of the editor ("带上") and
+ * the pictures at its top, the words, and a row of "+", the switch "先出方案" where it is on, the
+ * model and one round button to send, stop or queue. Over the card what is queued and why a message
+ * cannot go.
  *
  * The words: a box that grows with them (1 to about 10 lines), whose draft is kept for each
  * conversation in the memory of the window, with its pictures. Enter sends (or Ctrl+Enter, as
@@ -156,7 +156,7 @@ export const InputArea = forwardRef<
   const choose = () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/*";
+    input.accept = "image/* ";
     input.multiple = true;
     input.addEventListener("change", () => addFiles([...(input.files ?? [])]));
     input.click();
@@ -344,7 +344,7 @@ export const InputArea = forwardRef<
   };
   const sendKeys = combo(withMod ? "mod+enter" : "enter") ?? "";
 
-  // `/` and `@` (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): a menu where the caret is.
+  // `/` and `@`: a menu where the caret is.
   const savedHere = saved.some((each) => each.id === id);
   const compactable = shown.conversation?.compactable === true;
   /** Why a command cannot be used now, which the menu says at it. */
@@ -379,16 +379,13 @@ export const InputArea = forwardRef<
   });
   const menu = completion.view;
 
-  // Another tab of this browser has the conversation, or online another window of the person's
-  // anywhere: here it is to read, until people take it.
+  // Another tab of this browser has the conversation: here it is to read, until people take it.
   if (shown.elsewhere) {
     return (
       <div className={styles.area}>
         <div className={styles.elsewhere} role="status" data-testid="chat-elsewhere">
           <AppWindow size={14} aria-hidden className={styles.elsewhereIcon} />
-          <span className={styles.elsewhereText}>
-            {t(chat.reach === "account" ? "chat.elsewhere.textOnline" : "chat.elsewhere.text")}
-          </span>
+          <span className={styles.elsewhereText}>{t("chat.elsewhere.text")}</span>
           <button
             type="button"
             className={styles.elsewhereTake}

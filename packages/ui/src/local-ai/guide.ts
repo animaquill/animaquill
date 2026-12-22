@@ -1,7 +1,7 @@
 /**
- * What the guide to the AI tools on this computer gives people to copy, and the links that add
- * the local MCP to a tool in one click (docs/design/mcp.md, 6.16a). Each as the tool's own
- * documentation has it, checked 2026-11-15 (guide.test.ts names where):
+ * What the guide to the AI tools on this computer gives people to copy, and the links that add the
+ * local MCP to a tool in one click. Each as the tool's own documentation has it, checked 2026-11-15
+ * (guide.test.ts names where):
  *
  * - Claude Code: plugins from a marketplace, and `claude mcp add` (code.claude.com/docs/en/
  *   plugin-marketplaces, /mcp). Its documentation says nothing of `cmd /c` on Windows any more.

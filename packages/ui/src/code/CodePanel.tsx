@@ -197,7 +197,7 @@ function CompareHost({ tab }: { tab: Extract<PageTab, { kind: "compare" }> }) {
     loadCodeEditor().then(
       ({ DiffView }) => {
         if (over.signal.aborted || !place.current) return;
-        view = new DiffView(place.current, { path, ours: before, theirs: after, readOnly: true });
+        view = new DiffView(place.current, { path, before, after });
         setStage("ready");
       },
       (error: unknown) => {

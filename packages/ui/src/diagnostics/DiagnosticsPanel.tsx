@@ -1,5 +1,5 @@
-import { Circle, Copy, Download, Send, Square, Trash2 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { Circle, Copy, Download, Square, Trash2 } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { ErrorList } from "./ErrorList.tsx";
@@ -135,46 +135,30 @@ function Finished({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
   const workbench = useWorkbench();
   const { diagnostics } = workbench;
   const { t } = useTranslation();
-  const [sending, setSending] = useState(false);
-  const { report, sentId } = snapshot;
+  const { report } = snapshot;
   if (!report) return null;
-
-  const send = () => {
-    setSending(true);
-    void workbench.sendDiagnostics().finally(() => setSending(false));
-  };
 
   return (
     <section className={styles.finished}>
-      {sentId === undefined ? (
-        <>
-          <p>{t(workbench.canSendDiagnostics ? "diagnostics.sendNote" : "diagnostics.saveNote")}</p>
-          <div className={styles.actions}>
-            {workbench.canSendDiagnostics && (
-              <button type="button" className={styles.primary} disabled={sending} onClick={send}>
-                <Send size={14} />
-                {t(sending ? "diagnostics.sending" : "diagnostics.send")}
-              </button>
-            )}
-            <button type="button" onClick={() => workbench.saveDiagnostics()}>
-              <Download size={14} />
-              {t("diagnostics.save")}
-            </button>
-            <button type="button" onClick={() => diagnostics.discard()}>
-              <Trash2 size={14} />
-              {t("diagnostics.discard")}
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className={styles.actions}>
-          <span role="status">{t("diagnostics.sent", { id: sentId })}</span>
-          <button type="button" onClick={() => void navigator.clipboard?.writeText(sentId)}>
-            <Copy size={14} />
-            {t("diagnostics.copy")}
-          </button>
-        </div>
-      )}
+      <p>{t("diagnostics.reportNote")}</p>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => void workbench.copyReport(report)}
+        >
+          <Copy size={14} />
+          {t("diagnostics.copy")}
+        </button>
+        <button type="button" onClick={() => workbench.saveDiagnostics()}>
+          <Download size={14} />
+          {t("diagnostics.save")}
+        </button>
+        <button type="button" onClick={() => diagnostics.discard()}>
+          <Trash2 size={14} />
+          {t("diagnostics.discard")}
+        </button>
+      </div>
       <details>
         <summary>{t("diagnostics.showReport")}</summary>
         <pre>{JSON.stringify(report, undefined, 2)}</pre>
@@ -183,7 +167,7 @@ function Finished({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
   );
 }
 
-/** Starts and ends a recording, shows what it finds, and what would be sent before it is. */
+/** Starts and ends a recording, and shows what it finds, with the whole report. */
 export function DiagnosticsPanel() {
   const workbench = useWorkbench();
   const { diagnostics } = workbench;

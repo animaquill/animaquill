@@ -1,4 +1,3 @@
-import { UploadMark, useAssetMarks, usePlaceMenu } from "../storage/marks.tsx";
 import { Boxes, FolderTree, Library, TriangleAlert } from "lucide-react";
 import {
   useEffect,
@@ -46,9 +45,9 @@ const TYPES: readonly string[] = [
  * The explorer: every resource and where it is from, on the left the sources, on the right what one
  * of them has. A click opens a resource in the resources tab: the code of a scene or a sound, the
  * details of anything else, where it is looked after: renamed, tagged, replaced, taken away, and
- * found again when it is missing. The menu of a resource has the same. Each change goes through
- * the commands, so AI can do the same. Resources go onto the timeline by dragging, as from the tabs
- * that find them. See docs/design/resource-panels.md, section 1.
+ * found again when it is missing. The menu of a resource has the same. Each change goes through the
+ * commands, so AI can do the same. Resources go onto the timeline by dragging, as from the tabs
+ * that find them.
  */
 export function ExplorerPanel() {
   const workbench = useWorkbench();
@@ -102,32 +101,16 @@ export function ExplorerPanel() {
     [node, own, transitions, fades, effects, soundEffects, used, gone],
   );
   const actions = useResourceActions();
-  const placeMenu = usePlaceMenu();
-  const marks = useAssetMarks();
-  const markOf = ({ data }: Resource<ExplorerItem>) =>
-    data.kind === "project" && data.item.kind === "asset" ? (
-      <UploadMark mark={marks.get(data.item.id)} />
-    ) : undefined;
-  const assetsOf = (chosen: readonly Resource<ExplorerItem>[]) =>
-    chosen.flatMap(({ data }) =>
-      data.kind === "project" && data.item.kind === "asset" ? [data.item.id] : [],
-    );
-  const menu = (resource: Resource<ExplorerItem>, chosen: readonly Resource<ExplorerItem>[]) => {
-    const place = placeMenu(assetsOf(chosen));
-    // Of more than one: only what goes for all of them.
-    if (chosen.length > 1) return place ? [[place]] : [];
-    return [
-      [
-        {
-          id: "details",
-          label: t("explorer.actions.details"),
-          run: () => workbench.openResourcePage(resource.id, resource.name),
-        },
-      ],
-      ...(place ? [[place]] : []),
-      ...actions(resource),
-    ];
-  };
+  const menu = (resource: Resource<ExplorerItem>) => [
+    [
+      {
+        id: "details",
+        label: t("explorer.actions.details"),
+        run: () => workbench.openResourcePage(resource.id, resource.name),
+      },
+    ],
+    ...actions(resource),
+  ];
 
   const noteOf = (at: ExplorerNode): string | undefined => {
     if (at === "missing")
@@ -170,8 +153,6 @@ export function ExplorerPanel() {
                 onSelect={(resource) => explorer.select(resource.id)}
                 onActivate={(resource) => workbench.openResource(resource.id, resource.name)}
                 menu={menu}
-                multiple
-                mark={markOf}
                 {...(node === "missing" && { empty: t("explorer.noMissing") })}
                 {...(node === "project.effects" && { empty: t("explorer.emptyUsed.effects") })}
                 {...(node === "project.soundEffects" && {

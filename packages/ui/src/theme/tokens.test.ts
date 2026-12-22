@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 /**
  * The colours of the two themes (theme/tokens.css): every colour the light theme needs has a value
  * there, and words are readable on what they are on, as WCAG asks: a contrast of 4.5:1, or 3:1 for
- * large words (docs/design/settings-and-properties.md of AnimaQuill Cloud, S-E).
+ * large words.
  */
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
@@ -98,7 +98,6 @@ const TEXTS = [
   "trial",
   "danger-text",
   "success",
-  "cloud",
   "local",
 ];
 

@@ -4,11 +4,10 @@ import { MAX_MESSAGE, type AgentCard, type SendOutcome } from "@animaquill/tools
 import { cleanName, IDLE_WORDS } from "./relay.ts";
 
 /**
- * What the windows of a browser carry for each other (chat6 technical design of AnimaQuill Cloud,
- * 6.2, see `AgentPost`): messages, cards and what came of a message, as this editor writes them,
- * and read back as nothing more than what it would write. What another window wrote is read as if
- * it came from anywhere: an editor of another version may have written it, or anything else of the
- * site.
+ * What the windows of a browser carry for each other (see `AgentPost`): messages, cards and what
+ * came of a message, as this editor writes them, and read back as nothing more than what it would
+ * write. What another window wrote is read as if it came from anywhere: an editor of another
+ * version may have written it, or anything else of the site.
  */
 
 /** How long a message that waited for one whose window went away still starts a turn of its own. */
@@ -60,12 +59,7 @@ const ACCEPTS = new Set<AgentCard["accepts"]>(["yes", "ask", "no"]);
  * A card another window said of one it has, as the list shows it: only what a card has; one whose
  * window went away is away. Its id is the one it was kept by, whatever the card says.
  */
-export function cardOf(
-  id: string,
-  card: unknown,
-  live: boolean,
-  where: "tab" | "elsewhere" = "tab",
-): AgentCard | undefined {
+export function cardOf(id: string, card: unknown, live: boolean): AgentCard | undefined {
   if (!isRecord(card)) return undefined;
   const { kind, name, state, doing, changed, accepts } = card;
   if (kind !== "chat" && kind !== "tool") return undefined;
@@ -87,8 +81,7 @@ export function cardOf(
     ...(live && typeof doing === "string" && doing && { doing: cleanName(doing, 200) }),
     changed: lines.map((line) => cleanName(line, 200)),
     accepts: accepts as AgentCard["accepts"],
-    // An AI tool of another window online is of the computer of that window, maybe not this one.
-    ...((kind === "chat" || where === "elsewhere") && { where }),
+    ...(kind === "chat" && { inOtherTab: true as const }),
   };
 }
 

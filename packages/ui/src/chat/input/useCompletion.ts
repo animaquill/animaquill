@@ -95,10 +95,10 @@ const placeText = (place: FoundPlace | undefined): string | undefined =>
   place?.timeline ?? place?.time;
 
 /**
- * `/` and `@` in the input box (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): what the menu
- * has where the caret is, and the keys it takes while it is open. ↑ ↓ go through it, Tab picks,
- * Enter picks once something was typed or chosen (a `/` alone is not a command yet), Esc closes it
- * for what that `/` or `@` started; keys while an input method composes are the input method's.
+ * `/` and `@` in the input box: what the menu has where the caret is, and the keys it takes while
+ * it is open. ↑ ↓ go through it, Tab picks, Enter picks once something was typed or chosen (a `/`
+ * alone is not a command yet), Esc closes it for what that `/` or `@` started; keys while an input
+ * method composes are the input method's.
  */
 export function useCompletion(
   box: RefObject<ChatInputHandle | null>,
@@ -273,8 +273,7 @@ export function useCompletion(
         }
         groups.push({ key: group.kind, name: t(`chat.complete.${group.kind}`), options });
       }
-      // Other conversations of the project, to ask by name (docs/design/ai-teamwork.md of
-      // AnimaQuill Cloud, 3): those that run first.
+      // Other conversations of the project, to ask by name: those that run first.
       const chats = conversationsFor(trigger.query);
       if (chats.length > 0) {
         groups.push({

@@ -94,7 +94,7 @@ async function setup(properties: Record<string, PropertyValue> = {}) {
   const audio = orderedTracks(main() as never).find(({ kind }) => kind === "audio")?.id as string;
   run("asset.add", {
     id: "tone",
-    asset: { kind: "audio", path: "assets/tone.wav", storage: "local", hash: "sha256-tone" },
+    asset: { kind: "audio", path: "assets/tone.wav", hash: "sha256-tone" },
   });
   run("clip.add", {
     timeline: "main",

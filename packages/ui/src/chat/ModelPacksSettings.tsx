@@ -14,20 +14,17 @@ import type { InstalledPack } from "./packs.ts";
 type InstallFrom = "github" | "folder" | "file";
 
 /**
- * The group of model packs in the settings, as pi-web's Plugins (docs/design/settings-and-
- * properties.md of AnimaQuill Cloud, 8.2), the same as the page of AI models beside it: the packs
- * on the left, those installed above AnimaQuill's own, "＋ 安装" at the bottom; on the right the
- * pack picked (`PackPage`), or the ways to install one. Only the packs: which model uses which is
- * chosen in the bubble of models. Updates are looked for as the page opens (see
- * `ModelPacks.lookForUpdates`). Where the settings are narrow, one at a time: the list, then what
- * was picked.
+ * The group of model packs in the settings, as pi-web's Plugins, the same as the page of AI models
+ * beside it: the packs on the left, those installed above AnimaQuill's own, "＋ 安装" at the
+ * bottom; on the right the pack picked (`PackPage`), or the ways to install one. Only the packs:
+ * which model uses which is chosen in the bubble of models. Updates are looked for as the page
+ * opens (see `ModelPacks.lookForUpdates`). Where the settings are narrow, one at a time: the list,
+ * then what was picked.
  */
 export function ModelPacksSettings() {
-  const { packs, settingsNav, ai } = useWorkbench();
+  const { packs, settingsNav } = useWorkbench();
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(packs.subscribe, packs.getSnapshot);
-  // While the backend that has them cannot be reached: seen, not changed, as the other pages.
-  const held = useSyncExternalStore(ai.subscribe, ai.getSnapshot).held === "offline";
   const place = useSyncExternalStore(settingsNav.subscribe, settingsNav.getSnapshot);
   const install = usePackInstall({
     onInstalled: (id) => settingsNav.go({ group: "packs", depth: 2, pack: id }),
@@ -95,7 +92,6 @@ export function ModelPacksSettings() {
           className={styles.treeAdd}
           aria-current={adding}
           data-testid="pack-add"
-          disabled={held}
           onClick={() => {
             install.clearFailure();
             settingsNav.go({ group: "packs", depth: 2, adding: true });
@@ -106,22 +102,11 @@ export function ModelPacksSettings() {
       </nav>
       <div className={styles.detail}>
         <div className={styles.detailInner}>
-          {held && (
-            <p
-              className={`${styles.held} ${styles.heldInPacks}`}
-              role="alert"
-              data-testid="ai-held"
-            >
-              {t("ai.held.offline")}
-            </p>
+          {adding ? (
+            <InstallPane install={install} />
+          ) : (
+            picked !== undefined && <PackPage key={picked} pack={picked} install={install} />
           )}
-          <fieldset className={styles.lock} disabled={held}>
-            {adding ? (
-              <InstallPane install={install} />
-            ) : (
-              picked !== undefined && <PackPage key={picked} pack={picked} install={install} />
-            )}
-          </fieldset>
         </div>
       </div>
       {install.element}

@@ -1,10 +1,10 @@
 import type { ChatEntry, MessageFrom } from "@animaquill/agent";
 
 /**
- * How conversations pass words to each other without going on forever (docs/design/ai-teamwork.md
- * of AnimaQuill Cloud, 3), as Claude Code's sessions do: a conversation that answered others five
- * turns in a row stops until people say something to it; the same words from the same one within
- * a minute go once; at most fifty wait for one conversation.
+ * How conversations pass words to each other without going on forever, as Claude Code's sessions
+ * do: a conversation that answered others five turns in a row stops until people say something to
+ * it; the same words from the same one within a minute go once; at most fifty wait for one
+ * conversation.
  */
 
 /** Turns in a row that messages of others start, before people have to say something. */

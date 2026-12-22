@@ -1,7 +1,6 @@
 /**
  * Finding out the hash of a file, which for a large video takes a while: in a worker where the
- * browser has one, so that the page goes on meanwhile, as while something plays. See the design of
- * local projects, section 5.
+ * browser has one, so that the page goes on meanwhile, as while something plays.
  */
 import { hashFile, hashingCopy, type HashOptions } from "@animaquill/media";
 import type { HashAnswer, HashRequest } from "./hash-worker.ts";

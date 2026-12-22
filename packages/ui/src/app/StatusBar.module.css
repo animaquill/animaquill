@@ -33,79 +33,36 @@
   background: var(--aq-bg-hover);
 }
 
-/* How the project stands with the platform: a cloud in front of the words where it is on it. */
-.cloud {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* The three statuses of saving: where it is, "本地", and how it is; then the platform's two. */
+/* How the open project is saved: where it is, and whether that has every change. */
 .saves {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.local,
-.save {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
+  min-width: 0;
   white-space: nowrap;
 }
 
-.local .name {
-  margin-left: -6px;
-}
-
-.saveLabel {
-  color: var(--aq-text-muted);
-}
-
-.save .saveWord {
-  color: var(--aq-text);
-}
-
-.placeIcon[data-place="folder"] {
+.placeIcon {
+  flex: none;
   color: var(--aq-local);
 }
 
-.placeIcon[data-place="cloud"] {
-  color: var(--aq-cloud);
+.about {
+  max-width: 260px;
+  margin: 0 0 10px;
+  color: var(--aq-text);
+  line-height: 1.5;
 }
 
-/* Saving into GitHub went wrong: it stands out, whatever the width. */
-.alert,
-.alert .saveLabel,
-.alert .saveWord {
-  color: var(--aq-on-alert);
-  font-weight: 600;
-}
-
-.alert {
-  background: var(--aq-alert);
-}
-
-.alert:hover {
-  color: var(--aq-on-alert);
-  background: var(--aq-alert);
-  filter: brightness(1.1);
-}
-
-/* Narrow: the words "本地" "云同步" "GitHub 仓库" go, the signs stay. */
-@media (max-width: 1100px) {
-  .saveLabel {
-    display: none;
-  }
-}
-
-/* Narrower still: only the signs, apart from an error, which keeps its word. */
-@media (max-width: 760px) {
-  .save:not(.alert) .saveWord {
-    display: none;
-  }
+.keepCopy {
+  min-height: 26px;
+  padding: 0 12px;
+  color: var(--aq-on-accent);
+  font: inherit;
+  background: var(--aq-accent);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
 .info {
@@ -242,24 +199,4 @@
 .keyRecording {
   margin-right: 4px;
   color: var(--aq-recording);
-}
-
-/* More is kept on the platform than may be, as the side bar of the start page says it. */
-.overDot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-left: 4px;
-  background: var(--aq-danger);
-  border-radius: 50%;
-}
-
-/* Said to whoever reads the page aloud, and shown nowhere: as how a move to GitHub goes. */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
 }

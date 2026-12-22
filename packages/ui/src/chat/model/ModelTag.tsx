@@ -19,10 +19,10 @@ export interface ModelTagHandle {
 }
 
 /**
- * The model of the conversation and how hard it reasons, as one tag at the end of the input card
- * (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): "GPT-6.1 Sol · 高", the name alone where
- * the model does not reason, its last word where the chat is narrow, yellow where the model was
- * turned off or its service taken away. It opens the bubble (`Alt+M`).
+ * The model of the conversation and how hard it reasons, as one tag at the end of the input card:
+ * "GPT-6.1 Sol · 高", the name alone where the model does not reason, its last word where the chat
+ * is narrow, yellow where the model was turned off or its service taken away. It opens the bubble
+ * (`Alt+M`).
  */
 export const ModelTag = forwardRef<
   ModelTagHandle,

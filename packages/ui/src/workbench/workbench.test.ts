@@ -2,13 +2,7 @@ import { builtinPanels } from "../panels/builtin.tsx";
 import type { PanelDefinition } from "./panels.ts";
 import { ProjectStore, aiTask, orderedTracks } from "@animaquill/core";
 import { memoryOrganizer } from "@animaquill/host";
-import type {
-  AccountAccess,
-  AccountSnapshot,
-  FolderAccess,
-  Host,
-  SignInOutcome,
-} from "@animaquill/host";
+import type { FolderAccess, Host } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryTarget, memorySource } from "../transfer/memory-folder.ts";
@@ -43,8 +37,6 @@ function setup(
   // People heard once that projects stay in this browser, see `Workbench.newProject`.
   const values = new Map<string, unknown>([["offline.browserProjects", 1]]);
   const host: Host = {
-    // Offline, and projects in this browser, as where it cannot write folders.
-    mode: "offline",
     ...more,
     projects: library,
     address: memoryAddress(),
@@ -82,13 +74,13 @@ const dialogOf = async (workbench: Workbench) => {
   return workbench.dialogs.getSnapshot();
 };
 
-/** Makes a project in the dialog that makes one, as people do: offline, in this browser. */
+/** Makes a project in the dialog that makes one, as people do, in this browser. */
 async function create(workbench: Workbench, name: string) {
   const creating = workbench.newProject();
   const asked = await dialogOf(workbench);
-  if (asked?.kind !== "create") throw new Error("No dialog that makes a project");
-  asked.create.setName(name);
-  await asked.create.submit();
+  if (asked?.kind !== "newProject") throw new Error("No dialog that makes a project");
+  asked.draft.setName(name);
+  await asked.draft.submit();
   await creating;
 }
 
@@ -697,7 +689,7 @@ describe("changing project", () => {
     await failToSave(workbench, library);
 
     const closing = workbench.closeProject();
-    expect((await dialogOf(workbench))?.title).toBe("project.unsavedTitle");
+    expect(await dialogOf(workbench)).toMatchObject({ title: "project.unsavedTitle" });
     workbench.dialogs.answer(false);
     await closing;
     expect(nameOf(workbench)).toBe("没保存上");
@@ -725,11 +717,11 @@ describe("changing project", () => {
     await failToSave(workbench, library);
     const creating = workbench.newProject();
     const asked = await dialogOf(workbench);
-    if (asked?.kind !== "create") throw new Error("No dialog that makes a project");
-    asked.create.setName("二");
-    void asked.create.submit();
+    if (asked?.kind !== "newProject") throw new Error("No dialog that makes a project");
+    asked.draft.setName("二");
+    void asked.draft.submit();
     await vi.waitFor(() =>
-      expect(workbench.dialogs.getSnapshot()?.title).toBe("project.unsavedTitle"),
+      expect(workbench.dialogs.getSnapshot()).toMatchObject({ title: "project.unsavedTitle" }),
     );
     workbench.dialogs.answer(false);
     await creating;
@@ -860,7 +852,7 @@ describe("changes that do not go through", () => {
     const addAsset = (store: ProjectStore | undefined) =>
       store?.execute({
         type: "asset.add",
-        params: { id: "a", asset: { kind: "image", path: "assets/a.png", storage: "local" } },
+        params: { id: "a", asset: { kind: "image", path: "assets/a.png" } },
       });
     const useAsset = (store: ProjectStore | undefined, options = {}) =>
       store?.execute(
@@ -895,7 +887,7 @@ describe("changes that do not go through", () => {
         { type: "project.rename", params: { name: "二" } },
         {
           type: "asset.add",
-          params: { id: "a", asset: { kind: "image", path: "assets/a.png", storage: "local" } },
+          params: { id: "a", asset: { kind: "image", path: "assets/a.png" } },
         },
       ]);
       useAsset(store, AI);
@@ -950,7 +942,7 @@ describe("code", () => {
   it("stays with unsaved code when people want that", async () => {
     const { workbench } = await withCode();
     const closing = workbench.closeProject();
-    expect((await dialogOf(workbench))?.title).toBe("code.leaveTitle");
+    expect(await dialogOf(workbench)).toMatchObject({ title: "code.leaveTitle" });
     workbench.dialogs.answer(undefined);
     await closing;
     expect(workbench.session.store).toBeDefined();
@@ -1100,43 +1092,6 @@ describe("problems", () => {
     workbench.dialogs.answer(true);
     await importing;
     expect(workbench.problems.getSnapshot().warnings).toBeGreaterThan(0);
-  });
-
-  it("of an import say in one line that files can come from where they are kept, also many", async () => {
-    const said = async (count: number) => {
-      const store = ProjectStore.create(createProject({ name: "文件夹里的项目" }));
-      const files = store.exportFiles().files;
-      const hash = "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU=";
-      const kept = (id: number) => ({
-        kind: "image",
-        path: `assets/${id}.png`,
-        storage: "platform",
-        hash,
-        size: 0,
-      });
-      const assets = Object.fromEntries(
-        Array.from({ length: count }, (_, id) => [`kept${id}`, kept(id)]),
-      );
-      const gone = { kind: "image", path: "assets/gone.png", storage: "local" };
-      files.set("assets.json", JSON.stringify({ assets: { ...assets, gone } }));
-      const { workbench } = setup({
-        ...noFolders,
-        chooseSource: async () => memorySource("文件夹", files),
-      });
-      const importing = workbench.importProject();
-      await vi.waitFor(() => expect(workbench.problems.getSnapshot().imported).toBe(true));
-      workbench.dialogs.answer(true);
-      await importing;
-      return workbench.problems.getSnapshot().problems.map(({ text }) => text);
-    };
-    expect(await said(1)).toEqual(
-      expect.arrayContaining(["problems.import.missing", "problems.import.elsewhere"]),
-    );
-    const many = await said(5);
-    expect(many.filter((text) => text.startsWith("problems.import.elsewhere"))).toEqual([
-      "problems.import.elsewhereMany",
-    ]);
-    expect(many).toContain("problems.import.missing");
   });
 });
 
@@ -1360,191 +1315,6 @@ describe("keys of AI services", () => {
     expect(report).not.toContain("SECRETSECRET");
     // How the editor runs is told by what happened, which never has a key in it.
     expect(JSON.stringify(workbench.diagnostics.trail.entries())).not.toContain("SECRETSECRET");
-  });
-});
-
-/** An account where the editor is hosted, which notes what the editor asks of it. */
-function fakeAccount(snapshot: AccountSnapshot = { status: "signedOut" }, outcome?: SignInOutcome) {
-  const asked: string[] = [];
-  let current = snapshot;
-  let told = outcome;
-  const account: AccountAccess & { failing: boolean } = {
-    failing: false,
-    subscribe: () => () => {},
-    getSnapshot: () => current,
-    refresh: async () => {},
-    takeOutcome() {
-      const taken = told;
-      told = undefined;
-      return taken;
-    },
-    signIn: () => void asked.push("signIn"),
-    installApp: () => void asked.push("installApp"),
-    async signOut() {
-      asked.push("signOut");
-      if (account.failing) throw new Error("offline");
-      current = { status: "signedOut" };
-    },
-  };
-  return { account, asked };
-}
-
-describe("leaving the page to sign in", () => {
-  it("keeps what is being tried first, and the project with its address", async () => {
-    const { account, asked } = fakeAccount();
-    const { workbench, trials, id } = await trying(noFolders, { account });
-    // Keeping takes a moment, and the page must not go before it is done.
-    let keptWhenLeaving: unknown;
-    trials.duringSave = () => new Promise((done) => setTimeout(done, 30));
-    workbench.properties.commit([
-      { owner: { clip: "c" }, path: "transform.x", op: "write", time: "1", value: 20 },
-    ]);
-    const signIn = account.signIn;
-    account.signIn = () => {
-      keptWhenLeaving = structuredClone([...(trials.kept.get(id)?.values() ?? [])]);
-      signIn();
-    };
-    await workbench.signIn();
-    expect(asked).toEqual(["signIn"]);
-    expect(JSON.stringify(keptWhenLeaving)).toContain("20");
-    expect(workbench.leavingPage).toBe(true);
-    expect(workbench.trials.notKept).toBe(false);
-    // Nothing closed: the page comes back to this project.
-    expect(workbench.session.store?.getState().manifest.id).toBe(id);
-    expect(countOf(workbench)).toBe(1);
-  });
-
-  it("keeps code that is not saved first, without saving it, and without asking", async () => {
-    const { account, asked } = fakeAccount();
-    const { workbench, drafts } = setup(noFolders, { account });
-    await create(workbench, "项目");
-    const store = workbench.session.store as ProjectStore;
-    const id = store.getState().manifest.id;
-    await workbench.drafts.settle();
-    store.execute({ type: "file.write", params: { path: "code/a.js", text: "one" } });
-    workbench.code.open("code/a.js");
-    drafts.duringSave = () => new Promise((done) => setTimeout(done, 30));
-    let keptWhenLeaving: unknown;
-    const signIn = account.signIn;
-    account.signIn = () => {
-      keptWhenLeaving = structuredClone([...(drafts.kept.get(id)?.values() ?? [])]);
-      signIn();
-    };
-    workbench.code.edit("code/a.js", "mine");
-    await workbench.signIn();
-    expect(workbench.dialogs.getSnapshot()).toBeUndefined();
-    expect(asked).toEqual(["signIn"]);
-    expect(JSON.stringify(keptWhenLeaving)).toContain("mine");
-    expect(store.exportFiles().files.get("code/a.js")).toBe("one");
-    expect(workbench.code.hasUnsaved).toBe(true);
-  });
-
-  it("asks before leaving what could not be saved, and stays when told to", async () => {
-    const { account, asked } = fakeAccount();
-    const { workbench, library } = setup(noFolders, { account });
-    await create(workbench, "一");
-    await failToSave(workbench, library);
-    const leaving = workbench.signIn();
-    expect((await dialogOf(workbench))?.title).toBe("app.leaveUnsavedTitle");
-    workbench.dialogs.answer(false);
-    await leaving;
-    expect(asked).toEqual([]);
-    expect(workbench.leavingPage).toBe(false);
-
-    const again = workbench.signIn();
-    await dialogOf(workbench);
-    workbench.dialogs.answer(true);
-    await again;
-    expect(asked).toEqual(["signIn"]);
-    expect(workbench.leavingPage).toBe(true);
-    library.failing = false;
-    await workbench.session.trySave();
-  });
-
-  it("does not leave while something would stop halfway, such as bringing a project in", async () => {
-    const { account, asked } = fakeAccount();
-    const { workbench } = setup(noFolders, { account });
-    await create(workbench, "一");
-    vi.spyOn(workbench.transfer, "running", "get").mockReturnValue(true);
-    const leaving = workbench.installApp();
-    const dialog = await dialogOf(workbench);
-    expect(dialog).toMatchObject({ title: "app.leaveBusyTitle", noticeOnly: true });
-    workbench.dialogs.answer(true);
-    await leaving;
-    expect(asked).toEqual([]);
-    expect(workbench.leavingPage).toBe(false);
-  });
-
-  it("says how the sign-in that brought the page here ended, and offers the App where it is missing", async () => {
-    const { account, asked } = fakeAccount(
-      { status: "signedIn", name: "octo", appInstalled: false },
-      "signedIn",
-    );
-    const { workbench } = setup(noFolders, { account });
-    await workbench.load();
-    await vi.waitFor(() => expect(notices(workbench)).toEqual(["account.signedInWithoutApp"]));
-    const [notice] = workbench.notifications.getSnapshot();
-    expect(notice?.actions?.map((action) => action.label)).toEqual(["account.install"]);
-    notice?.actions?.[0]?.run();
-    await vi.waitFor(() => expect(asked).toEqual(["installApp"]));
-  });
-
-  it("says nothing more once the App is there, and what went wrong when it did", async () => {
-    const installed = setup(noFolders, {
-      account: fakeAccount({ status: "signedIn", name: "octo", appInstalled: true }, "signedIn")
-        .account,
-    });
-    await installed.workbench.load();
-    await vi.waitFor(() => expect(notices(installed.workbench)).toEqual(["account.signedIn"]));
-    const failed = setup(noFolders, { account: fakeAccount(undefined, "expired").account });
-    await failed.workbench.load();
-    await vi.waitFor(() => expect(notices(failed.workbench)).toEqual(["account.outcome.expired"]));
-    const nothing = setup(noFolders, { account: fakeAccount().account });
-    await nothing.workbench.load();
-    await Promise.resolve();
-    expect(notices(nothing.workbench)).toEqual([]);
-  });
-
-  it("signs out without leaving, and says when that did not work", async () => {
-    const { account, asked } = fakeAccount({
-      status: "signedIn",
-      name: "octo",
-      appInstalled: true,
-    });
-    const { workbench } = setup(noFolders, { account });
-    account.failing = true;
-    await workbench.signOut();
-    expect(notices(workbench)).toEqual(["account.signOutFailed"]);
-    account.failing = false;
-    await workbench.signOut();
-    expect(notices(workbench)).toEqual(["account.signOutFailed", "account.signedOut"]);
-    expect(asked).toEqual(["signOut", "signOut"]);
-    expect(workbench.leavingPage).toBe(false);
-  });
-
-  it("is not there without accounts", async () => {
-    const { workbench } = setup();
-    expect(workbench.account).toBeUndefined();
-    await workbench.signIn();
-    await workbench.signOut();
-    expect(workbench.leavingPage).toBe(false);
-  });
-});
-
-describe("a platform to keep projects in step with", () => {
-  it("is there only with an account, which is how people get to it", async () => {
-    const { MemoryPlatform, TestCloudBrowser } = await import("../cloud/cloud-support.ts");
-    const cloud = new TestCloudBrowser(new MemoryPlatform(), "ada").access({
-      isAlive: () => true,
-      asleep: false,
-    });
-    const without = setup(noFolders, { cloud });
-    expect(without.workbench.cloud).toBeUndefined();
-    expect(without.workbench.actions.get("cloud.saveToFolder")).toBeUndefined();
-    const { account } = fakeAccount();
-    const withAccount = setup(noFolders, { mode: "online", cloud, account });
-    expect(withAccount.workbench.cloud).toBeDefined();
-    expect(withAccount.workbench.actions.get("cloud.saveToFolder")).toBeDefined();
   });
 });
 

@@ -30,8 +30,8 @@ import {
 
 /**
  * Where a transition that people pick in the transitions tab goes on the timeline, and the commands
- * that put it there: dragged onto a clip or a cut, or clicked with something selected. See
- * docs/design/resource-panels.md, section 3. Nothing here touches the DOM or the project.
+ * that put it there: dragged onto a clip or a cut, or clicked with something selected. Nothing here
+ * touches the DOM or the project.
  */
 
 /** What the project writes for a transition, apart from how long it is and how it goes. */
@@ -372,8 +372,7 @@ function soundCut(model: TimelineModel, from: ClipBox, to: ClipBox) {
 /**
  * New joins of pictures bring a cross-fade of their sound along, in the same step, where the sound
  * linked to the two clips meets at the same cut: a `fade` of sound, as long as sound has it. A cut
- * of sound that the calls have already is left as they have it. See docs/design/transitions.md,
- * section 6.
+ * of sound that the calls have already is left as they have it.
  */
 function withSoundAlong(
   model: TimelineModel,
@@ -620,7 +619,7 @@ const canJoin = (model: TimelineModel, row: Row, from: ClipBox, to: ClipBox) =>
  * What a click on a transition does with what is selected, as commands of one step: a transition
  * that is selected becomes it, as long as it was; the clips selected get one that comes in at their
  * start and one that goes out at their end, and each pair of them that touch gets one that goes
- * between them there. See docs/design/resource-panels.md, section 7.
+ * between them there.
  */
 export function attachCalls(
   model: TimelineModel,

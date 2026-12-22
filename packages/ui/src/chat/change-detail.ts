@@ -27,10 +27,10 @@ import {
 import type { TurnChange } from "./summary.ts";
 
 /**
- * What one line of the card of a task shows when it opens (S-D1, the design of changes and gates,
- * section 1): each field it changed before and after, keys as two curves, code line by line, and
- * where the picture changed, the moment to show before and after. All from the undo log of the task
- * (`ProjectStore.beforeAfterOf`), which only this device has: without it a line does not open.
+ * What one line of the card of a task shows when it opens: each field it changed before and after,
+ * keys as two curves, code line by line, and where the picture changed, the moment to show before
+ * and after. All from the undo log of the task (`ProjectStore.beforeAfterOf`), which only this
+ * device has: without it a line does not open.
  */
 
 export interface FieldDetail {

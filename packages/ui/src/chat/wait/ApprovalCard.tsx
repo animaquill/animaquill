@@ -11,12 +11,12 @@ import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
 
 /**
- * The change a task waits to make while people want to be asked first ("AI 改项目前先问我", S-D4;
- * docs/design/chat-panel.md of AnimaQuill Cloud, 6.1), the last thing of its turn: each place as it
- * would be once written, each row opening to before and after as on the card of changes, and three
- * answers: not allowed (Esc), all of this turn, allowed (Enter). What people type meanwhile in the
- * box of the chat does not allow it and goes to AI with it (`ChatSession.declineWith`). The first
- * change of the task that waits; the next one shows once this one is answered.
+ * The change a task waits to make while people want to be asked first ("AI 改项目前先问我"), the
+ * last thing of its turn: each place as it would be once written, each row opening to before and
+ * after as on the card of changes, and three answers: not allowed (Esc), all of this turn, allowed
+ * (Enter). What people type meanwhile in the box of the chat does not allow it and goes to AI with
+ * it (`ChatSession.declineWith`). The first change of the task that waits; the next one shows once
+ * this one is answered.
  */
 export function TaskApproval({ task }: { readonly task: string }) {
   const { chat } = useWorkbench();

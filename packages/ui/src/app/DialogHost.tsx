@@ -9,17 +9,8 @@ import {
 import { useTranslation } from "react-i18next";
 import type { DialogRequest, FormAnswer, ProgressRequest } from "../workbench/dialogs.ts";
 import { useWorkbench } from "./context.ts";
-import { OpenRepositoryDialog } from "./OpenRepositoryDialog.tsx";
 import { NewProjectDialog } from "./NewProjectDialog.tsx";
-import { ConflictsDialog } from "./ConflictsDialog.tsx";
-import { ReconcileDialog } from "./ReconcileDialog.tsx";
 import styles from "./DialogHost.module.css";
-import { RepositoryDialog } from "./RepositoryDialog.tsx";
-import { MoveDialog } from "./MoveDialog.tsx";
-import { MoveManyDialog } from "./MoveManyDialog.tsx";
-import { MovedCopyDialog } from "./MovedCopyDialog.tsx";
-import { PlacesDialog } from "../storage/PlacesDialog.tsx";
-import { PlatformFullDialog } from "../storage/PlatformFullDialog.tsx";
 
 /** Something that takes a while. It stays until that is over, whatever people press. */
 function Progress({ request }: { request: ProgressRequest }) {
@@ -62,25 +53,9 @@ function Progress({ request }: { request: ProgressRequest }) {
 }
 
 type FormRequest = Extract<DialogRequest, { kind: "form" }>;
-type RepositoryRequest = Extract<DialogRequest, { kind: "repository" }>;
-type ConnectRequest = Extract<DialogRequest, { kind: "connect" }>;
-type CreateRequest = Extract<DialogRequest, { kind: "create" }>;
-type ReconcileRequest = Extract<DialogRequest, { kind: "reconcile" }>;
 type QuestionRequest = Exclude<
   DialogRequest,
-  | Extract<DialogRequest, { kind: "places" }>
-  | Extract<DialogRequest, { kind: "conflicts" }>
-  | Extract<DialogRequest, { kind: "platformFull" }>
-  | Extract<DialogRequest, { kind: "openRepository" }>
-  | ProgressRequest
-  | FormRequest
-  | RepositoryRequest
-  | Extract<DialogRequest, { kind: "move" }>
-  | Extract<DialogRequest, { kind: "movedCopy" }>
-  | Extract<DialogRequest, { kind: "moveMany" }>
-  | ConnectRequest
-  | CreateRequest
-  | ReconcileRequest
+  ProgressRequest | FormRequest | Extract<DialogRequest, { kind: "newProject" }>
 >;
 
 /** Choices before something starts. A list each, because there are few options and no typing. */
@@ -351,17 +326,6 @@ export function DialogHost() {
   if (!request) return null;
   if (request.kind === "progress") return <Progress key={request.id} request={request} />;
   if (request.kind === "form") return <Form key={request.id} request={request} />;
-  if (request.kind === "repository") return <RepositoryDialog key={request.id} request={request} />;
-  if (request.kind === "move") return <MoveDialog key={request.id} request={request} />;
-  if (request.kind === "movedCopy") return <MovedCopyDialog key={request.id} request={request} />;
-  if (request.kind === "moveMany") return <MoveManyDialog key={request.id} request={request} />;
-  if (request.kind === "create") return <NewProjectDialog key={request.id} request={request} />;
-  if (request.kind === "openRepository")
-    return <OpenRepositoryDialog key={request.id} request={request} />;
-  if (request.kind === "reconcile") return <ReconcileDialog key={request.id} request={request} />;
-  if (request.kind === "places") return <PlacesDialog key={request.id} request={request} />;
-  if (request.kind === "conflicts") return <ConflictsDialog key={request.id} request={request} />;
-  if (request.kind === "platformFull")
-    return <PlatformFullDialog key={request.id} request={request} />;
+  if (request.kind === "newProject") return <NewProjectDialog key={request.id} request={request} />;
   return <Dialog key={request.id} request={request} />;
 }

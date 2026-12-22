@@ -36,8 +36,6 @@ export interface Theme {
   readonly effect: string;
   /** The outline of what was just added, for a moment. */
   readonly flash: string;
-  /** The mark of what came from GitHub lately, see `TimelineEditor.repoMarked`. */
-  readonly repo: string;
   /** What is marked with in and out: the band on the ruler and its ends. */
   readonly marked: string;
   /** Over the tracks where something is marked, a little lighter. */
@@ -81,7 +79,6 @@ export function readTheme(element: Element): Theme {
     warning: style.getPropertyValue("--aq-warning").trim(),
     effect: color("effect"),
     flash: color("flash"),
-    repo: color("repo"),
     marked: color("marked"),
     markedLanes: color("marked-lanes"),
     markers: MARKER_COLORS.map(({ id }) => color(`marker-${id}`)),

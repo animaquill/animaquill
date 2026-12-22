@@ -1,8 +1,7 @@
 /**
- * What an empty conversation offers to say (docs/design/chat-panel.md of AnimaQuill Cloud, 7 "空对
- * 话"), by how the project is right now, without asking any model: something about what is
- * selected, the problems where there are some, a first cut where the timeline is empty, and always
- * a marker at the playhead. A pick goes to the box, not out.
+ * What an empty conversation offers to say, by how the project is right now, without asking any
+ * model: something about what is selected, the problems where there are some, a first cut where the
+ * timeline is empty, and always a marker at the playhead. A pick goes to the box, not out.
  */
 
 /** What of the project the suggestions go by. */

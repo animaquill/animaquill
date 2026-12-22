@@ -1,10 +1,9 @@
 import { fuzzyMatch } from "../workbench/fuzzy.ts";
 
 /**
- * Resources, as the tabs that find and use them show them: everything that can be used again, see
- * docs/design/resource-panels.md. What they are and where they come from is plain data here, so
- * that the transitions tab, the effects and assets tabs and the explorer list them the same way.
- * Nothing here touches the DOM.
+ * Resources, as the tabs that find and use them show them: everything that can be used again. What
+ * they are and where they come from is plain data here, so that the transitions tab, the effects
+ * and assets tabs and the explorer list them the same way. Nothing here touches the DOM.
  */
 
 /** Where a resource is: with the editor, in the project, or in a library that the project uses. */
@@ -19,7 +18,7 @@ export interface Resource<T = unknown> {
   readonly source: ResourceSource;
   /**
    * Its type, which says how it is used and where it can go: one of a fixed list, such as
-   * `transition.enter`. See docs/design/libraries.md, "分类".
+   * `transition.enter`.
    */
   readonly type: string;
   readonly name: string;

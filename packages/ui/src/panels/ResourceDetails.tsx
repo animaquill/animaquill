@@ -1,7 +1,6 @@
 import {
   missingIn,
   orderedTracks,
-  placedAsset,
   usesOf,
   type MissingResource,
   type ResourceUse,
@@ -11,16 +10,15 @@ import { describeMissing, describeMissingEffect, parseTime, toSeconds } from "@a
 import { FileQuestion, Library } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../app/Menu.tsx";
-import { useProject, useRepositoryT, useSession, useWorkbench } from "../app/context.ts";
+import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { as, usedOf, useResourceCatalog, type ExplorerItem } from "../resources/catalog.ts";
-import { ProjectIcon, autoDownloads, lengthOf } from "../resources/ProjectIcon.tsx";
+import { ProjectIcon, lengthOf } from "../resources/ProjectIcon.tsx";
 import type { ResourceIconProps } from "../resources/ResourceBrowser.tsx";
 import { parseTags, type ProjectItem } from "../resources/project-resources.ts";
 import type { Resource } from "../resources/resources.ts";
 import { resourceTypeName } from "../resources/type-names.ts";
-import { storedIn } from "../storage/places.ts";
-import { AssetPlace } from "../storage/AssetPlace.tsx";
 import { formatSize } from "../transfer/transfer.ts";
 import { textOf } from "../properties/names.ts";
 import { isSoundEffect } from "../resources/effects.ts";
@@ -61,7 +59,7 @@ export function ResourcePicture({ resource, playing }: ResourceIconProps<Explore
 /** What people can do with a resource: in its menu, and as buttons in its details. */
 export function useResourceActions() {
   const workbench = useWorkbench();
-  const t = useRepositoryT();
+  const { t } = useTranslation();
   const { store } = useSession();
   const missing = useSyncExternalStore(
     workbench.missingFiles.subscribe,
@@ -114,16 +112,12 @@ export function useResourceActions() {
     const state = store?.getState();
     if (!state) return;
     const uses = usesOf(state, { kind: item.kind, id: item.id });
-    // In the large file storage: that copy stays there, which people should know.
-    const inLfs =
-      item.kind === "asset" && placedAsset(state, item.id, workbench.here())?.storage === "lfs";
-    const lfsNote = inLfs ? t("storage.uploads.removeNote") : "";
     // Used somewhere, it says how much goes with it, and where, each place a click away.
     const confirmed = await dialogs.confirm(
       uses.length > 0
         ? {
             title: t("explorer.remove.inUseTitle", { name: resource.name, count: uses.length }),
-            message: t("explorer.remove.inUse", { count: uses.length }) + lfsNote,
+            message: t("explorer.remove.inUse", { count: uses.length }),
             confirm: t("explorer.remove.confirmWithUses"),
             danger: true,
             details: [
@@ -138,7 +132,7 @@ export function useResourceActions() {
           }
         : {
             title: t("explorer.remove.title", { name: resource.name }),
-            message: t("explorer.remove.message") + lfsNote,
+            message: t("explorer.remove.message"),
             confirm: t("explorer.remove.confirm"),
             danger: true,
           },
@@ -405,16 +399,12 @@ function ResourceDetails({
   readonly actions: readonly (readonly MenuItem[])[];
 }) {
   const workbench = useWorkbench();
-  const t = useRepositoryT();
+  const { t } = useTranslation();
   const { store } = useSession();
   const state = useProject(store);
   const missing = useSyncExternalStore(
     workbench.missingFiles.subscribe,
     workbench.missingFiles.getSnapshot,
-  );
-  const coming = useSyncExternalStore(
-    workbench.downloads.subscribe,
-    workbench.downloads.getSnapshot,
   );
   const [pointed, setPointed] = useState(false);
   // Looking through every clip takes a while in a large project: once for each state of it.
@@ -443,19 +433,11 @@ function ResourceDetails({
       if (asset.license) fields.push([t("explorer.fields.license"), asset.license]);
       if (asset.credit) fields.push([t("explorer.fields.credit"), asset.credit]);
       const file = missing.get(item.id);
-      // Offline it is a file of the folder. Online there is none: where the file is, the place
-      // below says, once.
-      if (workbench.mode !== "online")
-        fields.push([
-          t("explorer.fields.from"),
-          t("explorer.from.asset", { path: asset.path, interpolation: { escapeValue: false } }),
-        ]);
-      // In a project of the platform it comes by itself, and "存放位置" says how that goes.
-      if (file?.elsewhere && !autoDownloads(workbench.downloads.available, coming)) {
-        const url = state && placedAsset(state, item.id, workbench.here())?.url;
-        const where = storedIn(t, file.elsewhere, url);
-        problems.push(t("explorer.elsewhere", { path: file.path, where }));
-      } else if (file && !file.elsewhere) {
+      fields.push([
+        t("explorer.fields.from"),
+        t("explorer.from.asset", { path: asset.path, interpolation: { escapeValue: false } }),
+      ]);
+      if (file) {
         problems.push(
           t("explorer.missing.file", { path: file.path, interpolation: { escapeValue: false } }),
         );
@@ -471,17 +453,7 @@ function ResourceDetails({
         }
       }
     } else {
-      fields.push([
-        t("explorer.fields.from"),
-        t(
-          workbench.mode !== "online"
-            ? `explorer.from.${item.kind}`
-            : item.kind === "scene"
-              ? "explorer.from.onlineScene"
-              : "explorer.from.onlineSound",
-          { id: item.id },
-        ),
-      ]);
+      fields.push([t("explorer.fields.from"), t(`explorer.from.${item.kind}`, { id: item.id })]);
     }
   } else if (data.kind === "missing") {
     const { missing: gone } = data;
@@ -543,9 +515,6 @@ function ResourceDetails({
               </dd>
             </div>
           </dl>
-          {data.kind === "project" && data.item.kind === "asset" && (
-            <AssetPlace asset={data.item.id} />
-          )}
           {actions.some((group) => group.length > 0) && (
             <div className={styles.actions} role="group" aria-label={t("explorer.actions.label")}>
               {actions.flat().map((action) => (
@@ -612,7 +581,7 @@ function ResourceDetails({
  * away, by an undo or from elsewhere, says so, and comes back with it.
  */
 export function ResourcePage({ id, name }: { readonly id: string; readonly name: string }) {
-  const t = useRepositoryT();
+  const { t } = useTranslation();
   const { byId } = useResourceCatalog();
   const actions = useResourceActions();
   const resource = byId.get(id);

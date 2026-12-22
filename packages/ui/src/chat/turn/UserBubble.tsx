@@ -1,6 +1,5 @@
 import type { AttachedImage } from "@animaquill/agent";
 import { promptOf } from "@animaquill/agent";
-import type { ChatImageHeld } from "@animaquill/host";
 import { ChevronDown, Copy, MoreHorizontal, Pencil, X } from "lucide-react";
 import {
   useCallback,
@@ -41,13 +40,13 @@ export function useCopy(): (text: string) => void {
 const editKey = (chat: string, task: string) => `${chat}#edit:${task}`;
 
 /**
- * What people said (docs/design/chat-panel.md of AnimaQuill Cloud, 5.1): on the right, with its
- * blocks and pictures, and under it, on hovering or with the focus in it, copying it, editing it
- * (the last one, while nothing runs) and "⋯": back to before this turn, asking it again in a new
- * conversation, what AI got as it was. Edited, it is a box in its place, with its pictures, sent
- * again as a new turn (`ChatSession.resend`), taking back what the turn changed first unless people
- * keep it. What is written in the box is kept as a draft, as the box of the chat keeps its own: a
- * task that starts meanwhile, another conversation, a reload lose none of it.
+ * What people said: on the right, with its blocks and pictures, and under it, on hovering or with
+ * the focus in it, copying it, editing it (the last one, while nothing runs) and "⋯": back to
+ * before this turn, asking it again in a new conversation, what AI got as it was. Edited, it is a
+ * box in its place, with its pictures, sent again as a new turn (`ChatSession.resend`), taking back
+ * what the turn changed first unless people keep it. What is written in the box is kept as a draft,
+ * as the box of the chat keeps its own: a task that starts meanwhile, another conversation, a
+ * reload lose none of it.
  */
 export function UserBubble(props: {
   readonly turn: Turn;
@@ -509,103 +508,34 @@ function UserEditor(props: {
 
 /** The pictures of a message, small; a click shows one large. */
 function SentPictures({ images }: { readonly images: readonly AttachedImage[] }) {
-  const { chatSync } = useWorkbench();
-  const { t } = useTranslation();
   const [large, setLarge] = useState<{ url: string; label: string } | undefined>();
-  /** Which pictures show, by their hash, as each was read. */
-  const [shown, setShown] = useState<ReadonlyMap<string, boolean>>(new Map());
-  // As this window finds pictures that stayed here.
-  useSyncExternalStore(chatSync?.subscribe ?? noSubscribe, chatSync?.getSnapshot ?? noSnapshot);
-  // Each picture that stayed on one device as the conversation went to the account: here, where it
-  // shows, else on another one.
-  const held = new Map<string, { why: ChatImageHeld; here: boolean }>();
-  for (const image of images) {
-    const why = chatSync?.heldOf(image.image) ?? image.held;
-    const showing = shown.get(image.image);
-    if (why === undefined || showing === undefined) continue;
-    held.set(image.image, { why, here: showing });
-  }
-  const lines = new Map<string, number>();
-  for (const { why, here } of held.values()) {
-    const key = `${here ? "here" : "there"}/${why}`;
-    lines.set(key, (lines.get(key) ?? 0) + 1);
-  }
   return (
-    <>
-      <span className={styles.sentPictures}>
-        {images.map((image, index) => (
-          <SentPicture
-            key={`${image.image}/${index}`}
-            image={image}
-            held={held.has(image.image) && !held.get(image.image)!.here}
-            fromAccount={chatSync !== undefined}
-            onShown={(showing) =>
-              setShown((before) =>
-                before.get(image.image) === showing
-                  ? before
-                  : new Map(before).set(image.image, showing),
-              )
-            }
-            onOpen={(url, label) => setLarge({ url, label })}
-          />
-        ))}
-        {large && <LargePicture {...large} onClose={() => setLarge(undefined)} />}
-      </span>
-      {[...lines].map(([key, count]) => {
-        const [where, why] = key.split("/") as ["here" | "there", ChatImageHeld];
-        return (
-          <p key={key} className={styles.userNote} data-testid="chat-picture-held" data-held={why}>
-            {t(`chat.pictures.held.${where}.${images.length === 1 ? "one" : "some"}`, {
-              count,
-              why: t(`chat.pictures.heldWhy.${why}`),
-            })}
-          </p>
-        );
-      })}
-    </>
+    <span className={styles.sentPictures}>
+      {images.map((image, index) => (
+        <SentPicture
+          key={`${image.image}/${index}`}
+          image={image}
+          onOpen={(url, label) => setLarge({ url, label })}
+        />
+      ))}
+      {large && <LargePicture {...large} onClose={() => setLarge(undefined)} />}
+    </span>
   );
 }
 
-const noSubscribe = () => () => {};
-const noSnapshot = () => undefined;
-
 function SentPicture(props: {
   readonly image: AttachedImage;
-  /** It stayed on another device: there is nothing to try again. */
-  readonly held: boolean;
-  /** Pictures not here can come from the account, which may fail and be tried again. */
-  readonly fromAccount: boolean;
-  readonly onShown: (showing: boolean) => void;
   readonly onOpen: (url: string, label: string) => void;
 }) {
   const { t } = useTranslation();
-  const [attempt, setAttempt] = useState(0);
-  const { url, reading } = usePicture(props.image.image, attempt);
-  const { onShown } = props;
-  useEffect(() => {
-    if (!reading) onShown(url !== undefined);
-  }, [reading, url, onShown]);
+  const { url, reading } = usePicture(props.image.image);
   const label = props.image.label ?? "";
-  if (!url && !reading && !props.held && props.fromAccount)
-    return (
-      <span className={styles.sentPicture} data-testid="chat-sent-picture" data-state="unreadable">
-        <span>{t("chat.pictures.fetchFailed")}</span>
-        <button
-          type="button"
-          className={styles.pictureRetry}
-          data-testid="chat-picture-retry"
-          onClick={() => setAttempt((count) => count + 1)}
-        >
-          {t("chat.pictures.retryRead")}
-        </button>
-      </span>
-    );
   return (
     <button
       type="button"
       className={styles.sentPicture}
       data-testid="chat-sent-picture"
-      data-state={url ? "shown" : reading ? "reading" : "elsewhere"}
+      data-state={url ? "shown" : reading ? "reading" : "missing"}
       title={label}
       disabled={!url}
       onClick={() => url && props.onOpen(url, label)}

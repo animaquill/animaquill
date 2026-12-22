@@ -1,9 +1,8 @@
 import type { ImageFrame } from "@animaquill/agent";
 
 /**
- * Pictures that go with a message to AI: a frame of the project, rendered as the export renders it
- * (docs/design/settings-and-properties.md of AnimaQuill Cloud, 10.3), or a picture people add. As
- * small as a model reads them, as JPEG.
+ * Pictures that go with a message to AI: a frame of the project, rendered as the export renders it,
+ * or a picture people add. As small as a model reads them, as JPEG.
  */
 
 /** How large a frame goes at most, on its longer side; "original" leaves it as the project has it. */
@@ -32,9 +31,8 @@ const SMALLEST = 256;
 export const DEFAULT_IMAGE_BYTES = 3_750_000;
 
 /**
- * Pictures are kept no larger than this, whatever the model takes, so that each can go with its
- * conversation to a platform (at most 2 MB a picture there): a frame within 1 MB, a picture people
- * add within 2 MB (docs/design/settings-and-properties.md of AnimaQuill Cloud, 10.3).
+ * Pictures are kept no larger than this, whatever the model takes, so that conversations do not fill
+ * up the browser: a frame within 1 MB, a picture people add within 2 MB.
  */
 export const FRAME_MOST_BYTES = 1024 * 1024;
 export const ADDED_MOST_BYTES = 2 * 1024 * 1024;

@@ -3,8 +3,7 @@ import { Emitter } from "./emitter.ts";
 import type { RestoredUndo } from "./undo-keeper.ts";
 
 /** Who an operation comes from, as this window sees it. */
-/** "rename": the project was renamed on the start page, here or on another computer. */
-export type OperationSource = "you" | "ai" | "folder" | "github" | "rename" | "other";
+export type OperationSource = "you" | "ai" | "folder" | "other";
 
 /** One thing that changed the project, as the list of what happened shows it. */
 export interface Operation {
@@ -34,30 +33,6 @@ export interface Operation {
   readonly tool?: string;
   /** When a batch from before the page was loaded began, where it took a while. */
   readonly from?: number;
-  /** For changes from GitHub: how many merges they were, and whether the editor was away then. */
-  readonly merges?: number;
-  readonly away?: boolean;
-  /**
-   * Files people chose to take out of the project as they went on with the editor's content, which
-   * the platform did as a batch of its own ("drop"): not a change of GitHub's.
-   */
-  readonly dropped?: boolean;
-  /**
-   * For changes from GitHub: the batches of the platform they are, which the platform takes back
-   * as a whole (`BatchUndo`), oldest first.
-   */
-  readonly batches?: readonly string[];
-}
-
-/** Merges of what changed on GitHub that the project just took in, see `CloudBatchNote`. */
-export interface RepoMergesHeard {
-  /** Their batches of the platform, see `Operation.batches`. */
-  readonly batches?: readonly string[];
-  /** How many files each came from. */
-  readonly files: readonly number[];
-  readonly away: boolean;
-  /** They are files people chose to take out, see `Operation.dropped`. */
-  readonly dropped?: boolean;
 }
 
 /** Undo logs that came back from before the page was loaded, see `UndoKeeper`. */
@@ -115,9 +90,6 @@ export class OperationLog {
   #operations: Operation[] = [];
   #snapshot: readonly Operation[] = [];
   #pending = false;
-  /** What another window or the platform did last, and the revision of the store then. */
-  #lastOther: { readonly id: number; readonly revision: number } | undefined;
-
   readonly #restored: RestoredSource | undefined;
 
   constructor(source: StoreSource, restored?: RestoredSource) {
@@ -181,7 +153,6 @@ export class OperationLog {
     const { change } = store;
     if (!change) {
       this.#add({ source: "other", origin: undefined, commands: [], properties: [], count: 1 });
-      this.#lastOther = { id: this.#next - 1, revision: store.revision };
       return;
     }
     const { origin, takesBack, step, back } = change;
@@ -230,81 +201,6 @@ export class OperationLog {
         this.#add({ source, origin, commands, properties, count });
       }
     });
-  }
-
-  /**
-   * What came from the platform just now was merges of what changed on GitHub (`CloudSession`
-   * tells right after the project took them in): one "GitHub 上的改动" in place of "其他窗口", which
-   * says how many files, and, where they came while the editor was away, how many merges.
-   */
-  heardRepo({ files, away, dropped, batches }: RepoMergesHeard): void {
-    const store = this.#store;
-    const last = this.#lastOther;
-    if (!store || !last || last.revision !== store.revision || files.length === 0) return;
-    const operation = this.#operations.find(({ id }) => id === last.id);
-    if (!operation) return;
-    this.#replace(operation, {
-      ...operation,
-      source: "github",
-      count: files.reduce((sum, each) => sum + each, 0),
-      merges: files.length,
-      ...(away && { away: true }),
-      ...(dropped && { dropped: true }),
-      ...(batches && batches.length > 0 && { batches }),
-    });
-    this.#lastOther = undefined;
-    this.#show();
-  }
-
-  /**
-   * What came from the platform just now was a rename on the start page (`SyncHub.rename` of the
-   * server), here or on another computer: one "在开始页改名" in place of "其他窗口", which the
-   * platform takes back as a whole as it does merges, see `BatchUndo`.
-   */
-  heardRename({ batch, name }: { readonly batch: string; readonly name: string }): void {
-    const store = this.#store;
-    const last = this.#lastOther;
-    if (!store || !last || last.revision !== store.revision) return;
-    const operation = this.#operations.find(({ id }) => id === last.id);
-    if (!operation) return;
-    this.#replace(operation, {
-      ...operation,
-      source: "rename",
-      label: name,
-      count: 1,
-      batches: [batch],
-    });
-    this.#lastOther = undefined;
-    this.#show();
-  }
-
-  /**
-   * What came from the platform just now took merges of GitHub back as a whole, or did them again
-   * (`BatchUndo`, here or anywhere else): the merges in the list say so, as an AI task taken back
-   * does, in place of one more "其他窗口".
-   */
-  heardTakenBack({
-    undoes,
-    direction,
-  }: {
-    readonly undoes: readonly string[];
-    readonly direction: "undo" | "redo";
-  }): void {
-    const store = this.#store;
-    const last = this.#lastOther;
-    if (store && last && last.revision === store.revision) {
-      this.#operations = this.#operations.filter(({ id }) => id !== last.id);
-      this.#lastOther = undefined;
-    }
-    for (const operation of this.#operations) {
-      if (
-        (operation.source !== "github" && operation.source !== "rename") ||
-        !operation.batches?.some((id) => undoes.includes(id))
-      )
-        continue;
-      this.#replace(operation, { ...operation, undone: direction === "undo" });
-    }
-    this.#show();
   }
 
   /** After the store has finished writing down the change it tells about. */

@@ -55,14 +55,7 @@ export type PackSource =
   | { readonly kind: "folder"; readonly name: string }
   | { readonly kind: "file"; readonly name: string }
   /** A repository on GitHub, or a folder of one, and the commit it was taken from. */
-  | GitHubSource
-  /** One of the packs of "发现", at the commit the platform's people looked at (S-P2). */
-  | {
-      readonly kind: "discover";
-      readonly entry: string;
-      readonly repo: string;
-      readonly commit: string;
-    };
+  | GitHubSource;
 
 /** A pack as this browser keeps it: the files that were checked when it was installed. */
 export interface KeptPack {
@@ -123,8 +116,6 @@ export interface ModelPacksSnapshot {
 
 export interface ModelPacksMessages {
   saveFailed(): void;
-  /** Nothing changed, as the backend that has the packs cannot be reached, see `writable`. */
-  readOnly?(): void;
 }
 
 export interface ModelPacksOptions {
@@ -132,11 +123,6 @@ export interface ModelPacksOptions {
   readonly memory?: WindowMemory;
   /** How GitHub is asked; tests give their own. */
   readonly fetcher?: typeof fetch;
-  /**
-   * Whether the packs can change now: not while the backend of the online mode that has them
-   * cannot be reached. Always where it is not given.
-   */
-  readonly writable?: () => boolean;
 }
 
 /** How long what looking for an update found holds: GitHub answers 60 times an hour. */
@@ -155,7 +141,7 @@ const shortText = (value: unknown, most: number) =>
 /**
  * Where a pack was installed from, as kept. The account and repository it says it is from are only
  * kept as GitHub may spell them, so that settings written some other way cannot make a pack say it
- * is from "内置". Records of "发现" are not read until it has packs.
+ * is from "内置".
  */
 export function readSource(value: unknown): PackSource | undefined {
   if (!isRecord(value)) return undefined;
@@ -183,7 +169,6 @@ export function readSource(value: unknown): PackSource | undefined {
       ...(value.tag === true && { tag: true }),
     };
   }
-  // "发现" has no packs yet (S-P2): a record that says it came from there is not one this wrote.
   return undefined;
 }
 
@@ -408,16 +393,7 @@ export class ModelPacks {
     this.#emitter.emit();
   }
 
-  /** Whether packs can be put in or taken out now, see `ModelPacksOptions.writable`. */
-  get writable(): boolean {
-    return this.#options.writable?.() ?? true;
-  }
-
   #save(installed: readonly InstalledPack[]): void {
-    if (!this.writable) {
-      this.#messages.readOnly?.();
-      return;
-    }
     this.#set(installed);
     const packs = installed.map(({ kept }) => kept);
     this.#settings.save(SETTINGS_KEY, { packs }).catch((error) => {
@@ -486,7 +462,7 @@ export class ModelPacks {
       defaults: defaultsOf(pack),
       ...(previous.length > 0 && { previous }),
       // From GitHub it is read again where it is, at the commit: the settings stay small.
-      ...(readme && source.kind !== "github" && source.kind !== "discover" && { readme }),
+      ...(readme && source.kind !== "github" && { readme }),
     };
     const installed: InstalledPack = { id: pack.id, kept, pack, problems: [], dropped: [] };
     const others = this.#snapshot.installed.filter(({ id }) => id !== pack.id);

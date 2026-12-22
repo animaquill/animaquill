@@ -86,7 +86,7 @@ describe("what the tab is about", () => {
       type: "asset.add",
       params: {
         id: "a",
-        asset: { kind: "audio", path: "assets/a.wav", storage: "local", hash: "sha256-a" },
+        asset: { kind: "audio", path: "assets/a.wav", hash: "sha256-a" },
       },
     });
     add("sound", { source: { kind: "audio", media: { asset: "a" } } }, audio);
@@ -105,7 +105,7 @@ describe("what the tab is about", () => {
       type: "asset.add",
       params: {
         id: "a",
-        asset: { kind: "video", path: "assets/a.mp4", storage: "local", hash: "sha256-a" },
+        asset: { kind: "video", path: "assets/a.mp4", hash: "sha256-a" },
       },
     });
     const media = { asset: "a" };
@@ -196,7 +196,7 @@ describe("what a row shows", () => {
       type: "asset.add",
       params: {
         id: "a",
-        asset: { kind: "image", path: "assets/a.png", storage: "local", hash: "sha256-a", info },
+        asset: { kind: "image", path: "assets/a.png", hash: "sha256-a", info },
       },
     });
     add("c", { source: { kind: "image", media: { asset: "a" } }, properties: { fit: "fixed" } });

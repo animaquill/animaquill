@@ -32,9 +32,8 @@ const GROUPS: readonly (readonly PlusItem["id"][])[] = [
 ];
 
 /**
- * "+" of the input box (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): one menu at every
- * width, each item saying what it puts in right now ("插入播放头时间 0:12"), and "先出方案" to tick
- * at its end. `Alt+A` opens it from the box.
+ * "+" of the input box: one menu at every width, each item saying what it puts in right now
+ * ("插入播放头时间 0:12"), and "先出方案" to tick at its end. `Alt+A` opens it from the box.
  */
 export const PlusMenu = forwardRef<
   PlusMenuHandle,

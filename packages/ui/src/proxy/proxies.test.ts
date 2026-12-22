@@ -129,7 +129,7 @@ async function setup({
     type: "asset.add",
     params: {
       id: "asset_video",
-      asset: { kind: "video", storage: "local", path: "assets/视频.mp4", hash, name: "视频.mp4" },
+      asset: { kind: "video", path: "assets/视频.mp4", hash, name: "视频.mp4" },
     },
   });
   expect(result.ok).toBe(true);
@@ -140,7 +140,6 @@ async function setup({
         id: "asset_gone",
         asset: {
           kind: "video",
-          storage: "local",
           path: "assets/走了.mp4",
           hash: GONE,
           name: "走了.mp4",

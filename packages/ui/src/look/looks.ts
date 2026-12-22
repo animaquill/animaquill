@@ -12,12 +12,12 @@ import {
 import { Emitter } from "../workbench/emitter.ts";
 
 /**
- * The frames AI looks at in the browser (mcp.md 8, rendering.md 4): rendered as the export renders
- * them, in compositors of their own that nobody sees, so that the preview stays where it is. AI
- * gives way to people: while they play (where the settings say so) or export, it waits, and while
- * the page is in the background, where the browser draws nothing, it waits too and says so. What is
- * drawn on the pictures and what differs between two is worked out in the compositor; only encoded
- * pictures come out of it, and those are kept where the pictures of conversations are.
+ * The frames AI looks at in the browser: rendered as the export renders them, in compositors of
+ * their own that nobody sees, so that the preview stays where it is. AI gives way to people: while
+ * they play (where the settings say so) or export, it waits, and while the page is in the
+ * background, where the browser draws nothing, it waits too and says so. What is drawn on the
+ * pictures and what differs between two is worked out in the compositor; only encoded pictures come
+ * out of it, and those are kept where the pictures of conversations are.
  */
 
 /** What looking at frames is doing now, for the line over the input of the chat. */

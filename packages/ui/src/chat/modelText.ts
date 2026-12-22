@@ -23,7 +23,7 @@ export function initialOf(name: string): string {
 
 /**
  * The color of a service's letter, the same for a kind every time. Ours, not the brands': logos and
- * their colors are trademarks, see the design of the chat and models, section 6.
+ * their colors are trademarks.
  */
 export function colorOf(kind: ServiceKind | undefined): string {
   if (!kind || kind.custom) return "var(--aq-bg-input)";

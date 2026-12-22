@@ -20,10 +20,9 @@ export interface Renaming {
 }
 
 /**
- * The head of the chat (docs/design/chat-panel.md of AnimaQuill Cloud, 2.1): the title, which opens
- * the conversations and changes its name on a double click; the pie of the context, which opens
- * what the conversation took; a new conversation (Ctrl+Alt+N); and "⋯": renaming, exporting,
- * what the conversation took, deleting it.
+ * The head of the chat: the title, which opens the conversations and changes its name on a double
+ * click; the pie of the context, which opens what the conversation took; a new conversation
+ * (Ctrl+Alt+N); and "⋯": renaming, exporting, what the conversation took, deleting it.
  */
 export function PanelHeader(props: {
   readonly title: string;

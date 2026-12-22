@@ -42,32 +42,6 @@
   border-radius: 3px;
 }
 
-/* The bar on top: the model, a new conversation, earlier ones, what this one took. */
-.bar {
-  position: relative;
-  display: flex;
-  flex: none;
-  gap: 4px;
-  align-items: center;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--aq-border);
-}
-
-/* The name of the conversation, which opens the list of them. */
-.panel .title {
-  flex: 1;
-  min-width: 48px;
-  color: var(--aq-text-strong);
-  background: transparent;
-}
-
-.titleText {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .panel .icon {
   justify-content: center;
   min-width: 22px;
@@ -78,35 +52,6 @@
 
 .panel .icon:hover {
   color: var(--aq-text-strong);
-  background: var(--aq-bg-hover);
-}
-
-.moreWrap {
-  position: relative;
-  min-width: 0;
-}
-
-.menu {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  min-width: 160px;
-  padding: 4px;
-  background: var(--aq-bg-raised);
-  border: 1px solid var(--aq-border);
-  border-radius: 4px;
-  box-shadow: var(--aq-shadow);
-}
-
-.panel .menu button {
-  justify-content: flex-start;
-  background: transparent;
-}
-
-.panel .menu button:hover:not(:disabled) {
   background: var(--aq-bg-hover);
 }
 
@@ -758,41 +703,6 @@
   flex: 1;
 }
 
-.moreWrap > button {
-  position: relative;
-}
-
-.sheetSearch {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-  align-items: center;
-  min-width: 0;
-  padding: 6px 8px;
-  color: var(--aq-text-muted);
-}
-
-.panel .sheetSearch input {
-  flex: 1;
-  min-width: 0;
-}
-
-.sheetNone {
-  margin: 0;
-  padding: 8px 12px;
-  color: var(--aq-text-muted);
-}
-
-.sheetGroup {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 6px 12px 2px;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-11);
-  text-transform: uppercase;
-}
-
 .panel .more {
   display: inline-flex;
   flex: none;
@@ -801,129 +711,6 @@
   padding: 3px;
   color: var(--aq-text-muted);
   background: transparent;
-}
-
-/* The conversations, over the one open. */
-.sheet {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  background: var(--aq-bg-panel);
-}
-
-.sheetHead {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--aq-border);
-}
-
-.sheetBody {
-  flex: 1;
-  min-height: 0;
-  padding-bottom: 8px;
-  overflow: auto;
-}
-
-.conv {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  min-width: 0;
-  padding: 2px 8px;
-}
-
-.conv[data-current] {
-  background: var(--aq-bg-input);
-}
-
-.panel .convOpen {
-  flex: 1;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px;
-  text-align: left;
-  background: transparent;
-}
-
-.convInfo {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.convTitle,
-.convMeta {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.convTitle {
-  color: var(--aq-text-strong);
-}
-
-.convMeta {
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-11);
-}
-
-.convMeta mark {
-  color: inherit;
-  background: color-mix(in srgb, var(--aq-warning) 35%, transparent);
-}
-
-.convActions {
-  display: flex;
-  flex: none;
-  opacity: 0;
-}
-
-.conv:hover .convActions,
-.conv:focus-within .convActions {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .convActions {
-    opacity: 1;
-  }
-}
-
-.panel .convRename {
-  flex: 1;
-}
-
-.askDot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  background: var(--aq-warning);
-  border-radius: 50%;
-}
-
-.panel .hit {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  width: 100%;
-  padding: 4px 12px;
-  text-align: left;
-  background: transparent;
-}
-
-.panel .hit:hover {
-  background: var(--aq-bg-hover);
-}
-
-.panel .danger {
-  color: var(--aq-on-accent);
-  background: var(--aq-danger);
 }
 
 .panel .quote {
@@ -1029,12 +816,6 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
   }
 }
 
@@ -1429,18 +1210,4 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-}
-
-/* A way on, in a line of words: "打开那边的版本". */
-.inlineLink {
-  padding: 0;
-  color: var(--aq-link);
-  font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.inlineLink:hover {
-  text-decoration: underline;
 }

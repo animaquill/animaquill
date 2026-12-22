@@ -4,7 +4,7 @@ import { isAddress, parseAddress, type Address } from "@animaquill/tools";
  * What people point at in their words to AI, and AI in its answers: a moment of a timeline, an
  * object, lines of code, or several objects. In the input box and in the conversation each is a
  * block of its own; in the text that is kept and that AI gets, a Markdown link to an address of the
- * editor (`aq:`), see docs/design/settings-and-properties.md of AnimaQuill Cloud, 10.2:
+ * editor (`aq:`):
  *
  *   [0:12/05](aq://time?timeline=main&t=73/6)
  *   [片段「标题」](aq://object/clip_7Hq2?timeline=main)

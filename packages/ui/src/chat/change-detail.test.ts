@@ -11,8 +11,8 @@ import { detailOf, hasKeys, keysChart, keysOf, mayOpen, shapeOf } from "./change
 import type { TurnChange } from "./summary.ts";
 
 /**
- * What a line of the card of a task shows when it opens (S-D1): fields before and after, keys as
- * curves, code, the moment of the picture, and nothing for a line that has nothing more.
+ * What a line of the card of a task shows when it opens: fields before and after, keys as curves,
+ * code, the moment of the picture, and nothing for a line that has nothing more.
  */
 
 function open(): ProjectStore {

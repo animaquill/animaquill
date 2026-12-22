@@ -19,13 +19,11 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type ComponentType,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
-import { unusableLine } from "../cloud/unusable.ts";
 import {
   DialogFrame,
   useLevelsInHistory,
@@ -65,9 +63,8 @@ const ICONS: Readonly<Record<ProjectGroup, ComponentType<{ size?: number }>>> = 
 const PROPERTIES_STEP = "aqProperties";
 
 /**
- * The project properties (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5): the
- * shell of the settings, for what the open project says about itself. Only while a project is
- * open; they close with it.
+ * The project properties: the shell of the settings, for what the open project says about itself.
+ * Only while a project is open; they close with it.
  */
 export function ProjectPropertiesHost() {
   const workbench = useWorkbench();
@@ -83,26 +80,6 @@ export function ProjectPropertiesHost() {
   return open ? <ProjectDialog key={workbench.session.key} store={store} /> : null;
 }
 
-/** Whether the project cannot be changed now, and why: a locked tag, or the platform. */
-export interface Locked {
-  readonly locked: boolean;
-  /** Only the tags can be changed: a locked tag is how the project is locked. */
-  readonly why: "tag" | "platform" | undefined;
-}
-
-function useLocked(store: ProjectStore): Locked {
-  const workbench = useWorkbench();
-  const state = useProject(store);
-  const readOnly = useSyncExternalStore(
-    workbench.readOnly.subscribe,
-    workbench.readOnly.getSnapshot,
-  );
-  const tagged = state?.manifest.tags?.some((tag) => tag.locked) === true;
-  if (readOnly) return { locked: true, why: "platform" };
-  if (tagged) return { locked: true, why: "tag" };
-  return { locked: false, why: undefined };
-}
-
 function ProjectDialog({ store }: { readonly store: ProjectStore }) {
   const workbench = useWorkbench();
   const { projectNav } = workbench;
@@ -110,7 +87,8 @@ function ProjectDialog({ store }: { readonly store: ProjectStore }) {
   const place = useSyncExternalStore(projectNav.subscribe, projectNav.getSnapshot);
   const state = useProject(store);
   const narrow = useNarrow();
-  const locked = useLocked(store);
+  // A locked tag locks the project, for people and AI: only the tags can be changed then.
+  const locked = state?.manifest.tags?.some((tag) => tag.locked) === true;
   const pageRef = useRef<HTMLDivElement>(null);
   const back = useLevelsInHistory(PROPERTIES_STEP, projectNav, narrow, place.depth);
   const group = place.group;
@@ -118,7 +96,7 @@ function ProjectDialog({ store }: { readonly store: ProjectStore }) {
   const name = state?.manifest.name ?? "";
   const close = () => projectNav.close();
 
-  // Narrow, they begin with the list of groups, unless they open at something in one (4.2).
+  // Narrow, they begin with the list of groups, unless they open at something in one.
   useLayoutEffect(() => {
     const { group: shown, depth: at, item } = projectNav.getSnapshot();
     if (narrow && at === 1 && item === undefined) projectNav.go({ group: shown, depth: 0 });
@@ -220,7 +198,7 @@ function ProjectDialog({ store }: { readonly store: ProjectStore }) {
               data-group={group}
               data-testid={`project-properties-${group}`}
             >
-              {locked.locked && <LockedBar locked={locked} />}
+              {locked && <LockedBar />}
               <GroupPage group={group} store={store} locked={locked} />
             </div>
           )}
@@ -230,46 +208,20 @@ function ProjectDialog({ store }: { readonly store: ProjectStore }) {
   );
 }
 
-/**
- * Why nothing can be changed here now, in yellow, as the bar above the editor says it: a locked
- * tag, with the way out right here; or the platform, with the panel that has the ways out.
- */
-function LockedBar({ locked }: { readonly locked: Locked }) {
-  const workbench = useWorkbench();
+/** Why nothing can be changed here now, in yellow: a locked tag, with the way out right here. */
+function LockedBar() {
+  const { projectNav } = useWorkbench();
   const { t } = useTranslation();
-  const unusable = workbench.cloud?.unusable;
-  const [now] = useState(() => Date.now());
   return (
     <div className={styles.lockedBar} role="status" data-testid="project-properties-locked">
       <Lock size={14} aria-hidden />
-      <span>
-        {locked.why === "tag"
-          ? t("projectProps.locked.tag")
-          : unusable
-            ? t("cloud.unusable.bar", {
-                what: unusableLine(unusable, now, t),
-                interpolation: { escapeValue: false },
-              })
-            : t("projectProps.locked.platform")}
-      </span>
-      {locked.why === "tag" ? (
-        <button
-          type="button"
-          onClick={() => workbench.projectNav.go({ group: "general", depth: 1, item: "tags" })}
-        >
-          {t("projectProps.locked.toTags")}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            workbench.projectNav.close();
-            workbench.cloudPanel.set(true);
-          }}
-        >
-          {t("cloud.unusable.showWays")}
-        </button>
-      )}
+      <span>{t("projectProps.locked.tag")}</span>
+      <button
+        type="button"
+        onClick={() => projectNav.go({ group: "general", depth: 1, item: "tags" })}
+      >
+        {t("projectProps.locked.toTags")}
+      </button>
     </div>
   );
 }
@@ -277,7 +229,7 @@ function LockedBar({ locked }: { readonly locked: Locked }) {
 function GroupPage(props: {
   readonly group: ProjectGroup;
   readonly store: ProjectStore;
-  readonly locked: Locked;
+  readonly locked: boolean;
 }) {
   switch (props.group) {
     case "general":
@@ -299,6 +251,6 @@ function GroupPage(props: {
     case "agents":
       return <AgentsGroup store={props.store} locked={props.locked} />;
     case "storage":
-      return <StorageGroup store={props.store} locked={props.locked.locked} />;
+      return <StorageGroup />;
   }
 }

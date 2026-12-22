@@ -1,9 +1,8 @@
 import { kindOf, type ServiceConfig } from "@animaquill/agent";
 import { Check, LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useWorkbench } from "../app/context.ts";
 import styles from "./AiSettings.module.css";
 import { failureText } from "./failure.ts";
 import { colorOf, initialOf } from "./modelText.ts";
@@ -26,36 +25,14 @@ export function ServiceAvatar(props: {
   );
 }
 
-/**
- * How a service is, for the dot beside it: nothing to say, or what is wrong. `unreadable`: its key
- * is on the backend, which cannot open it any more (its master key changed), to be filled in again.
- */
-export type ServiceState = "ok" | "failed" | "noKey" | "unreadable";
+/** How a service is, for the dot beside it: nothing to say, or what is wrong. */
+export type ServiceState = "ok" | "failed" | "noKey";
 
-export function stateOf(
-  snapshot: AiSettingsSnapshot,
-  service: ServiceConfig,
-  unreadable: readonly string[] = [],
-): ServiceState {
-  if (!snapshot.keyed.has(service.id) && unreadable.includes(service.id)) return "unreadable";
+export function stateOf(snapshot: AiSettingsSnapshot, service: ServiceConfig): ServiceState {
   // Servers of one's own may need no key.
   if (!snapshot.keyed.has(service.id) && !kindOf(service.kind)?.custom) return "noKey";
   if (snapshot.failing.has(service.id)) return "failed";
   return "ok";
-}
-
-const NONE: readonly string[] = [];
-const noSubscribe = () => () => {};
-const noSnapshot = () => undefined;
-
-/** The services whose key the backend cannot open any more, see `AccountAiSnapshot.unreadable`. */
-export function useUnreadableKeys(): readonly string[] {
-  const { accountAi } = useWorkbench();
-  const snapshot = useSyncExternalStore(
-    accountAi?.subscribe ?? noSubscribe,
-    accountAi?.getSnapshot ?? noSnapshot,
-  );
-  return snapshot?.unreadable ?? NONE;
 }
 
 /**
@@ -75,8 +52,7 @@ const timeOf = (t: TFunction, ms: number) =>
  */
 export function TestPill(props: {
   readonly test: ConnectionTest | undefined;
-  readonly relayed: boolean;
-  readonly canRelay: boolean;
+  readonly service: ServiceConfig;
   readonly testId?: string;
 }) {
   const { t } = useTranslation();
@@ -111,7 +87,7 @@ export function TestPill(props: {
       </span>
     );
   }
-  const { advice, detail } = failureText(t, test.failure, props);
+  const { advice, detail } = failureText(t, test.failure, props.service);
   return (
     <span
       className={styles.pill}

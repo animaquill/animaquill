@@ -15,9 +15,9 @@ import {
 } from "./executor.ts";
 
 /**
- * The calls of AI tools on this computer as the editor runs them (docs/design/online-offline.md of
- * AnimaQuill Cloud, 5): the tools of the browser on the open project, each session with what it
- * read and its own batches, a call that comes again answered once.
+ * The calls of AI tools on this computer as the editor runs them: the tools of the browser on the
+ * open project, each session with what it read and its own batches, a call that comes again
+ * answered once.
  */
 
 function executorOn(
@@ -25,7 +25,7 @@ function executorOn(
   options: {
     hidden?: boolean;
     now?: () => number;
-    project?: () => { mode: "online" | "offline"; key: string; name: string } | undefined;
+    project?: () => { key: string; name: string } | undefined;
   } = {},
 ) {
   const problems = new ProblemSet();
@@ -202,9 +202,9 @@ describe("what review O5a found", () => {
 
   it("runs a call only on the project it is for, also one that waited while another was opened", async () => {
     const store = openUnlocked();
-    let open = { mode: "online" as const, key: "A", name: "项目A" };
+    let open = { key: "A", name: "项目A" };
     const { executor, writes } = executorOn(store, { project: () => open });
-    const forA = { mode: "online" as const, key: "A" };
+    const forA = { key: "A" };
     await executor.run({
       ...callOf("s", "aq_timeline_read", { timeline: "main" }),
       project: forA,
@@ -214,7 +214,7 @@ describe("what review O5a found", () => {
       ...callOf("s", "aq_edit", addClip("clip_a", 40)),
       project: forA,
     });
-    open = { mode: "online", key: "B", name: "项目B" };
+    open = { key: "B", name: "项目B" };
     const result = await waiting;
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/^error editor-not-open: .*"项目B"/);
@@ -311,7 +311,7 @@ describe("two AI tools and people changing one project at once", () => {
   });
 });
 
-describe("messages of the conversations of the chat for AI tools (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3)", () => {
+describe("messages of the conversations of the chat for AI tools", () => {
   const from = { id: "c1", name: "剪开场", kind: "chat" as const };
   const mail = (text: string) => ({ id: text, from, text, at: 0, seal: `aq-${text.length}` });
 

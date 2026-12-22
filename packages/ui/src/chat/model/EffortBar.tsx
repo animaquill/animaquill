@@ -6,10 +6,10 @@ import type { Effort } from "./effort.ts";
 import styles from "./model.module.css";
 
 /**
- * How hard the model reasons, at the top of the bubble (docs/design/chat-panel.md of AnimaQuill
- * Cloud, 4): "自动" (saying what it comes to), then each step the model takes, one click each, the
- * bubble staying open. "设为默认" shows only where the step chosen is not the model's default yet,
- * and "清除默认" where "自动" is chosen over a default people set.
+ * How hard the model reasons, at the top of the bubble: "自动" (saying what it comes to), then each
+ * step the model takes, one click each, the bubble staying open. "设为默认" shows only where the
+ * step chosen is not the model's default yet, and "清除默认" where "自动" is chosen over a default
+ * people set.
  */
 export function EffortBar({ effort }: { readonly effort: Effort }) {
   const { ai, chat } = useWorkbench();

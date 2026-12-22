@@ -17,10 +17,9 @@ import { Emitter } from "../../workbench/emitter.ts";
 import type { BridgeExecutor } from "./executor.ts";
 
 /**
- * The editor's end of the AI tools on this computer (docs/design/online-offline.md of AnimaQuill
- * Cloud, 5.2, 5.3, 5.7): it connects to the relay of `animaquill mcp` on 127.0.0.1, checks that it
- * is the relay people allowed by its signature, says what project this window has open, and runs
- * the calls the relay sends it (`BridgeExecutor`).
+ * The editor's end of the AI tools on this computer: it connects to the relay of `animaquill mcp`
+ * on 127.0.0.1, checks that it is the relay people allowed by its signature, says what project this
+ * window has open, and runs the calls the relay sends it (`BridgeExecutor`).
  *
  * - **When it connects:** only once people asked for it (连接 in the guide), or where the browser
  *   already lets the page at this computer and people allowed a relay here before, or where people
@@ -56,7 +55,7 @@ export interface BridgeSnapshot {
   readonly status: BridgeStatus;
   /** Every session of an AI tool the relay has. */
   readonly sessions: readonly BridgeSession[];
-  /** The projects AI tools wait for an editor to open (design 5.5). */
+  /** The projects AI tools wait for an editor to open. */
   readonly waiting: readonly BridgeWaiting[];
   /** This window takes the calls for its project. */
   readonly serving: boolean;
@@ -70,13 +69,13 @@ export interface BridgeSnapshot {
 /** What this window has open, as the relay is told. */
 export interface BridgePage {
   readonly project: PageProject | undefined;
-  /** It may take calls for it: offline, only the window that writes the folder. */
+  /** It may take calls for it: only the window that writes the folder. */
   readonly eligible: boolean;
   /** It has the project open, and the browser does not let it at the folder. */
   readonly blocked?: "needs-permission";
 }
 
-/** The keys of relays people allowed, in this browser, for every mode: it is this computer's. */
+/** The keys of relays people allowed, in this browser. */
 export interface RelayTrust {
   has(key: string): boolean;
   add(key: string): void;

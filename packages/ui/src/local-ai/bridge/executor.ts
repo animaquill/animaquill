@@ -20,16 +20,16 @@ import {
 } from "@animaquill/tools";
 
 /**
- * Runs the calls of AI tools on this computer in the editor (docs/design/online-offline.md of
- * AnimaQuill Cloud, 5.1): the same tools as the assistant in the browser, on the project open in
- * this window, through the same store. Each session of an AI tool has what it read of the project
- * (`CallerState`), and its changes as batches: one batch while it keeps changing, a new one after
- * ten minutes without, each an origin of its own that people take back as a whole: `ai:mcp-` with
- * the session, this start of the page and the batch, so that a batch after a reload, or after the
- * relay changed, is never one of before. Calls go one after the other, as the editor has one
- * compositor, and only on the project they are for. A change that comes again under the same id, as
- * after the relay changed, gets the answer it got and is not made twice; one this page has no record
- * of is not made at all, as it may have been made by a page that is gone.
+ * Runs the calls of AI tools on this computer in the editor: the same tools as the assistant in the
+ * browser, on the project open in this window, through the same store. Each session of an AI tool
+ * has what it read of the project (`CallerState`), and its changes as batches: one batch while it
+ * keeps changing, a new one after ten minutes without, each an origin of its own that people take
+ * back as a whole: `ai:mcp-` with the session, this start of the page and the batch, so that a
+ * batch after a reload, or after the relay changed, is never one of before. Calls go one after the
+ * other, as the editor has one compositor, and only on the project they are for. A change that
+ * comes again under the same id, as after the relay changed, gets the answer it got and is not made
+ * twice; one this page has no record of is not made at all, as it may have been made by a page that
+ * is gone.
  */
 
 /** How long without a change before the next change of a session is a batch of its own. */
@@ -56,7 +56,7 @@ export interface BridgeCall {
   readonly tool: string;
   readonly args: unknown;
   /** The project it is for: it runs on no other. */
-  readonly project?: { readonly mode: "online" | "offline"; readonly key: string };
+  readonly project?: { readonly key: string };
   /** It comes again, as after the relay changed, see the top. */
   readonly again?: boolean;
 }
@@ -75,9 +75,7 @@ export interface BridgeExecutorOptions {
   /** The project of this window. */
   readonly store: () => ProjectStore | undefined;
   /** What the page says the project of this window is, and its name, to check calls against. */
-  readonly project?: () =>
-    | { readonly mode: "online" | "offline"; readonly key: string; readonly name: string }
-    | undefined;
+  readonly project?: () => { readonly key: string; readonly name: string } | undefined;
   readonly parts: EditorToolParts;
   /** Whether the page is in the background, where the browser draws nothing. */
   readonly hidden: () => boolean;
@@ -89,15 +87,9 @@ export interface BridgeExecutorOptions {
   readonly now?: () => number;
   /**
    * The other conversations of the project a session sees and sends words to, as `mcp:` and its
-   * session, by the name of its tool (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3).
+   * session, by the name of its tool.
    */
   readonly agents?: (id: string, name: () => string) => AgentDirectory;
-  /**
-   * The origin a session changes the project as, where something else says what its batches are,
-   * as the page of a workroom of cloud AI, whose sessions are tasks and whose batches are their
-   * turns: in place of one batch while it keeps changing and a new one after ten minutes without.
-   */
-  readonly originOf?: (session: string) => Origin;
 }
 
 /** Messages that wait for one session at most, and how long the same words go once. */
@@ -150,8 +142,7 @@ export class BridgeExecutor {
   }
 
   #originOf(session: string, batch: number): Origin {
-    const given = this.#options.originOf;
-    return given ? given(session) : aiTask(`mcp-${session}-${this.#start}-${batch}`);
+    return aiTask(`mcp-${session}-${this.#start}-${batch}`);
   }
 
   /** The origin a session changes the project as now, see the top. */
@@ -275,11 +266,7 @@ export class BridgeExecutor {
       );
     }
     const open = this.#options.project?.();
-    if (
-      call.project &&
-      open &&
-      (open.key !== call.project.key || open.mode !== call.project.mode)
-    ) {
+    if (call.project && open && open.key !== call.project.key) {
       return failed(
         `error editor-not-open: the editor that took the call has the project ${JSON.stringify(open.name)} open now, not the one the call was for, so nothing was done. The call runs once that project is open in the editor again.`,
       );

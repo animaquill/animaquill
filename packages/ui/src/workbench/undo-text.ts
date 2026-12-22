@@ -50,10 +50,10 @@ const meets = (a: readonly string[], b: readonly string[]) =>
  * Who changed the places of `kept` after `origin` last did, from the records of changes: for each
  * place the last change of somebody else that wrote it, or above or below it. Several conversations
  * of the chat can change the project at once, so "you changed it" is said only where the person
- * did (docs/design/ai-teamwork.md of AnimaQuill Cloud, 4). `chatOf` names the conversation of an
- * origin of AI, where it is one of the chat. A place no record says anything of (too long ago, or
- * from before the page was opened) counts as others; nothing where no record says anything of any
- * of them, which people hear as before: that they changed it.
+ * did. `chatOf` names the conversation of an origin of AI, where it is one of the chat. A place no
+ * record says anything of (too long ago, or from before the page was opened) counts as others;
+ * nothing where no record says anything of any of them, which people hear as before: that they
+ * changed it.
  */
 export function keptByOf(
   records: readonly ChangeRecord[],
@@ -105,9 +105,9 @@ export interface TakenBack {
 }
 
 /**
- * What taking all of an AI task, a batch of files or a batch of the platform back came to, or doing
- * it again: how many places went back, and how many stayed because they were changed since, with
- * the way to see which, and to do it again (`again`).
+ * What taking all of an AI task or a batch of files back came to, or doing it again: how many
+ * places went back, and how many stayed because they were changed since, with the way to see which,
+ * and to do it again (`again`).
  */
 export function tellTakenBack(
   {

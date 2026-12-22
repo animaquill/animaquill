@@ -54,7 +54,7 @@ export interface PanelDefinition {
 /**
  * Panels there are no more, which saved layouts may still have: they are left out as a layout is
  * put back, and the rest of it stays as people arranged it. The settings and their keys became a
- * dialog (docs/design/settings-and-properties.md of AnimaQuill Cloud, 4.1).
+ * dialog.
  */
 export const RETIRED_PANELS: readonly string[] = ["settings", "keybindings"];
 

@@ -26,9 +26,9 @@ export interface CompletionGroup {
 export const optionId = (list: string, index: number): string => `${list}-${index}`;
 
 /**
- * The menu of `/` and `@` (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3): close to where
- * they were typed, over the line (under it where there is no room). The focus stays in the box, which
- * goes through it with ↑ ↓ and picks with Enter or Tab; the pointer picks too, and the caret stays.
+ * The menu of `/` and `@`: close to where they were typed, over the line (under it where there is
+ * no room). The focus stays in the box, which goes through it with ↑ ↓ and picks with Enter or Tab;
+ * the pointer picks too, and the caret stays.
  */
 export function Completion(props: {
   readonly id: string;

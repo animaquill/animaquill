@@ -31,9 +31,9 @@ const SHOWN_LINES = 40;
 const PICTURE_SIDE = 320;
 
 /**
- * One line of the card of a task, opened (S-D1): what it changed before and after, from the undo
- * log of the task on this device. The card asks `detailOf` first and only offers to open a line
- * that has something to show here.
+ * One line of the card of a task, opened: what it changed before and after, from the undo log of
+ * the task on this device. The card asks `detailOf` first and only offers to open a line that has
+ * something to show here.
  */
 export function ChangeDetailView({
   origin,
@@ -68,7 +68,7 @@ export function ChangeDetailView({
 
 /**
  * Works out what a line shows, or undefined: see `detailOf`. From the undo log of the task, or from
- * the project before and after a change that has not happened yet (`given`, S-D4).
+ * the project before and after a change that has not happened yet (`given`).
  */
 export function useDetail(
   origin: Origin,

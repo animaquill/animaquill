@@ -1,5 +1,4 @@
 import {
-  STORAGE,
   USER,
   isFileBatch,
   type ManyUndoResult,
@@ -35,10 +34,9 @@ export interface RestoredUndo {
 
 /**
  * Why the changes of an origin cannot be taken back or done again here: everything was changed
- * since, or is in use; its log went, as the newest 50 or 30 days are kept; or it was made on
- * another device, which has its log.
+ * since, or is in use; or its log went, as the newest 50 or 30 days are kept.
  */
-export type UndoWhyNot = UndoObstacle | UndoGone | "elsewhere";
+export type UndoWhyNot = UndoObstacle | UndoGone;
 
 export interface UndoState {
   readonly direction: "undo" | "redo" | undefined;
@@ -60,11 +58,12 @@ export interface UndoKeeperOptions {
   };
   /** What lists show of an origin, as far as this window knows. */
   readonly describe: (origin: Origin) => Partial<UndoAbout>;
-  /** Whether the open project is one of the platform, which other devices open too. */
-  readonly isCloud: () => boolean;
 }
 
-/** How long changes of an AI task or a batch wait before its log is saved, so that a task is a few writes. */
+/**
+ * How long changes of an AI task or a batch wait before its log is saved, so that a task is a few
+ * writes.
+ */
 const SAVE_AFTER_MS = 400;
 
 /** See `#emitSoon`. */
@@ -247,11 +246,6 @@ export class UndoKeeper {
       return;
     }
     const { origin, takesBack } = change;
-    // Where uploads put files keeps no undo log, see `STORAGE`.
-    if (origin === STORAGE) {
-      this.#emitSoon();
-      return;
-    }
     if (origin !== USER) {
       this.#learn(origin);
       this.#pending.add(origin);
@@ -541,9 +535,6 @@ export class UndoKeeper {
     if (direction) return blocked ? { direction, whyNot: blocked } : { direction };
     const gone = this.#gone.get(origin);
     if (gone) return { direction: undefined, whyNot: gone };
-    if (this.#options.isCloud() && !this.#about.has(origin)) {
-      return { direction: undefined, whyNot: "elsewhere" };
-    }
     return { direction: undefined };
   }
 
@@ -554,7 +545,7 @@ export class UndoKeeper {
 
   /**
    * Takes up again what is saved of the open project, and nothing of what this window learned, as
-   * after a reload. For tests, which cannot reload a page whose platform lives in it.
+   * after a reload. For tests.
    */
   async readAgain(): Promise<void> {
     const store = this.#store;

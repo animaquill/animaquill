@@ -15,10 +15,10 @@ import type { Theme } from "../timeline/stage-painter.ts";
 import type { Lane } from "./lanes.ts";
 
 /**
- * When the effects of a clip work, on the timeline itself: with a clip open there, each effect has a
- * thin bar in its row, under the clip, from where it starts to where it ends. Dragging an end of it
- * moves that end, dragging the rest moves all of it, to whole frames, and letting go is one step.
- * See docs/design/resource-panels.md, section 7. Nothing here touches the DOM.
+ * When the effects of a clip work, on the timeline itself: with a clip open there, each effect has
+ * a thin bar in its row, under the clip, from where it starts to where it ends. Dragging an end of
+ * it moves that end, dragging the rest moves all of it, to whole frames, and letting go is one
+ * step. Nothing here touches the DOM.
  */
 
 /** How high the bar is, at the bottom of the row of its effect, out of the way of its keys. */

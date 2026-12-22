@@ -112,19 +112,6 @@
   white-space: nowrap;
 }
 
-/* What needs a look, quietly: what is kept on the platform is nearly as much as may be. */
-.navDot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  background: var(--aq-warning);
-  border-radius: 50%;
-}
-
-.navDot[data-storage-dot="over"] {
-  background: var(--aq-danger);
-}
-
 .count {
   color: var(--aq-text-muted);
   font-size: var(--aq-font-12);
@@ -192,48 +179,6 @@
   font-size: var(--aq-font-12);
 }
 
-.account {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  margin-top: auto;
-  padding: 12px;
-  border: 1px solid var(--aq-border);
-  border-radius: 8px;
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  color: var(--aq-on-accent);
-  font-weight: 600;
-  background: var(--aq-timeline-picture);
-  border-radius: 50%;
-}
-
-.accountWords {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.accountName {
-  overflow: hidden;
-  color: var(--aq-text-strong);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.accountState {
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
-}
-
 /* ---- the view */
 
 .main {
@@ -270,33 +215,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-.filters {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--aq-bg-panel);
-  border-radius: 10px;
-}
-
-.filters button {
-  min-height: calc(34px * var(--aq-size-scale));
-  padding: 0 14px;
-  color: var(--aq-text);
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.filters button:hover {
-  color: var(--aq-text-strong);
-}
-
-.filters button[aria-pressed="true"] {
-  color: var(--aq-text-strong);
-  background: var(--aq-bg-input);
 }
 
 .search {
@@ -406,14 +324,6 @@
   color: var(--aq-text);
 }
 
-.newCard[data-new="cloud"] .newIcon {
-  color: var(--aq-cloud);
-}
-
-.newCard[data-new="local"] .newIcon {
-  color: var(--aq-local);
-}
-
 .newWords {
   display: flex;
   flex-direction: column;
@@ -469,23 +379,6 @@
 
 .newCards[data-large] .newTitle {
   font-size: var(--aq-font-18);
-}
-
-.remote {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.remote h2 {
-  margin: 8px 0 0;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-18);
-  font-weight: 600;
-}
-
-.remote > p {
-  margin: 0 0 16px;
 }
 
 /* ---- the projects as cards */
@@ -557,10 +450,8 @@
   transform: translateY(-2px);
 }
 
-/*
- * A frame of the project: 16:9 here whatever its own shape, a portrait or a square one whole in
- * the middle, dark at its sides (the design of the start page, 6.3).
- */
+/* A frame of the project: 16:9 here whatever its own shape, a portrait or a square one whole in the
+   middle, dark at its sides. */
 .cover[data-picture] {
   background: var(--aq-cover-backdrop);
 }
@@ -596,31 +487,6 @@
   font-variant-numeric: tabular-nums;
   background: var(--aq-overlay-halo);
   border-radius: 4px;
-}
-
-/* How far a move to GitHub got: a thin bar along the foot of the cover, as a video's progress. */
-.moveBar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  background: linear-gradient(
-    to right,
-    var(--move-color) 0 var(--done),
-    color-mix(in srgb, var(--aq-overlay-halo) 80%, transparent) var(--done) 100%
-  );
-  --move-color: var(--aq-accent);
-}
-
-.moveBar[data-move-state="paused"],
-.moveBar[data-move-state="queued"] {
-  --move-color: var(--aq-text-muted);
-}
-
-.moveBar[data-move-state="stopped"],
-.moveBar[data-move-state="waits"] {
-  --move-color: var(--aq-warning-text);
 }
 
 .words {
@@ -664,87 +530,22 @@
   flex: none;
 }
 
-.repositoryIcon {
-  flex: none;
-  color: var(--aq-text-muted);
-}
-
-.status[data-tone="warning"] .repositoryIcon {
-  color: var(--aq-warning);
-}
-
-.placeIcon[data-place="cloud"] {
-  color: var(--aq-cloud);
-}
-
 .placeIcon[data-place="folder"] {
   color: var(--aq-local);
 }
 
-/* A new name on its way to the platform: the name as it will be, a little quieter until it is. */
-.name[data-pending] {
-  color: var(--aq-text);
-}
-
-.status[data-tone="busy"] .statusText {
-  color: var(--aq-accent);
-  animation: renaming 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes renaming {
-  from {
-    opacity: 1;
-  }
-
-  to {
-    opacity: 0.55;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .status[data-tone="busy"] .statusText {
-    animation: none;
-  }
-}
-
 .status[data-tone="warning"] .statusText,
 .status[data-tone="warning"] .placeIcon {
-  --place-folder: var(--aq-warning);
-  --place-cloud: var(--aq-warning);
-
   color: var(--aq-warning);
 }
 
-/* Only in this browser: it stands out, as the browser can take it at any time. So does saving
-   into GitHub that went wrong, as the platform keeps the project a week only. */
-.status[data-tone="warning"] .statusText[data-alert="true"],
-.card[data-kind="onlyHere"] .status[data-tone="warning"] .statusText {
+/* Only in this browser: it stands out, as the browser can take it at any time. */
+.card[data-kind="browser"] .status[data-tone="warning"] .statusText {
   padding: 0 6px;
   color: var(--aq-on-alert);
   font-weight: 600;
   background: var(--aq-alert);
   border-radius: 4px;
-}
-
-/* What helps a card whose line says something is wrong, right under it. */
-.way {
-  margin-top: 2px;
-  padding: 0;
-  color: var(--aq-link);
-  font: inherit;
-  font-size: var(--aq-font-12);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.way:hover {
-  text-decoration: underline;
-}
-
-.way:focus-visible {
-  outline: 2px solid var(--aq-accent);
-  outline-offset: 2px;
 }
 
 .star,
@@ -827,14 +628,14 @@
 .rowHead,
 .row > .cardLink {
   display: grid;
-  grid-template-columns: minmax(180px, 2.2fr) minmax(120px, 1.4fr) minmax(140px, 1.6fr) 110px;
+  grid-template-columns: minmax(180px, 2.2fr) minmax(140px, 1.6fr) 110px;
   align-items: center;
   gap: 16px;
 }
 
 .rows[data-duration] .rowHead,
 .rows[data-duration] .row > .cardLink {
-  grid-template-columns: minmax(180px, 2.2fr) minmax(120px, 1.4fr) minmax(140px, 1.6fr) 72px 110px;
+  grid-template-columns: minmax(180px, 2.2fr) minmax(140px, 1.6fr) 72px 110px;
 }
 
 .rowHead {
@@ -986,24 +787,6 @@
   color: var(--aq-warning);
 }
 
-.notice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 36px 16px;
-  text-align: center;
-  background: var(--aq-bg-panel);
-  border: 1px solid var(--aq-border);
-  border-radius: 12px;
-}
-
-.notice p {
-  margin: 0;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-16);
-}
-
 .primary,
 .secondary,
 .quiet {
@@ -1107,7 +890,6 @@
   }
 
   .blockLabel,
-  .account,
   .navMore {
     display: none;
   }
@@ -1192,22 +974,18 @@
     gap: 2px;
   }
 
-  .row .cell:not(:nth-child(3)) {
+  .row .cell:not(:nth-child(2)) {
     display: none;
   }
 }
 
-/* Who is signed in and the settings, at the bottom of the side bar. */
+/* The settings, at the bottom of the side bar. */
 .foot {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 4px;
   margin-top: auto;
-}
-
-.foot .account {
-  margin-top: 0;
 }
 
 /* What a project says about itself, over its cover while the pointer is on the card, cut short. */
@@ -1233,14 +1011,4 @@
 .cardLink:hover .description,
 .cardLink:focus-visible .description {
   opacity: 1;
-}
-
-/* Files of assets that did not get into the large file storage yet: they go on once it is open. */
-.uploads {
-  display: block;
-  overflow: hidden;
-  color: var(--aq-link, var(--aq-accent));
-  font-size: var(--aq-font-12);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

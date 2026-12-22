@@ -94,7 +94,7 @@ const TABS = {
  * there. One that comes in goes at the start of each clip selected, one that goes out at its end,
  * and one that goes between two clips between each two selected that follow each other. Those of
  * pictures are in the transitions tab, and those of sound in the fades tab, which are the same
- * otherwise. See docs/design/resource-panels.md, sections 2, 3 and 7.
+ * otherwise.
  */
 function TransitionBrowser({ media }: { media: TransitionMedia }) {
   const { timeline, resourceHabits: habits } = useWorkbench();

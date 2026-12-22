@@ -5,9 +5,8 @@ type ProjectFormat = ProjectManifest["formats"][number];
 import { formatTimecode, frameRate } from "../timeline/frames.ts";
 
 /**
- * What the project properties tell people before a change that changes what they see
- * (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5.3): worked out from the project,
- * no DOM, so that the numbers of the dialogs are tested here.
+ * What the project properties tell people before a change that changes what they see: worked out
+ * from the project, no DOM, so that the numbers of the dialogs are tested here.
  */
 
 /** Whether a text is a frame rate the format takes: a time above 0. */
@@ -60,7 +59,7 @@ export function masterChange(
   return sameRatio(was, now) ? "size" : "ratio";
 }
 
-/** What changing the editing frame rate comes to, as the dialog before it says (5.3). */
+/** What changing the editing frame rate comes to, as the dialog before it says. */
 export interface FrameRateChange {
   readonly from: string;
   readonly to: string;
@@ -137,7 +136,7 @@ export function rateLabel(rate: string): string {
   }
 }
 
-/** Safe areas people pick for the master, as fractions of each side (5.2). */
+/** Safe areas people pick for the master, as fractions of each side. */
 export const SAFE_AREAS = {
   /** Action safe: 90 % of the picture. */
   action: { top: 0.05, right: 0.05, bottom: 0.05, left: 0.05 },

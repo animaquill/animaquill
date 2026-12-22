@@ -4,7 +4,6 @@ import {
   type FolderRecord,
   type KeptFile,
   type LocalFolders,
-  type MediaStore,
   type ProjectLibrary,
 } from "@animaquill/host";
 import { isSameHash } from "@animaquill/media";
@@ -29,16 +28,6 @@ export interface Release {
    * can bring back an asset that uses one, and then it can go back to the folder.
    */
   readonly unused: readonly KeptFile[];
-}
-
-/**
- * A project as it goes into a folder as a copy, see `SaveToFolder`: what it is now, and where the
- * files of its assets come from. Let go of once it is written.
- */
-export interface CopySource {
-  readonly store: ProjectStore;
-  readonly media: Pick<MediaStore, "get">;
-  close(): void;
 }
 
 /** A project read from its log, which takes what changes in it there too. */

@@ -7,8 +7,8 @@ import styles from "./ChatPanel.module.css";
 import { tokens } from "./usage.ts";
 
 /**
- * Where the earlier conversation was summed up for the model (mcp.md 8 "上下文"): a line across the
- * chat that says how many entries (about how many tokens on pointing at it), with the summary to read. People still
+ * Where the earlier conversation was summed up for the model: a line across the chat that says how
+ * many entries (about how many tokens on pointing at it), with the summary to read. People still
  * see everything before it, as it was; only the model gets the summary in its place.
  */
 export function SummaryDivider({ entry }: { readonly entry: SummaryEntry }) {

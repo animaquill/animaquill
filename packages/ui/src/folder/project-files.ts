@@ -10,8 +10,7 @@ import { documentSchema, parseDocument } from "@animaquill/schema";
 
 /**
  * What the editor needs to know about the files of a project folder, besides which files are the
- * project's: that is the format's, in core (`isProjectFile`, `writeRank`), which a platform that saves
- * projects to Git uses as well.
+ * project's: that is the format's, in core (`isProjectFile`, `writeRank`).
  */
 
 /** What a watch of the project folder, and listing it, look at. */

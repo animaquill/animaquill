@@ -1,8 +1,7 @@
 /**
- * Where the links and pictures of a README of a model pack go (docs/design/settings-and-properties.md
- * of AnimaQuill Cloud, 8.3). A README is what someone else wrote: links go only to the web and mail,
- * pictures of the repository come from the commit installed, and pictures from anywhere else load
- * only when people ask, as they tell that place who is looking.
+ * Where the links and pictures of a README of a model pack go. A README is what someone else wrote:
+ * links go only to the web and mail, pictures of the repository come from the commit installed, and
+ * pictures from anywhere else load only when people ask, as they tell that place who is looking.
  */
 
 /** Where a pack's files are on GitHub: the commit installed, and the folder of the pack. */

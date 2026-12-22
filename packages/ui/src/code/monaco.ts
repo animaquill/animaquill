@@ -309,10 +309,8 @@ export class CodeView {
 }
 
 /**
- * Two versions of a file side by side, as Monaco compares them: the left one (`original`) is the
- * project's, which people can change unless `readOnly`, and the right one GitHub's, which they
- * read. For choosing by hand what of each stays, see the list of conflicts with GitHub; read only,
- * what AI changed in a file, before against after.
+ * Two versions of a file side by side, only to read, as Monaco compares them: what AI changed in
+ * it, before on the left and after on the right.
  */
 export class DiffView {
   readonly #editor: monaco.editor.IStandaloneDiffEditor;
@@ -322,29 +320,22 @@ export class DiffView {
     host: HTMLElement,
     {
       path,
-      ours,
-      theirs,
-      readOnly = false,
-    }: {
-      readonly path: string;
-      readonly ours: string;
-      readonly theirs: string;
-      readonly readOnly?: boolean;
-    },
+      before,
+      after,
+    }: { readonly path: string; readonly before: string; readonly after: string },
   ) {
     configure();
     const language = languageOf(path);
-    const original = monaco.editor.createModel(ours, language);
-    const modified = monaco.editor.createModel(theirs, language);
+    const original = monaco.editor.createModel(before, language);
+    const modified = monaco.editor.createModel(after, language);
     this.#models = [original, modified];
     this.#editor = monaco.editor.createDiffEditor(host, {
       theme: THEME,
       automaticLayout: true,
-      originalEditable: !readOnly,
       readOnly: true,
       renderSideBySide: true,
-      // Only to compare, it stays side by side however narrow, as asked for.
-      useInlineViewWhenSpaceIsLimited: !readOnly,
+      // It stays side by side however narrow, as asked for.
+      useInlineViewWhenSpaceIsLimited: false,
       editContext: false,
       minimap: { enabled: false },
       fontSize: fontSize(),
@@ -353,11 +344,6 @@ export class DiffView {
     });
     this.#editor.setModel({ original, modified });
     editors.add(this.#editor);
-  }
-
-  /** What the left side has now, as people changed it. */
-  get ours(): string {
-    return this.#models[0]!.getValue();
   }
 
   dispose(): void {

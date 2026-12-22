@@ -91,7 +91,7 @@
   }
 }
 
-/* The settings, next to the account: with a project open or not. */
+/* The settings: with a project open or not. */
 .settings {
   display: inline-flex;
   padding: 3px;

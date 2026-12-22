@@ -129,11 +129,10 @@ function More(props: {
 }
 
 /**
- * Let an AI tool on this computer change this project (docs/design/mcp.md, 6.16a, screen M1; its
- * calls run in this editor, docs/design/online-offline.md 5): where the project is, what to have,
- * the tool with what to set up once and what to do each time, connecting this editor, a sentence to
- * try, and at the bottom who is connected now. Words only where a step needs
- * them: the commands say the rest.
+ * Let an AI tool on this computer change this project: where the project is, what to have, the tool
+ * with what to set up once and what to do each time, connecting this editor, a sentence to try, and
+ * at the bottom who is connected now. Words only where a step needs them: the commands say the
+ * rest.
  */
 function LocalAiGuide() {
   const workbench = useWorkbench();
@@ -159,19 +158,12 @@ function LocalAiGuide() {
 
   const close = () => localAiGuide.set(false);
   const folder = folders?.open?.record.folder.name;
-  const project =
-    store === undefined
-      ? "none"
-      : workbench.mode === "online"
-        ? "online"
-        : folder !== undefined
-          ? "folder"
-          : "browser";
-  // Where the AI tool starts: in the folder of an offline project, anywhere for any other.
+  const project = store === undefined ? "none" : folder !== undefined ? "folder" : "browser";
+  // Where the AI tool starts: in the folder of a project that is in one, anywhere for any other.
   const where =
     folder !== undefined
       ? t("localAi.guide.theFolder", { folder, interpolation: { escapeValue: false } })
-      : project === "online" || project === "browser"
+      : project === "browser"
         ? t("localAi.guide.anyFolder")
         : t("localAi.guide.projectFolder");
   const origin = typeof location === "undefined" ? "" : location.origin;
@@ -272,7 +264,7 @@ function LocalAiGuide() {
       case "claudeDesktop": {
         const cleaned = cleanPath(path);
         // Without a folder, the project is the one open in front.
-        if (project === "online" || project === "browser") {
+        if (project === "browser") {
           return (
             <>
               <span className={styles.line}>
@@ -358,13 +350,11 @@ function LocalAiGuide() {
               <Check size={15} aria-hidden />
               <span>
                 {project === "folder"
-                  ? t("localAi.guide.offlineFolder", {
+                  ? t("localAi.guide.inFolder", {
                       folder,
                       interpolation: { escapeValue: false },
                     })
-                  : project === "online"
-                    ? t("localAi.guide.online")
-                    : t("localAi.guide.offlineBrowser")}
+                  : t("localAi.guide.inBrowser")}
               </span>
             </div>
           )}

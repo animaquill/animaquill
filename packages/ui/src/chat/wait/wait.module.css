@@ -1,10 +1,7 @@
-/*
- * What waits for people (docs/design/chat-panel.md of AnimaQuill Cloud, 6): a change to allow, a
- * question of AI, a plan, all one card: a line of the accent at its left on a soft ground, its title,
- * what it is about, and its buttons at its foot on the right, the main one in the accent. Rules
- * start from a class of their own, so that they go over the buttons of the chat as they are by
- * default (`.panel button`).
- */
+/* What waits for people: a change to allow, a question of AI, a plan, all one card: a line of the
+   accent at its left on a soft ground, its title, what it is about, and its buttons at its foot on
+   the right, the main one in the accent. Rules start from a class of their own, so that they go
+   over the buttons of the chat as they are by default (`.panel button`). */
 
 .card {
   display: flex;

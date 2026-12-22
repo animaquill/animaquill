@@ -75,7 +75,7 @@ const noProgress = () => NO_PROGRESS;
  * The assets of the project to find and use: videos, pictures, sounds, fonts, scenes and sounds
  * made by code, dragged onto the timeline or put there with a click, at the playhead, see
  * `TimelineEditor.addAsset`. Bringing files in happens here too; looking after them happens in the
- * explorer. See docs/design/resource-panels.md, section 2.
+ * explorer.
  */
 export function AssetsPanel() {
   const workbench = useWorkbench();

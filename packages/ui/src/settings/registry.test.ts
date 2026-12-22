@@ -1,12 +1,12 @@
 import { createInstance } from "i18next";
 import { describe, expect, it } from "vitest";
 import zhCN from "../i18n/zh-CN.json" with { type: "json" };
-import { SETTINGS_GROUPS, visibleGroups } from "../workbench/settings-nav.ts";
+import { SETTINGS_GROUPS } from "../workbench/settings-nav.ts";
 import { SETTING_ITEMS, searchSettings } from "./registry.ts";
 
 /**
- * The list of every setting (docs/design/settings-and-properties.md of AnimaQuill Cloud, 1 and 4.3):
- * each has its group, a name and what it does, and searching finds it by other words too.
+ * The list of every setting: each has its group, a name and what it does, and searching finds it by
+ * other words too.
  */
 
 const i18n = createInstance();
@@ -17,8 +17,7 @@ await i18n.init({
 });
 const t = i18n.t;
 const all = SETTINGS_GROUPS;
-const found = (query: string, groups = all) =>
-  searchSettings(t, query, groups).map(({ item }) => item.id);
+const found = (query: string) => searchSettings(t, query).map(({ item }) => item.id);
 
 describe("the list", () => {
   it("gives every setting a group there is, a name and words to find it by; what it does only where said", () => {
@@ -62,10 +61,6 @@ describe("the list", () => {
       "editing.timecode",
       "playback.quality",
       "export.quality",
-      "cloud.device",
-      "cloud.ai",
-      "cloud.organizer",
-      "cloud.chats",
     ])
       expect(ids, gone).not.toContain(gone);
     // What needs saying under its name: only these.
@@ -78,7 +73,6 @@ describe("the list", () => {
       "general.language",
       "general.theme",
       "general.fontSize",
-      "account.space",
       "storage.persist",
       "storage.keys",
     ])
@@ -88,7 +82,6 @@ describe("the list", () => {
       "editing.removeEmptyTracks",
       "playback.proxyOffer",
       "export.hardware",
-      "account.server",
     ])
       expect(said, id).toContain(id);
   });
@@ -104,7 +97,6 @@ describe("searching", () => {
     const ids = found("key");
     expect(ids[0]).toBe("models.services");
     expect(ids).toContain("storage.keys");
-    expect(ids).toContain("account.server");
     expect(found("KEY")).toEqual(ids);
   });
 
@@ -113,7 +105,6 @@ describe("searching", () => {
     expect(found("字体")).toEqual(["general.fontSize"]);
     expect(found("回车")).toEqual(["chat.sendWith"]);
     expect(found("代理")).toContain("playback.proxyOffer");
-    expect(found("额度")).toContain("account.space");
     expect(found("空轨道")).toEqual(["editing.removeEmptyTracks"]);
     expect(found("删除 轨道")).toContain("editing.removeEmptyTracks");
   });
@@ -123,21 +114,5 @@ describe("searching", () => {
     expect(found("导出 显卡")).toEqual(["export.hardware"]);
     expect(found("没有这种设置")).toEqual([]);
     expect(found("   ")).toEqual([]);
-  });
-
-  it("only in the groups there are now", () => {
-    const noPlatform = visibleGroups({ account: false });
-    expect(noPlatform).not.toContain("account");
-    expect(found("额度", noPlatform)).toEqual([]);
-    expect(found("额度", visibleGroups({ account: true }))).toContain("account.space");
-  });
-
-  it("the server's only where it is the server on this computer", () => {
-    expect(visibleGroups({ account: true })).not.toContain("server");
-    const local = visibleGroups({ account: true, server: true });
-    expect(local).toContain("server");
-    expect(found("主密钥", local)[0]).toBe("server.masterKey");
-    expect(found("备份", local)).toContain("server.backup");
-    expect(found("主密钥", visibleGroups({ account: true }))).toEqual([]);
   });
 });

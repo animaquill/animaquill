@@ -30,10 +30,9 @@ export const holdsBack = (why: PicturesWhy | undefined): boolean =>
   why === "blind" || why === "working" || why === "failed";
 
 /**
- * A small triangle at the end of the row of pictures (docs/design/chat-panel.md of AnimaQuill
- * Cloud, 3.2), in place of lines of words over the box: it says why on pointing at it, and opens to
- * what can be done — another model that takes pictures, or without them. It shakes when people
- * press send meanwhile.
+ * A small triangle at the end of the row of pictures, in place of lines of words over the box: it
+ * says why on pointing at it, and opens to what can be done — another model that takes pictures, or
+ * without them. It shakes when people press send meanwhile.
  */
 export function PicturesWarn(props: {
   readonly why: PicturesWhy;

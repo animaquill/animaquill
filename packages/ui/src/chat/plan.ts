@@ -8,7 +8,7 @@ import { linkOf } from "./refs.ts";
 /**
  * The plan AI gives where people asked for one first ("先出方案", `aq_propose` kind "plan"): a card
  * whose lines people change, take out or add to, and accept ("按这个做"), which then goes as their
- * message. See docs/design/changes-and-gates.md of AnimaQuill Cloud, 3.
+ * message.
  */
 
 export interface PlanStep {

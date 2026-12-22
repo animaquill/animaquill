@@ -7,10 +7,9 @@ import { useOpened } from "../expanded.ts";
 import styles from "./turn.module.css";
 
 /**
- * A message of another conversation of the project, or an AI tool on this computer
- * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 4): on the left, unlike what people said, with
- * who sent it on top, a click away from that conversation. It is no message of people's: there is
- * nothing to edit or send again.
+ * A message of another conversation of the project, or an AI tool on this computer: on the left,
+ * unlike what people said, with who sent it on top, a click away from that conversation. It is no
+ * message of people's: there is nothing to edit or send again.
  */
 export function AgentBubble({ from, text }: { readonly from: MessageFrom; readonly text: string }) {
   const { t } = useTranslation();

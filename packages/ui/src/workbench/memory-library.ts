@@ -1,7 +1,5 @@
 import { isMadeFile } from "@animaquill/host";
 import type {
-  ChangeSource,
-  LogEntry,
   ProjectPresence,
   ExportPiece,
   ExportStore,
@@ -87,9 +85,6 @@ export class MemoryTrials implements TrialStore {
 /** For tests: keeps projects in memory, and windows on the same project hear each other. */
 export class MemoryLibrary implements ProjectLibrary {
   readonly updates = new Map<string, Uint8Array[]>();
-  /** Where each update is in its log, and who made it, by the update, see `LogEntry`. */
-  readonly entries = new WeakMap<Uint8Array, { mark: number; source: ChangeSource | undefined }>();
-  #nextMark = 1;
   readonly summaries = new Map<string, ProjectSummary>();
   readonly listeners = new Map<string, Set<(update: Uint8Array) => void>>();
   readonly files = new Map<string, Blob>();
@@ -97,16 +92,6 @@ export class MemoryLibrary implements ProjectLibrary {
   readonly incoming = new Set<string>();
   /** What tells two projects with one id apart. */
   readonly instances = new Map<string, number>();
-  /** Which log of a project it is, once it started anew, see `renew`. */
-  readonly logs = new Map<string, number>();
-  /** What `renew` kept, by project and then by name. */
-  readonly backupsOf = new Map<string, Map<string, Uint8Array[]>>();
-  /** `renew` fails, as a database that is full. */
-  failingToRenew = false;
-  /** Runs as `renew` begins, before it looks at the log: what another window does meanwhile. */
-  duringRenew: (() => Promise<void> | void) | undefined;
-  /** `renew` never comes back, once, as in a page that went away just then. */
-  renewNeverEnds = false;
   #nextInstance = 1;
   failing = false;
   compactions = 0;
@@ -127,30 +112,8 @@ export class MemoryLibrary implements ProjectLibrary {
     if (this.failing) throw new Error("quota");
     if (this.summaries.has(id)) throw new Error("taken");
     this.summaries.set(id, { id, name, updatedAt: 1, ...(folder && { folder: true }) });
-    this.updates.set(id, [this.#marked(state, undefined)]);
+    this.updates.set(id, [state]);
     this.instances.set(id, this.#nextInstance++);
-  }
-
-  /** An update as a new entry of a log, see `entries`. */
-  #marked(update: Uint8Array, source: ChangeSource | undefined): Uint8Array {
-    // The same bytes can come twice, as another window's update does: each one is an entry.
-    const entry = this.entries.has(update) ? update.slice() : update;
-    this.entries.set(entry, { mark: this.#nextMark++, source });
-    return entry;
-  }
-
-  /** The entries of a log after a mark, see `ProjectLog.entries`. */
-  #entriesOf(id: string, after: number): LogEntry[] {
-    return (this.updates.get(id) ?? []).flatMap((update) => {
-      // What a test put in the log by hand gets its mark when it is first read.
-      let entry = this.entries.get(update);
-      if (!entry) {
-        entry = { mark: this.#nextMark++, source: undefined };
-        this.entries.set(update, entry);
-      }
-      if (entry.mark <= after) return [];
-      return [{ update, mark: entry.mark, source: entry.source }];
-    });
   }
 
   async receive({
@@ -178,12 +141,9 @@ export class MemoryLibrary implements ProjectLibrary {
     };
   }
 
-  /** Who hears the changes of the log a project has now, see `renew`. */
   #listenersOf(id: string): Set<(update: Uint8Array) => void> {
-    const log = this.logs.get(id) ?? 0;
-    const key = log === 0 ? id : `${id}#${log}`;
-    const listeners = this.listeners.get(key) ?? new Set();
-    this.listeners.set(key, listeners);
+    const listeners = this.listeners.get(id) ?? new Set();
+    this.listeners.set(id, listeners);
     return listeners;
   }
 
@@ -191,34 +151,21 @@ export class MemoryLibrary implements ProjectLibrary {
     const listeners = this.#listenersOf(id);
     const own = new Set<(update: Uint8Array) => void>();
     const instance = this.instances.get(id);
-    const log = this.logs.get(id) ?? 0;
-    const isOurs = () => this.instances.get(id) === instance && (this.logs.get(id) ?? 0) === log;
+    const isOurs = () => this.instances.get(id) === instance;
     return {
-      isCurrent: async () => this.summaries.has(id) && isOurs(),
       load: async () => {
-        // A log that started anew is not this one: what it has is of another document.
-        if (this.instances.get(id) === instance && (this.logs.get(id) ?? 0) !== log)
-          throw new Error("gone");
         const updates = [...(this.updates.get(id) ?? [])];
         this.duringLoad?.();
         return updates;
       },
-      entries: async (after = 0) => {
-        if (this.instances.get(id) === instance && (this.logs.get(id) ?? 0) !== log)
-          throw new Error("gone");
-        const entries = this.#entriesOf(id, after);
-        // Reading all of it is what opening a project does, as `load`.
-        if (after === 0) this.duringLoad?.();
-        return entries;
-      },
-      append: async (update, name, source) => {
+      append: async (update, name) => {
         if (this.failing) throw new Error("quota");
         const summary = this.summaries.get(id);
         if (!summary || !isOurs()) throw new Error("gone");
         await this.duringAppend?.();
         if (!isOurs()) throw new Error("gone");
         this.summaries.set(id, { ...summary, name });
-        this.updates.get(id)?.push(this.#marked(update, source));
+        this.updates.get(id)?.push(update);
         for (const listener of listeners) if (!own.has(listener)) listener(update);
       },
       describe: async (description) => {
@@ -227,16 +174,10 @@ export class MemoryLibrary implements ProjectLibrary {
         const { description: _, ...rest } = summary;
         this.summaries.set(id, description === undefined ? rest : { ...rest, description });
       },
-      compact: async (merge, { through } = {}) => {
+      compact: async (merge) => {
         if (!isOurs()) return;
         this.compactions += 1;
-        const all = this.updates.get(id) ?? [];
-        const markOf = (update: Uint8Array) => this.entries.get(update)?.mark ?? 0;
-        const merging = all.filter((update) => through === undefined || markOf(update) <= through);
-        if (merging.length < 2 && through !== undefined) return;
-        const staying = all.filter((update) => !merging.includes(update));
-        const merged = this.#marked(merge(merging), { kind: "merged" });
-        this.updates.set(id, [...staying, merged]);
+        this.updates.set(id, [merge(this.updates.get(id) ?? [])]);
       },
       listen: (listener) => {
         listeners.add(listener);
@@ -284,63 +225,6 @@ export class MemoryLibrary implements ProjectLibrary {
   /** The clock of `usedAt`. */
   now = () => Date.now();
 
-  /** Delivers an update to everyone on a project, as another window would. */
-  broadcast(id: string, update: Uint8Array) {
-    for (const listener of this.#listenersOf(id)) listener(update);
-  }
-
-  async renew(
-    id: string,
-    entries: readonly { readonly update: Uint8Array; readonly source?: ChangeSource }[],
-    backup: string,
-    { expectedLast }: { readonly expectedLast?: number } = {},
-  ): Promise<boolean> {
-    if (this.failing || this.failingToRenew) throw new Error("quota");
-    if (this.renewNeverEnds) {
-      this.renewNeverEnds = false;
-      return new Promise<boolean>(() => {});
-    }
-    await this.duringRenew?.();
-    const summary = this.summaries.get(id);
-    const kept = this.backupsOf.get(id) ?? new Map<string, Uint8Array[]>();
-    if (!summary) throw new Error(`No project ${id}`);
-    if (kept.has(backup)) throw new Error(`A backup ${backup} is there already`);
-    if (expectedLast !== undefined && (this.#entriesOf(id, 0).at(-1)?.mark ?? 0) !== expectedLast)
-      return false;
-    kept.set(backup, this.updates.get(id) ?? []);
-    this.backupsOf.set(id, kept);
-    this.updates.set(
-      id,
-      entries.map(({ update, source }) => this.#marked(update, source)),
-    );
-    this.logs.set(id, (this.logs.get(id) ?? 0) + 1);
-    return true;
-  }
-
-  async backups(id: string) {
-    return [...(this.backupsOf.get(id)?.keys() ?? [])];
-  }
-
-  async backupUpdates(id: string, backup: string) {
-    const kept = this.backupsOf.get(id)?.get(backup);
-    if (!kept) throw new Error(`No backup ${backup} of ${id}`);
-    return [...kept];
-  }
-
-  async restoreBackup(id: string, backup: string) {
-    if (this.failing) throw new Error("quota");
-    const kept = this.backupsOf.get(id)?.get(backup);
-    if (!kept || !this.summaries.has(id)) throw new Error(`No backup ${backup} of ${id}`);
-    this.backupsOf.get(id)?.delete(backup);
-    this.updates.set(id, kept);
-    this.logs.set(id, (this.logs.get(id) ?? 0) + 1);
-  }
-
-  async dropBackup(id: string, backup: string) {
-    if (this.failing) throw new Error("quota");
-    this.backupsOf.get(id)?.delete(backup);
-  }
-
   #removeFiles(project: string) {
     for (const key of this.files.keys()) {
       if (key.startsWith(`${project}/`)) this.files.delete(key);
@@ -354,7 +238,6 @@ export class MemoryLibrary implements ProjectLibrary {
     this.summaries.delete(id);
     this.updates.delete(id);
     this.instances.delete(id);
-    this.backupsOf.delete(id);
     this.#removeFiles(id);
   }
 

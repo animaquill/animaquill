@@ -272,7 +272,7 @@ function setup(
   if (!added.ok) throw new Error(`${added.error.code}: ${JSON.stringify(added.error.params)}`);
   if (sound && !before) {
     const audio = orderedTracks(main() as never).find(({ kind }) => kind === "audio")?.id;
-    const asset = { kind: "audio", path: "assets/tone.wav", storage: "local", hash: "sha256-tone" };
+    const asset = { kind: "audio", path: "assets/tone.wav", hash: "sha256-tone" };
     store.execute({ type: "asset.add", params: { id: "tone", asset } });
     const tone = {
       id: "tone-clip",

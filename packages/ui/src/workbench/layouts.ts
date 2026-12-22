@@ -16,9 +16,9 @@ const left = tabs("left");
 const right = tabs("right");
 
 /**
- * The layouts that come with the editor, as designed in docs/design/workbench.md, sections 2 and 3.
- * They also name panels that are not there yet: chat, history, notes, music, recording, versions
- * and the terminal, which are placeholders. Each shows up in its place once it is ready, see `LayoutController`.
+ * The layouts that come with the editor. They also name panels that are not there yet: history,
+ * notes, music, recording, versions and the terminal, which are placeholders. Each shows up in its
+ * place once it is ready, see `LayoutController`.
  */
 export const layouts: readonly LayoutPreset[] = [
   {

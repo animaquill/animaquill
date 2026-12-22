@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { textOf } from "../properties/names.ts";
 
-/** What people call a type of resources, see docs/design/libraries.md, "分类". */
+/** What people call a type of resources. */
 export function resourceTypeName(t: TFunction, type: string): string {
   if (type.startsWith("transition.")) {
     return textOf(t, `transitionPanel.types.${type.slice("transition.".length)}`, type);

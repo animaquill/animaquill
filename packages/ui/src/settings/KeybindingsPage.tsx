@@ -5,7 +5,6 @@ import { useWorkbench } from "../app/context.ts";
 import type { Action } from "../workbench/actions.ts";
 import { fuzzyMatch } from "../workbench/fuzzy.ts";
 import { comboOf, formatCombo, isBindable, type KeyCombo } from "../workbench/keys.ts";
-import { GroupWhere } from "./parts.tsx";
 import settingsStyles from "./Settings.module.css";
 import styles from "./KeybindingsPage.module.css";
 
@@ -168,9 +167,7 @@ export function KeybindingsPage() {
 
   return (
     <div className={`${settingsStyles.scroll} ${styles.panel}`} data-setting="keys.bindings">
-      <h2 className={settingsStyles.groupTitle}>
-        {t("settings.groups.keys")} <GroupWhere where="device" />
-      </h2>
+      <h2 className={settingsStyles.groupTitle}>{t("settings.groups.keys")}</h2>
       <div className={styles.toolbar}>
         <input
           className={styles.search}

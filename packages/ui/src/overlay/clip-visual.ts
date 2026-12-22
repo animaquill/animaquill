@@ -25,10 +25,10 @@ import { anchorGesture, pathKeyGesture, stretchGesture, type BoxSide } from "./g
  * The handles of a clip with a picture, as in After Effects and Figma: a box around what it shows,
  * a handle at each corner and side that scales, one above it that turns, and the anchor that both
  * go around, which can be moved itself. Keys on the position make a path, with a handle for each.
- * Scaling changes `transform.scale` and never the size of the box, which keeps a clip following
- * its stage: see the design of the animation model. So a clip keeps its shape, except where its
- * picture fills its box out of shape anyway (`fit` "stretch"): there the handles on the sides
- * change the width or the height of the box, and those at the corners still scale.
+ * Scaling changes `transform.scale` and never the size of the box, which keeps a clip following its
+ * stage:. So a clip keeps its shape, except where its picture fills its box out of shape anyway
+ * (`fit` "stretch"): there the handles on the sides change the width or the height of the box, and
+ * those at the corners still scale.
  */
 
 /** Where on the part of a box with a picture each side is, as shares of it. */

@@ -13,12 +13,11 @@ import { timeText, toolErrorCode, type Names, type Say } from "./toolSummary.ts"
 import { durationText } from "./turns.ts";
 
 /**
- * AI looked at the picture (mcp.md 8, 6.11a): unlike other calls, its row shows the pictures right
- * under it, each with its time and the boxes AI asked for, and a line of what the list it read
- * found. A click shows one large, with and without its boxes, and moves the playhead there. A
- * comparison shows before, after and what differs; a part shown large, where it is on the picture;
- * an overview, its one picture. Where the frame could not be rendered the row is red and says why,
- * as AI was told.
+ * AI looked at the picture: unlike other calls, its row shows the pictures right under it, each
+ * with its time and the boxes AI asked for, and a line of what the list it read found. A click
+ * shows one large, with and without its boxes, and moves the playhead there. A comparison shows
+ * before, after and what differs; a part shown large, where it is on the picture; an overview, its
+ * one picture. Where the frame could not be rendered the row is red and says why, as AI was told.
  */
 
 /** A call quicker than this says nothing of how long it took. */
@@ -374,7 +373,10 @@ export function LookRow({
   );
 }
 
-/** A picture AI looked at, large: with or without its boxes, the ones before and after, the playhead there. */
+/**
+ * A picture AI looked at, large: with or without its boxes, the ones before and after, the playhead
+ * there.
+ */
 function LookViewer({
   look,
   text,
@@ -539,9 +541,9 @@ function LookViewer({
 const FOLDED_PICTURES = 4;
 
 /**
- * The pictures AI looked at in a turn, in one row under its folded work (docs/design/chat-panel.md
- * of AnimaQuill Cloud, 5.3): is what it saw what people see? At most four; "看了 N 张" opens the
- * steps for the rest. A click shows one large, as in its step.
+ * The pictures AI looked at in a turn, in one row under its folded work: is what it saw what people
+ * see? At most four; "看了 N 张" opens the steps for the rest. A click shows one large, as in its
+ * step.
  */
 export function LookThumbs({
   looks,

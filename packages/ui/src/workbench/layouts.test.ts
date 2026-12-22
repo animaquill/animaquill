@@ -5,7 +5,7 @@ import { isBindable } from "./keys.ts";
 import { panelsOf, pruneLayout, type LayoutNode, type LayoutTabs } from "./layout.ts";
 import { layouts } from "./layouts.ts";
 
-/** Designed in docs/design/resource-panels.md, with no panel yet. */
+/** Named in the layouts, with no panel yet. */
 const STILL_TO_COME = ["explorer", "effects"];
 
 const ready = new Set(builtinPanels.filter((panel) => !panel.planned).map((panel) => panel.type));

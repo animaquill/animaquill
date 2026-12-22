@@ -157,7 +157,7 @@ function ToolBody({
   const fields = argFields(call.args);
   const code = result && toolErrorCode(result);
   const why = heldWhy(result);
-  // People changed the project while they were asked about this change (S-D4).
+  // People changed the project while they were asked about this change.
   const changedWhileAsked = result?.data?.changedWhileAsked === true;
   const lines = result?.text.split("\n") ?? [];
   const shown = all ? lines : lines.slice(0, RESULT_LINES);

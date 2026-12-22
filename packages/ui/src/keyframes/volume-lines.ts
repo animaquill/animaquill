@@ -79,11 +79,11 @@ interface Label {
 }
 
 /**
- * The volume line of clips of sound on the timeline (docs/design/audio-mixing.md, 1.1): a line over
- * the waveform at the volume of the clip, which a drag moves up and down. Ctrl (Cmd on a Mac) and
- * a click on it puts a key there, with what the line is there, so that nothing sounds otherwise.
- * Keys are those of the keyframes: they select as those do, Delete takes them away, and a right
- * click says how they go on. A line between two keys takes both along.
+ * The volume line of clips of sound on the timeline: a line over the waveform at the volume of the
+ * clip, which a drag moves up and down. Ctrl (Cmd on a Mac) and a click on it puts a key there,
+ * with what the line is there, so that nothing sounds otherwise. Keys are those of the keyframes:
+ * they select as those do, Delete takes them away, and a right click says how they go on. A line
+ * between two keys takes both along.
  */
 export class VolumeLines implements ClipExtras {
   readonly keyframes: KeyframeEditor;

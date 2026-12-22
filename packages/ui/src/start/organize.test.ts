@@ -1,16 +1,11 @@
-import {
-  memoryOrganizer,
-  OrganizerOffline,
-  type ProjectGroup,
-  type ProjectOrganizer,
-} from "@animaquill/host";
+import { memoryOrganizer, type ProjectGroup, type ProjectOrganizer } from "@animaquill/host";
 import { describe, expect, it } from "vitest";
-import { composeStartList } from "../cloud/start-list.ts";
 import { composeCards } from "./cards.ts";
 import { groupNameProblem, StartOrganizer } from "./organize.ts";
+import { composeStartList } from "./start-list.ts";
 import { viewCards } from "./views.ts";
 
-/** Stars and groups, kept in this browser: the design of the start page, 6.6. */
+/** Stars and groups, kept in this browser. */
 
 const group = (id: string, name: string, more: Partial<ProjectGroup> = {}): ProjectGroup => ({
   id,
@@ -19,12 +14,11 @@ const group = (id: string, name: string, more: Partial<ProjectGroup> = {}): Proj
   ...more,
 });
 
-function organizerOf(kept: ProjectOrganizer = memoryOrganizer(), name = "g", offline?: () => void) {
+function organizerOf(kept: ProjectOrganizer = memoryOrganizer(), name = "g") {
   let clock = 100;
   let ids = 0;
   const organizer = new StartOrganizer({
     organizer: kept,
-    ...(offline && { offline }),
     now: () => (clock += 1),
     newId: () => `${name}${(ids += 1)}`,
   });
@@ -42,11 +36,6 @@ const lists = composeStartList({
     { id: "a", name: "片头", updatedAt: 3 },
     { id: "b", name: "片尾", updatedAt: 2 },
   ],
-  platform: undefined,
-  links: undefined,
-  listed: "loading",
-  account: undefined,
-  canDelete: false,
 });
 
 describe("the names of groups", () => {
@@ -70,10 +59,10 @@ describe("organising projects", () => {
   it("stars and unstars, and keeps when a project was opened", async () => {
     const kept = memoryOrganizer();
     const organizer = organizerOf(kept);
-    await organizer.star({ key: "a" }, true);
+    await organizer.star("a", true);
     await organizer.noteOpened("b");
-    await organizer.star({ key: "a" }, false);
-    await organizer.star({ key: "b" }, true);
+    await organizer.star("a", false);
+    await organizer.star("b", true);
     await settled();
     const { marks } = organizer.getSnapshot();
     expect(marks.get("a")).toMatchObject({ starredAt: null });
@@ -115,9 +104,9 @@ describe("organising projects", () => {
   it("takes a group away, and its projects are in none from then on, and stay", async () => {
     const organizer = organizerOf();
     await organizer.createGroup("工作");
-    await organizer.moveToGroup({ key: "a" }, "g1");
-    await organizer.moveToGroup({ key: "b" }, "g1");
-    await organizer.moveToGroup({ key: "b" }, undefined);
+    await organizer.moveToGroup("a", "g1");
+    await organizer.moveToGroup("b", "g1");
+    await organizer.moveToGroup("b", undefined);
     await settled();
     let cards = composeCards(lists, organizer.getSnapshot());
     expect(cards.map((card) => [card.name, card.group])).toEqual([
@@ -137,32 +126,6 @@ describe("organising projects", () => {
     await settled();
     cards = composeCards(lists, organizer.getSnapshot());
     expect(cards.every((card) => card.group === undefined)).toBe(true);
-  });
-
-  it("keeps the star of a project of the backend by the project there only", async () => {
-    const kept = memoryOrganizer();
-    const organizer = organizerOf(kept);
-    await organizer.star({ key: "cloud:p" }, true);
-    await organizer.moveToGroup({ key: "cloud:p" }, "g");
-    const { marks } = await kept.read();
-    expect([...marks.keys()]).toEqual(["cloud:p"]);
-    expect(marks.get("cloud:p")).toMatchObject({ starredAt: expect.any(Number), group: "g" });
-  });
-
-  it("says once that nothing changed where the backend cannot be reached", async () => {
-    const offline: ProjectOrganizer = {
-      ...memoryOrganizer(),
-      mark: () => Promise.reject(new OrganizerOffline()),
-      putGroup: () => Promise.reject(new OrganizerOffline()),
-    };
-    let told = 0;
-    const organizer = organizerOf(offline, "g", () => (told += 1));
-    expect(await organizer.star({ key: "cloud:p" }, true)).toBe("offline");
-    expect(await organizer.createGroup("工作")).toBe("offline");
-    expect(told).toBe(2);
-    // When it was opened is nothing to tell people about.
-    expect(await organizer.noteOpened("cloud:p")).toBe(false);
-    expect(told).toBe(2);
   });
 
   it("makes one group of a name that two windows make at once", async () => {
@@ -200,7 +163,7 @@ describe("organising projects", () => {
     const organizer = organizerOf(broken);
     await settled();
     expect(organizer.getSnapshot()).toMatchObject({ failed: true, groups: [] });
-    expect(await organizer.star({ key: "a" }, true)).toBe(false);
+    expect(await organizer.star("a", true)).toBe(false);
     expect(await organizer.createGroup("工作")).toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
 import { ProjectStore } from "@animaquill/core";
-import { COVER_BYTES, coverEtag, type CoverAccess, type CoverPut } from "@animaquill/host";
+import { COVER_BYTES, coverEtag } from "@animaquill/host";
 import { memoryCoverStore } from "@animaquill/host/browser";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,6 @@ import {
   COVER_QUALITIES,
   COVER_TIMING,
   CoverMaker,
-  CoverUploads,
   coverShotOf,
   coverSize,
   encodeCover,
@@ -42,7 +41,7 @@ async function wait(ms: number): Promise<void> {
   clock += ms;
   vi.advanceTimersByTime(ms);
   await settle();
-  // What that set off at once, as sending what was made.
+  // What that set off at once.
   vi.advanceTimersByTime(0);
   await settle();
 }
@@ -74,8 +73,6 @@ function makerWith(
   store: ProjectStore,
   more: {
     busy?: () => boolean;
-    project?: string;
-    cloud?: Pick<CoverAccess, "put" | "duration">;
     picture?: string;
   } = {},
 ) {
@@ -87,15 +84,12 @@ function makerWith(
     shots.push(shot);
     return { width: 1920, height: 1080, close: () => {} } as unknown as ImageBitmap;
   });
-  const uploads = more.cloud && new CoverUploads({ covers, cloud: more.cloud, now: () => clock });
   const maker = new CoverMaker({
     session,
     covers,
     picture,
     encode: async () => new Blob([looks.picture], { type: "image/webp" }),
     isBusy: more.busy ?? (() => false),
-    ...(more.project !== undefined && { sendTo: () => more.project }),
-    ...(uploads && { uploads }),
     now: () => clock,
   });
   return { maker, covers, session, picture, shots, looks };
@@ -341,129 +335,16 @@ describe("making the cover of the open project", () => {
   });
 });
 
-describe("sending covers to the platform", () => {
-  const platform = () => {
-    const sent: string[] = [];
-    const durations: number[] = [];
-    let answer: CoverPut | undefined;
-    const cloud = {
-      duration: vi.fn(async (_project: string, durationMs: number) => {
-        durations.push(durationMs);
-        return "kept" as const;
-      }),
-      put: vi.fn(
-        async (
-          _project: string,
-          picture: Blob,
-          _durationMs?: number,
-          _options?: { chosen?: boolean },
-        ): Promise<CoverPut> => {
-          sent.push(await picture.text());
-          return answer ?? { kind: "kept", etag: await coverEtag(picture), at: clock };
-        },
-      ),
-    };
-    return {
-      cloud,
-      sent,
-      durations,
-      answerWith: (next: CoverPut | undefined) => (answer = next),
-    };
-  };
-
-  it("sends what was made, and not the same picture again", async () => {
+describe("a cover people chose", () => {
+  it("stays, with what the editor makes as what to go back to", async () => {
     const store = projectOf();
-    const { cloud, sent } = platform();
-    const { maker, covers, looks } = makerWith(store, { project: "p_1", cloud });
-    await settle();
-    await wait(COVER_TIMING.idleMs);
-    expect(sent).toEqual(["frame"]);
-    expect((await covers.read(["folder-1"])).get("folder-1")?.sent).toBe(
-      await coverEtag(new Blob(["frame"])),
-    );
-    // The project changed and looks the same: kept, not sent again.
-    rename(store, "片头 2");
-    maker.leaving();
-    await settle();
-    await wait(COVER_TIMING.everyMs);
-    expect(sent).toEqual(["frame"]);
-    // Now it looks otherwise.
-    looks.picture = "frame 2";
-    rename(store, "片头 3");
-    maker.leaving();
-    await settle();
-    await wait(60_000);
-    expect(sent).toEqual(["frame", "frame 2"]);
-  });
-
-  it("sends what the editor made every ten minutes, as people leave once a minute, and what they chose at once", async () => {
-    const covers = memoryCoverStore();
-    const { cloud, sent, answerWith } = platform();
-    const uploads = new CoverUploads({ covers, cloud, now: () => clock });
-    const keep = async (text: string, chosen = false) => {
-      const picture = new Blob([text], { type: "image/webp" });
-      await covers.put("folder-1", {
-        picture,
-        at: clock,
-        etag: await coverEtag(picture),
-        ...(chosen && { chosen: true as const }),
-      });
-    };
-    await keep("a");
-    uploads.offer("folder-1", "p_1");
-    await wait(0);
-    expect(sent).toEqual(["a"]);
-    // Made again while people work: not before ten minutes.
-    await keep("b");
-    uploads.offer("folder-1", "p_1");
-    await wait(5 * 60_000);
-    expect(sent).toEqual(["a"]);
-    // They leave the project: at once, as a minute went by.
-    uploads.offer("folder-1", "p_1", "leaving");
-    await wait(0);
-    expect(sent).toEqual(["a", "b"]);
-    // In and out again at once: a minute after the last.
-    await keep("c");
-    uploads.offer("folder-1", "p_1", "leaving");
-    await wait(30_000);
-    expect(sent).toEqual(["a", "b"]);
-    await wait(30_000);
-    expect(sent).toEqual(["a", "b", "c"]);
-    await keep("d");
-    uploads.offer("folder-1", "p_1");
-    await wait(9 * 60_000);
-    expect(sent).toEqual(["a", "b", "c"]);
-    await wait(60_000);
-    expect(sent).toEqual(["a", "b", "c", "d"]);
-    // One people chose goes at once, and again when the platform says when.
-    await keep("e", true);
-    answerWith({ kind: "busy", retryAfterMs: 90_000 });
-    uploads.offer("folder-1", "p_1", "chosen");
-    await wait(0);
-    expect(sent).toEqual(["a", "b", "c", "d", "e"]);
-    answerWith(undefined);
-    await wait(60_000);
-    expect(sent).toEqual(["a", "b", "c", "d", "e"]);
-    await wait(30_000);
-    expect(sent).toEqual(["a", "b", "c", "d", "e", "e"]);
-    expect(cloud.put.mock.calls.at(-1)?.[3]).toEqual({ chosen: true });
-    // Taken now: nothing more goes.
-    uploads.offer("folder-1", "p_1", "chosen");
-    await wait(20 * 60_000);
-    expect(sent).toHaveLength(6);
-  });
-
-  it("keeps a cover people chose, with what the editor makes as what to go back to", async () => {
-    const store = projectOf();
-    const { cloud, sent, durations } = platform();
-    const { covers, maker, looks } = makerWith(store, { project: "p_1", cloud });
+    const { covers, maker, looks } = makerWith(store);
     const mine = new Blob(["mine"], { type: "image/jpeg" });
     await covers.put("folder-1", {
       picture: mine,
       at: clock,
       etag: await coverEtag(mine),
       chosen: true,
-      sent: await coverEtag(mine),
     });
     await settle();
     await wait(COVER_TIMING.idleMs);
@@ -477,69 +358,5 @@ describe("sending covers to the platform", () => {
     expect(await kept?.picture.text()).toBe("mine");
     expect(kept?.auto?.etag).toBe(await coverEtag(new Blob(["frame 2"])));
     expect(kept?.durationMs).toBe(coverShotOf(store.getState(), "folder-1")?.durationMs);
-    // And nothing of the editor's goes to the platform in its place: only how long it is, once.
-    expect(sent).toEqual([]);
-    expect(durations).toEqual([kept?.durationMs]);
-    expect(kept?.sentDurationMs).toBe(kept?.durationMs);
-  });
-
-  it("says how long the timeline is of one people chose, as often as the editor's covers", async () => {
-    const covers = memoryCoverStore();
-    const { cloud, sent, durations } = platform();
-    const uploads = new CoverUploads({ covers, cloud, now: () => clock });
-    const mine = new Blob(["mine"], { type: "image/jpeg" });
-    const etag = await coverEtag(mine);
-    await covers.put("folder-1", { picture: mine, at: clock, etag, chosen: true, sent: etag });
-    const made = async (durationMs: number) => {
-      const frame = new Blob([`frame ${durationMs}`], { type: "image/webp" });
-      await covers.made("folder-1", {
-        picture: frame,
-        at: clock,
-        etag: await coverEtag(frame),
-        durationMs,
-      });
-    };
-    await made(1000);
-    uploads.offer("folder-1", "p_1");
-    await wait(0);
-    expect(durations).toEqual([1000]);
-    await made(2000);
-    uploads.offer("folder-1", "p_1", "auto");
-    await wait(9 * 60_000);
-    expect(durations).toEqual([1000]);
-    await wait(60_000);
-    expect(durations).toEqual([1000, 2000]);
-    // The same length again: nothing to say.
-    await made(2000);
-    uploads.offer("folder-1", "p_1");
-    await wait(20 * 60_000);
-    expect(durations).toEqual([1000, 2000]);
-    expect(sent).toEqual([]);
-  });
-
-  it("gives up quietly where the platform cannot be reached", async () => {
-    const covers = memoryCoverStore();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const cloud = {
-      put: vi.fn(() => Promise.reject(new Error("offline"))),
-      duration: vi.fn(() => Promise.reject(new Error("offline"))),
-    };
-    const uploads = new CoverUploads({ covers, cloud, now: () => clock });
-    const picture = new Blob(["a"], { type: "image/webp" });
-    await covers.put("folder-1", { picture, at: clock, etag: await coverEtag(picture) });
-    uploads.offer("folder-1", "p_1");
-    await wait(0);
-    expect(cloud.put).toHaveBeenCalledTimes(1);
-    expect((await covers.read(["folder-1"])).get("folder-1")?.sent).toBeUndefined();
-    warn.mockRestore();
-  });
-
-  it("sends nothing for a project that is not one of the platform, and nothing fails", async () => {
-    const store = projectOf();
-    const { covers, picture } = makerWith(store);
-    await settle();
-    await wait(COVER_TIMING.idleMs);
-    expect(picture).toHaveBeenCalledTimes(1);
-    expect((await covers.read(["folder-1"])).get("folder-1")?.sent).toBeUndefined();
   });
 });

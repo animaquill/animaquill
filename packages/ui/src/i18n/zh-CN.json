@@ -2,18 +2,10 @@
   "app": {
     "noProject": "未打开项目",
     "closeAndReload": "回到开始页",
-    "tagline": "AI 时代的视频编辑器",
     "crashed": "编辑器遇到了问题",
     "crashedHint": "可以重新加载。如果还是这样，先恢复默认布局。",
     "reload": "重新加载",
-    "resetAndReload": "恢复默认布局并重新加载",
-    "leaveBusyTitle": "现在不能离开页面",
-    "leaveBusyMessage": "正在导入、导出或者把项目保存到文件夹，离开页面会打断它。等它完成以后再试。",
-    "leaveUnsavedTitle": "有内容还没存好",
-    "leaveUnsavedMessage": "有改动、试改或者没保存的代码还没能存进浏览器。现在离开，回来时可能找不回它们。留在这里的话会继续尝试保存。",
-    "leaveFolderTitle": "项目文件夹还没写好",
-    "leaveFolderMessage": "改动都已经存在浏览器里，回到这个页面后会接着写进项目文件夹。在那之前，文件夹里还没有这些改动。",
-    "leaveAnyway": "仍然离开"
+    "resetAndReload": "恢复默认布局并重新加载"
   },
   "menu": {
     "file": "文件",
@@ -52,9 +44,7 @@
     "sizeValue": "{{width}}×{{height}}",
     "sizeLabel": "项目分辨率：{{width}}×{{height}}",
     "sizeUsage": "导出就是这个分辨率。预览画质只影响预览，不改变它。",
-    "frameRate": "项目帧率",
-    "frameRateLabel": "项目帧率，比如 24、30、60 或 30000/1001",
-    "frameRateConfirm": "确定"
+    "frameRate": "项目帧率"
   },
   "dialog": {
     "cancel": "取消",
@@ -191,7 +181,6 @@
       "done": "已导出“{{file}}”（{{how}}）。",
       "doneDownload": "已导出“{{file}}”（{{how}}），在浏览器的下载里。",
       "cancelled": "视频导出已取消，没有留下文件。",
-      "leftBehind": "“{{file}}”没能删掉，里面的内容不完整，请手动删除。",
       "failed": "视频没有导出",
       "failedAt": "第 {{frame}} 帧（{{at}}）出了问题，已经跳到这一帧。{{reason}}",
       "writeFailed": "“{{file}}”写不进去：{{error}}",
@@ -202,7 +191,8 @@
       "notKept": "这个导出存下的进度在导出时被清掉了，导出停下了，没有留下什么。",
       "kept": "已经导好的部分留着。修好以后在“导出”选项卡里点“重试”，从最后一个完整的段接着导出。",
       "wrongOutput": "出图的页面交回来的编码数据不对，导出停下了。",
-      "retry": "修好以后在“导出”选项卡里点“重试”，设置和保存的位置都不用重新选。"
+      "retry": "修好以后在“导出”选项卡里点“重试”，设置和保存的位置都不用重新选。",
+      "leftBehind": "“{{file}}”没能删掉，里面的内容不完整，请手动删除。"
     },
     "frameAction": "导出当前帧",
     "frameRunning": "正在导出当前帧",
@@ -291,7 +281,6 @@
     "exported": "项目保存到了你选的位置，文件夹叫“{{folder}}”。在别的浏览器或电脑上用“导入项目文件夹”选择它，就能把项目带过去。",
     "exportedArchive": "这个浏览器不能写入文件夹，项目打包成了“{{folder}}”，正在下载。解压后用“导入项目文件夹”选择解压出来的文件夹，就能把项目带回来。",
     "exportMissing": "这些素材的文件不在这个浏览器里，没有导出",
-    "exportElsewhere": "这些素材的文件不在这个浏览器里，没有导出，可以从它们存放的地方下载",
     "exportClashing": "这些文件的路径和项目里别的文件相同，有的系统不分大小写，会互相覆盖，所以没有导出",
     "exportRefused": "浏览器不允许这样的名字写进文件夹，这些文件没有导出",
     "exportProblems": "这些内容有问题，这个文件夹再导入时可能被拒绝，或者要跳过一部分",
@@ -340,14 +329,12 @@
     "imported": "“{{name}}”已导入。",
     "importedTitle": "项目已导入",
     "codeTitle": "这个项目含有脚本",
-    "codeWarning": "“{{name}}”里有场景或声音的代码，打开项目后就会运行。代码跑在沙箱里，碰不到你的账号和别的项目，但能把这个项目里给它的内容发到网上。不是自己做的项目，先确认来源可信。",
+    "codeWarning": "“{{name}}”里有场景或声音的代码，打开项目后就会运行。代码跑在沙箱里，碰不到你的 API key 和别的项目，但能把这个项目里给它的内容发到网上。不是自己做的项目，先确认来源可信。",
     "codeConfirm": "知道了，打开项目",
     "importedCopy": "这个浏览器里已经有这个项目，它没有改动，这次导入成了副本。",
     "importHint": "用到这些素材的片段暂时没有画面或声音。在资源管理器的“缺失的资源”里重新找到文件，或者在素材面板里导入同样的文件，就能补上。",
     "copyName": "{{name}}（副本）",
     "importMissing": "这些素材的文件不在文件夹里",
-    "importElsewhere": "这些素材的文件不在文件夹里，可以从它们存放的地方下载",
-    "elsewhereItem": "{{name}}：{{download}}",
     "importDamaged": "这些素材的文件和项目记录的内容不一样，可能损坏了，没有导入",
     "importLost": "这些内容没有带入",
     "importLostHint": "这个项目是不完整的，原来的文件夹先不要删。",
@@ -515,12 +502,7 @@
       "param": "只有用户能用这个参数：{{param}}",
       "tags": "AI 不能改项目的标签"
     },
-    "storage-only": {
-      "plain": "上传只记下文件放在哪里，不改文件",
-      "command": "上传只记下文件放在哪里，不改文件，不能运行：{{command}}"
-    },
     "project-locked": "项目有不可编辑的标签，要先移除标签",
-    "read-only": "项目现在只能看，不能修改",
     "missing-updates": "别的窗口的改动还没有收全，等一下再试。一直这样的话，刷新页面",
     "conflict": "这些内容已经被别人改过，要重新读取",
     "stale-revision": "这个版本号不属于当前的项目，要重新读取",
@@ -604,8 +586,6 @@
     "runtime-too-new": "这个编辑器只有运行时版本 {{current}}，要先更新编辑器",
     "not-moved": "这一批改动没有移走这个片段：{{clip}}",
     "not-in-use": "没有片段在用这个{{kind}}：{{id}}",
-    "upload-only": "只有上传能记下文件在 GitHub、云端空间或网址上：要等文件传完、核对过",
-    "asset-file-changed": "素材现在的文件已经不是这一个了，存放位置没有改",
     "nothing-to-undo": "没有可以撤销的步骤",
     "undo-one-by-one": "自己的改动一步一步撤销",
     "undo-blocked": {
@@ -625,15 +605,6 @@
       "uses-removed": "外面新用到的东西编辑器里刚删掉了，这一批没有并入",
       "breaks": "外面的改动和编辑器里还没写出去的改动合在一起会让项目出错，这一批没有并入"
     },
-    "conflict-not-taken": {
-      "manual": "这一处要你自己处理（{{file}}），不能一键换过来",
-      "changed": "{{file}} 里这一处合并以后又改过，这条冲突过时了",
-      "not-found": "在 {{file}} 里找不到这几行，或者不止一处，请手动对比",
-      "would-break": "换成另一边会让 {{file}} 里有东西指向已经没有的内容，没有换"
-    },
-    "copy-too-large": "项目太大，不能分出副本：有 {{size}} MiB，超过了 {{limit}} MiB",
-    "copy-discarded": "这份副本已经丢弃了",
-    "not-in-copy": "临时副本里不能做这件事（{{command}}）：副本只用项目里已有的素材",
     "invalid-value": {
       "format": "{{path}}：{{message}}",
       "formatPlain": "{{message}}",
@@ -784,20 +755,13 @@
     "openGroup": "设置：{{group}}",
     "close": "关闭设置",
     "pagesLabel": "设置分组",
-    "back": "返回",
     "search": "搜设置（例如“主题”“key”“代理”）",
     "searchShort": "搜设置",
     "searchLabel": "搜索设置",
     "searchResults": "搜索结果",
     "searchNone": "没有和“{{query}}”有关的设置。",
-    "later": "在做",
-    "where": {
-      "device": "只在这台设备",
-      "account": "存在服务器上"
-    },
     "sections": {
       "ai": "AI",
-      "account": "账号",
       "other": "其他"
     },
     "groups": {
@@ -809,8 +773,6 @@
       "models": "AI 模型",
       "packs": "模型适配包",
       "chat": "AI 聊天",
-      "account": "账号",
-      "server": "服务器",
       "storage": "存储和数据",
       "about": "关于",
       "localAi": "电脑上的 AI 工具"
@@ -867,7 +829,7 @@
         "services": {
           "name": "AI 服务和 key",
           "help": "左边的树：服务和它的模型，底部添加服务；点服务改名称、地址、API key、接口类型、请求头、连接。",
-          "keywords": "key api key 密钥 服务 提供商 provider 模型 anthropic openai deepseek 网关 连接 转发"
+          "keywords": "key api key 密钥 服务 提供商 provider 模型 anthropic openai deepseek 网关 连接"
         },
         "default": {
           "name": "默认模型",
@@ -955,76 +917,6 @@
           "keywords": "compact context summary 压缩 上下文 摘要 token 用量"
         }
       },
-      "account": {
-        "who": {
-          "name": "账号",
-          "keywords": "account 账号 登录 退出 github 用户"
-        },
-        "github": {
-          "name": "关联 GitHub",
-          "keywords": "github app 仓库 关联 授权 安装"
-        },
-        "space": {
-          "name": "云端空间",
-          "keywords": "storage space quota 空间 额度 用量 云端 素材 大文件"
-        },
-        "server": {
-          "name": "AI 设置、key 和对话",
-          "help": "存在服务器上，换台电脑登录也一样。key 加密保存，平台能解开它，用来转发和跑云端 AI。",
-          "keywords": "sync server key 服务器 同步 加密 设置 对话 账号"
-        },
-        "chatImages": {
-          "name": "对话里的图片",
-          "keywords": "chat image picture 图片 对话 空间 占用 删除"
-        }
-      },
-      "server": {
-        "http": {
-          "name": "连接",
-          "keywords": "http https 加密 不安全 cookie 网络 allow-http 站点 域名 同站 场景 合成器"
-        },
-        "callback": {
-          "name": "GitHub 登录的回调地址",
-          "help": "GitHub App 的 Callback URL 里要有这个地址，否则用 GitHub 登录后回不到这里。",
-          "keywords": "github app callback url 回调 登录 回不来 地址"
-        },
-        "people": {
-          "name": "能登录的人",
-          "help": "名单里的人用 GitHub 登录，能看能改所有项目。",
-          "keywords": "workspace team allow list 名单 白名单 团队 成员 登录 加人 删人 github 用户名"
-        },
-        "masterKey": {
-          "name": "主密钥",
-          "help": "加密服务器上存的 AI key。数据目录丢了、换电脑搬数据时要用它，它不在备份里。",
-          "keywords": "master key 主密钥 密钥 加密 备份 另存 master.key"
-        },
-        "database": {
-          "name": "数据库",
-          "keywords": "database postgresql postgres 数据库 版本 升级"
-        },
-        "dataDir": {
-          "name": "数据目录",
-          "help": "在线模式的项目、设置、对话和本机仓库都在这里。",
-          "keywords": "data folder directory 数据目录 文件夹 路径 位置"
-        },
-        "old": {
-          "name": "旧版本的数据库",
-          "keywords": "old database upgrade 旧 数据库 升级 删除 空间"
-        },
-        "github": {
-          "name": "存到 GitHub",
-          "keywords": "github app 安装 连接 账号 仓库 存档 同步 install connect repository"
-        },
-        "moveHere": {
-          "name": "本机仓库里的项目",
-          "keywords": "move github 搬 搬家 本机仓库 一次搬多个 批量 local repository"
-        },
-        "backup": {
-          "name": "备份和搬家",
-          "help": "在终端里运行，导出时 AnimaQuill 可以开着。导出不含主密钥，导入要用 --master-key 给它。",
-          "keywords": "backup export import move 备份 导出 导入 搬家 换电脑"
-        }
-      },
       "storage": {
         "persist": {
           "name": "浏览器会不会清掉数据",
@@ -1045,15 +937,6 @@
         "usage": {
           "name": "使用记录",
           "keywords": "history recent 最近 使用记录 清除 命令面板"
-        },
-        "clear": {
-          "name": "这台电脑上的数据",
-          "help": "清掉这个账号在这台电脑上的项目副本、缓存和设置；服务器上的不受影响，以后打开项目时重新下载。",
-          "keywords": "clear remove browser cache 清除 清掉 浏览器 这台电脑 缓存 移除"
-        },
-        "leftOver": {
-          "name": "旧版本留下的数据",
-          "keywords": "old legacy 旧版本 旧数据 留下 清除 删除 空间 占用"
         }
       },
       "about": {
@@ -1109,19 +992,7 @@
       "enter": "Enter",
       "modEnter": "Ctrl+Enter"
     },
-    "account": {
-      "signedOut": "登录以后能用在线项目、云端 AI，设置和 key 存在服务器上。"
-    },
     "bytes": "{{value}} {{unit}}",
-    "space": {
-      "reading": "正在读…",
-      "failed": "没读到。",
-      "off": "这个服务器现在没有开放云端空间。",
-      "none": "还没有云端空间。",
-      "used": "已用 {{used}} / 额度 {{limit}}",
-      "usedOnly": "已用 {{used}}",
-      "readonly": "已用 {{used}} / 额度 {{limit}}。云端空间现在只读，暂时不能放新文件。"
-    },
     "persist": {
       "notKept": "浏览器可能清掉这里的数据",
       "ask": "再申请",
@@ -1135,8 +1006,8 @@
       "line": "AI 对话：占 {{size}}",
       "failed": "AI 对话：没读到占多大",
       "clear": "清除",
-      "clearTitle": "清除离线项目的对话？",
-      "clearMessage": "{{projects}} 个离线项目的 {{count}} 个对话会从这个浏览器删掉，找不回来，只在这些对话里的图片也一起删掉。在线项目的对话不受影响。",
+      "clearTitle": "清除所有项目的对话？",
+      "clearMessage": "{{projects}} 个项目的 {{count}} 个对话会从这个浏览器删掉，找不回来，对话里的图片也一起删掉。",
       "cleared": "清除了 {{count}} 个对话。",
       "clearedButRunning": "清除了 {{count}} 个对话。正在回答的那个项目的对话留着。",
       "clearFailed": "没能清除对话，请再试一次。"
@@ -1166,7 +1037,6 @@
     "elsewhereWords": {
       "project": "帧率 fps 分辨率 画幅 尺寸 宽高 项目 名称 封面 语言 安全区 背景"
     },
-    "accountMenu": "账号设置…",
     "theme": {
       "dark": "深色",
       "light": "浅色",
@@ -1186,187 +1056,6 @@
       "small": "小 · 约 200 token",
       "medium": "中 · 约 800 token",
       "large": "大 · 约 1,800 token"
-    },
-    "server": {
-      "offline": "连不上服务器，现在只能看，连上以后才能改。",
-      "pending": "有改动正在存到服务器。"
-    },
-    "localServer": {
-      "failed": "读不到这台电脑上的服务器。",
-      "workspace": {
-        "http": "用的是 http，没有加密：网络上的其他人能看到登录用的 cookie 和项目内容。只在可信的网络里这样用。",
-        "sameSite": "合成器或场景和编辑器在同一个域名 {{site}} 下：场景里的项目代码能给编辑器写 cookie，浏览器也把它发往编辑器的请求当成同一个站点的。建议给合成器和场景换一个和编辑器不同的域名。",
-        "onlyDeployer": "名单里的人用 GitHub 登录，能看能改所有项目。只有部署的人 {{login}} 能加人、删人。",
-        "deployer": "部署的人",
-        "you": "（你）",
-        "machine": "本机",
-        "machineName": "本机",
-        "machineHelp": "启动 AnimaQuill 的那台电脑上的人，不看名单",
-        "machineNoGitHub": "启动 AnimaQuill 的那台电脑上的人，不看名单；没连 GitHub，团队模式下登录不了",
-        "fixed": "在启动参数里，改要重启时改",
-        "notSeen": "还没登录过",
-        "remove": "移出",
-        "removeOf": "把 {{login}} 移出名单",
-        "removeTitle": "把 {{login}} 移出名单？",
-        "removeMessage": "{{login}} 会马上被退出登录，开着的项目也会断开。对方建的项目和改过的内容都留着，以后加回来就能接着用。",
-        "removeFailed": "没能移出名单，稍后再试。",
-        "login": "GitHub 用户名",
-        "loginHint": "GitHub 用户名",
-        "loginInvalid": "GitHub 用户名只有字母、数字和连字符。",
-        "add": "加进名单",
-        "added": {
-          "unchecked": "已加进名单，但没能向 GitHub 核对 {{login}}：确认拼写对不对。",
-          "there": "{{login}} 已经在名单里了。",
-          "missing": "GitHub 上没有 {{login}} 这个用户名，没有加进名单。",
-          "notPerson": "{{login}} 在 GitHub 上不是个人账号（比如是组织），登录不了，没有加进名单。",
-          "invalid": "GitHub 用户名只有字母、数字和连字符。",
-          "failed": "没能加进名单，稍后再试。"
-        }
-      },
-      "databaseOwn": "PostgreSQL {{major}}（随 AnimaQuill 带的）",
-      "databaseGiven": "自己的 PostgreSQL（--database）",
-      "upgradeFailed": "升级到 PostgreSQL {{to}} 没成功，还在用 {{from}}，数据没有动，下次启动会再试。原因：{{reason}}",
-      "data": "数据",
-      "copyPath": "复制路径",
-      "copyAddress": "复制地址",
-      "copyCommand": "复制命令",
-      "copied": "已复制。",
-      "copyFailed": "没能复制，请手动选中复制。",
-      "keyUnsaved": "还没有另存过：把它存到这台电脑以外的地方（U 盘、密码管理器）。",
-      "keySavedHelp": "已另存过一份。加密服务器上存的 AI key，备份里没有它。",
-      "keySave": "另存一份…",
-      "keySaveAgain": "再存一份…",
-      "keyAlready": "我已经另存过",
-      "keySaveFailed": "主密钥没能另存。",
-      "keyMadeAgain": "这次启动时主密钥不见了，已经生成新的：原来存的 AI key 解不开了，要在 AI 模型里重新填。",
-      "oldName": "PostgreSQL {{major}} 的旧数据库",
-      "oldDelete": "删除",
-      "oldDeleteTitle": "删除 PostgreSQL {{major}} 的旧数据库？",
-      "oldDeleteMessage": "升级时留下的 {{name}} 会从数据目录里删掉，删了不能恢复。数据已经在新的数据库里，确认在线模式一切正常再删。",
-      "oldDeleteFailed": "旧数据库没能删除。",
-      "moveHere": {
-        "left": "还有 {{count}} 个项目存在本机仓库里，可以连同存档历史和大文件一起搬到 GitHub。",
-        "none": "本机仓库里没有还没搬的项目了。",
-        "going": "正在搬 {{count}} 个：{{names}}",
-        "goingQueued": "正在搬 {{names}}，排队 {{queued}} 个",
-        "queued": "排队 {{count}} 个：{{names}}",
-        "andMore": "等",
-        "quota": "{{names}}这 {{count}} 个项目停下了：GitHub 的大文件额度满了。",
-        "stoppedMany": "{{count}} 个项目停下了",
-        "stopped": "「{{name}}」{{line}}",
-        "show": "打开处理"
-      },
-      "copies": "导出时会一起带上 {{count}} 个搬到 GitHub 之前的本机仓库（共 {{size}}）。不需要了的话，可以在各项目的属性里删掉。",
-      "github": {
-        "help": "项目存到你自己的 GitHub 仓库。在这之前，项目存在数据目录的本机仓库里。",
-        "doneHelp": "新建的项目存到 GitHub。之前存在本机仓库的项目留在原处。",
-        "step": {
-          "app": "建一个自己的 GitHub App",
-          "install": "装到放仓库的账号上",
-          "connect": "连接 GitHub 账号"
-        },
-        "stepDone": "（已完成）",
-        "appWhy": "只属于你，密钥只存在这台电脑上。",
-        "make": "去 GitHub 创建",
-        "inOrganization": "建在组织下",
-        "organization": "组织名",
-        "organizationHint": "组织名（个人账号留空）",
-        "organizationInvalid": "只能有字母、数字和连字符，连字符不能在开头结尾或连着用。",
-        "leaving": "正在去 GitHub…",
-        "makeFailed": "没能去 GitHub 创建，稍后再试。",
-        "starting": "正在接上 App，服务马上回来…",
-        "restarting": "正在重新启动服务…",
-        "restartFailed": "App 已经建好，但服务没能带着它启动。",
-        "restartFailedBare": "服务没能重新启动。",
-        "startAgain": "在终端里按 Ctrl+C 关掉 AnimaQuill，再运行：",
-        "recheck": "重新检查",
-        "missing": "这个 App 在 GitHub 上找不到了，可能已经被删掉。",
-        "clockOff": "这台电脑的时钟和 GitHub 差了约 {{minutes}} 分钟，GitHub 不认这个 App 的签名。把电脑时间调准后点重新检查。",
-        "clockMadeUp": "这台电脑的时钟和 GitHub 差了约 {{minutes}} 分钟，暂时按 GitHub 的时间签名。把电脑时间调准后点重新检查。",
-        "unreadable": "这台电脑上存的 GitHub App 读不出来。",
-        "replace": "换一个 App",
-        "replaceTitle": "换一个 GitHub App？",
-        "replaceMessage": "{{slug}} 会从这台电脑上撤下，文件挪到数据目录里留着，不删；GitHub 账号也要重新连接。已经存到 GitHub 的项目，要把新 App 装到那些仓库所在的账号上，才能接着存。",
-        "replaceUnreadable": "读不出来的 App 文件会挪到数据目录里留着，不删，然后从第 1 步重新建。",
-        "replaced": "原来的 App 留在数据目录的 {{folder}} 里。",
-        "replaceFailed": "没能换 App，稍后再试。",
-        "appMade": "{{slug}}，在你的账号 {{owner}} 下",
-        "appOfOrg": "{{slug}}，在组织 {{owner}} 下",
-        "onGitHub": "在 GitHub 上设置",
-        "install": "去 GitHub 安装",
-        "installedOn": "装在 {{accounts}}",
-        "manage": "管理",
-        "checkFailed": "没能向 GitHub 查到装在哪里，稍后再试。",
-        "leaveFailed": "没能去 GitHub，稍后再试。",
-        "connectWhy": "新建、挑选仓库时用你的账号。",
-        "connect": "连接 GitHub 账号",
-        "connectAgain": "再连一次",
-        "connectFailed": "没能去 GitHub 连接，稍后再试。",
-        "connectedAs": "已连接 {{login}}",
-        "disconnect": "断开",
-        "disconnectTitle": "断开 GitHub 账号 {{login}}？",
-        "disconnectMessage": "已经存到 GitHub 的项目不受影响，照样接着存到 GitHub。断开以后，新建的项目存在本机仓库；要新建 GitHub 仓库、从 GitHub 恢复项目，再连一次就行。",
-        "disconnectFailed": "没能断开，稍后再试。",
-        "moved": "App 在 GitHub 上登记的地址还是 {{registered}}，现在是 {{current}}。",
-        "fixAddress": "去 GitHub 改地址",
-        "callbackUrl": "Callback URL",
-        "setupUrl": "Setup URL",
-        "copyAddress": "复制 {{field}}",
-        "addressChanged": "改好了",
-        "addressFailed": "没能记下新地址，稍后再试。",
-        "outcome": {
-          "cancelled": "你在 GitHub 上没有同意，再点一次重新开始。",
-          "failed": "GitHub 没认这次的结果，再试一次。",
-          "expired": "这次已经过期或用过了，再点一次重新开始。",
-          "busy": "试得太频繁了，过几分钟再试。",
-          "unavailable": "这次没能连上 GitHub，稍后再试。",
-          "disabled": "这个账号已被停用。",
-          "taken": "这个 GitHub 账号已经属于这台服务器上的另一个人。在 GitHub 上换个账号登录，再连一次。",
-          "app": {
-            "failed": "GitHub 没认这次创建的结果（可能超过了一小时），再点一次重新创建。",
-            "taken": "这台服务器已经有一个 GitHub App 了。"
-          },
-          "install": {
-            "unavailable": "没能向 GitHub 确认装好了没有。装好了的话点“重新检查”。"
-          }
-        }
-      }
-    },
-    "clear": {
-      "button": "清掉这台电脑上的数据…",
-      "title": "清掉这台电脑上的数据？",
-      "message": "这个账号在这台电脑上的项目副本、缓存和设置都会清掉，页面会重新加载。服务器上的项目、设置和对话不受影响，打开项目时重新下载。",
-      "confirm": "清掉",
-      "offline": "连上服务器以后才能清：要先确认这台电脑上的东西服务器都有了。",
-      "otherWindows": "这个账号还有别的窗口开着。先关掉它们，再来清。",
-      "failed": "没能确认这台电脑上的东西服务器都有了，稍后再试。",
-      "project": "「{{name}}」：{{said}}",
-      "chats": "{{count}} 个对话还没存到服务器。",
-      "ai": "AI 设置的改动还没存到服务器。",
-      "unsavedTitle": "这台电脑上有服务器还没有的东西",
-      "unsavedMessage": "{{list}}\n\n清掉以后这些就没了。可以先打开项目，等它同步完再来。",
-      "anyway": "仍然清掉",
-      "keep": "先不清",
-      "blocked": "这台电脑上的数据还没清完：另一个窗口还开着它。关掉别的窗口再刷新这个页面，会接着清。",
-      "images": "{{count}} 张对话里的图片没传到服务器，只在这台电脑上。"
-    },
-    "leftOver": {
-      "line": "旧版本留下的数据：占 {{size}}",
-      "remove": "清掉…",
-      "title": "清掉旧版本留下的数据？",
-      "message": "这是旧版本的编辑器存在这个浏览器里的数据，新版本读不了，也用不上。清掉以后找不回来。",
-      "confirm": "清掉",
-      "done": "已清掉旧版本留下的数据。",
-      "held": "还有旧版本的页面开着，关掉它们以后再清一次。",
-      "failed": "没能清掉旧版本留下的数据，稍后再试。",
-      "lostMessage": "这是旧版本的编辑器存在这个浏览器里的数据，新版本读不了，也发不出去。里面有 {{list}}，清掉以后都没了，找不回来。",
-      "lost": {
-        "changes": "{{count}} 个服务器上的项目还没传上去的改动",
-        "projects": "{{count}} 个只在这个浏览器里的项目",
-        "keys": "{{count}} 个 AI 服务的 key",
-        "chats": "{{count}} 个 AI 对话"
-      },
-      "unreadable": "这是旧版本的编辑器存在这个浏览器里的数据，现在读不出里面有什么：可能有没传到服务器的改动、只在这个浏览器里的项目、key 和对话。清掉以后都没了，找不回来。"
     }
   },
   "trial": {
@@ -1807,9 +1496,7 @@
       "you": "你",
       "ai": "AI",
       "folder": "外部文件",
-      "other": "其他窗口",
-      "github": "GitHub",
-      "github_local": "本机仓库"
+      "other": "其他窗口"
     },
     "ai": "AI：改了 {{count}} 处",
     "aiLabel": "AI：“{{label}}”改了 {{count}} 处",
@@ -1831,16 +1518,7 @@
       "changed": "这次改的地方后来都被改过了",
       "inUse": "这次改的地方还被别的内容用着",
       "count": "撤销记录只留最近 50 次",
-      "age": "撤销记录只留 30 天",
-      "elsewhere": "在做这次改动的那台电脑上能撤销",
-      "rebuilt": "服务器上的项目后来从 GitHub 重建过，这次撤不了了",
-      "rebuilt_local": "服务器上的项目后来从本机仓库重建过，这次撤不了了",
-      "format": "项目格式升级过，这次撤不了了",
-      "locked": "项目锁着，解锁以后才能撤销",
-      "unusable": "仓库现在用不了，项目改不了",
-      "history": "GitHub 上改写历史时去掉了这次的内容，重做会把它带回来",
-      "history_local": "本机仓库改写历史时去掉了这次的内容，重做会把它带回来",
-      "drop": "这次的文件后来按你的选择从项目里去掉了，重做会把它们带回来"
+      "age": "撤销记录只留 30 天"
     },
     "command": {
       "project": {
@@ -1851,8 +1529,7 @@
         "setCredits": "改署名",
         "setFormats": "改画幅",
         "setLanguages": "改语言",
-        "setCover": "改封面帧",
-        "setDefaultStorage": "改默认存储空间"
+        "setCover": "改封面帧"
       },
       "asset": {
         "add": "添加素材",
@@ -1926,13 +1603,7 @@
         "update": "改标记",
         "remove": "删除标记"
       }
-    },
-    "github": "GitHub 上的改动（{{count}} 个文件）",
-    "github_local": "仓库里的改动（{{count}} 个文件）",
-    "githubAway": "你不在时合并了 GitHub 上的改动（{{merges}} 次，{{count}} 个文件）",
-    "githubAway_local": "你不在时合并了仓库里的改动（{{merges}} 次，{{count}} 个文件）",
-    "dropped": "按你的选择从项目里去掉了 {{count}} 个文件",
-    "renamed": "在开始页改名为“{{name}}”"
+    }
   },
   "input": {
     "label": "输入方式",
@@ -1957,16 +1628,12 @@
     "importAction": "导入素材",
     "importing": "正在导入 {{count}} 个文件",
     "empty": "把视频、音频或图片拖到这里，或者点导入。素材保存在这个浏览器里。",
-    "addToTimeline": "添加到时间轴",
     "new": "新建",
     "newItem": {
       "scene": "场景",
       "color": "纯色片段",
       "sound": "代码生成的声音"
     },
-    "remove": "删除素材",
-    "removeScene": "删除场景",
-    "removeSound": "删除声音",
     "emptyFolder": "把视频、音频或图片拖到这里，或者点导入。它们会复制进项目文件夹的 assets 文件夹；已经在项目文件夹里的文件直接用，不复制。"
   },
   "sound": {
@@ -2206,7 +1873,7 @@
     }
   },
   "diagnostics": {
-    "about": "遇到卡顿或者报错时，开始记录，把问题重现一遍，再结束。这里会实时显示每帧耗时和发生了什么，结束后可以看到报告的全部内容，由你决定发不发送。报告只有时间、设备型号、项目规模的数字、片段和轨道的编号、素材的种类和分辨率、项目存在浏览器还是文件夹、是否在计算素材哈希、预览用的是代理文件还是原片、生成代理文件用了多久和操作的名字，不包含项目名、文件名和内容。最多记录 10 分钟，刷新页面会丢失正在记录的内容。",
+    "about": "遇到卡顿或者报错时，开始记录，把问题重现一遍，再结束。这里会实时显示每帧耗时和发生了什么，结束后可以看到报告的全部内容，可以复制或者存成文件。报告只有时间、设备型号、项目规模的数字、片段和轨道的编号、素材的种类和分辨率、项目存在浏览器还是文件夹、是否在计算素材哈希、预览用的是代理文件还是原片、生成代理文件用了多久和操作的名字，不包含项目名、文件名和内容。最多记录 10 分钟，刷新页面会丢失正在记录的内容。",
     "start": "开始记录",
     "startAgain": "重新记录",
     "finish": "结束记录",
@@ -2272,15 +1939,12 @@
     },
     "on": "开始",
     "off": "结束",
-    "sendNote": "发送前可以在下面看到报告的全部内容。服务器保存 30 天，不记录 IP。",
-    "saveNote": "这个版本没有接收服务，可以保存成文件。下面是报告的全部内容。",
-    "send": "发送",
-    "sending": "发送中",
-    "save": "保存文件",
-    "sent": "已发送，编号 {{id}}",
-    "copy": "复制编号",
+    "save": "存成文件",
+    "copy": "复制报告",
     "showReport": "查看报告全部内容",
-    "sendFailed": "发送失败，报告还在，可以重试或者保存成文件。"
+    "reportNote": "报告只在这台电脑上，不会自己发出去。可以复制或者存成文件，附在你提的问题里。下面是报告的全部内容。",
+    "copied": "报告已复制",
+    "copyFailed": "没能复制，可以存成文件"
   },
   "files": {
     "scenes": "场景",
@@ -2346,8 +2010,6 @@
     },
     "import": {
       "missing": "素材的文件不在文件夹里：{{name}}",
-      "elsewhere": "素材的文件不在文件夹里，{{download}}：{{name}}",
-      "elsewhereMany": "{{count}} 个素材的文件不在文件夹里，可以从它们存放的地方下载。资源管理器里每个素材都写着从哪里下载。",
       "damaged": "素材的文件和项目记录的内容不一样，没有导入：{{name}}",
       "skipped": "项目用不上这个文件，没有带进来：{{name}}"
     },
@@ -2586,20 +2248,9 @@
     }
   },
   "errors": {
-    "ask": "出错了，要发送错误报告吗？",
-    "askNote": "报告只有出错的位置、设备型号和最近的操作名，不包含项目名、文件名、代码和内容。服务器保存 30 天，不记录 IP。",
-    "send": "发送",
-    "sending": "发送中",
-    "retry": "重新发送",
-    "decline": "不发送",
-    "close": "关闭",
     "show": "查看内容",
     "hide": "收起内容",
     "content": "错误报告的全部内容",
-    "sentTitle": "错误报告已发送",
-    "failedTitle": "错误报告没有发送成功",
-    "sent": "编号 {{id}}。谢谢！",
-    "sendFailed": "可以在运行情况选项卡的“错误”一栏重新发送，或者保存成文件。",
     "title": "错误",
     "heading": "错误（{{count}}）",
     "none": "这次打开以来没有出错。",
@@ -2612,14 +2263,6 @@
       "app": "编辑器",
       "compositor": "合成器",
       "command": "命令"
-    },
-    "status": {
-      "asking": "等待你决定",
-      "quiet": "没有发送",
-      "sending": "发送中",
-      "sent": "已发送，编号 {{id}}",
-      "failed": "发送失败",
-      "declined": "你选了不发送"
     }
   },
   "transition": {
@@ -2787,7 +2430,6 @@
     "remove": "从列表移除",
     "removeFailed": "没能从列表移除，可以再试一次。",
     "merged": "外面改了 {{count}} 个文件，已并入。",
-    "mergedWithConflicts": "外面改了 {{count}} 个文件，已并入。有 {{conflicts}} 处两边都改了，保留了编辑器里的。",
     "showMerged": "查看",
     "undoMerge": "撤销这次",
     "undone": "已撤销这次并入，文件夹里外面那一版先存到了“{{folder}}”。",
@@ -2858,8 +2500,6 @@
     "removeLikeEditor": "按编辑器删掉它（先备份）",
     "asset": {
       "missing": "素材文件不在这里了。把它放回原处，或者重新拖进来。",
-      "elsewhere": "素材文件不在这台电脑上，原片存在{{where}}。",
-      "elsewhereMany": "{{count}} 个素材的文件不在这台电脑上，可以从它们存放的地方下载。资源管理器里每个素材都写着从哪里下载。",
       "hidden": "素材文件读不到，可能是因为名字里的“{{name}}”Chrome 不让网页看到。在电脑上给它改个名字，再拖进来。",
       "moved": "素材文件不在这里了，但在 {{found}} 找到了一模一样的文件。",
       "usePlace": "改用这个位置",
@@ -2914,64 +2554,14 @@
       "restoreCopy": "用浏览器里的副本放回去",
       "restoreFailed": "没能把“{{path}}”放回文件夹：{{reason}}。",
       "removeIsFolder": "“{{name}}”已经移到了文件夹里，在“最近的项目”里。要从列表移除请在那里操作。"
-    },
-    "saveAs": {},
-    "droppedOnline": "在线模式不直接打开文件夹：要把它变成在线项目，用“从文件夹导入”。"
-  },
-  "github": {
-    "text": {
-      "synced": "已同步",
-      "pending": "待同步",
-      "error": "同步失败",
-      "conflicts": "同步失败 · {{count}} 处冲突"
-    },
-    "reason": {
-      "failingLong": "已经连续 {{hours}} 个多小时没能存进去（GitHub 暂时连不上、限流，或者服务器出了错）",
-      "failingLong_local": "已经连续 {{hours}} 个多小时没能存进去（服务器的磁盘或者服务器出了错）",
-      "detail": "：{{detail}}",
-      "diskFull": "服务器磁盘快满了，存档先停着",
-      "reposUnreachable": "服务器上放存档的文件夹读不到（数据盘没挂上？）"
-    },
-    "fix": {
-      "noRepository": "点“选仓库…”选一个仓库，选好以后会自动存进去。",
-      "noRepository_local": "服务器的后台进程下次启动时会自动给它建一个本机仓库。",
-      "kept": "在编辑器里改好这些文件以后会自动接着存。",
-      "failingLong": "服务器会一直自动重试；也可以点“现在存档”再试一次，或者换一个仓库。",
-      "failingLong_local": "服务器会一直自动重试；也可以点“现在存档”再试一次。",
-      "open": "打开项目，在在线面板里处理。",
-      "diskFull": "项目的改动都还在服务器上；腾出服务器的磁盘空间以后会自动接着存。",
-      "reposUnreachable": "项目的改动都还在服务器上；文件夹挂上以后会自动接着存。"
-    },
-    "about": {
-      "error": "存进 GitHub 失败：{{reason}}。{{fix}}",
-      "error_local": "存进本机仓库失败：{{reason}}。{{fix}}",
-      "pending": "有改动还没存进 GitHub，服务器会自动存进去（停手 5 分钟，或连续编辑 30 分钟存一次），不用管。",
-      "pending_local": "有改动还没存进本机仓库，服务器会自动存进去（停手 5 分钟，或连续编辑 30 分钟存一次），不用管。",
-      "retrying": "上次没能存进 GitHub（GitHub 暂时连不上或限流），服务器会自动重试，不用管。",
-      "retrying_local": "上次没能存进本机仓库，服务器会自动重试，不用管。",
-      "unknown": "还不知道 GitHub 仓库的情况，正在查。",
-      "unknown_local": "还不知道本机仓库的情况，正在查。",
-      "synced": "改动都已存进 GitHub 仓库。",
-      "synced_local": "改动都已存进本机仓库。"
     }
   },
   "saveStatus": {
-    "local": "本地",
-    "sync": "同步",
-    "github": "GitHub 仓库",
-    "github_local": "本机仓库",
-    "label": "{{what}}：{{state}}",
-    "browser": "浏览器",
-    "place": {
-      "folder": "离线项目，在这台电脑的文件夹里",
-      "cloud": "在线项目",
-      "browser": "只在这个浏览器里"
+    "browserOnly": {
+      "title": "只在浏览器里",
+      "about": "这个项目只在这个浏览器里，浏览器清理数据时会丢。另存一份到电脑上更稳妥。",
+      "saveCopy": "另存一份…"
     }
-  },
-  "reconcile": {
-    "today": "今天 {{time}}",
-    "day": "{{month}}月{{day}}日 {{time}}",
-    "dayOfYear": "{{year}}年{{month}}月{{day}}日 {{time}}"
   },
   "resources": {
     "search": "搜索",
@@ -2990,7 +2580,6 @@
     "untagged": "没有标签",
     "notFound": "没有找到“{{query}}”",
     "none": "这里还没有东西",
-    "menu": "资源",
     "reveal": "在资源管理器里显示",
     "types": {
       "media_video": "视频",
@@ -3148,7 +2737,6 @@
     "added": "已加到 {{tracks}}，{{start}}",
     "failed": "没能加到时间轴上，再试一次",
     "missing": "文件找不到",
-    "length": "时长 {{length}}",
     "only": {
       "video": "只放画面",
       "audio": "只放声音"
@@ -3159,7 +2747,6 @@
     }
   },
   "resourcePage": {
-    "tabs": "打开的资源",
     "gone": "“{{name}}”已经不在项目里了。撤销删除后会回到这里。",
     "close": "关闭 {{name}}"
   },
@@ -3188,7 +2775,7 @@
       "built-in": "编辑器自带的转场、过渡和效果，只读。",
       "project_transitions": "项目里还不能放自己的转场，以后再做。现在用的都是内置转场，在“内置”里能看到它们用在了哪里。",
       "missing": "文件找不到、素材库没装、或者这一版的编辑器不认识的资源。片段还留着，找回来就能用。",
-      "libraries": "关联素材库和素材库一起做（阶段 8）：到时可以在这里关联电脑上的文件夹或者 GitHub 上的库，看版本、更新和信任。"
+      "libraries": "还不能关联素材库，以后再做。"
     },
     "noMissing": "没有缺失的资源。",
     "emptyUsed": {
@@ -3204,16 +2791,13 @@
       "size": "大小",
       "from": "来自哪里",
       "length": "时长",
-      "picture": "画面",
-      "state": "状态"
+      "picture": "画面"
     },
     "from": {
       "built-in": "编辑器自带",
       "asset": "项目文件夹里的 {{path}}",
       "scene": "项目文件夹里的 scenes/{{id}}/",
       "sound": "项目文件夹里的 sounds/{{id}}/",
-      "onlineScene": "项目里的 scenes/{{id}}/",
-      "onlineSound": "项目里的 sounds/{{id}}/",
       "missing": "项目里写着用它，但找不到"
     },
     "noTags": "没有标签",
@@ -3282,7 +2866,6 @@
       "sound": "项目里没有这个声音了（{{id}}），但还有片段在用。",
       "library": "素材库“{{library}}”里的 {{item}}：这一版还不能用素材库。"
     },
-    "elsewhere": "这台电脑上没有这个文件：{{path}}。原片存在{{where}}。",
     "missingName": {
       "asset": "不在了的素材 {{id}}",
       "scene": "不在了的场景 {{id}}",
@@ -3294,18 +2877,13 @@
     "addService": "添加服务",
     "status": {
       "noKey": "缺 key",
-      "unreadable": "要重新填 key",
       "failed": "上次失败"
     },
     "name": "名称",
     "remove": "删除服务",
     "removeConfirm": "删除服务“{{name}}”？它的 key 也会删掉；用它的对话要换模型。",
     "key": "API key",
-    "keysWhere": "只在这台设备 · 存在这个浏览器里（IndexedDB {{where}}），不进项目文件夹，不出现在错误报告和运行情况报告里；清除这个网站的数据会一起删掉。",
     "keysNowhere": "这个环境不保存 key，关闭页面后要重新填写。",
-    "keyUnreadable": "要重新填",
-    "keyUnreadableHelp": "原来存的 key 解不开了（服务器的主密钥换过），重新填一次。",
-    "noSubscription": "不支持用订阅账号登录（比如 Claude 订阅），也不能粘贴订阅的令牌：请用服务商的 API key。",
     "test": "测试",
     "testing": "正在测…",
     "testCostTitle": "向模型发一句“只回 OK”，最多 16 个 token，20 秒没回应就算失败，不重试。",
@@ -3337,13 +2915,9 @@
     "addModel": "模型",
     "advanced": "高级",
     "baseUrl": "地址",
-    "route": "连接",
-    "conversation": "对话",
-    "device": "这台设备上的数据",
     "held": {
       "newer": "这里的 AI 设置是更新版本的编辑器写的，这个版本读不懂，没有改动它们。请先更新编辑器：网页版刷新页面，本机版用新版的 npx animaquill。",
       "broken": "这里的 AI 设置读不出来，没有改动它们。可以重新开始设置：原来的服务和模型设置会丢掉，key 还在。",
-      "offline": "连不上服务器，现在只能看，连上以后才能改。",
       "reset": "重新开始设置",
       "resetConfirm": "丢掉现在读不懂的 AI 设置，从空的开始？这个浏览器里的 key 不会删。"
     },
@@ -3358,12 +2932,10 @@
       "none": "没有符合的服务。",
       "urlRequired": "先填服务的地址。",
       "ownName": "自建服务",
-      "added": "已添加"
+      "added": "已添加",
+      "blocksBrowsers": "不能从浏览器直接连"
     },
     "baseUrlInvalid": "地址要以 https:// 开头（自己电脑或局域网里的服务可以用 http://）。",
-    "routeRelayNone": "这里没有服务器转发",
-    "limit": "一次任务最多调用工具",
-    "limitHelp": "AI 一次任务里调用工具达到这个次数就停下来，防止它反复尝试。可以说“继续”让它接着做。",
     "times": "次",
     "saveFailed": "AI 服务的设置没有保存上。",
     "keyFailed": "key 没有读写成功，可能是浏览器禁止了存储。",
@@ -3545,7 +3117,6 @@
         "ownerMoved": "这个仓库原来属于 {{before}}，现在属于 {{after}}：可能已经转给了别人。"
       },
       "preview": {
-        "open": "看模型实际收到的",
         "call": "调用设置",
         "setting": "{{field}}：{{value}}",
         "system": "系统提示（{{chars}} 字）",
@@ -3607,11 +3178,6 @@
         "full": "全文",
         "against": "和这个比"
       },
-      "choice": {
-        "fits": "适用于 {{model}}",
-        "others": "其他已装的",
-        "all": "已装的包"
-      },
       "segment": {
         "system": "系统提示 · {{part}}",
         "tool": "工具说明 · {{name}}",
@@ -3633,7 +3199,6 @@
       "nameNotAllowedHelp": "这个包的名字不符合现在的规则（不能有括号、冒号，不能有“内置”“发现”“本机”“自动”“官方”“AnimaQuill”这类字，最长 40 个字符），所以不显示它的名字。包照常能用；请让作者改名，装改过名的新版本。",
       "origin": {
         "builtin": "内置",
-        "discover": "发现",
         "local": "本机",
         "github": "GitHub",
         "gone": "已卸载"
@@ -3645,7 +3210,6 @@
       "toGitHub": "改为从 GitHub 安装",
       "sourceGitHubTag": "{{where}}（提交 {{commit}}，标签 {{ref}}）",
       "sourceGitHubBranch": "{{where}}（提交 {{commit}}，分支 {{ref}}）",
-      "sourceDiscover": "“发现”（提交 {{commit}}）",
       "readme": {
         "loading": "正在从 GitHub 取介绍…",
         "failed": "没能从 GitHub 取到介绍：{{reason}}",
@@ -3685,7 +3249,6 @@
       "removeUsed": "正在用它的模型会改回自动：{{models}}",
       "removeUnused": "没有模型在用它。"
     },
-    "autoTitle": "第一轮之后让模型给对话起一个短标题（一次很小的请求）",
     "baseUrlSecret": "地址里不能带密钥，请填在 key 里。",
     "capability": {
       "thinking": "能思考",
@@ -3700,8 +3263,6 @@
       "google-generative-ai": "Google Gemini",
       "mistral-conversations": "Mistral Conversations"
     },
-    "routeDirectShort": "浏览器直连",
-    "routeRelayShort": "经服务器转发",
     "headers": {
       "title": "请求头",
       "name": "名字",
@@ -3709,7 +3270,7 @@
       "add": "添加请求头",
       "remove": "去掉",
       "problem": {
-        "name": "名字只能用字母、数字和 -，也不能是浏览器或服务器自己管的头（比如 Host、Cookie、Set-Cookie、User-Agent，经服务器转发时也不会带上）。",
+        "name": "名字只能用字母、数字和 -，也不能是浏览器自己管的头（比如 Host、Cookie、User-Agent）。",
         "value": "值只能是英文、数字和符号（不能有中文或别的文字），最长 4000 个字符。",
         "many": "最多 {{count}} 个请求头，值加起来最多 8 KB。"
       }
@@ -3725,7 +3286,6 @@
     },
     "unknown": "—",
     "mark": {
-      "catalog": "目录",
       "edited": "你改的",
       "revert": "改回目录的值"
     },
@@ -3747,11 +3307,11 @@
       },
       "advancedNone": "用服务的设置",
       "advancedSome": "改了 {{count}} 项",
-      "useService": "用服务的",
       "compat": "兼容",
       "default": "默认",
       "editPrices": "改价格",
-      "pricesDone": "完成"
+      "pricesDone": "完成",
+      "useService": "用服务的"
     },
     "compat": {
       "adaptive": "强制自适应思考",
@@ -3811,24 +3371,15 @@
     "delete": "删除",
     "keyShow": "显示",
     "keyHide": "隐藏",
-    "routeRelaySignIn": "要登录",
     "filterCount": "筛选 {{count}} 个模型",
-    "tooLarge": "AI 设置超过了服务器能存的 512 KB，多半是装的适配包太多，这次的改动没有存上。",
-    "unsent": "AI 设置或 key 的改动还没存到服务器，连上后会自动存。现在关掉页面，这些改动会丢。"
+    "blocksBrowsers": "这家服务不让网页直接连它。要用它，请填一个能从浏览器连的地址，比如自己搭的网关。"
   },
   "chat": {
-    "model": "模型",
-    "noServices": "还没有可用的 AI 服务",
-    "setUp": "添加 AI 服务",
     "newConversation": "新对话",
-    "history": "以前的对话",
     "untitled": "（空对话）",
     "markedBy": "「{{title}}」刚改过",
     "elsewhere": {
       "text": "这个对话在另一个标签页里开着",
-      "textOnline": "这个对话在别的窗口或设备上开着",
-      "taken": "对话《{{title}}》已经在别的窗口或设备上接着了，这里只能看。",
-      "takenCopy": "对话《{{title}}》已经在别的窗口或设备上接着了；这里没写完的这一轮另存成了“{{copy}}”，在对话列表里。",
       "take": "在这里接着"
     },
     "agents": {
@@ -3882,7 +3433,6 @@
       "heldUsage": "你没说话时，几个对话之间最多来回 10 轮；在任何对话里说一句，或点这里，就接着送"
     },
     "markedByAi": "AI 刚改过",
-    "removeConversation": "删除这个对话",
     "placeholder": "给 AI 发消息，Enter 发送，Shift+Enter 换行",
     "send": "发送",
     "stop": "停止",
@@ -3961,7 +3511,7 @@
       "paused": "和别的对话来回太多轮，等你说一句再接着发",
       "busy": "对方排着的消息太多了",
       "repeat": "刚发过一样的，没再发",
-      "not-available": "这里联系不到别的对话",
+      "not-available": "这里不能做这件事",
       "not-read": "AI 还没读过要改的内容",
       "file-not-read": "AI 还没读完这个文件",
       "file-changed": "文件在 AI 读过之后被改过",
@@ -3988,7 +3538,6 @@
       "read-only": "项目现在只能看",
       "other": "调用出错（{{code}}）",
       "render-failed": "画不出来",
-      "not-available": "这里不能做这件事",
       "out-of-range": "时间超出了范围",
       "mix-failed": "混不出来",
       "plan-first": "先出方案开着，没有改项目",
@@ -4013,7 +3562,6 @@
         "changed": "改",
         "cleared": "去掉"
       },
-      "undoTitle": "只撤 AI 这一轮的改动，你自己的改动不动",
       "whyNot": {
         "changed": "这一轮改的地方后来都被改过了",
         "inUse": "这一轮改的地方还被别的内容用着",
@@ -4029,22 +3577,20 @@
       "checked": "检查：{{count}} 个问题",
       "checkedNone": "检查：没有问题",
       "openProblems": "在问题选项卡里看",
-      "removedMark": "（已删除）"
+      "removedMark": "（已删除）",
+      "undoTitle": "只撤 AI 这一轮的改动，你自己的改动不动"
     },
     "failure": {
       "retry": "重试",
       "key": "去填 key",
       "otherModel": "换个模型",
-      "useRelay": "改用服务器转发",
       "details": "详情",
       "undoThenRetry": "撤销 {{count}} 处再重试",
       "retryOn": "保留改动重试",
       "cancel": "算了",
       "withoutPictures": "去掉图片重发",
       "fresh": "从这里开新对话",
-      "signIn": "登录",
-      "checkAddress": "检查服务地址",
-      "useDirect": "改成直连"
+      "checkAddress": "检查服务地址"
     },
     "usage": {
       "detail": "输入 {{input}} · 输出 {{output}} · 缓存读 {{cacheRead}} · 缓存写 {{cacheWrite}}",
@@ -4080,10 +3626,7 @@
     "length": "回答太长，被截断了",
     "failed": {
       "someService": "服务",
-      "network": "连不上 {{service}}，可能是浏览器挡住了直连。",
-      "networkLocal": "连不上 {{service}}，可能断网了，也可能这家服务不让浏览器直接连。",
-      "networkRelay": "连不上服务器，请检查网络后再试。",
-      "relayUpload": "请求没能及时传到服务器：通过服务器转发时，请求要在大约一分钟内传完（最多 20 MB）。网络慢时少带一些图片或内容再试。",
+      "network": "连不上 {{service}}，可能断网了，也可能这家服务不让浏览器直接连。",
       "key": "{{service}} 的 key 不对。",
       "rate": "{{service}} 说请求太多，稍后再试。",
       "quota": "{{service}} 的额度用完了。",
@@ -4091,33 +3634,15 @@
       "server": "{{service}} 那边出了问题。",
       "said": "{{service}} 说：{{said}}",
       "other": "出错了。",
-      "contextFull": "上下文满了。"
+      "contextFull": "上下文满了。",
+      "blocked": "{{service}} 不让网页直接连它，要换一个能从浏览器连的地址。"
     },
     "detail": "服务的原话：{{message}}",
-    "relay": {
-      "off": "服务器转发现在关着，请稍后再试，或者改成直连。",
-      "forbidden": "服务器转发只接受编辑器页面发出的请求，请刷新页面后再试。",
-      "signedOut": "通过服务器转发要先登录。登录过期了的话，请重新登录。",
-      "unavailable": "服务器转发暂时用不了，请稍后再试。",
-      "badTarget": "服务器转发只能转到 https 地址：要用域名，不能带端口。请检查服务的地址。",
-      "method": "服务器转发不转发这种请求。",
-      "tooLarge": "请求太大，服务器转发最多 20 MB，而且要在大约一分钟内传完。可以少带一些图片或内容再试。",
-      "busy": "通过服务器转发的请求太多，请稍后再试。",
-      "blocked": "服务器转发不能连这个地址：它是服务器自己，只能连公网上的服务。",
-      "unreachable": "服务器连不上这家服务：域名找不到，或者它不在公网上，也可能是证书不对。请检查地址是否正确。",
-      "timeout": "这家服务太久没有回应，服务器转发已经断开，请稍后再试。",
-      "redirect": "这家服务把请求转到了别的地址，服务器转发不跟着转。请检查地址是否完整。",
-      "failed": "服务器转发出错了。"
-    },
-    "relayDetail": "服务器的说明：{{message}}",
     "hold": {
       "noProject": "先打开一个项目",
       "noService": "还没有 AI 服务",
       "noModel": "还没有启用的模型",
       "badUrl": "服务的地址不对",
-      "relayMissing": "这里没有服务器转发，这家服务要改成直连",
-      "relayUrl": "服务器转发只能转到 https 地址的默认端口",
-      "relaySignIn": "通过服务器转发要先登录",
       "modelGone": "这个对话的模型所在的服务删了",
       "modelOff": "这个对话的模型停用了",
       "noPictures": "这个模型看不了图",
@@ -4210,8 +3735,6 @@
     "modelNone": "选模型…",
     "modelNoneTitle": "还没有启用的模型，点了去设置。",
     "forked": "从《{{title}}》第 {{turn}} 轮分出来；那之后的改动还在项目里。",
-    "split": "《{{title}}》在另一台设备上有了新内容，那边的版本留在原来的对话里；你这边的另存成了这一个，接着写在这里。",
-    "splitOpen": "打开那边的版本",
     "list": {
       "newTitle": "新对话",
       "forked": "从《{{title}}》第 {{turn}} 轮分出",
@@ -4232,8 +3755,7 @@
       "removeRunning": "它还在跑，删除会先停下它。",
       "cancel": "取消",
       "none": "还没有对话。",
-      "noHits": "没有找到“{{query}}”。",
-      "unsent": "还没存到服务器，连上后自动存"
+      "noHits": "没有找到“{{query}}”。"
     },
     "more": {
       "title": "更多",
@@ -4362,7 +3884,6 @@
       "enable": "去启用",
       "off": "这个对话用的 {{model}} 已经停用了。",
       "noKey": "{{service}} 还没有填 key。",
-      "unreadable": "{{service}} 的 key 要重新填。",
       "fillKey": "去填 key",
       "otherModel": "换个模型"
     },
@@ -4404,23 +3925,6 @@
       "unreadable": "这种图片格式读不了，可以先转成 PNG 或 JPEG。",
       "dropHere": "把图片放到这里",
       "reading": "正在取图…",
-      "retryRead": "重试",
-      "held": {
-        "here": {
-          "one": "这张图只在这台设备上（{{why}}）",
-          "some": "其中 {{count}} 张图只在这台设备上（{{why}}）"
-        },
-        "there": {
-          "one": "这张图在另一台设备上，没有同步过来（{{why}}）",
-          "some": "其中 {{count}} 张图在另一台设备上，没有同步过来（{{why}}）"
-        }
-      },
-      "heldWhy": {
-        "full": "对话图片的空间满了",
-        "many": "一个对话最多同步 100 张图",
-        "unavailable": "服务器暂时存不了图片"
-      },
-      "fetchFailed": "图片取不到",
       "warn": "图片发不出去",
       "warnBlind": "{{model}} 看不了图",
       "warnUnsure": "不确定 {{model}} 能不能看图，发出去由服务决定",
@@ -4531,11 +4035,9 @@
     },
     "listen": {
       "name": "听了声音",
-      "clip": "听了「{{name}}」",
       "loudness": "响度 {{value}} LUFS",
       "peak": "峰值 {{value}} dB",
       "clips": "{{count}} 处削波",
-      "noClips": "没有削波",
       "silences": "{{count}} 段静音",
       "silent": "整段静音",
       "envelope": "起音 {{attack}} 毫秒、衰减 {{decay}} 秒",
@@ -4571,8 +4073,6 @@
       "message": "按这个做：",
       "title": "方案：{{title}}"
     },
-    "keysAway": "连不上服务器，key 在服务器上",
-    "keysAwayRetry": "再试一次",
     "effort": {
       "label": "推理强度",
       "auto": "自动",
@@ -4645,7 +4145,6 @@
     "failedStep": "{{name}}没成",
     "switcher": {
       "title": "对话",
-      "search": "搜对话",
       "running": "在跑",
       "othersCall": "{{count}} 个别的对话有事",
       "current": "当前",
@@ -4688,32 +4187,6 @@
       "nothing": "项目里还没有能引用的东西"
     }
   },
-  "account": {
-    "signIn": "登录",
-    "signInHint": "用 GitHub 登录。",
-    "menu": "账号：{{name}}",
-    "name": "账号：{{name}}",
-    "appInstalled": "GitHub App：已安装",
-    "installApp": "GitHub App：去安装",
-    "install": "去安装",
-    "signOut": "退出登录",
-    "signedIn": "已登录：{{name}}",
-    "signedInWithoutApp": "已登录：{{name}}。要把项目存到 GitHub，还要在你的 GitHub 账号上安装 AnimaQuill 的 GitHub App。",
-    "signedOut": "已退出登录。",
-    "signOutFailed": "没能退出登录：连不上服务器，请稍后再试。",
-    "outcome": {
-      "cancelled": "登录取消了。",
-      "failed": "登录没有成功，请再试一次。",
-      "expired": "登录超时了，请再试一次。",
-      "busy": "登录太频繁了，请过几分钟再试。",
-      "unavailable": "现在不能登录，请稍后再试。",
-      "disabled": "这个账号已停用，不能登录。"
-    },
-    "goOffline": "切换到离线模式",
-    "offlineHint": "离线模式。登录后项目存在服务器上，换一台电脑也能接着做。",
-    "signOutWaitingTitle": "还有对话没存到服务器",
-    "signOutWaiting": "{{count}} 个对话还没存到服务器（现在连不上）。退出登录会把它们从这个浏览器删掉，找不回来。"
-  },
   "start": {
     "sidebar": "项目分类",
     "block": {
@@ -4736,50 +4209,14 @@
       "dayOfYear": "{{year}}年{{day}}"
     },
     "mark": {
-      "linked": "☁ 在线",
-      "linkedRepository": "☁ 在线 · {{repository}}",
-      "attention": "☁ 要处理",
-      "noRepository": "还差一步：选仓库",
-      "otherAccount": "是另一个账号的在线项目",
       "onlyHere": "只在浏览器里"
     },
     "hint": {
-      "repository": "仓库的存档停下了。打开项目，在在线面板里处理。",
-      "conflicts": "GitHub 上的改动和项目里的改动冲突了。打开项目处理。",
-      "conflicts_local": "仓库里的改动和项目里的改动冲突了。打开项目处理。",
-      "blocked": "GitHub 上有文件没能并进来。打开项目处理。",
-      "blocked_local": "仓库里有文件没能并进来。打开项目处理。",
-      "other": "有问题要处理。打开项目，在在线面板里看。",
-      "noRepository": "这个项目已经在服务器上，还没选仓库。打开项目接着选。",
-      "otherAccount": "它连着的在线项目属于另一个账号。换回那个账号登录才能同步，本机的内容照常能编辑。",
-      "stale": "服务器的列表读不出来，这是这个浏览器上次记下的情况。",
-      "onlyHere": "浏览器清理数据时会丢。在菜单里可以另存一份。",
-      "pending": "服务器上有改动还没存进 GitHub，服务器会自动存进去，不用管。",
-      "pending_local": "服务器上有改动还没存进本机仓库，服务器会自动存进去，不用管。",
-      "unusable": "仓库用不了，这个在线项目现在不能编辑。点开看原因和能做的事。",
-      "missing": "服务器的列表里没有这个项目，可能已经删除。打开项目后可以保存到文件夹。"
-    },
-    "status": {
-      "notHere": "这台电脑还没打开过",
-      "fromGitHub": "打开时从 GitHub 取回",
-      "fromGitHub_local": "打开时从本机仓库取回",
-      "attention": "要处理",
-      "noRepository": "还差一步：选仓库",
-      "otherAccount": "是另一个账号的",
-      "afterSignIn": "登录后继续同步",
-      "pending": "有改动还没同步",
-      "inBrowser": "在这个浏览器里",
-      "githubPending": "待同步",
-      "githubFailed": "GitHub 同步失败",
-      "githubFailed_local": "存进本机仓库失败",
-      "restoreFailed": "上次从 GitHub 取回没成功",
-      "restoreFailed_local": "上次从本机仓库取回没成功"
+      "onlyHere": "浏览器清理数据时会丢。在菜单里可以另存一份。"
     },
     "place": {
-      "local": "本地 · {{folder}}",
-      "browser": "只在浏览器里",
-      "noRepository": "还没有仓库",
-      "localRepository": "本机仓库"
+      "folder": "在这台电脑的文件夹里",
+      "browser": "只在浏览器里"
     },
     "sort": {
       "label": "排序：{{sort}}",
@@ -4796,20 +4233,10 @@
     "new": {
       "label": "新建",
       "project": "新建项目",
-      "onlineAbout": "存在服务器上，同时新建一个 GitHub 仓库存它，换一台电脑接着做。",
-      "onlineAbout_local": "存在服务器上，同时新建一个本机 Git 仓库存它，换一台电脑接着做。",
-      "openRepository": "从仓库打开",
-      "openRepositoryAbout": "打开 GitHub 仓库里的项目。",
-      "openRepositoryAbout_local": "打开服务器本机仓库里的项目。",
-      "openRepositoryAboutEither": "打开 GitHub 或本机仓库里的项目。",
-      "openRepositoryAboutEither_local": "打开服务器本机仓库里的项目。",
       "localAbout": "新建一个文件夹放这个项目。",
       "browserAbout": "项目存在这个浏览器里。",
       "open": "从文件夹打开",
       "openAbout": "打开这台电脑上已有的项目文件夹。也可以把文件夹拖进来。",
-      "import": "从文件夹导入",
-      "importAbout": "把电脑上的项目文件夹复制成在线项目，新建一个仓库存它。",
-      "importAbout_local": "把电脑上的项目文件夹复制成在线项目，新建一个本机仓库存它。",
       "importHere": "导入项目文件夹",
       "importHereAbout": "把一个项目文件夹复制到这个浏览器里。"
     },
@@ -4817,32 +4244,16 @@
     "welcomeAbout": "新建一个项目开始，或者打开电脑上已有的项目文件夹。",
     "dropHint": "松开鼠标，打开这个文件夹",
     "dropHintAbout": "项目文件夹直接打开，空文件夹可以在里面新建项目。",
-    "remote": "你的在线项目",
-    "remoteAbout": "这些项目在服务器上，这台电脑还没打开过。点开就能接着做。",
     "empty": {
       "view": "这里还没有项目。",
       "starred": "还没有收藏的项目。点卡片上的星就能收藏。",
       "group": "这个分组里还没有项目。把卡片拖到左边的分组上，或者在卡片菜单里选“移到分组…”。",
       "search": "没有名字里有“{{search}}”的项目。"
     },
-    "account": {
-      "signedOut": "登录后可以用在线项目",
-      "unknown": "正在确认登录状态…",
-      "offline": "离线模式",
-      "online": "在线模式",
-      "onlineAway": "在线模式 · 连不上服务器"
-    },
     "card": {
       "star": "收藏“{{name}}”",
       "unstar": "取消收藏“{{name}}”",
-      "duration": "时长 {{duration}}",
-      "renameLabel": "“{{name}}”的新名字",
-      "renaming": "正在改名",
-      "waking": "正在从 GitHub 取回",
-      "waking_local": "正在从本机仓库取回"
-    },
-    "info": {
-      "opened": "上次打开：{{when}}"
+      "renameLabel": "“{{name}}”的新名字"
     },
     "menu": {
       "open": "打开",
@@ -4850,27 +4261,14 @@
       "star": "收藏",
       "unstar": "取消收藏",
       "moveToGroup": "移到分组…",
-      "openOnGitHub": "在 GitHub 上打开",
-      "deleteCloud": "删除项目…",
-      "releasePlatform": "释放平台空间…",
       "findAgain": "重新找到…",
       "saveElsewhere": "存到新位置…",
       "releaseCopies": "释放浏览器里的副本…",
       "removeFromList": "从列表移除",
       "saveCopy": "另存一份…",
       "delete": "删除…",
-      "about": "为什么不能打开…",
-      "recheck": "再检查一次",
-      "reauthorize": "去 GitHub 重新授权…",
-      "reinstall": "去 GitHub 重新安装…",
-      "restoreApp": "去 GitHub 恢复…",
-      "switchRepository": "换一个仓库…",
       "setCover": "设置封面…",
-      "autoCover": "恢复自动封面",
-      "saveToFolder": "保存到文件夹…",
-      "renameOffline": "连上以后才能改",
-      "moveToGitHub": "搬到 GitHub…",
-      "showMove": "看搬家进度"
+      "autoCover": "恢复自动封面"
     },
     "cover": {
       "notPicture": "“{{file}}”不是图片。请选 JPEG、PNG、WebP、GIF 或 AVIF 图片。",
@@ -4878,7 +4276,7 @@
       "unreadable": "“{{file}}”读不出来，可能已经损坏，或者浏览器不支持这种图片。",
       "notSmall": "“{{file}}”压到 64 KB 以内也放不下，请换一张简单些的图片。",
       "failed": "封面没能保存，请再试一次。",
-      "restoreFailed": "没能恢复自动封面：服务器暂时连不上，或者改得太频繁了。请过一会儿再试。"
+      "restoreFailed": "没能恢复自动封面，请再试一次。"
     },
     "group": {
       "new": "新建分组",
@@ -4904,1429 +4302,26 @@
       "unreadable": "项目读不出来，没有改名。",
       "tooNew": "这个项目是更新版本的编辑器做的，这一版不能改它的名字。请刷新页面更新编辑器。",
       "failed": "没能改名，请稍后再试。",
-      "locked": "这个项目锁定了，不能改名。打开项目解除锁定以后再改。",
-      "unusable": "这个项目的仓库用不了，不能改名。",
-      "invalid": "名字不能是空的。",
-      "quota": "空间不够了，没能改名。",
-      "notBack": "这个项目暂时从 GitHub 取不回来，没有改名。",
-      "notBack_local": "这个项目暂时从本机仓库取不回来，没有改名。",
-      "missing": "平台上已经没有这个项目了。",
-      "signedOut": "登录过期了，重新登录以后再改名。",
-      "notice": "没能把“{{from}}”改名为“{{name}}”：{{why}}",
-      "retry": "再试",
-      "unreachable": "连不上服务器。",
-      "superseded": "又改了一次名。",
-      "serverFailed": "服务器出了点问题，请稍后再试。"
+      "locked": "这个项目锁定了，不能改名。打开项目解除锁定以后再改。"
     },
     "list": {
       "name": "名称",
       "place": "在哪里",
-      "status": "状态",
       "duration": "时长",
       "changed": "上次修改",
       "opened": "上次打开"
     },
     "projects": "项目",
-    "pending": "有改动还没同步",
-    "openedHere": "在这个浏览器里打开过",
-    "afterSignIn": "登录后继续同步",
-    "notLive": "要先从仓库取回",
-    "cloudSignedOut": "登录后可以打开你存在服务器上的项目。",
-    "cloudUnreadable": "服务器的项目列表读不出来，下面是这个浏览器里缓存过的，可以离线打开。列表不是最新的。",
-    "cloudLoading": "正在读取服务器的项目…",
-    "signIn": "登录",
-    "readAgain": "再读一次",
     "more": "“{{name}}”的更多操作",
-    "welcomeOnline": "新建一个项目开始，或者把电脑上的项目文件夹导入进来。",
-    "welcomeBrowser": "新建一个项目开始，或者把项目文件夹导入进来。",
-    "offlineProjects": "你之前的项目在离线模式里。",
-    "offlineProjectsGo": "切到离线模式",
-    "offlineProjectsClose": "不再提示"
-  },
-  "cloud": {
-    "panelAction": "在线面板…",
-    "signInFirst": "要先登录才能用在线模式。登录时页面会离开一下，再回到这个项目，改动都会留着。",
-    "openTitle": "打开在线项目",
-    "downloading": "正在从服务器下载项目",
-    "downloadFailed": "没能从服务器下载项目，请稍后再试。",
-    "status": {
-      "paused": "同步：已暂停"
-    },
-    "statusLabel": "在线",
-    "problem": {
-      "signed-out": "登录已过期，登录后继续同步。改动都留在本机。",
-      "rejected": "服务器没有接受一个改动（{{reason}}），同步已暂停。改动都留在这个浏览器里，可以重试，或者点“处理…”。",
-      "outdated": "编辑器比服务器旧，刷新页面后继续同步。改动都留在本机。",
-      "missing": "服务器找不到这个项目，或者它不是你的。改动都留在本机。",
-      "diverged": "本机和服务器的内容对不上，同步已暂停。改动都留在本机。",
-      "rebuilt": "服务器的这个项目已经从 GitHub 重新取回，这台电脑上的改动要先接回去。接回之前只能看、不能改。",
-      "rebuilt_local": "服务器的这个项目已经从本机仓库重新取回，这台电脑上的改动要先接回去。接回之前只能看、不能改。",
-      "unsupported": "这个浏览器存不了同步需要的记录，不能同步。",
-      "deleted": "这个在线项目已经在服务器上删除了。改动都留在本机。",
-      "unusable": "仓库用不了，这个在线项目现在不能编辑。出问题之前的改动都留在本机。",
-      "unlinked": "这个项目在另一个窗口不再同步。"
-    },
-    "reason": {
-      "malformed": "读不懂",
-      "foreign": "内容不是编辑器写的",
-      "incomplete": "缺少前面的改动",
-      "identity": "会变成另一个项目",
-      "too-new": "格式比服务器新",
-      "too-large": "太大",
-      "source": "来源不对",
-      "busy": "太频繁",
-      "unavailable": "服务器暂时不可用",
-      "invalid": "内容不合格式",
-      "quota": "超过了你在服务器上能存的项目数或大小",
-      "moved": "服务器的项目在这期间变了"
-    },
-    "stuckTitle": "同步停住了",
-    "stuckMessage": "服务器不接受这个项目里的一个改动。改动都在这个浏览器里。可以先在编辑器里改掉出问题的地方（比如删掉太大的文件），再以现在的项目重新同步；也可以先保存到文件夹，留一份。",
-    "stuckMissingMessage": "服务器找不到这个项目：它可能已经在别处删掉，或者属于另一个账号（那样的话，换回那个账号登录就能接着同步）。改动都在这个浏览器里，可以先保存到文件夹，留一份。",
-    "resync": "以现在的项目重新同步",
-    "open": {
-      "failed": "读不出这个浏览器里的记录，没能打开在线项目，请稍后再试。",
-      "busy": "这个在线项目正在另一个窗口里打开，稍等一下再试。",
-      "notLive": "这个在线项目现在没法从 GitHub 取回，请稍后再试。",
-      "notLive_local": "这个在线项目现在没法从本机仓库取回，请稍后再试。",
-      "restoring": "正在从 GitHub 取回…",
-      "restoring_local": "正在从本机仓库取回…",
-      "restoringReleased": "正在从 GitHub 取回…",
-      "restoringReleased_local": "正在从本机仓库取回…",
-      "restoringLong": "从 GitHub 取回花的时间比预期长，好了以后再打开。",
-      "restoringLong_local": "从本机仓库取回花的时间比预期长，好了以后再打开。",
-      "gone": "服务器的列表里已经没有这个项目了。"
-    },
-    "download": {
-      "later": "先不放"
-    },
-    "remove": {
-      "gone": "服务器的项目列表里没有这个项目了，可能已经在别的设备上删掉。这个浏览器里的是最后一份。",
-      "unsynced": "有 {{count}} 个改动还没同步到服务器。",
-      "notThere": "这个项目还没传到服务器。",
-      "unknown": "没法确认这个浏览器里的改动是否都已同步到服务器。",
-      "files": "有 {{count}} 个素材文件只在这个浏览器里，别处下载不到：{{files}}。",
-      "leftBehind": "还有没保存的{{what}}，只在这个浏览器里。",
-      "left": {
-        "trial": "试改",
-        "drafts": "代码"
-      },
-      "and": "和",
-      "cloudUnknown": "现在读不到服务器的项目列表（没有网络，或者没有登录），没法确认服务器还有没有这个项目。",
-      "cloudOtherAccount": "这个项目是用另一个账号连到服务器的，现在登录的账号看不到它，没法确认服务器还有没有这个项目。"
-    },
-    "delete": {
-      "title": "删除在线项目“{{name}}”？",
-      "withRepository": "服务器上不再有这个在线项目。GitHub 仓库 {{repository}} 留着，里面的存档不动。",
-      "withRepository_local": "服务器上不再有这个在线项目。本机仓库留着，里面的存档不动，以后可以“从本机仓库恢复”。",
-      "noRepository": "服务器上不再有这个在线项目，不能恢复。它没有仓库，服务器之外没有存档。",
-      "unusable": "{{what}}。服务器上的这份和清单里的这一项会删掉，GitHub 那边什么都不动。",
-      "unsavedGo": "服务器上还有改动没存进 GitHub，删除后服务器上的这份就没有了。想留下可以先“保存到文件夹”。",
-      "unsavedGo_local": "服务器上还有改动没存进本机仓库，删除后服务器上的这份就没有了。想留下可以先“保存到文件夹”。",
-      "browserGoes": "这个浏览器里的那一份会清掉（还有没同步的改动、只在这里的素材时留下）。",
-      "browserStays": "这个浏览器里的那一份留下，以后只在这个浏览器里。",
-      "archiveFirst": "删除之前先把最新的改动存进 GitHub。",
-      "archiveFirst_local": "删除之前先把最新的改动存进本机仓库。",
-      "confirm": "删除在线项目",
-      "signedOut": "登录已过期，重新登录后再删除。",
-      "unreadable": "现在读不到服务器的项目列表，没有删除。联网后再试。",
-      "notListed": "服务器的项目列表里没有“{{name}}”，可能已经删除，或者属于另一个账号。这台电脑上的那一份没有动。",
-      "syncing": "正在把“{{name}}”在这个浏览器里的改动同步上去…",
-      "notSynced": "这个浏览器里的改动没能同步上去，所以没有删除：{{why}}",
-      "notOpened": "没能打开“{{name}}”把这个浏览器里的改动同步上去，所以没有删除。",
-      "notSyncing": "这个项目现在没有同步。",
-      "offline": "连不上服务器。",
-      "syncSlow": "同步太久了，请稍后再试。",
-      "archiving": "正在把“{{name}}”存进 GitHub…",
-      "archiving_local": "正在把“{{name}}”存进本机仓库…",
-      "archiveSlow": "存档太久了还没存完",
-      "archiveFailed": "存档没有成功",
-      "archiveFailedSaid": "存档没有成功（{{detail}}）",
-      "cannotArchive": "现在存不进 GitHub",
-      "cannotArchive_local": "现在存不进本机仓库",
-      "keepsChanging": "一直有新改动进来，存不完",
-      "uploading": "还有 {{count}} 个素材文件没传完",
-      "notArchived": "最新的改动没能存进 GitHub：{{why}}。可以取消，等能存了再删；也可以仍然删除，最后这些改动就不会进 GitHub。",
-      "notArchived_local": "最新的改动没能存进本机仓库：{{why}}。可以取消，等能存了再删；也可以仍然删除，最后这些改动就不会进仓库。",
-      "discard": "仍然删除（最后的改动不会进 GitHub）",
-      "discard_local": "仍然删除（最后的改动不会进仓库）",
-      "failed": "没能删除在线项目，请稍后再试。",
-      "done": "已删除在线项目“{{name}}”。",
-      "doneBrowser": "这个浏览器里的那一份已清掉。",
-      "keptBrowser": "这个浏览器里的那一份留下了（{{why}}），现在只在这个浏览器里，可以保存到文件夹，或者另存一份。",
-      "kept": {
-        "open": "它在别的窗口还开着",
-        "unsynced": "还有没同步的改动、只在这里的素材，或者没保存的试改和代码",
-        "unread": "读不出它有没有只在这里的内容",
-        "notArchived": "删除前没有全部存进 GitHub，它可能有别处没有的改动",
-        "notArchived_local": "删除前没有全部存进本机仓库，它可能有别处没有的改动"
-      }
-    },
-    "connect": {
-      "need": {
-        "account": "正在确认登录状态…",
-        "signIn": "要先登录。登录时页面会离开一下，再回到这里，已经填的都还在。",
-        "installApp": "要先在你的 GitHub 账号上安装 AnimaQuill 的 GitHub App，AnimaQuill 才能往你的仓库里存。",
-        "installAdvice": "安装时建议选“只授权选定的仓库”（Only select repositories），这样 AnimaQuill 只能碰你选的仓库；在这里新建的仓库会自动加进去。装好会回到这里。"
-      },
-      "signIn": "登录",
-      "install": "去安装…",
-      "repository": "仓库",
-      "checking": "正在检查…",
-      "nameOk": "这个名字可以用",
-      "repositoryOk": "这个仓库可以用",
-      "nameMoved": "你的 GitHub 上已经有同名的仓库，所以换成了这个名字，可以再改。",
-      "finish": "完成",
-      "close": "关闭",
-      "step": {
-        "upload": "上传项目",
-        "create": "新建仓库",
-        "existing": "关联仓库",
-        "archive": "第一次存档"
-      },
-      "stepState": {
-        "waiting": "等待",
-        "running": "进行中",
-        "done": "完成",
-        "failed": "没有成功"
-      },
-      "problem": {
-        "offline": "浏览器没有网络，项目还没传到服务器。联网后会自动接着传。",
-        "unreachable": "暂时连不上服务器，项目还没传到服务器。正在自动重试。",
-        "signedOut": "登录已过期。重新登录后回到这里接着做。",
-        "outdated": "编辑器比服务器旧，刷新页面后再试。",
-        "tooLarge": "项目的文档和代码太大，服务器存不下。删掉太大的文件后再试。",
-        "quota": "平台存储或在线项目数满了。释放或删除别的项目后再试。",
-        "rejected": "服务器没有接受这个项目（{{reason}}）。",
-        "stopped": "上传停下了，再试一次。",
-        "undone": "服务器上的项目没有建成：这次之前已经取消了。再点一次，重新开始。",
-        "missing": "服务器不接这个项目：它可能是用另一个账号开始连接的。换回那个账号登录后再试。",
-        "choice": "仓库这里要改一下，改好再试。",
-        "retrying": "第一次存档还没成功，服务器会自动再试。项目已经在服务器上，实时同步照常；可以关掉这个对话框，在在线面板里看。",
-        "paused": "第一次存档先停着：{{reason}}。项目已经在服务器上，实时同步照常。{{fix}}"
-      }
-    },
-    "panel": {
-      "title": "在线 · {{name}}",
-      "about": {
-        "panel": "点开看仓库、同步和存档的情况。"
-      },
-      "more": "其他操作",
-      "bar": {
-        "local": "仅本机",
-        "synced": "已同步",
-        "syncing": "同步中",
-        "offline": "离线",
-        "error": "出错",
-        "onlyHere": "只在浏览器里"
-      },
-      "row": {
-        "repository": "仓库",
-        "sync": "同步",
-        "archive": "存档",
-        "local": "本机"
-      },
-      "repository": {
-        "value": "{{name}}（{{visibility}}）",
-        "none": "还差一步：选仓库",
-        "none_local": "还没有本机仓库",
-        "unfinished": "还没连接完",
-        "unfinishedNote": "项目还没传到服务器，也还没有仓库。联网后会自动接着传。",
-        "checking": "正在查…",
-        "signedOut": "登录后才能看到",
-        "unknown": "暂时查不到",
-        "stale": "暂时查不到最新的情况，这是之前查到的。",
-        "local": "服务器上的本机 Git 仓库"
-      },
-      "sync": {
-        "online": "在线，改动都已发送",
-        "onlinePending": "在线，{{count}} 个改动待发",
-        "connecting": "正在连接…",
-        "reconnecting": "连不上服务器，正在重试",
-        "reconnectingAt": "连不上服务器，{{time}} 再试",
-        "offline": "离线，联网后自动接着同步",
-        "offlinePending": "离线，{{count}} 个改动待发，联网后自动发送",
-        "pending": "{{count}} 个改动待发",
-        "elsewhere": "由这个浏览器的另一个窗口同步"
-      },
-      "archive": {
-        "last": "{{time}} 存过",
-        "lastJustNow": "刚刚存过",
-        "never": "还没存过档",
-        "waiting": "有新改动，约 {{count}} 分钟后再存",
-        "waitingSoon": "有新改动，马上存",
-        "archiving": "正在存档…",
-        "retry": "上次没存成，{{time}} 再试",
-        "paused": "存档先停着：{{reason}}",
-        "archiveAt": "1 分钟内只能存一次档，{{count}} 秒后自动存",
-        "notSent": "还有改动没发到服务器，发过去以后才会存。",
-        "merged": "合并了 GitHub 上的改动（{{count}} 个文件），{{archive}}",
-        "merged_local": "合并了仓库里的改动（{{count}} 个文件），{{archive}}"
-      },
-      "local": {
-        "browser": "没有文件夹，项目放在这个浏览器里",
-        "someFolder": "在这台电脑的文件夹里"
-      },
-      "section": {
-        "local": "本地",
-        "sync": "同步",
-        "github": "GitHub 仓库",
-        "github_local": "本机仓库"
-      },
-      "action": {
-        "switchRepository": "换一个仓库…",
-        "archiveNow": "现在存档",
-        "openOnGitHub": "在 GitHub 上打开",
-        "signIn": "登录",
-        "reload": "刷新页面",
-        "retry": "重试",
-        "resolveStuck": "处理…",
-        "resolveDetached": "处理…",
-        "continueWithEditor": "以编辑器的内容接着存…",
-        "installApp": "去安装…",
-        "saveCopy": "另存一份…",
-        "recheck": "再检查一次",
-        "reauthorize": "去 GitHub 重新授权…",
-        "reinstall": "去 GitHub 重新安装…",
-        "restoreApp": "去 GitHub 恢复…",
-        "deleteCloud": "删除项目…",
-        "takeBack": "接回",
-        "wakeAsItIs": "我已在 GitHub 上修好，按现在的样子取回",
-        "wakeAsItIs_local": "按本机仓库现在的样子取回",
-        "resolveMerge": "处理…",
-        "showBlocked": "查看…",
-        "saveToFolder": "保存到文件夹…",
-        "recreateLocal": "重新建一个",
-        "restartLocal": "从项目重新开始存档",
-        "copyClone": "复制克隆命令",
-        "moveToGitHub": "搬到 GitHub…",
-        "pauseMove": "暂停",
-        "resumeMove": "接着搬",
-        "cancelMove": "取消搬家…",
-        "retargetMove": "换一个仓库再搬…",
-        "seeQuota": "在 GitHub 上看我的额度"
-      }
-    },
-    "onlyHere": {
-      "notice": "“{{name}}”只在这个浏览器里，不安全：浏览器清理数据时会丢。点状态栏的“只在浏览器里”，可以另存一份。",
-      "text": "这个项目只在浏览器里，不安全，浏览器清理数据时会丢",
-      "note": "可以另存一份。"
-    },
-    "persist": {
-      "refused": "浏览器没有答应长期保存这个网站的数据：磁盘紧张时，它可能清掉只在浏览器里的项目里还没同步的改动。保持联网，改动会及时同步到服务器。",
-      "note": "浏览器没有答应长期保存：磁盘紧张时可能清掉还没同步的改动。",
-      "idle": "Safari 会在 7 天没打开这个网站后清掉它存的数据，还没同步的改动会丢：请联网同步，或者把网站添加到程序坞或主屏幕。"
-    },
-    "deletedElsewhere": {
-      "browser": "“{{name}}”这个项目已经在别处删除。这个浏览器里的那一份留着，现在它只在这个浏览器里：浏览器清理数据时会丢，请保存到文件夹或另存一份。"
-    },
-    "recheck": {
-      "usable": "仓库能用了，项目可以接着编辑。",
-      "still": "问过 GitHub 了，仓库还是用不了：{{what}}。",
-      "busy": "一分钟内只能检查一次，请稍后再试。",
-      "signedOut": "登录已过期，重新登录后再试。",
-      "notLinked": "这个在线项目没有仓库。",
-      "unavailable": "现在问不了 GitHub，请稍后再试。"
-    },
-    "unusable": {
-      "title": {
-        "deleted": "仓库已删除",
-        "unauthorized": "AnimaQuill 不能再访问这个仓库",
-        "notFound": "找不到这个项目的 GitHub 仓库",
-        "transferred": "仓库已转到别的账号",
-        "uninstalled": "AnimaQuill 在 GitHub 上的授权被卸载了",
-        "suspended": "AnimaQuill 在 GitHub 上的授权被暂停了"
-      },
-      "line": "{{what}}，{{count}} 天后自动删除",
-      "lineToday": "{{what}}，马上会被自动删除",
-      "lineNoDate": "{{what}}，现在不能编辑",
-      "fix": {
-        "deleted": "在 GitHub 上恢复仓库后点“再检查一次”；也可以换一个仓库。",
-        "unauthorized": "在 GitHub 上把这个仓库加回 AnimaQuill 的授权范围，或者换一个仓库。",
-        "notFound": "去 GitHub 重新授权，或者换一个仓库。",
-        "transferred": "换一个仓库；仓库转回来以后点“再检查一次”。",
-        "uninstalled": "去 GitHub 重新安装 AnimaQuill，回来后会自动再检查。",
-        "suspended": "在 GitHub 上恢复 AnimaQuill，回来后会自动再检查。"
-      },
-      "readOnly": "仓库能用之前不能编辑，可以看、播放和导出。出问题之前的改动都留在这台电脑上，仓库修好后接着同步。",
-      "ways": "这期间也可以保存到文件夹，把内容复制出来，或者删除这个项目。",
-      "aboutTitle": "“{{name}}”现在不能打开编辑",
-      "bar": "{{what}}。现在只能看、播放和导出，不能修改；出问题之前的改动都留在这台电脑上。",
-      "showWays": "看看能做什么…",
-      "noImport": "项目现在只能看，不能修改：素材没有导入，文件夹里也没有复制进去。"
-    },
-    "copy": {
-      "released": "服务器上已经没有这个项目的内容可取了。"
-    },
-    "wake": {
-      "failedTitle": "没能从 GitHub 取回“{{name}}”",
-      "failedTitle_local": "没能从本机仓库取回“{{name}}”",
-      "noRepository": "这个项目没有仓库，服务器上的内容已经没了，没法取回。",
-      "unusable": "仓库用不了，没法从 GitHub 取回。",
-      "unusable_local": "仓库用不了，没法从本机仓库取回。",
-      "missing": "服务器的列表里已经没有这个项目了。",
-      "unavailable": "现在连不上服务器，请稍后再试。",
-      "busy": "上次取回没成功：{{why}}",
-      "retryAt": "{{count}} 分钟后可以再试。",
-      "later": "服务器过一会儿会自动再试，改动都留在本机。",
-      "fixed": "在 GitHub 上修好以后，可以按 GitHub 上现在的样子取回。",
-      "fixed_local": "仓库恢复以后，可以按仓库现在的样子取回。",
-      "retry": "再试一次",
-      "notAllowed": "上次取回不是因为仓库里的内容失败的，不能按 GitHub 上现在的样子取回。",
-      "notAllowed_local": "上次取回不是因为仓库里的内容失败的，不能按仓库现在的样子取回。",
-      "fromGitHub": "我已在 GitHub 上修好，按现在的样子取回",
-      "fromGitHub_local": "按本机仓库现在的样子取回",
-      "fromGitHubNote": "按 GitHub 上现在的样子取回时，分不清这台电脑上哪些是新改的，两边不一样的文件会让你逐个选。",
-      "fromGitHubNote_local": "按仓库现在的样子取回时，分不清这台电脑上哪些是新改的，两边不一样的文件会让你逐个选。"
-    },
-    "copyProblem": {
-      "unreadable": "GitHub 仓库里有读不懂的文件：{{files}}",
-      "unreadable_local": "本机仓库里有读不懂的文件：{{files}}",
-      "notProject": "GitHub 仓库的根目录里没有 AnimaQuill 项目",
-      "notProject_local": "本机仓库的根目录里没有 AnimaQuill 项目",
-      "tooLarge": "仓库里的项目太大，超过了在线项目的上限",
-      "tooNew": "仓库里的项目是更新的编辑器做的，刷新页面更新编辑器后再试",
-      "identity": "仓库里现在是另一个项目",
-      "quota": "你的在线项目数量或空间已经满了",
-      "unusable": "仓库用不了",
-      "unavailable": "GitHub 或服务器暂时出了问题",
-      "unavailable_local": "服务器暂时出了问题",
-      "other": "出了问题（{{code}}）"
-    },
-    "restore": {
-      "confirmTitle": "从仓库 {{repository}} 恢复成在线项目？",
-      "confirmMessage": "会按这个仓库现在的样子建一个新的在线项目，以后照常存回这个仓库。",
-      "confirmMessageOther": "当前的项目不会变，恢复好以后会打开恢复出来的那个。",
-      "confirm": "恢复",
-      "running": "正在从仓库取回…",
-      "running_local": "正在从本机仓库取回…",
-      "long": "恢复花的时间比预期长，好了以后会出现在“在线项目”里。",
-      "gone": "从仓库恢复没有成功，什么都没留下，可以再试一次。",
-      "failedTitle": "没能从仓库 {{repository}} 恢复",
-      "failure": {
-        "noProject": "仓库的根目录里没有 AnimaQuill 项目。",
-        "unreadable": "仓库里有读不懂的文件：{{files}}。在 GitHub 上修好以后再试。",
-        "unreadable_local": "仓库里有读不懂的文件：{{files}}。修好以后再试。",
-        "tooLarge": "仓库里的项目太大，超过了在线项目的上限。",
-        "tooNew": "仓库里的项目是更新的编辑器做的。刷新页面更新编辑器后再试。",
-        "quota": "你的在线项目数量或空间已经满了。",
-        "linkedElsewhere": "这个仓库已经是你另一个在线项目的了。",
-        "linkedProject": "这个仓库已经是你的在线项目“{{name}}”的了。",
-        "public": "这是公开仓库，要先确认。",
-        "notFound": "找不到这个仓库，可能已经删了或不在授权范围里。",
-        "notFound_local": "找不到这个仓库，可能已经被挪走或者已经恢复过了。",
-        "notInstalled": "GitHub App 没装在这个仓库所在的账号上。",
-        "unavailable": "GitHub 或服务器暂时出了问题，什么都没留下，可以再试一次。",
-        "unavailable_local": "服务器暂时出了问题，什么都没留下，可以再试一次。",
-        "busy": "操作太频繁，稍后再试。",
-        "signedOut": "登录已过期，请先登录。",
-        "other": "服务器没有恢复（{{code}}）。",
-        "cannotWrite": "你不能往这个仓库里写。"
-      },
-      "publicNote": "这是公开仓库，所有人都能看到里面的内容。"
-    },
-    "takeBack": {
-      "title": "接回“{{name}}”",
-      "message": "服务器的这个项目已经从 GitHub 重新取回。这台电脑上还有没进 GitHub 的改动，下面 {{count}} 个文件服务器也改了同一处，请选用哪一边：",
-      "message_local": "服务器的这个项目已经从本机仓库重新取回。这台电脑上还有没进仓库的改动，下面 {{count}} 个文件服务器也改了同一处，请选用哪一边：",
-      "messageNoBase": "服务器的这个项目已经从 GitHub 重新取回，分不清这台电脑上的哪些是新改的。下面 {{count}} 个文件两边不一样，请选用哪一边：",
-      "messageNoBase_local": "服务器的这个项目已经从本机仓库重新取回，分不清这台电脑上的哪些是新改的。下面 {{count}} 个文件两边不一样，请选用哪一边：",
-      "merged": "另外有 {{count}} 个文件只有这台电脑改过，会自动并回去。",
-      "both": "两边不一样",
-      "newerHere": "这台电脑和服务器都改了同一处",
-      "newerCloud": "服务器改过",
-      "onlyHere": "只有这台电脑上有",
-      "onlyCloud": "只有服务器有",
-      "unreadable": "这台电脑上的这个文件读不出来",
-      "useHere": "用这台电脑的",
-      "useCloud": "用服务器的",
-      "keep": "留下",
-      "drop": "删掉",
-      "moveAway": "移走",
-      "allHere": "全部用这台电脑的",
-      "allCloud": "全部用服务器的",
-      "summary": "将换掉服务器 {{cloud}} 个文件、这台电脑上 {{here}} 个文件。",
-      "confirm": "接回",
-      "confirmReplacing": "接回（换掉服务器 {{count}} 个文件）",
-      "unsettled": "这样选不行：{{problems}}。请换一种选法。",
-      "done": "“{{name}}”已经接回，这台电脑上 {{count}} 个文件的改动并回了服务器。",
-      "carried": "这个窗口里没来得及存进浏览器的改动（{{count}} 个文件）也并到了接回后的“{{name}}”上。",
-      "carryDeclined": "这个窗口里没来得及存进浏览器的改动没有并到接回后的“{{name}}”上：你没有选。",
-      "carryFailed": "这个窗口里有改动没来得及存进浏览器，也没能并到接回后的“{{name}}”上。",
-      "waiting": "服务器已从 GitHub 重新取回这个项目，正在把这台电脑上的改动接回去…",
-      "waiting_local": "服务器已从本机仓库重新取回这个项目，正在把这台电脑上的改动接回去…",
-      "cancelled": "服务器已从 GitHub 重新取回这个项目，这台电脑上的改动还没接回。接回之前这个项目只能看、不能改。",
-      "cancelled_local": "服务器已从本机仓库重新取回这个项目，这台电脑上的改动还没接回。接回之前这个项目只能看、不能改。",
-      "signedOut": "服务器已从 GitHub 重新取回这个项目，登录以后才能把这台电脑上的改动接回去。接回之前这个项目只能看、不能改。",
-      "signedOut_local": "服务器已从本机仓库重新取回这个项目，登录以后才能把这台电脑上的改动接回去。接回之前这个项目只能看、不能改。",
-      "missing": "服务器已从 GitHub 重新取回这个项目，但服务器说现在登录的账号没有它，或者还取不到它的内容，这台电脑上的改动没法接回。请用这个项目的账号登录，或者稍后再试。",
-      "missing_local": "服务器已从本机仓库重新取回这个项目，但服务器说现在登录的账号没有它，或者还取不到它的内容，这台电脑上的改动没法接回。请用这个项目的账号登录，或者稍后再试。",
-      "unavailable": "服务器已从 GitHub 重新取回这个项目，可是现在连不上服务器，这台电脑上的改动还没接回，会自动再试，也可以现在再试。接回之前这个项目只能看、不能改。",
-      "unavailable_local": "服务器已从本机仓库重新取回这个项目，可是现在连不上服务器，这台电脑上的改动还没接回，会自动再试，也可以现在再试。接回之前这个项目只能看、不能改。",
-      "moved": "接回没完成：接回时服务器的这个项目一直有新的改动进来，请再试一次。接回之前这个项目只能看、不能改。",
-      "failedTitle": "“{{name}}”没有接回",
-      "failed": {
-        "unsaved": "有改动还没存进这个浏览器，先没接回，稍后再试。",
-        "unreadable": "这台电脑上的项目有不符合格式的内容，没法接回：{{problems}}",
-        "library": "这个浏览器没能保存接回的结果，什么都没有改，稍后再试。",
-        "moved": "接回时服务器的这个项目一直有新的改动进来，接回没完成，请再试一次。",
-        "refused": "服务器没有收下这台电脑上并回的改动，什么都没有改，请稍后再试。",
-        "gone": "这个项目和服务器的关联已经没了。"
-      },
-      "noteKept": "这台电脑上原来的内容在接回的改动同步到服务器之前一直留在这个浏览器里。"
-    },
-    "connectUndone": "服务器没有建成这个项目。项目还在这个浏览器里，内容没有动。"
-  },
-  "repository": {
-    "switchTitle": "换一个仓库",
-    "intro": "项目的文档和代码会存进这个仓库，不含素材。你停手 5 分钟、或者连续编辑 30 分钟时自动存一次，也可以随时“现在存档”。素材放在哪由你一个个选，默认只在这台电脑上。",
-    "switchNote": "以后存进新选的仓库，原来那个仓库里的存档留在那里。",
-    "mode": "存到哪里",
-    "modeCreate": "新建私有仓库",
-    "modeExisting": "用已有的仓库",
-    "name": "仓库名",
-    "nameHint": "只能用英文字母、数字和 - _ .，不能用中文。",
-    "where": "会建在你的 GitHub 账号下：{{owner}}/{{name}}",
-    "nameProblem": {
-      "empty": "填一个仓库名。",
-      "tooLong": "仓库名最多 100 个字符。",
-      "characters": "仓库名只能用英文字母、数字和 - _ .，不能有空格或中文。",
-      "dots": "仓库名不能是 . 或 ..。",
-      "dotGit": "仓库名不能以 .git 结尾。",
-      "taken": "你的 GitHub 上已经有叫这个名字的仓库了，换一个名字。",
-      "refused": "GitHub 不接受这个仓库名，换一个名字。"
-    },
-    "create": "新建并存档",
-    "useExisting": "存进这个仓库",
-    "manage": "在 GitHub 上添加仓库",
-    "refresh": "刷新",
-    "loading": "正在读取仓库列表…",
-    "listFailed": "仓库列表读不出来，稍后点“刷新”再试。",
-    "nothing": "授权范围里还没有仓库。在 GitHub 上添加后点“刷新”。",
-    "more": "显示更多",
-    "orgs": "只列出你个人账号下的仓库，组织的仓库暂时不支持。",
-    "choices": "授权范围里的仓库",
-    "private": "私有",
-    "public": "公开",
-    "unusable": {
-      "notPushable": "你不能往这个仓库里写",
-      "archived": "在 GitHub 上已归档，只能读",
-      "linked": "已经存着另一个项目",
-      "current": "现在存进的就是这个仓库",
-      "hasProject": "根目录已经有项目的文件：{{files}}",
-      "notFound": "找不到了，可能已删除或不在授权范围里",
-      "linkedProject": "已经是在线项目“{{name}}”的仓库",
-      "notEmpty": "已经有存档（提交）了，搬家要一个完全空的仓库",
-      "restoreLater": "可以从这个仓库恢复成一个新的在线项目"
-    },
-    "openLinked": "打开那个项目",
-    "keepsFiles": "这个仓库里已有的其他文件不会动。",
-    "publicWarning": "这是公开仓库，任何人都能看到存进去的文档和代码。",
-    "publicConfirm": "我知道，存进这个公开仓库",
-    "notInstalled": "要先在你的 GitHub 账号上安装 AnimaQuill 的 GitHub App，才能存到 GitHub。",
-    "installAdvice": "安装时建议选“只授权选定的仓库”（Only select repositories），这样 AnimaQuill 只能碰你选的仓库；在这里新建的仓库会自动加进去。装好会回到这个项目，再从状态栏的在线面板里接着做。",
-    "install": "去安装…",
-    "failure": {
-      "nameTaken": "你的 GitHub 上已经有叫这个名字的仓库了，换一个名字。",
-      "invalidName": "GitHub 不接受这个仓库名，换一个名字。",
-      "alreadyLinked": "这个项目已经存到 GitHub 了。",
-      "notFound": "服务器找不到这个项目，可能还没连上服务器，稍后再试。",
-      "signedOut": "登录已过期，重新登录后再试。",
-      "busy": "操作太频繁了，稍后再试。",
-      "unavailable": "暂时连不上服务器或 GitHub，稍后再试。",
-      "unavailable_local": "暂时连不上服务器，稍后再试。",
-      "other": "没有成功（{{code}}），稍后再试。",
-      "notBroken": "仓库现在没坏，不用重新开始。"
-    },
-    "linked": "已存到 GitHub：{{name}}。第一次存档马上开始。",
-    "status": {
-      "justNow": "刚刚",
-      "kept": "这些文件这次没存进去，GitHub 上还是旧的一版：{{files}}",
-      "kept_local": "这些文件这次没存进去，本机仓库里还是旧的一版：{{files}}",
-      "said": "GitHub 的原话：{{detail}}",
-      "said_local": "服务器的原话：{{detail}}",
-      "detail": "详情：{{detail}}"
-    },
-    "pause": {
-      "diverged": "GitHub 上有人改了项目的 {{count}} 个文件",
-      "diverged_local": "本机仓库里有人改了项目的 {{count}} 个文件",
-      "gone": "仓库不见了，或者 GitHub App 不能再访问它",
-      "gone_local": "本机仓库找不到了",
-      "goneDeleted": "仓库在 GitHub 上被删除了",
-      "goneUnauthorized": "AnimaQuill 不能再访问这个仓库",
-      "uninstalled": "GitHub App 已经从你的账号上卸载",
-      "suspended": "GitHub App 在你的账号上被暂停了",
-      "archived": "仓库在 GitHub 上已归档，只能读",
-      "protected": "GitHub 不让存档写进这个仓库",
-      "transferred": "仓库已经转到别的账号下",
-      "manifest": "项目信息文件 animaquill.json 不合格式",
-      "invalid": "要存的文件读出来不是一个完整的项目",
-      "other": "{{reason}}",
-      "conflicts": "有 {{count}} 处和 GitHub 上的改动冲突",
-      "conflicts_local": "有 {{count}} 处和仓库里的改动冲突",
-      "blocked": "GitHub 上的 {{files}} 没有并进来",
-      "blocked_local": "仓库里的 {{files}} 没有并进来",
-      "locked": "项目锁着，GitHub 上的改动没有并进来",
-      "locked_local": "项目锁着，仓库里的改动没有并进来",
-      "rewritten": "GitHub 上的历史被改写了",
-      "rewritten_local": "本机仓库的历史被改写了",
-      "too-large": "GitHub 上改了 {{count}} 个文件，一次并不进来",
-      "too-large_local": "仓库里改了 {{count}} 个文件，一次并不进来",
-      "unmerged": "GitHub 上去掉的 {{count}} 个文件还在项目里",
-      "unmerged_local": "仓库里去掉的 {{count}} 个文件还在项目里",
-      "broken": "本机仓库坏了"
-    },
-    "fix": {
-      "diverged": "为了不盖掉这些改动，存档先停下。可以以编辑器的内容接着存，GitHub 上的那一版会留在存档历史里；也可以换一个仓库。",
-      "diverged_local": "为了不盖掉这些改动，存档先停下。可以以编辑器的内容接着存，仓库里的那一版会留在存档历史里。",
-      "gone": "在 GitHub 上把仓库加回 App 的授权范围后点“现在存档”，或者换一个仓库。",
-      "gone_local": "点“重新建一个”，会用项目现在的内容建一个新的本机仓库接着存，存档历史从这次重新算；服务器上的项目都还在。",
-      "goneDeleted": "换一个仓库，项目会重新存一份进去。服务器的项目和本机的内容都还在。",
-      "goneUnauthorized": "在 GitHub 上把这个仓库加回 AnimaQuill 的授权范围，加回以后会自动接着存，也可以点“现在存档”；或者换一个仓库。",
-      "uninstalled": "重新安装后会自动接着存。",
-      "suspended": "在 GitHub 的设置里恢复这个 App 后会自动接着存。",
-      "archived": "在 GitHub 上取消归档后点“现在存档”，或者换一个仓库。",
-      "protected": "仓库可能设了保护规则，不让直接写入。在 GitHub 上去掉这条规则后点“现在存档”，或者换一个仓库。",
-      "transferred": "换一个仓库，原来那个仓库里的存档留在那里。",
-      "manifest": "在编辑器里改好以后会自动接着存。",
-      "invalid": "在编辑器里改好以后会自动接着存。",
-      "other": "可以点“现在存档”再试，或者换一个仓库。",
-      "other_local": "可以点“现在存档”再试。",
-      "conflicts": "",
-      "blocked": "",
-      "locked": "解锁以后会自动再合并。",
-      "rewritten": "",
-      "too-large": "",
-      "unmerged": "",
-      "broken": "点“从项目重新开始存档”：坏的仓库会原样挪到服务器数据目录的 repos/broken/ 里留着（旧的存档历史在那里），用项目现在的内容建一个新的接着存，存档历史从这次重新算。"
-    },
-    "replaceTitle": "以编辑器的内容接着存？",
-    "replaceMessage": "存档会接在 GitHub 上的这一版后面，用编辑器的内容写项目的文件。GitHub 上的那一版留在存档历史里，可以找回。项目以外的文件不会动。",
-    "replaceMessage_local": "存档会接在本机仓库里的这一版后面，用编辑器的内容写项目的文件。仓库里的那一版留在存档历史里，可以找回。项目以外的文件不会动。",
-    "replaceConfirm": "接着存",
-    "replaceOverwritten": "会被覆盖的文件",
-    "replaceRemoved": "会被删除的文件（GitHub 上有，项目里没有）",
-    "replaceRemoved_local": "会被删除的文件（仓库里有，项目里没有）",
-    "replaceRestored": "会写回去的文件（GitHub 上删掉了，项目里还有）",
-    "replaceRestored_local": "会写回去的文件（仓库里删掉了，项目里还有）",
-    "replaceChanged": "GitHub 上的文件又变了，请再看一下再决定。",
-    "replaceChanged_local": "仓库里的文件又变了，请再看一下再决定。",
-    "archiveFailed": "没能开始存档：{{reason}}",
-    "archiveWait": "1 分钟内只能存一次档，{{count}} 秒后自动存。",
-    "restore": "从这个仓库恢复",
-    "restarted": "已经重新开始存档，第一次存档马上开始。",
-    "cloneCopied": "克隆命令已复制。要在放着服务器数据的那台机器上运行。",
-    "cloneFailed": "没能复制。克隆命令是：{{command}}",
-    "cloneWhere": "克隆命令要在放着服务器数据的那台机器上运行；服务器在 Docker 里时，把路径换成数据卷挂载出来的路径。"
-  },
-  "move": {
-    "title": "搬到 GitHub",
-    "action": "搬到 GitHub…",
-    "asking": "正在处理…",
-    "dialog": {
-      "intro": "存档历史和大文件一起搬过去，搬完以后这个项目存进 GitHub。",
-      "replacing": "这次搬到 {{repo}} 的搬家会先取消，那个仓库和已经传上去的大文件留在 GitHub 上。",
-      "mustBeEmpty": "这个仓库看起来已经有内容。搬家要一个完全空的仓库，有提交的不能用",
-      "history": "历史",
-      "historyValue": "{{count}} 次存档",
-      "git": "仓库",
-      "gitValue": "约 {{size}}",
-      "lfs": "大文件",
-      "lfsValue": "{{count}} 个，共 {{size}}",
-      "lfsNone": "没有",
-      "missing": "另有 {{count}} 个大文件本机仓库里就没有，搬不过去，搬完也照样缺。",
-      "counting": "正在清点…",
-      "noArchive": "还没有存档，搬过去以后第一次存档直接存进 GitHub。",
-      "countFailed": "没能清点要搬的东西：{{why}}",
-      "whyUnavailable": "服务器暂时没有回答。",
-      "whySignedOut": "登录已失效，请重新登录。",
-      "whyBroken": "本机仓库读不出来了。",
-      "countAgain": "再清点一次",
-      "tooLargeHistory": "历史里 {{count}} 个旧文件超过 2 GB（共 {{size}}），GitHub 不收，留在本机仓库里。项目现在没用到它们。",
-      "showFile": "在项目里找到「{{name}}」",
-      "showArchive": "看存档的问题",
-      "footer": "搬的时候照常编辑。",
-      "start": "搬到 GitHub",
-      "startSize": "搬到 GitHub（{{size}}）",
-      "starting": "正在开始…"
-    },
-    "blocked": {
-      "archivePaused": "存档暂停着，先处理存档的问题再搬。",
-      "merging": "还有没合并完的仓库改动或冲突，先处理完再搬。",
-      "moving": "这个项目已经在搬了。",
-      "largeFile": "历史里有超过 100 MB 的普通文件，GitHub 不收：{{files}}",
-      "workflows": "历史里有 .github/workflows/ 下的文件，GitHub 不让 AnimaQuill 写这种文件：{{files}}",
-      "lfsTooLarge": "项目里的{{files}}超过 2 GB，GitHub 不收。",
-      "localBroken": "本机仓库读不出来了。",
-      "notLocal": "已经不在本机仓库里了。",
-      "other": "现在不能搬（{{code}}）。"
-    },
-    "blockedFix": {
-      "archivePaused": "在面板里照存档那一行的说明处理好以后，再点“搬到 GitHub…”。",
-      "merging": "在面板里处理完以后，再点“搬到 GitHub…”。",
-      "moving": "进度在面板的仓库那一行，可以暂停或取消。",
-      "largeFile": "这些文件是往本机仓库推进来的。改写历史会让所有存档都变样，所以不能搬；项目照旧存在本机仓库。",
-      "workflows": "这种历史现在不能搬；项目照旧存在本机仓库。",
-      "lfsTooLarge": "先在项目里换成小一点的文件，再搬。",
-      "other": "过一会儿再试；项目照旧存在本机仓库。"
-    },
-    "bar": {
-      "going": "正在搬到 GitHub {{percent}}%",
-      "paused": "搬到 GitHub 已暂停",
-      "stopped": "搬到 GitHub 停下了",
-      "waits": "搬到 GitHub 在等"
-    },
-    "line": {
-      "going": "正在搬到 GitHub {{percent}}%：{{progress}}{{left}}",
-      "left": "，还要{{left}}",
-      "paused": "搬到 GitHub 已暂停（{{percent}}%）：{{progress}}",
-      "stopped": "搬到 GitHub 停下了：{{reason}}"
-    },
-    "left": {
-      "underMinute": "不到 1 分钟",
-      "minutes": "约 {{count}} 分钟",
-      "hours": "约 {{count}} 小时"
-    },
-    "progress": {
-      "history": "存档历史 {{done}} / {{total}}",
-      "historyOnly": "存档历史",
-      "lfs": "大文件 {{done}} / {{count}}（{{doneSize}} / {{size}}）",
-      "catchingUp": "补上搬的时候的新改动",
-      "switching": "马上好"
-    },
-    "note": {
-      "editing": "搬的时候照常编辑，存档照常存进本机仓库；关掉页面也会接着搬。",
-      "paused": "项目照旧存在本机仓库。点“接着搬”从停下的地方继续，已经传上去的不重传。",
-      "target": "搬到 {{repo}}。",
-      "bad": "有 {{count}} 个大文件在本机仓库里坏了，没搬过去，已挪到一边。",
-      "missing": "有 {{count}} 个大文件本机仓库里本来就没有，搬过去也照样缺。"
-    },
-    "waiting": {
-      "unavailable": "连不上 GitHub，{{count}} 分钟后自动再试。",
-      "archivePaused": "存档暂停着，等存档的问题处理好再接着搬。",
-      "conflicts": "有冲突等你处理，处理完再接着搬。",
-      "merging": "等仓库里的改动合并完再切换。",
-      "keepsChanging": "一直有新素材进来，等它们传完再切换。",
-      "archive": "等这一次存档存完再切换。"
-    },
-    "stopped": {
-      "tooLargeInUse": "项目里的{{name}}有 {{size}}，GitHub 不收（单个文件最大 2 GB）",
-      "tooLargeMany": "项目里的{{names}}这 {{count}} 个大文件 GitHub 不收（单个文件最大 2 GB）",
-      "tooLargeSome": "项目里有超过 2 GB 的大文件，GitHub 不收",
-      "githubQuota": "GitHub 的大文件额度满了",
-      "repoTouched": "搬的时候 GitHub 上的 {{repo}} 被推进了别的东西，没有切换",
-      "pushRefused": "GitHub 拒收了推到 {{repo}} 的存档历史",
-      "workflows": "历史里有 .github/workflows/ 下的文件，GitHub 不让 AnimaQuill 写",
-      "defaultBranch": "GitHub 上 {{repo}} 的默认分支被改成了别的",
-      "notThere": "GitHub 上的 {{repo}} 核对下来缺东西，没有切换",
-      "lfsRefused": "GitHub 大文件存储拒收了文件",
-      "lfsChanged": "GitHub 上的 {{repo}} 里已经有一个同名但大小不同的大文件",
-      "linkedElsewhere": "{{repo}} 已经是另一个在线项目的仓库",
-      "archived": "GitHub 上的 {{repo}} 已归档，只能读",
-      "gone": "找不到 GitHub 上的 {{repo}} 了（被删了，或者不在 App 的授权范围里）",
-      "uninstalled": "GitHub App 被卸载了",
-      "suspended": "GitHub App 被暂停了",
-      "transferred": "GitHub 上的 {{repo}} 转到了别的账号",
-      "localBroken": "本机仓库读不出来了",
-      "linkChanged": "项目的仓库在搬的时候换了",
-      "other": "没能接着搬（{{reason}}）"
-    },
-    "fix": {
-      "tooLargeInUse": "先在项目里换成小一点的文件，再点“接着搬”。项目照旧存在本机仓库。",
-      "tooLargeSome": "不知道是哪一个：到资源里找大于 2 GB 的文件换成小一点的，再点“接着搬”。项目照旧存在本机仓库。",
-      "githubQuota": "在 GitHub 上加了额度以后点“接着搬”，已经传上去的不重传；或者取消搬家。项目照旧存在本机仓库，照常编辑存档。",
-      "repoTouched": "可以换一个空仓库再搬；已经传上去的大文件留在原来那个仓库里。项目照旧存在本机仓库。",
-      "pushRefused": "看一下这个仓库在 GitHub 上的设置（比如分支保护规则），改好以后点“接着搬”；或者换一个仓库。",
-      "workflows": "这种历史现在不能搬，项目照旧存在本机仓库。",
-      "defaultBranch": "在 GitHub 的仓库设置里把默认分支改回项目的分支后点“接着搬”，或者换一个仓库。",
-      "notThere": "点“接着搬”会补齐再核对一次；还不行就换一个仓库。",
-      "lfsRefused": "过一会儿点“接着搬”；还不行就换一个仓库，或者取消搬家。",
-      "lfsChanged": "换一个仓库再搬。",
-      "linkedElsewhere": "换一个仓库再搬。",
-      "archived": "在 GitHub 上取消归档后点“接着搬”，或者换一个仓库。",
-      "gone": "换一个仓库再搬；或者把它放回 App 的授权范围以后点“接着搬”。",
-      "uninstalled": "重新安装 GitHub App 以后点“接着搬”。",
-      "suspended": "在 GitHub 上恢复 App 以后点“接着搬”。",
-      "transferred": "换一个仓库再搬。",
-      "localBroken": "先在存档那一行“从项目重新开始存档”，再重新搬。",
-      "linkChanged": "取消这次搬家，再重新开始。",
-      "other": "点“接着搬”再试一次；还不行就取消搬家，项目照旧存在本机仓库。"
-    },
-    "properties": {
-      "value": "本机仓库，{{state}}"
-    },
-    "copy": {
-      "name": "搬之前的本机仓库",
-      "value": "还在服务器上留着一份（{{size}}）",
-      "remove": "删掉…",
-      "dialog": {
-        "title": "删掉搬之前的本机仓库？",
-        "message": "删掉服务器上的 {{dir}}（{{size}}）？项目已经全部在 GitHub 上的 {{repo}} 里了（最后一次核对：{{when}}）。删了不能恢复。",
-        "messageSome": "删掉服务器上的 {{dir}}（{{size}}）？项目的存档历史和能搬的文件都已经在 GitHub 上的 {{repo}} 里了（最后一次核对：{{when}}）。删了不能恢复。",
-        "messageKept": "服务器上的 {{dir}}（{{size}}）现在不能删：",
-        "checking": "正在核对 GitHub 上是不是都有了…",
-        "checkFailed": "没能核对，现在不能删。",
-        "onlyHere": "下面这些只在这一份里（{{count}} 个大文件，共 {{size}}），删了就没有了，撤销到用它们的版本时也取不到：",
-        "onlyHereRefs": "下面这些分支和标签只在这一份里，删了就没有了：",
-        "nowhere": "下面 {{count}} 个大文件（共 {{size}}）本来就缺或已经坏了，删不删都取不到：",
-        "copyCommand": "复制命令",
-        "more": "另有 {{count}} 个没有列出来。",
-        "confirm": "删掉（{{size}}）",
-        "confirmBare": "删掉",
-        "removing": "正在删…",
-        "checkAgain": "再核对一次"
-      },
-      "state": {
-        "tooLarge": "超过 2 GB，GitHub 不收",
-        "notMoved": "只在这一份里",
-        "bad": "这一份里的已经坏了",
-        "missing": "这一份里也没有",
-        "branch": "分支，GitHub 上没有",
-        "tag": "标签，GitHub 上没有"
-      },
-      "problem": {
-        "copyUnreadable": "读不出服务器上这一份里的东西（{{reason}}），没法确认 GitHub 上都有了。",
-        "changedNow": "删的时候有人往这一份里推了东西，已经放回原处，什么都没删。",
-        "pushedHere": "搬走以后有人往这一份里推过新的提交，这些提交只在这里，GitHub 上的 {{repo}} 没有。",
-        "notOnGitHub": "GitHub 上 {{repo}} 的分支里找不到搬过去时的那次存档，可能被改写过。",
-        "objectsMissing": "搬过去的{{files}}在 GitHub 上的 {{repo}} 里找不到了。",
-        "inUseMissing": "项目现在用着的{{files}}只在这一份里，GitHub 上没有。",
-        "unreadable": "现在读不出项目内容，没法确认它用到的大文件 GitHub 上都有。",
-        "githubUnusable": "现在用不了 GitHub 上的 {{repo}}，没法核对。",
-        "other": "现在不能删（{{code}}）。"
-      },
-      "fix": {
-        "copyUnreadable": "检查一下服务器上这个文件夹的权限和磁盘，再核对一次；在那之前这一份留着。",
-        "changedNow": "再核对一次。",
-        "pushedHere": "要留下这些提交：用下面的命令把它们推到 GitHub 上的新分支 from-local-copy，在 GitHub 上合并进项目的分支以后再核对一次。不需要的话，这一份先留着就行，不影响项目。",
-        "notOnGitHub": "确认 GitHub 上的历史没问题之前，先留着这一份。",
-        "objectsMissing": "这一份里还有它们，先留着。",
-        "inUseMissing": "先在项目里把它们换成别的文件或删掉，再来删。",
-        "unreadable": "过一会儿再核对一次。",
-        "githubUnusable": "GitHub 上的问题处理好以后再核对一次。",
-        "other": "过一会儿再核对一次。"
-      },
-      "failure": {
-        "unavailable": "没能核对：服务器或 GitHub 暂时没有回答。",
-        "busy": "正在存档，过一会儿再试。",
-        "removed": "这一份已经删掉了。",
-        "linkChanged": "项目后来换了仓库，这一份不再是它搬之前的那一份，不能在这里删。",
-        "notMoved": "这个项目没有搬过。",
-        "signedOut": "登录已失效，请重新登录。",
-        "copyChanged": "要删的清单刚才变了，看一下再删。",
-        "other": "没能删（{{code}}），请再试一次。"
-      },
-      "done": "已删掉搬之前的本机仓库，腾出 {{size}}。"
-    },
-    "many": {
-      "title": "把本机仓库里的项目搬到 GitHub",
-      "intro": "每个项目连同存档历史和大文件搬进你账号 {{owner}} 下一个新的私有仓库。后台一个接一个地搬，搬的时候照常编辑。",
-      "loading": "正在读取本机仓库里的项目…",
-      "loadFailed": "没能读出本机仓库里的项目。",
-      "none": "本机仓库里没有要搬的项目了。",
-      "listLabel": "要搬的项目",
-      "selectAll": "全选",
-      "project": "项目",
-      "repository": "GitHub 仓库（私有）",
-      "archives": "{{count}} 次存档",
-      "lfs": "大文件 {{count}} 个，{{size}}",
-      "lfsNone": "没有大文件",
-      "repoLabel": "「{{name}}」的仓库名",
-      "total": "共 {{count}} 个项目，大文件 {{size}}",
-      "totalNoLfs": "共 {{count}} 个项目，没有大文件",
-      "totalNone": "没有选项目",
-      "stillCounting": "清点 {{done}} / {{count}}",
-      "waitCounting": "清点完才能开始。",
-      "filter": "按名字找项目",
-      "footer": "关掉页面也会接着搬，进度在开始页的卡片上。",
-      "start": "搬 {{count}} 个项目（{{size}}）",
-      "startBare": "搬 {{count}} 个项目",
-      "startRest": "开始剩下的 {{count}} 个（{{size}}）",
-      "startRestBare": "开始剩下的 {{count}} 个",
-      "starting": "正在开始 {{done}} / {{count}}…",
-      "started": "已排上：{{repo}}",
-      "name": {
-        "duplicate": "和「{{other}}」的仓库名一样，换一个",
-        "nameTaken": "GitHub 上已经有同名仓库，换一个名字",
-        "empty": "仓库名不能为空",
-        "tooLong": "仓库名最长 100 个字符",
-        "characters": "只能用字母、数字、-、_ 和 .",
-        "dots": "不能叫 . 或 ..",
-        "dotGit": "不能以 .git 结尾"
-      },
-      "outcome": {
-        "unavailable": "服务器暂时没有回答，没有开始。",
-        "busy": "操作太频繁，过一会儿再试。",
-        "signedOut": "登录已失效，请重新登录。",
-        "notInstalled": "GitHub App 没装在你的账号上。",
-        "nameTaken": "GitHub 上已经有同名仓库，换一个名字。",
-        "invalidName": "GitHub 不接受这个名字。",
-        "moving": "已经在搬了。",
-        "notLocal": "已经不在本机仓库里了。",
-        "localBroken": "本机仓库读不出来了。",
-        "notAcknowledged": "先勾选下面的“我知道”。",
-        "blocked": "现在不能搬。",
-        "other": "没能开始（{{code}}）。"
-      },
-      "done": "{{count}} 个项目开始搬到 GitHub，一个接一个地搬，进度在开始页的卡片上。"
-    },
-    "card": {
-      "queued": "排队中，前面还有 {{count}} 个",
-      "queuedNext": "排队中，下一个就是它",
-      "queuedHint": "一次只搬一个项目，轮到它时自动开始。关掉页面也会接着搬。"
-    },
-    "cancel": {
-      "title": "取消搬到 GitHub？",
-      "message": "项目照旧存在本机仓库。GitHub 上的 {{repo}} 和已经传上去的 {{size}} 留着——大文件不能单独删，不要的话在 GitHub 上删掉整个仓库。以后再搬到同一个仓库会接着搬，不重传。",
-      "messageNothing": "项目照旧存在本机仓库。GitHub 上的 {{repo}} 留着，不要的话在 GitHub 上删掉它。",
-      "messageExisting": "项目照旧存在本机仓库。你原来的仓库 {{repo}} 不会被删，已经传上去的 {{size}} 留在里面——大文件不能单独删。以后再搬到同一个仓库会接着搬，不重传。",
-      "messageExistingNothing": "项目照旧存在本机仓库。你原来的仓库 {{repo}} 不会被删。",
-      "confirm": "取消搬家",
-      "keep": "接着搬",
-      "done": "已取消搬家，项目照旧存在本机仓库。"
-    },
-    "connect": {
-      "message": "搬到 GitHub 要先连接你的 GitHub 账号：仓库建在你的账号下。连接好以后回到这里接着选仓库。",
-      "elsewhere": "搬到 GitHub 要先连接你的 GitHub 账号。请找部署这个服务器的人在“设置 › 服务器”里连接。",
-      "action": "连接 GitHub 账号"
-    },
-    "started": "开始搬到 GitHub：{{repo}}。搬的时候照常编辑，进度在状态栏。",
-    "startedElsewhere": "「{{name}}」开始搬到 GitHub：{{repo}}。",
-    "done": "「{{name}}」已搬到 GitHub：{{repo}}",
-    "progressLabel": "搬到 GitHub 的进度",
-    "live": {
-      "going": "正在搬到 GitHub",
-      "paused": "搬到 GitHub 已暂停",
-      "stopped": "搬到 GitHub 停下了",
-      "waits": "搬到 GitHub 在等你处理",
-      "done": "已搬到 GitHub"
-    },
-    "failure": {
-      "unavailable": "服务器暂时没有回答，请再试一次。",
-      "busy": "操作太频繁，请稍后再试。",
-      "signedOut": "登录已失效，请重新登录。",
-      "notMoving": "这次搬家已经结束了。",
-      "switched": "已经切换到 GitHub 了，不能再取消。",
-      "notLocal": "这个项目已经不存在本机仓库里了。",
-      "localBroken": "本机仓库读不出来了，先在面板里“从项目重新开始存档”。",
-      "linkedElsewhere": "这个仓库已经是另一个在线项目的仓库。",
-      "alreadyLinked": "这个仓库已经是另一个在线项目的仓库。",
-      "other": "没能开始（{{code}}），请再试一次。"
-    }
-  },
-  "storage": {
-    "download": {
-      "lfs": "可以从 GitHub 大文件存储下载",
-      "lfs_local": "可以从本机仓库下载",
-      "platform": "可以从云端空间下载",
-      "remote": "可以从 {{host}} 下载",
-      "remoteUnknown": "可以从它的网址下载"
-    },
-    "uploads": {
-      "lfs": "GitHub 大文件存储",
-      "lfs_local": "本机仓库",
-      "cloudSpace": "云端空间",
-      "ownStorage": "我的存储",
-      "comingSoon": "在做",
-      "row": {
-        "title": "存放位置",
-        "here": "只在这台电脑上",
-        "hereNote": "换电脑打开、云端 AI 都拿不到这个文件。",
-        "hereBrowser": "只在这个浏览器里",
-        "hereBrowserNote": "清理浏览器数据会丢，换电脑、别人、云端 AI 都拿不到。",
-        "waiting": "等你确认后上传",
-        "put": "放进 GitHub 大文件存储",
-        "put_local": "放进本机仓库",
-        "change": "更改…",
-        "needsCloud": "登录后可用",
-        "uploading": "正在放进 GitHub 大文件存储",
-        "uploading_local": "正在放进本机仓库",
-        "waitingDisk": "等服务器腾出磁盘",
-        "replaced": "新文件正在放进 GitHub 大文件存储",
-        "replaced_local": "新文件正在放进本机仓库",
-        "queued": "排队中，前面还有 {{count}} 个",
-        "queuedNext": "排队中，下一个就是它",
-        "progress": "{{percent}}% · {{done}} / {{total}}",
-        "progressEta": "{{percent}}% · {{done}} / {{total}} · {{eta}}",
-        "checking": "传完了，正在核对文件…",
-        "pushing": "传完了，正在存进 GitHub…",
-        "pushing_local": "传完了，正在存进本机仓库…",
-        "done": "GitHub 大文件存储 · {{repo}}",
-        "done_local": "本机仓库",
-        "doneNoRepo": "GitHub 大文件存储",
-        "doneNoRepo_local": "本机仓库",
-        "doneNote": "换电脑能自动下载。这台电脑上的原片照样留着。",
-        "doneNoteBrowser": "换电脑能自动下载。这个浏览器里的原片照样留着。",
-        "paused": "已暂停 · {{percent}}%",
-        "failed": "没传上去：{{reason}}",
-        "elsewhere": "只在另一台电脑上",
-        "elsewhereNote": "到那台电脑上打开这个项目，把它放进 GitHub 大文件存储。",
-        "elsewhereNote_local": "到那台电脑上打开这个项目，把它另存一份带过来。",
-        "seeOnGitHub": "在 GitHub 上看",
-        "otherWindow": "在另一个窗口里传"
-      },
-      "action": {
-        "pause": "暂停",
-        "resume": "继续",
-        "cancel": "取消",
-        "retry": "重试",
-        "pauseAll": "全部暂停",
-        "resumeAll": "全部继续",
-        "clear": "清除记录",
-        "choose": "选素材放在哪…",
-        "giveUpAll": "清掉没传完的"
-      },
-      "problem": {
-        "githubQuota": "GitHub 大文件存储的额度用完了，没传上去",
-        "githubQuota_local": "本机仓库的大文件到了服务器设的总量上限（{{max}}），这个没放进去，还在这个浏览器里。请管理这台服务器的人调大 AQ_LOCAL_LFS_MAX，或者删掉不用的项目",
-        "notAcknowledged": "要先确认放进 GitHub 大文件存储的费用，才能上传",
-        "tooLarge": "文件超过 2 GB，GitHub 不收",
-        "tooLarge_local": "文件超过服务器设的单个文件上限（{{most}}），本机仓库不收，只留在这个浏览器里",
-        "changed": "文件在上传时变了，先处理问题选项卡里的「文件变了」",
-        "access": "要允许访问文件夹才能接着传",
-        "missing": "这台电脑上找不到这个文件了",
-        "signedOut": "要重新登录才能接着传",
-        "refused": "GitHub 没收下这个文件，可以重试",
-        "refused_local": "服务器没收下这个文件，可以重试"
-      },
-      "fix": {
-        "quota": "去 GitHub 看额度",
-        "acknowledge": "确认并上传…",
-        "acknowledgeCount": "要上传 {{count}} 个素材。",
-        "acknowledgeTitle": "放进 GitHub 大文件存储",
-        "problems": "打开问题",
-        "allow": "允许",
-        "signIn": "登录",
-        "repository": "看仓库"
-      },
-      "phase": {
-        "queued": "排队",
-        "reading": "正在读文件",
-        "checking": "正在核对",
-        "pushing": "正在存进 GitHub",
-        "pushing_local": "正在存进本机仓库",
-        "done": "已完成",
-        "paused": "已暂停",
-        "offline": "离线，联网后接着传",
-        "busy": "服务器忙，稍后自动继续",
-        "sending": "{{percent}}% · {{speed}}/s",
-        "sendingSlow": "{{percent}}%",
-        "busyFull": "你同时在传的素材太多，服务器先等前面的传完",
-        "busyDisk": "服务器放数据的那块磁盘快满了，素材先留在这个浏览器里，空出地方后自动接着传"
-      },
-      "blocked": {
-        "notCloud": "登录后可用",
-        "notMade": "服务器连接还没完成，上传先停着",
-        "noRepository": "要先选一个 GitHub 仓库，上传先停着",
-        "noRepository_local": "项目还没有本机仓库，上传先停着",
-        "repository": "项目的 GitHub 仓库现在用不了，上传先停着",
-        "repository_local": "项目的本机仓库现在用不了，上传先停着",
-        "signedOut": "要重新登录才能接着传",
-        "unsupported": "服务器现在不收素材"
-      },
-      "menu": {
-        "placeIn": "放在…",
-        "here": "只在这个浏览器里",
-        "lfs": "GitHub 大文件存储…",
-        "lfs_local": "本机仓库…",
-        "count": "{{count}} 个 · {{size}}",
-        "choose": "选素材放在哪…"
-      },
-      "badge": {
-        "lfs": "已在 GitHub 大文件存储",
-        "lfs_local": "已在本机仓库",
-        "uploading": "正在放进 GitHub 大文件存储：{{percent}}%",
-        "uploading_local": "正在放进本机仓库：{{percent}}%",
-        "failed": "没传上去：{{reason}}",
-        "waiting": "等你确认后上传"
-      },
-      "panel": {
-        "title": "素材",
-        "uploading": "正在上传 {{count}} 个，共 {{total}}，已传 {{percent}}%",
-        "uploadingEta": "正在上传 {{count}} 个，共 {{total}}，已传 {{percent}}%，{{eta}}",
-        "paused": "{{count}} 个已暂停",
-        "nothing": "没有正在上传的素材",
-        "doneToday": "今天传完 {{count}} 个",
-        "doneEarlier": "传完 {{count}} 个",
-        "summary": "已在 GitHub 大文件存储：{{count}} 个，{{size}} · 只在这个浏览器里：{{here}} 个",
-        "summary_local": "已在本机仓库：{{count}} 个，{{size}} · 只在这个浏览器里：{{here}} 个",
-        "bar": "↑ 素材 {{percent}}%",
-        "barFailed": "↑ 素材没传上去",
-        "elsewhere": "这个项目的素材在另一个窗口里上传，这里只看进度；暂停、取消会转给那个窗口。"
-      },
-      "dialog": {
-        "title": "素材放在哪",
-        "about": "放进 GitHub 大文件存储的素材，换一台电脑打开这个项目时会自动下载。这个浏览器里的原片照样留着。",
-        "about_local": "放进本机仓库的素材，换一台电脑打开这个项目时会自动下载。这个浏览器里的原片照样留着。",
-        "quick": "快速选：",
-        "all": "全部",
-        "used": "用到的",
-        "large": "大于 100 MB 的",
-        "videos": "视频",
-        "sort": "排序：",
-        "bySize": "大小",
-        "byName": "名字",
-        "asset": "素材",
-        "size": "大小",
-        "uses": "用在",
-        "where": "现在",
-        "usesCount": "{{count}} 个片段",
-        "notUsed": "没用到",
-        "tooLarge": "超过 2 GB，GitHub 大文件存储不收",
-        "tooLarge_local": "超过 {{most}}，本机仓库不收",
-        "there": "已经在了",
-        "on": "正在上传",
-        "hereOnly": "只在这个浏览器里",
-        "noFile": "这台电脑上没有这个文件",
-        "total": "GitHub 大文件存储：新放进 {{count}} 个，共 {{size}}",
-        "total_local": "本机仓库：新放进 {{count}} 个，共 {{size}}",
-        "repository": "仓库 {{repo}}",
-        "cost": "免费账号每月 10 GiB 存储、10 GiB 下载，以 GitHub 为准；绑了付款方式的账号超出后会收费。",
-        "seeQuota": "在 GitHub 上看我的额度",
-        "kinds": "几种放法有什么区别（只在这台电脑上 / GitHub 大文件存储 / 云端空间 / 我的存储）",
-        "kinds_local": "几种放法有什么区别（只在这台电脑上 / 本机仓库 / 云端空间 / 我的存储）",
-        "kind": {
-          "here": "只在这台电脑上：不上传，不花钱。换电脑、在别的电脑上直接打开在线项目、云端 AI 都拿不到这个文件；硬盘坏了就没了。",
-          "lfs": "GitHub 大文件存储：经服务器中转存进你的 GitHub 仓库，和项目放在一起，换一台电脑打开时自动下载。占你 GitHub 账号的大文件额度：免费账号每月 10 GiB 存储、10 GiB 下载流量，以 GitHub 为准；绑了付款方式的账号超出后会被收费，默认没有上限。单个文件最大 2 GB。存进去以后不能单独删掉，只能删整个仓库。要经过服务器中转，比直传慢。",
-          "lfs_local": "本机仓库：存进服务器上这个项目的本机 Git 仓库，和项目放在一起，换一台电脑打开时自动下载。占的是服务器的硬盘；单个文件和总量的上限看服务器的设置（单个文件默认 2 GB）。存进去以后不能单独删掉，只能删整个仓库。要经过服务器中转。",
-          "platform": "云端空间（在做）：放在 AnimaQuill 的存储里，换电脑能下载，云端 AI 能直接读。同一个文件在你所有项目里只存一份。内测期由管理员开通，没有备份，本机还留着原片。",
-          "remote": "我的存储（在做）：放进你自己设置的存储桶，费用由存储服务收，服务器不收费。浏览器直接上传，不经过服务器。"
-        },
-        "acknowledge": "我知道：放进去以后不能单独删掉，只能删整个仓库；用的是我 GitHub 账号的额度。",
-        "start": "开始上传（{{count}} 个，{{size}}）",
-        "startNone": "开始上传",
-        "cancel": "取消",
-        "footer": "关掉这个项目会暂停，下次打开接着传。",
-        "more": "还有 {{count}} 个小文件（共 {{size}}）· 展开",
-        "failed": "没能开始上传，请再试一次。"
-      },
-      "notice": {
-        "allDone": "{{count}} 个素材已放进 GitHub 大文件存储",
-        "allDone_local": "{{count}} 个素材已放进本机仓库",
-        "askOne": "「{{name}}」会放进这个项目的 GitHub 大文件存储，换电脑能自动下载。",
-        "askMany": "新导入的 {{count}} 个素材会放进这个项目的 GitHub 大文件存储，换电脑能自动下载。",
-        "cost": "放进去以后不能单独删掉，只能删整个仓库；用的是你 GitHub 账号的大文件额度。",
-        "askLargeOne": "其中「{{name}}」有 {{size}}，会占不少额度。",
-        "askLargeMany": "其中 {{count}} 个大于 100 MB，共 {{size}}，会占不少额度。",
-        "askTotal": "一共 {{size}}，会占不少额度。",
-        "batch": "这次导入的 {{count}} 个素材一共 {{size}}，会放进 GitHub 大文件存储，占你 GitHub 账号的大文件额度。",
-        "largeOne": "「{{name}}」有 {{size}}，会放进 GitHub 大文件存储，占你 GitHub 账号的大文件额度。",
-        "largeMany": "{{count}} 个大文件（共 {{size}}）会放进 GitHub 大文件存储，占你 GitHub 账号的大文件额度。",
-        "tooLargeOne": "「{{name}}」超过 2 GB，GitHub 大文件存储不收，只留在这个浏览器里。",
-        "tooLargeOne_local": "「{{name}}」超过 {{most}}，本机仓库不收，只留在这个浏览器里。",
-        "tooLargeMany": "{{count}} 个文件超过 2 GB，GitHub 大文件存储不收，只留在这个浏览器里。",
-        "tooLargeMany_local": "{{count}} 个文件超过 {{most}}，本机仓库不收，只留在这个浏览器里。",
-        "agree": "知道了，放进去",
-        "keepHere": "这个项目只放在这个浏览器里",
-        "untilThen": "没确认之前，它们只在这个浏览器里。",
-        "notThis": "这个不放进去",
-        "notThese": "这些不放进去",
-        "ok": "好"
-      },
-      "leave": {
-        "title": "还有 {{count}} 个素材在上传（还剩 {{left}}）",
-        "message": "关掉以后暂停，下次打开这个项目接着传。",
-        "stay": "不关，接着传",
-        "leave": "关掉"
-      },
-      "removeNote": "GitHub 大文件存储里的那份不会删掉，GitHub 不能单独删大文件。",
-      "removeNote_local": "本机仓库里的那份不会删掉，本机仓库不能单独删大文件。",
-      "properties": {
-        "default": "默认存储空间",
-        "lfs": "GitHub 大文件存储",
-        "lfs_local": "本机仓库",
-        "lfsAt": "GitHub 大文件存储 · {{repo}}",
-        "lfsAt_local": "本机仓库",
-        "local": "只在这台电脑上",
-        "signIn": "登录后可用",
-        "unsupported": "这个服务器没有",
-        "noRepository": "项目还没有仓库",
-        "localOnline": "新素材只放在这个浏览器里：清理浏览器数据会丢，换电脑、别人、云端 AI 都拿不到。",
-        "localOffline": "素材放在项目文件夹里。",
-        "lfsHelp": "新导入的素材传进这个项目的 GitHub 仓库，换电脑能自动下载。这个浏览器里的原片照样留着。",
-        "lfsHelp_local": "新导入的素材放进这个项目的本机仓库，换电脑能自动下载。这个浏览器里的原片照样留着。",
-        "fellBack": "默认是 GitHub 大文件存储，这里用不了（{{why}}），新素材{{where}}。",
-        "fellBack_local": "默认是本机仓库，这里用不了（{{why}}），新素材{{where}}：清理浏览器数据会丢，换电脑、别人、云端 AI 都拿不到。",
-        "existing": "已有的：{{parts}}",
-        "existingLfs": "{{count}} 个在 GitHub 大文件存储（{{size}}）",
-        "existingLfs_local": "{{count}} 个在本机仓库（{{size}}）",
-        "existingHere": "{{count}} 个只在这个浏览器里",
-        "localBrowser": "只在这个浏览器里",
-        "moveExisting": "把已有的也换过去…"
-      },
-      "start": {
-        "unfinished": "↑ {{count}} 个素材没传完，打开后接着传"
-      },
-      "space": {
-        "nav": "存储空间",
-        "title": "存储空间",
-        "about": "素材这类大文件放在哪里、各占多少，都在这里看。每个素材放在哪，还是在项目里它自己的“存放位置”上选。",
-        "lfsTitle": "GitHub 大文件存储",
-        "lfsTitle_local": "本机仓库",
-        "lfsAbout": "素材和项目一起放在你的 GitHub 仓库里。额度和流量由 GitHub 按账号计。",
-        "lfsAbout_local": "素材和项目一起放在服务器上每个项目的本机 Git 仓库里，占的是服务器的硬盘，换电脑打开时自动下载。",
-        "seeQuota": "额度和流量要到 GitHub 上看",
-        "total": "AnimaQuill 放进去的，{{count}} 个仓库",
-        "repo": "仓库",
-        "project": "项目",
-        "files": "文件",
-        "size": "大小",
-        "none": "还没有放进去的素材。",
-        "noDelete": "GitHub 不能单独删大文件，只能删整个仓库。要省额度，删掉不用的仓库。",
-        "noDelete_local": "本机仓库不能单独删大文件，只能删整个仓库。",
-        "localUsed": "这台服务器的本机仓库里放了 {{used}} 的素材",
-        "localLeftMax": "还能放 {{left}}：服务器设的总量上限是 {{max}}",
-        "localLeftDisk": "还能放 {{left}}：服务器磁盘剩下的空间（留出 2 GiB 或 5% 不用）",
-        "localFile": "单个文件最大 {{most}}",
-        "someLimit": "服务器设的上限",
-        "signIn": "登录后可以看",
-        "failed": "现在读不到，稍后再看。",
-        "platformTitle": "云端空间",
-        "platformAbout": "AnimaQuill 提供的空间，换一台电脑打开项目时素材直接可用。",
-        "loading": "正在读…"
-      },
-      "eta": {
-        "soon": "不到 1 分钟",
-        "minutes": "约 {{count}} 分钟",
-        "hours": "约 {{count}} 小时"
-      },
-      "giveUpAll": {
-        "title": "清掉所有没传完的素材？",
-        "message": "这个项目里还没传完的素材都不传了，服务器上占着的名额马上放出来。素材本身不动，以后可以再放进去。",
-        "confirm": "清掉"
-      }
-    },
-    "downloads": {
-      "row": {
-        "queued": "这台电脑上没有，排队下载，前面还有 {{count}} 个",
-        "queuedNext": "这台电脑上没有，下一个就下载它",
-        "downloading": "正在下载",
-        "progress": "{{percent}}% · {{done}} / {{total}}",
-        "progressEta": "{{percent}}% · {{done}} / {{total}} · {{eta}}",
-        "checking": "下载完了，正在核对文件…",
-        "writing": "下载完了，正在放进项目…",
-        "paused": "下载已暂停 · {{percent}}%",
-        "failed": "没下载下来：{{reason}}",
-        "notUsed": "这台电脑上没有，没用到的素材不自动下载",
-        "download": "下载",
-        "otherWindow": "在另一个窗口里下载"
-      },
-      "problem": {
-        "missing": "GitHub 大文件存储里没有这个文件",
-        "missing_local": "本机仓库里没有这个文件",
-        "missingHelp": "到放进去的那台电脑上，把它重新放进 GitHub 大文件存储",
-        "missingHelp_local": "到放进去的那台电脑上，把它重新放进本机仓库",
-        "changed": "下载的文件和项目里记的对不上",
-        "githubQuota": "GitHub 大文件存储这个月的下载流量用完了",
-        "repository": "项目的 GitHub 仓库现在用不了，下载先停着",
-        "repository_local": "项目的本机仓库现在用不了，下载先停着",
-        "signedOut": "要重新登录才能接着下载",
-        "space": "浏览器的空间不够，还差 {{size}}",
-        "spaceUnknown": "浏览器的空间不够",
-        "occupied": "文件夹里这个位置已经有别的文件",
-        "refused": "服务器没给这个文件，可以重试"
-      },
-      "fix": {
-        "quota": "去 GitHub 看额度",
-        "problems": "打开问题",
-        "allow": "允许",
-        "signIn": "登录"
-      },
-      "phase": {
-        "queued": "排队",
-        "downloading": "{{percent}}% · {{speed}}/s",
-        "downloadingSlow": "{{percent}}%",
-        "checking": "正在核对",
-        "writing": "正在放进项目",
-        "access": "下好了，要允许访问文件夹才能放进去",
-        "uploading": "另一台电脑还在上传 {{percent}}%",
-        "offline": "离线，联网后接着下",
-        "busy": "服务器忙，稍后自动继续",
-        "paused": "已暂停",
-        "done": "已完成",
-        "blocked": "排队"
-      },
-      "blocked": {
-        "notCloud": "登录后可用",
-        "notMade": "服务器连接还没完成，下载先停着",
-        "noRepository": "项目还没有 GitHub 仓库，下载先停着",
-        "noRepository_local": "项目还没有本机仓库，下载先停着",
-        "repository": "项目的 GitHub 仓库现在用不了，下载先停着",
-        "repository_local": "项目的本机仓库现在用不了，下载先停着",
-        "signedOut": "要重新登录才能接着下载",
-        "unsupported": "服务器现在不能下载素材"
-      },
-      "action": {
-        "pause": "暂停下载",
-        "resume": "继续下载",
-        "retry": "重试",
-        "unused": "下载没用到的 {{count}} 个（{{size}}）"
-      },
-      "badge": {
-        "going": "下载中 {{percent}}%",
-        "failedShort": "没下载下来",
-        "notDownloaded": "未下载"
-      },
-      "panel": {
-        "downloading": "正在下载 {{count}} 个，共 {{total}}，已下 {{percent}}%",
-        "downloadingEta": "正在下载 {{count}} 个，共 {{total}}，已下 {{percent}}%，{{eta}}",
-        "paused": "下载已暂停，还有 {{count}} 个",
-        "doneToday": "今天下完 {{count}} 个",
-        "bar": "↓ 素材 {{percent}}%",
-        "barFailed": "↓ 素材没下载下来",
-        "both": "↑ {{up}}% ↓ {{down}}%",
-        "elsewhere": "这个项目的素材在另一个窗口里下载，这里只看进度；暂停会转给那个窗口。"
-      }
-    },
-    "storedIn": {
-      "lfs": "GitHub 大文件存储",
-      "lfs_local": "本机仓库",
-      "platform": "云端空间",
-      "remote": "{{host}}",
-      "remoteUnknown": "它的网址"
-    },
-    "platform": {
-      "title": "平台上的项目",
-      "about": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从 GitHub 取回。",
-      "about_local": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从本机仓库取回。",
-      "aboutEither": "在线项目在平台上的实时副本。释放后项目还在列表里，下次打开时从它的仓库取回。",
-      "kind": {
-        "github": "GitHub",
-        "local": "本机仓库"
-      },
-      "used": "{{used}} / {{limit}}",
-      "usedOnly": "已用 {{used}}",
-      "count": "{{used}} / {{limit}} 个项目",
-      "countOnly": "{{used}} 个项目",
-      "meter": "平台存储用量",
-      "name": "项目",
-      "size": "占用",
-      "actions": "操作",
-      "none": "平台上还没有你的项目。",
-      "nearlyFull": "平台存储快满了",
-      "over": "平台存储已超出配额，新建项目前要先释放别的项目。",
-      "release": "释放",
-      "releaseMenu": "释放平台空间…",
-      "releasing": "正在释放…",
-      "delete": "删除",
-      "fix": "去处理",
-      "saveToFolder": "保存到文件夹…",
-      "released": "已释放 · 打开时从 GitHub 取回",
-      "released_local": "已释放 · 打开时从本机仓库取回",
-      "restoring": "正在从 GitHub 取回…",
-      "restoring_local": "正在从本机仓库取回…",
-      "confirmTitle": "释放“{{name}}”在平台上的空间？",
-      "confirmMessage": "“{{name}}”在平台上的内容会删掉，项目留在列表里，下次打开时从 GitHub 取回（慢几秒）。",
-      "confirmMessage_local": "“{{name}}”在平台上的内容会删掉，项目留在列表里，下次打开时从本机仓库取回（慢几秒）。",
-      "confirm": "释放",
-      "done": "已释放“{{name}}”，空出 {{size}}。打开时从 GitHub 取回。",
-      "done_local": "已释放“{{name}}”，空出 {{size}}。打开时从本机仓库取回。",
-      "doneNoSize": "已释放“{{name}}”。打开时从 GitHub 取回。",
-      "doneNoSize_local": "已释放“{{name}}”。打开时从本机仓库取回。",
-      "failed": "“{{name}}”没有释放：{{why}}",
-      "notLive": "“{{name}}”已经释放了。",
-      "forbidden": "只有项目的主人能释放它。",
-      "unavailable": "暂时连不上服务器，没有释放，请稍后再试。",
-      "failedRead": "现在读不到平台上的用量，稍后再看。",
-      "why": {
-        "noRepository": "这个项目没有仓库，释放了就取不回来。可以先保存到文件夹，再删除。",
-        "neverArchived": "还没有存进过 GitHub，存完才能释放。",
-        "neverArchived_local": "还没有存进过本机仓库，存完才能释放。",
-        "pending": "还有改动没存进 GitHub，存完才能释放（会自动存）。",
-        "pending_local": "还有改动没存进本机仓库，存完才能释放（会自动存）。",
-        "busy": "正在存档或合并 GitHub 上的改动，稍后再试。",
-        "busy_local": "正在存档，稍后再试。",
-        "connected": "这个项目在别的窗口里开着，关掉以后再释放。",
-        "conflicts": "有 {{count}} 处冲突没处理",
-        "uploading": "还有素材在上传，传完才能释放。",
-        "unusable": "仓库用不了：{{reason}}",
-        "paused": "存进 GitHub 停了：{{reason}}",
-        "paused_local": "存进本机仓库停了：{{reason}}",
-        "failing": "存进 GitHub 失败了",
-        "failing_local": "存进本机仓库失败了",
-        "failingSaid": "存进 GitHub 失败：{{detail}}",
-        "failingSaid_local": "存进本机仓库失败：{{detail}}",
-        "repository": {
-          "gone": "GitHub 上找不到这个仓库了：可能已经删除，或者不在 AnimaQuill 能访问的范围里。",
-          "gone_local": "找不到这个项目的本机仓库了。",
-          "unauthorized": "AnimaQuill 现在没有权限读这个仓库。",
-          "transferred": "仓库已经移到别的账号。",
-          "missing": "仓库里找不到最后一次存档（历史可能被改写过）。",
-          "rewritten": "仓库上的历史被改过，最后一次存档已经不在分支上了。先打开项目存一次，再释放。",
-          "unreachable": "暂时连不上 GitHub，确认不了仓库能用，稍后再试。",
-          "unreachable_local": "暂时读不了本机仓库，稍后再试。"
-        },
-        "other": "现在不能释放（{{code}}）。",
-        "pausedPlain": "存进 GitHub 停了",
-        "pausedPlain_local": "存进本机仓库停了"
-      },
-      "short": {
-        "noRepository": "没有仓库",
-        "neverArchived": "还没存进 GitHub",
-        "neverArchived_local": "还没存进本机仓库",
-        "pending": "有改动还没存进 GitHub",
-        "pending_local": "有改动还没存进本机仓库",
-        "busy": "正在存档，稍后再试",
-        "connected": "在别的窗口里开着",
-        "conflicts": "有 {{count}} 处冲突没处理",
-        "uploading": "还有素材在上传",
-        "unusable": "仓库用不了",
-        "paused": "存进 GitHub 停了",
-        "paused_local": "存进本机仓库停了",
-        "failing": "存进 GitHub 失败了",
-        "failing_local": "存进本机仓库失败了",
-        "repository": "仓库现在取不回",
-        "other": "现在不能释放"
-      },
-      "full": {
-        "storageTitle": "平台存储满了（{{used}} / {{limit}}）",
-        "countTitle": "在线项目数满了（{{used}} / {{limit}}）",
-        "storageMessage": "释放或删除别的项目，腾出空间后自动接着做。",
-        "releaseNote": "释放：只清掉平台上的这份，项目还在列表里，下次打开时从 GitHub 取回（慢几秒）。",
-        "releaseNote_local": "释放：只清掉平台上的这份，项目还在列表里，下次打开时从本机仓库取回（慢几秒）。",
-        "releaseNoteEither": "释放：只清掉平台上的这份，项目还在列表里，下次打开时从它的仓库取回（慢几秒）。",
-        "changed": "{{when}}改动",
-        "countMessage": "删除不用的项目，腾出名额后自动接着做。释放不减少项目数。",
-        "largest": "占用最大的项目",
-        "oldest": "最久没改动的项目",
-        "close": "关闭",
-        "gone": "已删除"
-      }
-    }
+    "welcomeBrowser": "新建一个项目开始，或者把项目文件夹导入进来。"
   },
   "newProject": {
     "title": "新建项目",
-    "importTitle": "从文件夹导入",
-    "importAbout": "这是一份复制，原来的文件夹不会变。",
-    "need": {
-      "signIn": "登录后才能新建在线项目。登录时页面会离开一下，再回到这里，已经填的都还在。"
-    },
     "submit": "新建",
     "location": "位置",
     "noLocation": "还没选",
     "chooseLocation": "选择…",
     "changeLocation": "更改…",
-    "changeRepository": "换一个",
-    "retry": "再试一次",
-    "step": {
-      "upload": "在服务器上建项目",
-      "browser": "放进这个浏览器",
-      "localRepository": "关联本机仓库"
-    },
-    "place": {
-      "browser": "项目已经建好，但没能放进这个浏览器。可以在开始页上打开它。"
-    },
-    "undone": "服务器没有建成：这次新建之前已经取消过。再点一次“新建”，重新开始。",
-    "nameEmpty": "先给项目起个名字。",
-    "working": "正在新建，请稍等…",
-    "cancelling": "正在取消…",
-    "archiving": "在线项目已经建好。第一次存档正在进行，可以关掉这个对话框，它会在后台完成。",
-    "done": "在线项目已经建好，第一次存档也完成了。",
-    "unconfirmed": "没法确认服务器刚建的项目已经删掉（现在连不上服务器），所以还没有取消。可以稍后再取消；也可以现在就关掉，之后打开编辑器时会再删一次。",
-    "cancelLater": "先不取消",
-    "cancelForce": "现在就关掉",
-    "kept": "服务器已经给这个项目关联了仓库，所以没有取消。项目会照常放进来。",
-    "stepsLabel": "新建的进度",
     "format": {
       "label": "画幅",
       "shape": {
@@ -6341,68 +4336,11 @@
       "fpsValue": "{{fps}} 帧/秒",
       "invalid": "宽和高要填正整数（像素）。"
     },
-    "files": {
-      "quota": "导入的素材放不进这个浏览器：浏览器给这个网站的空间不够。什么都还没有建，可以腾出空间后再试。",
-      "failed": "导入的素材没能放进这个浏览器，什么都还没有建。可以再试一次。"
-    },
-    "importFromFolder": "从文件夹导入…",
     "browser": {
       "title": "项目会存在这个浏览器里",
       "message": "这个浏览器不能用电脑上的文件夹，项目会存在浏览器里。清理浏览器数据时会丢，记得经常“另存一份”。换用 Chrome 或 Edge 可以存进文件夹。",
       "ok": "知道了",
       "notKept": "浏览器没有答应一直保留这个网站的数据，空间紧张时可能清掉项目。记得经常另存一份。"
-    }
-  },
-  "openRepository": {
-    "action": "从仓库打开…",
-    "movedTo": "已搬到 GitHub：{{repo}}",
-    "title": "从仓库打开",
-    "title_local": "从本机仓库打开",
-    "filter": "筛选仓库",
-    "list": "仓库",
-    "open": "打开",
-    "createHere": "用这个仓库新建项目",
-    "isProject": "在线项目“{{name}}”",
-    "archived": "{{time}}存档",
-    "neverArchived": "还没存过档",
-    "empty": "没有能打开的仓库。",
-    "empty_local": "服务器上没有别的本机仓库。",
-    "source": "仓库在哪",
-    "from": {
-      "github": "GitHub",
-      "local": "本机仓库"
-    }
-  },
-  "aiSync": {
-    "retry": "重试",
-    "chatCopied": "对话《{{title}}》在另一台设备上也改过，已换成那边的版本；这台设备上的版本另存成了“{{copy}}”，在对话列表里。"
-  },
-  "cloudSync": {
-    "github": {
-      "name": "关联 GitHub",
-      "linked": "已关联 {{name}}",
-      "repositories": "已关联 {{name}}（{{count}} 个仓库）",
-      "repositoriesMore": "已关联 {{name}}（{{count}} 个以上仓库）",
-      "install": "去装…",
-      "manage": "管理仓库…",
-      "noRepositories": "已关联 {{name}}，还没选给它仓库",
-      "notLinked": "还没关联"
-    },
-    "retry": "重试",
-    "chatImages": {
-      "usage": "对话里的图片 {{used}} / {{limit}}",
-      "usageNoLimit": "对话里的图片 {{used}}",
-      "manage": "管理",
-      "hide": "收起",
-      "row": "{{project}} · {{count}} 张 · {{size}}",
-      "none": "服务器上还没有对话图片。",
-      "untitled": "（没有标题）",
-      "delete": "删掉这个对话（连同图片）",
-      "deleteTitle": "删掉对话《{{title}}》？",
-      "deleteMessage": "这个对话会连同它的图片从服务器和你所有设备上删掉，不能恢复。图片占的空间 24 小时后释放。",
-      "deleteFailed": "没能删掉，稍后再试。",
-      "failed": "没读到对话图片的占用。",
-      "deleteConfirm": "删掉这个对话"
     }
   },
   "projectProps": {
@@ -6412,7 +4350,6 @@
     "statusUsage": "点一下打开项目属性：名称、画幅、帧率、封面、存放位置这些都在里面",
     "close": "关闭项目属性",
     "groupsLabel": "项目属性的分组",
-    "and": "、",
     "readOnly": "只读",
     "undoable": "能撤销（Ctrl+Z）。",
     "removedFiles": "一起删掉的文件",
@@ -6426,21 +4363,16 @@
       "cover": "封面",
       "fonts": "字体",
       "libraries": "关联的库",
-      "storage": "存放和同步",
+      "storage": "存放位置",
       "agents": "给 AI 的说明"
     },
     "locked": {
       "tag": "这个项目被锁定标签锁住了，你和 AI 都改不了。在下面的“标签”里去掉锁定就能改。",
-      "platform": "这个项目现在只能看、不能改。",
       "toTags": "去标签"
     },
     "general": {
       "name": "名称",
       "nameHelp": "只改项目里的名字。",
-      "nameHelpElsewhere": "只改项目里的名字，{{where}}不跟着改。",
-      "nameRepository": "GitHub 仓库名（{{repository}}）",
-      "nameRepository_local": "本机仓库的文件夹名",
-      "nameFolder": "本地文件夹名（{{folder}}）",
       "description": "说明",
       "descriptionHelp": "写给人看的，开始页卡片悬停时显示，AI 读项目概况时也能看到。按 Ctrl+Enter 或点别处保存。",
       "descriptionPlaceholder": "这个项目做什么、给谁看",
@@ -6462,10 +4394,8 @@
       "copyFailed": "没能复制，浏览器不让写剪贴板",
       "formatVersion": "格式版本",
       "formatVersionValue": "{{version}}（这一版编辑器用 {{current}}）",
-      "times": "创建和最后修改",
-      "noCreated": "离线项目不记创建时间。",
-      "created": "创建",
-      "updated": "最后修改"
+      "updated": "最后修改",
+      "nameHelpFolder": "只改项目里的名字，本地文件夹名（{{folder}}）不跟着改。"
     },
     "tags": {
       "none": "还没有标签",
@@ -6612,7 +4542,7 @@
       "both": "语言“{{language}}”的画幅“{{format}}”"
     },
     "cover": {
-      "intro": "开始页卡片上的封面。选定的一帧跟着项目走，换一台设备也一样；用图片的话，图片存在这个浏览器里，在线项目也存在服务器上。",
+      "intro": "开始页卡片上的封面。选定的一帧跟着项目走，换一台设备也一样；用图片的话，图片存在这个浏览器里。",
       "frame": "封面帧",
       "frameHelp": "不选时编辑器挑第一条时间轴的第 1 秒。改了以后开始页的封面过一会儿就换。",
       "auto": "让编辑器挑",
@@ -6659,28 +4589,12 @@
     "storage": {
       "kind": {
         "folder": "文件夹",
-        "cloudBrowser": "在线项目",
         "browser": "只在这个浏览器里"
       },
       "kindHelp": {
         "folder": "项目就是电脑上的一个文件夹，改动直接写进去。",
-        "cloudBrowser": "项目在服务器上，存进你的 GitHub 仓库；这个浏览器里有一份，断线时照常编辑，回来再同步。",
-        "cloudBrowser_local": "项目在服务器上，存进服务器的本机 Git 仓库；这个浏览器里有一份，断线时照常编辑，回来再同步。",
         "browser": "项目只存在这个浏览器里，清理浏览器数据时会丢。记得经常另存一份。"
       },
-      "openPanel": "打开在线面板",
-      "platform": "服务器",
-      "platformFacts": "服务器上的这个项目",
-      "id": "服务器上的编号",
-      "size": "大小",
-      "sizeValue": "文档 {{documents}} · 素材 {{count}} 个 {{assets}}",
-      "duration": "时长（主时间轴）",
-      "repository": "GitHub 仓库",
-      "repository_local": "本机仓库",
-      "repositoryPrivate": "{{name}}（私有）",
-      "repositoryPublic": "{{name}}（公开）",
-      "archivedAt": "最后存进仓库",
-      "local": "这台电脑上",
       "folder": "本地文件夹 {{name}}",
       "folderHelp": "浏览器只记得文件夹的名字，不知道完整路径。",
       "save": {
@@ -6695,14 +4609,7 @@
       "removeProxiesTitle": "删掉这个项目的全部代理文件？",
       "removeProxiesMessage": "预览会直接放原视频，可能变卡；以后要用代理时会再提示生成。正在生成的也会停下。",
       "proxiesRemoved": "删掉了 {{count}} 个代理文件",
-      "proxiesElsewhere": "另一个窗口在写这个文件夹，请在那个窗口里删。",
-      "noFolder": "没有本地文件夹",
-      "noFolderBrowser": "项目只在这个浏览器里，没有文件夹。清理浏览器数据时会丢，记得经常另存一份。",
-      "sync": "同步和存档",
-      "asking": "正在问服务器…",
-      "notSaid": "服务器没有给出",
-      "localRepository": "服务器上的本机 Git 仓库",
-      "localRepositoryHelp": "可以用 git clone 取出来（要在放着服务器数据的那台机器上运行，Docker 里换成挂载出来的路径）；自己 git push 进去的改动会合并进项目。"
+      "proxiesElsewhere": "另一个窗口在写这个文件夹，请在那个窗口里删。"
     }
   },
   "localAi": {
@@ -6716,7 +4623,6 @@
       "unknown": "AI 工具"
     },
     "action": "连接电脑上的 AI 工具",
-    "keywords": "mcp claude code codex cursor vscode 订阅 本机 命令行 终端 agents",
     "notice": {
       "changed": "{{tool}}：{{first}}",
       "changedMore": "{{tool}}：{{first}}等 {{count}} 处",
@@ -6790,9 +4696,6 @@
       "close": "关闭",
       "topicHolder": "<主题>",
       "pathHolder": "<项目文件夹的路径>",
-      "offlineFolder": "这个项目在文件夹「{{folder}}」里，AI 工具在这个文件夹里启动",
-      "offlineBrowser": "这个项目在这个浏览器里，AI 工具在哪个文件夹里启动都行，会连到这里开着的项目",
-      "online": "这个项目在服务器上，AI 工具在哪个文件夹里启动都行，会连到这里开着的项目",
       "connect": "连接",
       "connectStep": "连接这个编辑器",
       "connectAsk": "浏览器会问能不能访问这台设备上的应用，选允许。",
@@ -6818,7 +4721,9 @@
       "stillNot": "还是连不上？",
       "keepOpen": "编辑器要开着这个项目，AI 工具才能读改它，文件夹里的项目也一样。",
       "mismatchEditor": "这个编辑器比电脑上的 animaquill 旧：刷新这个页面。",
-      "mismatchTools": "电脑上的 animaquill 比这个编辑器旧：关掉所有 AI 工具再重开，会用最新的。"
+      "mismatchTools": "电脑上的 animaquill 比这个编辑器旧：关掉所有 AI 工具再重开，会用最新的。",
+      "inFolder": "这个项目在文件夹「{{folder}}」里，AI 工具在这个文件夹里启动",
+      "inBrowser": "这个项目在这个浏览器里，AI 工具在哪个文件夹里启动都行，会连到这里开着的项目"
     },
     "settings": {
       "wizard": "连接向导…",
@@ -6879,153 +4784,6 @@
       "thatProject": "那个项目"
     }
   },
-  "repoMerge": {
-    "notice": {
-      "merged": "合并了 GitHub 上的改动：{{count}} 个文件",
-      "merged_local": "合并了仓库里的改动：{{count}} 个文件",
-      "away": "你不在时合并了 GitHub 上的改动（{{merges}} 次，{{count}} 个文件）",
-      "away_local": "你不在时合并了仓库里的改动（{{merges}} 次，{{count}} 个文件）",
-      "show": "查看",
-      "conflicts": "GitHub 上的改动和这里有 {{count}} 处冲突",
-      "conflicts_local": "仓库里的改动和这里有 {{count}} 处冲突",
-      "resolve": "处理…",
-      "dropped": "按你的选择从项目里去掉了 {{count}} 个文件"
-    },
-    "showTitle": "GitHub 上的改动（{{count}} 个文件）",
-    "showTitle_local": "仓库里的改动（{{count}} 个文件）",
-    "changes": "改了什么",
-    "undo": {
-      "title": "撤销 GitHub 上合并进来的改动（{{count}} 个文件）",
-      "title_local": "撤销从仓库合并进来的改动（{{count}} 个文件）",
-      "message": "下次存档时，GitHub 上也会改回来。",
-      "message_local": "下次存档时，本机仓库里也会改回来。",
-      "confirm": "撤销",
-      "failed": "没能撤销，请再试一次"
-    },
-    "list": {
-      "title": "和 GitHub 上的改动冲突的地方（{{count}} 处）",
-      "title_local": "和仓库里的改动冲突的地方（{{count}} 处）",
-      "titleDone": "和 GitHub 上的改动冲突的地方",
-      "titleDone_local": "和仓库里的改动冲突的地方",
-      "keepAll": "全部保留这里的",
-      "takeAll": "全部换成 GitHub 的",
-      "takeAll_local": "全部换成仓库里的",
-      "here": "这里",
-      "github": "GitHub 上",
-      "github_local": "仓库里",
-      "using": "现在用",
-      "take": "换成 GitHub 的",
-      "take_local": "换成仓库里的",
-      "keep": "保留这里的",
-      "deleteToo": "也删掉",
-      "locate": "定位",
-      "compare": "在代码编辑器里对比",
-      "openFile": "打开文件",
-      "seen": "看过了",
-      "handled": "已处理 {{count}} 处",
-      "stale": "后来又改过",
-      "tookTheirs": "换成了 GitHub 的",
-      "tookTheirs_local": "换成了仓库里的",
-      "keptOurs": "保留了这里的",
-      "done": "都处理好了",
-      "archiving": "正在存进 GitHub…",
-      "archiving_local": "正在存进本机仓库…",
-      "loading": "正在读…",
-      "failed": "读不出来",
-      "retry": "重试",
-      "removed": "删掉了",
-      "wholeFile": "整个文件",
-      "lines": "第 {{from}}–{{to}} 行",
-      "keyframes": "{{count}} 个关键帧",
-      "duplicate": "可能重复了一段",
-      "assetFile": "素材的文件",
-      "removedLink": "引用的东西这里删掉了",
-      "large": "内容太长，点开看",
-      "notTaken": "换不了：这一处后来又改过",
-      "notTakenOther": "换不了",
-      "busy": "没能存下选择，请再试一次",
-      "you": "你",
-      "editor": "编辑器",
-      "close": "关闭",
-      "takeHere": "换成这里的",
-      "keepGithub": "保留 GitHub 的",
-      "keepGithub_local": "保留仓库里的",
-      "tookHere": "换成了这里的",
-      "keptGithub": "保留了 GitHub 的",
-      "keptGithub_local": "保留了仓库里的",
-      "commit": "存档 {{sha}}",
-      "project": "项目",
-      "line": "第 {{line}} 行"
-    },
-    "compare": {
-      "title": "{{file}}：这里 ↔ GitHub 上",
-      "title_local": "{{file}}：这里 ↔ 仓库里",
-      "save": "保留这里的",
-      "cancel": "取消"
-    },
-    "blocked": {
-      "title": "GitHub 上有文件没有并进来",
-      "title_local": "仓库里有文件没有并进来",
-      "openOnGitHub": "在 GitHub 上打开",
-      "useHere": "用这里的覆盖…",
-      "deleteOnGitHub": "从 GitHub 上删掉…",
-      "deleteOnGitHub_local": "从仓库里删掉…",
-      "useHereTitle": "用这里的内容覆盖 GitHub 上的 {{path}}？",
-      "useHereTitle_local": "用这里的内容覆盖仓库里的 {{path}}？",
-      "deleteTitle": "从 GitHub 上删掉 {{path}}？",
-      "deleteTitle_local": "从仓库里删掉 {{path}}？",
-      "useHereMessage": "GitHub 上这次对这个文件的改动不会进来，GitHub 的历史里还在。",
-      "useHereMessage_local": "仓库里这次对这个文件的改动不会进来，仓库的历史里还在。",
-      "confirmUse": "覆盖",
-      "confirmDelete": "删掉",
-      "reason": {
-        "unreadable": "不是能读的文本，或者太大",
-        "invalid": "格式不对",
-        "locked": "项目锁着"
-      }
-    },
-    "rewritten": {
-      "title": "GitHub 上的历史被改写了",
-      "title_local": "本机仓库的历史被改写了",
-      "continue": "以这里的内容接着存（GitHub 上改写后的改动不会进来）",
-      "continue_local": "以这里的内容接着存（改写后的改动不会进来）",
-      "mergeNow": "把 GitHub 上现在的版本并进来",
-      "mergeNow_local": "把仓库里现在的版本并进来",
-      "switch": "换一个仓库…"
-    },
-    "unmerged": {
-      "title": "GitHub 上去掉的文件还在项目里",
-      "title_local": "仓库里去掉的文件还在项目里",
-      "message": "接着存会把 GitHub 上已经去掉的这些文件重新提交。",
-      "message_local": "接着存会把仓库里已经去掉的这些文件重新提交。",
-      "drop": "从项目里去掉",
-      "keep": "重新提交",
-      "allDrop": "全部去掉",
-      "allKeep": "全部重新提交",
-      "confirm": "接着存",
-      "confirmDrop": "去掉 {{count}} 个",
-      "confirmKeep": "重新提交 {{count}} 个",
-      "confirmGo": "{{parts}}，接着存"
-    },
-    "prefer": {
-      "name": "GitHub 上和这里改了同一处时，先用",
-      "name_local": "仓库里和这里改了同一处时，先用",
-      "editor": "这里的",
-      "github": "GitHub 上的",
-      "github_local": "仓库里的",
-      "failed": "没能改，请再试一次"
-    },
-    "opening": {
-      "title": "正在打开「{{name}}」",
-      "log": "读这台电脑上的记录",
-      "cloud": "从服务器取最新的改动",
-      "folder": "和文件夹对比",
-      "offline": "离线",
-      "slow": "服务器响应慢，先打开了",
-      "failed": "没连上，先打开了",
-      "seconds": "（{{count}} 秒）"
-    }
-  },
   "mixer": {
     "trackItself": "轨道",
     "master": "主输出",
@@ -7051,79 +4809,9 @@
     "limitOff": "关",
     "limitFixed": "安全限幅，固定在最后"
   },
-  "entry": {
-    "signIn": "用 GitHub 登录",
-    "offline": "不登录，使用离线模式",
-    "offlineAbout": "项目存在你电脑上的文件夹里，不连服务器。",
-    "offlineAboutBrowser": "项目存在这个浏览器里，不连服务器。",
-    "unreachable": "现在连不上服务器。",
-    "retry": "再试一次",
-    "safari": "Safari 会清掉 7 天没打开的网站的数据，离线请用 Chrome 或 Edge。",
-    "safariSignIn": "登录用在线模式",
-    "connecting": "正在连接服务器…",
-    "fromTerminal": "请从启动 AnimaQuill 的终端里打开那个网址，或者运行 npx animaquill open。",
-    "offList": "你已经不在这台服务器的名单里了。要接着用，请部署的人 {{name}} 把你加回名单，再登录。",
-    "offListNobody": "你已经不在这台服务器的名单里了。要接着用，请部署这台服务器的人把你加回名单，再登录。",
-    "offListDialog": {
-      "title": "你已经不在这台服务器的名单里了",
-      "ask": "这台服务器上的项目现在打不开了。要接着用，请部署的人 {{name}} 把你加回名单，再重新登录。",
-      "askNobody": "这台服务器上的项目现在打不开了。要接着用，请部署这台服务器的人把你加回名单，再重新登录。",
-      "unsynced": "“{{name}}”还有改动没同步到服务器，留在这台电脑上：加回名单、重新登录后会接着同步。要现在带走，就先保存到文件夹。",
-      "maybeUnsynced": "“{{name}}”可能还有改动没同步到服务器，都留在这台电脑上：加回名单、重新登录后会接着同步。要现在带走，就先保存到文件夹。",
-      "signIn": "重新登录"
-    },
-    "waiting": {
-      "title": "你还不在这台服务器的名单里",
-      "ask": "把下面的 GitHub 用户名发给 {{name}}，请对方在“设置 › 服务器”里把你加进名单，加好以后点“再试一次”。",
-      "askNobody": "把下面的 GitHub 用户名发给部署这台服务器的人，请对方把你加进名单，加好以后点“再试一次”。",
-      "yourName": "你的 GitHub 用户名",
-      "copy": "复制用户名",
-      "copied": "已复制。",
-      "selected": "没能复制，已选中用户名，按 {{keys}} 复制。",
-      "notYet": "名单里还没有你。加好以后再试一次。",
-      "busy": "试得太频繁了，过一会儿再试。",
-      "busyFor": "试得太频繁了，约 {{count}} 分钟后再试。",
-      "failed": "服务器出了问题，没能核对。稍后再试。",
-      "unreachable": "连不上服务器。检查网络，或者确认服务器还开着，再试一次。",
-      "tryAgain": "再试一次",
-      "other": "用别的 GitHub 账号"
-    }
-  },
-  "saveToFolder": {
-    "action": "保存到文件夹…",
-    "again": {
-      "title": "保存「{{name}}」",
-      "message": "上次保存在文件夹「{{folder}}」。会替换里面这个项目的文件，文件夹里别的文件不动。",
-      "replace": "替换",
-      "elsewhere": "换一个文件夹…"
-    },
-    "otherProject": {
-      "title": "「{{folder}}」里是另一个项目",
-      "message": "这个文件夹里的项目不是这一个，什么都没有写。请换一个空文件夹，或者里面没有项目的文件夹。"
-    },
-    "progress": "正在保存「{{name}}」…",
-    "denied": "没能写入文件夹「{{folder}}」：浏览器没有允许。",
-    "failed": "没能保存「{{name}}」：文件夹读不出来，请换一个再试。",
-    "cancelled": "保存取消了。文件夹「{{folder}}」里写到一半的内容留着，里面有一份“{{file}}”。",
-    "stopped": "保存没有完成。文件夹「{{folder}}」里写到一半的内容留着，里面有一份“{{file}}”。可以再保存一次。",
-    "done": {
-      "title": "已保存到「{{folder}}」",
-      "message": "这是一份复制，之后的改动不会自动写进去。",
-      "missing": "有 {{count}} 个素材这台电脑上没有，没有写进去：{{files}}。",
-      "openOffline": "在离线模式里打开",
-      "ok": "好"
-    },
-    "downloadAction": "下载压缩包…",
-    "hasProject": "文件夹「{{folder}}」里已经有一个项目。是这个项目的复制时，会替换里面这个项目的文件，别的文件不动；是另一个项目时什么都不写。",
-    "hasCopy": "文件夹「{{folder}}」里是这个项目的一份复制。会替换里面这个项目的文件，文件夹里别的文件不动。"
-  },
-  "online": {
-    "needed": {
-      "title": "这需要登录",
-      "message": "“{{what}}”要登录后才能用：登录就是在线模式，项目存在服务器上。",
-      "hint": "登录后可用",
-      "none": "这个网站没有在线模式，只能离线使用。"
-    },
-    "readOnly": "连不上服务器，现在只能看，连上以后才能改。"
+  "opening": {
+    "title": "正在打开「{{name}}」",
+    "log": "读这台电脑上的记录",
+    "folder": "和文件夹对比"
   }
 }

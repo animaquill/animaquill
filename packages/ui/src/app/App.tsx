@@ -1,8 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import type { i18n } from "i18next";
-import { ErrorPrompt } from "../diagnostics/ErrorPrompt.tsx";
-import promptStyles from "../diagnostics/ErrorPrompt.module.css";
 import { OpeningView } from "./OpeningView.tsx";
 import { DockArea } from "../dock/DockArea.tsx";
 import { PlaybackClock } from "../timeline/PlaybackClock.tsx";
@@ -15,7 +13,6 @@ import { LocalAiGuideHost } from "../local-ai/LocalAiGuide.tsx";
 import styles from "./App.module.css";
 import { WorkbenchContext, useSession } from "./context.ts";
 import { NotificationList } from "./NotificationList.tsx";
-import { ReadOnlyBar } from "./ReadOnlyBar.tsx";
 import { StartPage } from "./StartPage.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { TitleBar } from "./TitleBar.tsx";
@@ -42,37 +39,38 @@ class AppBoundary extends Component<{ workbench: Workbench; children: ReactNode 
   override render() {
     if (!this.state.failed) return this.props.children;
     const { workbench } = this.props;
-    const { t, layout, session } = workbench;
+    const { t, layout, session, errors } = workbench;
+    const [caught] = errors.getSnapshot().errors;
     return (
-      <>
-        <div className={styles.crashed} role="alert">
-          <h1>{t("app.crashed")}</h1>
-          <p>{t("app.crashedHint")}</p>
-          <div>
-            <button type="button" onClick={() => location.reload()}>
-              {t("app.reload")}
-            </button>
+      <div className={styles.crashed} role="alert">
+        <h1>{t("app.crashed")}</h1>
+        <p>{t("app.crashedHint")}</p>
+        <div>
+          <button type="button" onClick={() => location.reload()}>
+            {t("app.reload")}
+          </button>
+          <button
+            type="button"
+            onClick={() => void layout.forget().finally(() => location.reload())}
+          >
+            {t("app.resetAndReload")}
+          </button>
+          {/* The project opens again after a reload, so if it is the cause this is the way out. */}
+          {session.store && (
             <button
               type="button"
-              onClick={() => void layout.forget().finally(() => location.reload())}
+              onClick={() => void session.close().finally(() => location.reload())}
             >
-              {t("app.resetAndReload")}
+              {t("app.closeAndReload")}
             </button>
-            {/* The project opens again after a reload, so if it is the cause this is the way out. */}
-            {session.store && (
-              <button
-                type="button"
-                onClick={() => void session.close().finally(() => location.reload())}
-              >
-                {t("app.closeAndReload")}
-              </button>
-            )}
-          </div>
+          )}
+          {caught && (
+            <button type="button" onClick={() => void workbench.copyReport(caught.report)}>
+              {t("diagnostics.copy")}
+            </button>
+          )}
         </div>
-        <div className={promptStyles.corner}>
-          <ErrorPrompt workbench={workbench} />
-        </div>
-      </>
+      </div>
     );
   }
 }
@@ -83,7 +81,6 @@ function Content() {
   return (
     <div className={styles.body}>
       <PlaybackClock />
-      <ReadOnlyBar />
       <main className={styles.dock}>
         <DockArea />
         <OpeningView />

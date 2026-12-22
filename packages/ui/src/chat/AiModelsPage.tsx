@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type DragEvent } from "react
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { AddServicePicker } from "./AddService.tsx";
-import { ServiceAvatar, isServiceOn, stateOf, useUnreadableKeys } from "./aiParts.tsx";
+import { ServiceAvatar, isServiceOn, stateOf } from "./aiParts.tsx";
 import styles from "./AiSettings.module.css";
 import { CapabilityIcon, capabilityOf } from "./CapabilityIcon.tsx";
 import { failureText } from "./failure.ts";
@@ -14,10 +14,10 @@ import { ServiceDetail } from "./ServiceDetail.tsx";
 import type { ServiceModel } from "./settings.ts";
 
 /**
- * The group of AI models in the settings, as pi-web's Models (docs/design/settings-and-
- * properties.md of AnimaQuill Cloud, 6): a tree on the left, the services with, under those of
- * one's own, their models, "＋ 模型" under each and "＋ 添加服务" at the bottom; on the right what is
- * picked in it. Where the settings are narrow, one at a time: the tree, then what was picked.
+ * The group of AI models in the settings, as pi-web's Models: a tree on the left, the services
+ * with, under those of one's own, their models, "＋ 模型" under each and "＋ 添加服务" at the
+ * bottom; on the right what is picked in it. Where the settings are narrow, one at a time: the
+ * tree, then what was picked.
  */
 export function AiModelsPage() {
   const workbench = useWorkbench();
@@ -78,15 +78,10 @@ export function AiModelsPage() {
     >
       {snapshot.held && (
         <p className={styles.held} role="alert" data-testid="ai-held">
-          {t(`ai.held.${snapshot.held}`)}
-          {snapshot.resettable && (
-            <>
-              {" "}
-              <button type="button" className={styles.link} onClick={() => void reset()}>
-                {t("ai.held.reset")}
-              </button>
-            </>
-          )}
+          {t(`ai.held.${snapshot.held}`)}{" "}
+          <button type="button" className={styles.link} onClick={() => void reset()}>
+            {t("ai.held.reset")}
+          </button>
         </p>
       )}
       {/* With no service yet, the page is the picker alone. */}
@@ -171,7 +166,6 @@ function Tree(props: {
   const { ai } = useWorkbench();
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
-  const unreadable = useUnreadableKeys();
   const [dragged, setDragged] = useState<string | undefined>();
   const held = snapshot.held !== undefined;
   // Services of the catalog above, those of one's own below the line; each kept in its order.
@@ -205,7 +199,7 @@ function Tree(props: {
   };
 
   const node = (service: ServiceConfig, index: number, group: readonly ServiceConfig[]) => {
-    const state = stateOf(snapshot, service, unreadable);
+    const state = stateOf(snapshot, service);
     const failure = snapshot.failing.get(service.id);
     const custom = isCustom(service);
     const off = !isServiceOn(service);
@@ -262,10 +256,7 @@ function Tree(props: {
               title={
                 state === "failed" && failure
                   ? `${t("ai.status.failed")} · ${t(`ai.testFailed.${failure.kind}`)}\n${
-                      failureText(t, failure, {
-                        relayed: service.route === "relay",
-                        canRelay: ai.canRelay,
-                      }).advice
+                      failureText(t, failure, service).advice
                     }`
                   : t(`ai.status.${state}`)
               }

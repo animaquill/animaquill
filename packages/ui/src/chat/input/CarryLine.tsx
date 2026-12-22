@@ -7,10 +7,10 @@ import { formatTimecode } from "../../timeline/frames.ts";
 import styles from "./input.module.css";
 
 /**
- * "带上" at the top of the card, over the words, as the context of VS Code's chat is (docs/design/
- * chat-panel.md of AnimaQuill Cloud, 3.5): what a message sent now keeps of the editor, which AI can
- * read (`aq_selection_read`, decision of 2026-11-15) — the clips selected and the playhead, an icon
- * and a short name each. Pointed at, the clips light up on the timeline.
+ * "带上" at the top of the card, over the words, as the context of VS Code's chat is: what a
+ * message sent now keeps of the editor, which AI can read (`aq_selection_read`, decision of
+ * 2026-11-15) — the clips selected and the playhead, an icon and a short name each. Pointed at, the
+ * clips light up on the timeline.
  *
  * Both go with a message or neither does, as AI is told "the user did not share the selection" of
  * all of it: so they are one tag, and its × takes them off. Off, the tag stays, slanted and struck

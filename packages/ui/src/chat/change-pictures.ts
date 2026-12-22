@@ -2,10 +2,9 @@ import type { StillFailure } from "@animaquill/render";
 import type { PictureSide, PicturesAnswer, PicturesRequest } from "../look/looks.ts";
 
 /**
- * The pictures before and after a change that the card of a task shows (S-D1): rendered when a
- * line opens, and kept in memory only, by what they are of and the revision of the project, for
- * as long as they are among the last few looked at. Nothing goes to the conversation, the disk or
- * AI.
+ * The pictures before and after a change that the card of a task shows: rendered when a line opens,
+ * and kept in memory only, by what they are of and the revision of the project, for as long as they
+ * are among the last few looked at. Nothing goes to the conversation, the disk or AI.
  */
 
 /** A picture by its address, for as long as it is kept, or why there is none. */

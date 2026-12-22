@@ -1,7 +1,7 @@
 import type { ChatEntry } from "@animaquill/agent";
-import { objectKey, type ProjectState, type ProjectStore } from "@animaquill/core";
+import type { ProjectStore } from "@animaquill/core";
 import { scoped } from "@animaquill/host";
-import type { BridgeSession, ObjectChange } from "@animaquill/tools";
+import type { BridgeSession } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { summaryOf, type TurnChange } from "../chat/summary.ts";
 import { changeLine } from "../chat/change-line.ts";
@@ -58,57 +58,11 @@ export function toolName(t: TFunction, client: ToolClient | undefined): string {
   return client?.name ?? t("localAi.tools.unknown");
 }
 
-export const asTurnChange = (change: ObjectChange): TurnChange => ({
-  key: objectKey({
-    kind: change.kind,
-    id: change.id,
-    ...(change.timeline !== undefined && { timeline: change.timeline }),
-  }),
-  kind: change.kind,
-  id: change.id,
-  ...(change.timeline !== undefined && { timeline: change.timeline }),
-  ...(change.name !== undefined && { name: change.name }),
-  change: change.change,
-  fields: change.fields ?? [],
-  ...(change.lines && { lines: change.lines }),
-});
-
-/** A value of the project's own fields, in a few characters. */
-function valueText(value: unknown): string {
-  if (value === undefined) return "none";
-  const text = typeof value === "string" ? value : JSON.stringify(value);
-  return [...text].length > 40 ? `${[...text].slice(0, 39).join("")}…` : text;
-}
-
 /**
- * The fields of the project itself that a merge changed, such as its name: the tools tell only
- * that the project changed, as its fields are not under an id.
- */
-export function withProjectFields(
-  change: TurnChange,
-  merge: { readonly paths: readonly (readonly string[])[]; readonly before: ProjectState },
-  after: ProjectState,
-): TurnChange {
-  if (change.kind !== "project" || change.fields.length > 0) return change;
-  const fields = [
-    ...new Set(merge.paths.filter(([top]) => top === "manifest").map(([, field]) => field)),
-  ].flatMap((field) => {
-    if (field === undefined) return [];
-    const before = (merge.before.manifest as Record<string, unknown>)[field];
-    const now = (after.manifest as Record<string, unknown>)[field];
-    return JSON.stringify(before) === JSON.stringify(now)
-      ? []
-      : [{ path: field, before: valueText(before), after: valueText(now) }];
-  });
-  return { ...change, fields };
-}
-
-/**
- * What AI tools on this computer do to the open project through `animaquill mcp`
- * (docs/design/online-offline.md of AnimaQuill Cloud, 5; mcp.md 6.16a): who is connected, as the
- * relay says; what each batch they changed, told in one notice that keeps counting while the batch
- * goes on rather than one notice a change; the clips of the latest batch for the timeline; and who
- * changed the project lately, for the settings.
+ * What AI tools on this computer do to the open project through `animaquill mcp`: who is connected,
+ * as the relay says; what each batch they changed, told in one notice that keeps counting while the
+ * batch goes on rather than one notice a change; the clips of the latest batch for the timeline;
+ * and who changed the project lately, for the settings.
  */
 export class ToolActivity {
   readonly #options: ToolActivityOptions;

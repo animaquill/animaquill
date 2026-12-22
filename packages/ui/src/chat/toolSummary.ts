@@ -233,8 +233,8 @@ export const toolErrorCode = (result: ToolEntry): string | undefined =>
 
 /**
  * Why a change did not happen that is no failure, as people chose it: they asked for a plan first
- * (`plan-first`), they did not allow it, or one before it in the same answer (S-D4), or the task
- * stopped while it waited for them. It shows as any other call, not red.
+ * (`plan-first`), they did not allow it, or one before it in the same answer, or the task stopped
+ * while it waited for them. It shows as any other call, not red.
  */
 export function heldWhy(
   result: ToolEntry | undefined,

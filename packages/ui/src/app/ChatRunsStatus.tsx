@@ -19,10 +19,9 @@ const noop = () => () => {};
 const NOTHING: ConversationSnapshot = { entries: [], running: undefined, last: undefined };
 
 /**
- * The conversations of the chat whose tasks run, also those it does not show
- * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 1): "「剪开场」在跑", or how many run; a press
- * lists them, each with what it does now and for how long, to go to it or stop it, and all of them
- * stop at once from there.
+ * The conversations of the chat whose tasks run, also those it does not show: "「剪开场」在跑", or
+ * how many run; a press lists them, each with what it does now and for how long, to go to it or
+ * stop it, and all of them stop at once from there.
  */
 export function ChatRunsStatus() {
   const { chat } = useWorkbench();

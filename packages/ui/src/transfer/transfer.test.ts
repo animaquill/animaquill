@@ -4,7 +4,6 @@ import { hashFile } from "@animaquill/media";
 import {
   createProject,
   documentSchema,
-  lfsPointer,
   readProject,
   stringifyDocument,
   type Asset,
@@ -96,7 +95,6 @@ async function addAsset(
     name: `${id}.bin`,
     kind: "video",
     path: `assets/${id}.bin`,
-    storage: "local",
     hash,
     size: file.size,
     ...fields,
@@ -177,7 +175,7 @@ function projectFiles(change: (files: Map<string, string>) => void = () => {}) {
 }
 
 function withAsset(fields: Partial<Asset>, extra: readonly [string, Blob | string][] = []) {
-  const asset = { kind: "video", path: "assets/a.mp4", storage: "local", ...fields };
+  const asset = { kind: "video", path: "assets/a.mp4", ...fields };
   const files: Map<string, string | Blob> = projectFiles((texts) =>
     texts.set("assets.json", stringifyDocument({ assets: { clip: asset } })),
   );
@@ -312,7 +310,7 @@ describe("exporting", () => {
     const files: Map<string, string> = projectFiles((texts) => {
       texts.set("scenes/s/scene.json", stringifyDocument(scene));
       texts.set("scenes/s/logo.svg", svg);
-      const asset = { kind: "image", path: "scenes/s/logo.svg", storage: "local", hash };
+      const asset = { kind: "image", path: "scenes/s/logo.svg", hash };
       texts.set("assets.json", stringifyDocument({ assets: { logo: asset } }));
     });
     const window = setup();
@@ -334,7 +332,6 @@ describe("exporting", () => {
     const asset = {
       kind: "image",
       path: "scenes/s/logo.svg",
-      storage: "local",
       hash: await hashFile(new Blob([svg])),
     };
     window.session.store?.execute({ type: "asset.add", params: { id: "logo", asset } });
@@ -358,7 +355,7 @@ describe("exporting", () => {
     const window = setup();
     await window.session.create("我的项目");
     window.session.store?.importFile("scenes/s/logo.svg", "<svg/>", { origin: USER });
-    const asset = { kind: "image", path: "scenes/s/logo.svg", storage: "local" };
+    const asset = { kind: "image", path: "scenes/s/logo.svg" };
     window.session.store?.execute({ type: "asset.add", params: { id: "logo", asset } });
     const { notice } = await exportTo(window);
     expect(notice.details?.[0]?.items).toEqual(["scenes/s/logo.svg"]);
@@ -666,18 +663,14 @@ describe("importing", () => {
     expect(report?.name).toBe("原子是什么");
 
     expect(report?.skipped).toEqual(["制作笔记/分镜.md"]);
-    // What can come from where it is kept is not missing. An address alone is not enough: nothing
-    // could check what came from there.
     expect(report?.missing).toEqual([
       "assets/fonts/sans.woff2",
+      "采访",
       "assets/logo.svg",
+      "assets/voice/en.flac",
+      "assets/voice/zh.flac",
       "assets/raw.mov",
       "assets/loop.wav",
-    ]);
-    expect(report?.elsewhere).toEqual([
-      { name: "采访", storage: "lfs" },
-      { name: "assets/voice/en.flac", storage: "platform" },
-      { name: "assets/voice/zh.flac", storage: "lfs" },
     ]);
 
     const { target } = await exportTo(window, new MemoryTarget());
@@ -917,36 +910,6 @@ describe("files that are missing or different", () => {
     expect(notice.message).toContain("“缺失的资源”里重新找到文件");
   });
 
-  it("says of a file it does not have where it can come from, when it exports", async () => {
-    const window = setup();
-    const hash = await hashFile(CONTENT);
-    const asset = { name: "采访.mp4", hash, size: CONTENT.size, storage: "platform" } as const;
-    await importFrom(window, withAsset(asset));
-    const { notice } = await exportTo(window);
-    expect(notice.details?.map(({ title }) => title)).toEqual([
-      "这些素材的文件不在这个浏览器里，没有导出，可以从它们存放的地方下载（1）",
-    ]);
-    expect(notice.details?.[0]?.items).toEqual(["采访.mp4：可以从云端空间下载"]);
-  });
-
-  it("says which files can come from where they are kept, and calls none of them missing", async () => {
-    const window = setup();
-    const hash = await hashFile(CONTENT);
-    const asset = { name: "采访.mp4", hash, size: CONTENT.size, storage: "platform" } as const;
-    const report = await importFrom(window, withAsset(asset));
-    expect(report?.missing).toEqual([]);
-    expect(report?.elsewhere).toEqual([{ name: "采访.mp4", storage: "platform" }]);
-
-    const announcing = window.transfer.announceImport(report as never);
-    const notice = await window.readDialog();
-    await announcing;
-    expect(notice.details?.[0]).toEqual({
-      title: "这些素材的文件不在文件夹里，可以从它们存放的地方下载（1）",
-      items: ["采访.mp4：可以从云端空间下载"],
-    });
-    expect(notice.message).not.toContain("缺失的资源");
-  });
-
   it("does not take in a file that is not the file the project knows", async () => {
     const window = setup();
     const hash = await hashFile(new Blob(["别的内容"]));
@@ -963,20 +926,19 @@ describe("files that are missing or different", () => {
   });
 
   it("takes the pointer of Git LFS to a file, as a clone without Git LFS has it, for a file that is not there, not for a damaged one", async () => {
+    const pointerTo = (hash: string) =>
+      `version https://git-lfs.github.com/spec/v1\noid sha256:${Buffer.from(hash.slice("sha256-".length), "base64url").toString("hex")}\nsize ${CONTENT.size}\n`;
     const window = setup();
     const hash = await hashFile(CONTENT);
-    const asset = { name: "采访.mp4", hash, size: CONTENT.size, storage: "lfs" } as const;
-    const pointer = lfsPointer(hash, CONTENT.size)!;
-    const report = await importFrom(window, withAsset(asset, [["assets/a.mp4", pointer]]));
+    const asset = { name: "采访.mp4", hash, size: CONTENT.size };
+    const report = await importFrom(window, withAsset(asset, [["assets/a.mp4", pointerTo(hash)]]));
     expect(report?.damaged).toEqual([]);
-    expect(report?.missing).toEqual([]);
-    expect(report?.elsewhere).toEqual([{ name: "采访.mp4", storage: "lfs" }]);
+    expect(report?.missing).toEqual(["采访.mp4"]);
     expect(await window.library.media(idOf(window)).get(hash)).toBeUndefined();
     expect(window.library.files.size).toBe(0);
     // The pointer to another file is another file.
-    const other = setup();
-    const wrong = lfsPointer(await hashFile(new Blob(["别的内容"])), CONTENT.size)!;
-    const damaged = await importFrom(other, withAsset(asset, [["assets/a.mp4", wrong]]));
+    const wrong = pointerTo(await hashFile(new Blob(["别的内容"])));
+    const damaged = await importFrom(setup(), withAsset(asset, [["assets/a.mp4", wrong]]));
     expect(damaged?.damaged).toEqual(["采访.mp4"]);
   });
 
@@ -1027,7 +989,7 @@ describe("files that are missing or different", () => {
 
   it("does not call a file missing that another asset brought in", async () => {
     const hash = await hashFile(CONTENT);
-    const shared = { kind: "video", storage: "local", hash };
+    const shared = { kind: "video", hash };
     const files: Map<string, string | Blob> = projectFiles((texts) => {
       const assets = {
         here: { ...shared, path: "assets/a.mp4" },
@@ -1268,7 +1230,7 @@ describe("a folder with broken files", () => {
     it("can be stopped after people said yes, with nothing left of it", async () => {
       const window = setup();
       const hash = await hashFile(CLIP);
-      const asset = { kind: "video", path: "assets/a.mp4", storage: "local", hash };
+      const asset = { kind: "video", path: "assets/a.mp4", hash };
       const files: Map<string, string | Blob> = projectFiles((texts) => {
         texts.set("notes.json", BROKEN);
         texts.set("assets.json", stringifyDocument({ assets: { a: asset } }));
@@ -1448,7 +1410,7 @@ describe("a folder with broken files", () => {
       // The clip is still there, and people can bring the file in again.
       const added = window.session.store?.execute({
         type: "asset.add",
-        params: { id: "film", asset: { path: "assets/a.mp4", kind: "video", storage: "local" } },
+        params: { id: "film", asset: { path: "assets/a.mp4", kind: "video" } },
       });
       expect(added?.ok).toBe(true);
       await comesBackWhole(window);

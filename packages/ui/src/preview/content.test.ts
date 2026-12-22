@@ -18,7 +18,7 @@ function setup() {
     if (!result.ok) throw new Error(`${result.error.code}: ${JSON.stringify(result.error.params)}`);
   };
   const scene = { name: "a", entry: "index.html", runtime: 1 };
-  const asset = (hash: string) => ({ kind: "image", path: "a.png", storage: "local", hash });
+  const asset = (hash: string) => ({ kind: "image", path: "a.png", hash });
   run("asset.add", { id: "logo", asset: asset("sha256-logo") });
   run("asset.add", { id: "secret", asset: asset("sha256-secret") });
   run("scene.add", {

@@ -20,7 +20,10 @@ import { encodeStrip, stripCount, StripMaker } from "./strips.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
 import type { FolderAssets } from "../folder/assets.ts";
 
-/** Peaks are worked out from a file. A new way of doing that gets a new key, and old ones stay unused. */
+/**
+ * Peaks are worked out from a file. A new way of doing that gets a new key, and old ones stay
+ * unused.
+ */
 const peaksKey = (hash: string) => `peaks-1:${hash}`;
 
 const stripKey = (hash: string) => `strip-1:${hash}`;
@@ -52,11 +55,6 @@ export interface MediaMessages {
   readFailed(name: string): void;
   /** The file that took the place of the file of an asset is another kind of file. */
   otherKind(name: string): void;
-  /**
-   * The project cannot be edited now, see `ProjectStore.readOnly`: nothing came in, and nothing
-   * was copied into its folder.
-   */
-  readOnly(): void;
 }
 
 /** Why a file did not get into the project folder. */
@@ -339,10 +337,6 @@ export class MediaLibrary {
     const store = this.#store;
     const asset = store?.getState().assets?.[assetId];
     if (!store || !asset) return false;
-    if (store.readOnly) {
-      this.#messages.readOnly();
-      return false;
-    }
     const folder = this.#folder();
     let file: File;
     let place: { readonly path: string; readonly hash: string } | undefined;
@@ -452,11 +446,6 @@ export class MediaLibrary {
   /** One at a time, because each one is read into memory. A file that fails does not stop others. */
   async importFiles(files: readonly File[]): Promise<readonly string[]> {
     const store = this.#session.store;
-    // Nothing goes into the folder of a project that cannot take it in.
-    if (store?.readOnly && files.length > 0) {
-      this.#messages.readOnly();
-      return [];
-    }
     const ids: string[] = [];
     this.#setImporting(this.#importing + files.length);
     for (const [index, file] of files.entries()) {
@@ -485,10 +474,6 @@ export class MediaLibrary {
     const store = this.#session.store;
     const folder = this.#folder();
     if (!store || !folder) return [];
-    if (store.readOnly && paths.length > 0) {
-      this.#messages.readOnly();
-      return [];
-    }
     const ids: string[] = [];
     this.#setImporting(this.#importing + paths.length);
     for (const path of paths) {
@@ -550,7 +535,6 @@ export class MediaLibrary {
       name: file.name,
       kind: facts.kind,
       path: `assets/${id}${extension ? `.${extension}` : ""}`,
-      storage: "local",
       hash,
       size: file.size,
       info: infoOf(facts),
@@ -581,27 +565,6 @@ export class MediaLibrary {
       for (const listener of this.#restoredListeners) listener(hash);
       this.#emitter.emit();
     }
-  }
-
-  /**
-   * The file of a hash came for the open project in this browser, as a download, checked to be that
-   * file: it is kept, and whatever looked for it looks again. Resolves to whether it was kept for the
-   * project that is still open.
-   */
-  async fileArrived(hash: string, file: Blob): Promise<boolean> {
-    const store = this.#store;
-    if (!store) return false;
-    const media = this.#media(store);
-    if (!(await media.get(hash))) await media.put(hash, file);
-    if (this.#session.store !== store) return false;
-    for (const [id, asset] of Object.entries(store.getState().assets ?? {}))
-      if (asset.hash !== undefined && isSameHash(asset.hash, hash)) this.#dropUrl(id);
-    this.#peaks.delete(hash);
-    this.#strips.delete(hash);
-    this.#restored += 1;
-    for (const listener of this.#restoredListeners) listener(hash);
-    this.#emitter.emit();
-    return true;
   }
 
   #media(store: ProjectStore) {
@@ -711,7 +674,6 @@ export class MediaLibrary {
       name: file.name,
       kind: facts.kind,
       path,
-      storage: "local",
       hash,
       size: file.size,
       info: infoOf(facts),

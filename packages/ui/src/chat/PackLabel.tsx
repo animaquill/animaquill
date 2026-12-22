@@ -8,10 +8,10 @@ import { labelParts, labelText, originIn, originOf } from "./packText.ts";
 
 /**
  * The label of a model pack: its name, which an ellipsis shortens where it is long, and where it is
- * from, "(内置)", "(pipi)", always whole and dimmer (docs/design/settings-and-properties.md 7.3).
- * Where it is from only the editor says, and a name has no brackets or colons, so no name can make
- * up a second one. `auto` puts "自动：" before it, for the pack a model gets when people choose none.
- * `source` is for a pack not installed yet, as the install dialog has it.
+ * from, "(内置)", "(pipi)", always whole and dimmer. Where it is from only the editor says, and a
+ * name has no brackets or colons, so no name can make up a second one. `auto` puts "自动：" before
+ * it, for the pack a model gets when people choose none. `source` is for a pack not installed yet,
+ * as the install dialog has it.
  */
 export function PackLabel(props: {
   readonly pack: Pick<ModelPack, "id" | "name" | "builtin">;

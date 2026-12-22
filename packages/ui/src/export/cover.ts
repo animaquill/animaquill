@@ -1,13 +1,11 @@
 import { timelineLength, type ProjectState, type ProjectStore } from "@animaquill/core";
-import { COVER_BYTES, coverEtag, type CoverAccess, type CoverStore } from "@animaquill/host";
+import { COVER_BYTES, coverEtag, type CoverStore } from "@animaquill/host";
 import { parseTime, toSeconds } from "@animaquill/schema";
 
 /**
- * The cover of a project for its card on the start page, see the design of the start page
- * (docs/design/start-and-cloud.md of AnimaQuill Cloud), 6.4, and its plan, 8.2. The editor makes
- * one while people leave it alone: a frame of the main timeline, as the still export draws it, made
- * small, kept in this browser (`Host.covers`) and, for a project of the platform, sent there too
- * (`CloudAccess.cover`). It never gets in the way: not while the preview plays, an export runs, a
+ * The cover of a project for its card on the start page. The editor makes one while people leave it
+ * alone: a frame of the main timeline, as the still export draws it, made small and kept in this
+ * browser (`Host.covers`). It never gets in the way: not while the preview plays, an export runs, a
  * dialog is open or the page is in the background; not in the project, its undo or its changes;
  * and when it fails nobody hears of it.
  */
@@ -34,7 +32,7 @@ export const COVER_TIMING: CoverTiming = {
 export const COVER_SIDE = 480;
 /** The qualities a cover is tried at, until it is small enough, see `COVER_BYTES`. */
 export const COVER_QUALITIES: readonly number[] = [0.75, 0.6, 0.45, 0.3];
-/** WebP where the browser makes it, JPEG where not, as Safari: the platform takes both. */
+/** WebP where the browser makes it, JPEG where not, as Safari. */
 const COVER_TYPES = ["image/webp", "image/jpeg"] as const;
 
 /** How large a cover of a picture of `width` × `height` is: its longer side `COVER_SIDE`. */
@@ -89,7 +87,7 @@ export interface CoverShot {
  * The moment a cover shows, and how long the main timeline is: the frame the project chose for its
  * cover (`cover` of animaquill.json, which the project properties set), where it is still on its
  * timeline; else one second into the main timeline, past a fade from black, or the middle of a
- * shorter one, see the plan, 8.2. Undefined for a project without a timeline.
+ * shorter one. Undefined for a project without a timeline.
  */
 export function coverShotOf(
   state: ProjectState,
@@ -132,140 +130,6 @@ export async function versionOf(store: Pick<ProjectStore, "stateVector" | "delet
   return [...digest.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// ---- sending covers to the platform
-
-export interface CoverUploadsOptions {
-  readonly covers: CoverStore;
-  readonly cloud: Pick<CoverAccess, "put" | "duration">;
-  /** How long until a cover the editor made of the same project is sent again. */
-  readonly everyMs?: number;
-  /**
-   * How long at least between two of the same project as people leave it: often enough that the
-   * start page elsewhere has it, not so often that going in and out sends one each time.
-   */
-  readonly leavingMs?: number;
-  readonly now?: () => number;
-}
-
-/**
- * How soon a cover goes: one the editor made while people work, one it made as they left the
- * project, or one they chose themselves, which goes at once (the platform counts those apart).
- */
-export type CoverUrgency = "auto" | "leaving" | "chosen";
-
-/** One the editor made goes every ten minutes at most, see `CoverUploads`. */
-export const COVER_UPLOAD_MS = 10 * 60_000;
-/** As people leave a project, once a minute at most: the platform takes no more. */
-export const COVER_LEAVING_MS = 60_000;
-
-interface Waiting {
-  project: string;
-  at: number;
-  timer?: ReturnType<typeof setTimeout>;
-}
-
-/**
- * Sends the covers of projects of the platform there, for the start page on other computers: the
- * one kept in this browser, and never one the platform took from here already (`ProjectCover.sent`).
- * One the editor made goes every ten minutes at most for a project, one made as people left it a
- * minute after the last at the earliest, one people chose at once. For as long as the page is open;
- * a cover that did not get there is sent the next time the project opens. Nobody hears of it when
- * it fails.
- */
-export class CoverUploads {
-  readonly #options: CoverUploadsOptions;
-  /** What waits to be sent, by the key the browser keeps it by. */
-  readonly #waiting = new Map<string, Waiting>();
-  readonly #sending = new Set<string>();
-  /** When each project of the platform was last sent. */
-  readonly #last = new Map<string, number>();
-  #closed = false;
-
-  constructor(options: CoverUploadsOptions) {
-    this.#options = options;
-  }
-
-  get #now(): number {
-    return (this.#options.now ?? Date.now)();
-  }
-
-  #gap(urgency: CoverUrgency): number {
-    if (urgency === "chosen") return 0;
-    if (urgency === "leaving") return this.#options.leavingMs ?? COVER_LEAVING_MS;
-    return this.#options.everyMs ?? COVER_UPLOAD_MS;
-  }
-
-  /** Sends the cover kept by `key` to the project `project` of the platform, when it may. */
-  offer(key: string, project: string, urgency: CoverUrgency = "auto"): void {
-    if (this.#closed) return;
-    const at = (this.#last.get(project) ?? -Infinity) + this.#gap(urgency);
-    const waiting = this.#waiting.get(key);
-    if (waiting) {
-      waiting.project = project;
-      // Sooner than it was going to: as people leave, or chose one.
-      if (at >= waiting.at) return;
-      clearTimeout(waiting.timer);
-    }
-    this.#later(key, project, at);
-  }
-
-  close(): void {
-    this.#closed = true;
-    for (const { timer } of this.#waiting.values()) clearTimeout(timer);
-    this.#waiting.clear();
-  }
-
-  #later(key: string, project: string, at: number): void {
-    const waiting: Waiting = { project, at };
-    this.#waiting.set(key, waiting);
-    waiting.timer = setTimeout(() => void this.#send(key, waiting), Math.max(0, at - this.#now));
-  }
-
-  async #send(key: string, waiting: Waiting): Promise<void> {
-    if (this.#waiting.get(key) !== waiting || this.#closed) return;
-    // One at a time for a key: the next waits for this one.
-    if (this.#sending.has(key)) {
-      this.#later(key, waiting.project, this.#now + 1000);
-      return;
-    }
-    this.#waiting.delete(key);
-    const { project } = waiting;
-    const { covers, cloud } = this.#options;
-    this.#sending.add(key);
-    try {
-      const cover = (await covers.read([key])).get(key);
-      if (!cover) return;
-      const { durationMs } = cover;
-      if (cover.sent === cover.etag) {
-        // The platform has the picture. Where people chose it, what the editor makes goes there
-        // only as how long the timeline is now: without the picture, as often as its covers.
-        if (!cover.chosen || durationMs === undefined || cover.sentDurationMs === durationMs)
-          return;
-        this.#last.set(project, this.#now);
-        const said = await cloud.duration(project, durationMs);
-        if (said === "kept") await covers.sent(key, cover.etag, durationMs);
-        else if (said !== "missing" && !this.#waiting.has(key) && !this.#closed)
-          this.#later(key, project, this.#now + said.busy);
-        return;
-      }
-      this.#last.set(project, this.#now);
-      const put = await cloud.put(project, cover.picture, durationMs, {
-        chosen: cover.chosen === true,
-      });
-      // Also where the platform kept one people chose elsewhere: this one is not sent again.
-      if (put.kind === "kept") await covers.sent(key, cover.etag, durationMs);
-      else if (put.kind === "busy" && !this.#waiting.has(key) && !this.#closed)
-        this.#later(key, project, this.#now + put.retryAfterMs);
-      // "missing": not a project of whoever is signed in; "refused": never will be. Both stay here.
-    } catch (error) {
-      // Offline, or nobody is signed in: the next cover, or the next time it opens.
-      console.warn("A cover could not be sent", error);
-    } finally {
-      this.#sending.delete(key);
-    }
-  }
-}
-
 // ---- making covers of the open project
 
 export interface CoverMakerOptions {
@@ -287,12 +151,6 @@ export interface CoverMakerOptions {
   readonly isBusy: () => boolean;
   /** Whether a cover may be made as people leave the project: not while an export runs. */
   readonly mayLeave?: () => boolean;
-  /**
-   * The project of the platform the open project is, where its cover goes there too: undefined for
-   * any other, and one that cannot be edited now, as its repository cannot be used.
-   */
-  readonly sendTo?: () => string | undefined;
-  readonly uploads?: CoverUploads;
   readonly timing?: Partial<CoverTiming>;
   readonly now?: () => number;
 }
@@ -354,7 +212,7 @@ export class CoverMaker {
     if (this.#options.mayLeave && !this.#options.mayLeave()) return;
     clearTimeout(open.timer);
     open.timer = undefined;
-    void this.#make(open, true);
+    void this.#make(open);
   }
 
   /**
@@ -363,14 +221,6 @@ export class CoverMaker {
    */
   yieldNow(): void {
     this.#stopping?.abort(new DOMException("Something else needs the computer", "AbortError"));
-  }
-
-  /**
-   * The open project may have become one of the platform, as its link was read: a cover of it that
-   * did not get there yet goes now.
-   */
-  offerToPlatform(): void {
-    if (this.#open?.isLooked) this.#send(this.#open.key);
   }
 
   #follow = (): void => {
@@ -414,8 +264,6 @@ export class CoverMaker {
       ]);
       if (kept) open.lastAt = Math.max(open.lastAt, kept.at);
       if (kept?.made === version && open.changes === changes) open.shows = changes;
-      // One that did not get to the platform before goes now.
-      if (kept && kept.sent !== kept.etag) this.#send(open.key, kept.chosen ? "chosen" : "auto");
     } catch (error) {
       console.warn("The cover of the project could not be read", error);
     }
@@ -441,17 +289,11 @@ export class CoverMaker {
     void this.#make(open);
   }
 
-  #send(key: string, urgency: CoverUrgency = "auto"): void {
-    const project = this.#options.sendTo?.();
-    if (project !== undefined) this.#options.uploads?.offer(key, project, urgency);
-  }
-
-  async #make(open: Open, leaving = false): Promise<void> {
+  async #make(open: Open): Promise<void> {
     const { covers } = this.#options;
     const changes = open.changes;
     const shot = coverShotOf(open.store.getState(), open.key);
     if (!shot) return;
-    const project = this.#options.sendTo?.();
     this.#making = true;
     const lastAt = open.lastAt;
     open.lastAt = this.#now;
@@ -490,7 +332,7 @@ export class CoverMaker {
       if (!picture) return;
       const [etag, made] = await Promise.all([coverEtag(picture), version]);
       // In place of the one there was, unless people chose that one, see `CoverStore.made`.
-      const kept = await covers.made(open.key, {
+      await covers.made(open.key, {
         picture,
         at: this.#now,
         etag,
@@ -498,9 +340,6 @@ export class CoverMaker {
         made,
       });
       if (open.shows < changes) open.shows = changes;
-      // Where people chose the cover, only how long the timeline is goes, see `CoverUploads`.
-      if (project !== undefined && (!kept.chosen || kept.durationMs !== kept.sentDurationMs))
-        this.#options.uploads?.offer(open.key, project, leaving ? "leaving" : "auto");
     } catch (error) {
       // What gave way to something else is made again: not five minutes later for that.
       if (isYield(error)) open.lastAt = lastAt;

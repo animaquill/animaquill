@@ -6,7 +6,7 @@ import { clipAt, type ClipBox, type Row, type TimelineModel } from "./model.ts";
 /**
  * Where an effect that people pick in the effects tab goes on the timeline, and the commands that
  * put it there: dragged onto a clip, or clicked with clips selected. It goes last in the list of
- * each. See docs/design/resource-panels.md, section 4. Nothing here touches the DOM or the project.
+ * each. Nothing here touches the DOM or the project.
  */
 
 /**

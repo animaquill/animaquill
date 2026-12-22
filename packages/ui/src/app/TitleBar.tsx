@@ -10,7 +10,6 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { TrialStatus } from "../properties/TrialStatus.tsx";
 import { formatCombo } from "../workbench/keys.ts";
-import { AccountMenu, OfflineSignIn } from "./AccountMenu.tsx";
 import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
 import { Menu, PopupMenu } from "./Menu.tsx";
 import styles from "./TitleBar.module.css";
@@ -149,11 +148,6 @@ export function TitleBar() {
         >
           <Settings size={15} />
         </button>
-        {workbench.account ? (
-          <AccountMenu account={workbench.account} />
-        ) : (
-          workbench.canGoOnline && <OfflineSignIn />
-        )}
       </div>
     </header>
   );

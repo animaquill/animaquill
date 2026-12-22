@@ -9,9 +9,9 @@ import styles from "./input.module.css";
 const SHOWN = 3;
 
 /**
- * The messages that go after the task that runs, over the box (docs/design/chat-panel.md of
- * AnimaQuill Cloud, 3.4), one small card each, in the order they go: "现在发" for the first while
- * nothing runs, ✎ takes it back into the box to change it, × takes it back.
+ * The messages that go after the task that runs, over the box, one small card each, in the order
+ * they go: "现在发" for the first while nothing runs, ✎ takes it back into the box to change it, ×
+ * takes it back.
  */
 export function QueueList(props: {
   readonly queued: readonly Queued[];

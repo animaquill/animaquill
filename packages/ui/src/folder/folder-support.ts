@@ -141,9 +141,9 @@ function pageLibrary(
         return {
           ...log,
           load: () => log.load(),
-          async append(update, name, source) {
+          async append(update, name) {
             if (isDead()) throw new DOMException("The page went away", "AbortError");
-            await log.append(update, name, source);
+            await log.append(update, name);
           },
           compact: (merge) => log.compact(merge),
           listen: (listener) =>

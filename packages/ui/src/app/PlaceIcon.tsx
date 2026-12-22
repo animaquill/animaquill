@@ -1,12 +1,9 @@
-import { Cloud, Folder, HardDrive } from "lucide-react";
-
-/** Where a project is: see `CardPlace`. */
-export type Place = "folder" | "cloud" | "browser";
+import { Folder, HardDrive } from "lucide-react";
+import type { CardKind } from "../start/cards.ts";
 
 /**
- * The sign of where a project is, the same on the start page, in the status bar and in the panel
- * of the platform: a folder for a project of the offline mode, a cloud for one of the platform, a
- * drive for one only in this browser.
+ * The sign of where a project is, the same on the start page and in the status bar: a folder for a
+ * project folder, a drive for a project that is only in this browser.
  */
 export function PlaceIcon({
   place,
@@ -14,13 +11,13 @@ export function PlaceIcon({
   className,
   label,
 }: {
-  readonly place: Place;
+  readonly place: CardKind;
   readonly size?: number;
   readonly className?: string | undefined;
   /** What it says to whatever reads the page: none where the words next to it say it. */
   readonly label?: string;
 }) {
-  const Icon = place === "cloud" ? Cloud : place === "folder" ? Folder : HardDrive;
+  const Icon = place === "folder" ? Folder : HardDrive;
   return (
     <Icon
       size={size}

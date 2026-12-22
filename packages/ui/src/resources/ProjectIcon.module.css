@@ -53,15 +53,3 @@
   background: color-mix(in srgb, var(--aq-danger) 75%, var(--aq-shade));
   border-radius: 2px;
 }
-
-/* Not here, but kept somewhere else, which it can be downloaded from: nothing is missing. */
-.elsewhere {
-  position: absolute;
-  right: 3px;
-  top: 3px;
-  padding: 0 3px;
-  color: var(--aq-on-picture);
-  font-size: var(--aq-font-11);
-  background: color-mix(in srgb, var(--aq-accent) 70%, var(--aq-shade));
-  border-radius: 2px;
-}

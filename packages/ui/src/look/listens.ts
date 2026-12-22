@@ -14,10 +14,10 @@ import { SoundNotMade } from "../export/made-sounds.ts";
 import type { MeterAnswer, MeterRequest } from "./meter-worker.ts";
 
 /**
- * What AI hears in the browser (`aq_audio_analyze`, mcp.md 8 of AnimaQuill Cloud): a part of a
- * timeline mixed as the export mixes it, offline and piece by piece, and measured away from the page
- * in a worker. Nothing plays; a sound made by code is waited for, as the export waits for it; a mix
- * with a sound missing gives no numbers, only why.
+ * What AI hears in the browser (`aq_audio_analyze`): a part of a timeline mixed as the export mixes
+ * it, not in real time and piece by piece, and measured away from the page in a worker. Nothing
+ * plays; a sound made by code is waited for, as the export waits for it; a mix with a sound missing
+ * gives no numbers, only why.
  */
 
 /** Measures what is mixed: in a worker in the browser, right here in tests. */

@@ -23,7 +23,6 @@ function setup({
       id: "asset_video",
       asset: {
         kind: "video",
-        storage: "local",
         path: "assets/a.mp4",
         hash: HASH,
         name: "手机.mp4",

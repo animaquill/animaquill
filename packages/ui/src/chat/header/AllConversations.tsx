@@ -1,5 +1,5 @@
 import type { SavedChatSummary } from "@animaquill/host";
-import { ArrowLeft, CloudOff, LoaderCircle, Pencil, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Pencil, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
@@ -13,12 +13,11 @@ import { useFound } from "./search.ts";
 import { titleOf } from "./title.ts";
 
 /**
- * All conversations of the project, as a page over the conversation and its box, which stay as
- * they were (docs/design/chat-panel.md of AnimaQuill Cloud, 2.2): "← 返回" and a search of what was
- * said in them on top; today, yesterday, this week, earlier; each with when it changed, how much AI
- * changed and the model it had, a spinner for the one that runs, a dot for one that waits for
- * people, a cloud struck out for one not on the server yet. Renaming and deleting are in the row,
- * deleting asked there first. Esc goes back.
+ * All conversations of the project, as a page over the conversation and its box, which stay as they
+ * were: "← 返回" and a search of what was said in them on top; today, yesterday, this week, earlier;
+ * each with when it changed, how much AI changed and the model it had, a spinner for the one that
+ * runs, a dot for one that waits for people. Renaming and deleting are in the row, deleting asked
+ * there first. Esc goes back.
  */
 export function AllConversations(props: {
   readonly onClose: () => void;
@@ -212,19 +211,6 @@ export function AllConversations(props: {
             <span className={styles.rowMeta}>{meta}</span>
           </span>
         </button>
-        {chat_.unsent && (
-          <Tip name={t("chat.list.unsent")} usage="">
-            <span
-              className={styles.unsent}
-              role="img"
-              aria-label={t("chat.list.unsent")}
-              tabIndex={0}
-              data-testid="chat-unsent"
-            >
-              <CloudOff size={12} aria-hidden />
-            </span>
-          </Tip>
-        )}
         <span className={styles.rowActions}>
           <Tip name={t("chat.list.renameLabel")} usage="">
             <button

@@ -53,7 +53,6 @@ const v1Service = (id: string, kind: string, model: string) => ({
   name: id,
   baseUrl: kind === "anthropic" ? "https://api.anthropic.com" : "https://api.deepseek.com",
   model,
-  route: "direct",
 });
 
 /** What Anthropic streams for an answer of a few words. */
@@ -171,7 +170,6 @@ describe("AI settings of before", () => {
       name: "X",
       baseUrl: "https://x",
       model: "m",
-      route: "direct",
     };
     const { values, open } = browser({
       services: [v1Service("a", "anthropic", "claude-opus-5-5"), odd],
@@ -490,7 +488,6 @@ describe("tests of a connection", () => {
     const draft = {
       kind: "anthropic",
       baseUrl: "https://api.anthropic.com",
-      route: "direct",
     } as const;
     const tried = await ai.tryService(draft, KEY);
     expect(tried.test).toMatchObject({ state: "ok", text: "OK" });
@@ -545,7 +542,6 @@ describe("tests of a connection", () => {
       {
         kind: "dashscope",
         baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        route: "direct",
       },
       "sk-0123456789",
     );
@@ -556,17 +552,7 @@ describe("tests of a connection", () => {
   it("say why where there is no way to the service", async () => {
     const { open } = browser();
     const ai = await open();
-    expect(
-      (
-        await ai.tryService(
-          { kind: "zhipu", baseUrl: "https://open.bigmodel.cn/api/paas/v4", route: "relay" },
-          "k",
-        )
-      ).test,
-    ).toEqual({ state: "held", hold: "relayMissing" });
-    expect(
-      (await ai.tryService({ kind: "openai-compatible", baseUrl: "", route: "direct" }, "")).test,
-    ).toEqual({
+    expect((await ai.tryService({ kind: "openai-compatible", baseUrl: "" }, "")).test).toEqual({
       state: "held",
       hold: "badUrl",
     });
@@ -598,9 +584,7 @@ describe("the details of models", () => {
     b: { models: { "shared-x": { id: "shared-x", cost: { input: 3, output: 4 } } } },
   };
 
-  async function withCatalog(
-    options: { readonly platform?: boolean; readonly fails?: boolean } = {},
-  ) {
+  async function withCatalog(options: { readonly fails?: boolean } = {}) {
     const asked: string[] = [];
     const fetch = (async (input: RequestInfo | URL) => {
       asked.push(String(input));
@@ -614,12 +598,10 @@ describe("the details of models", () => {
       save: async () => {},
       listen: () => () => {},
     };
-    const platformAsked: number[] = [];
     const ai = new AiSettingsStore(
       settingsStore,
       keys,
       { saveFailed: vi.fn(), keyFailed: vi.fn() },
-      undefined,
       {
         fetch,
         cache: {
@@ -628,16 +610,10 @@ describe("the details of models", () => {
             cache.set(key, structuredClone(value));
           },
         },
-        ...(options.platform && {
-          platform: async () => {
-            platformAsked.push(1);
-            return { fetchedAt: Date.now(), entries: [] };
-          },
-        }),
       },
     );
     await ai.load();
-    return { ai, asked, cache, platformAsked };
+    return { ai, asked, cache };
   }
 
   it("fill a model added by hand from the catalogs, only what is empty, and undo it", async () => {
@@ -684,14 +660,12 @@ describe("the details of models", () => {
     expect(ai.modelOf(id, "shared-x")?.config?.filled?.priceDoubt).toBe("conflict");
   });
 
-  it("keep the catalog an hour on the device, and ask the platform where models.dev cannot be read", async () => {
+  it("keep the catalog an hour on the device, and say so where models.dev cannot be read", async () => {
     const first = await withCatalog();
     await first.ai.loadCatalog();
     expect(first.ai.getSnapshot().catalog).toMatchObject({ state: "ok", from: "models.dev" });
-    const failing = await withCatalog({ fails: true, platform: true });
-    await failing.ai.loadCatalog();
-    expect(failing.platformAsked).toHaveLength(1);
-    expect(failing.ai.getSnapshot().catalog).toMatchObject({ state: "ok", from: "platform" });
+    await first.ai.loadCatalog();
+    expect(first.asked).toHaveLength(1);
     const nowhere = await withCatalog({ fails: true });
     expect(await nowhere.ai.loadCatalog()).toBeUndefined();
     expect(nowhere.ai.getSnapshot().catalog).toEqual({ state: "failed" });
@@ -767,7 +741,7 @@ describe("the details of models", () => {
     expect(ai.getSnapshot().services.map((service) => service.id)).toEqual([b, a]);
   });
 
-  it("of one's own, added and removed: on as they come, gone from what is on and the default as they go (S-M2)", async () => {
+  it("of one's own, added and removed: on as they come, gone from what is on and the default as they go", async () => {
     const { open } = browser();
     const ai = await open();
     const d = ai.add("deepseek", "D", { enabled: ["deepseek-flash"] }) as string;
@@ -802,7 +776,7 @@ describe("the details of models", () => {
     expect(ai.serviceOf(d)?.enabled).toEqual(["deepseek-flash"]);
   });
 
-  it("mark a service whose last request failed, until one goes through (S-M2)", async () => {
+  it("mark a service whose last request failed, until one goes through", async () => {
     const { open } = browser();
     const ai = await open();
     const a = ai.add("anthropic", "A", { enabled: ["claude-opus-5-5"] }) as string;
@@ -848,7 +822,6 @@ describe("headers of before that cannot be sent", () => {
           kind: "openai-compatible",
           name: "网关",
           baseUrl: "https://gw.example/v1",
-          route: "direct",
           headers: { "x-team": "视频", "x-ok": "1" },
           enabled: ["m"],
         },
@@ -879,7 +852,6 @@ describe("what is secret of a service: its key, address and headers", () => {
     kind: "openai-compatible",
     name: "网关",
     baseUrl: "https://gw.example/v1",
-    route: "direct",
     api: "openai-completions",
     headers: { "x-team": "video" },
     keyHeader: "api-key",
@@ -968,13 +940,12 @@ describe("what is secret of a service: its key, address and headers", () => {
   });
 });
 
-describe("moving what is secret where it cannot be kept (review of S-A2)", () => {
+describe("moving what is secret where it cannot be kept", () => {
   const gateway = {
     id: "g",
     kind: "openai-compatible",
     name: "网关",
     baseUrl: "https://gw.example/v1",
-    route: "direct",
     headers: { "x-team": "video" },
     keyHeader: "api-key",
     enabled: ["m"],

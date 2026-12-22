@@ -10,91 +10,61 @@ export type SettingId = {
 }[keyof Items];
 
 /**
- * Where a setting is kept, as the settings show left of it in the online mode: on this device only
- * (the device's preferences, docs/design/online-offline.md of AnimaQuill Cloud, 2.1), or on the
- * backend (the AI settings).
- */
-export type SettingWhere = "device" | "account";
-
-/**
- * One setting, as searching finds it and as the settings go to it: its group, and where it is kept.
- * What it is called and other words people may look for it by are in the texts, under
- * `settings.items.<id>`: `name` and `keywords`, and `help` where what it does needs saying under
- * its name (most do not: a setting should be clear without it).
+ * One setting, as searching finds it and as the settings go to it. What it is called and other
+ * words people may look for it by are in the texts, under `settings.items.<id>`: `name` and
+ * `keywords`, and `help` where what it does needs saying under its name (most do not: a setting
+ * should be clear without it).
  */
 export interface SettingItem {
   readonly id: SettingId;
   readonly group: SettingsGroup;
-  readonly where?: SettingWhere;
 }
 
 /**
- * Every setting there is, in the order of the groups and of each group (docs/design/
- * settings-and-properties.md of AnimaQuill Cloud, 1 and 4.3). The groups that show a page of their
- * own (AI models, model packs) have theirs here too, so that searching finds them.
+ * Every setting there is, in the order of the groups and of each group. The groups that show a page
+ * of their own (AI models, model packs) have theirs here too, so that searching finds them.
  */
 export const SETTING_ITEMS: readonly SettingItem[] = [
-  { id: "general.language", group: "general", where: "device" },
-  { id: "general.theme", group: "general", where: "device" },
-  { id: "general.fontSize", group: "general", where: "device" },
-  { id: "editing.trial", group: "editing", where: "device" },
-  { id: "editing.removeEmptyTracks", group: "editing", where: "device" },
-  { id: "playback.proxyOffer", group: "playback", where: "device" },
-  { id: "export.hardware", group: "export", where: "device" },
-  { id: "keys.bindings", group: "keys", where: "device" },
-  { id: "models.services", group: "models", where: "account" },
-  { id: "models.default", group: "models", where: "account" },
-  { id: "models.reasoning", group: "models", where: "account" },
-  { id: "models.headers", group: "models", where: "account" },
-  { id: "models.list", group: "models", where: "account" },
-  { id: "models.details", group: "models", where: "account" },
-  { id: "packs.installed", group: "packs", where: "account" },
-  { id: "packs.hidden", group: "packs", where: "account" },
-  { id: "chat.maxToolCalls", group: "chat", where: "account" },
-  { id: "chat.askBeforeEdit", group: "chat", where: "account" },
-  { id: "chat.fromAgents", group: "chat", where: "account" },
-  { id: "chat.autoTitle", group: "chat", where: "account" },
-  { id: "chat.expandThinking", group: "chat", where: "account" },
-  { id: "chat.sendWith", group: "chat", where: "account" },
-  { id: "chat.shotSize", group: "chat", where: "account" },
-  { id: "chat.lookSize", group: "chat", where: "account" },
-  { id: "chat.lookWaits", group: "chat", where: "account" },
-  { id: "chat.autoCompact", group: "chat", where: "account" },
+  { id: "general.language", group: "general" },
+  { id: "general.theme", group: "general" },
+  { id: "general.fontSize", group: "general" },
+  { id: "editing.trial", group: "editing" },
+  { id: "editing.removeEmptyTracks", group: "editing" },
+  { id: "playback.proxyOffer", group: "playback" },
+  { id: "export.hardware", group: "export" },
+  { id: "keys.bindings", group: "keys" },
+  { id: "models.services", group: "models" },
+  { id: "models.default", group: "models" },
+  { id: "models.reasoning", group: "models" },
+  { id: "models.headers", group: "models" },
+  { id: "models.list", group: "models" },
+  { id: "models.details", group: "models" },
+  { id: "packs.installed", group: "packs" },
+  { id: "packs.hidden", group: "packs" },
+  { id: "chat.maxToolCalls", group: "chat" },
+  { id: "chat.askBeforeEdit", group: "chat" },
+  { id: "chat.fromAgents", group: "chat" },
+  { id: "chat.autoTitle", group: "chat" },
+  { id: "chat.expandThinking", group: "chat" },
+  { id: "chat.sendWith", group: "chat" },
+  { id: "chat.shotSize", group: "chat" },
+  { id: "chat.lookSize", group: "chat" },
+  { id: "chat.lookWaits", group: "chat" },
+  { id: "chat.autoCompact", group: "chat" },
   { id: "localAi.connect", group: "localAi" },
   { id: "localAi.recent", group: "localAi" },
-  { id: "localAi.autoConnect", group: "localAi", where: "device" },
-  { id: "localAi.agentsFile", group: "localAi", where: "device" },
-  { id: "account.who", group: "account" },
-  { id: "account.github", group: "account" },
-  { id: "account.space", group: "account" },
-  { id: "account.server", group: "account" },
-  { id: "account.chatImages", group: "account" },
-  { id: "server.http", group: "server" },
-  { id: "server.callback", group: "server" },
-  { id: "server.people", group: "server" },
-  { id: "server.masterKey", group: "server" },
-  { id: "server.github", group: "server" },
-  { id: "server.moveHere", group: "server" },
-  { id: "server.dataDir", group: "server" },
-  { id: "server.database", group: "server" },
-  { id: "server.old", group: "server" },
-  { id: "server.backup", group: "server" },
-  { id: "storage.persist", group: "storage", where: "device" },
-  { id: "storage.keys", group: "storage", where: "device" },
-  { id: "storage.chats", group: "storage", where: "device" },
-  { id: "storage.undo", group: "storage", where: "device" },
-  { id: "storage.usage", group: "storage", where: "device" },
-  { id: "storage.leftOver", group: "storage", where: "device" },
-  { id: "storage.clear", group: "storage", where: "device" },
+  { id: "localAi.autoConnect", group: "localAi" },
+  { id: "localAi.agentsFile", group: "localAi" },
+  { id: "storage.persist", group: "storage" },
+  { id: "storage.keys", group: "storage" },
+  { id: "storage.chats", group: "storage" },
+  { id: "storage.undo", group: "storage" },
+  { id: "storage.usage", group: "storage" },
   { id: "about.version", group: "about" },
   { id: "about.license", group: "about" },
   { id: "about.feedback", group: "about" },
   { id: "about.performance", group: "about" },
 ];
-
-const itemsById = new Map<string, SettingItem>(SETTING_ITEMS.map((item) => [item.id, item]));
-
-export const settingItem = (id: string): SettingItem | undefined => itemsById.get(id);
 
 /** What searching found: a setting, and how well, the best first. */
 export interface SettingMatch {
@@ -107,19 +77,13 @@ const fold = (text: string) => text.toLowerCase().normalize("NFKC");
 
 /**
  * The settings that every word of `query` is found in: in its name, what it does, the words it is
- * also known by, or the name of its group. Those whose name has it come first. Only of `groups`,
- * the groups there are now.
+ * also known by, or the name of its group. Those whose name has it come first.
  */
-export function searchSettings(
-  t: TFunction,
-  query: string,
-  groups: readonly SettingsGroup[],
-): readonly SettingMatch[] {
+export function searchSettings(t: TFunction, query: string): readonly SettingMatch[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const found: (SettingMatch & { readonly rank: number })[] = [];
   for (const item of SETTING_ITEMS) {
-    if (!groups.includes(item.group)) continue;
     const name = t(`settings.items.${item.id}.name`);
     const group = t(`settings.groups.${item.group}`);
     const named = fold(`${name} ${group}`);

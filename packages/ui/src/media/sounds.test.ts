@@ -499,7 +499,7 @@ describe("opening a project", () => {
     const media = projects.media(id);
     execute("asset.add", {
       id: "a",
-      asset: { kind: "audio", path: "assets/a.wav", storage: "local", hash: "sha256-a" },
+      asset: { kind: "audio", path: "assets/a.wav", hash: "sha256-a" },
     });
     await media.put("sha256-a", new Blob(["用户的声音"]));
     await media.put("sound-1:stale", new Blob(["旧的"]));
@@ -522,7 +522,7 @@ describe("opening a project", () => {
     expect(() =>
       execute("asset.add", {
         id: "b",
-        asset: { kind: "audio", path: "assets/b.wav", storage: "local", hash: "sound-1:written" },
+        asset: { kind: "audio", path: "assets/b.wav", hash: "sound-1:written" },
       }),
     ).toThrow(/sha256/);
   });
@@ -550,7 +550,7 @@ describe("clips", () => {
     const { make, execute, clip } = await setup();
     execute("asset.add", {
       id: "a",
-      asset: { kind: "audio", path: "assets/a.wav", storage: "local", hash: "sha256-a" },
+      asset: { kind: "audio", path: "assets/a.wav", hash: "sha256-a" },
     });
     execute("clip.add", {
       timeline: "main",

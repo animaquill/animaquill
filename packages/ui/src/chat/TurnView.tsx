@@ -25,11 +25,11 @@ import { questionOf } from "./wait/question.ts";
 import waitStyles from "./wait/wait.module.css";
 
 /**
- * One turn of the chat (docs/design/chat-panel.md of AnimaQuill Cloud, 5): what people said; the
- * work of AI in one line, open to its steps (`WorkLine`), which says what it does while it runs;
- * the answer, the largest words of the chat, on its way while it runs; how it ended where that
- * calls for a word, a failure as a card of what to do; and the card of what it changed. A turn
- * people edited and sent again folds into one line under the new one, open to all of it.
+ * One turn of the chat: what people said; the work of AI in one line, open to its steps
+ * (`WorkLine`), which says what it does while it runs; the answer, the largest words of the chat,
+ * on its way while it runs; how it ended where that calls for a word, a failure as a card of what
+ * to do; and the card of what it changed. A turn people edited and sent again folds into one line
+ * under the new one, open to all of it.
  */
 export function TurnView(props: {
   readonly turn: Turn;

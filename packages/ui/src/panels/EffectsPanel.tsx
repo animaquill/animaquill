@@ -98,8 +98,7 @@ export function SoundEffectIcon({ resource }: ResourceIconProps<EffectItem>) {
  * clicked with clips selected there, which puts it last on each, once more with each click. Those
  * of sound also go on a track of sound: dropped on its header or its strip in the mixer, or clicked
  * with the track (or the master) selected. A click says what it did: the clips light up, their list
- * of effects goes to the new one, and the effect here says on how many clips it went. See
- * docs/design/resource-panels.md, sections 2, 4 and 7, and audio-mixing.md 1.6.
+ * of effects goes to the new one, and the effect here says on how many clips it went.
  */
 function EffectsBrowser({ media }: { readonly media: EffectMedia }) {
   const { timeline, resourceHabits: habits } = useWorkbench();

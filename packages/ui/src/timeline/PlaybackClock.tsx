@@ -16,15 +16,12 @@ export function PlaybackClock() {
 
   const audio = useMemo(() => {
     const warned = new Set<string>();
-    const isElsewhereFile = (file: string) => workbench.isElsewhereFile(file);
     return new PlaybackAudio({
       fileOf: async (file) => {
         return store ? projects.media(projectKeyOf(store)).get(file) : undefined;
       },
       onProblem(file) {
-        // A file that is not here but on its way, which the downloads say: no problem of the preview.
-        if (!warned.has(file) && !isElsewhereFile(file))
-          notifications.push(t("notice.previewCannotDecode"));
+        if (!warned.has(file)) notifications.push(t("notice.previewCannotDecode"));
         warned.add(file);
       },
       onNote: (kind, data) => diagnostics.note(kind, data),
@@ -40,7 +37,7 @@ export function PlaybackClock() {
         return createPitchKeeper(context, url);
       },
     });
-  }, [diagnostics, notifications, projects, store, t, workbench]);
+  }, [diagnostics, notifications, projects, store, t]);
 
   useEffect(() => () => audio.dispose(), [audio]);
 

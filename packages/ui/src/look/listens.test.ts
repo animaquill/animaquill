@@ -7,8 +7,8 @@ import { SoundNotMade } from "../export/made-sounds.ts";
 import { SoundListens, localMeter } from "./listens.ts";
 
 /**
- * What AI hears in the browser (mcp.md 8): the part asked for, mixed piece by piece as the export
- * mixes it, of one clip alone where it asks, measured; a sound missing gives why and no numbers.
+ * What AI hears in the browser: the part asked for, mixed piece by piece as the export mixes it, of
+ * one clip alone where it asks, measured; a sound missing gives why and no numbers.
  */
 
 /** A 30 s project with two sounds: music all along and a sound made by code at 12. */
@@ -41,7 +41,6 @@ function state() {
     name: "片头音乐",
     kind: "audio",
     path: "assets/music.wav",
-    storage: "git",
     hash: "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU=",
     info: { duration: "30" },
   };

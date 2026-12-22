@@ -21,10 +21,9 @@ import { packChoicesOf } from "./packChoices.ts";
 import { packLinesOf } from "./packStatus.ts";
 
 /**
- * How full the context of the model is, in the bar on top (docs/design/chat-panel.md of AnimaQuill
- * Cloud, 2.1): a small pie, yellow from 70 %, red from 90 %, without a number; pointed at, the share
- * and what the conversation cost. It opens the information of the conversation. Nothing before the
- * first answer that says.
+ * How full the context of the model is, in the bar on top: a small pie, yellow from 70 %, red from
+ * 90 %, without a number; pointed at, the share and what the conversation cost. It opens the
+ * information of the conversation. Nothing before the first answer that says.
  */
 export function ContextPie(props: {
   readonly entries: readonly ChatEntry[];
@@ -79,11 +78,11 @@ export function ContextPie(props: {
 }
 
 /**
- * What a conversation took and goes with, in one small card under the bar (docs/design/chat-panel.md
- * of AnimaQuill Cloud, 2.3): the context (with "压缩" where the earlier conversation can be summed
- * up), the cost, the tokens, the model, and its model pack — which one, what it goes without, what
- * the settings choose now (which this conversation can take from its next answer), the packs to
- * choose for the model, and all the model gets with it. Usage only once an answer said it.
+ * What a conversation took and goes with, in one small card under the bar: the context (with "压缩"
+ * where the earlier conversation can be summed up), the cost, the tokens, the model, and its model
+ * pack — which one, what it goes without, what the settings choose now (which this conversation can
+ * take from its next answer), the packs to choose for the model, and all the model gets with it.
+ * Usage only once an answer said it.
  */
 export function ConversationInfo(props: {
   readonly entries: readonly ChatEntry[];

@@ -13,9 +13,9 @@ import { useWorkbench } from "../app/context.ts";
 import styles from "./AiSettings.module.css";
 
 /**
- * A cell people changed from what the catalogs filled in, with a thin line on its left (docs/design/
- * settings-and-properties.md of AnimaQuill Cloud, 6.2): hovering it says so, a click opens a menu to
- * go back to the catalog's value. What a catalog filled in is not marked: most cells are.
+ * A cell people changed from what the catalogs filled in, with a thin line on its left: hovering it
+ * says so, a click opens a menu to go back to the catalog's value. What a catalog filled in is not
+ * marked: most cells are.
  */
 export function Marked(props: {
   readonly mark: FieldMark;

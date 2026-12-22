@@ -32,9 +32,9 @@ const PATHS: Readonly<Record<Capability, readonly string[]>> = {
 };
 
 /**
- * What a model can do, as one icon (docs/design/settings-and-properties.md of AnimaQuill Cloud,
- * 7.4): a bulb where it thinks, an eye where it takes pictures, an eye with a small bulb at its
- * top right where it does both. Never two side by side. Its full name shows on hovering, and is what a reader says.
+ * What a model can do, as one icon: a bulb where it thinks, an eye where it takes pictures, an eye
+ * with a small bulb at its top right where it does both. Never two side by side. Its full name
+ * shows on hovering, and is what a reader says.
  */
 export function CapabilityIcon(props: {
   readonly capability: Capability | undefined;

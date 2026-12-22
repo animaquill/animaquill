@@ -5,9 +5,9 @@ import { DEFAULT_HABITS, readHabits, writeHabits, type ViewHabits } from "./view
 const SETTINGS_KEY = "startPage";
 
 /**
- * How people sort each view of the start page, and whether as cards or as a list, see the design
- * of the start page, 6.2: each view its own, kept in this browser and shared by its windows, as
- * preferences are. Forgetting it costs little, so nobody is told about a failure.
+ * How people sort each view of the start page, and whether as cards or as a list: each view its
+ * own, kept in this browser and shared by its windows, as preferences are. Forgetting it costs
+ * little, so nobody is told about a failure.
  */
 export class StartHabits {
   readonly #settings: SettingsStore;

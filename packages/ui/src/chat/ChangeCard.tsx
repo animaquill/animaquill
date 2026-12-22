@@ -59,10 +59,10 @@ function isThere(state: ProjectState | undefined, ref: ObjectRef): boolean {
 }
 
 /**
- * What a task did to the project, in one card under its answer (docs/design/chat-panel.md of
- * AnimaQuill Cloud, 5.5): how many places, "对比" that opens every row to before and after, taking
- * all of it back (or doing it again), the first thing AI said of it, each object with where it is,
- * what people or others changed meanwhile and whether AI kept it, and how the problems changed.
+ * What a task did to the project, in one card under its answer: how many places, "对比" that opens
+ * every row to before and after, taking all of it back (or doing it again), the first thing AI said
+ * of it, each object with where it is, what people or others changed meanwhile and whether AI kept
+ * it, and how the problems changed.
  */
 export function ChangeCard({
   task,
@@ -262,8 +262,7 @@ function otherText(say: Say, row: OtherRow): string {
  * opens to what it changed before and after where this device has the undo log of the task, see
  * `ChangeDetailView`; without the log, or with nothing more to show, it does not. `allOpen` opens
  * every row at once ("对比"), each of which can still be closed. A change that waits for people to
- * allow it (S-D4) gives its own before and after (`seen`), and `origin` to tell it from what the
- * task did.
+ * allow it gives its own before and after (`seen`), and `origin` to tell it from what the task did.
  */
 export function ChangesView({
   task,

@@ -252,10 +252,6 @@ button.event:hover {
   gap: 8px;
 }
 
-.quietText {
-  color: var(--aq-text-muted);
-}
-
 .error pre {
   max-height: 260px;
   margin: 2px 0 0;

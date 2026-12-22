@@ -1,13 +1,5 @@
-import type { RepositoryConflict } from "@animaquill/host";
-import type { ConflictList } from "../cloud/conflicts.ts";
-import type { CloudCreate } from "../cloud/create.ts";
-import type { OpeningAction, OpeningRow, RepositoryOpening } from "../cloud/open-repository.ts";
-import type { RepositoryPicker } from "../cloud/repository-picker.ts";
-import type { MoveFlow } from "../cloud/move.ts";
-import type { MoveManyFlow } from "../cloud/move-many.ts";
-import type { MovedCopyFlow } from "../cloud/moved-copy.ts";
-import type { MoveFileShown } from "../cloud/move-text.ts";
 import { Emitter } from "./emitter.ts";
+import type { NewProjectDraft } from "./new-project.ts";
 
 export interface PromptOptions {
   readonly title: string;
@@ -114,112 +106,9 @@ export interface DialogDetailLink {
   readonly show: () => void;
 }
 
-/** Choosing where a project of the platform is saved on GitHub, see `RepositoryPicker`. */
-export interface RepositoryDialogOptions {
-  readonly title: string;
-  readonly picker: RepositoryPicker;
-  /** Leaves the page to install the GitHub App, where it is not on the account. */
-  readonly installApp?: () => void;
-}
-
-/**
- * "搬到 GitHub": a project's repository of the server's own, its history and large files, into a
- * repository people choose on GitHub, see `MoveFlow`. Answers true once the move started.
- */
-export interface MoveDialogOptions {
-  readonly title: string;
-  readonly flow: MoveFlow;
-  /** Leaves the page to install the GitHub App, where it is not on the account. */
-  readonly installApp?: () => void;
-  /** What the project calls a large file of the move, and the way to it in the project. */
-  readonly file: (path: string) => MoveFileShown;
-  readonly reveal?: (asset: string) => void;
-  /** Where archiving waits for people: the panel, which says what helps. */
-  readonly showArchive?: () => void;
-  /** Another repository for a move that stopped: the one it went to, which it leaves as it is. */
-  readonly replacing?: string;
-}
-
-/**
- * "删掉…" of the copy of before a move (the design of moving, 3.7): what the server found of it, and
- * taking it away, see `MovedCopyFlow`. Answers true once it is gone.
- */
-export interface MovedCopyDialogOptions {
-  readonly title: string;
-  readonly flow: MovedCopyFlow;
-  /** What the project calls a large file, where it has it. */
-  readonly file: (file: {
-    readonly oid: string;
-    readonly size: number;
-    readonly path?: string;
-  }) => MoveFileShown;
-}
-
-/**
- * "搬到 GitHub…" of the settings, for many projects at once (the design of moving, 2.4), see
- * `MoveManyFlow`. Answers true once any started.
- */
-export interface MoveManyDialogOptions {
-  readonly title: string;
-  readonly flow: MoveManyFlow;
-  /** The account on GitHub the repositories go to. */
-  readonly owner: string;
-}
-
-/** Making a new project: of this computer, or of the platform, see `CloudCreate`. */
-export interface CreateDialogOptions {
-  readonly title: string;
-  readonly create: CloudCreate;
-  /** What is made is a project that people imported, see `Workbench.importProject`. */
-  readonly imported?: boolean;
-}
-
-/** "从仓库打开": the repositories, and what people chose to do with one of them. */
-export interface OpenRepositoryDialogOptions {
-  readonly title: string;
-  readonly opening: RepositoryOpening;
-}
-
-/** What people chose in "从仓库打开", which the workbench then does. */
-export interface OpenRepositoryChoice {
-  readonly row: OpeningRow;
-  readonly action: OpeningAction;
-}
-
-/** A file of the project that two sides have differently, for people to choose a side for. */
-export interface ReconcileItem {
-  readonly path: string;
-  /** How the two sides have it, in words. */
-  readonly status: string;
-  readonly options: readonly { readonly id: string; readonly label: string }[];
-  readonly value: string;
-  /** What else to know about it before choosing, as that the side chosen takes it only in part. */
-  readonly note?: string;
-}
-
-/** Which side each file is to be, see `ReconcileItem`, as one choice for every file. */
-export interface ReconcileDialogOptions {
-  readonly title: string;
-  readonly message: string;
-  readonly items: readonly ReconcileItem[];
-  /** Choices for every file at once, by the id of the option. */
-  readonly all: readonly { readonly id: string; readonly label: string }[];
-  readonly notes: readonly string[];
-  /** Why the last choices could not be carried out, or what to look at before going on. */
-  readonly error?: string;
-  readonly confirm: string;
-  /**
-   * What the choices as they are now come to, in a line above the buttons, and the word of the
-   * button that carries them out: `loud` where they take something away that people may not
-   * expect.
-   */
-  readonly summarize?: (values: FormAnswer) => {
-    readonly text: string;
-    readonly confirm: string;
-    readonly loud: boolean;
-    /** Whether the choices can be carried out as they are, as once every file has one. */
-    readonly ready?: boolean;
-  };
+/** "新建项目": what it is called, and its format. */
+export interface NewProjectDialogOptions {
+  readonly draft: NewProjectDraft;
 }
 
 export interface ProgressOptions {
@@ -256,74 +145,15 @@ export type ProgressRequest = {
 } & ProgressOptions &
   ProgressState;
 
-/** Which assets of the open project go into the large file storage, see `PlacesDialog`. */
-/** The places both the project and GitHub changed, see `ConflictList`. */
-export interface ConflictsDialogOptions {
-  readonly title: string;
-  readonly list: ConflictList;
-  /** An archive is on its way, as the status says. */
-  readonly archiving: () => boolean;
-  /** Goes to what a conflict is about, without closing the dialog. */
-  readonly locate: (conflict: RepositoryConflict) => void;
-  readonly openFile: (path: string) => void;
-  /** Opens an address in a new tab, as a commit on GitHub. */
-  readonly open: (url: string) => void;
-}
-
-export interface PlacesDialogOptions {
-  readonly title: string;
-  /** Chosen to start with, in place of those the project uses. */
-  readonly chosen?: readonly string[];
-}
-
-/**
- * "平台存储满了" / "在线项目数满了" (docs/design/online-offline.md of AnimaQuill Cloud, 3.6): a new
- * project, an import or a restore found no room on the platform. It lists what takes the most, or
- * what was changed longest ago where the number is full, from the person's `PlatformSpaceState`,
- * with what makes room. Letting go of a copy goes on in the dialog (`release`), which then answers
- * "freed"; what takes another dialog is answered for whoever showed it to do, see
- * `PlatformFullAnswer`.
- */
-export interface PlatformFullOptions {
-  /** "平台存储满了（5.0 GB / 5 GB）", as it was as the dialog came up. */
-  readonly title: string;
-  /** What is full: the number of projects, or the bytes. */
-  readonly by: "count" | "storage";
-  /** Lets go of the copy of a project, people having said so here: whether it went. */
-  readonly release: (project: string, name: string) => Promise<boolean>;
-  /** When each project last changed, for "count": milliseconds since 1970, by its id. */
-  readonly changedAt?: ReadonlyMap<string, number>;
-}
-
-/** What people chose in `PlatformFullOptions`: room was made, or what to do with a project. */
-export type PlatformFullAnswer =
-  | { readonly kind: "freed" }
-  | {
-      /** "open": what keeps it is seen to in the project, and what was asked is given up. */
-      readonly kind: "saveToFolder" | "delete" | "open";
-      readonly project: string;
-      readonly name: string;
-    };
-
 export type DialogRequest =
   | ({ readonly kind: "prompt"; readonly id: number } & PromptOptions)
   | ({ readonly kind: "confirm"; readonly id: number } & ConfirmOptions)
   | ({ readonly kind: "choice"; readonly id: number } & ChoiceOptions)
   | ({ readonly kind: "form"; readonly id: number } & FormOptions)
-  | ({ readonly kind: "repository"; readonly id: number } & RepositoryDialogOptions)
-  | ({ readonly kind: "move"; readonly id: number } & MoveDialogOptions)
-  | ({ readonly kind: "movedCopy"; readonly id: number } & MovedCopyDialogOptions)
-  | ({ readonly kind: "moveMany"; readonly id: number } & MoveManyDialogOptions)
-  | ({ readonly kind: "create"; readonly id: number } & CreateDialogOptions)
-  | ({ readonly kind: "openRepository"; readonly id: number } & OpenRepositoryDialogOptions)
-  | ({ readonly kind: "reconcile"; readonly id: number } & ReconcileDialogOptions)
-  | ({ readonly kind: "places"; readonly id: number } & PlacesDialogOptions)
-  | ({ readonly kind: "conflicts"; readonly id: number } & ConflictsDialogOptions)
-  | ({ readonly kind: "platformFull"; readonly id: number } & PlatformFullOptions)
+  | ({ readonly kind: "newProject"; readonly id: number } & NewProjectDialogOptions)
   | ProgressRequest;
 
-type DialogValue =
-  string | boolean | FormAnswer | OpenRepositoryChoice | PlatformFullAnswer | undefined;
+type DialogValue = string | boolean | FormAnswer | undefined;
 
 /** How long after a dialog went its opener is watched for going away, see `focusBack`. */
 const FOCUS_WATCH_MS = 5000;
@@ -378,70 +208,9 @@ export class Dialogs {
     >;
   }
 
-  /** Resolves to the option chosen for each file, by its path, or to undefined when cancelled. */
-  reconcile(options: ReconcileDialogOptions): Promise<FormAnswer | undefined> {
-    return this.#ask({ kind: "reconcile", id: this.#nextId++, ...options }) as Promise<
-      FormAnswer | undefined
-    >;
-  }
-
-  /** Resolves to whether people started to send files, or to false when they cancelled. */
-  async places(options: PlacesDialogOptions): Promise<boolean> {
-    return (await this.#ask({ kind: "places", id: this.#nextId++, ...options })) === true;
-  }
-
-  /** Stays until people close it, or another dialog takes its place. */
-  async conflicts(options: ConflictsDialogOptions): Promise<void> {
-    await this.#ask({ kind: "conflicts", id: this.#nextId++, ...options });
-  }
-
-  /**
-   * Resolves to true once the picker saved the project to a repository, and to false when people
-   * cancelled or put it off.
-   */
-  async repository(options: RepositoryDialogOptions): Promise<boolean> {
-    return (await this.#ask({ kind: "repository", id: this.#nextId++, ...options })) === true;
-  }
-
-  /** Resolves to whether the move started, see `MoveDialogOptions`. */
-  async move(options: MoveDialogOptions): Promise<boolean> {
-    return (await this.#ask({ kind: "move", id: this.#nextId++, ...options })) === true;
-  }
-
-  /** Resolves to whether the copy of before a move is gone, see `MovedCopyDialogOptions`. */
-  async movedCopy(options: MovedCopyDialogOptions): Promise<boolean> {
-    return (await this.#ask({ kind: "movedCopy", id: this.#nextId++, ...options })) === true;
-  }
-
-  /** Resolves to whether any of the moves started, see `MoveManyDialogOptions`. */
-  async moveMany(options: MoveManyDialogOptions): Promise<boolean> {
-    return (await this.#ask({ kind: "moveMany", id: this.#nextId++, ...options })) === true;
-  }
-
-  /**
-   * Stays until the dialog answers, as it does once making the project is over or given up, see
-   * `CloudCreate.cancel`, or another dialog takes its place.
-   */
-  async create(options: CreateDialogOptions): Promise<void> {
-    await this.#ask({ kind: "create", id: this.#nextId++, ...options });
-  }
-
-  /** Resolves to what people chose to do with a repository, or undefined where they did not. */
-  async openRepository(
-    options: OpenRepositoryDialogOptions,
-  ): Promise<OpenRepositoryChoice | undefined> {
-    const answer = await this.#ask({ kind: "openRepository", id: this.#nextId++, ...options });
-    return typeof answer === "object" && "action" in answer
-      ? (answer as OpenRepositoryChoice)
-      : undefined;
-  }
-
-  /** Resolves to what people chose, or undefined where they closed it, see `PlatformFullOptions`. */
-  async platformFull(options: PlatformFullOptions): Promise<PlatformFullAnswer | undefined> {
-    const answer = await this.#ask({ kind: "platformFull", id: this.#nextId++, ...options });
-    return typeof answer === "object" && answer !== null && "kind" in answer
-      ? (answer as PlatformFullAnswer)
-      : undefined;
+  /** Stays until people go on or close it, or another dialog takes its place. */
+  async newProject(options: NewProjectDialogOptions): Promise<void> {
+    await this.#ask({ kind: "newProject", id: this.#nextId++, ...options });
   }
 
   /** Stays until `close`. Like every dialog it takes the place of the one before. */

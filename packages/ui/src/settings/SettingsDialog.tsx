@@ -12,9 +12,7 @@ import {
   Pencil,
   Play,
   Search,
-  Server,
   Settings,
-  UserRound,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
@@ -23,7 +21,6 @@ import { useWorkbench } from "../app/context.ts";
 import { AiModelsPage } from "../chat/AiModelsPage.tsx";
 import { ModelPacksSettings } from "../chat/ModelPacksSettings.tsx";
 import { labelParts, originIn } from "../chat/packText.ts";
-import { OnlineOnly } from "../app/OnlineOnly.tsx";
 import {
   SETTINGS_SECTIONS,
   type SettingsGroup,
@@ -31,8 +28,6 @@ import {
 } from "../workbench/settings-nav.ts";
 import {
   AboutGroup,
-  AccountGroup,
-  ServerGroup,
   ChatGroup,
   EditingGroup,
   ExportGroup,
@@ -42,7 +37,6 @@ import {
 } from "./groups.tsx";
 import { KeybindingsPage } from "./KeybindingsPage.tsx";
 import { LocalAiGroup } from "../local-ai/LocalAiSettings.tsx";
-import { GroupWhere, useGroups, useLockedGroups } from "./parts.tsx";
 import { searchSettings } from "./registry.ts";
 import { DialogFrame, useLevelsInHistory, useNarrow, useNoStepsWhenClosed } from "./shell.tsx";
 import styles from "./Settings.module.css";
@@ -57,8 +51,6 @@ const ICONS: Readonly<Record<SettingsGroup, ComponentType<{ size?: number }>>> =
   packs: Library,
   chat: MessageSquareText,
   localAi: Laptop,
-  account: UserRound,
-  server: Server,
   storage: HardDrive,
   about: Info,
 };
@@ -67,9 +59,9 @@ const ICONS: Readonly<Record<SettingsGroup, ComponentType<{ size?: number }>>> =
 const SETTINGS_STEP = "aqSettings";
 
 /**
- * The settings, as a dialog over whatever the window shows, the editor or the start page
- * (docs/design/settings-and-properties.md of AnimaQuill Cloud, 4): groups on the left, the group on
- * the right, and a search across all of them. Changes take at once; there is nothing to save.
+ * The settings, as a dialog over whatever the window shows, the editor or the start page: groups on
+ * the left, the group on the right, and a search across all of them. Changes take at once; there is
+ * nothing to save.
  */
 export function SettingsHost() {
   const { settingsNav } = useWorkbench();
@@ -86,16 +78,12 @@ function SettingsDialog() {
   // The names of a service and a model in the crumbs follow them as they are renamed.
   useSyncExternalStore(workbench.ai.subscribe, workbench.ai.getSnapshot);
   useSyncExternalStore(workbench.packs.subscribe, workbench.packs.getSnapshot);
-  const shownGroups = useGroups();
-  const locked = useLockedGroups();
-  // What is grey can be seen, not opened or searched.
-  const groups = shownGroups.filter((each) => !locked.has(each));
   const narrow = useNarrow();
   const [query, setQuery] = useState("");
   const pageRef = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
 
-  const group = groups.includes(place.group) ? place.group : "general";
+  const { group } = place;
   const depth = narrow ? place.depth : Math.max(place.depth, 1);
   const go = (next: SettingsPlace) => settingsNav.go(next);
   const back = useLevelsInHistory(SETTINGS_STEP, settingsNav, narrow, place.depth);
@@ -119,7 +107,7 @@ function SettingsDialog() {
 
   const close = () => settingsNav.close();
 
-  const found = query.trim() === "" ? undefined : searchSettings(t, query, groups);
+  const found = query.trim() === "" ? undefined : searchSettings(t, query);
   // What belongs to the project, not to the settings, which people look for here all the same.
   const words = query.trim().toLowerCase().split(/\s+/);
   const elsewhere =
@@ -190,10 +178,6 @@ function SettingsDialog() {
                   {found === undefined ? (
                     <>
                       {"› "}
-                      {/* The AI settings are the backend's as a whole, online. */}
-                      {(group === "models" || group === "packs") && (
-                        <GroupWhere where="account" className={styles.crumbWhere} />
-                      )}
                       {`${title}${opened === undefined ? "" : ` › ${opened}`}${model === undefined ? "" : ` › ${model}`}`}
                     </>
                   ) : (
@@ -236,9 +220,7 @@ function SettingsDialog() {
         <div className={styles.body}>
           {showList && (
             <nav className={styles.nav} aria-label={t("settings.pagesLabel")}>
-              {SETTINGS_SECTIONS.map(([section, all]) => {
-                const shown = all.filter((each) => shownGroups.includes(each));
-                if (shown.length === 0) return null;
+              {SETTINGS_SECTIONS.map(([section, groups]) => {
                 return (
                   <div key={section} className={styles.section}>
                     {section !== "editor" && (
@@ -246,19 +228,8 @@ function SettingsDialog() {
                         {t(`settings.sections.${section}`)}
                       </span>
                     )}
-                    {shown.map((each) => {
+                    {groups.map((each) => {
                       const Icon = ICONS[each];
-                      if (locked.has(each))
-                        return (
-                          <OnlineOnly
-                            key={each}
-                            className={styles.navItem}
-                            what={t(`settings.groups.${each}`)}
-                          >
-                            <Icon size={15} aria-hidden />
-                            <span>{t(`settings.groups.${each}`)}</span>
-                          </OnlineOnly>
-                        );
                       return (
                         <button
                           key={each}
@@ -373,10 +344,6 @@ function GroupPage({ group }: { readonly group: SettingsGroup }) {
       return <ChatGroup />;
     case "localAi":
       return <LocalAiGroup />;
-    case "account":
-      return <AccountGroup />;
-    case "server":
-      return <ServerGroup />;
     case "storage":
       return <StorageGroup />;
     case "about":

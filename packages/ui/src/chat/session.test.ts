@@ -1,16 +1,12 @@
 import type { FakeEndpoint } from "@animaquill/agent";
 import { ProblemSet, ProjectStore, withId, type UndoResult } from "@animaquill/core";
 import {
-  ChatNewer,
   memoryChatImages,
   memoryChats,
   memoryKeys,
   type ChatImageStore,
-  type AccountAccess,
   type ChatStore,
   type WindowMemory,
-  type AccountSnapshot,
-  type AiRelay,
   type SettingsStore,
 } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
@@ -26,32 +22,6 @@ import {
 } from "./session.ts";
 import { AiSettingsStore } from "./settings.ts";
 
-/** An account that is in whatever state a test says. */
-function accountIn(status: AccountSnapshot["status"]): AccountAccess {
-  const snapshot = (
-    status === "signedIn" ? { status, name: "someone", appInstalled: true } : { status }
-  ) as AccountSnapshot;
-  return {
-    subscribe: () => () => {},
-    getSnapshot: () => snapshot,
-    refresh: async () => {},
-    takeOutcome: () => undefined,
-    signIn: () => {},
-    installApp: () => {},
-    signOut: async () => {},
-  };
-}
-
-/** The relay of a platform, as apps/web has one: https on its port only. */
-const RELAY: AiRelay = {
-  addressOf(baseUrl) {
-    const url = new URL(baseUrl);
-    if (url.protocol !== "https:" || url.port) return undefined;
-    return `https://platform.example/relay/https/${url.hostname}${url.pathname.replace(/\/$/, "")}`;
-  },
-  headers: { "x-from-the-page": "1" },
-};
-
 /** The memory of a window, as `Host.windowMemory` is. */
 function windowMemory(): WindowMemory & { readonly values: Map<string, string> } {
   const values = new Map<string, string>();
@@ -64,13 +34,10 @@ function windowMemory(): WindowMemory & { readonly values: Map<string, string> }
 
 function setup(
   where: {
-    relay?: AiRelay;
-    account?: AccountAccess;
     memory?: WindowMemory;
     chats?: ChatStore;
     ask?: ChatSessionOptions["ask"];
     images?: ChatImageStore;
-    chatReplaced?: () => void;
     tools?: ChatSessionOptions["tools"];
   } = {},
 ) {
@@ -80,15 +47,10 @@ function setup(
     save: async (key, value) => void values.set(key, structuredClone(value)),
     listen: () => () => {},
   };
-  const ai = new AiSettingsStore(
-    settings,
-    memoryKeys(),
-    {
-      saveFailed: () => {},
-      keyFailed: () => {},
-    },
-    where.relay,
-  );
+  const ai = new AiSettingsStore(settings, memoryKeys(), {
+    saveFailed: () => {},
+    keyFailed: () => {},
+  });
   const chats = where.chats ?? memoryChats();
   const first = ProjectStore.create(createProject({ name: "第一个" }));
   let project: { store: ProjectStore; key: string } | undefined = { store: first, key: "p1" };
@@ -102,7 +64,6 @@ function setup(
     chats,
     ai,
     packs,
-    account: where.account,
     project: () => project,
     subscribeProject: (listener) => {
       listeners.add(listener);
@@ -114,7 +75,6 @@ function setup(
     fake: () => fake,
     ...(where.memory && { memory: where.memory }),
     ...(where.images && { images: where.images }),
-    ...(where.chatReplaced && { chatReplaced: where.chatReplaced }),
     ...(where.tools && { tools: where.tools }),
     // No title from a model unless a test asks for one: it would be one more request.
     ask: where.ask ?? (async () => ({ ok: false })),
@@ -169,61 +129,7 @@ describe("the chat", () => {
     await chat.send("你好");
     expect(chat.getSnapshot().hold).toBe("noModel");
     ai.setEnabled(id, "deepseek-chat", true);
-    ai.update(id, { route: "relay" });
-    // Nowhere to relay to, as on this computer.
-    await chat.send("你好");
-    expect(chat.getSnapshot().hold).toBe("relayMissing");
     expect(chat.getSnapshot().conversation?.getSnapshot().entries).toEqual([]);
-  });
-
-  it("goes through the relay of the platform, for whoever is signed in to it", async () => {
-    const sent: { url: string; headers: Headers }[] = [];
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      sent.push({ url: String(input), headers: new Headers(init?.headers ?? {}) });
-      return new Response(
-        `data: ${JSON.stringify({
-          id: "c",
-          object: "chat.completion.chunk",
-          created: 1,
-          model: "kimi-k2",
-          choices: [{ index: 0, delta: { content: "好" }, finish_reason: "stop" }],
-        })}\n\ndata: [DONE]\n\n`,
-        { status: 200, headers: { "content-type": "text/event-stream" } },
-      );
-    });
-    try {
-      const signedOut = setup({ relay: RELAY, account: accountIn("signedOut") });
-      const kimi = signedOut.ai.add("moonshot", "Kimi") as string;
-      signedOut.ai.setEnabled(kimi, "kimi-k2", true);
-      expect(signedOut.ai.defaultModel()?.service.route).toBe("relay");
-      await signedOut.chat.send("你好");
-      expect(signedOut.chat.getSnapshot().hold).toBe("relaySignIn");
-      expect(sent).toEqual([]);
-
-      const { ai, chat } = setup({ relay: RELAY, account: accountIn("signedIn") });
-      const id = ai.add("moonshot", "Kimi", { enabled: ["kimi-k2"] }) as string;
-      await ai.setKey(id, "sk-moonshot-0123456789");
-      const outcome = await chat.send("你好");
-      expect(outcome).toMatchObject({ end: "done", relayed: true });
-      expect(sent.map(({ url }) => url)).toEqual([
-        "https://platform.example/relay/https/api.moonshot.cn/v1/chat/completions",
-      ]);
-      expect(sent[0]?.headers.get("x-from-the-page")).toBe("1");
-      expect(sent[0]?.headers.get("authorization")).toBe("Bearer sk-moonshot-0123456789");
-
-      // An address the relay does not take: said before anything goes out.
-      ai.update(id, { baseUrl: "https://api.moonshot.cn:8443/v1" });
-      await chat.send("再来");
-      expect(chat.getSnapshot().hold).toBe("relayUrl");
-      expect(sent).toHaveLength(1);
-      // Straight, the relay has nothing to do with it.
-      ai.update(id, { baseUrl: "https://api.moonshot.cn/v1", route: "direct" });
-      await chat.send("直连");
-      expect(sent.at(-1)?.url).toBe("https://api.moonshot.cn/v1/chat/completions");
-      expect(sent.at(-1)?.headers.has("x-from-the-page")).toBe(false);
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 
   it("sends to the default model, with the reasoning people set for it", async () => {
@@ -450,7 +356,7 @@ describe("the chat", () => {
   });
 });
 
-describe("asking before a change of the project (S-D4)", () => {
+describe("asking before a change of the project", () => {
   /** Waits until so many changes wait for people, or fails. */
   const waiting = async (chat: ChatSession, count: number) => {
     for (let tries = 0; tries < 200; tries += 1) {
@@ -1145,24 +1051,12 @@ describe("AI services", () => {
     expect(ai.getSnapshot().showHiddenPacks).toBeUndefined();
   });
 
-  it("start straight where there is no relay, also those that need one", () => {
-    const withRelay = setup({ relay: RELAY }).ai;
-    withRelay.add("zhipu", "智谱");
-    expect(withRelay.getSnapshot().services[0]?.route).toBe("relay");
-    expect(withRelay.canRelay).toBe(true);
-    const here = setup().ai;
-    here.add("zhipu", "智谱");
-    expect(here.getSnapshot().services[0]?.route).toBe("direct");
-    expect(here.canRelay).toBe(false);
-  });
-
   it("start with what their kind has, and the first model on is the default", () => {
     const { ai } = setup();
     const id = ai.add("google", "Gemini") as string;
     expect(ai.serviceOf(id)).toMatchObject({
       id,
       baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-      route: "direct",
       enabled: [],
     });
     expect(ai.defaultModel()).toBeUndefined();
@@ -1591,7 +1485,7 @@ describe("an entry of a kind this editor cannot read, as a newer one writes", ()
   });
 });
 
-describe("several conversations at once (docs/design/ai-teamwork.md of AnimaQuill Cloud, 1)", () => {
+describe("several conversations at once", () => {
   /** Waits until a conversation of the window has a change waiting for people, and gives it. */
   const waitsIn = async (chat: ChatSession, id: string) => {
     let found: ReturnType<ChatSession["getSnapshot"]>["allApprovals"][number] | undefined;
@@ -1858,397 +1752,7 @@ describe("several conversations at once (docs/design/ai-teamwork.md of AnimaQuil
   });
 });
 
-describe("another device wrote a conversation meanwhile (ChatNewer)", () => {
-  /**
-   * Where conversations are kept, as `AccountChats` keeps them with the account: once armed for a
-   * conversation, the next write of it finds that another device wrote `theirs`; what this page
-   * wrote goes into a copy, and the write is refused with where that copy is.
-   */
-  function newerStore() {
-    const kept = memoryChats();
-    let armed: { readonly id: string; readonly theirs: string; readonly same?: true } | undefined;
-    let copies = 0;
-    /** Reading waits for this, where a test holds it; writing too. */
-    let reading: Promise<void> = Promise.resolve();
-    let writing: Promise<void> = Promise.resolve();
-    const store: ChatStore & {
-      /** The next write of `id` finds `theirs`; or theirs says the same (`same`): no copy. */
-      arm(id: string, theirs: string, same?: true): void;
-      holdReading(): () => void;
-      holdWriting(): () => void;
-    } = {
-      ...kept,
-      list: (project) => kept.list(project),
-      load: async (project, id) => {
-        await reading;
-        return kept.load(project, id);
-      },
-      remove: (project, id) => kept.remove(project, id),
-      save: async (chat) => {
-        await writing;
-        if (armed?.id !== chat.id) return kept.save(chat);
-        const { theirs, same } = armed;
-        armed = undefined;
-        if (same) {
-          await kept.save(chat);
-          throw new ChatNewer(2);
-        }
-        copies += 1;
-        const copy = { id: `copy-${copies}`, title: `《${chat.title}》在这台设备上的副本` };
-        await kept.save({ ...chat, ...copy, titleBy: "user" });
-        await kept.save({
-          ...chat,
-          entries: [{ role: "user", text: theirs, at: 1, task: "theirs" }],
-        });
-        throw new ChatNewer(2, copy);
-      },
-      arm: (id, theirs, same) => {
-        armed = { id, theirs, ...(same && { same }) };
-      },
-      holdReading: () => {
-        let go = () => {};
-        reading = new Promise((resolve) => (go = resolve));
-        return () => {
-          reading = Promise.resolve();
-          go();
-        };
-      },
-      holdWriting: () => {
-        let go = () => {};
-        writing = new Promise((resolve) => (go = resolve));
-        return () => {
-          writing = Promise.resolve();
-          go();
-        };
-      },
-    };
-    return store;
-  }
-  const texts = async (store: ChatStore, id: string) =>
-    ((await store.load("p1", id))?.entries ?? []).map((entry) =>
-      typeof entry === "object" && entry !== null && "text" in entry ? entry.text : "",
-    );
-  /** Resolves, or fails the test where it hangs. */
-  const within = <T>(promise: Promise<T>) =>
-    Promise.race([
-      promise,
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("it hangs")), 2000)),
-    ]);
-
-  it("shown and idle: theirs comes, nothing waits for itself, and it goes on to be written and deleted", async () => {
-    const chats = newerStore();
-    let replaced = 0;
-    const { chat, fake } = setup({ chats, chatReplaced: () => (replaced += 1) });
-    fake({ fake: [{ text: "好" }] });
-    await chat.send("我这边");
-    await chat.flush();
-    const a = chat.getSnapshot().id as string;
-    chats.arm(a, "那边写的");
-    chat.chooseModel({ service: "s", model: "m" });
-    await within(chat.flush());
-    await vi.waitFor(() => expect(replaced).toBe(1));
-    await vi.waitFor(() =>
-      expect(
-        chat
-          .getSnapshot()
-          .conversation?.getSnapshot()
-          .entries.map((entry) => (entry.role === "user" ? entry.text : entry.role)),
-      ).toEqual(["那边写的"]),
-    );
-    // What this page had is in the copy.
-    expect(await texts(chats, "copy-1")).toEqual(["我这边", "好"]);
-    // Written again as any other, and deleted.
-    fake({ fake: [{ text: "接着" }] });
-    await within(chat.send("再说一句"));
-    await within(chat.flush());
-    expect(await texts(chats, a)).toEqual(["那边写的", "再说一句", "接着"]);
-    await within(chat.remove(a));
-    expect(await chats.load("p1", a)).toBeUndefined();
-  });
-
-  for (const where of ["shown", "in the background"] as const) {
-    it(`running ${where}: it goes on in the copy, and theirs stays theirs`, async () => {
-      const chats = newerStore();
-      const { ai, chat, fake } = setup({ chats });
-      ai.setAskBeforeEdit(true);
-      fake({
-        fake:
-          where === "shown"
-            ? [{ calls: [addMarker("1")] }, { text: "做完了" }]
-            : [{ calls: [addMarker("1")] }, { calls: [addMarker("2")] }, { text: "做完了" }],
-      });
-      const sent = chat.send("我这边");
-      const a = chat.getSnapshot().id as string;
-      let asked: { readonly id: string } | undefined;
-      await vi.waitFor(() => {
-        asked = chat.getSnapshot().allApprovals[0];
-        expect(asked).toBeDefined();
-      });
-      await chat.flush();
-      chats.arm(a, "那边写的");
-      if (where === "shown") {
-        chat.chooseModel({ service: "s", model: "m" });
-        await within(chat.flush());
-        // Shown: it says so in it, by the name it had, and is the copy from now on.
-        expect(chat.getSnapshot()).toMatchObject({
-          id: "copy-1",
-          title: "《我这边》在这台设备上的副本",
-          splitFrom: { id: a, title: "我这边" },
-        });
-        expect(chat.getSnapshot().approvals.map((each) => each.chat)).toEqual(["copy-1"]);
-      } else {
-        chat.newConversation();
-        // It goes on in the background, and is written while it still runs.
-        chat.answerApproval(asked?.id ?? "", "once");
-        await vi.waitFor(() => {
-          const next = chat.getSnapshot().allApprovals[0];
-          expect(next).toBeDefined();
-          expect(next?.id).not.toBe(asked?.id);
-          asked = next;
-        });
-        await within(chat.flush());
-        expect(chat.conversationOf("copy-1")?.running).toBe(true);
-        expect(chat.getSnapshot().allApprovals.map((each) => each.chat)).toEqual(["copy-1"]);
-        expect(chat.getSnapshot().runs.find((run) => run.id === "copy-1")?.title).toBe(
-          "《我这边》在这台设备上的副本",
-        );
-      }
-      chat.answerApproval(asked?.id ?? "", "once");
-      expect((await within(sent))?.end).toBe("done");
-      await within(chat.flush());
-      expect(await texts(chats, a)).toEqual(["那边写的"]);
-      // All of the turn is in the copy, its end too.
-      const copy = await texts(chats, "copy-1");
-      expect(copy[0]).toBe("我这边");
-      expect(copy.at(-1)).toBe("做完了");
-      expect(chat.conversationOf(a)).toBeUndefined();
-      expect(chat.conversationOf("copy-1")).toBeDefined();
-      // Later writes go to the copy only.
-      if (where === "in the background") await chat.open("copy-1");
-      chat.chooseModel({ service: "s", model: "later" });
-      await within(chat.flush());
-      expect(await texts(chats, a)).toEqual(["那边写的"]);
-      expect((await chats.load("p1", "copy-1"))?.model).toEqual({ service: "s", model: "later" });
-    });
-  }
-
-  /** A conversation with a turn, and a change of it that waits to be written. */
-  const idleWithWrite = async (chat: ChatSession, fake: (endpoint: FakeEndpoint) => unknown) => {
-    fake({ fake: [{ text: "好" }] });
-    await chat.send("我这边");
-    await chat.flush();
-    const id = chat.getSnapshot().id as string;
-    chat.chooseModel({ service: "s", model: "mine" });
-    return id;
-  };
-
-  it("let go of as another project opens, its last write goes into the copy, not over theirs", async () => {
-    const chats = newerStore();
-    const { chat, fake, open } = setup({ chats });
-    const a = await idleWithWrite(chat, fake);
-    chats.arm(a, "那边写的");
-    open({ store: ProjectStore.create(createProject({ name: "第二个" })), key: "p2" });
-    await vi.waitFor(async () => expect(await texts(chats, "copy-1")).toEqual(["我这边", "好"]));
-    await within(chat.flush());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(await texts(chats, a)).toEqual(["那边写的"]);
-    expect((await chats.load("p1", "copy-1"))?.model).toEqual({ service: "s", model: "mine" });
-  });
-
-  it("written as the page goes, one not shown: theirs stays, this page's is the copy", async () => {
-    const chats = newerStore();
-    const { chat, fake } = setup({ chats });
-    const a = await idleWithWrite(chat, fake);
-    chat.newConversation();
-    chats.arm(a, "那边写的");
-    await within(chat.flush());
-    await within(chat.flush());
-    expect(await texts(chats, a)).toEqual(["那边写的"]);
-    expect((await chats.load("p1", "copy-1"))?.model).toEqual({ service: "s", model: "mine" });
-  });
-
-  it("deleted while its write finds theirs: what goes is this page's copy, and theirs stays", async () => {
-    const chats = newerStore();
-    const { chat, fake } = setup({ chats });
-    const a = await idleWithWrite(chat, fake);
-    chats.arm(a, "那边写的");
-    const writing = chat.flush();
-    await within(chat.remove(a));
-    await within(writing);
-    expect(await texts(chats, a)).toEqual(["那边写的"]);
-    expect(await chats.load("p1", "copy-1")).toBeUndefined();
-  });
-
-  it("shown and idle, and people write in it before theirs is read: it goes on in the copy", async () => {
-    const chats = newerStore();
-    const { chat, fake } = setup({ chats });
-    const a = await idleWithWrite(chat, fake);
-    chats.arm(a, "那边写的");
-    const go = chats.holdReading();
-    await within(chat.flush());
-    // The copy is what the chat shows, until theirs is read.
-    expect(chat.getSnapshot()).toMatchObject({ id: "copy-1", splitFrom: { id: a } });
-    fake({ fake: [{ text: "接着" }], charactersPerSecond: 20 });
-    const sent = chat.send("再说一句");
-    await vi.waitFor(() => expect(chat.running).toBe(true));
-    go();
-    await within(sent);
-    await within(chat.flush());
-    expect(chat.getSnapshot().id).toBe("copy-1");
-    expect(await texts(chats, a)).toEqual(["那边写的"]);
-    expect(await texts(chats, "copy-1")).toEqual(["我这边", "好", "再说一句", "接着"]);
-  });
-
-  it("only something queued, nothing running: it goes on in the copy, with what is queued", async () => {
-    const chats = newerStore();
-    const { chat, fake } = setup({ chats });
-    fake({ fake: [{ text: "一二三四五六七八九十" }], charactersPerSecond: 20 });
-    const sent = chat.send("我这边");
-    const a = chat.getSnapshot().id as string;
-    await vi.waitFor(() => expect(chat.running).toBe(true));
-    chat.queue("排着的");
-    chat.stop();
-    await sent;
-    expect(chat.running).toBe(false);
-    expect(chat.getSnapshot().queued).toHaveLength(1);
-    await chat.flush();
-    chats.arm(a, "那边写的");
-    chat.chooseModel({ service: "s", model: "m" });
-    await within(chat.flush());
-    expect(chat.getSnapshot()).toMatchObject({ id: "copy-1", queued: [{ text: "排着的" }] });
-    await within(chat.flush());
-    expect(await texts(chats, a)).toEqual(["那边写的"]);
-    expect((await texts(chats, "copy-1"))[0]).toBe("我这边");
-  });
-
-  it("the copy found newer again: another copy, and neither of theirs is written over", async () => {
-    const chats = newerStore();
-    const { ai, chat, fake } = setup({ chats });
-    ai.setAskBeforeEdit(true);
-    fake({ fake: [{ calls: [addMarker("1")] }, { text: "做完了" }] });
-    const sent = chat.send("我这边");
-    const a = chat.getSnapshot().id as string;
-    let asked: { readonly id: string } | undefined;
-    await vi.waitFor(() => {
-      asked = chat.getSnapshot().allApprovals[0];
-      expect(asked).toBeDefined();
-    });
-    await chat.flush();
-    chats.arm(a, "那边写的");
-    chat.chooseModel({ service: "s", model: "m" });
-    await within(chat.flush());
-    expect(chat.getSnapshot().id).toBe("copy-1");
-    chats.arm("copy-1", "副本那边写的");
-    chat.chooseModel({ service: "s", model: "n" });
-    await within(chat.flush());
-    expect(chat.getSnapshot().id).toBe("copy-2");
-    chat.answerApproval(asked?.id ?? "", "once");
-    await within(sent);
-    await within(chat.flush());
-    expect(await texts(chats, a)).toEqual(["那边写的"]);
-    expect(await texts(chats, "copy-1")).toEqual(["副本那边写的"]);
-    expect((await texts(chats, "copy-2")).at(-1)).toBe("做完了");
-  });
-
-  it("theirs says the same, and no copy was made: it goes on under its id", async () => {
-    const chats = newerStore();
-    const { ai, chat, fake } = setup({ chats });
-    ai.setAskBeforeEdit(true);
-    fake({ fake: [{ calls: [addMarker("1")] }, { text: "做完了" }] });
-    const sent = chat.send("我这边");
-    const a = chat.getSnapshot().id as string;
-    let asked: { readonly id: string } | undefined;
-    await vi.waitFor(() => {
-      asked = chat.getSnapshot().allApprovals[0];
-      expect(asked).toBeDefined();
-    });
-    await chat.flush();
-    chats.arm(a, "", true);
-    chat.chooseModel({ service: "s", model: "m" });
-    await within(chat.flush());
-    expect(chat.getSnapshot().id).toBe(a);
-    chat.answerApproval(asked?.id ?? "", "once");
-    await within(sent);
-    await within(chat.flush());
-    expect((await texts(chats, a)).at(-1)).toBe("做完了");
-    expect(await chats.load("p1", "copy-1")).toBeUndefined();
-  });
-
-  it("let go of while a write finds theirs the same, no copy: what changed since is written under its id", async () => {
-    const chats = newerStore();
-    const { ai, chat, fake, open } = setup({ chats });
-    ai.setAskBeforeEdit(true);
-    fake({ fake: [{ calls: [addMarker("1")] }, { text: "不会到" }] });
-    const sent = chat.send("我这边");
-    const a = chat.getSnapshot().id as string;
-    await vi.waitFor(() => expect(chat.getSnapshot().allApprovals).toHaveLength(1));
-    await chat.flush();
-    // A write on its way, and a change after it that waits to be written.
-    const go = chats.holdWriting();
-    chat.chooseModel({ service: "s", model: "before" });
-    const writing = chat.flush();
-    chat.chooseModel({ service: "s", model: "after" });
-    chats.arm(a, "", true);
-    // Let go of, as another project opens, while it still runs: the write finds theirs the same.
-    open({ store: ProjectStore.create(createProject({ name: "第二个" })), key: "p2" });
-    go();
-    await within(writing);
-    expect((await within(sent))?.end).toBe("stopped");
-    await vi.waitFor(async () =>
-      expect((await chats.load("p1", a))?.model).toEqual({ service: "s", model: "after" }),
-    );
-    expect(await chats.load("p1", "copy-1")).toBeUndefined();
-  });
-
-  it("takes the plans people changed along to the copy, and 按这个做 lets go of its own there", async () => {
-    const chats = newerStore();
-    const { ai, chat, fake } = setup({ chats, memory: windowMemory() });
-    const plan = (title: string) => ({
-      calls: [
-        {
-          name: "aq_propose",
-          args: { kind: "plan", title, steps: [{ text: "第一步", from: "0", to: "4" }] },
-        },
-      ],
-    });
-    fake({ fake: [plan("一")] });
-    await chat.send("先出一个方案");
-    fake({ fake: [plan("二")] });
-    await chat.send("再出一个方案");
-    const a = chat.getSnapshot().id as string;
-    const [one, two] = (chat.getSnapshot().conversation?.getSnapshot().entries ?? []).flatMap(
-      (entry) => (entry.role === "tool" && entry.name === "aq_propose" ? [entry.call] : []),
-    );
-    const changed = [{ text: "改过的一步", from: "0", to: "4" }];
-    chat.planDrafts.write("p1", a, one ?? "", changed);
-    chat.planDrafts.write("p1", a, two ?? "", changed);
-    await chat.flush();
-    // 按这个做 for the second, which waits for people to allow its change; another device wrote
-    // the conversation meanwhile.
-    ai.setAskBeforeEdit(true);
-    fake({ fake: [{ calls: [addMarker("1")] }, { text: "做好了" }] });
-    const accepted = chat.acceptPlan(two ?? "", "按这个做：改过的一步");
-    let asked: { readonly id: string } | undefined;
-    await vi.waitFor(() => {
-      asked = chat.getSnapshot().allApprovals[0];
-      expect(asked).toBeDefined();
-    });
-    chats.arm(a, "那边写的");
-    chat.chooseModel({ service: "s", model: "m" });
-    await within(chat.flush());
-    expect(chat.getSnapshot().id).toBe("copy-1");
-    // The first plan as people changed it is on the copy now, and only there.
-    expect(chat.planDrafts.read("p1", "copy-1", one ?? "")).toEqual(changed);
-    expect(chat.planDrafts.read("p1", a, one ?? "")).toBeUndefined();
-    chat.answerApproval(asked?.id ?? "", "once");
-    expect((await within(accepted))?.end).toBe("done");
-    // The plan that went is let go of, on neither id.
-    expect(chat.planDrafts.read("p1", "copy-1", two ?? "")).toBeUndefined();
-    expect(chat.planDrafts.read("p1", a, two ?? "")).toBeUndefined();
-  });
-});
-
-describe("messages between conversations (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3)", () => {
+describe("messages between conversations", () => {
   const sendTo = (to: string, message: string) => ({ name: "aq_send", args: { to, message } });
   const entriesOf = (chat: ChatSession, id: string) =>
     chat.conversationOf(id)?.getSnapshot().entries ?? [];

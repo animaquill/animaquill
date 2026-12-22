@@ -84,8 +84,8 @@ export type NewPlace =
   | { readonly kind: "other"; readonly inside: string; readonly clashes: readonly string[] };
 
 /**
- * Where a new project goes in a place people chose for it (the design of U1, 2.3): always in a
- * folder of its own, called after it. Not in a project, nor in what an export left.
+ * Where a new project goes in a place people chose for it: always in a folder of its own, called
+ * after it. Not in a project, nor in what an export left.
  */
 export type ProjectPlace =
   /** In the folder `inside`: a new one, or one of that name that is there and empty. */

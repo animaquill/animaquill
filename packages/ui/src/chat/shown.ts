@@ -6,8 +6,7 @@ import type { ChatSnapshot } from "./session.ts";
 /**
  * The conversation the chat shows, as its parts read it: which one, what was said in it and the
  * task that runs, what is queued, the switch "先出方案". Only one conversation runs in a window for
- * now; once several do (docs/design/ai-teamwork.md of AnimaQuill Cloud), this is where the one
- * shown is chosen, and nothing that reads it changes.
+ * now; once several do, this is where the one shown is chosen, and nothing that reads it changes.
  */
 export interface ShownChat {
   readonly id: string | undefined;

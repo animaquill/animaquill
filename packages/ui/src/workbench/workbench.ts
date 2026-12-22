@@ -1,283 +1,151 @@
-import type {
-  AccountAccess,
-  AccountSnapshot,
-  CloudAccess,
-  CloudRelease,
-  CoverAccess,
-  CoverStore,
-  DiagnosticsSink,
-  ChatImageStore,
-  LocalGitHubOutcome,
-  LocalServerAccess,
-  ChatStore,
-  Host,
-  LocalFolder,
-  MakingNotes,
-  MediaStore,
-  ProjectLibrary,
-  RepositoryAccess,
-  RepositoryConflict,
-  SignInOutcome,
-  StoragePersistence,
-  WindowMemory,
-  RepositoryChoice,
-} from "@animaquill/host";
-import { MixLevels } from "../mixer/levels.ts";
-import { MASTER_CLIP } from "../mixer/track-clip.ts";
-import { PropertySections } from "../properties/collapsed.ts";
-import { RepositoryOpening } from "../cloud/open-repository.ts";
-import { allLocal, followingT, placedT } from "../i18n/i18n.ts";
-import type { TFunction } from "i18next";
 import {
-  buildRenderPlan,
-  entryOf,
-  clipEnd,
   clipOffset,
   clipStart,
-  ProjectStore,
-  withId,
-  aiTask,
-  type Origin,
-  type OperationCall,
-  type UndoResult,
-  type ClipState,
-  sceneSourceOf,
-  startingFiles,
+  entryOf,
   INSTRUCTIONS_FILE,
   INSTRUCTIONS_START,
-  elsewhereOf,
+  ProjectStore,
+  aiTask,
+  buildRenderPlan,
+  clipEnd,
+  sceneSourceOf,
+  startingFiles,
+  withId,
   type ObjectRef,
+  type OperationCall,
+  type Origin,
   type ProjectState,
+  type UndoResult,
 } from "@animaquill/core";
-import type { SceneStatus } from "@animaquill/render";
-import type { SceneProblem } from "@animaquill/scene";
+import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
-  compare,
-  createProject,
-  formatTime,
-  lfsOidOf,
-  parseTime,
-  toSeconds,
-} from "@animaquill/schema";
-import {
-  CloudSignedOut,
   memoryChatImages,
   memoryKeys,
-  newSyncId,
-  hereOfRepository,
-  type LeftOver,
-  type DownloadStore,
+  type ChatImageStore,
+  type ChatStore,
+  type CoverStore,
+  type Host,
+  type ProjectLibrary,
   type ProjectSummary,
+  type StoragePersistence,
 } from "@animaquill/host";
-import { SaveToFolder } from "../cloud/save-to-folder.ts";
+import { isSameHash } from "@animaquill/media";
+import type { SceneStatus } from "@animaquill/render";
+import type { SceneProblem } from "@animaquill/scene";
+import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
 import {
-  CloudCreate,
-  takeCreateIntent,
-  tidyCreated,
-  type CreateContent,
-  type CreateIntent,
-  type NewFormat,
-} from "../cloud/create.ts";
-import { loadPinyin } from "../cloud/repository-name.ts";
-import type { PanelActionId } from "../cloud/panel.ts";
-import { CloudProjects } from "../cloud/projects.ts";
-import type { CloudEnvironment, CloudTiming } from "../cloud/session.ts";
-import { StartList } from "../cloud/start-list.ts";
-import { ChatSession } from "../chat/session.ts";
+  TOOLSET_VERSION,
+  createToolset,
+  mcpListHash,
+  parseAddress,
+  type BridgeWaiting,
+} from "@animaquill/tools";
+import type { TFunction } from "i18next";
 import type { FrameShot } from "../chat/attachments.ts";
-import { ChatPointing } from "../chat/pointing.ts";
 import { proposedIn } from "../chat/conversations.ts";
-import { placesOf, summaryOf } from "../chat/summary.ts";
 import { namesIn as chatNamesIn } from "../chat/names.ts";
+import { ModelPacks } from "../chat/packs.ts";
+import { ChatPointing } from "../chat/pointing.ts";
+import { ChatSession } from "../chat/session.ts";
+import { AiSettingsStore } from "../chat/settings.ts";
+import { placesOf, summaryOf } from "../chat/summary.ts";
 import type { Say } from "../chat/toolSummary.ts";
 import { phaseOf } from "../chat/turn/work.ts";
 import { livePhase } from "../chat/useLive.ts";
-import type { Conversation as ChatConversation } from "@animaquill/agent";
-import { TOOLSET_VERSION, createToolset, mcpListHash, parseAddress } from "@animaquill/tools";
-import { BridgeExecutor, type BridgeExecutorOptions } from "../local-ai/bridge/executor.ts";
+import { CodeDocuments, type CodePlace } from "../code/documents.ts";
+import { CodeDrafts } from "../code/drafts.ts";
+import { FileActions } from "../code/files.ts";
+import { copyText } from "../app/copy-text.ts";
+import { ErrorReports, type ErrorReport } from "../diagnostics/errors.ts";
+import { namesIn } from "../diagnostics/privacy.ts";
+import {
+  DiagnosticsRecorder,
+  deviceFacts,
+  type DiagnosticsReport,
+} from "../diagnostics/recorder.ts";
+import { ExportCompositor, exportCompositorOptions } from "../export/compositor.ts";
+import { CoverMaker, canvasEncoder, type CoverShot } from "../export/cover.ts";
+import { madeSoundSource } from "../export/made-sounds.ts";
+import { StillExport } from "../export/still.ts";
+import { VideoExport } from "../export/video.ts";
+import { workerMixer } from "../export/worker-mixer.ts";
+import type { FolderTiming } from "../folder/session.ts";
+import { commandFailedText } from "../i18n/failures.ts";
+import { registerKeyframeActions } from "../keyframes/actions.ts";
+import { connectionsFor, type Connection } from "../keyframes/connect.ts";
+import { KeyframeEditor } from "../keyframes/editor.ts";
 import {
   ToolBridge,
   browserRelayTrust,
   loopbackPermission,
   type BridgePage,
 } from "../local-ai/bridge/bridge.ts";
-import type { BridgeWaiting } from "@animaquill/tools";
-
-/** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
-const ADDRESS_WAIT = "address\n";
-import { ModelPacks } from "../chat/packs.ts";
-import { AiSettingsStore } from "../chat/settings.ts";
-import { AccountAi } from "../chat/account-ai.ts";
-import { AccountChats } from "../chat/account-chats.ts";
-import { SETTINGS_GROUPS, SettingsNav, type SettingsPlace } from "./settings-nav.ts";
-import { SwitchSetting } from "./switch-setting.ts";
-import { Appearance } from "./appearance.ts";
-import { ToolActivity, toolName } from "./tool-activity.ts";
-import { RepoChanges } from "./repo-changes.ts";
-import { BatchUndo } from "../cloud/batch-undo.ts";
-import { RepoMerges } from "../cloud/repo-merges.ts";
-import { objectOfConflict } from "../cloud/conflicts.ts";
-import { ProjectOpening, type OpeningTiming } from "./opening.ts";
-import { keptByOf, tellTakenBack } from "./undo-text.ts";
-import { CodeDocuments, type CodePlace } from "../code/documents.ts";
-import { CodeDrafts } from "../code/drafts.ts";
-import { FileActions } from "../code/files.ts";
-import { ErrorReports } from "../diagnostics/errors.ts";
-import { namesIn } from "../diagnostics/privacy.ts";
-import { DiagnosticsRecorder, deviceFacts } from "../diagnostics/recorder.ts";
-import { registerKeyframeActions } from "../keyframes/actions.ts";
-import { connectionsFor, type Connection } from "../keyframes/connect.ts";
-import { KeyframeEditor } from "../keyframes/editor.ts";
+import { BridgeExecutor } from "../local-ai/bridge/executor.ts";
+import { SoundListens } from "../look/listens.ts";
+import { FrameLooks } from "../look/looks.ts";
+import type { Hasher } from "../media/hasher.ts";
+import { MediaLibrary } from "../media/library.ts";
+import { MadeSounds, SoundMaker } from "../media/sounds.ts";
+import { MixLevels } from "../mixer/levels.ts";
+import { MASTER_CLIP } from "../mixer/track-clip.ts";
 import { OverlayEditor } from "../overlay/editor.ts";
 import { SceneHandles } from "../overlay/scene-handles.ts";
-import { CoverMaker, CoverUploads, canvasEncoder, type CoverShot } from "../export/cover.ts";
-import { ExportCompositor, exportCompositorOptions } from "../export/compositor.ts";
-import { FrameLooks } from "../look/looks.ts";
-import { SoundListens } from "../look/listens.ts";
-import { madeSoundSource } from "../export/made-sounds.ts";
-import { workerMixer } from "../export/worker-mixer.ts";
-import { StillExport } from "../export/still.ts";
-import { VideoExport } from "../export/video.ts";
-import { MediaLibrary } from "../media/library.ts";
-import type { Hasher } from "../media/hasher.ts";
-import { MadeSounds, SoundMaker } from "../media/sounds.ts";
-import { hashFile, isSameHash } from "@animaquill/media";
-import type { ProxyMaker } from "../proxy/maker.ts";
-import { ProxyFiles, type ProxyProject } from "../proxy/proxies.ts";
-import { describeProblem, sceneClipName } from "../preview/problems.ts";
-import { ProblemList, sceneProblem, type ListedProblem } from "../problems/list.ts";
-import { OutputDifferences } from "../problems/output.ts";
 import { PreviewFrameRate } from "../preview/frame-rate.ts";
+import { describeProblem, sceneClipName } from "../preview/problems.ts";
 import { PreviewQuality } from "../preview/quality.ts";
 import { PreviewStatus } from "../preview/status.ts";
+import { ProblemList, sceneProblem, type ListedProblem } from "../problems/list.ts";
+import { OutputDifferences } from "../problems/output.ts";
+import { ProjectEdits } from "../project/edits.ts";
+import { PropertySections } from "../properties/collapsed.ts";
 import { SceneRegistrations } from "../properties/registrations.ts";
 import { TrialSession } from "../properties/trial.ts";
 import { PropertyWriter } from "../properties/writer.ts";
+import type { ProxyMaker } from "../proxy/maker.ts";
+import { ProxyFiles, type ProxyProject } from "../proxy/proxies.ts";
+import { ExplorerState, nodeOfResource } from "../resources/explorer.ts";
+import { ResourceHabits } from "../resources/habits.ts";
+import { MissingFileWatch } from "../resources/missing-files.ts";
+import { ResourcePages } from "../resources/pages.ts";
+import { parseProjectResourceId, projectResourceId } from "../resources/project-resources.ts";
+import { chooseCover, restoreAutoCover } from "../start/cover-choice.ts";
+import { StartCovers } from "../start/covers.ts";
+import { StartHabits } from "../start/habits.ts";
+import { StartOrganizer } from "../start/organize.ts";
+import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
+import { StartList } from "../start/start-list.ts";
 import { registerTimelineActions } from "../timeline/actions.ts";
 import { TimelineEditor } from "../timeline/editor.ts";
 import { formatTimecode, frameAt, frameSeconds, frameTime } from "../timeline/frames.ts";
-import { keepFiles, type ImportReport, type PreparedProject } from "../transfer/import.ts";
-import { downloadFrom, type HereOf } from "../storage/places.ts";
-import { ProjectTransfer, formatLimit, formatSize } from "../transfer/transfer.ts";
+import type { ImportReport } from "../transfer/import.ts";
+import { ProjectTransfer, formatSize } from "../transfer/transfer.ts";
 import { ActionRegistry, type Action } from "./actions.ts";
+import { Appearance } from "./appearance.ts";
 import { Dialogs } from "./dialogs.ts";
-import { commandFailedText } from "../i18n/failures.ts";
-import { ProjectEdits } from "../project/edits.ts";
-import { PROJECT_GROUPS, ProjectNav, type ProjectPlace } from "./project-nav.ts";
 import { Flag } from "./flag.ts";
 import { InputMode } from "./input-mode.ts";
 import { KeybindingService } from "./keybindings.ts";
 import type { Platform } from "./keys.ts";
 import { LayoutController, type LayoutChoice, type LayoutPreset } from "./layout.ts";
+import { NewProjectDraft, type NewFormat } from "./new-project.ts";
 import { Notifications } from "./notifications.ts";
+import { ProjectOpening } from "./opening.ts";
 import { OperationLog, type Operation } from "./operations.ts";
-import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
 import { CommandPalette } from "./palette.ts";
-import { ResourceHabits } from "../resources/habits.ts";
-import { ExplorerState, nodeOfResource } from "../resources/explorer.ts";
-import { ResourcePages } from "../resources/pages.ts";
-import { parseProjectResourceId, projectResourceId } from "../resources/project-resources.ts";
-import { MissingFileWatch } from "../resources/missing-files.ts";
-import type { FolderTiming } from "../folder/session.ts";
-import { ProjectFolders, type PlacedFiles } from "./project-folders.ts";
-import { ProjectSession, projectKeyOf } from "./session.ts";
-import type { RepositoryWatch } from "../cloud/repository-watch.ts";
-import { LfsAccountState } from "../storage/lfs-account.ts";
-import {
-  PlatformSpaceState,
-  formatPlatformBytes,
-  fullBy,
-  fullTitle,
-  hasRoom,
-  releaseBlockText,
-} from "../storage/platform-space.ts";
-import {
-  defaultPlaceOf,
-  defaultToWrite,
-  lfsUsable,
-  type DefaultPlace,
-} from "../storage/default-place.ts";
-import { NewAssets } from "../storage/new-assets.ts";
-import {
-  AssetUploads,
-  LFS_FILE_MOST,
-  type UploadBlock,
-  type UploadFiles,
-  type UploadProblem,
-  type UploadProject,
-} from "../storage/uploads.ts";
-import type { UploadLimitWords } from "../storage/upload-text.ts";
-import { GITHUB_BILLING } from "../storage/links.ts";
-import {
-  AssetDownloads,
-  assetsOfClip,
-  downloadWhole,
-  type DownloadProblem,
-  type DownloadTarget,
-} from "../storage/downloads.ts";
-
-/**
- * Pauses of archiving for which the repository cannot take files either: it is not there to the
- * platform, or the platform may not touch it.
- */
-/** A file brought in that is larger than this is said to be only here, once (4.3). */
-const LARGE_IMPORT_BYTES = 100 * 1024 * 1024;
-/** One import, all its files together, that people hear of where it goes into GitHub (1 GiB). */
-const BATCH_IMPORT_BYTES = 1024 ** 3;
-
-const LFS_STOPPING: ReadonlySet<string> = new Set([
-  "gone",
-  "uninstalled",
-  "suspended",
-  "transferred",
-]);
-import { StartHabits } from "../start/habits.ts";
-import {
-  chooseCover,
-  restoreAutoCover,
-  type CoverChoiceOptions,
-  type CoverTarget,
-} from "../start/cover-choice.ts";
-import { StartCovers } from "../start/covers.ts";
-import { StartOrganizer } from "../start/organize.ts";
-import { signOutThen } from "./sign-out.ts";
-import { cloudMarksKey } from "../start/cards.ts";
-import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
-import { OnlineNames } from "../start/online-names.ts";
 import { PanelRegistry, type PanelDefinition } from "./panels.ts";
-import { RepositoryPicker } from "../cloud/repository-picker.ts";
-import { connectRepositoryName } from "../cloud/repository-text.ts";
-import { MoveFlow, rememberMoveAfterConnect, takeMoveAfterConnect } from "../cloud/move.ts";
-import { fileNamerOf } from "../cloud/move-text.ts";
-import { MoveManyFlow } from "../cloud/move-many.ts";
-import { MovedCopyFlow } from "../cloud/moved-copy.ts";
-import { MovesOverviewWatch } from "../cloud/moves-overview.ts";
+import { ProjectFolders, type PlacedFiles } from "./project-folders.ts";
+import { PROJECT_GROUPS, ProjectNav, type ProjectPlace } from "./project-nav.ts";
+import { ProjectSession, projectKeyOf } from "./session.ts";
+import { SETTINGS_GROUPS, SettingsNav, type SettingsPlace } from "./settings-nav.ts";
+import { SwitchSetting } from "./switch-setting.ts";
+import { ToolActivity, toolName } from "./tool-activity.ts";
+import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
+import { keptByOf, tellTakenBack } from "./undo-text.ts";
 
-/** What people press in the panel that shows how it goes right there: the panel stays. */
-const STAYS_IN_PANEL: ReadonlySet<PanelActionId> = new Set([
-  "archiveNow",
-  "retry",
-  "recheck",
-  "pauseMove",
-  "resumeMove",
-]);
+/** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
+const ADDRESS_WAIT = "address\n";
 
-/** Refusals of a move that have words of their own, see `move.failure`. */
-const MOVE_REFUSALS: ReadonlySet<string> = new Set([
-  "unavailable",
-  "busy",
-  "signedOut",
-  "notMoving",
-  "switched",
-  "notLocal",
-  "localBroken",
-  "linkedElsewhere",
-]);
-
-/** What every window of the editor is in, as a project, see `Workbench.clearThisComputer`. */
-const THIS_PAGE = "~page";
-
-/** Where people noted that projects of the offline mode stay in this browser, see `#createHere`. */
+/** Where people noted that projects stay in this browser, see `#createHere`. */
 const BROWSER_PROJECTS_KEY = "offline.browserProjects";
 
 export interface WorkbenchOptions {
@@ -294,11 +162,6 @@ export interface WorkbenchOptions {
   readonly soundLimitMs?: number;
   /** For tests: how long a project folder waits, see `FolderTiming`. */
   readonly folderTiming?: Partial<FolderTiming>;
-  /** For tests: how long syncing with the platform waits, and the world it waits in. */
-  readonly cloudTiming?: Partial<CloudTiming>;
-  readonly cloudEnvironment?: CloudEnvironment;
-  /** For tests: how long opening a project waits for the platform, see `OpeningTiming`. */
-  readonly openingTiming?: Partial<OpeningTiming>;
   /** What finds out hashes of files in project folders, in a worker where the page has one. */
   readonly hasher?: Hasher;
   /**
@@ -308,7 +171,6 @@ export interface WorkbenchOptions {
   readonly proxyMaker?: ProxyMaker;
 }
 
-/** The editor's frame, without any rendering, so that it can be tested on its own. */
 const MAX_REPORTED_CLIPS = 500;
 /** How long problems of properties wait for more changes, so that a burst of them is one look. */
 const PROPERTY_PROBLEMS_DELAY_MS = 150;
@@ -322,16 +184,9 @@ function saveReport(report: unknown, name: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** How long the page may take to go once it is ready to, see `Workbench.leavePage`. */
-const LEAVING_MS = 10_000;
-
+/** The editor's frame, without any rendering, so that it can be tested on its own. */
 export class Workbench {
   readonly t: TFunction;
-  /**
-   * `t` in the words of the repository of the open project (`placedT`): what is said of its
-   * merges and of its assets in the large file storage, GitHub's or the server's own.
-   */
-  readonly #openT: TFunction;
   readonly version: string;
   readonly panels = new PanelRegistry();
   readonly actions = new ActionRegistry();
@@ -347,46 +202,6 @@ export class Workbench {
   readonly explorer = new ExplorerState();
   /** Which assets of the open project have no file, for the explorer and the assets tab. */
   readonly missingFiles: MissingFileWatch;
-  /**
-   * Where the open project is, as far as the places of files go, see `Here`: the repository it is
-   * kept in, and who is signed in. Nothing says that yet, which takes every place as it is written
-   * down: the uploads tell, once there are any (step 14.2③). Files the editor writes go by every
-   * place all the same, as merges of the folder do.
-   */
-  readonly here: HereOf = () => {
-    const cloud = this.cloud?.getSnapshot();
-    const repository =
-      cloud?.kind === "linked" ? cloud.repository?.getSnapshot().status?.repository : undefined;
-    if (repository === undefined) return undefined;
-    // The same object while it is the same, as what is worked out from it is kept by it, and as
-    // the server says it (`local:<number>` for a repository of its own). A repository on GitHub
-    // that one of the server's own was moved to is called that too: what was put there went along.
-    const here = hereOfRepository(repository);
-    if (this.#here?.repo !== here.repo || this.#here.alsoRepos?.[0] !== here.alsoRepos?.[0])
-      this.#here = here;
-    return this.#here;
-  };
-  #here: { readonly repo: string; readonly alsoRepos?: readonly string[] } | undefined;
-  /**
-   * The files of assets of the open project on their way into the large file storage of its
-   * repository, see `AssetUploads`.
-   */
-  readonly uploads: AssetUploads;
-  /**
-   * The files of assets of the open project that this computer lacks, out of the large file
-   * storage of its repository, see `AssetDownloads`.
-   */
-  readonly downloads: AssetDownloads;
-  /** The assets whose files are on their way here, as the problems go by them. */
-  #downloading: ReadonlySet<string> = new Set();
-  /** What people have in the large file storage of GitHub, and how they go about it. */
-  readonly lfsAccount: LfsAccountState;
-  /** What the person keeps on the platform itself, against what they may, see `PlatformSpaceState`. */
-  readonly platformSpace: PlatformSpaceState;
-  /** What was said about the files of the open project, which goes with it as it closes. */
-  readonly #uploadNotices: number[] = [];
-  /** Assets just imported, into the default storage of the project, and those that wait to. */
-  readonly newAssets: NewAssets;
   readonly dialogs = new Dialogs();
   readonly session: ProjectSession;
   readonly timeline: TimelineEditor;
@@ -411,100 +226,34 @@ export class Workbench {
   readonly videos: VideoExport;
   /**
    * Projects that are folders on this computer, where the browser can write folders: Chrome and
-   * Edge. Elsewhere projects stay in the browser, see the design of local projects, section 6.
+   * Edge. Elsewhere projects stay in the browser.
    */
   readonly projectFolders: ProjectFolders | undefined;
   /**
-   * "保存到文件夹…" of the online mode, where the browser can write folders, see `saveToFolder`.
-   * Undefined offline, where projects are folders already.
-   */
-  readonly saveToFolders: SaveToFolder | undefined;
-  /** Which of the two modes the editor is in, see `Host.mode`. */
-  readonly mode: Host["mode"];
-  readonly #host: Host;
-  /**
    * Smaller copies of large videos in a project folder, which the preview plays unless its quality
-   * is full. Only where projects are folders, see the decision of 2026-11-09.
+   * is full. Only where projects are folders.
    */
   readonly proxies: ProxyFiles | undefined;
   readonly diagnostics: DiagnosticsRecorder;
   /** Errors of the editor while this page is open, and whether people want to report them. */
   readonly errors: ErrorReports;
-  readonly #sink: DiagnosticsSink | undefined;
   readonly projects: ProjectLibrary;
-  /** The account people have where the editor is hosted, where it has accounts: see `Host.account`. */
-  readonly account: AccountAccess | undefined;
-  /** The repositories people may save to, where there is a platform, see `RepositoryAccess`. */
-  readonly repositories: RepositoryAccess | undefined;
-  /**
-   * How the moves of projects saved to repositories of the server's own go, all of them, for the
-   * start page and the settings, where the platform says so (`RepositoryMoves.overview`).
-   */
-  readonly movesOverview: MovesOverviewWatch | undefined;
-  /** Which window this is, for who made a change, see `ChangeSource.window`. */
-  readonly windowId = newSyncId();
-  /**
-   * Whether the open project syncs with the platform, where the editor is hosted on one: see
-   * `Host.cloud` and `CloudProjects`.
-   */
-  readonly cloud: CloudProjects | undefined;
-  /**
-   * What the start page lists: the projects on this computer, and those of the platform where the
-   * editor is hosted on one, see `StartList`.
-   */
+  /** What the start page lists: the projects on this computer, see `StartList`. */
   readonly start: StartList;
   /** How people organise their projects on the start page, see `StartOrganizer`. */
   readonly organizer: StartOrganizer;
-  /** Names of projects of the platform on their way there from the start page, see `OnlineNames`. */
-  readonly onlineNames: OnlineNames;
   /** How each view of the start page is sorted and shown, see `StartHabits`. */
   readonly startHabits: StartHabits;
   /** The covers on the cards of the start page, see `StartCovers`. */
   readonly startCovers: StartCovers;
   /** Makes the cover of the open project while people leave it alone, see `CoverMaker`. */
   readonly covers: CoverMaker | undefined;
-  /** Where covers are kept and sent, for those people choose, see start/cover-choice.ts. */
-  #coverChoice: CoverChoiceOptions | undefined;
   readonly #address: Host["address"];
-  /**
-   * Whether the panel of the platform shows, see `cloudPanel`: the status bar has it, and the menu
-   * opens it there.
-   */
-  readonly cloudPanel = new Flag();
   /** The guide to the AI tools on this computer is open, see `openLocalAiGuide`. */
   readonly localAiGuide = new Flag();
-  /**
-   * Whether it is known how the open project stands with the platform: `CloudProjects` looked at
-   * it, and at its folder where it is one. Until then nothing says "仅本机", and nothing connects
-   * it: a project that is connected would get a second link.
-   */
-  readonly cloudKnown = new Flag();
-  /**
-   * The open project cannot be edited now, as a project of the platform whose repository cannot be
-   * used, see `CloudProjects.unusable`: it can be looked at, played and exported, and nothing
-   * changes it, see `ProjectStore.readOnly`; its folder is left as it is, see `FolderSession.hold`.
-   */
-  readonly readOnly = new Flag();
   /** Whether the browser keeps what the editor stores, see `Host.persistence`. */
   readonly persistence: StoragePersistence | undefined;
-  /** The platform, where the editor is hosted on one and has accounts. */
-  readonly #platform: CloudAccess | undefined;
-  /** What finds out the hashes of files, in a worker where there is one. */
-  readonly #hasher: Hasher | undefined;
-  /** Where this browser keeps the pieces of files that come, see `DownloadStore`. */
-  readonly #downloadStore: DownloadStore | undefined;
-  /**
-   * The offline mode where the browser cannot write folders: new projects stay in this browser,
-   * see `Host.mode`.
-   */
-  readonly #projectsHere: boolean;
-  readonly #memory: WindowMemory;
   readonly #settings: Host["settings"];
-  /** Which projects of the platform windows of this browser are making, see `Host.making`. */
-  readonly #making: MakingNotes | undefined;
-  /** The page is going away on purpose, with everything kept, see `leavePage`. */
-  #leavingPage = false;
-  #leavingTimer: ReturnType<typeof setTimeout> | undefined;
   /** When the last export began, see `exporting` in the constructor. */
   #exportSince = 0;
   /** Where the page with the compositor is. A site of its own keeps it apart from the editor. */
@@ -527,11 +276,6 @@ export class Workbench {
   readonly drafts: CodeDrafts;
   /** The AI services people set up, with their keys, which only this browser has. */
   readonly ai: AiSettingsStore;
-  /**
-   * The AI settings and keys of the online mode, which the backend has, see `AccountAi`. Offline
-   * they are the browser's, and this is missing.
-   */
-  readonly accountAi: AccountAi | undefined;
   /** The model packs installed in this browser, see `ModelPacks`. */
   readonly packs: ModelPacks;
   /** The chat with AI in the browser, about the open project. */
@@ -548,30 +292,18 @@ export class Workbench {
   readonly bridge: ToolBridge;
   /** Whether the editor connects to the AI tools on this computer by itself. */
   readonly autoConnect: SwitchSetting;
-  /** What merges of changes on GitHub did to the open project, see `RepoChanges`. */
-  readonly repoChanges: RepoChanges;
-  /** Merges of changes on GitHub taken back as a whole, see `BatchUndo`. */
-  readonly batchUndo: BatchUndo;
-  /** What people do where merging changes on GitHub waits for them, see `RepoMerges`. */
-  readonly repoMerges: RepoMerges | undefined;
-  /**
-   * The steps of opening a project, one after the other, see `ProjectOpening`: its log, what the
-   * platform has, its folder, and then both as they change.
-   */
+  /** The steps of opening a project, one after the other, see `ProjectOpening`. */
   readonly opening: ProjectOpening;
   /** Whether new projects start with AGENTS.md, the instructions for AI. */
   readonly agentsFile: SwitchSetting;
   /** What the chat points at: the playhead, what is selected, and where its blocks go. */
   readonly pointing: ChatPointing;
-  /** What the box of the chat does with the commands of the palette, while it is there. */
   /** The boxes of the chat that take the commands, the one people were in last at the end. */
   #composers: Partial<ComposeHandlers>[] = [];
   /** The browser was asked in this page whether the chat may tell people. */
   #askedToNotify = false;
   /** What runs the calls of AI tools on this computer, once there is one. */
   #toolSessions: BridgeExecutor | undefined;
-  /** The conversations of the online mode, which the backend has, see `AccountChats`. */
-  readonly chatSync: AccountChats | undefined;
   /** Whether the settings are open in this window, and where in them, see `SettingsNav`. */
   readonly settingsNav: SettingsNav;
   /** Where this browser keeps the covers of projects, for the project properties to show one. */
@@ -586,26 +318,15 @@ export class Workbench {
   readonly emptyTracks: SwitchSetting;
   /** The theme and the size of words of the editor. */
   readonly appearance: Appearance;
-  /** What an editor of before the modes left in this browser, see `LeftOver`. */
-  readonly leftOver: LeftOver | undefined;
   /** The conversations this browser keeps, for the settings to say what they take. */
   readonly chatStore: ChatStore | undefined;
   /** Where the pictures of conversations are kept, for what they take and clearing them. */
   readonly chatImages: ChatImageStore | undefined;
-  /** The server on this computer, for "设置 › 服务器": only with `npx animaquill`'s backend. */
-  readonly localServer: LocalServerAccess | undefined;
-  /**
-   * How the step of setting up GitHub that brought this page back here ended, for "设置 › 服务器"
-   * to say where that step is, once (`takeGitHubOutcome`).
-   */
-  #githubOutcome: LocalGitHubOutcome | undefined;
   #changingProject = false;
 
   constructor(options: WorkbenchOptions) {
     const { host, t, version, platform, panels, layouts, compositorUrl } = options;
     this.t = t;
-    this.#openT = followingT(t, () => this.cloud?.place);
-    const openT = this.#openT;
     this.version = version;
     const library = host.projects;
     this.projects = {
@@ -626,85 +347,26 @@ export class Workbench {
       ...this.projects,
       media: (id) => this.projectFolders?.mediaFor(id, this.#exportSince) ?? library.media(id),
     };
-    this.account = host.account;
-    this.repositories = host.account ? host.cloud?.repository : undefined;
-    const moves = this.repositories?.move;
-    this.movesOverview = moves?.overview ? new MovesOverviewWatch({ moves }) : undefined;
     this.diagnostics = new DiagnosticsRecorder(version);
-    const aiAccess = host.mode === "online" ? host.cloud?.aiSync : undefined;
-    this.accountAi =
-      aiAccess && host.accountId !== undefined
-        ? new AccountAi({
-            access: aiAccess,
-            account: host.accountId,
-            browser: host.settings,
-            signedOut: () => void host.account?.refresh(),
-            tooLarge: () => this.notifications.push(t("ai.tooLarge")),
-            unsent: () => this.notifications.push(t("ai.unsent"), { stays: true }),
-          })
-        : undefined;
-    const aiSettings = this.accountAi?.settings ?? host.settings;
     this.ai = new AiSettingsStore(
-      aiSettings,
-      this.accountAi?.keys ?? host.keys ?? memoryKeys(),
+      host.settings,
+      host.keys ?? memoryKeys(),
       {
-        // Online, what could not be kept is what the backend could not have.
-        saveFailed: () =>
-          this.notifications.push(
-            t(this.accountAi?.writable === false ? "ai.held.offline" : "ai.saveFailed"),
-          ),
-        keyFailed: () =>
-          this.notifications.push(
-            t(this.accountAi?.writable === false ? "ai.held.offline" : "ai.keyFailed"),
-          ),
+        saveFailed: () => this.notifications.push(t("ai.saveFailed")),
+        keyFailed: () => this.notifications.push(t("ai.keyFailed")),
         headersLeftOut: () => this.notifications.push(t("ai.headersLeftOut")),
       },
-      host.aiRelay,
-      {
-        cache: host.caches,
-        // The platform's copy is for people signed in: nobody is asked for it otherwise.
-        platform: (() => {
-          const catalog = host.account ? host.cloud?.modelCatalog : undefined;
-          const account = host.account;
-          if (!catalog || !account) return undefined;
-          return () =>
-            account.getSnapshot().status === "signedIn"
-              ? catalog()
-              : Promise.reject(new Error("Nobody is signed in"));
-        })(),
-      },
+      { cache: host.caches },
     );
     this.packs = new ModelPacks(
-      aiSettings,
-      {
-        saveFailed: () => this.notifications.push(t("ai.packs.saveFailed")),
-        readOnly: () => this.notifications.push(t("ai.held.offline")),
-      },
-      {
-        memory: host.windowMemory,
-        ...(this.accountAi && { writable: () => this.accountAi?.writable ?? true }),
-      },
+      host.settings,
+      { saveFailed: () => this.notifications.push(t("ai.packs.saveFailed")) },
+      { memory: host.windowMemory },
     );
-    // While the backend cannot be reached, its settings show as last read, and nothing changes
-    // them here (docs/design/online-offline.md of AnimaQuill Cloud, 2.1).
-    const accountAi = this.accountAi;
-    if (accountAi) {
-      const hold = () => {
-        const { status } = accountAi.getSnapshot();
-        this.ai.holdFor(
-          status === "newer" ? "newer" : status === "offline" ? "offline" : undefined,
-        );
-      };
-      accountAi.subscribe(hold);
-      hold();
-    }
-    const sink = host.diagnostics;
-    this.#sink = sink;
     let names: { state: unknown; keys: ReadonlySet<string>; found: Set<string> } | undefined;
     this.errors = new ErrorReports({
       version,
       recorder: this.diagnostics,
-      ...(sink && { send: (report) => sink.send(report) }),
       origins: () =>
         typeof location === "undefined"
           ? []
@@ -775,18 +437,8 @@ export class Workbench {
     this.propertySections = new PropertySections(host.settings);
     this.startHabits = new StartHabits(host.settings);
     this.#address = host.address;
-    // A platform is for whoever is signed in to it: without an account, there is none.
-    const cloud = host.account ? host.cloud : undefined;
-    this.#platform = cloud;
-    this.#hasher = options.hasher;
-    this.#downloadStore = options.host.downloads;
     this.persistence = host.persistence;
-    this.#projectsHere = host.mode === "offline" && !host.localFolders;
-    this.mode = host.mode;
-    this.#host = host;
-    this.#memory = host.windowMemory;
     this.#settings = host.settings;
-    this.#making = host.making;
     this.session = new ProjectSession(
       host.projects,
       host.address,
@@ -799,21 +451,7 @@ export class Workbench {
         saveFailed: () => this.notifications.push(t("notice.projectSaveFailed")),
         saveRecovered: () => this.notifications.push(t("notice.projectSaveRecovered")),
       },
-      {
-        window: this.windowId,
-        startingFiles: () => this.startingFiles(),
-        // What the platform does not have yet stays as it is in the log: it goes from there.
-        ...(cloud && {
-          compactThrough: async (key: string) => {
-            try {
-              const link = await cloud.links.get(key);
-              return link ? link.pushed : undefined;
-            } catch {
-              return 0;
-            }
-          },
-        }),
-      },
+      { startingFiles: () => this.startingFiles() },
     );
     this.registrations = new SceneRegistrations(host.caches);
     let open = this.session.store;
@@ -872,7 +510,6 @@ export class Workbench {
           this.notifications.push(t(`folder.copy.failed.${reason}`, { name })),
         readFailed: (name) => this.notifications.push(t("folder.copy.readFailed", { name })),
         otherKind: (name) => this.notifications.push(t("folder.asset.otherKind", { name })),
-        readOnly: () => this.notifications.push(t("cloud.unusable.noImport")),
       },
       compositorUrl,
       () => this.projectFolders?.assets(),
@@ -913,7 +550,6 @@ export class Workbench {
       dialogs: this.dialogs,
       notifications: this.notifications,
       t,
-      repositoryT: this.#openT,
     });
     this.timeline = new TimelineEditor(this.session, host.windowMemory, host.settings, {
       commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
@@ -944,32 +580,12 @@ export class Workbench {
         ).length,
       picture: (state, timeline, seconds) => this.#framePicture(state, timeline, seconds),
     });
-    // The conversations of the online mode are the backend's.
-    this.chatSync =
-      host.mode === "online" && cloud?.chats && host.chats
-        ? new AccountChats({
-            remote: cloud.chats,
-            outbox: host.chats,
-            projectOf: async (key) => {
-              const link = await cloud.links.get(key).catch(() => undefined);
-              return link && link.platform === cloud.platform && !link.creating
-                ? link.project
-                : undefined;
-            },
-            copied: (title, copy) =>
-              this.notifications.push(t("aiSync.chatCopied", { title, copy })),
-            ...(host.chatImages && { images: host.chatImages }),
-          })
-        : undefined;
     this.chatStore = host.chats;
-    this.leftOver = host.leftOver;
     this.chatImages = host.chatImages;
-    this.localServer = host.localServer;
     this.chat = new ChatSession({
-      chats: this.chatSync ?? host.chats,
+      chats: host.chats,
       ai: this.ai,
       packs: this.packs,
-      account: host.account,
       project: () => {
         const { store, key } = this.session.getSnapshot();
         return store && key !== undefined ? { store, key } : undefined;
@@ -1004,29 +620,15 @@ export class Workbench {
       },
       // What a conversation does now, as the line of its work says it.
       doing: (conversation) => this.#doingOf(conversation),
-      // Online, another window or device took one over that this window was not there for.
-      takenElsewhere: (title, copy) =>
-        this.notifications.push(
-          copy === undefined
-            ? t("chat.elsewhere.taken", { title })
-            : t("chat.elsewhere.takenCopy", { title, copy }),
-        ),
-      // Offline, the other tabs of this browser that have the project open; online, the person's
-      // windows on any computer, through the platform.
-      ...(host.mode === "offline"
-        ? host.agentPost && { post: host.agentPost }
-        : host.cloud?.agentPost && { post: host.cloud.agentPost }),
+      // The other tabs of this browser that have the project open.
+      ...(host.agentPost && { post: host.agentPost }),
       // An AI tool on this computer, by its name, for what others changed.
       whoIs: (origin) => {
         const batch = this.tools.batchOf(origin);
         return batch && { id: origin, name: toolName(this.t, batch.client) };
       },
       memory: host.windowMemory,
-      // Pictures of the account's conversations come here as they are read.
-      images:
-        this.chatSync && host.chatImages
-          ? this.chatSync.pictures(host.chatImages)
-          : host.chatImages,
+      images: host.chatImages,
       shoot: (signal) => this.#shootFrame(signal),
       shotSize: () => this.ai.getSnapshot().shotSize ?? 1568,
       look: (request, sees, signal) => this.looks.look(request, sees, signal),
@@ -1035,24 +637,7 @@ export class Workbench {
     this.opening = new ProjectOpening({
       session: this.session,
       undoLoaded: (store) => this.undo.loaded(store),
-      ...(cloud && {
-        cloud: {
-          follow: async () => void (await this.#followCloud()),
-          syncOf: (key: string) => {
-            const said = this.cloud?.getSnapshot();
-            return said?.kind === "linked" && said.link.key === key && said.made
-              ? said.session
-              : undefined;
-          },
-        },
-      }),
       isFolder: (key) => this.projectFolders?.holds(key) === true,
-      // What is not here downloads now that the project has what the platform and the folder had.
-      live: () => {
-        this.downloads.follow();
-      },
-      ...(options.openingTiming && { timing: options.openingTiming }),
-      ...(options.cloudEnvironment && { environment: options.cloudEnvironment }),
     });
     this.tools = new ToolActivity({
       t,
@@ -1138,65 +723,41 @@ export class Workbench {
     this.looks = this.#frameLooks(host.chatImages);
     this.listens = this.#soundListens();
     this.bridge = this.#toolBridge();
-    // Folders are projects only in the offline mode: online they are copies people save to.
-    this.projectFolders =
-      host.mode === "offline" && host.localFolders
-        ? new ProjectFolders({
-            downloading: () => this.#downloading,
-            folders: host.localFolders,
-            projects: host.projects,
-            session: this.session,
-            address: host.address,
-            dialogs: this.dialogs,
-            notifications: this.notifications,
-            problems: this.problems,
-            t,
-            takeBack: (origin, direction) => this.undo.takeBack(origin, direction),
-            ...(host.savedFolders?.lastPlace &&
-              host.savedFolders.keepPlace && {
-                places: {
-                  last: () => host.savedFolders!.lastPlace!(),
-                  keep: (folder: LocalFolder) => host.savedFolders!.keepPlace!(folder),
-                },
-              }),
-            startingFiles: () => this.startingFiles(),
-            changeProject: (next) => this.#changeProject(next),
-            warnAboutCode: (report) => this.transfer.warnAboutCode(report),
-            noteArrival: (report) => this.#noteImport(report),
-            letGo: async (id) => {
-              await this.videos.letGoOfProject(id);
-              await this.cloud?.forget(id);
-            },
-            showProblems: () => this.layout.openPanel("problems"),
-            here: () => this.here(),
-            assetFiles: {
-              useNewFile: (asset) => this.media.useNewFile(asset),
-              usePlace: (asset, path) => this.media.usePlace(asset, path),
-              filesChanged: (paths) => this.media.filesChanged(paths),
-            },
-            ...(options.hasher && { hasher: options.hasher }),
-            ...(options.folderTiming && { timing: options.folderTiming }),
-            ...(host.presence && { presence: host.presence }),
-            // What closed windows left on a folder, which goes with what this browser kept of it.
-            leftBehind: async (key: string) => [
-              ...((await host.trials.holds?.(key)) ? ["trial"] : []),
-              ...((await host.drafts.holds?.(key)) ? ["drafts"] : []),
-            ],
-            ...(host.organizer && { organizer: host.organizer }),
-            opening: this.opening,
-          })
-        : undefined;
-    this.saveToFolders =
-      host.mode === "online" && host.localFolders
-        ? new SaveToFolder({
-            folders: host.localFolders,
-            ...(host.savedFolders && { saved: host.savedFolders }),
-            dialogs: this.dialogs,
-            notifications: this.notifications,
-            t,
-            ...(host.openOffline && { openOffline: host.openOffline }),
-          })
-        : undefined;
+    this.projectFolders = host.localFolders
+      ? new ProjectFolders({
+          folders: host.localFolders,
+          projects: host.projects,
+          session: this.session,
+          address: host.address,
+          dialogs: this.dialogs,
+          notifications: this.notifications,
+          problems: this.problems,
+          t,
+          takeBack: (origin, direction) => this.undo.takeBack(origin, direction),
+          ...(host.newProjectPlace && { place: host.newProjectPlace }),
+          startingFiles: () => this.startingFiles(),
+          changeProject: (next) => this.#changeProject(next),
+          warnAboutCode: (report) => this.transfer.warnAboutCode(report),
+          noteArrival: (report) => this.#noteImport(report),
+          letGo: (id) => this.videos.letGoOfProject(id),
+          showProblems: () => this.layout.openPanel("problems"),
+          assetFiles: {
+            useNewFile: (asset) => this.media.useNewFile(asset),
+            usePlace: (asset, path) => this.media.usePlace(asset, path),
+            filesChanged: (paths) => this.media.filesChanged(paths),
+          },
+          ...(options.hasher && { hasher: options.hasher }),
+          ...(options.folderTiming && { timing: options.folderTiming }),
+          ...(host.presence && { presence: host.presence }),
+          // What closed windows left on a folder, which goes with what this browser kept of it.
+          leftBehind: async (key: string) => [
+            ...((await host.trials.holds?.(key)) ? ["trial"] : []),
+            ...((await host.drafts.holds?.(key)) ? ["drafts"] : []),
+          ],
+          organizer: host.organizer,
+          opening: this.opening,
+        })
+      : undefined;
     this.session.subscribe(() => this.projectFolders?.followSession());
     this.session.subscribe(() => this.tools.follow(this.session.getSnapshot().store));
     // People, the assistant and local MCP all change the open project, the same as people set it.
@@ -1205,200 +766,17 @@ export class Workbench {
     this.session.subscribe(tidy);
     this.emptyTracks.subscribe(tidy);
     tidy();
-    this.platformSpace = new PlatformSpaceState(host.account);
-    this.cloud =
-      cloud &&
-      new CloudProjects({
-        cloud,
-        // A restore that finds no room on the platform: what makes room, and on at once.
-        whenFull: (said) => this.whenPlatformFull(said),
-        session: this.session,
-        projects: host.projects,
-        account: host.account,
-        dialogs: this.dialogs,
-        notifications: this.notifications,
-        t,
-        window: this.windowId,
-        editor: version,
-        signIn: () => this.signIn(),
-        // As a promise, like signing in: whoever asked hears when leaving is over, and whether
-        // people stayed after all.
-        installApp: () => this.installApp(),
-        openProject: (id) => this.openProject(id),
-        reopenProject: (key) => this.#reopenProject(key),
-        ...(host.presence && {
-          others: async (key: string) => (await host.presence?.others(key)) ?? 0,
-        }),
-        closeProject: async () => {
-          await this.closeProject();
-          return this.session.store === undefined;
-        },
-        // What its exports kept goes with it, which only happens once this window lets go of them.
-        removeLocal: async (key) => {
-          await this.videos.letGoOfProject(key);
-          await host.projects.remove(key);
-        },
-        // What windows were trying out, or typed and did not save, goes with the project too.
-        leftBehind: async (key) => [
-          ...((await host.trials.holds?.(key)) ? (["trial"] as const) : []),
-          ...((await host.drafts.holds?.(key)) ? (["drafts"] as const) : []),
-        ],
-        memory: host.windowMemory,
-        ...(host.persistence && { persistence: host.persistence }),
-        leaving: () => this.leavingPage,
-        ...(options.cloudTiming && { timing: options.cloudTiming }),
-        ...(options.cloudEnvironment && { environment: options.cloudEnvironment }),
-      });
     this.start = new StartList({
       projects: host.projects,
       ...(this.projectFolders && host.localFolders && { records: host.localFolders.records }),
-      ...(cloud && { cloud }),
-      ...(host.account && { account: host.account }),
     });
-    if (this.cloud) {
-      const follow = () => void this.#followCloud();
-      this.session.subscribe(follow);
-      this.projectFolders?.subscribe(follow);
-      // Whether the open project can be edited follows how it stands with the platform.
-      const keepReadOnly = () => this.#keepReadOnly();
-      this.cloud.subscribe(keepReadOnly);
-      this.session.subscribe(keepReadOnly);
-      // What taking a copy out of this browser left behind, should it have stopped halfway.
-      void this.cloud.tidy();
-      // And what making a project of the platform left there, should the page have gone halfway.
-      if (cloud && host.making) void tidyCreated(cloud, host.making);
-    }
     this.#keepStoredOnceSaved();
-    this.missingFiles = new MissingFileWatch(this.session, this.media, this.projectFolders, () =>
-      this.here(),
-    );
-    this.uploads = new AssetUploads({
-      store: host.uploads,
-      lfs: () => cloud?.lfs,
-      project: () => this.#uploadProject(),
-      files: () => this.#uploadFiles(),
-      here: () => this.here(),
-      onAllDone: (count) =>
-        this.notifications.push(openT("storage.uploads.notice.allDone", { count })),
-    });
-    this.downloads = new AssetDownloads({
-      store: host.downloads,
-      lfs: () => cloud?.lfs,
-      // Not before the project has what the platform and its folder had, see `ProjectOpening`.
-      project: () => (this.opening.isLive() ? this.#uploadProject() : undefined),
-      missing: this.missingFiles.getSnapshot,
-      subscribeMissing: this.missingFiles.subscribe,
-      target: () => this.#downloadTarget(),
-      hash: (file, signal) =>
-        options.hasher ? options.hasher.file(file, { signal }) : hashFile(file, { signal }),
-      playhead: () => {
-        const model = this.timeline.getSnapshot().model;
-        return (
-          model && {
-            timeline: model.id,
-            seconds: frameSeconds(this.timeline.frame, model.rate),
-            playing: this.timeline.getSnapshot().playing,
-          }
-        );
-      },
-      subscribePlayhead: (listener) => {
-        const stops = [this.timeline.subscribeView(listener), this.timeline.subscribe(listener)];
-        return () => {
-          for (const stop of stops) stop();
-        };
-      },
-      estimate: async () => {
-        const found = await globalThis.navigator?.storage?.estimate?.();
-        return found?.quota !== undefined && found.usage !== undefined
-          ? { quota: found.quota, usage: found.usage }
-          : undefined;
-      },
-    });
-    // That a file is on its way here is no problem to list in the problems.
-    this.downloads.subscribe(() => {
-      const coming = new Set(
-        this.downloads
-          .getSnapshot()
-          .items.filter(({ phase }) => !["failed", "done", "blocked"].includes(phase))
-          .map(({ asset }) => asset),
-      );
-      if ([...coming].join() === [...this.#downloading].join()) return;
-      this.#downloading = coming;
-      this.projectFolders?.downloadsChanged();
-    });
-    this.lfsAccount = new LfsAccountState(cloud?.lfsAccount, host.account);
-    this.newAssets = new NewAssets({
-      t: openT,
-      project: () => {
-        const key = this.session.key;
-        const place = this.defaultPlace();
-        return key === undefined || !place || this.#uploadProject()?.project === undefined
-          ? undefined
-          : { key, place, local: this.localRepository() };
-      },
-      assets: () => this.session.store?.getState().assets ?? {},
-      acknowledged: async () => {
-        if (!this.lfsAccount.acknowledged) await this.lfsAccount.refresh();
-        return this.lfsAccount.acknowledged;
-      },
-      acknowledge: () => this.lfsAccount.acknowledge(),
-      send: (assets) => this.uploads.add(assets),
-      cancel: (asset) => this.uploads.cancel(asset),
-      keepHere: () => void this.setDefaultStorage("local"),
-      notify: (message, said, instead) => {
-        const id = this.notifications.update(instead, message, said);
-        if (!this.#uploadNotices.includes(id)) this.#uploadNotices.push(id);
-        return id;
-      },
-      dismiss: (id) => this.notifications.dismiss(id),
-      failed: (message) => this.notifications.push(message),
-      sizes: { large: LARGE_IMPORT_BYTES, most: LFS_FILE_MOST, batch: BATCH_IMPORT_BYTES },
-      fileMost: async () => {
-        if (this.lfsAccount.getSnapshot().account?.local === undefined)
-          await this.lfsAccount.refresh();
-        return this.uploads.fileMost;
-      },
-    });
-    // The largest file a server of its own takes, as it says: what fits is judged by it.
-    const followFileMost = () =>
-      this.uploads.setFileMost(
-        this.lfsAccount.getSnapshot().account?.local?.fileBytes ?? LFS_FILE_MOST,
-      );
-    this.lfsAccount.subscribe(followFileMost);
-    followFileMost();
-    // Asked once someone is signed in on a server that keeps projects in repositories of its own.
-    const askLocal = () => {
-      const who = this.account?.getSnapshot();
-      if (
-        who?.status === "signedIn" &&
-        who.repositories === "local" &&
-        this.lfsAccount.getSnapshot().status !== "ready"
-      )
-        void this.lfsAccount.refresh();
-    };
-    this.account?.subscribe(askLocal);
-    askLocal();
-    // Said elsewhere, as in the dialog: what waited for it goes.
-    this.lfsAccount.subscribe(() => {
-      if (this.lfsAccount.acknowledged) this.newAssets.knownNow();
-    });
-    this.#followUploads(host);
+    this.missingFiles = new MissingFileWatch(this.session, this.media, this.projectFolders);
     this.#keepPresence(host);
-    this.organizer = new StartOrganizer({
-      organizer: host.organizer,
-      offline: () => this.notifications.push(t("online.readOnly")),
-    });
-    this.#followPerson(cloud, host.account);
-    this.onlineNames = new OnlineNames({
-      cloud: () => cloud,
-      refresh: () => this.start.refresh(),
-    });
-    this.startCovers = new StartCovers({
-      ...(host.covers && { covers: host.covers }),
-      ...(cloud?.cover && { cloud: cloud.cover }),
-    });
+    this.organizer = new StartOrganizer({ organizer: host.organizer });
+    this.startCovers = new StartCovers({ ...(host.covers && { covers: host.covers }) });
     this.coverStore = host.covers;
-    this.covers = host.covers && this.#coverMaker(host.covers, cloud?.cover, library);
+    this.covers = host.covers && this.#coverMaker(host.covers, library);
     this.#noteOpened();
     this.proxies =
       this.projectFolders && options.proxyMaker
@@ -1446,76 +824,9 @@ export class Workbench {
     this.undo = new UndoKeeper({
       host: host.undo,
       session: this.session,
-      isCloud: () => this.cloud?.getSnapshot().kind === "linked",
       describe: (origin) => this.#describeUndo(origin),
     });
     this.operations = new OperationLog(this.session, this.undo);
-    // A platform that did not answer while the project opened: it opened all the same, which
-    // people hear once it is open, as the steps of opening are not there any more (screen G4).
-    let slowTold: string | undefined;
-    this.opening.subscribe(() => {
-      const { key, step, cloud: caught } = this.opening.getSnapshot();
-      if (step !== "live" || caught !== "timeout" || key === slowTold) return;
-      slowTold = key;
-      this.notifications.push(t("repoMerge.opening.slow"));
-    });
-    // Merges of what changed on GitHub, as they come in, and what waits for people of them.
-    const cloudProjects = this.cloud;
-    // Merges taken back as a whole, by the platform (2E).
-    const repositoryAccess = cloud?.repository;
-    // What these say is of the repository of the open project: GitHub, or one of the server's own.
-    this.batchUndo = new BatchUndo({
-      t: openT,
-      dialogs: this.dialogs,
-      notifications: this.notifications,
-      target: () => {
-        const snapshot = cloudProjects?.getSnapshot();
-        return repositoryAccess && snapshot?.kind === "linked"
-          ? { access: repositoryAccess, project: snapshot.link.project }
-          : undefined;
-      },
-      state: () => this.session.store?.getState(),
-    });
-    this.repoChanges = new RepoChanges({
-      t: openT,
-      notifications: this.notifications,
-      dialogs: this.dialogs,
-      cloud: cloudProjects,
-      store: () => this.session.store,
-      heard: (merges) => {
-        this.operations.heardRepo(merges);
-        // What can be taken back changes with every merge: older ones may go out of reach.
-        this.batchUndo.forget();
-      },
-      heardRename: (renamed) => {
-        this.operations.heardRename(renamed);
-        this.batchUndo.forget();
-      },
-      heardTakenBack: (taken) => {
-        this.operations.heardTakenBack(taken);
-        this.batchUndo.forget();
-      },
-      ...(repositoryAccess?.undoBatch && {
-        undo: (batches, files) => void this.batchUndo.takeBack(batches, "undo", files),
-      }),
-      refresh: () => void cloudProjects?.repository?.refresh(),
-    });
-    this.repoChanges.subscribe(() =>
-      this.timeline.setRepoMarked(this.repoChanges.getSnapshot().marked),
-    );
-    this.repoMerges =
-      cloudProjects &&
-      new RepoMerges({
-        t: openT,
-        dialogs: this.dialogs,
-        notifications: this.notifications,
-        access: cloud?.repository,
-        cloud: cloudProjects,
-        store: () => this.session.store,
-        locate: (conflict) => this.#locateConflict(conflict),
-        openFile: (path) => void this.showCode(path),
-        open: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
-      });
     this.properties = new PropertyWriter(
       this.session,
       this.timeline,
@@ -1880,7 +1191,7 @@ export class Workbench {
   }
 
   /**
-   * Opens the guide to the AI tools on this computer (docs/design/mcp.md, 6.16a), over whatever
+   * Opens the guide to the AI tools on this computer, over whatever
    * the window shows: from the settings, the chat, the palette and the help menu.
    */
   openLocalAiGuide(): void {
@@ -2049,19 +1360,6 @@ export class Workbench {
     });
   }
 
-  /**
-   * Goes to what a conflict with GitHub is about, from the list of them: the lines of code, the
-   * file, the clip on the timeline, the scene.
-   */
-  #locateConflict(conflict: RepositoryConflict): void {
-    if (conflict.kind === "lines" && conflict.lines) {
-      this.showCode(conflict.file, { line: conflict.lines.from + 1 });
-      return;
-    }
-    const object = objectOfConflict(conflict);
-    if (object) this.goToObject(object);
-  }
-
   /** Resolves to whether the project has that file. */
   showCode(path: string, place?: CodePlace): boolean {
     const opened = this.code.open(path, place);
@@ -2104,7 +1402,7 @@ export class Workbench {
   }
 
   /** An import says all of this once. The list is where it can still be found afterwards. */
-  #noteImport({ missing, elsewhere, damaged, skipped, lost, warnings }: ImportReport): void {
+  #noteImport({ missing, damaged, skipped, lost, warnings }: ImportReport): void {
     const { t } = this;
     const origin = t("problems.origin.import");
     const said = (kind: "missing" | "damaged" | "skipped", names: readonly string[]) =>
@@ -2116,23 +1414,6 @@ export class Workbench {
     this.problems.noteImport([
       ...lost.map((text) => ({ severity: "warning" as const, text, origin })),
       ...said("missing", missing),
-      // Many files that can come from where they are kept are one line, not one each.
-      ...(elsewhere.length > 1
-        ? [
-            {
-              severity: "warning" as const,
-              text: t("problems.import.elsewhereMany", { count: elsewhere.length }),
-              origin,
-            },
-          ]
-        : elsewhere.map(({ name, storage, url }) => ({
-            severity: "warning" as const,
-            text: t("problems.import.elsewhere", {
-              name,
-              download: downloadFrom(this.#openT, storage, url),
-            }),
-            origin,
-          }))),
       ...said("damaged", damaged),
       ...said("skipped", skipped),
       ...warnings.map(({ severity, message, file, path, code }) => ({
@@ -2212,16 +1493,6 @@ export class Workbench {
   }
 
   async load(): Promise<void> {
-    // The AI settings of the online mode wait for the backend, as the page starts.
-    void this.accountAi?.start();
-    if (this.#host.clearBlocked)
-      this.notifications.push(this.t("settings.clear.blocked"), { stays: true });
-    this.#flushChats();
-    // Online they come from the backend, which may be slow to answer, or not answer: the project
-    // opens meanwhile, and they come when they come.
-    const ai = Promise.all([this.ai.load(), this.packs.load()]);
-    if (this.accountAi)
-      ai.catch((error: unknown) => console.warn("The AI settings did not load", error));
     await Promise.all([
       this.appearance.load(),
       this.layout.load(),
@@ -2237,62 +1508,15 @@ export class Workbench {
       this.proxyOffer.load(),
       this.emptyTracks.load(),
       this.agentsFile.load(),
+      this.autoConnect.load(),
       this.trials.load(),
-      ...(this.accountAi ? [] : [ai]),
+      this.ai.load(),
+      this.packs.load(),
     ]);
     void this.bridge.start();
-    // An address of a project folder opens as one once the page is there, see `resume`; and so
-    // does one of a project of the platform that this browser has nothing of yet.
-    if (!(await this.projectFolders?.restore()) && (await this.#hasAddressed()))
-      await this.session.restore();
+    // An address of a project folder opens as one once the page is there, see `resume`.
+    if (!(await this.projectFolders?.restore())) await this.session.restore();
     await this.#openForAiFromAddress();
-    // Who is signed in comes when it comes: the editor does not wait for it.
-    if (this.account) void this.#followAccount(this.account);
-    // Back from GitHub, in the middle of setting it up: where that stands, in its settings. Where
-    // people connected to move a project there, that dialog again.
-    this.#githubOutcome = this.localServer?.takeGitHubOutcome();
-    const moving = takeMoveAfterConnect();
-    if (this.#githubOutcome === "connected" && moving) {
-      this.#githubOutcome = undefined;
-      void this.#moveOnceSignedIn(moving);
-    } else if (this.#githubOutcome) this.openSettings({ group: "server", depth: 1 });
-  }
-
-  /** The dialog of a move that people connected GitHub for, once the account says who they are. */
-  async #moveOnceSignedIn(moving: { readonly project: string; readonly name: string }) {
-    const account = this.account;
-    if (!account) return;
-    await account.refresh(true);
-    if (account.getSnapshot().status !== "signedIn") return;
-    await this.moveToGitHub({ id: moving.project, name: moving.name });
-  }
-
-  /** How the step of setting up GitHub that brought this page back ended: once, for its settings. */
-  takeGitHubOutcome(): LocalGitHubOutcome | undefined {
-    const taken = this.#githubOutcome;
-    this.#githubOutcome = undefined;
-    return taken;
-  }
-
-  /**
-   * Conversations that wait in this browser for the backend go as the page starts, comes to the
-   * front, and the browser goes online, see `AccountChats`.
-   */
-  #flushChats(): void {
-    const chats = this.chatSync;
-    if (!chats) return;
-    void chats.flush();
-    if (typeof addEventListener !== "function") return;
-    const again = () => void chats.flush().then(() => this.chat.reloadList());
-    addEventListener("online", again);
-    addEventListener("focus", again);
-  }
-
-  /** Asks who is signed in, and says how a sign-in ended when it brought this page here. */
-  async #followAccount(account: AccountAccess): Promise<void> {
-    await account.refresh();
-    const outcome = account.takeOutcome();
-    if (outcome) await this.#tellSignIn(outcome, account.getSnapshot());
   }
 
   /**
@@ -2318,291 +1542,9 @@ export class Workbench {
     });
   }
 
-  async #tellSignIn(outcome: SignInOutcome, snapshot: AccountSnapshot): Promise<void> {
-    const { t } = this;
-    if (outcome !== "signedIn") {
-      this.notifications.push(t(`account.outcome.${outcome}`));
-      return;
-    }
-    if (snapshot.status !== "signedIn") return;
-    const words = { name: snapshot.name, interpolation: { escapeValue: false } };
-    // A server that saves projects to repositories of its own has no App to install.
-    if (snapshot.appInstalled || snapshot.repositories === "local") {
-      this.notifications.push(t("account.signedIn", words));
-      return;
-    }
-    // Saving to GitHub needs the App on the account, which people may not want yet: they get to
-    // say when, and everything else works meanwhile.
-    this.notifications.push(t("account.signedInWithoutApp", words), {
-      stays: true,
-      actions: [{ label: t("account.install"), run: () => void this.installApp() }],
-    });
-  }
-
-  /**
-   * Whether the page is going away on purpose, with everything kept: the browser need not ask
-   * people whether to leave. See `leavePage`.
-   */
-  get leavingPage(): boolean {
-    return this.#leavingPage;
-  }
-
-  /**
-   * Gets the page ready to go away for a moment and come back to this project, as signing in does:
-   * what is not saved yet, what is being tried, code that is not saved, and what this window keeps
-   * of itself all go where a reload finds them. Resolves to false when something would stop halfway,
-   * such as an export, or people would rather stay with what could not be kept.
-   */
-  async leavePage(): Promise<boolean> {
-    const { t } = this;
-    const exporting = this.videos.getSnapshot() !== undefined;
-    if (this.transfer.running || exporting || this.saveToFolders?.busy === true) {
-      await this.dialogs.confirm({
-        title: t("app.leaveBusyTitle"),
-        message: t("app.leaveBusyMessage"),
-        confirm: t("dialog.close"),
-        noticeOnly: true,
-      });
-      return false;
-    }
-    // A number that is still being typed is part of what people mean to keep.
-    if (typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
-      if (document.activeElement.matches('[role="spinbutton"]')) document.activeElement.blur();
-    }
-    this.timeline.flush();
-    this.keyframes.flush();
-    const [saved, tried, typed] = await Promise.all([
-      this.session.trySave(),
-      this.trials.settle(),
-      this.drafts.settle(),
-      this.layout.flush(),
-    ]);
-    // What is saved goes into the project folder too, should the page not come back.
-    const written = await (this.projectFolders?.flush() ?? Promise.resolve(true)).catch(
-      (error: unknown) => {
-        console.warn("The project folder could not be written before leaving", error);
-        return false;
-      },
-    );
-    if (!saved || !tried || !typed) {
-      const leave = await this.dialogs.confirm({
-        title: t("app.leaveUnsavedTitle"),
-        message: t("app.leaveUnsavedMessage"),
-        confirm: t("app.leaveAnyway"),
-        danger: true,
-      });
-      if (!leave) return false;
-    } else if (!written) {
-      // The browser has all of it, and the folder gets it from there once the page is back; until
-      // then the folder is behind, which matters to whoever looks at it meanwhile.
-      const leave = await this.dialogs.confirm({
-        title: t("app.leaveFolderTitle"),
-        message: t("app.leaveFolderMessage"),
-        confirm: t("app.leaveAnyway"),
-      });
-      if (!leave) return false;
-    }
-    this.#leavingPage = true;
-    // Should the page stay after all, it asks again before going.
-    clearTimeout(this.#leavingTimer);
-    this.#leavingTimer = setTimeout(() => (this.#leavingPage = false), LEAVING_MS);
-    return true;
-  }
-
-  /** Offline: whether there is an online mode to go to, see `Host.goOnline`. */
-  get canGoOnline(): boolean {
-    return this.#host.goOnline !== undefined;
-  }
-
-  /** Online: whether there is an offline mode to go to, see `Host.goOffline`. */
-  get canGoOffline(): boolean {
-    return this.#host.goOffline !== undefined;
-  }
-
-  /** Whether this browser can write folders: projects are folders offline, copies online. */
+  /** Whether this browser can write folders: projects are folders then, see `projectFolders`. */
   get canFolders(): boolean {
-    return this.#host.localFolders !== undefined;
-  }
-
-  /** Offline: to the online mode, which signs in, once what is not kept is, see `leavePage`. */
-  async goOnline(): Promise<void> {
-    const go = this.#host.goOnline;
-    if (go && (await this.leavePage())) go();
-  }
-
-  /**
-   * What something of the online mode does offline once pressed: says that it needs signing in,
-   * with the way to, where there is an online mode, see `OnlineOnly`.
-   */
-  async askToGoOnline(what: string): Promise<void> {
-    const { t } = this;
-    if (!this.canGoOnline) {
-      await this.dialogs.confirm({
-        title: t("online.needed.title"),
-        message: t("online.needed.none"),
-        confirm: t("dialog.close"),
-        noticeOnly: true,
-      });
-      return;
-    }
-    const answer = await this.dialogs.choose({
-      title: t("online.needed.title"),
-      message: t("online.needed.message", { what, interpolation: { escapeValue: false } }),
-      choices: [{ id: "signIn", label: t("start.signIn"), kind: "primary" }],
-    });
-    if (answer === "signIn") await this.goOnline();
-  }
-
-  /** Online: whether this browser's things of the account can be cleared, see `clearThisComputer`. */
-  get canClearHere(): boolean {
-    return this.mode === "online" && this.#host.clearHere !== undefined && this.cloud !== undefined;
-  }
-
-  /**
-   * Online: "清掉这台电脑上的数据" (docs/design/online-offline.md of AnimaQuill Cloud, 2.1): the
-   * copies of the projects, the caches and what the settings keep of the account in this browser
-   * go, and the page loads again; everything is on the backend, and comes again as it is opened.
-   * Only while the backend can be reached, from the only window of the account: what is only here
-   * is looked for first (changes of projects that did not go, files nothing else has, what closed
-   * windows left, conversations and settings on their way), and said, and people choose.
-   */
-  async clearThisComputer(): Promise<void> {
-    const { t, dialogs, notifications, cloud } = this;
-    const clear = this.#host.clearHere;
-    if (!this.canClearHere || !cloud || !clear) return;
-    const notice = (message: string) =>
-      dialogs.confirm({
-        title: t("settings.clear.title"),
-        message,
-        confirm: t("dialog.close"),
-        noticeOnly: true,
-      });
-    if (this.accountAi?.writable === false) {
-      await notice(t("settings.clear.offline"));
-      return;
-    }
-    const others = await this.#host.presence?.others(THIS_PAGE).catch(() => undefined);
-    if (others !== 0) {
-      await notice(t("settings.clear.otherWindows"));
-      return;
-    }
-    if (this.session.key !== undefined) {
-      await this.closeProject();
-      if (this.session.key !== undefined) return;
-    }
-    /** What is only here, in words, or undefined where that could not be found out. */
-    const look = async (): Promise<string[] | undefined> => {
-      await this.accountAi?.flush();
-      await this.chatSync?.flush();
-      try {
-        const projects = await cloud.unsavedHere();
-        const chats = (await this.chatSync?.waiting()) ?? 0;
-        const ai = this.accountAi?.getSnapshot().pending ?? 0;
-        const images = this.chatSync?.heldCount ?? 0;
-        return [
-          ...projects.map(({ name, said }) =>
-            t("settings.clear.project", { name, said, interpolation: { escapeValue: false } }),
-          ),
-          ...(chats > 0 ? [t("settings.clear.chats", { count: chats })] : []),
-          ...(images > 0 ? [t("settings.clear.images", { count: images })] : []),
-          ...(ai > 0 ? [t("settings.clear.ai")] : []),
-        ];
-      } catch (error) {
-        console.warn("What is only on this computer could not be found out", error);
-        return undefined;
-      }
-    };
-    let said = await look();
-    if (said === undefined) {
-      notifications.push(t("settings.clear.failed"));
-      return;
-    }
-    // People take their time to answer: what goes is what is there then, and they are asked again
-    // where there is more than they were told.
-    for (let round = 0; ; round += 1) {
-      const go = await dialogs.confirm(
-        said.length === 0
-          ? {
-              title: t("settings.clear.title"),
-              message: t("settings.clear.message"),
-              confirm: t("settings.clear.confirm"),
-              danger: true,
-            }
-          : {
-              title: t("settings.clear.unsavedTitle"),
-              message: t("settings.clear.unsavedMessage", {
-                list: said.join("\n"),
-                interpolation: { escapeValue: false },
-              }),
-              confirm: t("settings.clear.anyway"),
-              cancel: t("settings.clear.keep"),
-              keep: true,
-              danger: true,
-            },
-      );
-      if (!go) return;
-      const now = await look();
-      if (now === undefined) {
-        notifications.push(t("settings.clear.failed"));
-        return;
-      }
-      if (now.every((line) => said?.includes(line)) || round >= 2) break;
-      said = now;
-    }
-    if ((await this.#host.presence?.others(THIS_PAGE).catch(() => undefined)) !== 0) {
-      await notice(t("settings.clear.otherWindows"));
-      return;
-    }
-    if (!(await this.leavePage())) return;
-    clear();
-  }
-
-  /** Online: how many projects the offline mode has in this browser, see `Host.offlineProjects`. */
-  async offlineProjects(): Promise<number> {
-    return (await this.#host.offlineProjects?.().catch(() => 0)) ?? 0;
-  }
-
-  /** Online: to the offline mode of this site, staying signed in, see `leavePage`. */
-  async goOffline(): Promise<void> {
-    const go = this.#host.goOffline;
-    if (go && (await this.leavePage())) go();
-  }
-
-  /** Signs in where the editor is hosted: the page goes and comes back, see `leavePage`. */
-  async signIn(): Promise<void> {
-    const { account } = this;
-    if (account && (await this.leavePage())) account.signIn();
-  }
-
-  /** Installs the GitHub App on the account: the page goes and comes back, see `leavePage`. */
-  async installApp(): Promise<void> {
-    const { account } = this;
-    if (account && (await this.leavePage())) account.installApp();
-  }
-
-  async signOut(): Promise<void> {
-    const { account, t } = this;
-    if (!account) return;
-    try {
-      const chats = this.chatSync;
-      const outcome = await signOutThen({
-        ...(this.accountAi && { flush: () => this.accountAi?.flush() ?? Promise.resolve() }),
-        ...(chats && { chats }),
-        confirm: (count) =>
-          this.dialogs.confirm({
-            title: t("account.signOutWaitingTitle"),
-            message: t("account.signOutWaiting", { count }),
-            confirm: t("account.signOut"),
-            danger: true,
-          }),
-        signOut: () => account.signOut(),
-      });
-      if (outcome === "stayed") return;
-      this.notifications.push(t("account.signedOut"));
-    } catch (error) {
-      console.warn("Signing out failed", error);
-      this.notifications.push(t("account.signOutFailed"));
-    }
+    return this.projectFolders !== undefined;
   }
 
   /**
@@ -2611,717 +1553,29 @@ export class Workbench {
    */
   async resume(): Promise<void> {
     await this.projectFolders?.resume();
-    await this.#openAddressed();
-    await this.#openHandedOver();
-    this.#resumeCreate();
   }
 
   /**
-   * Whether this browser has the project the address of the page says, or the address says none:
-   * online, one it has nothing of comes from the platform once the page is there, see
-   * `#openAddressed`.
-   */
-  async #hasAddressed(): Promise<boolean> {
-    const id = this.#address.read();
-    if (id === undefined || this.mode === "offline") return true;
-    return (await this.projects.list().catch(() => [])).some((summary) => summary.id === id);
-  }
-
-  /** Online: the project of a link that this browser had nothing of, from the platform. */
-  async #openAddressed(): Promise<void> {
-    const id = this.#address.read();
-    if (id === undefined || this.mode !== "online" || this.session.key !== undefined) return;
-    if (!(await this.cloud?.openCloudProject(id))) this.#address.write(undefined);
-  }
-
-  /** Offline: a folder that a window of the online mode handed over, see `Host.openOffline`. */
-  async #openHandedOver(): Promise<void> {
-    const folder = await this.#host.handedOver?.().catch((error: unknown) => {
-      console.warn("The folder handed over could not be had", error);
-      return undefined;
-    });
-    if (folder) await this.projectFolders?.openGiven(folder);
-  }
-
-  /**
-   * Once the page is back from signing in or installing the App, which the dialog that makes a new
-   * project of the platform sent it to: the dialog comes back with what people chose.
-   */
-  #resumeCreate(): void {
-    if (!this.#platform) return;
-    const intent = takeCreateIntent(this.#memory, Date.now());
-    if (intent) void this.#showCreate(this.#newCreate({ intent }));
-  }
-
-  /** The folder of the open project, where it is one and its folder is there. */
-  #folderOf(key: string): LocalFolder | undefined {
-    const folders = this.projectFolders;
-    const open = folders?.getSnapshot().open;
-    return open?.record.id === key ? (folders?.session?.folder ?? open.record.folder) : undefined;
-  }
-
-  /**
-   * Has `CloudProjects` look at the open project, and notes whether what it says counts, see
-   * `cloudKnown`: a folder that is not there yet is looked at once it is. Resolves to that.
-   */
-  async #followCloud(): Promise<boolean> {
-    const { cloud } = this;
-    if (!cloud) return false;
-    const { key } = this.session;
-    const isThere = () =>
-      key !== undefined &&
-      this.session.key === key &&
-      this.session.store !== undefined &&
-      (this.projectFolders?.holds(key) !== true || this.#folderOf(key) !== undefined);
-    const wasThere = isThere();
-    if (!wasThere) this.cloudKnown.set(false);
-    await cloud.follow();
-    const isKnown = wasThere && isThere();
-    // Another project meanwhile has a look of its own.
-    if (this.session.key === key) this.cloudKnown.set(isKnown);
-    return isKnown;
-  }
-
-  /**
-   * Makes the open project one that cannot be edited, or one that can again, as how it stands with
-   * the platform says, see `readOnly`: the project first, so that nothing changes it from here on,
-   * then its folder, and the browser AI stops what it does. Where it can be edited again, the
-   * folder is compared with the project, and what changed in it meanwhile comes in.
-   */
-  #keepReadOnly(): void {
-    const store = this.session.store;
-    // Only what is said of this very project: another one may be on its way in.
-    const said = this.cloud?.getSnapshot();
-    const isThis = said?.kind === "linked" && said.link.key === this.session.key;
-    // Also while what it has is of a copy that the platform made again, until it is taken back.
-    const isReadOnly =
-      store !== undefined &&
-      isThis &&
-      (this.cloud?.unusable !== undefined || this.cloud?.rebuilt === true);
-    if (store && store.readOnly !== isReadOnly) store.readOnly = isReadOnly;
-    this.projectFolders?.hold(isReadOnly);
-    if (isReadOnly && !this.readOnly.getSnapshot()) this.chat.stopAll();
-    this.readOnly.set(isReadOnly);
-  }
-
-  /**
-   * "保存到文件夹…" (docs/design/online-offline.md of AnimaQuill Cloud, 1.2): a copy of a project of
-   * the online mode, the open one where none is said, in a folder on this computer, see
-   * `SaveToFolder`; where the browser cannot write folders, as a zip file it downloads. Where this
-   * window has the project open, the copy is of what it has; otherwise of what the platform has,
-   * read only. The project itself does not change.
-   */
-  async saveToFolder(project?: string, name?: string): Promise<void> {
-    const { cloud, saveToFolders } = this;
-    if (!cloud) return;
-    const open = cloud.getSnapshot();
-    const id = project ?? (open.kind === "linked" ? open.link.project : undefined);
-    if (id === undefined) return;
-    const isOpen = open.kind === "linked" && open.link.project === id;
-    const shown = name ?? (isOpen ? this.session.store?.getState().manifest.name : undefined) ?? "";
-    const came: string[] = [];
-    const source = async (signal: AbortSignal) => {
-      const got = await cloud.copySource(id, signal, (key) => this.projects.media(key));
-      // The copy does not stay with the platform: whatever can come out of the large file storage
-      // comes first, used or not.
-      return (
-        got && { ...got, media: this.#downloadingMedia(id, got.store, got.media, signal, came) }
-      );
-    };
-    const own = isOpen ? this.session.store?.getState().manifest.id : undefined;
-    if (saveToFolders) await saveToFolders.save(id, shown, source, own);
-    else await this.transfer.exportCopy(shown, source);
-    // What came for the copy alone goes: the copy has it. The open project may want it still.
-    if (!isOpen)
-      for (const oid of came) await this.#downloadStore?.dropUnused(oid).catch(() => false);
-  }
-
-  /**
-   * The files of a project as a copy of it takes them: those this browser has, and where it does
-   * not, those that can come out of the large file storage of its repository, checked.
-   */
-  #downloadingMedia(
-    project: string,
-    store: ProjectStore,
-    media: Pick<MediaStore, "get">,
-    signal: AbortSignal,
-    came: string[],
-  ): Pick<MediaStore, "get"> {
-    const lfs = this.#platform?.lfs;
-    const kept = this.#downloadStore;
-    if (!lfs?.piece || !kept) return media;
-    return {
-      get: async (hash) => {
-        const here = await media.get(hash);
-        if (here) return here;
-        const state = store.getState();
-        const asset = Object.entries(state.assets ?? {}).find(
-          ([id, each]) =>
-            each.hash !== undefined &&
-            isSameHash(each.hash, hash) &&
-            elsewhereOf(state, id) === "lfs",
-        )?.[1];
-        if (asset?.hash === undefined || asset.size === undefined) return undefined;
-        const hashOf = (file: Blob, stop: AbortSignal) =>
-          this.#hasher
-            ? this.#hasher.file(file, { signal: stop })
-            : hashFile(file, { signal: stop });
-        const oid = lfsOidOf(asset.hash);
-        if (oid !== undefined) came.push(oid);
-        return downloadWhole(
-          lfs,
-          kept,
-          project,
-          { hash: asset.hash, size: asset.size },
-          hashOf,
-          signal,
-        ).catch(() => undefined);
-      },
-    };
-  }
-
-  /**
-   * "释放" (docs/design/online-offline.md of AnimaQuill Cloud, 3.6): lets go of the working copy of
-   * a project of the person's on the platform, to have room there. It stays in the list, and comes
-   * back from its repository as it is opened. People say yes first, unless they did where they
-   * pressed it (`asked`), and hear how it went. Resolves to whether it went.
-   */
-  async releasePlatform(
-    project: string,
-    name: string,
-    {
-      asked = false,
-      onGo,
-      place = this.platformSpace.project(project)?.place,
-    }: {
-      readonly asked?: boolean;
-      /** Once people said yes, as it goes to the platform. */
-      readonly onGo?: () => void;
-      /**
-       * Where its repository is, which it comes back from: as what the platform keeps says, unless
-       * said.
-       */
-      readonly place?: "local" | undefined;
-    } = {},
-  ): Promise<boolean> {
-    const platform = this.#platform;
-    if (!platform?.release) return false;
-    // A server whose projects are all in its own repositories says so of every one already.
-    const t = placedT(this.t, place);
-    const words = { name, interpolation: { escapeValue: false } };
-    if (
-      !asked &&
-      !(await this.dialogs.confirm({
-        title: t("storage.platform.confirmTitle", words),
-        message: t("storage.platform.confirmMessage", words),
-        confirm: t("storage.platform.confirm"),
-      }))
-    )
-      return false;
-    onGo?.();
-    const before = this.platformSpace.project(project)?.bytes;
-    let said: CloudRelease;
-    try {
-      said = await platform.release(project);
-    } catch (error) {
-      console.warn("A working copy could not be let go of", error);
-      this.notifications.push(
-        t(
-          error instanceof CloudSignedOut
-            ? "cloud.delete.signedOut"
-            : "storage.platform.unavailable",
-        ),
-      );
-      return false;
-    }
-    await this.platformSpace.refresh();
-    const after = this.platformSpace.project(project)?.bytes;
-    switch (said.kind) {
-      case "released":
-        this.notifications.push(
-          before !== undefined && after !== undefined && before > after
-            ? t("storage.platform.done", { ...words, size: formatPlatformBytes(before - after) })
-            : t("storage.platform.doneNoSize", words),
-        );
-        return true;
-      case "refused":
-        this.notifications.push(
-          t("storage.platform.failed", {
-            ...words,
-            why: releaseBlockText(said.why, t).text,
-          }),
-        );
-        return false;
-      case "notLive":
-        this.notifications.push(t("storage.platform.notLive", words));
-        return false;
-      case "forbidden":
-        this.notifications.push(t("storage.platform.forbidden"));
-        return false;
-      case "missing":
-        this.notifications.push(t("cloud.delete.notListed", words));
-        return false;
-    }
-  }
-
-  /**
-   * A new project, an import or a restore found no room on the platform (`said`: what is full):
-   * the dialog that says so, with what makes room, until people made some or closed it. Saving a
-   * project to a folder, or deleting one, goes in a dialog of its own, and this one comes back
-   * after. Resolves to true once room was made, for whoever asked to go on at once.
-   */
-  async whenPlatformFull(said: "count" | "storage"): Promise<boolean> {
-    let by = said;
-    let changedAt: ReadonlyMap<string, number> | undefined;
-    for (;;) {
-      await this.platformSpace.refresh();
-      // Where the number is full, what was changed longest ago goes first: as the list says it.
-      if (by === "count" && !changedAt)
-        changedAt = await this.#platform
-          ?.list()
-          .then(
-            (list) =>
-              new Map(list.map((each) => [each.id, each.openedAt ?? each.updatedAt] as const)),
-          )
-          .catch(() => undefined);
-      const space = this.platformSpace.getSnapshot().space;
-      const answer = await this.dialogs.platformFull({
-        title: fullTitle(by, space, this.t),
-        by,
-        release: (project, name) => this.releasePlatform(project, name, { asked: true }),
-        ...(changedAt && { changedAt }),
-      });
-      if (!answer) return false;
-      if (answer.kind === "freed") return true;
-      if (answer.kind === "open") {
-        // What was asked is given up, and the project opens once that is over.
-        this.#openAfterFull = { project: answer.project, name: answer.name };
-        return false;
-      }
-      if (answer.kind === "saveToFolder") await this.saveToFolder(answer.project, answer.name);
-      else if (await this.deleteFromCloud(answer.project, answer.name)) {
-        await this.platformSpace.refresh();
-        if (hasRoom(this.platformSpace.getSnapshot().space)) return true;
-      }
-      by = fullBy(this.platformSpace.getSnapshot().space);
-    }
-  }
-
-  /** A project people chose to see to from the dialog that says the platform is full. */
-  #openAfterFull: { readonly project: string; readonly name: string } | undefined;
-
-  /** Opens what people chose to see to in that dialog, once what it held up is over. */
-  async #openChosenAfterFull(): Promise<void> {
-    const chosen = this.#openAfterFull;
-    this.#openAfterFull = undefined;
-    if (chosen) await this.cloud?.openCloudProject(chosen.project, { name: chosen.name });
-  }
-
-  /**
-   * "删除在线项目…": takes a project of the platform away there, the open one where none is said,
-   * see `CloudProjects.deleteFromCloud`.
-   */
-  async deleteFromCloud(project?: string, name?: string): Promise<boolean> {
-    const { cloud } = this;
-    if (!cloud) return false;
-    const open = cloud.getSnapshot();
-    const id = project ?? (open.kind === "linked" ? open.link.project : undefined);
-    if (id === undefined) return false;
-    const shown =
-      name ??
-      (open.kind === "linked" && open.link.project === id
-        ? this.session.store?.getState().manifest.name
-        : undefined) ??
-      "";
-    const gone = await cloud.deleteFromCloud(id, shown);
-    // What it took on the platform is free now.
-    if (gone) void this.platformSpace.refresh();
-    return gone;
-  }
-
-  /** "在线面板…": how the open project stands with the platform, in the panel of the status bar. */
-  showCloud(): void {
-    void this.#showCloud();
-  }
-
-  async #showCloud(): Promise<void> {
-    const { cloud } = this;
-    if (!cloud || !(await this.#followCloud())) return;
-    this.cloudPanel.set(true);
-  }
-
-  /** What people press in the panel of the platform, see `cloudPanel`. */
-  runCloudAction(id: PanelActionId): void {
-    const { cloud } = this;
-    // A project only in this browser has a panel offline too: its way out is a copy as a file.
-    if (id === "saveCopy") {
-      this.cloudPanel.set(false);
-      void this.exportProject();
-      return;
-    }
-    if (!cloud) return;
-    // These show how they go in the panel itself; the others ask something, or leave.
-    if (!STAYS_IN_PANEL.has(id)) this.cloudPanel.set(false);
-    switch (id) {
-      case "switchRepository":
-        void cloud.switchRepository();
-        break;
-      case "recheck":
-        void cloud.recheck();
-        break;
-      case "reauthorize":
-      case "reinstall":
-      case "restoreApp":
-        void this.installApp();
-        break;
-      case "saveToFolder":
-        void this.saveToFolder();
-        break;
-      case "deleteCloud":
-        void this.deleteFromCloud();
-        break;
-      case "archiveNow":
-        void cloud.archiveNow();
-        break;
-      case "continueWithEditor":
-        void cloud.continueWithEditor();
-        break;
-      case "resolveMerge":
-        void this.repoMerges?.resolve();
-        break;
-      case "showBlocked":
-        void this.repoMerges?.blocked();
-        break;
-      case "resolveStuck":
-        void cloud.resolveStuck().then((next) => {
-          if (next === "saveToFolder") void this.saveToFolder();
-        });
-        break;
-      case "retry":
-        cloud.session?.resume();
-        break;
-      case "takeBack":
-        void cloud.takeBackAgain();
-        break;
-      case "wakeAsItIs":
-        void cloud.wakeFromBranch();
-        break;
-      case "signIn":
-        void this.signIn();
-        break;
-      case "installApp":
-        void this.installApp();
-        break;
-      case "reload":
-        location.reload();
-        break;
-      case "recreateLocal":
-      case "restartLocal":
-        void cloud.restartArchive();
-        break;
-      case "copyClone":
-        void this.copyCloneCommand();
-        break;
-      case "moveToGitHub":
-        void this.moveToGitHub();
-        break;
-      case "pauseMove":
-        void this.#askMove("pause");
-        break;
-      case "resumeMove":
-        void this.#askMove("resume");
-        break;
-      case "cancelMove":
-        void this.cancelMove();
-        break;
-      case "retargetMove": {
-        const target = cloud.move?.status?.target?.fullName;
-        void this.moveToGitHub(undefined, target === undefined ? {} : { replacing: target });
-        break;
-      }
-      case "seeQuota":
-        window.open(GITHUB_BILLING, "_blank", "noopener,noreferrer");
-        break;
-    }
-  }
-
-  /** Pauses or goes on with the move of the open project to GitHub, saying what did not go. */
-  async #askMove(what: "pause" | "resume"): Promise<void> {
-    const move = this.cloud?.move;
-    if (!move) return;
-    const outcome = await move[what]();
-    if (outcome.kind === "refused") this.#moveRefused(outcome.code);
-  }
-
-  #moveRefused(code: string): void {
-    const { t } = this;
-    this.notifications.push(
-      t(
-        (MOVE_REFUSALS.has(code)
-          ? `move.failure.${code}`
-          : "move.failure.other") as "move.failure.other",
-        {
-          code,
-        },
-      ),
-    );
-  }
-
-  /**
-   * "取消搬家": only until the project is switched over. It stays saved here, as it is; what went
-   * to GitHub stays there, which only deleting the repository there takes away.
-   */
-  async cancelMove(): Promise<void> {
-    const { t } = this;
-    const move = this.cloud?.move;
-    if (!move) return;
-    const status = move.status;
-    const target = status?.target?.fullName ?? "";
-    const sent = status?.progress?.lfs.doneBytes ?? 0;
-    const sure = await this.dialogs.confirm({
-      title: t("move.cancel.title"),
-      // A repository people had is theirs as it was: said so, as nothing of it goes.
-      message: t(
-        status?.target?.createdHere === false
-          ? sent > 0
-            ? "move.cancel.messageExisting"
-            : "move.cancel.messageExistingNothing"
-          : sent > 0
-            ? "move.cancel.message"
-            : "move.cancel.messageNothing",
-        {
-          repo: target,
-          size: formatSize(sent),
-          interpolation: { escapeValue: false },
-        },
-      ),
-      confirm: t("move.cancel.confirm"),
-      cancel: t("move.cancel.keep"),
-      keep: true,
-    });
-    if (!sure) return;
-    const outcome = await move.cancel();
-    if (outcome.kind === "refused") this.#moveRefused(outcome.code);
-    else this.notifications.push(t("move.cancel.done"));
-  }
-
-  /**
-   * "搬到 GitHub…" (the design of moving, 2.1): the open project's repository of the server's own,
-   * or `project`'s from the start page, with its history and large files. Someone not connected
-   * to GitHub connects first, and comes back to this dialog (`MOVE_AFTER_CONNECT`). Resolves to
-   * whether the move started.
-   */
-  async moveToGitHub(
-    project?: { readonly id: string; readonly name: string },
-    options: { readonly replacing?: string } = {},
-  ): Promise<boolean> {
-    const { t, cloud, dialogs, account } = this;
-    const moves = this.repositories?.move;
-    const access = this.repositories;
-    if (!cloud || !moves || !access || !account) return false;
-    const open = cloud.getSnapshot();
-    const id = project?.id ?? (open.kind === "linked" ? open.link.project : undefined);
-    if (id === undefined) return false;
-    const name = project?.name ?? this.session.store?.getState().manifest.name ?? "";
-    await account.refresh();
-    const who = account.getSnapshot();
-    if (who.status !== "signedIn") {
-      void this.signIn();
-      return false;
-    }
-    // Not connected to GitHub yet, on a server that has it: connect, and come back to this.
-    if (who.repositories === "local" && who.githubConfigured === true) {
-      const connect = this.localServer?.connectGitHub.bind(this.localServer);
-      const answer = await dialogs.choose({
-        title: t("move.title"),
-        message: t(connect ? "move.connect.message" : "move.connect.elsewhere"),
-        choices: connect
-          ? [{ id: "connect", label: t("move.connect.action"), kind: "primary" }]
-          : [],
-      });
-      if (answer !== "connect" || !connect) return false;
-      rememberMoveAfterConnect({ project: id, name });
-      if (!(await this.leavePage())) {
-        rememberMoveAfterConnect(undefined);
-        return false;
-      }
-      try {
-        await connect();
-      } catch (error) {
-        console.warn("Connecting GitHub did not start", error);
-        rememberMoveAfterConnect(undefined);
-        this.notifications.push(t("settings.localServer.github.connectFailed"));
-      }
-      return false;
-    }
-    const isOpen = open.kind === "linked" && open.link.project === id;
-    const archive = isOpen ? open.repository?.status : undefined;
-    const picker = new RepositoryPicker({
-      access,
-      project: id,
-      name: connectRepositoryName(undefined, name),
-      precheck: {},
-      owner: who.name,
-      appInstalled: who.appInstalled,
-    });
-    void picker.refresh();
-    const state = isOpen ? this.session.store?.getState() : undefined;
-    const namer = fileNamerOf(state?.assets);
-    const flow = new MoveFlow({
-      moves,
-      project: id,
-      picker,
-      acknowledged: () => this.lfsAccount.acknowledged,
-      archive,
-      ...(options.replacing !== undefined && { replacing: true }),
-    });
-    void this.lfsAccount.refresh();
-    void flow.count();
-    const started = await dialogs.move({
-      title: t("move.title"),
-      flow,
-      installApp: () => void this.installApp(),
-      // A file of the history, by what the project calls it where it uses it now.
-      file: (path) =>
-        namer(
-          flow.getSnapshot().status?.plan?.lfs.tooLargeInUse.find((each) => each.path === path) ?? {
-            oid: "",
-            size: 0,
-            path,
-          },
-        ),
-      ...(isOpen && {
-        reveal: (asset: string) => {
-          const manifest = this.session.store?.getState().manifest.id;
-          if (manifest !== undefined)
-            this.revealResource(projectResourceId(manifest, "asset", asset));
-        },
-        showArchive: () => this.cloudPanel.set(true),
-      }),
-      ...(options.replacing !== undefined && { replacing: options.replacing }),
-    });
-    const status = flow.getSnapshot().status;
-    flow.close();
-    if (!started || !status) return false;
-    // What it said of the account counts for uploads too.
-    void this.lfsAccount.refresh();
-    // The project open now follows it from here on (also one that opened meanwhile).
-    const now = cloud.getSnapshot();
-    const followed = now.kind === "linked" && now.link.project === id;
-    if (followed) {
-      now.move?.take(status);
-      void now.repository?.refresh();
-    }
-    this.notifications.push(
-      t(followed ? "move.started" : "move.startedElsewhere", {
-        name,
-        repo: status.target?.fullName ?? "",
-        interpolation: { escapeValue: false },
-      }),
-    );
-    return true;
-  }
-
-  /**
-   * "删掉…" of the copy of before a move, in the properties of the open project (the design of
-   * moving, 3.7): what the server finds of it first, then taking it away. Resolves to whether it
-   * went.
-   */
-  async removeMovedCopy(): Promise<boolean> {
-    const { t, cloud, dialogs } = this;
-    const moves = this.repositories?.move;
-    const open = cloud?.getSnapshot();
-    if (!moves?.copy || !moves.removeCopy || open?.kind !== "linked") return false;
-    const flow = new MovedCopyFlow({ moves, project: open.link.project });
-    void flow.check();
-    const namer = fileNamerOf(this.session.store?.getState().assets);
-    const gone = await dialogs.movedCopy({
-      title: t("move.copy.dialog.title"),
-      flow,
-      file: (file) => namer(file),
-    });
-    const removed = flow.getSnapshot().removed;
-    flow.close();
-    if (!gone || removed === undefined) return false;
-    this.notifications.push(t("move.copy.done", { size: formatSize(removed) }));
-    // The properties and the panel follow: the copy is not there any more.
-    const now = cloud?.getSnapshot();
-    if (now?.kind === "linked" && now.link.project === open.link.project) void now.move?.refresh();
-    void this.lfsAccount.refresh();
-    return true;
-  }
-
-  /**
-   * "搬到 GitHub…" of the settings, for every project still saved to a repository of the server's
-   * own (the design of moving, 2.4): the dialog, then the server moves them one at a time. Resolves
-   * to whether any started.
-   */
-  async moveMany(): Promise<boolean> {
-    const { t, dialogs, account } = this;
-    const moves = this.repositories?.move;
-    const access = this.repositories;
-    if (!moves?.overview || !access || !account) return false;
-    await account.refresh();
-    const who = account.getSnapshot();
-    if (who.status !== "signedIn") {
-      void this.signIn();
-      return false;
-    }
-    void this.lfsAccount.refresh();
-    const flow = new MoveManyFlow({
-      moves,
-      access,
-      acknowledged: () => this.lfsAccount.acknowledged,
-      pinyin: loadPinyin,
-    });
-    void flow.open();
-    const started = await dialogs.moveMany({
-      title: t("move.many.title"),
-      flow,
-      owner: who.name,
-    });
-    const count = flow.getSnapshot().rows.filter((row) => row.outcome === "started").length;
-    flow.close();
-    void this.movesOverview?.refresh();
-    if (!started || count === 0) return false;
-    void this.lfsAccount.refresh();
-    this.notifications.push(t("move.many.done", { count }));
-    return true;
-  }
-
-  /**
-   * Copies what clones the repository of the open project, where it is one of the server's own
-   * (`git clone "<folder>" "<name>"`), and says so; where the browser does not let it, says the
-   * command instead.
-   */
-  async copyCloneCommand(): Promise<void> {
-    const { t } = this;
-    const name = this.session.store?.getState().manifest.name ?? "";
-    const command = this.cloud?.cloneCommand(name);
-    if (!command) return;
-    try {
-      await navigator.clipboard.writeText(command);
-      this.notifications.push(t("repository.cloneCopied"));
-    } catch {
-      this.notifications.push(
-        t("repository.cloneFailed", { command, interpolation: { escapeValue: false } }),
-      );
-    }
-  }
-
-  /**
-   * A new project (docs/design/online-offline.md of AnimaQuill Cloud, 1.2 and 1.3), in one dialog,
-   * see `CloudCreate`: online a project of the platform; offline a folder people choose, or where
-   * the browser cannot write folders, a project in this browser.
+   * "新建项目": in a folder people choose, or where the browser cannot write folders, a project in
+   * this browser. The dialog closes as people go on: what is asked after, as for a folder that has
+   * something in it, is asked in its place.
    */
   async newProject(): Promise<void> {
-    if (this.mode === "online" && !this.#platform) return;
-    await this.#showCreate(this.#newCreate({}));
+    const draft = new NewProjectDraft({
+      name: this.t("project.defaultName"),
+      make: (name, format) => {
+        this.dialogs.answer(undefined);
+        const folders = this.projectFolders;
+        return folders ? folders.createNamed(name, format) : this.#createHere(name, format);
+      },
+    });
+    await this.dialogs.newProject({ draft });
+    await draft.made();
   }
 
   /**
-   * A project in this browser, offline where it cannot write folders: people hear once that the
-   * browser can clear it, and the browser is asked to keep what it stores (R-ST-9).
+   * A project in this browser, where it cannot write folders: people hear once that the browser
+   * can clear it, and the browser is asked to keep what it stores.
    */
   async #createHere(name: string, format?: NewFormat): Promise<void> {
     const { t } = this;
@@ -3348,144 +1602,6 @@ export class Workbench {
     await this.#changeProject(() => this.session.create(name, format));
   }
 
-  /** The dialog that makes a new project, see `CloudCreate`. */
-  #newCreate({
-    intent,
-    imported,
-    repository,
-  }: {
-    readonly intent?: CreateIntent;
-    readonly imported?: PreparedProject;
-    /** The repository people chose already, as "从仓库打开 › 在这里新建项目" does. */
-    readonly repository?: RepositoryChoice;
-  }): CloudCreate {
-    const cloud = this.#platform;
-    const folders = this.projectFolders;
-    const { t } = this;
-    const content = (name: string, format: NewFormat): CreateContent => {
-      // What is imported keeps its own formats.
-      const project = imported
-        ? { ...imported.project, manifest: { ...imported.project.manifest, name } }
-        : createProject({ name, format });
-      const store = ProjectStore.create(
-        project,
-        imported ? imported.sources : this.startingFiles(),
-      );
-      const made = { state: store.encodeWhole(), projectId: store.getState().manifest.id };
-      store.destroy();
-      return made;
-    };
-    return new CloudCreate({
-      ...(cloud && { cloud }),
-      ...(cloud?.repository && { access: cloud.repository }),
-      ...(this.account && { account: this.account }),
-      name: imported?.project.manifest.name ?? t("project.defaultName"),
-      content,
-      ...(imported && { imported: true }),
-      ...(folders && {
-        createLocal: (name: string, format: NewFormat) => folders.createNamed(name, format),
-      }),
-      ...(this.#projectsHere && {
-        createHere: (name: string, format: NewFormat) => this.#createHere(name, format),
-      }),
-      pinyin: loadPinyin,
-      keep: async (project, made, received) =>
-        (await this.cloud?.keepUploaded(project, made, received)) ?? undefined,
-      ...(imported &&
-        this.cloud && {
-          receive: (project: string, name: string) =>
-            this.cloud?.receiveFor(project, name) ?? Promise.resolve(undefined),
-          bring: (media: MediaStore) => keepFiles(imported, media),
-        }),
-      ...(this.#making && { making: this.#making }),
-      open: async (key) => {
-        await this.openProject(key);
-        return this.session.key === key;
-      },
-      ...(this.cloud && { projects: this.cloud }),
-      signIn: () => this.signIn(),
-      installApp: () => this.installApp(),
-      leaving: () => this.leavingPage,
-      memory: this.#memory,
-      ...(intent && { intent }),
-      ...(repository && { repository }),
-      window: this.windowId,
-      editor: this.version,
-      // No room on the platform for it: what makes room, and on at once.
-      ...(cloud && { whenFull: (said: "count" | "storage") => this.whenPlatformFull(said) }),
-    });
-  }
-
-  /**
-   * Shows the dialog that makes a new project until it is over. Another dialog can take its place
-   * while the steps run, as moving the new project into its folder does: it comes back once that
-   * is over, to say how the rest goes.
-   */
-  async #showCreate(create: CloudCreate, imported?: PreparedProject): Promise<void> {
-    const { t } = this;
-    // A project of the offline mode is made by whoever makes folders, or in this browser: the
-    // dialog is over as soon as it went on, whatever shows it.
-    const stop = create.subscribe(() => {
-      const { kind, phase } = create.getSnapshot();
-      const shown = this.dialogs.getSnapshot();
-      if (
-        kind !== "cloud" &&
-        phase === "done" &&
-        shown?.kind === "create" &&
-        shown.create === create
-      )
-        this.dialogs.answer(undefined);
-    });
-    try {
-      for (;;) {
-        await this.dialogs.create({
-          title: t(imported ? "newProject.importTitle" : "newProject.title"),
-          create,
-          ...(imported && { imported: true }),
-        });
-        if (!create.isWorking) break;
-        // Until the steps are over, or want the dialog again while they go on, as once people
-        // made room on the platform (`whenFull`).
-        await create.whenBack();
-        // People went to see to a project from the dialog that said the platform is full: what
-        // this made is given up (nothing of it is on the platform), and that project opens after.
-        if (this.#openAfterFull) {
-          await create.whenIdle();
-          await create.cancel({ force: true });
-          break;
-        }
-        const { phase } = create.getSnapshot();
-        // Something else asks people now, or there is nothing left to say.
-        if (this.dialogs.getSnapshot() !== undefined) break;
-        if (!["archiving", "done", "choosing", "working"].includes(phase)) break;
-      }
-    } finally {
-      stop();
-      create.close();
-      // What it takes on the platform, as the side bar and the next one say it.
-      if (create.getSnapshot().kind === "cloud") void this.platformSpace.refresh();
-    }
-    await this.#openChosenAfterFull();
-    const { key } = create.getSnapshot();
-    if (imported && key !== undefined && this.session.key === key) {
-      const report: ImportReport = {
-        id: key,
-        name: this.session.store?.getState().manifest.name ?? imported.project.manifest.name,
-        copied: false,
-        ...imported.report,
-      };
-      this.#noteImport(report);
-      // What came with it is new to the backend: where the default storage says, as any import.
-      const assets = this.session.store?.getState().assets ?? {};
-      this.#imported(
-        Object.entries(assets)
-          .filter(([, asset]) => asset?.storage === "local")
-          .map(([id]) => id),
-      );
-      await this.transfer.announceImport(report);
-    }
-  }
-
   /**
    * A project of this browser, or one that moved into a folder since the list that has it was made:
    * that one opens as its folder.
@@ -3499,60 +1615,10 @@ export class Workbench {
     await this.#changeProject(() => this.session.open(id));
   }
 
-  /**
-   * Says to the windows of this browser which project this one has open.
-   */
-  /**
-   * What changed of the person's list on any computer, as the platform says it at once
-   * (`CloudAccess.events`): the start page reads its list and how projects are organised again.
-   * While the platform cannot be heard so, it reads them every minute, and as people come back to
-   * the page. Only while someone is signed in: nobody else has a list.
-   */
-  #followPerson(cloud: CloudAccess | undefined, account: AccountAccess | undefined): void {
-    const events = cloud?.events;
-    if (!events) return;
-    let stop: (() => void) | undefined;
-    const follow = () => {
-      const signedIn = account ? account.getSnapshot().status === "signedIn" : true;
-      if (!signedIn) {
-        stop?.();
-        stop = undefined;
-        return;
-      }
-      if (stop) return;
-      let live = false;
-      const read = () => {
-        void this.start.refresh();
-        void this.organizer.refresh();
-      };
-      const stopEvents = events.watch(read, (now) => {
-        // Ended: read at once, as for a session the platform just ended (taken off a list), which
-        // reading finds out.
-        if (live && !now) read();
-        live = now;
-      });
-      const timer = setInterval(() => {
-        if (!live) read();
-      }, 60_000);
-      const visible = () => {
-        if (!live && globalThis.document?.visibilityState === "visible") read();
-      };
-      globalThis.document?.addEventListener("visibilitychange", visible);
-      stop = () => {
-        stopEvents();
-        clearInterval(timer);
-        globalThis.document?.removeEventListener("visibilitychange", visible);
-      };
-    };
-    account?.subscribe(follow);
-    follow();
-  }
-
+  /** Says to the windows of this browser which project this one has open. */
   #keepPresence(host: Host): void {
     const { presence } = host;
     if (!presence) return;
-    // This window is there, whatever it shows, see `clearThisComputer`.
-    presence.enter(THIS_PAGE);
     let entered: { readonly key: string; readonly leave: () => void } | undefined;
     const follow = () => {
       const { key } = this.session;
@@ -3564,28 +1630,9 @@ export class Workbench {
     follow();
   }
 
-  /**
-   * The cover of the open project, see `CoverMaker`: made while people leave it alone, and sent to
-   * the platform for a project of the platform that can be edited.
-   */
-  #coverMaker(
-    covers: CoverStore,
-    platform: CoverAccess | undefined,
-    library: ProjectLibrary,
-  ): CoverMaker {
+  /** The cover of the open project, see `CoverMaker`: made while people leave it alone. */
+  #coverMaker(covers: CoverStore, library: ProjectLibrary): CoverMaker {
     const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
-    const sendTo = () => {
-      const snapshot = this.cloud?.getSnapshot();
-      if (snapshot?.kind !== "linked" || !snapshot.made || this.readOnly.getSnapshot())
-        return undefined;
-      return snapshot.link.project;
-    };
-    const uploads = platform && new CoverUploads({ covers, cloud: platform });
-    this.#coverChoice = {
-      covers,
-      ...(uploads && { uploads }),
-      ...(platform && { cloud: platform }),
-    };
     const maker = new CoverMaker({
       session: this.session,
       covers,
@@ -3596,18 +1643,7 @@ export class Workbench {
         this.dialogs.getSnapshot() !== undefined ||
         isHidden(),
       mayLeave: () => !this.videos.busy && !isHidden(),
-      sendTo,
-      ...(uploads && { uploads }),
     });
-    // Once the open project is known to be one of the platform, a cover it did not send yet goes.
-    let sending: string | undefined;
-    const follow = () => {
-      const project = sendTo();
-      if (project !== undefined && project !== sending) maker.offerToPlatform();
-      sending = project;
-    };
-    this.cloud?.subscribe(follow);
-    this.readOnly.subscribe(follow);
     // An export, or the questions before one, or playing has the computer: a cover being made
     // gives way.
     const giveWay = () => {
@@ -3664,12 +1700,10 @@ export class Workbench {
   }
 
   /**
-   * Runs the calls of AI tools in this editor, with the same tools and the same parts of the
-   * editor as the assistant in the browser, on the project of this window: those of the AI tools on
-   * this computer (`#toolBridge`), and, given `originOf`, those of the tasks of a workroom of cloud
-   * AI on the page of the workroom (ai-page/).
+   * Runs the calls of AI tools on this computer, with the same tools and the same parts of the
+   * editor as the assistant in the browser, on the project of this window, see `#toolBridge`.
    */
-  toolExecutor(extra: Pick<BridgeExecutorOptions, "originOf"> = {}): BridgeExecutor {
+  #toolExecutor(): BridgeExecutor {
     // Pictures of looks go to the AI tool, and nowhere in this browser.
     const pictures = memoryChatImages();
     const looks = this.#frameLooks(pictures);
@@ -3678,7 +1712,7 @@ export class Workbench {
       project: () => {
         const { store, key } = this.session.getSnapshot();
         if (!store || key === undefined) return undefined;
-        return { mode: this.mode, key, name: store.getState().manifest.name };
+        return { key, name: store.getState().manifest.name };
       },
       parts: {
         selection: () => {
@@ -3721,28 +1755,24 @@ export class Workbench {
       wrote: (write) => this.tools.wrote(write),
       // The conversations of the chat, as others it sees and sends to.
       agents: (id, name) => this.chat.agentsFor(id, name),
-      ...extra,
     });
   }
 
   /**
-   * The editor's end of the AI tools on this computer (docs/design/online-offline.md of AnimaQuill
-   * Cloud, 5): their calls run here with the same tools and the same parts of the editor as the
-   * assistant in the browser, on the project of this window.
+   * The editor's end of the AI tools on this computer: their calls run here, see `#toolExecutor`.
    */
   #toolBridge(): ToolBridge {
-    const executor = this.toolExecutor();
+    const executor = this.#toolExecutor();
     this.#toolSessions = executor;
     const page = (): BridgePage => {
       const { store, key } = this.session.getSnapshot();
       if (!store || key === undefined) return { project: undefined, eligible: false };
       const { id, name } = store.getState().manifest;
-      const link = this.mode === "online" ? this.#address.linkTo?.(key) : undefined;
       const folder = this.projectFolders?.getSnapshot().open;
       const denied = folder?.snapshot.trouble?.reason === "denied";
       return {
-        project: { mode: this.mode, key, id, name, ...(link && { link }) },
-        // Offline, the window that writes the folder: the others are behind it.
+        project: { key, id, name },
+        // The window that writes the folder: the others are behind it.
         eligible: !denied && (folder === undefined || folder.snapshot.role === "writing"),
         ...(denied && { blocked: "needs-permission" as const }),
       };
@@ -3791,9 +1821,9 @@ export class Workbench {
   readonly #waitNotices = new Map<string, { readonly id: number; readonly text: string }>();
 
   /**
-   * Tells people which projects AI tools on this computer wait for an editor to open (design 5.5 of
-   * AnimaQuill Cloud): one notice a project, however many wait, with the one thing that helps. A
-   * notice people closed does not come back unless what it says changes.
+   * Tells people which projects AI tools on this computer wait for an editor to open: one notice a
+   * project, however many wait, with the one thing that helps. A notice people closed does not come
+   * back unless what it says changes.
    */
   #tellWaiting(waiting: readonly BridgeWaiting[], page: string): void {
     const { t, notifications } = this;
@@ -3809,7 +1839,7 @@ export class Workbench {
           ? t("localAi.waiting.several", { count: item.clients.length })
           : // A name of Latin letters, as most are, takes a space before the Chinese.
             `${toolName(this.t, first?.name ? first : undefined)} `;
-      const isHere = item.mode === "offline" && item.id !== undefined && item.id === here;
+      const isHere = item.id === here;
       const notHere = item.notHere?.includes(page) === true;
       const text = t(
         isHere && blocked
@@ -3838,33 +1868,17 @@ export class Workbench {
     }
   }
 
-  /** Opens what AI tools wait for, as people clicked: here where the mode is its, else in a tab. */
-  #openWaitedFor(item: BridgeWaiting): void {
-    if (item.mode === "offline" && this.mode === "offline" && item.id !== undefined) {
-      void this.projectFolders?.openForAi(item.id, true, item.name);
-      return;
-    }
-    let address: URL | undefined;
-    try {
-      if (item.mode === "online" && item.link) address = new URL(item.link);
-      else if (item.id !== undefined) {
-        address = new URL("/offline", location.href);
-        address.searchParams.set("open", item.id);
-        address.searchParams.set("name", item.name);
-      }
-    } catch {
-      address = undefined;
-    }
-    // Only a site: what a relay says is no reason to run anything else.
-    if (address && (address.protocol === "https:" || address.protocol === "http:")) {
-      window.open(address.href, "_blank", "noopener");
-    }
+  /** Opens what AI tools wait for, as people clicked. */
+  #openWaitedFor({ id, name }: BridgeWaiting): void {
+    if (this.projectFolders) void this.projectFolders.openForAi(id, true, name);
+    // Another browser has the folder: this one can only say so.
+    else this.notifications.push(this.t("folder.droppedNoFolders"));
   }
 
   /**
-   * An editor opened for AI tools on a folder, as `animaquill mcp` opens it (`/offline?open=<id>`,
-   * design 5.5): the folder opens where this browser may, and otherwise a notice has the click it
-   * takes. The address forgets it at once, so that reloading the page does not open it again.
+   * An editor opened for AI tools on a folder, as `animaquill mcp` opens it (`/?open=<id>`): the
+   * folder opens where this browser may, and otherwise a notice has the click it takes. The address
+   * forgets it at once, so that reloading the page does not open it again.
    */
   async #openForAiFromAddress(): Promise<void> {
     if (typeof location === "undefined") return;
@@ -3876,7 +1890,7 @@ export class Workbench {
     url.searchParams.delete("name");
     history.replaceState(history.state, "", url);
     const folders = this.projectFolders;
-    if (this.mode !== "offline" || !folders || id === "") return;
+    if (!folders || id === "") return;
     if ((await folders.openForAi(id, false, wanted)) === "opened") return;
     const [record] = await folders.projects.records.withProject(id);
     // A project this browser has no folder of: people choose the folder it is in.
@@ -4001,19 +2015,19 @@ export class Workbench {
 
   /** Whether people can choose the covers of projects here: this browser keeps covers. */
   get canChooseCovers(): boolean {
-    return this.#coverChoice !== undefined;
+    return this.coverStore !== undefined;
   }
 
   /**
    * Lets people choose a picture as the cover of a project, see `chooseCover`, and says what went
    * wrong where something did.
    */
-  async chooseCover(target: CoverTarget): Promise<void> {
-    const options = this.#coverChoice;
-    if (!options) return;
+  async chooseCover(key: string): Promise<void> {
+    const covers = this.coverStore;
+    if (!covers) return;
     const file = await this.media.chooseFile("image");
     if (!file) return;
-    const outcome = await chooseCover(target, file, options);
+    const outcome = await chooseCover(key, file, { covers });
     if (outcome === "chosen") return;
     this.notifications.push(
       this.t(`start.cover.${outcome}`, {
@@ -4025,342 +2039,11 @@ export class Workbench {
   }
 
   /** Back to the cover the editor makes, see `restoreAutoCover`. */
-  async restoreAutoCover(target: CoverTarget): Promise<void> {
-    const options = this.#coverChoice;
-    if (!options) return;
-    if (!(await restoreAutoCover(target, options)))
+  async restoreAutoCover(key: string): Promise<void> {
+    const covers = this.coverStore;
+    if (!covers) return;
+    if (!(await restoreAutoCover(key, covers)))
       this.notifications.push(this.t("start.cover.restoreFailed"));
-  }
-
-  /** The open project, as the uploads of its files go by it, see `UploadProject`. */
-  #uploadProject(): UploadProject | undefined {
-    const store = this.session.store;
-    if (!store) return undefined;
-    const key = projectKeyOf(store);
-    const cloud = this.cloud?.getSnapshot();
-    if (cloud?.kind !== "linked") return { key, store, blocked: "notCloud" };
-    const project = cloud.link.project;
-    const blocked = ((): UploadBlock | undefined => {
-      if (!cloud.made) return "notMade";
-      if (!this.#platform?.lfs) return "unsupported";
-      const who = this.account?.getSnapshot();
-      if (who?.status === "signedOut") return "signedOut";
-      const status = cloud.repository?.getSnapshot().status;
-      if (status?.state === "none") return "noRepository";
-      if (status?.unusable !== undefined) return "repository";
-      if (status?.state === "paused" && LFS_STOPPING.has(status.reason ?? "")) return "repository";
-      return undefined;
-    })();
-    return { key, store, project, ...(blocked && { blocked }) };
-  }
-
-  /** Where the files of the open project are read from, for the uploads. */
-  #uploadFiles(): UploadFiles | undefined {
-    const store = this.session.store;
-    if (!store) return undefined;
-    const key = projectKeyOf(store);
-    const folder = this.projectFolders?.assets();
-    const open = this.projectFolders?.getSnapshot().open;
-    if (folder && open)
-      return {
-        read: async (asset, { hash, size }) => {
-          const path = this.session.store?.getState().assets?.[asset]?.path;
-          if (path === undefined) return { kind: "missing" };
-          const status = await open.record.folder.status().catch(() => "ask" as const);
-          if (status !== "ready") return { kind: "access" };
-          const found = await folder.fileAt(path);
-          if (found.kind !== "there") return { kind: found.kind };
-          if (found.file.size !== size || !isSameHash(found.hash, hash)) return { kind: "changed" };
-          return { kind: "there", file: found.file };
-        },
-      };
-    return {
-      read: async (_asset, { hash, size }) => {
-        const file = await this.projects
-          .media(key)
-          .get(hash)
-          .catch(() => undefined);
-        if (!file) return { kind: "missing" };
-        return file.size === size ? { kind: "there", file } : { kind: "changed" };
-      },
-    };
-  }
-
-  /**
-   * Where the files that come for the open project go: into its folder where it has one, and into
-   * this browser where it is only here.
-   */
-  #downloadTarget(): DownloadTarget | undefined {
-    const store = this.session.store;
-    if (!store) return undefined;
-    const folder = this.projectFolders?.assets();
-    const open = this.projectFolders?.getSnapshot().open;
-    if (folder && open)
-      return {
-        inBrowser: false,
-        write: async ({ id, path, hash }, file) => {
-          const status = await open.record.folder.status().catch(() => "ask" as const);
-          if (status !== "ready") return "access";
-          const written = await folder.putDownloaded(path, file, { hash, size: file.size });
-          if (written === "written") {
-            this.media.filesChanged([path]);
-            this.projectFolders?.checkAssetsSoon();
-          }
-          void id;
-          return written;
-        },
-      };
-    return {
-      inBrowser: true,
-      write: async ({ hash }, file) => {
-        await this.media.fileArrived(hash, file);
-        return "written";
-      },
-    };
-  }
-
-  /** The uploads follow the open project, and how it stands with the platform and the account. */
-  #followUploads(host: Host): void {
-    let repository: RepositoryWatch | undefined;
-    let stopRepository: (() => void) | undefined;
-    let signedIn = host.account?.getSnapshot().status === "signedIn";
-    let lfsFor: string | undefined;
-    const follow = () => {
-      // Signed in again: what failed for that goes on.
-      const now = host.account?.getSnapshot().status === "signedIn";
-      if (now && !signedIn) {
-        void this.uploads.retryAll(["signedOut"]);
-        this.downloads.retryAll(["signedOut"]);
-      }
-      signedIn = now;
-      // A project of the platform opened: how the account goes about its large files, as now.
-      const opened = this.#uploadProject()?.project;
-      if (now && opened !== undefined && opened !== lfsFor) void this.lfsAccount.refresh();
-      lfsFor = opened;
-      const cloud = this.cloud?.getSnapshot();
-      const watch = cloud?.kind === "linked" ? cloud.repository : undefined;
-      if (watch !== repository) {
-        stopRepository?.();
-        repository = watch;
-        stopRepository = watch?.subscribe(follow);
-      }
-      this.uploads.follow();
-      this.downloads.follow();
-    };
-    this.session.subscribe(follow);
-    this.cloud?.subscribe(follow);
-    host.account?.subscribe(follow);
-    this.projectFolders?.subscribe(follow);
-    // The folder may be read again, as allowed from wherever: what waited for that goes on.
-    this.projectFolders?.subscribe(() => {
-      void this.uploads.retryAll(["access"]);
-      this.downloads.retryAll(["access"]);
-    });
-    follow();
-  }
-
-  /**
-   * Files of assets that this window sends and that are not there yet: closing the project stops
-   * them, which people are asked about. Resolves to whether to go on.
-   */
-  async #settleUploads(): Promise<boolean> {
-    const { t } = this;
-    const { sender, items } = this.uploads.getSnapshot();
-    const going = items.filter(({ phase }) =>
-      ["queued", "reading", "sending", "checking", "pushing", "offline", "busy"].includes(phase),
-    );
-    if (sender !== "here" || going.length === 0) return true;
-    const left = going.reduce((all, item) => all + Math.max(0, item.size - item.received), 0);
-    return this.dialogs.confirm({
-      title: t("storage.uploads.leave.title", { count: going.length, left: formatSize(left) }),
-      message: t("storage.uploads.leave.message"),
-      confirm: t("storage.uploads.leave.leave"),
-      cancel: t("storage.uploads.leave.stay"),
-      keep: true,
-    });
-  }
-
-  /** Whether files of assets go somewhere from this window now, which a reload would stop. */
-  get uploading(): boolean {
-    const { sender, items } = this.uploads.getSnapshot();
-    return (
-      sender === "here" &&
-      items.some(({ phase }) => ["reading", "sending", "checking", "pushing"].includes(phase))
-    );
-  }
-
-  /**
-   * Puts the files of these assets into the large file storage: at once where people said before
-   * that they know what it means, and through the dialog otherwise, which asks them first.
-   */
-  async putInLfs(assets: readonly string[]): Promise<void> {
-    // Into the server's own repository: nothing of GitHub's to say yes to.
-    if (this.localRepository()) return void (await this.uploads.add(assets));
-    if (!this.lfsAccount.acknowledged) await this.lfsAccount.refresh();
-    if (this.lfsAccount.acknowledged) await this.uploads.add(assets);
-    else await this.choosePlaces(assets);
-  }
-
-  /** The numbers failures of uploads are said with, see `UploadLimitWords`. */
-  uploadLimitWords(): UploadLimitWords {
-    const max = this.lfsAccount.getSnapshot().account?.local?.maxBytes;
-    return {
-      most: formatLimit(this.uploads.fileMost),
-      max: max === undefined ? this.t("storage.uploads.space.someLimit") : formatLimit(max),
-    };
-  }
-
-  /**
-   * Whether the open project is saved to a repository of the server's own (an open-source server
-   * without GitHub, O8): its large file storage is the server's disk, which nobody pays GitHub for,
-   * so nothing is asked first, and nobody hears of how large files are, or of GitHub's quota.
-   */
-  localRepository(): boolean {
-    const cloud = this.cloud?.getSnapshot();
-    if (cloud?.kind !== "linked") return false;
-    if (allLocal(this.account?.getSnapshot())) return true;
-    // What its status says, and until there is one, what its link remembers.
-    return this.cloud?.place === "local";
-  }
-
-  /**
-   * The default storage of the open project here (docs/design/online-offline.md of AnimaQuill
-   * Cloud, 1.7): what it says or the mode has, and where new assets go where that cannot be used.
-   */
-  defaultPlace(): DefaultPlace | undefined {
-    const store = this.session.store;
-    if (!store) return undefined;
-    const mode = this.mode;
-    const blocked = this.#uploadProject()?.blocked;
-    return defaultPlaceOf(store.getState().manifest.defaultStorage, mode, (kind) =>
-      kind === "lfs"
-        ? lfsUsable(mode, blocked, this.uploads.available)
-        : kind === "local"
-          ? undefined
-          : kind === "platform"
-            ? "noSpace"
-            : "noStore",
-    );
-  }
-
-  /** People chose where new assets of the open project go: a step, which undo takes back. */
-  setDefaultStorage(kind: "lfs" | "local"): boolean {
-    return this.projectEdits.setDefaultStorage(defaultToWrite(kind, this.mode));
-  }
-
-  /** Gives up every file of the open project that is not there yet, once people said so. */
-  async giveUpUploads(): Promise<void> {
-    const { t } = this;
-    const sure = await this.dialogs.confirm({
-      title: t("storage.uploads.giveUpAll.title"),
-      message: t("storage.uploads.giveUpAll.message"),
-      confirm: t("storage.uploads.giveUpAll.confirm"),
-      danger: true,
-    });
-    if (sure) await this.uploads.giveUpAll();
-  }
-
-  /** Does what helps with a file that did not get into the large file storage, see `UploadProblem`. */
-  async fixUpload(problem: UploadProblem): Promise<void> {
-    switch (problem) {
-      case "githubQuota":
-        // The server's own: its limit is the server's, not anything on GitHub.
-        if (this.localRepository()) return;
-        window.open(GITHUB_BILLING, "_blank", "noopener,noreferrer");
-        return;
-      case "changed":
-      case "missing":
-        this.layout.openPanel("problems");
-        return;
-      case "access":
-        await this.projectFolders?.allowAgain();
-        await this.uploads.retryAll(["access"]);
-        return;
-      case "signedOut":
-        await this.signIn();
-        return;
-      case "notAcknowledged": {
-        // What the platform asked first: said here, then what waited for it goes.
-        const { t } = this;
-        const count = this.uploads
-          .getSnapshot()
-          .items.filter(
-            (item) => item.phase === "failed" && item.problem === "notAcknowledged",
-          ).length;
-        const knows = await this.dialogs.confirm({
-          title: t("storage.uploads.fix.acknowledgeTitle"),
-          message: `${t("storage.uploads.fix.acknowledgeCount", { count })}${t("storage.uploads.notice.cost")}`,
-          confirm: t("storage.uploads.notice.agree"),
-        });
-        if (!knows) return;
-        if (!(await this.lfsAccount.acknowledge())) {
-          this.notifications.push(t("storage.uploads.dialog.failed"));
-          return;
-        }
-        await this.uploads.retryAll(["notAcknowledged"]);
-        return;
-      }
-      default:
-        return;
-    }
-  }
-
-  /**
-   * How far the files a clip shows have come, where this computer lacks one and it is on its way
-   * here: the least of them, in percent, or "failed" where one did not come. Undefined for a clip
-   * whose files are all here, or that nothing downloads.
-   */
-  downloadOfClip(clip: ClipState): number | "failed" | undefined {
-    const { items } = this.downloads.getSnapshot();
-    const state = this.session.store?.getState();
-    if (items.length === 0 || !state) return undefined;
-    let least: number | "failed" | undefined;
-    for (const asset of assetsOfClip(state, clip)) {
-      const item = items.find((each) => each.asset === asset);
-      if (!item || item.phase === "done") continue;
-      if (item.phase === "failed") return "failed";
-      const percent = item.size === 0 ? 100 : Math.floor((item.received / item.size) * 100);
-      least = least === undefined ? percent : Math.min(least as number, percent);
-    }
-    return least;
-  }
-
-  /**
-   * Whether the file of this hash is one this computer lacks and can get from where it is kept, as
-   * a download does by itself: the preview says nothing of it, the downloads do.
-   */
-  isElsewhereFile(hash: string): boolean {
-    const state = this.session.store?.getState();
-    if (!state) return false;
-    for (const [id, file] of this.missingFiles.getSnapshot())
-      if (file.elsewhere !== undefined) {
-        const own = state.assets?.[id]?.hash;
-        if (own !== undefined && isSameHash(own, hash)) return true;
-      }
-    return false;
-  }
-
-  /** Does what a file that did not come asks of people, see `DownloadProblem`. */
-  async fixDownload(problem: DownloadProblem | "access"): Promise<void> {
-    switch (problem) {
-      case "githubQuota":
-        // The server's own: its limit is the server's, not anything on GitHub.
-        if (this.localRepository()) return;
-        window.open(GITHUB_BILLING, "_blank", "noopener,noreferrer");
-        return;
-      case "occupied":
-        this.layout.openPanel("problems");
-        return;
-      case "access":
-        await this.projectFolders?.allowAgain();
-        this.downloads.retryAll(["access"]);
-        return;
-      case "signedOut":
-        await this.signIn();
-        return;
-      default:
-        return;
-    }
   }
 
   /** Back to the start page. */
@@ -4368,23 +2051,14 @@ export class Workbench {
     await this.#changeProject();
   }
 
-  /**
-   * Notes when each project was opened, for "最近打开" of the start page: in this browser offline,
-   * on the backend online, by the project there.
-   */
+  /** Notes when each project was opened, for "最近打开" of the start page. */
   #noteOpened(): void {
     let noted: string | undefined;
     const follow = () => {
       const { key } = this.session;
       if (key === noted) return;
       noted = key;
-      if (key === undefined) return;
-      void (async () => {
-        // Online, by the project on the backend; a project that is not one, by what it is kept by.
-        const link = await this.#platform?.links.get(key).catch(() => undefined);
-        const marks = link ? cloudMarksKey(link.project) : key;
-        if (marks !== undefined) await this.organizer.noteOpened(marks);
-      })();
+      if (key !== undefined) void this.organizer.noteOpened(key);
     };
     this.session.subscribe(follow);
     follow();
@@ -4406,8 +2080,6 @@ export class Workbench {
     const outcome = await renameUnopened(key, name, {
       projects: this.projects,
       ...(this.projectFolders && { records: this.projectFolders.projects.records }),
-      ...(this.#platform && { links: this.#platform.links }),
-      window: this.windowId,
     });
     if (outcome === "renamed") await this.start.refresh();
     return outcome;
@@ -4419,38 +2091,18 @@ export class Workbench {
    */
   async importDropped(transfer: DataTransfer): Promise<readonly string[]> {
     const folders = this.projectFolders;
-    if (!folders?.assets())
-      return this.#imported(await this.media.importFiles([...transfer.files]));
-    return this.#imported(await this.#importPlaced(await folders.droppedFiles(transfer)));
+    if (!folders?.assets()) return this.media.importFiles([...transfer.files]);
+    return this.#importPlaced(await folders.droppedFiles(transfer));
   }
 
-  /** Lets people choose files to bring in, in the project folder where it is one: see `importDropped`. */
+  /**
+   * Lets people choose files to bring in, in the project folder where it is one: see
+   * `importDropped`.
+   */
   async pickFiles(): Promise<readonly string[]> {
     const folders = this.projectFolders;
     const placed = folders?.assets() ? await folders.pickFiles() : undefined;
-    return this.#imported(placed ? await this.#importPlaced(placed) : await this.media.pickFiles());
-  }
-
-  /**
-   * New assets go where the default storage of the project says (docs/design/online-offline.md of
-   * AnimaQuill Cloud, 1.7), see `NewAssets`.
-   */
-  #imported(ids: readonly string[]): readonly string[] {
-    void this.newAssets.imported(ids);
-    return ids;
-  }
-
-  /**
-   * The dialog where people choose which assets of the open project go into the large file storage,
-   * with these chosen to start with: by default those the project uses. Resolves once it is over.
-   */
-  async choosePlaces(chosen?: readonly string[]): Promise<void> {
-    if (!this.session.store) return;
-    void this.lfsAccount.refresh();
-    await this.dialogs.places({
-      title: this.#openT("storage.uploads.dialog.title"),
-      ...(chosen && { chosen }),
-    });
+    return placed ? this.#importPlaced(placed) : this.media.pickFiles();
   }
 
   async #importPlaced({ inside, files, unreadable }: PlacedFiles): Promise<readonly string[]> {
@@ -4466,86 +2118,11 @@ export class Workbench {
   }
 
   /**
-   * The open project stays open until the new one is there, so a failure costs nothing. Where the
-   * editor is hosted on a platform, what is imported becomes a new project of the platform, see
-   * `CloudCreate`: no new project is only in this browser. Only a browser that cannot write folders
-   * imports at all: elsewhere a project folder opens as it is.
+   * A copy of a project folder as a new project of this browser, where it cannot write folders:
+   * elsewhere a project folder opens as it is. The open project stays open until the new one is
+   * there, so a failure costs nothing.
    */
-  /**
-   * Whether there are repositories to open projects from: online, where the platform saves
-   * projects to repositories at all (one that saves them nowhere says so as people sign in).
-   */
-  get opensRepositories(): boolean {
-    if (this.mode !== "online" || !this.cloud || !this.#platform) return false;
-    const who = this.account?.getSnapshot();
-    if (who?.status === "signedIn" && who.repositories === "none") return false;
-    return who?.status === "signedIn" && who.repositories === "local"
-      ? true
-      : this.#platform.repository !== undefined;
-  }
-
-  /**
-   * "从仓库打开" (the design of U1, 2.2): people choose a repository, and it opens as the project
-   * of theirs that it is, comes back as a new project from what it has, or gets a new project.
-   * Where the server keeps every project in a repository of its own, those that no project is
-   * saved to are the list; where it keeps some there besides GitHub, people choose which they list.
-   * Resolves once whatever was chosen is done.
-   */
-  async openRepository(): Promise<void> {
-    const cloud = this.cloud;
-    const platform = this.#platform;
-    if (!this.opensRepositories || !cloud || !platform) return;
-    const who = this.account?.getSnapshot();
-    const signedIn = who?.status === "signedIn";
-    const local = signedIn && who.repositories === "local";
-    const both = signedIn && !local && who.localRepositories === true;
-    const opening = new RepositoryOpening({
-      ...(!local && platform.repository && { access: platform.repository }),
-      ...((local || both) && { localRepositories: () => cloud.localRepositories() }),
-      ...(this.account && { account: this.account }),
-    });
-    const { t } = this;
-    let chosen: Awaited<ReturnType<Dialogs["openRepository"]>>;
-    try {
-      chosen = await this.dialogs.openRepository({
-        title: placedT(t, local ? "local" : "github")("openRepository.title"),
-        opening,
-      });
-    } finally {
-      opening.close();
-    }
-    if (!chosen) return;
-    const { row, action } = chosen;
-    if (action.kind === "open") {
-      await cloud.openCloudProject(action.project.id, { name: action.project.name });
-    } else if (row.kind === "local") {
-      await cloud.restoreFromRepository(
-        { dir: row.repository.dir, fullName: row.repository.name },
-        { asked: true },
-      );
-    } else if (action.kind === "restore") {
-      const { choice } = row;
-      // The button said what happens: only a public one is asked about once more, for being public.
-      await cloud.restoreFromRepository(
-        { id: choice.id, fullName: choice.fullName, public: !choice.private },
-        { asked: choice.private },
-      );
-    } else {
-      await this.#showCreate(this.#newCreate({ repository: row.choice }));
-    }
-    // A restore held up for room, where people went to see to a project instead.
-    await this.#openChosenAfterFull();
-  }
-
   async importProject(): Promise<void> {
-    if (this.#platform && !this.#projectsHere) {
-      await this.#importToCloud();
-      return;
-    }
-    if (!this.#projectsHere && !this.projectFolders) {
-      await this.newProject();
-      return;
-    }
     this.diagnostics.mark("import", { step: "start" });
     const report = await this.transfer
       .importProject()
@@ -4557,40 +2134,9 @@ export class Workbench {
     await this.transfer.announceImport(report);
   }
 
-  /** A project folder people choose, as a new project of the platform, see `importProject`. */
-  async #importToCloud(): Promise<void> {
-    const { account, t } = this;
-    // Signing in leaves the page, and what was read goes with it: first that, then the folder.
-    // Nothing waits before the folder is asked for: the browser asks only right after the click.
-    if (account?.getSnapshot().status === "signedOut") {
-      const answer = await this.dialogs.choose({
-        title: t("newProject.importTitle"),
-        message: t("cloud.signInFirst"),
-        choices: [{ id: "signIn", label: t("account.signIn"), kind: "primary" }],
-      });
-      if (answer === "signIn") await this.signIn();
-      return;
-    }
-    this.diagnostics.mark("import", { step: "start" });
-    const prepared = await this.transfer
-      .prepareImport()
-      .finally(() => this.diagnostics.mark("import", { step: "end" }));
-    if (!prepared) return;
-    const report: ImportReport = {
-      id: "",
-      name: prepared.project.manifest.name,
-      copied: false,
-      ...prepared.report,
-    };
-    // Before it opens, as for every project that comes in: its code runs as soon as it is open.
-    await this.transfer.warnAboutCode(report);
-    await this.#showCreate(this.#newCreate({ imported: prepared }), prepared);
-  }
-
   /**
-   * Opens the project properties of the open project (docs/design/settings-and-properties.md of
-   * AnimaQuill Cloud, 5), at a place such as the name, or where they were last. The settings close:
-   * one dialog at a time.
+   * Opens the project properties of the open project, at a place such as the name, or where they
+   * were last. The settings close: one dialog at a time.
    */
   openProjectProperties(place?: ProjectPlace): void {
     if (!this.session.store) return;
@@ -4684,10 +2230,6 @@ export class Workbench {
     };
   }
 
-  get canSendDiagnostics(): boolean {
-    return this.#sink !== undefined;
-  }
-
   finishDiagnostics(): void {
     this.diagnostics.finish(this.#projectFacts());
   }
@@ -4697,22 +2239,16 @@ export class Workbench {
     if (report) saveReport(report, `animaquill-diagnostics-${report.startedAt}`);
   }
 
-  /** For when there is nowhere to send it, or it did not arrive. */
+  /** Puts a report on the clipboard, for people to pass on themselves. */
+  async copyReport(report: DiagnosticsReport | ErrorReport): Promise<void> {
+    const done = await copyText(JSON.stringify(report, undefined, 2));
+    this.notifications.push(this.t(done ? "diagnostics.copied" : "diagnostics.copyFailed"));
+  }
+
+  /** Saves the report of an error as a file. */
   saveErrorReport(id: number): void {
     const caught = this.errors.getSnapshot().errors.find((error) => error.id === id);
     if (caught) saveReport(caught.report, `animaquill-error-${caught.report.at}`);
-  }
-
-  /** Nothing leaves before people press send, with the whole report in front of them. */
-  async sendDiagnostics(): Promise<void> {
-    const { report } = this.diagnostics.getSnapshot();
-    if (!report || !this.#sink) return;
-    try {
-      this.diagnostics.markSent(await this.#sink.send(report));
-    } catch (error) {
-      console.warn("The report did not arrive", error);
-      this.notifications.push(this.t("diagnostics.sendFailed"));
-    }
   }
 
   /** What there is to know about the editor: the group "关于" of the settings. */
@@ -4721,26 +2257,13 @@ export class Workbench {
   }
 
   /** Resolves to whether the project was removed. */
-  async removeProject(project: ProjectSummary): Promise<boolean> {
+  async removeProject(project: Pick<ProjectSummary, "id" | "name">): Promise<boolean> {
     const { t } = this;
     // A list made before the project moved into a folder: what the folder relies on stays, and the
     // folder goes off its own list, see `ProjectFolders.remove`.
     if (await this.#isFolder(project.id)) {
       this.notifications.push(t("folder.move.removeIsFolder", { name: project.name }));
       return false;
-    }
-    if (this.cloud) {
-      // The copy of a project of the backend goes only with everything else of the account here,
-      // once nothing of it is only here, see `clearThisComputer`.
-      let isCopy: boolean;
-      try {
-        isCopy = (await this.cloud.linkOf(project.id)) !== undefined;
-      } catch (error) {
-        console.warn("Whether the project is one of the platform could not be read", error);
-        this.notifications.push(t("notice.projectRemoveFailed"));
-        return false;
-      }
-      if (isCopy) return false;
     }
     const confirmed = await this.dialogs.confirm({
       title: t("project.removeTitle", { name: project.name }),
@@ -4753,7 +2276,6 @@ export class Workbench {
       // What its exports kept goes with it, which only happens once this window lets go of them.
       await this.videos.letGoOfProject(project.id);
       await this.session.remove(project.id);
-      await this.cloud?.forget(project.id);
       await this.organizer.forget(project.id);
       // What another window is at stays with it, which people should know.
       const left = (await this.videos.unfinished()).filter((each) => each.project === project.id);
@@ -4782,9 +2304,9 @@ export class Workbench {
    */
   async #changeProject(next?: () => Promise<unknown>): Promise<void> {
     if (this.#changingProject) {
-      // A project folder that waits for what the platform has before it is compared, see
-      // `ProjectOpening`: people need not wait for that to go elsewhere. It is let go of, which
-      // ends its opening, and what they asked for comes once that is over.
+      // A project folder that waits before it is compared, see `ProjectOpening`: people need not
+      // wait for that to go elsewhere. It is let go of, which ends its opening, and what they asked
+      // for comes once that is over.
       const changing = this.#changing;
       if (!changing || !this.#waitsToOpen()) return;
       if (!(await this.#leaveProject())) return;
@@ -4792,14 +2314,12 @@ export class Workbench {
       return this.#changeProject(next);
     }
     this.#changingProject = true;
-    // Only the project that `#reopenProject` opens again is left without a word.
-    const quietly = this.#reopening !== undefined && this.#reopening === this.session.key;
     let over = () => {};
     this.#changing = new Promise<void>((resolve) => {
       over = resolve;
     });
     try {
-      if (await this.#leaveProject({ quietly })) await next?.();
+      if (await this.#leaveProject()) await next?.();
     } finally {
       this.#changingProject = false;
       this.#changing = undefined;
@@ -4819,7 +2339,7 @@ export class Workbench {
     return (
       key !== undefined &&
       key === this.session.key &&
-      (step === "log" || step === "cloud") &&
+      step === "log" &&
       this.projectFolders?.getSnapshot().open?.record.id === key
     );
   }
@@ -5079,8 +2599,8 @@ export class Workbench {
    * Tells people when a task of any conversation of the chat ends or AI asks them while the page is
    * in the background: a notice of the browser where they allowed it, which says which
    * conversation, and "●" before the title of the tab until they come back. While the page is in
-   * front, a conversation that is not shown and wants to change the project says so in the corner
-   * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 1); the rest only shows as a dot in the chat.
+   * front, a conversation that is not shown and wants to change the project says so in the corner;
+   * the rest only shows as a dot in the chat.
    */
   #followChatForNotices(): void {
     if (typeof document === "undefined") return;
@@ -5122,7 +2642,7 @@ export class Workbench {
     };
     this.chat.subscribe(follow);
     follow();
-    // A change that waits for people to allow it (S-D4): each new one is told, as a question is.
+    // A change that waits for people to allow it: each new one is told, as a question is.
     let waiting = new Set(this.chat.getSnapshot().allApprovals.map(({ id }) => id));
     this.chat.subscribe(() => {
       const snapshot = this.chat.getSnapshot();
@@ -5284,54 +2804,12 @@ export class Workbench {
     });
   }
 
-  /**
-   * Opens the open project again from what this browser keeps of it, without asking people: what
-   * they were trying out and the code they did not save stay where windows keep them, and come back
-   * as after a reload. For a project whose log went on another working copy of the platform, see
-   * `CloudProjects`: what this window has is of the copy before.
-   */
-  async #reopenProject(key: string): Promise<void> {
-    if (this.session.key !== key || this.#changingProject || this.#reopening !== undefined) return;
-    // What this window changed and could not put into the log, as the log went on the new copy
-    // under it, goes into that log first, while this window still has it, see
-    // `CloudProjects.carryOver`. Where it cannot, people are asked as ever before what could not
-    // be saved is left behind: until they say, it is still here.
-    // Once: another word that the log went on meanwhile finds this under way.
-    this.#reopening = key;
-    let isQuiet = true;
-    try {
-      const left = (await this.session.trySave()) ? [] : [...this.session.unsavedUpdates];
-      if (left.length > 0)
-        isQuiet = ((await this.cloud?.carryOver(key, left)) ?? "failed") !== "failed";
-      if (this.session.key !== key) return;
-      // As people open it, folder or not: that leaves the project as it is first, quietly or not,
-      // see `#changeProject`.
-      if (!isQuiet) this.#reopening = undefined;
-      await this.openProject(key);
-    } finally {
-      this.#reopening = undefined;
-    }
-  }
-
-  /** The project that `#reopenProject` opens again, while it does. */
-  #reopening: string | undefined;
-
-  /**
-   * Resolves to false when people would rather stay with what could not be saved. `quietly`: asks
-   * nothing, see `#reopenProject`.
-   */
-  async #leaveProject({ quietly = false } = {}): Promise<boolean> {
+  /** Resolves to false when people would rather stay with what could not be saved. */
+  async #leaveProject(): Promise<boolean> {
     if (!this.session.store) return true;
-    if (quietly) {
-      // Kept where windows keep them, as for a reload.
-      await Promise.all([this.trials.settle(), this.drafts.settle()]);
-    } else {
-      if (!(await this.#settleCode())) return false;
-      if (!(await this.#settleTrial())) return false;
-      if (!(await this.#settleUploads())) return false;
-    }
-    // Quietly, the project could not be changed meanwhile: what its log does not have is not there.
-    if (!(await this.session.trySave()) && !quietly) {
+    if (!(await this.#settleCode())) return false;
+    if (!(await this.#settleTrial())) return false;
+    if (!(await this.session.trySave())) {
       const { t } = this;
       const leave = await this.dialogs.confirm({
         title: t("project.unsavedTitle"),
@@ -5346,15 +2824,7 @@ export class Workbench {
     // A cover of the project as people leave it, while its files can still be read.
     this.covers?.leaving();
     await this.layout.detach();
-    this.cloudPanel.set(false);
     this.projectNav.close();
-    // What is on its way stops where it is, and goes on the next time the project is open.
-    await this.uploads.close();
-    await this.downloads.close();
-    this.newAssets.reset();
-    for (const id of this.#uploadNotices.splice(0)) this.notifications.dismiss(id);
-    // What the platform does not have yet stays in the log, for whoever syncs next.
-    await this.cloud?.close();
     // The folder gets what is waiting first, and the next window gets to write it.
     await this.projectFolders?.close();
     await this.session.close();
@@ -5369,16 +2839,6 @@ export class Workbench {
       run: () => void this.newProject(),
       menu: { name: "file", group: "open" },
     });
-    if (this.mode === "online" && this.#platform) {
-      this.actions.register({
-        id: "project.openRepository",
-        title: (t) => t("openRepository.action"),
-        run: () => void this.openRepository(),
-        menu: { name: "file", group: "open" },
-        visible: () => this.opensRepositories,
-        enabled: () => this.opensRepositories,
-      });
-    }
     if (this.projectFolders) {
       this.actions.register({
         id: "project.openFolder",
@@ -5443,66 +2903,22 @@ export class Workbench {
       enabled: isOpen,
       visible: isOpen,
     });
-    // Where projects are folders, opening one takes the place of bringing one into the browser;
-    // online, a folder comes in as a new project of the backend.
+    // Where projects are folders, opening one takes the place of bringing one into the browser.
     if (!this.projectFolders) {
       this.actions.register({
         id: "project.importFolder",
-        title: (t) =>
-          t(this.mode === "online" ? "newProject.importFromFolder" : "transfer.importAction"),
+        title: (t) => t("transfer.importAction"),
         run: () => void this.importProject(),
         menu: { name: "file", group: "folder" },
       });
     }
-    const cloud = this.cloud;
-    if (this.mode === "offline" || !cloud) {
-      this.actions.register({
-        id: "project.exportFolder",
-        title: (t) => t("transfer.exportAction"),
-        run: () => void this.exportProject(),
-        menu: { name: "file", group: "folder" },
-        enabled: isOpen,
-      });
-    }
-    if (cloud) {
-      // How the open project stands with the platform. Its projects open from "从仓库打开…" and
-      // from the start page; everything else is in the panel, and in the command palette.
-      this.actions.register({
-        id: "cloud.panel",
-        title: (t) => t("cloud.panelAction"),
-        run: () => this.showCloud(),
-        menu: { name: "file", group: "cloud" },
-        enabled: isOpen,
-      });
-      this.actions.register({
-        id: "cloud.saveToFolder",
-        title: (t) => t(this.saveToFolders ? "saveToFolder.action" : "saveToFolder.downloadAction"),
-        run: () => void this.saveToFolder(),
-        menu: { name: "file", group: "folder" },
-        enabled: () => cloud.isOnPlatform,
-        visible: () => cloud.getSnapshot().kind === "linked",
-      });
-      this.actions.register({
-        id: "cloud.delete",
-        title: (t) => t("cloud.panel.action.deleteCloud"),
-        run: () => void this.deleteFromCloud(),
-        enabled: () => cloud.canDelete,
-      });
-      this.actions.register({
-        id: "cloud.recheck",
-        title: (t) => t("cloud.panel.action.recheck"),
-        run: () => void cloud.recheck(),
-        enabled: () => cloud.unusable !== undefined,
-      });
-      // Only where the platform saves projects to GitHub: another repository.
-      if (cloud.savesToGitHub)
-        this.actions.register({
-          id: "cloud.saveToGitHub",
-          title: (t) => t("cloud.panel.action.switchRepository"),
-          run: () => void cloud.switchRepository(),
-          enabled: () => cloud.canSwitchRepository,
-        });
-    }
+    this.actions.register({
+      id: "project.exportFolder",
+      title: (t) => t("transfer.exportAction"),
+      run: () => void this.exportProject(),
+      menu: { name: "file", group: "folder" },
+      enabled: isOpen,
+    });
     this.actions.register({
       id: "project.exportVideo",
       title: (t) => t("export.video.action"),
@@ -5657,7 +3073,6 @@ export class Workbench {
         id: `settings.open.${group}`,
         title: (t) => t("settings.openGroup", { group: t(`settings.groups.${group}`) }),
         run: () => this.openSettings({ group, depth: 1 }),
-        visible: () => this.#hasSettingsGroup(group),
         ...(group === "keys" && {
           menu: {
             name: "view",
@@ -5668,19 +3083,6 @@ export class Workbench {
         }),
       });
     }
-  }
-
-  /** Whether the settings have a group now: the account's only with a platform, see `visibleGroups`. */
-  #hasSettingsGroup(group: string): boolean {
-    // Offline, the way to sign in: only where the site has a backend to sign in to, which the
-    // editor of `npx animaquill` has none of yet.
-    if (group === "account") {
-      return (
-        this.account !== undefined || (this.mode === "offline" && this.#host.goOnline !== undefined)
-      );
-    }
-    if (group === "server") return this.localServer !== undefined;
-    return true;
   }
 
   #registerHelpActions(): void {

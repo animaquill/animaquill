@@ -10,7 +10,7 @@ const KEY = "project-1";
 const TASK = aiTask("t1");
 
 /** A window with a project open, as the session gives it. */
-function window(store: ProjectStore, host: UndoStore, options: { cloud?: boolean } = {}) {
+function window(store: ProjectStore, host: UndoStore) {
   const emitter = new Emitter();
   const snapshot = { store, key: KEY };
   const session = { subscribe: emitter.subscribe, getSnapshot: () => snapshot };
@@ -18,7 +18,6 @@ function window(store: ProjectStore, host: UndoStore, options: { cloud?: boolean
     host,
     session,
     describe: () => ({ count: 1, label: "加一个片段" }),
-    isCloud: () => options.cloud === true,
   });
   return { keeper, operations: new OperationLog(session, keeper) };
 }
@@ -260,12 +259,7 @@ describe("undo logs that last across reloads", () => {
   it("say why a task cannot be taken back here", async () => {
     const place = new MemoryUndoPlace();
     const { store, add } = opened();
-    const here = window(store, memoryUndo(place), { cloud: true });
-    // Made on another device: its log is there.
-    expect(here.keeper.stateOf(aiTask("elsewhere"))).toEqual({
-      direction: undefined,
-      whyNot: "elsewhere",
-    });
+    const here = window(store, memoryUndo(place));
     add(store, "c1", TASK);
     store.execute({ type: "clip.remove", params: { timeline: "main", clips: ["c1"] } });
     expect(here.keeper.stateOf(TASK)).toMatchObject({ direction: "undo", whyNot: "changed" });

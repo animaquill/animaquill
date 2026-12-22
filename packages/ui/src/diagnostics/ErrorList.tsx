@@ -1,4 +1,4 @@
-import { Download, Send } from "lucide-react";
+import { Copy, Download } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
@@ -12,13 +12,9 @@ const clock = (ms: number) => {
 
 function ErrorRow({ error }: { error: CaughtError }) {
   const workbench = useWorkbench();
-  const { errors } = workbench;
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const { id, status, count, source, name, message, sentId } = error;
-  const canSend =
-    errors.canSend && (status === "quiet" || status === "declined" || status === "failed");
-
+  const { id, count, source, name, message } = error;
   return (
     <li className={styles.error}>
       <div className={styles.errorLine}>
@@ -30,15 +26,10 @@ function ErrorRow({ error }: { error: CaughtError }) {
         {count > 1 && <span className={styles.when}>{t("errors.times", { count })}</span>}
       </div>
       <div className={styles.actions}>
-        <span className={status === "failed" ? styles.bad : styles.quietText} role="status">
-          {t(`errors.status.${status}`, { id: sentId })}
-        </span>
-        {canSend && (
-          <button type="button" onClick={() => void errors.send(id)}>
-            <Send size={13} />
-            {t(status === "failed" ? "errors.retry" : "errors.send")}
-          </button>
-        )}
+        <button type="button" onClick={() => void workbench.copyReport(error.report)}>
+          <Copy size={13} />
+          {t("diagnostics.copy")}
+        </button>
         <button type="button" onClick={() => workbench.saveErrorReport(id)}>
           <Download size={13} />
           {t("diagnostics.save")}
@@ -56,7 +47,7 @@ function ErrorRow({ error }: { error: CaughtError }) {
   );
 }
 
-/** What went wrong since the page opened, and what became of each report. */
+/** What went wrong since the page opened, each with its report. */
 export function ErrorList() {
   const { errors } = useWorkbench();
   const { t } = useTranslation();

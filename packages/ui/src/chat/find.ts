@@ -6,9 +6,9 @@ import { changeName } from "./objectName.ts";
 import { shortName, type ChatRef } from "./refs.ts";
 
 /**
- * What `@` in the input box finds by its name (docs/design/chat-panel.md of AnimaQuill Cloud, 3.3):
- * clips and markers of the timelines, the one shown first, and the assets, scenes and sounds of the
- * project. Each as the block it goes in as, the same as for what is selected (`pointing.ts`).
+ * What `@` in the input box finds by its name: clips and markers of the timelines, the one shown
+ * first, and the assets, scenes and sounds of the project. Each as the block it goes in as, the
+ * same as for what is selected (`pointing.ts`).
  */
 
 /** What `@` finds, in the order the menu groups it. */

@@ -1,11 +1,10 @@
 import type { ProjectGroup } from "@animaquill/host";
 import { describe, expect, it } from "vitest";
-import type { CardKind, ProjectCard } from "./cards.ts";
+import type { ProjectCard } from "./cards.ts";
 import {
   cardsOfView,
   isWelcome,
   readHabits,
-  remoteCards,
   sectionsOf,
   sortCards,
   viewCards,
@@ -14,27 +13,17 @@ import {
   type ViewChoice,
 } from "./views.ts";
 
-/** The views of the start page: the design of the start page, 6.1 and 6.2. */
+/** The views of the start page. */
 
-const card = (
-  name: string,
-  kind: CardKind,
-  more: Partial<Omit<ProjectCard, "name" | "kind">> = {},
-): ProjectCard => ({
+const card = (name: string, more: Partial<Omit<ProjectCard, "name">> = {}): ProjectCard => ({
   id: name,
-  kind,
+  kind: "folder",
   name,
-  key: kind === "cloudRemote" ? undefined : name,
-  project: undefined,
-  marksKey: name,
-  openedAt: kind === "cloudRemote" ? undefined : 1,
+  record: undefined,
+  openedAt: 1,
   updatedAt: 1,
   starred: false,
   group: undefined,
-  owner: undefined,
-  durationMs: undefined,
-  cover: undefined,
-  source: { kind: "browser", summary: { id: name, name, updatedAt: 1 }, known: true },
   description: undefined,
   ...more,
 });
@@ -42,11 +31,11 @@ const card = (
 const group = (id: string, name: string): ProjectGroup => ({ id, name, at: 1 });
 
 const CARDS = [
-  card("课程片头", "local", { openedAt: 50, updatedAt: 10, starred: true, group: "work" }),
-  card("旅行 Vlog", "cloudHere", { openedAt: 40, updatedAt: 60, group: "work" }),
-  card("产品发布", "cloudHere", { openedAt: 80, updatedAt: 20 }),
-  card("年会开场", "cloudRemote", { updatedAt: 90, group: "channel" }),
-  card("旧项目", "onlyHere", { openedAt: 7, updatedAt: 7 }),
+  card("课程片头", { openedAt: 50, updatedAt: 10, starred: true, group: "work" }),
+  card("旅行 Vlog", { openedAt: 40, updatedAt: 60, group: "work" }),
+  card("产品发布", { openedAt: 80, updatedAt: 20 }),
+  card("年会开场", { openedAt: 3, updatedAt: 90, group: "channel" }),
+  card("旧项目", { kind: "browser", openedAt: 7, updatedAt: 7 }),
 ];
 
 const names = (cards: readonly ProjectCard[]) => cards.map((each) => each.name);
@@ -58,12 +47,13 @@ const choice = (more: Partial<ViewChoice>): ViewChoice => ({
 });
 
 describe("the views of the start page", () => {
-  it("lists what was opened in this browser as recent, the last first, whatever the sort", () => {
+  it("lists the last opened first as recent, whatever the sort", () => {
     expect(names(viewCards(CARDS, choice({ view: "recent", sort: "name" })))).toEqual([
       "产品发布",
       "课程片头",
       "旅行 Vlog",
       "旧项目",
+      "年会开场",
     ]);
   });
 
@@ -83,7 +73,6 @@ describe("the views of the start page", () => {
       "旅行 Vlog",
       "年会开场",
     ]);
-    // What was never opened here goes after what was.
     expect(names(viewCards(CARDS, choice({ sort: "opened" }))).at(-1)).toBe("年会开场");
   });
 
@@ -104,7 +93,7 @@ describe("the views of the start page", () => {
   });
 
   it("sorts names as people count, and keeps the same order for the same time", () => {
-    const same = [card("片段 10", "local"), card("片段 9", "local"), card("片段 1", "local")];
+    const same = [card("片段 10"), card("片段 9"), card("片段 1")];
     expect(names(sortCards(same, "name"))).toEqual(["片段 1", "片段 9", "片段 10"]);
     expect(names(sortCards(same, "updated"))).toEqual(["片段 1", "片段 9", "片段 10"]);
   });
@@ -136,7 +125,7 @@ describe("the side bar", () => {
       unfinishedExports: 0,
     });
     expect(sections.map((section) => section.id)).toEqual(["recent", "all"]);
-    // A view that went, as a group taken away elsewhere: back to the first one.
+    // A view that went, as a group taken away in another window: back to the first one.
     expect(viewThere("starred", sections)).toBe("recent");
     expect(viewThere("group:work", sections)).toBe("recent");
     expect(viewThere("all", sections)).toBe("all");
@@ -148,18 +137,6 @@ describe("when there is nothing to show", () => {
     expect(isWelcome([], "recent")).toBe(true);
     expect(isWelcome([], "all")).toBe(true);
     expect(isWelcome([], "starred")).toBe(false);
-  });
-
-  it("welcomes them as well where nothing was opened here, with their projects of the platform under it", () => {
-    const remote = [
-      card("年会开场", "cloudRemote", { updatedAt: 1 }),
-      card("片尾", "cloudRemote", { updatedAt: 9 }),
-    ];
-    expect(isWelcome(remote, "recent")).toBe(true);
-    expect(isWelcome(remote, "all")).toBe(false);
-    expect(
-      names(remoteCards([...remote, ...CARDS.filter((each) => each.kind !== "cloudRemote")])),
-    ).toEqual(["片尾", "年会开场"]);
     expect(isWelcome(CARDS, "recent")).toBe(false);
   });
 

@@ -16,13 +16,12 @@ export function packName(t: TFunction, pack: Pick<ModelPack, "id" | "name">): st
 
 /**
  * Where a pack is from, as the editor knows it: never from the pack. With AnimaQuill (`builtin`, set
- * only by AnimaQuill's own code), from "发现", from a GitHub account (as GitHub spells it: letters,
+ * only by AnimaQuill's own code), from a GitHub account (as GitHub spells it: letters,
  * digits and "-", so it cannot read "内置"), or from this computer. `gone` is for what an answer
  * recorded of a pack that is not installed any more.
  */
 export type PackOrigin =
   | { readonly kind: "builtin" }
-  | { readonly kind: "discover" }
   | {
       readonly kind: "github";
       readonly owner: string | undefined;
@@ -38,7 +37,6 @@ export function originOf(
 ): PackOrigin {
   if (pack.builtin) return { kind: "builtin" };
   if (!source) return { kind: "gone" };
-  if (source.kind === "discover") return { kind: "discover" };
   if (source.kind === "github") {
     const place = gitHubPlace(source.url);
     const owner = source.owner ?? place?.owner;
@@ -60,13 +58,12 @@ export function originIn(
   return originOf(pack, packs.installed.find(({ id }) => id === pack.id)?.kept.source);
 }
 
-/** Where a pack is from, in a word: "内置", "发现", "pipi", "本机". */
+/** Where a pack is from, in a word: "内置", "pipi", "本机". */
 export function originText(t: TFunction, origin: PackOrigin): string {
   switch (origin.kind) {
     case "github":
       return origin.owner ?? t("ai.packs.origin.github");
     case "builtin":
-    case "discover":
     case "local":
     case "gone":
       return t(`ai.packs.origin.${origin.kind}`);
@@ -166,8 +163,6 @@ export function sourceText(t: TFunction, source: PackSource): string {
           })
         : t("ai.packs.sourceGitHub", { where, commit: source.commit.slice(0, 7) });
     }
-    case "discover":
-      return t("ai.packs.sourceDiscover", { commit: source.commit.slice(0, 7) });
     case "folder":
       return t("ai.packs.sourceFolder", { name: source.name });
     case "file":
@@ -299,8 +294,7 @@ export function originDiffers(
   if (author(pack) !== author(installed)) return true;
   if (source === undefined || installedSource === undefined) return false;
   if (ownerMoved(source, installedSource)) return true;
-  const online = (each: PackSource) => each.kind === "github" || each.kind === "discover";
-  if (online(source) !== online(installedSource)) return true;
+  if ((source.kind === "github") !== (installedSource.kind === "github")) return true;
   return (
     source.kind === "github" &&
     installedSource.kind === "github" &&

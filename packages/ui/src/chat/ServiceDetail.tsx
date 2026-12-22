@@ -16,14 +16,13 @@ import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
-import { TestPill, isServiceOn, useDraft, useUnreadableKeys } from "./aiParts.tsx";
+import { TestPill, isServiceOn, useDraft } from "./aiParts.tsx";
 import styles from "./AiSettings.module.css";
 import { CapabilityIcon, capabilityOf } from "./CapabilityIcon.tsx";
-import { failureText } from "./failure.ts";
+import { blocksBrowsers, failureText } from "./failure.ts";
 import { HeadersEditor, StarButton, dropIndex } from "./modelParts.tsx";
 import { contextLabel, priceLabel } from "./modelText.ts";
 import { protocolOf, type ServiceModel } from "./settings.ts";
-import { OnlineOnly } from "../app/OnlineOnly.tsx";
 
 /** From how many models on the list a filter shows, as pi-web has it. */
 const FILTER_FROM = 8;
@@ -32,14 +31,11 @@ const MOST_SHOWN = 300;
 /** What the key cell shows for a key that is saved, which is never read back: dots, and its end. */
 const maskOf = (hint: string | undefined) => `••••••••••••${hint ?? ""}`;
 
-const noop = () => () => {};
-const nobody = () => undefined;
-
 /**
- * One service, as pi-web shows a provider (docs/design/settings-and-properties.md of AnimaQuill
- * Cloud, 6.1): a test, a switch and deleting on top; then one column down, name, address, API key,
- * how it is talked to (for one's own), headers, how it is reached. For a service of the catalog, its models to
- * turn on below; for every one, getting its models at the bottom. Every change takes at once.
+ * One service, as pi-web shows a provider: a test, a switch and deleting on top; then one column
+ * down, name, address, API key, how it is talked to (for one's own), headers. For a service of the
+ * catalog, its models to turn on below; for every one, getting its models at the bottom. Every
+ * change takes at once.
  */
 export function ServiceDetail({ service }: { readonly service: ServiceConfig }) {
   const custom = kindOf(service.kind)?.custom === true;
@@ -81,7 +77,7 @@ function Header({ service }: { readonly service: ServiceConfig }) {
     <div className={styles.detailHead}>
       <span className={styles.kicker}>{t("ai.service")}</span>
       <span className={styles.grow} />
-      <TestPill test={test} relayed={service.route === "relay"} canRelay={ai.canRelay} />
+      <TestPill test={test} service={service} />
       <button
         type="button"
         className={styles.button}
@@ -114,7 +110,7 @@ function Header({ service }: { readonly service: ServiceConfig }) {
   );
 }
 
-/** The service itself, one cell under another: name, address, key, interface, headers, route. */
+/** The service itself, one cell under another: name, address, key, interface, headers. */
 function ServiceFields({ service }: { readonly service: ServiceConfig }) {
   const { ai } = useWorkbench();
   const { t } = useTranslation();
@@ -174,6 +170,11 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
           onBlur={saveUrl}
           onKeyDown={(event) => event.key === "Enter" && saveUrl()}
         />
+        {blocksBrowsers(service) && (
+          <span className={styles.warning} data-testid="ai-blocks-browsers">
+            {t("ai.blocksBrowsers")}
+          </span>
+        )}
       </label>
       <KeyField service={service} />
       {/* A service of the catalog is talked to as it is: nothing to choose. */}
@@ -204,7 +205,6 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
           onChange={(next) => ai.update(service.id, { headers: next })}
         />
       </div>
-      <RouteField service={service} />
     </div>
   );
 }
@@ -220,9 +220,6 @@ function KeyField({ service }: { readonly service: ServiceConfig }) {
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
   const keyed = snapshot.keyed.has(service.id);
-  // Kept on the backend, which cannot open it any more: typed again, it goes as any other.
-  const unreadableKeys = useUnreadableKeys();
-  const unreadable = !keyed && unreadableKeys.includes(service.id);
   const mask = keyed ? maskOf(snapshot.hints.get(service.id)) : "";
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
@@ -263,12 +260,9 @@ function KeyField({ service }: { readonly service: ServiceConfig }) {
           autoComplete="off"
           spellCheck={false}
           defaultValue={mask}
-          placeholder={unreadable ? t("ai.keyUnreadable") : undefined}
-          aria-invalid={unreadable || undefined}
           disabled={snapshot.held !== undefined}
           title={snapshot.keysWhere ? undefined : t("ai.keysNowhere")}
           data-testid="ai-key"
-          data-unreadable={unreadable ? "" : undefined}
           onFocus={(event) => {
             if (event.target.value === mask) event.target.select();
           }}
@@ -287,55 +281,7 @@ function KeyField({ service }: { readonly service: ServiceConfig }) {
           {shown ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
         </button>
       </span>
-      {unreadable && (
-        <span className={styles.warning} data-testid="ai-key-unreadable">
-          {t("ai.keyUnreadableHelp")}
-        </span>
-      )}
     </label>
-  );
-}
-
-/** Straight from the browser, or through the platform's relay: two buttons side by side. */
-function RouteField({ service }: { readonly service: ServiceConfig }) {
-  const { ai, account, mode } = useWorkbench();
-  const { t } = useTranslation();
-  const snapshot = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
-  const signedIn =
-    useSyncExternalStore(account?.subscribe ?? noop, account?.getSnapshot ?? nobody)?.status ===
-    "signedIn";
-  const held = snapshot.held !== undefined;
-  const relay = ai.canRelay && signedIn;
-  const why = ai.canRelay ? t("ai.routeRelaySignIn") : t("ai.routeRelayNone");
-  return (
-    <div className={styles.field}>
-      <span>{t("ai.route")}</span>
-      <div className={styles.segmented} role="group" aria-label={t("ai.route")}>
-        <button
-          type="button"
-          aria-pressed={service.route === "direct"}
-          disabled={held}
-          onClick={() => ai.update(service.id, { route: "direct" })}
-        >
-          {t("ai.routeDirectShort")}
-        </button>
-        {/* Where there is none, people who chose it can still see that and change it. */}
-        {mode === "offline" && service.route !== "relay" ? (
-          <OnlineOnly what={t("ai.routeRelayShort")}>{t("ai.routeRelayShort")}</OnlineOnly>
-        ) : (
-          <button
-            type="button"
-            aria-pressed={service.route === "relay"}
-            aria-invalid={service.route === "relay" && !ai.canRelay}
-            disabled={held || !relay}
-            title={relay ? undefined : why}
-            onClick={() => ai.update(service.id, { route: "relay" })}
-          >
-            {t("ai.routeRelayShort")}
-          </button>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -554,7 +500,6 @@ function FetchModels({ service }: { readonly service: ServiceConfig }) {
     service.baseUrl,
     protocolOf(service),
     service.headers ?? {},
-    service.route,
     snapshot.hints.get(service.id) ?? "",
   ]);
   const before = useRef(asked);
@@ -631,29 +576,16 @@ function FetchModels({ service }: { readonly service: ServiceConfig }) {
       </p>
     );
   if (listing.state !== "ok") {
-    const say =
-      listing.state === "held"
-        ? { label: t("ai.testFailed.other"), title: t(`chat.hold.${listing.hold}`) }
-        : {
-            label: t(`ai.testFailed.${listing.failure.kind}`),
-            title: Object.values(
-              failureText(t, listing.failure, {
-                relayed: service.route === "relay",
-                canRelay: ai.canRelay,
-              }),
-            )
-              .filter(Boolean)
-              .join("\n"),
-          };
+    const { advice, detail } = failureText(t, listing.failure, service);
     return (
       <div className={styles.row} data-testid="ai-fetch">
         <span
           className={styles.pill}
           data-state="failed"
           data-testid="ai-fetch-failed"
-          title={say.title}
+          title={[advice, detail].filter(Boolean).join("\n")}
         >
-          {say.label}
+          {t(`ai.testFailed.${listing.failure.kind}`)}
         </span>
         <button type="button" className={styles.button} onClick={fetch}>
           {t("ai.fetch.open")}

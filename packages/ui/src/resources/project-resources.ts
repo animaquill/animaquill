@@ -9,8 +9,8 @@ export type ProjectItem =
   | { readonly kind: "sound"; readonly id: string; readonly sound: SoundManifest };
 
 /**
- * The types of the resources of a project, in the order people see them, see docs/design/libraries.md,
- * "分类": pictures, sound, fonts, scene templates, and sound that code makes. Other files last.
+ * The types of the resources of a project, in the order people see them: pictures, sound, fonts,
+ * scene templates, and sound that code makes. Other files last.
  */
 export const PROJECT_TYPES: readonly string[] = [
   "media.video",

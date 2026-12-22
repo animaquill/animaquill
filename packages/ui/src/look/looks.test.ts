@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import { FrameLooks, lookPlan, type FrameLooksOptions } from "./looks.ts";
 
 /**
- * Looking at frames for AI (mcp.md 8): it gives way to people playing and exporting, waits for the
- * page to show, renders each moment once at the size asked for, and says which moment failed.
+ * Looking at frames for AI: it gives way to people playing and exporting, waits for the page to
+ * show, renders each moment once at the size asked for, and says which moment failed.
  */
 
 function openStore(): ProjectStore {

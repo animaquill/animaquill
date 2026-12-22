@@ -54,13 +54,3 @@ function copiedTheOldWay(text: string): boolean {
   }
   return done;
 }
-
-/** Selects the words of `element`, for people to copy them themselves (Ctrl+C). */
-export function selectWords(element: Element): void {
-  const selection = document.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  selection.removeAllRanges();
-  selection.addRange(range);
-}

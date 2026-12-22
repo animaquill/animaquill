@@ -46,11 +46,10 @@ const roomOf = (group: PlacementGroup, size: PanelSize): number =>
 export type SizesOf = (type: string) => readonly PanelSize[];
 
 /**
- * Where a panel opens (docs/design/settings-and-properties.md of AnimaQuill Cloud, 11.4). A group
- * is of each kind its tabs are made for, whatever its shape: what people put in it says best what
- * they use it for. The kinds of the panel are tried large, tall, wide; among the groups of a kind,
- * the one with the larger share of it wins, then the one used last, then the one with the more room
- * of that kind, then the earlier one.
+ * Where a panel opens. A group is of each kind its tabs are made for, whatever its shape: what
+ * people put in it says best what they use it for. The kinds of the panel are tried large, tall,
+ * wide; among the groups of a kind, the one with the larger share of it wins, then the one used
+ * last, then the one with the more room of that kind, then the earlier one.
  */
 export function placePanel(
   panel: PlacedPanel,

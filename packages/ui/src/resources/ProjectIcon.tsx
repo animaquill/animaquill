@@ -11,8 +11,6 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import type { DownloadsSnapshot } from "../storage/downloads.ts";
-import { percentOf } from "../storage/upload-text.ts";
 import { useWorkbench } from "../app/context.ts";
 import type { FilmStrip } from "../media/library.ts";
 import { NO_PROXIES, type ProxySnapshot, type ProxyState } from "../proxy/proxies.ts";
@@ -211,25 +209,17 @@ function AssetPicture({ id, asset, playing }: { id: string; asset: Asset; playin
 
 /**
  * The picture of a resource of the project, with how long it plays, how its proxy is and whether
- * its file is missing, or not here but somewhere it can be downloaded from. Under the pointer a
- * video goes through its frames and a sound shows where it would be.
+ * its file is missing. Under the pointer a video goes through its frames and a sound shows where it
+ * would be.
  */
-/**
- * Whether files that are not here come by themselves in the open project: one of the platform,
- * where downloads go. Elsewhere it only says where they could come from.
- */
-export const autoDownloads = (available: boolean, coming: DownloadsSnapshot): boolean =>
-  available && coming.key !== undefined && coming.blocked !== "notCloud";
-
 export function ProjectIcon({ resource, playing }: ResourceIconProps<ProjectItem>) {
   const { t } = useTranslation();
   const workbench = useWorkbench();
-  const { media, proxies, missingFiles, downloads } = workbench;
+  const { media, proxies, missingFiles } = workbench;
   const item = resource.data;
   // A thumbnail gave up on a file that was not there, and starts over when one came back.
   const restored = useSyncExternalStore(media.subscribe, media.getRestored);
   const missing = useSyncExternalStore(missingFiles.subscribe, missingFiles.getSnapshot);
-  const coming = useSyncExternalStore(downloads.subscribe, downloads.getSnapshot);
   const proxySnapshot = useSyncExternalStore(
     proxies?.subscribe ?? noSubscription,
     proxies?.getSnapshot ?? noProxies,
@@ -239,34 +229,13 @@ export function ProjectIcon({ resource, playing }: ResourceIconProps<ProjectItem
   const { asset, id } = item;
   const proxy = asset.hash === undefined ? undefined : proxySnapshot.states.get(asset.hash);
   const length = lengthOf(asset);
-  const file = missing.get(id);
-  // In a project of the platform the file comes by itself: the corner says how that goes.
-  const automatic = autoDownloads(downloads.available, coming);
-  const download = coming.items.find((each) => each.asset === id && each.phase !== "done");
   return (
     <>
       <AssetPicture key={restored} id={id} asset={asset} playing={playing} />
       {proxy && proxy.kind !== "checking" && proxy.kind !== "none" && (
         <ProxyBadge state={proxy} snapshot={proxySnapshot} />
       )}
-      {file &&
-        (file.elsewhere && automatic ? (
-          download?.phase === "failed" ? (
-            <span className={styles.missing} data-download-badge="failed">
-              {t("storage.downloads.badge.failedShort")}
-            </span>
-          ) : (
-            <span className={styles.elsewhere} data-download-badge={download ? "going" : "not"}>
-              {download
-                ? t("storage.downloads.badge.going", { percent: percentOf(download) })
-                : t("storage.downloads.badge.notDownloaded")}
-            </span>
-          )
-        ) : (
-          // Kept elsewhere, but a project that is not of the platform cannot download it: as far
-          // as people here go, it is not there.
-          <span className={styles.missing}>{t("assetPanel.missing")}</span>
-        ))}
+      {missing.has(id) && <span className={styles.missing}>{t("assetPanel.missing")}</span>}
       {length && <span className={styles.length}>{length}</span>}
     </>
   );

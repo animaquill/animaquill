@@ -2,7 +2,6 @@ import { INSTRUCTIONS_FILE, type ProjectStore } from "@animaquill/core";
 import { useTranslation } from "react-i18next";
 import { useProject, useWorkbench } from "../app/context.ts";
 import { Group, Row } from "../project/parts.tsx";
-import type { Locked } from "../project/ProjectDialog.tsx";
 import settings from "../settings/Settings.module.css";
 
 /** Whether the project has its instructions for AI. */
@@ -10,16 +9,15 @@ export const hasInstructions = (files: Readonly<Record<string, unknown>> | undef
   files !== undefined && Object.hasOwn(files, INSTRUCTIONS_FILE);
 
 /**
- * 给 AI 的说明 (docs/design/settings-and-properties.md of AnimaQuill Cloud, 5.2): whether the project
- * has AGENTS.md, opening it in the code tab, and adding one to a project that has none. A project
- * that has none gets none by itself: its folder is people's.
+ * 给 AI 的说明: whether the project has AGENTS.md, opening it in the code tab, and adding one to a
+ * project that has none. A project that has none gets none by itself: its folder is people's.
  */
 export function AgentsGroup({
   store,
   locked,
 }: {
   readonly store: ProjectStore;
-  readonly locked: Locked;
+  readonly locked: boolean;
 }) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
@@ -49,7 +47,7 @@ export function AgentsGroup({
           <button
             type="button"
             className={settings.button}
-            disabled={locked.locked}
+            disabled={locked}
             onClick={() => workbench.addInstructions()}
           >
             {t("localAi.agents.add")}

@@ -78,7 +78,6 @@ export interface DiagnosticsSnapshot {
   /** Newest first. */
   readonly recent: readonly DiagnosticsEvent[];
   readonly report: DiagnosticsReport | undefined;
-  readonly sentId: string | undefined;
 }
 
 const IDLE: DiagnosticsSnapshot = {
@@ -91,7 +90,6 @@ const IDLE: DiagnosticsSnapshot = {
   frameTimes: {},
   recent: [],
   report: undefined,
-  sentId: undefined,
 };
 
 /** What the graphics card calls itself. Decoding and drawing depend on it more than on anything. */
@@ -196,7 +194,7 @@ export class DiagnosticsRecorder {
     );
   }
 
-  #publish(report?: DiagnosticsReport, sentId?: string): void {
+  #publish(report?: DiagnosticsReport): void {
     const events = this.#events;
     const now = performance.now();
     const counts = { slowFrames: 0, cold: 0, gaps: 0, audioLate: 0, errors: 0 };
@@ -225,7 +223,6 @@ export class DiagnosticsRecorder {
         .slice(-RECENT_EVENTS)
         .toReversed(),
       report,
-      sentId,
     };
     this.#emitter.emit();
   }
@@ -298,11 +295,6 @@ export class DiagnosticsRecorder {
     this.#status = "finished";
     this.#publish(report);
     return report;
-  }
-
-  markSent(id: string): void {
-    const { report } = this.#snapshot;
-    if (report) this.#publish(report, id);
   }
 }
 

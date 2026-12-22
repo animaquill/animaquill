@@ -1,9 +1,7 @@
 import type { FolderAccess, ProjectLibrary, SourceFolder, TargetFolder } from "@animaquill/host";
 import type { Problem } from "@animaquill/schema";
-import type { CopySource } from "../folder/copies.ts";
 import type { TFunction } from "i18next";
 import type { DialogDetail, Dialogs, ProgressDialog } from "../workbench/dialogs.ts";
-import { downloadableItems } from "../storage/places.ts";
 import type { Notifications } from "../workbench/notifications.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
 import { INCOMPLETE_FILE, exportProject, type ExportReport, type TransferStep } from "./export.ts";
@@ -11,10 +9,8 @@ import {
   ImportRefused,
   bringIn,
   pointingAtNothing,
-  prepareProject,
   readProjectFolder,
   type ImportReport,
-  type PreparedProject,
   type ProjectFolder,
 } from "./import.ts";
 
@@ -30,11 +26,6 @@ export interface TransferOptions {
   readonly dialogs: Dialogs;
   readonly notifications: Notifications;
   readonly t: TFunction;
-  /**
-   * `t` of the repository of the open project, for where its files in a large file storage are:
-   * on GitHub, or in a repository of the server's own. `t` where not said.
-   */
-  readonly repositoryT?: TFunction;
 }
 
 const sizeUnits = ["B", "KB", "MB", "GB", "TB"];
@@ -48,12 +39,6 @@ export function formatSize(bytes: number): string {
   }
   return `${value.toFixed(unit > 1 ? 1 : 0)} ${sizeUnits[unit]}`;
 }
-
-/**
- * A limit, as people read it: as `formatSize`, without a decimal that says nothing, so that a limit
- * of 2,000,000,000 bytes is "2 GB" as the texts say it.
- */
-export const formatLimit = (bytes: number): string => formatSize(bytes).replace(/\.0(?= )/, "");
 
 /** Tells failures apart when people pass on what they got to read. */
 const errorName = (error: unknown) => (error instanceof Error ? error.name : "Error");
@@ -69,7 +54,6 @@ export class ProjectTransfer {
   readonly #dialogs: Dialogs;
   readonly #notifications: Notifications;
   readonly #t: TFunction;
-  readonly #repositoryT: TFunction;
   #running = false;
   #choosing = false;
 
@@ -80,7 +64,6 @@ export class ProjectTransfer {
     this.#dialogs = options.dialogs;
     this.#notifications = options.notifications;
     this.#t = options.t;
-    this.#repositoryT = options.repositoryT ?? options.t;
   }
 
   /** Whether closing the page now would leave something unfinished. */
@@ -188,56 +171,6 @@ export class ProjectTransfer {
     await announce();
   }
 
-  /**
-   * A copy of a project that `source` brings once people chose where, as a new folder or, where
-   * the browser cannot write folders, a zip file it downloads: "保存到文件夹…" of the online mode
-   * there (docs/design/online-offline.md of AnimaQuill Cloud, 1.2). The project does not change.
-   */
-  async exportCopy(
-    name: string,
-    source: (signal: AbortSignal) => Promise<CopySource | undefined>,
-  ): Promise<void> {
-    const t = this.#t;
-    const target = await this.#choose(t("transfer.exportFailed"), () =>
-      this.#folders.chooseTarget(name),
-    );
-    if (!target) return;
-    const announce = await this.#run(async () => {
-      const progress = this.#dialogs.progress({
-        title: t("transfer.exporting", { name }),
-        cancel: t("dialog.cancel"),
-        stopping: t("transfer.stopping"),
-      });
-      const { signal } = progress;
-      const show = this.#follow(progress);
-      let current = INCOMPLETE_FILE;
-      let got: CopySource | undefined;
-      try {
-        got = await source(signal);
-        if (!got) {
-          await this.#takeBack(target);
-          return () => Promise.resolve();
-        }
-        const report = await exportProject(got.store, got.media, target, {
-          notice: t("transfer.incompleteNotice"),
-          signal,
-          onStep: (step) => {
-            current = step.file;
-            show(step);
-          },
-        });
-        return () => this.#announceExport(target, report);
-      } catch (error) {
-        const cleaned = await this.#takeBack(target);
-        return () => this.#exportStopped(error, target, current, cleaned, signal.aborted);
-      } finally {
-        progress.close();
-        got?.close();
-      }
-    });
-    await announce();
-  }
-
   /** Resolves to whether all of it is gone. */
   async #takeBack(target: TargetFolder): Promise<boolean> {
     try {
@@ -273,14 +206,13 @@ export class ProjectTransfer {
 
   async #announceExport(target: TargetFolder, report: ExportReport) {
     const t = this.#t;
-    const { missing, elsewhere, clashing, refused, tooLarge, problems } = report;
+    const { missing, clashing, refused, tooLarge, problems } = report;
     const message =
       target.kind === "archive"
         ? t("transfer.exportedArchive", { folder: target.name })
         : t("transfer.exported", { folder: target.name });
     const left = [
       this.#list(t("transfer.exportMissing"), missing),
-      this.#list(t("transfer.exportElsewhere"), downloadableItems(this.#repositoryT, elsewhere)),
       this.#list(t("transfer.exportClashing"), clashing),
       this.#list(t("transfer.exportRefused"), refused),
       this.#list(t("transfer.exportProblems"), problems.map(this.#describe)),
@@ -341,42 +273,6 @@ export class ProjectTransfer {
     );
     if (typeof report !== "function") return report;
     await report();
-    return undefined;
-  }
-
-  /**
-   * Reads a project folder people choose and checks the files of its assets, as `importProject`
-   * does, without keeping anything: for a project that is made of it elsewhere, as a new project of
-   * the platform, see `CloudCreate`. Undefined where people stopped, or it could not be read, which
-   * they were told.
-   */
-  async prepareImport(): Promise<PreparedProject | undefined> {
-    const t = this.#t;
-    const source = await this.#choose(t("transfer.importFailed"), () => this.#askForSource());
-    if (!source) return undefined;
-    const folder = await this.#importStep(
-      source,
-      t("transfer.reading", { folder: source.name }),
-      async (options) => {
-        const found = await readProjectFolder(source, t, options);
-        options.signal.throwIfAborted();
-        return found;
-      },
-    );
-    if (typeof folder === "function") {
-      await folder();
-      return undefined;
-    }
-    if (folder.lost.length > 0 && !(await this.#agreeToLose(folder, source.name))) {
-      this.#notifications.push(t("transfer.importCancelled"));
-      return undefined;
-    }
-    const { name } = folder.project.manifest;
-    const prepared = await this.#importStep(source, t("transfer.importing", { name }), (options) =>
-      prepareProject(folder, options),
-    );
-    if (typeof prepared !== "function") return prepared;
-    await prepared();
     return undefined;
   }
 
@@ -473,7 +369,6 @@ export class ProjectTransfer {
     await this.#notice(t("transfer.importFailed"), reason);
   }
 
-  /** Says what people have to know about a project that just came in. */
   /** What people bring in can be from anybody, and this is the moment before any of it runs. */
   async warnAboutCode({ name, runsCode }: ImportReport): Promise<void> {
     if (!runsCode) return;
@@ -486,14 +381,13 @@ export class ProjectTransfer {
     });
   }
 
+  /** Says what people have to know about a project that just came in. */
   async announceImport(report: ImportReport): Promise<void> {
     const t = this.#t;
-    const { name, copied, missing, elsewhere, damaged, skipped, lost, warnings } = report;
+    const { name, copied, missing, damaged, skipped, lost, warnings } = report;
     const details = [
       this.#list(t("transfer.importLost"), lost),
       this.#list(t("transfer.importMissing"), missing),
-      // Said once the project it came into is open, of its repository.
-      this.#list(t("transfer.importElsewhere"), downloadableItems(this.#repositoryT, elsewhere)),
       this.#list(t("transfer.importDamaged"), damaged),
       this.#list(t("transfer.importSkipped"), skipped),
       this.#list(t("transfer.importWarnings"), warnings.map(this.#describe)),

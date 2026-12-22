@@ -10,8 +10,8 @@ import {
  * Model packs on GitHub: a pack is a repository (docs/model-packs.md), with pack.json at its root
  * and README.md to tell people what it is; a folder of a repository still installs. Everything is
  * read straight from this browser: both GitHub's API and its raw files answer pages of any address
- * (CORS), so this needs no platform and works in the local version too. Without signing in, GitHub
- * answers 60 questions of its API an hour for an address; raw files do not count.
+ * (CORS). GitHub answers 60 questions of its API an hour for an address without an account; raw files
+ * do not count.
  */
 
 /** The files a pack is made of, for `checkPack`: pack.json and those it names. */

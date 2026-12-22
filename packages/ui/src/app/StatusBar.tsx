@@ -1,39 +1,7 @@
-import type { ProjectStore } from "@animaquill/core";
-import {
-  Circle,
-  CircleAlert,
-  CircleX,
-  Cloud,
-  CloudOff,
-  Download,
-  GitBranch,
-  Server,
-  Pause,
-  RefreshCw,
-  TriangleAlert,
-  X,
-} from "lucide-react";
-import { placedT } from "../i18n/i18n.ts";
+import { Circle, CircleAlert, CircleX, Download, Pause, TriangleAlert, X } from "lucide-react";
 import type { TFunction } from "i18next";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { githubAbout, githubText } from "../cloud/github-status.ts";
-import { fileNamerOf, moveLiveText } from "../cloud/move-text.ts";
-import {
-  cloudPanel,
-  panelInputOf,
-  type CloudPanel,
-  type PanelInput,
-  type PanelSection,
-} from "../cloud/panel.ts";
-import type { CloudProjectsSnapshot } from "../cloud/projects.ts";
 import type { FolderTrouble } from "../folder/session.ts";
 import type { OpenFolder, ProjectFoldersSnapshot } from "../workbench/project-folders.ts";
 import type { InputChoice } from "../workbench/input-mode.ts";
@@ -44,13 +12,8 @@ import { duration } from "../export/window.ts";
 import { useProject, useSession, useWorkbench } from "./context.ts";
 import { Bubble } from "./Bubble.tsx";
 import { ChatRunsStatus } from "./ChatRunsStatus.tsx";
-import { CloudPanelBody } from "./CloudPanel.tsx";
-import { isOver } from "../storage/platform-space.ts";
-import { UploadsSection, uploadTotals } from "../storage/UploadsSection.tsx";
-import { downloadTotals } from "../storage/downloads.ts";
-import panelStyles from "./CloudPanel.module.css";
 import { OperationStatus } from "./OperationStatus.tsx";
-import { PlaceIcon, type Place } from "./PlaceIcon.tsx";
+import { PlaceIcon } from "./PlaceIcon.tsx";
 import styles from "./StatusBar.module.css";
 import { Tip } from "./Tip.tsx";
 import { toolName } from "../workbench/tool-activity.ts";
@@ -343,7 +306,6 @@ function troubleText(trouble: FolderTrouble, t: TFunction): string {
     case "too-new":
     case "denied":
     case "full":
-    case "held":
       return t(`folder.trouble.${trouble.reason}`);
     case "busy":
     case "too-long":
@@ -445,427 +407,44 @@ function FolderSaveStatus({ open }: { open: OpenFolder }) {
   );
 }
 
-const NO_CLOUD: CloudProjectsSnapshot = { kind: "none" };
-
-/** Whether the browser keeps what it stores, for the panel, see `PanelInput.persisted`. */
-export const storedOf = (workbench: {
-  cloud: { persisted: boolean | undefined } | undefined;
-  persistence: { clearsWhenIdle: boolean } | undefined;
-}) => {
-  const persisted = workbench.cloud?.persisted;
-  return {
-    ...(persisted !== undefined && { persisted }),
-    ...(workbench.persistence?.clearsWhenIdle && { clearsWhenIdle: true }),
-  };
-};
-const noCloud = () => NO_CLOUD;
-/** Whether the open project can be edited and taken away, for the panel, see `PanelInput`. */
-export const cloudOf = (workbench: {
-  cloud:
-    | {
-        unusable: PanelInput["unusable"];
-        canDelete: boolean;
-        takeBack: PanelInput["takeBack"];
-        copyProblem: PanelInput["copyProblem"];
-        move: { getSnapshot(): NonNullable<PanelInput["move"]> } | undefined;
-        canMove: boolean;
-      }
-    | undefined;
-  session: { readonly store: ProjectStore | undefined };
-}) => {
-  const unusable = workbench.cloud?.unusable;
-  const takeBack = workbench.cloud?.takeBack;
-  const copyProblem = workbench.cloud?.copyProblem;
-  const move = workbench.cloud?.move?.getSnapshot();
-  return {
-    ...(unusable && { unusable }),
-    ...(workbench.cloud?.canDelete && { canDelete: true }),
-    ...(takeBack && { takeBack }),
-    ...(copyProblem && { copyProblem }),
-    ...(move && { move }),
-    ...(workbench.cloud?.canMove && { canMove: true }),
-    moveFile: fileNamerOf(workbench.session.store?.getState()?.assets),
-  };
-};
-const noSnapshot = () => undefined;
-/** How often whether archiving fails for long is looked at again. */
-const MINUTE_MS = 60_000;
-/** How often the times in the panel move on while it is open. */
-const TICK_MS = 15_000;
-const SECOND_MS = 1000;
-/** An answer older than this is asked again as the panel opens: people look for what is new. */
-const FRESH_MS = 3000;
-
 /**
- * The panel of the platform, while it is open: what it says moves on with the time, and the
- * platform is asked once more about the repository as it opens.
+ * That a project is only in this browser, which can take it away at any time: it stands out, and
+ * opens what that means with the way to keep a copy.
  */
-function CloudPanelBubble({
-  snapshot,
-  name,
-  place,
-  button,
-  focus,
-}: {
-  snapshot: CloudProjectsSnapshot;
-  name: string;
-  place: Place;
-  /** What it points at. */
-  button: RefObject<HTMLElement | null>;
-  /** The part of the panel that the status people clicked is about. */
-  focus: PanelSection | "assets" | undefined;
-}) {
+function BrowserOnlyStatus() {
   const workbench = useWorkbench();
   const { t } = useTranslation();
-  const [anchor] = useState(() => button.current?.getBoundingClientRect());
-  const [now, setNow] = useState(() => Date.now());
-  const repository = snapshot.kind === "linked" ? snapshot.repository : undefined;
-  // What the panel says is worked out from the time it is given: a count of seconds, as until
-  // the next archive may go, needs it every second.
-  const isCounting = repository?.getSnapshot().archiveAt !== undefined;
-
-  const session = snapshot.kind === "linked" ? snapshot.session : undefined;
-  const moving = snapshot.kind === "linked" ? snapshot.move : undefined;
-  // The time moves on with the clock, and with every word from the platform: what it says
-  // happened just now must not look as if it were still to come.
-  useEffect(() => {
-    const move = () => setNow(Date.now());
-    const timer = setInterval(move, isCounting ? SECOND_MS : TICK_MS);
-    const stops = [repository?.subscribe(move), session?.subscribe(move), moving?.subscribe(move)];
-    return () => {
-      clearInterval(timer);
-      for (const stop of stops) stop?.();
-    };
-  }, [isCounting, repository, session, moving]);
-  // A move to GitHub that people look at is asked about every few seconds.
-  useEffect(() => moving?.look(), [moving]);
-  // Only as it opens.
-  useEffect(() => {
-    if (!repository) return;
-    const { checkedAt } = repository.getSnapshot();
-    if (checkedAt === undefined || Date.now() - checkedAt > FRESH_MS) void repository.refresh();
-  }, [repository]);
-
-  if (!anchor) return null;
-  const panel = cloudPanel(
-    panelInputOf(snapshot, {
-      name,
-      ...storedOf(workbench),
-      ...cloudOf(workbench),
-      now,
-    }),
-    t,
-  );
+  const [anchor, setAnchor] = useState<DOMRect>();
+  const close = () => setAnchor(undefined);
   return (
-    <Bubble
-      anchor={anchor}
-      title={panel.title}
-      className={panelStyles.bubble}
-      onClose={() => workbench.cloudPanel.set(false)}
-    >
-      <CloudPanelBody
-        panel={panel}
-        run={(id) => workbench.runCloudAction(id)}
-        {...(focus && focus !== "assets" && { focus })}
-        place={place}
-      />
-      {snapshot.kind === "linked" && <UploadsSection focused={focus === "assets"} />}
-    </Bubble>
-  );
-}
-
-/** A project only in this browser, without the platform, for its panel offline. */
-const ONLY_HERE: CloudProjectsSnapshot = { kind: "none", local: "browser" };
-
-/** The icon of the status of syncing, by how it goes. */
-const SyncIcon = ({ panel }: { panel: CloudPanel }) =>
-  panel.sync === "offline" || panel.sync === "reconnecting" ? (
-    <CloudOff size={12} aria-hidden="true" />
-  ) : panel.level === "busy" ? (
-    <RefreshCw size={12} aria-hidden="true" />
-  ) : panel.level === "attention" ? (
-    <CircleAlert size={12} aria-hidden="true" />
-  ) : (
-    <Cloud size={12} aria-hidden="true" data-cloud-icon="" />
-  );
-
-/**
- * How the open project is saved, see `cloudPanel` (docs/design/online-offline.md of AnimaQuill
- * Cloud, 1.2 and 1.3). Online, "同步", whether the platform has the changes, and "GitHub 仓库",
- * whether its repository has them, which stands out only where something is wrong; what this
- * browser keeps says something only where it cannot keep it. Offline, "本地": whether its folder
- * has them, or for a project only in this browser, that it is, which stands out and opens what
- * that means.
- */
-function SaveStatuses({
-  name,
-  place,
-  saveFailed,
-  children,
-}: {
-  name: string;
-  /** Where the project is, see `PlaceIcon`. */
-  place: Place;
-  /** What this computer keeps of it could not be kept. */
-  saveFailed: boolean;
-  /** What says whether this computer has the changes. */
-  children: ReactNode;
-}) {
-  const workbench = useWorkbench();
-  const { cloud, cloudPanel: shown } = workbench;
-  const { t } = useTranslation();
-  const outer = useSyncExternalStore(
-    cloud?.subscribe ?? noSubscription,
-    cloud?.getSnapshot ?? noCloud,
-  );
-  // What the statuses say comes from these two as well: they follow each of them.
-  const session = outer.kind === "linked" ? outer.session : undefined;
-  useSyncExternalStore(session?.subscribe ?? noSubscription, session?.getSnapshot ?? noSnapshot);
-  const repository = outer.kind === "linked" ? outer.repository : undefined;
-  useSyncExternalStore(
-    repository?.subscribe ?? noSubscription,
-    repository?.getSnapshot ?? noSnapshot,
-  );
-  // ...and how taking it back onto a copy made again goes, which is no part of the snapshot.
-  useSyncExternalStore(cloud?.subscribe ?? noSubscription, () => cloud?.takeBack);
-  // ...and how moving its repository to GitHub goes.
-  const moving = outer.kind === "linked" ? outer.move : undefined;
-  useSyncExternalStore(moving?.subscribe ?? noSubscription, moving?.getSnapshot ?? noSnapshot);
-  const open = useSyncExternalStore(shown.subscribe, shown.getSnapshot);
-  // Until the project was looked at, nothing says how it stands.
-  const known = useSyncExternalStore(
-    workbench.cloudKnown.subscribe,
-    workbench.cloudKnown.getSnapshot,
-  );
-  const group = useRef<HTMLSpanElement>(null);
-  const wasOpen = useRef(false);
-  const [focus, setFocus] = useState<PanelSection | "assets">();
-  // The files of assets on their way say so on the status of the repository.
-  const uploadsNow = useSyncExternalStore(
-    workbench.uploads.subscribe,
-    workbench.uploads.getSnapshot,
-  );
-  const uploading = uploadTotals(uploadsNow);
-  const downloadsNow = useSyncExternalStore(
-    workbench.downloads.subscribe,
-    workbench.downloads.getSnapshot,
-  );
-  const downloading = downloadTotals(downloadsNow);
-  // More kept on the platform than may be: editing goes on, but a new project waits (3.6).
-  const { platformSpace } = workbench;
-  const kept = useSyncExternalStore(platformSpace.subscribe, platformSpace.getSnapshot).space;
-  const linkedNow = outer.kind === "linked";
-  useEffect(() => {
-    if (!linkedNow) return;
-    void platformSpace.refresh({ fresh: true });
-    // ...and as people come back to the window: another one may have made or let go of projects.
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void platformSpace.refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [platformSpace, linkedNow]);
-  const overLine = isOver(kept) ? t("storage.platform.over") : undefined;
-  // Failing for long is looked at again every minute, and whenever the platform says something.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), MINUTE_MS);
-    return () => clearInterval(timer);
-  }, []);
-  // A press outside the panel closes it, also one on a status: the click that follows must not
-  // open it again. This hears the press before the panel does, as it listens since before.
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      wasOpen.current =
-        shown.getSnapshot() && group.current?.contains(event.target as Node) === true;
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    return () => window.removeEventListener("pointerdown", onPointerDown, true);
-  }, [shown]);
-
-  // Offline, only a project that is only in this browser has a panel: what that means.
-  const onlyHere = !cloud && place === "browser";
-  const snapshot: CloudProjectsSnapshot = onlyHere ? ONLY_HERE : outer;
-  const panel =
-    (cloud && known) || onlyHere
-      ? cloudPanel(
-          panelInputOf(snapshot, {
-            name,
-            ...storedOf(workbench),
-            ...cloudOf(workbench),
-            now,
-          }),
-          t,
-        )
-      : undefined;
-  const openAt = (section: PanelSection | "assets") => {
-    if (wasOpen.current && focus === section) shown.set(false);
-    else {
-      setFocus(section);
-      shown.set(true);
-    }
-    wasOpen.current = false;
-  };
-  // A repository of the server's own is said so, with a disk for its sign.
-  const repoT = placedT(t, panel?.local ? "local" : undefined);
-  const label = (what: "local" | "sync" | "github", state: string) =>
-    t("saveStatus.label", {
-      what: repoT(`saveStatus.${what}`),
-      state,
-      interpolation: { escapeValue: false },
-    });
-  const github = panel?.github;
-  // Only what people have to do something about stands out; files on their way do not.
-  const isError = github?.kind === "error" || uploading.needsPeople || downloading.needsPeople;
-  const isDownloading = downloading.count > 0 && !downloadsNow.paused;
-  const uploadWord =
-    outer.kind !== "linked"
-      ? undefined
-      : uploading.needsPeople
-        ? t("storage.uploads.panel.barFailed")
-        : downloading.needsPeople
-          ? t("storage.downloads.panel.barFailed")
-          : uploading.going.length > 0 && isDownloading
-            ? t("storage.downloads.panel.both", {
-                up: uploading.percent,
-                down: downloading.percent,
-              })
-            : uploading.going.length > 0
-              ? t("storage.uploads.panel.bar", { percent: uploading.percent })
-              : isDownloading
-                ? t("storage.downloads.panel.bar", { percent: downloading.percent })
-                : undefined;
-  const githubWord = github && (uploadWord ?? githubText(github, t));
-  // Online, what this browser keeps is no status of its own unless it could not keep it.
-  const showsLocal = workbench.mode === "offline" || saveFailed || outer.kind !== "linked";
-  return (
-    <span ref={group} className={styles.saves}>
-      {showsLocal && (!onlyHere || saveFailed) && (
-        <LocalStatus place={place}>{children}</LocalStatus>
-      )}
-      {panel && snapshot.kind === "none" && (
-        // Only in this browser, without the platform: one status, which stands out.
-        <Tip name={panel.bar} usage={panel.barAbout}>
+    <>
+      <Tip name={t("saveStatus.browserOnly.title")} usage={t("saveStatus.browserOnly.about")}>
+        <button
+          type="button"
+          className={`${styles.name} ${styles.failed}`}
+          aria-haspopup="dialog"
+          onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
+        >
+          <PlaceIcon place="browser" size={13} />
+          {t("saveStatus.browserOnly.title")}
+        </button>
+      </Tip>
+      {anchor && (
+        <Bubble anchor={anchor} title={t("saveStatus.browserOnly.title")} onClose={close}>
+          <p className={styles.about}>{t("saveStatus.browserOnly.about")}</p>
           <button
             type="button"
-            className={`${styles.name} ${styles.cloud} ${styles.failed}`}
-            aria-haspopup="dialog"
-            aria-label={cloud ? `${t("cloud.statusLabel")}：${panel.bar}` : panel.bar}
-            data-cloud-level={panel.level}
-            onClick={() => openAt("local")}
+            className={styles.keepCopy}
+            onClick={() => {
+              close();
+              void workbench.exportProject();
+            }}
           >
-            {panel.bar}
+            {t("saveStatus.browserOnly.saveCopy")}
           </button>
-        </Tip>
+        </Bubble>
       )}
-      {panel && outer.kind === "linked" && (
-        <>
-          <Tip
-            name={label("sync", panel.bar)}
-            usage={overLine ? [panel.barAbout, overLine].filter(Boolean).join("") : panel.barAbout}
-          >
-            <button
-              type="button"
-              className={`${styles.name} ${styles.save} ${panel.level === "attention" ? styles.failed : ""}`}
-              aria-haspopup="dialog"
-              aria-label={label("sync", panel.bar)}
-              {...(overLine && { "aria-description": overLine })}
-              data-save-status="sync"
-              onClick={() => openAt("sync")}
-            >
-              <SyncIcon panel={panel} />
-              <span className={styles.saveLabel}>{t("saveStatus.sync")}</span>
-              <span
-                className={styles.saveWord}
-                data-cloud-level={panel.level}
-                {...(panel.sync && { "data-cloud": panel.sync })}
-                {...(panel.archive && { "data-archive": panel.archive })}
-              >
-                {panel.bar}
-              </span>
-              {overLine && (
-                <span className={styles.overDot} data-storage-dot="over" aria-hidden="true" />
-              )}
-            </button>
-          </Tip>
-          {github && githubWord && (
-            <Tip name={label("github", githubWord)} usage={githubAbout(github, t)}>
-              <button
-                type="button"
-                className={`${styles.name} ${styles.save} ${isError ? styles.alert : ""}`}
-                aria-haspopup="dialog"
-                aria-label={label("github", githubWord)}
-                aria-description={githubAbout(github, t)}
-                data-save-status="github"
-                data-github={github.kind}
-                data-github-cause={github.cause}
-                data-uploads={
-                  uploading.needsPeople
-                    ? "failed"
-                    : uploading.going.length > 0 && uploadWord !== undefined
-                      ? "going"
-                      : undefined
-                }
-                data-downloads={
-                  downloading.needsPeople ? "failed" : isDownloading ? "going" : undefined
-                }
-                onClick={() => openAt(uploadWord === undefined ? "github" : "assets")}
-              >
-                {isError ? (
-                  <CircleAlert size={12} aria-hidden="true" />
-                ) : panel.local ? (
-                  <Server size={12} aria-hidden="true" />
-                ) : (
-                  <GitBranch size={12} aria-hidden="true" />
-                )}
-                <span className={styles.saveLabel}>{repoT("saveStatus.github")}</span>
-                <span className={styles.saveWord}>{githubWord}</span>
-              </button>
-            </Tip>
-          )}
-        </>
-      )}
-      {/* How a move to GitHub goes, as it changes, to whoever reads the page aloud. */}
-      {moving && (
-        <span className={styles.srOnly} role="status" aria-live="polite">
-          {moveLiveText(moving.getSnapshot().status, t)}
-        </span>
-      )}
-      {open && panel && (
-        <CloudPanelBubble
-          snapshot={snapshot}
-          name={name}
-          place={place}
-          button={group}
-          focus={focus}
-        />
-      )}
-    </span>
-  );
-}
-
-/**
- * Whether this computer has the changes, as the first of the statuses: where the project is, the
- * word "本地", and how its folder or the log in this browser is.
- */
-function LocalStatus({ place, children }: { place: Place; children: ReactNode }) {
-  const { t } = useTranslation();
-  const sign = (
-    <>
-      <PlaceIcon
-        place={place}
-        size={13}
-        className={styles.placeIcon}
-        label={t(`saveStatus.place.${place}`)}
-      />
-      <span className={styles.saveLabel}>{t("saveStatus.local")}</span>
     </>
-  );
-  return (
-    <span className={styles.local} data-save-status="local">
-      <span className={styles.save}>{sign}</span>
-      {children}
-    </span>
   );
 }
 
@@ -897,7 +476,7 @@ export function StatusBar() {
   );
   // A project folder says what it has; the log only when it cannot keep changes.
   const folder = open && open.snapshot && store ? open : undefined;
-  // While a project opens, what it takes in from the platform is no saving of people's.
+  // While a project opens, what it takes in from its folder is no saving of people's.
   const opening = useSyncExternalStore(workbench.opening.subscribe, workbench.opening.getSnapshot);
   const isOpening = opening.step !== undefined && opening.step !== "live";
 
@@ -907,12 +486,6 @@ export function StatusBar() {
     failed: t("project.saveFailed"),
   }[save];
   const format = project?.manifest.formats[0];
-  // Where the project is, for the sign in front of "本地".
-  const cloudSnapshot = useSyncExternalStore(
-    workbench.cloud?.subscribe ?? noSubscription,
-    workbench.cloud?.getSnapshot ?? noCloud,
-  );
-  const place: Place = cloudSnapshot.kind === "linked" ? "cloud" : folder ? "folder" : "browser";
 
   return (
     <footer className={styles.bar}>
@@ -933,15 +506,22 @@ export function StatusBar() {
       {format && <SizeStatus width={format.width} height={format.height} />}
       {project && <FrameRateStatus />}
       {project && (
-        <SaveStatuses name={project.manifest.name} place={place} saveFailed={save === "failed"}>
-          {folder && <FolderSaveStatus open={folder} />}
+        <span className={styles.saves} data-save-status="">
+          {folder ? (
+            <>
+              <PlaceIcon place="folder" size={13} className={styles.placeIcon} />
+              <FolderSaveStatus open={folder} />
+            </>
+          ) : (
+            <BrowserOnlyStatus />
+          )}
           {(!folder || save === "failed") && !(isOpening && save === "saving") && (
             <span className={save === "failed" ? styles.failed : undefined} role="status">
               {save === "failed" && <CircleAlert size={12} />}
               {saveText}
             </span>
           )}
-        </SaveStatuses>
+        </span>
       )}
       {project && <ProblemsStatus />}
       <span className={styles.spacer} />

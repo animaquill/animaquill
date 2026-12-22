@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
-import { stateOf, useUnreadableKeys } from "../aiParts.tsx";
+import { stateOf } from "../aiParts.tsx";
 import { CapabilityIcon, capabilityOf } from "../CapabilityIcon.tsx";
 import { contextLabel, priceLabel } from "../modelText.ts";
 import { PackLabel } from "../PackLabel.tsx";
@@ -24,12 +24,12 @@ import { findModels, keyOf, refKey, type Group, type Row } from "./models.ts";
 const FAVORITES = "";
 
 /**
- * The bubble of the model tag (docs/design/chat-panel.md of AnimaQuill Cloud, 4): how hard the
- * model reasons at its top; then a search, the favorites (people's order, the first one is what a
- * new conversation uses; dragged, or `Alt+↑`/`↓`, to change it) and the models that are on by
- * service, in the order of the settings. Choosing a model closes it, the caret back in the box.
- * Model packs are not here: only where the model uses the general words, a line says so at the
- * bottom, and a pack people chose for a model shows under its name.
+ * The bubble of the model tag: how hard the model reasons at its top; then a search, the favorites
+ * (people's order, the first one is what a new conversation uses; dragged, or `Alt+↑`/`↓`, to
+ * change it) and the models that are on by service, in the order of the settings. Choosing a model
+ * closes it, the caret back in the box. Model packs are not here: only where the model uses the
+ * general words, a line says so at the bottom, and a pack people chose for a model shows under its
+ * name.
  */
 export function ModelBubble(props: {
   readonly effort: Effort | undefined;
@@ -41,7 +41,6 @@ export function ModelBubble(props: {
   const { ai, chat, packs } = workbench;
   const { t } = useTranslation();
   const settings = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
-  const unreadable = useUnreadableKeys();
   useSyncExternalStore(packs.subscribe, packs.getSnapshot);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState<string | undefined>();
@@ -63,23 +62,18 @@ export function ModelBubble(props: {
   const searchable = useMemo(
     () =>
       settings.services.map((service): Group => {
-        const state = stateOf(settings, service, unreadable);
+        const state = stateOf(settings, service);
         return {
           service: service.id,
           name: service.name,
-          dim:
-            state === "noKey" || state === "unreadable"
-              ? "noKey"
-              : state === "failed"
-                ? state
-                : undefined,
+          dim: state === "noKey" ? "noKey" : state === "failed" ? state : undefined,
           rows: ai
             .modelsFor(service.id)
             .filter((model) => model.enabled)
             .map((model) => ({ service: service.id, model })),
         };
       }),
-    [ai, settings, unreadable],
+    [ai, settings],
   );
   const groups = useMemo((): readonly Group[] => {
     const services = searchable;

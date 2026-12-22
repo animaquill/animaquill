@@ -1,9 +1,6 @@
-/*
- * A turn's work and answer (docs/design/chat-panel.md of AnimaQuill Cloud, 5.2–5.4): one line of
- * what it does or did, open to its steps on a thin line, then the answer, the largest words of the
- * chat. Rules start from a class of their own, so that they go over the buttons of the chat as they
- * are by default (`.panel button`).
- */
+/* A turn's work and answer: one line of what it does or did, open to its steps on a thin line, then
+   the answer, the largest words of the chat. Rules start from a class of their own, so that they go
+   over the buttons of the chat as they are by default (`.panel button`). */
 
 .work {
   display: flex;
@@ -245,7 +242,7 @@
 }
 
 /*
- * What people said (5.1): on the right, its actions under it on hovering or with the focus in it,
+ * What people said: on the right, its actions under it on hovering or with the focus in it,
  * where they keep their room so that nothing moves; edited, a box in its place.
  */
 .userWrap {
@@ -531,24 +528,6 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-
-/* A picture of the account that could not be read: what it says, and trying again. */
-span.sentPicture {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  text-align: center;
-}
-
-.user .pictureRetry {
-  padding: 0 4px;
-  color: var(--aq-link);
-  font-size: var(--aq-font-10);
-  background: none;
-  border: 0;
-  text-decoration: underline;
 }
 
 /* The answer and, on hovering, what to do with it. */

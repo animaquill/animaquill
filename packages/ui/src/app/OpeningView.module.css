@@ -58,10 +58,6 @@
   color: var(--aq-text-muted);
 }
 
-.word {
-  color: var(--aq-warning);
-}
-
 @keyframes spin {
   to {
     transform: rotate(360deg);

@@ -9,10 +9,10 @@ import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
 
 /**
- * What waits for people from other conversations, at the end of the conversation shown
- * (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3 and 4): a message people want to be asked
- * about first ("先问我"), the card of each; and, where it answered others too many turns in a row,
- * the line that says it stopped, with "接着说". Only people's clicks answer these: no tool can.
+ * What waits for people from other conversations, at the end of the conversation shown: a message
+ * people want to be asked about first ("先问我"), the card of each; and, where it answered others
+ * too many turns in a row, the line that says it stopped, with "接着说". Only people's clicks
+ * answer these: no tool can.
  */
 export function AgentWaits() {
   const { chat } = useWorkbench();

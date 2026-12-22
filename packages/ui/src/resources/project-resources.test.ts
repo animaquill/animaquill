@@ -24,7 +24,6 @@ function project() {
         ...(name && { name }),
         kind,
         path: `assets/${id}.bin`,
-        storage: "local",
         ...(tags && { tags }),
       },
     });

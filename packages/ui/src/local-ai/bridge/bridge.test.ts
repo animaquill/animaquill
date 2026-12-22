@@ -6,8 +6,8 @@ import { ToolBridge, type BridgePage, type RelayTrust } from "./bridge.ts";
 import { BridgeExecutor } from "./executor.ts";
 
 /**
- * The editor's end of the AI tools on this computer (docs/design/online-offline.md of AnimaQuill
- * Cloud, 5.2, 5.3, 5.7): when it connects, which relay it takes, and which window takes the calls.
+ * The editor's end of the AI tools on this computer: when it connects, which relay it takes, and
+ * which window takes the calls.
  */
 
 const ORIGIN = "https://editor.test";
@@ -133,7 +133,7 @@ function locksOf(): LockManager {
   } as unknown as LockManager;
 }
 
-const project: PageProject = { mode: "online", key: "p1", id: "x", name: "宣传片" };
+const project: PageProject = { key: "p1", id: "x", name: "宣传片" };
 
 function bridgeOf(options: {
   readonly Socket: typeof WebSocket;

@@ -9,12 +9,11 @@ import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
 
 /**
- * The plan AI gave where people asked for one first (docs/design/chat-panel.md of AnimaQuill Cloud,
- * 6.3): its title, a numbered line for each step with its times as blocks of the editor, and its
- * length and style. The plan that waits for people is a card that waits: a step shows it can be
- * clicked to change it, its pencil and × on hovering, "加一步" adds one, and "按这个做" (Enter on the
- * card) sends it as their message. One accepted, or one a newer plan replaced, is one line, open to
- * read.
+ * The plan AI gave where people asked for one first: its title, a numbered line for each step with
+ * its times as blocks of the editor, and its length and style. The plan that waits for people is a
+ * card that waits: a step shows it can be clicked to change it, its pencil and × on hovering,
+ * "加一步" adds one, and "按这个做" (Enter on the card) sends it as their message. One accepted, or
+ * one a newer plan replaced, is one line, open to read.
  */
 export function PlanCard(props: {
   /** The call of `aq_propose` that gave it. */

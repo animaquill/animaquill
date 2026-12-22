@@ -97,8 +97,6 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
     case "user-only":
       if (params.param !== undefined) return t(`${key}.param`, params);
       return params.command !== undefined ? t(`${key}.command`, params) : t(`${key}.tags`);
-    case "storage-only":
-      return t(params.command === undefined ? `${key}.plain` : `${key}.command`, params);
     case "not-found":
       return notFound(t, params);
     case "id-taken":
@@ -111,7 +109,6 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
     case "missing-entry":
     case "path-taken":
     case "transition-too-long":
-    case "conflict-not-taken":
     case "merge-would-break": {
       const which = str(params.holds ?? params.why ?? params.by ?? params.kind);
       return t(`${key}.${which}`, params);
@@ -143,11 +140,6 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
       );
     case "file-too-large":
       return t(key, { ...params, size: Number(params.limit) / 1024 ** 2 });
-    case "copy-too-large":
-      return t(key, {
-        size: Math.ceil(Number(params.bytes) / 1024 ** 2),
-        limit: Number(params.limit) / 1024 ** 2,
-      });
     case "not-in-use":
       return t(key, { ...params, kind: t(`failures.kinds.${str(params.kind)}`) });
     case "undo-blocked":

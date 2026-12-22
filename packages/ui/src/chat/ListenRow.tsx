@@ -11,10 +11,10 @@ import { timeText, toolErrorCode, type Names, type Say } from "./toolSummary.ts"
 import { durationText } from "./turns.ts";
 
 /**
- * AI heard the sound (mcp.md 8, 6.11a): its row says the loudness, the peak, how many places clip
- * and how many stretches are silent, and shows right under it a small picture of the level, with
- * the clips red and the silences grey; a click goes there on the timeline. A sound made by code
- * says its attack and decay. Where the sound could not be mixed the row is red and says why.
+ * AI heard the sound: its row says the loudness, the peak, how many places clip and how many
+ * stretches are silent, and shows right under it a small picture of the level, with the clips red
+ * and the silences grey; a click goes there on the timeline. A sound made by code says its attack
+ * and decay. Where the sound could not be mixed the row is red and says why.
  */
 
 /** A call quicker than this says nothing of how long it took. */

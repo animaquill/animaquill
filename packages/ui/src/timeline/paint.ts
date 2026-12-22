@@ -198,12 +198,6 @@ export class TimelinePainter extends StagePainter {
   readonly #besideName: (row: Row, side: Side) => string;
   /** Draws what is under the clips of a track, over the rest. */
   readonly #below: BelowPainter | undefined;
-  /**
-   * How far the files a clip shows have come where this computer lacks them, in percent, or that
-   * one did not come: a bar along its bottom, as the mark of the picture of the asset.
-   */
-  readonly #downloadOf: ((clip: ClipState) => number | "failed" | undefined) | undefined;
-
   constructor(
     canvas: HTMLCanvasElement,
     editor: TimelineEditor,
@@ -215,7 +209,6 @@ export class TimelinePainter extends StagePainter {
     effectNamesOf: (types: readonly string[]) => string,
     newTrackName: (kind: "video" | "audio", number: number) => string,
     below?: BelowPainter,
-    downloadOf?: (clip: ClipState) => number | "failed" | undefined,
     besideName: (row: Row, side: Side) => string = () => "",
   ) {
     super(canvas);
@@ -228,7 +221,6 @@ export class TimelinePainter extends StagePainter {
     this.#hasFailed = hasFailed;
     this.#newTrackName = newTrackName;
     this.#below = below;
-    this.#downloadOf = downloadOf;
     this.#besideName = besideName;
   }
 
@@ -658,22 +650,14 @@ export class TimelinePainter extends StagePainter {
     if (expander !== undefined) this.#paintExpander(box, expander, top + height, fill);
     this.#paintFlash(box, { left, top, height, width });
     // Too narrow for words it should still show, and on any clip it stays out of the way.
-    const coming = this.#downloadOf?.(box.clip);
-    if (this.#hasFailed(box.clip) || coming === "failed") {
+    if (this.#hasFailed(box.clip)) {
       context.fillStyle = this.theme.failed;
       context.fillRect(left, top + height - FAILED_BAR, width, FAILED_BAR);
-    } else if (coming !== undefined) {
-      context.fillStyle = "#00000080";
-      context.fillRect(left, top + height - FAILED_BAR, width, FAILED_BAR);
-      context.fillStyle = ON_CLIP;
-      context.fillRect(left, top + height - FAILED_BAR, (width * coming) / 100, FAILED_BAR);
     }
 
     // What AI just changed: a corner, out of the way of the name and the transitions.
-    // What came from GitHub lately: the same corner, in a colour of its own.
-    const isRepo = editor.repoMarked.has(box.id);
-    if ((isRepo || editor.marked.has(box.id)) && width >= AI_MARK * 2) {
-      context.fillStyle = isRepo ? this.theme.repo : ON_CLIP;
+    if (editor.marked.has(box.id) && width >= AI_MARK * 2) {
+      context.fillStyle = ON_CLIP;
       context.beginPath();
       context.moveTo(right - AI_MARK - 1, top + 1);
       context.lineTo(right - 1, top + 1);

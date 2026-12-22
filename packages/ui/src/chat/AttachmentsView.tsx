@@ -12,31 +12,26 @@ export function usePictureUrl(image: string | undefined): string | undefined {
   return usePicture(image).url;
 }
 
-/**
- * A picture kept here, or of the account (which comes here as it is read): its address once it is
- * read, and whether it is still being read. Each new `attempt` reads it again.
- */
-export function usePicture(
-  image: string | undefined,
-  attempt = 0,
-): { readonly url: string | undefined; readonly reading: boolean } {
+/** A picture kept here: its address once it is read, and whether it is still being read. */
+export function usePicture(image: string | undefined): {
+  readonly url: string | undefined;
+  readonly reading: boolean;
+} {
   const { chat } = useWorkbench();
-  const [found, setFound] = useState<
-    { image: string; attempt: number; url: string | undefined } | undefined
-  >();
+  const [found, setFound] = useState<{ image: string; url: string | undefined } | undefined>();
   useEffect(() => {
     if (image === undefined) return;
     let live = true;
     void chat.attachments.holdUrl(image).then((url) => {
-      if (live) setFound({ image, attempt, url });
+      if (live) setFound({ image, url });
     });
     // Taken away, sent, another conversation, or the chat closed: the address goes.
     return () => {
       live = false;
       chat.attachments.releaseUrl(image);
     };
-  }, [chat, image, attempt]);
-  const now = found !== undefined && found.image === image && found.attempt === attempt;
+  }, [chat, image]);
+  const now = found !== undefined && found.image === image;
   return { url: now ? found.url : undefined, reading: image !== undefined && !now };
 }
 

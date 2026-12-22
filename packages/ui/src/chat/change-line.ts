@@ -68,7 +68,7 @@ export function changeLine(
   state: ProjectState | undefined,
   pending = false,
 ): string {
-  // A change people are asked about (S-D4) is not made yet: "新加标记", not "新加了标记".
+  // A change people are asked about is not made yet: "新加标记", not "新加了标记".
   const words = pending ? "localAi.changePending" : "localAi.change";
   const { said, kind, name, field, before, after, fields } = piecesOf(t, change, state);
   if (said === "lines") return t(`${words}.lines`, { kind, name, ...change.lines, ...asText });
@@ -79,9 +79,9 @@ export function changeLine(
 }
 
 /**
- * One change as the card of a turn lays it out in a row (docs/design/chat-panel.md of AnimaQuill
- * Cloud, 5.5): the object, what of it changed, and its value before and after, which a narrow chat
- * leaves to the row opened. Said as `changeLine` says it.
+ * One change as the card of a turn lays it out in a row: the object, what of it changed, and its
+ * value before and after, which a narrow chat leaves to the row opened. Said as `changeLine` says
+ * it.
  */
 export interface ChangeParts {
   /** "片段「标题」". */

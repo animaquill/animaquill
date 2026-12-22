@@ -14,9 +14,8 @@ import { useCopy } from "./UserBubble.tsx";
 const appLink = (href: string, label: string) => <RefChip chatRef={{ href, label }} />;
 
 /**
- * The answer of a turn, the largest words of the chat (docs/design/chat-panel.md of AnimaQuill
- * Cloud, 5.4, 5.6), and on hovering it copying it and a new conversation from here, which goes on
- * after this turn.
+ * The answer of a turn, the largest words of the chat, and on hovering it copying it and a new
+ * conversation from here, which goes on after this turn.
  */
 export function AnswerView(props: {
   readonly text: string;

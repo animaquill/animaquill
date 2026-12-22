@@ -1,8 +1,6 @@
-/*
- * The model tag and its bubble, the pie of the context and the information of a conversation
- * (docs/design/chat-panel.md of AnimaQuill Cloud, 2.1, 2.3, 4). Rules start from a class of their
- * own block, so that they go over the buttons of the chat as they are by default (`.panel button`).
- */
+/* The model tag and its bubble, the pie of the context and the information of a conversation. Rules
+   start from a class of their own block, so that they go over the buttons of the chat as they are
+   by default (`.panel button`). */
 
 .grow {
   flex: 1;

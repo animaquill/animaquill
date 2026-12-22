@@ -434,7 +434,6 @@ describe("a picture that stretches", () => {
     const asset = {
       kind: "image",
       path: "assets/p.png",
-      storage: "local",
       hash,
       ...(info && { info }),
     };

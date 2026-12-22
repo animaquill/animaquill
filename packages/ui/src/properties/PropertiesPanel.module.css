@@ -738,14 +738,6 @@
   vector-effect: non-scaling-stroke;
 }
 
-.graphHit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 12;
-  vector-effect: non-scaling-stroke;
-  cursor: ns-resize;
-}
-
 .graphKnee {
   fill: var(--aq-accent);
   stroke: var(--aq-bg-panel);

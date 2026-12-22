@@ -10,13 +10,12 @@ import {
 import styles from "./Settings.module.css";
 
 /**
- * The shell that the settings and the project properties share (docs/design/
- * settings-and-properties.md of AnimaQuill Cloud, 4.2 and 5.1): a dialog over whatever the window
+ * The shell that the settings and the project properties share: a dialog over whatever the window
  * shows, closed by Esc, ✕ or a press outside, which keeps what people are typing; where the window
  * is narrow it fills it and shows one level at a time, each a step of the browser's history.
  */
 
-/** Below this they fill the window and show one level at a time (4.2). */
+/** Below this they fill the window and show one level at a time. */
 export const NARROW = "(max-width: 719px)";
 
 export function useNarrow(): boolean {

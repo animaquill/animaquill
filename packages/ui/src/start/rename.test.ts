@@ -1,12 +1,12 @@
 import { ProjectStore } from "@animaquill/core";
-import { MemoryCloudLinks, type FolderRecord, type LocalFolder } from "@animaquill/host";
+import type { FolderRecord, LocalFolder } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { MemoryLibrary } from "../workbench/memory-library.ts";
 import { renameUnopened } from "./rename.ts";
 
 /**
- * Renaming from the start page, without opening the project: the design of the start page, 6.6.
+ * Renaming from the start page, without opening the project.
  * The change goes into the log as one of people, the way a window writes one.
  */
 
@@ -30,14 +30,10 @@ async function nameIn(projects: MemoryLibrary, id: string) {
 describe("renaming a project that is not open", () => {
   it("writes the change of people into its log, which the list shows", async () => {
     const projects = await libraryWith("p", "片头");
-    expect(
-      await renameUnopened("p", " 片头 第二版 ", { projects, window: "w1", now: () => 7 }),
-    ).toBe("renamed");
+    expect(await renameUnopened("p", " 片头 第二版 ", { projects })).toBe("renamed");
     expect(await nameIn(projects, "p")).toBe("片头 第二版");
     expect((await projects.list())[0]?.name).toBe("片头 第二版");
-    const entries = await (await projects.open("p")).entries?.();
-    expect(entries?.at(-1)?.source).toEqual({ kind: "user", window: "w1", at: 7 });
-    expect(entries).toHaveLength(2);
+    expect(projects.updates.get("p")).toHaveLength(2);
   });
 
   it("reaches a window that has the project open, as a change of another window", async () => {
@@ -48,7 +44,7 @@ describe("renaming a project that is not open", () => {
     await renameUnopened("p", "改过的", { projects });
     expect(store?.getState().manifest.name).toBe("改过的");
     // The one change, once.
-    expect(await (await projects.open("p")).entries?.()).toHaveLength(2);
+    expect(projects.updates.get("p")).toHaveLength(2);
     store?.destroy();
   });
 
@@ -56,7 +52,7 @@ describe("renaming a project that is not open", () => {
     const projects = await libraryWith("p", "片头");
     expect(await renameUnopened("p", "片头", { projects })).toBe("unchanged");
     expect(await renameUnopened("p", "   ", { projects })).toBe("failed");
-    expect(await (await projects.open("p")).entries?.()).toHaveLength(1);
+    expect(projects.updates.get("p")).toHaveLength(1);
   });
 
   it("says so where the log has nothing usable, or cannot be written", async () => {
@@ -78,7 +74,7 @@ describe("renaming a project that is not open", () => {
     await projects.create({ id: "p", name: "定稿" }, store.encodeState());
     store.destroy();
     expect(await renameUnopened("p", "新名字", { projects })).toBe("locked");
-    expect(await (await projects.open("p")).entries?.()).toHaveLength(1);
+    expect(projects.updates.get("p")).toHaveLength(1);
   });
 
   it("renames what the list of folders shows of a folder, which gets the name when it opens", async () => {
@@ -100,24 +96,5 @@ describe("renaming a project that is not open", () => {
     });
     expect(records.get("f")).toMatchObject({ name: "开场", folder: { name: "intro" } });
     expect(await nameIn(projects, "f")).toBe("开场");
-  });
-
-  it("counts one change more for a project of the platform, which has not got it yet", async () => {
-    const projects = await libraryWith("k", "片头");
-    const links = new MemoryCloudLinks();
-    await links.put({
-      key: "k",
-      platform: "https://platform.test",
-      project: "p-1",
-      seq: 12,
-      pushed: 3,
-      linkedAt: 1,
-      name: "片头",
-    });
-    await renameUnopened("k", "开场", { projects, links, window: "w1", now: () => 9 });
-    expect(await links.get("k")).toMatchObject({ name: "开场", pending: 1, seq: 12, pushed: 3 });
-    // As a window that had the platform's updates up to where the link says.
-    const entries = await (await projects.open("k")).entries?.();
-    expect(entries?.at(-1)?.source).toEqual({ kind: "user", window: "w1", at: 9, seq: 12 });
   });
 });

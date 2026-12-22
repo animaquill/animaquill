@@ -20,19 +20,7 @@ export type ErrorSource =
   /** A command that went wrong, rather than one that said no. */
   | "command";
 
-export type ErrorStatus =
-  /** People are being asked whether to send it. */
-  | "asking"
-  /** Only on the list: there is nowhere to send it, or people were asked enough already. */
-  | "quiet"
-  | "sending"
-  | "sent"
-  /** It did not arrive, and people can try again. */
-  | "failed"
-  /** People said no. */
-  | "declined";
-
-/** What a host gets, when people send it. */
+/** What is known of an error, for people to copy or save and pass on themselves. */
 export interface ErrorReport {
   readonly format: 1;
   readonly kind: "error";
@@ -69,17 +57,12 @@ export interface CaughtError {
   readonly count: number;
   /** Milliseconds since the page opened. */
   readonly at: number;
-  readonly status: ErrorStatus;
-  readonly sentId?: string;
-  /** All that would leave, exactly. */
   readonly report: ErrorReport;
 }
 
 export interface ErrorsSnapshot {
   /** Newest first. */
   readonly errors: readonly CaughtError[];
-  /** The one people are being asked about. Only ever one, so that nothing piles up in the corner. */
-  readonly asking: CaughtError | undefined;
 }
 
 export interface CaughtContext {
@@ -92,8 +75,6 @@ export interface CaughtContext {
 export interface ErrorReportsOptions {
   readonly version: string;
   readonly recorder: DiagnosticsRecorder;
-  /** Where people's reports go. Without it they can still save them. */
-  readonly send?: (report: ErrorReport) => Promise<string>;
   /** The sites that serve the code of the editor. Places anywhere else stay out of reports. */
   readonly origins: () => readonly string[];
   /** Names people gave things that are open now, such as the project and its files. */
@@ -103,8 +84,6 @@ export interface ErrorReportsOptions {
   readonly now?: () => number;
 }
 
-/** Asking more often than this in one page is pestering, whatever goes wrong. */
-export const MAX_ASKS = 3;
 /** More different errors than this in one page say the same as the first ones. */
 const MAX_KEPT = 50;
 const NAME = /^[\w.:-]{1,60}$/;
@@ -120,7 +99,7 @@ const COUNTS_EVERY_MS = 250;
 /** Messages of errors without a place, already cleaned, for when they come again. */
 const MAX_CLEANED = 100;
 
-const EMPTY: ErrorsSnapshot = { errors: [], asking: undefined };
+const EMPTY: ErrorsSnapshot = { errors: [] };
 
 /** A short hash that stays the same for the same text, which is all a fingerprint needs. */
 export function hashText(text: string): string {
@@ -173,8 +152,8 @@ function describe(error: unknown): { name: unknown; message: unknown; stack: unk
 }
 
 /**
- * Errors of the editor while the page is open, and whether people want to send them. It asks once
- * for each of them, and nothing leaves before people say so with the report in front of them.
+ * Errors of the editor while the page is open, each with a report people can read, copy and save.
+ * Nothing leaves this computer by itself.
  */
 export class ErrorReports {
   readonly #emitter = new Emitter();
@@ -184,7 +163,6 @@ export class ErrorReports {
   readonly #seen = new WeakSet<object>();
   #errors: CaughtError[] = [];
   #snapshot = EMPTY;
-  #asked = 0;
   #nextId = 1;
   #catching = false;
   #second = 0;
@@ -204,10 +182,6 @@ export class ErrorReports {
     if (this.#stale) this.#refresh();
     return this.#snapshot;
   };
-
-  get canSend(): boolean {
-    return this.#options.send !== undefined;
-  }
 
   /** Takes in an error. It never throws: failing here would only hide the first failure. */
   capture(source: ErrorSource, error: unknown, context: CaughtContext = {}): void {
@@ -294,8 +268,6 @@ export class ErrorReports {
       },
       trail: recorder.trail.entries(),
     };
-    const ask = this.canSend && this.#snapshot.asking === undefined && this.#asked < MAX_ASKS;
-    if (ask) this.#asked += 1;
     const caught: CaughtError = {
       id: this.#nextId++,
       fingerprint,
@@ -304,7 +276,6 @@ export class ErrorReports {
       message,
       count: 1,
       at,
-      status: ask ? "asking" : "quiet",
       report,
     };
     this.#errors = [caught, ...this.#errors].slice(0, MAX_KEPT);
@@ -350,55 +321,14 @@ export class ErrorReports {
     }
   }
 
-  #replace(
-    caught: CaughtError,
-    changes: Partial<Pick<CaughtError, "count" | "status" | "sentId">>,
-  ) {
-    const count = changes.count ?? caught.count;
-    const next: CaughtError = {
-      ...caught,
-      ...changes,
-      report: { ...caught.report, error: { ...caught.report.error, count } },
-    };
-    this.#errors = this.#errors.map((error) => (error.id === caught.id ? next : error));
-    this.#publish();
-    return next;
-  }
-
   #refresh(): void {
-    const errors = this.#errors;
-    this.#snapshot = { errors, asking: errors.find(({ status }) => status === "asking") };
+    this.#snapshot = { errors: this.#errors };
     this.#stale = false;
   }
 
   #publish(): void {
     this.#refresh();
     this.#emitter.emit();
-  }
-
-  #find(id: number): CaughtError | undefined {
-    return this.#errors.find((error) => error.id === id);
-  }
-
-  /** People said no. The same error does not ask again while the page is open. */
-  decline(id: number): void {
-    const caught = this.#find(id);
-    if (caught?.status === "asking") this.#replace(caught, { status: "declined" });
-  }
-
-  /** People said yes, with what leaves in front of them. */
-  async send(id: number): Promise<void> {
-    const caught = this.#find(id);
-    const { send } = this.#options;
-    if (!caught || !send || caught.status === "sending" || caught.status === "sent") return;
-    const sending = this.#replace(caught, { status: "sending" });
-    try {
-      const sentId = await send(sending.report);
-      this.#replace(this.#find(id) ?? sending, { status: "sent", sentId });
-    } catch (error) {
-      console.warn("The report of an error did not arrive", error);
-      this.#replace(this.#find(id) ?? sending, { status: "failed" });
-    }
   }
 }
 

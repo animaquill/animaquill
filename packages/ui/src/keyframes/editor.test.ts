@@ -3504,11 +3504,11 @@ describe("the row of sound", () => {
     };
     run("asset.add", {
       id: "song",
-      asset: { kind: "audio", path: "assets/song.wav", storage: "local", hash: "sha256-song" },
+      asset: { kind: "audio", path: "assets/song.wav", hash: "sha256-song" },
     });
     run("asset.add", {
       id: "talk",
-      asset: { kind: "audio", path: "assets/talk.wav", storage: "local", hash: "sha256-talk" },
+      asset: { kind: "audio", path: "assets/talk.wav", hash: "sha256-talk" },
     });
     const sound = (track: string, id: string, asset: string) => {
       run("track.add", { timeline: "main", id: track, kind: "audio" });

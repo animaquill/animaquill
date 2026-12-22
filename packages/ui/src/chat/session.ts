@@ -62,9 +62,7 @@ import {
   type SendOutcome,
 } from "@animaquill/tools";
 import {
-  ChatNewer,
   memoryChats,
-  type AccountAccess,
   type AgentPost,
   type AgentRoom,
   type ChatImageStore,
@@ -111,19 +109,12 @@ import {
 } from "./relay.ts";
 import { ANSWER_MS, FRESH_LEFT_MS, cardOf, mailOf, outcomeOf, postedOf } from "./tabs.ts";
 
-/**
- * Why a message cannot go out yet, before any service is asked. Through the relay of the platform:
- * there is none here (`relayMissing`), it does not take the address (`relayUrl`), or nobody is
- * signed in to the platform (`relaySignIn`).
- */
+/** Why a message cannot go out yet, before any service is asked. */
 export type ChatHold =
   | "noProject"
   | "noService"
   | "noModel"
   | "badUrl"
-  | "relayMissing"
-  | "relayUrl"
-  | "relaySignIn"
   /** The service of the model of the conversation was taken away. */
   | "modelGone"
   /** The model of the conversation was turned off in the settings. */
@@ -161,8 +152,8 @@ export interface ModelNow {
 
 /**
  * The chat of a window, as its parts read it. Several conversations of the open project can run at
- * once (docs/design/ai-teamwork.md of AnimaQuill Cloud, 1): the fields that are of one conversation
- * are of the one the chat shows (`id`), and `runs` says how each of those the window has stands.
+ * once: the fields that are of one conversation are of the one the chat shows (`id`), and `runs`
+ * says how each of those the window has stands.
  */
 export interface ChatSnapshot {
   /** The conversation shown, which is new until somebody writes in it. */
@@ -204,17 +195,12 @@ export interface ChatSnapshot {
   readonly planFirst: boolean;
   /**
    * Changes AI wants to make in the conversation shown that wait for people to allow them ("AI
-   * 改项目前先问我", S-D4), oldest first: the first of a task is the card under it. Never kept: after
-   * a reload the task stopped.
+   * 改项目前先问我"), oldest first: the first of a task is the card under it. Never kept: after a
+   * reload the task stopped.
    */
   readonly approvals: readonly PendingApproval[];
   /** Those of every conversation of the window, oldest first. */
   readonly allApprovals: readonly PendingApproval[];
-  /**
-   * The conversation shown went on here, in a copy, as another device wrote the one it was while
-   * it ran: that one is theirs now. Only for as long as the window has it.
-   */
-  readonly splitFrom: SplitFrom | undefined;
   /**
    * Messages of other conversations and AI tools that wait for people to let the conversation
    * shown read them ("先问我"), oldest first.
@@ -237,12 +223,6 @@ export interface ChatSnapshot {
    * only to read, until people take it here (`takeHere`). One tab at a time has a conversation.
    */
   readonly elsewhere: boolean;
-}
-
-/** The conversation another device wrote while this one ran, see `ChatSnapshot.splitFrom`. */
-export interface SplitFrom {
-  readonly id: string;
-  readonly title: string;
 }
 
 /** How a conversation the window has stands, see `ChatSnapshot.runs`. */
@@ -301,18 +281,9 @@ export interface PackOptions {
 
 export interface ChatSessionOptions {
   readonly chats: ChatStore | undefined;
-  /** Another device wrote a conversation, which shows as it has it now. */
-  readonly chatReplaced?: () => void;
-  /**
-   * Online, another window or device has a conversation this window was not there for a while
-   * with (`AgentRoomEvents.lost`): by its title, and the copy what went on here went into, if any.
-   */
-  readonly takenElsewhere?: (title: string, copy: string | undefined) => void;
   readonly ai: AiSettingsStore;
   /** The model packs installed here; without them, those that come with AnimaQuill. */
   readonly packs?: ModelPacks;
-  /** The account on the platform, which the relay of AI services is only for. */
-  readonly account?: AccountAccess | undefined;
   /** The project of this window, and what this browser keeps it by. */
   readonly project: () => { readonly store: ProjectStore; readonly key: string } | undefined;
   readonly subscribeProject: (listener: () => void) => () => void;
@@ -352,8 +323,7 @@ export interface ChatSessionOptions {
   readonly whoIs?: ToolHost["whoIs"];
   /**
    * AI tools on this computer that work on the project, as others the conversations see and send
-   * words to (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3): each as a card, and how a message
-   * gets to one, which reads it with its next call.
+   * words to: each as a card, and how a message gets to one, which reads it with its next call.
    */
   readonly tools?: {
     cards(): readonly AgentCard[];
@@ -363,8 +333,7 @@ export interface ChatSessionOptions {
   readonly doing?: (conversation: Conversation) => string | undefined;
   /**
    * Where the conversations of the project in the other windows of this browser are seen and get
-   * their messages (docs/design/ai-teamwork.md of AnimaQuill Cloud, 3; see `AgentPost`). Without it
-   * the window sees only its own, and those kept.
+   * their messages. Without it the window sees only its own, and those kept.
    */
   readonly post?: AgentPost;
   /** The memory of this window, where drafts and the conversation open are kept. */
@@ -456,7 +425,6 @@ interface RunFields {
   readonly planFirst: boolean;
   readonly hold: ChatHold | undefined;
   readonly marked: ReadonlySet<string>;
-  readonly splitFrom: SplitFrom | undefined;
   readonly mail: readonly Mail[];
   readonly paused: MessageFrom | undefined;
 }
@@ -466,8 +434,7 @@ interface RunFields {
  * said, what its tools read, what it waits to write, what is queued in it.
  */
 interface Run {
-  /** Its id; another one once it went on in a copy of its own, see `#split`. */
-  id: string;
+  readonly id: string;
   /** The project it is of, as this browser keeps it: what it is written under, whatever opens later. */
   readonly project: string | undefined;
   readonly conversation: Conversation;
@@ -519,12 +486,6 @@ interface Run {
    * task wrote is written, so that a tab that goes before loses none of them.
    */
   toSettle: string[];
-  /**
-   * Messages of the other windows this window had taken when it lost the conversation (see
-   * `#lost`): the platform gave them back to the window that has it now, so a task stopped before
-   * it read them does not keep them.
-   */
-  readonly sentBack: Set<string>;
   /** Whoever takes its messages as they come: the task that runs. */
   readonly mailListeners: Set<() => void>;
   /** What the task that runs reads messages from. */
@@ -545,16 +506,14 @@ const NO_FIELDS: RunFields = {
   planFirst: false,
   hold: undefined,
   marked: new Set(),
-  splitFrom: undefined,
   mail: [],
   paused: undefined,
 };
 
 /**
  * The chat of a window: the conversations of the open project, the services they go to, and what
- * their tasks did to the project. Several can run at once, each on its own (docs/design/
- * ai-teamwork.md of AnimaQuill Cloud, 1): showing another only changes which one the chat shows.
- * Conversations are kept by project, in this browser or with the account.
+ * their tasks did to the project. Several can run at once, each on its own: showing another only
+ * changes which one the chat shows. Conversations are kept by project, in this browser.
  */
 export class ChatSession {
   readonly #options: ChatSessionOptions;
@@ -613,10 +572,7 @@ export class ChatSession {
   #serving = false;
   /** Messages taken from the other tabs that a conversation of this one has, unread: see `claim`. */
   readonly #claimed = new Set<string>();
-  /**
-   * The messages of the other windows this window took lately, by id: one that comes again (a
-   * window the platform took for gone gave it back meanwhile) is read once.
-   */
+  /** The messages of the other windows this window took lately, by id: each is read once. */
   readonly #taken = new Set<string>();
   #publishTimer: ReturnType<typeof setTimeout> | undefined;
   /** The words each one sent each conversation lately, and when: see `REPEAT_MS`. */
@@ -829,8 +785,8 @@ export class ChatSession {
   }
 
   /**
-   * Reads the conversations of the project again, as where they are kept changed: they go with the
-   * account from now on, say. An empty conversation shows the newest of them.
+   * Reads the conversations of the project again, as after people cleared what is kept of them. An
+   * empty conversation shows the newest of them.
    */
   reloadList(): Promise<void> {
     const project = this.#project;
@@ -958,7 +914,6 @@ export class ChatSession {
       elsewhere: false,
       handing: false,
       toSettle: [],
-      sentBack: new Set(),
       mailListeners: new Set(),
       mailbox: { take: () => [], subscribe: () => () => {}, putBack: () => {} },
       used: ++this.#clock,
@@ -1226,112 +1181,12 @@ export class ChatSession {
         } = chat;
         this.#set({ saved: [summary, ...others] });
       } catch (error) {
-        if (error instanceof ChatNewer) {
-          // Another device wrote it meanwhile: theirs is the conversation now. What this page had
-          // went into a copy (see `AccountChats`), and whatever this page writes of it from now on
-          // goes there, never over theirs: also the last write of one the window let go of, or one
-          // being deleted. Nothing here waits for that, as it runs where the writes of this
-          // conversation wait.
-          const hosted = this.#runs.get(id) === run;
-          if (error.copy) {
-            clearTimeout(run.saving);
-            run.pending = undefined;
-            this.#split(run, error.copy, hosted);
-            if (!hosted) void this.#flushRun(run);
-            else if (!this.#busy(run)) {
-              // Nothing goes on in it: the chat shows theirs, and the copy is in the list.
-              if (run === this.#shown) void this.#showTheirs(run, id);
-              else this.#retire(run);
-            }
-          } else {
-            // What this page had says what theirs says: it goes on under its id, written again as
-            // it is now, with what changed since this write began; at once where the window let go
-            // of it, as nothing else writes it then.
-            this.#saveSoon(run);
-            if (!hosted) void this.#flushRun(run);
-          }
-          if (this.#project?.key === project) {
-            const saved = await this.#chats.list(project).catch(() => undefined);
-            if (saved && this.#project?.key === project) this.#set({ saved });
-          }
-          this.#options.chatReplaced?.();
-          return;
-        }
         run.unsaved = true;
         console.warn("The conversation could not be kept", error);
       }
     };
     clearTimeout(run.saving);
     run.saving = setTimeout(() => void this.#flushRun(run), SAVE_DELAY_MS);
-  }
-
-  /**
-   * A conversation another device wrote while something went on here goes on as the copy that
-   * what this page had of it went into: its id, its name, the change that waits for people, its
-   * draft; and it is written there from now on, all of it. The id it had is the other device's
-   * conversation now, which opens as they left it.
-   */
-  #split(run: Run, copy: { readonly id: string; readonly title: string }, hosted: boolean): void {
-    const from = run.id;
-    const entries = run.conversation.getSnapshot().entries;
-    const title =
-      run.fields.titleBy !== undefined && run.fields.title
-        ? run.fields.title
-        : firstWords(entries, TITLE_LENGTH);
-    run.id = copy.id;
-    // What it heard lately, and who waits for it to be idle, go along.
-    for (const kept of [this.#recent, this.#watchers]) {
-      const had = kept.get(from);
-      if (had) {
-        kept.set(copy.id, had as never);
-        kept.delete(from);
-      }
-    }
-    if (hosted) {
-      this.#runs.delete(from);
-      this.#runs.set(copy.id, run);
-    }
-    this.#approvals = this.#approvals.map((each) =>
-      each.chat === from ? { ...each, chat: copy.id } : each,
-    );
-    const { project } = run;
-    if (project !== undefined) {
-      const draft = this.drafts.read(project, from);
-      if (draft) this.drafts.write(project, copy.id, draft);
-      this.drafts.clear(project, from);
-      // Plans as people changed them, for "按这个做" there.
-      for (const entry of entries) {
-        if (entry.role !== "tool" || entry.name !== "aq_propose") continue;
-        const steps = this.planDrafts.read(project, from, entry.call);
-        if (steps === undefined) continue;
-        this.planDrafts.write(project, copy.id, entry.call, steps);
-        this.planDrafts.write(project, from, entry.call, undefined);
-      }
-    }
-    if (run === this.#shown) {
-      this.#snapshot = { ...this.#snapshot, id: copy.id };
-      if (project !== undefined) this.#options.memory?.write(openKey(project), copy.id);
-    }
-    this.#update(run, {
-      title: copy.title,
-      titleBy: "user",
-      splitFrom: { id: from, title },
-    });
-    this.#saveSoon(run);
-  }
-
-  /**
-   * Shows what another device wrote of a conversation, in place of the copy this page's went on
-   * as, where that copy is still shown and nothing went on in it meanwhile: people who started to
-   * write in it stay there, and "打开那边的版本" shows theirs.
-   */
-  async #showTheirs(run: Run, id: string): Promise<void> {
-    const project = this.#project?.key;
-    if (project === undefined) return;
-    const saved = await this.#chats.load(project, id).catch(() => undefined);
-    if (!saved || this.#project?.key !== project || this.#runs.has(id)) return;
-    if (this.#shown !== run || this.#busy(run)) return;
-    this.#startSaved(id, saved);
   }
 
   /** Writes what a conversation waits to write, after what is on its way. */
@@ -1392,7 +1247,7 @@ export class ChatSession {
 
   /**
    * Shows a conversation of the project. One the window has with something going on is shown as it
-   * is; another is read again from where it is kept, for what another device wrote. `again` reads
+   * is; another is read again from where it is kept, for what another window wrote. `again` reads
    * it again in any case, where nothing runs in it.
    */
   async open(id: string, again = false): Promise<void> {
@@ -1558,14 +1413,6 @@ export class ChatSession {
           own: false,
         }
       : undefined;
-  }
-
-  /**
-   * How hard the model of the conversation shown reasons: as the conversation chose, else as set up
-   * for the model, else as its pack says (`undefined` here).
-   */
-  reasoningNow(model: string): ReasoningLevel | undefined {
-    return this.#reasoningOf(this.#shown, model);
   }
 
   #reasoningOf(run: Run | undefined, model: string): ReasoningLevel | undefined {
@@ -1778,16 +1625,13 @@ export class ChatSession {
         this.#start([], undefined, undefined);
       } else this.#refresh();
     }
-    // Another device wrote it meanwhile, and what this page had went into a copy (`#split`): that
-    // is what goes, and theirs stays.
-    const gone = run?.id ?? id;
     this.drafts.clear(project, id);
     // What other windows said of it, left for it, or wait for it to be idle for goes with it.
-    await this.#room?.forget(gone).catch(() => {});
-    await this.#chats.remove(project, gone).catch((error: unknown) => {
+    await this.#room?.forget(id).catch(() => {});
+    await this.#chats.remove(project, id).catch((error: unknown) => {
       console.warn("A conversation could not be taken away", error);
     });
-    this.#set({ saved: this.#snapshot.saved.filter((saved) => saved.id !== gone) });
+    this.#set({ saved: this.#snapshot.saved.filter((saved) => saved.id !== id) });
   }
 
   /** The packs that can be used here: AnimaQuill's own, then those installed. */
@@ -1902,10 +1746,7 @@ export class ChatSession {
     const { model } = now.ref;
     const endpoint = ai.endpointOf(service, model);
     if (endpoint === undefined) return "noService";
-    if (typeof endpoint === "string") return endpoint;
-    // Not known yet is worth a try: the relay says so when nobody is signed in.
-    if (endpoint.relay && this.#options.account?.getSnapshot().status === "signedOut")
-      return "relaySignIn";
+    if (endpoint === "badUrl") return "badUrl";
     return { endpoint, key: () => ai.keyOf(service.id), model };
   }
 
@@ -2221,8 +2062,7 @@ export class ChatSession {
     this.#keep(made);
   }
 
-  /* Other conversations, and AI tools on this computer (docs/design/ai-teamwork.md of AnimaQuill
-   * Cloud, 2 and 3). */
+  /* Other conversations, and AI tools on this computer. */
 
   /** What the task that runs of a conversation reads messages of others from. */
   #mailboxOf(run: Run): Inbox {
@@ -2257,8 +2097,7 @@ export class ChatSession {
         run.mailListeners.add(listener);
         return () => run.mailListeners.delete(listener);
       },
-      putBack: (all) => {
-        const mails = all.filter((mail) => !run.sentBack.has(mail.id));
+      putBack: (mails) => {
         run.inbox = [...mails, ...run.inbox];
         // Not read after all: kept as taken, not done with.
         for (const mail of mails) {
@@ -2462,14 +2301,6 @@ export class ChatSession {
   }
 
   /**
-   * Whose windows the conversations of a project see and send to, as well as this one's: those of
-   * this browser, or the person's on any computer (see `AgentPost.reach`); none without either.
-   */
-  get reach(): AgentPost["reach"] | undefined {
-    return this.#options.post?.reach;
-  }
-
-  /**
    * What one of the project sees of the others and how it sends to them: an AI tool on this
    * computer by its id (`mcp:` and its session) and name.
    */
@@ -2492,12 +2323,9 @@ export class ChatSession {
   #directory(me: () => string, from: () => MessageFrom, sender: Run | undefined): AgentDirectory {
     const accepts = () => this.#options.ai.getSnapshot().fromAgents ?? "yes";
     const inRoom = () => this.#room !== undefined;
-    const online = this.reach === "account";
     return {
-      // Offline, a project is of this browser only: another browser that has the folder open is
-      // not seen. Online, the person's windows anywhere are.
-      get only() {
-        return inRoom() && !online ? ("browser" as const) : undefined;
+      get onlyThisBrowser() {
+        return inRoom();
       },
       list: async () => {
         const self = me();
@@ -2517,7 +2345,7 @@ export class ChatSession {
           const roster = await room.roster(true).catch(() => []);
           for (const entry of roster) {
             if (listed.has(entry.id)) continue;
-            const card = cardOf(entry.id, entry.card, entry.live, online ? "elsewhere" : "tab");
+            const card = cardOf(entry.id, entry.card, entry.live);
             if (!card) continue;
             cards.push(card);
             listed.add(entry.id);
@@ -2655,7 +2483,6 @@ export class ChatSession {
       wanted: (id, take) => void this.#wanted(room, id, take),
       gone: (id) => this.#goneElsewhere(room, id),
       resumed: () => this.#resumed(room),
-      lost: (id) => this.#lost(room, id),
     });
     this.#room = room;
     // What a conversation does changes with each step, and AI tools come and go: said again as
@@ -2984,61 +2811,6 @@ export class ChatSession {
     this.#refresh();
   }
 
-  /**
-   * Online, the window was not there for a while, and another window has one it had: what goes on
-   * in it here stops, and the conversation is written to a copy of its own, never over what the
-   * other window does with it (as when another device wrote it, `#split`); one where nothing waited
-   * to be written is only to read here. Only the conversation: the tool call already running
-   * still ends, and may change the project. Messages this window had taken and not read went back
-   * to the window that has it now, and are not read here. People are told.
-   */
-  #lost(room: AgentRoom, id: string): void {
-    const run = this.#runs.get(id);
-    if (!run || run.gone || this.#room !== room) return;
-    const entries = run.conversation.getSnapshot().entries;
-    const title =
-      run.fields.titleBy !== undefined && run.fields.title
-        ? run.fields.title
-        : firstWords(entries, TITLE_LENGTH);
-    const pending = run.pending !== undefined;
-    clearTimeout(run.saving);
-    run.pending = undefined;
-    // Taken here and not read (or read by the task that stops now): the platform gave them back to
-    // the window that has it now, which reads them.
-    const back = new Set<string>(run.toSettle);
-    for (const mail of [...run.inbox, ...run.fields.mail]) {
-      if (this.#claimed.has(mail.id)) back.add(mail.id);
-    }
-    const given = (mail: Mail) => back.has(mail.id);
-    const recent = this.#recent.get(run.id);
-    for (const mail of [...run.inbox, ...run.fields.mail]) {
-      if (given(mail)) recent?.delete(`${mail.from.id}\n${mail.text}`);
-    }
-    for (const mailId of back) {
-      run.sentBack.add(mailId);
-      this.#claimed.delete(mailId);
-      this.#taken.delete(mailId);
-    }
-    run.toSettle = [];
-    run.inbox = run.inbox.filter((mail) => !given(mail));
-    if (run.fields.mail.some(given)) {
-      this.#update(run, { mail: run.fields.mail.filter((mail) => !given(mail)) });
-    }
-    // Messages given back above are not what keeps it going: they are the other window's now.
-    const working = this.#busy(run) || pending || run.unsaved;
-    if (working) {
-      run.conversation.stop();
-      const copy = { id: newChatId(), title: `《${title}》在这台设备上的副本` };
-      this.#split(run, copy, true);
-      this.#options.takenElsewhere?.(title, copy.title);
-    } else {
-      run.elsewhere = true;
-      if (run === this.#shown) this.#options.takenElsewhere?.(title, undefined);
-    }
-    this.#serveSoon();
-    this.#refresh();
-  }
-
   /** Another tab deleted one this tab has: it stops, and nothing more of it is written or read. */
   #goneElsewhere(room: AgentRoom, id: string): void {
     const run = this.#runs.get(id);
@@ -3194,7 +2966,7 @@ export class ChatSession {
         rows.push({ task, places: changed, kept: 0, whyNot: result.error.obstacle ?? "changed" });
         continue;
       }
-      // No log of it here: gone, or made on another device; or taken back already.
+      // No log of it here: gone, or taken back already.
       const state = this.#options.undoStateOf?.(task);
       if (changed > 0 && state?.direction === undefined && state?.whyNot !== undefined) {
         rows.push({ task, places: changed, kept: 0, whyNot: state.whyNot });

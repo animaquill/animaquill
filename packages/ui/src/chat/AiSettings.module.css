@@ -1,15 +1,6 @@
 /* The settings of AI: the page of models, as pi-web's Models (a tree on the left, what is picked in
    it on the right; one at a time where narrow), and what the page of model packs shares with it. */
 
-.group {
-  margin: 0 0 8px;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-13);
-  font-weight: 600;
-}
-
-.help,
-.none,
 .warning {
   margin: 0 0 6px;
   color: var(--aq-text-muted);
@@ -35,10 +26,6 @@
 .link:disabled {
   cursor: default;
   opacity: 0.6;
-}
-
-.danger {
-  color: var(--aq-danger-text);
 }
 
 .button {
@@ -320,8 +307,7 @@
   border-radius: 50%;
 }
 
-.dot[data-state="noKey"],
-.dot[data-state="unreadable"] {
+.dot[data-state="noKey"] {
   background: var(--aq-warning);
 }
 
@@ -429,38 +415,6 @@
 
 .eye:hover {
   color: var(--aq-text);
-}
-
-/* Two choices side by side, as one control. */
-.segmented {
-  display: inline-flex;
-  align-self: flex-start;
-  overflow: hidden;
-  border: 1px solid var(--aq-border);
-  border-radius: 4px;
-}
-
-.segmented button {
-  padding: 4px 12px;
-  color: var(--aq-text);
-  font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.segmented button[aria-pressed="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-}
-
-.segmented button[aria-invalid="true"] {
-  background: var(--aq-danger);
-}
-
-.segmented button:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .headers {
@@ -806,7 +760,7 @@ button.markBar:hover {
   padding-left: 8px;
 }
 
-/* Folded, and otherwise the same as everything around it: no frame, no colour (6.2). */
+/* Folded, and otherwise the same as everything around it: no frame, no colour. */
 .plainFold {
   padding-top: 12px;
   border-top: 1px solid var(--aq-border);
@@ -904,7 +858,7 @@ button.markBar:hover {
   background: var(--aq-level-max);
 }
 
-/* Adding a service: a picker over the settings, as pi-web's (6.1). */
+/* Adding a service: a picker over the settings, as pi-web's. */
 .picker {
   box-sizing: border-box;
   width: min(820px, 94vw);
@@ -1091,15 +1045,3 @@ button.markBar:hover {
 }
 
 /* The line that the packs cannot change now, over the page of a pack, see `ModelPacksSettings`. */
-.heldInPacks {
-  margin: 0 0 12px;
-}
-
-/* What cannot change while the backend cannot be reached, as a whole: laid out as if not there. */
-.lock {
-  display: contents;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}

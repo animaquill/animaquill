@@ -87,15 +87,11 @@
   --aq-shadow: 0 2px 8px #0000008c;
   /* Under a strip of panels that slides over the others. */
   --aq-strip-shadow: rgb(0 0 0 / 70%);
-  /* Behind a dialog, over what it covers: the plain one, the settings', and the welcome's. */
+  /* Behind a dialog, over what it covers: the plain one, and the settings'. */
   --aq-backdrop: #00000066;
   --aq-backdrop-settings: #0000008c;
-  --aq-backdrop-welcome: #00000088;
   /* The knob of a switch, on the accent when on and on the input colour when off. */
   --aq-switch-knob: #ffffff;
-  /* Lines taken away and lines added, where two versions of a file are compared. */
-  --aq-diff-removed: #c72e2e33;
-  --aq-diff-added: #4cc38a33;
   /* A block in what people write to AI: a moment, an object, lines of code. */
   --aq-chip-text: #9cd3ff;
   /* Lines of code a block of the chat points at. */
@@ -104,10 +100,9 @@
   --aq-scrollbar-hover: #646464b3;
   --aq-scrollbar-active: #bfbfbf66;
 
-  /* The start page: a raised surface, the signs of the two kinds of projects, and the colors a
+  /* The start page: a raised surface, the sign of a folder, and the colors a
      project without a cover gets, chosen by its id, see start/cards.ts. */
   --aq-bg-raised: #252526;
-  --aq-cloud: #4da3ff;
   --aq-local: #ffb44a;
   --aq-star: #ffb44a;
   --aq-cover-text: #ffffffd9;
@@ -136,13 +131,11 @@
   --aq-shade: #000000;
   --aq-picture-backdrop: #000000;
   --aq-picture-badge: #00000099;
-  --aq-picture-mark: #000000a0;
   --aq-picture-label: #000000a6;
   --aq-picture-viewer: #000000cc;
   --aq-picture-button: #000000d0;
   --aq-picture-fade: #000000d9;
   /* The track of a ring that fills as something is on its way, on a picture. */
-  --aq-picture-track: #ffffff40;
   /* How hard AI thinks, from low to the most. */
   --aq-level-low: #60a5fa;
   --aq-level-medium: #a78bfa;
@@ -182,10 +175,6 @@
   --aq-timeline-curve: #2aaaff;
   --aq-timeline-handle: #c8c8c8;
   --aq-timeline-effect: #9a5ce6;
-  /** What came from GitHub lately, as AI's changes have the colour of selection. */
-  --aq-timeline-repo: #b07cff;
-  --aq-timeline-marked: #5aa9ff;
-  --aq-timeline-marked-lanes: #ffffff0f;
   --aq-timeline-flash: #2aaaff;
   /* Markers, in the eight colours they can have (timeline/markers.ts), and the band of sections. */
   --aq-timeline-marker-green: #4caf50;
@@ -262,10 +251,7 @@
   --aq-strip-shadow: rgb(0 0 0 / 14%);
   --aq-backdrop: #00000033;
   --aq-backdrop-settings: #00000047;
-  --aq-backdrop-welcome: #00000045;
   --aq-switch-knob: #ffffff;
-  --aq-diff-removed: #c72e2e24;
-  --aq-diff-added: #1d7a4a24;
   --aq-chip-text: #00509e;
   --aq-pointed-lines: #005fb81f;
   --aq-scrollbar: #64646459;
@@ -273,7 +259,6 @@
   --aq-scrollbar-active: #00000099;
 
   --aq-bg-raised: #ffffff;
-  --aq-cloud: #0a5fbd;
   --aq-local: #925000;
   --aq-star: #e39b00;
   --aq-cover-ring: #0000001f;
@@ -299,9 +284,6 @@
   --aq-timeline-curve: #0078d4;
   --aq-timeline-handle: #5c5c5c;
   --aq-timeline-effect: #8447d6;
-  --aq-timeline-repo: #8a4fe0;
-  --aq-timeline-marked: #0a6fd1;
-  --aq-timeline-marked-lanes: #0078d40f;
   --aq-timeline-flash: #0078d4;
   --aq-timeline-marker-green: #2e8b37;
   --aq-timeline-marker-red: #d0343a;
@@ -400,13 +382,4 @@ button {
 /* Lines of code a block of the chat points at, in the code editor (Monaco names its own classes). */
 .aq-pointed-lines {
   background: var(--aq-pointed-lines);
-}
-
-/*
- * Something of the online mode, offline: grey as what cannot be used, and still something to
- * press, which asks to sign in, see app/OnlineOnly.tsx.
- */
-[data-needs-online] {
-  opacity: 0.5;
-  cursor: default;
 }

@@ -2,21 +2,18 @@ import type { ProjectGroup } from "@animaquill/host";
 import type { ProjectCard } from "./cards.ts";
 
 /**
- * The views of the start page, see the design of the start page (docs/design/start-and-cloud.md of
- * AnimaQuill Cloud), 6.1 and 6.2: each item of the side bar is a view on the right, which lists
- * the cards it is about, searched and sorted as people say. A library of their own or
- * "发现" later are items more, of the same kind. No DOM.
+ * The views of the start page: each item of the side bar is a view on the right, which lists the
+ * cards it is about, searched and sorted as people say. No DOM.
  */
 
 /** A view on the right: one of the side bar, or a group by its id. */
-export type ViewId = "recent" | "all" | "starred" | "exports" | "storage" | `group:${string}`;
+export type ViewId = "recent" | "all" | "starred" | "exports" | `group:${string}`;
 
 export const groupView = (group: string): ViewId => `group:${group}`;
 
 export const groupOfView = (view: ViewId): string | undefined =>
   view.startsWith("group:") ? view.slice("group:".length) : undefined;
 
-/** Which projects of a view show: all of them, those of the platform, or folders. */
 export type Sort = "opened" | "updated" | "name";
 export type Display = "cards" | "list";
 
@@ -42,7 +39,7 @@ export interface SectionInput {
   readonly unfinishedExports: number;
 }
 
-/** The items of the side bar, in order: only those that have something to show, see 6.1. */
+/** The items of the side bar, in order: only those that have something to show. */
 export function sectionsOf({ cards, groups, unfinishedExports }: SectionInput): StartSection[] {
   const starred = cards.filter((card) => card.starred).length;
   return [
@@ -79,22 +76,17 @@ export function sectionsOf({ cards, groups, unfinishedExports }: SectionInput): 
 
 /** A view that is not there any more, such as a group taken away elsewhere, is "最近打开". */
 export function viewThere(view: ViewId, sections: readonly StartSection[]): ViewId {
-  // A page of its own, at the foot of the side bar: always there.
-  if (view === "storage") return view;
   return sections.some((section) => section.id === view) ? view : "recent";
 }
 
-/** The cards of a view, before filtering: "最近打开" only has what was opened in this browser. */
+/** The cards of a view, before searching. */
 export function cardsOfView(cards: readonly ProjectCard[], view: ViewId): ProjectCard[] {
   const group = groupOfView(view);
   if (group !== undefined) return cards.filter((card) => card.group === group);
   switch (view) {
-    case "recent":
-      return cards.filter((card) => card.openedAt !== undefined);
     case "starred":
       return cards.filter((card) => card.starred);
     case "exports":
-    case "storage":
       return [];
     default:
       return [...cards];
@@ -134,7 +126,7 @@ export function sortCards(cards: readonly ProjectCard[], sort: Sort): ProjectCar
   }
 }
 
-/** "最近打开" is always by when, see 6.1: people cannot sort it. */
+/** "最近打开" is always by when: people cannot sort it. */
 export const sortOfView = (view: ViewId, sort: Sort): Sort => (view === "recent" ? "opened" : sort);
 
 export interface ViewChoice {
@@ -149,25 +141,11 @@ export function viewCards(cards: readonly ProjectCard[], choice: ViewChoice): Pr
   return sortCards(listed, sortOfView(choice.view, choice.sort));
 }
 
-/**
- * Whether the view shows the welcome in place of a grid, see 6.2: nothing was opened yet (online:
- * on any computer, as the backend keeps when, docs/design/online-offline.md 2.1), or there is no
- * project at all. Projects of the platform that are not on this computer are listed under it then.
- */
-export function isWelcome(cards: readonly ProjectCard[], view: ViewId): boolean {
-  if (view !== "recent" && view !== "all") return false;
-  return cardsOfView(cards, view).length === 0;
-}
+/** Whether the view shows the welcome in place of a grid: there is no project at all. */
+export const isWelcome = (cards: readonly ProjectCard[], view: ViewId): boolean =>
+  (view === "recent" || view === "all") && cards.length === 0;
 
-/** What "你的在线项目" lists under the welcome. */
-export function remoteCards(cards: readonly ProjectCard[]): ProjectCard[] {
-  return sortCards(
-    cards.filter((card) => card.kind === "cloudRemote"),
-    "updated",
-  );
-}
-
-/** How sorting and showing are for each view, as this browser keeps them, see 6.2. */
+/** How sorting and showing are for each view, as this browser keeps them. */
 export interface ViewHabits {
   readonly sort: Sort;
   readonly display: Display;

@@ -8,10 +8,9 @@ import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
 
 /**
- * A question of AI (docs/design/chat-panel.md of AnimaQuill Cloud, 6.2): what it asks, and its
- * answers in a row, what each means on hovering. A pick goes as the next message; people can also
- * answer in the box of the chat, which says so. With the focus on the card, ← and → go from answer
- * to answer, Enter sends the one that has it.
+ * A question of AI: what it asks, and its answers in a row, what each means on hovering. A pick
+ * goes as the next message; people can also answer in the box of the chat, which says so. With the
+ * focus on the card, ← and → go from answer to answer, Enter sends the one that has it.
  */
 export function QuestionCard({ question }: { readonly question: Question }) {
   const { chat } = useWorkbench();

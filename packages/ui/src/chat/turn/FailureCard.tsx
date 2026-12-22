@@ -3,15 +3,15 @@ import { ChevronRight, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
-import { failureText } from "../failure.ts";
+import { blocksBrowsers, failureText } from "../failure.ts";
 import { useChatUi } from "../ui.ts";
 import styles from "./turn.module.css";
 
 /**
- * A turn that failed (docs/design/chat-panel.md of AnimaQuill Cloud, 7 "出错"): a red card with one
- * sentence of what went wrong and the way out of that very kind on buttons, what the service said
- * folded away. Only the newest turn has buttons. Tried again after it changed something, the
- * buttons become, in their place, taking that back first or going on from it.
+ * A turn that failed: a red card with one sentence of what went wrong and the way out of that very
+ * kind on buttons, what the service said folded away. Only the newest turn has buttons. Tried again
+ * after it changed something, the buttons become, in their place, taking that back first or going
+ * on from it.
  */
 export function FailureCard({
   outcome,
@@ -35,9 +35,8 @@ export function FailureCard({
   useSyncExternalStore(ai.subscribe, ai.getSnapshot);
   // Another tab has the conversation: here it is only to read.
   const elsewhere = useSyncExternalStore(chat.subscribe, () => chat.getSnapshot().elsewhere);
-  // Trying again after the task changed something asks first: take that back, or keep it. With
-  // the relay, the service goes through it only once people chose.
-  const [asking, setAsking] = useState<"retry" | "relay">();
+  // Trying again after the task changed something asks first: take that back, or keep it.
+  const [asking, setAsking] = useState(false);
   const first = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const backToRetry = useRef(false);
@@ -49,31 +48,13 @@ export function FailureCard({
     }
   }, [asking]);
   const service = chat.modelNow()?.service;
-  const { advice, detail, reason, refusal } = failureText(t, outcome.failure, {
-    relayed: outcome.relayed === true,
-    canRelay: ai.canRelay,
-    service: service?.name,
-  });
-  const throughRelay = () => {
-    if (service) ai.update(service.id, { route: "relay" });
-  };
-  const retry = (how: "retry" | "relay" = "retry") => {
-    if (changed > 0 && chat.undoState(task) === "undo") {
-      setAsking(how);
-      return;
-    }
-    if (how === "relay") throughRelay();
-    void chat.retry();
+  const { advice, detail, reason } = failureText(t, outcome.failure, service);
+  const retry = () => {
+    if (changed > 0 && chat.undoState(task) === "undo") setAsking(true);
+    else void chat.retry();
   };
   const settings = () =>
     workbench.openSettings({ group: "models", depth: 2, service: service?.id });
-  // Straight to a service the browser could not reach: through the relay of the platform instead.
-  const canUseRelay =
-    reason === "network" &&
-    ai.canRelay &&
-    outcome.relayed !== true &&
-    service !== undefined &&
-    service.route !== "relay";
   const button = (id: string, label: string, run: () => void, main = false) => (
     <button
       key={id}
@@ -86,7 +67,7 @@ export function FailureCard({
     </button>
   );
   const retryButton = (main: boolean) =>
-    button("chat-failure-retry", t("chat.failure.retry"), () => retry(), main);
+    button("chat-failure-retry", t("chat.failure.retry"), retry, main);
   const otherModel = (main: boolean) =>
     button("chat-failure-model", t("chat.failure.otherModel"), () => ui.openModels(), main);
   const actions = (): readonly ReactNode[] => {
@@ -106,48 +87,12 @@ export function FailureCard({
       case "server":
         return [retryButton(true), otherModel(false)];
       case "network":
-        return canUseRelay
+        return service && blocksBrowsers(service)
           ? [
-              button("chat-failure-relay", t("chat.failure.useRelay"), () => retry("relay"), true),
-              retryButton(false),
+              button("chat-failure-address", t("chat.failure.checkAddress"), settings, true),
+              otherModel(false),
             ]
           : [retryButton(true), otherModel(false)];
-      case "relay":
-        // What the relay refused, and the one thing that helps, as the line over the box has it.
-        if (refusal === "signedOut" && workbench.account)
-          return [
-            button(
-              "chat-failure-sign-in",
-              t("chat.failure.signIn"),
-              () => void workbench.signIn(),
-              true,
-            ),
-            retryButton(false),
-          ];
-        if (
-          refusal === "badTarget" ||
-          refusal === "unreachable" ||
-          refusal === "redirect" ||
-          refusal === "blocked"
-        )
-          return [
-            button("chat-failure-address", t("chat.failure.checkAddress"), settings, true),
-            retryButton(false),
-          ];
-        if (refusal === "off" && service)
-          return [
-            button(
-              "chat-failure-direct",
-              t("chat.failure.useDirect"),
-              () => {
-                ai.update(service.id, { route: "direct" });
-                retry();
-              },
-              true,
-            ),
-            retryButton(false),
-          ];
-        return [retryButton(true)];
       default:
         return [
           retryButton(true),
@@ -172,7 +117,6 @@ export function FailureCard({
       data-testid="chat-failure"
       ref={card}
       data-kind={reason}
-      data-refusal={refusal}
     >
       <p className={styles.failureText}>
         <CircleAlert size={14} aria-hidden className={styles.failureIcon} />
@@ -187,8 +131,7 @@ export function FailureCard({
               type="button"
               className={styles.primary}
               onClick={() => {
-                if (asking === "relay") throughRelay();
-                setAsking(undefined);
+                setAsking(false);
                 void chat.undoTask(task).then(() => chat.retry());
               }}
             >
@@ -197,8 +140,7 @@ export function FailureCard({
             <button
               type="button"
               onClick={() => {
-                if (asking === "relay") throughRelay();
-                setAsking(undefined);
+                setAsking(false);
                 void chat.retry();
               }}
             >
@@ -209,7 +151,7 @@ export function FailureCard({
               className={styles.ghost}
               onClick={() => {
                 backToRetry.current = true;
-                setAsking(undefined);
+                setAsking(false);
               }}
             >
               {t("chat.failure.cancel")}
