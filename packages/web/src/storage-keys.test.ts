@@ -3,10 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Every key of the local storage the editor writes has the scope of the page in it, see
- * `scoped`, or is one of the few of the whole device: what `dropUnscopedData` keeps. One without
- * would be shared by the modes and the accounts, and taken away as left over from before the
- * scopes, at every page that starts.
+ * Every key of the local storage the editor writes goes by `scoped`, whose names never change, or
+ * is one of the few with a name of its own. A key under another name would lose what people have
+ * in their browsers.
  */
 
 const PACKAGES = new URL("../..", import.meta.url).pathname;
@@ -29,19 +28,16 @@ function sources(): { readonly file: string; readonly text: string }[] {
   return found;
 }
 
-/** Keys of the whole device, by the names of their constants: all in `UNSCOPED_KEPT`. */
-const DEVICE_KEYS = new Set([
+/** Keys with names of their own, by the names of their constants. */
+const OWN_NAMES = new Set([
   "PERSIST_ASKED_KEY",
   "PROJECTS_HERE_KEY",
-  "CLEAR_KEY",
   "RELAY_TRUST_KEY",
   "RELAY_PORTS_KEY",
-  "LOCAL_BINDING_KEY",
-  "OFFLINE_HINT_KEY",
 ]);
 
 describe("the keys of the local storage", () => {
-  it("are of the scope of the page, or of the device and kept", () => {
+  it("go by `scoped`, or are of the few with names of their own", () => {
     const wrong: string[] = [];
     const call =
       /\b(?:localStorage|storage\(\)|local\(\))\.(?:getItem|setItem|removeItem)\(\s*([^,)]+)/g;
@@ -49,17 +45,9 @@ describe("the keys of the local storage", () => {
       for (const match of text.matchAll(call)) {
         const key = (match[1] ?? "").trim();
         const isScoped = key.startsWith("scoped(") || key.startsWith("keyOf(");
-        // What remembers the modes, and what takes away what was before, go by keys given.
-        const isGiven = file === "host/src/browser.ts" && key === "key";
-        if (!isScoped && !isGiven && !DEVICE_KEYS.has(key)) wrong.push(`${file}: ${key}`);
+        if (!isScoped && !OWN_NAMES.has(key)) wrong.push(`${file}: ${key}`);
       }
     }
     expect(wrong).toEqual([]);
-  });
-
-  it("of the device are not taken away as left over from before", () => {
-    const browser = readFileSync(join(PACKAGES, "host/src/browser.ts"), "utf8");
-    const kept = /const UNSCOPED_KEPT[^=]*=\s*new Set\(\[([^\]]*)\]/.exec(browser)?.[1] ?? "";
-    for (const name of DEVICE_KEYS) expect(kept).toContain(name);
   });
 });

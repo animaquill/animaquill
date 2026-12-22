@@ -230,7 +230,7 @@ describe("the processes of one user", { timeout: 30_000 }, () => {
   });
 });
 
-describe("what review O5a found", { timeout: 30_000 }, () => {
+describe("the relay at its edges", { timeout: 30_000 }, () => {
   it("binds a session on the project in front at its first call, not at its start", async () => {
     const ports = portsOfTest();
     const link = await linkOf(await loadIdentity(tempFolder()), ports);
@@ -402,7 +402,7 @@ describe("a call that waited at a relay that went", { timeout: 30_000 }, () => {
   });
 });
 
-describe("a call that finds no editor (O5b)", { timeout: 30_000 }, () => {
+describe("a call that finds no editor", { timeout: 30_000 }, () => {
   async function opener(home: string, ports: { first: number; count: number }) {
     const opened: string[] = [];
     const link = new ElectedLink({
@@ -523,7 +523,7 @@ describe("opening the browser", () => {
   });
 });
 
-describe("what review O5b found", { timeout: 30_000 }, () => {
+describe("the notice that a project waits", { timeout: 30_000 }, () => {
   const ORIGIN2 = "https://other.test";
   async function opener(home: string, ports: { first: number; count: number }) {
     const link = new ElectedLink({

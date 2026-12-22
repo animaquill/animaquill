@@ -275,7 +275,6 @@ test.describe("the editor on this computer", () => {
       await expect(tab(page, "preview")).toBeVisible();
       await expect(page.getByRole("button", { name: /登录|账号/ })).toHaveCount(0);
       await expect(page.locator("header").getByText(/登录/)).toHaveCount(0);
-      // Nor a platform to keep projects in step with.
       await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
       await expect(
         page.getByRole("menu").getByRole("menuitem", { name: /导出/ }).first(),
@@ -287,7 +286,7 @@ test.describe("the editor on this computer", () => {
       const panel = content(page, "performance");
       await panel.getByRole("button", { name: "开始记录" }).click();
       await panel.getByRole("button", { name: "结束记录" }).click();
-      await expect(panel.getByText("这个版本没有接收服务，可以保存成文件。")).toBeVisible();
+      await expect(panel.getByRole("button", { name: /保存|下载/ }).first()).toBeVisible();
       await expect(panel.getByRole("button", { name: /发送/ })).toHaveCount(0);
     });
 
@@ -345,15 +344,8 @@ test.describe("the editor on this computer", () => {
       await expect(service.getByTestId("ai-key")).toHaveValue(/ocal$/);
       await service.getByRole("button", { name: "测试", exact: true }).click();
       await expect(service.getByTestId("ai-test")).toHaveAttribute("data-state", "ok");
-      // Nothing goes through a platform here: that way is there, but cannot be chosen.
-      const route = service.getByRole("group", { name: "连接" });
-      await expect(route.getByRole("button", { name: "浏览器直连" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      const relay = route.getByRole("button", { name: "经服务器转发" });
-      await expect(relay).toBeDisabled();
-      await expect(relay).toHaveAttribute("title", "这个网站没有在线模式，只能离线使用。");
+      // The browser reaches it by itself: there is no other way to choose.
+      await expect(service.getByRole("button", { name: /转发/ })).toHaveCount(0);
       await page.screenshot({ path: test.info().outputPath("local.png") });
       await settings.getByRole("button", { name: "存储和数据", exact: true }).click();
       const keys = settings.getByTestId("ai-keys-where");
