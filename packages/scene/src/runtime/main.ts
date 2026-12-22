@@ -531,7 +531,8 @@ function useStage(): void {
   if (scene.stage !== "canvas") return;
   capture = startCapture(enterStage(pixelSizeOf(scene.view, scene.capture)), {
     send: (picture) => postToCompositor({ type: "frame", ...picture }, "*", [picture.image]),
-    report: (code) => problems.report({ kind: "api", code }),
+    report: (code, target) =>
+      problems.report({ kind: "api", code, ...(target !== undefined && { target }) }),
     sleep,
     onScreenFrame: (run) => real.requestFrame(run),
   });

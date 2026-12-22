@@ -10,7 +10,24 @@ const STAGE_TAG = "aq-stage";
 /** What the canvas needs, where nothing of the page reaches. */
 const SHADOW_STYLE =
   `canvas{position:fixed;left:0;top:0;display:block;width:100vw;height:100vh;background:inherit}` +
-  `slot{background:inherit}`;
+  `slot{background:inherit}` +
+  // The background of the page, for when something goes between that and the page. It then paints
+  // none itself, while its code and its transitions still find the one it has.
+  `div{position:absolute;left:0;top:0}` +
+  `canvas:not([data-parted])>div{display:none}` +
+  `canvas[data-parted]>slot::slotted(body){background-clip:border-area!important}`;
+
+/** What makes up a background, all of it but where it is clipped. */
+const BACKGROUND = [
+  "background-color",
+  "background-image",
+  "background-position",
+  "background-size",
+  "background-repeat",
+  "background-origin",
+  "background-attachment",
+  "background-blend-mode",
+] as const;
 
 /**
  * What every page starts with. It comes before anything of the project, so whatever the project
@@ -42,6 +59,8 @@ export function describeDocument({ language, format }: SceneView): void {
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
   readonly body: HTMLElement;
+  /** Has the background of the body while the two are parted, see `partBackground`. */
+  readonly backdrop: HTMLElement;
   /**
    * Gives the canvas other pixels, which wipes it. The box of the canvas on the page stays, and so
    * does everything in it: the browser lays out nothing of the page again.
@@ -52,6 +71,22 @@ export interface Stage {
 export interface PixelSize {
   readonly width: number;
   readonly height: number;
+}
+
+/**
+ * Takes the background of the page apart from the page, or puts it back. This has to be done before
+ * the browser paints a frame, and for every frame: the background may be moving.
+ */
+export function partBackground({ canvas, body, backdrop }: Stage, parted: boolean): void {
+  canvas.toggleAttribute("data-parted", parted);
+  if (!parted) return;
+  const style = getComputedStyle(body);
+  const set = (name: string, value: string) => {
+    if (backdrop.style.getPropertyValue(name) !== value) backdrop.style.setProperty(name, value);
+  };
+  for (const name of BACKGROUND) set(name, style.getPropertyValue(name));
+  set("width", `${body.offsetWidth}px`);
+  set("height", `${body.offsetHeight}px`);
 }
 
 /**
@@ -70,7 +105,9 @@ export function enterStage({ width, height }: PixelSize): Stage {
   canvas.setAttribute("content", "drawable");
   canvas.width = width;
   canvas.height = height;
-  canvas.append(document.createElement("slot"));
+  const backdrop = document.createElement("div");
+  backdrop.setAttribute("drawable", "");
+  canvas.append(backdrop, document.createElement("slot"));
   shadow.append(style, canvas);
   document.documentElement.replaceChild(host, body);
   host.append(body);
@@ -85,6 +122,7 @@ export function enterStage({ width, height }: PixelSize): Stage {
   return {
     canvas,
     body,
+    backdrop,
     resize: (size) => {
       setWidth?.(size.width);
       setHeight?.(size.height);

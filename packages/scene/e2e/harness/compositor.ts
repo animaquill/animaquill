@@ -70,16 +70,21 @@ function wholeOf(painter: OffscreenCanvasRenderingContext2D, image: ImageBitmap)
   return { hash, small: [...small] };
 }
 
-/** What a picture shows, as far as a test wants to know: its middle, and all of it if it asks. */
+/**
+ * What a picture shows, as far as a test wants to know: its middle, two corners and, if it asks, all
+ * of it.
+ */
 function look(frame: number, image: ImageBitmap, compare: boolean | undefined): PictureInfo {
   const { width, height } = image;
   const canvas = new OffscreenCanvas(width, height);
   const painter = canvas.getContext("2d", { willReadFrequently: true });
   painter?.drawImage(image, 0, 0);
-  const middle = painter?.getImageData(width / 2, height / 2, 1, 1).data ?? [];
+  const at = (x: number, y: number) => [...(painter?.getImageData(x, y, 1, 1).data ?? [])];
+  const middle = at(width / 2, height / 2);
+  const corners = [at(1, 1), at(1, height - 2)];
   const whole = compare && painter ? wholeOf(painter, image) : undefined;
   image.close();
-  return { frame, width, height, middle: [...middle], ...whole };
+  return { frame, width, height, middle, corners, ...whole };
 }
 
 const scenes = new Map<number, Scene>();

@@ -58,6 +58,8 @@ export interface PictureInfo {
   readonly height: number;
   /** The color in the middle of it, with its alpha. */
   readonly middle: readonly number[];
+  /** Those at the top left and at the bottom left. */
+  readonly corners: readonly (readonly number[])[];
   /** With `comparePictures`: all of its pixels as one number, to tell whether two are the same. */
   readonly hash?: number;
   /** With `comparePictures`: all of it made very small, as red, green, blue and alpha. */

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScenePicture } from "../protocol.ts";
 import { startCapture } from "./capture.ts";
+import type { layersIn } from "./layers.ts";
 import type { Stage } from "./stage.ts";
 
 function setup({ canCapture = true, makesImages = true } = {}) {
@@ -35,13 +36,25 @@ function setup({ canCapture = true, makesImages = true } = {}) {
   );
   vi.stubGlobal("window", {});
   const body = {} as HTMLElement;
+  const backdrop = {} as HTMLElement;
   const resize = vi.fn();
-  const capture = startCapture({ canvas, body, resize } as unknown as Stage, {
-    send: (picture) => sent.push(picture),
-    report: (code) => reported.push(code),
-    sleep: () => new Promise((resolve) => wake.push(resolve)),
-    onScreenFrame: (run) => screen.push(run),
-  });
+  /** The canvases that go below the page. */
+  const below = new Set<unknown>();
+  const layers = vi.fn<typeof layersIn>((_, canvases) => ({
+    back: canvases.filter((one) => below.has(one)),
+    front: canvases.filter((one) => !below.has(one)),
+  }));
+  const part = vi.fn();
+  const capture = startCapture(
+    { canvas, body, backdrop, resize } as unknown as Stage,
+    {
+      send: (picture) => sent.push(picture),
+      report: (code) => reported.push(code),
+      sleep: () => new Promise((resolve) => wake.push(resolve)),
+      onScreenFrame: (run) => screen.push(run),
+    },
+    { layers, part },
+  );
   /** A frame of the screen and the paint that comes with it, which only something can ask for. */
   const screenFrame = () => {
     for (const run of screen.splice(0)) run();
@@ -56,6 +69,10 @@ function setup({ canCapture = true, makesImages = true } = {}) {
     canvas,
     body,
     resize,
+    backdrop,
+    below,
+    layers,
+    part,
     nested,
     sent,
     reported,
@@ -184,16 +201,55 @@ describe("taking a picture", () => {
       const order = (fake: { mock: { invocationCallOrder: readonly number[] } }) =>
         fake.mock.invocationCallOrder[0] as number;
       expect(order(context.drawElementImage as never)).toBeLessThan(order(context.drawImage));
-      expect(reported).toEqual(["canvas-layer"]);
+      // There is nothing wrong with a canvas by itself, only with what it covers, see `layersIn`.
+      expect(reported).toEqual([]);
+    });
+
+    it("draws one that belongs below the page between that and its background", async () => {
+      const { capture, context, canvas, body, backdrop, below, nested, part, paint } = setup();
+      const [first, second] = [inner({}, { opacity: "0.5" }), inner({})];
+      nested.push(first, second);
+      below.add(first);
+      const alphas: number[] = [];
+      const drawn: unknown[] = [];
+      for (const draw of [context.drawElementImage, context.drawImage]) {
+        draw?.mockImplementation((what: unknown) => {
+          drawn.push(what);
+          alphas.push(context.globalAlpha);
+        });
+      }
+      const taking = capture?.take(7);
+      // The browser has to know about the background before it paints.
+      expect(part).toHaveBeenCalledWith(expect.objectContaining({ canvas }), true);
+      expect(part.mock.invocationCallOrder[0]).toBeLessThan(
+        canvas.requestPaint.mock.invocationCallOrder[0] as number,
+      );
+      paint();
+      await taking;
+      expect(drawn).toEqual([backdrop, first, body, second]);
+      expect(alphas).toEqual([1, 0.5, 1, 1]);
     });
 
     it("keeps its opacity", async () => {
       const { capture, context, nested, paint } = setup();
       nested.push(inner({}, { opacity: "0.25" }));
+      const alphas: number[] = [];
+      context.drawImage.mockImplementation(() => alphas.push(context.globalAlpha));
       const taking = capture?.take(7);
       paint();
       await taking;
-      expect(context.globalAlpha).toBe(0.25);
+      expect(alphas).toEqual([0.25]);
+    });
+
+    it("fades with what it is in", async () => {
+      const { capture, context, nested, paint } = setup();
+      nested.push(inner({}, { opacity: "0.5", parentElement: { opacity: "0.5" } }));
+      const alphas: number[] = [];
+      context.drawImage.mockImplementation(() => alphas.push(context.globalAlpha));
+      const taking = capture?.take(7);
+      paint();
+      await taking;
+      expect(alphas).toEqual([0.25]);
     });
 
     it("leaves out what has no box or no pixels, and says nothing", async () => {

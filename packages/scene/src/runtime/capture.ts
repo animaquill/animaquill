@@ -1,5 +1,6 @@
 import type { ScenePicture } from "../protocol.ts";
-import type { PixelSize, Stage } from "./stage.ts";
+import { layersIn, type CanvasLayers } from "./layers.ts";
+import { partBackground, type PixelSize, type Stage } from "./stage.ts";
 
 /**
  * How long a picture waits for the browser to paint. A frame that is hidden gets no paint at all,
@@ -18,7 +19,11 @@ interface CaptureContext extends CanvasRenderingContext2D {
 
 export interface CaptureHooks {
   send(picture: ScenePicture): void;
-  report(code: "canvas-layer" | "capture-failed" | "capture-timeout"): void;
+  /** The target is the canvas it is about, by its id if it has one. */
+  report(
+    code: "canvas-layer" | "canvas-style" | "capture-failed" | "capture-timeout",
+    target?: string,
+  ): void;
   /** Real time, for waiting on the browser. */
   sleep(ms: number): Promise<void>;
   /** Runs something on the next frame of the screen, whenever that comes. */
@@ -46,9 +51,12 @@ export interface Capture {
  * own scene looks like, and that is up to it anyway.
  */
 export function startCapture(
-  { canvas, body, resize }: Stage,
+  stage: Stage,
   hooks: CaptureHooks,
+  /** What the page itself has to say is separate, because only a browser knows. */
+  { layers = layersIn, part = partBackground } = {},
 ): Capture | undefined {
+  const { canvas, body, backdrop, resize } = stage;
   const context = canvas.getContext("2d") as CaptureContext | null;
   if (!context || !("drawElementImage" in context) || !("requestPaint" in canvas)) return undefined;
   const { requestPaint } = canvas as CaptureCanvas;
@@ -66,41 +74,71 @@ export function startCapture(
     run?.();
   });
 
-  /**
-   * Whether a canvas in a page gets captured depends on what kind it is and on the graphics card, so
-   * it is left out of that for all of them, see `stageStyle`. They go on top of the page instead,
-   * where it says they are. That takes no more than their box and their opacity, and what is above
-   * one in the page ends up below it.
-   */
-  const drawCanvases = () => {
-    const scale = canvas.width / innerWidth;
-    let drawn = false;
+  /** The canvases of the page that have something to draw. */
+  const canvasesNow = () => {
     // This list is kept up to date by the browser, so a frame only pays for the canvases there are.
-    for (const nested of document.getElementsByTagName("canvas")) {
-      if (nested === canvas || nested.width === 0 || nested.height === 0) continue;
-      const { left, top, width, height } = nested.getBoundingClientRect();
-      if (width === 0 || height === 0) continue;
-      context.globalAlpha = Number(getComputedStyle(nested).opacity);
-      context.drawImage(nested, left * scale, top * scale, width * scale, height * scale);
-      drawn = true;
-    }
-    if (drawn) hooks.report("canvas-layer");
+    const all = [...document.getElementsByTagName("canvas")];
+    return all.filter((nested) => {
+      if (nested === canvas || nested.width === 0 || nested.height === 0) return false;
+      const { width, height } = nested.getBoundingClientRect();
+      return width > 0 && height > 0;
+    });
   };
 
-  const draw = () => {
+  /** How much of something shows through all that it is in. */
+  const opacityOf = (element: Element) => {
+    let opacity = 1;
+    for (let at: Element | null | undefined = element; at; at = at.parentElement) {
+      opacity *= Number(getComputedStyle(at).opacity);
+      if (at === body) break;
+    }
+    return opacity;
+  };
+
+  /**
+   * Whether a canvas in a page gets captured depends on what kind it is and on the graphics card, so
+   * it is left out of that for all of them, see `stageStyle`. They go under the page or on top of it
+   * instead, see `layersIn`, where it says they are.
+   */
+  const drawCanvases = (canvases: readonly HTMLCanvasElement[]) => {
+    const scale = canvas.width / innerWidth;
+    for (const nested of canvases) {
+      const { left, top, width, height } = nested.getBoundingClientRect();
+      context.globalAlpha = opacityOf(nested);
+      context.drawImage(nested, left * scale, top * scale, width * scale, height * scale);
+    }
+    context.globalAlpha = 1;
+  };
+
+  /** Before the browser paints, because the background may have to leave the page for this. */
+  const arrange = (): CanvasLayers => {
+    const canvases = canvasesNow();
+    const arranged =
+      canvases.length === 0 ? { back: [], front: [] } : layers(body, canvases, hooks.report);
+    part(stage, arranged.back.length > 0);
+    return arranged;
+  };
+
+  const draw = ({ back, front }: CanvasLayers) => {
     if (size) resize(size);
     size = undefined;
     reset.call(context);
+    if (back.length > 0) {
+      context.globalAlpha = opacityOf(body);
+      drawElementImage.call(context, backdrop, 0, 0);
+      drawCanvases(back);
+    }
     drawElementImage.call(context, body, 0, 0);
-    drawCanvases();
+    drawCanvases(front);
   };
 
   /** Whether the canvas holds what the document shows now. */
   const drawn = () =>
     new Promise<boolean>((resolve) => {
+      const arranged = arrange();
       onPaint = () => {
         try {
-          draw();
+          draw(arranged);
           resolve(true);
         } catch {
           hooks.report("capture-failed");

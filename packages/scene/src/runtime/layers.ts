@@ -1,0 +1,246 @@
+/**
+ * Which canvases of a page go below its HTML. A picture has every canvas as a layer of its own,
+ * under all of the HTML or over all of it, see `startCapture`. So this works out where the browser
+ * would paint each of them: one with nothing of the page below it is right at the bottom, one with
+ * nothing above it is right at the top, and only what is in between two pieces of HTML cannot be.
+ *
+ * It goes by how the page is made and not by what shows on a frame. Something that fades in, or
+ * moves away, would have a canvas change its place in the middle of a scene.
+ */
+
+/** What an element is for where it gets painted. */
+export interface Painted {
+  readonly parent: Painted | undefined;
+  /** `z-index`, or undefined for `auto`. Only what is positioned, or in a flex box, goes by it. */
+  readonly z: number | undefined;
+  /** Out of the flow for painting: positioned, or something that makes a stacking context. */
+  readonly raised: boolean;
+  /** What is in it stays in it: a stacking context. */
+  readonly closed: boolean;
+  /** Something to see of its own: text, a picture, a background, a border. */
+  readonly shows: boolean;
+  /** Text and pictures get painted over all backgrounds that are in the flow with them. */
+  readonly inline: boolean;
+}
+
+/** Below what is in the flow, in the flow, and over it: `z-index` of 0 is over it already. */
+const IN_FLOW = -0.5;
+
+/** Where something gets painted among all others, to compare part by part. */
+type Place = readonly number[];
+
+/** The order of painting of CSS 2.1, appendix E, without floats. `order` is that of the page. */
+function placeOf(element: Painted, order: ReadonlyMap<Painted, number>): Place {
+  const raised: Painted[] = [];
+  for (let at: Painted | undefined = element; at; at = at.parent) {
+    // One that is raised has its place in the nearest stacking context, and passes by all that is
+    // raised without being one.
+    if (at.raised && (raised.length === 0 || at.closed)) raised.unshift(at);
+  }
+  const place = raised.flatMap((at) => [at.z ?? 0, order.get(at) as number]);
+  // Its own background comes before all that is in it, also before what is below the flow there.
+  if (raised.at(-1) === element) return [...place, Number.NEGATIVE_INFINITY];
+  return [...place, IN_FLOW, element.inline ? 1 : 0, order.get(element) as number];
+}
+
+function compare(a: Place, b: Place): number {
+  for (let at = 0; at < Math.min(a.length, b.length); at += 1) {
+    const [one, other] = [a[at] as number, b[at] as number];
+    if (one !== other) return one - other;
+  }
+  return a.length - b.length;
+}
+
+export interface PlacedCanvas<T extends Painted> {
+  readonly canvas: T;
+  /** Below all of the page, and else over all of it. */
+  readonly back: boolean;
+  /** What the page has over it, and the picture below it. */
+  readonly covers: readonly T[];
+}
+
+/**
+ * Where each canvas goes, those that are painted first coming first. The elements come in the order
+ * of the page. The page can say `back` itself, and is then right.
+ */
+export function placeCanvases<T extends Painted>(
+  canvases: ReadonlyMap<T, { readonly back: boolean }>,
+  elements: readonly T[],
+): readonly PlacedCanvas<T>[] {
+  const order = new Map<Painted, number>(elements.map((element, index) => [element, index]));
+  const places = new Map(elements.map((element) => [element, placeOf(element, order)]));
+  const byPlace = (a: T, b: T) => compare(places.get(a) as Place, places.get(b) as Place);
+  const shown = elements.filter((element) => element.shows && !canvases.has(element));
+  return [...canvases.keys()].toSorted(byPlace).map((canvas) => {
+    const back =
+      canvases.get(canvas)?.back === true || shown.every((element) => byPlace(element, canvas) > 0);
+    const covers = back ? [] : shown.filter((element) => byPlace(element, canvas) > 0);
+    return { canvas, back, covers };
+  });
+}
+
+/** `<canvas data-aq-layer="back">` */
+const LAYER_ATTRIBUTE = "data-aq-layer";
+
+/** A page with more elements than this is not looked through on every frame. */
+const MAX_ELEMENTS = 2000;
+
+/** Elements that are something to see without a word of text in them. */
+const PICTURES =
+  "img,svg,video,picture,iframe,object,embed,input,textarea,select,button,progress,meter,hr,math";
+
+/** What never gets painted. */
+const UNPAINTED = "script,style,template,link,meta,title,noscript,source,track";
+
+interface PaintedElement extends Painted {
+  readonly element: Element;
+}
+
+const CLEAR = /^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/;
+
+const isSet = (value: string, unset = "none") => value !== "" && value !== unset;
+
+function hasBox(style: CSSStyleDeclaration): boolean {
+  return (
+    !CLEAR.test(style.backgroundColor) ||
+    isSet(style.backgroundImage) ||
+    isSet(style.boxShadow) ||
+    [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+      // A border without a style has no width.
+      .some((width) => Number.parseFloat(width) > 0)
+  );
+}
+
+const hasText = (element: Element) =>
+  [...element.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && (node.nodeValue ?? "").trim() !== "",
+  );
+
+const hasPseudo = (element: Element) =>
+  ["::before", "::after"].some((pseudo) => {
+    const { content } = getComputedStyle(element, pseudo);
+    return content !== "none" && content !== "normal";
+  });
+
+/** Whether something makes a stacking context, but for `opacity`: that comes and goes in a fade. */
+const isContext = (style: CSSStyleDeclaration) =>
+  isSet(style.transform) ||
+  isSet(style.translate) ||
+  isSet(style.rotate) ||
+  isSet(style.scale) ||
+  isSet(style.filter) ||
+  isSet(style.perspective) ||
+  isSet(style.clipPath) ||
+  isSet(style.maskImage) ||
+  isSet(style.mixBlendMode, "normal") ||
+  style.isolation === "isolate";
+
+/** All of the page, or undefined when that is too much to look at. */
+function paintedIn(body: HTMLElement): readonly PaintedElement[] | undefined {
+  const known = new Map<Element, PaintedElement>();
+  const all: PaintedElement[] = [];
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, (node) => {
+    const element = node as Element;
+    const inside = element.parentElement?.closest("svg,canvas,picture,math,object") ?? null;
+    if (inside && body.contains(inside)) return NodeFilter.FILTER_REJECT;
+    return element.matches(UNPAINTED) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+  });
+  while (walker.nextNode()) {
+    if (all.length >= MAX_ELEMENTS) return undefined;
+    const element = walker.currentNode as Element;
+    const container = element.parentElement as Element;
+    const parent = known.get(container);
+    const style = getComputedStyle(element);
+    const positioned = style.position !== "static";
+    const z = style.zIndex === "auto" ? undefined : Number(style.zIndex);
+    const ordered =
+      z !== undefined && (positioned || /flex|grid/.test(getComputedStyle(container).display));
+    const context = isContext(style);
+    const content = element.matches(PICTURES) || hasText(element) || element.shadowRoot !== null;
+    const inline = content || element.localName === "canvas";
+    const painted: PaintedElement = {
+      element,
+      parent,
+      z: ordered ? z : undefined,
+      raised: positioned || ordered || context,
+      closed: ordered || context || /fixed|sticky/.test(style.position),
+      shows: content || hasBox(style) || hasPseudo(element),
+      inline,
+    };
+    known.set(element, painted);
+    all.push(painted);
+    // The background of what has text in it is painted before a canvas in the flow, the text after.
+    if (content && !painted.raised && hasBox(style)) all.push({ ...painted, inline: false });
+  }
+  return all;
+}
+
+/** What says in the problems of the scene which canvas it is. */
+const nameOf = (canvas: Element) => (canvas.id === "" ? "" : `#${canvas.id}`);
+
+/** What CSS does to a canvas or to what is around it, and a picture of it has nothing of. */
+function losesStyle(canvas: Element, body: Element): boolean {
+  for (let at: Element | null = canvas; at; at = at === body ? null : at.parentElement) {
+    const { filter, mixBlendMode, maskImage, transform, rotate } = getComputedStyle(at);
+    // A property with keyframes can be at zero, and then it is there and does nothing.
+    const turned = isSet(rotate) && Number.parseFloat(rotate) !== 0;
+    const filtered = isSet(filter) && filter !== "blur(0px)";
+    if (filtered || turned || isSet(mixBlendMode, "normal") || isSet(maskImage)) return true;
+    if (!isSet(transform)) continue;
+    const { b, c, is2D } = new DOMMatrixReadOnly(transform);
+    if (!is2D || Math.abs(b) > 1e-6 || Math.abs(c) > 1e-6) return true;
+  }
+  return false;
+}
+
+function overlap(a: Element, b: Element): boolean {
+  const one = a.getBoundingClientRect();
+  const other = b.getBoundingClientRect();
+  return (
+    one.left < other.right &&
+    other.left < one.right &&
+    one.top < other.bottom &&
+    other.top < one.bottom
+  );
+}
+
+export interface CanvasLayers {
+  /** Under all of the page but its background, in the order of painting. */
+  readonly back: readonly HTMLCanvasElement[];
+  readonly front: readonly HTMLCanvasElement[];
+}
+
+/** Reads from the page which canvases go below it, and says what a picture cannot show. */
+export function layersIn(
+  body: HTMLElement,
+  canvases: readonly HTMLCanvasElement[],
+  report: (code: "canvas-layer" | "canvas-style", canvas: string) => void,
+): CanvasLayers {
+  for (const canvas of canvases) {
+    if (losesStyle(canvas, body)) report("canvas-style", nameOf(canvas));
+  }
+  const saysBack = (canvas: Element) => canvas.getAttribute(LAYER_ATTRIBUTE) === "back";
+  const own = canvases.filter(saysBack);
+  const others = canvases.filter((canvas) => !saysBack(canvas));
+  const elements = others.length === 0 ? undefined : paintedIn(body);
+  if (!elements) return { back: own, front: others };
+  const wanted = new Set<Element>(canvases);
+  const found = elements.filter(({ element }) => wanted.has(element));
+  const placed = placeCanvases(
+    new Map(found.map((painted) => [painted, { back: saysBack(painted.element) }])),
+    elements,
+  );
+  for (const { canvas, covers } of placed) {
+    const covered = covers.some(
+      ({ element }) =>
+        element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        overlap(element, canvas.element),
+    );
+    if (covered) report("canvas-layer", nameOf(canvas.element));
+  }
+  const those = (side: boolean) =>
+    placed
+      .filter(({ back }) => back === side)
+      .map(({ canvas }) => canvas.element as HTMLCanvasElement);
+  return { back: those(true), front: those(false) };
+}

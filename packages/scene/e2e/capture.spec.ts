@@ -292,7 +292,90 @@ test.describe("capture", () => {
         </script>`,
       );
       expect(await middleOf(scene)).toEqual([255, 0, 0, 255]);
-      expect((await scene.problems()).map(({ code }) => code)).toContain("canvas-layer");
+      // It covers nothing, so there is nothing to say.
+      expect(await scene.problems()).toEqual([]);
+    });
+
+    const PAINTED = `<script>
+      for (const nested of document.querySelectorAll("canvas")) {
+        const painter = nested.getContext("2d");
+        painter.fillStyle = nested.dataset.color ?? "#f00";
+        painter.fillRect(0, 0, nested.width, nested.height);
+      }
+    </script>`;
+    const BOX = `position:absolute;left:25%;top:25%;width:50%;height:50%;background:#0f0`;
+
+    test("draws one that everything else is over below the page, over its background", async ({
+      page,
+    }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><style>body { background: linear-gradient(#00f, #00f) }</style>
+        <canvas width="64" height="64" style="position:absolute;left:0;top:0;width:100%;height:50%"></canvas>
+        <div style="${BOX}"></div>${PAINTED}`,
+      );
+      expect(await middleOf(scene)).toEqual([0, 255, 0, 255]);
+      const corners = (await scene.info()).pictures.at(-1)?.corners;
+      expect(corners).toEqual([
+        [255, 0, 0, 255],
+        [0, 0, 255, 255],
+      ]);
+      expect(await scene.problems()).toEqual([]);
+      // Its code still finds the background it gave the page.
+      expect(await scene.read(() => getComputedStyle(document.body).backgroundImage)).toContain(
+        "rgb(0, 0, 255)",
+      );
+    });
+
+    test("draws one below the page that says so, and leaves the others on top", async ({
+      page,
+    }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><div style="${BOX}"></div>
+        <canvas data-aq-layer="back" width="64" height="64" style="${FULL}"></canvas>${PAINTED}`,
+      );
+      expect(await middleOf(scene)).toEqual([0, 255, 0, 255]);
+      expect((await scene.info()).pictures.at(-1)).toMatchObject({
+        corners: [
+          [255, 0, 0, 255],
+          [255, 0, 0, 255],
+        ],
+      });
+      expect(await scene.problems()).toEqual([]);
+    });
+
+    test("says which one covers HTML that belongs over it", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><div style="${FULL};background:#00f"></div>
+        <canvas id="dots" width="64" height="64" style="${FULL}"></canvas>
+        <div style="${BOX}"></div>${PAINTED}`,
+      );
+      expect(await middleOf(scene)).toEqual([255, 0, 0, 255]);
+      expect(await scene.problems()).toMatchObject([{ code: "canvas-layer", target: "#dots" }]);
+    });
+
+    test("says when CSS does something to one that a picture has nothing of", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><div style="position:absolute;inset:0;filter:blur(2px)">
+        <canvas width="64" height="64" style="${FULL}"></canvas></div>${PAINTED}`,
+      );
+      await middleOf(scene);
+      expect(await scene.problems()).toMatchObject([{ code: "canvas-style" }]);
+    });
+
+    test("moves the background along while one is below the page", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `${FADE}<canvas width="8" height="8" style="position:absolute;left:0;top:0"></canvas>
+        <p>over it</p>${PAINTED}`,
+      );
+      await scene.seek(30);
+      const [red = 0] = (await scene.info()).pictures.at(-1)?.middle ?? [];
+      expect(red).toBeGreaterThan(120);
+      expect(red).toBeLessThan(136);
     });
 
     test("shows a WebGL canvas, also long after it drew", async ({ page }) => {
