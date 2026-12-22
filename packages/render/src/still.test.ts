@@ -37,6 +37,8 @@ const scene = (id = "scene") =>
     entry: "index.html",
     runtime: 1,
     seed: 1,
+    libraries: [],
+    fonts: [],
     assets: [],
     params: [],
   });

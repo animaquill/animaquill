@@ -77,6 +77,10 @@ export function describeFailure(
   if (failure.reason === "scene-frame") {
     return t("export.failure.sceneFrame", { name, wanted: failure.wanted, ...plain });
   }
+  if (failure.reason === "library") {
+    const libraries = failure.libraries.join("、");
+    return t("export.failure.library", { name, libraries, ...plain });
+  }
   if (failure.reason === "transition") return t("export.failure.transition", { name, ...plain });
   if (failure.reason === "not-done") {
     if (failure.use === "effect") return t("export.failure.effect", { name, ...plain });

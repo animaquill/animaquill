@@ -33,7 +33,7 @@ import {
 } from "@animaquill/tools";
 import { Emitter } from "../workbench/emitter.ts";
 import type { SceneEars } from "../export/compositor.ts";
-import { isOnlyNote, sceneProblem } from "../problems/list.ts";
+import { sceneProblem } from "../problems/list.ts";
 
 /**
  * The frames AI looks at in the browser: rendered as the export renders them, in compositors of
@@ -200,7 +200,6 @@ class Heard implements SceneEars {
   problem: SceneEars["problem"] = (id, revision, problem) => {
     const shown = this.sceneOf(id);
     if (!shown || shown.source.revision !== revision || PASSING.has(problem.code ?? "")) return;
-    if (isOnlyNote(problem)) return;
     const { layer, source } = shown;
     const { num, den } = this.#plan.scenes.fps;
     // On its first frame before anything was asked of it, it was only loading.

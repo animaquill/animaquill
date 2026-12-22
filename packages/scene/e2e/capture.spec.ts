@@ -345,6 +345,20 @@ test.describe("capture", () => {
       expect(await scene.problems()).toEqual([]);
     });
 
+    test("says when a background hides one that goes below the page", async ({ page }) => {
+      const over = (background: string) => `<!doctype html>
+        <div style="${FULL};background:${background}">
+        <canvas id="dots" data-aq-layer="back" width="64" height="64" style="${FULL}"></canvas>
+        <b>over it</b></div>${PAINTED}`;
+      const hidden = await pageScene(page, over("linear-gradient(#00f, #00f)"));
+      expect(await middleOf(hidden)).toEqual([0, 0, 255, 255]);
+      expect(await hidden.problems()).toMatchObject([{ code: "canvas-hidden", target: "#dots" }]);
+      // One that lets it through does not, and one over a part of it is in the test before this.
+      const shown = await pageScene(page, over("rgba(0, 0, 255, 0.5)"));
+      await middleOf(shown);
+      expect(await shown.problems()).toEqual([]);
+    });
+
     test("says which one covers HTML that belongs over it", async ({ page }) => {
       const scene = await pageScene(
         page,

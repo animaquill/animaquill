@@ -6,6 +6,7 @@ import {
   type Value,
   type ValueType,
 } from "@animaquill/schema";
+import { fontsNamedIn, librariesNamedIn } from "@animaquill/scene-kit";
 import { entryOf, type ProjectState } from "./model.ts";
 import { isIdPart, paramDefault, zeroOf } from "./registration.ts";
 
@@ -33,6 +34,10 @@ export interface SceneSource {
   /** Changes when anything the scene gets changes, and only then. */
   readonly revision: string;
   readonly assets: readonly SceneAsset[];
+  /** The built-in libraries its code imports, by id with the version, such as `three@0.188.0`. */
+  readonly libraries: readonly string[];
+  /** The built-in fonts it names, by id. Their files come along the way those of a library do. */
+  readonly fonts: readonly string[];
   /** What `scene.json` declares. Clips give them values with `param.<id>`. */
   readonly params: readonly SceneParam[];
   /** What its random numbers come from. A clip that gets cut in two goes on as it was. */
@@ -88,6 +93,8 @@ interface FileFacts {
   readonly text: string;
   readonly hash: string;
   readonly assets: readonly string[];
+  readonly libraries: readonly string[];
+  readonly fonts: readonly string[];
 }
 
 /**
@@ -123,6 +130,8 @@ class FileIndex {
             text,
             hash: hashOfText(text),
             assets: assetsNamedIn(text),
+            libraries: librariesNamedIn(text),
+            fonts: fontsNamedIn(text),
           };
     this.#facts.set(path, facts);
     return facts;
@@ -206,6 +215,16 @@ function assetsOf(
   });
 }
 
+/** What is built in that some files name, each once. */
+function builtInOf(
+  state: ProjectState,
+  paths: readonly string[],
+  kind: "libraries" | "fonts",
+): readonly string[] {
+  const files = indexOf(state.files);
+  return [...new Set(paths.flatMap((path) => files.factsOf(path)[kind]))].toSorted();
+}
+
 /**
  * What in the code of a project asks for an asset: a file that names it, or a parameter that starts
  * out with it. Dead code counts, because nothing can tell. What code works out cannot be found.
@@ -243,7 +262,10 @@ export function sceneSourceOf(state: ProjectState, scene: string): SceneSource |
   const { runtime } = manifest;
   const content = revisionOfFiles(state, paths);
   const params = paramsOf(manifest);
-  const revision = hashOfText(JSON.stringify([entry, runtime, content, assets, params]));
+  const libraries = builtInOf(state, paths, "libraries");
+  const fonts = builtInOf(state, paths, "fonts");
+  const made = [entry, runtime, content, assets, params, libraries, fonts];
+  const revision = hashOfText(JSON.stringify(made));
   const kept = sources.get(scene) ?? new Map<string, SceneSource>();
   sources.set(scene, kept);
   const known = kept.get(revision);
@@ -260,6 +282,8 @@ export function sceneSourceOf(state: ProjectState, scene: string): SceneSource |
     runtime,
     revision,
     assets,
+    libraries,
+    fonts,
     params,
     seed: Number.parseInt(hashOfText(scene).slice(0, 6), 36),
   };

@@ -22,6 +22,8 @@ export type StillFailure =
       /** The frame of the picture it does have. */
       readonly got?: number;
     }
+  /** What its scene imports of the built-in libraries could not be loaded, by id. */
+  | { readonly reason: "library"; readonly layer: string; readonly libraries: readonly string[] }
   /** The encoder of an export failed, which may be the graphics card, and is no fault of the project. */
   | { readonly reason: "encoder"; readonly message: string }
   /**

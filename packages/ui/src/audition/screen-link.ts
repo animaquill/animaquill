@@ -122,6 +122,6 @@ export class ScreenLink {
   async #sendScene(scene: string, revision: string): Promise<void> {
     const { plan, media } = this.#options;
     const content = await sceneContent(plan.state, this.#plan, { scene, revision }, media);
-    if (content) this.#send(content);
+    if (content) this.#send(content.message);
   }
 }

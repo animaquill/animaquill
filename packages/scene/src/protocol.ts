@@ -267,7 +267,7 @@ export interface SceneText extends SceneRect {
   readonly loose?: boolean;
   /** Something with a surface of its own lies over it. */
   readonly covered?: boolean;
-  /** A canvas of the page is where it is, and the page has the text in front: the picture does not. */
+  /** A canvas is where it is that the picture has over the page, though the page has the text in front. */
   readonly underCanvas?: boolean;
   /** All of it is laid out outside of the page, and nothing is there to bring it in. */
   readonly outside?: boolean;

@@ -21,7 +21,7 @@ export interface CaptureHooks {
   send(picture: ScenePicture): void;
   /** The target is the canvas it is about, by its id if it has one. */
   report(
-    code: "canvas-layer" | "canvas-style" | "capture-failed" | "capture-timeout",
+    code: "canvas-hidden" | "canvas-layer" | "canvas-style" | "capture-failed" | "capture-timeout",
     target?: string,
   ): void;
   /** Real time, for waiting on the browser. */

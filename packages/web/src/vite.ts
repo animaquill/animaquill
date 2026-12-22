@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCENE_PAGE_PATH, scenePage } from "@animaquill/scene/policy";
 import { sceneRuntime } from "@animaquill/scene/vite";
+import { sceneKit } from "@animaquill/scene-kit/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin, PluginOption } from "vite";
 import { thirdPartyLicenses } from "./licenses.ts";
@@ -112,6 +113,7 @@ export function webApp(options: WebAppOptions): PluginOption[] {
   return [
     react(),
     sceneRuntime(options.minify === undefined ? undefined : { minify: options.minify }),
+    sceneKit(),
     pages,
     licenses.main,
   ];

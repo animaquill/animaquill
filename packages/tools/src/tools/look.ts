@@ -383,6 +383,11 @@ function failureWords(
         text: `the scene of ${clipWords} did not give its frame ${failure.wanted}`,
         ...names,
       };
+    case "library":
+      return {
+        text: `the scene of ${clipWords} imports ${failure.libraries.join(", ")}, which the editor could not load: it is offline, and these were not used on this computer before`,
+        ...names,
+      };
     case "encoder":
     case "failed":
       return { text: `drawing failed in this browser: ${failure.message}` };

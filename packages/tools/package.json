@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@animaquill/core": "workspace:*",
+    "@animaquill/scene-kit": "workspace:*",
     "@animaquill/schema": "workspace:*",
     "acorn": "8.19.0",
     "zod": "4.6.7"

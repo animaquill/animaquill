@@ -1,4 +1,4 @@
-import type { SceneParam } from "@animaquill/core";
+import type { SceneApiCode, SceneParam } from "@animaquill/core";
 import { compileChannel, sample, type Channel } from "@animaquill/core/curve";
 import {
   REGISTRATION_LIMITS,
@@ -89,7 +89,7 @@ export class ClipValues {
 }
 
 /** Says what is wrong, with where the project called from when that is known. */
-export type ContentReport = (code: string, target?: string) => void;
+export type ContentReport = (code: SceneApiCode, target?: string) => void;
 
 /** What a property given as nothing but a value is: the value is its default, and says its type. */
 function typeOfValue(value: unknown): ValueType | undefined {

@@ -123,10 +123,11 @@ describe("the manual", () => {
 
 /**
  * What the format has no more, and what it keeps and nothing follows yet: whatever AI writes by its
- * tools and its manual does something, so neither names any of it.
+ * tools and its manual does something, so neither names any of it. The libraries that scenes import are
+ * something else than those a project was once linked to.
  */
 const DOES_NOTHING =
-  /sectionFit|section fit|overrides|locales\/|字符串表|差异文件|string table|\{\s*"string"|beatGrid|"?\bsends\b"?:|\bbuses\b|librar(y|ies)|素材库|"music" clip|music\/|transitions\/|"resource"|"presets"/i;
+  /sectionFit|section fit|overrides|locales\/|字符串表|差异文件|string table|\{\s*"string"|beatGrid|"?\bsends\b"?:|\bbuses\b|libraries\.(lock\.)?json|\blibrary\.\w|asset librar(y|ies)|素材库|"music" clip|music\/|transitions\/|"resource"|"presets"/i;
 
 describe("what does nothing", () => {
   it("is in no page of the manual, and in no tool", async () => {

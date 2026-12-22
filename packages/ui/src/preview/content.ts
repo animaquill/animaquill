@@ -6,8 +6,14 @@ import {
   type SceneSource,
 } from "@animaquill/core";
 import type { ToCompositor } from "@animaquill/render";
+import { editorBuiltIns, type BuiltInFiles } from "./built-in.ts";
 
-type SceneContent = Extract<ToCompositor, { type: "scene-files" }>;
+export interface SceneContent {
+  /** What goes to the compositor. */
+  readonly message: Extract<ToCompositor, { type: "scene-files" }>;
+  /** The built-in libraries and fonts that could not be had, by id: there was no network. */
+  readonly missing: readonly string[];
+}
 
 /** Whether a plan shows a scene in this state of the project. */
 function sourceIn(plan: RenderPlan | undefined, scene: string, revision: string) {
@@ -19,12 +25,16 @@ function sourceIn(plan: RenderPlan | undefined, scene: string, revision: string)
   return undefined;
 }
 
-/** A scene only gets what the plan says is its own, however it asks. */
+/**
+ * A scene only gets what the plan says is its own, however it asks. The preview, exports and the
+ * pictures for AI all have it from here.
+ */
 export async function sceneContent(
   state: ProjectState,
   plan: RenderPlan | undefined,
   { scene, revision }: Pick<SceneSource, "scene" | "revision">,
   mediaOf: (hash: string) => Promise<Blob | undefined>,
+  builtIns: BuiltInFiles = editorBuiltIns,
 ): Promise<SceneContent | undefined> {
   const source = sourceIn(plan, scene, revision);
   if (!source) return undefined;
@@ -32,12 +42,21 @@ export async function sceneContent(
     sceneFilesOf(state, scene).map((path) => [path, new Blob([entryOf(state.files, path) ?? ""])]),
   );
   const assets = new Map<string, Blob>();
-  await Promise.all(
-    source.assets.map(async ({ id, file }) => {
+  const missing: string[] = [];
+  await Promise.all([
+    ...[...source.libraries, ...source.fonts].map(async (id) => {
+      try {
+        for (const [path, file] of await builtIns(id)) files.set(path, file);
+      } catch {
+        missing.push(id);
+      }
+    }),
+    ...source.assets.map(async ({ id, file }) => {
       // The scene says so itself when it asks for one that is not there, and it can run without it.
       const media = await mediaOf(file).catch(() => undefined);
       if (media) assets.set(id, media);
     }),
-  );
-  return { type: "scene-files", scene, revision, files, assets };
+  ]);
+  const message = { type: "scene-files", scene, revision, files, assets } as const;
+  return { message, missing: missing.toSorted() };
 }

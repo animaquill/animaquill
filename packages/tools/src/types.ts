@@ -310,6 +310,7 @@ export type LookFailure =
       readonly wanted: number;
       readonly got?: number;
     }
+  | { readonly reason: "library"; readonly layer: string; readonly libraries: readonly string[] }
   | { readonly reason: "encoder" | "failed"; readonly message: string }
   | { readonly reason: "graphics" }
   | { readonly reason: "compositor" }

@@ -18,6 +18,7 @@
   "dependencies": {
     "@animaquill/render": "workspace:*",
     "@animaquill/scene": "workspace:*",
+    "@animaquill/scene-kit": "workspace:*",
     "@animaquill/ui": "workspace:*",
     "@vitejs/plugin-react": "6.2.1"
   },

@@ -105,7 +105,7 @@ function issueText(issue: PictureIssue): string {
     case "contrast":
       return `${text} has contrast ${issue.contrast}:1 with what is behind it: hard to see below 3`;
     case "canvas":
-      return `${text} does not show: a canvas lies over it. Every canvas of a scene is over its HTML, whatever z-index says: draw the text on the canvas, or use <svg> or CSS in place of the canvas, or put the canvas in a scene of its own below`;
+      return `${text} does not show: a canvas lies over it, because the page has something below that canvas: data-aq-layer="back" on the <canvas> puts it behind all of the page, with the background below it on <body>; or draw the text on the canvas, or use <svg> in place of the canvas`;
     case "outside":
       return `${text} never shows: all of it is ${issue.side ? `past the ${issue.side} edge of the picture` : "outside of its clip"} for as long as its clip is on`;
     case "font":

@@ -371,7 +371,7 @@ test("tells of text that never shows: outside of the picture, and behind a canva
 }) => {
   test.setTimeout(240_000);
   const covered = doc(
-    `<h1 style="position:absolute;left:200px;top:400px;margin:0;font-size:96px;z-index:10">被画布盖住的标题</h1><canvas id="c" width="1920" height="1080" style="position:absolute;left:0;top:0"></canvas><script>const g=document.getElementById("c").getContext("2d");aq.frame(()=>{const s=g.createLinearGradient(0,0,0,1080);s.addColorStop(0,"#203050");s.addColorStop(1,"#101828");g.fillStyle=s;g.fillRect(0,0,1920,1080);});</script>`,
+    `<div style="position:absolute;inset:0;background:#302010"></div><h1 style="position:absolute;left:200px;top:400px;margin:0;font-size:96px;z-index:10">被画布盖住的标题</h1><canvas id="c" width="1920" height="1080" style="position:absolute;left:0;top:0"></canvas><script>const g=document.getElementById("c").getContext("2d");aq.frame(()=>{const s=g.createLinearGradient(0,0,0,1080);s.addColorStop(0,"#203050");s.addColorStop(1,"#101828");g.fillStyle=s;g.fillRect(0,0,1920,1080);});</script>`,
   );
   const outside = doc(
     `<h1 style="position:absolute;left:2100px;top:400px;font-size:96px">整个在画外的标题</h1><p style="position:absolute;left:200px;top:200px;font-size:60px">小标题</p>`,
@@ -382,9 +382,11 @@ test("tells of text that never shows: outside of the picture, and behind a canva
     { name: "aq_render_frames", input: { times: ["7"] } },
     { name: "aq_check_run", input: { run: "all" } },
   ]);
-  expect(wrongIn(first)).toEqual([
+  // The scene says of its canvas that it covers something, and the picture says what.
+  expect(wrongIn(first)).toContainEqual(
     expect.stringMatching(/^- t=2 text "被画布盖住的标题".* a canvas lies over it/),
-  ]);
+  );
+  for (const line of wrongIn(first)) expect(line).toContain("canvas");
   expect(wrongIn(second)).toEqual([
     expect.stringMatching(/^- t=7 text "整个在画外的标题".* past the right edge of the picture/),
   ]);

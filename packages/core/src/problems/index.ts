@@ -30,3 +30,9 @@ export {
   type ContentOfTimeline,
   type Stretch,
 } from "./stretches.ts";
+export {
+  SCENE_API_CODES,
+  SCENE_LOADER_CODES,
+  type SceneApiCode,
+  type SceneLoaderCode,
+} from "./scene.ts";

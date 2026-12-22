@@ -216,6 +216,8 @@ export class PreviewLink {
   readonly #registrations: SceneRegistrations | undefined;
   /** What the scene of each layer registered last, to say later that it is not sure any more. */
   readonly #registered = new Map<string, { readonly revision: string; readonly params: string }>();
+  /** Scenes that went without a built-in library or font, because there was no network. */
+  readonly #lacking = new Map<string, { readonly scene: string; readonly revision: string }>();
   readonly #handles: SceneHandles | undefined;
   readonly #standIns: StandIns | undefined;
   readonly #onSlowVideo: ((hash: string) => void) | undefined;
@@ -304,6 +306,7 @@ export class PreviewLink {
     this.#painted = frameRate.attach();
     this.#quality = quality;
     addEventListener("message", this.#onMessage);
+    addEventListener("online", this.#sendLacking);
     const stopStore = store.subscribe(this.#sendPlan);
     const stopView = timeline.subscribeView(this.#sendTime);
     // The timeline may get its model after the compositor said hello.
@@ -342,6 +345,7 @@ export class PreviewLink {
       stopDiagnostics();
       stopMedia();
       removeEventListener("message", this.#onMessage);
+      removeEventListener("online", this.#sendLacking);
     };
   }
 
@@ -667,8 +671,19 @@ export class PreviewLink {
       { scene, revision },
       (id) => media.get(id),
     );
-    if (content) this.#send(content);
+    if (!content) return;
+    const key = `${scene}\n${revision}`;
+    if (content.missing.length > 0) this.#lacking.set(key, { scene, revision });
+    else this.#lacking.delete(key);
+    this.#send(content.message);
   }
+
+  /** The network is back, so scenes that went without a library start again, with it. */
+  #sendLacking = (): void => {
+    const lacking = [...this.#lacking.values()];
+    this.#lacking.clear();
+    for (const { scene, revision } of lacking) void this.#sendScene(scene, revision);
+  };
 
   /** A scene that got going without the file of one of its assets gets everything again, with it. */
   #sendScenesWith(file: string): void {

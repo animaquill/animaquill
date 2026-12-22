@@ -149,6 +149,12 @@ describe("the site of the editor", { timeout: 300_000 }, () => {
     "es-module-lexer",
     "@earendil-works/pi-ai",
     "@earendil-works/pi-agent-core",
+    // Of what scenes can import, which are files of their own. The last is in the files of d3.
+    "animejs",
+    "d3-array",
+    "three",
+    "katex",
+    "internmap",
   ])("has the notice of %s", (name) => {
     expect(sectionOf(name).length, name).toBeGreaterThan(400);
   });
@@ -184,6 +190,12 @@ describe("the site of the editor", { timeout: 300_000 }, () => {
     expect(sectionOf("@earendil-works/pi-schema")).toContain("Copyright (c) Earendil Works");
     expect(sectionOf("@earendil-works/pi-schema")).toContain("Copyright (c) 2017-2026 Haydn");
     expect(text).not.toContain("monaco-editor (adapted");
+  });
+
+  it("has what the libraries of scenes have of others", () => {
+    expect(sectionOf("katex")).toContain("SIL OPEN FONT LICENSE");
+    expect(sectionOf("lottie-web")).toContain("BezierEasing");
+    expect(sectionOf("lottie-web")).toContain("David Bau");
   });
 
   it("says where the source of each is, as MPL-2.0 asks", () => {

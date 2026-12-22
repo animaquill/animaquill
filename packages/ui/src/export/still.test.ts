@@ -289,6 +289,13 @@ describe("what people hear when there is no frame", () => {
     expect(message).toContain("export.failure.cannotDecode");
   });
 
+  it("says which library a scene went without, by name", async () => {
+    const libraries = ["d3@7.9.2", "three@0.188.0"];
+    const message = await failing({ reason: "library", layer: "c", libraries });
+    expect(message).toContain("export.failure.library");
+    expect(message).toContain("d3@7.9.2、three@0.188.0");
+  });
+
   it("says which frame a scene did not give", async () => {
     const message = await failing({ reason: "scene-frame", layer: "c", wanted: 7, got: 6 });
     expect(message).toContain("export.failure.sceneFrame");

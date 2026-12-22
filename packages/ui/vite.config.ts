@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCENE_PAGE_PATH, scenePage, sceneHeaders } from "@animaquill/scene";
 import { sceneRuntime } from "@animaquill/scene/vite";
+import { sceneKit } from "@animaquill/scene-kit/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, searchForWorkspaceRoot, type Connect, type Plugin } from "vite";
 
@@ -53,7 +54,7 @@ const server = {
  */
 export default defineConfig({
   root: "dev",
-  plugins: [react(), sceneRuntime({ minify: false }), scenePageOnEveryHost()],
+  plugins: [react(), sceneRuntime({ minify: false }), sceneKit(), scenePageOnEveryHost()],
   // Found only once a file opens, which would make the server reload every page it serves.
   optimizeDeps: {
     include: [

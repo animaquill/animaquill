@@ -1,3 +1,5 @@
+import type { SceneLoaderCode } from "@animaquill/core";
+import { isBuiltInPath, libraryFileOf, pageStylesIn } from "@animaquill/scene-kit";
 import { rewriteCss } from "./css.ts";
 import { rewriteHtml } from "./html.ts";
 import { lexerReady, rewriteScript, type RewrittenScript } from "./js.ts";
@@ -52,20 +54,7 @@ const isImportable = (path: string) =>
 
 /** What the loader could not do. Only a code: the words are up to the interface. */
 export interface LoadProblem {
-  readonly code:
-    | "above-root"
-    | "bad-import-map"
-    | "bad-path"
-    | "bare-import"
-    | "base-tag"
-    | "css-import-cycle"
-    | "external-url"
-    | "frameset"
-    | "import-map-scopes"
-    | "missing-entry"
-    | "missing-file"
-    | "unclosed-script"
-    | "worker-import-cycle";
+  readonly code: SceneLoaderCode;
   readonly file: string;
   readonly line?: number;
   readonly column?: number;
@@ -93,6 +82,8 @@ export interface ProjectInput {
   /** The global that generated code calls for what it only knows at run time. */
   readonly global: string;
   readonly report: (problem: LoadProblem) => void;
+  /** Off where the built-in libraries never come along, as for a sound. */
+  readonly libraries?: boolean;
 }
 
 /** A project that is ready to be written into the document. */
@@ -143,7 +134,8 @@ class Builder {
   }
 
   #report(problem: LoadProblem): void {
-    if (!this.#quiet) this.#input.report(problem);
+    // What is in a library is nothing anybody here wrote.
+    if (!this.#quiet && !isBuiltInPath(problem.file)) this.#input.report(problem);
   }
 
   /** The first time a file is used is the time it is rewritten. */
@@ -218,9 +210,21 @@ class Builder {
   /** Module specifiers differ from URLs: `three` is a name, not a file next to this one. */
   #module(specifier: string, from: string, at: Position | undefined) {
     if (isRelative(specifier) || hasScheme(specifier)) return this.#resolved(specifier, from, at);
+    const { entry, files, libraries = true } = this.#input;
+    const builtIn = libraries ? libraryFileOf(specifier) : undefined;
     const named = this.#named(specifier);
-    if (named !== undefined) return this.#resolved(named, this.#input.entry, at);
-    this.#report({ code: "bare-import", file: from, ...at, target: specifier });
+    // Pages for the web have their import map point at a CDN, which never loads here. The library
+    // of that name is what they mean.
+    const isElsewhere = () =>
+      named !== undefined && resolveReference(named, entry).kind === "external";
+    if (named !== undefined && !(builtIn && isElsewhere())) {
+      return this.#resolved(named, entry, at);
+    }
+    if (builtIn && files.has(builtIn.path)) {
+      return { kind: "file", path: builtIn.path, fragment: "" } as const;
+    }
+    const code = builtIn ? "library-missing" : "bare-import";
+    this.#report({ code, file: from, ...at, target: specifier });
     return undefined;
   }
 
@@ -273,8 +277,13 @@ class Builder {
     const script = this.#rewrite(this.#texts.get(path) ?? "", path, FILE_START, this.#inDocument);
     const { text, shift } = joined(script);
     const url = this.#input.makeUrl(text, "text/javascript");
-    this.sources.set(url, { path, shift });
+    this.#keepSource(url, { path, shift });
     return url;
+  }
+
+  /** An error in a library is about the line that called it: that is the one people can change. */
+  #keepSource(url: string, source: ScriptSource): void {
+    if (!isBuiltInPath(source.path)) this.sources.set(url, source);
   }
 
   /** A script written in the page keeps its lines in the page, so errors point at them. */
@@ -316,6 +325,14 @@ class Builder {
     return JSON.stringify({ imports }).replaceAll("<", "\\u003c");
   }
 
+  /** The styles of the built-in fonts and libraries, before anything the project says. */
+  #builtInStyles(): string {
+    return pageStylesIn(this.#input.files.keys())
+      .map((path) => this.css(this.#texts.get(path) ?? "", path, FILE_START))
+      .map((css) => `<style>${css.replaceAll("</", "<\\/")}</style>`)
+      .join("");
+  }
+
   page(text: string, from: string): string {
     return rewriteHtml(text, {
       url: (value, at) => {
@@ -327,7 +344,7 @@ class Builder {
       importMap: (map, at) => this.importMap(map, from, at),
       problem: (code, at) => this.#report({ code, file: from, ...at }),
       head: () =>
-        `${this.#input.head}<script type="importmap">${this.importMapOfDocument()}</script>`,
+        `${this.#input.head}${this.#builtInStyles()}<script type="importmap">${this.importMapOfDocument()}</script>`,
       body: this.#input.body,
     });
   }
@@ -350,7 +367,7 @@ class Builder {
     if (known !== undefined) return known;
     const { text, shift } = joined(this.#workerText(path, chain));
     const url = this.#input.makeUrl(text, "text/javascript");
-    this.sources.set(url, { path, shift });
+    this.#keepSource(url, { path, shift });
     this.#workerUrls.set(path, url);
     return url;
   }

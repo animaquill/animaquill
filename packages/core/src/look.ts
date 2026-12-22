@@ -33,7 +33,7 @@ export interface PageText extends Rect {
   readonly loose?: boolean;
   readonly covered?: boolean;
   readonly fonts?: readonly string[];
-  /** A canvas of its page lies where it is: the picture has every canvas over the HTML. */
+  /** A canvas of its page lies where it is, and is one that the picture has over the HTML. */
   readonly underCanvas?: boolean;
   /** The page lays all of it out outside of itself. */
   readonly outside?: boolean;

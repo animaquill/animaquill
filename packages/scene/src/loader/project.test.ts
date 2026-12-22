@@ -137,6 +137,104 @@ describe("loadProject", () => {
     ]);
   });
 
+  describe("with built-in libraries", () => {
+    const KIT = "aq-lib/aq/kit@1/index.js";
+    const THREE = "aq-lib/three@0.188.0/index.js";
+    const page = (code: string) => ({
+      "scenes/a/index.html": `<!doctype html><script type="module" src="a.js"></script>`,
+      "scenes/a/a.js": code,
+    });
+
+    it("finds them by name, also from shared code", async () => {
+      const { moduleText, problems } = await load({
+        ...page(`import { timeline } from "aq/kit"; import "../../code/b.js";`),
+        "code/b.js": `import "three";`,
+        [KIT]: `import "./part.js"; export const timeline = 1;`,
+        "aq-lib/aq/kit@1/part.js": "",
+        [THREE]: "",
+      });
+      expect(await moduleText("scenes/a/a.js")).toBe(
+        `import { timeline } from "${virtualUrl(KIT)}"; import "aq:/code/b.js";`,
+      );
+      expect(await moduleText("code/b.js")).toBe(`import "${virtualUrl(THREE)}";`);
+      expect(await moduleText(KIT)).toContain(`import "${virtualUrl("aq-lib/aq/kit@1/part.js")}"`);
+      expect(problems).toEqual([]);
+    });
+
+    it("leaves the name to the import map of the project when that has it", async () => {
+      const { moduleText } = await load({
+        ...page(`import "three";`),
+        "scenes/a/index.html": `<script type="importmap">{"imports":{"three":"../../code/three.js"}}</script><script type="module" src="a.js"></script>`,
+        "code/three.js": "",
+        [THREE]: "",
+      });
+      expect(await moduleText("scenes/a/a.js")).toBe(`import "aq:/code/three.js";`);
+    });
+
+    describe("where the import map has the address of a CDN", () => {
+      const CDN = "https://unpkg.com/three@0.160.0/";
+      const ROOM = "aq-lib/three@0.188.0/addons/environments/RoomEnvironment.js";
+      const map = JSON.stringify({
+        imports: {
+          three: `${CDN}build/three.module.js`,
+          "three/addons/": `${CDN}examples/jsm/`,
+          rough: "https://unpkg.com/roughjs/index.js",
+        },
+      });
+      const withMap = (code: string) => ({
+        ...page(code),
+        "scenes/a/index.html": `<script type="importmap">${map}</script><script type="module" src="a.js"></script>`,
+      });
+
+      it("takes what is built in by that name", async () => {
+        const { moduleText, problems } = await load({
+          ...withMap(`import "three"; import "three/addons/environments/RoomEnvironment.js";`),
+          [THREE]: "",
+          [ROOM]: "",
+        });
+        expect(await moduleText("scenes/a/a.js")).toBe(
+          `import "${virtualUrl(THREE)}"; import "${virtualUrl(ROOM)}";`,
+        );
+        expect(problems).toEqual([]);
+      });
+
+      it("says what is wrong with the rest", async () => {
+        const { problems } = await load(
+          withMap(
+            `import "three"; import "three/addons/controls/OrbitControls.js"; import "rough";`,
+          ),
+        );
+        expect(problems).toMatchObject([
+          { code: "library-missing", target: "three" },
+          { code: "external-url", target: `${CDN}examples/jsm/controls/OrbitControls.js` },
+          { code: "external-url", target: "https://unpkg.com/roughjs/index.js" },
+        ]);
+      });
+    });
+
+    it("says when one did not come, and when there is none", async () => {
+      const { problems } = await load(page(`import "three"; import "gsap";`));
+      expect(problems).toMatchObject([
+        { code: "library-missing", target: "three" },
+        { code: "bare-import", target: "gsap" },
+      ]);
+    });
+
+    it("puts their styles before those of the project", async () => {
+      const { project, textOf } = await load({
+        ...page(""),
+        "scenes/a/index.html": `<!doctype html><style>b{color:red}</style>`,
+        "aq-lib/katex@1/page.css": `@font-face{font-family:K;src:url(fonts/k.woff2)}`,
+        "aq-lib/katex@1/fonts/k.woff2": "font",
+      });
+      const styles = project.html.indexOf("font-family:K");
+      expect(styles).toBeGreaterThan(-1);
+      expect(styles).toBeLessThan(project.html.indexOf("color:red"));
+      const font = /url\("(blob:[^"]+)"\)/.exec(project.html)?.[1];
+      expect(await textOf(font)).toBe("font");
+    });
+  });
+
   it("wraps an import that is only known at run time, and can answer it then", async () => {
     const { project, moduleText } = await load({
       "scenes/a/index.html": `<script type="module" src="a.js"></script>`,

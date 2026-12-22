@@ -113,6 +113,7 @@ async function main(): Promise<void> {
     head: "",
     body: "",
     global: GLOBAL,
+    libraries: false,
     report: ({ code, file, line, column, target }) =>
       problems.report({
         kind: "loader",

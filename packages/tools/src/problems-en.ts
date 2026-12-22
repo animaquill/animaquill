@@ -14,6 +14,7 @@ import {
 import { objectText } from "./context.ts";
 import { HAS_CHINESE, englishRule } from "./issues.ts";
 import type { ToolHost } from "./types.ts";
+import { SCENE_API_TEXTS, sceneProblemText } from "./scene-problems-en.ts";
 
 /**
  * Problems as AI reads them, one line each: E for errors, W for warnings, C for checks, the code,
@@ -113,13 +114,17 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "drawing-moves": (p) =>
     `SVG asset ${str(p.asset)} has an animation of its own, which an image clip does not play: it stands still`,
   "scene-registration": (p) =>
-    `the scene registers ${str(p.target) || "something"} in a way the editor cannot use (${str(p.problem)})`,
+    Object.hasOwn(SCENE_API_TEXTS, str(p.problem))
+      ? sceneProblemText("scene-api", { code: p.problem, target: p.target })
+      : `the scene registers ${str(p.target) || "something"} in a way the editor cannot use (${str(p.problem)})`,
   "scene-error": () => "the code threw an error",
   "scene-rejection": () => "a promise of the code was rejected and nothing handled it",
-  "scene-loader": () => "the scene could not load",
-  "scene-resource": () => "a file the scene asked for did not load",
-  "scene-blocked": () => "the scene asked for something it may not have",
-  "scene-api": (p) => `the scene used the runtime in a way it does not take (${str(p.code)})`,
+  "scene-loader": (p) => sceneProblemText("scene-loader", p),
+  "scene-resource": (p) =>
+    `${str(p.target) || "a file"} did not load: it is broken, or of a kind the browser does not read; PNG, JPEG, WebP, AVIF, SVG, WOFF2, MP3 and MP4 files are read`,
+  "scene-blocked": (p) =>
+    `the scene has no network and no other pages, so ${str(p.target) || "what it asked for"} is blocked (${str(p.code) || "sandbox"}); paths that code puts together at run time are not found either: files of the project work by a path written out, assets by aq.asset("id")`,
+  "scene-api": (p) => sceneProblemText("scene-api", p),
   "scene-stopped": (p) => `the scene stopped for good and shows nothing: ${stoppedText(p.reason)}`,
   "handles-flood": () => "the scene draws too many handles; some are left out",
   "text-overlap": (p) =>
@@ -133,7 +138,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "text-contrast": (p) =>
     `text ${quoted(p.text)} has contrast ${str(p.contrast)}:1 with what is behind it: from 3:1 on it can be seen, from 4.5:1 on it reads well`,
   "text-behind-canvas": (p) =>
-    `text ${quoted(p.text)} does not show: every canvas of a scene lies over its HTML, whatever z-index says. Draw the text on the canvas, or draw with <svg> or CSS in place of the canvas, or put the canvas in a scene of its own below this one`,
+    `text ${quoted(p.text)} does not show: a canvas of its scene lies over it, because the page has something below that canvas. data-aq-layer="back" on the <canvas> puts it behind all of the page, with the background below it on <body>; or draw the text on the canvas, or draw with <svg> in place of the canvas`,
   "text-outside": (p) =>
     `text ${quoted(p.text)} never shows: all of it is laid out past ${cutter(str(p.by))}, from the start of its clip to its end. Its left and top have to be inside of the page of the scene, which is as large as the clip`,
   "font-missing": (p) =>

@@ -6,6 +6,8 @@
  * aq_edit that runs on the sample project, packages/schema/fixtures/v1: the tests run each one.
  */
 
+import { LIBRARIES } from "@animaquill/scene-kit";
+
 export interface ManualPage {
   readonly topic: string;
   /** Other topics that find the page: the names of the types it is also about. */
@@ -16,6 +18,11 @@ export interface ManualPage {
 }
 
 const lines = (...parts: readonly string[]) => parts.join("\n");
+
+/** What a scene can import by name, each as its line of code and what it is for. */
+const LIBRARY_IMPORTS = LIBRARIES.filter(({ pinned }) => !pinned)
+  .map(({ example, about }) => `${example} (${about})`)
+  .join("; ");
 
 export const TYPE_PAGES: readonly ManualPage[] = [
   {
@@ -447,7 +454,11 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "Where it runs: a page in a sandbox, with no network and no storage. Its viewport is the clip box, 1 world unit to a CSS pixel; the clip's move, scale, rotation and opacity happen outside it.",
       "",
-      "Time: the scene's time follows the timeline frame by frame, not a real clock. aq.frame((seconds) => …) runs for each frame it draws. CSS animations, timers, requestAnimationFrame, Date and Math.random follow that time too, so the same frame draws the same.",
+      "Time: the scene's time follows the timeline frame by frame, not a real clock. aq.frame((seconds) => …) runs for each frame it draws. CSS animations, timers, requestAnimationFrame, Date and Math.random follow that time too, so the same frame draws the same. aq.duration is where the clip ends on that clock, in seconds: it follows the length of the clip, so an exit timed from it stays at the end. A clip that is split ends its first part at the cut, and the exit plays there too; a boolean param that turns the exit off, set on the first part, leaves it out.",
+      "",
+      `Libraries that modules import by name, with nothing to download: ${LIBRARY_IMPORTS}. Parts of three are under "three/addons/…". Other packages work as ES module files in code/. Topic "scene-runtime/…" has the list.`,
+      "",
+      'Layers: a picture is the background of the page, then canvases behind, then all of the HTML, then canvases in front. A <canvas> that the page has nothing below goes behind the HTML, as particles with a title over them; with data-aq-layer="back" it is there whatever the page has, over the background of <body> and under that of any other element. Between two pieces of HTML there is no canvas; SVG works there.',
       "",
       'What the editor animates in a scene, with keyframes on the clip (paths: topic "types/PropertyPath"):',
       '- params of the manifest: properties param.<id>; aq.param("<id>", seconds) reads the value of the clip.',

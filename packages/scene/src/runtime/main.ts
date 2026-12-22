@@ -1,3 +1,4 @@
+import type { SceneApiCode } from "@animaquill/core";
 import { handleReach, readHandles, type ReadHandles } from "@animaquill/core/handles";
 import { REGISTRATION_LIMITS } from "@animaquill/core/registration";
 import { MESSAGE_RULES, weightOf } from "../budget.ts";
@@ -182,7 +183,7 @@ const problems = new ProblemLog(
 );
 
 /** A mistake in how the project uses `aq`, with the line it came from. */
-const misused = (code: string, target?: string) =>
+const misused = (code: SceneApiCode, target?: string) =>
   problems.report({
     kind: "api",
     code,
@@ -297,10 +298,10 @@ function sendHandles(): void {
   send(sent);
 }
 
-const frameCallbacks = new Set<(seconds: number) => void>();
 /** Where the clip ends on the clock of the scene, in seconds, for `aq.duration`. */
 let { duration } = scene;
 
+const frameCallbacks = new Set<(seconds: number) => void>();
 
 /** These run again for the same frame, in any order, so they get the same numbers each time. */
 function runFrameCallbacks(): void {
@@ -418,13 +419,13 @@ function onMessage(event: MessageEvent<ToScene>): void {
       handlesChanged();
       break;
     }
-    case "handles":
     case "duration":
       if (data.seconds === duration) break;
       duration = data.seconds;
       if (ready) transport.refresh();
       handlesChanged();
       break;
+    case "handles":
       handlesWanted = data.on === true;
       // Somebody new looks, who has not heard anything yet.
       handlesText = undefined;
@@ -500,10 +501,10 @@ function installApi(project: LoadedProject): void {
       runtime: RUNTIME_VERSION,
       view: Object.freeze({ width, height, pixelRatio, format, language }),
       asset,
-      frame,
       get duration() {
         return duration;
       },
+      frame,
       object: (id: unknown, options: unknown) => {
         const object = objects.register(id, options, misused);
         places.note(object, options);

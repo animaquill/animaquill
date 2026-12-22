@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createProject } from "@animaquill/schema";
-import { ProjectStore, aiTask } from "@animaquill/core";
+import { ProjectStore, SCENE_API_CODES, SCENE_LOADER_CODES, aiTask } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import { HOWTO_PAGES, TYPE_PAGES } from "./guide/pages.ts";
 import { PROJECT_FORMAT, SCENE_RUNTIME } from "./guide/texts.ts";
@@ -170,6 +170,43 @@ describe("the toolset", () => {
       expect(PROBLEM_TEXTS[code]?.({}) ?? "", code).not.toMatch(HAS_CHINESE);
       for (const advice of ADVICE)
         expect(PROBLEM_TEXTS[code]?.({}) ?? "", code).not.toMatch(advice);
+    }
+  });
+
+  it("says for everything a scene can do wrong what happened, and what works instead", () => {
+    const tables = [
+      ["scene-loader", SCENE_LOADER_CODES],
+      ["scene-api", SCENE_API_CODES],
+    ] as const;
+    for (const [problem, codes] of tables) {
+      for (const code of codes) {
+        const text = PROBLEM_TEXTS[problem]?.({ code, target: "logo" }) ?? "";
+        // Two halves: a cause, and after the first ";" or ":" or "," how it does work.
+        expect(text, code).toMatch(/^.{15,}?[;:,] .{15,}$/s);
+        expect(text, code).not.toMatch(HAS_CHINESE);
+        for (const advice of ADVICE) expect(text, code).not.toMatch(advice);
+      }
+    }
+  });
+
+  it("names what is built in where a scene wants a library that is not", () => {
+    const say = (code: string, target: string) =>
+      PROBLEM_TEXTS["scene-loader"]?.({ code, target }) ?? "";
+    expect(say("bare-import", "gsap")).toContain('import { timeline } from "aq/kit"');
+    const cdn = "https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js";
+    expect(say("external-url", cdn)).toContain('import { timeline } from "aq/kit"');
+    expect(say("bare-import", "left-pad")).toContain("aq/kit, animejs, d3, three");
+    const jsm = "https://unpkg.com/three@0.160.0/examples/jsm/";
+    expect(say("external-url", `${jsm}environments/RoomEnvironment.js`)).toContain(
+      'import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"',
+    );
+    for (const missing of [
+      say("external-url", `${jsm}controls/OrbitControls.js`),
+      say("bare-import", "three/addons/controls/OrbitControls.js"),
+    ]) {
+      expect(missing).toContain("this part of three is not built in");
+      expect(missing).toContain("single ES module file in code/");
+      expect(missing).not.toContain("what does this here");
     }
   });
 

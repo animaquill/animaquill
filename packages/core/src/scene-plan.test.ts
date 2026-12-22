@@ -168,6 +168,7 @@ describe("the revision of a scene", () => {
     ["its page", "file.write", { path: "scenes/title/index.html", text: "new" }],
     ["a file next to it", "file.write", { path: "scenes/title/a.js", text: "new" }],
     ["shared code", "file.write", { path: "code/shared.js", text: "new" }],
+    ["a library that it imports", "file.write", { path: "code/shared.js", text: 'import "d3"' }],
     ["which file is the entry", "scene.update", { scene: "title", changes: { entry: "a.html" } }],
   ];
 
@@ -178,6 +179,16 @@ describe("the revision of a scene", () => {
     const before = source().revision;
     run(type, params);
     expect(source().revision).not.toBe(before);
+  });
+
+  it("has the libraries its code and shared code import", () => {
+    const { run, addScene, addClip, source } = setup();
+    addScene("title", { "index.html": `<script type="module">import "aq/kit"</script>` });
+    addClip();
+    expect(source().libraries).toEqual(["aq/kit@1"]);
+    run("file.write", { path: "code/shared.js", text: `import * as d3 from "d3"` });
+    expect(source().libraries).toEqual(["aq/kit@1", "d3@7.9.2"]);
+    expect(source().fonts).toEqual([]);
   });
 
   it("changes with the file of an asset", () => {

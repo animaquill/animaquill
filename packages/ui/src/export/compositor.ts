@@ -418,7 +418,18 @@ export class ExportCompositor {
   async #sendScene(scene: string, revision: string): Promise<void> {
     const { state, plan, media } = this.#options;
     const content = await sceneContent(state, plan, { scene, revision }, media);
-    if (content) this.#send(content);
+    if (!content) return;
+    const { message, missing } = content;
+    if (missing.length === 0) {
+      this.#send(message);
+      return;
+    }
+    // The scene would run without it, and what comes out would be a picture with a hole in it.
+    const layer = plan.layers.find(
+      ({ source }) => source.kind === "scene" && source.revision === revision,
+    );
+    const failure = { reason: "library", layer: layer?.id ?? "", libraries: missing } as const;
+    this.#stop(new StillFailed(failure));
   }
 }
 

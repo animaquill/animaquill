@@ -15,6 +15,7 @@
     "@animaquill/media": "workspace:*",
     "@animaquill/render": "workspace:*",
     "@animaquill/scene": "workspace:*",
+    "@animaquill/scene-kit": "workspace:*",
     "@animaquill/schema": "workspace:*",
     "@animaquill/tools": "workspace:*",
     "dockview-react": "8.8.3",

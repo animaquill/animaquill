@@ -30,6 +30,7 @@ function placed(elements: readonly Named[], back: readonly string[] = []) {
     canvas: one.canvas.name,
     back: one.back,
     covers: one.covers.map(({ name }) => name),
+    ...(one.under.length > 0 && { under: one.under.map(({ name }) => name) }),
   }));
 }
 
@@ -60,7 +61,10 @@ describe("where a canvas goes", () => {
 
   it("goes below when the page says so", () => {
     const page = [part("card"), part("canvas", positioned), part("title", positioned)];
-    expect(placed(page, ["canvas"])).toEqual([{ canvas: "canvas", back: true, covers: [] }]);
+    // What was below it is over it now, and can hide it.
+    expect(placed(page, ["canvas"])).toEqual([
+      { canvas: "canvas", back: true, covers: [], under: ["card"] },
+    ]);
   });
 
   it("does not care about what is only there to hold others", () => {

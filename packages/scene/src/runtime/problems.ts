@@ -1,3 +1,4 @@
+import type { SceneApiCode, SceneLoaderCode } from "@animaquill/core";
 import type { ScriptSource } from "../loader/project.ts";
 import type { SceneProblem } from "../protocol.ts";
 
@@ -15,6 +16,15 @@ export interface Place {
   readonly line: number;
   readonly column: number;
 }
+
+/** A problem as the runtime reports it: its codes are the ones there are words for. */
+export type ReportedProblem = Omit<SceneProblem, "frame" | "kind" | "code"> &
+  (
+    | { readonly kind: "api"; readonly code: SceneApiCode }
+    | { readonly kind: "loader"; readonly code: SceneLoaderCode }
+    | { readonly kind: "blocked"; readonly code?: string }
+    | { readonly kind: "error" | "rejection" | "resource"; readonly code?: never }
+  );
 
 type Sources = ReadonlyMap<string, ScriptSource>;
 
@@ -87,7 +97,7 @@ export class ProblemLog {
     this.#sources = sources;
   }
 
-  report(problem: Omit<SceneProblem, "frame">): void {
+  report(problem: ReportedProblem): void {
     const { kind, code, message, file, line, column, target } = problem;
     const key = JSON.stringify([kind, code, message, file, line, column, target]);
     if (this.#seen.has(key) || this.#seen.size >= MAX_PROBLEMS) return;

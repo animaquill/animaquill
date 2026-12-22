@@ -117,13 +117,6 @@ const SAID_CODES: Readonly<Record<"editor" | "folder" | "import", string>> = {
   import: "import-note",
 };
 
-/**
- * Whether what a scene says is only how scenes work, as that its canvas lies over its HTML, which
- * every scene with a canvas says: nothing is wrong with it, so it is on no list.
- */
-export const isOnlyNote = ({ kind, code }: Pick<SceneProblem, "kind" | "code">): boolean =>
-  kind === "api" && code === "canvas-layer";
-
 /** A problem of the code of a scene that ran, as data. See `describeProjectProblem` for its words. */
 export function sceneProblem(
   problem: SceneProblem,

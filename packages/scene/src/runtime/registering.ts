@@ -1,3 +1,4 @@
+import type { SceneApiCode } from "@animaquill/core";
 import { REGISTRATION_LIMITS, type SceneElement } from "@animaquill/core/registration";
 import type { ObjectDescriptor } from "@animaquill/schema/properties";
 import { MESSAGE_RULES, TokenBucket, weightOf } from "../budget.ts";
@@ -15,7 +16,7 @@ export interface RegistrationParts {
 
 export interface RegistrationHooks {
   send(message: FromScene): void;
-  report(code: string, target?: string): void;
+  report(code: SceneApiCode, target?: string): void;
   /** Real time, in milliseconds. */
   now(): number;
   later(run: () => void, ms: number): void;

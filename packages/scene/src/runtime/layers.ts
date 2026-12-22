@@ -57,6 +57,8 @@ export interface PlacedCanvas<T extends Painted> {
   readonly back: boolean;
   /** What the page has over it, and the picture below it. */
   readonly covers: readonly T[];
+  /** What the page has below one that it says goes below all of it: the picture has that over it. */
+  readonly under: readonly T[];
 }
 
 /**
@@ -75,12 +77,15 @@ export function placeCanvases<T extends Painted>(
     const back =
       canvases.get(canvas)?.back === true || shown.every((element) => byPlace(element, canvas) > 0);
     const covers = back ? [] : shown.filter((element) => byPlace(element, canvas) > 0);
-    return { canvas, back, covers };
+    const under = back ? shown.filter((element) => byPlace(element, canvas) < 0) : [];
+    return { canvas, back, covers, under };
   });
 }
 
 /** `<canvas data-aq-layer="back">` */
 const LAYER_ATTRIBUTE = "data-aq-layer";
+
+const saysBack = (canvas: Element) => canvas.getAttribute(LAYER_ATTRIBUTE) === "back";
 
 /** A page with more elements than this is not looked through on every frame. */
 const MAX_ELEMENTS = 2000;
@@ -204,25 +209,82 @@ function overlap(a: Element, b: Element): boolean {
   );
 }
 
+/** Sizes that have a gradient go over all of an element. */
+const FULL_SIZE = /^(?:auto|cover|100%|100% 100%)$/;
+
+/** Whether nothing shows through the background of an element. Of a picture, nobody knows. */
+function isSolid(style: CSSStyleDeclaration): boolean {
+  const { backgroundColor, backgroundImage, backgroundClip, backgroundSize } = style;
+  if (backgroundClip.includes("text")) return false;
+  const seeThrough = /^transparent|rgba\(|\/|url\(/;
+  if (backgroundColor !== "" && !seeThrough.test(backgroundColor)) return true;
+  return (
+    /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/.test(backgroundImage) &&
+    !seeThrough.test(backgroundImage) &&
+    FULL_SIZE.test(backgroundSize)
+  );
+}
+
+/** Whether an element leaves nothing to see of a canvas below it. */
+function hides(element: Element, canvas: Element, body: Element): boolean {
+  if (!isSolid(getComputedStyle(element))) return false;
+  if (!element.checkVisibility({ visibilityProperty: true })) return false;
+  for (let at: Element | null = element; at && at !== body; at = at.parentElement) {
+    if (Number(getComputedStyle(at).opacity) < 0.99) return false;
+  }
+  const over = element.getBoundingClientRect();
+  const { left, top, right, bottom } = canvas.getBoundingClientRect();
+  // Half a pixel is what rounding makes of a full screen.
+  return (
+    over.left <= Math.max(left, 0) + 0.5 &&
+    over.top <= Math.max(top, 0) + 0.5 &&
+    over.right >= Math.min(right, innerWidth) - 0.5 &&
+    over.bottom >= Math.min(bottom, innerHeight) - 0.5
+  );
+}
+
+/**
+ * A page whose only canvas says where it goes needs a look only for what to tell people, and not
+ * for the picture. So not every picture pays for one.
+ */
+const LOOK_EVERY = 30;
+let pictures = 0;
+
 export interface CanvasLayers {
   /** Under all of the page but its background, in the order of painting. */
   readonly back: readonly HTMLCanvasElement[];
   readonly front: readonly HTMLCanvasElement[];
 }
 
+/** Those of these canvases that go over the page, for who only wants to know that. */
+export function canvasesInFront(
+  body: HTMLElement,
+  canvases: readonly HTMLCanvasElement[],
+): readonly HTMLCanvasElement[] {
+  const others = canvases.filter((canvas) => !saysBack(canvas));
+  const elements = others.length > 0 ? paintedIn(body) : undefined;
+  if (!elements) return others;
+  const wanted = new Set<Element>(others);
+  const found = elements.filter(({ element }) => wanted.has(element));
+  return placeCanvases(new Map(found.map((painted) => [painted, { back: false }])), elements)
+    .filter(({ back }) => !back)
+    .map(({ canvas }) => canvas.element as HTMLCanvasElement);
+}
+
 /** Reads from the page which canvases go below it, and says what a picture cannot show. */
 export function layersIn(
   body: HTMLElement,
   canvases: readonly HTMLCanvasElement[],
-  report: (code: "canvas-layer" | "canvas-style", canvas: string) => void,
+  report: (code: "canvas-hidden" | "canvas-layer" | "canvas-style", canvas: string) => void,
 ): CanvasLayers {
   for (const canvas of canvases) {
     if (losesStyle(canvas, body)) report("canvas-style", nameOf(canvas));
   }
-  const saysBack = (canvas: Element) => canvas.getAttribute(LAYER_ATTRIBUTE) === "back";
   const own = canvases.filter(saysBack);
   const others = canvases.filter((canvas) => !saysBack(canvas));
-  const elements = others.length === 0 ? undefined : paintedIn(body);
+  const matters = others.length > 0 || own.length > 1;
+  const elements = matters || pictures % LOOK_EVERY === 0 ? paintedIn(body) : undefined;
+  pictures += 1;
   if (!elements) return { back: own, front: others };
   const wanted = new Set<Element>(canvases);
   const found = elements.filter(({ element }) => wanted.has(element));
@@ -230,7 +292,10 @@ export function layersIn(
     new Map(found.map((painted) => [painted, { back: saysBack(painted.element) }])),
     elements,
   );
-  for (const { canvas, covers } of placed) {
+  for (const { canvas, covers, under } of placed) {
+    if (under.some(({ element }) => hides(element, canvas.element, body))) {
+      report("canvas-hidden", nameOf(canvas.element));
+    }
     const covered = covers.some(
       ({ element }) =>
         element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&

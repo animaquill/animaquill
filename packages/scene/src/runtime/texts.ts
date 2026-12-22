@@ -5,6 +5,7 @@ import {
   type SceneRect,
   type SceneText,
 } from "../protocol.ts";
+import { canvasesInFront } from "./layers.ts";
 
 /**
  * What a scene shows on the frame it is on, for AI to read what is on the picture and what is wrong
@@ -96,6 +97,9 @@ function isHidden(element: Element): boolean {
 
 /** The element whose words a person reads as one with those of `element`. */
 function blockOf(element: Element, root: Element): Element {
+  // What aq/kit took apart to move it says so, also where each line is a block then.
+  const whole = element.closest("[data-k-text]");
+  if (whole && root.contains(whole)) return whole;
   for (let at: Element | null = element; at && at !== root; at = at.parentElement) {
     if (at instanceof SVGElement) {
       if (at.tagName === "text") return at;
@@ -300,7 +304,7 @@ function isOutside(lines: readonly DOMRect[], block: Element): boolean {
   return past(moved.x, moved.y) && !isAnimated(block, document.documentElement, false);
 }
 
-/** Whether a canvas that shows is where the middle of a line is. */
+/** Whether one of these canvases is where the middle of a line is. */
 function isUnderCanvas(line: DOMRect, canvases: readonly DOMRect[]): boolean {
   const y = (line.top + line.bottom) / 2;
   return [0.25, 0.5, 0.75].every((share) => {
@@ -430,11 +434,10 @@ export function measureTexts(root: Element | null = document.body): {
     block.words += node.textContent;
     block.boxes.push(...boxes);
   }
-  const canvases = [...root.querySelectorAll("canvas")].flatMap((canvas) =>
-    canvas.width > 0 && canvas.height > 0 && around.of(canvas).opacity > 0.5
-      ? [canvas.getBoundingClientRect()]
-      : [],
+  const visible = [...root.querySelectorAll("canvas")].filter(
+    (canvas) => canvas.width > 0 && canvas.height > 0 && around.of(canvas).opacity > 0.5,
   );
+  const canvases = canvasesInFront(document.body, visible).map((one) => one.getBoundingClientRect());
   for (const { element, words, boxes, faintest, opacity, masked } of blocks.values()) {
     const text = words.replaceAll(/\s+/g, " ").trim();
     if (!text || boxes.length === 0) continue;

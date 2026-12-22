@@ -1,0 +1,28 @@
+{
+  "name": "@animaquill/scene-kit",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./build": "./scripts/build.ts",
+    "./vite": "./scripts/vite.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.kit.json && tsc --noEmit -p tsconfig.node.json"
+  },
+  "dependencies": {
+    "animejs": "5.1.0",
+    "d3": "7.9.2",
+    "katex": "0.19.1",
+    "lottie-web": "5.13.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.6",
+    "vitest": "5.1.0"
+  }
+}

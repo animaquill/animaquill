@@ -141,6 +141,8 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "format/导出和导入": "export and import",
   "scene-runtime/场景在哪里跑": "where scenes run",
   "scene-runtime/aq": "the aq object of scene code",
+  "scene-runtime/自带的库": "libraries that scenes import by name, and parts of three",
+  "scene-runtime/canvas": "canvases behind and in front of the page",
   "scene-runtime/可以打关键帧的对象": "objects whose properties have keyframes: registering them",
   "scene-runtime/时间": "time in scene code",
   "scene-runtime/做不到确定的事": "what cannot be the same every time",

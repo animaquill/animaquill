@@ -22,6 +22,7 @@
 | --- | --- |
 | `aq.runtime` | 运行时接口版本 |
 | `aq.view` | `width`、`height`、`pixelRatio`、`format`、`language` |
+| `aq.duration` | 片段在哪一刻结束，单位秒，和 `aq.frame` 给的时刻是同一个时钟。片段没有裁过开头时就是片段的长度；裁掉了开头，要加上裁掉的那段。和下一个片段的转场里多显示的那一段不算进去。改片段的长短不重开场景：这个值跟着变，`aq.frame` 的回调再跑一次，所以在回调里读它，出场动画就总在结尾。把片段切成两段，前一段就在切口结束，出场动画也会在切口前播一次；不想要的话，给出场动画加一个开关参数，在前一段上关掉 |
 | `aq.asset(id)` | 素材的地址。只有这个场景用到的素材才有，没有时返回空地址，并列进问题选项卡。编辑器从代码里找用到的素材，所以 `id` 要写成字面量，比如 `aq.asset("logo")`。`asset` 类型参数的默认值也算用到。这样用到的素材不能删除，要先改掉代码 |
 | `aq.frame(callback)` | 注册帧回调，返回取消注册的函数 |
 | `aq.object(id, options)` | 登记一个能打关键帧的对象，见下面[可以打关键帧的对象](#可以打关键帧的对象) |
@@ -30,6 +31,54 @@
 页面上同时有 `lang`、`data-format`，以及 CSS 变量 `--aq-width`、`--aq-height`、`--aq-pixel-ratio`。
 
 `pixelRatio` 是成片里一个单位占几个像素，不随预览的画质、AI 看的图的大小变，场景运行中也不变。场景自己的 `<canvas>` 按它定像素（`canvas.width = 宽 * aq.view.pixelRatio`），预览和导出里画的就是同一样东西。预览画得多清楚是编辑器的事：它只换捕获用的像素，不重新加载场景，不通知代码。
+
+```js
+// 最后半秒淡出，片段拉长缩短都在结尾。
+aq.frame((seconds) => {
+  title.style.opacity = Math.min(1, (aq.duration - seconds) / 0.5);
+});
+```
+
+## 自带的库
+
+这些库编辑器自己带着，在模块脚本（`<script type="module">` 或 `.js` 文件）里按名字引入就能用，不用下载，也不用写 import map。断网时能用，预览、导出和 AI 看画面用的是同一份。
+
+| 引入 | 用来做什么 |
+| --- | --- |
+| `import { timeline } from "aq/kit"` | AnimaQuill 自己的动画工具，代替 GSAP |
+| `import * as THREE from "three"` | 3D |
+| `import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"` | three 常用的附加模块，见下面 |
+| `import * as d3 from "d3"` | 数据图表、比例尺、地图投影、布局 |
+| `import anime from "animejs"` | anime.js 第 5 版。也可以按名字引入：`import { animate, stagger } from "animejs"` |
+| `import katex from "katex"` | 数学公式。样式和字体自动带上 |
+| `import lottie from "lottie-web"` | 播放 Lottie 动画，只有 SVG 渲染 |
+
+- 名字要直接写在 `import` 里。编辑器从代码里找用到了哪些库，代码拼出来的名字找不到。
+- 时间由时间轴决定，所以动画库都用“定位到某一刻”的方式，在 `aq.frame` 里写：anime.js 用 `animate(…, { autoplay: false })` 再 `seek(seconds * 1000)`，Lottie 用 `autoplay: false` 再 `goToAndStop(seconds * 1000)`，three 每次按 `seconds` 摆好再 `render`。这样播放头可以随意跳。
+- 项目自己的写法优先：页面的 import map 里有同名的，而且指向项目里的文件，就用那个。指向 CDN 地址的本来就加载不了，编辑器带着这个库时改用自带的，所以网页上常见的 three.js 写法不用改；版本是自带的这一版，不是地址里的那一版。
+- 不带版本的名字永远指编辑器第一次带上的那一版，编辑器升级以后旧场景的画面不变。以后有新版时另外加带版本的名字，旧的不删。名字后面写上版本也可以，比如 `aq/kit@1`、`three@0.188.0`。要用别的版本，把那一版的文件放进 `code/`，在 import map 里写上名字。
+- 没有带的库（GSAP、Chart.js、PixiJS、MathJax 这些）和 CDN 地址用不了，问题选项卡会说换成什么。也可以把单个文件的 ES 模块版本放进 `code/`，用相对路径引入。
+
+three 的附加模块，路径都以 `three/addons/` 开头：
+
+- `environments/RoomEnvironment.js`
+- `geometries/ConvexGeometry.js`、`geometries/ParametricGeometry.js`、`geometries/RoundedBoxGeometry.js`
+- `lines/Line2.js`、`lines/LineGeometry.js`、`lines/LineMaterial.js`
+- `loaders/SVGLoader.js`
+- `math/ImprovedNoise.js`、`math/MeshSurfaceSampler.js`、`math/SimplexNoise.js`
+- `objects/Reflector.js`
+- `postprocessing/BokehPass.js`、`postprocessing/EffectComposer.js`、`postprocessing/OutputPass.js`、`postprocessing/RenderPass.js`、`postprocessing/ShaderPass.js`、`postprocessing/UnrealBloomPass.js`
+- `utils/BufferGeometryUtils.js`
+
+## canvas
+
+画面是分层合成的：页面的背景在最下面，然后是放在后面的 canvas、整个页面的 HTML、放在前面的 canvas。canvas 不能夹在两块 HTML 中间。
+
+- 一个 `<canvas>` 之前没有画别的东西，也就是文字、图片和有背景的元素都在它上面，它就放在后面。粒子背景加标题的页面，把 canvas 写在前面，标题写 `position: relative` 或 `z-index`，不用做别的。前后按 CSS 的规则算，和浏览器里看到的一样：`position: absolute` 的 canvas 会盖住没有定位的文字。
+- 在 `<canvas>` 上写 `data-aq-layer="back"`，就总是放在后面，不管页面怎么写。它在 `body` 的背景上面，在其他元素的背景下面，所以全屏的背景要写在 `body` 上；被别的元素的背景整个盖住时，问题选项卡里有提示 `canvas-hidden`。
+- 其他情况放在前面。这时它盖住了本来在它上面的 HTML，问题选项卡里有提示 `canvas-layer`。canvas 下面垫了一块全屏的背景元素时最容易这样，把背景写到 `body` 上就好。真的要夹在中间的，用 SVG 画，或者把下面那一层也画进 canvas。
+- 看的是页面的结构，不看这一帧显示了什么，所以元素淡入淡出时 canvas 的前后不会变。页面超过 2000 个元素时不再判断，没有写 `data-aq-layer` 的都放在前面。
+- 位置、大小、平移、缩放和不透明度（包括外层元素的）照样生效。滤镜、混合模式、遮罩、旋转和 3D 变换对它不起作用，用了时有提示 `canvas-style`，在 canvas 里面画出来就可以。
 
 ## 可以打关键帧的对象
 
@@ -249,7 +298,7 @@ aq.frame((seconds) => {
 - 定位时一直没有进展的场景按卡死处理。一直在走、只是走得慢的场景不算。
 - 没有闭合的 `<script>` 不运行，并列进问题选项卡。
 - `showModal`、popover 和全屏捕获不到，会列进问题选项卡。
-- 页面里的 `<canvas>`，包括 WebGL，单独合成：按它的位置、大小和不透明度画在 HTML 上面，所以它上面的 HTML 会被盖住，作用在它身上的 CSS 滤镜、混合模式和 3D 变换不起作用，旋转也不算。WebGL 的 `preserveDrawingBuffer` 总是打开。
+- 页面里的 `<canvas>`，包括 WebGL，单独合成，见上面 [canvas](#canvas)。WebGL 的 `preserveDrawingBuffer` 总是打开。
 - 发给合成器的画面大小不对，或者多到屏幕来不及显示，场景会被移除，不会重试。
 - 场景的文件夹只放文本，图片、字体这些放进素材，用 `aq.asset(id)`。
 - 场景拿到的是它自己的文件夹、`code/` 和它用到的素材。别的场景的文件它拿不到。
