@@ -1,55 +1,103 @@
+<div align="center">
+
+<img src="packages/web/public/icon.svg" width="72" alt="">
+
 # AnimaQuill
 
-AI 时代的视频编辑器：AI 为主、人工为辅，手动编辑能力同样齐全。用于制作 CSS 动画、2D 动画和 3D 动画，同时支持音频编辑和视频剪辑。
+**让 AI 做视频，你随时接手。**
 
-An AI-first video editor for CSS, 2D and 3D animation.
+说一句话，AI 在时间轴上做出动画。每个片段、每个关键帧、每行代码，都能自己接着改。
 
-这个仓库是编辑器的全部代码和公开的项目格式。在自己的电脑上用一条命令启动，不需要账号。它不内置 AI 服务：浏览器里的 AI 助手填你自己的 key 就能用，Claude Code、Codex 这类电脑上的 AI 工具经 MCP 接进来。
+**[打开网页版](https://app.animaquill.com)** · [使用说明](docs/getting-started.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
-## 当前状态
+[![npm](https://img.shields.io/npm/v/animaquill)](https://www.npmjs.com/package/animaquill) [![CI](https://github.com/animaquill/animaquill/actions/workflows/ci.yml/badge.svg)](https://github.com/animaquill/animaquill/actions/workflows/ci.yml) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-开发中，版本是 0.x，可以用 `npx animaquill` 试用。1.0 之前项目格式还会改，改掉的旧字段读到时直接丢弃，重要的项目请自己留备份（比如放进 Git）。
+<img src="docs/images/hero.webp" width="100%" alt="在聊天栏说一句话，AI 在时间轴上做出动画，再手动调整">
 
-## 在自己的电脑上使用
+</div>
 
-一条命令在这台电脑上启动编辑器，用 Chrome 或 Edge 打开：
+## 三十秒用起来
+
+不用装，不用注册。用电脑上的 Chrome 或 Edge 打开 **[app.animaquill.com](https://app.animaquill.com)**，新建一个项目。
+
+想在自己电脑上跑，装好 [Node.js](https://nodejs.org) 22 或更新的版本，运行：
 
 ```bash
 npx animaquill
 ```
 
-文件夹项目、编辑、预览、导出、场景和转场、用自己 key 的浏览器 AI 助手都能用，不用登录。见 [packages/local](packages/local/README.md)。
+第一次用，跟着[使用说明](docs/getting-started.md)从新建项目做到导出第一个 MP4。
+
+## 为什么不一样
+
+- **AI 改的是工程，不是吐一段成片。** 它做出来的片段、关键帧和场景代码都在时间轴上，你可以接着改，也可以一次撤掉它这一轮的全部改动，自己改的不受影响。
+- **画面就是网页。** 场景是真的 HTML、CSS、SVG 和 JavaScript，AI 本来就很会写，文字和图形在任何分辨率下都清晰。
+- **手动剪辑是完整的。** 多轨时间轴，波纹、滚动、滑移修剪，关键帧曲线和弹簧，转场和效果，混音器和效果器。
+- **用你自己的 AI。** 内置的助手填你自己的 API key；电脑上有 Claude Code、Codex，也可以让它们直接改开着的项目，用它们自己的订阅。
+- **东西都在你手里。** 项目是你电脑上的一个文件夹，纯文本加素材，能放进 Git，[格式公开](docs/project-format.md)。没有账号，没有后端，素材不上传。只有用 AI 时，对话和它要看的内容会发给你选的 AI 服务商。
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/timeline.webp" alt="时间轴、关键帧和混音器"></td>
+    <td width="33%"><img src="docs/images/ai-chat.webp" alt="AI 助手和它改了什么"></td>
+    <td width="33%"><img src="docs/images/scene-code.webp" alt="场景的代码和预览并排"></td>
+  </tr>
+  <tr>
+    <td align="center">时间轴和关键帧</td>
+    <td align="center">AI 改了什么，一眼看清</td>
+    <td align="center">画面就是 HTML</td>
+  </tr>
+</table>
+
+## 接上 Claude Code 或 Codex
+
+```bash
+# Claude Code：工具和用法说明一起装好
+claude plugin marketplace add animaquill/animaquill
+claude plugin install animaquill@animaquill
+
+# Codex
+codex mcp add animaquill -- npx -y animaquill@latest mcp
+```
+
+然后在编辑器里打开项目，点菜单“帮助 › 连接电脑上的 AI 工具”。Cursor、VS Code 等别的工具和细节，见[说明](packages/local/README.md#让电脑上的-ai-工具改项目mcp)。
+
+## 浏览器
+
+| 浏览器                              | 能做什么                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| 电脑上的 Chrome、Edge，157 或更新   | 全部功能                                                                 |
+| 更早的 Chrome、Edge                 | 能剪辑，但 HTML 场景只显示占位，不出画面                                 |
+| Firefox                             | HTML 场景同上；项目只能存在浏览器里，连不上电脑上的 AI 工具              |
+| 手机、平板                          | 不支持                                                                   |
+
+## 文档
+
+- [使用说明](docs/getting-started.md)：从新建项目到导出第一个视频
+- [本机版、命令行和 MCP](packages/local/README.md)
+- [项目格式](docs/project-format.md)、[场景能用的接口](docs/scene-runtime.md)、[模型适配包](docs/model-packs.md)
 
 ## 部署一份自己的
 
-编辑器是一组静态文件，没有后端。[packages/web/Dockerfile](packages/web/Dockerfile) 用你自己的网址构建它，用 Caddy 提供，用法写在文件开头。
+编辑器是一组静态文件，没有后端。[packages/web/Dockerfile](packages/web/Dockerfile) 用你自己的网址构建它，用 Caddy 提供，用法写在文件开头。改过代码再给别人用时，用构建参数 `AQ_SOURCE_URL` 写明你的源码在哪，这是 AGPL 的要求。
 
-## 开发
+## 从源码运行
 
-需要 Node.js 26 和 pnpm。
+需要 Node.js 26 和 pnpm 12。
 
 ```bash
+git clone https://github.com/animaquill/animaquill.git
+cd animaquill
 pnpm install
-pnpm dev     # 在浏览器里运行编辑器（开发页）
-pnpm start   # 构建并启动本机网页服务器，和 npx animaquill 一样
-pnpm check   # 类型检查、lint、格式和单元测试
-pnpm e2e     # 浏览器测试
+pnpm dev     # http://localhost:5173
 ```
 
-## 项目格式
-
-项目就是一个普通文件夹，可以放进 Git，也可以直接用工具读写。见[项目格式说明](docs/project-format.md)。
-
-## 参与贡献
-
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+更多见[参与贡献](CONTRIBUTING.md)。遇到问题、有想法，开 [Issue](https://github.com/animaquill/animaquill/issues/new/choose)；安全问题请[私下报告](SECURITY.md)。
 
 ## 许可证
 
-[GNU Affero General Public License v3.0](LICENSE)
+代码按 [AGPL-3.0](LICENSE)。**你做出来的视频和项目归你**，不受它约束。
 
-部分代码改编自 [pi-web](https://github.com/agegr/pi-web)（MIT），文件开头写明出处，许可全文见 [LICENSES/pi-web.txt](LICENSES/pi-web.txt)。
+用到的第三方代码和它们的许可证随每个版本一起发布，在站点的 `/THIRD_PARTY_LICENSES.txt`；部分代码改编自 [pi-web](https://github.com/agegr/pi-web)（MIT），全文见 [LICENSES](LICENSES)。
 
-## 名称和图标
-
-“AnimaQuill”这个名称和图标是项目的商标。代码按 AGPL-3.0 许可证可以自由使用、修改和分发；二次发布修改后的版本时，请换掉名称和图标，不要让人误以为是官方版本。
+“AnimaQuill”这个名称和图标是项目的商标。分发修改过的版本时请换掉，不要让人误以为是官方版本。

@@ -1,27 +1,31 @@
 # AnimaQuill
 
-AI 时代的视频编辑器。这个包在你自己的电脑上启动编辑器：一条命令开一个只有这台电脑能访问的网页服务器，用 Chrome 或 Edge 打开就能用，不用登录。
+**让 AI 做视频，你随时接手。** 用 HTML、CSS、JavaScript 做动画场景，在时间轴上剪辑、打关键帧、配声音，在浏览器里直接导出 MP4。
+
+An AI-first video editor that runs on your own computer: animated HTML scenes, a timeline with keyframes and audio, MP4 export, and an MCP server for Claude Code and Codex. The interface is in Chinese for now. [English README](https://github.com/animaquill/animaquill/blob/main/README.en.md)
+
+这个包在你自己的电脑上启动编辑器：一条命令开一个只有这台电脑能访问的网页服务器。不用注册，没有后端。也可以不装，直接打开[网页版](https://app.animaquill.com)。
 
 ```bash
 npx animaquill
 ```
 
-需要 Node.js 22 或更新的版本。启动后会打开浏览器：
+需要 Node.js 22 或更新的版本，和 157 或更新的 Chrome 或 Edge。启动后会打开浏览器：
 
 ```
-AnimaQuill 0.4.0 已启动：http://animaquill.localhost:7651/
+AnimaQuill 1.0.0 已启动：http://animaquill.localhost:7651/
 请用 Chrome 或 Edge 打开。只有这台电脑能访问。按 Ctrl+C 停止。
 ```
 
-如果打开的不是 Chrome 或 Edge，把这个地址复制到 Chrome 或 Edge 里打开。
+如果打开的不是 Chrome 或 Edge，把这个地址复制到 Chrome 或 Edge 里打开。第一次用，看[使用说明](https://github.com/animaquill/animaquill/blob/main/docs/getting-started.md)。
 
 项目就是电脑上的文件夹。不能选文件夹的浏览器（比如 Firefox）把项目存在浏览器里。没有账号，项目不上传；你发给 AI 的内容只发到你自己填的 AI 服务。
 
 ## 能做什么
 
-- 文件夹项目：项目就是电脑上的一个文件夹，可以放进 Git，也可以把浏览器里的项目移到文件夹
+- 文件夹项目：项目就是电脑上的一个文件夹，可以放进 Git
 - 编辑、预览、导出视频和当前帧，代理文件
-- HTML 场景、效果和转场
+- HTML 场景、关键帧、效果和转场，混音器
 - 浏览器里的 AI 助手：填你自己的 API key，浏览器直接连 AI 服务商，key 只存在这个浏览器里
 - 可以安装成网页应用（Chrome 或 Edge 地址栏里的“安装”）
 
@@ -112,7 +116,7 @@ pnpm start
 
 ## 许可证
 
-AGPL-3.0-only。
+AGPL-3.0-only，源码在 [github.com/animaquill/animaquill](https://github.com/animaquill/animaquill)。你做出来的视频和项目归你，不受它约束。包里第三方代码的许可证在 `dist/THIRD_PARTY_LICENSES.txt`（命令行）和 `dist/site/THIRD_PARTY_LICENSES.txt`（网页）。
 
 ## 名称和图标
 

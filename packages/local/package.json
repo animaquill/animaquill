@@ -1,8 +1,10 @@
 {
   "name": "animaquill",
   "version": "0.0.0",
-  "description": "AnimaQuill 视频编辑器，在自己的电脑上用 Chrome 或 Edge 打开",
+  "description": "让 AI 做视频，你随时接手：HTML 动画场景、时间轴、MP4 导出 · AI-first video editor with an MCP server for Claude Code and Codex",
   "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/animaquill/animaquill#readme",
+  "bugs": "https://github.com/animaquill/animaquill/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/animaquill/animaquill.git",
@@ -21,7 +23,16 @@
   },
   "keywords": [
     "video-editor",
-    "animation"
+    "video",
+    "animation",
+    "motion-graphics",
+    "timeline",
+    "keyframes",
+    "html",
+    "ai",
+    "mcp",
+    "claude-code",
+    "codex"
   ],
   "scripts": {
     "build": "vite build --config vite.server.config.ts && vite build",
