@@ -11,7 +11,8 @@ import type { Call, Reply } from "./messages.ts";
  */
 const frame = document.createElement("iframe");
 frame.setAttribute("sandbox", "allow-scripts");
-frame.style.cssText = "position:fixed;left:0;top:0;width:1400px;height:800px;border:0";
+const [width, height] = (new URLSearchParams(location.search).get("size") ?? "1400x800").split("x");
+frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;border:0`;
 frame.src = `${COMPOSITOR}/compositor.html`;
 
 let nextCall = 1;

@@ -83,9 +83,13 @@ function look(frame: number, image: ImageBitmap, compare: boolean | undefined): 
   const middle = at(width / 2, height / 2);
   const corners = [at(1, 1), at(1, height - 2)];
   const whole = compare && painter ? wholeOf(painter, image) : undefined;
+  last = canvas;
   image.close();
   return { frame, width, height, middle, corners, ...whole };
 }
+
+/** The picture that came last, for a test that wants to see all of it. */
+let last: OffscreenCanvas | undefined;
 
 const scenes = new Map<number, Scene>();
 let nextScene = 1;
@@ -104,6 +108,7 @@ const sceneOf = (id: number) => {
 function open(scene: OpenScene) {
   const { files, assets, entry, stage, fps, seed, startHidden, seekAtOnce, watchdog } = scene;
   const { hello, loading, running, seekStallMs, replayBurst, replaysPerSecond } = watchdog ?? {};
+  const { width, height } = scene.view ?? { width: 1280, height: 720 };
   const id = nextScene;
   nextScene += 1;
   const problems: SceneProblem[] = [];
@@ -121,10 +126,10 @@ function open(scene: OpenScene) {
       fps: { num: fps ?? 60, den: 1 },
       seed: seed ?? 1,
       duration: scene.duration ?? 60,
-      params: [],
+      params: scene.params ?? [],
       view: {
-        width: 1280,
-        height: 720,
+        width,
+        height,
         pixelRatio: scene.pixelRatio ?? 1,
         format: "landscape",
         language: "en",
@@ -134,7 +139,7 @@ function open(scene: OpenScene) {
     ...(stage && { stage }),
     ...(scene.messageRules && { messageRules: { ...MESSAGE_RULES, ...scene.messageRules } }),
     place: (frame) => {
-      const size = startHidden ? "width:0;height:0" : "width:1280px;height:720px";
+      const size = startHidden ? "width:0;height:0" : `width:${width}px;height:${height}px`;
       frame.style.cssText = `position:fixed;left:0;top:0;${size};border:0`;
       if (startHidden) {
         setTimeout(() => {
@@ -167,6 +172,7 @@ function open(scene: OpenScene) {
   };
   const host = new SceneHost(options);
   scenes.set(id, { host, problems, failures, positions, pictures });
+  if (scene.values) host.channels("start", scene.values);
   const opened = host.open();
   // Again and again, so that some of it arrives while the project is loading. The host holds this
   // back until the scene is ready, so it also goes straight to the frame, to see that it holds up.
@@ -275,6 +281,13 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
     }));
   },
   alive: () => true,
+  /** The picture that came last, as base64 of a PNG. */
+  picture: async () => {
+    const bytes = new Uint8Array((await (await last?.convertToBlob())?.arrayBuffer()) ?? []);
+    let text = "";
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return btoa(text);
+  },
   reads: () => reads,
   /** Stands still for a while, like a page with a long task. */
   block: (ms: number) => {

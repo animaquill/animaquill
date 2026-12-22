@@ -1,4 +1,4 @@
-import type { SceneFailure, SceneProblem } from "../../src/index.ts";
+import type { SceneFailure, SceneLoad, SceneProblem } from "../../src/index.ts";
 
 /** What the editor page of the test says to its compositor. */
 export interface OpenScene {
@@ -14,6 +14,11 @@ export interface OpenScene {
   readonly pixelRatio?: number;
   /** How many pixels a unit of its pictures takes to begin with. The same as `pixelRatio` without. */
   readonly capture?: number;
+  /** The size of the scene. 1280 by 720 without it. A larger one needs a larger page, see editor.ts. */
+  readonly view?: { readonly width: number; readonly height: number };
+  readonly params?: SceneLoad["params"];
+  /** What the clip holds for the scene when it starts. */
+  readonly values?: Readonly<Record<string, unknown>>;
   /** Looking at pictures takes time, which a test about how many there are does not have. */
   readonly closePictures?: boolean;
   /** Reads every pixel of its pictures, which takes too long for a test that plays or walks. */
