@@ -13,9 +13,6 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "aws4fetch": "1.0.20"
-  },
   "devDependencies": {
     "fake-indexeddb": "6.2.7",
     "typescript": "7.0.2",
