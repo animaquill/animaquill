@@ -1,0 +1,64 @@
+# 聊天栏、AI 模型和适配包的界面
+
+对话怎么跑、存什么在 `packages/agent`，工具在 `packages/tools`。
+
+## 对话
+
+- 每个对话记自己的模型和推理强度（`SavedChat.model`、`reasoning`）。没选过的用默认，第一条消息发出时定下，之后改默认不影响它；星标只改默认，换模型只影响这个对话。
+- 模型停用或服务删了，发送前挡下（`modelOff`、`modelGone`）。
+- 草稿按对话存在 `Host.windowMemory`（`drafts.ts`）；发不出去、或服务在第一个字前就报错时，放回输入框。窗口记着自己开的是哪个对话。
+- 跑的时候 Enter 是排队（`ChatSession.queue`），这一轮正常结束才发下一条。
+- 对话列表的分组、搜索、标题在 `conversations.ts`。“从这里开新对话”是 `ChatSession.fork`：复制到那一轮之前，那句话放进新对话的输入框，项目不动。
+- 第一轮后用同一个模型起短标题（`askModel`，设置 `autoTitle`，用户改过名的不再改）。浏览器测试的 `addAnthropic` 会关掉它（`noAutoTitle`），因为它会给假服务多发一个请求。
+- 页面在后台时任务结束或 AI 提问，发浏览器通知、标题前加“●”（`Workbench.attention`）。
+
+## 输入框（`ChatInput.tsx`）
+
+- 是 `contenteditable="plaintext-only"`，值是文字加 Markdown 链接。插入的时间、选中的对象、代码行是不可拆的块，存和发给 AI 的写法是 `[标签](aq://…)`：地址的读写在 `@animaquill/tools` 的 `address.ts`，块和链接的互转在 `refs.ts`。
+- 插块和删块走浏览器的编辑命令（`insertHTML`、`delete`），所以 Ctrl+Z 能撤。复制时另带 `text/x-animaquill-chat`，粘回来还是块。
+- 块指的是什么、选中的是哪里（时间轴、关键帧、资源、代码行，以最后选的为准）、悬停高亮和点了去哪，在 `pointing.ts` 和 `Workbench.pointAt`、`goToRef`。回答里的 `aq:` 链接也显示成块（`Markdown` 的 `renderAppLink`）。
+- 三个按钮的快捷键是可改的命令（`chat.insertTime`、`chat.insertSelection`、`chat.sendFrame`），作用在聊天栏。
+
+## 图片附件（`attachments.ts`）
+
+- 跟草稿按对话存在窗口记忆里，只存引用。图片按 SHA-256 存在 `Host.chatImages`（浏览器里是单独的数据库 `animaquill-chat-images`），消息里存 `AttachedImage`（引用加给 AI 的那行说明）。
+- 截图用导出的渲染器（`Workbench.#shootFrame`），尺寸和压缩在 `shots.ts`。
+- 模型参数里说看不了图（`image === false`）时发送前挡下（`noPictures`），没说时照发。
+- 发送前再读一次草稿里的图，读不到就标红拦下（`ChatAttachments.verify`）。
+- 清除对话时顺带删没人引用的图（`clearUnusedImages`）。
+
+## AI 模型的设置
+
+设置页是 `AiModelsPage.tsx`（服务列表、`ServiceDetail.tsx`、`AddService.tsx`）。测试连接（`testModel`）走和聊天一样的路，只发“只回 OK”。
+
+## 选适配包
+
+- 逻辑在 `ChatSession.packOptions`（某个模型可选的包、推荐的、现在用的、是不是用户选的）和 `ChatSession.choosePack`（选一个，或清掉回到推荐的）。选择按模型名记在 `AiSettings.packFor`，到处是同一个。
+- `"now"` 是从选模型的地方选的：开着的对话下一轮就换，聊天里写一行“改用适配包 X”。这个标记按模型名存在对话里（`SavedChat.repick`），刷新后仍然有效，直到有一条回答用上它。从设置里选的从新对话起。
+
+## 装适配包（`packs.ts`、`github-packs.ts`）
+
+- 装好的包存在宿主设置 `ai.packs`，按检查过的文件存，读出时再查一遍。记下安装时的工具集版本和默认写法的哈希（`defaultsOf`），留着更新前的两版给进行中的对话（`ModelPacks.versionOf`）。
+- GitHub 上一个包一个仓库。地址不带 ref 时取最新的 `v` 版本标签（要和 `version` 一致）或默认分支。地址里的提交要在默认分支的历史里（`compare`）：别人分叉里的提交，用主仓库的名字也取得到。记下账号、仓库、提交、标签或分支。
+- 查更新是 `ModelPacks.lookForUpdates`：打开适配包页时查，每个包 6 小时最多一次，结果按窗口记在 `WindowMemory`。
+- README 安装时随包读。本机的存在 `KeptPack.readme`；GitHub 的不存，打开页面时按提交再取。
+
+## 显示适配包：别人写的东西，不可信
+
+- 包里的文字只当纯文字显示。
+- README 只按 `markdown/readme-urls.ts` 的规则显示 Markdown：不渲染 HTML，链接只认 http(s) 和 mailto，仓库里的图片从装的提交取，别处的图片不显示、只给“在新标签页打开”。
+- 标签是 `PackLabel`（“名字(来源)”，纯文字处用 `packLabel`）。来源一段永远完整、颜色更淡，“自动：”是界面加的。来源只从安装记录（`PackSource`，`originOf`）取，不信包自己说的：内置（只有代码里的内置包有）、GitHub 账号名（读出时只认 GitHub 账号的写法，提交只认 40 位）、本机。
+- 更新时 GitHub 说的账号变了，算来源不同（`ownerMoved`）。同一账号两个仓库同名时加仓库名。
+
+## 适配包的界面
+
+- `ModelPacksSettings.tsx`：设置页，左边是包，右边是选中的包或安装的入口（GitHub 地址、本机文件夹、pack.json）。
+- `model/ConversationInfo.tsx`：聊天里看和换这个对话的适配包，选项由 `model/packChoices.ts` 出。
+- `PackInstall.tsx`：`usePackInstall`，读、查、安装对话框、卸载，设置页和包的页面共用。
+- `PackDialog.tsx`：安装和更新，风险说明和守则提示在上，下面“改了什么”“介绍”两个页签。
+- `PackViews.tsx`：一个包的页面，介绍、改了什么、对比、发给模型的全文。设置里推进一层（`SettingsPlace.pack`，面包屑跟着），聊天里经 `OpenPackView` 盖在整个聊天栏上，都有返回、Esc 返回。逻辑是 `previewOf`、`comparePacks`、`detailsOf`，对比复用更新时的 `textsChanges`，窄于 560 像素时按段上下排（`NarrowCompare`），字词差异由 `wordDiff.ts` 标出。
+- `PackIntro.tsx`、`markdown/ReadmeBody.tsx`：README。
+
+## 改编的代码
+
+改编自 pi-web 的文件开头写着出处，许可全文在 `LICENSES/pi-web.txt`，移动或改写时留着那几行。

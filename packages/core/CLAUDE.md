@@ -1,0 +1,77 @@
+# 文档模型和命令（core）
+
+不碰 DOM。测试都带着 `src/declared.setup.ts`。
+
+## 命令
+
+- 对项目的改动都走 `ProjectStore`：手动、AI、外部文件是同一条路。不要绕过它直接改 Yjs 文档。
+- 新命令写在 `src/commands.ts`。命令只规划改动，校验都在写入之前完成：Yjs 不能回滚。
+- 命令表就是操作登记表（`OPERATIONS`）。每个操作写明分组、级别（`edit`、`outside`、`human`）、返回（`result`）、可能的错误代码（`failures`）、AI 能不能用（`ai`）、AI 看不到的参数（`hiddenParams`；`why: "human"` 的只有人能用，别的来源写了就拒绝）。`declared.setup.ts` 核对每个命令只报声明过的代码、返回合乎 `result`。
+- 参数名：`id` 只指这个对象自己的 ID，引用别的对象用它的种类名（`clip`、`track`）。同一个名字不能一会儿是 ID 一会儿是对象。
+- 命令要经得起一次处理几千个片段：不要在循环里再扫一遍全部片段，先按轨道排序。
+- 浮点时间只用来画和找位置。切不切、有没有空位用精确时间判断，否则片段边缘会判断错。
+- 判断属性是不是动画用 `isAnimation`：数组也有 `keys`。
+- 会挪动片段边缘的命令（移动、修剪、改时长、覆盖着放下）开头用 `joinsTogether` 记下首尾相接的衔接转场，最后用 `followJoins`：两边还相接就跟着走（包括换轨道），分开了就同一步删掉，结果里写 `joinsRemoved`。文件导入和多方同时改造成的分开不删，留给问题列表。
+- 衔接转场在哪里生效、各占两边多少，都用 `src/joins.ts`，不要自己算。
+- 段落、轨道、片段在一条时间轴里共用一套 ID，新建它们的命令按整条时间轴查重。
+
+## 错误
+
+- 错误是代码加参数（`src/failures.ts` 的 `FAILURES`，`fail(code, params)`），core 不写句子。
+- 加代码或 `invalid-value` 的规则时三处都加，测试会核对：中文在 `zh-CN.json` 的 `failures.*`（`ui/src/i18n/failures.ts`），给 AI 的英文在 `tools/src/failures-en.ts`，例子在 `src/failure-samples.ts`。
+
+## 写入前的检查
+
+- 一批命令写入前，它碰到的文档（`documentAt`）原本有效、写后无效就整批拒绝（`would-break-document`，`src/document-check.ts`）；原本就无效的不管。
+- 时间轴只读变了的部分（`model.ts` 的 `mayBreak`）：没变的片段改前改后是同一个对象，只查变了的片段、变了的结构（`TimelineOutline`）和跨对象的规则，发现问题才完整查改前改后。五千个片段一次约 2.5 ms。改这里要跑 `fuzz-documents.test.ts`。
+
+## 修订号
+
+- 对外是带纪元的字符串（`store.revisionId`，`"<纪元>:<计数>"`），每个 `ProjectStore` 一个纪元，别的纪元一律 `stale-revision`。
+- `baseRevision` 可以按路径给（函数），配合 `objectOfPath` 按对象记看过的修订号。
+
+## 冲突的粒度
+
+- 文档里哪些层是独立的 Map，由 `src/structure.ts` 定，它决定冲突的粒度。
+- 不是每个对象都有的层用 `flat`：没有自己的 Map，值存在最近的 Map 里，键是从那里往下的路径。扁平层可以嵌套，比如整个版本差异都在时间轴的 `overrides` 里。空的也要在的层（语言）用 `standing`。
+- 旧文档里已有的嵌套 Map 照常读，写入时迁到扁平键。把一层改成扁平的发布后，要提醒用户刷新还开着的旧页面：旧页面仍写旧的 Map，新键已有的值它写了也不生效。
+
+## 撤销和并发
+
+- 不用 `Y.UndoManager`：两边同时改一个字段再撤销时，它可能让这个字段没有值。撤销用命令记录的逆操作。
+- 涉及并发的改动要跑随机测试 `src/fuzz*.test.ts`，手写用例发现不了这类问题。分成几个文件是为了同时跑，共用的在 `fuzz-support.ts`。
+
+## 文件进来
+
+- 文件导入整份进来，或者整份不进来。只有 `origin === USER` 的文件能改项目的标签，`importFile` 必须明确传 `origin`。
+- 读文件夹解析成项目在 `src/read-folder.ts`，与平台无关（Node 用 `@animaquill/core/disk-folder`）；界面层只做适配和翻译。
+
+项目文件夹里在外面改了的文件用 `mergeFiles` 并入（`src/merge-files.ts`），以基准做三方合并：
+
+- 基准是编辑器上次写出或读到的内容。从基准到新内容的差异才是外面的改动，只把它加到编辑器现在的内容上，编辑器还没写出去的改动不会被冲掉。
+- 文档按 `structure.ts` 的层合并，单个素材、批注、场景和声音清单按字段合并，代码按行合并（`merge-text.ts`）。两边改了同一处保留编辑器的，列在 `conflicts`，带着外面那一侧（`theirs`）。
+- 一批文件是一次改动、一个来源（`folderBatch`，不算用户本人），用 `undoOrigin` 整批撤销，只留最近 `MAX_BATCHES` 批。
+- 不是用户本人时，文件里对标签的改动不并入，列在 `kept`。
+- 外面删掉、项目还在用的东西留着。整份文件被删时，这个文件挡住等用户决定。
+- 格式不对的文件挡住；它是时间轴时，连带挡住它的版本文件和登记它的清单，其余照常并入。
+- 外面新用到编辑器刚删、还没写出去的东西，算对这条引用的冲突：保留编辑器的，丢掉外面这条引用。文件夹里还有没有它由 `baseOf`（批外文件的基准）说了算，所以必须传。
+- 合并后会出错的文件挡住，挡不住时才整批不并入。合并本身出错时整批拒绝（`merge-failed`），不抛异常。
+- 结果给出每个文件以后的基准，挡住的文件保留旧基准。
+
+## 问题
+
+- 模型在 `src/problems/`。一条问题是代码加参数（`ProjectProblem`），ID 由来源、代码、对象和参数算出，同一个问题总是同一个 ID。
+- 只看项目数据就能算的（属性对不上、格式里有这一版做不到的）在 `staticProblems`；宿主报进来的按来源整组替换（`ProblemSet.report`），每个来源只管自己的那部分。
+- 片段用到项目里没有的素材、场景、声音是 `staticProblems` 里的引用问题（`asset-missing` 等）。人的命令照收，只列问题：粘贴的片段可能来自别的项目。
+- 格式里有、编辑器做不到的，只在确实有影响时报（`unsupported.ts`，每种都有“用了就报、没用不报”的测试）。编辑器做到一项就从表里删掉它，`docs/project-format.md` 的“校验和问题”跟着改。
+- 会让成片不一样的带 `affectsOutput`，导出前会停下来问。
+
+## 试改
+
+- `src/trial.ts` 的 `Trial` 是核心，界面那层和规则见 `packages/ui/CLAUDE.md` 的“试改”。
+- 命令做了文档看不出来的事（切割、时钟移动、移动片段）时用 `draft.note` 说明，`Trial` 从 `store.change` 读。
+- `movedFrom` 只给用户用，只能指向同一批里移走的片段。
+
+## 声音
+
+片段和轨道的音量、声像在 `src/mix-plan.ts`，声音的转场在 `src/sound-fades.ts`。怎么求值见 `packages/audio/CLAUDE.md`。

@@ -1,0 +1,71 @@
+# AI 的工具集（tools）
+
+浏览器助手、命令行和本机 MCP 共用一套，不依赖 pi、不碰 DOM。
+
+- 清单、顺序、说明、参数结构改了，就升 `TOOLSET_VERSION` 并更新快照。改了工具的行为要跑 `src/replay/` 的回放场景。
+- 改了 `docs/project-format.md` 或 `docs/scene-runtime.md`，要运行 `pnpm --filter @animaquill/tools guide-texts`：手册里有它们。
+
+## 给 AI 的文字
+
+- 都是英文，全部在 `src/texts/` 的按键表里（`DEFAULT_TEXTS`），键的全集由 `textKeys()` 从工具集生成，模型适配包按键覆盖。工具定义里只留结构，参数用 `.describe(PARAM)` 占位，每个参数都要有说明。
+- 工具和参数的说明只陈述它是什么、做什么、返回什么、东西在哪个工具里、硬约束和后果。不写“什么时候调用”“先做什么”：新模型会照字面过度触发（`toolset.test.ts` 有禁用短语表）。软的流程只在系统提示里说一次。
+- 每个工具说明不超过 4,000 个字符。`aq_edit` 的说明只按分组列操作名，每个操作的概要在参数结构里它的分支上（`edit.list` 为 `signatures` 时是 2026.1 的写法，对照文字用它）。
+- 带指令的旧写法留在 `texts/eval/directive.ts`（`DIRECTIVE_PACK`），供测试和真模型评测对照。它是代码里的内置包，不经 `checkPack`，`hidden`：设置里勾了“显示对照用的旧写法”才列出来，不参与自动匹配，只有用户为某个模型选它才用。
+
+## 工具的结果
+
+- 只陈述事实，不写指令，不评价作品，不建议接下来改什么（`test-support.ts` 的 `ADVICE` 表）。怎么应对写在系统提示里。问题列出来，但不叫模型去修。
+- 只给下一步用得上的：改动回差异，问题回增减。只有和这次调用有关的事实进结果，别的提醒由入口单独给。
+- 每个结果自己看得懂：对象名字和 ID 并排，名字加引号；数值带单位、精度固定。
+- 规则判定写明规则从哪来、阈值和实际值。“看”和“听”的工具一样：只给量出来的数和参照的来源，不下结论。
+- 错误写清出了什么事、这次调用怎么才能成：用陈述句，例子标明是示例编号。
+- 截断和翻页写明还剩多少、用哪个参数接着读。
+- 图在前，文字在后。
+- 结果的措辞不在文字表里，适配包不能改。
+
+## 参数
+
+- `aq_edit` 的参数结构由操作登记表生成。共用的类型放在 `operations` 自己的 `$defs` 里：pi 转 Anthropic 格式时会丢掉根上的 `$defs`（`agent/src/toolset-schema.test.ts` 核对）。
+- 工具在校验参数前，把整串的 `aq:` 地址换成 id、时间或路径（`address.ts`）。
+- 读的工具可以同时调用（`parallel.test.ts`）。
+
+## 看过才能改
+
+- “看过的修订号”按对象记在 `CallerState` 里，分概览和完整两档，跨消息保留；宿主可用 `toJSON`、`CallerState.from` 随对话存取。
+- 只有结果里真的有的对象才记成看过。`aq_object_read` 放不下的对象整个不给、不记，结果里列出 id 和分几次读；列表只记列出来的。
+- `fields` 读到、并且结果里给了全部的那几处按字段记（`Seen.fields`，`properties` 覆盖其下各个属性）。改一处时，取完整读和覆盖这一处的字段读里较新的那个。
+- 写入的保护只收紧不放宽：没读过的已有对象拒绝（`not-read`），`base_revision` 只能让基准更早，整篇重写文件要读过每一行。
+- 这个对话自己（任何一条消息）写的不算别人改的，用户撤销的算。
+- 一次回答里前一个写入失败，后面的写入不执行（`beginAnswer`）。
+
+## 写
+
+- 写工具只能经 `call.store` 的 `executeBatch`、`execute` 改项目，并标 `writes: true`。回放测试核对改了修订号的工具都标了。
+- 门都在 `makeTool` 一处，顺序是：“先出方案”（宿主的 `planFirst`）→ 参数检查 → `request_id` 缓存 → 这一回答里被挡的（问过、失败、没允许）→ 排队（一次一张卡）→ 预演 → 宿主的 `approve` → 真写。后面几步是“AI 改项目前先问我”。
+- 预演在只读的店上跑（`approve.ts` 的 `previewStore`）：强制 `dryRun`，读以外的方法都抛错，工具按 `Call.preview` 不记读写。
+- 真写在 `allowedStore` 上：每处都以预演时的修订号为基准（取和工具自己的基准里更早的），写出的 patch 要和预演的一字不差（store 的 `expect`），新对象的 ID 用预演时的（schema 的 `withIds`）。人点头的是哪些改动，写进去的就只能是哪些。
+- “这次任务都允许”记在 `Approvals`：一次运行一个，只在内存。没允许、没回答的不进 `request_id` 缓存。
+- AI 的 `clip.add`、`clip.update` 用不存在的素材，在工具层写入前拒绝（`not-found`）。
+
+## 手册（`aq_guide`）
+
+- 操作页由登记表和文字表拼成：`ops.<操作>.description`、`fields.<路径>`、`errors.<代码>`；`examples` 只进手册，不进工具清单。
+- 共用类型页和做法页写在 `src/guide/pages.ts`。页里以 `[{"op":` 开头的行是在示例项目上跑的例子，测试会跑。
+
+## 看画面（`aq_render_frames`）
+
+工具集只算“画面里有什么”（`src/look-facts.ts`：从渲染计划量片段的框，场景里的文字由场景页面量）和写结果。像素全靠宿主的 `ToolHost.look`，浏览器里的那一份见 `packages/ui/CLAUDE.md`。
+
+## 模型适配包（`src/packs/`）
+
+格式见 `docs/model-packs.md`，是公开的，改了格式就升 `format`。
+
+- 只有声明：格式里没有能写工具名、参数结构、返回、错误、权限的字段，`scripts` 拒绝。
+- 一个 `checkPack` 在安装、每次读出装好的包、CI 检查内置包时都用，不碰网络、页面和密钥。键只认 `packKeys()`：`textKeys()` 去掉 `edit.list` 这类排版键、操作的 `errors`、`fields`。
+- 调用设置是封闭清单（`CallSettings`），不透传请求字段。
+- 详略三档（`DETAIL_LIMITS`）只变多少。参数说明里的默认值和上限写成 `{default}`、`{max}`、`{listed}`，由 `createToolset` 按档填。
+- 包名不能有括号、冒号和“内置”“发现”“本机”“自动”这类字，最长 40（`nameIssues`）：界面在名字旁边标来源，不能让包冒充。以前装的照常读出，名字显示成“〔名字有不允许的字符〕”。
+- 内置包：`DEFAULT_PACK`（就是 `DEFAULT_TEXTS`）和 `animaquill/claude-5`（`BUILTIN_MANIFESTS`，只有调用设置，过同一个检查）。快照是 `packs-builtin.json`。
+- 作者用 `pnpm --filter @animaquill/tools pack-check <文件夹>` 自查。
+
+装包、更新和界面见 `packages/ui/src/chat/CLAUDE.md`。

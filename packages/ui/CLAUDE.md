@@ -1,0 +1,69 @@
+# 编辑器界面（ui）
+
+不碰 DOM 的逻辑写成单独的类或纯函数，用单元测试盯住；组件只管显示。更细的规则在 `src/chat`、`src/folder`、`src/timeline`、`src/local-ai/bridge` 自己的 `CLAUDE.md`。
+
+## 文字、颜色和字号
+
+- 界面文字都放在 `src/i18n`，不写在组件里。
+- 颜色和字号只用 `src/theme/tokens.css` 的变量。新的颜色深色、浅色两套都给值（`tokens.test.ts` 查漏掉的和文字的对比度）；画面上和自带颜色上的东西用两套一样的（`--aq-on-picture` 这类）。
+- 字号用 `--aq-font-N`，跟着设置里的界面字号缩放。放字的行、按钮、输入框的固定高度写成 `calc(Npx * var(--aq-size-scale))`，“大”档跟着变高。
+- 画布、代码编辑器这类只读一次变量的，用 `theme/watch.ts` 的 `onAppearanceChange` 在切换主题和字号时重读。
+
+## 面板、对话框和按键
+
+- dockview 只在 `src/dock` 里使用：这类关键依赖不进业务代码。
+- 打开面板一律走 `LayoutController.openPanel`。放在哪由 `dock/placement.ts`（`placePanel`）按面板的大小标签（`PanelDefinition.sizes`，没写时按区域推）定，改了跑 `dock/placement.test.ts`。
+- 只有人从视图菜单、命令面板、快捷键要的面板才把键盘放进去（`focus: true`）。
+- 对话框用 `Workbench.dialogs`，不要自己写弹窗。
+- 界面上的操作是动作，改项目的是命令，两者不要混用。动作的按键只属于一个选项卡时写 `scope`。
+- 接拖放的地方 `dragenter` 和 `dragover` 都要 `preventDefault`：浏览器按两者里最后来的那个决定接不接。页面在指针下变了（比如开始页读完列表）时，drop 之前只有 `dragenter`，没接住 drop 就不来，也没有任何提示。
+- 编辑器准备好之前拖进来的由 `mountEditor` 记下（网页版更早由 `web/public/boot.js` 记下），准备好后接着打开。
+
+## 项目的打开、保存和离开
+
+- 保存的逻辑在 `workbench/session.ts`。切换项目走 `Workbench`，它会先处理没保存的改动。
+- 打开项目的先后在 `workbench/opening.ts`（`ProjectOpening`）：读日志和撤销记录（`UndoKeeper`，文件夹并入前要读回）→ 文件夹对账 → 实时（`isLive`，`ToolActivity` 这时第一次看）。离开项目时先 `giveUp`：在确认之后、各部分关闭之前。改这些要跑 `workbench/opening*.test.ts`。
+- 项目属性在 `src/project`，和设置共用弹窗外壳（`settings/shell.tsx`）。改项目的项只走命令（`ProjectEdits`，一项一步、能撤销）；会改画面的（剪辑帧率、母版的尺寸和比例、删画幅和语言、锁定）先出确认框说清后果。
+- 项目只读或锁定时，属性的每一格只读，只有标签能改：那是解锁的办法。
+- 项目进出文件夹的界面在 `src/transfer`，怎么读写文件夹由宿主定（`Host.folders`）。导出时 `animaquill.json` 最后写，中途停下的文件夹就不会被当成项目。
+- 导入只产生新项目，走 `ProjectLibrary.receive`，完成前别人看不到，校验都在写入之前。
+- 清单之外的文档坏了可以跳过，但要用户在对话框里同意（`ProjectFolder.lost`）。跳过后的内容重新走一遍 `readProject`，结果和健康的项目过同样的检查。
+
+## 试改（改属性和关键帧）
+
+- 控件改属性和关键帧都走 `PropertyWriter`，不要自己执行 `property.edit`。默认先进试改（`core/src/trial.ts` 的 `Trial`，界面这层是 `properties/trial.ts` 的 `TrialSession`）。
+- 试改是窗口自己的，不进 Yjs，别的窗口和 AI 看不到，保存时合成一条命令。
+- 预览拿 `PropertyWriter.getPreviewed`，新的渲染计划带着它发。不要发完计划再补，否则合成器会先画一帧旧值。
+- 撤销步骤只记自己改过的属性，撤销重做回到当时的样子；结构变化只改当前的试改，不改步骤。项目的撤销带走的试改，在同一步重做时回来，保存后也一样。
+- 别的窗口和文件导入来的改动只有结果，`Trial` 只做有把握的判断，判断不了就不动值并提示。片段的开头、时长和 offset 都没变时，关键帧的移动不算时钟移动。
+- 用不上的试改（片段不在了，或者关键帧落到时钟开始之前）搁置，不丢，也不算进“试改 N 处”，片段回来就接着用。上限 200 个属性，超过时清掉最早的并提示；放了 30 天的在打开项目时清掉；放弃全部时一起清掉。
+- 本地存放是 `Host.trials`，一个窗口一个位置，位置记在 `WindowMemory`。保存时先等项目日志写完，再清本地记录。
+
+## 代码和资源
+
+- Monaco 只在 `code/monaco.ts` 里使用，这个文件只能用 `import()` 加载：静态引用它就进了首屏。
+- 加载走 `code/load.ts`，它先单独加载界面文字。构建后 Monaco 的共享代码是单独的 chunk，比 `monaco.ts` 里的 import 先运行，文字放在那里编辑器就是英文，开发服务器上看不出来。
+- 打开的文件和规则都在 `CodeDocuments`：代码保存时才走 `file.write`，不走试改。文件在别处变了，没改动就跟上，有改动就提示，用户没说之前不动。
+- 改路径要走 `CodeDocuments.moving`，否则看起来是文件没了。
+- 没保存的代码由 `CodeDrafts` 存到 `Host.drafts`，和试改一样一个窗口一个位置，写入用 `workbench/keeper.ts` 的 `PlaceKeeper`。找回时只回到选项卡里，不写项目；文件变了或没了按冲突处理，所以项目照常能打开。
+- “资源”选项卡的面板类型仍是 `code`，存下的布局按它认，不要改。里面的标签由 `resources/pages.ts`（`ResourcePages`）排：代码文件跟着 `CodeDocuments`，其他资源是详细信息页。打开代码走 `Workbench.showCode`，打开资源走 `Workbench.openResource`。
+
+## 问题
+
+- 模型在 `core/src/problems/`。`ProblemList` 是外面一层，只管文字（`problems/words.ts`，按代码出中文）、跳转和宿主自己的动作。
+- 场景的问题跟着场景的 `revision` 走，新版本一接管就清掉旧的。通知只说一个版本的第一个问题，问题选项卡开着时不说。
+- 导出前由 `outputProblems`（`problems/output.ts`）挑出会让这次的成片不一样的，停下来问，可以仍然导出；接着导出和重试不再问。
+
+## 封面和开始页
+
+- 封面由 `export/cover.ts`（`CoverMaker`）用一个单独的、看不见的导出合成器渲主时间轴的一帧。`unseen` 是透明但留在屏幕角上，否则场景不绘制。导出、播放或对话框一开始就让路（`yieldNow`）。
+- 渲图的函数要在第一次等待之前取好素材：离开项目时项目随后就关了。
+- 封面存进 `Host.covers`，按本机编号，不进项目、不进撤销；开始页由 `start/covers.ts`（`StartCovers`）读。
+- 用户自己设的封面（`start/cover-choice.ts`）记成 `ProjectCover.chosen`。编辑器生成的经 `CoverStore.made` 存进去时不盖掉它，放进 `auto` 留着，“恢复自动封面”换回来。
+- 收藏、分组、最近打开经 `start/organize.ts` 的 `StartOrganizer` 读写 `Host.organizer`。
+
+## AI 看画面
+
+- `look/looks.ts` 的 `FrameLooks` 是 `aq_render_frames` 的像素来源：每次看用自己的看不见的导出合成器，放大是把渲染计划的相机定在那块上。
+- 导出时总是等，播放时按设置等，页面在后台时等。
+- 出来的图存进对话的图片库，随 `ToolEntry.images` 发给模型；只给人看的标 `forPeople`。
