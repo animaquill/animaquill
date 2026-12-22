@@ -1,4 +1,9 @@
-import { RETIRED_ASSET_FIELDS, currentChange, isRetiredSource } from "@animaquill/schema";
+import {
+  RETIRED_ASSET_FIELDS,
+  currentChange,
+  isRetiredSource,
+  withoutBuses,
+} from "@animaquill/schema";
 import type { ClipState, JoinState, ProjectState, TimelineState } from "./model.ts";
 
 /** Where something is in a project: keys from the root down. */
@@ -87,7 +92,7 @@ const CONTAINERS: Tree = {
 /**
  * What documents can still have that is no part of a project any more: the fades of clips and the
  * transitions of a timeline, from before transitions came as they are now (2026-11-08), and where
- * the files of assets were kept besides the project (2026-12-22). The effects of a clip were one
+ * the files of assets were kept besides the project, and the buses of the mix (2026-12-22). The effects of a clip were one
  * list under `effects` before they sat flat (2026-11-09): that key holds no map, and reading it
  * finds nothing, so it needs nothing here. They stay in the document, where a page that is still
  * open from before goes on writing them, and nothing reads them. Everything under one of these is
@@ -96,7 +101,13 @@ const CONTAINERS: Tree = {
 const RETIRED: Tree = {
   manifest: { defaultStorage: {} },
   places: {},
-  timelines: { [ANY]: { transitions: {}, clips: { [ANY]: { fadeIn: {}, fadeOut: {} } } } },
+  timelines: {
+    [ANY]: {
+      transitions: {},
+      tracks: { [ANY]: { sends: {}, output: {} } },
+      clips: { [ANY]: { fadeIn: {}, fadeOut: {} } },
+    },
+  },
 };
 
 /** Whether this path is about something that a project no longer has. See `RETIRED`. */
@@ -126,6 +137,7 @@ function withoutRetiredIn([level, , field, , what]: Path, value: object): unknow
   if (level === "overrides" && field === "clips" && what === "source") {
     return currentChange(value, isRetiredSource);
   }
+  if (level === "mix" && field === undefined) return withoutBuses(value);
   return value;
 }
 

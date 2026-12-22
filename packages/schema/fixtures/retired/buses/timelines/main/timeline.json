@@ -1,0 +1,39 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_all", "duration": "10" }
+  ],
+  "tracks": [
+    {
+      "id": "track_audio",
+      "kind": "audio",
+      "clips": [],
+      "properties": { "audio.volume": -3 },
+      "sends": [
+        {
+          "bus": "bus_room",
+          "properties": { "audio.volume": -12 }
+        }
+      ],
+      "output": "bus_music"
+    }
+  ],
+  "mix": {
+    "buses": [
+      {
+        "id": "bus_music",
+        "properties": { "audio.volume": -6 }
+      },
+      {
+        "id": "bus_room",
+        "effects": [
+          { "id": "fx_room", "type": "reverb" }
+        ],
+        "output": "bus_music"
+      }
+    ],
+    "master": {
+      "properties": { "audio.volume": -1 }
+    }
+  }
+}

@@ -714,7 +714,6 @@ export function SoundGroup({ store }: { readonly store: ProjectStore }) {
   const { t } = useTranslation();
   const state = useProject(store);
   if (!state) return null;
-  const mixes = Object.values(state.timelines).filter((each) => each.mix !== undefined);
   return (
     <Group title={t("projectProps.groups.sound")}>
       <Row
@@ -723,13 +722,6 @@ export function SoundGroup({ store }: { readonly store: ProjectStore }) {
         help={t("projectProps.sound.sampleRateHelp")}
       >
         <span className={settings.value}>{t("projectProps.sound.sampleRateValue")}</span>
-      </Row>
-      <Row id="mix" name={t("projectProps.sound.mix")} help={t("projectProps.sound.mixHelp")}>
-        <span className={settings.value}>
-          {mixes.length === 0
-            ? t("projectProps.sound.noMix")
-            : t("projectProps.sound.mixes", { names: mixes.map((each) => each.name).join("、") })}
-        </span>
       </Row>
     </Group>
   );

@@ -2057,8 +2057,7 @@
       "unsupported-audio-effect": {
         "clip": "片段上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音",
         "track": "轨道上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音",
-        "master": "主输出上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音",
-        "mix": "总线这一版还不生效，所有出声的轨道直接进主输出"
+        "master": "主输出上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音"
       },
       "unsupported-audio-property": "{{property}}这一版还不生效，预览和导出里都是没有它的样子",
       "unsupported-loop": "循环这一版还不生效：素材放完以后不会从头再放",
@@ -2808,7 +2807,6 @@
       "join": "{{name}} 后面的衔接转场，{{time}}",
       "effect": "{{name}} 的效果，{{time}}",
       "track": "{{name}} 的效果器",
-      "bus": "总线 {{name}} 的效果器",
       "master": "主输出的效果器",
       "version": "{{place}}（版本 {{version}}）",
       "elsewhere": "在时间轴“{{timeline}}”上：这一版只能打开第一个时间轴",
@@ -4491,11 +4489,7 @@
     "sound": {
       "sampleRate": "采样率",
       "sampleRateHelp": "编辑器固定用 48 kHz 混音和导出，不是项目的设置。",
-      "sampleRateValue": "48 kHz（固定）",
-      "mix": "混音",
-      "mixHelp": "总线和主输出写在时间轴里，这一版还不生效：出声的轨道直接混在一起。",
-      "noMix": "没有",
-      "mixes": "{{names}} 有混音（还不生效）"
+      "sampleRateValue": "48 kHz（固定）"
     },
     "timelines": {
       "intro": "每条时间轴一项：名字能改，选哪条默认打开，单条的背景色。时长在时间轴上改。",

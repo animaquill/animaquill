@@ -24,3 +24,10 @@ export function currentChange(change: unknown, isRetired: (value: unknown) => bo
   const { base: _base, ...rest } = change;
   return rest;
 }
+
+/** The mix of a timeline without the buses it had once, which leaves nothing where it was only them. */
+export function withoutBuses(mix: unknown): unknown {
+  if (!isRecord(mix) || !Object.hasOwn(mix, "buses")) return mix;
+  const { buses: _buses, ...rest } = mix;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}

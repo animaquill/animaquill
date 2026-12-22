@@ -73,7 +73,7 @@ const fade = (random: Random) => ({
 });
 
 const VIDEO_ONLY = ["hidden"];
-const AUDIO_ONLY = ["role", "muted", "solo", "properties", "effects", "sends", "output"];
+const AUDIO_ONLY = ["role", "muted", "solo", "properties", "effects"];
 
 /** What somebody might do to a timeline in a text editor, or what Git might bring. */
 function changeTimeline(document: Json, random: Random, fresh: Fresh): void {

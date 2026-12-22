@@ -332,7 +332,7 @@ function trackNameOf(t: TFunction, timeline: TimelineState, id: string): string 
   return track.name ?? t(`timeline.track.${track.kind}`, { number: number + 1 });
 }
 
-/** Where an effect of the mix is, a track, a bus or the master, in words; undefined for a clip. */
+/** Where an effect of the mix is, a track or the master, in words; undefined for a clip. */
 function mixPlaceOf(
   t: TFunction,
   timeline: TimelineState | undefined,
@@ -342,10 +342,6 @@ function mixPlaceOf(
   if (use.track !== undefined) {
     const name = timeline && trackNameOf(t, timeline, use.track);
     return name === undefined ? t("explorer.uses.gone") : t("explorer.uses.track", { name });
-  }
-  if (use.bus !== undefined) {
-    const bus = timeline?.mix?.buses?.find(({ id }) => id === use.bus);
-    return t("explorer.uses.bus", { name: bus?.name ?? use.bus });
   }
   return undefined;
 }
@@ -547,12 +543,11 @@ function ResourceDetails({
             const label = state ? labelOfUse(t, state, use) : "";
             return (
               <li
-                key={`${use.timeline}/${use.clip ?? use.track ?? use.bus ?? (use.master ? "~master" : "")}/${use.join ?? ""}/${use.edge ?? ""}/${use.effect ?? ""}/${use.version ?? ""}/${index}`}
+                key={`${use.timeline}/${use.clip ?? use.track ?? (use.master ? "~master" : "")}/${use.join ?? ""}/${use.edge ?? ""}/${use.effect ?? ""}/${use.version ?? ""}/${index}`}
               >
                 <button
                   type="button"
-                  // A bus has no place to go to yet: the mixer shows no buses.
-                  disabled={elsewhere || use.bus !== undefined}
+                  disabled={elsewhere}
                   title={
                     elsewhere
                       ? t("explorer.uses.elsewhere", { timeline: timelineName(use.timeline) })

@@ -294,7 +294,7 @@ describe("the words of a problem", () => {
       expect(words, code).toMatch(/[一-鿿]/);
     }
     expect(about("unsupported-library", { library: "lib", join: "join_2" })).toContain("join_2");
-    for (const where of ["clip", "track", "mix"]) {
+    for (const where of ["clip", "track", "master"]) {
       expect(about("unsupported-audio-effect", { where, count: 2 })).not.toContain("problems.");
     }
     for (const property of ["audio.pan", "audio.pitch", "audio.preservePitch", "time.speed"]) {

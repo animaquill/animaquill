@@ -170,7 +170,7 @@ export function withoutRetired(value: unknown): unknown {
 }
 
 /**
- * Properties of clips, tracks and buses, which the editor knows, and those of their effects, which
+ * Properties of clips, tracks and the master, which the editor knows, and those of their effects, which
  * their effects describe: see effects.ts.
  */
 export const KnownProperties = z.preprocess(

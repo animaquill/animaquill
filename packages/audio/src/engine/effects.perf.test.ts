@@ -57,7 +57,7 @@ function timeOf(plan: MixPlan, from: number, seconds: number): number {
 const MOST_TIMES = 4;
 
 it("mixes a big project at most 4 times as slowly as without effects", { timeout: 120_000 }, () => {
-  // 20 tracks with an equalizer and a compressor, two reverbs (for the two buses of M5), the
+  // 20 tracks with an equalizer and a compressor, two reverbs, the
   // master's equalizer and limiter.
   const plan = planWith(20, channelStrip, [effectOf("eq", { "mid2.gain": 1 }, "m")], 2);
   const withEffects = timeOf(plan, 1, 2) / 2;

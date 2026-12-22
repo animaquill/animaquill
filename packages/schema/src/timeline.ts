@@ -12,7 +12,7 @@ import {
   sortKeys,
   without,
 } from "./basics.ts";
-import { currentChange, isRecord, isRetiredSource } from "./retired.ts";
+import { currentChange, isRecord, isRetiredSource, withoutBuses } from "./retired.ts";
 import { JOIN_ALIGNS, SPEED_CURVE_REACH } from "./transitions.ts";
 import {
   KnownProperties,
@@ -227,7 +227,9 @@ export const Clip = z.strictObject({
  */
 /** What clips and tracks had before transitions. */
 const RETIRED_CLIP_FIELDS = ["fadeIn", "fadeOut"];
-const RETIRED_TRACK_FIELDS = ["transitions"];
+const RETIRED_TRANSITIONS = "transitions";
+/** Fields of tracks, and of their mix: what they sent to buses, and which bus they went to. */
+const RETIRED_TRACK_FIELDS = [RETIRED_TRANSITIONS, "sends", "output"];
 
 /**
  * A track as a file has it, without what the format has no more: fields of its own, clips that have
@@ -253,6 +255,15 @@ function currentTrack(value: unknown): unknown {
   };
 }
 
+/** A timeline as a file has it, without what the format has no more outside of its tracks. */
+function currentTimeline(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const mix = withoutBuses(value["mix"]);
+  if (mix === value["mix"]) return value;
+  const { mix: _mix, ...rest } = value;
+  return mix === undefined ? rest : { ...rest, mix };
+}
+
 /**
  * Where a timeline file, as JSON, still has fades the way they were before transitions, which
  * reading it drops: the first place, as a path in the file, or nothing when there is none.
@@ -261,8 +272,7 @@ export function retiredFieldOf(file: unknown): string | undefined {
   if (!isRecord(file) || !Array.isArray(file["tracks"])) return undefined;
   for (const [index, track] of file["tracks"].entries()) {
     if (!isRecord(track)) continue;
-    const field = RETIRED_TRACK_FIELDS.find((name) => Object.hasOwn(track, name));
-    if (field) return `tracks.${index}.${field}`;
+    if (Object.hasOwn(track, RETIRED_TRANSITIONS)) return `tracks.${index}.${RETIRED_TRANSITIONS}`;
     const clips = Array.isArray(track["clips"]) ? track["clips"] : [];
     for (const [at, clip] of clips.entries()) {
       const old = isRecord(clip) && RETIRED_CLIP_FIELDS.find((name) => Object.hasOwn(clip, name));
@@ -300,8 +310,6 @@ const trackBase = {
   group: z.string().optional(),
 };
 
-export const Send = z.strictObject({ bus: Id, properties: KnownProperties.optional() });
-
 /** The tracks of a timeline, with what they take as their clips, see `TimelineOutline`. */
 const tracksOf = <C extends z.ZodType>(clips: C) =>
   z.discriminatedUnion("kind", [
@@ -323,9 +331,6 @@ const tracksOf = <C extends z.ZodType>(clips: C) =>
       joins: Joins.optional(),
       properties: KnownProperties.optional(),
       effects: Effects.optional(),
-      sends: z.array(Send).optional(),
-      /** A bus. Without one the track goes to the master. */
-      output: Id.optional(),
     }),
     z.strictObject({
       ...trackBase,
@@ -337,19 +342,8 @@ const tracksOf = <C extends z.ZodType>(clips: C) =>
 
 export const Track = tracksOf(Clips);
 
-export const Bus = z.strictObject({
-  id: Id,
-  name: z.string().optional(),
-  muted: z.boolean().optional(),
-  properties: KnownProperties.optional(),
-  effects: Effects.optional(),
-  sends: z.array(Send).optional(),
-  output: Id.optional(),
-});
-
-/** The rest of the mixing graph. Tracks hold their own part of it. */
+/** What the tracks of sound come to in the end. Tracks hold their own part of the mix. */
 export const Mix = z.strictObject({
-  buses: z.array(Bus).optional(),
   master: z
     .strictObject({ properties: KnownProperties.optional(), effects: Effects.optional() })
     .optional(),
@@ -405,7 +399,9 @@ interface OutlinedTimeline {
 }
 
 const timelineOf = <T extends z.ZodType>(track: T) =>
-  z
+  z.preprocess(
+    currentTimeline,
+    z
     .strictObject({
       name: z.string().min(1),
       background: Color.optional(),
@@ -420,7 +416,8 @@ const timelineOf = <T extends z.ZodType>(track: T) =>
       tracks: z.array(z.preprocess(currentTrack, track)),
       mix: Mix.optional(),
     })
-    .superRefine((timeline, context) => checkTimeline(timeline as OutlinedTimeline, context));
+    .superRefine((timeline, context) => checkTimeline(timeline as OutlinedTimeline, context)),
+  );
 
 export const Timeline = timelineOf(Track);
 

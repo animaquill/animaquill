@@ -25,6 +25,13 @@ const GONE: Readonly<Record<string, Readonly<Record<string, Edits[string] | null
     },
     [ENGLISH]: (document) => delete document.clips.clip_tail.source,
   },
+  buses: {
+    [MAIN]: (document) => {
+      delete document.tracks[0].sends;
+      delete document.tracks[0].output;
+      delete document.mix.buses;
+    },
+  },
 };
 
 /** The documents of the format in a folder: the rest is not the editor's, and stays as it is. */
@@ -51,5 +58,15 @@ describe("what the format has no more", () => {
     const written = writeProject(project as NonNullable<typeof project>);
     expect(Object.fromEntries(written)).toEqual(Object.fromEntries(expected));
     expect(readProject(written).problems).toEqual([]);
+  });
+
+  it("leaves no empty mix where only buses were", () => {
+    const files = loadFixture("retired/buses");
+    const document = JSON.parse(files.get(MAIN) as string);
+    delete document.mix.master;
+    files.set(MAIN, JSON.stringify(document));
+    const main = readProject(files).project?.timelines.get("main")?.document;
+    expect(main).toBeDefined();
+    expect(main).not.toHaveProperty("mix");
   });
 });

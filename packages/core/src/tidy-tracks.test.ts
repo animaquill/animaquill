@@ -180,14 +180,12 @@ describe("empty tracks go with the change that emptied them", () => {
       { name: "旁白" },
       { group: "g" },
       { role: "voice" },
-      { output: "bus_1" },
       { properties: { "audio.volume": 0 } },
       { effects: [{ id: "e", type: "eq" }] },
-      { sends: [{ bus: "bus_1" }] },
     ];
     for (const fields of kept)
       expect(keepsEmptyTrack(track(fields)), JSON.stringify(fields)).toBe(true);
-    expect(keepsEmptyTrack(track({ properties: {}, effects: [], sends: [] }))).toBe(false);
+    expect(keepsEmptyTrack(track({ properties: {}, effects: [] }))).toBe(false);
   });
 
   it("leaves a timeline a video track and an audio track, the first of each", () => {

@@ -66,12 +66,11 @@ export {
   type ValueIssue,
   type ValueType,
 } from "./properties.ts";
-export { currentChange, isRetiredSource } from "./retired.ts";
+export { currentChange, isRetiredSource, withoutBuses } from "./retired.ts";
 export * from "./time.ts";
 export * from "./transitions.ts";
 export {
   BeatGrid,
-  Bus,
   Clip,
   ClipSource,
   Effect,
@@ -80,7 +79,6 @@ export {
   Mix,
   Overrides,
   Section,
-  Send,
   Timeline,
   TimelineOutline,
   Track,

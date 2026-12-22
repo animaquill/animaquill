@@ -127,7 +127,7 @@ describe("what this editor does not do yet", () => {
     expect(said({ tracks: [video([]), captions([])] })).toEqual([]);
   });
 
-  it("says nothing of effects on sound, which work, and only says a mix with buses", () => {
+  it("says nothing of effects on sound, which work", () => {
     const effect = { id: "fx", type: "reverb" };
     expect(
       said({ tracks: [video([]), audio([tone("t", { effects: [effect] })])], assets: TONE }),
@@ -148,10 +148,6 @@ describe("what this editor does not do yet", () => {
         mix: { master: { effects: [{ id: "x", type: "x.y" }] } },
       }),
     ).toEqual(['unsupported-audio-effect main {"count":1,"where":"master"} sound']);
-    const mix = { buses: [{ id: "bus" }] };
-    expect(said({ tracks: [video([]), audio([])], mix })).toEqual([
-      'unsupported-audio-effect main {"count":1,"where":"mix"} sound',
-    ]);
     // The master, its effects, volume and limiter work.
     const limiter = {
       master: {

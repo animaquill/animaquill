@@ -258,14 +258,7 @@
       },
       "effects": [
         { "id": "fx_tame", "type": "compressor" }
-      ],
-      "sends": [
-        {
-          "bus": "bus_room",
-          "properties": { "audio.volume": -12 }
-        }
-      ],
-      "output": "bus_music"
+      ]
     },
     {
       "id": "track_captions",
@@ -290,22 +283,6 @@
     }
   ],
   "mix": {
-    "buses": [
-      {
-        "id": "bus_music",
-        "name": "音乐总线",
-        "properties": { "audio.volume": -6 }
-      },
-      {
-        "id": "bus_room",
-        "name": "房间混响",
-        "properties": { "effect.fx_room.decay": 1.8, "effect.fx_room.mix": 0.3 },
-        "effects": [
-          { "id": "fx_room", "type": "reverb" }
-        ],
-        "output": "bus_music"
-      }
-    ],
     "master": {
       "properties": {
         "audio.volume": -1,

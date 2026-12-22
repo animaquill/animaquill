@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 import { effectTypesUsed } from "./effects.ts";
 
 describe("the effects a project uses", () => {
-  it("are those of clips, tracks of sound, buses and the master", () => {
+  it("are those of clips, tracks of sound and the master", () => {
     const { store } = ProjectStore.open(loadFixture("v1"));
     if (!store) throw new Error("The example did not open");
     const used = effectTypesUsed(store.getState());
-    // A clip, a track, a bus and the master each have one.
-    for (const type of ["blur", "eq", "compressor", "reverb", "limiter"]) {
+    // Clips, a track and the master each have one.
+    for (const type of ["blur", "eq", "compressor", "limiter"]) {
       expect(used.has(type)).toBe(true);
     }
     expect(used.has("saturation")).toBe(false);

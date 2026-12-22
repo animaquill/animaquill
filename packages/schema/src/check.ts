@@ -319,7 +319,7 @@ function checkEffectList(
 
 /**
  * The master of a timeline: its effects, as those of a track, and what it does not take: a pan,
- * which only sends, tracks, buses and clips have.
+ * which only tracks and clips have.
  */
 function checkMaster(timeline: Timeline, file: string, problems: Problem[]): void {
   const master = timeline.mix?.master;
@@ -478,7 +478,6 @@ export function checkProject(project: Project): Problem[] {
     if (!document) continue;
     const file = `timelines/${id}/timeline.json`;
     const clips = new Set<string>();
-    const buses = new Set(document.mix?.buses?.map((bus) => bus.id));
     const sections = new Set(document.sections.map((section) => section.id));
     checkMaster(document, file, problems);
 
@@ -524,13 +523,6 @@ export function checkProject(project: Project): Problem[] {
       });
       checkTransitions(track, trackPath, file, problems, libraries);
       checkEffects(track, trackPath, file, problems);
-      if (track.kind !== "audio") return;
-      const targets = [track.output, ...(track.sends ?? []).map((send) => send.bus)];
-      for (const target of targets) {
-        if (target && !buses.has(target)) {
-          problems.push(warning("bus-missing", file, trackPath, `没有这条总线：${target}`));
-        }
-      }
     });
 
     for (const [name, { scope, clips: changed, sections: resized }] of overrides) {

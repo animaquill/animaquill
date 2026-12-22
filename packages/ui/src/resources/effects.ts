@@ -62,7 +62,7 @@ export function builtInEffects(
 const usedTypes = new WeakMap<ProjectState, ReadonlySet<string>>();
 
 /**
- * The types of effects that the project uses anywhere: on clips, and on tracks, buses and the
+ * The types of effects that the project uses anywhere: on clips, and on tracks and the
  * master, as the mixer has them. What "本项目" lists of effects, see the explorer. Once for each
  * state of the project.
  */
@@ -78,7 +78,6 @@ export function effectTypesUsed(state: ProjectState): ReadonlySet<string> {
     for (const track of Object.values(timeline.tracks)) {
       if (track.kind === "audio") take(track.effects);
     }
-    for (const bus of timeline.mix?.buses ?? []) take(bus.effects);
     take(timeline.mix?.master?.effects);
   }
   usedTypes.set(state, types);

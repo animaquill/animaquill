@@ -221,8 +221,7 @@ describe("when something is wrong with a file", () => {
 
   it.each([
     ["on a track", (d: any) => (d.tracks[3].properties = { "audio.volumn": -3 })],
-    ["on a bus", (d: any) => (d.mix.buses[0].properties = { "audio.pann": 0 })],
-    ["on a send", (d: any) => (d.tracks[3].sends[0].properties = { volume: -3 })],
+    ["on the master", (d: any) => (d.mix.master.properties = { "audio.volumn": 0 })],
   ] as [string, Change][])("finds a misspelled property %s", (_, change) => {
     expect(codes(withChange(MAIN, change))).toContain("invalid-document");
   });
@@ -606,7 +605,6 @@ describe("problems that do not stop a project from opening", () => {
     ["string-missing", MAIN, (d: any) => (d.tracks[4].clips[0].source.text.string = "gone")],
     ["param-unknown", MAIN, (d: any) => (d.tracks[0].clips[0].properties["param.gone"] = 1)],
     ["scene-runtime-too-new", "scenes/title/scene.json", (d: any) => (d.runtime = 2)],
-    ["bus-missing", MAIN, (d: any) => (d.tracks[3].output = "gone")],
     ["clip-overlap", MAIN, (d: any) => (d.tracks[0].clips[1].start = "4")],
     [
       "override-orphan",

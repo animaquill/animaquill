@@ -292,7 +292,6 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
       report("unsupported-library", subject, { library, join: id }, part);
     }
 
-    // Buses come later: the master, its effects and its limiter work, those it has.
     const unknownOnMaster = unknownSoundEffects(timeline.mix?.master?.effects ?? []);
     if (unknownOnMaster > 0) {
       report(
@@ -303,18 +302,6 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         "mix.master",
       );
     }
-    const buses = timeline.mix?.buses?.length ?? 0;
-    if (buses > 0) {
-      const anyHeard = tracks.some(heard);
-      report(
-        "unsupported-audio-effect",
-        whole,
-        { where: "mix", count: buses },
-        anyHeard ? "sound" : undefined,
-        "mix",
-      );
-    }
-
     for (const [name, version] of Object.entries(timeline.overrides)) {
       const changes =
         Object.keys(version.sections ?? {}).length + Object.keys(version.clips ?? {}).length;
