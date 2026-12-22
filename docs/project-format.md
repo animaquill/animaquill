@@ -182,7 +182,7 @@ assets/                            素材文件
 | `name` | 给人看的名字 |
 | `offset` | 片段时钟在第一帧的读数，见上面 |
 | `properties` | 属性，见[属性和关键帧](#属性和关键帧) |
-| `loop` | 素材放完后重复，直到片段结束（这一版还不生效） |
+| `loop` | 素材放完后重复，直到片段结束。会动的图片（GIF 这类）已经生效，视频和声音这一版还不生效 |
 | `enter`、`exit` | 入转场和出转场，比如淡入、淡出，见[转场](#转场) |
 | `hidden` | 不显示 |
 | `draft` | 样片，只用来看想法，不该进成片（这一版的编辑器还照常显示和导出它）。和 AI 草稿无关 |
@@ -264,7 +264,7 @@ assets/                            素材文件
 | --- | --- |
 | 视频 | 文件里被剪掉的部分。时钟早于 0 时定格在第一帧，过了文件结尾定格在最后一帧 |
 | 场景 | 时钟照常往外走，早于 0 时停在第 0 帧 |
-| 图片、纯色 | 和片段里一样 |
+| 图片、纯色 | 和片段里一样。会动的图片按视频算；写了 `loop` 的，结尾之后接着重复 |
 | 声音 | 文件里被剪掉的部分。时钟早于 0、过了文件结尾都是静音 |
 | 关键帧 | 按 `before`、`after` 延伸，默认保持 |
 
@@ -715,6 +715,11 @@ k = 1080 / min(format.width, format.height)
 
 片段通过 ID 引用素材，所以文件改名不会断。`license` 和 `credit` 在资源详情里显示。`tags` 是给人找东西用的标签，比如 `["片头", "竖屏可用"]`，每个最多 40 个字、不重复、最多 30 个；它们和项目的 `tags` 不同，不锁定任何东西。场景和声音的 `scene.json`、`sound.json` 也可以写 `tags`。
 
+图片（`image`）是浏览器解得了的图片文件，格式按文件内容认，不看扩展名：
+
+- 会动的图片（GIF，有多帧的 WebP、PNG、AVIF）在 `info.duration` 里写放一遍的时长，静止的图片没有这个字段。片段按自己的时钟显示它的某一帧，和视频一样能裁剪、切割；放完以后停在最后一帧，写了 `loop` 就从头再放。每帧显示多久按文件里写的算，写着 10 毫秒以内的按 100 毫秒，和浏览器一样。
+- SVG 的大小是它写的宽高；只写了 `viewBox` 就用 `viewBox` 的，都没写是 300×150。不管放多大都按图形重新画，不会糊。它当图片显示：脚本不执行，不联网，外链的图片和字体不加载，引用别的图片文件的地方空着（`drawing-outside`），里面的动画不动（问题 `drawing-moves`）；文字用这台电脑上的字体，缺少时换成别的（`drawing-font`）。
+
 `hash` 是文件内容的 SHA-256，写成 `sha256-` 加 URL 安全的 base64，带末尾的 `=`。别的工具写成普通 base64 或十六进制也能读。
 
 - 格式上线前的项目里，素材可能还有 `storage` 和 `url`，`animaquill.json` 可能还有 `defaultStorage`。它们已经去掉，读到时丢弃，不算错误，写文件时不再写。
@@ -742,7 +747,7 @@ k = 1080 / min(format.width, format.height)
 - `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
 - 字幕预览里不显示，也不烧进导出的视频（`unsupported-caption-display`，一条轨道一条）。
 - `audio.pitch`、`audio.preservePitch` 和 `time.speed` 不生效（`unsupported-audio-property`）。
-- `loop` 不生效（`unsupported-loop`）；`draft` 的片段照常显示和导出（`unsupported-draft`）。
+- 视频和声音的 `loop` 不生效（`unsupported-loop`）；`draft` 的片段照常显示和导出（`unsupported-draft`）。
 
 关键帧里写了用不上的东西时也列入问题，项目照常打开：`preset` 的名字不在表里，或者预设、弹簧的参数不合格，那一段按线性算（`unknown-ease-preset`、`ease-params-invalid`，导出前的确认里和别的做不到的列在一起，可以仍然导出）；`noise` 加在颜色、开关这类不能抖动的值上，不起作用（`noise-not-applicable`）。
 

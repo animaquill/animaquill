@@ -24,6 +24,7 @@ import {
   clipStart,
   effectsOf,
   entryOf,
+  isTimeless,
   orderedSections,
   timelineLength,
   type ClipState,
@@ -137,13 +138,6 @@ function fitFreed(
   }
 }
 
-/**
- * Whether a clip shows something before its clock reads zero. A picture looks the same at any
- * moment. Everything else has a beginning, and anything unknown is treated that way to be safe.
- */
-export const isTimeless = (clip: ClipState): boolean =>
-  clip.source.kind === "color" || clip.source.kind === "image" || clip.source.kind === "caption";
-
 function laterKeys(animation: Animation, by: Rational): Animation {
   const keys = animation.keys.map((key) => ({
     ...key,
@@ -193,11 +187,14 @@ export function moveClockForward(
   });
 }
 
+/** Kinds of clips that can: an image that moves cannot, but only its file says so. */
+const HAS_NO_BEGINNING = new Set(["color", "image", "caption"]);
+
 /** How far a clip that went from one state to the other would have moved its clock forward. */
 function movedForward(was: ClipState, now: ClipState): Rational {
   const offset = add(clipOffset(was), subtract(clipStart(now), clipStart(was)));
   const grewPastZero =
-    isTimeless(now) &&
+    HAS_NO_BEGINNING.has(now.source.kind) &&
     was.duration !== now.duration &&
     compare(offset, ZERO) < 0 &&
     compare(clipOffset(now), ZERO) === 0;
@@ -445,7 +442,7 @@ export function trimClip(
     if (compare(offset, ZERO) >= 0) {
       setOffset(draft, timeline, clip, offset);
     } else {
-      if (!isTimeless(clip)) fail("source-start", { clip: clip.id, ...nameOf(clip) });
+      if (!isTimeless(draft.state, clip)) fail("source-start", { clip: clip.id, ...nameOf(clip) });
       moveClockForward(draft, timeline, clip, subtract(ZERO, offset));
       setOffset(draft, timeline, clip, ZERO);
     }

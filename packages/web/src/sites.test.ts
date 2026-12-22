@@ -67,7 +67,7 @@ describe("policies", () => {
 
   test("the compositor runs its own code, shows only scenes, and only in the editor", () => {
     expect(compositorPolicy(deployed)).toBe(
-      "default-src 'none'; script-src https://compositor.example.net; img-src blob:; " +
+      "default-src 'none'; script-src https://compositor.example.net; img-src blob: data:; " +
         "media-src blob:; frame-src https://scene-0.example.net https://scene-1.example.net; " +
         "base-uri 'none'; form-action 'none'; frame-ancestors https://editor.example",
     );

@@ -1,4 +1,4 @@
-import { SCENE_OBJECT_TYPES, effectsOf, objectsOf } from "@animaquill/core";
+import { SCENE_OBJECT_TYPES, effectsOf, isMovingImage, objectsOf } from "@animaquill/core";
 import {
   CLIP_SOUND,
   MASTER_SOUND,
@@ -28,6 +28,7 @@ import { inspectSelection, keyEdit, writeEdit, type Blocked, type Selected } fro
 import { groupOf, nameOf, textOf } from "./names.ts";
 import styles from "./PropertiesPanel.module.css";
 import { placeOf, PropertyRows } from "./rows.ts";
+import { LoopRow } from "./LoopRow.tsx";
 import { EffectsSection } from "./EffectsSection.tsx";
 import { SectionHeading, SectionsScope, useFolded } from "./SectionHeading.tsx";
 import { effectSectionId, isEffectObject, sectionsOf, type PropertySection } from "./sections.ts";
@@ -425,6 +426,8 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   const { t } = useTranslation();
   const { box, objects } = selected;
   const { blocked, firstFrame } = usePlace(rows, box.id);
+  const state = useProject(useSession().store);
+  const readOnly = blocked === "locked" || blocked === "comparing";
   const byId = new Map(objects.map((object) => [object.id, object]));
   const { kind } = box.clip.source;
   const kindName = textOf(t, `timeline.kind.${kind}`, kind);
@@ -455,6 +458,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
       {kind === "sound" && <SoundStatus clip={box.clip} />}
       {blocked && <BlockedHint blocked={blocked} firstFrame={firstFrame} />}
       <div className={styles.rows} data-readonly={blocked !== undefined || undefined}>
+        {state && isMovingImage(state, box.clip) && <LoopRow clip={box.clip} readOnly={readOnly} />}
         {sections.map((section, index) => (
           // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
           <Section
@@ -470,7 +474,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
         <EffectsSection
           clip={box.clip}
           objects={objects}
-          readOnly={blocked === "locked" || blocked === "comparing"}
+          readOnly={readOnly}
           rows={effectRows}
           propertyRows={rows}
         />

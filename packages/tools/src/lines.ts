@@ -91,7 +91,7 @@ export function assetLine(id: string, asset: Asset): string {
   const info = asset.info;
   const parts = [
     named(id, asset.name),
-    asset.kind,
+    asset.kind === "image" && info?.duration !== undefined ? "image (moving)" : asset.kind,
     `path=${quoted(asset.path)}`,
     ...(info?.duration !== undefined ? [`${info.duration}s`] : []),
     ...(info?.width !== undefined && info.height !== undefined

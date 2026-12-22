@@ -41,7 +41,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "unsupported-audio-property": (p) =>
     `${str(p.property)} is not applied by this editor version yet; preview and export ignore it`,
   "unsupported-loop": () =>
-    "loop is not applied by this editor version yet: the media does not start again",
+    "loop is not applied to video and sound by this editor version yet: the media does not start again",
   "version-unlisted": (p) =>
     `this version is about ${str(p.missing)}, which animaquill.json does not list: nothing uses it`,
   "strings-unlisted": (p) =>
@@ -73,6 +73,12 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
     `${str(p.path)} is a ${str(p.type)}, which noise cannot shake: the noise does nothing`,
   "scene-param-id": (p) =>
     `the id of parameter ${JSON.stringify(str(p.name))} cannot be a property path, which has only letters, digits, _ and -`,
+  "drawing-font": (p) =>
+    `the text of SVG asset ${str(p.asset)} asks for the font ${JSON.stringify(str(p.font))}, which this computer does not have: another font shows`,
+  "drawing-outside": (p) =>
+    `SVG asset ${str(p.asset)} refers to other image files, which are left out of the picture: put them into the SVG as data: addresses`,
+  "drawing-moves": (p) =>
+    `SVG asset ${str(p.asset)} has an animation of its own, which an image clip does not play: it stands still`,
   "scene-registration": (p) =>
     `the scene registers ${str(p.target) || "something"} in a way the editor cannot use (${str(p.problem)})`,
   "scene-error": () => "the code threw an error",

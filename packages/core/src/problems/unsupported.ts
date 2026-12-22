@@ -10,6 +10,7 @@ import {
 import {
   clipOffset,
   entryOf,
+  isMovingImage,
   orderedTracks,
   statedSoundLength,
   type ClipState,
@@ -87,7 +88,10 @@ function lengthOf(state: ProjectState, clip: ClipState): Rational | undefined {
   }
 }
 
-/** Whether a loop would repeat anything: only when the clip goes on past the end of its content. */
+/**
+ * Whether a loop would repeat anything: only when the clip goes on past the end of its content.
+ * Images that move do start over, so they are no problem.
+ */
 function loopMatters(state: ProjectState, clip: ClipState): boolean {
   if (!clip.loop) return false;
   if (!["video", "audio", "sound"].includes(clip.source.kind)) return false;
@@ -186,7 +190,8 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         else captions.set(track.id, [clip]);
       }
       const properties = clip.properties ?? {};
-      const speed = differs(properties["time.speed"], 1) && WITH_TIME.has(kind);
+      const hasTime = WITH_TIME.has(kind) || isMovingImage(state, clip);
+      const speed = differs(properties["time.speed"], 1) && hasTime;
       if (speed)
         report(
           "unsupported-audio-property",

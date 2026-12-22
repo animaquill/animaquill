@@ -6,7 +6,15 @@ import {
   type CommandFailure,
 } from "@animaquill/core";
 import { FolderError, type ProjectLibrary } from "@animaquill/host";
-import { formatHash, isSameHash, probeMedia, type MediaFacts } from "@animaquill/media";
+import {
+  formatHash,
+  isSameHash,
+  probeMedia,
+  unreadablePicture,
+  type MediaFacts,
+  type UnreadablePicture,
+} from "@animaquill/media";
+import { pictureFormatIn, readSvg } from "@animaquill/media/pictures";
 import {
   fromSeconds,
   formatTime,
@@ -28,7 +36,7 @@ const peaksKey = (hash: string) => `peaks-1:${hash}`;
 
 const stripKey = (hash: string) => `strip-1:${hash}`;
 
-/** Frames of a video side by side, evenly spread over its length. */
+/** Frames of a video, or of an image that moves, side by side, evenly spread over its length. */
 export interface FilmStrip {
   readonly image: ImageBitmap;
   readonly count: number;
@@ -40,7 +48,8 @@ export interface FilmStrip {
 const MAX_FILE_BYTES = 2 * 1024 ** 3;
 
 export interface MediaMessages {
-  unsupported(name: string): void;
+  /** This browser cannot read a file. What it is and why, where the file says so. */
+  unsupported(name: string, why?: UnreadablePicture): void;
   tooLarge(name: string): void;
   saveFailed(name: string): void;
   commandFailed(failure: CommandFailure): void;
@@ -180,11 +189,13 @@ export class MediaLibrary {
     this.#strips.clear();
   }
 
-  /** The frames of a video. They show up later when they have to be made first. */
+  /** The frames of a video or an image that moves. They show up later when they have to be made first. */
   stripOf(assetId: string): FilmStrip | undefined {
     const store = this.#store;
     const asset = store?.getState().assets?.[assetId];
-    if (!store || asset?.kind !== "video" || asset.hash === undefined) return undefined;
+    const moving = asset?.kind === "image" && asset.info?.duration !== undefined;
+    if (!store || !(asset?.kind === "video" || moving) || asset?.hash === undefined)
+      return undefined;
     const { hash } = asset;
     if (!this.#strips.has(hash)) {
       this.#strips.set(hash, undefined);
@@ -353,7 +364,7 @@ export class MediaLibrary {
     }
     const facts = await probeMedia(file);
     if (!facts) {
-      this.#messages.unsupported(file.name);
+      await this.#unsupported(file.name, file);
       return false;
     }
     // Clips of a video cannot play a sound file in its place.
@@ -461,6 +472,10 @@ export class MediaLibrary {
     return ids;
   }
 
+  async #unsupported(name: string, file: Blob): Promise<void> {
+    this.#messages.unsupported(name, await unreadablePicture(file).catch(() => undefined));
+  }
+
   #setImporting(count: number): void {
     this.#importing = count;
     this.#emitter.emit();
@@ -486,7 +501,7 @@ export class MediaLibrary {
         }
         const facts = await probeMedia(found.file);
         if (!facts) {
-          this.#messages.unsupported(found.file.name);
+          await this.#unsupported(found.file.name, found.file);
           continue;
         }
         if (this.#session.store !== store) continue;
@@ -510,7 +525,7 @@ export class MediaLibrary {
     }
     const facts = await probeMedia(file);
     if (!facts) {
-      this.#messages.unsupported(file.name);
+      await this.#unsupported(file.name, file);
       return undefined;
     }
     const hash = await hashOf(file);
@@ -583,7 +598,7 @@ export class MediaLibrary {
   ): Promise<string | undefined> {
     const facts = await probeMedia(file);
     if (!facts) {
-      this.#messages.unsupported(file.name);
+      await this.#unsupported(file.name, file);
       return undefined;
     }
     const stopper = new AbortController();
@@ -701,7 +716,7 @@ export class MediaLibrary {
     }
     const facts = await probeMedia(found.file);
     if (!facts) {
-      this.#messages.unsupported(name);
+      await this.#unsupported(name, found.file);
       return false;
     }
     // Clips of a video cannot play a sound file in its place.
@@ -796,6 +811,13 @@ export class MediaLibrary {
     const hash = store?.getState().assets?.[assetId]?.hash;
     if (!store || !hash) return undefined;
     const file = await this.#media(store).get(hash);
-    return file && URL.createObjectURL(file);
+    if (!file) return undefined;
+    // As it is in the preview: standing still, and without what it cannot load.
+    if ((await pictureFormatIn(file)) === "svg") {
+      const drawing = readSvg(new Uint8Array(await file.arrayBuffer()));
+      if (drawing)
+        return URL.createObjectURL(new Blob([drawing.markup], { type: "image/svg+xml" }));
+    }
+    return URL.createObjectURL(file);
   }
 }

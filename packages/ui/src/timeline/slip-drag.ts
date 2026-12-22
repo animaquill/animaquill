@@ -33,10 +33,6 @@ export interface Placed {
   readonly row: Row;
 }
 
-/** Colours, pictures and captions look the same at any moment, and have no beginning. */
-const isTimeless = ({ source }: ClipState) =>
-  source.kind === "color" || source.kind === "image" || source.kind === "caption";
-
 /**
  * The linked partners of a clip that go along: those on other tracks at the same time, apart from
  * locked ones, wherever their edges are, as a sound that starts before its picture. None with Alt.
@@ -143,7 +139,7 @@ export class SlipGesture implements Gesture {
     for (const { box: item } of this.#items) {
       const { clip } = item;
       const offset = clipOffset(clip);
-      if (!isTimeless(clip)) this.#bounds.atLeast(subtract(ZERO, offset));
+      if (!host.isTimeless(clip)) this.#bounds.atLeast(subtract(ZERO, offset));
       const length = host.sourceLength(clip);
       if (length) this.#bounds.atMost(subtract(length, add(offset, lengthOf(clip))));
     }
@@ -242,7 +238,7 @@ export class SlideGesture implements Gesture {
       // Earlier: what is before gets shorter, or the empty time does; what is after starts earlier.
       if (before) this.#bounds.atLeast(subtract(frame, lengthOf(before.clip)));
       else this.#bounds.atLeast(subtract(previousEnd, start));
-      if (after && !isTimeless(after.clip))
+      if (after && !host.isTimeless(after.clip))
         this.#bounds.atLeast(subtract(ZERO, clipOffset(after.clip)));
       // Later: what is after gets shorter, or the empty time does; what is before ends later.
       if (after) this.#bounds.atMost(subtract(lengthOf(after.clip), frame));
@@ -415,7 +411,8 @@ export class RollGesture implements Gesture {
       }
       if (right) {
         this.#bounds.atMost(subtract(lengthOf(right.clip), frame));
-        if (!isTimeless(right.clip)) this.#bounds.atLeast(subtract(ZERO, clipOffset(right.clip)));
+        if (!host.isTimeless(right.clip))
+          this.#bounds.atLeast(subtract(ZERO, clipOffset(right.clip)));
       } else {
         const { nextStart } = neighboursOf(own, left as ClipBox, aside);
         if (nextStart !== undefined) this.#bounds.atMost(subtract(nextStart, at));

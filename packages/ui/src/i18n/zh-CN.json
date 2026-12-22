@@ -442,6 +442,11 @@
     "projectSaveRecovered": "改动已经保存好了。",
     "frameRateInvalid": "帧率要写成大于 0 的数字，比如 30 或 30000/1001。",
     "mediaUnsupported": "这个浏览器解不了“{{name}}”，没有导入。",
+    "pictureUnsupported": {
+      "format": "这个浏览器解不了 {{format}}，请先把“{{name}}”转成 PNG 或 JPG。",
+      "moving": "这个浏览器放不了动图“{{name}}”，请用新版的 Chrome 或 Edge 打开。",
+      "svg": "“{{name}}”不是完整的 SVG，没有导入。请重新导出一份。"
+    },
     "mediaTooLarge": "“{{name}}”超过 2 GB，现在还导入不了。",
     "mediaSaveFailed": "“{{name}}”保存失败，可能是浏览器的存储空间不够。",
     "previewCannotDecode": "有素材在这个浏览器里解不了或者找不到，预览里显示不出来。",
@@ -1109,8 +1114,10 @@
     "reset": "恢复默认",
     "on": "开",
     "off": "关",
+    "loop": "循环",
     "numbers": "{{count}} 个数字",
     "help": {
+      "loop": "放完以后从头再放，直到片段结束。",
       "previousKey": "把播放头移到这个片段里的上一个关键帧。",
       "nextKey": "把播放头移到这个片段里的下一个关键帧。",
       "firstKey": "在播放头打第一个关键帧，这个属性就开始随时间变化。",
@@ -2075,7 +2082,10 @@
         "master": "主输出上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音"
       },
       "unsupported-audio-property": "{{property}}这一版还不生效，预览和导出里都是没有它的样子",
-      "unsupported-loop": "循环这一版还不生效：素材放完以后不会从头再放",
+      "unsupported-loop": "视频和声音的循环这一版还不生效：素材放完以后不会从头再放",
+      "drawing-font": "这张 SVG 里的文字要用字体“{{font}}”，这台电脑上没有，画面里换成了别的字体。装上这个字体，或者在画图软件里把文字转成轮廓",
+      "drawing-outside": "这张 SVG 里引用了别的图片文件，画面里不显示。在画图软件里把它们嵌入 SVG 再导入",
+      "drawing-moves": "这张 SVG 里有动画，当图片用时不会动。想让它动，可以放进场景里",
       "unsupported-draft": "这是样片，本来不该进成片，这一版的编辑器还照常显示和导出它",
       "unsupported-override": "版本“{{version}}”的差异这一版还不应用，预览和导出用的都是母版",
       "time-off-grid": "有 {{count}} 处时间不在 {{fps}} 帧的格子上（多是换帧率之前对齐的）。播放和导出照常，拖动时会吸到最近的帧",

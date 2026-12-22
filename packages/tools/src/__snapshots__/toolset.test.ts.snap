@@ -9,7 +9,7 @@ W unsupported-audio-property clip_interview "采访" at time.speed: time.speed i
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version
 W unsupported-audio-property clip_interview_audio at audio.pitch: audio.pitch is not applied by this editor version yet; preview and export ignore it
 W unsupported-audio-property clip_interview_audio at audio.preservePitch: audio.preservePitch is not applied by this editor version yet; preview and export ignore it
-W unsupported-loop clip_bed: loop is not applied by this editor version yet: the media does not start again
+W unsupported-loop clip_bed: loop is not applied to video and sound by this editor version yet: the media does not start again
 7 more; cursor "c1" gives the next ones."
 `;
 

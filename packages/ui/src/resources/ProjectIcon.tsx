@@ -29,7 +29,8 @@ const FRAME_MS = 250;
 export function lengthOf(asset: Asset): string | undefined {
   const duration = asset.info?.duration;
   if (duration === undefined) return undefined;
-  const seconds = Math.round(toSeconds(parseTime(duration)));
+  // Never as if it took no time, as many a GIF nearly does.
+  const seconds = Math.max(Math.round(toSeconds(parseTime(duration))), 1);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
@@ -186,7 +187,16 @@ function AssetPicture({ id, asset, playing }: { id: string; asset: Asset; playin
     };
   }, [asset.kind, id, media]);
 
-  if (strip) return <Frames strip={strip} playing={playing} />;
+  if (strip) {
+    // An image that moves plays as it is, over its frame, and only under the pointer.
+    const plays = asset.kind === "image" && url && playing && !reducedMotion();
+    return (
+      <>
+        <Frames strip={strip} playing={playing && asset.kind !== "image"} />
+        {plays && <img className={styles.over} src={url} alt="" draggable={false} />}
+      </>
+    );
+  }
   if (url) return <img className={styles.image} src={url} alt="" draggable={false} />;
   if (peaks) {
     const duration = asset.info?.duration;

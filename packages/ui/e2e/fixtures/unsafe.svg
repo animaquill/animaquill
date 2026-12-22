@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 90"
+  onload="document.documentElement.innerHTML = ''">
+  <style>
+    @import url("https://outside.example/style.css");
+    @font-face { font-family: Outside; src: url("https://outside.example/font.woff2"); }
+    @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+    .page { animation: fade 1s infinite alternate; }
+  </style>
+  <script>document.documentElement.innerHTML = ""; fetch("https://outside.example/script");</script>
+  <script href="https://outside.example/code.js"/>
+  <rect class="page" width="160" height="90" fill="#00ff00"/>
+  <image xlink:href="https://outside.example/picture.png" width="160" height="90"/>
+  <foreignObject width="80" height="90">
+    <div xmlns="http://www.w3.org/1999/xhtml" style="height: 90px; background: #0000ff; font-family: Outside"> </div>
+  </foreignObject>
+  <text x="90" y="80" font-family="没有这个字体, sans-serif" font-size="6">字</text>
+</svg>

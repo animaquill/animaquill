@@ -20,7 +20,7 @@ const EDITOR_POLICY = [
 const COMPOSITOR_POLICY = [
   "default-src 'none'",
   `script-src ${COMPOSITOR}`,
-  "img-src blob:",
+  "img-src blob: data:",
   "media-src blob:",
   compositorFrameSource(SCENES),
   "base-uri 'none'",

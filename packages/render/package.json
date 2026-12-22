@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@animaquill/core": "workspace:*",
+    "@animaquill/media": "workspace:*",
     "@animaquill/scene": "workspace:*",
     "mediabunny": "1.65.2"
   },

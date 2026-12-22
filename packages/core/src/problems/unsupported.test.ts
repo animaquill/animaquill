@@ -176,6 +176,25 @@ describe("what this editor does not do yet", () => {
     };
     expect(looped({ duration: "5" }, unknown)).toEqual(["unsupported-loop t {} sound"]);
     expect(said({ tracks: [video([color("red", { loop: true })])] })).toEqual([]);
+    // An image that moves does start over.
+    const gif = {
+      id: "gif",
+      start: "0",
+      duration: "9",
+      source: { kind: "image", media: { asset: "gif" } },
+    };
+    const assets = {
+      gif: {
+        kind: "image" as const,
+        path: "assets/a.gif",
+        storage: "local" as const,
+        info: { duration: "1" },
+      },
+    };
+    expect(said({ tracks: [video([{ ...gif, loop: true }])], assets })).toEqual([]);
+    expect(
+      said({ tracks: [video([{ ...gif, properties: { "time.speed": 2 } }])], assets }),
+    ).toEqual(['unsupported-audio-property gif {"property":"time.speed"} picture']);
   });
 
   it("says which clips are drafts, which an export still has", () => {

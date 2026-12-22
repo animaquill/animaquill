@@ -991,7 +991,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.trim.errors.source-end":
     "The clip would go on after its media ends; only a clip with loop: true goes on past it.",
   "ops.clip.trim.errors.source-start":
-    "The clip would start before its media starts; colors, images and captions have no such limit.",
+    "The clip would start before its media starts; colors, still images and captions have no such limit.",
   "ops.clip.trim.errors.overlap":
     "The clip would run into other clips on its track (the error names them).",
   "ops.clip.trim.errors.ripple-blocked":

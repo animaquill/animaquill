@@ -15,8 +15,9 @@ import {
 } from "@animaquill/schema";
 import {
   clipOffset,
+  contentLength,
   entryOf,
-  sourceLength,
+  isTimeless,
   type ClipState,
   type JoinState,
   type JoinTransition,
@@ -235,13 +236,6 @@ export function joinFits(
 }
 
 /**
- * Whether a clip shows the same at any moment, so that it has as much past its edges as anybody
- * wants. Anything unknown is taken to have a beginning, to be safe.
- */
-const isTimeless = ({ source }: ClipState) =>
-  source.kind === "color" || source.kind === "image" || source.kind === "caption";
-
-/**
  * How much a clip has to show past one of its edges, for a join: the part of its file before its
  * start or after its end, where its clock still reads something it has. Undefined is no end to it,
  * as for a picture, or a scene after its end. A scene has nothing before its clock reads zero.
@@ -251,9 +245,9 @@ export function handleOf(
   clip: ClipState,
   side: "before" | "after",
 ): Rational | undefined {
-  if (isTimeless(clip)) return undefined;
+  if (isTimeless(state, clip)) return undefined;
   if (side === "before") return clipOffset(clip);
-  const length = sourceLength(state, clip);
+  const length = contentLength(state, clip);
   if (length === undefined) return undefined;
   const used = add(clipOffset(clip), parseTime(clip.duration));
   const left = subtract(length, used);

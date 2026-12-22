@@ -150,7 +150,7 @@ export const compositorPolicy = (sites: Sites): string =>
   [
     "default-src 'none'",
     `script-src ${sites.compositor}`,
-    "img-src blob:",
+    "img-src blob: data:",
     "media-src blob:",
     compositorFrameSource(sites.scenes),
     "base-uri 'none'",

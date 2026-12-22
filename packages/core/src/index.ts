@@ -385,6 +385,8 @@ export {
   orderedTracks,
   projectFrameRate,
   projectToState,
+  isMovingImage,
+  isTimeless,
   sourceLength,
   documentAt,
   stateToProject,

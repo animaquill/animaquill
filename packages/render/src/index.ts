@@ -296,7 +296,7 @@ export type ToCompositor =
    * be a key frame. That is where an export can go on from after a crash.
    */
   | { readonly type: "encode-flush"; readonly request: number }
-  /** Asks for evenly spread frames of a video, side by side in one image. */
+  /** Asks for evenly spread frames of a video or an image that moves, side by side in one image. */
   | {
       readonly type: "strip";
       readonly request: number;

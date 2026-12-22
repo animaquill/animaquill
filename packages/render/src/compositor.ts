@@ -4,6 +4,7 @@ import code from "virtual:animaquill-scene-runtime";
 import soundCode from "virtual:animaquill-sound-runtime";
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type VideoSample } from "mediabunny";
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
+import { pictureFormatIn } from "@animaquill/media/pictures";
 import {
   TIME_TOLERANCE,
   boxOf,
@@ -21,6 +22,7 @@ import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
 import { showsAt } from "./cursor.ts";
+import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
 import type { Corners } from "./transitions/code.ts";
 import { VideoReads } from "./reads.ts";
@@ -139,7 +141,7 @@ const standIns = new Map<string, StandsFor & { readonly serial: number }>();
 /** Stand-ins that could not be read, which the editor heard of once. */
 const failedStandIns = new Set<Blob>();
 const arrivals = new FileArrivals();
-const images = new Map<string, Promise<ImageBitmap | undefined>>();
+const images = new Map<string, Promise<OpenedImage | undefined>>();
 /** By id, with the file each was opened from: another file for the id is another video. */
 const videos = new Map<
   string,
@@ -166,16 +168,39 @@ function fileOf(id: string): Blob | undefined {
   return file;
 }
 
-function imageOf(id: string, file: Blob): Promise<ImageBitmap | undefined> {
+function imageOf(id: string, file: Blob): Promise<OpenedImage | undefined> {
   let image = images.get(id);
   if (!image) {
-    image = createImageBitmap(file).catch(() => {
+    image = openImage(file).catch(() => {
       send({ type: "cannot-decode", id });
       return undefined;
     });
     images.set(id, image);
   }
   return image;
+}
+
+/** What the image of a layer shows at a moment, which for one that moves goes by the clip's clock. */
+async function imagePictureOf(
+  layer: RenderLayer,
+  id: string,
+  file: Blob,
+  seconds: number,
+): Promise<Picture | undefined> {
+  const opening = imageOf(id, file);
+  const image = await opening;
+  try {
+    return await image?.at(clockOf(layer, seconds), layer.loop === true);
+  } catch (error) {
+    // Let go of meanwhile, for another file: the next frame has that one.
+    if (images.get(id) !== opening) return undefined;
+    console.warn("A frame of an image could not be read", error);
+    // Once: from here on it is an image that cannot be read.
+    images.set(id, Promise.resolve(undefined));
+    image?.close();
+    send({ type: "cannot-decode", id });
+    return undefined;
+  }
 }
 
 /** What a read gets once what it reads was let go of, for another file: no failure of the file. */
@@ -246,15 +271,6 @@ const coldClipOf = (layer: RenderLayer, video: VideoFile): ColdClip => ({
   ...(video.standsFor && { standIn: true }),
 });
 
-const imagePicture = (bitmap: ImageBitmap | OffscreenCanvas, close = () => {}): Picture => ({
-  width: bitmap.width,
-  height: bitmap.height,
-  draw(target, x, y, width, height) {
-    target.drawImage(bitmap, x, y, width, height, x, y, width, height);
-  },
-  close,
-});
-
 /** Whatever a scene has last. It runs at its own pace, and frames in between just do not show. */
 function scenePictureOf({ id }: RenderLayer): Picture | undefined {
   const held = scenes.pictureOf(id);
@@ -269,8 +285,10 @@ async function pictureOf(layer: RenderLayer, frame: PendingFrame): Promise<Pictu
   const file = fileOf(source.file);
   if (!file) return undefined;
   if (source.kind === "image") {
-    const bitmap = await imageOf(source.file, file);
-    return bitmap && imagePicture(bitmap);
+    const picture = await imagePictureOf(layer, source.file, file, frame.seconds);
+    // Another file took the place of this one, see `videoLayerFrame`.
+    if (files.get(source.file) !== file) frame.givenUp = true;
+    return picture;
   }
   const startedAt = performance.now();
   const read = await videoLayerFrame(videoParts, layer, source.file, file, frame);
@@ -299,7 +317,7 @@ async function getReady(layer: RenderLayer, seconds: number): Promise<void> {
   const file = fileOf(source.file);
   if (!file) return;
   if (source.kind === "image") {
-    await imageOf(source.file, file);
+    (await imagePictureOf(layer, source.file, file, seconds))?.close();
     return;
   }
   const video = await videoOf(source.file, file);
@@ -324,7 +342,7 @@ function releaseFilesExcept(keep: readonly RenderLayer[]): void {
     .slice(KEEP_FILES);
   for (const [id] of stale) {
     lastNeeded.delete(id);
-    void images.get(id)?.then((bitmap) => bitmap?.close());
+    void images.get(id)?.then((image) => image?.close());
     images.delete(id);
     void videos.get(id)?.video.then((video) => video?.input.dispose());
     videos.delete(id);
@@ -359,7 +377,7 @@ async function forgetRead(id: string): Promise<void> {
   videos.delete(id);
   try {
     await reads.forget(id);
-    await image?.then((bitmap) => bitmap?.close());
+    await image?.then((opened) => opened?.close());
     await video?.then((opened) => opened?.input.dispose());
   } finally {
     void loop.refresh();
@@ -620,10 +638,7 @@ async function paintStill(seconds: number): Promise<void> {
       const file = fileOf(id);
       return file ? Promise.resolve(file) : arrivals.wait(id);
     },
-    image: async (_, id, file) => {
-      const bitmap = await imageOf(id, file);
-      return bitmap && imagePicture(bitmap);
-    },
+    image: (layer, id, file) => imagePictureOf(layer, id, file, seconds),
     video: async (layer, id, file) => {
       const video = await videoOf(id, file);
       if (!video) return undefined;
@@ -977,7 +992,43 @@ async function answerEncoding(request: number, work: () => Promise<void> | void)
   }
 }
 
+/** Moments evenly spread over a length, each in the middle of its part. */
+const momentsOf = (duration: number, count: number): readonly number[] =>
+  Array.from({ length: count }, (_, slot) => (duration * (slot + 0.5)) / count);
+
+/** The frames of an image that moves, side by side. */
+async function makeImageStrip(image: OpenedImage, count: number, height: number) {
+  let strip: OffscreenCanvas | undefined;
+  for (const [slot, moment] of momentsOf(image.duration ?? 0, count).entries()) {
+    const picture = await image.at(moment, false);
+    try {
+      const width = Math.max(Math.round((height * picture.width) / picture.height), 1);
+      strip ??= new OffscreenCanvas(width * count, height);
+      const painter = strip.getContext("2d");
+      painter?.setTransform(width / picture.width, 0, 0, height / picture.height, slot * width, 0);
+      picture.draw(
+        painter as OffscreenCanvasRenderingContext2D,
+        0,
+        0,
+        picture.width,
+        picture.height,
+      );
+    } finally {
+      picture.close();
+    }
+  }
+  return strip?.transferToImageBitmap();
+}
+
 async function makeStrip(file: Blob, count: number, height: number) {
+  if (await pictureFormatIn(file)) {
+    const image = await openImage(file);
+    try {
+      return await makeImageStrip(image, count, height);
+    } finally {
+      image.close();
+    }
+  }
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
@@ -986,7 +1037,7 @@ async function makeStrip(file: Blob, count: number, height: number) {
     const width = Math.max(Math.round((height * track.displayWidth) / track.displayHeight), 1);
     const strip = new OffscreenCanvas(width * count, height);
     const painter = strip.getContext("2d");
-    const moments = Array.from({ length: count }, (_, slot) => (duration * (slot + 0.5)) / count);
+    const moments = momentsOf(duration, count);
     let slot = 0;
     for await (const sample of new VideoSampleSink(track).samplesAtTimestamps(moments)) {
       if (sample) {

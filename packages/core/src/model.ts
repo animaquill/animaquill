@@ -286,22 +286,49 @@ export function statedSoundLength(state: ProjectState, clip: ClipState): number 
 }
 
 /**
- * How far the clock of a clip can run before its content ends. Undefined when nothing stops it:
- * a loop, a changing speed, or content of no known length.
+ * How far the clock of a clip can run. Undefined when nothing stops it: a loop, a changing speed,
+ * or content of no known length. Nor does an image that moves, whose last frame stays: it can be as
+ * long as anybody wants, as one that stands still.
  */
-export function sourceLength(state: ProjectState, clip: ClipState): Rational | undefined {
+export const sourceLength = (state: ProjectState, clip: ClipState): Rational | undefined =>
+  clip.source.kind === "image" ? undefined : contentLength(state, clip);
+
+/**
+ * Where on the clock of a clip its content ends, if it does. An image that moves ends too: from
+ * there on it shows its last frame, which only `sourceLength` lets it do.
+ */
+export function contentLength(state: ProjectState, clip: ClipState): Rational | undefined {
   const { source } = clip;
   if (clip.loop || clip.properties?.["time.speed"] !== undefined) return undefined;
   if (source.kind === "sound") {
     const seconds = statedSoundLength(state, clip);
     return seconds === undefined ? undefined : fromSeconds(seconds);
   }
-  if (source.kind !== "video" && source.kind !== "audio") return undefined;
-  const media = source.media as MediaRef;
-  const duration =
-    "asset" in media ? entryOf(state.assets, media.asset)?.info?.duration : undefined;
+  if (source.kind !== "video" && source.kind !== "audio" && source.kind !== "image")
+    return undefined;
+  const duration = mediaDuration(state, clip);
   return duration === undefined ? undefined : parseTime(duration);
 }
+
+/** How long the file of a clip is, as the project knows it. A picture that stands still has none. */
+function mediaDuration(state: ProjectState, { source }: ClipState): string | undefined {
+  const { media } = source as { readonly media?: MediaRef };
+  return media && "asset" in media ? entryOf(state.assets, media.asset)?.info?.duration : undefined;
+}
+
+/** Whether a clip shows an image that moves, such as a GIF, which has a length as a video has. */
+export const isMovingImage = (state: ProjectState, clip: ClipState): boolean =>
+  clip.source.kind === "image" && mediaDuration(state, clip) !== undefined;
+
+/**
+ * Whether a clip shows the same at any moment, so that it has as much before its start and past its
+ * end as anybody wants. Everything else has a beginning, and anything unknown is treated that way
+ * to be safe.
+ */
+export const isTimeless = (state: ProjectState, clip: ClipState): boolean =>
+  clip.source.kind === "color" ||
+  clip.source.kind === "caption" ||
+  (clip.source.kind === "image" && !isMovingImage(state, clip));
 
 /** Sections end to end make up the length of a timeline, which is kept nowhere else. */
 export const timelineLength = (timeline: TimelineState): Rational =>

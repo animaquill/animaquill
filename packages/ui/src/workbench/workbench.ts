@@ -144,6 +144,7 @@ import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
 import { keptByOf, tellTakenBack } from "./undo-text.ts";
 import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
+import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -505,7 +506,15 @@ export class Workbench {
       this.session,
       this.projects,
       {
-        unsupported: (name) => this.notifications.push(t("notice.mediaUnsupported", { name })),
+        unsupported: (name, why) =>
+          this.notifications.push(
+            why
+              ? t(`notice.pictureUnsupported.${why.reason}`, {
+                  name,
+                  format: why.reason === "format" ? why.format : "",
+                })
+              : t("notice.mediaUnsupported", { name }),
+          ),
         tooLarge: (name) => this.notifications.push(t("notice.mediaTooLarge", { name })),
         saveFailed: (name) => this.notifications.push(t("notice.mediaSaveFailed", { name })),
         commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
@@ -1015,9 +1024,19 @@ export class Workbench {
    */
   #keepPropertyProblems(): void {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const drawings = new DrawingNotes({
+      state: () => this.session.store?.getState(),
+      file: async (hash) => {
+        const { store: open } = this.session;
+        return open && this.projects.media(projectKeyOf(open)).get(hash);
+      },
+      hasFont: hasFontHere,
+      report: (problems) => this.problems.set.report("runtime", "drawings", problems),
+    });
     const note = () => {
       timer = undefined;
       this.problems.update();
+      drawings.update();
     };
     const soon = () => {
       timer ??= setTimeout(note, PROPERTY_PROBLEMS_DELAY_MS);
@@ -1034,6 +1053,7 @@ export class Workbench {
     this.session.subscribe(follow);
     follow();
     this.registrations.subscribe(soon);
+    this.media.onRestored(soon);
     this.timeline.subscribe(soon);
   }
 

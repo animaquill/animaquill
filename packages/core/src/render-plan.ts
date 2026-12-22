@@ -167,6 +167,11 @@ export interface RenderLayer {
   /** What the clock of the clip reads at its start, which for a video is the time in the file. */
   readonly offset: number;
   readonly source: LayerSource;
+  /**
+   * What it shows starts over when it ends, until the clip does. Only images that move do that so
+   * far: a video stays on its last frame, see `loopMatters`.
+   */
+  readonly loop?: true;
   /** How the clip box comes about and how the media goes in it. See boxOf. */
   readonly fit: "contain" | "cover" | "stretch" | "fixed";
   /** From nothing to the clip at its start, and from the clip to nothing at its end. */
@@ -544,6 +549,7 @@ function layerOf(
     end,
     offset: toSeconds(clipOffset(clip)),
     source,
+    ...(clip.loop && source.kind === "image" && { loop: true as const }),
     // A scene is laid out for its box, so there is nothing to keep in proportion.
     fit: scene ? "fixed" : fitOf(properties),
     ...(enter && { enter }),

@@ -3,7 +3,6 @@ import {
   clipPath,
   extendToFit,
   followJoins,
-  isTimeless,
   joinsAtEdges,
   joinsTogether,
   moveClockForward,
@@ -20,6 +19,7 @@ import {
   clipOffset,
   clipStart,
   entryOf,
+  isTimeless,
   sourceLength,
   type ClipState,
   type TimelineState,
@@ -114,7 +114,7 @@ export function checkNoNewOverlap(
 /** Where a clock reads at the end of a clip at a span, and whether its media goes on that long. */
 function checkSource(draft: Draft, clip: ClipState, span: Span): void {
   const offset = add(clipOffset(clip), subtract(span.from, clipStart(clip)));
-  if (compare(offset, ZERO) < 0 && !isTimeless(clip)) {
+  if (compare(offset, ZERO) < 0 && !isTimeless(draft.state, clip)) {
     fail("source-start", { clip: clip.id, ...nameOf(clip) });
   }
   const length = sourceLength(draft.state, clip);

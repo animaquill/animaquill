@@ -202,6 +202,8 @@ export interface GestureHost {
   snapDistance(pointer: Pointer): number;
   /** How far the clock of a clip can run. */
   sourceLength(clip: ClipState): Rational | undefined;
+  /** Whether a clip shows the same at any moment, see `isTimeless` of core. */
+  isTimeless(clip: ClipState): boolean;
   setPreview(preview: Preview | undefined): void;
   select(clips: ReadonlySet<string>): void;
   /** Selects the transition at an edge of a clip, instead of clips. */
@@ -782,9 +784,9 @@ export class TrimGesture implements Gesture {
       seconds: end - 1 / rate.fps,
       exact: () => subtract(clipEnd(clip), frame),
     };
-    const source = clip.source.kind;
-    const timeless = source === "color" || source === "image" || source === "caption";
-    const beginning = timeless ? ZERO : subtract(clipStart(clip), clipOffset(clip));
+    const beginning = this.#host.isTimeless(clip)
+      ? ZERO
+      : subtract(clipStart(clip), clipOffset(clip));
     const floor =
       compare(beginning, ZERO) < 0
         ? { seconds: 0, exact: () => ZERO }

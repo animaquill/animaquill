@@ -4,6 +4,16 @@
   object-fit: cover;
 }
 
+/* The same picture, playing. A double click that starts on it goes on to what is below. */
+.over {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
 .wave {
   --wave: var(--aq-clip-voice-ink);
   --line: var(--aq-text-strong);

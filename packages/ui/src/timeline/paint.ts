@@ -40,6 +40,8 @@ import { StagePainter, type Theme } from "./stage-painter.ts";
 const CLIP_RADIUS = 2;
 const LABEL_MIN_WIDTH = 28;
 const LABEL_PADDING = 6;
+/** Kinds of clips that show frames of what they are: a video, and an image that moves. */
+const WITH_FRAMES = new Set(["video", "image"]);
 const LABEL_PLATE_PADDING = 3;
 
 /** Clips that touch differ by this much as floats, and that is not across a moment. */
@@ -626,7 +628,7 @@ export class TimelinePainter extends StagePainter {
       context.fill();
     }
 
-    if (box.clip.source.kind === "video") {
+    if (WITH_FRAMES.has(box.clip.source.kind)) {
       this.#paintFilmstrip(box, look, { left, right, top, height, width });
     }
     if (box.clip.source.kind === "audio" || box.clip.source.kind === "sound") {
@@ -949,6 +951,11 @@ export class TimelinePainter extends StagePainter {
     }
   }
 
+  /** Whether a clip shows frames of what it is, which its words have to stand out from. */
+  #hasFrames({ clip }: ClipBox): boolean {
+    return WITH_FRAMES.has(clip.source.kind) && this.#stripOf(clip) !== undefined;
+  }
+
   /** Pictures side by side, from the part of the video that plays at each place. */
   #paintFilmstrip(
     box: ClipBox,
@@ -970,6 +977,7 @@ export class TimelinePainter extends StagePainter {
     const tile = Math.max((area.height * frameWidth) / image.height, 8);
     const moved = look.end - look.start === box.end - box.start ? look.start - box.start : 0;
     const { offset } = box;
+    const last = offset + look.end - moved - box.start - 0.001;
 
     context.save();
     context.beginPath();
@@ -980,7 +988,9 @@ export class TimelinePainter extends StagePainter {
     const skipped = Math.max(Math.floor(-area.left / tile), 0);
     const end = Math.min(area.right, editor.width);
     for (let x = area.left + skipped * tile; x < end; x += tile) {
-      const clock = offset + editor.timeAt(x + tile / 2) - moved - box.start;
+      const at = offset + editor.timeAt(x + tile / 2) - moved - box.start;
+      // The last tile may reach past the clip: what starts over there is not to be seen.
+      const clock = box.clip.loop && at > 0 ? Math.min(at, last) % duration : at;
       const slot = Math.min(Math.max(Math.floor((clock / duration) * count), 0), count - 1);
       const from = slot * frameWidth;
       context.drawImage(image, from, 0, frameWidth, image.height, x, area.top, tile, area.height);
@@ -1149,7 +1159,7 @@ export class TimelinePainter extends StagePainter {
     const middle = x + EXPANDER_SIZE / 2;
     const y = bottom - 10;
     context.save();
-    if (box.clip.source.kind === "video" && this.#stripOf(box.clip) !== undefined) {
+    if (this.#hasFrames(box)) {
       context.fillStyle = "#000000a6";
       context.fillRect(x, y - 8, EXPANDER_SIZE, 16);
       context.fillStyle = "#ffffff";
@@ -1204,7 +1214,7 @@ export class TimelinePainter extends StagePainter {
     const x = syncFirst ? start + plate + gap : start;
     const syncAt = syncFirst ? start : x + named + gap;
     // Over pictures no single colour stays readable.
-    const onPicture = box.clip.source.kind === "video" && this.#stripOf(box.clip) !== undefined;
+    const onPicture = this.#hasFrames(box);
     if (onPicture && named > 0) {
       context.fillStyle = "#000000a6";
       context.fillRect(x - LABEL_PLATE_PADDING, y - 8, named + LABEL_PLATE_PADDING * 2, 16);

@@ -20,6 +20,7 @@ import {
   longestJoin,
   orderedSections,
   projectFrameRate,
+  isTimeless,
   sourceLength,
   timelineLength,
   trackKindFor,
@@ -275,6 +276,7 @@ export interface MediaAdded {
 interface MediaPart {
   readonly kind: "video" | "audio";
   readonly source: Readonly<Record<string, unknown>> & { readonly kind: string };
+  readonly loop?: true;
 }
 
 /** What putting something on the timeline makes, before where. */
@@ -2858,7 +2860,14 @@ export class TimelineEditor implements TouchTarget {
     const all: MediaPart[] = [
       ...(asset.kind === "audio"
         ? []
-        : [{ kind: "video" as const, source: { kind: asset.kind, media } }]),
+        : [
+            {
+              kind: "video" as const,
+              source: { kind: asset.kind, media },
+              // Made to go round and round, as a GIF does everywhere else: made longer, it goes on.
+              ...(asset.kind === "image" && known !== undefined && { loop: true as const }),
+            },
+          ]),
       ...(asset.kind === "audio" || asset.info?.hasAudio
         ? [{ kind: "audio" as const, source: { kind: "audio", media } }]
         : []),
@@ -3015,7 +3024,7 @@ export class TimelineEditor implements TouchTarget {
     const trackCalls: CommandCall[] = [];
     const ids: string[] = [];
     const tracks: MediaAdded["tracks"][number][] = [];
-    const calls = plan.parts.map(({ kind, source, row, beside }): CommandCall => {
+    const calls = plan.parts.map(({ kind, source, loop, row, beside }): CommandCall => {
       let track = beside ? undefined : row?.id;
       if (!track) {
         track = newId("track");
@@ -3042,6 +3051,7 @@ export class TimelineEditor implements TouchTarget {
           start: formatTime(plan.at),
           duration: formatTime(plan.duration),
           source,
+          ...(loop && { loop }),
           ...(what.properties && { properties: what.properties }),
           ...link,
           ...(plan.mode === "overwrite" ? { overlap: "overwrite" } : {}),
@@ -4361,6 +4371,10 @@ export class TimelineEditor implements TouchTarget {
       sourceLength: (clip) => {
         const state = this.#store?.getState();
         return state && sourceLength(state, clip);
+      },
+      isTimeless: (clip) => {
+        const state = this.#store?.getState();
+        return state !== undefined && isTimeless(state, clip);
       },
       select: (clips) => this.#select(this.#withLinked(clips)),
       selectTransition: (clip, edge) => this.selectTransition(clip, edge),
