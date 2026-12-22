@@ -1,14 +1,14 @@
 import { transformPoint } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
-import { scaledSize } from "../preview/quality.ts";
-import { pictureOnScreen, worldToScreen } from "./screen.ts";
+import { scaledSize } from "../preview/draw-size.ts";
+import { placePicture, worldToScreen } from "./screen.ts";
 
 const HD = { width: 1920, height: 1080 };
 const camera = {};
 
 describe("where the picture is on the screen", () => {
   it("fills a frame of its shape that is smaller than the full resolution", () => {
-    expect(pictureOnScreen({ width: 960, height: 540 }, HD, HD)).toEqual({
+    expect(placePicture({ width: 960, height: 540 }, { full: HD, shown: HD })).toEqual({
       x: 0,
       y: 0,
       width: 960,
@@ -17,7 +17,7 @@ describe("where the picture is on the screen", () => {
   });
 
   it("is never larger than the full resolution, in the middle of a frame that has more room", () => {
-    expect(pictureOnScreen({ width: 2400, height: 1400 }, HD, HD)).toEqual({
+    expect(placePicture({ width: 2400, height: 1400 }, { full: HD, shown: HD })).toEqual({
       x: 240,
       y: 160,
       width: 1920,
@@ -26,14 +26,14 @@ describe("where the picture is on the screen", () => {
   });
 
   it("keeps its shape in a frame of another shape, in the middle of it", () => {
-    expect(pictureOnScreen({ width: 960, height: 1000 }, HD, HD)).toEqual({
+    expect(placePicture({ width: 960, height: 1000 }, { full: HD, shown: HD })).toEqual({
       x: 0,
       y: 230,
       width: 960,
       height: 540,
     });
     const tall = { width: 1080, height: 1920 };
-    expect(pictureOnScreen({ width: 960, height: 540 }, tall, tall)).toEqual({
+    expect(placePicture({ width: 960, height: 540 }, { full: tall, shown: tall })).toEqual({
       x: 328.125,
       y: 0,
       width: 303.75,
@@ -43,8 +43,8 @@ describe("where the picture is on the screen", () => {
 
   it.each([1, 0.5, 0.25])("takes the same room at a quality of %d", (scale) => {
     const shown = scaledSize(1920, 1080, scale);
-    expect(pictureOnScreen({ width: 1000, height: 700 }, HD, shown)).toEqual(
-      pictureOnScreen({ width: 1000, height: 700 }, HD, HD),
+    expect(placePicture({ width: 1000, height: 700 }, { full: HD, shown })).toEqual(
+      placePicture({ width: 1000, height: 700 }, { full: HD, shown: HD }),
     );
   });
 });
@@ -73,7 +73,7 @@ describe("from the world to the screen", () => {
     const frame = { width: 700, height: 500 };
     const matrix = worldToScreen({ camera }, { frame, full, shown }, 0);
     if (!matrix) throw new Error("no matrix");
-    const rect = pictureOnScreen(frame, full, shown);
+    const rect = placePicture(frame, { full, shown });
     // Fewer pixels are a little off the shape of the full picture, and show a little more of the
     // world at the sides: 192 pixels high is 5.625 units a pixel, and the middle is pixel 171.
     const scale = rect.width / 342;

@@ -100,26 +100,26 @@ if (!context) throw new Error("No 2D context");
 const draw = context;
 
 Object.assign(document.documentElement.style, { height: "100%", background: "transparent" });
-Object.assign(document.body.style, {
-  height: "100%",
-  margin: "0",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  overflow: "hidden",
-});
-// As large as it would be at full quality, which is never more than there is room for. A picture
-// with fewer pixels gets stretched into the same place.
+Object.assign(document.body.style, { height: "100%", margin: "0", overflow: "hidden" });
+// It fills the frame until the editor says where it goes, see "view". A picture with fewer pixels
+// gets stretched into the same place.
 Object.assign(canvas.style, {
+  position: "absolute",
+  left: "0",
+  top: "0",
   width: "100%",
   height: "100%",
-  objectFit: "contain",
   display: "block",
 });
 
-/** How much room the picture takes, in pixels of the page, whatever it is drawn at. */
-function sizeOnScreen({ width, height }: { readonly width: number; readonly height: number }) {
-  Object.assign(canvas.style, { maxWidth: `${width}px`, maxHeight: `${height}px` });
+function placeCanvas({ picture, outside }: Extract<ToCompositor, { type: "view" }>): void {
+  document.documentElement.style.background = outside;
+  Object.assign(canvas.style, {
+    left: `${picture.x}px`,
+    top: `${picture.y}px`,
+    width: `${picture.width}px`,
+    height: `${picture.height}px`,
+  });
 }
 document.body.append(canvas);
 
@@ -1117,6 +1117,10 @@ function handle(data: ToCompositor): void {
     void answerStrip(data.request, data.file, data.count, data.height);
     return;
   }
+  if (data.type === "view") {
+    placeCanvas(data);
+    return;
+  }
   if (data.type === "record") {
     recording = data.on;
     watchLongTasks(data.on);
@@ -1164,7 +1168,6 @@ function handle(data: ToCompositor): void {
   }
   if (data.type === "plan") {
     plan = data.plan;
-    sizeOnScreen(data.full ?? data.plan);
     settledPlan = data.settled ?? data.plan;
   } else if (data.type === "channels") {
     if (plan) plan = withChannels(plan, data.layer, data);

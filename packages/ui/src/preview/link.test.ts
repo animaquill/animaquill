@@ -346,6 +346,33 @@ describe("the quality of the preview", () => {
     expect(sent?.settled?.width).toBe(sent?.plan.width);
   });
 
+  it("puts the picture where the editor says, before the first plan and at any quality", () => {
+    const { hello, link, quality, sent, ofType } = setup();
+    link.setViewport(1000, 700);
+    expect(sent).toEqual([]);
+    hello();
+    const types = sent.map(({ type }) => type);
+    expect(types.indexOf("view")).toBeLessThan(types.indexOf("plan"));
+    expect(ofType("view")).toHaveLength(1);
+    const { picture, outside } = ofType("view")[0] ?? {};
+    expect(outside).toBe("#000");
+    expect(picture?.x).toBeCloseTo(0);
+    expect(picture?.y).toBeCloseTo(68.75);
+    expect(picture?.width).toBeCloseTo(1000);
+    expect(picture?.height).toBeCloseTo(562.5);
+    quality.choose("half");
+    // A tab behind another one has no size, and comes back with the one it had.
+    link.setViewport(0, 0);
+    link.setViewport(1000, 700);
+    expect(ofType("view")).toHaveLength(1);
+    link.setViewport(500, 700);
+    expect(ofType("view").at(-1)?.picture.width).toBeCloseTo(500);
+    expect(ofType("plan")).toHaveLength(2);
+    // One that loaded again fills its frame until it hears of it.
+    hello();
+    expect(ofType("view")).toHaveLength(3);
+  });
+
   it("is nothing to show once the preview is gone", () => {
     const { hello, link, quality } = setup();
     hello();

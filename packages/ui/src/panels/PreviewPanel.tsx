@@ -80,7 +80,12 @@ function Compositor({ onLink }: { onLink: (link: PreviewLink | undefined) => voi
     onLink(link);
     // The compositor says hello once it has loaded, so the link has to listen first.
     element.src = compositorUrl;
+    const measure = () => link.setViewport(element.clientWidth, element.clientHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
     return () => {
+      observer.disconnect();
       link.dispose();
       onLink(undefined);
     };

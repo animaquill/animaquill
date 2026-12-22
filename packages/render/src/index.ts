@@ -1,4 +1,4 @@
-import type { Channel, RenderLayer, RenderPlan } from "@animaquill/core";
+import type { Channel, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
 import type {
   SceneFailure,
   ScenePhase,
@@ -208,6 +208,12 @@ export type ToCompositor =
        */
       readonly full?: { readonly width: number; readonly height: number };
     }
+  /**
+   * Where the picture goes in the frame of the compositor, in CSS pixels, however many pixels it is
+   * drawn with: the editor works that out, see `placePicture`, and this only puts it there.
+   * `outside` is the color around it. Without this the picture fills the frame.
+   */
+  | { readonly type: "view"; readonly picture: Rect; readonly outside: string }
   /** Changes one layer on the spot, for what is not in the project yet. A new plan ends it. */
   | {
       readonly type: "channels";

@@ -134,14 +134,6 @@ function parseSaved(value: unknown): QualityChoice | undefined {
     : undefined;
 }
 
-/** The pixels of a picture at this scale. Never none, which a canvas cannot have. */
-export function scaledSize(width: number, height: number, scale: number) {
-  return {
-    width: Math.max(Math.round(width * scale), 1),
-    height: Math.max(Math.round(height * scale), 1),
-  };
-}
-
 /**
  * How sharp the preview is. Only the preview: what gets exported never hears of it. Every window
  * shares the choice, and each one follows its own frame rate when the choice is automatic.

@@ -6,15 +6,16 @@ import {
   type RenderPlan,
   type Size,
 } from "@animaquill/core";
+import type { PictureSizes } from "../preview/quality.ts";
 
 /**
- * Where the picture of the compositor is on the screen. The compositor lays its canvas out with CSS,
- * see `sizeOnScreen` in `render/src/compositor.ts`: as large as there is room for, never larger than
- * the full resolution, in the middle of its frame, and what it draws fits into that, keeping its
- * shape. A preview drawn at a lower quality has fewer pixels in the same place. This is that layout
- * as numbers, and the two have to stay the same.
+ * Where the picture of the preview goes in its frame, in CSS pixels: as large as there is room for,
+ * never larger than the full resolution, in the middle, keeping its shape. This is the one place that
+ * works it out. The compositor puts its canvas there, see its "view" message, and everything drawn
+ * over the picture and every pointer on it goes by the same numbers. A preview drawn at a lower
+ * quality has fewer pixels in the same place.
  */
-export function pictureOnScreen(frame: Size, full: Size, shown: Size): Rect {
+export function placePicture(frame: Size, { full, shown }: PictureSizes): Rect {
   const width = Math.min(frame.width, full.width);
   const height = Math.min(frame.height, full.height);
   const scale = Math.min(width / shown.width, height / shown.height);
@@ -29,13 +30,9 @@ export function pictureOnScreen(frame: Size, full: Size, shown: Size): Rect {
 }
 
 /** What the preview shows, as far as where things go on it. */
-export interface ScreenSizes {
+export interface ScreenSizes extends PictureSizes {
   /** The frame of the compositor, in CSS pixels. */
   readonly frame: Size;
-  /** The pixels of the picture at full quality, which is the room it takes. */
-  readonly full: Size;
-  /** The pixels the picture is drawn with now. */
-  readonly shown: Size;
 }
 
 /**
@@ -49,7 +46,7 @@ export function worldToScreen(
 ): Matrix | undefined {
   if (!(frame.width > 0 && frame.height > 0 && shown.width > 0 && shown.height > 0))
     return undefined;
-  const rect = pictureOnScreen(frame, full, shown);
+  const rect = placePicture(frame, { full, shown });
   const toScreen: Matrix = [
     rect.width / shown.width,
     0,

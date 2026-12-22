@@ -9,6 +9,7 @@ import {
   type ProjectStore,
   type RenderLayer,
   type RenderPlan,
+  type Size,
 } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
@@ -29,17 +30,22 @@ import type { DiagnosticsRecorder } from "../diagnostics/recorder.ts";
 import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
 import type { SceneHandles } from "../overlay/scene-handles.ts";
+import { placePicture } from "../overlay/screen.ts";
 import type { SceneRegistrations } from "../properties/registrations.ts";
 import type { PreviewedValues, PropertyWriter } from "../properties/writer.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { sceneContent } from "./content.ts";
 import { ForeignMessages } from "./foreign.ts";
 import type { FrameRateFeed, PreviewFrameRate } from "./frame-rate.ts";
-import { scaledSize, type PreviewQuality } from "./quality.ts";
+import { drawSize } from "./draw-size.ts";
+import type { PictureSizes, PreviewQuality } from "./quality.ts";
 import { KeyboardKeeper } from "./keyboard.ts";
 import type { PreviewStatus } from "./status.ts";
 import { CompositorWatch } from "./watch.ts";
 import { projectKeyOf } from "../workbench/session.ts";
+
+/** What is around the picture in the frame of the compositor. */
+const OUTSIDE = "#000";
 
 /** Over this a frame misses the next refresh of a 60 Hz screen. */
 const SLOW_FRAME_MS = 17;
@@ -145,8 +151,8 @@ export function withShown(plan: RenderPlan, shown: PreviewedValues): RenderPlan 
  * A plan drawn on fewer pixels. The world and every box in it stay as they are, so pictures, videos
  * and the canvases scenes capture into all get smaller along with it.
  */
-function atScale(plan: RenderPlan, scale: number): RenderPlan {
-  return scale === 1 ? plan : { ...plan, ...scaledSize(plan.width, plan.height, scale) };
+function drawnAt(plan: RenderPlan, { width, height }: Size): RenderPlan {
+  return width === plan.width && height === plan.height ? plan : { ...plan, width, height };
 }
 
 /** Which state of its scene each clip shows. */
@@ -207,7 +213,11 @@ export class PreviewLink {
   /** Which clip was last asked to say where its objects are. */
   #handlesFor: string | undefined;
   /** What the last plan was drawn at. */
-  #scale: number | undefined;
+  #drawn: Size | undefined;
+  /** The frame of the compositor, in CSS pixels, once somebody measured it. */
+  #viewport: Size | undefined;
+  /** Where the compositor was last told to put the picture. */
+  #placed: string | undefined;
   #ready = false;
   #recording = false;
   #plan: RenderPlan | undefined;
@@ -336,7 +346,8 @@ export class PreviewLink {
       this.#ready = true;
       this.#plan = undefined;
       this.#planned = undefined;
-      this.#scale = undefined;
+      this.#drawn = undefined;
+      this.#placed = undefined;
       this.#lastSeconds = undefined;
       this.#playingSince = undefined;
       this.#recording = false;
@@ -439,6 +450,24 @@ export class PreviewLink {
     }
   };
 
+  /** The size of the frame of the compositor, in CSS pixels. None while its tab is behind another. */
+  setViewport(width: number, height: number): void {
+    if (!(width > 0 && height > 0)) return;
+    this.#viewport = { width, height };
+    this.#sendView(this.#quality.getSnapshot().size);
+  }
+
+  /** Where the picture goes, for the compositor to put it there: see `placePicture`. */
+  #sendView(sizes: PictureSizes | undefined): void {
+    if (!this.#ready || !this.#viewport || !sizes) return;
+    const picture = placePicture(this.#viewport, sizes);
+    const { x, y, width, height } = picture;
+    const placed = `${x} ${y} ${width} ${height}`;
+    if (placed === this.#placed) return;
+    this.#placed = placed;
+    this.#send({ type: "view", picture, outside: OUTSIDE });
+  }
+
   #sendRecording = (): void => {
     const on = this.#diagnostics.getRecording();
     if (!this.#ready || on === this.#recording) return;
@@ -491,10 +520,13 @@ export class PreviewLink {
     const held = this.#timeline.held;
     this.#held = held;
     const plan = buildRenderPlan(state, model.id, undefined, held?.clips);
-    const { scale } = this.#quality.getSnapshot();
-    if (!plan || (this.#plan && samePlan(plan, this.#plan) && scale === this.#scale)) return;
+    if (!plan) return;
+    const full = { width: plan.width, height: plan.height };
+    const drawn = drawSize({ full, quality: this.#quality.getSnapshot().scale, moving: false });
+    const isSameSize = drawn.width === this.#drawn?.width && drawn.height === this.#drawn.height;
+    if (this.#plan && samePlan(plan, this.#plan) && isSameSize) return;
     this.#plan = plan;
-    this.#scale = scale;
+    this.#drawn = drawn;
     this.#layers = new Map(plan.layers.map((layer) => [layer.id, layer]));
     const shows = shownBy(plan);
     this.#scenes = plan.layers.flatMap((layer) => {
@@ -507,15 +539,16 @@ export class PreviewLink {
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
     this.#shown = this.#properties.getPreviewed();
     const shown = withShown(plan, this.#shown);
-    const full = { width: plan.width, height: plan.height };
-    const scaled = atScale(plan, scale);
+    const scaled = drawnAt(plan, drawn);
+    // Before the plan, so that the first picture is in its place already.
+    this.#sendView({ shown: drawn, full });
     this.#send({
       type: "plan",
-      plan: shown === plan ? scaled : atScale(shown, scale),
+      plan: shown === plan ? scaled : drawnAt(shown, drawn),
       ...(shown !== plan && { settled: scaled }),
       full,
     });
-    this.#quality.noteSize({ shown: { width: scaled.width, height: scaled.height }, full });
+    this.#quality.noteSize({ shown: drawn, full });
   };
 
   /** Only what changed crosses over, because this happens with every move of a drag. */

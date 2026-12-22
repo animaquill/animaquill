@@ -65,7 +65,7 @@ import {
 } from "./extension.ts";
 import { declarativeGesture, type Gesture, type OverlayPointer } from "./gestures.ts";
 import type { SceneHandles } from "./scene-handles.ts";
-import { worldToScreen, pictureOnScreen } from "./screen.ts";
+import { worldToScreen, placePicture } from "./screen.ts";
 import { PropertyBinds, numberIn, specsOf, bindsOf, type BindPlace } from "./binds.ts";
 import { REACH } from "./pick.ts";
 
@@ -320,7 +320,7 @@ export class OverlaySceneMaker {
     const area = this.#sources.session.store?.getState().manifest.formats[0]?.safeArea;
     const size = this.#sources.quality.getSnapshot().size;
     if (!area || !size || !(width > 0 && height > 0)) return undefined;
-    const picture = pictureOnScreen({ width, height }, size.full, size.shown);
+    const picture = placePicture({ width, height }, size);
     const left = picture.x + picture.width * area.left;
     const right = picture.x + picture.width * (1 - area.right);
     const top = picture.y + picture.height * area.top;
