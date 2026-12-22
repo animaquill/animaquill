@@ -556,7 +556,7 @@ const isFake = (endpoint: Endpoint | FakeEndpoint): endpoint is FakeEndpoint => 
  * How many pictures of a conversation go with a request at most: the most recent. Each is about
  * 1,600 tokens again with every request; the others go as their lines.
  */
-export const MOST_PICTURES_SENT = 6;
+const MOST_PICTURES_SENT = 6;
 
 /** How much of an earlier call of a tool that is no more, and of its result, the model gets. */
 const OLD_CALL_TEXT = 200;
