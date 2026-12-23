@@ -3,9 +3,10 @@ import { ChevronRight, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
-import { blocksBrowsers, failureText } from "../failure.ts";
+import { failureText } from "../failure.ts";
 import { useChatUi } from "../ui.ts";
 import styles from "./turn.module.css";
+import { CommandFor } from "../setup/OwnComputer.tsx";
 
 /**
  * A turn that failed: a red card with one sentence of what went wrong and the way out of that very
@@ -62,6 +63,8 @@ export function FailureCard({
   );
   const retryButton = (main: boolean) =>
     button("chat-failure-retry", t("chat.failure.retry"), retry, main ? "start" : undefined);
+  /** The same, once a command people run has put things right. */
+  const againButton = () => button("chat-failure-retry", t("chat.failure.again"), retry, "start");
   const otherModel = (main: boolean) =>
     button(
       "chat-failure-model",
@@ -79,19 +82,30 @@ export function FailureCard({
           button("chat-failure-key", t("chat.failure.key"), settings, "primary"),
           retryButton(false),
         ];
+      case "unseen":
+        // It could not be read, and most often that is the key: seeing to it comes first.
+        return [
+          button("chat-failure-key", t("chat.failure.checkKey"), settings, "primary"),
+          retryButton(false),
+        ];
+      case "offline":
+        return [retryButton(true)];
+      case "stopped":
+        return [againButton()];
+      case "local":
+        return [againButton(), otherModel(false)];
+      case "blocked":
+        return [
+          otherModel(true),
+          button("chat-failure-address", t("chat.failure.checkAddress"), settings),
+        ];
       case "notFound":
       case "quota":
         return [otherModel(true), retryButton(false)];
       case "rate":
       case "server":
-        return [retryButton(true), otherModel(false)];
       case "network":
-        return service && blocksBrowsers(service)
-          ? [
-              button("chat-failure-address", t("chat.failure.checkAddress"), settings, "primary"),
-              otherModel(false),
-            ]
-          : [retryButton(true), otherModel(false)];
+        return [retryButton(true), otherModel(false)];
       default:
         return [
           retryButton(true),
@@ -121,6 +135,7 @@ export function FailureCard({
         <CircleAlert size={14} aria-hidden className={styles.failureIcon} />
         <span>{advice}</span>
       </p>
+      {latest && service && <CommandFor reason={reason} kind={service.kind} />}
       {latest &&
         !elsewhere &&
         (asking ? (

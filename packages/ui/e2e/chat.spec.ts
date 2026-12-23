@@ -3,6 +3,7 @@ import {
   addAnthropic,
   closeSettings,
   goToSettingsGroup,
+  openAdvanced,
   openSettingsPage,
   settingsOf,
 } from "./ai-support.ts";
@@ -356,6 +357,8 @@ test("AI asks a question, the turn stops, and a pick goes as the next message", 
   await send(page, "改一下标题的颜色");
   const question = chat(page).getByTestId("chat-question");
   await expect(question).toContainText("标题用哪种颜色？");
+  // What an answer means is there to read, under it.
+  await expect(question.getByText("冷一点", { exact: true })).toBeVisible();
   // The card has the focus; words typed go to the box, where people can answer too.
   await expect(chat(page).getByTestId("chat-wait")).toBeFocused();
   await page.keyboard.type("偏冷一点");
@@ -435,83 +438,12 @@ test("an earlier conversation with the tools before goes on, with those calls as
   expect(text).not.toContain('"type":"tool_use"');
 });
 
-test("the words to compare with are a hidden pack: shown on asking, used once chosen for a model", async ({
-  page,
-}) => {
-  const requests: Request[] = [];
-  await page.route(ANTHROPIC, async (route) => {
-    requests.push(route.request());
-    return answer(route, [{ text: "好的。" }]);
-  });
+test("the words to compare with while developing are nowhere to choose", async ({ page }) => {
   await setUpService(page);
-  const info = chat(page).getByTestId("chat-info");
-  const menu = info.getByTestId("chat-pack-menu");
-  const others = info.getByTestId("chat-pack-others");
-  const hiddenItem = others
-    .getByTestId("chat-pack-item")
-    .filter({ hasText: "对照用的 2026.1 旧写法" });
-  /** The packs of claude-test, in the information of the conversation: for it, then the others. */
-  const openPacks = async () => {
-    await chat(page).getByTestId("chat-more").click();
-    await chat(page).getByRole("menuitem", { name: "对话信息" }).click();
-    await info.getByTestId("chat-info-pack-choose").click();
-    await expect(menu).toBeVisible();
-  };
-  const openOthers = async () => {
-    await openPacks();
-    await menu.getByTestId("chat-pack-others-open").click();
-    await expect(others).toBeVisible();
-  };
-  // Hidden until people ask to see it: not among the packs, and no model gets it on its own.
-  await openOthers();
-  await expect(hiddenItem).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(info).toBeHidden();
   await openSettingsPage(page, "模型适配包");
-  const settings = settingsOf(page);
-  await expect(settings.getByText("开发者选项")).toHaveCount(0);
-  const packs = settings.getByTestId("model-packs");
-  await packs
-    .locator('[data-testid="pack-builtin"][data-pack="animaquill/eval-directive"]')
-    .click();
-  const shown = packs.getByTestId("pack-show-hidden");
-  await expect(shown).not.toBeChecked();
-  await shown.check();
-  await closeSettings(page);
-  await showTab(page, "chat");
-  await openOthers();
-  await hiddenItem.getByRole("radio").click();
-  await page.keyboard.press("Escape");
-  // Hidden again, the choice stays and is still shown.
-  await openSettingsPage(page, "模型适配包");
-  await packs
-    .locator('[data-testid="pack-builtin"][data-pack="animaquill/eval-directive"]')
-    .click();
-  await shown.uncheck();
-  await expect(packs.getByTestId("pack-viewer-facts")).toContainText("claude-test");
-  await closeSettings(page);
-  await showTab(page, "chat");
-  await openPacks();
-  await expect(info.getByTestId("chat-info-pack")).toContainText("对照用的 2026.1 旧写法(内置)");
-  await page.keyboard.press("Escape");
-  await send(page, "你好");
-  await expect(chat(page).getByText("好的。")).toBeVisible();
-  const sent = requests[0]?.postDataJSON() as Omit<Sent, "tools"> & {
-    readonly tools: readonly { readonly description: string }[];
-  };
-  expect(JSON.stringify(sent.system)).toContain("so run it after you change code");
-  expect(sent.tools.map(({ description }) => description).join("\n")).toContain(
-    "Call it at the start of a task",
-  );
-  // Back to the one recommended: the conversation keeps the words it began with, also after a
-  // reload.
-  await openPacks();
-  await menu.getByRole("radio").first().click();
-  await page.keyboard.press("Escape");
-  await page.reload();
-  await showTab(page, "chat");
-  await chat(page).getByTestId("chat-context").click();
-  await expect(info.getByTestId("chat-info-pack")).toContainText("对照用的 2026.1 旧写法(内置)");
+  const packs = settingsOf(page).getByTestId("model-packs");
+  await expect(packs.getByTestId("pack-builtin")).toHaveCount(2);
+  await expect(packs).not.toContainText("2026.1");
 });
 
 test("keeps the last answer when the page goes right after it came", async ({ page }) => {
@@ -614,14 +546,23 @@ test("says what to do when the service cannot be reached, or refuses the key", a
     });
   });
   await setUpService(page);
-  await send(page, "你好");
+  const online = (on: boolean) =>
+    page.evaluate(
+      (value) =>
+        Object.defineProperty(navigator, "onLine", { configurable: true, get: () => value }),
+      on,
+    );
   // Each task keeps what went wrong in it: the newest is last.
   const failure = chat(page).getByTestId("chat-failure").last();
+  await online(false);
+  await send(page, "断网了");
+  await expect(failure).toHaveAttribute("data-kind", "offline");
+  await expect(failure.locator("p").first()).toHaveText(/^断网了。/u);
+  await online(true);
+  await send(page, "你好");
   await expect(failure).toHaveAttribute("data-kind", "network");
   // Another model is a way out.
-  await expect(failure.locator("p").first()).toHaveText(
-    /^连不上 .+，可能断网了，也可能这家服务不让浏览器直接连。$/u,
-  );
+  await expect(failure.locator("p").first()).toHaveText(/^连不上 .+。$/u);
   await expect(failure.getByTestId("chat-failure-model")).toHaveText("换个模型");
   await expect(failure.getByTestId("chat-failure-retry")).toBeVisible();
 
@@ -936,6 +877,7 @@ test("the states of a turn, at 420 and 320 wide: done, open, running, stopped, f
 
   // At the limit of tools: it says so, with a way to go on.
   await openSettingsPage(page, "AI 聊天");
+  await openAdvanced(page);
   await settingsOf(page).getByRole("textbox", { name: "一次任务最多调用工具" }).fill("3");
   await settingsOf(page).getByRole("textbox", { name: "一次任务最多调用工具" }).press("Enter");
   await closeSettings(page);

@@ -1,20 +1,52 @@
 import { failureOf, kindOf } from "@animaquill/agent";
-import { describe, expect, it } from "vitest";
+import { reachBody } from "@animaquill/host";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
 import { failureText, firstSaid } from "./failure.ts";
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("what people read when a service cannot be talked to", () => {
-  it("says what may be wrong when nothing could be reached, and what is where a service takes no web page", async () => {
+  it("says what an answer that could not be read most likely was, each with a way out", async () => {
     const { t } = await createI18n();
     const failure = failureOf("TypeError: Failed to fetch");
-    const at = (kind: string, name: string, baseUrl = kindOf(kind)?.baseUrl ?? "") =>
-      failureText(t, failure, { kind, name, baseUrl }).advice;
-    expect(at("anthropic", "Anthropic")).toBe(
-      "连不上 Anthropic，可能断网了，也可能这家服务不让浏览器直接连。",
-    );
-    expect(at("moonshot", "Kimi")).toBe("Kimi 不让网页直接连它，要换一个能从浏览器连的地址。");
-    // At an address of people's own it may well answer: then it is as with any other.
-    expect(at("moonshot", "Kimi", "https://gateway.example/v1")).toContain("可能断网了");
+    const at = (kind: string, name: string, baseUrl = kindOf(kind)?.baseUrl ?? "") => {
+      const { advice, reason } = failureText(t, failure, { kind, name, baseUrl });
+      return [reason, advice];
+    };
+    expect(at("anthropic", "Anthropic")).toEqual(["network", "连不上 Anthropic。"]);
+    // It hides why it refuses a key from pages.
+    expect(at("openai", "OpenAI")).toEqual(["unseen", "连不上 OpenAI，多半是 key 不对。"]);
+    expect(at("openai", "OpenAI", "https://gateway.example/v1")[0]).toBe("network");
+    // It answers no page at all; at an address of people's own it may well.
+    expect(at("minimax", "MiniMax")).toEqual([
+      "blocked",
+      "MiniMax 不让网页直接连，在电脑上运行 AnimaQuill 就能用。",
+    ]);
+    expect(at("minimax", "MiniMax", "https://gateway.example/v1")[0]).toBe("network");
+    expect(at("ollama", "Ollama")[0]).toBe("local");
+    expect(at("openai-compatible", "我的", "http://127.0.0.1:8080/v1")[0]).toBe("local");
+  });
+
+  it("says that this computer is offline, but not of a program on it", async () => {
+    const { t } = await createI18n();
+    vi.stubGlobal("navigator", { onLine: false });
+    const failure = failureOf("TypeError: Failed to fetch");
+    const at = (kind: string) =>
+      failureText(t, failure, { kind, name: kind, baseUrl: kindOf(kind)?.baseUrl ?? "" });
+    expect(at("openai").reason).toBe("offline");
+    expect(at("openai").advice).toBe("断网了。");
+    expect(at("ollama").reason).toBe("local");
+  });
+
+  it("tells the server on this computer being gone from the service being out of reach", async () => {
+    const { t } = await createI18n();
+    const minimax = { kind: "minimax", name: "MiniMax", baseUrl: kindOf("minimax")?.baseUrl ?? "" };
+    const said = (why: "stopped" | "failed") =>
+      failureText(t, failureOf(`421 ${reachBody(why)}`), minimax);
+    expect(said("stopped").reason).toBe("stopped");
+    expect(said("failed").reason).toBe("network");
+    expect(said("failed").detail).not.toContain("aq-reach");
   });
 
   it("says each kind of failure in one sentence of its own, the service by its name", async () => {
@@ -54,7 +86,7 @@ describe("what people read when a service cannot be talked to", () => {
       where,
     );
     expect(quota.reason).toBe("quota");
-    expect(quota.advice).toBe("公司的 <DeepSeek> 的额度用完了。");
+    expect(quota.advice).toBe("公司的 <DeepSeek> 的余额或额度用完了。");
     expect(failureText(t, failureOf("429 Too many requests"), where).reason).toBe("rate");
     // A service of no name known.
     expect(failureText(t, failureOf("401")).advice).toBe("服务的 key 不对。");

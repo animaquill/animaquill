@@ -4,16 +4,22 @@ import {
   type ServiceConfig,
   type ServiceFailure,
 } from "@animaquill/agent";
+import { reachWhy } from "@animaquill/host";
 import type { TFunction } from "i18next";
+import { blocksBrowsers } from "./reach.ts";
+import { isThisComputer } from "./setup/own-computer.ts";
 
 /** Where a sentence names the service it could not talk to, and the service has no name known. */
 const NO_NAME = "\uE000";
 
 /**
  * Why a task failed, as the card of the failure tells it apart: the kinds of `ServiceFailure`, and
- * the quota of a service used up (which the kind "rate" has with too many requests).
+ * what a page that could not read an answer may have run into, each with a way out of its own:
+ * this computer is offline; the service answers no page at all ("blocked"), or not when it refuses
+ * a key ("unseen"); a program on this computer does not let the page in or is not there ("local");
+ * the `npx animaquill` that this page is from is gone ("stopped").
  */
-export type FailureReason = FailureKind | "quota";
+export type FailureReason = FailureKind | "offline" | "blocked" | "unseen" | "local" | "stopped";
 
 /** What people read about a failure: one sentence of what went wrong, and what was said. */
 export interface FailureText {
@@ -22,8 +28,6 @@ export interface FailureText {
   readonly reason: FailureReason;
 }
 
-/** A quota used up, as services say it: no use trying again soon. */
-const QUOTA = /quota|insufficient[_ ]?(?:balance|funds|credit)|billing|credit balance|余额|额度/iu;
 /** How much of what a service said goes into the sentence. */
 const SAID_LENGTH = 80;
 
@@ -54,10 +58,44 @@ export function firstSaid(message: string): string {
   return first.length > SAID_LENGTH ? `${first.slice(0, SAID_LENGTH - 1)}…` : first;
 }
 
+/** Whether an address is this very computer's. */
+const isHere = (baseUrl: string): boolean => {
+  try {
+    return isThisComputer(new URL(baseUrl).hostname);
+  } catch {
+    return false;
+  }
+};
+
+/** What was behind an answer that could not be read, as far as can be told from here. */
+function unreadOf(
+  message: string,
+  service: Pick<ServiceConfig, "kind" | "baseUrl"> | undefined,
+): FailureReason {
+  const why = reachWhy(message);
+  if (why === "stopped") return "stopped";
+  if (service && isHere(service.baseUrl)) return "local";
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
+  if (!service || why !== undefined) return "network";
+  if (blocksBrowsers(service)) return "blocked";
+  const kind = kindOf(service.kind);
+  return kind?.hidesRefusal && service.baseUrl === kind.baseUrl ? "unseen" : "network";
+}
+
+/** Why a failure of a service was, see `FailureReason`. */
+export function reasonOf(
+  failure: ServiceFailure | undefined,
+  service?: Pick<ServiceConfig, "kind" | "baseUrl">,
+): FailureReason {
+  if (!failure) return "other";
+  const why = reachWhy(failure.message);
+  if (why !== undefined) return unreadOf(failure.message, service);
+  return failure.kind === "network" ? unreadOf(failure.message, service) : failure.kind;
+}
+
 /**
  * What to tell people about a failure to talk to a service, one kind of failure in one short
- * sentence: what to do about it is on the buttons beside it. A service known to answer no web page
- * at its own address is said to be so, rather than that the network may be down.
+ * sentence: what to do about it is on the buttons beside it.
  */
 export function failureText(
   t: TFunction,
@@ -66,9 +104,7 @@ export function failureText(
   service?: Pick<ServiceConfig, "name" | "kind" | "baseUrl">,
 ): FailureText {
   const message = failure?.message || undefined;
-  const given = failure?.kind ?? "other";
-  const kind: FailureReason =
-    given === "rate" && message !== undefined && QUOTA.test(message) ? "quota" : given;
+  const reason = reasonOf(failure, service);
   // Each kind has a sentence of its own, by its name (`chat.failed.<kind>`). A name goes between
   // spaces, as Latin words do in Chinese; "服务", where none is known, goes without.
   const said = t as unknown as (key: string, options: object) => string;
@@ -78,23 +114,19 @@ export function failureText(
     return text.replace(/ ?\uE000 ?/gu, t("chat.failed.someService"));
   };
   const advice =
-    kind === "network" && service && blocksBrowsers(service)
-      ? say("chat.failed.blocked")
-      : kind !== "other"
-        ? say(`chat.failed.${kind}`)
-        : // No kind of its own: what the service said, its first sentence, is the best there is.
-          message === undefined || firstSaid(message) === ""
-          ? t("chat.failed.other")
-          : say("chat.failed.said", { said: firstSaid(message) });
+    reason !== "other"
+      ? say(`chat.failed.${reason}`)
+      : // No kind of its own: what the service said, its first sentence, is the best there is.
+        message === undefined || firstSaid(message) === ""
+        ? t("chat.failed.other")
+        : say("chat.failed.said", { said: firstSaid(message) });
   return {
     advice,
-    detail: message === undefined ? undefined : t("chat.detail", { message }),
-    reason: kind,
+    // Without what only the way through this computer says to the editor.
+    detail:
+      message === undefined
+        ? undefined
+        : t("chat.detail", { message: message.replace(/aq-reach:[a-z]+ ?/u, "") }),
+    reason,
   };
-}
-
-/** Whether a service is one that answers no web page, at the address it has: only another helps. */
-export function blocksBrowsers(service: Pick<ServiceConfig, "kind" | "baseUrl">): boolean {
-  const kind = kindOf(service.kind);
-  return kind?.blocksBrowsers === true && service.baseUrl === kind.baseUrl;
 }
