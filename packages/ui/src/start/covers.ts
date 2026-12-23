@@ -10,6 +10,8 @@ import type { ProjectCard } from "./cards.ts";
 export interface CardCover {
   /** An address of the picture for an `<img>`, or undefined where there is none. */
   readonly url: string | undefined;
+  /** The shape of the picture, width over height; undefined where that is not known. */
+  readonly ratio: number | undefined;
   /** How long the main timeline is, in milliseconds, where that is known. */
   readonly durationMs: number | undefined;
   /** People chose the picture themselves, see `ProjectCover.chosen`. */
@@ -22,9 +24,24 @@ export interface PictureUrls {
   revoke(url: string): void;
 }
 
+/** The shape of a picture, width over height, or undefined where it cannot be read. */
+export type RatioOf = (picture: Blob) => Promise<number | undefined>;
+
+const ratioOfPicture: RatioOf = async (picture) => {
+  try {
+    const image = await createImageBitmap(picture);
+    const ratio = image.width / image.height;
+    image.close();
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export interface StartCoversOptions {
   readonly covers?: CoverStore | undefined;
   readonly urls?: PictureUrls;
+  readonly ratioOf?: RatioOf;
 }
 
 const objectUrls: PictureUrls = {
@@ -37,11 +54,14 @@ const NONE: ReadonlyMap<string, CardCover> = new Map();
 export class StartCovers {
   readonly #covers: CoverStore | undefined;
   readonly #urls: PictureUrls;
+  readonly #ratioOf: RatioOf;
   readonly #emitter = new Emitter();
   #snapshot: ReadonlyMap<string, CardCover> = NONE;
   #cards: readonly ProjectCard[] = [];
   /** What this browser keeps, by the project, as last read. */
   readonly #kept = new Map<string, ProjectCover>();
+  /** The shapes of the pictures read, by what each is known by. */
+  readonly #ratios = new Map<string, number>();
   /** Projects whose cover was read, whether there was one or not. */
   readonly #read = new Set<string>();
   /** Projects whose cover changed since it was read. */
@@ -52,9 +72,10 @@ export class StartCovers {
   #closed = false;
   readonly #stop: () => void;
 
-  constructor({ covers, urls = objectUrls }: StartCoversOptions) {
+  constructor({ covers, urls = objectUrls, ratioOf = ratioOfPicture }: StartCoversOptions) {
     this.#covers = covers;
     this.#urls = urls;
+    this.#ratioOf = ratioOf;
     // A cover made in a window, also as people left a project in this one.
     this.#stop =
       covers?.listen((key) => {
@@ -101,6 +122,14 @@ export class StartCovers {
           if (cover) this.#kept.set(key, cover);
           else this.#kept.delete(key);
         }
+        // Before they show: a card does not change its shape under the pointer.
+        await Promise.all(
+          [...found.values()].map(async ({ etag, picture }) => {
+            if (this.#ratios.has(etag)) return;
+            const ratio = await this.#ratioOf(picture);
+            if (ratio !== undefined) this.#ratios.set(etag, ratio);
+          }),
+        );
       } catch (error) {
         console.warn("The covers of projects could not be read", error);
       }
@@ -124,6 +153,7 @@ export class StartCovers {
       const kept = this.#kept.get(id);
       next.set(id, {
         url: kept && this.#urlOf(id, kept),
+        ratio: kept && this.#ratios.get(kept.etag),
         durationMs: kept?.durationMs,
         chosen: kept?.chosen === true,
       });
@@ -163,6 +193,7 @@ function sameCovers(a: ReadonlyMap<string, CardCover>, b: ReadonlyMap<string, Ca
     if (
       !other ||
       other.url !== cover.url ||
+      other.ratio !== cover.ratio ||
       other.durationMs !== cover.durationMs ||
       other.chosen !== cover.chosen
     )

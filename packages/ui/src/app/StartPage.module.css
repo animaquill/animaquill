@@ -1,88 +1,135 @@
 /*
- * The start page, "作品墙": a side bar of views and groups, and the view on the right. The sizes
- * follow the mock-up the people who use it chose; the colors are those of the theme.
+ * The start page: the box people say in what video they want with the other ways to begin beside it,
+ * and under it their projects as a wall of covers, then what comes with the editor.
  */
 
 .page {
   position: relative;
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
   min-height: 0;
-  background: var(--aq-bg-chrome);
-  font-size: var(--aq-font-14);
+  background: var(--aq-bg-panel);
+  font-size: var(--aq-font-13);
   line-height: 1.5;
 }
 
-/* ---- the side bar */
-
-.nav {
+.main {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  min-height: 0;
-  padding: 20px 16px;
+  height: 100%;
+  padding: 36px 44px 40px;
   overflow-y: auto;
-  background: var(--aq-bg-panel);
-  border-right: 1px solid var(--aq-border);
+  outline: none;
 }
 
-.newProject {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.main > * {
   flex: none;
-  min-height: calc(44px * var(--aq-size-scale));
-  color: var(--aq-on-accent);
-  font-weight: 600;
-  background: var(--aq-accent);
+}
+
+/* Said to a screen reader: the box says it to everybody else. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.launch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  gap: 40px;
+}
+
+.launch[data-compact] {
+  grid-template-columns: minmax(0, 1fr) 356px;
+  gap: 24px;
+}
+
+.tries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 14px 0 0;
+  color: var(--aq-text-muted);
+}
+
+.tries button {
+  min-height: calc(30px * var(--aq-size-scale));
+  padding: 0 10px;
+  color: var(--aq-text);
+  font: inherit;
+  background: transparent;
   border: 0;
-  border-radius: var(--aq-radius-dialog);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
-.newProject:hover {
-  background: var(--aq-accent-hover);
+.tries button:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+/* ---- the views and groups, in a row over the projects */
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: calc(40px * var(--aq-size-scale));
+  margin-top: 26px;
+}
+
+.nav {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: -10px;
+  overflow: auto hidden;
+  scrollbar-width: none;
 }
 
 .block {
   display: flex;
-  flex-direction: column;
+  flex: none;
+  align-items: center;
   gap: 2px;
 }
 
-.blockLabel {
-  padding: 0 12px 4px;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
+.block + .block {
+  padding-left: 12px;
+  border-left: 1px solid var(--aq-border);
 }
 
 .navItem {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: var(--aq-radius-dialog);
+  border-radius: var(--aq-radius-control);
 }
 
 .navItem[data-drop] {
+  background: var(--aq-bg-hover);
   outline: 2px solid var(--aq-you);
   outline-offset: -2px;
-  background: var(--aq-bg-hover);
 }
 
 .navButton {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-  min-height: calc(40px * var(--aq-size-scale));
-  padding: 0 12px;
+  gap: 6px;
+  max-width: 200px;
+  min-height: calc(28px * var(--aq-size-scale));
+  padding: 0 10px;
   color: var(--aq-text);
-  text-align: left;
+  font: inherit;
+  white-space: nowrap;
   background: transparent;
   border: 0;
-  border-radius: var(--aq-radius-dialog);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -95,6 +142,10 @@
   background: var(--aq-bg-selected);
 }
 
+.navButton:focus-visible {
+  outline-offset: -2px;
+}
+
 .navIcon {
   flex: none;
   color: var(--aq-text-muted);
@@ -105,35 +156,31 @@
 }
 
 .navName {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .count {
   color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
   font-family: var(--aq-font-num);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--aq-font-11);
 }
 
 /* The menu of a group shows where people point, and where it has the focus. */
 .navItem > div:last-child {
   position: absolute;
-  right: 4px;
+  right: 2px;
 }
 
 .navMore {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: calc(28px * var(--aq-size-scale));
+  width: 24px;
+  height: 24px;
   padding: 0;
-  color: var(--aq-text-muted);
+  color: var(--aq-text);
   background: var(--aq-bg-panel);
-  border-radius: var(--aq-radius-card);
+  border-radius: var(--aq-radius-control);
   opacity: 0;
 }
 
@@ -143,12 +190,17 @@
   opacity: 1;
 }
 
-.navItem:hover .count {
-  visibility: hidden;
-}
-
 .newGroup {
   color: var(--aq-text-muted);
+}
+
+.navItem .nameInput {
+  position: relative;
+  width: 160px;
+}
+
+.navItem .nameInput input {
+  min-height: calc(28px * var(--aq-size-scale));
 }
 
 .nameInput {
@@ -167,7 +219,7 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-you);
-  border-radius: var(--aq-radius-card);
+  border-radius: var(--aq-radius-control);
   outline: 0;
 }
 
@@ -180,249 +232,86 @@
   font-size: var(--aq-font-12);
 }
 
-/* ---- the view */
-
-.main {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-  min-height: 0;
-  padding: 28px 32px 40px;
-  overflow-y: auto;
-  outline: none;
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-}
-
-.head h1 {
-  flex: 1 1 200px;
-  margin: 0;
-  overflow: hidden;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-24);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* ---- finding projects, and how they show */
 
 .tools {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 260px;
-  max-width: 100%;
-  min-height: calc(42px * var(--aq-size-scale));
-  padding: 0 12px;
-  color: var(--aq-text-muted);
-  background: var(--aq-bg-input);
-  border: 1px solid transparent;
-  border-radius: var(--aq-radius-dialog);
-}
-
-.search:focus-within {
-  border-color: var(--aq-you);
-}
-
-.search input {
-  flex: 1;
-  min-width: 0;
-  color: var(--aq-text-strong);
-  font: inherit;
-  background: transparent;
-  border: 0;
-  outline: 0;
+  width: 200px;
 }
 
 .sort {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: calc(42px * var(--aq-size-scale));
-  padding: 0 12px;
+  gap: 4px;
+  min-height: calc(28px * var(--aq-size-scale));
+  padding: 0 8px;
   color: var(--aq-text);
-  border: 1px solid var(--aq-border);
-  border-radius: var(--aq-radius-dialog);
+  white-space: nowrap;
+  border-radius: var(--aq-radius-control);
+}
+
+.sort:hover {
+  background: var(--aq-bg-hover);
 }
 
 .display {
   display: flex;
-  overflow: hidden;
-  border: 1px solid var(--aq-border);
-  border-radius: var(--aq-radius-dialog);
+  gap: 2px;
 }
 
-.display button {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: calc(40px * var(--aq-size-scale));
-  color: var(--aq-text);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
+/* ---- the projects as a wall of covers */
 
-.display button[aria-pressed="true"] {
-  color: var(--aq-text-strong);
-  background: var(--aq-bg-selected);
-}
-
-/* ---- making projects */
-
-.newCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
-}
-
-.newCard {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 18px 20px;
-  color: var(--aq-text);
-  text-align: left;
-  background: var(--aq-bg-panel);
-  border: 1px solid var(--aq-border);
-  border-radius: var(--aq-radius-card);
-  cursor: pointer;
-  transition:
-    border-color 120ms,
-    background 120ms;
-}
-
-.newCard[data-new="open"] {
-  background: transparent;
-  border-style: dashed;
-  border-color: var(--aq-border-strong);
-}
-
-.newCard:hover:enabled {
-  background: var(--aq-bg-raised);
-  border-color: var(--aq-border-strong);
-}
-
-.newCard:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.newIcon {
-  flex: none;
-  color: var(--aq-text);
-}
-
-.newWords {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.newTitle {
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-16);
-  font-weight: 600;
-}
-
-.newAbout {
-  color: var(--aq-text);
-}
-
-.newCard:disabled .newAbout {
-  color: var(--aq-text-muted);
-}
-
-/* With nothing to show yet: the ways to begin, large, in the middle. */
-.welcome {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 32px 0 8px;
-  text-align: center;
-}
-
-.welcome h2 {
-  margin: 0;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-28);
-  font-weight: 600;
-}
-
-.welcome > p {
-  margin: 0 0 24px;
-}
-
-.newCards[data-large] {
-  width: min(100%, 980px);
-  text-align: left;
-}
-
-.newCards[data-large] .newCard {
-  flex-direction: column;
-  gap: 16px;
-  min-height: 180px;
-  padding: 24px;
-}
-
-.newCards[data-large] .newTitle {
-  font-size: var(--aq-font-18);
-}
-
-/* ---- the projects as cards */
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 24px 20px;
+.wall {
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .card {
-  position: relative;
-  min-width: 0;
+  position: absolute;
+  background: var(--aq-bg-raised);
+}
+
+.card:hover,
+.card:focus-within {
+  z-index: 1;
+  outline: 2px solid var(--aq-you);
 }
 
 /* A card with its menu open is over those after it. */
-.card:focus-within,
 .row:focus-within {
   z-index: 2;
 }
 
 .cardLink {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  padding: 0;
   color: var(--aq-text);
   font: inherit;
   text-align: left;
   text-decoration: none;
   background: none;
   border: 0;
-  border-radius: var(--aq-radius-dialog);
   cursor: pointer;
 }
 
-.cardLink:focus-visible {
-  outline: 2px solid var(--aq-you);
-  outline-offset: 3px;
+.card > .cardLink {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  container-type: inline-size;
+}
+
+/* The ring of the card says it. */
+.card > .cardLink:focus-visible {
+  outline: 0;
 }
 
 .cardLink[aria-disabled="true"] {
@@ -432,29 +321,21 @@
 .cover {
   position: relative;
   display: grid;
+  flex: 1;
   place-items: center;
-  aspect-ratio: 16 / 9;
+  min-height: 0;
   overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 20% 15%, var(--aq-cover-shine), transparent 60%),
-    var(--cover, var(--aq-cover-1));
-  border-radius: var(--aq-radius-card);
-  transition:
-    transform 160ms ease,
-    box-shadow 160ms ease;
+  background: var(--cover, var(--aq-cover-1));
 }
 
-.cardLink:hover .cover {
-  box-shadow:
-    0 0 0 1px var(--aq-cover-ring),
-    0 10px 24px var(--aq-cover-shadow);
-  transform: translateY(-2px);
-}
-
-/* A frame of the project: 16:9 here whatever its own shape, a portrait or a square one whole in the
-   middle, dark at its sides. */
 .cover[data-picture] {
   background: var(--aq-cover-backdrop);
+}
+
+/* A folder that is not there: nothing of it can be opened now. */
+.card[data-lost] .cover {
+  filter: grayscale(1);
+  opacity: 0.35;
 }
 
 .picture {
@@ -473,43 +354,74 @@
 
 .initial {
   color: var(--aq-cover-text);
-  font-size: calc(clamp(32px, 4vw, 48px) * var(--aq-font-scale));
+  font-size: var(--aq-font-28);
   font-weight: 600;
   line-height: 1;
 }
 
-.duration {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 2px 6px;
-  color: var(--aq-on-picture);
-  font-size: var(--aq-font-12);
-  font-family: var(--aq-font-num);
-  font-variant-numeric: tabular-nums;
-  background: var(--aq-overlay-halo);
-  border-radius: var(--aq-radius-control);
-}
-
+/* The strip under a cover: as high as `WALL.words` in the page, on the large one two lines. */
 .words {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--aq-font-12);
+}
+
+.card[data-large] .words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 1px 12px;
+  height: 52px;
+  padding: 0 12px;
 }
 
 .name {
   overflow: hidden;
   color: var(--aq-text-strong);
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.card .name {
+  flex: 0 1 auto;
+}
+
+.card[data-large] .name {
+  font-size: var(--aq-font-15);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.card[data-lost] .name {
+  color: var(--aq-warning);
+}
+
+.duration {
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-11);
+}
+
+.card .duration {
+  margin-left: auto;
+}
+
+.card[data-large] .duration {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  font-size: var(--aq-font-13);
 }
 
 .status {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   color: var(--aq-text-muted);
   font-size: var(--aq-font-12);
@@ -532,50 +444,87 @@
   flex: none;
 }
 
-.placeIcon[data-place="folder"] {
-  color: var(--aq-local);
+/*
+ * Under a cover of the wall there is a line: the name, and where there is room after it what kind of
+ * place it is in, which otherwise only its icon says. The words are in a row that wraps, of which
+ * one line shows, so that they are there as a whole or not at all.
+ */
+.card:not([data-large]) .line {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  height: 26px;
+  overflow: hidden;
+  line-height: 26px;
 }
 
-.status[data-tone="warning"] .statusText,
-.status[data-tone="warning"] .placeIcon {
+.card:not([data-large]) .name {
+  max-width: 100%;
+}
+
+.card:not([data-large]) .status > :not(.statusText) {
+  display: none;
+}
+
+/* A folder is what a project should be: nothing to say of it here. */
+.card:not([data-large], [data-kind="browser"], [data-lost]) .status {
+  display: none;
+}
+
+.card[data-large] .line {
+  display: contents;
+}
+
+.card[data-large] .words > .placeIcon {
+  display: none;
+}
+
+/* Under an upright one there is room for little more than the name. */
+@container (max-width: 150px) {
+  .card:not([data-large]) .duration {
+    display: none;
+  }
+}
+
+.words > .placeIcon {
+  color: var(--aq-text-muted);
+}
+
+/* Something is wrong with it, such as a folder that is not there. */
+.card[data-lost] .status,
+.card[data-lost] .words > .placeIcon,
+.row[data-lost] .status {
   color: var(--aq-warning);
-}
-
-/* Only in this browser: it stands out, as the browser can take it at any time. */
-.card[data-kind="browser"] .status[data-tone="warning"] .statusText {
-  padding: 0 6px;
-  color: var(--aq-on-alert);
-  font-weight: 600;
-  background: var(--aq-alert);
-  border-radius: var(--aq-radius-control);
 }
 
 .star,
 .moreButton {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--aq-on-picture);
   background: var(--aq-overlay-halo);
   border: 0;
-  border-radius: var(--aq-radius-dialog);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .card .star {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 6px;
+  left: 6px;
   opacity: 0;
   transition: opacity 120ms;
 }
 
 .card .more {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 6px;
+  right: 6px;
 }
 
 .card .moreButton {
@@ -587,8 +536,6 @@
 .card:hover .moreButton,
 .card:focus-within .star,
 .card:focus-within .moreButton,
-.star:focus-visible,
-.moreButton:focus-visible,
 .moreButton[aria-expanded="true"],
 .star[aria-pressed="true"] {
   opacity: 1;
@@ -608,12 +555,11 @@
 .more [role="menu"] {
   min-width: 200px;
   padding: 6px;
-  border-radius: var(--aq-radius-dialog);
 }
 
 .more [role^="menuitem"] {
   min-height: calc(34px * var(--aq-size-scale));
-  border-radius: var(--aq-radius-card);
+  border-radius: var(--aq-radius-control);
 }
 
 /* ---- the projects as a list */
@@ -655,7 +601,7 @@
 }
 
 .row:hover {
-  background: var(--aq-bg-panel);
+  background: var(--aq-bg-hover);
 }
 
 .row > .cardLink {
@@ -687,7 +633,7 @@
   font-size: var(--aq-font-12);
   font-weight: 600;
   background: var(--cover, var(--aq-cover-1));
-  border-radius: var(--aq-radius-control);
+  border-radius: var(--aq-radius-clip);
 }
 
 .swatch[data-picture] {
@@ -799,7 +745,7 @@
   padding: 0 14px;
   font: inherit;
   border: 0;
-  border-radius: var(--aq-radius-card);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -812,7 +758,6 @@
 .quiet {
   color: var(--aq-text);
   background: var(--aq-bg-control);
-  box-shadow: var(--aq-control-edge);
 }
 
 .secondary:hover,
@@ -863,136 +808,67 @@
   min-width: 0;
 }
 
-/* The settings, at the bottom of the side bar. */
-.foot {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: auto;
+/* ---- narrower windows */
+
+@media (max-width: 1100px) {
+  .main {
+    padding: 28px 28px 32px;
+  }
+
+  .launch,
+  .launch[data-compact] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .launch[data-compact] > :last-child,
+  .launch > :last-child {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+  }
 }
 
-/* ---- a narrow window: the side bar goes on top */
-
 @media (max-width: 720px) {
-  .page {
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
+  .main {
+    padding: 20px 16px 32px;
   }
 
+  .launch[data-compact] > :last-child,
+  .launch > :last-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  /* All of the views stay in sight, on more rows. */
   .nav {
     flex: none;
-    flex-direction: row;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 16px;
     overflow: visible;
-    border-right: 0;
-    border-bottom: 1px solid var(--aq-border);
-  }
-
-  .newProject {
-    padding: 0 14px;
-    white-space: nowrap;
   }
 
   .block {
+    flex: 0 1 auto;
     flex-flow: row wrap;
     min-width: 0;
-    gap: 4px;
-  }
-
-  .navItem {
-    min-width: 0;
-  }
-
-  .foot {
-    margin: 0 0 0 auto;
-  }
-
-  .blockLabel,
-  .navMore {
-    display: none;
-  }
-
-  .navButton {
-    flex: 0 1 auto;
-    min-height: calc(36px * var(--aq-size-scale));
-    white-space: nowrap;
-  }
-
-  .navName {
-    flex: 0 1 auto;
-  }
-
-  .main {
-    flex: none;
-    gap: 20px;
-    padding: 20px 16px 32px;
-    overflow: visible;
-  }
-
-  .tools {
-    width: 100%;
   }
 
   .search {
-    flex: 1 1 160px;
+    flex: 1;
     width: auto;
-  }
-
-  /* Making a project takes little room over the projects: three tiles in a row. */
-  .newCards:not([data-large]) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .newCards:not([data-large]) .newCard {
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 12px 6px;
-    text-align: center;
-  }
-
-  .newCards:not([data-large]) .newTitle {
-    font-size: var(--aq-font-13);
-  }
-
-  .newCards:not([data-large]) .newAbout {
-    display: none;
-  }
-
-  .newCards[data-large] .newCard {
-    min-height: 0;
-    flex-direction: row;
-    padding: 16px;
-  }
-
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px 12px;
-  }
-
-  .initial {
-    font-size: var(--aq-font-28);
-  }
-
-  .welcome {
-    padding-top: 8px;
-  }
-
-  .welcome h2 {
-    font-size: var(--aq-font-22);
   }
 
   .rowHead {
     display: none;
   }
 
-  .row > .cardLink {
+  .row > .cardLink,
+  .rows[data-duration] .row > .cardLink {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }

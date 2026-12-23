@@ -1,0 +1,175 @@
+/* The box people say in what video they want: sunk, as everything people write in. */
+
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 184px;
+  padding: 18px 12px 10px 20px;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border-strong);
+  border-radius: var(--aq-radius-card);
+  cursor: text;
+}
+
+.box[data-compact] {
+  min-height: 0;
+  padding: 10px 8px 8px 16px;
+}
+
+.box:focus-within {
+  border-color: var(--aq-you);
+}
+
+/* On its upper edge while the project is being made, as on the box of the chat. */
+.signal {
+  position: absolute;
+  inset: -8px 0 auto;
+}
+
+.words {
+  flex: 1;
+  min-height: calc(36px * var(--aq-size-scale));
+  max-height: 40vh;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-24);
+  line-height: 1.5;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  resize: none;
+}
+
+.box[data-compact] .words {
+  min-height: calc(28px * var(--aq-size-scale));
+  font-size: var(--aq-font-18);
+}
+
+.words::placeholder {
+  color: var(--aq-text-muted);
+  opacity: 1;
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 4px 0 8px;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  background: var(--aq-bg-control);
+  border-radius: var(--aq-radius-control);
+  cursor: default;
+}
+
+.files li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--aq-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.files button:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-control-hover);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 10px 0 0 -10px;
+  cursor: default;
+}
+
+.box[data-compact] .foot {
+  margin-top: 6px;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: calc(30px * var(--aq-size-scale));
+  padding: 0 8px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-13);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.option svg {
+  color: var(--aq-text-muted);
+}
+
+.option[data-quiet] {
+  color: var(--aq-text);
+}
+
+.option:hover,
+.option[aria-expanded="true"] {
+  background: var(--aq-bg-hover);
+}
+
+.number {
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-12);
+}
+
+.space {
+  flex: 1;
+}
+
+.go {
+  margin-left: 8px;
+}
+
+@media (max-width: 720px) {
+  .box,
+  .box[data-compact] {
+    min-height: 0;
+    padding: 12px 8px 8px 14px;
+  }
+
+  .words {
+    font-size: var(--aq-font-18);
+  }
+
+  .optionWord {
+    display: none;
+  }
+}

@@ -3,14 +3,12 @@ import {
   ChevronDown,
   Clock,
   Ellipsis,
-  FolderInput,
   FolderOpen,
   Layers,
   LayoutGrid,
   List,
   Plus,
   Search,
-  Settings,
   Star,
   TriangleAlert,
 } from "lucide-react";
@@ -54,9 +52,18 @@ import type { CardCover } from "../start/covers.ts";
 import type { RenameOutcome } from "../start/rename.ts";
 import type { ProjectFoldersSnapshot, WaitingFolder } from "../workbench/project-folders.ts";
 import type { Workbench } from "../workbench/workbench.ts";
+import { SCRIPT_ACCEPT, isScript } from "../start/ask.ts";
+import { wallOf } from "../start/wall.ts";
+import { chooseFiles } from "../media/choose-files.ts";
 import { useWorkbench } from "./context.ts";
+import { IconButton } from "../parts/Button.tsx";
 import { Menu, PopupMenu, type MenuItem } from "../parts/Menu.tsx";
+import { TextField } from "../parts/TextField.tsx";
 import { PlaceIcon } from "./PlaceIcon.tsx";
+import { AskBox, type AskBoxHandle } from "./start/AskBox.tsx";
+import { Examples } from "./start/Examples.tsx";
+import { useWidth } from "./start/useWidth.ts";
+import { Ways, type Way } from "./start/Ways.tsx";
 import styles from "./StartPage.module.css";
 import { agoText, durationText } from "./start-view.ts";
 
@@ -159,7 +166,7 @@ function Waiting({ waiting }: { waiting: WaitingFolder }) {
   );
 }
 
-// ---- the side bar
+// ---- the views
 
 function SectionLabel({ label }: { label: StartSection["label"] }) {
   const { t } = useTranslation();
@@ -376,17 +383,16 @@ function NameInput({
   );
 }
 
-function Sidebar({
+/** The views and the groups in a row over the projects, which cards are dragged onto. */
+function Views({
   sections,
   view,
   onView,
-  onNew,
   onDropCard,
 }: {
   sections: readonly StartSection[];
   view: ViewId;
   onView: (view: ViewId) => void;
-  onNew: () => void;
   onDropCard: (card: string, group: string) => void;
 }) {
   const { organizer, notifications } = useWorkbench();
@@ -397,14 +403,7 @@ function Sidebar({
   const groups = sections.filter((section) => section.block === "groups");
   return (
     <nav className={styles.nav} aria-label={t("start.sidebar")}>
-      <button type="button" className={styles.newProject} onClick={onNew}>
-        <Plus size={16} />
-        {t("project.new")}
-      </button>
-      <div className={styles.block} role="group" aria-labelledby="start-block-projects">
-        <span className={styles.blockLabel} id="start-block-projects">
-          {t("start.block.projects")}
-        </span>
+      <div className={styles.block} role="group" aria-label={t("start.block.projects")}>
         {mine.map((section) => {
           const Icon = SECTION_ICONS[section.id] ?? Layers;
           return (
@@ -425,10 +424,7 @@ function Sidebar({
           );
         })}
       </div>
-      <div className={styles.block} role="group" aria-labelledby="start-block-groups">
-        <span className={styles.blockLabel} id="start-block-groups">
-          {t("start.block.groups")}
-        </span>
+      <div className={styles.block} role="group" aria-label={t("start.block.groups")}>
         {groups.map((section) => (
           <GroupItem
             key={section.id}
@@ -472,70 +468,9 @@ function Sidebar({
           </button>
         )}
       </div>
-      <div className={styles.foot}>
-        <SettingsButton />
-      </div>
     </nav>
   );
 }
-
-/** The settings, at the very bottom of the side bar: there is no title bar menu to look in here. */
-function SettingsButton() {
-  const workbench = useWorkbench();
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      className={styles.navButton}
-      data-testid="start-settings"
-      onClick={() => workbench.openSettings()}
-    >
-      <Settings size={15} className={styles.navIcon} aria-hidden="true" />
-      <span className={styles.navName}>{t("settings.title")}</span>
-    </button>
-  );
-}
-
-// ---- making projects
-
-function NewCards({ large, onNew }: { large: boolean; onNew: (kind: NewKind) => void }) {
-  const { canFolders } = useWorkbench();
-  const { t } = useTranslation();
-  const card = (kind: NewKind, Icon: typeof Clock, title: string, about: string) => (
-    <button type="button" className={styles.newCard} data-new={kind} onClick={() => onNew(kind)}>
-      <Icon size={large ? 32 : 26} className={styles.newIcon} aria-hidden="true" />
-      <span className={styles.newWords}>
-        <span className={styles.newTitle}>{title}</span>
-        <span className={styles.newAbout}>{about}</span>
-      </span>
-    </button>
-  );
-  return (
-    <section
-      className={styles.newCards}
-      data-large={large || undefined}
-      aria-label={t("start.new.label")}
-    >
-      {canFolders ? (
-        <>
-          {card("new", Plus, t("start.new.project"), t("start.new.localAbout"))}
-          {card("openFolder", FolderOpen, t("start.new.open"), t("start.new.openAbout"))}
-        </>
-      ) : (
-        <>
-          {card("new", Plus, t("start.new.project"), t("start.new.browserAbout"))}
-          {card("import", FolderInput, t("start.new.importHere"), t("start.new.importHereAbout"))}
-        </>
-      )}
-    </section>
-  );
-}
-
-/**
- * What a card of the new ones does: a new project, one opened from a folder, or where the browser
- * cannot write folders, a copy of one brought into it.
- */
-type NewKind = "new" | "openFolder" | "import";
 
 // ---- the projects
 
@@ -552,7 +487,14 @@ interface CardsProps {
   readonly busy: boolean;
   /** The cover of each card, by its id, see `StartCovers`. */
   readonly covers: ReadonlyMap<string, CardCover>;
+  /** The first card is large, where there is room for that: the one people were in last. */
+  readonly firstLarge: boolean;
 }
+
+/** Between two covers of the wall, how high its rows are, and the words under a cover. */
+const WALL = { gap: 3, row: 148, words: 26, largeWords: 52 } as const;
+/** The shape of a cover that is a colour and a letter. */
+const PLAIN_RATIO = 16 / 9;
 
 /** What the page does for a card. */
 interface CardActions {
@@ -564,25 +506,55 @@ interface CardActions {
   star(card: ProjectCard): void;
 }
 
-function CardList(props: CardsProps) {
+/** The projects as a wall of their covers, each in its own shape, see `wallOf`. */
+function CardWall(props: CardsProps) {
+  const { cards, label, covers, firstLarge } = props;
+  const [list, width] = useWidth<HTMLUListElement>();
+  const { tiles, height, hasLarge } = wallOf(
+    cards.map(({ id }) => covers.get(id)?.ratio ?? PLAIN_RATIO),
+    {
+      width,
+      gap: WALL.gap,
+      row: WALL.row,
+      words: WALL.words,
+      ...(firstLarge && { largeWords: WALL.largeWords }),
+    },
+  );
+  return (
+    <ul ref={list} className={styles.wall} aria-label={label} style={{ height }}>
+      {cards.map((card, index) => {
+        const tile = tiles[index];
+        if (!tile) return null;
+        const large = hasLarge && index === 0;
+        const { left, top, picture } = tile;
+        const place = {
+          left,
+          top,
+          width: tile.width,
+          height: picture + (large ? WALL.largeWords : WALL.words),
+        };
+        return <CardItem key={card.id} card={card} {...props} place={place} large={large} />;
+      })}
+    </ul>
+  );
+}
+
+const CardList = (props: CardsProps) =>
+  props.display === "cards" ? <CardWall {...props} /> : <CardRows {...props} />;
+
+function CardRows(props: CardsProps) {
   const { t } = useTranslation();
-  const { cards, display, label, covers } = props;
+  const { cards, label, covers } = props;
   // A column that would be empty everywhere is left out.
   const hasDuration = cards.some((card) => covers.get(card.id)?.durationMs !== undefined);
   return (
-    <ul
-      className={display === "list" ? styles.rows : styles.grid}
-      aria-label={label}
-      data-duration={hasDuration || undefined}
-    >
-      {display === "list" && (
-        <li className={styles.rowHead} aria-hidden="true">
-          <span>{t("start.list.name")}</span>
-          <span>{t("start.list.place")}</span>
-          {hasDuration && <span>{t("start.list.duration")}</span>}
-          <span>{t(props.time === "opened" ? "start.list.opened" : "start.list.changed")}</span>
-        </li>
-      )}
+    <ul className={styles.rows} aria-label={label} data-duration={hasDuration || undefined}>
+      <li className={styles.rowHead} aria-hidden="true">
+        <span>{t("start.list.name")}</span>
+        <span>{t("start.list.place")}</span>
+        {hasDuration && <span>{t("start.list.duration")}</span>}
+        <span>{t(props.time === "opened" ? "start.list.opened" : "start.list.changed")}</span>
+      </li>
       {cards.map((card) => (
         <CardItem key={card.id} card={card} {...props} />
       ))}
@@ -601,10 +573,13 @@ function CardItem({
   copies,
   busy,
   covers,
-}: CardsProps & { card: ProjectCard }) {
+  place,
+  large = false,
+}: CardsProps & { card: ProjectCard; place?: CSSProperties; large?: boolean }) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
   const more = useRef<HTMLDivElement>(null);
+  const [popup, setPopup] = useState<{ x: number; y: number }>();
   const [problem, setProblem] = useState<string | undefined>();
   const folder = statuses.get(card.id);
   const status = cardStatus(card, folder, t);
@@ -613,9 +588,11 @@ function CardItem({
   const words = { name: card.name, ...plain };
   const href = workbench.linkTo(card.id);
   const isRenaming = actions.renaming === card.id;
+  const isLost = card.record !== undefined && status.tone === "warning";
   const groups = cardActions(card, {
     folder,
     copies: copies.get(card.id) ?? 0,
+    folders: workbench.canFolders,
     covers: workbench.canChooseCovers,
     coverChosen: covers.get(card.id)?.chosen === true,
   });
@@ -649,9 +626,6 @@ function CardItem({
         <span className={styles.initial}>{initialOf(card.name)}</span>
       ) : (
         <img className={styles.picture} src={picture} alt="" draggable={false} />
-      )}
-      {durationMs !== undefined && display === "cards" && (
-        <span className={styles.duration}>{durationText(durationMs)}</span>
       )}
       {card.description !== undefined && display === "cards" && (
         // What the project says about itself, over its cover while the pointer is on the card.
@@ -687,13 +661,21 @@ function CardItem({
       {card.name}
     </span>
   );
+  // The small cards have it before the name, and the words after the name say it.
+  const saysPlace = large || display !== "cards";
+  const placeIcon = isLost ? (
+    <TriangleAlert size={13} aria-hidden="true" className={styles.placeIcon} />
+  ) : (
+    <PlaceIcon
+      place={card.kind}
+      size={13}
+      className={styles.placeIcon}
+      {...(saysPlace && { label: t(`start.place.${card.kind}`) })}
+    />
+  );
   const statusLine = (
-    <span className={styles.status} data-tone={status.tone} title={status.hint}>
-      <PlaceIcon
-        place={card.kind}
-        className={styles.placeIcon}
-        label={t(`start.place.${card.kind}`)}
-      />
+    <span className={styles.status} data-tone={status.tone} title={status.hint ?? status.text}>
+      {saysPlace && placeIcon}
       <span className={styles.statusText}>{status.text}</span>
       {display === "cards" && when !== undefined && (
         <>
@@ -708,8 +690,14 @@ function CardItem({
       <>
         {cover}
         <span className={styles.words}>
-          {name}
-          {statusLine}
+          {!large && placeIcon}
+          <span className={styles.line}>
+            {name}
+            {statusLine}
+          </span>
+          {durationMs !== undefined && !isLost && (
+            <span className={styles.duration}>{durationText(durationMs)}</span>
+          )}
         </span>
       </>
     ) : (
@@ -755,6 +743,15 @@ function CardItem({
   return (
     <li
       className={display === "cards" ? styles.card : styles.row}
+      style={place}
+      data-large={large || undefined}
+      data-lost={isLost || undefined}
+      onContextMenu={(event) => {
+        // The menu of the browser stays for a name people type.
+        if (isRenaming) return;
+        event.preventDefault();
+        setPopup({ x: event.clientX, y: event.clientY });
+      }}
       data-project={card.id}
       data-kind={card.kind}
       data-starred={card.starred || undefined}
@@ -790,6 +787,15 @@ function CardItem({
           groups={menu}
         />
       </div>
+      {popup && (
+        <PopupMenu
+          label={t("start.more", words)}
+          groups={menu()}
+          x={popup.x}
+          y={popup.y}
+          onClose={() => setPopup(undefined)}
+        />
+      )}
     </li>
   );
 }
@@ -851,6 +857,10 @@ function useCardActions(
           setPicking({ card, x: box ? box.right - 220 : 0, y: box ? box.bottom + 4 : 0 });
           return;
         }
+        case "moveToFolder":
+          // Right in the click: the browser asks for a folder only then.
+          run(() => workbench.moveToFolder(card.id));
+          return;
         case "saveCopy":
           run(async () => {
             await open(card);
@@ -886,15 +896,17 @@ function useCardActions(
 }
 
 /**
- * What people see before a project is open: every panel needs a project to show anything. A side bar
- * of views and groups, and on the right the view, with ways to make a project and a card for every
- * project in it. What each card says and offers is in `start/cards.ts`, which views list what in
- * `start/views.ts`.
+ * What people see before a project is open: every panel needs a project to show anything. First where
+ * they say what video they want, see `AskBox`, and the other ways to begin; then their projects as a
+ * wall of covers, by views and groups; and what comes with the editor to start from. What each card
+ * says and offers is in `start/cards.ts`, which views list what in `start/views.ts`.
  */
 export function StartPage() {
   const workbench = useWorkbench();
   const { projectFolders, start, organizer, startHabits, startCovers, videos } = workbench;
+  const { ask, examples } = workbench;
   const { t } = useTranslation();
+  const box = useRef<AskBoxHandle>(null);
   const lists = useSyncExternalStore(start.subscribe, start.getSnapshot);
   const organized = useSyncExternalStore(organizer.subscribe, organizer.getSnapshot);
   const habits = useSyncExternalStore(startHabits.subscribe, startHabits.getSnapshot);
@@ -914,9 +926,11 @@ export function StartPage() {
   const refresh = useCallback(() => void start.refresh(), [start]);
   const readExports = useCallback(() => void videos.unfinished().then(setExports), [videos]);
 
-  // A folder that people let the editor at again is listed as it is now.
-  useEffect(refresh, [refresh, folders.waiting]);
+  // A folder that people let the editor at again is listed as it is now, and so is a project that
+  // moved into a folder.
+  useEffect(refresh, [refresh, folders.waiting, folders.moves]);
   useEffect(readExports, [readExports]);
+  useEffect(() => void examples.load(), [examples]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
@@ -959,27 +973,36 @@ export function StartPage() {
   const { loading, failed } = lists;
   const welcome = !loading && !failed && isWelcome(cards, current);
   const group = groupOfView(current);
-  const title =
-    sections.find((section) => section.id === current)?.label ??
-    ({ key: "start.view.recent" } as const);
   const covers = useSyncExternalStore(startCovers.subscribe, startCovers.getSnapshot);
   const { actions, busy } = useCardActions(workbench, refresh, setRenaming, renaming, setPicking);
   // After every render: it only works out what changed.
   useEffect(() => startCovers.show(listed));
 
-  const newProject = (kind: NewKind = "new") => {
+  /** A script or a voice people have already goes into the box, with what to make of it. */
+  const startFromScript = async () => {
+    const files = await chooseFiles(SCRIPT_ACCEPT, true);
+    if (files.length === 0) return;
+    ask.addFiles(files);
+    if (ask.getSnapshot().text.trim() === "")
+      ask.write(t(files.some(isScript) ? "start.ask.script" : "start.ask.voice"));
+    box.current?.focus();
+  };
+  const begin = (way: Way) => {
+    if (way === "script") return void startFromScript();
     // Made from a group, it goes into that group.
     const into = group;
     const before = workbench.session.key;
     const work =
-      kind === "openFolder"
+      way === "openFolder"
         ? workbench.openFolder()
-        : kind === "import"
+        : way === "import"
           ? workbench.importProject()
-          : workbench.newProject();
+          : way === "backup"
+            ? workbench.importBackup()
+            : workbench.newProject();
     void work.then(async () => {
       const key = workbench.session.key;
-      if (into !== undefined && key !== undefined && key !== before && kind !== "openFolder") {
+      if (into !== undefined && key !== undefined && key !== before && way !== "openFolder") {
         await organizer.moveToGroup(key, into);
       }
       refresh();
@@ -1041,6 +1064,16 @@ export function StartPage() {
   } as const;
   const time = sort === "opened" ? "opened" : "updated";
 
+  /** Files that people let go of on the page go into the box; a folder opens, see `mountEditor`. */
+  const onDrop = (event: DragEvent) => {
+    const items = [...event.dataTransfer.items].filter(({ kind }) => kind === "file");
+    const files = [...event.dataTransfer.files];
+    if (items.length === 0 || items.some((item) => item.webkitGetAsEntry()?.isDirectory)) return;
+    event.preventDefault();
+    ask.addFiles(files);
+    box.current?.focus();
+  };
+
   /** What the view says where it lists nothing. */
   const emptyText = (): string => {
     if (search.trim() !== "") return t("start.empty.search", { search: search.trim(), ...plain });
@@ -1050,92 +1083,85 @@ export function StartPage() {
   };
 
   return (
-    <div className={styles.page}>
-      <Sidebar
-        sections={sections}
-        view={current}
-        onView={(next) => {
-          setView(next);
-          setRenaming(undefined);
-        }}
-        onNew={() => newProject()}
-        onDropCard={dropOnGroup}
-      />
+    <div className={styles.page} onDrop={onDrop}>
       <main className={styles.main} ref={main} tabIndex={-1} data-view={current}>
         {folders.waiting && <Waiting waiting={folders.waiting} />}
-        <div className={styles.head}>
-          <h1>
-            <SectionLabel label={title} />
-          </h1>
-          {!loading && !welcome && current !== "exports" && (
-            <div className={styles.tools}>
-              <label className={styles.search}>
-                <Search size={15} aria-hidden="true" />
-                <input
-                  type="search"
-                  placeholder={t("start.search")}
-                  aria-label={t("start.search")}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </label>
-              {current !== "recent" && (
-                <Menu
-                  label={t("start.sort.label", { sort: t(`start.sort.${sort}`) })}
-                  trigger={
-                    <>
-                      {t(`start.sort.${sort}`)}
-                      <ChevronDown size={14} aria-hidden="true" />
-                    </>
-                  }
-                  triggerClassName={styles.sort}
-                  align="end"
-                  groups={() => [
-                    SORTS.map((each) => ({
-                      id: each,
-                      label: t(`start.sort.${each}`),
-                      selected: each === sort,
-                      run: () => startHabits.set(current, { sort: each }),
-                    })),
-                  ]}
-                />
-              )}
-              <div className={styles.display} role="group" aria-label={t("start.display.label")}>
-                <button
-                  type="button"
-                  aria-pressed={habit.display === "cards"}
-                  aria-label={t("start.display.cards")}
-                  title={t("start.display.cards")}
-                  onClick={() => startHabits.set(current, { display: "cards" })}
-                >
-                  <LayoutGrid size={16} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={habit.display === "list"}
-                  aria-label={t("start.display.list")}
-                  title={t("start.display.list")}
-                  onClick={() => startHabits.set(current, { display: "list" })}
-                >
-                  <List size={16} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
         {/* Nothing until what this computer has is read: the page does not jump from one to
             the other as it comes, which people would see, and what they drop would miss. */}
-        {loading ? null : welcome ? (
-          <section className={styles.welcome} aria-label={t("start.welcome")}>
-            <h2>{t("start.welcome")}</h2>
-            <p className={styles.muted}>
-              {t(projectFolders ? "start.welcomeAbout" : "start.welcomeBrowser")}
-            </p>
-            <NewCards large onNew={newProject} />
-          </section>
-        ) : (
-          current !== "exports" && <NewCards large={false} onNew={newProject} />
+        {!loading && (
+          <>
+            <h1 className={styles.unseen}>{t("start.ask.title")}</h1>
+            <div className={styles.launch} data-compact={!welcome || undefined}>
+              <AskBox ref={box} compact={!welcome} />
+              <Ways compact={!welcome} onWay={begin} />
+            </div>
+          </>
+        )}
+        {welcome && <Tries onPick={() => box.current?.focus()} />}
+
+        {!loading && !welcome && (
+          <div className={styles.head}>
+            <Views
+              sections={sections}
+              view={current}
+              onView={(next) => {
+                setView(next);
+                setRenaming(undefined);
+              }}
+              onDropCard={dropOnGroup}
+            />
+            {current !== "exports" && (
+              <div className={styles.tools}>
+                <TextField
+                  type="search"
+                  className={styles.search}
+                  icon={<Search size={14} aria-hidden="true" />}
+                  label={t("start.search")}
+                  placeholder={t("start.search")}
+                  value={search}
+                  onChange={setSearch}
+                  clearable
+                />
+                {current !== "recent" && (
+                  <Menu
+                    label={t("start.sort.label", { sort: t(`start.sort.${sort}`) })}
+                    trigger={
+                      <>
+                        {t(`start.sort.${sort}`)}
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </>
+                    }
+                    triggerClassName={styles.sort}
+                    align="end"
+                    groups={() => [
+                      SORTS.map((each) => ({
+                        id: each,
+                        label: t(`start.sort.${each}`),
+                        selected: each === sort,
+                        run: () => startHabits.set(current, { sort: each }),
+                      })),
+                    ]}
+                  />
+                )}
+                <div className={styles.display} role="group" aria-label={t("start.display.label")}>
+                  <IconButton
+                    pressed={habit.display === "cards"}
+                    label={t("start.display.cards")}
+                    onClick={() => startHabits.set(current, { display: "cards" })}
+                  >
+                    <LayoutGrid size={16} aria-hidden="true" />
+                  </IconButton>
+                  <IconButton
+                    pressed={habit.display === "list"}
+                    label={t("start.display.list")}
+                    onClick={() => startHabits.set(current, { display: "list" })}
+                  >
+                    <List size={16} aria-hidden="true" />
+                  </IconButton>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {failed && (
@@ -1153,10 +1179,17 @@ export function StartPage() {
             display={habit.display}
             time={time}
             label={t("start.projects")}
+            firstLarge={current === "recent" && search.trim() === ""}
             {...cardsProps}
           />
         ) : (
           !loading && !failed && <p className={styles.empty}>{emptyText()}</p>
+        )}
+        {!loading && (
+          <>
+            <Examples kind="example" />
+            <Examples kind="template" />
+          </>
         )}
       </main>
       {picking && (
@@ -1168,8 +1201,32 @@ export function StartPage() {
           onClose={() => setPicking(undefined)}
         />
       )}
-      {projectFolders && <DropHint />}
+      <DropHint />
     </div>
+  );
+}
+
+/** A few things people could ask for, which go into the box as words of theirs, not out. */
+function Tries({ onPick }: { onPick: () => void }) {
+  const { ask } = useWorkbench();
+  const { t } = useTranslation();
+  const tries = t("start.ask.tries", { returnObjects: true });
+  return (
+    <p className={styles.tries}>
+      <span>{t("start.ask.try")}</span>
+      {tries.map((text) => (
+        <button
+          key={text}
+          type="button"
+          onClick={() => {
+            ask.write(text);
+            onPick();
+          }}
+        >
+          {text}
+        </button>
+      ))}
+    </p>
   );
 }
 
@@ -1177,23 +1234,26 @@ export function StartPage() {
 const DRAG_GONE_MS = 1000;
 
 /**
- * While files are dragged over the page: letting go opens a folder, see `mountEditor`. Nothing that
- * the pointer can land on, so that the page under it stays as it is.
+ * While files are dragged over the page: letting go opens a folder, see `mountEditor`, and puts
+ * files into the box. Nothing that the pointer can land on, so that the page under it stays as it
+ * is.
  */
 function DropHint() {
-  const { dialogs } = useWorkbench();
+  const { dialogs, canFolders } = useWorkbench();
   const { t } = useTranslation();
   const asking = useSyncExternalStore(dialogs.subscribe, dialogs.getSnapshot) !== undefined;
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState<"folder" | "files">();
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const gone = () => {
       clearTimeout(timer);
-      setOver(false);
+      setOver(undefined);
     };
     const here = (event: globalThis.DragEvent) => {
       if (!event.dataTransfer?.types.includes("Files")) return;
-      setOver(true);
+      // A folder has no type, as far as a page is told before it is let go.
+      const isTyped = [...event.dataTransfer.items].some(({ type }) => type !== "");
+      setOver(isTyped || !canFolders ? "files" : "folder");
       // The browser says when a drag leaves the window, but not always when it ends elsewhere.
       clearTimeout(timer);
       timer = setTimeout(gone, DRAG_GONE_MS);
@@ -1214,13 +1274,15 @@ function DropHint() {
       window.removeEventListener("drop", gone);
       window.removeEventListener("dragend", gone);
     };
-  }, []);
+  }, [canFolders]);
   if (!over || asking) return null;
   return (
     <div className={styles.dropHint} role="status">
       <FolderOpen size={32} aria-hidden="true" />
-      <p className={styles.dropHintTitle}>{t("start.dropHint")}</p>
-      <p>{t("start.dropHintAbout")}</p>
+      <p className={styles.dropHintTitle}>
+        {t(over === "files" ? "start.ask.drop" : "start.dropHint")}
+      </p>
+      {over === "folder" && <p>{t("start.dropHintAbout")}</p>}
     </div>
   );
 }

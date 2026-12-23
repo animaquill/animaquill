@@ -8,7 +8,7 @@ import {
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { ServiceAvatar } from "./aiParts.tsx";
@@ -29,6 +29,8 @@ const ICONS: Readonly<Record<Suggestion["key"], typeof Sparkles>> = {
   fadeSelected: Sparkles,
   problems: TriangleAlert,
   cutAssets: Clapperboard,
+  firstVideo: Sparkles,
+  fromVoice: Clapperboard,
   titleScene: ListChecks,
   marker: MapPin,
 };
@@ -111,6 +113,11 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
   const view = useSyncExternalStore(workbench.timeline.subscribe, workbench.timeline.getSnapshot);
   const { store } = useSession();
   const state = useProject(store);
+  const examples = useSyncExternalStore(
+    workbench.examples.subscribe,
+    workbench.examples.getSnapshot,
+  );
+  useEffect(() => void workbench.examples.load(), [workbench]);
   const now = chat.modelNow();
   const go = (service?: string) => workbench.openSettings({ group: "models", depth: 2, service });
   const missing = (text: string, button: string, act: () => void) => (
@@ -121,7 +128,14 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
       </button>
     </div>
   );
-  if (settings.services.length === 0) return <Setup onDone={ui.focusInput} />;
+  if (settings.services.length === 0) {
+    return (
+      <Setup
+        onDone={ui.focusInput}
+        seeExamples={examples.length > 0 ? () => void workbench.closeProject() : undefined}
+      />
+    );
+  }
   if (!now) {
     const keyless = settings.services.find((service) => lacksKey(settings, service));
     if (keyless) return <MissingKey service={keyless} />;

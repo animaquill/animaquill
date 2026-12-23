@@ -21,12 +21,15 @@ describe("what an empty conversation offers to say", () => {
     expect(keys({ problems: 3 })).toEqual(["problems", "marker"]);
   });
 
-  it("offers a first cut of the assets on an empty timeline, else a title scene", () => {
+  it("offers a first cut of the assets on an empty timeline", () => {
     expect(keys({ clips: 0, assets: 5 })).toEqual(["cutAssets", "marker"]);
-    expect(keys({ clips: 0, assets: 0 })).toEqual(["titleScene", "marker"]);
   });
 
-  it("always offers a marker at the playhead, where there is a timeline", () => {
+  it("offers videos to make where there is nothing yet, and no marker on nothing", () => {
+    expect(keys({ clips: 0, assets: 0 })).toEqual(["firstVideo", "fromVoice", "titleScene"]);
+  });
+
+  it("offers a marker at the playhead, where there is a timeline", () => {
     expect(suggestionsOf(facts()).at(-1)).toEqual({
       key: "marker",
       values: { time: "[0:12](aq://time?timeline=main&t=12)" },

@@ -1,4 +1,11 @@
-import type { FolderAccess, ProjectLibrary, SourceFolder, TargetFolder } from "@animaquill/host";
+import {
+  NotAZip,
+  zipSource,
+  type FolderAccess,
+  type ProjectLibrary,
+  type SourceFolder,
+  type TargetFolder,
+} from "@animaquill/host";
 import type { Problem } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import type { DialogDetail, Dialogs, ProgressDialog } from "../workbench/dialogs.ts";
@@ -239,11 +246,31 @@ export class ProjectTransfer {
   #describe = ({ file, path, message }: Problem): string =>
     this.#t("transfer.problem", { place: path ? `${file} ${path}` : file, message });
 
-  /** Resolves to what came in, for the caller to open. */
+  /** Asks for a project folder. Resolves to what came in, for the caller to open. */
   async importProject(): Promise<ImportReport | undefined> {
+    const source = await this.#choose(this.#t("transfer.importFailed"), () => this.#askForSource());
+    return source && this.importFrom(source);
+  }
+
+  /** A project in a zip file, as `exportProject` gives where the browser cannot write folders. */
+  async importZip(file: File): Promise<ImportReport | undefined> {
     const t = this.#t;
-    const source = await this.#choose(t("transfer.importFailed"), () => this.#askForSource());
-    if (!source) return undefined;
+    let source: SourceFolder;
+    try {
+      source = await zipSource(file);
+    } catch (error) {
+      if (!(error instanceof NotAZip)) throw error;
+      console.warn("Not a zip file to read", error);
+      await this.#notice(t("transfer.importFailed"), t("transfer.notAZip", { file: file.name }));
+      return undefined;
+    }
+    return this.importFrom(source);
+  }
+
+  /** A project from a folder, such as an example. Resolves to what came in. */
+  async importFrom(source: SourceFolder): Promise<ImportReport | undefined> {
+    if (this.#running) return undefined;
+    const t = this.#t;
 
     const folder = await this.#importStep(
       source,

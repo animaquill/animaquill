@@ -1,7 +1,8 @@
 /**
  * What an empty conversation offers to say, by how the project is right now, without asking any
  * model: something about what is selected, the problems where there are some, a first cut where the
- * timeline is empty, and always a marker at the playhead. A pick goes to the box, not out.
+ * timeline is empty, and a marker at the playhead. Where there is nothing at all yet, a video to
+ * make. A pick goes to the box, not out.
  */
 
 /** What of the project the suggestions go by. */
@@ -21,7 +22,14 @@ export interface ProjectFacts {
 /** One suggestion: what it says, by its words (`chat.suggest.<key>`) and what goes in them. */
 export interface Suggestion {
   readonly key:
-    "moveSelected" | "fadeSelected" | "problems" | "cutAssets" | "titleScene" | "marker";
+    | "moveSelected"
+    | "fadeSelected"
+    | "problems"
+    | "cutAssets"
+    | "firstVideo"
+    | "fromVoice"
+    | "titleScene"
+    | "marker";
   readonly values: Readonly<Record<string, string | number>>;
 }
 
@@ -35,10 +43,16 @@ export function suggestionsOf(facts: ProjectFacts): readonly Suggestion[] {
     found.push({ key: "fadeSelected", values: { count: facts.selectedClips } });
   }
   if (facts.problems > 0) found.push({ key: "problems", values: { count: facts.problems } });
-  if (facts.clips === 0)
-    found.push(
-      facts.assets > 0 ? { key: "cutAssets", values: {} } : { key: "titleScene", values: {} },
-    );
+  if (facts.clips === 0 && facts.assets === 0) {
+    // Nothing to put a marker on either.
+    return [
+      ...found,
+      { key: "firstVideo", values: {} } as const,
+      { key: "fromVoice", values: {} } as const,
+      { key: "titleScene", values: {} } as const,
+    ].slice(0, MOST);
+  }
+  if (facts.clips === 0) found.push({ key: "cutAssets", values: {} });
   // A project with nothing to go by still offers something to start with.
   if (found.length === 0 && facts.playhead === undefined)
     found.push({ key: "titleScene", values: {} });

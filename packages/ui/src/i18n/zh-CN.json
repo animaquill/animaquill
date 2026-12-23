@@ -298,7 +298,7 @@
     "exportedTitle": "导出完成",
     "exportedPartly": "导出完成，但有内容没有带上",
     "exported": "项目保存到了你选的位置，文件夹叫“{{folder}}”。在别的浏览器或电脑上用“导入项目文件夹”选择它，就能把项目带过去。",
-    "exportedArchive": "这个浏览器不能写入文件夹，项目打包成了“{{folder}}”，正在下载。解压后用“导入项目文件夹”选择解压出来的文件夹，就能把项目带回来。",
+    "exportedArchive": "这个浏览器不能写入文件夹，项目打包成了“{{folder}}”，正在下载。用开始页的“导入备份”选它，就能把项目带回来。",
     "exportMissing": "这些素材的文件不在这个浏览器里，没有导出",
     "exportClashing": "这些文件的路径和项目里别的文件相同，有的系统不分大小写，会互相覆盖，所以没有导出",
     "exportRefused": "浏览器不允许这样的名字写进文件夹，这些文件没有导出",
@@ -356,7 +356,8 @@
     "importLost": "这些内容没有带入",
     "importLostHint": "这个项目是不完整的，原来的文件夹先不要删。",
     "importSkipped": "这些文件项目用不上，没有带进来，它们还留在原来的文件夹里",
-    "importWarnings": "项目里要处理的问题"
+    "importWarnings": "项目里要处理的问题",
+    "notAZip": "“{{file}}”不是能读的 zip 文件，可能没下载完，或者加了密码。"
   },
   "action": {
     "openPanel": "打开选项卡：{{panel}}",
@@ -1944,6 +1945,12 @@
       "replay": "“{{name}}”不断要求重来，已经被移除。",
       "silent": "“{{name}}”卡死了，已经停止运行。代码一直没有返回，多半是死循环。",
       "stuck": "“{{name}}”走不到这一帧，已经停止运行。"
+    },
+    "empty": {
+      "label": "开始做",
+      "ai": "让 AI 做第一版",
+      "import": "导入素材",
+      "scene": "新建场景"
     }
   },
   "proxy": {
@@ -3396,6 +3403,7 @@
     "setup": {
       "title": "选一个 AI，马上开始",
       "more": "更多",
+      "examples": "先看示例",
       "getKey": "获取 key",
       "paste": "粘贴 key",
       "optional": "没有就空着",
@@ -4823,6 +4831,8 @@
       "back": "返回"
     },
     "suggest": {
+      "firstVideo": "做一个 30 秒讲 ___ 的视频",
+      "fromVoice": "把我这段口播配上画面",
       "moveSelected": "把选中的 {{count}} 个片段往后挪 1 秒",
       "fadeSelected": "给选中的片段加淡入淡出",
       "problems": "看看项目里的 {{count}} 个问题",
@@ -4896,28 +4906,16 @@
     },
     "display": {
       "label": "显示方式",
-      "cards": "卡片",
+      "cards": "作品墙",
       "list": "列表"
     },
-    "search": "搜索项目",
-    "new": {
-      "label": "新建",
-      "project": "新建项目",
-      "localAbout": "新建一个文件夹放这个项目。",
-      "browserAbout": "项目存在这个浏览器里。",
-      "open": "从文件夹打开",
-      "openAbout": "打开这台电脑上已有的项目文件夹。也可以把文件夹拖进来。",
-      "importHere": "导入项目文件夹",
-      "importHereAbout": "把一个项目文件夹复制到这个浏览器里。"
-    },
-    "welcome": "欢迎使用 AnimaQuill",
-    "welcomeAbout": "新建一个项目开始，或者打开电脑上已有的项目文件夹。",
+    "search": "找项目",
     "dropHint": "松开鼠标，打开这个文件夹",
     "dropHintAbout": "项目文件夹直接打开，空文件夹可以在里面新建项目。",
     "empty": {
       "view": "这里还没有项目。",
-      "starred": "还没有收藏的项目。点卡片上的星就能收藏。",
-      "group": "这个分组里还没有项目。把卡片拖到左边的分组上，或者在卡片菜单里选“移到分组…”。",
+      "starred": "还没有收藏的项目。点封面上的星就能收藏。",
+      "group": "这个分组里还没有项目。把封面拖到上面的分组上，或者在它的菜单里选“移到分组…”。",
       "search": "没有名字里有“{{search}}”的项目。"
     },
     "card": {
@@ -4939,7 +4937,8 @@
       "saveCopy": "另存一份…",
       "delete": "删除…",
       "setCover": "设置封面…",
-      "autoCover": "恢复自动封面"
+      "autoCover": "恢复自动封面",
+      "moveToFolder": "存到文件夹…"
     },
     "cover": {
       "notPicture": "“{{file}}”不是图片。请选 JPEG、PNG、WebP、GIF 或 AVIF 图片。",
@@ -4984,7 +4983,55 @@
     },
     "projects": "项目",
     "more": "“{{name}}”的更多操作",
-    "welcomeBrowser": "新建一个项目开始，或者把项目文件夹导入进来。"
+    "ask": {
+      "title": "你想做一个什么视频？",
+      "start": "开始做",
+      "starting": "正在打开…",
+      "add": "添加讲稿、配音、图片",
+      "remove": "去掉“{{name}}”",
+      "drop": "松开鼠标，放进来",
+      "shape": "画幅：{{shape}}",
+      "shapes": {
+        "landscape": "横屏",
+        "portrait": "竖屏",
+        "square": "方形"
+      },
+      "length": "时长：{{length}}",
+      "lengths": {
+        "any": "时长不限",
+        "30": "30 秒",
+        "60": "1 分钟",
+        "180": "3 分钟"
+      },
+      "model": "模型：{{model}}",
+      "manage": "管理模型…",
+      "localAi": "用 Claude Code / Codex 做",
+      "try": "试试",
+      "tries": [
+        "解释复利，竖屏 45 秒",
+        "把这段口播配上动画",
+        "勾股定理的图形证明"
+      ],
+      "script": "照这份稿子，配上画面",
+      "voice": "给这段配音配上画面",
+      "unreadable": "稿子读不出来，请再选一次。",
+      "about": {
+        "seconds": "时长约 {{count}} 秒。",
+        "minutes": "时长约 {{count}} 分钟。",
+        "assets": "用这些素材：{{list}}",
+        "script": "稿子“{{name}}”："
+      }
+    },
+    "ways": {
+      "label": "别的开始方式",
+      "new": "空白项目",
+      "open": "打开文件夹",
+      "importHere": "导入项目文件夹",
+      "script": "从配音或稿子开始",
+      "backup": "导入备份"
+    },
+    "examples": "从示例开始",
+    "templates": "模板"
   },
   "newProject": {
     "title": "新建项目",

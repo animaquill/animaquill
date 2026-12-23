@@ -1,4 +1,4 @@
-import { ProjectStore } from "@animaquill/core";
+import { orderedTracks, ProjectStore } from "@animaquill/core";
 import { COVER_BYTES, coverEtag } from "@animaquill/host";
 import { memoryCoverStore } from "@animaquill/host/browser";
 import { createProject } from "@animaquill/schema";
@@ -65,7 +65,18 @@ function sessionOf(store: ProjectStore | undefined, key = "folder-1") {
   return session;
 }
 
-const projectOf = (name = "片头") => ProjectStore.create(createProject({ name }));
+const emptyProject = (name = "片头") => ProjectStore.create(createProject({ name }));
+
+/** With something in it: there is no cover of nothing. */
+function projectOf(name?: string): ProjectStore {
+  const store = emptyProject(name);
+  const main = store.getState().timelines["main"];
+  const track = main && orderedTracks(main).find(({ kind }) => kind === "video")?.id;
+  const clip = { id: "c", start: "0", duration: "5", source: { kind: "color", color: "#ff0000" } };
+  const added = store.execute({ type: "clip.add", params: { timeline: "main", track, ...clip } });
+  if (!added.ok) throw new Error("no clip");
+  return store;
+}
 
 const rename = (store: ProjectStore, name: string) =>
   store.execute({ type: "project.rename", params: { name } });
@@ -101,7 +112,7 @@ describe("the moment a cover shows", () => {
     const store = projectOf();
     const shot = coverShotOf(store.getState(), "folder-1");
     expect(shot?.timeline).toBe("main");
-    expect(shot?.seconds).toBe(0);
+    expect(shot?.seconds).toBe(1);
     // Where a timeline ends nothing shows any more, so one of a second has its middle.
     for (const [length, seconds] of [
       [0.5, 0.25],
@@ -142,6 +153,16 @@ describe("the moment a cover shows", () => {
       manifest: { ...state.manifest, cover: { timeline: "gone", time: "2" } },
     };
     expect(coverShotOf(gone, "folder-1")?.seconds).toBe(1);
+  });
+
+  it("is none of a project with nothing in it, until people choose one", () => {
+    const store = emptyProject();
+    expect(coverShotOf(store.getState(), "folder-1")).toBeUndefined();
+    store.execute({
+      type: "project.setCover",
+      params: { cover: { timeline: "main", time: "0" } },
+    });
+    expect(coverShotOf(store.getState(), "folder-1")?.seconds).toBe(0);
   });
 
   it("is small: its longer side 480 pixels, whatever the shape", () => {

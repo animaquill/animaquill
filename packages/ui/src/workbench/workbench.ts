@@ -49,10 +49,11 @@ import {
 import { isSameHash } from "@animaquill/media";
 import type { SceneStatus, SceneSetup } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
-import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
+import { compare, formatTime, newFormat, parseTime, toSeconds } from "@animaquill/schema";
 import {
   TOOLSET_VERSION,
   createToolset,
+  formatAddress,
   mcpListHash,
   parseAddress,
   type BridgeWaiting,
@@ -65,6 +66,7 @@ import { proposedIn } from "../chat/conversations.ts";
 import { namesIn as chatNamesIn } from "../chat/names.ts";
 import { ModelPacks } from "../chat/packs.ts";
 import { ChatPointing } from "../chat/pointing.ts";
+import { shortName } from "../chat/refs.ts";
 import { ChatSession } from "../chat/session.ts";
 import { AiSettingsStore } from "../chat/settings.ts";
 import { placesOf, summaryOf } from "../chat/summary.ts";
@@ -102,6 +104,7 @@ import {
 import { BridgeExecutor } from "../local-ai/bridge/executor.ts";
 import { SoundListens } from "../look/listens.ts";
 import { FrameLooks } from "../look/looks.ts";
+import { chooseFiles } from "../media/choose-files.ts";
 import type { Hasher } from "../media/hasher.ts";
 import { MediaLibrary, type FilesToImport } from "../media/library.ts";
 import { MadeSounds, SoundMaker } from "../media/sounds.ts";
@@ -129,6 +132,17 @@ import { parseProjectResourceId, projectResourceId } from "../resources/project-
 import { chooseCover, restoreAutoCover } from "../start/cover-choice.ts";
 import { StartCovers } from "../start/covers.ts";
 import { StartHabits } from "../start/habits.ts";
+import {
+  isScript,
+  messageOf,
+  nameFor,
+  StartAsk,
+  type AskSnapshot,
+  type AskWords,
+  type Script,
+} from "../start/ask.ts";
+import { coverOfExample } from "../start/example-cover.ts";
+import { folderOfExample, StartExamples, type Example } from "../start/examples.ts";
 import { KeepReminders } from "../start/keep-reminders.ts";
 import { StartOrganizer } from "../start/organize.ts";
 import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
@@ -330,6 +344,10 @@ export class Workbench {
   readonly organizer: StartOrganizer;
   /** How each view of the start page is sorted and shown, see `StartHabits`. */
   readonly startHabits: StartHabits;
+  /** What people write on the start page to have a video made. */
+  readonly ask: StartAsk;
+  /** The projects that come with the editor, to look at and to start from. */
+  readonly examples = new StartExamples();
   /** When people hear that their project is only in this browser. */
   readonly reminders: KeepReminders;
   /** The covers on the cards of the start page, see `StartCovers`. */
@@ -895,6 +913,8 @@ export class Workbench {
       projects: host.projects,
       ...(this.projectFolders && host.localFolders && { records: host.localFolders.records }),
     });
+    this.ask = new StartAsk(host.windowMemory);
+    this.#focusOnOpen();
     followSelection(this.timeline, this.layout);
     this.#keepStoredOnceSaved();
     this.reminders = this.#keepReminders(host.settings);
@@ -2110,6 +2130,106 @@ export class Workbench {
   }
 
   /**
+   * Makes a project of what people wrote on the start page, in this browser, so that nothing stands
+   * between them and it: no folder, no name, no AI that has to be set up first. Their words are in
+   * the box of the chat from the moment the project is open, and go to AI by themselves where one is
+   * there to take them, asked for a plan first.
+   */
+  async startFromAsk(): Promise<void> {
+    const { t } = this;
+    let handOver: (() => Promise<void>) | undefined;
+    await this.ask.start(async (asked) => {
+      let scripts: readonly Script[];
+      try {
+        scripts = await Promise.all(
+          asked.files
+            .filter(isScript)
+            .map(async (file) => ({ name: file.name, text: await file.text() })),
+        );
+      } catch (error) {
+        console.warn("A script could not be read", error);
+        this.notifications.push(t("start.ask.unreadable"));
+        return false;
+      }
+      const name = nameFor(asked.text, asked.files) ?? t("project.defaultName");
+      if ((await this.#createHere(name, newFormat(asked.shape, "30"))) !== "made") return false;
+      handOver = this.#putInChat(asked, scripts);
+      return handOver !== undefined;
+    });
+    await handOver?.();
+  }
+
+  /**
+   * Puts what people asked for in the box of the chat of the project that just opened. What comes
+   * back brings the files in, and sends it: undefined where there is no chat to put it in.
+   */
+  #putInChat(asked: AskSnapshot, scripts: readonly Script[]): (() => Promise<void>) | undefined {
+    const { chat, t } = this;
+    const project = chat.projectKey;
+    const { id } = chat.getSnapshot();
+    if (project === undefined || id === undefined) return undefined;
+    const plain = { interpolation: { escapeValue: false } } as const;
+    const words: AskWords = {
+      length: (seconds) =>
+        t(seconds < 60 ? "start.ask.about.seconds" : "start.ask.about.minutes", {
+          count: seconds < 60 ? seconds : seconds / 60,
+        }),
+      assets: (list) => t("start.ask.about.assets", { list, ...plain }),
+      script: (name) => t("start.ask.about.script", { name, ...plain }),
+    };
+    const written = messageOf(asked, scripts, [], words);
+    chat.drafts.write(project, id, written);
+    if (asked.model) chat.chooseModel(asked.model);
+    chat.setPlanFirst(true);
+    this.layout.openPanel("chat", { focus: true });
+    return async () => {
+      const files = asked.files.filter((file) => !isScript(file));
+      const ids = await this.media.importFiles(files);
+      const isMine = (text: string) =>
+        chat.projectKey === project &&
+        chat.getSnapshot().id === id &&
+        chat.drafts.read(project, id) === text;
+      // People went on with it meanwhile, or somewhere else: it is theirs to send.
+      if (!isMine(written)) return;
+      const assets = this.session.store?.getState().assets ?? {};
+      const refs = ids.map((asset) => ({
+        label: t("chat.refs.asset", { name: shortName(assets[asset]?.name ?? asset), ...plain }),
+        href: formatAddress({ kind: "object", id: asset, timeline: undefined }),
+      }));
+      const message = messageOf(asked, scripts, refs, words);
+      chat.drafts.write(project, id, message);
+      // A file that did not come in is said already: people see to that first.
+      if (ids.length < files.length || (await chat.holdFor([])) !== undefined || !isMine(message))
+        return;
+      chat.drafts.clear(project, id);
+      await chat.send(message);
+    };
+  }
+
+  /** A copy of an example or a template, as a project of its own, which opens. */
+  async openExample(example: Example): Promise<void> {
+    const report = await this.transfer.importFrom(folderOfExample(example));
+    if (!report) return;
+    const cover = this.coverStore && (await coverOfExample(example));
+    if (cover)
+      await this.coverStore?.put(report.id, cover).catch((error: unknown) => {
+        console.warn("The cover of the example could not be kept", error);
+      });
+    await this.openProject(report.id);
+  }
+
+  /** The keyboard is on the timeline as a project opens: playing and editing keys work at once. */
+  #focusOnOpen(): void {
+    let { store } = this.session;
+    if (store) this.layout.focusPanel("timeline");
+    this.session.subscribe(() => {
+      if (this.session.store === store) return;
+      store = this.session.store;
+      if (store) this.layout.focusPanel("timeline");
+    });
+  }
+
+  /**
    * Says once, to people who have arranged layouts before, that the first one is new: theirs stay
    * as they are, and the window in the one it was in.
    */
@@ -2856,11 +2976,19 @@ export class Workbench {
    * elsewhere a project folder opens as it is. The open project stays open until the new one is
    * there, so a failure costs nothing.
    */
-  async importProject(): Promise<void> {
+  importProject(): Promise<void> {
+    return this.#bringIn(() => this.transfer.importProject());
+  }
+
+  /** The same from a zip file, as people get one to keep where projects cannot be folders. */
+  async importBackup(): Promise<void> {
+    const [file] = await chooseFiles(".zip,application/zip");
+    if (file) await this.#bringIn(() => this.transfer.importZip(file));
+  }
+
+  async #bringIn(work: () => Promise<ImportReport | undefined>): Promise<void> {
     this.diagnostics.mark("import", { step: "start" });
-    const report = await this.transfer
-      .importProject()
-      .finally(() => this.diagnostics.mark("import", { step: "end" }));
+    const report = await work().finally(() => this.diagnostics.mark("import", { step: "end" }));
     if (!report) return;
     await this.transfer.warnAboutCode(report);
     await this.openProject(report.id);
@@ -3704,6 +3832,8 @@ export class Workbench {
       id: "project.new",
       title: (t) => t("project.new"),
       run: () => void this.newProject(),
+      // Browsers keep Ctrl+N for themselves.
+      keys: ["mod+alt+n"],
       menu: { name: "file", group: "open" },
     });
     if (this.projectFolders) {
@@ -3711,6 +3841,7 @@ export class Workbench {
         id: "project.openFolder",
         title: (t) => t("folder.openAction"),
         run: () => void this.openFolder(),
+        keys: ["mod+o"],
         menu: { name: "file", group: "open" },
       });
     }

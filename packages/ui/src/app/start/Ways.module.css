@@ -1,0 +1,57 @@
+.ways {
+  display: grid;
+  grid-auto-rows: minmax(calc(44px * var(--aq-size-scale)), 1fr);
+  margin: -2px 0;
+}
+
+/* Next to the box of one line: two and two, as high as it. */
+.ways[data-compact] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 4px;
+}
+
+.ways button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 10px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-13);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.ways[data-compact] button {
+  gap: 8px;
+}
+
+.ways button:hover {
+  background: var(--aq-bg-hover);
+}
+
+.ways svg {
+  flex: none;
+  color: var(--aq-text-muted);
+}
+
+.ways span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ways kbd {
+  margin-left: auto;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-11);
+}
+
+.ways[data-compact] kbd {
+  display: none;
+}

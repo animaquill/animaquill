@@ -135,6 +135,8 @@ export type CardAction =
   | "saveElsewhere"
   | "releaseCopies"
   | "removeFromList"
+  /** Into a folder on this computer, see `ProjectFolders.moveToFolder`. */
+  | "moveToFolder"
   | "saveCopy"
   | "delete";
 
@@ -143,6 +145,8 @@ export interface CardContext {
   readonly folder: FolderStatus | undefined;
   /** Bytes of copies of its files that this browser keeps and can let go of, see `releaseCopies`. */
   readonly copies: number;
+  /** This browser can write folders: a project that is only in it can go into one. */
+  readonly folders?: boolean;
   /** This browser keeps covers, see `Host.covers`: people can choose one. */
   readonly covers?: boolean;
   /** People chose the cover the card shows, see `ProjectCover.chosen`. */
@@ -164,7 +168,12 @@ export function cardActions(card: ProjectCard, context: CardContext): CardAction
     ...when(context.covers === true, "setCover"),
     ...when(context.covers === true && context.coverChosen === true, "autoCover"),
   ];
-  if (card.kind === "browser") return [common, ["saveCopy", "openWithoutScenes"], ["delete"]];
+  if (card.kind === "browser")
+    return [
+      common,
+      [...when(context.folders === true, "moveToFolder"), "saveCopy", "openWithoutScenes"],
+      ["delete"],
+    ];
   const isGone = context.folder === "gone" || context.folder === "blocked";
   return [
     common,

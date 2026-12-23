@@ -1,0 +1,17 @@
+/* Over the empty picture, in its middle, and nothing but the buttons takes the pointer. */
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.empty button {
+  pointer-events: auto;
+}

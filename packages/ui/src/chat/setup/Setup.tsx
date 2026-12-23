@@ -26,6 +26,8 @@ export const cardName = (kind: ServiceKind) => (kind.id === "anthropic" ? "Claud
 export function Setup(props: {
   /** With the service set up. */
   readonly onDone: (service: string) => void;
+  /** Goes to the examples, for people who would rather look first. */
+  readonly seeExamples?: (() => void) | undefined;
 }) {
   const workbench = useWorkbench();
   const { ai } = workbench;
@@ -156,6 +158,16 @@ export function Setup(props: {
             </section>
           )}
         </div>
+      )}
+      {props.seeExamples && (
+        <button
+          type="button"
+          className={styles.more}
+          data-testid="chat-see-examples"
+          onClick={props.seeExamples}
+        >
+          {t("ai.setup.examples")}
+        </button>
       )}
     </div>
   );

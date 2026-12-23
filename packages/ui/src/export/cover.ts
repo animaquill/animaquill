@@ -87,7 +87,8 @@ export interface CoverShot {
  * The moment a cover shows, and how long the main timeline is: the frame the project chose for its
  * cover (`cover` of animaquill.json, which the project properties set), where it is still on its
  * timeline; else one second into the main timeline, past a fade from black, or the middle of a
- * shorter one. Undefined for a project without a timeline.
+ * shorter one. Undefined for a project without a timeline, or with nothing in it yet: the colour and
+ * the letter of its card say more than a black picture.
  */
 export function coverShotOf(
   state: ProjectState,
@@ -100,6 +101,7 @@ export function coverShotOf(
   const durationMs = Math.round(length * 1000);
   const chosen = chosenShot(state);
   if (chosen) return { state, key, ...chosen, durationMs };
+  if (Object.keys(main.clips ?? {}).length === 0) return undefined;
   return { state, key, timeline, seconds: length > 1 ? 1 : length / 2, durationMs };
 }
 

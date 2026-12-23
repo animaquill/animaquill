@@ -14,6 +14,7 @@ import { ToolButton } from "../timeline/ToolButton.tsx";
 import styles from "./PreviewPanel.module.css";
 import { NO_PROGRESS } from "../folder/assets.ts";
 import { offerProxy } from "../proxy/offer.ts";
+import { EmptyProject } from "./EmptyProject.tsx";
 
 /**
  * The compositor. A new one of these is the only way out of one that hangs: going to another address
@@ -176,6 +177,7 @@ export function PreviewPanel() {
         <PreviewNotices onRetry={(layer) => link.current?.retryScene(layer)} />
         <WaitingForFiles />
         <RecordingFrame />
+        <EmptyProject />
         {count > 0 && (
           <div className={styles.showing} data-comparing={comparing || undefined} role="status">
             {comparing ? t("trial.showingSaved") : t("trial.showingTrial")}

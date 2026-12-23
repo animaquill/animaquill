@@ -32,10 +32,17 @@
 - 项目属性在 `src/project`，和设置共用弹窗外壳（`settings/shell.tsx`）。改项目的项只走命令（`ProjectEdits`，一项一步、能撤销）；会改画面的（剪辑帧率、母版的尺寸和比例、删画幅和语言、锁定）先出确认框说清后果。
 - 项目只读或锁定时，属性的每一格只读，只有标签能改：那是解锁的办法。
 - 项目进出文件夹的界面在 `src/transfer`，怎么读写文件夹由宿主定（`Host.folders`）。导出时 `animaquill.json` 最后写，中途停下的文件夹就不会被当成项目。
+- 导入也收下载的那份 zip（host 的 `unzip.ts` 把它读成一个 `SourceFolder`），之后走同一条路。
 - 浏览器里的项目移到文件夹在 `src/folder/move.ts`：先写到新建的子文件夹（`animaquill.json` 最后写），读回来核对一致才记下“这个项目是这个文件夹”，之前哪一步停下，项目都原样留在浏览器里。仓库、日志、撤销记录和 `session.key` 都不换；同一个项目在别的窗口开着时，它们经 `Host.presence` 听到后接着用文件夹（`ProjectFolders.followMove`）。改了跑 `folder/move.test.ts`、`workbench/move-folders.test.ts` 和 `e2e/move-to-folder.spec.ts`。
 - 提醒“只在浏览器里”的时机在 `start/keep-reminders.ts`：三个时机各说一次，不挡操作，存到文件夹就收起。
 - 导入只产生新项目，走 `ProjectLibrary.receive`，完成前别人看不到，校验都在写入之前。
 - 清单之外的文档坏了可以跳过，但要用户在对话框里同意（`ProjectFolder.lost`）。跳过后的内容重新走一遍 `readProject`，结果和健康的项目过同样的检查。
+
+## 开始页
+
+- 人说的那句话在 `start/ask.ts`（`StartAsk`，存在窗口记忆里，项目建成了才清空）。“开始做”走 `Workbench.startFromAsk`：建项目后先把话写进对话的草稿，再导入文件、换成带素材引用的话，有 AI 服务才发。哪一步没成，话都还在草稿里；人已经动过草稿就不替他发。
+- 作品墙的排法在 `start/wall.ts`（`wallOf`）：封面按真实比例、不裁，排满每一行。
+- 示例和模板来自网页版的 `/examples/index.json`；没有这份清单（比如开发页）就整块不显示。
 
 ## 试改（改属性和关键帧）
 
