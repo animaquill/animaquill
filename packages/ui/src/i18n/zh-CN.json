@@ -5694,6 +5694,19 @@
       "noFolderNamed": "AI 工具在等「{{name}}」：这个浏览器还没打开过它的文件夹",
       "wrongFolder": "选的文件夹里是「{{opened}}」，不是 AI 工具在等的「{{name}}」",
       "thatProject": "那个项目"
+    },
+    "presence": {
+      "usage": "打开连接的状态",
+      "change": "{{tool}} 在改项目",
+      "look": "{{tool}} 在看画面",
+      "listen": "{{tool}} 在听声音",
+      "check": "{{tool}} 在检查",
+      "read": "{{tool}} 在看项目",
+      "hands": "{{tool}} 等你放手",
+      "project": "{{tool}} 等你打开项目",
+      "gone": "{{tool}} 断开了",
+      "outdated": "AI 工具连不上：版本对不上",
+      "here": "{{tool}} 连着"
     }
   },
   "mixer": {

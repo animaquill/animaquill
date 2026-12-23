@@ -19,6 +19,7 @@ import styles from "./StatusBar.module.css";
 import { Tip } from "./Tip.tsx";
 import { toolName } from "../workbench/tool-activity.ts";
 import { whenText } from "../local-ai/LocalAiSettings.tsx";
+import { ToolPresenceStatus } from "../local-ai/ToolPresenceStatus.tsx";
 
 const CHOICES = ["auto", "mouse", "trackpad", "touch"] as const;
 
@@ -472,6 +473,7 @@ export function StatusBar() {
       )}
       {project && <ProblemsStatus />}
       <span className={styles.spacer} />
+      <ToolPresenceStatus />
       {project && <ChatRunsStatus />}
       {project && <OperationStatus />}
       {project && <ProxyStatus />}
