@@ -13,7 +13,15 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { Page } from "@playwright/test";
-import { footer, openDropped, projectOnDisk } from "../../ui/e2e/folder-support.ts";
+import {
+  agreeToCode,
+  exampleProject,
+  footer,
+  installChosen,
+  openDropped,
+  projectOnDisk,
+  putPrivate,
+} from "../../ui/e2e/folder-support.ts";
 import { chooseFromMenu, expect, test } from "../../ui/e2e/support.ts";
 
 const CLI = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
@@ -22,7 +30,7 @@ test.use({ devPage: false, folders: true, withProject: false });
 
 /** Ports of the test's own: none of another worker's, nor the ones people's relays have. */
 const portsOf = (worker: number, index: number) => ({
-  first: 48_500 + worker * 40 + index * 8,
+  first: 48_500 + worker * 64 + index * 8,
   count: 4,
 });
 
@@ -443,6 +451,92 @@ test.describe("AI tools on this computer", () => {
       await expect(page.getByTestId("status-local-ai")).toHaveText("Claude Code", {
         timeout: 15_000,
       });
+    } finally {
+      await Promise.all(tools.clients.map((client) => client.close()));
+    }
+  });
+
+  test("asks again where no folder was chosen after all, and opens the one chosen then", async ({
+    page,
+  }, info) => {
+    const tools = toolsFor(info.workerIndex, 6);
+    try {
+      const disk = projectOnDisk();
+      const { id } = JSON.parse(readFileSync(join(disk, "animaquill.json"), "utf8")) as {
+        id: string;
+      };
+      await installChosen(page);
+      await page.evaluate(
+        (ports) => localStorage.setItem("animaquill.mcp.ports", ports),
+        `${tools.ports.first}:${tools.ports.count}`,
+      );
+      await startTool(tools, "claude-code", disk);
+      await page.goto(`/?open=${id}&name=${encodeURIComponent("原子是什么")}`);
+      await putPrivate(page, "选的", exampleProject());
+      await page.evaluate(() => void (window.chosenFolder = ""));
+      const ask = page.getByRole("dialog", { name: "打开「原子是什么」？" });
+      const asked = await ask.elementHandle();
+      await ask.getByRole("button", { name: "选文件夹并连接…" }).click();
+      // Another one, as the first closes with the press.
+      await expect.poll(() => asked?.evaluate((element) => element.isConnected)).toBe(false);
+      await expect(ask).toBeVisible();
+      await page.evaluate(() => void (window.chosenFolder = "选的"));
+      await ask.getByRole("button", { name: "选文件夹并连接…" }).click();
+      await agreeToCode(page);
+      await expect(footer(page).getByText("原子是什么")).toBeVisible({ timeout: 15_000 });
+      await expect(ask).toBeHidden();
+      await expect(page.getByTestId("status-local-ai")).toContainText("Claude Code", {
+        timeout: 15_000,
+      });
+    } finally {
+      await Promise.all(tools.clients.map((client) => client.close()));
+    }
+  });
+
+  test("names the tool that went, and stays disconnected once people said so", async ({
+    page,
+  }, info) => {
+    test.slow();
+    const tools = toolsFor(info.workerIndex, 7);
+    try {
+      await openDropped(page, projectOnDisk());
+      const elsewhere = () => mkdtempSync(join(tmpdir(), "animaquill-elsewhere-"));
+      const codex = await startTool(tools, "codex-mcp-client", elsewhere());
+      // The guide is at Claude Code, and Codex never calls anything.
+      await connectEditor(page, tools);
+      await guide(page).getByRole("button", { name: "关闭" }).click();
+      const status = page.getByTestId("status-local-ai");
+      await expect(status).toHaveText("Codex", { timeout: 15_000 });
+      await codex.close();
+      await expect(status).toHaveText("Codex 断开了", { timeout: 15_000 });
+      await status.click();
+      const panel = guide(page).getByTestId("local-ai-panel");
+      await expect(panel).toContainText("Codex 断开了，重新打开它");
+      await expect(guide(page).getByRole("tab", { name: "Codex" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(panel.getByTestId("local-ai-say").locator("p")).toHaveText("codex");
+      await guide(page).getByRole("tab", { name: "Claude Code" }).click();
+      await expect(panel).toContainText("打开 Claude Code");
+
+      await startTool(tools, "claude-code", elsewhere());
+      const editor = guide(page).getByTestId("local-ai-lamp-editor");
+      await expect(editor).toContainText("已连接", { timeout: 15_000 });
+      await editor.getByRole("button", { name: "断开" }).click();
+      await expect(editor).toContainText("还没连接");
+      const openGuide = () => chooseFromMenu(page, "帮助", "连接电脑上的 AI 工具");
+      await page.reload();
+      await openGuide();
+      // Longer than it takes to connect by itself.
+      await page.waitForTimeout(3_000);
+      await expect(editor).toContainText("还没连接");
+      // Connecting again is for the next time too.
+      await editor.getByRole("button", { name: "连接" }).click();
+      await expect(editor).toContainText("已连接", { timeout: 15_000 });
+      await page.reload();
+      await openGuide();
+      await expect(editor).toContainText("已连接", { timeout: 15_000 });
     } finally {
       await Promise.all(tools.clients.map((client) => client.close()));
     }

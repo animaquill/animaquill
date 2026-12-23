@@ -39,12 +39,13 @@ export function useToolActivity() {
  */
 export function LocalAiGroup() {
   const workbench = useWorkbench();
-  const { agentsFile, autoConnect } = workbench;
+  const { agentsFile, autoConnect, toolsPaused } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const activity = useToolActivity();
   const agents = useSyncExternalStore(agentsFile.subscribe, agentsFile.getSnapshot);
   const auto = useSyncExternalStore(autoConnect.subscribe, autoConnect.getSnapshot);
+  const paused = useSyncExternalStore(toolsPaused.subscribe, toolsPaused.getSnapshot);
   const project = store?.getState().manifest.name;
   const connected = new Set(activity.connections.map(({ client }) => client?.name ?? ""));
   return (
@@ -97,8 +98,8 @@ export function LocalAiGroup() {
         <SettingRow id="localAi.autoConnect" help="">
           <Toggle
             label={t("settings.items.localAi.autoConnect.name")}
-            checked={auto}
-            onChange={(on) => autoConnect.set(on)}
+            checked={auto && !paused}
+            onChange={(on) => workbench.setAutoConnect(on)}
           />
         </SettingRow>
       )}

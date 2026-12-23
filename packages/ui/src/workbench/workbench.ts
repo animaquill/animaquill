@@ -424,6 +424,8 @@ export class Workbench {
   readonly bridge: ToolBridge;
   /** Whether the editor connects to the AI tools on this computer by itself. */
   readonly autoConnect: SwitchSetting;
+  /** People pressed 断开: nothing connects by itself until they connect again. */
+  readonly toolsPaused: SwitchSetting;
   /** The steps of opening a project, one after the other, see `ProjectOpening`. */
   readonly opening: ProjectOpening;
   /** Whether new projects start with AGENTS.md, the instructions for AI. */
@@ -586,6 +588,7 @@ export class Workbench {
     this.appearance = new Appearance(host.settings);
     this.agentsFile = new SwitchSetting(host.settings, "agentsFile", true);
     this.autoConnect = new SwitchSetting(host.settings, "localAi.autoConnect", false);
+    this.toolsPaused = new SwitchSetting(host.settings, "localAi.paused", false);
     this.palette = new CommandPalette(host.settings, this.actions);
     this.resourceHabits = new ResourceHabits(host.settings);
     this.propertySections = new PropertySections(host.settings);
@@ -2098,7 +2101,8 @@ export class Workbench {
       this.proxyOffer.load(),
       this.emptyTracks.load(),
       this.agentsFile.load(),
-      this.autoConnect.load(),
+      // 断开 first: it connects as soon as it hears that it may by itself.
+      this.toolsPaused.load().then(() => this.autoConnect.load()),
       this.trials.load(),
       this.ai.load(),
       this.packs.load(),
@@ -2646,7 +2650,7 @@ export class Workbench {
       },
       readFile: async (path) => this.projectFolders?.folderOpen?.readText(path),
       trust: browserRelayTrust(),
-      autoConnect: () => this.autoConnect.chosen,
+      autoConnect: () => (this.toolsPaused.getSnapshot() ? false : this.autoConnect.chosen),
       // People connected once, and the browser lets the page: from now on it does so by itself,
       // unless they turned that off.
       connected: () => {
@@ -2682,8 +2686,30 @@ export class Workbench {
     });
     bridge.subscribe(() => this.toolPresence.follow(bridge.getSnapshot(), bridge.here));
     bridge.subscribe(() => this.#tellWaiting(bridge.getSnapshot().waiting, bridge.pageId));
-    this.autoConnect.subscribe(() => bridge.autoConnectChanged(this.autoConnect.getSnapshot()));
+    const auto = () =>
+      bridge.autoConnectChanged(this.autoConnect.getSnapshot() && !this.toolsPaused.getSnapshot());
+    this.autoConnect.subscribe(auto);
+    this.toolsPaused.subscribe(auto);
     return bridge;
+  }
+
+  /** "连接": the AI tools there are the ones people allow, and it connects by itself again. */
+  connectTools(): void {
+    // Asked first: what follows connecting by itself would otherwise look before the asking counts.
+    this.bridge.connect();
+    if (this.toolsPaused.getSnapshot()) this.toolsPaused.set(false);
+  }
+
+  /** "断开": also after the page loads again, until people connect or turn connecting itself on. */
+  disconnectTools(): void {
+    this.toolsPaused.set(true);
+    this.bridge.disconnect();
+  }
+
+  /** 设置 › 自动连接电脑上的 AI 工具, which says all there is to say about it. */
+  setAutoConnect(on: boolean): void {
+    this.autoConnect.set(on);
+    if (this.toolsPaused.getSnapshot()) this.toolsPaused.set(false);
   }
 
   /** The notice of each project AI tools wait for, by its key, and what it says. */
@@ -2822,7 +2848,7 @@ export class Workbench {
       await folders.openForAi(asked.id, true, asked.name);
     } while (!isThere());
     const { status } = this.bridge.getSnapshot();
-    if (status !== "connected" && status !== "connecting") this.bridge.connect();
+    if (status !== "connected" && status !== "connecting") this.connectTools();
   }
 
   /** The small pictures follow what is selected, and wait while people play, drag or export. */

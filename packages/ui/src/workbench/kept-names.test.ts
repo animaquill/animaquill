@@ -67,6 +67,7 @@ it("what people set is where it always was", async () => {
     "layout",
     "layout.createOffered",
     "localAi.autoConnect",
+    "localAi.paused",
     "palette",
     "previewQuality",
     "properties",

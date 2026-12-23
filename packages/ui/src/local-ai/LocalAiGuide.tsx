@@ -106,7 +106,6 @@ function More(props: {
   );
 }
 
-/** How one of the three is: there, looked for or in the way, or not there yet. */
 /** What everything here runs on, which people without a terminal most likely do not have yet. */
 function NeedsNode() {
   const { t } = useTranslation();
@@ -121,6 +120,7 @@ function NeedsNode() {
   );
 }
 
+/** How one of the three is: there, looked for or in the way, or not there yet. */
 type LampState = "on" | "busy" | "trouble" | "off";
 
 function Lamp(props: {
@@ -213,7 +213,7 @@ function LocalAiGuide() {
   // One button stands out: what sets it up until that was copied, then connecting.
   const connectNext = link.status === "off" && (copied || step === "start");
   const again = (
-    <Button kind="primary" onClick={() => bridge.connect()}>
+    <Button kind="primary" onClick={() => workbench.connectTools()}>
       {t("localAi.guide.again")}
     </Button>
   );
@@ -577,13 +577,13 @@ function LocalAiGuide() {
                     kind={connectNext ? "primary" : "secondary"}
                     size="small"
                     data-testid="local-ai-connect-button"
-                    onClick={() => bridge.connect()}
+                    onClick={() => workbench.connectTools()}
                   >
                     {t("localAi.guide.connect")}
                   </Button>
                 )}
                 {link.status === "connected" && (
-                  <Button kind="bare" size="small" onClick={() => bridge.disconnect()}>
+                  <Button kind="bare" size="small" onClick={() => workbench.disconnectTools()}>
                     {t("localAi.guide.disconnect")}
                   </Button>
                 )}
