@@ -16,12 +16,38 @@ export { expect };
 export const tab = (page: Page, type: string) => page.locator(`[data-tab="${type}"]`);
 export const content = (page: Page, type: string) => page.locator(`[data-panel="${type}"]`);
 
+/** What the assets have of the editor's own, which also has panels of its own in the view menu. */
+const LISTS = {
+  transitions: "转场",
+  fades: "声音淡化",
+  effects: "效果",
+  soundEffects: "声音效果",
+} as const;
+
+/** Opens them beside the assets, which is where they go once the assets were used last. */
+export async function openLists(page: Page, ...types: (keyof typeof LISTS)[]): Promise<void> {
+  await showTab(page, "assets");
+  for (const type of types) {
+    await page.getByRole("button", { name: "视图", exact: true }).click();
+    await page
+      .getByRole("menu", { name: "视图" })
+      .getByRole("menuitem", { name: LISTS[type], exact: true })
+      .click();
+    await expect(group(page, "assets").locator(`[data-tab="${type}"]`)).toBeVisible();
+    await expect(content(page, type)).toBeVisible();
+  }
+}
+
 /**
  * Brings a tab to the front, as a click on it does, and puts the keyboard in it. A click on a tab
  * down a side that shows already folds its group up (as in VS Code), so that one only gets the
  * keyboard, as the click would give it.
  */
 export async function showTab(page: Page, type: string): Promise<void> {
+  if (type in LISTS && (await tab(page, type).count()) === 0) {
+    await openLists(page, type as keyof typeof LISTS);
+    return;
+  }
   // The files and the code are not in the layouts that come with the editor: people open them.
   const fromView = { files: "文件", code: "代码" }[type];
   if (fromView && (await tab(page, type).count()) === 0) {

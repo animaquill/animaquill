@@ -5,9 +5,6 @@ import { isBindable } from "./keys.ts";
 import { panelsOf, pruneLayout, type LayoutNode, type LayoutTabs } from "./layout.ts";
 import { layouts } from "./layouts.ts";
 
-/** Named in the layouts, with no panel yet. */
-const STILL_TO_COME = ["effects"];
-
 const ready = new Set(builtinPanels.filter((panel) => !panel.planned).map((panel) => panel.type));
 const facts = { title: (type: string) => type, keepAlive: () => false };
 
@@ -20,8 +17,8 @@ describe.each(layouts.map((layout) => [layout.id, layout] as const))("layout %s"
   const panels = panelsOf(layout.layout);
   const shown = pruneLayout(layout.layout, (type) => ready.has(type));
 
-  it("uses only panels that exist or are still to come", () => {
-    const known = new Set([...builtinPanels.map((panel) => panel.type), ...STILL_TO_COME]);
+  it("uses only panels that exist", () => {
+    const known = new Set(builtinPanels.map((panel) => panel.type));
     expect(panels.filter((panel) => !known.has(panel))).toEqual([]);
   });
 
@@ -47,6 +44,15 @@ it("has the files only where people open them, and code only where it is about c
     layouts.filter(({ layout }) => panelsOf(layout).includes(type)).map(({ id }) => id);
   expect(having("files")).toEqual([]);
   expect(having("code")).toEqual(["animate"]);
+});
+
+it("has what comes with the editor in the assets only, once", () => {
+  for (const { layout } of layouts) {
+    const panels = panelsOf(layout);
+    expect(panels).toContain("assets");
+    for (const type of ["transitions", "fades", "effects", "soundEffects"])
+      expect(panels).not.toContain(type);
+  }
 });
 
 it("keeps what has to do with AI on the right, all the way down, as icons", () => {

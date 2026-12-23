@@ -32,7 +32,7 @@ async function box(locator: Locator) {
  * properties, chat.
  */
 async function tableLayout(page: Page) {
-  await close(page, "transitions", "fades", "effects", "soundEffects", "problems");
+  await close(page, "problems");
   // The files come from the view menu, into the tall group used last.
   await showTab(page, "assets");
   await chooseFromView(page, "文件");
@@ -44,7 +44,7 @@ async function tableLayout(page: Page) {
 test("the view menu ticks the panels that are open, and says so", async ({ page }) => {
   await page.getByRole("button", { name: "视图", exact: true }).click();
   // Behind another tab is open too.
-  for (const name of ["预览", "转场", "聊天"]) {
+  for (const name of ["预览", "问题", "聊天"]) {
     await expect(viewItem(page, name)).toHaveAccessibleDescription("已打开");
     await expect(viewItem(page, name).locator("svg")).toHaveCount(1);
   }
@@ -79,14 +79,13 @@ test("fades, the transitions of sound, open from the view menu and the palette n
   page,
 }) => {
   await page.getByRole("button", { name: "视图", exact: true }).click();
-  // In the menu right after transitions, open.
+  // In the menu right after transitions, and in no layout before people open it.
   const names = await viewMenu(page).getByRole("menuitem").allTextContents();
   expect(names.indexOf("声音淡化")).toBe(names.indexOf("转场") + 1);
-  await expect(viewItem(page, "声音淡化")).toHaveAccessibleDescription("已打开");
+  await expect(viewItem(page, "声音淡化")).not.toHaveAccessibleDescription("已打开");
   await viewMenu(page).screenshot({ path: test.info().outputPath("view-menu.png") });
   await page.keyboard.press("Escape");
-  // Closed, it comes back where transitions go, which are made for the same room.
-  await close(page, "fades", "transitions");
+  // It goes where transitions go, which are made for the same room.
   await chooseFromView(page, "转场");
   await chooseFromView(page, "声音淡化");
   await expect(group(page, "transitions").locator('[data-tab="fades"]')).toHaveCount(1);
@@ -165,8 +164,7 @@ test("7: without a group below, the timeline opens a new one there", async ({ pa
 });
 
 test("8: assets go to the preview, also when the chat shares its group", async ({ page }) => {
-  // All the lists: any of them left would have more of a group for them than the chat's.
-  await close(page, "assets", "transitions", "fades", "effects", "soundEffects");
+  await close(page, "assets");
   // The chat into the group of the preview.
   const strip = await box(group(page, "preview").locator(".dv-tabs-container"));
   const from = await box(tab(page, "chat"));

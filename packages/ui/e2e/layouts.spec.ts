@@ -212,7 +212,7 @@ test.describe("layouts of one's own", () => {
 
     // And does not bring it back with its next change.
     const before = await savedLayout(other);
-    await tab(other, "effects").click({ button: "middle" });
+    await tab(other, "chat").click({ button: "middle" });
     await waitForSave(other, before);
     expect(await savedLayout(other)).not.toContain("改了名的");
   });
