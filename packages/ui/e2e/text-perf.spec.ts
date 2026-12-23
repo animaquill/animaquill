@@ -3,8 +3,9 @@ import { content, devPageOnly, expect, test } from "./support.ts";
 
 /**
  * What texts cost the preview while it plays, at 1080p: ten captions and two titles, standing and
- * moving, and with all of their characters coming in one after another. The compositor times itself laying them out and drawing them (`FrameTiming.textMs`). It is
- * the work of the processor, which hands the drawing to a graphics card where there is one; without
+ * moving, and with all of their characters coming in one after another: faded, and blurred, which is
+ * the dearest. And in 4K, a title of 22 characters with an outline and a shadow. The compositor
+ * times itself laying them out and drawing them (`FrameTiming.textMs`). It is the work of the processor, which hands the drawing to a graphics card where there is one; without
  * one, as on a server, the canvas draws in software and the numbers say little. With
  * `AQ_PERF_GPU=1`, on a computer with a graphics card, they have to be within 2 ms, and within a
  * frame while characters come in, as none of what is drawn then can be kept.
@@ -54,6 +55,7 @@ async function played(page: Page): Promise<readonly number[]> {
     element.contentWindow?.postMessage({ type: "record", on: true }, "*");
   });
   await preview.getByRole("button", { name: "播放", exact: true }).click();
+  // Without a graphics card, a picture can take longer than a second.
   await page.waitForTimeout(6000);
   await page.keyboard.press("Space");
   return page.evaluate(() => (window as unknown as { textTimes: number[] }).textTimes);
@@ -63,10 +65,30 @@ const quantile = (values: readonly number[], share: number) =>
   values.toSorted((a, b) => a - b)[Math.floor(values.length * share)] ?? Number.NaN;
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** What a preview at its full size says about the texts it drew. */
+async function measure(page: Page, name: string, limit: number) {
+  await page.waitForTimeout(3000);
+  const times = await played(page);
+  const found = {
+    pictures: times.length,
+    median: round(quantile(times, 0.5)),
+    p90: round(quantile(times, 0.9)),
+    most: round(Math.max(...times)),
+  };
+  console.log(`texts ${name}: ${JSON.stringify(found)} ms`);
+  const isMeasured = Boolean(process.env["AQ_PERF_GPU"]);
+  // Drawn in software, characters that come in can take a good part of a second.
+  expect(times.length).toBeGreaterThan(isMeasured || limit === LIMIT_MS ? 10 : 0);
+  if (isMeasured) expect(found.p90).toBeLessThanOrEqual(limit);
+}
+
+const BLUR = { type: "text-blur", duration: "10" };
+
 for (const [name, { moves = false, enter }] of [
   ["standing", {}],
   ["moving", { moves: true }],
   ["coming in", { enter: { type: "text-fade", duration: "10" } }],
+  ["coming into focus", { enter: BLUR }],
 ] as readonly (readonly [string, { moves?: boolean; enter?: object }])[]) {
   test(`ten captions and two titles, ${name}`, async ({ page }) => {
     const across = {
@@ -100,17 +122,40 @@ for (const [name, { moves = false, enter }] of [
       };
       await addText(page, "video", index, { properties, ...(enter && { enter }) });
     }
-    await page.waitForTimeout(3000);
-    const times = await played(page);
-    const found = {
-      pictures: times.length,
-      median: round(quantile(times, 0.5)),
-      p90: round(quantile(times, 0.9)),
-      most: round(Math.max(...times)),
-    };
-    console.log(`texts ${name}: ${JSON.stringify(found)} ms`);
-    expect(times.length).toBeGreaterThan(10);
-    if (process.env["AQ_PERF_GPU"])
-      expect(found.p90).toBeLessThanOrEqual(enter ? LIMIT_COMING_MS : LIMIT_MS);
+    await measure(page, name, enter ? LIMIT_COMING_MS : LIMIT_MS);
+  });
+}
+
+for (const type of ["text-fade", "text-pop", "text-blur"]) {
+  test(`a title of 22 characters in 4K, ${type}`, async ({ page }) => {
+    await page.evaluate(() => {
+      const { aqExecute, aqState } = window as unknown as {
+        aqExecute(sent: unknown): { ok: boolean; error?: unknown };
+        aqState(): { manifest: { formats: object[] } };
+      };
+      const [format] = aqState().manifest.formats;
+      const formats = [{ ...format, width: 3840, height: 2160 }];
+      const { ok, error } = aqExecute({ type: "project.setFormats", params: { formats } });
+      if (!ok) throw new Error(JSON.stringify(error));
+    });
+    await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
+    await page.getByRole("radio", { name: /^全分辨率/ }).click();
+    await addText(page, "video", 0, {
+      source: { kind: "text", text: "一二三四五六七八九十甲\n乙丙丁戊己庚辛壬癸子丑" },
+      properties: {
+        "text.size": 140,
+        "text.stroke.color": "#e0245e",
+        "text.stroke.width": 10,
+        "text.shadow.color": "#00000080",
+        "text.shadow.y": 10,
+        "text.shadow.blur": 18,
+      },
+      enter: { ...BLUR, type },
+    });
+    const canvas = content(page, "preview").locator("iframe").contentFrame().locator("canvas");
+    await expect
+      .poll(() => canvas.evaluate((element) => (element as HTMLCanvasElement).width))
+      .toBe(3840);
+    await measure(page, `in 4K, ${type}`, LIMIT_COMING_MS);
   });
 }
