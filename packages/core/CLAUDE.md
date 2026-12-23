@@ -15,6 +15,7 @@
 - 衔接转场在哪里生效、各占两边多少，都用 `src/joins.ts`，不要自己算。
 - 会动的图片也是 `image`，时长在素材的 `info.duration`。片段有没有开头、能不能变速一律问 `isTimeless`、`isTimed`，不要按 `source.kind` 判断。它放完停在最后一帧，所以右端不设上限（`clockRange` 没有 `to`）；要知道内容到哪里为止（转场的余量）问 `contentRange`。
 - 片段时钟永远和时间轴同速，素材时间只从 `src/clip-time.ts`（精确，给命令）和 `src/time-map.ts`（浮点，给画面、声音、场景，不带 core 的其余部分）来，不要自己写 `offset + …`。素材露到哪里是 `clockRange`，画面和声音的素材时刻是 `mediaTimeOf`。
+- `loop` 的取余也只在这两个文件里，变速、视频、声音、动图、场景共用一套：`mediaMapOf(state, clip)` 给出带 `loop` 的 `TimeMap`，`mediaAt` 就是取余后的时刻，接缝在哪些时刻是 `loopSeams`，能不能循环问 `canLoop`。图层和画的人不再各自循环，否则预览、导出、胶片会对不上。
 - `time.until` 是片段结尾在素材里的准确位置，凡是让结尾落到素材别处的命令（修剪、切开、滑移、改 offset）都要用 `withoutUntil` 去掉它，不然下次改速度会少几帧。
 - 改速度时关键帧、效果范围、差异、试改都在 `src/speed-edits.ts` 里换算，连带的片段怎么走在 `src/time-warp.ts`。
 - 段落、轨道、片段在一条时间轴里共用一套 ID，新建它们的命令按整条时间轴查重。

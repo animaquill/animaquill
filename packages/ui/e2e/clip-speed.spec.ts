@@ -5,6 +5,7 @@ import { ProjectStore } from "@animaquill/core";
 import { createProject, writeProject, type SceneManifest } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
+import { clips as clipsOn, row as rowOf } from "./property-helpers.ts";
 import { BITS, encodeIn, hashOf } from "./proxy-support.ts";
 import {
   canCapture,
@@ -16,6 +17,7 @@ import {
   tab,
   test,
 } from "./scene-support.ts";
+import { showTab } from "./support.ts";
 
 /**
  * Clips at another speed, as `clip.setSpeed` leaves them, in the file an export writes and in the
@@ -43,7 +45,10 @@ function folderOf({ clips, sound = [], assets, files = {}, scene, speed }: Made)
     name: "场景",
     entry: "index.html",
     runtime: 1,
-    params: [{ id: "x", name: "位置", type: "number", default: 0 }],
+    params: [
+      { id: "x", name: "位置", type: "number", default: 0 },
+      { id: "duration", name: "时长", type: "number", default: 5 },
+    ],
   };
   const written = writeProject({
     ...createProject({ name: "变速", format: FORMAT }),
@@ -93,7 +98,7 @@ async function open(page: Page, folder: string, code = false): Promise<void> {
 
 async function exported(page: Page): Promise<Buffer> {
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "导出视频…", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "导出", exact: true }).click();
   await expect(page.getByRole("status").getByText("已导出“")).toBeVisible({ timeout: 90_000 });
   const base64 = await page.evaluate(async () => {
@@ -442,5 +447,165 @@ test.describe("a scene at another speed", () => {
         expect((between?.[2] ?? 0) - (before?.[2] ?? 0)).toBeGreaterThan(4);
       }
     }
+  });
+});
+
+test.describe("clips that start over", () => {
+  test("have their frames and their sound again, however long the clip is", async ({ page }) => {
+    test.setTimeout(150_000);
+    const video = await encodeIn(page, SHAPE, 30);
+    const tone = clapAndTone();
+    const folder = folderOf({
+      clips: [
+        {
+          id: "film",
+          start: "0",
+          duration: "3.5",
+          offset: "1/3",
+          loop: true,
+          source: { kind: "video", media: { asset: "film" } },
+        },
+      ],
+      sound: [
+        {
+          id: "heard",
+          start: "0",
+          duration: "3.5",
+          loop: true,
+          source: { kind: "audio", media: { asset: "tone" } },
+        },
+      ],
+      assets: {
+        film: {
+          name: "数字.mp4",
+          kind: "video",
+          path: "assets/film.mp4",
+          storage: "git",
+          hash: hashOf(video),
+          info: { ...SHAPE, fps: "30", duration: "1" },
+        },
+        // Only the first 1.2 seconds of it: silence, and the clap.
+        tone: {
+          name: "声音.wav",
+          kind: "audio",
+          path: "assets/tone.wav",
+          storage: "git",
+          hash: hashOf(tone),
+          info: { duration: "1.2" },
+        },
+      },
+      files: { "assets/film.mp4": video, "assets/tone.wav": tone },
+      speed: 1,
+    });
+    await open(page, folder);
+    const wanted = (frame: number) => (frame + 10) % 30;
+    for (const [time, frame] of [
+      ["0:00/19", 19],
+      ["0:00/20", 20],
+      ["0:02/05", 65],
+      ["0:00/05", 5],
+    ] as const) {
+      await goTo(page, time);
+      await expect.poll(() => numberInPreview(page)).toBe(wanted(frame));
+    }
+    const file = await exported(page);
+    const numbers = (await brightness(page, file, BARS)).map(numberOf);
+    expect(numbers.slice(0, 105)).toEqual(Array.from({ length: 105 }, (_, frame) => wanted(frame)));
+    const { rate, samples } = await soundOf(page, file);
+    const isLoud = (from: number, to: number) =>
+      samples.slice(from * rate, to * rate).some((value) => Math.abs(value) > 0.2);
+    for (const lap of [0, 1.2]) {
+      expect(isLoud(lap + 1.02, lap + 1.08), `lap at ${lap}`).toBe(true);
+      expect(isLoud(lap + 0.1, lap + 0.95), `lap at ${lap}`).toBe(false);
+    }
+  });
+
+  test("are switched on in the properties, a video along with its sound", async ({ page }) => {
+    const video = await encodeIn(page, SHAPE, 30);
+    const tone = clapAndTone();
+    const info = { ...SHAPE, fps: "30", duration: "1" };
+    const files = { "assets/film.mp4": video, "assets/tone.wav": tone };
+    const asset = (kind: string, path: string, bytes: Buffer, more: object) => {
+      return { name: path, kind, path, storage: "git", hash: hashOf(bytes), info: more };
+    };
+    const clip = (id: string, kind: string) => {
+      const source = { kind, media: { asset: id } };
+      return { id, start: "0", duration: "1", link: "l", source };
+    };
+    const folder = folderOf({
+      clips: [clip("film", "video")],
+      sound: [clip("tone", "audio")],
+      assets: {
+        film: asset("video", "assets/film.mp4", video, info),
+        tone: asset("audio", "assets/tone.wav", tone, { duration: "3" }),
+      },
+      files,
+      speed: 1,
+    });
+    await open(page, folder);
+    const loops = () =>
+      page.evaluate(() => {
+        const state = (window as unknown as { aqState: () => never }).aqState() as {
+          timelines: Record<string, { clips: Record<string, { loop?: boolean }> }>;
+        };
+        const on = state.timelines["main"]?.clips ?? {};
+        return [on["film"]?.loop, on["tone"]?.loop];
+      });
+    const box = await clipsOn(page).first().boundingBox();
+    if (!box) throw new Error("No clip");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+    await showTab(page, "properties");
+    const loop = rowOf(page, "循环").getByRole("switch");
+    await expect(loop).toHaveAttribute("aria-checked", "false");
+    await loop.click();
+    await expect(loop).toHaveAttribute("aria-checked", "true");
+    expect(await loops()).toEqual([true, true]);
+    // One step, which takes both back.
+    await page.keyboard.press("Control+z");
+    await expect(loop).toHaveAttribute("aria-checked", "false");
+    expect(await loops()).toEqual([undefined, undefined]);
+  });
+
+  test("have their scene from its first frame on again, also one that keeps count", async ({
+    page,
+  }) => {
+    test.skip(!canCapture, "needs a browser that can capture");
+    test.setTimeout(150_000);
+    const folder = folderOf({
+      clips: [
+        {
+          id: "scene",
+          start: "0",
+          duration: "2",
+          loop: true,
+          source: { kind: "scene", scene: "a" },
+          properties: { "param.duration": 0.8 },
+        },
+      ],
+      scene: MOVING,
+      speed: 1,
+    });
+    await open(page, folder, true);
+    const file = await exported(page);
+    const xs = Array.from({ length: 640 }, (_, x) => x);
+    const rows = await brightness(
+      page,
+      file,
+      [60, 180].flatMap((y) => xs.map((x) => [x, y] as const)),
+    );
+    const middles = rows.map((row) =>
+      [0, 1].map((square) => {
+        const line = row.slice(square * 640, (square + 1) * 640);
+        const total = line.reduce((sum, level) => sum + level, 0);
+        return (line.reduce((sum, level, x) => sum + level * x, 0) / total) * 3;
+      }),
+    );
+    for (let frame = 0; frame < 60; frame += 1) {
+      for (const square of [0, 1]) {
+        const [here, first] = [middles[frame]?.[square] ?? 0, middles[frame % 24]?.[square] ?? 0];
+        expect(Math.abs(here - first), `frame ${frame}`).toBeLessThan(1.5);
+      }
+    }
+    expect((middles[23]?.[0] ?? 0) - (middles[0]?.[0] ?? 0)).toBeGreaterThan(200);
   });
 });

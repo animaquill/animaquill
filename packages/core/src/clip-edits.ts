@@ -31,6 +31,7 @@ import {
 import { notesAtCut, notesLater, notesOffClips } from "./note-edits.ts";
 import {
   clockRange,
+  isTimeless,
   mediaMoment,
   movedKeys,
   settledTime,
@@ -179,6 +180,10 @@ export function moveClockForward(
   if (time) {
     const zero = formatTime(mediaMoment(time, subtract(ZERO, by)));
     setTime(draft, timeline, clip, settledTime({ ...time, zero }));
+  } else if (!isTimeless(draft.state, clip)) {
+    // Only one that starts over has anything before its beginning: the end of its media.
+    const zero = formatTime(subtract(ZERO, by));
+    setTime(draft, timeline, clip, settledTime({ speed: 1, zero }));
   }
   for (const [name, value] of Object.entries(clip.properties ?? {})) {
     if (isAnimation(value)) draft.set([...path, "properties", name], movedKeys(value, by));
@@ -212,7 +217,7 @@ export const HAS_NO_BEGINNING = new Set(["color", "image", "caption"]);
 function movedForward(was: ClipState, now: ClipState): Rational {
   const offset = add(clipOffset(was), subtract(clipStart(now), clipStart(was)));
   const grewPastZero =
-    (HAS_NO_BEGINNING.has(now.source.kind) || now.time !== undefined) &&
+    (HAS_NO_BEGINNING.has(now.source.kind) || now.time !== undefined || now.loop === true) &&
     was.duration !== now.duration &&
     compare(offset, ZERO) < 0 &&
     compare(clipOffset(now), ZERO) === 0;

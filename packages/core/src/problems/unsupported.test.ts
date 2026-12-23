@@ -189,14 +189,13 @@ describe("what this editor does not do yet", () => {
     ).toEqual([]);
   });
 
-  it("says where a loop would repeat something", () => {
+  it("says where nobody can tell when a loop starts over", () => {
     const looped = (more: object, assets: Setup["assets"] = TONE) =>
       said({ tracks: [video([]), audio([tone("t", { loop: true, ...more })])], assets });
     // The tone is 10 seconds long.
     expect(looped({ duration: "5" })).toEqual([]);
-    expect(looped({ duration: "8", offset: "3" })).toEqual(["unsupported-loop t {} sound"]);
-    expect(looped({ duration: "12" })).toEqual(["unsupported-loop t {} sound"]);
-    // Without a length that is known, it may well.
+    expect(looped({ duration: "8", offset: "3" })).toEqual([]);
+    expect(looped({ duration: "12" })).toEqual([]);
     const unknown = {
       tone: { kind: "audio" as const, path: "assets/tone.wav" },
     };

@@ -245,6 +245,25 @@ describe("clip.setSpeed", () => {
     );
   });
 
+  it("fills the timeline with a sound that starts over, however long that gets", () => {
+    const project = typical();
+    value(project.run("clip.update", { clip: "music", changes: { loop: true } }));
+    const slower = value(
+      project.run("clip.setSpeed", { clips: ["voice"], speed: 0.5, ripple: true }),
+    );
+    expect(project.at("music")).toBe("0..50");
+    expect(slower["short"]).toEqual([{ id: "p2", by: "3" }]);
+    expect(slower["resized"]).toContain("music");
+    value(project.run("clip.setSpeed", { clips: ["voice"], speed: 2, ripple: true }));
+    expect(project.at("music")).toBe("0..35");
+    value(project.run("clip.setSpeed", { clips: ["voice"], speed: 1, ripple: true }));
+    expect(project.at("music")).toBe("0..40");
+    // One that ended before the timeline did stays as long as it was.
+    value(project.run("clip.trim", { clip: "music", end: "35" }));
+    value(project.run("clip.setSpeed", { clips: ["voice"], speed: 0.5, ripple: true }));
+    expect(project.at("music")).toBe("0..35");
+  });
+
   it("changes nothing else without ripple, and says what is in the way", () => {
     const { run, at, store } = typical();
     const before = store.getState();
@@ -471,6 +490,25 @@ describe("a clip that changes its speed back and forth", () => {
     expect(
       back(() => [{ type: "clip.update", params: { clip: "c", changes: { offset: "1/15" } } }]),
     ).toEqual(all);
+  });
+
+  it("forgets its old end also when its clock moves forward for a slip", () => {
+    const clip = {
+      id: "c",
+      start: "1",
+      duration: "3",
+      loop: true,
+      time: { speed: 7, until: "21" },
+      source: { kind: "video", media: media("broll") },
+    };
+    const project = open(
+      [{ id: "V", kind: "video", clips: [clip] }],
+      [{ id: "s", duration: "60" }],
+      {},
+    );
+    value(project.run("clip.slip", { clips: ["c"], by: "-1/30" }));
+    expect(project.main().clips["c"]!.time).toEqual({ speed: 7, zero: "-7/30" });
+    expect(project.main().clips["c"]!.offset ?? "0").toBe("0");
   });
 
   it("keeps the pace of the animation when asked, but not inside of what it shows", () => {

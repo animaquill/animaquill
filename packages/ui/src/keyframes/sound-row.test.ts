@@ -51,6 +51,20 @@ describe("the levels of the row", () => {
     expect([...levels].every((level) => level === 0)).toBe(true);
   });
 
+  it("goes at the speed of the clip, and starts over where it loops", () => {
+    const own = { zero: 0, direction: 1 as const };
+    const loud = (time: NonNullable<MixSound["time"]>, end = 2) => {
+      const levels = new Float32Array(50);
+      soundLevels(planOf([layer("a", 0, end, { time })]), () => half, viewOf(50, 2), levels);
+      return [...levels].map((level) => (level > 0 ? "x" : ".")).join("");
+    };
+    const [full, none] = ["x".repeat(12), ".".repeat(13)];
+    expect(loud({ ...own, speed: 0.5 })).toBe("x".repeat(24) + ".".repeat(26));
+    expect(loud({ ...own, speed: 1, loop: 1 })).toBe(full + none + full + none);
+    // Right where a pixel is half in one time around and half in the next, it has both.
+    expect(loud({ ...own, speed: 1, loop: 0.98 }).slice(24, 26)).toBe("xx");
+  });
+
   it("draws nothing outside the clip", () => {
     const levels = new Float32Array(50);
     soundLevels(planOf([layer("a", 1, 2)]), () => half, viewOf(50, 2), levels);

@@ -705,6 +705,26 @@ export const edit: ToolDefinition<EditArgs> = {
           `${clip ?? `track ${track}`} ${path} at ${times.map(seconds).join(", ")} (operations[${index}])`,
       );
     });
+    // Where the media went by a new speed, and what had too little of it to go along: `clip.setSpeed`.
+    const speeds = result.results.flatMap((value, index) => {
+      const { clips = [], map = [], short = [] } = (value ?? {}) as Partial<Speeds>;
+      return [
+        ...(map.length > 0
+          ? [
+              `map of ${clips[0]?.id} (operations[${index}]; seconds of the media, seconds on the timeline): ${JSON.stringify(
+                map.map((pair) => pair.map((time) => Number(seconds(time)))),
+              )}`,
+            ]
+          : []),
+        ...(short.length > 0
+          ? [
+              `short (operations[${index}]; its media ends too early to go along): ${short
+                .map(({ id, by }) => `${id} by ${seconds(by)}`)
+                .join(", ")}`,
+            ]
+          : []),
+      ];
+    });
     // Tracks the batch left without clips, which went with it: see `Tidying` in the core.
     const tidied = (result.tracksRemoved ?? []).map(({ track }) => track);
     const most = call.limits.changed;
@@ -734,6 +754,7 @@ export const edit: ToolDefinition<EditArgs> = {
         ...(created.length > 0 ? [`created: ${created.join(" | ")}`] : []),
         ...templates.used.map((used) => templateLine(used, result.results[used.index])),
         ...(removed.length > 0 ? [`keys that gave way: ${removed.join(" | ")}`] : []),
+        ...speeds,
         ...(tidied.length > 0 ? [`removed empty tracks: ${tidied.join(", ")}`] : []),
         ...(shown.length > 0 ? ["changed:", ...shown, ...more] : []),
         ...problems.lines,
@@ -752,6 +773,13 @@ export const edit: ToolDefinition<EditArgs> = {
     );
   },
 };
+
+/** What `clip.setSpeed` answers of the media, see `speed-edits.ts` in the core. */
+interface Speeds {
+  readonly clips: readonly { readonly id: string }[];
+  readonly map: readonly (readonly [string, string])[];
+  readonly short: readonly { readonly id: string; readonly by: string }[];
+}
 
 /** Keys of a property that `retimeKeys` took away where others landed, as `property.edit` gives them. */
 interface RemovedKeys {

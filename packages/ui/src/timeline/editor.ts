@@ -29,6 +29,8 @@ import {
   type CommandFailure,
   placedSections,
   clockRange,
+  mediaMapOf,
+  type TimeMap,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -1158,6 +1160,12 @@ export class TimelineEditor implements TouchTarget {
 
   xAt(seconds: number): number {
     return seconds * this.#pixelsPerSecond - this.#scrollX;
+  }
+
+  /** Which second of its media a clip shows when its clock reads something. */
+  mediaMapOf(clip: ClipState): TimeMap | undefined {
+    const state = this.#store?.getState();
+    return state && mediaMapOf(state, clip);
   }
 
   timeAt(x: number): number {

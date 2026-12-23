@@ -21,15 +21,25 @@ import {
 import {
   fileLength,
   isMovingImage,
-  statedSoundLength,
   type ClipState,
   type ProjectState,
+  statedLength,
 } from "./model.ts";
 import { isSceneOwned } from "./registration.ts";
 import { reversedEases, swappedEnds } from "./retime.ts";
-import { clockAt, mapOfTime, mediaAt, type TimeMap } from "./time-map.ts";
+import { clockAt, mapOfTime, mediaAt, type TimeMap, OWN_SPEED, seamsOf } from "./time-map.ts";
 
-export { clockAt, mapOfTime, mediaAt, mostRate, rateAt, takesBefore } from "./time-map.ts";
+export {
+  clockAt,
+  loopedMedia,
+  mapOfTime,
+  mediaAt,
+  mostRate,
+  rateAt,
+  seamsOf,
+  stretchesOf,
+  takesBefore,
+} from "./time-map.ts";
 export type { SpeedKnot, TimeMap } from "./time-map.ts";
 
 /*
@@ -43,7 +53,10 @@ export type { SpeedKnot, TimeMap } from "./time-map.ts";
 export const timeOf = ({ source, time }: Pick<ClipState, "source" | "time">) =>
   time !== undefined && TIMED_KINDS.includes(source.kind) ? time : undefined;
 
-/** How the media of a clip goes along its clock. Undefined for one at its own speed. */
+/**
+ * How the media of a clip goes along its clock, by its speed alone. Undefined for one at its own
+ * speed. What it shows and sounds like goes by `mediaMapOf`.
+ */
 export function timeMapOf(clip: Pick<ClipState, "source" | "time">): TimeMap | undefined {
   const time = timeOf(clip);
   if (!time || isOwnSpeed(time)) return undefined;
@@ -63,10 +76,10 @@ interface Steady {
   readonly rate: Rational;
 }
 
-const OWN_SPEED: Steady = { zero: ZERO, rate: ONE };
+const STEADY: Steady = { zero: ZERO, rate: ONE };
 
 function steadyOf(time: ClipTime | undefined): Steady | undefined {
-  if (!time) return OWN_SPEED;
+  if (!time) return STEADY;
   if (typeof time.speed !== "number") return undefined;
   const rate = fromSeconds(time.speed);
   return {
@@ -137,10 +150,63 @@ const WITH_LENGTH = new Set(["video", "audio", "image"]);
 export function mediaLength(state: ProjectState, clip: ClipState): Rational | undefined {
   const { source } = clip;
   if (source.kind === "sound") {
-    const seconds = statedSoundLength(state, clip);
+    const seconds = statedLength(state, clip);
     return seconds === undefined ? undefined : fromSeconds(seconds);
   }
   return WITH_LENGTH.has(source.kind) ? fileLength(state, clip) : undefined;
+}
+
+/**
+ * After how long the media of a clip starts over. Undefined where it does not, or where nobody can
+ * tell how long it is: a scene has a length when its parameter `duration` says so, as a sound does.
+ */
+export function loopLength(state: ProjectState, clip: ClipState): Rational | undefined {
+  if (!clip.loop || !TIMED_KINDS.includes(clip.source.kind)) return undefined;
+  if (clip.source.kind !== "scene") return mediaLength(state, clip);
+  const seconds = statedLength(state, clip);
+  return seconds === undefined ? undefined : fromSeconds(seconds);
+}
+
+/** Whether a clip starts over with `loop`, so that there is something to switch on. */
+export const canLoop = (state: ProjectState, clip: ClipState): boolean =>
+  loopLength(state, { ...clip, loop: true }) !== undefined;
+
+const looped = new WeakMap<TimeMap, TimeMap>();
+
+/**
+ * Which second of its media a clip shows when its clock reads something: by its speed, and starting
+ * over where it loops. Undefined where the clock says it. The same clip gives the same map again.
+ */
+export function mediaMapOf(state: ProjectState, clip: ClipState): TimeMap | undefined {
+  const map = timeMapOf(clip);
+  const length = loopLength(state, clip);
+  if (length === undefined) return map;
+  const plain = map ?? OWN_SPEED;
+  const loop = toSeconds(length);
+  const known = looped.get(plain);
+  if (known?.loop === loop) return known;
+  const made: TimeMap = { ...plain, loop };
+  looped.set(plain, made);
+  return made;
+}
+
+/**
+ * When the media of a clip starts over, in seconds of the timeline, in order: not where the clip
+ * starts or ends. `from` and `to` say which part of the timeline to look at, all of it without.
+ */
+export function loopSeams(
+  state: ProjectState,
+  clip: ClipState,
+  from = Number.NEGATIVE_INFINITY,
+  to = Number.POSITIVE_INFINITY,
+): readonly number[] {
+  const start = toSeconds(parseTime(clip.start));
+  const offset = clip.offset === undefined ? 0 : toSeconds(parseTime(clip.offset));
+  const later = start - offset;
+  const end = start + toSeconds(parseTime(clip.duration));
+  const map = mediaMapOf(state, clip);
+  const seams = seamsOf(map, Math.max(from, start) - later, Math.min(to, end) - later);
+  return seams.map((clock) => clock + later);
 }
 
 /** A stretch of a clock: from `from` up to `to`, without an end where one is left out. */
@@ -159,8 +225,9 @@ const NO_LIMITS: ClockRange = {};
 export function contentRange(state: ProjectState, clip: ClipState): ClockRange {
   if (isTimeless(state, clip)) return NO_LIMITS;
   const time = timeOf(clip);
+  if (time?.speed === 0 || loopLength(state, clip) !== undefined) return NO_LIMITS;
+  // One that is to start over without anybody knowing where goes on without an end.
   const length = clip.loop ? undefined : mediaLength(state, clip);
-  if (time?.speed === 0) return NO_LIMITS;
   const start = clockMoment(time, ZERO, time?.reverse ? "down" : "up");
   const end = length && clockMoment(time, length, time?.reverse ? "up" : "down");
   const [from, to] = time?.reverse ? [end, start] : [start, end];

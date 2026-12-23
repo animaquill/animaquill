@@ -8,7 +8,7 @@ W unsupported-time clip_interview "采访": a speed that changes on the way is n
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version
 W unsupported-audio-property clip_interview_audio "loop.wav" at audio.pitch: audio.pitch is not applied by this editor version yet; preview and export ignore it
 W unsupported-audio-property clip_interview_audio "loop.wav" at audio.preservePitch: audio.preservePitch is not applied by this editor version yet; preview and export ignore it
-W unsupported-loop clip_bed "loop.wav": loop is not applied to video and sound by this editor version yet: the media does not start again
+W unsupported-loop clip_bed "loop.wav": nothing says how long this is, so loop has no place to start again at: a scene or a sound says it with its parameter duration (seconds), a file has it once the editor has read it
 7 more; cursor "c1" gives the next ones."
 `;
 
@@ -59,6 +59,7 @@ How the editor does things (short pages):
 howto/batches — batches of aq_edit: ids of new objects, dry runs, what was read, and the errors any batch can give
 howto/times — times and frames: how times are written, and which clock each time is on
 howto/speed — faster and slower: the speed of clips, and what goes along with it
+howto/loop — media that starts over: a clip longer than its file, scene or sound
 howto/keyframes — keyframes: which properties a clip has, and how property.edit sets values and keys
 howto/transitions — transitions: at the edges of a clip, and joins between two clips that touch
 howto/choose-transition — which transition when: hard cuts first, then dissolves, and the others only for a reason

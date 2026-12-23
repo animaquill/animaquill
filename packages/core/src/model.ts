@@ -262,10 +262,10 @@ export const clipEnd = (clip: ClipState): Rational =>
 export const clipOffset = (clip: ClipState): Rational =>
   clip.offset === undefined ? ZERO : parseTime(clip.offset);
 
-/** A parameter of a sound: what the clip says, or else what the sound starts out with. */
+/** A parameter of a sound or a scene: what the clip says, or else what it starts out with. */
 export function paramOf(
   clip: ClipState,
-  manifest: SoundManifest | undefined,
+  manifest: Pick<SoundManifest, "params"> | undefined,
   id: string,
 ): Value | undefined {
   const value = entryOf(clip.properties, `param.${id}`);
@@ -275,13 +275,18 @@ export function paramOf(
 }
 
 /**
- * How long a sound made by code is, in seconds, when something says so. That has to come from
- * somewhere else than the length of the clip: trimming and cutting show less of a sound, and do not
- * make another one.
+ * How long a sound made by code or a scene is, in seconds, when something says so: its parameter
+ * `duration`. That has to come from somewhere else than the length of the clip: trimming and cutting
+ * show less of a sound, and do not make another one.
  */
-export function statedSoundLength(state: ProjectState, clip: ClipState): number | undefined {
-  const { sound } = clip.source as { readonly sound?: string };
-  const manifest = sound === undefined ? undefined : entryOf(state.sounds, sound);
+export function statedLength(state: ProjectState, clip: ClipState): number | undefined {
+  const { sound, scene } = clip.source as { readonly sound?: string; readonly scene?: string };
+  const manifest =
+    sound !== undefined
+      ? entryOf(state.sounds, sound)
+      : scene !== undefined
+        ? entryOf(state.scenes, scene)
+        : undefined;
   const value = paramOf(clip, manifest, "duration");
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }

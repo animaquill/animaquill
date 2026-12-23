@@ -2,7 +2,7 @@ import { ProjectStore, aiTask } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { TIME_KEYS, exactTimes, seconds, shownLinks, shownTimes } from "./times.ts";
-import { testHost, toolsOn } from "./test-support.ts";
+import { openSample, testHost, toolsOn } from "./test-support.ts";
 
 describe("times as AI reads them", () => {
   it("have three decimals at most, and no fractions", () => {
@@ -119,5 +119,16 @@ describe("times that AI gives back", () => {
       ({ start }) => start,
     );
     expect(starts).toContain("2/3");
+  });
+
+  it("say where the media went by a new speed", async () => {
+    const { call } = toolsOn(testHost(openSample()));
+    await call("aq_timeline_read");
+    const edited = await call("aq_edit", {
+      operations: [{ op: "clip.setSpeed", timeline: "main", clips: ["clip_title"], speed: 1.5 }],
+    });
+    // Its five seconds, in two thirds of the time.
+    expect(edited.text).toContain("map of clip_title (operations[0]; ");
+    expect(edited.text).toContain("): [[0,0],[5,3.333]]");
   });
 });

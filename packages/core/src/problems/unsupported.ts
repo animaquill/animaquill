@@ -1,13 +1,5 @@
+import { findEffect, isAnimation, type PropertyValue } from "@animaquill/schema";
 import {
-  add,
-  compare,
-  findEffect,
-  isAnimation,
-  parseTime,
-  type PropertyValue,
-} from "@animaquill/schema";
-import {
-  clipOffset,
   orderedTracks,
   type ClipState,
   type ProjectState,
@@ -15,7 +7,7 @@ import {
   type TrackState,
 } from "../model.ts";
 import { withId, type OutputPart, type ProblemSubject, type ProjectProblem } from "./model.ts";
-import { clockRange, timeMapOf, timeOf } from "../clip-time.ts";
+import { timeMapOf, timeOf, loopLength } from "../clip-time.ts";
 
 /**
  * What the format has and this editor does not do yet. Each is a problem as soon as a project uses
@@ -76,20 +68,11 @@ function timeNotDone(clip: ClipState): "reverse" | "freeze" | "curve" | undefine
   return time.reverse ? "reverse" : undefined;
 }
 
-/**
- * Whether a loop would repeat anything: only when the clip goes on past the end of its content.
- * Images that move do start over, so they are no problem.
- */
-function loopMatters(state: ProjectState, clip: ClipState): boolean {
-  if (!clip.loop) return false;
-  if (!["video", "audio", "sound"].includes(clip.source.kind)) return false;
-  try {
-    const { to } = clockRange(state, { ...clip, loop: false });
-    return to === undefined || compare(add(clipOffset(clip), parseTime(clip.duration)), to) > 0;
-  } catch {
-    return true;
-  }
-}
+/** Whether a clip is to start over and nobody can tell where: what it is has no known length. */
+const loopsNowhere = (state: ProjectState, clip: ClipState): boolean =>
+  clip.loop === true &&
+  ["video", "audio", "scene", "sound"].includes(clip.source.kind) &&
+  loopLength(state, clip) === undefined;
 
 /** Which tracks are seen and heard: an export has nothing of the others, so they change nothing. */
 export function outputsOf(timeline: TimelineState) {
@@ -198,7 +181,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
           );
         }
       }
-      if (loopMatters(state, clip)) report("unsupported-loop", subject, {}, part);
+      if (loopsNowhere(state, clip)) report("unsupported-loop", subject, {}, part);
       if (clip.draft === true) report("unsupported-draft", subject, {}, part);
     }
 

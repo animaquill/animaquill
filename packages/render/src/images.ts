@@ -12,10 +12,10 @@ import type { Picture } from "./picture.ts";
 /** An image file, opened. */
 export interface OpenedImage {
   /**
-   * What it shows when the clock of its clip reads this: the same at any moment, unless it moves.
-   * One that moves starts over when it ends with `loop`, and stays on its last frame without.
+   * What it shows at this second of it: the same at any moment, unless it moves. Past its end it
+   * stays on its last frame. Whether it starts over is for its clip to say, see `mediaTimeOf`.
    */
-  at(clock: number, loop: boolean): Promise<Picture>;
+  at(seconds: number): Promise<Picture>;
   /** Seconds that it takes once, when it moves. */
   readonly duration?: number;
   close(): void;
@@ -102,8 +102,8 @@ function openMoving(bytes: Uint8Array<ArrayBuffer>, animation: Animation): Opene
   );
   return {
     duration: animationLength(animation),
-    async at(clock, loop) {
-      const { frame, release } = await frames.hold(animationFrameAt(animation, clock, loop));
+    async at(seconds) {
+      const { frame, release } = await frames.hold(animationFrameAt(animation, seconds));
       return imagePicture(frame, release);
     },
     close() {

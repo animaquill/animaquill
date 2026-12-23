@@ -11,6 +11,8 @@ import {
   mediaAt,
   timeMapOf,
   timeOf,
+  loopLength,
+  mediaMapOf,
 } from "@animaquill/core";
 import { isAnimation, type Asset, type Transition, parseTime, toSeconds } from "@animaquill/schema";
 import { named, quoted } from "./context.ts";
@@ -55,12 +57,13 @@ const rounded = (value: number) => String(Math.round(value * 1000) / 1000);
 
 /**
  * How fast a clip with a speed goes and which seconds of its media it goes over, first to last.
- * Nothing for one at its own speed: its media is where its clock is.
+ * Nothing for one at its own speed: its media is where its clock is. Of one that starts over, where
+ * it starts, and how many seconds of its media each time around has.
  */
-function speedParts(clip: ClipState): readonly string[] {
+function speedParts(state: ProjectState, clip: ClipState): readonly string[] {
   const time = timeOf(clip);
   if (!time) return [];
-  const map = timeMapOf(clip);
+  const map = mediaMapOf(state, clip);
   let from: number;
   let to: number;
   try {
@@ -71,6 +74,8 @@ function speedParts(clip: ClipState): readonly string[] {
   }
   const [first, last] = [mediaAt(map, from), mediaAt(map, to)];
   if (time.speed === 0) return [`frozen@${rounded(first)}`];
+  // One that starts over keeps count of where it is in this too, at its own speed.
+  if (clip.loop && time.speed === 1 && !time.reverse) return [];
   const speed =
     typeof time.speed === "number"
       ? String(time.speed)
@@ -78,15 +83,18 @@ function speedParts(clip: ClipState): readonly string[] {
   return [
     `speed=${speed}`,
     ...(time.reverse ? ["reversed"] : []),
-    `media=${rounded(first)}..${rounded(last)}`,
+    ...(map?.loop === undefined
+      ? [`media=${rounded(first)}..${rounded(last)}`]
+      : [`media-start=${rounded(first)}`, `loop-length=${rounded(map.loop)}`]),
   ];
 }
 
 /**
  * Pairs of a second of the media of a clip and its moment on the timeline, where its speed changes
- * and at both ends: in between it goes evenly. Nothing for a clip without a speed.
+ * and at both ends: in between it goes evenly. Nothing for a clip without a speed. The seconds of
+ * one that starts over go on past its length, which the line says then.
  */
-export function mapLine(clip: ClipState): string | undefined {
+export function mapLine(state: ProjectState, clip: ClipState): string | undefined {
   const map = timeMapOf(clip);
   if (!map) return undefined;
   try {
@@ -101,7 +109,12 @@ export function mapLine(clip: ClipState): string | undefined {
       rounded(mediaAt(map, clock)),
       rounded(start + clock - offset),
     ]);
-    return `  map (seconds of its media, seconds on the timeline): ${JSON.stringify(pairs)}`;
+    const length = loopLength(state, clip);
+    const loops =
+      length === undefined
+        ? ""
+        : `; it starts over every ${rounded(toSeconds(length))} seconds of media: take off or add that until a second is within it`;
+    return `  map (seconds of its media, seconds on the timeline${loops}): ${JSON.stringify(pairs)}`;
   } catch {
     return undefined;
   }
@@ -119,7 +132,7 @@ export function clipLine(state: ProjectState, clip: ClipState): string {
     `${seconds(clip.start)}..${end(clip)}`,
     sourceText(clip.source),
     ...(clip.offset !== undefined ? [`offset=${seconds(clip.offset)}`] : []),
-    ...speedParts(clip),
+    ...speedParts(state, clip),
     ...(clip.loop ? ["loop"] : []),
     ...(clip.hidden ? ["hidden"] : []),
     ...(clip.draft ? ["draft"] : []),

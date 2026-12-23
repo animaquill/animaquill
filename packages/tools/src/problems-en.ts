@@ -83,7 +83,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "speed-changes-pitch": (p) =>
     `${str(p.count)} clips on this track have a speed, which changes their pitch in this editor version: faster is higher, slower is lower`,
   "unsupported-loop": () =>
-    "loop is not applied to video and sound by this editor version yet: the media does not start again",
+    "nothing says how long this is, so loop has no place to start again at: a scene or a sound says it with its parameter duration (seconds), a file has it once the editor has read it",
   "version-unlisted": (p) =>
     `this version is about ${str(p.missing)}, which animaquill.json does not list: nothing uses it`,
   "strings-unlisted": (p) =>

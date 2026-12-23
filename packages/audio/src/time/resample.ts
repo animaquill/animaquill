@@ -2,6 +2,7 @@ import type { SoundLayer } from "@animaquill/core";
 import { mediaAt, rateAt, takesBefore, type TimeMap } from "@animaquill/core/time-map";
 import { MIX_RATE, WHOLE } from "../engine/resample.ts";
 import { SampleStore, type DecodedChunk } from "../engine/samples.ts";
+import { looped } from "./loop.ts";
 import type { SoundReader } from "./reader.ts";
 
 /*
@@ -33,6 +34,9 @@ const MARGIN_SECONDS = 0.01;
 const BACKWARDS_SECONDS = 2;
 /** Further ahead than this, starting to read anew is quicker than reading through. */
 const SKIP_AHEAD_SECONDS = 5;
+
+/** A clip that reads this little of its media before it starts does not start over there. */
+const SEAM_TOLERANCE = 1e-6;
 
 let kernelTable: Float64Array | undefined;
 
@@ -71,7 +75,9 @@ class SourceWindow {
   readonly #source: SoundReader;
   /** Up to where in the source reading ever goes, in seconds. */
   readonly #to: number;
-  readonly store = new SampleStore();
+  /** Before this there is nothing in it. */
+  readonly #first: number;
+  readonly store: SampleStore;
   #chunks: AsyncIterator<DecodedChunk> | undefined;
   /** What was read, in seconds of the source. */
   #from = 0;
@@ -82,17 +88,21 @@ class SourceWindow {
   constructor(source: SoundReader, to: number) {
     this.#source = source;
     this.#to = to;
+    this.#first = source.endless ? Number.NEGATIVE_INFINITY : 0;
+    this.store = new SampleStore(this.#first);
   }
 
-  /** Has the source read from `from` up to `to`, in seconds. Before its start there is nothing. */
+  /** Has the source read from `from` up to `to`, in seconds. */
   async need(from: number, to: number, backwards: boolean): Promise<void> {
-    const low = Math.max(from - MARGIN_SECONDS, 0);
+    const low = Math.max(from - MARGIN_SECONDS, this.#first);
     const high = to + MARGIN_SECONDS;
-    if (high <= 0) return;
+    if (high <= this.#first) return;
     const before = low < this.#from;
     if (!this.#chunks || before || low - this.#read > SKIP_AHEAD_SECONDS) {
       await this.close();
-      const start = backwards ? Math.max(Math.min(low, high - BACKWARDS_SECONDS), 0) : low;
+      const start = backwards
+        ? Math.max(Math.min(low, high - BACKWARDS_SECONDS), this.#first)
+        : low;
       const end = backwards ? (before ? Math.max(this.#from, high) : high) : this.#to;
       this.#chunks = this.#source.read(start, end + MARGIN_SECONDS)[Symbol.asyncIterator]();
       this.#from = start;
@@ -102,7 +112,7 @@ class SourceWindow {
     const rate = store.rate;
     if (rate !== undefined) {
       const keep = backwards ? Math.ceil((high + BACKWARDS_SECONDS) * rate) : Infinity;
-      store.keepOnly(backwards ? 0 : Math.floor(low * rate), keep);
+      store.keepOnly(backwards ? this.#first : Math.floor(low * rate), keep);
     }
     while (this.#read < high) {
       const next = await this.#chunks.next();
@@ -253,7 +263,7 @@ export function retimed(source: SoundReader, map: TimeMap): SoundReader {
         }
         // What the kernel takes in around that, at any rate a file has.
         const around = (Math.max(fastest, 1) * 2 * ZERO_CROSSINGS) / 8000;
-        if (!(high >= low) || high + around < 0) continue;
+        if (!(high >= low) || (!source.endless && high + around < 0)) continue;
         await window.need(low - around, high + around, before);
         const rate = window.store.rate;
         if (rate !== undefined) {
@@ -271,6 +281,19 @@ export function retimed(source: SoundReader, map: TimeMap): SoundReader {
   return { key: `${source.key} ${JSON.stringify(map)}`, read };
 }
 
-/** A sound on the clock of its clip: its file as it is, or at the speed the clip has. */
-export const readerOf = ({ time }: Pick<SoundLayer, "time">, source: SoundReader): SoundReader =>
-  time ? retimed(source, time) : source;
+/**
+ * A sound on the clock of its clip: its file as it is, or at the speed the clip has, and starting
+ * over at its end where the clip loops.
+ */
+export function readerOf(
+  { time, start, end, offset }: Pick<SoundLayer, "time" | "start" | "end" | "offset">,
+  source: SoundReader,
+): SoundReader {
+  if (!time) return source;
+  if (time.loop === undefined) return retimed(source, time);
+  const { loop, ...once } = time;
+  const ends = [mediaAt(once, offset), mediaAt(once, offset + end - start)];
+  const again = looped(source, loop, Math.min(...ends) < -SEAM_TOLERANCE);
+  const isOwn = !once.knots && once.direction === 1 && once.speed === 1 && once.zero === 0;
+  return isOwn ? again : retimed(again, once);
+}

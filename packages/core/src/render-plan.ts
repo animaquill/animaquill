@@ -59,7 +59,7 @@ import {
 import type { SoundFade } from "./sound-fades.ts";
 import { madeSoundOf } from "./sound-plan.ts";
 import { stageOf, type Size } from "./view.ts";
-import { timeMapOf, type TimeMap } from "./clip-time.ts";
+import { type TimeMap, mediaMapOf } from "./clip-time.ts";
 
 /** What a picture goes onto, and what is around it there: black, or itself, blurred. */
 export interface OntoFrame {
@@ -186,11 +186,6 @@ export interface RenderLayer {
   /** How its media goes along its clock, see time-map.ts. Without it both are the same. */
   readonly time?: TimeMap;
   readonly source: LayerSource;
-  /**
-   * What it shows starts over when it ends, until the clip does. Only images that move do that so
-   * far: a video stays on its last frame, see `loopMatters`.
-   */
-  readonly loop?: true;
   /** How the clip box comes about and how the media goes in it. See boxOf. */
   readonly fit: "contain" | "cover" | "stretch" | "fixed";
   /** From nothing to the clip at its start, and from the clip to nothing at its end. */
@@ -573,7 +568,7 @@ function layerOf(
   const end = toSeconds(clipEnd(clip));
   const shows = joins.from !== undefined || joins.to !== undefined;
   const effects = plannedEffects(clip, state);
-  const time = timeMapOf(clip);
+  const time = mediaMapOf(state, clip);
   const layer: RenderLayer | undefined = source && {
     id: clip.id,
     start,
@@ -581,7 +576,6 @@ function layerOf(
     offset: toSeconds(clipOffset(clip)),
     ...(time && { time }),
     source,
-    ...(clip.loop && source.kind === "image" && { loop: true as const }),
     // A scene is laid out for its box, so there is nothing to keep in proportion.
     fit: scene ? "fixed" : fitOf(properties),
     ...(enter && { enter }),
@@ -900,7 +894,7 @@ function clipSounds(
       const fade = edgeFade(clip, "exit");
       if (fade) fades.push(fade);
     }
-    const time = timeMapOf(clip);
+    const time = mediaMapOf(state, clip);
     sounds.push({
       clip,
       track,

@@ -137,6 +137,85 @@ const colorsIn = (page: Page, picture: Buffer, places: readonly (readonly [numbe
     { base64: picture.toString("base64"), at: places },
   );
 
+/** The color that is most of each frame of the video that a project comes out as: 红, 绿 or 蓝. */
+async function exportedColors(page: Page, folder: string): Promise<string> {
+  await page.context().addInitScript(() => {
+    Object.assign(window, {
+      showSaveFilePicker: async ({ suggestedName }: { suggestedName: string }) =>
+        (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true }),
+    });
+  });
+  await page.reload();
+  await openProject(page, folder);
+  await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "导出", exact: true }).click();
+  const list = page.getByRole("list", { name: "导出列表" });
+  await page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: /正在导出|导出：/u })
+    .first()
+    .click();
+  await expect(list.getByRole("listitem").first()).toContainText("已完成", {
+    timeout: 90_000,
+  });
+  const base64 = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    for await (const [name, handle] of root.entries()) {
+      if (!name.endsWith(".mp4")) continue;
+      const bytes = new Uint8Array(
+        await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer(),
+      );
+      return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+    }
+    return "";
+  });
+  const input = new Input({
+    source: new BufferSource(Buffer.from(base64, "base64")),
+    formats: ALL_FORMATS,
+  });
+  const track = await input.getPrimaryVideoTrack();
+  const config = await track?.getDecoderConfig();
+  if (!track || !config) throw new Error("No video");
+  const packets = [];
+  for await (const { data, type, timestamp } of new EncodedPacketSink(track).packets())
+    packets.push({ data: Buffer.from(data).toString("base64"), type, timestamp });
+  const description = config.description as Uint8Array | undefined;
+  const colors = await page.evaluate(
+    async ({ packets: all, codec, extra }) => {
+      const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+      const found: [number, string][] = [];
+      const canvas = new OffscreenCanvas(1, 1);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      const decoder = new VideoDecoder({
+        output(frame) {
+          context?.drawImage(frame, 100, 100, 1, 1, 0, 0, 1, 1);
+          const [red = 0, green = 0, blue = 0] = context?.getImageData(0, 0, 1, 1).data ?? [];
+          const most = Math.max(red, green, blue);
+          const name = most === red ? "红" : most === green ? "绿" : "蓝";
+          found.push([frame.timestamp, name]);
+          frame.close();
+        },
+        error: (error) => console.warn(error),
+      });
+      decoder.configure({ codec, ...(extra && { description: bytes(extra) }) });
+      for (const { data, type, timestamp } of all)
+        decoder.decode(
+          new EncodedVideoChunk({ data: bytes(data), type, timestamp: timestamp * 1e6 }),
+        );
+      await decoder.flush();
+      return found.toSorted(([a], [b]) => a - b).map(([, name]) => name);
+    },
+    {
+      packets,
+      codec: config.codec,
+      extra: description && Buffer.from(description).toString("base64"),
+    },
+  );
+  return colors.join("");
+}
+
 test.describe("bringing them in", () => {
   test("takes all that this browser can decode, with their size", async ({ page }) => {
     const sizes: Readonly<Record<string, string>> = {
@@ -355,86 +434,28 @@ test.describe("images that move", () => {
 
     test("has every frame in its place in an exported video", async ({ page }) => {
       test.setTimeout(120_000);
-      await page.context().addInitScript(() => {
-        Object.assign(window, {
-          showSaveFilePicker: async ({ suggestedName }: { suggestedName: string }) =>
-            (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true }),
-        });
-      });
-      await page.reload();
-      await openProject(
+      const colors = await exportedColors(
         page,
         project([{ file: "moving.gif", start: "0", duration: "4", more: { loop: true } }]),
       );
-      await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-      await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
-      const dialog = page.getByRole("dialog");
-      await dialog.getByRole("button", { name: "导出", exact: true }).click();
-      const list = page.getByRole("list", { name: "导出列表" });
-      await page
-        .getByRole("contentinfo")
-        .getByRole("button", { name: /正在导出|导出：/u })
-        .first()
-        .click();
-      await expect(list.getByRole("listitem").first()).toContainText("已完成", {
-        timeout: 90_000,
-      });
-      const base64 = await page.evaluate(async () => {
-        const root = await navigator.storage.getDirectory();
-        for await (const [name, handle] of root.entries()) {
-          if (!name.endsWith(".mp4")) continue;
-          const bytes = new Uint8Array(
-            await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer(),
-          );
-          return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
-        }
-        return "";
-      });
-      const input = new Input({
-        source: new BufferSource(Buffer.from(base64, "base64")),
-        formats: ALL_FORMATS,
-      });
-      const track = await input.getPrimaryVideoTrack();
-      const config = await track?.getDecoderConfig();
-      if (!track || !config) throw new Error("No video");
-      const packets = [];
-      for await (const { data, type, timestamp } of new EncodedPacketSink(track).packets())
-        packets.push({ data: Buffer.from(data).toString("base64"), type, timestamp });
-      const description = config.description as Uint8Array | undefined;
-      const colors = await page.evaluate(
-        async ({ packets: all, codec, extra }) => {
-          const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
-          const found: [number, string][] = [];
-          const canvas = new OffscreenCanvas(1, 1);
-          const context = canvas.getContext("2d", { willReadFrequently: true });
-          const decoder = new VideoDecoder({
-            output(frame) {
-              context?.drawImage(frame, 100, 100, 1, 1, 0, 0, 1, 1);
-              const [red = 0, green = 0, blue = 0] = context?.getImageData(0, 0, 1, 1).data ?? [];
-              const most = Math.max(red, green, blue);
-              const name = most === red ? "红" : most === green ? "绿" : "蓝";
-              found.push([frame.timestamp, name]);
-              frame.close();
-            },
-            error: (error) => console.warn(error),
-          });
-          decoder.configure({ codec, ...(extra && { description: bytes(extra) }) });
-          for (const { data, type, timestamp } of all)
-            decoder.decode(
-              new EncodedVideoChunk({ data: bytes(data), type, timestamp: timestamp * 1e6 }),
-            );
-          await decoder.flush();
-          return found.toSorted(([a], [b]) => a - b).map(([, name]) => name);
-        },
-        {
-          packets,
-          codec: config.codec,
-          extra: description && Buffer.from(description).toString("base64"),
-        },
-      );
       // At 30 frames a second: 0.2, 0.3 and 0.5 seconds, four times.
       const once = ["红".repeat(6), "绿".repeat(9), "蓝".repeat(15)].join("");
-      expect(colors.join("")).toBe(once.repeat(4));
+      expect(colors).toBe(once.repeat(4));
+    });
+
+    test("goes round at twice its speed, every frame in its place", async ({ page }) => {
+      test.setTimeout(180_000);
+      const more = { loop: true, time: { speed: 2 } };
+      const folder = project([{ file: "moving.gif", start: "0", duration: "4", more }]);
+      // Each frame of the picture is 1/15 of a second of the file, which has 0.2, 0.3 and 0.5.
+      const once = ["红".repeat(3), "绿".repeat(5), "蓝".repeat(7)].join("");
+      expect(await exportedColors(page, folder)).toBe(once.repeat(8));
+      const colors: Readonly<Record<string, Color>> = { 红: RED, 绿: GREEN, 蓝: BLUE };
+      // Twice around, and at the end of it all.
+      for (const frame of [...Array(30).keys(), 104, 105, 119]) {
+        await goTo(page, `0:0${Math.floor(frame / 30)}/${String(frame % 30).padStart(2, "0")}`);
+        await expectColor(page, 320, 180, colors[once[frame % 15] as string] as Color);
+      }
     });
   });
 });

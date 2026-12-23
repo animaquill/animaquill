@@ -5,11 +5,14 @@ import { bezierProgress, clampToUnit, numberAt, sample, type Channel } from "./c
 import type { PlannedEffect, PlannedTransition, RenderLayer, RenderPlan } from "./render-plan.ts";
 import {
   TIME_TOLERANCE,
+  clockAt,
   clockOfScene,
   mediaAt,
   positionOfFrame,
   sceneFrameOf,
   type SceneTime,
+  lapOf,
+  mapOfLap,
 } from "./time-map.ts";
 
 export { effectOfPath } from "@animaquill/schema/effects";
@@ -155,9 +158,20 @@ export function frameInClip(
   return Number.isNaN(frame) ? 0 : frame;
 }
 
-/** What the scene of a layer needs to know of its speed. Nothing where it has none. */
-export const sceneTimeOf = (layer: Pick<RenderLayer, "offset" | "time">): SceneTime | undefined =>
-  layer.time && { map: layer.time, clock: layer.offset };
+/**
+ * What the scene of a layer needs to know of its speed. Nothing where it has none. A scene only
+ * knows of one time around, the one it is in at this moment: whoever plays it starts it over.
+ */
+export function sceneTimeOf(
+  layer: Pick<RenderLayer, "offset" | "start" | "time">,
+  time: number,
+): SceneTime | undefined {
+  const map = layer.time;
+  if (!map) return undefined;
+  if (map.loop === undefined) return { map, clock: layer.offset };
+  const lap = lapOf(map, clockOf(layer, time));
+  return { map: mapOfLap(map, lap), clock: layer.offset, end: map.loop };
+}
 
 /** Where the scene of a layer is at a moment on the timeline, see `scenePositionOf`. */
 export function scenePositionAt(
@@ -165,18 +179,24 @@ export function scenePositionAt(
   time: number,
   fps: { readonly num: number; readonly den: number },
 ): number {
-  const mapped = sceneTimeOf(layer);
+  const mapped = sceneTimeOf(layer, time);
   if (!mapped) return sceneFrameOf(clockOf(layer, time), fps);
   return positionOfFrame(mapped, frameInClip(layer, time, fps), fps);
 }
 
-/** When on the timeline a scene is on this frame of its own: the other way around. */
+/** When on the timeline a scene is on this frame of its own first: the other way around. */
 export function momentOfSceneFrame(
   layer: Pick<RenderLayer, "offset" | "start" | "time">,
   frame: number,
   fps: { readonly num: number; readonly den: number },
 ): number {
-  const clock = clockOfScene(sceneTimeOf(layer), (frame * fps.den) / fps.num);
+  const [second, map] = [(frame * fps.den) / fps.num, layer.time];
+  let clock = clockOfScene(sceneTimeOf(layer, layer.start), second);
+  // The time around that the clip starts in is past it by then: the next one gets there.
+  if (map?.loop !== undefined && clock < layer.offset) {
+    const next = lapOf(map, layer.offset) + map.direction;
+    clock = clockAt(map, second + next * map.loop) ?? clock;
+  }
   return layer.start - layer.offset + clock;
 }
 

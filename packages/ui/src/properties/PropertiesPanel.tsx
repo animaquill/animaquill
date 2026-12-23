@@ -1,7 +1,6 @@
 import {
   SCENE_OBJECT_TYPES,
   effectsOf,
-  isMovingImage,
   objectsOf,
   EFFECT_OBJECT_TYPES,
   type ClipState,
@@ -328,7 +327,6 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   const { store } = useSession();
   const { box, objects } = selected;
   const blocked = useBlocked(rows, [box.id]);
-  const state = useProject(store);
   const byId = new Map(objects.map((object) => [object.id, object]));
   const { kind } = box.clip.source;
   const kindName = kindNameOf(t, box.clip);
@@ -361,9 +359,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
         {...holdsProperties(box.id)}
       >
         {kind === "color" && <ColorRow clips={[box.id]} readOnly={blocked !== undefined} />}
-        {state && isMovingImage(state, box.clip) && (
-          <LoopRow clip={box.clip} readOnly={blocked !== undefined} />
-        )}
+        <LoopRow clip={box.clip} sound={sound?.box.clip} readOnly={blocked !== undefined} />
         {sections.map((section, index) => (
           // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
           <Section

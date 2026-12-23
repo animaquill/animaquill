@@ -231,7 +231,7 @@ async function imagePictureOf(
   const opening = imageOf(id, file);
   const image = await opening;
   try {
-    return await image?.at(mediaTimeOf(layer, seconds), layer.loop === true);
+    return await image?.at(mediaTimeOf(layer, seconds));
   } catch (error) {
     // Let go of meanwhile, for another file: the next frame has that one.
     if (images.get(id) !== opening) return undefined;
@@ -1425,7 +1425,7 @@ const momentsOf = (duration: number, count: number): readonly number[] =>
 async function makeImageStrip(image: OpenedImage, count: number, height: number) {
   let strip: OffscreenCanvas | undefined;
   for (const [slot, moment] of momentsOf(image.duration ?? 0, count).entries()) {
-    const picture = await image.at(moment, false);
+    const picture = await image.at(moment);
     try {
       const width = Math.max(Math.round((height * picture.width) / picture.height), 1);
       strip ??= new OffscreenCanvas(width * count, height);

@@ -690,7 +690,8 @@ export const OPERATION_TEXTS = {
     "What it shows or plays now; its track has to hold the kind.",
   "ops.clip.update.fields.changes.offset":
     "Reading of the clip's clock at its first frame, seconds; keyframes are on that clock, so they stay with the picture.",
-  "ops.clip.update.fields.changes.loop": "true plays the media again from its start when it ends.",
+  "ops.clip.update.fields.changes.loop":
+    'true plays the media again from its start when it ends (a video, sound or scene with a known length; topic "howto/loop").',
   "ops.clip.update.fields.changes.hidden": "true leaves the clip out of the picture and the sound.",
   "ops.clip.update.fields.changes.draft": "true marks it a sketch to look at an idea.",
   "ops.clip.update.fields.changes.link":

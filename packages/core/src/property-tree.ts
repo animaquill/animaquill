@@ -14,7 +14,7 @@ import {
   type ValueType,
 } from "@animaquill/schema";
 import { componentsOf } from "./components.ts";
-import { mediaAt, timeMapOf } from "./clip-time.ts";
+import { mediaAt, timeMapOf, type TimeMap } from "./clip-time.ts";
 import { sample } from "./curve.ts";
 import {
   clipEnd,
@@ -432,10 +432,15 @@ function isPresent(object: ObjectDescriptor, clip: ClipState, clock: number): bo
  * Whether an object of a clip is there at a reading of the clock of the clip. It does not say
  * anything about the clip, or about the parents of the object.
  */
-export function objectIsHere(object: ObjectDescriptor, clip: ClipState, clock: number): boolean {
+export function objectIsHere(
+  object: ObjectDescriptor,
+  clip: ClipState,
+  clock: number,
+  map = timeMapOf(clip),
+): boolean {
   const { spans } = object;
   // Spans are in the time of the scene, which is the clock of the clip only at its own speed.
-  const at = spans && mediaAt(timeMapOf(clip), clock);
+  const at = spans && mediaAt(map, clock);
   if (at !== undefined && !spans?.some(([from, to]) => at >= from && at < to)) return false;
   return isPresent(object, clip, clock);
 }
@@ -451,6 +456,8 @@ export interface ListFilter {
   readonly always?: (id: string) => boolean;
   /** What people are looking for. A name that fits brings what is under it along. */
   readonly matches?: (node: TreeNode) => boolean;
+  /** Which second of its media a clip shows, see `mediaMapOf`. Without it, by its speed alone. */
+  readonly mapOf?: (clip: ClipState) => TimeMap | undefined;
 }
 
 interface Listing {
@@ -510,7 +517,7 @@ function listedChild(node: ClipChild, listing: Listing, inherited: boolean): Cli
     node.kind === "object" &&
     !orphans &&
     here.filter.range === "here" &&
-    !objectIsHere(node.object, clip, clock);
+    !objectIsHere(node.object, clip, clock, filter.mapOf?.(clip));
   const below = orphans ? { ...here, away: false } : isGone ? { ...here, away: true } : here;
   const children = listedChildren<ClipChild>(node.children, below, found);
   if (children.length === 0) return undefined;

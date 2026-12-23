@@ -102,16 +102,14 @@ describe("a picture that moves", () => {
     expect(animationOf(gif, "gif")?.delays).toEqual([100, 100, 100]);
   });
 
-  it("shows the frame of a moment, and starts over only with loop", () => {
+  it("shows the frame of a moment, and the last one past its end", () => {
     const moving = { delays: [200, 300, 500] };
-    const at = (seconds: number, loop = false) => animationFrameAt(moving, seconds, loop);
+    const at = (seconds: number) => animationFrameAt(moving, seconds);
     expect([-1, 0, 0.19, 0.2, 0.49, 0.5, 0.99, 1, 7].map((s) => at(s))).toEqual([
       0, 0, 0, 1, 1, 2, 2, 2, 2,
     ]);
-    expect([-1, 0.99, 1, 1.2, 1.5, 3].map((s) => at(s, true))).toEqual([0, 2, 0, 1, 2, 0]);
     // Sums of floats come out a little short.
     expect(at(0.2 - 1e-9)).toBe(1);
-    expect(at(1 - 1e-9, true)).toBe(0);
   });
 });
 

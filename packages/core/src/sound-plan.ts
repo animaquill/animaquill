@@ -14,7 +14,7 @@ import {
   clipOffset,
   entryOf,
   paramOf,
-  statedSoundLength,
+  statedLength,
   type ClipState,
   type ProjectState,
 } from "./model.ts";
@@ -77,7 +77,7 @@ const seedOf = (value: Value | undefined, sound: string) =>
  * first half another sound, which is why the editor writes the length down when it places one.
  */
 const lengthOf = (state: ProjectState, clip: ClipState) =>
-  statedSoundLength(state, clip) ?? toSeconds(reachOf(clip));
+  statedLength(state, clip) ?? toSeconds(reachOf(clip));
 
 /** The latest second of its media that a clip gets to. */
 function reachOf(clip: ClipState): Rational {

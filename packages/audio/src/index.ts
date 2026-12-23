@@ -36,6 +36,7 @@ export {
   type ToMixer,
 } from "./mix-port.ts";
 export { createPitchKeeper, semitonesFor, type PitchKeeper } from "./pitch.ts";
+export { SEAM_SECONDS, looped } from "./time/loop.ts";
 export { fileReader, type SoundReader } from "./time/reader.ts";
 export { FASTEST_HEARD, readerOf, retimed } from "./time/resample.ts";
 export { computePeaks, PEAKS_PER_SECOND } from "./peaks.ts";

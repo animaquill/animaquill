@@ -156,19 +156,13 @@ export const animationLength = ({ delays }: Pick<Animation, "delays">): number =
   delays.reduce((sum, delay) => sum + delay, 0) / 1000;
 
 /** Which frame shows at a moment, in seconds from its start; before it the first, after it the last. */
-export function animationFrameAt(
-  { delays }: Pick<Animation, "delays">,
-  seconds: number,
-  loop: boolean,
-): number {
+export function animationFrameAt({ delays }: Pick<Animation, "delays">, seconds: number): number {
   // A moment a little short of a frame, as sums of floats are, is that frame.
   const moment = Math.max(seconds, 0) * 1000 + 0.001;
-  const length = animationLength({ delays }) * 1000;
-  const within = loop ? moment % length : moment;
   let end = 0;
   for (const [frame, delay] of delays.entries()) {
     end += delay;
-    if (within < end) return frame;
+    if (moment < end) return frame;
   }
   return delays.length - 1;
 }

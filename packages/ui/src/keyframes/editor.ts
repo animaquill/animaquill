@@ -7,6 +7,7 @@ import {
   clipNodeOf,
   clipOffset,
   clipStart,
+  mediaMapOf,
   componentOf,
   componentSpecOf,
   effectiveProperties,
@@ -1013,10 +1014,12 @@ export class KeyframeEditor {
     const moment = frameTime(this.#listedFrame, model.rate);
     const seconds = this.#listedFrame / model.rate.fps;
     const wanted = query.toLowerCase();
+    const { state } = this;
     const filter = {
       range,
       moment,
       always: (id: string) => pinned.has(id) || selection.has(id),
+      mapOf: (clip: ClipState) => state && mediaMapOf(state, clip),
       ...(wanted === ""
         ? {}
         : { matches: (node: TreeNode) => this.#searchNameOf(node).includes(wanted) }),

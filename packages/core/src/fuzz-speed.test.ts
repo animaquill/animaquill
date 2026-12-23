@@ -89,6 +89,7 @@ function randomProject(random: Random): ProjectStore {
         duration: frames(duration),
         ...(own > 0 && { offset: frames(own) }),
         source,
+        ...(!still && kind !== "caption" && random.chance(0.15) && { loop: true }),
         ...(kind !== "caption" &&
           random.chance(0.6) && {
             properties: {

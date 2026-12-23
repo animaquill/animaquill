@@ -1,10 +1,12 @@
 import { createProject, writeProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { handleOf } from "./joins.ts";
-import { clockRange, isTimeless } from "./clip-time.ts";
+import { canLoop, clockRange, isTimeless } from "./clip-time.ts";
 import { isMovingImage, type ClipState } from "./model.ts";
-import { buildRenderPlan } from "./render-plan.ts";
+import { unsupportedProblems } from "./problems/unsupported.ts";
+import { buildRenderPlan, type RenderLayer } from "./render-plan.ts";
 import { ProjectStore } from "./store.ts";
+import { mediaTimeOf } from "./view.ts";
 
 /** An image that moves has a length, and is edited as a video is; one that stands still has none. */
 
@@ -36,6 +38,9 @@ function open(clip: object, info: object = { duration: "1" }) {
   const now = () => store.getState().timelines["main"]?.clips["gif"] as ClipState;
   return { store, trim, now };
 }
+
+const layerOf = (store: ProjectStore) =>
+  buildRenderPlan(store.getState(), "main")?.layers[0] as RenderLayer;
 
 describe("an image that moves", () => {
   it("cannot go before its start, and stays on its last frame past its end", () => {
@@ -88,13 +93,59 @@ describe("an image that moves", () => {
     const { store, trim, now } = open({ loop: true });
     expect(trim({ end: "9" })).toBe("ok");
     expect(clockRange(store.getState(), now()).to).toBeUndefined();
-    expect(buildRenderPlan(store.getState(), "main")?.layers[0]?.loop).toBe(true);
+    expect(layerOf(store).time).toEqual({ zero: 0, direction: 1, speed: 1, loop: 1 });
+  });
+
+  it("goes faster, and starts over then also", () => {
+    const { store, trim, now } = open({ duration: "4", loop: true });
+    const run = (type: string, params: object) =>
+      store.execute({ type, params: { timeline: "main", ...params } } as Parameters<
+        typeof store.execute
+      >[0]);
+    // Which second of the file shows at these moments, over all clips there are.
+    const shown = (...moments: number[]) =>
+      moments.map((moment) => {
+        const layers = buildRenderPlan(store.getState(), "main")?.layers ?? [];
+        const layer = layers.find(({ start, end }) => moment >= start && moment < end);
+        return layer && Number(mediaTimeOf(layer, moment).toFixed(6));
+      });
+    expect(run("clip.setSpeed", { clips: ["gif"], speed: 2 }).ok).toBe(true);
+    expect(now()).toMatchObject({ duration: "2", time: { speed: 2 }, loop: true });
+    expect(trim({ end: "10" })).toBe("ok");
+    expect(shown(2, 2.1, 2.45, 2.5, 3.2, 9.9)).toEqual([0, 0.2, 0.9, 0, 0.4, 0.8]);
+    // To the left of its start the end of the time around before shows.
+    expect(trim({ start: "1.8" })).toBe("ok");
+    expect(shown(1.8, 2, 9.9)).toEqual([0.6, 0, 0.8]);
+    expect(run("clip.split", { clip: "gif", at: "2.7" }).ok).toBe(true);
+    expect(shown(1.8, 2.45, 2.7, 9.9)).toEqual([0.6, 0.9, 0.4, 0.8]);
+    expect(run("clip.slip", { clips: ["gif"], by: "0.1" }).ok).toBe(true);
+    expect(shown(1.8, 2.7)).toEqual([0.8, 0.4]);
+    expect(unsupportedProblems(store.getState())).toEqual([]);
+  });
+
+  it("goes slower without loop, and stays on its last frame however long it is", () => {
+    const { store, trim, now } = open({});
+    const slower = { timeline: "main", clips: ["gif"], speed: 0.5 };
+    expect(store.execute({ type: "clip.setSpeed", params: slower }).ok).toBe(true);
+    expect(now().duration).toBe("2");
+    expect(trim({ start: "1.5" })).toBe("source-start");
+    expect(trim({ end: "9" })).toBe("ok");
+    expect(mediaTimeOf(layerOf(store), 3)).toBe(0.5);
+    expect(handleOf(store.getState(), now(), "after")).toEqual({ n: 0n, d: 1n });
   });
 
   it("is something else than one that stands still, which has no end", () => {
     const { store, trim, now } = open({}, { width: 4, height: 3 });
     expect(isTimeless(store.getState(), now())).toBe(true);
     expect(trim({ start: "0", end: "9" })).toBe("ok");
-    expect(buildRenderPlan(store.getState(), "main")?.layers[0]).not.toHaveProperty("loop");
+    const faster = { timeline: "main", clips: ["gif"], speed: 2 };
+    const failed = store.execute({ type: "clip.setSpeed", params: faster });
+    expect(!failed.ok && failed.error.params).toMatchObject({ rule: "speed-kind", kind: "image" });
+    expect(canLoop(store.getState(), now())).toBe(false);
+    expect(canLoop(open({}).store.getState(), now())).toBe(true);
+    // One that says so anyway stands still all the same, and that is no problem.
+    const looping = open({ loop: true }, { width: 4, height: 3 });
+    expect(layerOf(looping.store)).not.toHaveProperty("time");
+    expect(unsupportedProblems(looping.store.getState())).toEqual([]);
   });
 });

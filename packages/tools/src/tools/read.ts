@@ -627,7 +627,7 @@ export const objectRead: ToolDefinition<z.output<typeof ObjectParams>> = {
           lines.push(JSON.stringify(value));
         }
         if (unset.length > 0) lines.push(`  not set: ${unset.join(", ")}`);
-        const map = args.fields === undefined && each.clip && mapLine(each.clip);
+        const map = args.fields === undefined && each.clip && mapLine(state, each.clip);
         if (map) lines.push(map);
         if (each.clip?.source.kind === "scene" && args.fields === undefined) {
           lines.push(sceneProperties(call, state, each.clip));

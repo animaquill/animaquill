@@ -3,7 +3,7 @@ import {
   buildAudioPlan,
   fadesGainAt,
   gainAt,
-  mediaAt,
+  stretchesOf,
   trackGainAt,
   type MixPlan,
   type MixSound,
@@ -157,24 +157,26 @@ export function soundLevels(
     if (time && !time.knots && time.speed === 0) continue;
     const soundStart = sound.start;
     const shift = sound.offset - soundStart;
+    let loudest = 0;
+    const look = (low: number, high: number) => {
+      const slot = Math.floor(low * perSecond);
+      const stop = Math.max(Math.floor(high * perSecond), slot + 1);
+      let index = slot > 0 ? Math.floor(slot / size) : 0;
+      const past = Math.min(Math.ceil(stop / size), level.length);
+      for (; index < past; index += 1) {
+        const value = level[index] as number;
+        if (value > loudest) loudest = value;
+      }
+    };
     for (let x = first; x < last; x += 1) {
       const t0 = start + x * perPixel;
       const t1 = t0 + perPixel;
       const before = t0 > soundStart ? t0 : soundStart;
       const after = t1 < soundEnd ? t1 : soundEnd;
-      const [mediaBefore, mediaAfter] = time
-        ? [mediaAt(time, shift + before), mediaAt(time, shift + after)]
-        : [shift + before, shift + after];
-      const low = Math.min(mediaBefore, mediaAfter);
-      const slot = Math.floor(low * perSecond);
-      const stop = Math.max(Math.floor(Math.max(mediaBefore, mediaAfter) * perSecond), slot + 1);
-      let index = slot > 0 ? Math.floor(slot / size) : 0;
-      const past = Math.min(Math.ceil(stop / size), level.length);
-      let loudest = 0;
-      for (; index < past; index += 1) {
-        const value = level[index] as number;
-        if (value > loudest) loudest = value;
-      }
+      loudest = 0;
+      if (!time) look(shift + before, shift + after);
+      else
+        for (const [low, high] of stretchesOf(time, shift + before, shift + after)) look(low, high);
       if (loudest === 0) continue;
       const middle = (before + after) / 2;
       const gain = gainAt(sound, middle) * trackGainAt(track, middle);

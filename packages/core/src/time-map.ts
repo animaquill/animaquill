@@ -36,7 +36,12 @@ export interface TimeMap {
   readonly knots?: readonly SpeedKnot[];
   /** Where `zero` is between the knots, on their clock. */
   readonly start?: number;
+  /** How long the media is where it starts over at its end, again and again, either way. */
+  readonly loop?: number;
 }
+
+/** The clock and the media as one: what a clip without a speed has. */
+export const OWN_SPEED: TimeMap = { zero: 0, direction: 1, speed: 1 };
 
 /**
  * Between two knots the speed goes from one to the other along an S: with `u` from 0 to 1 over the
@@ -134,16 +139,101 @@ export function mapOfTime(time: ClipTime): TimeMap {
   return map;
 }
 
-/** Which second of its media a clip is at when its clock reads this. */
-export function mediaAt(map: TimeMap | undefined, clock: number): number {
-  if (!map) return clock;
-  const { zero, direction, speed, knots, start = 0 } = map;
+/** The same without starting over, which is how much of the media went by. */
+function wayAt({ zero, direction, speed, knots, start = 0 }: TimeMap, clock: number): number {
   return knots ? knotMediaOf(knots, start + direction * clock) : zero + direction * speed * clock;
 }
 
 /**
+ * Which time around media of this length is when so much of it went by: 0 for the first one, less
+ * than zero before it. The end of one is the start of the next, except where `before` is so, see
+ * `takesBefore`.
+ */
+export function lapAt(media: number, length: number, before = false): number {
+  const lap = before
+    ? Math.ceil((media - TIME_TOLERANCE) / length) - 1
+    : Math.floor((media + TIME_TOLERANCE) / length);
+  return Number.isFinite(lap) ? lap : 0;
+}
+
+/** Which second of media of this length shows when it starts over at its end, again and again. */
+export function loopedMedia(media: number, length: number, before = false): number {
+  const inside = media - lapAt(media, length, before) * length;
+  return Math.min(Math.max(inside, 0), length);
+}
+
+/** Which second of its media a clip is at when its clock reads this. */
+export function mediaAt(map: TimeMap | undefined, clock: number): number {
+  if (!map) return clock;
+  const media = wayAt(map, clock);
+  return map.loop === undefined ? media : loopedMedia(media, map.loop, takesBefore(map));
+}
+
+/** Which time around a clip is when its clock reads this, see `lapAt`. */
+export const lapOf = (map: TimeMap, clock: number): number =>
+  map.loop === undefined ? 0 : lapAt(wayAt(map, clock), map.loop, takesBefore(map));
+
+/**
+ * A map of one time around only: where that one is, it says what the whole does, and it goes on
+ * past both ends. Whoever cannot start over by itself goes along one of these after the other.
+ */
+export function mapOfLap(map: TimeMap, lap: number): TimeMap {
+  const { loop, ...rest } = map;
+  if (loop === undefined) return map;
+  const by = lap * loop;
+  return {
+    ...rest,
+    zero: map.zero - by,
+    ...(map.knots && { knots: map.knots.map((knot) => ({ ...knot, media: knot.media - by })) }),
+  };
+}
+
+/**
+ * Which stretches of the media go by between two readings of the clock, each from its earlier to
+ * its later second: one, or two where it starts over in between, or all of it.
+ */
+export function stretchesOf(
+  map: TimeMap | undefined,
+  from: number,
+  to: number,
+): readonly (readonly [number, number])[] {
+  if (!map) return [[from, to]];
+  const ways = [wayAt(map, from), wayAt(map, to)];
+  const [low, high] = [Math.min(...ways), Math.max(...ways)];
+  if (map.loop === undefined) return [[low, high]];
+  if (high - low >= map.loop) return [[0, map.loop]];
+  const [first, last] = [loopedMedia(low, map.loop), loopedMedia(high, map.loop, true)];
+  if (first <= last) return [[first, last]];
+  // Hardly anything, right where it starts over, is what it starts with.
+  if (high - low < TIME_TOLERANCE) return [[first, first]];
+  return [
+    [0, last],
+    [first, map.loop],
+  ];
+}
+
+/**
+ * Where on its clock the media of a clip starts over, between two readings of it but not on them,
+ * in order. For what gets drawn, ask for the part that is on the screen: a short sound can start
+ * over very often.
+ */
+export function seamsOf(map: TimeMap | undefined, from: number, to: number): readonly number[] {
+  if (map?.loop === undefined || (!map.knots && map.speed === 0)) return [];
+  const length = map.loop;
+  const ways = [wayAt(map, from), wayAt(map, to)];
+  const last = Math.floor(Math.max(...ways) / length);
+  const seams: number[] = [];
+  for (let lap = Math.ceil(Math.min(...ways) / length); lap <= last; lap += 1) {
+    const clock = clockAt(map, lap * length) as number;
+    if (clock > from + TIME_TOLERANCE && clock < to - TIME_TOLERANCE) seams.push(clock);
+  }
+  return map.direction === 1 ? seams : seams.toReversed();
+}
+
+/**
  * What the clock reads when a clip is at this second of its media. Undefined for one that stands
- * still, which is at one second all the time.
+ * still, which is at one second all the time. For one that starts over, the first time around goes
+ * from 0 up to its length, and the ones after it on from there.
  */
 export function clockAt(map: TimeMap | undefined, media: number): number | undefined {
   if (!map) return media;
@@ -219,14 +309,22 @@ export function scenePositionOf(
 export interface SceneTime {
   readonly map: TimeMap;
   readonly clock: number;
+  /** The second of the scene that it starts over at, which it never gets to by itself. */
+  readonly end?: number;
 }
 
 /** Where a scene with a speed is on a frame of the picture, counted from the start of its clip. */
-export const positionOfFrame = (
-  { map, clock }: SceneTime,
+export function positionOfFrame(
+  { map, clock, end }: SceneTime,
   frame: number,
   fps: { readonly num: number; readonly den: number },
-): number => scenePositionOf(map, clock + (frame * fps.den) / fps.num, fps);
+): number {
+  const position = scenePositionOf(map, clock + (frame * fps.den) / fps.num, fps);
+  if (end === undefined) return position;
+  // Whoever plays it starts it over there, and until that happens it waits on its last frame.
+  const frames = (end * fps.num) / fps.den - TIME_TOLERANCE;
+  return position < frames ? position : Math.max(Math.ceil(frames) - 1, 0);
+}
 
 /**
  * What the clock of the clip reads when its scene is at this second: what the clip holds for the

@@ -527,6 +527,16 @@ describe("following the time", () => {
     expect(hosts[0]?.durations.at(-1)).toBe(9);
   });
 
+  it("ends where it starts over, when it gets that far", () => {
+    const { scenes, hosts } = setup();
+    const time = { zero: 0, direction: 1 as const, speed: 1, loop: 4 };
+    scenes.follow(planOf(layer("a", { time })), 12);
+    scenes.handle(CONTENT);
+    expect(hosts[0]?.options.load.duration).toBe(4);
+    scenes.follow(planOf(layer("a", { time, end: 13 })), 12);
+    expect(hosts[0]?.durations.at(-1)).toBe(3);
+  });
+
   it("goes back like it goes forward", () => {
     const { scenes, hosts, plan } = showing();
     scenes.follow(plan, 15);
@@ -542,6 +552,34 @@ describe("following the time", () => {
     scenes.follow(plan, 13);
     expect(hosts[0]?.seeks.length).toBe(before);
     expect(hosts[0]?.plays).toHaveLength(1);
+  });
+
+  it("starts over where the clip loops, and goes on by itself from there", () => {
+    const { scenes, hosts } = setup();
+    const time = { zero: 0, direction: 1 as const, speed: 1, loop: 2 };
+    const plan = planOf(layer("a", { time }));
+    scenes.handle(CONTENT);
+    scenes.follow(plan, 10);
+    hosts[0]?.ready();
+    scenes.handle({ type: "play", seconds: 11, at: 1000, rate: 1, jump: true });
+    expect(hosts[0]?.seeks.at(-1)).toBe(30);
+    scenes.follow(plan, 11.9);
+    expect(hosts[0]?.plays).toHaveLength(1);
+    expect(hosts[0]?.plays[0]).toMatchObject({ frame: 30, time: { clock: 0, end: 2 } });
+    // Its end came by: from the start again, by the same base.
+    scenes.follow(plan, 12.1);
+    expect(hosts[0]?.seeks.at(-1)).toBe(3);
+    expect(hosts[0]?.plays).toHaveLength(2);
+    expect(hosts[0]?.plays[1]).toMatchObject({
+      frame: 30,
+      at: 1000,
+      time: { map: { zero: -2, speed: 1 }, end: 2 },
+    });
+    scenes.follow(plan, 13);
+    expect(hosts[0]?.plays).toHaveLength(2);
+    // A correction of the time is for where it is by then.
+    scenes.handle({ type: "play", seconds: 13, at: 3000, rate: 1, jump: false });
+    expect(hosts[0]?.plays[2]).toMatchObject({ frame: 90, at: 3000, time: { map: { zero: -2 } } });
   });
 
   it("a correction only corrects", () => {
@@ -1689,5 +1727,8 @@ describe("how well a scene keeps up", () => {
     expect(paceOf(fast, 11, 120, fps)).toEqual({ wanted: 30, shown: 30 });
     expect(paceOf(fast, 11, 112, fps)).toEqual({ wanted: 30, shown: 28 });
     expect(paceOf(layer("a"), 11, 28, fps)).toEqual({ wanted: 30, shown: 28 });
+    // It just started over, and shows its last picture still.
+    const loop = layer("a", { time: { zero: 0, direction: 1, speed: 1, loop: 1 } });
+    expect(paceOf(loop, 12, 29, fps)).toEqual({ wanted: 60, shown: 59 });
   });
 });

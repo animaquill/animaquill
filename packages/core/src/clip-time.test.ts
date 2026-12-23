@@ -249,5 +249,10 @@ describe("when a scene was on a frame of its own", () => {
     const fast = { start: 10, offset: 1, time };
     expect(momentOfSceneFrame(fast, 90, fps)).toBeCloseTo(10.5, 9);
     expect(scenePositionAt(fast, 10.5, fps)).toBe(90);
+    // Over again every four seconds, from its third one on: its second is only there the next time.
+    const again = { start: 10, offset: 3, time: { ...mapOfTime({ speed: 1 }), loop: 4 } };
+    expect(momentOfSceneFrame(again, 90, fps)).toBeCloseTo(10, 9);
+    expect(momentOfSceneFrame(again, 30, fps)).toBeCloseTo(12, 9);
+    expect(scenePositionAt(again, 12, fps)).toBe(30);
   });
 });
