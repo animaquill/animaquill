@@ -164,6 +164,39 @@ describe("an open project of the browser", () => {
     await vi.waitFor(() => expect(clipOnDisk()?.properties?.["transform.x"]).toBeDefined());
   });
 
+  it("has the files that came in while it moved too, and those that changed", async () => {
+    const browser = browserOf();
+    const workbench = windowOf(browser);
+    const { key, store } = await browserProject(browser, workbench);
+    const late = new Blob(["搬的时候才来的"]);
+    const other = new Blob(["换过的图"]);
+    const [lateHash, otherHash] = [await hashFile(late), await hashFile(other)];
+    let done: Promise<void> | undefined;
+    // The first file is copied, and the AI goes on with the project meanwhile.
+    browser.disk.onNext("written", `${AT}/assets/图.png`, () => {
+      done = (async () => {
+        const media = browser.library.media(key);
+        await media.put(lateHash, late);
+        await media.put(otherHash, other);
+        const asset = { kind: "image", path: "assets/后来.png", hash: lateHash, size: late.size };
+        expect(store.execute({ type: "asset.add", params: { id: "late", asset } }).ok).toBe(true);
+        const changes = { hash: otherHash, size: other.size };
+        expect(
+          store.execute({ type: "asset.update", params: { asset: "asset_pic", changes } }).ok,
+        ).toBe(true);
+      })();
+    });
+    browser.disk.chooseNext(HOME);
+    expect(await workbench.moveToFolder()).toBe(true);
+    expect(done).toBeDefined();
+    await done;
+    expect(browser.disk.text(`${AT}/assets/后来.png`)).toBe("搬的时候才来的");
+    expect(browser.disk.text(`${AT}/assets/图.png`)).toBe("换过的图");
+    await written(workbench);
+    await workbench.projectFolders?.assetsChecked();
+    expect(workbench.problems.getSnapshot().problems).toEqual([]);
+  });
+
   it("goes into a folder of its own in the place people choose", async () => {
     const browser = browserOf();
     browser.disk.write(`${HOME}/README.md`, "# 说明");

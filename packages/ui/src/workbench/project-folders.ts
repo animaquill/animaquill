@@ -30,7 +30,7 @@ import {
   type ProjectOrganizer,
   type ProjectPresence,
 } from "@animaquill/host";
-import { looksLikeMedia } from "@animaquill/media";
+import { looksLikeMedia, isSameHash } from "@animaquill/media";
 import type { Asset, Problem } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import type { FailedFile } from "../media/import-report.ts";
@@ -230,6 +230,14 @@ function listOf(t: TFunction, title: string, items: readonly string[]): DialogDe
     items: more > 0 ? [...listed, t("transfer.andMore", { count: more })] : listed,
   };
 }
+
+/** The hash of the file at the path of every asset, as the project has them now. */
+const hashesOf = (store: ProjectStore): ReadonlyMap<string, string> =>
+  new Map(
+    Object.values(store.getState().assets ?? {}).flatMap(({ path, hash }) =>
+      hash === undefined ? [] : [[path, hash] as const],
+    ),
+  );
 
 /** What is wrong with a file, the way the import says it. */
 const problemText = (t: TFunction, { file, path, message }: Problem): string =>
@@ -507,13 +515,29 @@ export class ProjectFolders {
    * the folder, at the path of the asset, where nothing is now.
    */
   async #restoreCopy(current: Current, asset: string, path: string): Promise<void> {
-    const { notifications, projects, assetFiles, t } = this.#options;
+    const { projects } = this.#options;
+    const hash = current.store.getState().assets?.[asset]?.hash;
+    const copy =
+      hash === undefined
+        ? undefined
+        : await projects
+            .media(current.record.id)
+            .get(hash)
+            .catch(() => undefined);
+    await this.#putBack(current, path, copy, "absent");
+  }
+
+  /** Writes a copy the browser has to the path of its asset, where people hear it if it cannot go. */
+  async #putBack(
+    current: Current,
+    path: string,
+    copy: Blob | undefined,
+    expected: File | "absent",
+  ): Promise<void> {
+    const { notifications, assetFiles, t } = this.#options;
     try {
-      const hash = current.store.getState().assets?.[asset]?.hash;
-      const copy =
-        hash === undefined ? undefined : await projects.media(current.record.id).get(hash);
       if (!copy) throw new Error(`No copy of ${path} in the browser`);
-      await current.session.folder.write(path, copy, { expected: "absent" });
+      await current.session.folder.write(path, copy, { expected });
       assetFiles.filesChanged([path]);
       this.#checkSoon(current);
     } catch (error) {
@@ -1016,6 +1040,7 @@ export class ProjectFolders {
         cancel: t("dialog.cancel"),
         stopping: t("transfer.stopping"),
       });
+      const before = hashesOf(store);
       let result: MoveResult;
       try {
         result = await this.#mover.run(
@@ -1040,7 +1065,10 @@ export class ProjectFolders {
       await this.#options.place?.put(chosen).catch(() => {});
       // The project stays open, and from now on its folder is kept in step with it. The other
       // windows that have it open do the same.
-      if (open && session.store === open) await this.#follow(result.record, open);
+      if (open && session.store === open) {
+        await this.#follow(result.record, open);
+        await this.#bringLate(open, before);
+      }
       presence?.moved(key);
       await this.#moved(name, result);
       return true;
@@ -1088,6 +1116,29 @@ export class ProjectFolders {
     this.#options.assetFiles.filesChanged(
       Object.values(store.getState().assets ?? {}).map(({ path }) => path),
     );
+  }
+
+  /**
+   * The project stays open while its files are copied, so that files can come in meanwhile, as from
+   * an AI at work: the browser has them, and the copies had begun without them. They go into the
+   * folder now. `before` is what the project had as the move began, see `hashesOf`.
+   */
+  async #bringLate(store: ProjectStore, before: ReadonlyMap<string, string>): Promise<void> {
+    const current = this.#current;
+    if (!current || current.store !== store) return;
+    const media = this.#options.projects.media(current.record.id);
+    for (const { path, hash } of Object.values(store.getState().assets ?? {})) {
+      if (hash === undefined || before.get(path) === hash) continue;
+      const there = await current.assets.fileAt(path);
+      if (this.#current !== current) return;
+      if (there.kind === "there" && isSameHash(there.hash, hash)) continue;
+      // Only the file the move itself wrote gives way: another took the place of its asset.
+      const own = there.kind === "there" && isSameHash(there.hash, before.get(path) ?? "");
+      if (there.kind !== "missing" && !own) continue;
+      const copy = await media.get(hash).catch(() => undefined);
+      if (!copy) continue;
+      await this.#putBack(current, path, copy, there.kind === "there" ? there.file : "absent");
+    }
   }
 
   /** What the copies of the files of the assets of a project that moved take in the browser. */

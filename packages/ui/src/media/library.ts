@@ -436,7 +436,12 @@ export class MediaLibrary {
     const info = facts.kind === "other" ? undefined : infoOf(facts);
     try {
       if (folder) place ??= await this.#copyIn(store, folder, file);
-      else place = await this.#keep(store, assetId, asset, file);
+      else {
+        place = await this.#keep(store, assetId, asset, file);
+        // The project became a folder meanwhile, which has to have the file.
+        const now = this.#folder();
+        if (place && now) place = await this.#copyIn(store, now, file);
+      }
     } catch (error) {
       console.warn("A file could not be taken for an asset", error);
       this.#messages.failed({ name: file.name, problem: { reason: "not-kept" } });
@@ -667,6 +672,9 @@ export class MediaLibrary {
       found.failed.push({ name: file.name, problem: { reason: "not-kept" } });
       return undefined;
     }
+    // The project became a folder meanwhile, which has to have the file.
+    const now = this.#folder();
+    if (now) return this.#bringIntoFolder(store, now, file, facts, batch);
     const id = newId("asset");
     const extension = extensionOf(file.name);
     const path = `assets/${id}${extension ? `.${extension}` : ""}`;
