@@ -32,6 +32,7 @@ import {
   type UndoPart,
   withProjectNotes,
   type MixPlan,
+  type ShortClip,
 } from "@animaquill/core";
 import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
@@ -224,6 +225,7 @@ import { describeFailure, failureOfAny } from "../export/words.ts";
 import { AiExports } from "../export/ai-exports.ts";
 import { earsFor } from "../export/scene-troubles.ts";
 import { ToolPresence } from "../local-ai/presence.ts";
+import { clipName } from "../properties/names.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -739,6 +741,7 @@ export class Workbench {
       captionsRemoved: (count) => this.notifications.push(t("timeline.captionsRemoved", { count })),
       lockedLeft: (count) => this.notifications.push(t("timeline.lockedLeft", { count })),
       cannotSplit: (why) => this.notifications.push(t(`timeline.cannotSplit.${why}`)),
+      clipsShort: (clips) => this.#sayShort(clips),
       rippleBlocked: (failure, onlyThese) =>
         this.notifications.push(commandFailedText(t, failure), {
           actions: [{ label: t("timeline.rippleOnlyThese"), run: onlyThese }],
@@ -1236,6 +1239,8 @@ export class Workbench {
     registerTimelineActions(this.actions, this.timeline, this.keyframes.inTimeline);
     if (this.voice.isAvailable)
       registerVoiceActions(this.actions, this.voice, this.timeline, this.layout);
+    // The box for a speed of their own is in the properties.
+    this.timeline.speed.subscribeAsks(() => this.layout.openPanel("properties"));
     registerKeyframeActions(this.actions, this.keyframes, this.timeline, this.properties);
   }
 
@@ -1316,7 +1321,8 @@ export class Workbench {
       store = this.session.store;
       diagnostics.mark("project", { open: store !== undefined });
       stopWatching = store?.watchCommands(({ commands, by, ok, dryRun, code, error }) => {
-        if (dryRun && ok) return;
+        // What people drag gets tried for every picture, and it may not fit on the way.
+        if (dryRun && (ok || by === "user")) return;
         const [name] = commands;
         diagnostics.mark(
           "command",
@@ -1398,6 +1404,37 @@ export class Workbench {
       this.notifications.push(commandFailedText(this.t, result.error));
     }
     return result.ok;
+  }
+
+  /** Media that ends before it has to now: which, by how much, and a way to where it ends. */
+  #sayShort(clips: readonly ShortClip[]): void {
+    const { t, timeline } = this;
+    const [first] = clips.toSorted((a, b) => compare(parseTime(b.by), parseTime(a.by)));
+    const model = timeline.model;
+    const box = first && model?.boxes.get(first.id);
+    if (!first || !model || !box) return;
+    const seconds = Math.max(Number(toSeconds(parseTime(first.by)).toFixed(1)), 0.1);
+    const said = {
+      name: clipName(t, this.session.store?.getState(), box.clip),
+      seconds,
+      count: clips.length,
+      interpolation: { escapeValue: false },
+    };
+    this.notifications.push(
+      t(clips.length > 1 ? "timeline.speed.shortMore" : "timeline.speed.short", said),
+      {
+        actions: [
+          {
+            label: t("timeline.speed.locate"),
+            run: () => {
+              const now = timeline.model?.boxes.get(first.id);
+              if (!now || !timeline.revealClip(first.id)) return;
+              timeline.goTo(frameAt(now.end, model.rate));
+            },
+          },
+        ],
+      },
+    );
   }
 
   /**

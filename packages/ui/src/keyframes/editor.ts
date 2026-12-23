@@ -411,7 +411,8 @@ export class KeyframeEditor {
 
   /** The timeline, with the clip of a selected track of sound: see `withTrackClip`. */
   get model(): TimelineModel | undefined {
-    const { model, track } = this.#timeline.getSnapshot();
+    const { track } = this.#timeline.getSnapshot();
+    const model = this.#timeline.shownModel;
     return model && withTrackClip(model, track);
   }
 
@@ -519,7 +520,8 @@ export class KeyframeEditor {
   };
 
   #followTimeline = (): void => {
-    const { model, selection, playing, track } = this.#timeline.getSnapshot();
+    const { selection, playing, track } = this.#timeline.getSnapshot();
+    const model = this.#timeline.shownModel;
     const changed =
       model !== this.#seenModel ||
       selection !== this.#seenClips ||
@@ -541,7 +543,8 @@ export class KeyframeEditor {
     // All of it is listed anyway, so what is selected changes nothing there. Keys select their
     // clips, and a box of keys across thousands of clips does that with every step.
     if (!onlySelection || this.#snapshot.range !== "all") this.#relist();
-    this.#keepSelection();
+    // Keys that a drag of the speed shows elsewhere are still the ones selected if it goes back.
+    if (!this.#timeline.triedState) this.#keepSelection();
   };
 
   #followView = (): void => {

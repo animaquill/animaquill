@@ -216,7 +216,7 @@ export class TimelineLanes extends KeyArea implements RowExtras, LaneKeys {
    * where the lanes go depends on those.
    */
   relist(): void {
-    const before = this.#timeline.model;
+    const before = this.#timeline.shownModel;
     if (!before) {
       this.#setLanes(NO_LANES);
       return;
@@ -227,7 +227,7 @@ export class TimelineLanes extends KeyArea implements RowExtras, LaneKeys {
       if (height > 0) room.set(row.id, height);
     }
     this.#timeline.setRoomBelow(room);
-    const model = this.#timeline.model;
+    const model = this.#timeline.shownModel;
     if (!model) return;
     const lanes = model.rows.flatMap((row) => this.#lanesUnder(model, row, row.top + row.height));
     this.#setLanes(lanes);

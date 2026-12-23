@@ -132,6 +132,11 @@ export interface ExecuteOptions {
   /** Runs every check and writes nothing. */
   readonly dryRun?: boolean;
   /**
+   * With `dryRun`, for each picture of a drag over many clips: leaves out whether every document is
+   * still valid, which takes most of the time. What people let go of is checked when it is written.
+   */
+  readonly sketch?: boolean;
+  /**
    * A last check of what the change writes, after every other check and before anything is written:
    * a failure stops it. For a change people allowed after they saw a dry run of it, which has to
    * write exactly what they saw.
@@ -1144,7 +1149,7 @@ export class ProjectStore {
     const checked: CommitOptions = {
       ...options,
       ran,
-      checksDocuments: true,
+      checksDocuments: !(options.dryRun === true && options.sketch === true),
       followsNotes: true,
       ...(tidies && { tidy: (draft: Draft) => removeEmptiedTracks(before, draft) }),
     };

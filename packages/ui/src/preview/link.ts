@@ -575,8 +575,11 @@ export class PreviewLink {
   #sendPlan = (): void => {
     const { model } = this.#timeline;
     if (!this.#ready || !model) return;
-    const state = this.#store.getState();
-    this.#planned = state;
+    this.#planned = this.#store.getState();
+    // What a drag of the speed comes to shows before it is written, see `SpeedEdits`.
+    const sped = this.#timeline.triedState;
+    this.#sped = sped;
+    const state = sped ?? this.#planned;
     // Clips that a drag holds show where it holds them, see `TimelineEditor.held`.
     const { held, shownColor } = this.#timeline;
     this.#held = held;
@@ -644,6 +647,8 @@ export class PreviewLink {
   #tried: TimelineEditor["tried"];
   /** The color people were trying when the plan was made, see `TimelineEditor.shownColor`. */
   #shownColor: TimelineEditor["shownColor"];
+  /** The project as a drag of the speed had it when the plan was made. */
+  #sped: ProjectState | undefined;
   /** When the compositor last heard what time it is, while time goes on. */
   #playingSince: number | undefined;
 
@@ -652,8 +657,11 @@ export class PreviewLink {
     if (!this.#ready || !model) return;
     // A drag that holds clips somewhere shows them there, at the edit it is about, and once it
     // lets go the plan of the project and the playhead come back.
-    if (!sameHeld(held, this.#held) || tried !== this.#tried || shownColor !== this.#shownColor)
-      this.#sendPlan();
+    const other =
+      tried !== this.#tried ||
+      shownColor !== this.#shownColor ||
+      this.#timeline.triedState !== this.#sped;
+    if (other || !sameHeld(held, this.#held)) this.#sendPlan();
     const shown = held ?? tried;
     // Moving the playhead while playing starts playing over from there.
     const { playing: moving, rate } = this.#timeline.getSnapshot();

@@ -588,6 +588,7 @@ export {
   type NoteView,
 } from "./note-edits.ts";
 export { versionsAbout } from "./project-edits.ts";
+export type { ShortClip } from "./time-warp.ts";
 export {
   applyGapPlan,
   closingPlan,

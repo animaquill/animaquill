@@ -32,6 +32,8 @@ import {
   mediaMapOf,
   type TimeMap,
   type TrackState,
+  type ProjectState,
+  type ShortClip,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -157,6 +159,7 @@ import {
   type Row,
   type TimelineModel,
 } from "./model.ts";
+import { SpeedEdits, type SpeedHost } from "./speed.ts";
 
 export const RULER_HEIGHT = 28;
 /** The button on a clip for what shows under its track. It stays with the name of the clip. */
@@ -522,6 +525,8 @@ export interface TimelineSnapshot {
   readonly overwriting: boolean;
   /** Whether a drop makes room: what follows moves on. Never with `overwriting`. */
   readonly inserting: boolean;
+  /** Whether captions, pictures and what follows go along when the speed of clips changes. */
+  readonly speedRipple: boolean;
   /** Whether a click adds to the selection, or takes away from it. For fingers above all. */
   readonly multiSelecting: boolean;
   readonly playing: boolean;
@@ -586,6 +591,8 @@ export interface TimelineMessages {
   lockedLeft?(count: number): void;
   /** There is nothing to cut at the playhead, and why. */
   cannotSplit?(why: SplitTrouble): void;
+  /** Clips whose media does not go on as long as it would have to after a change of speed. */
+  clipsShort?(clips: readonly ShortClip[]): void;
   /**
    * Clips on other tracks are in the time that a ripple edit would close, so nothing moved: as
    * `commandFailed`, with a way to do it again on only the tracks of what was removed.
@@ -674,13 +681,15 @@ interface SavedPreferences {
   readonly followMode?: FollowMode;
   /** Since the trimming tools share a button. */
   readonly trimTool?: TrimTool;
+  /** Since clips have a speed. Without it what follows goes along. */
+  readonly speedRipple?: boolean;
 }
 
 function parsePreferences(value: unknown): SavedPreferences | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { version, snapping, overwriting, inserting, multiSelecting, headerWidth } =
     value as Partial<SavedPreferences>;
-  const { follow, followMode, trimTool } = value as Partial<SavedPreferences>;
+  const { follow, followMode, trimTool, speedRipple } = value as Partial<SavedPreferences>;
   if (version !== SETTINGS_VERSION) return undefined;
   if (typeof snapping !== "boolean" || typeof overwriting !== "boolean") return undefined;
   return {
@@ -693,6 +702,7 @@ function parsePreferences(value: unknown): SavedPreferences | undefined {
     follow: typeof follow === "boolean" ? follow : DEFAULT_FOLLOW.on,
     followMode: followMode === "center" || followMode === "page" ? followMode : DEFAULT_FOLLOW.mode,
     ...(isTrimTool(trimTool) && { trimTool }),
+    speedRipple: speedRipple !== false,
   };
 }
 
@@ -744,6 +754,7 @@ export class TimelineEditor implements TouchTarget {
     snapping: true,
     overwriting: false,
     inserting: false,
+    speedRipple: true,
     multiSelecting: false,
     playing: false,
     rate: 1,
@@ -891,6 +902,7 @@ export class TimelineEditor implements TouchTarget {
       multiSelecting,
       headerWidth,
       trimTool: saved.trimTool ?? this.#snapshot.trimTool,
+      speedRipple: saved.speedRipple !== false,
       follow: same ? before : follow,
     };
     if (!same) this.#followChanged(before);
@@ -898,8 +910,9 @@ export class TimelineEditor implements TouchTarget {
   }
 
   #savePreferences(): void {
-    const { snapping, overwriting, inserting, multiSelecting, headerWidth, follow, trimTool } =
+    const { snapping, overwriting, inserting, multiSelecting, headerWidth, follow } =
       this.#snapshot;
+    const { trimTool, speedRipple } = this.#snapshot;
     const saved: SavedPreferences = {
       version: SETTINGS_VERSION,
       snapping,
@@ -910,6 +923,7 @@ export class TimelineEditor implements TouchTarget {
       follow: follow.on,
       followMode: follow.mode,
       trimTool,
+      speedRipple,
     };
     this.#settings
       .save(SETTINGS_KEY, saved)
@@ -934,8 +948,23 @@ export class TimelineEditor implements TouchTarget {
     return this.#snapshot.model;
   }
 
+  /**
+   * The timeline as it shows: the one of the project, or what a change of speed that people are
+   * dragging would come to. For what draws it; edits go by `model`.
+   */
+  get shownModel(): TimelineModel | undefined {
+    return this.speed.tried?.model ?? this.#snapshot.model;
+  }
+
+  /** All of the project as that change would leave it, while it is dragged. */
+  get triedState(): ProjectState | undefined {
+    return this.speed.tried?.state;
+  }
+
   get frame(): number {
-    return this.#frame;
+    const tried = this.speed.tried?.model;
+    // A timeline that gets shorter under a drag takes the playhead along, as it will be then.
+    return tried ? Math.min(this.#frame, frameAt(tried.duration, tried.rate)) : this.#frame;
   }
 
   /**
@@ -943,9 +972,9 @@ export class TimelineEditor implements TouchTarget {
    * at its end, where nothing is any more, as in other video editors.
    */
   get shownFrame(): number {
-    const { model } = this;
-    if (!model || this.#frame === 0) return this.#frame;
-    return frameSeconds(this.#frame, model.rate) < model.duration ? this.#frame : this.#frame - 1;
+    const { frame, shownModel: model } = this;
+    if (!model || frame === 0) return frame;
+    return frameSeconds(frame, model.rate) < model.duration ? frame : frame - 1;
   }
 
   get pixelsPerSecond(): number {
@@ -1132,7 +1161,7 @@ export class TimelineEditor implements TouchTarget {
 
   /** The end of the timeline as it looks right now, which a drag can change. */
   get visibleDuration(): number {
-    const { model } = this;
+    const model = this.shownModel;
     const own = this.#preview?.end ?? model?.duration ?? 0;
     const end = model?.follows ? this.#withDragged(own) : own;
     // A voice goes on past the end, and takes it along.
@@ -1174,7 +1203,7 @@ export class TimelineEditor implements TouchTarget {
 
   /** Which second of its media a clip shows when its clock reads something. */
   mediaMapOf(clip: ClipState): TimeMap | undefined {
-    const state = this.#store?.getState();
+    const state = this.triedState ?? this.#store?.getState();
     return state && mediaMapOf(state, clip);
   }
 
@@ -1412,6 +1441,7 @@ export class TimelineEditor implements TouchTarget {
     this.#remember();
     this.#stopStore?.();
     this.#cancelGesture();
+    this.speed.cancel();
     this.#store = store;
     this.#stopStore = store?.subscribe(() => this.#refresh());
     const remembered = store
@@ -1487,18 +1517,20 @@ export class TimelineEditor implements TouchTarget {
     if (model && !this.#take)
       this.#frame = Math.min(this.#frame, frameAt(model.duration, model.rate));
     if (model && this.#gesture?.isStale?.(model)) this.#cancelGesture();
+    this.speed.refresh();
     this.#emitter.emit();
     this.#viewEmitter.emit();
   }
 
-  #buildModel(): TimelineModel | undefined {
-    const state = this.#store?.getState();
+  #buildModel(
+    state = this.#store?.getState(),
+    current = this.#snapshot.model,
+  ): TimelineModel | undefined {
     if (!state) return undefined;
     const id = state.manifest.timelines?.find((name) => state.timelines[name]);
     const timeline = id === undefined ? undefined : state.timelines[id];
     if (id === undefined || !timeline) return undefined;
     const fps = projectFrameRate(state.manifest);
-    const current = this.model;
     const same =
       current?.id === id &&
       current.state === timeline &&
@@ -1515,16 +1547,21 @@ export class TimelineEditor implements TouchTarget {
    * went because their clips got taken apart are something people should hear about, and so are
    * captions that went with the time that others left.
    */
-  #run(
+  #run(calls: readonly CommandCall[], failed?: (failure: CommandFailure) => boolean): boolean {
+    return this.#results(calls, failed) !== undefined;
+  }
+
+  /** As `#run`, for whoever needs to know what the commands said. */
+  #results(
     calls: readonly CommandCall[],
     failed: (failure: CommandFailure) => boolean = () => false,
-  ): boolean {
+  ): readonly unknown[] | undefined {
     const store = this.#store;
-    if (!store) return false;
+    if (!store) return undefined;
     const result = store.executeBatch(calls);
     if (!result.ok) {
       if (!failed(result.error)) this.#messages.commandFailed(result.error);
-      return false;
+      return undefined;
     }
     const removed = result.results.flatMap((outcome) => {
       const joins = (outcome as { readonly joinsRemoved?: readonly string[] } | undefined)
@@ -1538,7 +1575,57 @@ export class TimelineEditor implements TouchTarget {
       return count + (gone?.length ?? 0);
     }, 0);
     if (captions > 0) this.#messages.captionsRemoved?.(captions);
-    return true;
+    return result.results;
+  }
+
+  /* How fast clips go, see speed.ts. */
+
+  readonly speed: SpeedEdits = new SpeedEdits(this.#speedHost());
+
+  #speedHost(): SpeedHost {
+    const store = () => this.#store;
+    const snapshot = () => this.#snapshot;
+    const frame = () => this.#frame;
+    const clock = () => this.#clock;
+    return {
+      get store() {
+        return store();
+      },
+      get model() {
+        return snapshot().model;
+      },
+      get selection() {
+        return snapshot().selection;
+      },
+      get frame() {
+        return frame();
+      },
+      get ripple() {
+        return snapshot().speedRipple;
+      },
+      get clock() {
+        return clock();
+      },
+      changeable: (ids) => this.#changeable(ids, this.model),
+      rippleTracks: () => (this.model ? this.#rippleTracks(this.model) : []),
+      modelOf: (state) => this.#buildModel(state, this.shownModel),
+      show: () => {
+        this.#emitter.emit();
+        this.#viewEmitter.emit();
+      },
+      run: (calls, failed) => this.#results(calls, failed),
+      tellLockedLeft: (clips) => this.#tellLockedLeft(clips),
+      tellShort: (clips) => this.#messages.clipsShort?.(clips),
+      select: (clip) => this.#select(new Set([clip])),
+    };
+  }
+
+  /** Whether what else is on the timeline goes along with a change of speed, from now on. */
+  setSpeedRipple(speedRipple: boolean): void {
+    if (speedRipple === this.#snapshot.speedRipple) return;
+    this.#snapshot = { ...this.#snapshot, speedRipple };
+    this.#emitter.emit();
+    this.#savePreferences();
   }
 
   /* Tools and the selection. */
@@ -3896,7 +3983,7 @@ export class TimelineEditor implements TouchTarget {
 
   /** The clips on screen with where they are, up to a limit: this is for reading, not drawing. */
   visibleClips(limit: number): readonly VisibleClip[] {
-    const { model } = this;
+    const model = this.shownModel;
     if (!model) return [];
     const from = this.timeAt(0);
     const to = this.timeAt(this.#width);
@@ -4566,8 +4653,9 @@ export class TimelineEditor implements TouchTarget {
   /** Whether a clip shows the button for what is under its track. */
   showsExpander(box: ClipBox): boolean {
     const extras = this.#extras;
-    if (!extras?.canOpen(box) || this.#snapshot.tool !== "select") return false;
-    return this.#snapshot.selection.has(box.id) || extras.isOpen(box);
+    if (!extras || this.#snapshot.tool !== "select") return false;
+    // Whether it has something to open is worked out from the clip, the rest is known.
+    return (this.#snapshot.selection.has(box.id) || extras.isOpen(box)) && extras.canOpen(box);
   }
 
   /** Where the button of a clip on screen is. */
@@ -4735,9 +4823,9 @@ export class TimelineEditor implements TouchTarget {
     const preview = this.#preview;
     if (!model) return [];
     if (!preview || !this.#gesture) {
-      // A color that people are picking for clips, which is not written yet.
-      const colored = [...(this.#shownColor?.clips ?? [])];
-      return colored.map((id) => ({ kind: "clip" as const, id, timeline: model.id }));
+      // A color that people are picking for clips, or a speed they drag, which is not written yet.
+      const held = [...(this.#shownColor?.clips ?? []), ...(this.speed.tried?.touched ?? [])];
+      return held.map((id) => ({ kind: "clip" as const, id, timeline: model.id }));
     }
     const clips = new Set<string>(preview.copying ? [] : preview.clips?.keys());
     for (const clip of preview.held?.clips.keys() ?? []) clips.add(clip);

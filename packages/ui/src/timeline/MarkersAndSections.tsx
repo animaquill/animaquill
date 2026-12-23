@@ -39,7 +39,7 @@ export function MarkerList({ editor }: { editor: TimelineEditor }) {
   const { model, marker: selected } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   // Text, so that it stays the same while nothing moves.
   const places = useView(editor, () =>
-    (editor.model?.markers ?? [])
+    (editor.shownModel?.markers ?? [])
       .map(({ time, end }) => `${editor.xAt(time)},${end === undefined ? "" : editor.xAt(end)}`)
       .join(" "),
   );
@@ -324,7 +324,7 @@ export function SectionBand({
   const { model } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   const band = useRef<HTMLDivElement>(null);
   const [renaming, setRenaming] = useState<string>();
-  // Where each section shows, also while a boundary or the end is dragged, as text.
+  // Where each section shows, also while a boundary, the end or a speed is dragged, as text.
   const places = useView(editor, () => {
     const sections = editor.model?.sections ?? [];
     const { boundary } = editor.preview ?? {};
@@ -332,7 +332,11 @@ export function SectionBand({
       if (boundary && sections[index]?.id === boundary.section) return boundary.seconds;
       return index === sections.length - 1 ? editor.visibleDuration : seconds;
     };
-    const ends = sections.map((section, index) => moved(index, section.end));
+    const shown = editor.shownModel?.sections ?? [];
+    // One that nothing would be left of ends where the one before it does.
+    const endOf = (index: number): number =>
+      index < 0 ? 0 : (shown.find(({ id }) => id === sections[index]?.id)?.end ?? endOf(index - 1));
+    const ends = sections.map((_, index) => moved(index, endOf(index)));
     return ends
       .map(
         (to, index) => `${editor.xAt(index === 0 ? 0 : (ends[index - 1] ?? 0))},${editor.xAt(to)}`,

@@ -1249,6 +1249,19 @@
     "on": "开",
     "off": "关",
     "loop": "循环",
+    "speed": {
+      "times": "倍数",
+      "length": "时长",
+      "reverse": "倒放",
+      "preservePitch": "保持音调",
+      "ripple": "其他内容跟着走",
+      "lengthInvalid": "时长写成 2:12/05，也就是 (小时):分:秒/帧，或者秒数。",
+      "help": {
+        "reverse": "从后往前放",
+        "preservePitch": "变快变慢时声音不变尖、不变粗",
+        "ripple": "字幕、配图和后面的内容跟着新的速度移动"
+      }
+    },
     "numbers": "{{count}} 个数字",
     "help": {
       "loop": "放完以后从头再放，直到片段结束。",
@@ -1629,7 +1642,13 @@
       "slideLeftFive": "向左滑动 5 帧",
       "slideRightFive": "向右滑动 5 帧",
       "renameClip": "给片段改名",
-      "toggleEnabled": "停用或启用片段"
+      "toggleEnabled": "停用或启用片段",
+      "changeSpeed": "变速…",
+      "reverse": "倒放",
+      "resetSpeed": "恢复原速",
+      "freeze": "定格",
+      "freezeRest": "从播放头起定格",
+      "toggleLoop": "循环"
     },
     "marker": {
       "list": "标记",
@@ -1696,6 +1715,9 @@
       "toolSlip": "在片段上左右拖，片段不动，里面的内容跟着滑。",
       "toolSlide": "在片段上左右拖，片段移动，前后紧挨的片段跟着变长变短。",
       "split": "把播放头下的片段切开；选中了片段就只切选中的。",
+      "speed": "选中片段放得多快。",
+      "reverse": "从后往前放。",
+      "freeze": "在播放头处停住 3 秒，后面的往后移。",
       "snapping": "拖动时贴到片段边缘和播放头，按住 Alt 暂时不吸附。",
       "overwriting": "打开后拖到别的片段上会盖住它们。",
       "inserting": "打开后拖放和粘贴的片段插进去，后面的内容往后让。按住 Shift 拖动也是插入。",
@@ -1728,6 +1750,7 @@
       "tools": "工具",
       "switches": "开关",
       "actions": "操作",
+      "speed": "速度",
       "zoom": "缩放"
     },
     "moveTrackUp": "上移轨道",
@@ -1758,6 +1781,13 @@
     "moveIntoSync": "移回同步",
     "outOfSync": "和联动的片段差 {{frames}} 帧",
     "lockedLeft": "锁定轨道上的 {{count}} 个片段没动",
+    "speed": {
+      "short": "「{{name}}」短了 {{seconds}} 秒",
+      "shortMore": "「{{name}}」短了 {{seconds}} 秒，一共 {{count}} 个片段不够长",
+      "locate": "定位",
+      "frozen": "定格",
+      "backwards": "倒放"
+    },
     "cannotSplit": {
       "nothing": "播放头下没有可以切割的片段",
       "edge": "播放头正好在片段的边上，移到片段中间再切",
@@ -1777,6 +1807,15 @@
       "split": "切割",
       "splitHere": "在这里切割",
       "trim": "修剪到播放头",
+      "speed": "变速",
+      "customSpeed": "自定义…",
+      "reverse": "倒放",
+      "resetSpeed": "恢复原速",
+      "freeze": "定格",
+      "freezeHere": "在这里定格",
+      "freezeRest": "从播放头起定格",
+      "freezeRestHere": "从这里起定格",
+      "loop": "循环",
       "trimStart": "修剪开头",
       "trimEnd": "修剪结尾",
       "delete": "删除",
@@ -1808,6 +1847,7 @@
     "submenu": {
       "add": "添加",
       "trim": "修剪和插入",
+      "speed": "变速和定格",
       "move": "移动和滑动",
       "tools": "工具",
       "play": "播放",
