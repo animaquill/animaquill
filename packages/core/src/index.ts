@@ -66,6 +66,9 @@ export {
 export { subtitlesOf } from "./caption-edits.ts";
 export { isCaption } from "./caption-time.ts";
 export { inherited, type Inherited } from "./text/inherit.ts";
+export { joinTexts, shareBefore } from "./text/divide.ts";
+export { readingTime, splitScript, textWidth } from "./text/script.ts";
+export { readingSeconds } from "./problems/text.ts";
 export {
   decodeSubtitles,
   readSubtitles,

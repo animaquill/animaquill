@@ -70,6 +70,16 @@ import {
   type AiName,
 } from "@animaquill/tools";
 import type { TFunction } from "i18next";
+import { appearWithCaptions } from "../captions/appear.ts";
+import { CaptionEditor } from "../captions/editor.ts";
+import {
+  CaptionFiles,
+  SUBTITLE_FILES,
+  isSubtitleFile,
+  type SubtitleFile,
+  type SubtitlePlace,
+} from "../captions/files.ts";
+import { captionMessages } from "../captions/messages.ts";
 import type { FrameShot } from "../chat/attachments.ts";
 import { proposedIn } from "../chat/conversations.ts";
 import { namesIn as chatNamesIn } from "../chat/names.ts";
@@ -115,7 +125,12 @@ import { SoundListens } from "../look/listens.ts";
 import { FrameLooks } from "../look/looks.ts";
 import { chooseFiles } from "../media/choose-files.ts";
 import type { Hasher } from "../media/hasher.ts";
-import { MediaLibrary, type FilesToImport, type SoundChoice } from "../media/library.ts";
+import {
+  MEDIA_FILES,
+  MediaLibrary,
+  type FilesToImport,
+  type SoundChoice,
+} from "../media/library.ts";
 import { MadeSounds, SoundMaker } from "../media/sounds.ts";
 import { MixLevels } from "../mixer/levels.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
@@ -371,6 +386,8 @@ export class Workbench {
   readonly sceneTemplates: SceneTemplates;
   /** The field of the properties the keyboard goes to next, for what was just made. */
   readonly fieldFocus = new FieldFocus();
+  readonly captions: CaptionEditor;
+  readonly captionFiles: CaptionFiles;
   readonly trials: TrialSession;
   /** What changed the project lately, for the status bar, and taking it back from there. */
   readonly operations: OperationLog;
@@ -848,6 +865,26 @@ export class Workbench {
       notifications: this.notifications,
       bringFonts: this.#bringFontsSaying(),
       t,
+    });
+    const runCaptions = runWithFonts(
+      this.#bringFontsSaying(),
+      (store) => this.session.store === store,
+    );
+    this.captions = new CaptionEditor({
+      session: this.session,
+      timeline: this.timeline,
+      run: runCaptions,
+      messages: captionMessages(t, this.notifications),
+    });
+    this.captionFiles = new CaptionFiles({
+      t,
+      session: this.session,
+      timeline: this.timeline,
+      captions: this.captions,
+      run: runCaptions,
+      notifications: this.notifications,
+      saveFile: (file, name) => host.folders.saveFile(file, name),
+      show: () => this.openCaptions(),
     });
     this.voicePreferences = new VoicePreferences(host.settings);
     this.voiceScript = new VoiceScript(host.windowMemory, this.session);
@@ -1352,6 +1389,7 @@ export class Workbench {
     this.#followChatForNotices();
     this.#showPresence();
     for (const panel of panels) this.panels.register(panel);
+    appearWithCaptions(this.timeline, this.layout, host.windowMemory);
     this.#registerProjectActions();
     this.#registerSettingsActions();
     this.#registerCodeActions();
@@ -3465,7 +3503,10 @@ export class Workbench {
    * Files people dropped on a panel: into the project folder where the project is a folder, those in
    * it already where they are, see `ProjectFolders.droppedFiles`. Has to run in the `drop` event.
    */
-  async importDropped(transfer: DataTransfer): Promise<readonly string[]> {
+  async importDropped(
+    transfer: DataTransfer,
+    captionsAt?: SubtitlePlace,
+  ): Promise<readonly string[]> {
     // The browser lets go of what was dropped once the event is over: all of it is read right now.
     const folders = this.projectFolders?.assets() ? this.projectFolders : undefined;
     const placing = folders ? folders.droppedFiles(transfer) : droppedFiles(transfer);
@@ -3478,10 +3519,54 @@ export class Workbench {
       return this.media.importBatch(
         loose.length === 0 && address !== undefined
           ? await pictureFrom(address, this.t("mediaImport.picture"))
-          : { files: loose },
+          : this.#withoutSubtitles({ files: loose }, captionsAt),
       );
     }
-    return this.media.importBatch(found);
+    return this.media.importBatch(this.#withoutSubtitles(found, captionsAt));
+  }
+
+  /** Files of subtitles are no assets: they become captions, and only the others are left. */
+  #withoutSubtitles(found: FilesToImport, at?: SubtitlePlace): FilesToImport {
+    const { inside = [], files = [] } = found;
+    const folder = this.projectFolders?.session?.folder;
+    const bytesOf = async (file: Promise<File> | File) =>
+      new Uint8Array(await (await file).arrayBuffer());
+    const subtitles: SubtitleFile[] = [
+      ...files
+        .filter(({ name }) => isSubtitleFile(name))
+        .map((file) => ({ name: file.name, bytes: () => bytesOf(file) })),
+      ...inside.filter(isSubtitleFile).map((path) => ({
+        name: path.slice(path.lastIndexOf("/") + 1),
+        bytes: async () => {
+          if (!folder) throw new Error("The folder is closed");
+          return bytesOf(folder.file(path));
+        },
+      })),
+    ];
+    if (subtitles.length === 0) return found;
+    void this.captionFiles.import(subtitles, at);
+    return {
+      ...found,
+      inside: inside.filter((path) => !isSubtitleFile(path)),
+      files: files.filter(({ name }) => !isSubtitleFile(name)),
+    };
+  }
+
+  /** Lets people choose files of subtitles to bring in. */
+  async pickSubtitles(): Promise<void> {
+    const files = await chooseFiles(SUBTITLE_FILES, true);
+    await this.captionFiles.import(
+      files.map((file) => ({
+        name: file.name,
+        bytes: async () => new Uint8Array(await file.arrayBuffer()),
+      })),
+    );
+  }
+
+  /** Shows the list of captions, with the keyboard in what one of them says where it is given. */
+  openCaptions(clip?: string): void {
+    if (clip !== undefined) this.captions.open(clip);
+    this.layout.openPanel("captions", { uncovering: "timeline" });
   }
 
   /**
@@ -3496,7 +3581,7 @@ export class Workbench {
           })
         : file,
     );
-    return this.media.importBatch({ files });
+    return this.media.importBatch(this.#withoutSubtitles({ files }));
   }
 
   /**
@@ -3506,7 +3591,8 @@ export class Workbench {
   async pickFiles(): Promise<readonly string[]> {
     const folders = this.projectFolders;
     const placed = folders?.assets() ? await folders.pickFiles() : undefined;
-    return placed ? this.media.importBatch(placed) : this.media.pickFiles();
+    const found = placed ?? { files: await chooseFiles(`${MEDIA_FILES},${SUBTITLE_FILES}`, true) };
+    return this.media.importBatch(this.#withoutSubtitles(found));
   }
 
   /** Says once what people should know about the files they brought in, by file if they look. */

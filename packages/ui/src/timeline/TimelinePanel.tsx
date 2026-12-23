@@ -1055,7 +1055,9 @@ function Surface({
     if (!carriesMedia(event)) return;
     event.preventDefault();
     // Where the preview showed it, snapped as it was.
-    const place = editor.dropPlaceAt(pointerOf(event, event.currentTarget));
+    const pointer = pointerOf(event, event.currentTarget);
+    const place = editor.dropPlaceAt(pointer);
+    const captions = editor.captionPlaceAt(pointer);
     editor.showDrop(undefined);
     const picks = mediaDrag.current();
     mediaDrag.end();
@@ -1087,7 +1089,7 @@ function Surface({
       editor.addSound(sound, place);
       return;
     }
-    void workbench.importDropped(event.dataTransfer).then((ids) => {
+    void workbench.importDropped(event.dataTransfer, captions).then((ids) => {
       editor.addSeveral(
         ids.map((id) => ({ kind: "asset", id })),
         place,
@@ -1214,6 +1216,11 @@ function Surface({
         return;
       }
       const { clip } = hit.box;
+      // Captions are changed in their list, where the ones around them are.
+      if (hit.row.track.kind === "caption") {
+        workbench.openCaptions(clip.id);
+        return;
+      }
       // The name of a text that has none is what it says.
       if (painter.current?.nameAt(pointer) === clip.id && !hit.row.track.locked)
         editor.renameClip(clip.id);

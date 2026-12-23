@@ -849,6 +849,9 @@
     "keyframes": {
       "title": "关键帧"
     },
+    "captions": {
+      "title": "字幕"
+    },
     "problems": {
       "title": "问题"
     },
@@ -1977,6 +1980,16 @@
         "add": "添加标记",
         "update": "改标记",
         "remove": "删除标记"
+      },
+      "caption": {
+        "add": "添加字幕",
+        "update": "改字幕",
+        "replace": "替换字幕里的字",
+        "shift": "平移字幕",
+        "split": "拆开字幕",
+        "merge": "合并字幕",
+        "import": "导入字幕",
+        "fromScript": "文稿变成字幕"
       }
     },
     "details": "看改了什么",
@@ -5941,6 +5954,112 @@
     "limit": "限幅",
     "limitOff": "关",
     "limitFixed": "安全限幅，固定在最后"
+  },
+  "captions": {
+    "track": "字幕轨道",
+    "trackNumber": "字幕轨道 {{number}}",
+    "row": "第 {{number}} 条：{{text}}",
+    "text": "第 {{number}} 条字幕",
+    "second": "第 {{number}} 条字幕的译文",
+    "secondHint": "译文",
+    "start": "开始",
+    "end": "结束",
+    "fast": "太短，来不及读完",
+    "count": "{{count}} 条",
+    "add": "加一条字幕",
+    "addHelp": "加在播放头那里，马上打字。",
+    "bilingual": "双语",
+    "bilingualHelp": "每条字幕下面多一行译文。",
+    "menu": "字幕的菜单",
+    "addAfter": "在后面加一条",
+    "mergeBefore": "和上一条合并",
+    "mergeAfter": "和下一条合并",
+    "merge": "合并",
+    "delete": "删除",
+    "clearStyle": "去掉单独的样式",
+    "chosen": "选中 {{count}} 条",
+    "chosenTools": "选中的字幕",
+    "clearSelection": "取消选择",
+    "locked": "这条轨道锁着",
+    "unlock": "解锁",
+    "changedMeanwhile": "你打字的时候，这条字幕也被改成了“{{text}}”。留下的是你打的。",
+    "useOther": "换成那一句",
+    "removedMeanwhile": "你正在写的字幕被删掉了：“{{text}}”",
+    "putBack": "加回来",
+    "empty": {
+      "title": "还没有字幕",
+      "add": "写第一条",
+      "import": "导入 SRT、VTT",
+      "script": "粘贴文稿"
+    },
+    "import": {
+      "title": "导入字幕",
+      "file": "SRT、VTT 文件…",
+      "script": "粘贴文稿…",
+      "done": "导入了 {{count}} 条字幕",
+      "skipped": "跳过 {{count}} 条",
+      "and": "，",
+      "line": "{{name}} 第 {{line}} 行",
+      "notBilingual": "不是双语",
+      "pasted": "粘贴的字幕",
+      "why": {
+        "time": "时间读不出来。",
+        "empty": "里面没有字。",
+        "backwards": "结束时间比开始时间早。"
+      }
+    },
+    "export": {
+      "title": "导出字幕",
+      "srt": "SRT",
+      "vtt": "WebVTT",
+      "as": "{{format}}，{{which}}",
+      "both": "双语",
+      "text": "只有原文",
+      "second": "译文"
+    },
+    "find": {
+      "title": "查找和替换",
+      "find": "查找",
+      "by": "替换成",
+      "none": "没有",
+      "previous": "上一处",
+      "next": "下一处",
+      "one": "替换",
+      "all": "全部替换",
+      "close": "关闭查找",
+      "replaced": "换了 {{count}} 处"
+    },
+    "shift": {
+      "title": "平移时间",
+      "help": "把很多条字幕一起提前或推后。",
+      "which": "移动哪些",
+      "all": "全部",
+      "after": "播放头往后",
+      "selected": "选中的",
+      "by": "移动多少",
+      "unit": " 秒",
+      "earlier": "提前",
+      "later": "推后",
+      "toPlayhead": "对到播放头",
+      "toPlayheadHelp": "第一条从播放头开始，其余跟着走",
+      "close": "关闭平移"
+    },
+    "script": {
+      "title": "文稿变成字幕",
+      "text": "文稿",
+      "hint": "粘贴或者输入文稿，按标点断成一条条",
+      "where": "铺在",
+      "marked": "入点到出点",
+      "all": "整条时间轴",
+      "playhead": "播放头往后",
+      "most": "每条最多",
+      "characters": " 字",
+      "there": "那里已有 {{count}} 条",
+      "beside": "放到新轨道",
+      "replace": "换掉它们",
+      "result": "{{count}} 条，{{from}} 到 {{to}}",
+      "make": "变成字幕"
+    }
   },
   "voice": {
     "bar": "录音",

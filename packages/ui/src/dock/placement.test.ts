@@ -193,6 +193,7 @@ describe("sizes of the panels", () => {
     expect(builtinPanels.map((definition) => definition.type).toSorted()).toEqual(
       [
         "assets",
+        "captions",
         "chat",
         "code",
         "effects",

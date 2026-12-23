@@ -1905,6 +1905,11 @@ export class TimelineEditor implements TouchTarget {
     this.#select(this.#withLinked(new Set([clip])));
   }
 
+  /** Selects these, as a list of them does beside the timeline. */
+  selectClips(clips: Iterable<string>): void {
+    this.#select(this.#withLinked(new Set(clips)));
+  }
+
   /** The clips of selected keys and what is linked to them, which keeps the keys selected. */
   selectClipsOfKeys(clips: Iterable<string>): void {
     this.#setSelection(this.#withLinked(new Set(clips)));
@@ -3453,6 +3458,19 @@ export class TimelineEditor implements TouchTarget {
     };
   }
 
+  /** The moment at a pointer, snapped as clips are, and the track of captions there that takes some. */
+  captionPlaceAt(pointer: Pointer): { readonly start: Rational; readonly track?: string } {
+    const { model } = this;
+    if (!model) return { start: ZERO };
+    const row = rowAt(model, this.laneAt(pointer.y));
+    const seconds = Math.max(this.timeAt(pointer.x), 0);
+    const points = snapPointsOf(model, this.#frame, new Set());
+    const near = points.nearest(seconds, this.#snapReach(pointer));
+    const start = near?.exact() ?? frameTime(frameAt(seconds, model.rate), model.rate);
+    const takes = row?.track.kind === "caption" && !row.gone && row.track.locked !== true;
+    return { start, ...(takes && { track: row.id }) };
+  }
+
   #snapReach(pointer: Pointer): number {
     return this.#snapshot.snapping && !pointer.alt && this.#pixelsPerSecond > 0
       ? SNAP_REACH / this.#pixelsPerSecond
@@ -3773,9 +3791,8 @@ export class TimelineEditor implements TouchTarget {
       this.#viewEmitter.emit();
       return;
     }
-    const seconds =
-      pointer && frameSeconds(frameAt(this.timeAt(pointer.x), model.rate), model.rate);
-    this.#preview = seconds === undefined ? undefined : { snap: Math.max(seconds, 0) };
+    // Files from the computer say nothing of themselves yet: only where they start.
+    this.#preview = pointer && { snap: toSeconds(this.captionPlaceAt(pointer).start) };
     this.#viewEmitter.emit();
   }
 

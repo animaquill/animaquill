@@ -1,0 +1,352 @@
+.panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.toolbar,
+.bar,
+.locked,
+.chosen {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.toolbar {
+  gap: 2px;
+}
+
+.tracks {
+  max-width: 150px;
+  margin-right: 6px;
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 5px;
+  background: var(--aq-border);
+}
+
+/* As the buttons with only an icon beside it. */
+.toolbar .menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(26px * var(--aq-size-scale));
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0;
+  color: var(--aq-text);
+  border-radius: var(--aq-radius-control);
+}
+
+.toolbar .menu:hover,
+.toolbar .menu[aria-expanded="true"] {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.count {
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+}
+
+.bar {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  background: var(--aq-bg-raised);
+  border-bottom: 1px solid var(--aq-border);
+}
+
+.pair {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.found {
+  flex: none;
+  min-width: 44px;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.found[data-none] {
+  color: var(--aq-danger-text);
+}
+
+.by {
+  flex: 0 0 auto;
+}
+
+.locked {
+  gap: 6px;
+  color: var(--aq-text-muted);
+}
+
+.locked span {
+  flex: 1;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 24px;
+  overflow: auto;
+}
+
+.gap {
+  overflow-anchor: none;
+}
+
+.row {
+  position: relative;
+  scroll-margin-block: calc(56px * var(--aq-size-scale));
+  display: grid;
+  grid-template-columns: calc(34px * var(--aq-size-scale)) auto minmax(0, 1fr);
+  align-items: start;
+  padding: 4px 10px 4px 0;
+  color: var(--aq-text);
+  outline: 0;
+}
+
+.row:hover {
+  background: var(--aq-bg-hover);
+}
+
+.row[data-selected] {
+  background: var(--aq-you-soft);
+}
+
+.row[data-selected]:hover {
+  background: var(--aq-you-soft-hover);
+}
+
+.row:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--aq-you);
+}
+
+/* Where the playhead is. */
+.row[data-current]::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  content: "";
+  background: var(--aq-now);
+}
+
+.number,
+.times {
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+  line-height: calc(22px * var(--aq-size-scale));
+  cursor: default;
+}
+
+.number {
+  padding-right: 8px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+  text-align: right;
+}
+
+.row[data-current] .number {
+  color: var(--aq-text-strong);
+}
+
+.times {
+  display: flex;
+  align-items: center;
+  width: calc(148px * var(--aq-size-scale));
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.times i {
+  flex: none;
+  width: 8px;
+  font-style: normal;
+  text-align: center;
+}
+
+.times[data-fast],
+.times[data-fast] input {
+  color: var(--aq-warning-text);
+}
+
+.still {
+  box-sizing: border-box;
+  flex: 1;
+  padding: 0 4px;
+  text-align: center;
+}
+
+/* The same place as the words it takes the place of: only the ground under it is new. */
+.times .moment {
+  flex: 1;
+}
+
+.times .moment > span {
+  max-width: none;
+  background: none;
+}
+
+.times .moment input {
+  padding: 0 4px;
+  text-align: center;
+}
+
+.row:hover .times .moment > span {
+  background: var(--aq-bg-input);
+}
+
+.texts {
+  display: grid;
+  min-width: 0;
+  padding-left: 6px;
+}
+
+/* The text of the field lies behind it too, and makes it as high as it has to be. */
+.line {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  border-radius: var(--aq-radius-control);
+}
+
+.line:hover {
+  box-shadow: inset 0 0 0 1px var(--aq-border-strong);
+}
+
+.line:focus-within {
+  background: var(--aq-bg-input);
+  box-shadow: inset 0 0 0 1.5px var(--aq-you);
+}
+
+.behind,
+.line textarea {
+  box-sizing: border-box;
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 6px;
+  font-family: var(--aq-font);
+  font-size: var(--aq-font-13);
+  line-height: calc(20px * var(--aq-size-scale));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.behind {
+  color: var(--aq-text-strong);
+  cursor: text;
+  user-select: none;
+}
+
+.line[data-field="second"] .behind {
+  color: var(--aq-text-muted);
+}
+
+/* Under a real field it only makes room, and shows what people look for. */
+.line[data-live] .behind {
+  color: transparent;
+  pointer-events: none;
+}
+
+.behind[data-hint] {
+  color: var(--aq-text-muted);
+  opacity: 0.6;
+}
+
+.behind mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--aq-match) 26%, transparent);
+}
+
+.behind mark[data-at] {
+  background: color-mix(in srgb, var(--aq-match) 40%, transparent);
+  box-shadow: 0 0 0 1.5px var(--aq-match);
+}
+
+.line textarea {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--aq-text-strong);
+  resize: none;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.line[data-field="second"] textarea {
+  color: var(--aq-text-muted);
+}
+
+.line[data-field="second"]:focus-within textarea {
+  color: var(--aq-text);
+}
+
+.line textarea::placeholder {
+  color: var(--aq-text-muted);
+  opacity: 0.6;
+}
+
+.line textarea:read-only {
+  cursor: default;
+}
+
+.chosen {
+  gap: 2px;
+  background: var(--aq-bg-raised);
+  border-top: 1px solid var(--aq-border);
+}
+
+.chosen > span:first-child {
+  margin-right: 8px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chosen > button:last-child {
+  margin-left: auto;
+}
+
+/* Narrow, the times are over what it says. */
+@container (max-width: 420px) {
+  .row {
+    grid-template-columns: calc(30px * var(--aq-size-scale)) minmax(0, 1fr);
+  }
+
+  .number {
+    grid-row: 1 / 3;
+  }
+
+  .texts {
+    grid-column: 2;
+    padding-left: 0;
+  }
+
+  .count {
+    display: none;
+  }
+}

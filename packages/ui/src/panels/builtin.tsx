@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Blend,
+  Captions,
   CodeXml,
   Diamond,
   Download,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { FadeIcon } from "./FadeIcon.tsx";
 import { FxIcon } from "./FxIcon.tsx";
+import { CaptionsPanel } from "../captions/CaptionsPanel.tsx";
 import { ChatPanel } from "../chat/ChatPanel.tsx";
 import { CodePanel } from "../code/CodePanel.tsx";
 import { FilesPanel } from "../code/FilesPanel.tsx";
@@ -155,6 +157,15 @@ export const builtinPanels: readonly PanelDefinition[] = [
     area: "bottom",
     sizes: WIDE,
     component: KeyframesPanel,
+  },
+  {
+    type: "captions",
+    title: (t) => t("panel.captions.title"),
+    icon: Captions,
+    area: "bottom",
+    sizes: ["wide", "tall"],
+    component: CaptionsPanel,
+    beside: "keyframes",
   },
   {
     type: "problems",

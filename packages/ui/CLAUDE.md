@@ -116,6 +116,13 @@
 - “代码”选项卡的面板类型是 `code`，存下的布局按它认，不要改。里面的标签由 `resources/pages.ts`（`ResourcePages`）排：代码文件跟着 `CodeDocuments`，另外还有两个版本对照的页。打开代码走 `Workbench.showCode`，打开资源走 `Workbench.openResource`。
 - 导入的图片是什么格式按文件内容认（`media/src/picture-format.ts`），不看扩展名和系统给的类型：两者都常常不对。
 
+## 字幕面板（`src/captions`）
+
+- 逻辑在不碰 DOM 的 `editor.ts`（`CaptionEditor`）。正在打的字先在它手里，离开那一行、存盘或面板收起时才写成一步；`mount.tsx` 存盘前要调它的 `commit`，否则最后那句会丢。
+- 打字时这条被 AI 或别处改了、删了，不替人决定：留着打的字，用通知给出另一个。新加的一行说了话才进项目。
+- 只有手边的那一行有真的输入框，别的行是文字：几千条时排版的代价全在输入框上。要把键盘放进某一行走 `goTo`，不要自己找 `textarea`。
+- SRT、VTT 不是素材：`Workbench` 先挑出来给 `CaptionFiles`，剩下的才进 `MediaLibrary.importBatch`。新加导入的入口也走 `Workbench` 的那几个方法。
+
 ## 问题
 
 - 模型在 `core/src/problems/`。`ProblemList` 是外面一层，只管文字（`problems/words.ts`，按代码出中文）、跳转和宿主自己的动作。
@@ -126,6 +133,7 @@
 
 - 对话框的状态和规则都在不碰 DOM 的 `export/setup.ts`（`ExportSetup`），组件只画。
 - 成片的尺寸、帧率、比例不同时怎么放由 core 的 `outputPlan` 改渲染计划得到，预览、抽样、封面、导出都从这一份画，不要另写缩放或裁切。
+- 字幕进不进画面、要不要另存 SRT 是 `ExportRequest.captions`，不写就是进画面。画的计划一律用 `export/captions.ts` 的 `captionedPlan`，否则对话框、抽样和成片会不一样。
 - 人用 `VideoExport.start()`，AI 用 `add()`，走同一条队列。AI 只看得见、停得了自己发起的（`export/ai-exports.ts`），不覆盖已有的文件。
 - AI 等导出只等结果：任务一停就返回，也不占本机 MCP 的调用队列（`exportsOfTask`），否则取消也进不来。
 - 响度先用同一个混音引擎把整段量一遍，增益写进混音计划（`louderMix`，在主输出的限幅之前），不对混好的样本再处理。

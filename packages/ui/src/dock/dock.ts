@@ -232,10 +232,14 @@ export function createDock(
       dockview: api.toJSON(),
       strips: strips.looksOf(api.groups),
     }),
-    open(type, { used, focus: focusing }: PanelOpening) {
+    open(type, { used, focus: focusing, uncovering }: PanelOpening) {
       const existing = api.getPanel(type);
       const definition = panels.get(type);
       if (existing) {
+        const { group } = existing;
+        // In front of that one it would hide what the two are for: it gets a column beside it.
+        if (uncovering !== undefined && group.activePanel?.id === uncovering)
+          existing.api.moveTo({ group, position: "right" });
         existing.api.setActive();
         // Asked for, it shows, also where it was the one of its folded group already.
         strips.expand(existing.group);

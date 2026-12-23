@@ -1,0 +1,37 @@
+.text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(260px, 40dvh);
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-13);
+  line-height: 1.6;
+  resize: vertical;
+  background: var(--aq-bg-input);
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  outline: 0;
+}
+
+.text::placeholder {
+  color: var(--aq-text-muted);
+}
+
+.text:focus {
+  box-shadow: inset 0 0 0 1.5px var(--aq-you);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: center;
+  justify-items: start;
+}
+
+.fields > span:nth-child(odd) {
+  color: var(--aq-text-muted);
+}

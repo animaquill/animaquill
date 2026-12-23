@@ -62,6 +62,9 @@ export interface FilmStrip {
 /** Hashing reads a whole file into memory, and browsers stop somewhere around here. */
 const MAX_FILE_BYTES = 2 * 1024 ** 3;
 
+/** What the file picker offers for assets. */
+export const MEDIA_FILES = "video/*,audio/*,image/*,.cube";
+
 const SMALL_BYTES = 64 * 1024 ** 2;
 
 export interface MediaMessages {
@@ -382,11 +385,6 @@ export class MediaLibrary {
       .get(asset.hash)
       .catch(() => undefined);
     return file ? codecsIn(file) : [];
-  }
-
-  /** Lets people choose files. Resolves to the assets they became. */
-  async pickFiles(): Promise<readonly string[]> {
-    return this.importFiles(await chooseFiles("video/*,audio/*,image/*,.cube", true));
   }
 
   /** Lets people choose a table of colors, see `lut`. Resolves to the asset it became. */

@@ -148,6 +148,7 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
   // Pages can go away without warning, so hiding is the last reliable moment to save.
   const save = () => {
     if (document.visibilityState !== "hidden" && !leaving) return;
+    workbench.captions.commit({ leaving: false });
     void workbench.layout.flush();
     workbench.timeline.flush();
     workbench.keyframes.flush();
