@@ -11,6 +11,7 @@ import {
   type SceneLoad,
   type ToScene,
   type SceneLook,
+  MOST_ELEMENT_BOXES,
 } from "../protocol.ts";
 import { AnimationClock } from "./animations.ts";
 import { ClipValues, CodeObjects, SceneParams } from "./content.ts";
@@ -217,8 +218,34 @@ let handlesEvery = HANDLES_EVERY_MS;
 /** What went last, so that the same goes only once. */
 let handlesText: string | undefined;
 
-/** What objects say about where they are may have changed. */
+/** The elements somebody wants to know the places of, while nothing plays. */
+let elementsWanted: readonly string[] = [];
+let elementsTimer: number | undefined;
+/** What went last, so that the same goes only once. */
+let elementsText: string | undefined;
+
+/** Says where the wanted elements are, on this frame. One that is not there stays out. */
+function sendElements(): void {
+  elementsTimer = undefined;
+  if (elementsWanted.length === 0 || playing) return;
+  const boxes = elementsWanted.flatMap((id) => {
+    const rect = document.getElementById(id)?.getBoundingClientRect();
+    return rect && rect.width > 0 && rect.height > 0
+      ? [{ id, box: [rect.x, rect.y, rect.width, rect.height] as const }]
+      : [];
+  });
+  const message = { type: "elements" as const, frame: clock.frame, boxes };
+  const text = JSON.stringify(message);
+  if (text === elementsText) return;
+  elementsText = text;
+  send(message);
+}
+
+/** What objects say about where they are may have changed, and so may elements of the page. */
 function handlesChanged(): void {
+  if (elementsWanted.length > 0 && !playing && ready) {
+    elementsTimer ??= real.setTimeout(sendElements, HANDLES_EVERY_MS);
+  }
   if (!handlesWanted || playing || !ready || handlesTimer !== undefined) return;
   const wait = Math.max(handlesEvery - (real.now() - handlesSent), 0);
   handlesTimer = real.setTimeout(sendHandles, wait);
@@ -392,6 +419,11 @@ function onMessage(event: MessageEvent<ToScene>): void {
       handlesWanted = data.on === true;
       // Somebody new looks, who has not heard anything yet.
       handlesText = undefined;
+      handlesChanged();
+      break;
+    case "elements":
+      elementsWanted = data.ids.slice(0, MOST_ELEMENT_BOXES);
+      elementsText = undefined;
       handlesChanged();
       break;
     case "texts": {

@@ -7,6 +7,7 @@ import type {
   SceneProblem,
   SoundFailureReason,
   SoundLoad,
+  SceneElementBox,
 } from "@animaquill/scene";
 import type { StillFailure } from "./still.ts";
 
@@ -310,6 +311,11 @@ export type ToCompositor =
    * still, see `scene-handles`. One at a time, null for none.
    */
   | { readonly type: "handles"; readonly layer: string | null }
+  /**
+   * The elements of the pages of scenes, by layer, whose places are said from now on while they
+   * stand still, see `scene-elements`. All of them each time; the scenes of other layers stop.
+   */
+  | { readonly type: "elements"; readonly of: ReadonlyMap<string, readonly string[]> }
   /** Runs the code of a sound, which comes back as `sound-done` or `sound-failed`. */
   | { readonly type: "sound-make"; readonly request: number; readonly load: SoundLoad }
   /** Nobody needs that sound any more. */
@@ -397,6 +403,14 @@ export type FromCompositor =
       readonly revision: string;
       readonly frame: number;
       readonly handles: unknown;
+    }
+  /** Where elements of the page of a scene are, on a frame of it, as far as it has them. */
+  | {
+      readonly type: "scene-elements";
+      readonly layer: string;
+      readonly revision: string;
+      readonly frame: number;
+      readonly boxes: readonly SceneElementBox[];
     }
   /** What came out of the code of a sound. Only ever data, and checked again on arrival. */
   | {

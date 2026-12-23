@@ -212,6 +212,11 @@ export type ToScene =
    */
   | { readonly type: "handles"; readonly on: boolean }
   /**
+   * Say where these elements of the page are, by id, whenever that changes while the scene stands
+   * still; none to stop. At most `MOST_ELEMENT_BOXES`. Answered by `elements`.
+   */
+  | { readonly type: "elements"; readonly ids: readonly string[] }
+  /**
    * Its pictures have this many pixels for a unit of the world from now on, see `SceneLoad.capture`.
    * The frame it is on is captured again. None of the project's code runs for that, and nothing is
    * laid out again. Answered by a `frame` of that size.
@@ -280,6 +285,15 @@ export interface SceneLook {
   readonly more: boolean;
   readonly boxes?: readonly SceneBox[];
 }
+
+/** Where an element of the page is, by its id: left, top, width and height in CSS pixels. */
+export interface SceneElementBox {
+  readonly id: string;
+  readonly box: readonly [x: number, y: number, width: number, height: number];
+}
+
+/** How many elements a scene says the places of at once. */
+export const MOST_ELEMENT_BOXES = 16;
 
 /** How much a scene tells of its text: a few elements with their first words. */
 export const TEXT_LIMITS = { count: 30, characters: 120, lines: 4 } as const;
@@ -362,6 +376,12 @@ export type FromScene =
    * data, which the editor reads with `readHandles`.
    */
   | { readonly type: "handles"; readonly frame: number; readonly handles: unknown }
+  /** Where elements are, see `elements`. Only ever data, checked by `readFromScene`. */
+  | {
+      readonly type: "elements";
+      readonly frame: number;
+      readonly boxes: readonly SceneElementBox[];
+    }
   /** What text the page shows, see `texts`. Only ever data, checked by `readFromScene`. */
   | ({ readonly type: "texts"; readonly request: number } & SceneLook)
   | { readonly type: "pong"; readonly nonce: number };
@@ -369,6 +389,9 @@ export type FromScene =
 /** Whether a message is about what a scene registered, which is the one that can be large. */
 export const isRegistration = (data: unknown): boolean =>
   typeof data === "object" && data !== null && (data as { type?: unknown }).type === "objects";
+
+/** Farther from the corner of its page than anything of a scene can be seen. */
+const MOST_COORDINATE = 1e6;
 
 /** Longer than any line of an error message a person would read. */
 const MAX_TEXT = 2000;
@@ -568,6 +591,23 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
       return frame === undefined || !Array.isArray(handles)
         ? undefined
         : { type: "handles", frame, handles };
+    }
+    case "elements": {
+      const frame = count(message.frame);
+      if (frame === undefined || !Array.isArray(message.boxes)) return undefined;
+      const boxes = message.boxes
+        .slice(0, MOST_ELEMENT_BOXES)
+        .flatMap((value: unknown): SceneElementBox[] => {
+          const { id, box } = (value ?? {}) as { readonly id?: unknown; readonly box?: unknown };
+          if (typeof id !== "string" || !Array.isArray(box) || box.length !== 4) return [];
+          const isPlace = (each: unknown): each is number =>
+            typeof each === "number" && Math.abs(each) <= MOST_COORDINATE;
+          const [x, y, width, height] = box as unknown[];
+          return isPlace(x) && isPlace(y) && isPlace(width) && isPlace(height)
+            ? [{ id, box: [x, y, width, height] }]
+            : [];
+        });
+      return { type: "elements", frame, boxes };
     }
     case "texts": {
       const request = count(message.request);

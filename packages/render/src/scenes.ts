@@ -58,7 +58,16 @@ const MAX_PICTURE_SIDE = 8192;
 type SceneMessage = Extract<
   ToCompositor,
   {
-    type: "setup" | "skip" | "scene-files" | "scene-retry" | "evict" | "play" | "pause" | "handles";
+    type:
+      | "setup"
+      | "skip"
+      | "scene-files"
+      | "scene-retry"
+      | "evict"
+      | "play"
+      | "pause"
+      | "handles"
+      | "elements";
   }
 >;
 
@@ -80,7 +89,7 @@ export type Host = Pick<
   | "position"
   | "stateful"
 > &
-  Partial<Pick<SceneHost, "texts">>;
+  Partial<Pick<SceneHost, "texts" | "elements">>;
 
 export interface SceneLayersOptions {
   /** Where frames go. */
@@ -305,6 +314,8 @@ export class SceneLayers {
   #base: PlayBase | undefined;
   /** The layer whose scene says where the objects of its code are. */
   #handlesFor: string | undefined;
+  /** The elements whose places scenes say, by layer. */
+  #elementsOf: ReadonlyMap<string, readonly string[]> = new Map();
   /** False once a page said that this browser cannot capture. */
   #canCapture = true;
   #nextSlot = 0;
@@ -352,6 +363,14 @@ export class SceneLayers {
           const on = entry.layer.id === this.#handlesFor;
           entry.current?.host.handles(on);
           entry.next?.host.handles(on);
+        }
+        return true;
+      case "elements":
+        this.#elementsOf = message.of;
+        for (const entry of this.#entries.values()) {
+          const ids = message.of.get(entry.layer.id) ?? [];
+          entry.current?.host.elements?.(ids);
+          entry.next?.host.elements?.(ids);
         }
         return true;
       default:
@@ -822,12 +841,19 @@ export class SceneLayers {
         const { revision } = source;
         this.#options.send({ type: "scene-handles", layer: id, revision, frame, handles });
       },
+      onElements: (frame, boxes) => {
+        const { id } = entry.layer;
+        const { revision } = source;
+        this.#options.send({ type: "scene-elements", layer: id, revision, frame, boxes });
+      },
     };
     const host = (this.#options.makeHost ?? ((all) => new SceneHost(all)))(options);
     const started: Run = { key, host, capture, frame: undefined, sent: new Map() };
     run = started;
     try {
       if (layer.id === this.#handlesFor) host.handles(true);
+      const elements = this.#elementsOf.get(layer.id);
+      if (elements) host.elements?.(elements);
       void host.open();
       this.#startMoving(entry, started, plan);
     } catch (error) {

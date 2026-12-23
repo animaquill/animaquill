@@ -96,6 +96,13 @@ class FakeHost implements Host {
     this.asked.push(on);
   }
 
+  /** The elements it was asked to say the places of, in order. */
+  askedElements: (readonly string[])[] = [];
+
+  elements(ids: readonly string[]): void {
+    this.askedElements.push(ids);
+  }
+
   /** It got as far as running. */
   ready(): void {
     this.state = "ready";
@@ -288,6 +295,26 @@ describe("where the objects of a scene are", () => {
     const before = sent.length;
     hosts[0]?.options.onHandles?.(61, []);
     expect(sent).toHaveLength(before);
+  });
+});
+
+describe("where elements of a scene are", () => {
+  it("is asked of the clips it is wanted of, also of one that starts later", () => {
+    const { scenes, hosts, sent } = setup();
+    scenes.handle({ type: "elements", of: new Map([["b", ["title"]]]) });
+    scenes.follow(planOf(layer("a"), layer("b")), 12);
+    scenes.handle(CONTENT);
+    expect(hosts.map(({ askedElements }) => askedElements)).toEqual([[], [["title"]]]);
+    scenes.handle({ type: "elements", of: new Map([["a", ["line"]]]) });
+    expect(hosts.map(({ askedElements }) => askedElements)).toEqual([[["line"]], [["title"], []]]);
+    hosts[0]?.options.onElements?.(12, [{ id: "line", box: [1, 2, 3, 4] }]);
+    expect(sent).toContainEqual({
+      type: "scene-elements",
+      layer: "a",
+      revision: "r1",
+      frame: 12,
+      boxes: [{ id: "line", box: [1, 2, 3, 4] }],
+    });
   });
 });
 

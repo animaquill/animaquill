@@ -21,6 +21,7 @@ import {
   type SceneLook,
   type TimeBase,
   type ToScene,
+  type SceneElementBox,
 } from "./protocol.ts";
 import {
   Strikes,
@@ -122,6 +123,8 @@ export interface SceneHostOptions {
    * to say so: see `handles`. Nothing but a list was checked: it is for `readHandles`.
    */
   readonly onHandles?: (frame: number, handles: unknown) => void;
+  /** Where the elements asked for are on a frame, as far as the page has them: see `elements`. */
+  readonly onElements?: (frame: number, boxes: readonly SceneElementBox[]) => void;
   /** An origin not to start on: where the scene this one replaces runs, which may be stuck. */
   readonly avoid?: string;
   readonly rules?: WatchdogRules;
@@ -190,6 +193,8 @@ export class SceneHost {
   #resolution: number;
   /** Whether it says where the objects of its code are. A new frame gets told as well. */
   #handles = false;
+  /** The elements it says the places of. A new frame gets told as well. */
+  #elements: readonly string[] = [];
   readonly #pending: PendingSeek[] = [];
   /** Who waits for the text of the page, by request. */
   readonly #texts = new Map<number, (look: SceneLook | undefined) => void>();
@@ -337,6 +342,19 @@ export class SceneHost {
     this.#handles = on;
     this.#send(this.#current, { type: "handles", on });
     this.#send(this.#next, { type: "handles", on });
+  }
+
+  /**
+   * Asks it to say where these elements of its page are, from now on, whenever that changes while
+   * it stands still; none to stop. The same ones again change nothing.
+   */
+  elements(ids: readonly string[]): void {
+    const same =
+      ids.length === this.#elements.length && ids.every((id, at) => id === this.#elements[at]);
+    if (same) return;
+    this.#elements = ids;
+    this.#send(this.#current, { type: "elements", ids });
+    this.#send(this.#next, { type: "elements", ids });
   }
 
   /**
@@ -540,6 +558,13 @@ export class SceneHost {
           this.#options.onHandles?.(message.frame, message.handles);
         }
         break;
+      case "elements":
+        if (frame === this.#current) {
+          // Only what was asked for: a page can say anything of itself.
+          const boxes = message.boxes.filter(({ id }) => this.#elements.includes(id));
+          this.#options.onElements?.(message.frame, boxes);
+        }
+        break;
       case "texts":
         if (frame === this.#current) {
           const { texts, more, boxes } = message;
@@ -627,6 +652,7 @@ export class SceneHost {
       this.#send(frame, { type: "channels", layer, channels });
     }
     if (this.#handles) this.#send(frame, { type: "handles", on: true });
+    if (this.#elements.length > 0) this.#send(frame, { type: "elements", ids: this.#elements });
     if (frame === this.#current) {
       this.#setState("ready");
       this.#opened?.resolve();

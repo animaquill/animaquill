@@ -3,6 +3,7 @@ import { REGISTRATION_LIMITS } from "@animaquill/core/registration";
 import {
   TEXT_LIMITS,
   isRegistration,
+  MOST_ELEMENT_BOXES,
   readFromScene,
   readSamples,
   readSoundFailure,
@@ -24,6 +25,7 @@ describe("readFromScene", () => {
     [{ type: "objects", registration: '{"objects":[],"elements":[],"complete":true}' }],
     [{ type: "objects-unsure" }],
     [{ type: "handles", frame: 3, handles: [{ object: "arm" }] }],
+    [{ type: "elements", frame: 3, boxes: [{ id: "title", box: [1, -2, 30.5, 4] }] }],
   ])("takes %j", (message) => {
     expect(readFromScene(message)).toEqual(message);
   });
@@ -105,6 +107,29 @@ describe("readFromScene", () => {
     expect(JSON.stringify(read).length).toBeLessThan(20000);
     const failed = readFromScene({ type: "failed", message: long });
     expect(JSON.stringify(failed).length).toBeLessThan(3000);
+  });
+
+  it("takes only places of elements that can be drawn, and not too many of them", () => {
+    const box = [0, 0, 10, 10];
+    const read = readFromScene({
+      type: "elements",
+      frame: 0,
+      boxes: [
+        { id: "a", box, more: 1 },
+        { id: 7, box },
+        { id: "b", box: [0, 0, 10] },
+        { id: "c", box: [0, Number.NaN, 10, 10] },
+        { id: "d", box: [0, 1e30, 10, 10] },
+        null,
+        ...Array.from({ length: 1000 }, (_, index) => ({ id: `n${index}`, box })),
+      ],
+    });
+    expect(read).toMatchObject({ type: "elements", frame: 0 });
+    const boxes = read?.type === "elements" ? read.boxes : [];
+    expect(boxes[0]).toEqual({ id: "a", box });
+    expect(boxes.map(({ id }) => id).filter((id) => /^[b-d]$/.test(id))).toEqual([]);
+    expect(boxes.length).toBeLessThanOrEqual(MOST_ELEMENT_BOXES);
+    expect(readFromScene({ type: "elements", frame: 0, boxes: "all" })).toBeUndefined();
   });
 
   it("does not take what a scene claims as a capability", () => {

@@ -30,6 +30,7 @@ import { type PropertyValue, effectOfPath } from "@animaquill/schema";
 import type { DiagnosticsRecorder } from "../diagnostics/recorder.ts";
 import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
+import type { ElementBoxes } from "../overlay/element-boxes.ts";
 import type { SceneHandles } from "../overlay/scene-handles.ts";
 import { placePicture } from "../overlay/screen.ts";
 import type { SceneRegistrations } from "../properties/registrations.ts";
@@ -232,6 +233,7 @@ export class PreviewLink {
   readonly #sending = new Map<string, number>();
   /** Which clip was last asked to say where its objects are. */
   #handlesFor: string | undefined;
+  readonly #elements: ElementBoxes | undefined;
   /** What the last plan was drawn at. */
   #drawn: Size | undefined;
   /** The frame of the compositor, in CSS pixels, once somebody measured it. */
@@ -271,7 +273,10 @@ export class PreviewLink {
     standIns?: StandIns,
     /** A video, by its hash, decodes too slowly for the preview to keep up while it plays. */
     onSlowVideo?: (hash: string) => void,
+    /** Where elements of scenes are that something is said about over the picture. */
+    elements?: ElementBoxes,
   ) {
+    this.#elements = elements;
     this.#onSlowVideo = onSlowVideo;
     this.#registrations = registrations;
     this.#handles = handles;
@@ -314,6 +319,7 @@ export class PreviewLink {
     const stopQuality = quality.subscribe(this.#sendPlan);
     const stopStatus = status.subscribe(this.#sendSkip);
     const stopHandles = handles?.subscribeWanted(this.#sendHandles);
+    const stopElements = elements?.subscribeWanted(this.#sendElements);
     // A stand-in that comes or goes, or full quality, has the compositor decode another file.
     const stopStandIns = standIns?.subscribe(this.#followStandIns);
     const stopQualityChoice = quality.subscribe(this.#followStandIns);
@@ -323,6 +329,7 @@ export class PreviewLink {
       stopStandIns?.();
       stopQualityChoice();
       stopHandles?.();
+      stopElements?.();
       this.#keyboard.dispose();
       this.#watch.dispose();
       this.#painted.dispose();
@@ -387,6 +394,7 @@ export class PreviewLink {
       this.#sendAll();
       this.#sendRecording();
       this.#sendHandles();
+      this.#sendElements();
     } else if (data.type === "pong") {
       this.#watch.pong(data.nonce);
       this.#status.worked();
@@ -412,6 +420,8 @@ export class PreviewLink {
       }
     } else if (data.type === "scene-handles") {
       this.#handles?.note(data.layer, data.revision, data.frame, data.handles);
+    } else if (data.type === "scene-elements") {
+      this.#elements?.note(data.layer, data.revision, data.boxes);
     } else if (data.type === "scene-objects") {
       // What any state of a scene registered is true of that state, also one on its way out.
       const params = this.#registrations?.note(data.revision, data.registration);
@@ -524,6 +534,11 @@ export class PreviewLink {
     if (!this.#ready || wanted === this.#handlesFor) return;
     this.#handlesFor = wanted;
     this.#send({ type: "handles", layer: wanted ?? null });
+  };
+
+  #sendElements = (): void => {
+    const { wanted } = this.#elements ?? {};
+    if (this.#ready && wanted) this.#send({ type: "elements", of: wanted });
   };
 
   #sendAll = (): void => {
