@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { OUTSIDE, SCENES } from "./hosts.ts";
+import { OUTSIDE, SCENES, answerTo } from "./hosts.ts";
 import {
   expect,
   expectAllWell,
@@ -353,7 +353,7 @@ test.describe("a scene that writes to the editor", () => {
 test.describe("a browser that does not say who is around a page", () => {
   test.beforeEach(({ page }) =>
     page.route("**/scene.html", async (route) => {
-      const response = await route.fetch();
+      const response = await answerTo(route);
       const body = (await response.text()).replaceAll("location.ancestorOrigins", "undefined");
       await route.fulfill({ response, body });
     }),

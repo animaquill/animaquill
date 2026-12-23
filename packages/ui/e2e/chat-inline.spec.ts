@@ -22,7 +22,7 @@ import {
   xAt,
   type Sent,
 } from "./ask-support.ts";
-import { code, lines, openFile, row as fileRow } from "./code-support.ts";
+import { lines, openFile, row as fileRow } from "./code-support.ts";
 import { goTo, placeImage, row as propertyRow } from "./property-helpers.ts";
 import { chooseLayout, content, expect, showTab, test } from "./support.ts";
 
@@ -222,7 +222,13 @@ test("lines of code have it, with the file and the lines: from the menu and with
   await sendAsk(page, sent, ["(aq://file/scenes/title/index.html#L1-2)"]);
   // The menu of the code editor.
   await lines(page).getByText("第二行").click({ button: "right" });
-  await code(page).page().getByRole("menuitem", { name: "让 AI 改…" }).click();
+  // It takes no click in the first tenth of a second it shows, so that letting go of the right
+  // button chooses nothing: a test can be that quick.
+  const change = page.getByRole("menuitem", { name: "让 AI 改…" });
+  await expect(async () => {
+    if (await change.isVisible()) await change.click({ timeout: 1000 });
+    await expect(change).toBeHidden({ timeout: 1000 });
+  }).toPass();
   await expect(about(page)).toHaveText(/index\.html/);
   await page.keyboard.press("Escape");
   // A file in the list.

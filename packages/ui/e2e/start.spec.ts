@@ -366,6 +366,8 @@ test.describe("the start page in a browser without folders", () => {
 
     // Locked: nothing changes, and it says so once, where the name was typed.
     await openCard(page, "开场");
+    // Before that there is no project to change yet.
+    await expect(page).toHaveTitle("开场 - AnimaQuill");
     await page.evaluate(() =>
       (window as unknown as { aqExecute: (call: unknown) => unknown }).aqExecute({
         type: "project.setTags",
@@ -373,9 +375,8 @@ test.describe("the start page in a browser without folders", () => {
       }),
     );
     await page.evaluate(() => (window as unknown as { aqSave: () => Promise<void> }).aqSave());
-    // The lock is in the log of the project before the project is let go: a rename asks the log,
-    // and on a slow runner (CI) it came first and found nothing locked.
-    await expect.poll(() => updatesIn(page), { timeout: 20_000 }).toBeGreaterThan(before + 1);
+    // A rename asks the log of the project, so the lock has to be in there.
+    expect(await updatesIn(page)).toBeGreaterThan(before + 1);
     await close(page);
     await cardMenu(page, "开场", "重命名…");
     await page.getByRole("textbox", { name: "“开场”的新名字" }).fill("改不了");
