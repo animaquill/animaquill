@@ -663,12 +663,16 @@ test("the two numbers of a place are next to each other in a window as it opens"
       ["大小 宽", "大小 高"],
       ["锚点 X", "锚点 Y"],
     ] as const) {
-      const [left, right] = [
-        await field(page, one).boundingBox(),
-        await field(page, other).boundingBox(),
-      ];
-      expect(left?.y, `${one} at ${width}`).toBe(right?.y);
-      expect(left?.x ?? 0).toBeLessThan(right?.x ?? 0);
+      // Both at once, once the panels have come to rest after the window changed.
+      await expect(async () => {
+        const [left, right] = await Promise.all([
+          field(page, one).boundingBox(),
+          field(page, other).boundingBox(),
+        ]);
+        expect(left, `${one} at ${width}`).not.toBeNull();
+        expect(left?.y, `${one} at ${width}`).toBe(right?.y);
+        expect(left?.x ?? Number.NaN).toBeLessThan(right?.x ?? Number.NaN);
+      }).toPass({ timeout: 10_000 });
     }
   }
 });

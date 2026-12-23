@@ -189,6 +189,9 @@ test("the card has the focus: Enter allows, Esc does not; the line of the work l
 }) => {
   test.setTimeout(90_000);
   await setUp(page, [[add("m2", "6")], [add("m3", "8")], "好了。"]);
+  // The card goes by the time it shows: the clock stands still, however slow this machine is.
+  const shown = Date.now();
+  await page.clock.setFixedTime(shown);
   await send(page, "加两个标记");
   const card = chat(page).getByTestId("chat-wait");
   await expect(card).toHaveAttribute("data-kind", "approve");
@@ -199,7 +202,7 @@ test("the card has the focus: Enter allows, Esc does not; the line of the work l
   await page.keyboard.press("Enter");
   await page.waitForTimeout(300);
   expect(await markers(page)).toEqual({ m0: "片头@1" });
-  await page.waitForTimeout(400);
+  await page.clock.setFixedTime(shown + 700);
   await page.keyboard.press("Enter");
   await expect.poll(() => markers(page)).toMatchObject({ m2: "m2@6" });
   // The next change: from the line of the work, which says it waits, to the card.

@@ -1920,7 +1920,7 @@ test.describe("an export after a reload", () => {
   });
 
   test("starts over with a project that changed since, when people say so", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const again = await stopHalfway(page, "crash");
     await offer(again).getByRole("button", { name: "取消" }).click();
     await again.locator("header").getByRole("button", { name: "文件", exact: true }).click();
@@ -1937,7 +1937,8 @@ test.describe("an export after a reload", () => {
     await expect(dialog(again)).toContainText("项目在这次导出之后改过了");
     await dialog(again).getByRole("button", { name: "用现在的内容重新导出" }).click();
     await expect.poll(() => percentOf(again)).toBeLessThan(40);
-    await exported(again);
+    // All forty seconds again, which a busy machine takes more than a minute for.
+    await exported(again, 120_000);
     expect((await factsOf((await savedFile(again)) as Buffer)).frames).toBe(1200);
   });
 

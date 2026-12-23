@@ -6,7 +6,7 @@ import { createProject, writeProject, type SceneManifest } from "@animaquill/sch
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { BITS } from "./proxy-support.ts";
-import { chooseFolder, compositor, expect, openAnyway, tab } from "./scene-support.ts";
+import { chooseFolder, compositor, content, expect, openAnyway, tab } from "./scene-support.ts";
 
 /** Projects with clips at a speed, and what the file of an export has in each of its frames. */
 
@@ -72,11 +72,11 @@ export function folderOf({
     if (!result.ok) throw new Error(JSON.stringify(result.error));
   }
   const root = join(mkdtempSync(join(tmpdir(), "animaquill-speed-")), "项目");
-  const content: [string, string | Buffer][] = [
+  const toWrite: [string, string | Buffer][] = [
     ...store.exportFiles().files,
     ...Object.entries(files),
   ];
-  for (const [name, text] of content) {
+  for (const [name, text] of toWrite) {
     mkdirSync(dirname(join(root, name)), { recursive: true });
     writeFileSync(join(root, name), text);
   }
@@ -95,6 +95,10 @@ export async function open(page: Page, folder: string, code = false): Promise<vo
   await chooseFolder(page, folder);
   if (code) await openAnyway(page);
   await expect(tab(page, "preview")).toBeVisible({ timeout: 30_000 });
+  // Panels that come take the focus, which closes a menu that is open by then.
+  await expect(
+    content(page, "preview").getByRole("button", { name: "播放", exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
 }
 
 export async function exported(page: Page): Promise<Buffer> {
