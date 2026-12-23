@@ -17,12 +17,14 @@ export interface LaneKeys {
   deleteSelected(): void;
   copySelected(): void;
   cutSelected(): void;
+  clearSelection(): void;
   paste(): void;
 }
 
 /** The groups of the menu of the timeline, by what is in them. */
 type MenuGroup =
   | "clipboard"
+  | "remove"
   | "edit"
   | "clip"
   | "add"
@@ -96,11 +98,14 @@ export function registerTimelineActions(
    * Where the groups are in the menu of the timeline: what people do all the time is right there,
    * and the rest in menus of its own by what it is about, so that the menu fits on any screen.
    */
-  const placeOf = (group: MenuGroup): Pick<ActionMenu, "group" | "submenu" | "last"> => {
+  const placeOf = (group: MenuGroup): Pick<ActionMenu, "name" | "group" | "submenu" | "last"> => {
+    // Where every program has them, and not once more in the menu of the timeline.
+    if (group === "clipboard" || group === "remove") return { name: "edit", group };
     const place = SUBMENUS[group];
-    if (!place) return { group };
+    if (!place) return { name: "timeline", group };
     const [id, part] = place;
     return {
+      name: "timeline",
       group: "more",
       last: true,
       submenu: { id, title: (t) => t(`timeline.submenu.${id}`), part },
@@ -128,7 +133,6 @@ export function registerTimelineActions(
         ? {}
         : {
             menu: {
-              name: "timeline",
               ...placeOf(group),
               title: (t) => t(`timeline.action.${id}`),
             },
@@ -137,14 +141,6 @@ export function registerTimelineActions(
     });
 
   const whileSelected = () => hasTimeline() && (hasSelection() || hasKeys());
-  add(
-    "copy",
-    () => {
-      if (hasKeys()) keys.copySelected();
-      else editor.copySelection();
-    },
-    { keys: ["mod+c"], enabled: whileSelected, group: "clipboard" },
-  );
   add(
     "cut",
     () => {
@@ -156,6 +152,14 @@ export function registerTimelineActions(
       enabled: () => hasKeys() || editor.canCut,
       group: "clipboard",
     },
+  );
+  add(
+    "copy",
+    () => {
+      if (hasKeys()) keys.copySelected();
+      else editor.copySelection();
+    },
+    { keys: ["mod+c"], enabled: whileSelected, group: "clipboard" },
   );
   // There is one clipboard: copying clips lets go of keys, and copying keys of clips.
   add(
@@ -189,7 +193,6 @@ export function registerTimelineActions(
       keys: [key],
       enabled: hasTimeline,
       menu: {
-        name: "timeline",
         ...placeOf("add"),
         title: (t) => t(`timeline.action.${id}`),
       },
@@ -310,14 +313,14 @@ export function registerTimelineActions(
     {
       keys: ["delete", "backspace"],
       enabled: () => hasKeys() || editor.canChangeSelection,
-      group: "edit",
+      group: "remove",
     },
   );
   // Premiere closes what goes with Shift+Delete; on a Mac keyboard that is Shift+Backspace.
   add("rippleDelete", () => editor.rippleDelete(), {
     keys: ["shift+delete", "shift+backspace"],
     enabled: () => !hasKeys() && editor.canRippleDelete,
-    group: "edit",
+    group: "remove",
   });
   // Lift and extract between in and out, with the keys of Premiere.
   add("lift", () => editor.lift(), { keys: [";"], enabled: () => editor.canLift, group: "marked" });
@@ -337,7 +340,16 @@ export function registerTimelineActions(
     enabled: () => editor.canRippleTrim,
     group: "trim",
   });
-  add("selectAll", () => editor.selectAll(), { keys: ["mod+a"], group: "edit" });
+  add("selectAll", () => editor.selectAll(), { keys: ["mod+a"], group: "remove" });
+  // What Escape does on the timeline, with the key of Premiere.
+  add(
+    "deselect",
+    () => {
+      if (hasKeys()) keys.clearSelection();
+      else editor.clearSelection();
+    },
+    { keys: ["mod+shift+a"], enabled: whileSelected, group: "remove" },
+  );
   add("toggleProperties", toggleProperties, { keys: ["u"], enabled: hasSelection, group: "clip" });
   add("toolSelect", () => editor.setTool("select"), {
     keys: ["v"],
@@ -399,7 +411,7 @@ export function registerTimelineActions(
       title: (t) => t("timeline.command", { action: t(`timeline.action.${id}`) }),
       run,
       enabled: hasTimeline,
-      menu: { name: "timeline", ...placeOf(group), title: (t) => t(`timeline.action.${id}`) },
+      menu: { ...placeOf(group), title: (t) => t(`timeline.action.${id}`) },
       ...extra,
     });
   actions.register({
@@ -408,7 +420,7 @@ export function registerTimelineActions(
     run: () => editor.togglePlayback(),
     keys: ["space"],
     enabled: hasTimeline,
-    menu: { name: "timeline", ...placeOf("play") },
+    menu: { ...placeOf("play") },
   });
   const { shuttle } = editor;
   everywhere("shuttleBackward", () => shuttle.backward(), {

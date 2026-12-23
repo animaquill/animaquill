@@ -9,6 +9,7 @@ import {
   openTimelineMenu,
   showTab,
   setLength,
+  openEditMenu,
 } from "./support.ts";
 
 /** In and out, and J, K and L. */
@@ -410,11 +411,11 @@ test.describe("markers", () => {
     await expect(menu.getByRole("menuitem", { name: /^添加标记/ })).toContainText("M");
     await expect(menu.getByRole("menuitem", { name: /^转到下一个标记/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^在播放头分段/ })).toBeDisabled();
-    // Delete takes away whatever is selected: markers, transitions, keys or clips.
-    const all = page.getByRole("menu", { name: "时间轴", exact: true });
-    await expect(all.getByRole("menuitem", { name: /^删除(?!片段)/ })).toHaveCount(1);
     await menu.getByRole("menuitem", { name: /^添加标记/ }).click();
     await expect(markers(page)).toHaveCount(1);
+    // Delete takes away whatever is selected: markers, transitions, keys or clips.
+    const all = await openEditMenu(page);
+    await expect(all.getByRole("menuitem", { name: /^删除(?!片段)/ })).toHaveCount(1);
   });
 });
 
@@ -1032,9 +1033,10 @@ test.describe("ripple edits", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to do", async ({
     page,
   }) => {
-    const menu = await openTimelineMenu(page, "修剪、插入和变速");
-    const all = page.getByRole("menu", { name: "时间轴", exact: true });
+    const all = await openEditMenu(page);
     await expect(all.getByRole("menuitem", { name: /^波纹删除/ })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    const menu = await openTimelineMenu(page, "修剪、插入和变速");
     await expect(menu.getByRole("menuitem", { name: /^抬起/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^提取/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^抬起/ })).toContainText(";");
@@ -1217,10 +1219,11 @@ test.describe("ripple trims", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to do", async ({
     page,
   }) => {
-    const menu = await openTimelineMenu(page, "修剪、插入和变速");
-    const all = page.getByRole("menu", { name: "时间轴", exact: true });
+    const all = await openEditMenu(page);
     await expect(all.getByRole("menuitem", { name: /^插入粘贴/ })).toBeDisabled();
     await expect(all.getByRole("menuitem", { name: /^插入粘贴/ })).toContainText("V");
+    await page.keyboard.press("Escape");
+    const menu = await openTimelineMenu(page, "修剪、插入和变速");
     for (const [name, key] of [
       ["波纹修剪开头到播放头", "Q"],
       ["波纹修剪结尾到播放头", "W"],

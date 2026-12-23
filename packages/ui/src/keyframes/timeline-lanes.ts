@@ -279,6 +279,10 @@ export class TimelineLanes extends KeyArea implements RowExtras, LaneKeys {
     this.keyframes.cutSelected(this.shownClips);
   }
 
+  clearSelection(): void {
+    this.keyframes.clearSelection();
+  }
+
   paste(): void {
     this.keyframes.paste();
   }

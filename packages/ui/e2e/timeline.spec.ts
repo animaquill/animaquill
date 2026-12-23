@@ -875,7 +875,13 @@ test.describe("deleting", () => {
     await addColor(page);
     await stage(page).focus();
     await page.keyboard.press("Control+a");
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
+    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.getByRole("menuitem", { name: "全选片段" }).click();
+    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    await page.getByRole("menuitem", { name: "取消选择" }).click();
+    await expect(clips(page).first()).toHaveAttribute("aria-selected", "false");
+    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "取消选择" })).toBeDisabled();
     await page.getByRole("menuitem", { name: "全选片段" }).click();
     await page.keyboard.press("Delete");
     await expect(clips(page)).toHaveCount(0);
@@ -912,9 +918,9 @@ test.describe("menus", () => {
     await page.keyboard.press("Home");
     await settle(page);
     await page.mouse.click(...(await middleOf(clips(page).first())), { button: "right" });
-    // Down to it from the first, past the two for AI, cutting out and copying.
+    // Down to the first, then past the two for AI, cutting out and copying.
     const remove = page.getByRole("menuitem", { name: "删除", exact: true });
-    for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowDown");
+    for (let step = 0; step < 5; step++) await page.keyboard.press("ArrowDown");
     await expect(remove).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(clips(page)).toHaveCount(0);
@@ -1582,17 +1588,17 @@ test.describe("the input mode", () => {
   test("shows in the status bar and can be chosen, or left to the editor", async ({ page }) => {
     await addColor(page);
     const button = page.getByRole("button", { name: /^输入方式/ });
-    await expect(button).toHaveText("鼠标");
+    await expect(button).toHaveAccessibleName("输入方式：鼠标");
     await button.click();
     await page.getByRole("radio", { name: /^触控板/ }).click();
-    await expect(button).toHaveText("触控板");
+    await expect(button).toHaveAccessibleName("输入方式：触控板");
     await button.click();
     await expect(page.getByRole("radio", { name: /^触控板/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     await page.getByRole("radio", { name: /^自动识别/ }).click();
-    await expect(button).toHaveText("鼠标");
+    await expect(button).toHaveAccessibleName("输入方式：鼠标");
   });
 });
 

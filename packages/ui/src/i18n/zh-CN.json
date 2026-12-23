@@ -1686,6 +1686,7 @@
       "insertChosen": "插入选中的素材",
       "overwriteChosen": "覆盖选中的素材",
       "selectAll": "全选片段",
+      "deselect": "取消选择",
       "toolSelect": "选择工具",
       "toolRazor": "切割工具",
       "toolRipple": "波纹编辑工具",

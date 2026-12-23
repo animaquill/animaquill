@@ -214,6 +214,14 @@ export async function openTimelineMenu(page: Page, inside: string): Promise<Loca
   return menu;
 }
 
+/** Opens the menu with what every program has there: copying, deleting, taking back. */
+export async function openEditMenu(page: Page): Promise<Locator> {
+  await page.locator("header").getByRole("button", { name: "编辑", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "编辑", exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 /** Creates a project the way people do. */
 export async function createProject(page: Page, name = "测试项目") {
   await page.getByRole("button", { name: "空白项目" }).click();

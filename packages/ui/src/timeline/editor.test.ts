@@ -1713,6 +1713,7 @@ describe("transitions at the edges of clips", () => {
       deleteSelected: () => {},
       copySelected: () => {},
       cutSelected: () => {},
+      clearSelection: () => {},
       paste: () => {},
     };
     registerTimelineActions(actions, editor, noKeys, () => {});
@@ -4829,6 +4830,7 @@ describe("markers", () => {
       deleteSelected: () => {},
       copySelected: () => {},
       cutSelected: () => {},
+      clearSelection: () => {},
       paste: () => {},
     };
     registerTimelineActions(actions, editor, noKeys, () => {});
@@ -4973,6 +4975,7 @@ describe("sections", () => {
       deleteSelected: () => {},
       copySelected: () => {},
       cutSelected: () => {},
+      clearSelection: () => {},
       paste: () => {},
     };
     registerTimelineActions(actions, editor, noKeys, () => {});
@@ -5015,6 +5018,7 @@ describe("linked clips taken apart and put together again", () => {
         deleteSelected: () => {},
         copySelected: () => {},
         cutSelected: () => {},
+        clearSelection: () => {},
         paste: () => {},
       },
       () => {},
@@ -5312,6 +5316,7 @@ describe("ripple edits", () => {
       deleteSelected: () => {},
       copySelected: () => {},
       cutSelected: () => {},
+      clearSelection: () => {},
       paste: () => {},
     };
     registerTimelineActions(actions, editor, noKeys, () => {});
@@ -5509,6 +5514,7 @@ describe("inserting and ripple trims", () => {
       deleteSelected: () => {},
       copySelected: () => {},
       cutSelected: () => {},
+      clearSelection: () => {},
       paste: () => {},
     };
     registerTimelineActions(actions, editor, noKeys, () => {});
@@ -5951,6 +5957,7 @@ describe("nudging, slipping, sliding and rolling", () => {
         deleteSelected: () => {},
         copySelected: () => {},
         cutSelected: () => {},
+        clearSelection: () => {},
         paste: () => {},
         ...keys,
       },
@@ -6477,6 +6484,7 @@ describe("following the playhead", () => {
         deleteSelected: () => {},
         copySelected: () => {},
         cutSelected: () => {},
+        clearSelection: () => {},
         paste: () => {},
       },
       () => {},
