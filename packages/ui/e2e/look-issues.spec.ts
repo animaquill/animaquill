@@ -1,6 +1,8 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
+import { IN_GUIDE, IN_PAGES, type Shown } from "../../scene-kit/e2e/shown.ts";
+import { TEMPLATES } from "../../scene-kit/src/templates.ts";
 import {
   ANTHROPIC,
   addAnthropic,
@@ -153,6 +155,35 @@ function wrongIn(text: string): string[] {
 const part = (from: number, to: number) =>
   Object.fromEntries(Object.entries(GOOD_TRICKS).slice(from, to));
 
+type Manifests = NonNullable<Film["manifests"]>;
+type Params = Manifests[string]["params"];
+
+/** Scenes as the manual shows them, with the params that go into their `scene.json`. */
+const shown = (scenes: readonly Shown[]): Film => ({
+  scenes: Object.fromEntries(scenes.map(({ html }, index) => [`shown${index + 1}`, html])),
+  manifests: Object.fromEntries(
+    scenes.map(({ params }, index) => [
+      `shown${index + 1}`,
+      { params: params.map((param) => ({ name: param.id, ...param })) as Params },
+    ]),
+  ),
+});
+const MANUAL = shown([...IN_GUIDE, ...IN_PAGES]);
+
+const templateFile = (id: string, name: string) =>
+  readFileSync(new URL(`../../scene-kit/templates/${id}/${name}`, import.meta.url), "utf8");
+const READY: Film = {
+  scenes: Object.fromEntries(TEMPLATES.map(({ id }) => [id, templateFile(id, "index.html")])),
+  files: Object.fromEntries(
+    TEMPLATES.flatMap(({ id, files }) =>
+      files.map((name) => [`scenes/${id}/${name}`, templateFile(id, name)]),
+    ),
+  ),
+  manifests: Object.fromEntries(
+    TEMPLATES.map(({ id, manifest }) => [id, { params: manifest.params as unknown as Params }]),
+  ),
+};
+
 const FILMS: Readonly<Record<string, Film>> = {
   plain: { scenes: GOOD_PLAIN },
   sky: { scenes: GOOD_SKY, files: SKY_FILES },
@@ -166,6 +197,10 @@ const FILMS: Readonly<Record<string, Film>> = {
     },
   },
   kit: { scenes: GOOD_KIT, files: KIT_FILES },
+  "the manual": MANUAL,
+  "the manual upright": { ...MANUAL, upright: true },
+  templates: READY,
+  "templates upright": { ...READY, upright: true },
 };
 
 for (const [name, film] of Object.entries(FILMS)) {
