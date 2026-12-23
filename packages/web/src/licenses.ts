@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
@@ -81,10 +81,13 @@ export interface BundledPackage {
 }
 
 const NOTICE_FILE = /^(licen[cs]e|copying|notice|third-?party-?(notices?|licen[cs]es?))([.-].*)?$/i;
+/** Next to the modules of a package, a file of such a name may be code: license.js. */
+const CODE_FILE = /\.([cm]?[jt]sx?|json|map)$/i;
 
 /**
- * Notices kept in this repository, in LICENSES: of code that was adapted into it, and of packages
- * that bring none of their own (`<package>.txt`, with "__" for the "/" of a scope).
+ * Notices kept in this repository, in LICENSES: of code that was adapted into it, and what packages
+ * leave out (`<package>.txt`, with "__" for the "/" of a scope): their own license, or that of
+ * others' code they have a copy of.
  */
 const KEPT = fileURLToPath(new URL("../../../LICENSES", import.meta.url));
 
@@ -184,16 +187,53 @@ function sourceOf(manifest: { name: string; version: string; repository?: unknow
     : `https://www.npmjs.com/package/${manifest.name}/v/${manifest.version}`;
 }
 
+/** The LICENSE, NOTICE and the like in a folder, `prefix` before their names. */
+const noticesIn = (folder: string, prefix = "") =>
+  readdirSync(folder)
+    .filter((file) => NOTICE_FILE.test(file) && !CODE_FILE.test(file))
+    .toSorted()
+    .map((file) => ({
+      file: `${prefix}${file}`,
+      text: readFileSync(join(folder, file), "utf8").trim(),
+    }));
+
+/**
+ * The notices of others' code that a package has a copy of: those in its folder LICENSES, and those
+ * in the folders its modules are in. A package that is built often has the latter only next to its
+ * sources, in the same folder under src.
+ */
+function noticesWithin(folder: string, modules: ReadonlySet<string>) {
+  const kept = join(folder, "LICENSES");
+  const listed = existsSync(kept)
+    ? readdirSync(kept)
+        .toSorted()
+        .map((file) => ({
+          file: `LICENSES/${file}`,
+          text: readFileSync(join(kept, file), "utf8").trim(),
+        }))
+    : [];
+  const inside = new Set<string>();
+  for (const module of modules)
+    for (let at = relative(folder, dirname(module)); at !== "" && at !== "."; at = dirname(at))
+      inside.add(at).add(join("src", at));
+  const beside = [...inside]
+    .toSorted()
+    .filter((at) => existsSync(join(folder, at)))
+    .flatMap((at) => noticesIn(join(folder, at), `${at}/`));
+  return [...listed, ...beside];
+}
+
 /** The packages of these modules, with their licenses, by name. */
 export function bundledPackages(modules: Iterable<string>): BundledPackage[] {
   const known = new Map<string, string | undefined>();
-  const folders = new Set<string>();
+  const folders = new Map<string, Set<string>>();
   for (const module of modules) {
     if (module.startsWith("\0")) continue;
-    const folder = packageOf(module.split("?")[0] as string, known);
-    if (folder) folders.add(folder);
+    const file = module.split("?")[0] as string;
+    const folder = packageOf(file, known);
+    if (folder) folders.set(folder, (folders.get(folder) ?? new Set()).add(file));
   }
-  const packages = [...folders].map((folder) => {
+  const packages = [...folders].map(([folder, files]) => {
     const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as {
       name: string;
       version: string;
@@ -201,14 +241,16 @@ export function bundledPackages(modules: Iterable<string>): BundledPackage[] {
       author?: unknown;
       repository?: unknown;
     };
-    const found = readdirSync(folder)
-      .filter((file) => NOTICE_FILE.test(file))
-      .toSorted()
-      .map((file) => ({ file, text: readFileSync(join(folder, file), "utf8").trim() }));
+    const found = noticesIn(folder);
     const license = typeof manifest.license === "string" ? manifest.license : "UNKNOWN";
     const kept = join(KEPT, keptFor(manifest.name));
-    if (existsSync(kept)) found.push({ file: "LICENSE", text: readFileSync(kept, "utf8").trim() });
-    const texts = found.length > 0 ? found : writtenOut(license, manifest.author, manifest.name);
+    if (existsSync(kept))
+      found.push({
+        file: found.length > 0 ? "Not in the files of the package" : "LICENSE",
+        text: readFileSync(kept, "utf8").trim(),
+      });
+    const own = found.length > 0 ? found : writtenOut(license, manifest.author, manifest.name);
+    const texts = [...own, ...noticesWithin(folder, files)];
     return {
       name: manifest.name,
       version: manifest.version,

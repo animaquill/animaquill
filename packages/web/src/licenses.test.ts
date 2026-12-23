@@ -79,6 +79,19 @@ describe("a build with packages in its worker", () => {
     );
     writeFileSync(join(root, "worker.js"), `import { it } from "in-worker"; postMessage(it);`);
     addPackage("in-page", "MIT");
+    // A copy of others' code in a package, with its notice only next to the sources.
+    const copied = (path: string) => join(root, "node_modules/in-page", path);
+    mkdirSync(copied("vendor/other"), { recursive: true });
+    mkdirSync(copied("src/vendor/other"), { recursive: true });
+    mkdirSync(copied("src/vendor/unused"), { recursive: true });
+    writeFileSync(
+      copied("index.js"),
+      `import { other } from "./vendor/other/index.js"; export const it = other;`,
+    );
+    writeFileSync(copied("vendor/other/index.js"), `export const other = "other";`);
+    writeFileSync(copied("vendor/other/license.js"), "export const code = 1;");
+    writeFileSync(copied("src/vendor/other/LICENSE.md"), "The notice of other");
+    writeFileSync(copied("src/vendor/unused/LICENSE"), "The notice of unused");
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -87,6 +100,9 @@ describe("a build with packages in its worker", () => {
     const text = textOf(outputOf(await buildIt()));
     expect(text).toContain("in-page@1.0.0 (MIT)");
     expect(text).toContain("The notice of in-page");
+    expect(text).toContain("--- src/vendor/other/LICENSE.md ---\nThe notice of other");
+    expect(text).not.toContain("The notice of unused");
+    expect(text).not.toContain("license.js");
     expect(text).toContain("in-worker@1.0.0 (ISC)");
     expect(text).toContain("The notice of in-worker");
   });
@@ -149,6 +165,25 @@ describe("the site of the editor", { timeout: 300_000 }, () => {
     expect(text).toContain("pi-web (adapted into the code of AnimaQuill)");
     expect(text).toContain("Copyright (c) 2026 agegr");
     expect(sectionOf("signalsmith-stretch")).toContain("Copyright (c) 2022 Geraint Luff");
+  });
+
+  it("has the notices of the code that packages have a copy of", () => {
+    const monaco = sectionOf("monaco-editor");
+    // As the copy says of itself: a newer one in Monaco means LICENSES/monaco-editor.txt needs a look.
+    const purify = readFileSync(
+      join(PACKAGES, "ui/node_modules/monaco-editor/esm/vs/base/browser/dompurify/dompurify.js"),
+      "utf8",
+    );
+    expect(monaco).toContain(/@license (.+?) \*\//.exec(purify)?.[1]);
+    expect(monaco).toContain("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION");
+    expect(sectionOf("@anthropic-ai/sdk")).toContain("Copyright (c) 2014, Nathan LaFreniere");
+    expect(sectionOf("@anthropic-ai/sdk")).toContain("Copyright (c) 2017 indgov");
+    expect(sectionOf("openai")).toContain("Copyright (c) 2014, Nathan LaFreniere");
+    expect(sectionOf("openai")).toContain("Copyright (c) 2023 Promplate Dev Team");
+    // This one has a folder of them, and no license file of its own.
+    expect(sectionOf("@earendil-works/pi-schema")).toContain("Copyright (c) Earendil Works");
+    expect(sectionOf("@earendil-works/pi-schema")).toContain("Copyright (c) 2017-2026 Haydn");
+    expect(text).not.toContain("monaco-editor (adapted");
   });
 
   it("says where the source of each is, as MPL-2.0 asks", () => {
