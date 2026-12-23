@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Frame, Page } from "@playwright/test";
 import { goTo } from "./scene-support.ts";
-import { chooseFromMenu, content, devPageOnly, expect, test } from "./support.ts";
+import { chooseFromMenu, content, devPageOnly, expect, showTab, test } from "./support.ts";
 
 /**
  * The characters of a text coming and going one after another: what the preview shows at a moment is
@@ -201,4 +201,79 @@ test("captions come in as their track says, whichever way somebody gets there", 
   }
   expect(backward.map(({ sum }) => sum)).toEqual(forward.map(({ sum }) => sum));
   expect((await seenAt(page, 1, 0)).sum).toBe(there[0]?.sum);
+});
+
+test("backgrounds of lines that meet are no darker there while they come in", async ({ page }) => {
+  // Nothing of the characters shows, so all there is to see is the background, in one color.
+  const properties = {
+    "text.size": 130,
+    "text.color": "#ffffff00",
+    "text.background.color": "#ffffffb3",
+    "text.background.shape": "line",
+    "text.background.padding": 40,
+  };
+  const enter = { type: "text-blur", duration: "1", values: { by: "all" } };
+  await addText(page, "words", "bars", 0, { properties, enter });
+  await goTo(page, "0:01/00");
+  await fontsCame(page);
+  const shades = async () =>
+    (await compositor(page)).evaluate(async () => {
+      const frame = new VideoFrame(document.querySelector("canvas") as HTMLCanvasElement, {
+        timestamp: 0,
+      });
+      const pixels = new Uint8Array(frame.allocationSize({ format: "RGBA" }));
+      await frame.copyTo(pixels, { format: "RGBA" });
+      frame.close();
+      const counts = Array.from({ length: 256 }, () => 0);
+      for (let index = 0; index < pixels.length; index += 4) {
+        const shade = pixels[index] as number;
+        if (shade > 0) counts[shade] = (counts[shade] as number) + 1;
+      }
+      return {
+        usual: counts.indexOf(Math.max(...counts)),
+        brightest: counts.findLastIndex((count) => count > 0),
+      };
+    });
+  for (const [second, frame] of [
+    [0, 9],
+    [0, 18],
+    [1, 0],
+  ] as const) {
+    await seenAt(page, second, frame);
+    const { usual, brightest } = await shades();
+    expect(usual).toBeGreaterThan(20);
+    expect(brightest - usual).toBeLessThanOrEqual(2);
+  }
+});
+
+test("a motion of a text says its speed is its own, and points to no transitions to drag", async ({
+  page,
+}) => {
+  const enter = { type: "text-rise", duration: "1" };
+  await addText(page, "words", "title", 0, { enter, exit: { ...enter, type: "typewriter" } });
+  await showTab(page, "timeline");
+  const clip = content(page, "timeline").getByRole("option").first();
+  const box = await clip.boundingBox();
+  if (!box) throw new Error("no clip on screen");
+  await page.mouse.click(box.x + box.width * 0.2, box.y + 6);
+  await showTab(page, "properties");
+  const properties = content(page, "properties");
+  const rise = properties.getByRole("region", { name: "移入" });
+  await expect(rise).toBeVisible();
+  await expect(rise).not.toContainText("转场选项卡");
+  await expect(rise.getByRole("button", { name: "匀速" })).toHaveCount(0);
+  const own = rise.getByRole("button", { name: "默认", exact: true });
+  await expect(own).toHaveAttribute("aria-pressed", "true");
+  // There is a curve to show and to drag once one goes on top.
+  const curve = rise.getByRole("group", { name: "速度曲线" });
+  await expect(curve).toHaveCount(0);
+  await rise.getByRole("button", { name: "缓入", exact: true }).click();
+  await expect(curve).toBeVisible();
+  await own.click();
+  await expect(curve).toHaveCount(0);
+  // What is written evenly is even.
+  await page.mouse.click(box.x + box.width * 0.8, box.y + 6);
+  const types = properties.getByRole("region").filter({ hasText: "的出转场" });
+  await expect(types.getByRole("button", { name: "匀速" })).toHaveAttribute("aria-pressed", "true");
+  await expect(types.getByRole("group", { name: "速度曲线" })).toBeVisible();
 });

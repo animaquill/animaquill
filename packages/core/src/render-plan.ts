@@ -593,7 +593,13 @@ function textPartsOf(
   const { properties, enter, exit } = inherited(clip, track, version);
   const content = textContentOf(state, clip, version);
   const fonts = plannedFonts(state, properties, content);
-  const source: TextSource = { kind: "text", ...content, fonts, maxWidth: widestIn(format) };
+  const source: TextSource = {
+    kind: "text",
+    ...content,
+    fonts,
+    maxWidth: widestIn(format),
+    pictureWidth: stageOf(format).width,
+  };
   return { properties, enter, exit, source, base: textAreaOf(format) };
 }
 

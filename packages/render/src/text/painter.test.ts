@@ -113,7 +113,14 @@ function layerOf(
     end: 10,
     offset: 0,
     fit: "fixed",
-    source: { kind: "text", text, fonts: [OWN, DEFAULT], maxWidth: 1600, ...source },
+    source: {
+      kind: "text",
+      text,
+      fonts: [OWN, DEFAULT],
+      maxWidth: 1600,
+      pictureWidth: 1920,
+      ...source,
+    },
     base: { left: -960, right: 960, top: -540, bottom: 540 },
     channels: written as RenderLayer["channels"],
   };
@@ -336,6 +343,29 @@ describe("texts on the picture", () => {
     const height = (at: number) => laid && painter.extentOf(layer, laid, at).height;
     expect(height(0.2)).toBe(height(0.7));
     expect(height(0.2)).toBeGreaterThan(height(1) as number);
+  });
+
+  it.each(["block", "line"])("have a background (%s) around characters apart", async (shape) => {
+    const { draw } = await setup();
+    const look = { "text.background.color": "#ff0000", "text.background.shape": shape };
+    const widthAt = (seconds: number) => {
+      const { args } = draw(
+        layerOf("标题", look, motion("text-spread", { stagger: 0 })),
+        undefined,
+        seconds,
+      );
+      const { calls } = args[0] as FakeCanvas;
+      const all = calls.slice(calls.findLastIndex(({ name }) => name === "reset") + 1);
+      // On its way it comes by way of a canvas of its own.
+      const own = (all.find(({ name }) => name === "drawImage") as Call).args[0] as FakeCanvas;
+      const rect = [...own.calls, ...all].findLast(({ name }) => name === "roundRect");
+      return rect?.args[2] as number;
+    };
+    const [first, later, there] = [widthAt(0.01), widthAt(0.4), widthAt(1)];
+    expect(first).toBeGreaterThan(later);
+    expect(later).toBeGreaterThan(there);
+    // Two characters of 50 each, 1.4 times as far apart.
+    expect(first - there).toBeCloseTo(100 * 0.4, -1);
   });
 
   it("draw their outlines once while only the color of the text changes", async () => {

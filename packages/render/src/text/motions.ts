@@ -38,14 +38,14 @@ const isLike = (a: TextPose, b: TextPose) =>
 
 /**
  * How all of a text moves where it does that as one, with its background: then it is a picture that
- * is made once. Not while it is blurred or partly hidden, which the background is not, nor with a
- * cursor, which comes and goes on its own.
+ * is made once. Not while it is blurred, partly hidden or spread, which the background is not in the
+ * same way, nor with a cursor, which comes and goes on its own.
  */
 export function asOne(
-  { whole, block, lines, cursor }: TextPoses,
+  { whole, block, lines, cursor, spans }: TextPoses,
   background: NonNullable<TextLook["background"]>["shape"] | undefined,
 ): TextPose | undefined {
-  if (!whole || cursor || whole.blur > 0 || whole.cut !== undefined) return undefined;
+  if (!whole || cursor || spans || whole.blur > 0 || whole.cut !== undefined) return undefined;
   const behind = background === "block" ? [block] : background === "line" ? lines : [];
   return behind.every((pose) => isLike(pose, whole)) ? whole : undefined;
 }
@@ -135,10 +135,17 @@ export function putBlurred(
   const width = Math.min(right, spare.canvas.width) - left;
   const height = Math.min(bottom, spare.canvas.height) - top;
   if (width <= 0 || height <= 0) return;
+  const blur = pose.blur * ground.scale;
+  const past = Math.ceil(3 * blur) + 2;
+  on.save();
+  // A browser filters all that may be drawn on, which without this is all of the text, for each of
+  // its characters.
+  on.beginPath();
+  on.rect(left - past, top - past, width + 2 * past, height + 2 * past);
+  on.clip();
   setStep(on, pose, step);
-  on.filter = `blur(${pose.blur * ground.scale}px)`;
+  on.filter = `blur(${blur}px)`;
   on.drawImage(spare.canvas, left, top, width, height, left, top, width, height);
-  on.filter = "none";
-  resetStep(on);
+  on.restore();
   spare.clearRect(left, top, width, height);
 }

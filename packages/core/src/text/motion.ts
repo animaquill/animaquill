@@ -51,6 +51,11 @@ export interface TextCursor {
   readonly glyph: TextGlyph;
 }
 
+export interface TextSpan {
+  readonly x: number;
+  readonly width: number;
+}
+
 /** A text at a moment while it comes or goes. */
 export interface TextPoses {
   /** One for each glyph of the layout. */
@@ -61,6 +66,8 @@ export interface TextPoses {
   readonly block: TextPose;
   /** Of the background of each line. */
   readonly lines: readonly TextPose[];
+  /** From where to where each line goes, where its characters are further apart than at rest. */
+  readonly spans?: readonly TextSpan[];
   readonly cursor?: TextCursor;
 }
 
@@ -70,6 +77,8 @@ export interface MovingText {
   readonly align: TextLayoutStyle["align"];
   /** What an order by chance goes by: the id of the clip. */
   readonly seed: string;
+  /** How wide the picture is: see `TextSource`. */
+  readonly pictureWidth: number;
   /** From where to where the ink of each line goes, with outlines: what a line rises out of. */
   readonly inks: () => readonly { readonly top: number; readonly bottom: number }[];
 }
@@ -91,7 +100,7 @@ const RISE = 0.6;
 const BLUR = 0.3;
 /** The size that `text-pop` starts from. */
 const SMALL = 0.3;
-/** How much wider than it is `text-spread` starts. */
+/** How much wider than it is `text-spread` starts, where the picture has room for that. */
 const SPREAD = 0.4;
 const CURSOR = { gap: 0.1, width: 0.07, above: 0.86, below: 0.12 } as const;
 
@@ -195,12 +204,23 @@ const about = (scale: number, { x, y }: { readonly x: number; readonly y: number
   y: y * (1 - scale),
 });
 
+/** The way things move, coming as well as going. */
 const WAYS: Readonly<Record<string, readonly [x: number, y: number]>> = {
-  up: [0, 1],
-  down: [0, -1],
-  left: [1, 0],
-  right: [-1, 0],
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
 };
+
+/** How much wider than at rest the lines of a text start, so that none is wider than the picture. */
+function spreadOf({ layout, pictureWidth }: MovingText): number {
+  const widest = Math.max(...layout.lines.map(({ width }) => width));
+  return Math.min(Math.max(pictureWidth / widest - 1, 0), SPREAD);
+}
+
+/** What the characters of a line spread from. */
+const originOf = ({ x, width }: TextSpan, align: MovingText["align"]) =>
+  x + width * { left: 0, center: 0.5, right: 1 }[align];
 
 /** Where a cursor stands: after what was written last, or where writing starts. */
 function cursorAt(layout: TextLayout, written: number | undefined, first: number): TextCursor {
@@ -220,8 +240,13 @@ function cursorAt(layout: TextLayout, written: number | undefined, first: number
   };
 }
 
-/** The poses one motion gives at a share of its way in. */
-function posesOf(text: MovingText, motion: TextMotion, share: number): TextPoses | undefined {
+/** The poses one motion gives at a share of its way in, which an exit goes backward. */
+function posesOf(
+  text: MovingText,
+  motion: TextMotion,
+  share: number,
+  isExit: boolean,
+): TextPoses | undefined {
   const { layout, align } = text;
   const { type, values = {} } = motion.how;
   const { units, turns } = timingOf(text, values);
@@ -243,6 +268,8 @@ function posesOf(text: MovingText, motion: TextMotion, share: number): TextPoses
     return own >= 1 - CLOSE ? 1 : curved(clamp(own));
   });
 
+  const spread = type === "text-spread" ? spreadOf(text) : 0;
+
   const made = new Map<string, TextPose>();
   /** The pose of what goes at a turn. `key` tells what else it comes from. */
   const pose = (key: string, make: () => Partial<TextPose>): TextPose => {
@@ -260,8 +287,9 @@ function posesOf(text: MovingText, motion: TextMotion, share: number): TextPoses
     );
     switch (type) {
       case "text-rise": {
-        const [x, y] = WAYS[String(values["direction"])] ?? [0, 1];
-        const left = (1 - near) * RISE * size;
+        const [x, y] = WAYS[String(values["direction"])] ?? [0, -1];
+        // It is still that far from its place as it comes, and already as far past it as it goes.
+        const left = (1 - near) * RISE * size * (isExit ? 1 : -1);
         return pose(`${turn} ${size}`, () => ({ alpha: near, x: x * left, y: y * left }));
       }
       case "text-pop":
@@ -280,9 +308,8 @@ function posesOf(text: MovingText, motion: TextMotion, share: number): TextPoses
         }));
       }
       case "text-spread": {
-        const { x = 0, width = 0 } = layout.lines[glyph.line] ?? {};
-        const origin = x + width * { left: 0, center: 0.5, right: 1 }[align];
-        const off = (glyph.x + glyph.width / 2 - origin) * SPREAD * (1 - near);
+        const origin = originOf(layout.lines[glyph.line] ?? { x: 0, width: 0 }, align);
+        const off = (glyph.x + glyph.width / 2 - origin) * spread * (1 - near);
         return pose(`${turn} ${index}`, () => ({ alpha: near, x: off }));
       }
       // A typewriter has only 0 and 1 here.
@@ -319,6 +346,21 @@ function posesOf(text: MovingText, motion: TextMotion, share: number): TextPoses
     return own === 1 ? AT_REST : { ...AT_REST, alpha: own };
   };
 
+  // A background goes around its lines, with those of the characters that are furthest apart.
+  const spans =
+    spread > 0
+      ? layout.lines.map((line, number) => {
+          const nears = units.flatMap(({ glyphs: indexes }, unit) =>
+            indexes.some((index) => layout.glyphs[index]?.line === number)
+              ? [settle(shares[turns[unit] as number] as number)]
+              : [],
+          );
+          const wider = spread * (1 - Math.min(1, ...nears));
+          const origin = originOf(line, align);
+          return { x: line.x + (line.x - origin) * wider, width: line.width * (1 + wider) };
+        })
+      : undefined;
+
   let cursor: TextCursor | undefined;
   if (isTyped && values["cursor"] === true) {
     let written: number | undefined;
@@ -337,6 +379,7 @@ function posesOf(text: MovingText, motion: TextMotion, share: number): TextPoses
     ...(whole && all.size === 1 && { whole }),
     block: behind(() => true),
     lines: layout.lines.map((_, line) => behind((glyph) => glyph.line === line)),
+    ...(spans && { spans }),
     ...(cursor && { cursor }),
   };
 }
@@ -366,7 +409,23 @@ function follower(): (first: TextPose, then: TextPose) => TextPose {
   };
 }
 
-/** How far in a text is at a moment: an exit is an enter that goes backward. 1 is at rest. */
+/** Where lines are that spread as they come and as they go, on top of each other. */
+function bothSpans(
+  { lines }: TextLayout,
+  comes: readonly TextSpan[] | undefined,
+  goes: readonly TextSpan[] | undefined,
+): readonly TextSpan[] | undefined {
+  if (!comes || !goes) return comes ?? goes;
+  return lines.map((line, index) => {
+    const [one, other] = [comes[index] ?? line, goes[index] ?? line];
+    return { x: one.x + other.x - line.x, width: one.width + other.width - line.width };
+  });
+}
+
+/**
+ * How far in a text is at a moment: an exit is an enter that goes backward, but for the way that
+ * `text-rise` moves, which is what it says for both. 1 is at rest.
+ */
 function shareAt({ start, duration }: TextMotion, seconds: number, isExit: boolean): number {
   const passed = duration > 0 ? clamp((seconds - start) / duration) : seconds < start ? 0 : 1;
   const share = isExit ? 1 - passed : passed;
@@ -389,18 +448,20 @@ export function textPosesAt(
 ): TextPoses | undefined {
   const posed = (motion: TextMotion | undefined, isExit: boolean) => {
     const share = motion ? shareAt(motion, seconds, isExit) : 1;
-    return motion && share < 1 ? posesOf(text, motion, share) : undefined;
+    return motion && share < 1 ? posesOf(text, motion, share, isExit) : undefined;
   };
   const comes = posed(enter, false);
   const goes = posed(exit, true);
   if (!comes || !goes) return comes ?? goes;
   const both = follower();
   const cursor = goes.cursor ?? comes.cursor;
+  const spans = bothSpans(text.layout, comes.spans, goes.spans);
   return {
     glyphs: comes.glyphs.map((pose, index) => both(pose, goes.glyphs[index] ?? AT_REST)),
     ...(comes.whole && goes.whole && { whole: both(comes.whole, goes.whole) }),
     block: both(comes.block, goes.block),
     lines: comes.lines.map((pose, index) => both(pose, goes.lines[index] ?? AT_REST)),
+    ...(spans && { spans }),
     ...(cursor && { cursor }),
   };
 }

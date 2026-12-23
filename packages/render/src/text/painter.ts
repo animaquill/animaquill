@@ -11,6 +11,7 @@ import {
   type TextLook,
   type TextPose,
   type TextPoses,
+  type TextSpan,
 } from "@animaquill/core/text";
 import { secondsOf } from "@animaquill/core/curve";
 import { clockOf, multiply, type Matrix, type Rect, type Size } from "@animaquill/core/view";
@@ -271,7 +272,9 @@ export class TextPainter {
         };
       });
     };
-    return textPosesAt({ layout, align: laid.style.align, seed: layer.id, inks }, motion, seconds);
+    const { align } = laid.style;
+    const { pictureWidth } = laid.source;
+    return textPosesAt({ layout, align, seed: layer.id, pictureWidth, inks }, motion, seconds);
   }
 
   /** Where the ink of a character is in the box. */
@@ -495,7 +498,7 @@ export class TextPainter {
     poses: TextPoses | undefined,
   ): void {
     const { scale, x, y, canvas } = made;
-    const rects = backgroundsOf(layout, room, background);
+    const rects = backgroundsOf(layout, room, background, poses?.spans);
     const poseOf = (line: number | undefined) =>
       (line === undefined ? poses?.block : poses?.lines[line]) ?? AT_REST;
     const add = (on: OffscreenCanvasRenderingContext2D, { rect }: (typeof rects)[number]) => {
@@ -513,19 +516,25 @@ export class TextPainter {
       context.setTransform(1, 0, 0, 1, 0, 0);
       return;
     }
-    // Lines that come one after another meet as well: they are opaque first, and then see-through
-    // as one, so that the color does not jump when the last one is there.
+    // Lines that come one after another meet as well. Where they do, it is as clear as the clearer of
+    // them, never darker: each takes the place of what is there and is less clear. All of it is
+    // see-through as one, so that the color does not jump when the last one is there.
     const { color, alpha } = opaqueOf(background.color);
     const apart = this.#take(canvas.width, canvas.height);
-    apart.context.fillStyle = color;
-    for (const each of rects) {
-      const pose = poseOf(each.line);
+    const { context: on } = apart;
+    on.fillStyle = color;
+    const posed = rects.map((each) => ({ ...each, pose: poseOf(each.line) }));
+    for (const { pose, ...each } of posed.toSorted((a, b) => a.pose.alpha - b.pose.alpha)) {
       if (pose.alpha <= 0) continue;
-      apart.context.setTransform(...multiply(posedAround(pose, made), [scale, 0, 0, scale, x, y]));
-      apart.context.globalAlpha = Math.min(pose.alpha, 1);
-      apart.context.beginPath();
-      add(apart.context, each);
-      apart.context.fill();
+      on.setTransform(...multiply(posedAround(pose, made), [scale, 0, 0, scale, x, y]));
+      on.beginPath();
+      add(on, each);
+      on.globalAlpha = 1;
+      on.globalCompositeOperation = "destination-out";
+      on.fill();
+      on.globalAlpha = Math.min(pose.alpha, 1);
+      on.globalCompositeOperation = "lighter";
+      on.fill();
     }
     context.globalAlpha = alpha;
     context.drawImage(apart.canvas, 0, 0);
@@ -606,16 +615,22 @@ function colorOf(glyph: TextGlyph, look: TextLook, said: readonly boolean[]): st
 /**
  * What the background covers: the box, or each line with as much around it. `room` is what the box
  * has around the lines; a padding that changes over time grows out of it, and the text stays.
+ * `spans` is where the lines go while their characters are apart: it goes around those as well.
  */
 function backgroundsOf(
   { width, height, lines, glyphs }: TextLayout,
   room: number,
   { shape, padding }: NonNullable<TextLook["background"]>,
+  spans?: readonly TextSpan[],
 ): readonly { readonly rect: Rect; readonly line?: number }[] {
   // A text without anything to read has no background: it would be a patch out of nowhere.
   if (glyphs.every(({ space }) => space)) return [];
-  if (shape === "block") return [{ rect: grown({ x: 0, y: 0, width, height }, padding - room) }];
-  return lines.flatMap(({ x, y, width: long, height: high }, line) =>
-    long > 0 ? [{ rect: grown({ x, y, width: long, height: high }, padding), line }] : [],
+  const around = lines.flatMap(({ x, y, width: long, height: high }, line) =>
+    long > 0
+      ? [{ rect: grown({ x, y, width: long, height: high, ...spans?.[line] }, padding), line }]
+      : [],
   );
+  if (shape === "line") return around;
+  const box = grown({ x: 0, y: 0, width, height }, padding - room);
+  return [{ rect: spans ? around.map(({ rect }) => rect).reduce(unionOf, box) : box }];
 }

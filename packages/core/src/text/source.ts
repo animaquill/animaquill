@@ -29,6 +29,8 @@ export interface TextSource extends TextContent {
   readonly fonts: readonly PlannedFont[];
   /** How wide it gets before lines break, where the style says no width: see `widestText`. */
   readonly maxWidth: number;
+  /** How wide the picture is, in world units: no motion spreads a line wider than that. */
+  readonly pictureWidth: number;
   /** How its characters come and go. What else is at its edges is a transition of its layer. */
   readonly motion?: TextMotions;
 }

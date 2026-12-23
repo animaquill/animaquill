@@ -22,5 +22,6 @@ export {
   type TextMotions,
   type TextPose,
   type TextPoses,
+  type TextSpan,
 } from "./motion.ts";
 export { layoutStyleIn, textLookAt, type TextLayoutStyle, type TextLook } from "./style.ts";

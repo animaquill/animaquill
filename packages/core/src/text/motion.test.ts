@@ -25,6 +25,7 @@ const textOf = (text: string, seed = "clip", align: MovingText["align"] = "cente
     layout,
     align,
     seed,
+    pictureWidth: 1920,
     inks: () => layout.lines.map(({ y, height }) => ({ top: y, bottom: y + height })),
   };
 };
@@ -145,8 +146,9 @@ describe("how characters move", () => {
 
   it.each(TYPES)("%s goes out as it comes in, backward", (type) => {
     const text = textOf("一二三四");
-    const enter = motion(type, { cursor: true });
-    const exit = { ...enter, start: 5 };
+    // One that moves goes on the way it says: what comes from below goes back there downward.
+    const enter = motion(type, { cursor: true, direction: "up" });
+    const exit = motion(type, { cursor: true, direction: "down" }, { start: 5 });
     const numbers = (value: unknown): readonly number[] =>
       typeof value === "number"
         ? [value]
@@ -198,6 +200,26 @@ describe("how characters move", () => {
     expect(at("right")).toEqual([-60, 0]);
   });
 
+  it("goes away the way it says as well", () => {
+    const shift = (motions: TextMotions, at: number) => {
+      const { x = 0, y = 0 } = textPosesAt(textOf("一"), motions, at)?.glyphs[0] ?? {};
+      return [Math.round(x) + 0, Math.round(y) + 0];
+    };
+    const exit = (direction?: string) =>
+      motion("text-rise", direction ? { direction } : {}, { start: 1 });
+    expect(shift({ exit: exit("up") }, 2)).toEqual([0, -60]);
+    expect(shift({ exit: exit() }, 2)).toEqual([0, -60]);
+    expect(shift({ exit: exit("down") }, 2)).toEqual([0, 60]);
+    expect(shift({ exit: exit("left") }, 2)).toEqual([-60, 0]);
+    expect(shift({ exit: exit("right") }, 2)).toEqual([60, 0]);
+    // Up in, up out: it goes on upward all the while, also where both happen at once.
+    const enter = motion("text-rise", { direction: "up" });
+    const through = { enter, exit: motion("text-rise", { direction: "up" }, { start: 0.5 }) };
+    const ys = Array.from({ length: 16 }, (_, step) => shift(through, step / 10)[1] ?? 0);
+    expect(ys).toEqual(ys.toSorted((a, b) => b - a));
+    expect([ys[0], ys.at(-1)]).toEqual([60, -60]);
+  });
+
   it("springs past its size around its own middle", () => {
     const text = textOf("一二");
     const enter = motion("text-pop", { stagger: 0 });
@@ -222,6 +244,18 @@ describe("how characters move", () => {
     expect(shifts("left")).toEqual([20, 60, 100]);
     expect(shifts("center")).toEqual([-40, 0, 40]);
     expect(shifts("right")).toEqual([-100, -60, -20]);
+  });
+
+  it("spreads no wider than the picture", () => {
+    const enter = motion("text-spread", { stagger: 0 });
+    // 1500 wide in one of 1920: there is room for 1.28 times that, not for 1.4.
+    const text = textOf("一二三四五六七八九十甲乙丙丁戊\n短");
+    const { spans = [], glyphs = [] } = textPosesAt(text, { enter }, 0) ?? {};
+    expect(spans[0]?.width).toBeCloseTo(1920);
+    expect(spans[1]?.width).toBeCloseTo(128);
+    expect(glyphs[0]?.x).toBeCloseTo(-700 * 0.28);
+    const narrow = { ...text, pictureWidth: 1080 };
+    expect(textPosesAt(narrow, { enter }, 0)?.glyphs[0]?.x).toBeCloseTo(0);
   });
 
   it("goes along its curve one by one, and a typewriter all in all", () => {
@@ -258,6 +292,31 @@ describe("what goes along with the characters", () => {
     // Behind characters that rise out of their line, it stays and gets clearer.
     expect(by("text-reveal", "all", 0.5)?.block).toEqual({ ...AT_REST, alpha: 0.5 });
   });
+
+  it.each(["left", "center", "right"] as const)(
+    "has a line go around its characters while they are apart (%s)",
+    (align) => {
+      const text = textOf("一二三四\n五六", "clip", align);
+      for (const stagger of [0, 0.5]) {
+        const enter = motion("text-spread", { stagger });
+        let last = Infinity;
+        for (let at = 0; at < 1; at += 0.05) {
+          const { spans = [], glyphs = [] } = textPosesAt(text, { enter }, at) ?? {};
+          text.layout.glyphs.forEach(({ x, width, line }, index) => {
+            const span = spans[line] ?? { x: 0, width: 0 };
+            const left = x + (glyphs[index]?.x ?? 0);
+            expect(left).toBeGreaterThanOrEqual(span.x - 1e-6);
+            expect(left + width).toBeLessThanOrEqual(span.x + span.width + 1e-6);
+          });
+          expect(spans[0]?.width).toBeLessThanOrEqual(last);
+          last = spans[0]?.width ?? 0;
+        }
+        // It closes in on the line, so nothing jumps at the end.
+        expect(textPosesAt(text, { enter }, 0.999)?.spans?.[0]?.width).toBeCloseTo(400, 0);
+      }
+      expect(textPosesAt(text, { enter: motion("text-fade") }, 0.5)?.spans).toBeUndefined();
+    },
+  );
 
   it("has the cursor after what was written, and before all of it at first", () => {
     const text = textOf("一二\n三");
