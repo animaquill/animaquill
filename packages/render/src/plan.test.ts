@@ -82,7 +82,8 @@ describe("new curves on a layer", () => {
 });
 
 describe("another text on a layer, while people type", () => {
-  const said = (text: string) => ({ kind: "text", text, fonts: [], maxWidth: 100 }) as const;
+  const said = (text: string) =>
+    ({ kind: "text", text, fonts: [], maxWidth: 100, pictureWidth: 1920 }) as const;
   const enter = { type: "fade", seconds: 1 } as unknown as NonNullable<RenderLayer["enter"]>;
   const typed: RenderPlan = {
     ...plan,
