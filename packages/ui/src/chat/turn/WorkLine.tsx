@@ -22,7 +22,7 @@ import { Markdown } from "../markdown/Markdown.tsx";
 import { RefChip } from "../RefChip.tsx";
 import { placesOf, summaryOf } from "../summary.ts";
 import { usePlaces } from "../usePlaces.ts";
-import { useChatUi } from "../ui.ts";
+import { useChatUi, useNames } from "../ui.ts";
 import { ToolRow } from "../ToolRow.tsx";
 import type { Names, Say } from "../toolSummary.ts";
 import { durationText, type Step, type Turn } from "../turns.ts";
@@ -58,7 +58,6 @@ export function WorkLine(props: {
   readonly running: RunningTask | undefined;
   readonly conversation: Conversation;
   readonly stopped: boolean;
-  readonly names: Names;
   /** Where the answer had another model pack than the one before it. */
   readonly switches: readonly string[];
   readonly modelName: (model: string) => string;
@@ -80,7 +79,6 @@ export function WorkLine(props: {
         <RunningHead
           running={running}
           conversation={props.conversation}
-          names={props.names}
           open={open}
           onToggle={() => setOpen(!open)}
           changed={places}
@@ -103,9 +101,7 @@ export function WorkLine(props: {
               {line}
             </p>
           ))}
-          {turn.steps.map((step) => (
-            <StepView key={step.id} step={step} running={running} names={props.names} />
-          ))}
+          <Steps steps={turn.steps} running={running} />
           {running && <LiveThinking conversation={props.conversation} />}
         </div>
       )}
@@ -113,11 +109,20 @@ export function WorkLine(props: {
   );
 }
 
+function Steps(props: {
+  readonly steps: readonly Step[];
+  readonly running: RunningTask | undefined;
+}) {
+  const names = useNames();
+  return props.steps.map((step) => (
+    <StepView key={step.id} step={step} running={props.running} names={names} />
+  ));
+}
+
 /** The line while the turn runs: what it does now, for how long; what it waits on, in colour. */
 function RunningHead(props: {
   readonly running: RunningTask;
   readonly conversation: Conversation;
-  readonly names: Names;
   readonly open: boolean;
   readonly onToggle: () => void;
   readonly changed: number;
@@ -126,6 +131,7 @@ function RunningHead(props: {
   const say = t as unknown as Say;
   const { looks, chat } = useWorkbench();
   const ui = useChatUi();
+  const names = useNames();
   const look = useSyncExternalStore(looks.subscribe, looks.getSnapshot);
   const { approvals } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const live = useLive(props.conversation.live, livePhase);
@@ -140,7 +146,7 @@ function RunningHead(props: {
     look,
     approving: pending ? placesOf(summaryOf([toolEntryOf(pending)])) : undefined,
     now,
-    names: props.names,
+    names,
   });
   // Each state stays a moment before the next one shows: quick steps do not flicker by, and the
   // last one is never lost.

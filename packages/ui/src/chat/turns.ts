@@ -136,6 +136,25 @@ export function turnOf(user: UserEntry, entries: readonly ChatEntry[], running =
   };
 }
 
+const kept = new WeakMap<UserEntry, { readonly running: boolean; readonly turn: Turn }>();
+
+/**
+ * The turn of a group, the same one as long as nothing came into it: a turn of long ago is not
+ * drawn again with each answer after it.
+ */
+export function turnKept(user: UserEntry, entries: readonly ChatEntry[], running: boolean): Turn {
+  const before = kept.get(user);
+  if (
+    before?.running === running &&
+    before.turn.entries.length === entries.length &&
+    before.turn.entries.every((entry, at) => entry === entries[at])
+  )
+    return before.turn;
+  const turn = turnOf(user, entries, running);
+  kept.set(user, { running, turn });
+  return turn;
+}
+
 /** How long something took, as people read it: "0.3 秒", "41 秒", "3 分 5 秒". */
 export function durationText(
   say: (key: string, options?: Readonly<Record<string, unknown>>) => string,

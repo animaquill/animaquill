@@ -1,6 +1,7 @@
 import type { Conversation, RunningTask, TaskOutcome } from "@animaquill/agent";
 import { failureOf } from "@animaquill/agent";
 import { ChevronRight, PenLine } from "lucide-react";
+import { memo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { ChangeCard } from "./ChangeCard.tsx";
@@ -9,7 +10,6 @@ import { useOpened } from "./expanded.ts";
 import { planOf, plansIn } from "./plan.ts";
 import { plainOf } from "./refs.ts";
 import { usePlaces } from "./usePlaces.ts";
-import type { Names } from "./toolSummary.ts";
 import type { Turn } from "./turns.ts";
 import { AnswerView, LiveAnswer } from "./turn/AnswerView.tsx";
 import { FailureCard } from "./turn/FailureCard.tsx";
@@ -29,26 +29,11 @@ import waitStyles from "./wait/wait.module.css";
  * on its way while it runs; how it ended where that calls for a word, a failure as a card of what
  * to do; and the card of what it changed. A turn people edited and sent again folds into one line
  * under the new one, open to all of it.
+ *
+ * Drawn again only for what is its own: with all of them drawn at each step of the newest, a long
+ * conversation takes seconds for one. What a part of it reads besides, it subscribes to itself.
  */
-export function TurnView(props: {
-  readonly turn: Turn;
-  readonly running: RunningTask | undefined;
-  /** A task of the conversation runs, this one or another. */
-  readonly busy: boolean;
-  readonly conversation: Conversation;
-  readonly outcome: TaskOutcome | undefined;
-  /** It is the newest task, which can be tried again, go on, or have its question answered. */
-  readonly latest: boolean;
-  readonly maxToolCalls: number;
-  /** The line before an answer that had another model pack than the one before it. */
-  readonly switches: readonly string[];
-  readonly names: Names;
-  readonly modelName: (model: string) => string;
-  /** People edited its message and sent it again, as a later turn. */
-  readonly rewritten: boolean;
-  /** A new conversation was copied from this turn. */
-  readonly onForked: () => void;
-}) {
+export const TurnView = memo(function TurnView(props: TurnProps) {
   const [open, setOpen] = useOpened(`${props.turn.task}/rewritten`, false);
   if (!props.rewritten) return <TurnBody {...props} />;
   return (
@@ -62,6 +47,25 @@ export function TurnView(props: {
       {open && <TurnBody {...props} inner />}
     </div>
   );
+});
+
+interface TurnProps {
+  readonly turn: Turn;
+  readonly running: RunningTask | undefined;
+  /** A task of the conversation runs, this one or another. */
+  readonly busy: boolean;
+  readonly conversation: Conversation;
+  readonly outcome: TaskOutcome | undefined;
+  /** It is the newest task, which can be tried again, go on, or have its question answered. */
+  readonly latest: boolean;
+  readonly maxToolCalls: number;
+  /** The line before an answer that had another model pack than the one before it. */
+  readonly switches: readonly string[];
+  readonly modelName: (model: string) => string;
+  /** People edited its message and sent it again, as a later turn. */
+  readonly rewritten: boolean;
+  /** A new conversation was copied from this turn. */
+  readonly onForked: () => void;
 }
 
 /** The one line of a turn sent again edited: what it was, and whether its changes still stand. */
@@ -106,11 +110,10 @@ function TurnBody({
   latest,
   maxToolCalls,
   switches,
-  names,
   modelName,
   onForked,
   inner = false,
-}: Parameters<typeof TurnView>[0] & { readonly inner?: boolean }) {
+}: TurnProps & { readonly inner?: boolean }) {
   const places = usePlaces(turn);
   const shown = outcome ?? (running ? undefined : keptOutcome(turn));
   const question = latest && !running ? questionOf(turn.entries) : undefined;
@@ -127,7 +130,6 @@ function TurnBody({
           running={running}
           conversation={conversation}
           stopped={shown?.end === "stopped"}
-          names={names}
           switches={switches}
           modelName={modelName}
         />
@@ -228,17 +230,27 @@ function TurnPlan(props: {
   );
   if (given?.role !== "tool" || props.running) return null;
   const plan = planOf(given);
-  const state = plansIn(props.conversation.getSnapshot().entries).get(given.call);
-  if (!plan || !state) return null;
+  if (!plan) return null;
   return (
-    <PlanCard
+    <PlanNow
+      conversation={props.conversation}
       call={given.call}
       plan={plan}
-      state={state}
       timeline={turn.user.selection?.timeline}
       busy={props.busy}
     />
   );
+}
+
+/** What became of a plan is said by the turns after its own. */
+function PlanNow({
+  conversation,
+  ...plan
+}: { readonly conversation: Conversation } & Omit<Parameters<typeof PlanCard>[0], "state">) {
+  const state = useSyncExternalStore(conversation.subscribe, () =>
+    plansIn(conversation.getSnapshot().entries).get(plan.call),
+  );
+  return state ? <PlanCard {...plan} state={state} /> : null;
 }
 
 /**

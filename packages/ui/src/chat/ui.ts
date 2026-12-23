@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { NO_NAMES, type Names } from "./toolSummary.ts";
 
 /**
  * What the parts of the chat ask of each other, where they are not side by side: the card of a
@@ -32,3 +33,11 @@ const NOTHING: ChatUi = {
 export const ChatUiContext = createContext<ChatUi>(NOTHING);
 
 export const useChatUi = (): ChatUi => useContext(ChatUiContext);
+
+/**
+ * What the project calls its objects. It changes with every change of the project, so only what is
+ * open and says those names takes it from here: turns that are folded are not drawn again for it.
+ */
+export const NamesContext = createContext<Names>(NO_NAMES);
+
+export const useNames = (): Names => useContext(NamesContext);

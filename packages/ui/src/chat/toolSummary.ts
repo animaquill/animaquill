@@ -19,7 +19,7 @@ export interface Names {
   object(id: string, timeline: string | undefined): string | undefined;
 }
 
-const NO_NAMES: Names = { timeline: () => undefined, object: () => undefined };
+export const NO_NAMES: Names = { timeline: () => undefined, object: () => undefined };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

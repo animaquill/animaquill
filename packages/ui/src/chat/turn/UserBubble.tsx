@@ -67,8 +67,7 @@ export function UserBubble(props: {
   const [sentOpen, setSentOpen] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   // What can be taken back changes with the project, and with what other windows did.
-  useSyncExternalStore(workbench.undo.subscribe, workbench.undo.getSnapshot);
-  const canGoBack = chat.canGoBack(turn.task);
+  const canGoBack = useSyncExternalStore(workbench.undo.subscribe, () => chat.canGoBack(turn.task));
   const canEdit = props.latest && !busy;
 
   if (editing && project !== undefined && key !== undefined)
@@ -286,6 +285,8 @@ function UserEditor(props: {
   const { chat, ai, keybindings, pointing } = workbench;
   const { t } = useTranslation();
   const settings = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
+  // The model of the conversation, and whether it takes pictures.
+  useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const withMod = settings.sendWith === "modEnter";
   const { turn, project, draft, busy, onClose } = props;
   const readText = useCallback(() => chat.drafts.read(project, draft), [chat, project, draft]);
@@ -561,7 +562,9 @@ function PicturesNotSent({ turn }: { readonly turn: Turn }) {
   const { chat, ai } = useWorkbench();
   const { t } = useTranslation();
   useSyncExternalStore(ai.subscribe, ai.getSnapshot);
-  if (!turn.user.images?.length || chat.seesPictures() !== false) return null;
+  const sees = useSyncExternalStore(chat.subscribe, () => chat.seesPictures());
+  useSyncExternalStore(chat.subscribe, () => chat.modelNow()?.ref.model);
+  if (!turn.user.images?.length || sees !== false) return null;
   const now = chat.modelNow();
   const name = (now && ai.modelOf(now.ref.service, now.ref.model)?.name) ?? now?.ref.model ?? "";
   return (

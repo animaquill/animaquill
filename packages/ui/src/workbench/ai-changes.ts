@@ -36,7 +36,7 @@ interface Known {
 const NO_PARTS: readonly UndoPart[] = [];
 
 /** How many tasks and batches it keeps what it worked out of. */
-const MOST_KNOWN = 40;
+const MOST_KNOWN = 400;
 
 /**
  * What each AI task and each batch of an AI tool changed in the open project, as rows with where

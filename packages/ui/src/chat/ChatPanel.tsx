@@ -37,11 +37,11 @@ import { followsAfterScroll, showsToLatest } from "./scroll.ts";
 import { lightUp } from "./light.ts";
 import { namesIn } from "./names.ts";
 import { Setup } from "./setup/Setup.tsx";
-import { groupsOf, turnOf } from "./turns.ts";
+import { groupsOf, turnKept, type Turn } from "./turns.ts";
 import { TurnView } from "./TurnView.tsx";
 import { AgentWaits } from "./wait/MailCard.tsx";
 import { SummaryDivider } from "./SummaryDivider.tsx";
-import { ChatUiContext, type ChatUi } from "./ui.ts";
+import { ChatUiContext, NamesContext, type ChatUi } from "./ui.ts";
 
 const NO_CONVERSATION: ConversationSnapshot = { entries: [], running: undefined, last: undefined };
 const noop = () => () => {};
@@ -180,12 +180,10 @@ export function ChatPanel() {
    * Goes to the turn a search found, once the conversation it is in shows: the words found light
    * up in it for a while, and the turn too.
    */
-  const [, opened] = useState(0);
   const showTurn = (task: string | undefined, query?: string) => {
     if (task === undefined) return;
     // A turn sent again edited is folded: what was found in it opens it.
     setOpened(`${task}/rewritten`, true);
-    opened((count) => count + 1);
     requestAnimationFrame(() => {
       const turn = listRef.current?.querySelector<HTMLElement>(`[data-task="${CSS.escape(task)}"]`);
       if (!turn) return;
@@ -200,7 +198,7 @@ export function ChatPanel() {
   const turns = useMemo(
     () =>
       groupsOf(talk.entries).map((group) =>
-        turnOf(group.user, group.entries, group.user.task === runningTask),
+        turnKept(group.user, group.entries, group.user.task === runningTask),
       ),
     [talk.entries, runningTask],
   );
@@ -225,155 +223,155 @@ export function ChatPanel() {
       : snapshot.title || firstWords(talk.entries, 40) || t("chat.list.newTitle");
   return (
     <ChatUiContext.Provider value={ui}>
-      <OpenPackView.Provider value={setPackView}>
-        <div
-          className={styles.panel}
-          data-testid="chat"
-          ref={panelRef}
-          data-dropping={dropping ? "" : undefined}
-          {...(allOpen ? drop : bothDrops(drop, refDrop.events))}
-        >
-          {(dropping || refDrop.over) && (
-            <div className={styles.dropHint} data-testid="chat-drop-hint">
-              <span>{t(dropping ? "chat.pictures.dropHere" : "chat.inline.dropHere")}</span>
-            </div>
-          )}
-          <PanelHeader
-            title={title}
-            entries={talk.entries}
-            onFound={showTurn}
-            onAll={() => setAllOpen(true)}
-            renaming={renaming}
-            onRenaming={setRenaming}
-            onNew={() => {
-              chat.newConversation();
-              setAllOpen(false);
-              focusInput();
-            }}
-          />
-          <div className={styles.main}>
-            <div className={styles.listWrap}>
-              <div
-                className={styles.list}
-                ref={listRef}
-                onScroll={(event) => {
-                  const list = event.currentTarget;
-                  following.current = followsAfterScroll(
-                    following.current,
-                    lastTop.current,
-                    list.scrollTop,
-                    list.clientHeight,
-                    list.scrollHeight,
-                  );
-                  lastTop.current = list.scrollTop;
-                  setToLatest(showsToLatest(list.scrollTop, list.clientHeight, list.scrollHeight));
-                }}
-              >
-                <div
-                  className={styles.column}
-                  ref={columnRef}
-                  data-empty={turns.length === 0 || undefined}
-                >
-                  {snapshot.forkedFrom && (
-                    <p className={styles.muted} data-testid="chat-forked">
-                      {t("chat.forked", { ...snapshot.forkedFrom })}
-                    </p>
-                  )}
-                  {summed.get("")?.map((entry) => (
-                    <SummaryDivider key={`${entry.at}/${entry.through}`} entry={entry} />
-                  ))}
-                  {turns.length === 0 && <EmptyStart onExample={putInBox} />}
-                  {conversation &&
-                    turns.map((turn, index) => {
-                      const running = talk.running?.task === turn.task ? talk.running : undefined;
-                      const latest = index === turns.length - 1;
-                      return (
-                        <Fragment key={turn.task}>
-                          {summed.get(turn.task)?.map((entry) => (
-                            <SummaryDivider key={`${entry.at}/${entry.through}`} entry={entry} />
-                          ))}
-                          <TurnView
-                            turn={turn}
-                            running={running}
-                            busy={talk.running !== undefined}
-                            conversation={conversation}
-                            outcome={
-                              latest && talk.last?.task === turn.task ? talk.last : undefined
-                            }
-                            latest={latest}
-                            maxToolCalls={settings.maxToolCalls}
-                            switches={turn.entries.flatMap((entry) => {
-                              const line = switches.get(entry);
-                              return line ? [line] : [];
-                            })}
-                            names={names}
-                            modelName={modelName}
-                            rewritten={rewritten.has(turn.task)}
-                            onForked={focusInput}
-                          />
-                        </Fragment>
-                      );
-                    })}
-                  {turns.length > 0 && settings.services.length === 0 && (
-                    <Setup onDone={focusInput} />
-                  )}
-                  <AgentWaits />
-                </div>
+      <NamesContext.Provider value={names}>
+        <OpenPackView.Provider value={setPackView}>
+          <div
+            className={styles.panel}
+            data-testid="chat"
+            ref={panelRef}
+            data-dropping={dropping ? "" : undefined}
+            {...(allOpen ? drop : bothDrops(drop, refDrop.events))}
+          >
+            {(dropping || refDrop.over) && (
+              <div className={styles.dropHint} data-testid="chat-drop-hint">
+                <span>{t(dropping ? "chat.pictures.dropHere" : "chat.inline.dropHere")}</span>
               </div>
-              <QuoteButton
-                list={listRef}
-                onQuote={(text) => {
-                  if (project !== undefined && snapshot.id !== undefined) {
-                    chat.drafts.quote(project, snapshot.id, text);
-                  }
-                  focusInput();
-                }}
-              />
-              {toLatest && !settingUp && (
-                <button
-                  type="button"
-                  className={styles.toLatest}
-                  data-testid="chat-to-latest"
-                  onClick={() => {
-                    following.current = true;
-                    toBottom();
-                    setToLatest(false);
-                  }}
-                >
-                  <ArrowDown size={12} /> {t("chat.latest")}
-                </button>
-              )}
-            </div>
-
-            <InputArea
-              ref={inputRef}
-              onSent={() => {
-                following.current = true;
+            )}
+            <PanelHeader
+              title={title}
+              entries={talk.entries}
+              onFound={showTurn}
+              onAll={() => setAllOpen(true)}
+              renaming={renaming}
+              onRenaming={setRenaming}
+              onNew={() => {
+                chat.newConversation();
+                setAllOpen(false);
+                focusInput();
               }}
             />
-            {allOpen && (
-              <AllConversations
-                onClose={() => {
-                  setAllOpen(false);
-                  focusInput();
+            <div className={styles.main}>
+              <div className={styles.listWrap}>
+                <div
+                  className={styles.list}
+                  ref={listRef}
+                  onScroll={(event) => {
+                    const list = event.currentTarget;
+                    following.current = followsAfterScroll(
+                      following.current,
+                      lastTop.current,
+                      list.scrollTop,
+                      list.clientHeight,
+                      list.scrollHeight,
+                    );
+                    lastTop.current = list.scrollTop;
+                    setToLatest(
+                      showsToLatest(list.scrollTop, list.clientHeight, list.scrollHeight),
+                    );
+                  }}
+                >
+                  <div
+                    className={styles.column}
+                    ref={columnRef}
+                    data-empty={turns.length === 0 || undefined}
+                  >
+                    {snapshot.forkedFrom && (
+                      <p className={styles.muted} data-testid="chat-forked">
+                        {t("chat.forked", { ...snapshot.forkedFrom })}
+                      </p>
+                    )}
+                    {summed.get("")?.map((entry) => (
+                      <SummaryDivider key={`${entry.at}/${entry.through}`} entry={entry} />
+                    ))}
+                    {turns.length === 0 && <EmptyStart onExample={putInBox} />}
+                    {conversation &&
+                      turns.map((turn, index) => {
+                        const running = talk.running?.task === turn.task ? talk.running : undefined;
+                        const latest = index === turns.length - 1;
+                        return (
+                          <Fragment key={turn.task}>
+                            {summed.get(turn.task)?.map((entry) => (
+                              <SummaryDivider key={`${entry.at}/${entry.through}`} entry={entry} />
+                            ))}
+                            <TurnView
+                              turn={turn}
+                              running={running}
+                              busy={talk.running !== undefined}
+                              conversation={conversation}
+                              outcome={
+                                latest && talk.last?.task === turn.task ? talk.last : undefined
+                              }
+                              latest={latest}
+                              maxToolCalls={settings.maxToolCalls}
+                              switches={switchesIn(turn, switches)}
+                              modelName={modelName}
+                              rewritten={rewritten.has(turn.task)}
+                              onForked={focusInput}
+                            />
+                          </Fragment>
+                        );
+                      })}
+                    {turns.length > 0 && settings.services.length === 0 && (
+                      <Setup onDone={focusInput} />
+                    )}
+                    <AgentWaits />
+                  </div>
+                </div>
+                <QuoteButton
+                  list={listRef}
+                  onQuote={(text) => {
+                    if (project !== undefined && snapshot.id !== undefined) {
+                      chat.drafts.quote(project, snapshot.id, text);
+                    }
+                    focusInput();
+                  }}
+                />
+                {toLatest && !settingUp && (
+                  <button
+                    type="button"
+                    className={styles.toLatest}
+                    data-testid="chat-to-latest"
+                    onClick={() => {
+                      following.current = true;
+                      toBottom();
+                      setToLatest(false);
+                    }}
+                  >
+                    <ArrowDown size={12} /> {t("chat.latest")}
+                  </button>
+                )}
+              </div>
+
+              <InputArea
+                ref={inputRef}
+                onSent={() => {
+                  following.current = true;
                 }}
-                onFound={showTurn}
               />
+              {allOpen && (
+                <AllConversations
+                  onClose={() => {
+                    setAllOpen(false);
+                    focusInput();
+                  }}
+                  onFound={showTurn}
+                />
+              )}
+            </div>
+            {packView && (
+              <div className={packStyles.overChat}>
+                <PackViewer
+                  {...packView}
+                  onClose={() => {
+                    setPackView(undefined);
+                    focusInput();
+                  }}
+                />
+              </div>
             )}
           </div>
-          {packView && (
-            <div className={packStyles.overChat}>
-              <PackViewer
-                {...packView}
-                onClose={() => {
-                  setPackView(undefined);
-                  focusInput();
-                }}
-              />
-            </div>
-          )}
-        </div>
-      </OpenPackView.Provider>
+        </OpenPackView.Provider>
+      </NamesContext.Provider>
     </ChatUiContext.Provider>
   );
 }
@@ -438,6 +436,14 @@ function QuoteButton(props: {
  * Where an answer had another model pack than the answer before it: the model changed and a pack
  * was chosen again, or the pack was gone. The line says which pack it is now.
  */
+const NO_SWITCHES: readonly string[] = [];
+
+/** The lines of a turn, the same nothing for the many that have none. */
+function switchesIn(turn: Turn, lines: ReadonlyMap<ChatEntry, string>): readonly string[] {
+  const own = turn.entries.flatMap((entry) => lines.get(entry) ?? []);
+  return own.length > 0 ? own : NO_SWITCHES;
+}
+
 function packSwitches(
   t: TFunction,
   entries: readonly ChatEntry[],

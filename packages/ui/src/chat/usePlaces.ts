@@ -13,8 +13,9 @@ export function usePlaces(turn: {
   readonly entries: readonly ChatEntry[];
 }): number {
   const { changes, undo } = useWorkbench();
-  useSyncExternalStore(undo.subscribe, undo.getSnapshot);
-  const tally = changes.tallyOf(aiTask(turn.task));
-  if (!tally) return placesOf(summaryOf(turn.entries));
-  return tally.undone ? 0 : tally.count;
+  return useSyncExternalStore(undo.subscribe, () => {
+    const tally = changes.tallyOf(aiTask(turn.task));
+    if (!tally) return placesOf(summaryOf(turn.entries));
+    return tally.undone ? 0 : tally.count;
+  });
 }

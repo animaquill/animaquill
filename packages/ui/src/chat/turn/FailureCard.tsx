@@ -48,7 +48,7 @@ export function FailureCard({
       card.current?.querySelector<HTMLElement>('[data-testid="chat-failure-retry"]')?.focus();
     }
   }, [asking]);
-  const service = chat.modelNow()?.service;
+  const service = useSyncExternalStore(chat.subscribe, () => chat.modelNow()?.service);
   const { advice, detail, reason } = failureText(t, outcome.failure, service);
   const retry = () => {
     if (changed > 0 && chat.undoState(task) === "undo") setAsking(true);

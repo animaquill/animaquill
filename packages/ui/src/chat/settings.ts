@@ -295,6 +295,14 @@ export class AiSettingsStore {
   /** Services added in the settings, as they were then, see `dropUntouched`. */
   readonly #added = new Map<string, string>();
   /** The kinds whose models pi knows are being loaded, once each. */
+  /** The models of a service as it is, for each name of one the chat says: see `modelsFor`. */
+  readonly #rows = new WeakMap<
+    ServiceConfig,
+    {
+      readonly catalog: readonly ListedModel[] | undefined;
+      readonly rows: readonly ServiceModel[];
+    }
+  >();
   readonly #loading = new Map<string, Promise<readonly ListedModel[]>>();
   readonly #catalogOptions: CatalogOptions | undefined;
   /** The open catalog of models, once this page has it. */
@@ -1521,7 +1529,15 @@ export class AiSettingsStore {
   modelsFor(id: string): readonly ServiceModel[] {
     const service = this.serviceOf(id);
     if (!service) return [];
-    const catalog = this.#snapshot.known.get(service.kind) ?? [];
+    const catalog = this.#snapshot.known.get(service.kind);
+    const before = this.#rows.get(service);
+    if (before && before.catalog === catalog) return before.rows;
+    const rows = this.#rowsOf(service, catalog ?? []);
+    this.#rows.set(service, { catalog, rows });
+    return rows;
+  }
+
+  #rowsOf(service: ServiceConfig, catalog: readonly ListedModel[]): readonly ServiceModel[] {
     const live = new Map(catalog.map((model) => [model.id, model]));
     const configs = new Map((service.models ?? []).map((model) => [model.id, model]));
     const ids = [
