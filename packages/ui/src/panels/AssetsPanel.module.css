@@ -113,7 +113,10 @@
   min-height: 0;
 }
 
-/* On a card: playing it at the bottom left, the halves of a video at the top right. */
+/*
+ * On a card: playing it at the bottom left, the halves of a video at the top right. Those never go
+ * as far down as the middle, however small the picture is: a click there is about all of it.
+ */
 .play {
   position: absolute;
   bottom: 3px;
@@ -123,21 +126,22 @@
 
 .halves {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 2px;
+  right: 2px;
   display: flex;
   gap: 2px;
+  height: min(calc(20px * var(--aq-size-scale)), 38%);
 }
 
 .half {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(22px * var(--aq-size-scale));
-  height: calc(22px * var(--aq-size-scale));
+  height: 100%;
   color: var(--aq-on-picture);
   background: color-mix(in srgb, var(--aq-shade) 65%, transparent);
   border-radius: var(--aq-radius-control);
+  aspect-ratio: 1;
   cursor: grab;
 }
 

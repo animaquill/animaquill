@@ -792,6 +792,54 @@ test.describe("only the picture or only the sound of a video", () => {
     await expect(clips(page).and(page.locator("[data-linked]"))).toHaveCount(2);
   });
 
+  test("are never in the middle of a card, however wide it is", async ({ page }) => {
+    await importVideo(page);
+    const card = cards(page).first();
+    const middles = [];
+    // Narrower than the panel makes them, and as wide as it does, also with larger text.
+    for (const scale of ["1", "1.5"]) {
+      for (const width of [40, 60, 88, 120, 175, 300]) {
+        await card.evaluate(
+          (element, [wide, size]) => {
+            const root = document.documentElement;
+            root.style.setProperty("--aq-size-scale", String(size));
+            const grid =
+              element.closest("ul, [role=listbox], [role=list]") ?? element.parentElement;
+            (grid as HTMLElement).style.gridTemplateColumns = `${wide}px`;
+          },
+          [width, scale] as const,
+        );
+        await expect
+          .poll(async () => Math.round((await card.boundingBox())?.width ?? 0))
+          .toBe(width);
+        await card.hover({ position: { x: width / 2, y: 6 } });
+        await expect(half(page, "video").locator("../..")).toHaveCSS("opacity", "1");
+        const found = await card.evaluate((element) => {
+          const over = (x: number, y: number) =>
+            document.elementFromPoint(x, y)?.closest("[data-only]")?.getAttribute("data-only");
+          const box = element.getBoundingClientRect();
+          const halves = [...element.querySelectorAll("[data-only]")];
+          const thumbnail = halves[0]?.parentElement?.parentElement?.getBoundingClientRect() ?? box;
+          const inside = halves.every((one) => {
+            const { left, right, top, bottom } = one.getBoundingClientRect();
+            return left >= box.left && right <= box.right && top >= box.top && bottom <= box.bottom;
+          });
+          const at = [box, thumbnail].map((one) =>
+            over(one.left + one.width / 2, one.top + one.height / 2),
+          );
+          return { at, inside, halves: halves.length };
+        });
+        middles.push({ width, scale, ...found });
+      }
+    }
+    for (const found of middles) {
+      expect(found).toMatchObject({ at: [undefined, undefined], inside: true, halves: 2 });
+    }
+    // And a click there is the picture with its sound.
+    await card.click();
+    await expect(clips(page).and(page.locator("[data-linked]"))).toHaveCount(2);
+  });
+
   test.describe("in light colours", () => {
     test.use({ colorScheme: "light" });
 
