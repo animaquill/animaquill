@@ -4,6 +4,10 @@ name: Publish
 # `animaquill` (packages/local, `npx animaquill`) under that version, and makes the release on GitHub
 # with what CHANGELOG.md says of it. Every job can run again: what is there already stays as it is.
 #
+# Where npm only takes the version as staged, there is no release yet, as nobody can install it:
+# approve it on npmjs.com under Staged Packages, then choose "Re-run all jobs" of this run. That
+# finds the version on npm and makes the release.
+#
 # npm goes by trusted publishing (OIDC): the package's settings on npmjs.com name this repository and
 # this file, so no npm token is stored anywhere.
 on:
@@ -43,6 +47,9 @@ jobs:
     permissions:
       contents: read
       id-token: write # npm trusted publishing
+    outputs:
+      # Whether people can install the version: "true", or empty while it is staged.
+      public: ${{ steps.publish.outputs.public }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
@@ -53,25 +60,33 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - name: Publish
+        id: publish
         working-directory: packages/local
         run: |
           version=${GITHUB_REF_NAME#v}
           if [ "$(npm view "animaquill@$version" version 2>/dev/null)" = "$version" ]; then
             echo "animaquill@$version is on npm already"
+            echo "public=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           npm pkg set version="$version"
           pnpm pack --pack-destination "$RUNNER_TEMP"
           package="$RUNNER_TEMP/animaquill-$version.tgz"
           # The trusted publisher may be allowed to stage only (npm's default): the version then waits
-          # under Staged Packages on npmjs.com until a maintainer approves it with 2FA.
-          if ! npm publish "$package"; then
-            npm stage publish "$package"
-            echo "::warning::animaquill@$version is staged: approve it on npmjs.com under Staged Packages"
+          # under Staged Packages on npmjs.com until a maintainer approves it with 2FA. npm refuses to
+          # stage a version twice, so running this again before that fails here.
+          if npm publish "$package"; then
+            echo "public=true" >> "$GITHUB_OUTPUT"
+          elif npm stage publish "$package"; then
+            echo "::warning::animaquill@$version is staged: approve it on npmjs.com under Staged Packages, then re-run all jobs to make the release on GitHub"
+          else
+            echo "::error::animaquill@$version is not published. If it is staged from an earlier run, approve it on npmjs.com under Staged Packages, then re-run all jobs"
+            exit 1
           fi
 
   release:
     needs: npm
+    if: needs.npm.outputs.public == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write # makes the release
