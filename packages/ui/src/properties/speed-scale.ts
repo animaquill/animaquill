@@ -17,11 +17,15 @@ export const SPEED_MARKS: readonly number[] = [speedShare(1), speedShare(2)];
 export function speedAtShare(share: number): number {
   const mark = SPEED_MARKS.indexOf(share);
   if (mark >= 0) return mark + 1;
-  const speed = SLOWEST * Math.exp(share * SPAN);
-  const step = speed < 1 ? 0.01 : speed < 5 ? 0.05 : 0.1;
-  const rounded = Math.round(speed / step) * step;
-  return withinLimits({ path: "", type: "number", min: SLOWEST, max: FASTEST }, rounded);
+  const speed = rounded(SLOWEST * Math.exp(share * SPAN));
+  return withinLimits({ path: "", type: "number", min: SLOWEST, max: FASTEST }, speed);
 }
 
-/** How many times as fast it is at one place on the slider as at another. */
-export const timesBetween = (from: number, to: number): number => Math.exp((to - from) * SPAN);
+function rounded(times: number): number {
+  const step = times < 1 ? 0.01 : times < 5 ? 0.05 : 0.1;
+  return Math.max(Math.round(times / step), 1) * step;
+}
+
+/** How many times as fast it is at one place on the slider as at another, no finer than that. */
+export const timesBetween = (from: number, to: number): number =>
+  Number(rounded(Math.exp((to - from) * SPAN)).toFixed(2));

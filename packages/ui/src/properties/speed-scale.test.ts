@@ -8,7 +8,8 @@ describe("the slider of a speed", () => {
     expect(SPEED_MARKS.map(speedAtShare)).toEqual([1, 2]);
     expect(speedShare(100)).toBe(1);
     expect(speedAtShare(speedShare(1.5))).toBe(1.5);
-    expect(timesBetween(speedShare(1), speedShare(3))).toBeCloseTo(3);
+    expect(timesBetween(speedShare(1), speedShare(3))).toBe(3);
+    expect(timesBetween(speedShare(10), speedShare(0.1))).toBe(0.01);
   });
 
   it("reads and writes it as so many times", () => {

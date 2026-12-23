@@ -299,4 +299,43 @@ describe("for several clips", () => {
     field.finishTyping();
     expect(onCommit).toHaveBeenLastCalledWith(7);
   });
+
+  it("goes so many times as far as each was, starting from once, and never to nothing", () => {
+    const spec = {
+      path: "time.speed",
+      type: "number",
+      unit: "speed",
+      min: 0.001,
+      max: 100,
+    } as const;
+    const { field, drag, all, onPreview, onCommit } = setup({
+      spec,
+      value: 2,
+      several: "times",
+      mixed: true,
+    });
+    drag(50);
+    expect(onPreview).toHaveBeenLastCalledWith(1.5, 1.5);
+    expect(field.getSnapshot().by).toBe(1.5);
+    field.move(POINTER, -500, plain);
+    field.release(POINTER);
+    expect(onCommit).toHaveBeenLastCalledWith(0.001, 0.001);
+
+    // Each press of a key is a step of its own from where they are by then.
+    field.startTyping();
+    for (let press = 0; press < 2; press += 1) {
+      field.nudge(1, plain);
+      field.finishNudge();
+      expect(onCommit).toHaveBeenLastCalledWith(1.05, 1.05);
+    }
+    // From a number that was typed, all of them get the same.
+    field.type("3");
+    field.nudge(1, plain);
+    expect(field.getSnapshot().by).toBeUndefined();
+    field.finishNudge();
+    expect(onCommit).toHaveBeenLastCalledWith(3.05);
+    field.update({ ...all, several: undefined, mixed: false, value: 3.05 });
+    field.nudge(1, plain);
+    expect(onPreview).toHaveBeenLastCalledWith(3.1);
+  });
 });

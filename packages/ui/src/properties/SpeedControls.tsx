@@ -27,7 +27,14 @@ import {
   type FrameRate,
 } from "../timeline/frames.ts";
 import type { ClipBox } from "../timeline/model.ts";
-import { formatSpeed, isFrozen, isReversed, speedOf } from "../timeline/speed.ts";
+import {
+  formatSpeed,
+  formatTimes,
+  isFrozen,
+  isReversed,
+  speedOf,
+  type SpeedChange,
+} from "../timeline/speed.ts";
 import { NumberField } from "./NumberField.tsx";
 import styles from "./PropertiesPanel.module.css";
 import { SectionHeading, useFolded, useUnfold } from "./SectionHeading.tsx";
@@ -86,9 +93,11 @@ export function SpeedControls({
   if (!model || !first) return null;
   const { speed } = timeline;
   const shown = timed.map((box): ClipBox => tried?.model.boxes.get(box.id) ?? box);
-  const common = shared(shown.map(({ clip }) => speedOf(clip)));
-  const mixed = common === undefined;
-  const value = common ?? speedOf(first.clip) ?? 1;
+  // Whether they differ is as it was when a drag started, also where it takes all to the same limit.
+  const mixed = shared(timed.map(({ clip }) => speedOf(clip))) === undefined;
+  const value = speedOf((mixed ? first : (shown[0] ?? first)).clip) ?? 1;
+  const change = tried?.change;
+  const by = mixed && change && "by" in change ? change.by : undefined;
   const length = shared(shown.map(({ start, end }) => frameAt(end - start, model.rate)));
   const backwards = shared(timed.map(({ clip }) => isReversed(clip)));
 
@@ -101,10 +110,12 @@ export function SpeedControls({
   const pitched = shared(sounding.map(keepsPitch));
 
   /** Letting go of a drag writes what it shows; a number that was typed has to be possible. */
-  const commit = (wanted: number) => {
-    if (speed.isDragging) speed.letGo({ speed: wanted });
-    else speed.apply({ speed: wanted });
+  const commit = (wanted: SpeedChange) => {
+    if (speed.isDragging) speed.letGo(wanted);
+    else speed.apply(wanted);
   };
+  const numbered = (wanted: number, times: number | undefined): SpeedChange =>
+    times === undefined ? { speed: wanted } : { by: times };
   // Clips that differ all go faster or slower by as much as the drag says.
   const dragged = (at: number, from: number) =>
     mixed ? { by: timesBetween(from, at) } : { speed: speedAtShare(at) };
@@ -130,7 +141,7 @@ export function SpeedControls({
             <Slider
               label={label}
               at={speedShare(value)}
-              text={mixed ? mixedText : formatSpeed(value)}
+              text={by !== undefined ? formatTimes(by) : mixed ? mixedText : formatSpeed(value)}
               mixed={mixed}
               readOnly={readOnly}
               animated={false}
@@ -151,13 +162,15 @@ export function SpeedControls({
               spec={SPEC}
               value={value}
               automatic={false}
+              several={mixed && "times"}
               mixed={mixed}
+              moving={by === undefined ? undefined : { value: by, by }}
               placeholder={mixedText}
               readOnly={readOnly}
               animated={false}
               tried={false}
-              onPreview={(wanted) => speed.preview({ speed: wanted })}
-              onCommit={commit}
+              onPreview={(wanted, times) => speed.preview(numbered(wanted, times))}
+              onCommit={(wanted, times) => commit(numbered(wanted, times))}
               onCancel={() => speed.cancel()}
             />
           </div>

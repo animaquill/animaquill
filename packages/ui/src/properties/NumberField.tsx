@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
+import { formatTimes } from "../timeline/speed.ts";
 import { NumberEdit, type NumberEditProps } from "./number-edit.ts";
 import { formatNumber } from "./scrub.ts";
 import styles from "./PropertiesPanel.module.css";
@@ -24,7 +25,7 @@ interface NumberFieldProps extends NumberEditProps {
   readonly moving?: MovingNumber | undefined;
 }
 
-/** A number on its way, and how far it went where it stands for several. */
+/** A number on its way, and how far, or how many times, it went where it stands for several. */
 export interface MovingNumber {
   readonly value: number;
   readonly by: number | undefined;
@@ -62,11 +63,14 @@ export function NumberField(props: NumberFieldProps) {
 
   const shown = dragged ?? value;
   // Of several values that differ, how far they all go says more than where the first one is.
-  const moved = `${by !== undefined && by > 0 ? "+" : ""}${formatNumber(by ?? 0, spec)}`;
+  const moved =
+    !mixed || by === undefined
+      ? undefined
+      : props.several === "times"
+        ? formatTimes(by)
+        : `${by > 0 ? "+" : ""}${formatNumber(by, spec)}`;
   const text = isDragged
-    ? mixed
-      ? moved
-      : formatNumber(dragged, spec)
+    ? (moved ?? formatNumber(dragged, spec))
     : automatic || mixed
       ? placeholder
       : formatNumber(value, spec);
@@ -113,7 +117,7 @@ export function NumberField(props: NumberFieldProps) {
       data-tried={tried || undefined}
       data-typing={typed !== undefined || undefined}
       {...(mixed && typed !== undefined && !isDragged ? { placeholder } : {})}
-      value={mixed && isDragged ? moved : (typed ?? text)}
+      value={moved ?? typed ?? text}
       readOnly={readOnly || typed === undefined}
       spellCheck={false}
       autoComplete="off"

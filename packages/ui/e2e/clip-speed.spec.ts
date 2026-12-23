@@ -419,6 +419,81 @@ test.describe("the speed in the properties", () => {
     await expect(rowOf(page, "倍数").getByRole("spinbutton")).toHaveValue("2×");
   });
 
+  const pick = async (page: Page, at: number, more = false) => {
+    const voices = clipsOn(page).and(page.getByRole("option", { name: "声音.wav" }));
+    const box = await voices.nth(at).boundingBox();
+    if (!box) throw new Error("No clip");
+    if (more) await page.keyboard.down("Shift");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
+    if (more) await page.keyboard.up("Shift");
+  };
+
+  test("takes clips that differ so many times as fast, from the box as from the slider", async ({
+    page,
+  }) => {
+    await talk(page);
+    await showTab(page, "properties");
+    const speed = rowOf(page, "倍数");
+    const box = speed.getByRole("spinbutton");
+    const speedsAre = async (first: string, second: string) => {
+      await pick(page, 0);
+      await expect(box).toHaveValue(first);
+      await pick(page, 1);
+      await expect(box).toHaveValue(second);
+      await pick(page, 0, true);
+      await expect(box).toHaveAttribute("aria-valuetext", "混合");
+    };
+    await pick(page, 0);
+    await page.keyboard.press("Shift+R");
+    await page.keyboard.type("2");
+    await page.keyboard.press("Enter");
+    await speedsAre("2×", "1×");
+
+    const at = await box.boundingBox();
+    if (!at) throw new Error("No box");
+    const y = at.y + at.height / 2;
+    await page.mouse.move(at.x + 20, y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 70, y, { steps: 5 });
+    await expect(box).toHaveValue("×1.5");
+    await page.mouse.up();
+    await speedsAre("3×", "1.5×");
+
+    await box.focus();
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Enter");
+    await speedsAre("4.5×", "2.25×");
+
+    const slider = speed.getByRole("slider");
+    const track = await slider.boundingBox();
+    if (!track) throw new Error("No slider");
+    const middle = track.y + track.height / 2;
+    await page.mouse.move(track.x + track.width * 0.8, middle);
+    await page.mouse.down();
+    await page.mouse.move(track.x + track.width * 0.65, middle, { steps: 5 });
+    await expect(box).toHaveValue("×0.5");
+    await expect(slider).toHaveAttribute("aria-valuetext", "×0.5");
+    await page.mouse.up();
+    await speedsAre("2.25×", "1.13×");
+  });
+
+  test("offers to let the rest go along where slower does not fit", async ({ page }) => {
+    await talk(page);
+    await showTab(page, "properties");
+    await pick(page, 0);
+    const along = page.getByRole("button", { name: "其他内容跟着走" });
+    await along.click();
+    const box = rowOf(page, "倍数").getByRole("spinbutton");
+    await box.focus();
+    await page.keyboard.type("0.5");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("后面紧挨着别的片段，放不下")).toBeVisible();
+    await expect(box).toHaveValue("1×");
+    await page.getByRole("button", { name: "让后面的跟着走" }).click();
+    await expect(box).toHaveValue("0.5×");
+    await expect(along).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("shows only for clips that have one, in the toolbar as well", async ({ page }) => {
     await talk(page);
     const tools = content(page, "timeline").getByRole("toolbar").first();

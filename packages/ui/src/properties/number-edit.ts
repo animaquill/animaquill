@@ -16,9 +16,10 @@ export interface NumberEditProps {
   /**
    * The field is about several things with values of their own, which `value` is only the first of:
    * dragging and the arrow keys say how far each of them goes, as `by`, and typing gives them all
-   * the same.
+   * the same. With "times", `by` is how many times its own value each of them comes to, and dragging
+   * and the arrow keys start from once.
    */
-  readonly several?: boolean | undefined;
+  readonly several?: boolean | "times" | undefined;
   /** Their values differ, so there is none to show or to start typing from. */
   readonly mixed?: boolean | undefined;
   readonly onPreview: (value: number, by?: number) => void;
@@ -31,7 +32,7 @@ export interface NumberEditState {
   readonly typed: string | undefined;
   /** Where a drag, or an arrow key that is held, is right now. */
   readonly dragged: number | undefined;
-  /** How far that is from where it started. */
+  /** What it comes to for each of several, as they are told; none where they all get the same. */
   readonly by: number | undefined;
 }
 
@@ -93,21 +94,34 @@ export class NumberEdit {
   }
 
   #tell(what: "onPreview" | "onCommit", value: number, start: number, typed = false): void {
-    const { several } = this.#props;
-    if (several && !typed) this.#props[what](value, value - start);
+    if (this.#props.several && !typed) this.#props[what](value, this.#by(value, start));
     else this.#props[what](value);
+  }
+
+  get #isTimes(): boolean {
+    return this.#props.several === "times";
+  }
+
+  /** Where a gesture starts. */
+  get #start(): number {
+    return this.#isTimes ? 1 : this.#props.value;
+  }
+
+  #by(value: number, start: number): number {
+    return this.#isTimes ? value / start : value - start;
   }
 
   /** What steps and limits go by. */
   get #spec(): PropertySpec {
     const { spec, several } = this.#props;
-    return several ? unlimited(spec) : spec;
+    // So many times has limits as well: never nothing at all, or less.
+    return several && !this.#isTimes ? unlimited(spec) : spec;
   }
 
   /** Whether this press is for dragging. A field that is being typed in is an ordinary text box. */
   press(pointer: number, x: number): boolean {
     if (this.#props.readOnly || this.#snapshot.typed !== undefined) return false;
-    this.#drag = { pointer, x, start: this.#props.value, moved: false, latest: undefined };
+    this.#drag = { pointer, x, start: this.#start, moved: false, latest: undefined };
     return true;
   }
 
@@ -120,7 +134,7 @@ export class NumberEdit {
     const next = scrubbed(this.#spec, drag.start, pixels, keys);
     if (next === drag.latest) return;
     drag.latest = next;
-    this.#show({ ...this.#snapshot, dragged: next, by: next - drag.start });
+    this.#show({ ...this.#snapshot, dragged: next, by: this.#by(next, drag.start) });
     this.#tell("onPreview", next, drag.start);
   }
 
@@ -149,7 +163,7 @@ export class NumberEdit {
     const { readOnly, automatic, mixed, value, spec } = this.#props;
     if (readOnly || this.#snapshot.typed !== undefined) return;
     this.#before = automatic || mixed ? "" : formatNumber(value, spec);
-    this.#exact = value;
+    this.#exact = this.#start;
     this.#show({ ...IDLE, typed: this.#before });
   }
 
@@ -174,7 +188,8 @@ export class NumberEdit {
     const next = stepped(spec, latest, direction, keys);
     if (next === latest) return;
     this.#nudge.latest = next;
-    this.#show({ typed: formatNumber(next, spec), dragged: next, by: next - start });
+    const by = ofTyped ? undefined : this.#by(next, start);
+    this.#show({ typed: formatNumber(next, spec), dragged: next, by });
     this.#tell("onPreview", next, start, ofTyped);
   }
 
@@ -185,8 +200,9 @@ export class NumberEdit {
     if (!nudge || this.#snapshot.typed === undefined) return;
     const { start, typed, latest } = nudge;
     const { mixed, spec, value } = this.#props;
-    this.#before = mixed ? "" : formatNumber(latest, spec);
-    this.#exact = latest;
+    // What was typed is the same for all of them now, and the next key goes on from there.
+    this.#before = mixed && !typed ? "" : formatNumber(latest, spec);
+    this.#exact = typed ? latest : this.#isTimes ? 1 : latest;
     this.#show({ ...IDLE, typed: this.#before });
     // What people typed before the key counts as well, so that goes by what is there.
     const same = typed ? !mixed && latest === value : latest === start;
