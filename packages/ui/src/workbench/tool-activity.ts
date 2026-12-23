@@ -36,8 +36,6 @@ export interface ToolActivitySnapshot {
   readonly connections: readonly ToolConnection[];
   /** Who changed the open project lately, the latest first, as this browser saw it. */
   readonly uses: readonly ToolUse[];
-  /** The clips the latest batch changed or made, which the timeline marks. */
-  readonly marked: ReadonlySet<string>;
 }
 
 export interface ToolActivityOptions {
@@ -52,7 +50,6 @@ export interface ToolActivityOptions {
   readonly projectKey: () => string | undefined;
 }
 
-const NOTHING: ReadonlySet<string> = new Set();
 const NO_ENTRIES: readonly ChatEntry[] = [];
 
 /** The name of an AI tool, for people. */
@@ -65,8 +62,8 @@ export function toolName(t: TFunction, client: ToolClient | undefined): string {
 /**
  * What AI tools on this computer do to the open project through `animaquill mcp`: who is connected,
  * as the relay says; what each batch they changed, told in one notice that keeps counting while the
- * batch goes on rather than one notice a change; the clips of the latest batch for the timeline;
- * and who changed the project lately, for the settings.
+ * batch goes on rather than one notice a change; and who changed the project lately, for the
+ * settings.
  */
 export class ToolActivity {
   readonly #options: ToolActivityOptions;
@@ -77,7 +74,7 @@ export class ToolActivity {
   >();
   readonly #notices = new Map<string, number>();
   #store: ProjectStore | undefined;
-  #snapshot: ToolActivitySnapshot = { connections: [], uses: [], marked: NOTHING };
+  #snapshot: ToolActivitySnapshot = { connections: [], uses: [] };
 
   constructor(options: ToolActivityOptions) {
     this.#options = options;
@@ -118,10 +115,10 @@ export class ToolActivity {
     this.#store = store;
     this.#batches.clear();
     this.#notices.clear();
-    this.#set({ marked: NOTHING, uses: this.#readUses() });
+    this.#set({ uses: this.#readUses() });
   }
 
-  /** A session changed the project: tells people, and marks its clips. */
+  /** A session changed the project: tells people. */
   wrote(write: BridgeWrite): void {
     const { origin, client, store, result, tool } = write;
     this.#store = store;
@@ -148,17 +145,12 @@ export class ToolActivity {
     this.#batches.set(origin, { batch, entries });
     if (!known) this.#used(batch);
     this.#tell(batch);
-    const marked = new Set(
-      batch.changes
-        .filter(({ kind, change }) => kind === "clip" && change !== "removed")
-        .map(({ id }) => id),
-    );
-    this.#set({ marked });
+    this.#emitter.emit();
   }
 
   /**
    * Something of a batch was taken back or done again: its notice, while it is there, says how many
-   * places there are now. Once all of it is gone, so are its notice and the marks of its clips.
+   * places there are now. Once all of it is gone, so is its notice.
    */
   followUndo(origin: string): void {
     const batch = this.#batches.get(origin)?.batch;
@@ -170,7 +162,6 @@ export class ToolActivity {
     }
     if (notice !== undefined) this.#options.notifications.dismiss(notice);
     this.#notices.delete(origin);
-    this.#set({ marked: NOTHING });
   }
 
   #tell(batch: ToolBatch): void {

@@ -219,6 +219,21 @@ describe("undo logs that last across reloads", () => {
     expect(clips().toSorted()).toEqual(["c1", "c2"]);
   });
 
+  it("take back one thing of a task, and leave the rest", async () => {
+    const { store, add } = opened();
+    const { keeper } = window(store, memoryUndo(new MemoryUndoPlace()));
+    add(store, "c1", TASK);
+    add(store, "c2", TASK, "2");
+    const c1 = { kind: "clip", id: "c1", timeline: "main" } as const;
+    expect((await keeper.takeBackPart(TASK, c1, "undo"))?.ok).toBe(true);
+    const clips = () => Object.keys(store.getState().timelines["main"]?.clips ?? {});
+    expect(clips()).not.toContain("c1");
+    expect(clips()).toContain("c2");
+    expect((await keeper.takeBackPart(TASK, c1, "redo"))?.ok).toBe(true);
+    expect(clips()).toContain("c1");
+    keeper.destroy();
+  });
+
   it("take back several tasks only once when two windows ask at the same time", async () => {
     const place = new MemoryUndoPlace();
     const { store, add } = opened();

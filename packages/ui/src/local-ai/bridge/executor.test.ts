@@ -31,6 +31,8 @@ function executorOn(
 ) {
   const problems = new ProblemSet();
   const writes: BridgeWrite[] = [];
+  /** What it says of each call as it goes: that it began, wrote, and is over. */
+  const told: string[] = [];
   const executor = new BridgeExecutor({
     store: () => store,
     parts: {
@@ -42,11 +44,16 @@ function executorOn(
     },
     hidden: () => options.hidden === true,
     picture: async () => undefined,
-    wrote: (write) => writes.push(write),
+    began: ({ session, tool }) => told.push(`${session} began ${tool}`),
+    ended: (session, stopped) => told.push(`${session} ${stopped ? "stopped" : "ended"}`),
+    wrote: (write) => {
+      writes.push(write);
+      told.push(`${write.session} wrote`);
+    },
     ...(options.now && { now: options.now }),
     ...(options.project && { project: options.project }),
   });
-  return { executor, writes };
+  return { executor, writes, told };
 }
 
 let calls = 0;
@@ -105,6 +112,21 @@ describe("the calls of AI tools in the editor", () => {
     const clips = store.getState().timelines.main?.clips ?? {};
     expect(clips.clip_a1).toBeUndefined();
     expect(clips.clip_a2).toBeDefined();
+    store.destroy();
+  });
+
+  it("say when each one starts and is over, and what it wrote", async () => {
+    const store = openUnlocked();
+    const { executor, told } = executorOn(store);
+    await executor.run(callOf("a", "aq_timeline_read", { timeline: "main" }));
+    await executor.run(callOf("a", "aq_edit", addClip("clip_told", 40)));
+    expect(told).toEqual([
+      "a began aq_timeline_read",
+      "a ended",
+      "a began aq_edit",
+      "a ended",
+      "a wrote",
+    ]);
     store.destroy();
   });
 

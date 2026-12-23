@@ -22,3 +22,7 @@ export function sizeScale(): number {
   const value = getComputedStyle(document.documentElement).getPropertyValue("--aq-size-scale");
   return Number.parseFloat(value) || 1;
 }
+
+/** Whether people asked their system for less motion: nothing blinks or slides then. */
+export const reducedMotion = (): boolean =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

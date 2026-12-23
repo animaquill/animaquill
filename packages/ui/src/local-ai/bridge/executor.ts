@@ -85,6 +85,17 @@ export interface BridgeWrite {
   readonly result: ToolResult;
 }
 
+/** A call that starts to run: what a session is about to look at or change. */
+export interface BridgeStart {
+  /** What it changes the project as, where it does. */
+  readonly origin: Origin;
+  readonly session: string;
+  readonly client: BridgeClient | undefined;
+  readonly tool: string;
+  /** As the AI tool sent them, which can be anything. */
+  readonly args: unknown;
+}
+
 export interface BridgeExecutorOptions {
   /** The project of this window. */
   readonly store: () => ProjectStore | undefined;
@@ -97,6 +108,9 @@ export interface BridgeExecutorOptions {
   readonly picture: (
     image: string,
   ) => Promise<{ readonly type: string; readonly data: string } | undefined>;
+  /** A call starts to run, and then is over: answered, or stopped by the AI tool. */
+  readonly began?: (start: BridgeStart) => void;
+  readonly ended?: (session: string, stopped: boolean) => void;
   readonly wrote?: (write: BridgeWrite) => void;
   readonly now?: () => number;
   /**
@@ -354,12 +368,20 @@ export class BridgeExecutor {
     }
     session.signal = signal;
     session.letOn = letOn;
+    this.#options.began?.({
+      origin: this.#originOf(call.session, session.batch),
+      session: call.session,
+      client: session.client,
+      tool: call.tool,
+      args: call.args,
+    });
     let result: ToolResult;
     try {
       result = await tool.run(call.args);
     } finally {
       session.signal = undefined;
       session.letOn = undefined;
+      this.#options.ended?.(call.session, signal.aborted);
     }
     if (writes && !result.isError) {
       session.lastWrite = now;

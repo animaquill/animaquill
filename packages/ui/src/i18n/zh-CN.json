@@ -3292,6 +3292,23 @@
     }
   },
   "ai": {
+    "presence": {
+      "name": "AI",
+      "looking": "{{who}}正在看",
+      "changing": "{{who}}正在改",
+      "changed": "{{who}}刚改过",
+      "away": "{{who}}在 {{time}}",
+      "awayName": "去看{{who}}在 {{time}} 改的地方",
+      "row": "{{who}}改过「{{name}}」",
+      "inside": "里面有 AI 刚改过的",
+      "before": "改前",
+      "after": "改后",
+      "undo": "撤销这一处",
+      "blocked": {
+        "changed": "后来又改过，撤不了",
+        "inUse": "别的地方还在用，撤不了"
+      }
+    },
     "title": "AI 模型",
     "addService": "添加服务",
     "status": {
@@ -3796,7 +3813,6 @@
   "chat": {
     "newConversation": "新对话",
     "untitled": "（空对话）",
-    "markedBy": "「{{title}}」刚改过",
     "elsewhere": {
       "text": "这个对话在另一个标签页里开着",
       "take": "在这里接着"
@@ -3851,7 +3867,6 @@
       "heldTitle": "对话之间来回太久，先停下等你",
       "heldUsage": "你没说话时，几个对话之间最多来回 10 轮；在任何对话里说一句，或点这里，就接着送"
     },
-    "markedByAi": "AI 刚改过",
     "placeholder": "给 AI 发消息，Enter 发送，Shift+Enter 换行",
     "send": "发送",
     "stop": "停止",

@@ -104,6 +104,7 @@ const TEXTS = [
   "danger-text",
   "success",
   "local",
+  "ai",
 ];
 
 /** Words on a colour of their own. */
@@ -145,6 +146,7 @@ const PAIRS: readonly { text: string; on: Surface; large?: true }[] = [
   { text: "on-trial", on: "trial" },
   { text: "on-alert", on: "alert" },
   { text: "on-muted", on: "muted" },
+  { text: "on-ai", on: "overlay-ai" },
   { text: "on-solo", on: "solo" },
   { text: "found-text", on: "star" },
   { text: "chip-text", on: ["bg-chip", "bg-input"] },
