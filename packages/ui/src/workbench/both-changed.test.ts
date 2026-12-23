@@ -1,4 +1,4 @@
-import { folderBatch, type MergeConflict, type ProjectStore } from "@animaquill/core";
+import { USER, folderBatch, type MergeConflict, type ProjectStore } from "@animaquill/core";
 import type { Animation } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -105,7 +105,7 @@ describe("a place that changed in the editor and outside of it", () => {
       delete note.targets;
       note.time = "7";
     });
-    expect(store.importFile("notes.json", mine).ok).toBe(true);
+    expect(store.importFile("notes.json", mine, { origin: USER }).ok).toBe(true);
     const text = edit((note) => {
       note.time = "2";
     });
