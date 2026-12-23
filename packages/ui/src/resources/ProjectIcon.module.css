@@ -74,8 +74,10 @@ canvas.image {
 
 /* The name of a font, as it writes it. */
 .font {
+  --at: center;
   display: flex;
-  max-width: 88%;
+  width: 84%;
+  text-align: center;
   color: var(--aq-text-strong);
   font-size: var(--aq-font-18);
 }

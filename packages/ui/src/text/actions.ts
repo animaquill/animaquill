@@ -27,11 +27,12 @@ import {
   newId,
   parseTime,
   subtract,
+  toSeconds,
   type Properties,
   type Transition,
 } from "@animaquill/schema";
 import type { MotionEdge } from "./MotionGrid.tsx";
-import { frameTime } from "../timeline/frames.ts";
+import { frameAt, frameTime, type FrameRate } from "../timeline/frames.ts";
 import type { CaptionScope, TimelineEditor } from "../timeline/editor.ts";
 import type { TimelineModel } from "../timeline/model.ts";
 import type { ActionRegistry } from "../workbench/actions.ts";
@@ -48,6 +49,10 @@ const isTrackLook = (path: string): boolean => /^(?:text|transform)\.|^opacity$/
 /** Whether a caption says something about its look itself. */
 export const hasOwnLook = ({ enter, exit, properties = {} }: ClipState): boolean =>
   (enter ?? exit) !== undefined || Object.keys(properties).some(isTrackLook);
+
+/** The first frame that is not before a time. */
+const frameFrom = (time: ReturnType<typeof parseTime>, rate: FrameRate) =>
+  Math.ceil(toSeconds(time) * rate.fps - 1e-6);
 
 /** What a click on a style is about. */
 export interface TextTarget {
@@ -167,6 +172,32 @@ export class TextActions {
     return textTarget(model, selection, track, captionScope);
   }
 
+  /**
+   * Takes the playhead to where a text stands still, where it is coming or going right now: people
+   * would look at a text they cannot see. A caption stands for the ones of its track.
+   */
+  #showWhole(clips: readonly string[]): void {
+    const { timeline } = this.#options;
+    const { model, playing } = timeline.getSnapshot();
+    if (!model || playing) return;
+    const now = frameTime(timeline.frame, model.rate);
+    for (const id of clips) {
+      const clip = model.state.clips[id];
+      if (!clip) continue;
+      const start = parseTime(clip.start);
+      const end = add(start, parseTime(clip.duration));
+      if (compare(now, start) < 0 || compare(now, end) >= 0) continue;
+      const { enter, exit } = inherited(clip, model.state.tracks[clip.track]);
+      const from = add(start, parseTime(enter?.duration ?? "0"));
+      const to = subtract(end, parseTime(exit?.duration ?? "0"));
+      const last = Math.ceil(toSeconds(to) * model.rate.fps - 1e-6) - 1;
+      const frame = compare(now, from) < 0 ? frameFrom(from, model.rate) : timeline.frame;
+      const still = Math.max(Math.min(frame, last), frameAt(toSeconds(start), model.rate));
+      if (still !== timeline.frame) timeline.seek(still);
+      return;
+    }
+  }
+
   /** Runs commands, says why where they fail, and resolves to whether they went through. */
   async run(calls: readonly CommandCall[]): Promise<boolean> {
     const store = this.#options.store();
@@ -219,6 +250,7 @@ export class TextActions {
     ]);
     if (!added) return undefined;
     timeline.showNew([id]);
+    this.#showWhole([id]);
     this.#options.type(id);
     return id;
   }
@@ -250,6 +282,7 @@ export class TextActions {
     ]);
     if (!added) return undefined;
     timeline.showNew([id]);
+    this.#showWhole([id]);
     this.#options.type(id);
     return id;
   }
@@ -315,7 +348,9 @@ export class TextActions {
         params: { timeline, track: id, changes: { [edge]: wanted } },
       });
     }
-    return calls.length > 0 && (await this.run(calls));
+    if (calls.length === 0 || !(await this.run(calls))) return false;
+    this.#showWhole([...clips, ...this.#on({ clips, tracks, locked: false })]);
+    return true;
   }
 
   /** Has captions look and move as their track says again, in one step. */
@@ -373,6 +408,28 @@ export class TextActions {
     return this.#restyle({ style }, target);
   }
 
+  /** Writes what is selected in another font, in one step. Resolves to whether it did. */
+  async setFont(family: string): Promise<boolean> {
+    const { timeline } = this.#options;
+    const { target } = this;
+    if (!timeline.model || !hasTarget(target)) return false;
+    const owners = [
+      ...target.clips.map((clip) => ({ clip })),
+      ...target.tracks.map((track) => ({ track })),
+    ];
+    const edits = owners.map((owner) => ({ owner, path: "text.font", op: "set", value: family }));
+    const params = { timeline: timeline.model.id, edits };
+    if (!(await this.run([{ type: "property.edit", params }]))) return false;
+    this.#changed(target);
+    return true;
+  }
+
+  #changed(target: TextTarget): void {
+    const clips = [...target.clips, ...this.#on(target)];
+    this.#options.timeline.flash({ clips: new Set(clips) });
+    this.#showWhole(clips);
+  }
+
   async #restyle(
     look: { readonly style: TextStyleName } | { readonly from: string },
     target: TextTarget,
@@ -387,8 +444,7 @@ export class TextActions {
       ...(target.clips.length > 0 ? [call({ clips: target.clips })] : []),
       ...target.tracks.map((track) => call({ track })),
     ]);
-    if (done)
-      this.#options.timeline.flash({ clips: new Set([...target.clips, ...this.#on(target)]) });
+    if (done) this.#changed(target);
     return done;
   }
 }

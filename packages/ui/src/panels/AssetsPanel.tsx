@@ -21,6 +21,7 @@ import { resourceTypeName } from "../resources/type-names.ts";
 import { type Resource, SORTINGS } from "../resources/resources.ts";
 import { useNotice } from "../resources/notice.ts";
 import { addedText } from "../resources/added-text.ts";
+import { hasTarget } from "../text/actions.ts";
 import { mediaDrag } from "../timeline/media-drag.ts";
 import styles from "./AssetsPanel.module.css";
 import { PlayButton } from "../audition/AuditionControls.tsx";
@@ -68,6 +69,10 @@ const hasHalves = ({ data }: Resource<ResourceItem>): boolean =>
   data.item.kind === "asset" &&
   data.item.asset.kind === "video" &&
   data.item.asset.info?.hasAudio === true;
+
+/** What the font of the project is called that a resource is, where it is one. */
+const fontIn = ({ data }: Resource<ResourceItem>): string | undefined =>
+  data.kind === "project" && data.item.kind === "asset" ? data.item.asset.font?.family : undefined;
 
 const DRAG_TYPES: Readonly<Record<ProjectItem["kind"], string>> = {
   asset: ASSET_DRAG_TYPE,
@@ -144,7 +149,7 @@ export function AssetsPanel() {
 
 function ProjectLibraryView() {
   const workbench = useWorkbench();
-  const { timeline, library, projectFolders: folders } = workbench;
+  const { timeline, library, text, projectFolders: folders } = workbench;
   const { t } = useTranslation();
   const { own, gone } = useResourceCatalog();
   const snapshot = useSyncExternalStore(library.subscribe, library.getSnapshot);
@@ -174,19 +179,18 @@ function ProjectLibraryView() {
   if (goneSince !== undefined && !showsGone) setGoneSince(undefined);
 
   const unavailable = (resource: Resource<ResourceItem>) => {
-    if (placeable([resource]).length > 0) return undefined;
-    const { data } = resource;
-    const font = data.kind === "project" && data.item.kind === "asset" && data.item.asset.kind;
+    if (placeable([resource]).length > 0 || fontIn(resource) !== undefined) return undefined;
+    const isMissing = resource.data.kind === "missing";
     return {
-      reason: t(
-        data.kind === "missing"
-          ? "assetPanel.why.missing"
-          : font === "font"
-            ? "assetPanel.why.font"
-            : "assetPanel.why.file",
-      ),
+      reason: t(isMissing ? "assetPanel.why.missing" : "assetPanel.why.file"),
       draggable: false,
     };
+  };
+
+  /** A click on a font writes the selected texts in it. */
+  const useFont = async (resource: Resource<ResourceItem>, family: string) => {
+    if (!hasTarget(text.target)) say(resource.id, t("assetPanel.why.font"), undefined, true);
+    else if (await text.setFont(family)) say(resource.id, t("assetPanel.fontUsed"), "✓");
   };
 
   /** A click puts it at the playhead, and says where it went, or why it did not. */
@@ -328,7 +332,11 @@ function ProjectLibraryView() {
               empty={t(inFolder ? "assets.emptyFolder" : "assets.empty")}
               unavailable={unavailable}
               Icon={CardPicture}
-              onActivate={(resource) => addToTimeline([resource])}
+              onActivate={(resource) => {
+                const family = fontIn(resource);
+                if (family === undefined) addToTimeline([resource]);
+                else void useFont(resource, family);
+              }}
               selected={selected}
               picked={snapshot.picked}
               revealed={revealed}

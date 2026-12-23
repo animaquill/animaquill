@@ -1,4 +1,5 @@
 import { TEXT_STYLE_NAMES, type TextStyleName } from "@animaquill/core";
+import { parseTime, toSeconds } from "@animaquill/schema";
 import { SAMPLE_CHARACTERS } from "@animaquill/fonts/samples";
 import { describe, expect, test, vi } from "vitest";
 import words from "../i18n/zh-CN.json";
@@ -90,6 +91,52 @@ describe("adding texts", () => {
     expect(hasOwnLook(main().clips[id] as never)).toBe(false);
     expect(styleNow()).toBe("caption-yellow");
   });
+});
+
+describe("seeing what changed", () => {
+  test("the playhead goes to where a text that comes or goes stands still", async () => {
+    const { text, timeline, main } = await texts();
+    timeline.seek(30);
+    const id = (await text.add("标题", "title")) as string;
+    const clip = main().clips[id];
+    expect(clip?.start).toBe("1");
+    const comes = parseTime(clip?.enter?.duration ?? "0");
+    expect(toSeconds(comes)).toBeGreaterThan(0);
+    expect(timeline.frame).toBe(Math.ceil(30 + toSeconds(comes) * 30 - 1e-6));
+    // It stays where it is from then on, and goes nowhere for a text that is not there now.
+    const { frame } = timeline;
+    await text.restyle("big");
+    expect(timeline.frame).toBe(frame);
+    timeline.seek(300);
+    await text.restyle("title");
+    expect(timeline.frame).toBe(300);
+    // At its end, it is just before it goes.
+    timeline.seek(149);
+    await text.setMotion(text.target, "exit", "fade");
+    const goes = parseTime(main().clips[id]?.exit?.duration ?? "0");
+    expect(timeline.frame).toBe(Math.ceil(150 - toSeconds(goes) * 30 - 1e-6) - 1);
+  });
+
+  test("a text without a motion leaves the playhead alone", async () => {
+    const { text, timeline } = await texts();
+    timeline.seek(30);
+    await text.add("文字");
+    expect(timeline.frame).toBe(30);
+  });
+});
+
+test("another font goes on what is selected, captions with all of their track", async () => {
+  const { text, timeline, main, captions, store } = await texts();
+  expect(await text.setFont("思源黑体")).toBe(false);
+  captions();
+  timeline.selectClipsOfKeys(["k0"]);
+  expect(await text.setFont("思源黑体")).toBe(true);
+  expect(main().tracks["cap"]).toMatchObject({ properties: { "text.font": "思源黑体" } });
+  expect(main().clips["k0"]?.properties).toBeUndefined();
+  store.undo();
+  timeline.setCaptionScope("item");
+  await text.setFont("思源黑体");
+  expect(main().clips["k0"]?.properties).toEqual({ "text.font": "思源黑体" });
 });
 
 describe("what a style goes on", () => {

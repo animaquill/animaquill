@@ -11,7 +11,7 @@
   display: block;
   height: 1.45em;
   background: currentColor;
-  mask: var(--drawn) left center / contain no-repeat;
+  mask: var(--drawn) var(--at, left) center / contain no-repeat;
 }
 
 .said {
