@@ -51,7 +51,14 @@ import {
   type Path,
 } from "./structure.ts";
 import { UNWRITTEN, WriteTree, type WriteId, type Written } from "./write-tree.ts";
-import { documentMark, marksAround, placePathOf, type Mark, type Marks } from "./undo-marks.ts";
+import {
+  documentMark,
+  isNoMark,
+  marksAround,
+  placePathOf,
+  type Mark,
+  type Marks,
+} from "./undo-marks.ts";
 import {
   UNDO_FORMAT,
   isUndoRecord,
@@ -1344,8 +1351,10 @@ export class ProjectStore {
     const knows = ({ marks }: Taken, where: Path): boolean => {
       for (const [key, { mark }] of marksNow(where)) if (marks.get(key) !== mark) return false;
       const now = marksNow(where);
-      for (const key of marks.keys()) {
-        if (!now.has(key) && isUnder(key.split("\n"), placePathOf(where))) return false;
+      for (const [key, mark] of marks) {
+        // A field of a clip that was gone by then is still not there, which is no change.
+        if (!now.has(key) && !isNoMark(mark) && isUnder(key.split("\n"), placePathOf(where)))
+          return false;
       }
       return true;
     };
@@ -1371,9 +1380,9 @@ export class ProjectStore {
       for (const [inner, { path, mark }] of marksNow(where)) {
         if (!taken.some(({ marks }) => marks.get(inner) === mark)) changed.set(inner, path);
       }
-      for (const [inner] of from.marks) {
+      for (const [inner, mark] of from.marks) {
         const path = inner.split("\n");
-        if (!marksNow(where).has(inner) && isUnder(path, placePathOf(where))) {
+        if (!marksNow(where).has(inner) && !isNoMark(mark) && isUnder(path, placePathOf(where))) {
           changed.set(inner, path);
         }
       }

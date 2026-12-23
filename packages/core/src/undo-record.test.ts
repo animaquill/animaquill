@@ -66,6 +66,18 @@ function reopened(store: ProjectStore | Uint8Array, records: readonly unknown[])
 const AI = aiTask("one");
 
 describe("undo logs saved and read again", () => {
+  it("take back a task that changed a clip and then removed it", () => {
+    const store = open();
+    const before = store.getState();
+    setProperty(store, "param.size", 80, { origin: AI });
+    const params = { timeline: "main", clips: ["clip_title"] };
+    success(store.execute({ type: "clip.remove", params }, { origin: AI }));
+    const again = reopened(store, saved(store));
+    expect(again.undoOutlook(AI)).toEqual({ direction: "undo" });
+    expect(again.undoOrigin(AI)).toMatchObject({ ok: true, kept: [] });
+    expect(again.getState()).toEqual(before);
+  });
+
   it("take back a task and do it again after the project opened again", () => {
     const store = open();
     setProperty(store, "param.size", 80, { origin: AI });

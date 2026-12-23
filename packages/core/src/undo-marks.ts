@@ -28,6 +28,9 @@ const UNSAFE_KEY = "__proto__";
 const NOWHERE: Mark = "^";
 const NOTHING: Mark = "";
 
+/** Whether a mark says that there was nothing at a place, or not even anything around it. */
+export const isNoMark = (mark: Mark): boolean => mark === NOWHERE || mark === NOTHING;
+
 /** How far down a path the maps of their own go, as in store.ts. */
 function mapDepth(path: Path): number {
   let depth = path.length - 1;
