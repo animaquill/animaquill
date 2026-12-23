@@ -6,8 +6,16 @@ import { MANIFEST_FILE } from "@animaquill/schema";
 /** Where the project is, as the server was started, or why there is none. */
 export type ProjectPlace =
   | { readonly kind: "folder"; readonly root: string }
-  /** `home`: the nearest one is the home folder or the top of the disk, taken only when named. */
-  | { readonly kind: "none"; readonly reason: string; readonly home?: true };
+  /**
+   * `home`: the nearest one is the home folder or the top of the disk, taken only when named.
+   * `looked`: where the search started, where it found nothing from there up.
+   */
+  | {
+      readonly kind: "none";
+      readonly reason: string;
+      readonly home?: true;
+      readonly looked?: readonly string[];
+    };
 
 /** Whether a folder has animaquill.json at its top, as a file of its own and no link. */
 async function hasManifest(folder: string): Promise<boolean> {
@@ -67,6 +75,7 @@ export async function findProject(
   ];
   return {
     kind: "none",
+    looked,
     reason: `error no-project: the AnimaQuill server looked in ${looked.join(" and ")}, and neither there nor in any folder above is there ${MANIFEST_FILE}, so there is no project to work on. The server finds the project from the folder the AI tool runs in: the AI tool started in the project folder, or the server started with --project <folder of the project>, works on that project.`,
   };
 }

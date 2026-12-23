@@ -50,6 +50,8 @@ claude mcp add --scope user animaquill -- npx -y animaquill@latest mcp
 
 ### 连不上的时候
 
+- **浏览器没有自动打开**（远程登录的电脑、WSL 等）：打开 AI 给出的网址，点“连接”。
+- **说没有找到 animaquill.json**：AI 工具不是在项目文件夹里启动的。到项目文件夹里重新启动它，或者给 `mcp` 加 `--project <项目文件夹>`。
 - **编辑器显示没有 AI 工具在运行**：先在工具里确认 animaquill 这个 MCP 服务器启动了（Claude Code 里输入 `/mcp`）。
 - **Codex 说服务器启动超时**：它默认只等 10 秒，第一次下载可能来不及。先运行 `npm install -g animaquill`，再把命令里的 `npx -y animaquill@latest` 换成 `animaquill`。
 - **提示版本不合**：网页比命令行新时，运行 `npm install -g animaquill@latest`（用 `npx -y animaquill@latest` 的不用），再重开 AI 工具；网页旧时刷新网页。
@@ -114,7 +116,7 @@ Chrome 和 Edge 把 `*.localhost` 当成这台电脑，并当作安全的地址�
 
 ### 转发 AI 服务
 
-`npx animaquill` 只替编辑器页面转发，别的网站和场景里的代码用不了它；只连 https 的公网地址，默认只连内置的那些服务，你自己填的地址要在设置里选“经本机转发”。它不跟随重定向，不记录、不保存 key 和内容。
+`npx animaquill` 只替编辑器页面转发，别的网站和场景里的代码用不了它；只连 https 的公网地址。它不跟随重定向，不记录、不保存 key 和内容。
 
 ## 从源码运行
 

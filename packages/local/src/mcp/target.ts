@@ -2,8 +2,11 @@ import { randomBytes } from "node:crypto";
 import { lstat, readFile, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { diskWriter } from "@animaquill/core/disk-folder";
-import { MANIFEST_FILE } from "@animaquill/schema";
+import { MANIFEST_FILE, parseDocument } from "@animaquill/schema";
+import { fileProblemLine } from "@animaquill/tools";
+import { z } from "zod";
 import { findProject } from "./find.ts";
+import { problemOfFile } from "./reader.ts";
 import type { Target } from "./relay.ts";
 
 /**
@@ -15,9 +18,17 @@ import type { Target } from "./relay.ts";
 /** Where the file of a probe goes, in the folder of the project: `.animaquill` is the editor's. */
 export const PROBE_FOLDER = ".animaquill/mcp";
 
+/** What of the manifest says which project it is: the rest is checked where the project is read. */
+const Named = z.object({
+  id: z.string({ error: "has to be the id of the project, a string" }).min(1, {
+    error: "has to be the id of the project, and is empty",
+  }),
+  name: z.string().optional().catch(undefined),
+});
+
 export type Found =
   | { readonly kind: "target"; readonly target: Target; readonly cleanup: () => Promise<void> }
-  /** Something was named that is no project: every call says so. */
+  /** What was named or found is no project, or none that can be read, now: a later try may differ. */
   | { readonly kind: "none"; readonly reason: string };
 
 export async function findTarget(
@@ -30,27 +41,32 @@ export async function findTarget(
   if (place.kind === "none") {
     // Nothing named and no folder found: the project in front.
     if (given === undefined && place.home !== true) {
-      return { kind: "target", target: { kind: "front" }, cleanup: async () => {} };
+      const { looked } = place;
+      return {
+        kind: "target",
+        target: { kind: "front", ...(looked && { looked }) },
+        cleanup: async () => {},
+      };
     }
     return { kind: "none", reason: place.reason };
   }
   const { root } = place;
-  let id: string;
-  let name: string | undefined;
+  const unreadable = (why: string): Found => ({
+    kind: "none",
+    reason: `error no-project: the project in the folder ${root} cannot be read before its ${MANIFEST_FILE} is right, so nothing was done. The same call again works once it is: nothing has to be started again.\n${why}`,
+  });
+  let text: string;
   try {
-    const manifest = JSON.parse(await readFile(join(root, MANIFEST_FILE), "utf8")) as {
-      id?: unknown;
-      name?: unknown;
-    };
-    if (typeof manifest.id !== "string" || manifest.id === "") throw new Error("no id");
-    id = manifest.id;
-    if (typeof manifest.name === "string") name = manifest.name.slice(0, 500);
-  } catch {
-    return {
-      kind: "none",
-      reason: `error no-project: ${join(root, MANIFEST_FILE)} could not be read as the manifest of an AnimaQuill project, so the project in ${root} cannot be found in the editor.`,
-    };
+    text = await readFile(join(root, MANIFEST_FILE), "utf8");
+  } catch (error) {
+    return unreadable(`${MANIFEST_FILE} could not be read: ${(error as Error).message}`);
   }
+  const { value: manifest, problems } = parseDocument(MANIFEST_FILE, text, Named);
+  if (!manifest) {
+    return unreadable(problems.map((each) => fileProblemLine(problemOfFile(each))).join("\n"));
+  }
+  const { id } = manifest;
+  const name = manifest.name?.slice(0, 500);
   await tidyProbes(root);
   const nonce = randomBytes(24).toString("base64url");
   const path = `${PROBE_FOLDER}/probe-${session}.json`;

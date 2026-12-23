@@ -41,20 +41,50 @@ const subjectOf = (target: Target): string =>
       ? `the project ${JSON.stringify(target.bound.project.name)} that this session worked on`
       : "any project";
 
-/** Where the project opens, and how the editor gets to hear AI tools there. */
-const opensAt = (url: string | undefined): string =>
-  `${url === undefined ? "in the AnimaQuill editor in Chrome or Edge" : `at ${url} (Chrome or Edge)`}, connected to the AI tools on this computer (帮助 › 连接电脑上的 AI 工具 › 连接 in the editor, then 允许 where the browser asks about this computer)`;
+/**
+ * Where the project opens, and how the editor gets to hear AI tools there. A browser that has not
+ * had the folder of the project yet asks for it, so that folder is said.
+ */
+const opensAt = (url: string | undefined, target?: Target): string =>
+  `${url === undefined ? "in the AnimaQuill editor in Chrome or Edge" : `at ${url} (Chrome or Edge)`}${
+    target?.kind === "folder"
+      ? `, from the folder ${target.root} where the editor asks for one,`
+      : ","
+  } connected to the AI tools on this computer (帮助 › 连接电脑上的 AI 工具 › 连接 in the editor, then 允许 where the browser asks about this computer)`;
 
 /** What the editor not having the project open says, for the target there is. */
 function notOpen(target: Target, url: string | undefined): string {
   const subject = subjectOf(target);
-  return `error editor-not-open: no AnimaQuill editor on this computer has ${subject} open and connected to AI tools on this computer, so nothing was done. The call runs once ${subject === "any project" ? "a project" : "it"} is open ${opensAt(url)}.${readable(target)}`;
+  return `error editor-not-open: no AnimaQuill editor on this computer has ${subject} open and connected to AI tools on this computer, so nothing was done. The call runs once ${subject === "any project" ? "a project" : "it"} is open ${opensAt(url, target)}.${nowhere(target)}${readable(target)}`;
 }
 
 /** What waiting for an editor for two minutes came to. */
 function notOpenInTime(target: Target, url: string | undefined): string {
-  return `error editor-not-open: no AnimaQuill editor opened ${subjectOf(target)} in the two minutes since it was waited for, so nothing was done, and this session waits for an editor no more: a call runs once the user has it open ${opensAt(url)}, and fails at once until then.${readable(target)}`;
+  return `error editor-not-open: no AnimaQuill editor opened ${subjectOf(target)} in the two minutes since it was waited for, so nothing was done, and this session waits for an editor no more: a call runs once the user has it open ${opensAt(url, target)}, and fails at once until then.${nowhere(target)}${readable(target)}`;
 }
+
+/** What a call that waited for an editor says: what was opened, and what is left for the user. */
+function stillOpening(
+  { name, how, still, url }: Extract<CallAnswer, { kind: "opening" }>,
+  target: Target,
+): string {
+  const project = name === "" ? "" : ` on the project ${JSON.stringify(name)}`;
+  const said =
+    how === "asked"
+      ? `the AnimaQuill editor shows the user that AI tools wait for the project ${JSON.stringify(name)} to be opened, and it was not open in the time a call waits`
+      : still === "failed"
+        ? `the browser could not be opened on this computer, and the user has to open the AnimaQuill editor${project}`
+        : still === "before"
+          ? `the AnimaQuill editor was opened in the browser${project} before, not by this call, and has not connected yet`
+          : `the AnimaQuill editor is being opened in the browser${project}, and did not connect in the time a call waits`;
+  return `error editor-opening: ${said}, so nothing was done. Tell the user to have ${name === "" ? "a project" : "it"} open ${opensAt(url, target)}; the same call again runs after that.${nowhere(target)}${readable(target)}`;
+}
+
+/** Where no project was found, for a session that takes the one in front instead. */
+const nowhere = (target: Target): string =>
+  target.kind === "front" && !target.bound && target.looked
+    ? ` There is no animaquill.json in ${target.looked.join(" or ")}, nor in any folder above, so this session works on whichever project is open in the editor. To work on a certain project folder, the user starts the AI tool in it, or gives the MCP server --project <folder of the project>.`
+    : "";
 
 /** What still works without an editor, for a project in a folder. */
 const readable = (target: Target): string =>
@@ -79,7 +109,7 @@ function mismatched({ origin, ...editor }: Mismatch, version: string | undefined
 
 export interface McpSessionOptions {
   readonly link: RelayLink;
-  /** Finds what the session works on, once. */
+  /** Finds what the session works on: once, and again for each call while it finds nothing. */
   readonly find: (session: string) => Promise<Found>;
   /** The version of `animaquill`, for where an editor does not fit it. */
   readonly version?: string;
@@ -104,12 +134,17 @@ export class McpSession {
     this.#since = (options.now ?? Date.now)();
   }
 
-  /** Finds the project, once, in the background: the first call waits for it. */
+  /**
+   * Finds the project, once, in the background: the first call waits for it. Where there is none, or
+   * its manifest cannot be read, the next call looks again, as that may have been put right.
+   */
   open(): Promise<Found> {
     this.#found ??= this.#options.find(this.session).then((found) => {
       if (found.kind === "target") {
         this.#target = found.target;
         this.#tell();
+      } else {
+        this.#found = undefined;
       }
       return found;
     });
@@ -189,20 +224,12 @@ export class McpSession {
       const { mismatch, url } = result;
       if (mismatch) {
         return failed(
-          `error version-mismatch: ${mismatched(mismatch, this.#options.version)} Nothing was done.`,
+          `error version-mismatch: ${mismatched(mismatch, this.#options.version)} Nothing was done.${url === undefined ? "" : ` The project opens at ${url}.`}`,
         );
       }
       return failed(result.gaveUp ? notOpenInTime(target, url) : notOpen(target, url));
     }
-    if (result.kind === "opening") {
-      const how =
-        result.how === "opened"
-          ? `the AnimaQuill editor is being opened in the browser on the project ${JSON.stringify(result.name)}`
-          : `the AnimaQuill editor shows the user that AI tools wait for the project ${JSON.stringify(result.name)} to be opened`;
-      return failed(
-        `error editor-opening: ${how}, and it was not open${result.url === undefined ? "" : ` at ${result.url}`} in the time a call waits, so nothing was done. The same call again runs once it is open and connected there; the browser may ask the user first.${readable(target)}`,
-      );
-    }
+    if (result.kind === "opening") return failed(stillOpening(result, target));
     if (result.kind === "needs-permission") {
       return failed(
         `error editor-needs-permission: the AnimaQuill editor has the project ${JSON.stringify(result.name)} open, and the browser does not let it at its folder yet, so nothing was done. The call runs once the user allows it: in the editor, 重新允许 in the status bar, or 允许 on the notice there.`,

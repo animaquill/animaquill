@@ -51,8 +51,11 @@ export type Target =
       readonly root: string;
       readonly probe: { readonly path: string; readonly nonce: string };
     }
-  /** Whatever project was in front last, and the one found so once there is one. */
-  | { readonly kind: "front"; readonly bound?: Bound };
+  /**
+   * Whatever project was in front last, and the one found so once there is one. `looked`: the
+   * folders that had no project, nor any above them, for what the session says.
+   */
+  | { readonly kind: "front"; readonly bound?: Bound; readonly looked?: readonly string[] };
 
 /** The project a session found, as it goes on to look for it. */
 export interface Bound {
@@ -110,12 +113,15 @@ export type CallAnswer =
     }
   /**
    * An editor is waited for, and did not come in `OPEN_WAIT_MS`: nothing ran. `opened`: the browser
-   * was opened on it; `asked`: the editors that are open say that AI tools wait for it.
+   * was opened on it, by this call unless `still` says otherwise: `before` for an earlier one, and
+   * `failed` where the browser could not be opened. `asked`: the editors that are open say that AI
+   * tools wait for it. `name` is empty for a session that has not found any project.
    */
   | {
       readonly kind: "opening";
       readonly name: string;
       readonly how: "opened" | "asked";
+      readonly still?: "before" | "failed";
       readonly url?: string;
     }
   /** A page has the project open, and the browser does not let it at its folder. */
@@ -140,6 +146,8 @@ export const OPEN_WAIT_MS = 15_000;
 export const WAIT_GIVE_UP_MS = 2 * 60_000;
 /** How long after one project was opened in the browser it is not opened again. */
 const OPENED_AGAIN_MS = 2 * 60_000;
+/** What `Router.#openedAt` has for sessions that have not found any project. */
+const NO_PROJECT = "";
 /** How long an editor of another version counts after it was here last: it tries again meanwhile. */
 const MISMATCH_MS = 2 * 60_000;
 
@@ -175,7 +183,8 @@ export interface Opening {
   readonly site: () => Promise<string | undefined>;
   /** Whether a site is one that may take calls, as people allowed it now. */
   readonly allowed: (origin: string) => Promise<boolean>;
-  readonly open: (url: string) => void;
+  /** Resolves to whether the browser opened, as far as that can be told: see `openBrowser`. */
+  readonly open: (url: string) => Promise<boolean>;
   readonly openWaitMs?: number;
   readonly giveUpMs?: number;
 }
@@ -215,8 +224,8 @@ function waitingOf(session: Session): Omit<BridgeWaiting, "clients" | "notHere">
 /** Calls to pages and what they answer, for sessions of this process and of peers alike. */
 export class Router {
   readonly #opening: Opening | undefined;
-  /** When each project was last opened in the browser, by `BridgeWaiting.key`. */
-  readonly #openedAt = new Map<string, number>();
+  /** When each project was last opened in the browser, by `BridgeWaiting.key`, and whether it was. */
+  readonly #openedAt = new Map<string, { readonly at: number; failed: boolean }>();
   readonly #pages = new Map<WebSocket, PageConnection>();
   readonly #sessions = new Map<string, Session>();
   readonly #pending = new Map<string, Pending>();
@@ -368,10 +377,13 @@ export class Router {
   }
 
   /**
-   * Waits for an editor to open the project of a session, after `PAGE_WAIT_MS` found none: a page that has it open and is not let at its folder says so at once; otherwise the pages
-   * that are connected show that AI tools wait for it, and where none is, the browser opens it,
-   * once a session and once in `OPENED_AGAIN_MS` a project. Then `OPEN_WAIT_MS`, and the call says
-   * the editor is being opened; `WAIT_GIVE_UP_MS` after the first wait, that none came.
+   * Waits for an editor to open the project of a session, after `PAGE_WAIT_MS` found none: a page
+   * that has it open and is not let at its folder says so at once; otherwise the pages that are
+   * connected show that AI tools wait for it, and where none is, the browser opens it, once a
+   * session and once in `OPENED_AGAIN_MS` a project; a session without any project opens the start
+   * page of the editor, for people to open one. Then `OPEN_WAIT_MS`, and the call says the editor
+   * is being opened, or at once that the browser could not be; `WAIT_GIVE_UP_MS` after the first
+   * wait, that none came.
    */
   async #waitForEditor(
     session: Session,
@@ -388,13 +400,21 @@ export class Router {
     const at = url === undefined ? {} : { url };
     // Waited for in vain once: not again, until an editor has the project.
     if (session.gaveUp) return { kind: "no-page", gaveUp: true, ...at };
+    if (!opening) return { kind: "no-page", ...at };
     const waiting = waitingOf(session);
-    if (!opening || !waiting) return { kind: "no-page", ...at };
+    const key = waiting?.key ?? NO_PROJECT;
     const now = Date.now();
     // Where nothing can bring an editor, there is nothing to wait for: no page that people see, and
     // nothing to open in the browser.
     const shown = [...this.#pages.values()].some(({ info }) => info !== undefined);
     if (!shown && !session.opened && url === undefined) return { kind: "no-page" };
+    if (shown && !waiting) {
+      // An editor is there, and there is no project it could ask for: only what it has open, which
+      // it says a moment after it connects.
+      const settling = Math.max(0, this.#unsettledAt + PAGE_WAIT_MS - now);
+      const page = await this.#waitForPage(session, signal, settling);
+      return page ? { kind: "page", page } : { kind: "no-page", ...at };
+    }
     if (session.waitingSince === undefined) {
       const since = now;
       session.waitingSince = since;
@@ -415,32 +435,43 @@ export class Router {
     this.#tellWaiting();
     const wait = opening.openWaitMs ?? OPEN_WAIT_MS;
     const upTo = `, up to ${Math.round(wait / 1000)} seconds`;
-    const last = this.#openedAt.get(waiting.key);
-    if (shown) {
+    const onWhat = waiting ? ` on "${waiting.name}"` : "";
+    const last = this.#openedAt.get(key);
+    // Resolves only where the browser could not be opened: then there is nothing to wait for.
+    let refused: Promise<undefined> | undefined;
+    if (shown && waiting) {
       events.progress?.(
         `waiting for the user to open "${waiting.name}" in the AnimaQuill editor in the browser${upTo}`,
       );
-    } else if (!session.opened && url && (last === undefined || now - last >= OPENED_AGAIN_MS)) {
+    } else if (!session.opened && url && (last === undefined || now - last.at >= OPENED_AGAIN_MS)) {
       session.opened = true;
-      this.#openedAt.set(waiting.key, now);
-      opening.open(url);
-      events.progress?.(`opening the AnimaQuill editor on "${waiting.name}": ${url}${upTo}`);
+      const opened = { at: now, failed: false };
+      this.#openedAt.set(key, opened);
+      events.progress?.(`opening the AnimaQuill editor${onWhat}: ${url}${upTo}`);
+      refused = new Promise((resolve) => {
+        void opening
+          .open(url)
+          .catch(() => false)
+          .then((worked) => {
+            if (worked) return;
+            opened.failed = true;
+            resolve(undefined);
+          });
+      });
     } else {
       events.progress?.(
-        `waiting for the AnimaQuill editor that was opened on "${waiting.name}" to connect${upTo}`,
+        `waiting for the AnimaQuill editor${onWhat} to connect${upTo}${url === undefined ? "" : `: ${url}`}`,
       );
     }
-    const page = await this.#waitForPage(session, signal, wait);
+    const coming = this.#waitForPage(session, signal, wait);
+    const page = await (refused ? Promise.race([coming, refused]) : coming);
     if (!page) {
       const late = this.#blockedFor(session);
-      return late
-        ? { kind: "needs-permission", name: late }
-        : {
-            kind: "opening",
-            name: waiting.name,
-            how: session.opened || this.#openedAt.has(waiting.key) ? "opened" : "asked",
-            ...at,
-          };
+      if (late) return { kind: "needs-permission", name: late };
+      const name = waiting?.name ?? "";
+      if (shown) return { kind: "opening", name, how: "asked", ...at };
+      const still = this.#openedAt.get(key)?.failed ? "failed" : refused ? undefined : "before";
+      return { kind: "opening", name, how: "opened", ...(still && { still }), ...at };
     }
     session.waitingSince = undefined;
     this.#tellWaiting();
@@ -461,17 +492,20 @@ export class Router {
     return undefined;
   }
 
-  /** Where the browser opens the project of a session, checked against the sites allowed now. */
+  /**
+   * Where the browser opens the project of a session, or the editor alone for a session that has
+   * found none, checked against the sites allowed now.
+   */
   async #addressOf(session: Session, opening: Opening): Promise<string | undefined> {
     const { target } = session;
     const bound = target.kind === "front" ? (session.bound ?? target.bound) : undefined;
     const id = target.kind === "folder" ? target.id : bound?.project.id;
     const origin = bound ? bound.origin : await opening.site();
-    if (id === undefined || origin === undefined) return undefined;
+    if (origin === undefined) return undefined;
     let url: URL;
     try {
       url = new URL("/", origin);
-      url.searchParams.set("open", id);
+      if (id !== undefined) url.searchParams.set("open", id);
       // What it is called, for a browser that has no folder of it yet.
       const name = target.kind === "folder" ? target.name : bound?.project.name;
       if (name) url.searchParams.set("name", name.slice(0, 200));
@@ -517,8 +551,10 @@ export class Router {
     this.#changed();
   }
 
+  /** None while an editor that fits is connected: that one can open the project, and is asked to. */
   #mismatchNow(): Mismatch | undefined {
     const known = this.#mismatch;
+    if (this.#pages.size > 0) return undefined;
     return known && Date.now() - known.at < MISMATCH_MS ? known.editor : undefined;
   }
 
@@ -526,6 +562,9 @@ export class Router {
   addPage(ws: WebSocket, origin: string): void {
     const page: PageConnection = { ws, origin, info: undefined, heardAt: Date.now() };
     this.#pages.set(ws, page);
+    // Its site has the version that fits now: what is left of the other one is a tab that was not
+    // reloaded, or none.
+    if (this.#mismatch?.editor.origin === origin) this.#mismatch = undefined;
     this.#unsettledAt = Date.now();
     ws.on("message", (data) => this.#fromPage(page, textOf(data)));
     ws.on("close", () => this.#pageGone(page));
@@ -746,7 +785,7 @@ export interface RelayOptions {
    */
   readonly home?: string;
   /** What opens an address in the browser; `openBrowser` but in tests. */
-  readonly open?: (url: string) => void;
+  readonly open?: (url: string) => Promise<boolean>;
   readonly openWaitMs?: number;
   readonly giveUpMs?: number;
   /** Whether a connection is of this user; `isOwnUser` but in tests. */

@@ -114,6 +114,7 @@ export const toPeer = z.discriminatedUnion("t", [
         kind: z.literal("opening"),
         name: z.string().max(500),
         how: z.enum(["opened", "asked"]),
+        still: z.enum(["before", "failed"]).optional(),
         url: z.string().max(2000).optional(),
       }),
       z.object({ kind: z.literal("needs-permission"), name: z.string().max(500) }),

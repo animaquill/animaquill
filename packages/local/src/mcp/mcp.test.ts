@@ -554,6 +554,84 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     await client.close();
   });
 
+  it("opens the editor for an AI tool that starts in no project, and says where it looked", async () => {
+    const empty = tempFolder();
+    const ports = portsOfTest();
+    const opened = join(tempFolder(), "opened");
+    const opener = join(tempFolder(), "open.sh");
+    writeFileSync(opener, `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 });
+    const client = await connect(empty, {
+      ANIMAQUILL_HOME: tempFolder(),
+      ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
+      ANIMAQUILL_OPEN: opener,
+      CLAUDE_PROJECT_DIR: "",
+    });
+    const result = await client.callTool({ name: "aq_project_status", arguments: {} });
+    expect(result.isError).toBe(true);
+    const said = textOf(result);
+    expect(said).toMatch(/^error editor-opening: .*is being opened in the browser/);
+    expect(said).toContain("at https://app.animaquill.com/ (Chrome or Edge)");
+    expect(said).toContain("帮助 › 连接电脑上的 AI 工具 › 连接");
+    expect(said).toContain(`There is no animaquill.json in ${empty}, nor in any folder above`);
+    expect(said).toMatch(/starts the AI tool in it, or gives the MCP server --project/);
+    expect(readFileSync(opened, "utf8")).toBe("https://app.animaquill.com/\n");
+    await client.close();
+  });
+
+  it("gives the user the address, the folder and what to click where no browser opens", async () => {
+    const root = sampleFolder();
+    const ports = portsOfTest();
+    const client = await connect(root, {
+      ANIMAQUILL_HOME: tempFolder(),
+      ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
+      ANIMAQUILL_OPEN: "/nonexistent/open",
+    });
+    const result = await client.callTool({
+      name: "aq_file_write",
+      arguments: { path: "code/a.js", text: "export {};\n" },
+    });
+    const said = textOf(result);
+    expect(said).toMatch(/^error editor-opening: the browser could not be opened on this computer/);
+    expect(said).not.toMatch(/being opened/);
+    expect(said).toMatch(
+      /Tell the user to have it open at https:\/\/app\.animaquill\.com\/\?open=/,
+    );
+    expect(said).toContain(`from the folder ${root} where the editor asks`);
+    expect(said).toContain("帮助 › 连接电脑上的 AI 工具 › 连接");
+    await client.close();
+  });
+
+  it("says where animaquill.json is broken, and goes on once it is put right", async () => {
+    const root = sampleFolder();
+    const ports = portsOfTest();
+    const manifest = read(root, "animaquill.json");
+    const path = join(root, "animaquill.json");
+    writeFileSync(path, manifest.replace("{", "{,"));
+    const client = await connect(root, {
+      ANIMAQUILL_HOME: tempFolder(),
+      ANIMAQUILL_RELAY_PORTS: `${ports.first}:${ports.count}`,
+    });
+    const checkRun = async () => {
+      const result = await client.callTool({ name: "aq_check_run", arguments: {} });
+      return { isError: result.isError === true, text: textOf(result) };
+    };
+    const broken = await checkRun();
+    expect(broken.isError).toBe(true);
+    expect(broken.text).toMatch(
+      /^error no-project: .*nothing has to be started again\.\nE invalid-json animaquill\.json: is no valid JSON: .*\(line 1 column 2\)/,
+    );
+    const { id: _id, ...rest } = JSON.parse(manifest);
+    writeFileSync(path, JSON.stringify(rest));
+    expect((await checkRun()).text).toContain(
+      "E invalid-document animaquill.json at id: has to be",
+    );
+    writeFileSync(path, manifest);
+    const right = await checkRun();
+    expect(right.isError, right.text).toBe(false);
+    expect(right.text).toMatch(/errors/);
+    await client.close();
+  });
+
   it("says which side is the older one where the versions do not fit", async () => {
     const root = sampleFolder();
     const ports = portsOfTest();
@@ -585,6 +663,7 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
       const said = await change();
       expect(said).toMatch(/^error version-mismatch: /);
       expect(said).toMatch(holds);
+      expect(said).toMatch(/The project opens at https:.*\?open=/);
       const status = await client.callTool({ name: "aq_project_status", arguments: {} });
       expect(status.isError).toBeFalsy();
       expect(textOf(status).split("\n")[0]).toMatch(holds);

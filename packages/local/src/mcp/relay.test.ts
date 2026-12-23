@@ -408,7 +408,12 @@ describe("a call that waited at a relay that went", { timeout: 30_000 }, () => {
 });
 
 describe("a call that finds no editor", { timeout: 30_000 }, () => {
-  async function opener(home: string, ports: { first: number; count: number }, running?: string) {
+  async function opener(
+    home: string,
+    ports: { first: number; count: number },
+    running?: string,
+    opens = true,
+  ) {
     const opened: string[] = [];
     const link = new ElectedLink({
       identity: await loadIdentity(home),
@@ -418,7 +423,10 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
       ports,
       home,
       version: "1.2.3",
-      open: (url) => opened.push(url),
+      open: async (url) => {
+        opened.push(url);
+        return opens;
+      },
       running: async () => running,
       openWaitMs: 300,
       giveUpMs: 1_500,
@@ -456,10 +464,51 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
     expect(said[0]).toMatch(/looking for an AnimaQuill editor that has "宣传片" open/);
     expect(said[1]).toMatch(/opening the AnimaQuill editor on "宣传片": https/);
     // Once a session.
-    expect((await link.call(call(2))).kind).toBe("opening");
+    expect(await link.call(call(2))).toEqual({ ...first, still: "before" });
     expect(opened).toHaveLength(1);
     await new Promise((done) => setTimeout(done, 1_600));
     expect(await link.call(call(3))).toEqual({ kind: "no-page", gaveUp: true, url });
+  });
+
+  it("says at once that the browser could not be opened, to a peer too, and never that it is", async () => {
+    const home = tempFolder();
+    await rememberOrigin(home, ORIGIN);
+    const ports = portsOfTest();
+    const { link, opened } = await opener(home, ports, undefined, false);
+    const peer = await opener(home, ports);
+    expect(peer.link.role?.kind).toBe("peer");
+    link.session({ session: "s", target: folderTarget, since: 0 });
+    const url = `${ORIGIN}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`;
+    const failed = { kind: "opening", name: "宣传片", how: "opened", still: "failed", url };
+    const started = Date.now();
+    expect(await link.call(call(1))).toEqual(failed);
+    // After what it looks for one that is there: `openWaitMs` is not waited for.
+    expect(Date.now() - started).toBeLessThan(5_290);
+    expect(await link.call(call(2))).toEqual(failed);
+    peer.link.session({ session: "p", target: folderTarget, since: 0 });
+    expect(await peer.link.call({ ...call(1), call: "p-1", session: "p" })).toEqual(failed);
+    expect([...opened, ...peer.opened]).toEqual([url]);
+  });
+
+  it("opens the editor itself for a session without any project, once, and takes what is opened there", async () => {
+    const ports = portsOfTest();
+    const { link, opened } = await opener(tempFolder(), ports);
+    link.session({ session: "s", target: { kind: "front" }, since: 0 });
+    const url = "https://app.animaquill.com/";
+    expect(await link.call(call(1))).toEqual({ kind: "opening", name: "", how: "opened", url });
+    expect(await link.call(call(2))).toMatchObject({ kind: "opening", still: "before", url });
+    expect(opened).toEqual([url]);
+    const store = await storeOf(sampleFolder());
+    const page = new FakePage({
+      port: ports.first,
+      origin: ORIGIN,
+      store,
+      project: { key: "p", id: "x", name: "宣传片" },
+    });
+    await page.connect();
+    expect((await link.call(call(3))).kind).toBe("result");
+    page.close();
+    store.destroy();
   });
 
   it("opens the official site where none connected ever, or the last one is not allowed now", async () => {
@@ -558,6 +607,60 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
       }
     }
     expect([...opened, ...peer.opened]).toEqual([]);
+  });
+
+  it("names no editor of another version once one that fits is connected, also after it went", async () => {
+    const home = tempFolder();
+    await rememberOrigin(home, ORIGIN);
+    const ports = portsOfTest();
+    const { link } = await opener(home, ports);
+    const old = async () => {
+      const ws = new WebSocket(
+        `ws://127.0.0.1:${ports.first}/page?nonce=${"n".repeat(20)}&protocol=${BRIDGE_PROTOCOL - 1}&version=0.9.0`,
+        { origin: ORIGIN },
+      );
+      await new Promise((done) => ws.once("close", done));
+    };
+    await old();
+    link.session({ session: "s", target: folderTarget, since: 0 });
+    expect(await link.call(call(1))).toMatchObject({ mismatch: { version: "0.9.0" } });
+    // The user reloaded it, and it has another project open: it is asked for this one.
+    const store = await storeOf(sampleFolder());
+    const page = new FakePage({
+      port: ports.first,
+      origin: ORIGIN,
+      store,
+      project: { key: "other", id: "o", name: "别的" },
+    });
+    await page.connect();
+    expect(await link.call(call(2))).toMatchObject({ kind: "opening", how: "asked" });
+    // A tab left behind tries again now and then.
+    await old();
+    expect(await link.call(call(3))).toMatchObject({ kind: "opening", how: "asked" });
+    page.close();
+    store.destroy();
+  });
+
+  it("forgets the editor of another version as one of its site that fits connects", async () => {
+    const ports = portsOfTest();
+    const { link } = await opener(tempFolder(), ports);
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${ports.first}/page?nonce=${"n".repeat(20)}&protocol=${BRIDGE_PROTOCOL - 1}&version=0.9.0`,
+      { origin: ORIGIN },
+    );
+    await new Promise((done) => ws.once("close", done));
+    const store = await storeOf(sampleFolder());
+    const page = new FakePage({
+      port: ports.first,
+      origin: ORIGIN,
+      store,
+      project: { key: "other", id: "o", name: "别的" },
+    });
+    await page.connect();
+    page.close();
+    link.session({ session: "s", target: folderTarget, since: 0 });
+    expect((await link.call({ ...call(1), reads: true })) as object).not.toHaveProperty("mismatch");
+    store.destroy();
   });
 
   it("tells the pages that are open, and opens nothing, where there are some", async () => {
@@ -677,7 +780,7 @@ describe("the notice that a project waits", { timeout: 30_000 }, () => {
       list: "l",
       ports,
       home,
-      open: () => {},
+      open: async () => true,
       running: async () => undefined,
       openWaitMs: 300,
       giveUpMs: 1_500,
