@@ -4,6 +4,11 @@
       22px * var(--aq-size-scale)
     );
   height: 100%;
+  /*
+   * Panels are put in place a moment after they are made, below the window until then: whatever
+   * scrolls to something in the chat meanwhile would scroll the title bar away with the page.
+   */
+  overflow-y: clip;
   background: var(--aq-bg-bed);
 }
 
