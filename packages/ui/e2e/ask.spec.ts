@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page, Route } from "@playwright/test";
-import { addAnthropic, ANTHROPIC, anthropicSays } from "./ai-support.ts";
+import { addAnthropic, ANTHROPIC, anthropicSays, closeSettings } from "./ai-support.ts";
 import { askBox, projectCard, sidebar } from "./start-support.ts";
 import { chooseFromMenu, content, createProject, expect, tab, test } from "./support.ts";
 
@@ -46,6 +46,26 @@ const draft = (page: Page) =>
     return text;
   });
 
+/** How many files next to the words this browser keeps. */
+const keptFiles = (page: Page) =>
+  page.evaluate(async () => {
+    const all = await indexedDB.databases();
+    const name = all.map((each) => each.name ?? "").find((each) => each.includes("unsent"));
+    if (name === undefined) return 0;
+    return new Promise<number>((resolve, reject) => {
+      const open = indexedDB.open(name);
+      open.addEventListener("error", () => reject(open.error));
+      open.addEventListener("success", () => {
+        const [store = ""] = open.result.objectStoreNames;
+        const count = open.result.transaction(store).objectStore(store).count();
+        count.addEventListener("success", () => {
+          resolve(count.result);
+          open.result.close();
+        });
+      });
+    });
+  });
+
 const answer = (route: Route, body: string) =>
   route.fulfill({
     status: 200,
@@ -76,9 +96,11 @@ test("without AI: the words wait in the chat, next to how to connect one", async
   await expect(page).toHaveTitle("讲讲海水为什么是咸的 - AnimaQuill");
   await expect(page.getByTestId("keep-status")).toContainText("只在浏览器里");
   await expect(chat(page)).toBeVisible();
-  await expect(chat(page).getByTestId("chat-onboarding")).toBeVisible();
+  await expect(chat(page).getByTestId("ai-setup")).toBeVisible();
   await expect.poll(() => draft(page)).toBe(WORDS);
   await expect(box(page)).toBeFocused();
+  // Going to the services to connect moves the chat, never the page under the title bar.
+  expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
   // Still there after a reload.
   await page.reload();
   await expect.poll(() => draft(page)).toBe(WORDS);
@@ -164,9 +186,128 @@ test("an example of what to ask goes into the box, not out, and a script begins 
   });
   await expect(words(page)).toHaveValue("照这份稿子，配上画面");
   await expect(askBox(page)).toContainText("讲稿.txt");
-  // What is in the box stays through a reload, but for the files, which a page cannot keep.
+  // What is in the box stays through a reload, with its files, once they are written.
+  await expect.poll(() => keptFiles(page)).toBe(1);
   await page.reload();
   await expect(words(page)).toHaveValue("照这份稿子，配上画面");
+  await expect(askBox(page)).toContainText("讲稿.txt");
+  await expect(page.getByTestId("start-lost-file")).toHaveCount(0);
+  await go(page).click();
+  await expect.poll(() => draft(page)).toContain("稿子“讲稿.txt”：\n一二三");
+});
+
+test("a file that could not be kept is asked for again, and nothing starts without it", async ({
+  page,
+}) => {
+  await words(page).fill("照稿子做一版");
+  const choosing = page.waitForEvent("filechooser");
+  await askBox(page).getByRole("button", { name: "添加讲稿、配音、图片" }).click();
+  await (await choosing).setFiles({ name: "图.png", mimeType: "image/png", buffer: PNG });
+  await expect(askBox(page)).toContainText("图.png");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.databases().then((all) => {
+          const name = all.map((each) => each.name ?? "").find((each) => each.includes("unsent"));
+          const request = indexedDB.deleteDatabase(name ?? "");
+          request.addEventListener("success", () => resolve());
+          request.addEventListener("error", () => reject(request.error));
+        });
+        open.catch(reject);
+      }),
+  );
+  await page.reload();
+  const lost = page.getByTestId("start-lost-file");
+  await expect(lost).toHaveText("重新选“图.png”");
+  await expect(words(page)).toHaveValue("照稿子做一版");
+  await expect(go(page)).toBeDisabled();
+  const again = page.waitForEvent("filechooser");
+  await lost.click();
+  await (await again).setFiles({ name: "图二.png", mimeType: "image/png", buffer: PNG });
+  await expect(lost).toHaveCount(0);
+  await expect(askBox(page)).toContainText("图二.png");
+  await expect(go(page)).toBeEnabled();
+});
+
+test.describe("a page that people close", () => {
+  test("leaves what they wrote on the start page to the next one", async ({ page, context }) => {
+    await words(page).fill(WORDS);
+    await askBox(page)
+      .getByRole("button", { name: /^画幅：/ })
+      .click();
+    await page.getByRole("menuitemradio", { name: /^方形/ }).click();
+    await askBox(page)
+      .getByRole("button", { name: /^时长：/ })
+      .click();
+    await page.getByRole("menuitemradio", { name: "3 分钟" }).click();
+    const url = page.url();
+    const next = await context.newPage();
+    await page.close();
+    await next.goto(url);
+    await expect(words(next)).toHaveValue(WORDS);
+    await expect(askBox(next).getByRole("button", { name: "画幅：方形" })).toBeVisible();
+    await expect(askBox(next).getByRole("button", { name: "时长：3 分钟" })).toBeVisible();
+    // Once it went into a project, the next page starts with nothing.
+    await go(next).click();
+    await expect.poll(() => draft(next)).toContain("海水");
+    const last = await context.newPage();
+    await last.goto(url);
+    await expect(words(last)).toHaveValue("");
+  });
+
+  test("leaves what was in the box of the chat to the next one", async ({ page, context }) => {
+    // To look for a key, say: no AI is set up, so that the words have not gone anywhere.
+    await words(page).fill(WORDS);
+    await go(page).click();
+    await expect.poll(() => draft(page)).toBe(WORDS);
+    const url = page.url();
+    const next = await context.newPage();
+    await page.close();
+    await next.goto(url);
+    await expect(next).toHaveTitle("讲讲海水为什么是咸的 - AnimaQuill");
+    await expect.poll(() => draft(next)).toBe(WORDS);
+    // And so it is where they open the project from the start page.
+    await next.close();
+    const other = await context.newPage();
+    await other.goto(new URL("/", url).href);
+    await projectCard(other, "讲讲海水为什么是咸的").getByRole("link").click();
+    await expect.poll(() => draft(other)).toBe(WORDS);
+  });
+});
+
+test("an AI tool of this computer gets the project and the words", async ({ page }) => {
+  await words(page).fill(WORDS);
+  await page.getByTestId("start-local-ai").click();
+  await expect(page).toHaveTitle("讲讲海水为什么是咸的 - AnimaQuill");
+  const guide = page.getByRole("dialog");
+  await expect(guide).toContainText("讲讲海水为什么是咸的");
+  await expect(guide).not.toContainText("告诉我时间轴上有什么");
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect.poll(() => draft(page)).toBe(WORDS);
+  await expect(chat(page).getByTestId("chat-hold")).toHaveCount(0);
+});
+
+test("connecting an AI from the start page comes back to the words, which go to it", async ({
+  page,
+}) => {
+  await page.route(ANTHROPIC, (route) => answer(route, anthropicSays("先抛一个问题。")));
+  await words(page).fill(WORDS);
+  const models = askBox(page).getByRole("button", { name: /^模型：/ });
+  await expect(models).toHaveCount(0);
+  await page.getByTestId("start-connect-ai").click();
+  await addAnthropic(page, "sk-ant-test", "claude-test");
+  await closeSettings(page);
+  await expect(page.getByTestId("start-connect-ai")).toHaveCount(0);
+  await expect(models).toBeVisible();
+  await expect(words(page)).toHaveValue(WORDS);
+  // The model people choose for it stays with the words through a reload.
+  await models.click();
+  await page.getByRole("menuitemradio").first().click();
+  await page.reload();
+  await expect(words(page)).toHaveValue(WORDS);
+  await go(page).click();
+  await expect(chat(page)).toContainText("先抛一个问题。", { timeout: 20_000 });
 });
 
 test("the words stay where the project could not be made", async ({ page }) => {
@@ -189,13 +330,44 @@ test("an empty project says what to do first, until there is something in it", a
   const first = content(page, "preview").getByRole("group", { name: "开始做" });
   await expect(first.getByRole("button")).toHaveText(["让 AI 做第一版", "导入素材", "新建场景"]);
   await first.getByRole("button", { name: "让 AI 做第一版" }).click();
-  await expect(box(page)).toBeFocused();
+  // Without AI it leads to setting it up, with words to begin with in the box.
+  const setup = chat(page).getByTestId("ai-setup");
+  await expect(setup.getByRole("button").first()).toBeFocused();
+  await expect.poll(() => draft(page)).toBe("做一个 1 分钟的视频，讲讲");
+  await box(page).fill("讲讲月亮");
+  await first.getByRole("button", { name: "让 AI 做第一版" }).click();
+  await expect(setup).toHaveAttribute("data-lit", "");
+  await expect.poll(() => draft(page)).toBe("讲讲月亮");
   const choosing = page.waitForEvent("filechooser");
   await first.getByRole("button", { name: "导入素材" }).click();
   await (await choosing).setFiles({ name: "图.png", mimeType: "image/png", buffer: PNG });
   await expect(first).toHaveCount(0);
   // Said once, and not in anybody's way: it is only in this browser.
   await expect(page.getByText("素材先放在浏览器里，清理浏览器数据时会丢。")).toBeVisible();
+});
+
+test("with AI, 让 AI 做第一版 leads to the words, then to sending them, and goes once it is asked", async ({
+  page,
+}) => {
+  await page.route(ANTHROPIC, (route) => answer(route, anthropicSays("先定个提纲。")));
+  await createProject(page);
+  await addAnthropic(page, "sk-ant-test", "claude-test");
+  await page.getByRole("button", { name: "关闭设置" }).click();
+  const first = content(page, "preview").getByRole("group", { name: "开始做" });
+  const ai = first.getByRole("button", { name: "让 AI 做第一版" });
+  await ai.click();
+  await expect.poll(() => draft(page)).toBe("做一个 1 分钟的视频，讲讲");
+  await expect(box(page)).toBeFocused();
+  // They go on where the words end.
+  await page.keyboard.type("月亮");
+  await expect.poll(() => draft(page)).toBe("做一个 1 分钟的视频，讲讲月亮");
+  await ai.click();
+  await expect(chat(page).getByTestId("chat-send")).toHaveAttribute("data-lit", "");
+  await expect.poll(() => draft(page)).toBe("做一个 1 分钟的视频，讲讲月亮");
+  await chat(page).getByTestId("chat-send").click();
+  await expect(chat(page)).toContainText("先定个提纲。", { timeout: 20_000 });
+  await expect(ai).toHaveCount(0);
+  await expect(first.getByRole("button", { name: "导入素材" })).toBeVisible();
 });
 
 test("the keyboard alone gets from a sentence into the editor", async ({ page }) => {
@@ -210,8 +382,8 @@ test("the keyboard alone gets from a sentence into the editor", async ({ page })
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(askBox(page).getByRole("button", { name: "时长：30 秒" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // The tools of this computer, connecting an AI, then the start.
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press("Tab");
   await expect(go(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveTitle("Why is the - AnimaQuill");

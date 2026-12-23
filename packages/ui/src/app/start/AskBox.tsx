@@ -1,3 +1,4 @@
+import type { ModelRef } from "@animaquill/agent";
 import {
   ChevronDown,
   Clapperboard,
@@ -9,6 +10,7 @@ import {
   RectangleVertical,
   Square,
   Timer,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import {
@@ -25,7 +27,14 @@ import {
 import { useTranslation } from "react-i18next";
 import { chooseFiles } from "../../media/choose-files.ts";
 import { shortName } from "../../chat/model/models.ts";
-import { ASK_ACCEPT, ASK_LENGTHS, ASK_SHAPES, isScript, type AskLength } from "../../start/ask.ts";
+import {
+  ASK_ACCEPT,
+  ASK_LENGTHS,
+  ASK_SHAPES,
+  isScript,
+  type AskLength,
+  type LostFile,
+} from "../../start/ask.ts";
 import { useWorkbench } from "../context.ts";
 import { Button, IconButton } from "../../parts/Button.tsx";
 import { Menu, type MenuItem } from "../../parts/Menu.tsx";
@@ -43,6 +52,8 @@ const SHAPE_ICONS = {
   portrait: RectangleVertical,
   square: Square,
 } as const;
+
+const plain = { interpolation: { escapeValue: false } } as const;
 
 /** The ratio of a shape as people know it. */
 const SHAPE_RATIOS = { landscape: "16:9", portrait: "9:16", square: "1:1" } as const;
@@ -71,7 +82,7 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
   const asked = useSyncExternalStore(ask.subscribe, ask.getSnapshot);
   const settings = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
   const words = useRef<HTMLTextAreaElement>(null);
-  const { text, files, shape, length, starting } = asked;
+  const { text, files, lost, shape, length, starting } = asked;
 
   const focus = useCallback(() => {
     const box = words.current;
@@ -102,6 +113,11 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
     event.preventDefault();
     if (ask.isReady) start();
   };
+  /** People choose a file again that did not make it through a reload. */
+  const chooseAgain = async (file: LostFile) => {
+    ask.replaceLost(file, await chooseFiles(ASK_ACCEPT, false));
+    focus();
+  };
   const onPaste = (event: ClipboardEvent) => {
     const pasted = [...event.clipboardData.files];
     if (pasted.length === 0) return;
@@ -118,10 +134,13 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
   );
   const names = models.map(({ name }) => name);
   const usual = ai.defaultModel();
-  const used = asked.model ?? (usual && { service: usual.service.id, model: usual.model });
-  const usedName = models.find(
-    (each) => each.service.id === used?.service && each.id === used.model,
-  )?.name;
+  const named = (one: ModelRef | undefined) =>
+    models.find((each) => each.service.id === one?.service && each.id === one.model);
+  // One that was chosen before a reload can be gone since.
+  const used = named(asked.model)
+    ? asked.model
+    : usual && { service: usual.service.id, model: usual.model };
+  const usedName = named(used)?.name;
   const modelMenu = (): MenuItem[][] => [
     ...settings.services
       .map((service) =>
@@ -144,6 +163,16 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
     ],
   ];
   const ShapeIcon = SHAPE_ICONS[shape];
+  const removeButton = (file: LostFile) => (
+    <button
+      type="button"
+      aria-label={t("start.ask.remove", { name: file.name, ...plain })}
+      disabled={starting}
+      onClick={() => ask.removeFile(file)}
+    >
+      <X size={12} aria-hidden="true" />
+    </button>
+  );
 
   return (
     <form
@@ -176,23 +205,29 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
-      {files.length > 0 && (
+      {files.length + lost.length > 0 && (
         <ul className={styles.files}>
+          {lost.map((file) => (
+            <li key={`${file.name} ${file.size} ${file.lastModified}`} data-lost="">
+              <button
+                type="button"
+                className={styles.again}
+                data-testid="start-lost-file"
+                title={file.name}
+                disabled={starting}
+                onClick={() => void chooseAgain(file)}
+              >
+                <TriangleAlert size={14} aria-hidden="true" />
+                <span>{t("start.ask.again", { name: file.name, ...plain })}</span>
+              </button>
+              {removeButton(file)}
+            </li>
+          ))}
           {files.map((file) => (
             <li key={`${file.name} ${file.size} ${file.lastModified}`}>
               <FileIcon file={file} />
               <span title={file.name}>{file.name}</span>
-              <button
-                type="button"
-                aria-label={t("start.ask.remove", {
-                  name: file.name,
-                  interpolation: { escapeValue: false },
-                })}
-                disabled={starting}
-                onClick={() => ask.removeFile(file)}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
+              {removeButton(file)}
             </li>
           ))}
         </ul>
@@ -246,11 +281,21 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
           className={styles.option}
           data-quiet=""
           data-testid="start-local-ai"
-          onClick={() => workbench.openLocalAiGuide()}
+          disabled={!ask.isWhole}
+          onClick={() => void workbench.startFromAsk({ local: true })}
         >
           {t("start.ask.localAi")}
         </button>
-        {models.length > 0 && (
+        {models.length === 0 ? (
+          <button
+            type="button"
+            className={styles.option}
+            data-testid="start-connect-ai"
+            onClick={() => workbench.openSettings({ group: "models", depth: 2, adding: true })}
+          >
+            {t("start.ask.connect")}
+          </button>
+        ) : (
           <Menu
             label={t("start.ask.model", {
               model: usedName ?? "",

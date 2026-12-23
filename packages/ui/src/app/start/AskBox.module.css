@@ -83,6 +83,32 @@
   white-space: nowrap;
 }
 
+/* One that did not make it through a reload: pressing it chooses it again. */
+.files li[data-lost] {
+  padding-left: 0;
+  color: var(--aq-warning);
+  box-shadow: inset 0 0 0 1px var(--aq-warning);
+}
+
+.files .again {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px 0 8px;
+  color: inherit;
+  font: inherit;
+}
+
+.files .again span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .files button {
   display: grid;
   flex: none;
@@ -143,6 +169,12 @@
 .option:hover,
 .option[aria-expanded="true"] {
   background: var(--aq-bg-hover);
+}
+
+.option:disabled {
+  color: var(--aq-text-muted);
+  background: transparent;
+  cursor: default;
 }
 
 .number {
