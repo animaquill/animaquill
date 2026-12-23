@@ -22,6 +22,7 @@ import {
   layerMatrix,
   mediaTimeOf,
   multiply,
+  rangeOf,
   transformPoint,
   viewMatrix,
   type Matrix,
@@ -30,14 +31,25 @@ import {
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
-import { showsAt, type FrameSource } from "./cursor.ts";
+import { showsAt, type TimedFrame } from "./cursor.ts";
+import { EXPORT_FRAMES_BYTES, FrameBudget, PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
+import {
+  pictureBytesOf,
+  previewCopyOf,
+  previewSizeOf,
+  rawBytesOf,
+  rawCopyOf,
+} from "./frame-copy.ts";
+import { ReverseReader, type ReverseSource } from "./reverse-reader.ts";
+import { reverseSourceOf } from "./reverse-source.ts";
+import { isTurned, standsStill, TurnedReader, type TwoWaySource } from "./turned-reader.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
 import { PlaybackHealth } from "./health.ts";
 import type { Corners } from "./transitions/code.ts";
-import { VideoReads } from "./reads.ts";
+import { VideoReads, type SpecialReader } from "./reads.ts";
 import { withChannels } from "./plan.ts";
-import { videoPicture, type Picture } from "./picture.ts";
+import { videoPicture, type Picture, type VideoSampleLike } from "./picture.ts";
 import { videoLayerFrame, type VideoLayerParts } from "./video-layer.ts";
 import { placeholderPicture } from "./placeholder.ts";
 import { SceneLayers } from "./scenes.ts";
@@ -109,8 +121,20 @@ const TIMINGS_EVERY_MS = 500;
 /** Often enough that the editor can count the last second without waiting for the next word. */
 const PAINTED_EVERY_MS = 250;
 
+/** A frame of a video, or a copy of one that waited to be shown. */
+type VideoPictureFrame = VideoSampleLike & TimedFrame;
+
+/** The frames of a video, for reading both ways. */
+interface VideoFrames extends TwoWaySource<VideoSample> {
+  readonly backwards: () => ReverseSource<VideoSample>;
+  /** As they are in the file, which for a smaller copy that stands in is less than what shows. */
+  readonly width: number;
+  readonly height: number;
+  readonly standsFor?: StandsFor | undefined;
+}
+
 interface VideoFile {
-  readonly source: FrameSource<VideoSample>;
+  readonly source: VideoFrames;
   readonly input: Input;
   /** As it shows, for telling which videos are hard to decode. */
   readonly width: number;
@@ -189,7 +213,7 @@ const videos = new Map<
   { readonly file: Blob; readonly video: Promise<VideoFile | undefined> }
 >();
 const asked = new Set<string>();
-const reads = new VideoReads<VideoSample>();
+const reads = new VideoReads<VideoPictureFrame, VideoFrames>(readerOf);
 
 /** One at a time: they draw on the same canvas and read the same videos. */
 let stills: Promise<void> = Promise.resolve();
@@ -231,7 +255,7 @@ async function imagePictureOf(
   const opening = imageOf(id, file);
   const image = await opening;
   try {
-    return await image?.at(mediaTimeOf(layer, seconds));
+    return await image?.at(mediaTimeOf(layer, seconds), isTurned(layer));
   } catch (error) {
     // Let go of meanwhile, for another file: the next frame has that one.
     if (images.get(id) !== opening) return undefined;
@@ -305,7 +329,12 @@ async function openVideo(
     const { displayWidth: width, displayHeight: height } = track;
     const sink = new VideoSampleSink(track);
     const packets = new EncodedPacketSink(track);
-    const source: FrameSource<VideoSample> = {
+    let backwards: ReverseSource<VideoSample> | undefined;
+    const source: VideoFrames = {
+      width,
+      height,
+      standsFor,
+      backwards: () => (backwards ??= reverseSourceOf(track)),
       samples: (seconds) => sink.samples(seconds),
       keyframeBefore: async (seconds) =>
         (await packets.getKeyPacket(seconds, { metadataOnly: true }))?.timestamp,
@@ -315,6 +344,67 @@ async function openVideo(
   input.dispose();
   cannotDecode(id, file, standsFor);
   return undefined;
+}
+
+/** What frames that wait for being shown backwards may take, once there are any. */
+let frameBudget: FrameBudget | undefined;
+const budgetOf = () =>
+  (frameBudget ??= new FrameBudget(loop.exporting ? EXPORT_FRAMES_BYTES : PREVIEW_FRAMES_BYTES));
+
+/** So much of the size of a video, and never less: another size starts the reading over. */
+const COPY_SIZES = [1 / 8, 1 / 4, 1 / 2, Math.SQRT1_2, 1];
+/** At so many moments over a clip, how large it shows gets looked at. */
+const SIZE_LOOKS = 8;
+
+/** How large copies of the frames of a clip have to be for its picture to be as sharp as ever. */
+function copySizeOf(layer: RenderLayer, { width, height, standsFor }: VideoFrames) {
+  const shown = plan;
+  const asVideo = standsFor ?? { width, height };
+  let most = 0;
+  if (shown) {
+    const { start, end } = rangeOf(layer);
+    for (let index = 0; index <= SIZE_LOOKS; index += 1) {
+      const seconds = start + ((end - start) * index) / SIZE_LOOKS;
+      const box = boxOf(layer, seconds, asVideo, shown.stage);
+      const toPicture = multiply(viewMatrix(shown, seconds), layerMatrix(layer, seconds, box));
+      const [a, b, c, d] = multiply(toPicture, fitIn(layer.fit, asVideo, box).matrix);
+      const scale = Math.max(Math.hypot(a, b), Math.hypot(c, d)) * (asVideo.width / width);
+      if (Number.isFinite(scale)) most = Math.max(most, scale);
+    }
+  }
+  const scale = COPY_SIZES.find((size) => size >= most) ?? 1;
+  return previewSizeOf({ width, height }, { width: width * scale, height: height * scale });
+}
+
+/** What reads a clip that plays backwards, see `VideoReads`. */
+function readerOf(
+  layer: RenderLayer,
+  source: VideoFrames,
+): SpecialReader<VideoPictureFrame> | undefined {
+  if (!isTurned(layer)) return undefined;
+  const still = standsStill(layer);
+  // An export has the frames as the decoder gave them, a preview as large as they show.
+  const size = loop.exporting || still ? source : copySizeOf(layer, source);
+  const { width, height } = size;
+  return {
+    key: still ? "still" : `back ${width}x${height}`,
+    open: () =>
+      new TurnedReader<VideoPictureFrame>(
+        source,
+        () => {
+          const budget = budgetOf();
+          return loop.exporting
+            ? new ReverseReader(source.backwards(), rawCopyOf, budget, rawBytesOf(width, height))
+            : new ReverseReader(
+                source.backwards(),
+                (sample: VideoSample) => previewCopyOf(sample, width, height),
+                budget,
+                Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
+              );
+        },
+        still,
+      ),
+  };
 }
 
 function videoOf(id: string, file: Blob): Promise<VideoFile | undefined> {
@@ -375,7 +465,7 @@ async function pictureOf(layer: RenderLayer, frame: PendingFrame): Promise<Pictu
 }
 
 /** What reading the frame of a video layer needs, see `videoLayerFrame`. */
-const videoParts: VideoLayerParts<VideoFile, VideoSample> = {
+const videoParts: VideoLayerParts<VideoFile, VideoPictureFrame> = {
   fileOf: (id) => files.get(id),
   videoOf,
   frameAt: (layer, id, video, seconds) => reads.frameAt(layer, id, video.source, seconds),
@@ -1495,6 +1585,8 @@ const scenes = new SceneLayers({
   runtime: () => (sceneRuntime ??= new Blob([code], { type: "text/javascript" })),
   send,
   redraw: () => void refresh(),
+  budget: budgetOf,
+  inOrder: () => loop.exporting,
 });
 
 let soundRuntime: Blob | undefined;

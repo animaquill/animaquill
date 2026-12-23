@@ -66,7 +66,10 @@ export function previewSizeOf(
   };
 }
 
-/** Copies a frame as a picture of this size, turned the way it shows, for the preview. */
+/**
+ * Copies a frame as a picture of this size, turned the way it shows, for the preview. It goes on
+ * saying how large the frame was: a clip of a fixed size is as large as that, not as its copy.
+ */
 export function pictureCopyOf(sample: VideoSample, width: number, height: number): CopiedFrame {
   // A canvas has pixels of its own. An `ImageBitmap` made of the frame itself may only point to it.
   const canvas = new OffscreenCanvas(width, height);
@@ -83,6 +86,7 @@ export function pictureCopyOf(sample: VideoSample, width: number, height: number
     displayHeight: height,
     rotation: 0,
     flip: false,
+    standsFor: { width: sample.displayWidth, height: sample.displayHeight },
     draw,
     toCanvasImageSource: () => bitmap,
     close: () => bitmap.close(),

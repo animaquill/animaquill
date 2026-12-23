@@ -197,6 +197,7 @@ A clip can go faster or slower. The time in the scene goes at that speed, and th
 - CSS animations, Web Animations, SMIL and `aq.frame` are at that very moment, which can be between two frames, so slow motion is smooth.
 - Timers and `requestAnimationFrame` run on whole frames of the scene only, the same as at its own speed: at half the speed each of them stays for two frames. Faster, all of them run and not all are shown.
 - A moment of the scene looks the same at any speed.
+- Backwards, the scene goes back frame by frame. Only the code of timers and `requestAnimationFrame` cannot: the scene runs from the start to the stretch that is wanted and keeps the pictures of its frames to show them backwards, so the preview waits a little there. What `aq.frame` or CSS animations can do is better done with those.
 - Keyframes of params, objects and elements are on the clock of the clip. `aq.param(id, seconds)` still takes seconds of the scene.
 - With `loop` on the clip the scene goes back to frame 0 after as many seconds as its param `duration` says, and its code starts over too, without any arithmetic. Where the end looks like the start, no seam shows.
 

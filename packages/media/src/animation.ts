@@ -155,10 +155,18 @@ export function animationOf(
 export const animationLength = ({ delays }: Pick<Animation, "delays">): number =>
   delays.reduce((sum, delay) => sum + delay, 0) / 1000;
 
-/** Which frame shows at a moment, in seconds from its start; before it the first, after it the last. */
-export function animationFrameAt({ delays }: Pick<Animation, "delays">, seconds: number): number {
-  // A moment a little short of a frame, as sums of floats are, is that frame.
-  const moment = Math.max(seconds, 0) * 1000 + 0.001;
+/**
+ * Which frame shows at a moment, in seconds from its start; before it the first, after it the last.
+ * With `before` it is the last frame that starts before the moment, which is what shows when it plays
+ * backwards: there a frame ends where it starts otherwise.
+ */
+export function animationFrameAt(
+  { delays }: Pick<Animation, "delays">,
+  seconds: number,
+  before = false,
+): number {
+  // A moment a little off the start of a frame, as sums of floats are, is that start.
+  const moment = Math.max(seconds, 0) * 1000 + (before ? -0.001 : 0.001);
   let end = 0;
   for (const [frame, delay] of delays.entries()) {
     end += delay;

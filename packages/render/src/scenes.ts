@@ -38,6 +38,9 @@ import {
 } from "./index.ts";
 import { StillFailed } from "./still.ts";
 import type { SceneNow } from "./health.ts";
+import type { FrameBudget } from "./frame-budget.ts";
+import { SceneReel } from "./scene-reel.ts";
+import { isTurned } from "./turned-reader.ts";
 
 export { MAX_SCENE_FRAME, frameOf };
 
@@ -54,6 +57,9 @@ const PAUSE_SLACK_MS = 500;
  * unless the capture failed or has to wait for a screen, and that wait does not count.
  */
 export const PICTURE_GRACE_MS = 5000;
+
+/** A clip so many times as slow still knows enough of its frames ahead, see `SceneReel`. */
+const MOST_REPEATS = 10;
 
 const GRACE_STEP_MS = 250;
 
@@ -107,6 +113,10 @@ export interface SceneLayersOptions {
   readonly send: (message: FromCompositor) => void;
   /** There is something new to show. */
   readonly redraw: () => void;
+  /** What pictures of scenes that play backwards may take, together with frames of videos. */
+  readonly budget?: () => FrameBudget;
+  /** Whether each frame after the other gets asked for, as in an export. */
+  readonly inOrder?: () => boolean;
   readonly makeHost?: (options: SceneHostOptions) => Host;
   readonly linger?: (run: () => void, ms: number) => () => void;
   /** Runs something after a while of the page being on the screen. */
@@ -196,6 +206,8 @@ interface Entry {
   /** The frame the scene last said it got to, as long as nothing else was asked since. */
   reached: number | undefined;
   exact: ExactWait | undefined;
+  /** Pictures of its current run for playing it backwards, where it cannot go back by itself. */
+  reel: SceneReel | undefined;
 }
 
 /** What failed for good, which stays out until it changes or somebody asks, wherever people go. */
@@ -534,9 +546,16 @@ export class SceneLayers {
    * Where the text of the page of a layer is, on the frame it is on: right after `exactPicture`, the
    * frame of the picture. Nothing where it has no page or does not say.
    */
-  textsOf(layer: string, boxes = false): Promise<SceneLook | undefined> {
-    const host = this.#entries.get(layer)?.current?.host;
-    return host?.texts ? host.texts(boxes) : Promise.resolve(undefined);
+  async textsOf(layer: string, boxes = false): Promise<SceneLook | undefined> {
+    const entry = this.#entries.get(layer);
+    const run = entry?.current;
+    const host = run?.host;
+    // While its pictures come from a reel, the scene itself is somewhere else.
+    if (entry?.reel && run && this.#plan) {
+      this.#endReel(entry);
+      await this.#goTo(entry, run, this.#frameFor(entry.layer, this.#plan));
+    }
+    return host?.texts?.(boxes);
   }
 
   /**
@@ -657,7 +676,9 @@ export class SceneLayers {
       this.#sendValues(entry);
       if (!entry.stopLingering) this.#sendResolution(entry, plan);
     }
-    if (!this.#base) for (const entry of this.#entries.values()) this.#seek(entry, plan);
+    for (const entry of this.#entries.values()) {
+      if (!this.#base || isTurned(entry.layer)) this.#seek(entry, plan);
+    }
   }
 
   /** A layer the way it shows. */
@@ -673,10 +694,12 @@ export class SceneLayers {
     return this.#shownLayers.layers.get(layer.id) ?? layer;
   }
 
-  #tellTime({ layer }: Entry, run: Run): void {
+  #tellTime(entry: Entry, run: Run): void {
+    const { layer } = entry;
     const time = sceneTimeOf(layer, this.#momentIn(layer));
     const text = time && JSON.stringify(time);
     if (run.time === text) return;
+    this.#endReel(entry);
     run.time = text;
     run.host.time(time);
   }
@@ -714,15 +737,19 @@ export class SceneLayers {
         changes[path] = null;
         changed = true;
       }
-      if (changed) run.host.channels(id, changes);
+      if (!changed) continue;
+      this.#endReel(entry);
+      run.host.channels(id, changes);
     }
   }
 
   /** Other pixels for the same picture: whatever runs goes on, and is only captured differently. */
-  #sendResolution({ layer, current, next }: Entry, plan: RenderPlan): void {
+  #sendResolution(entry: Entry, plan: RenderPlan): void {
+    const { layer, current, next } = entry;
     const capture = captureOf(layer, plan);
     for (const run of [current, next]) {
       if (!run || run.capture === capture) continue;
+      this.#endReel(entry);
       run.capture = capture;
       run.host.resolution(capture);
     }
@@ -742,6 +769,7 @@ export class SceneLayers {
 
   #close(entry: Entry): void {
     entry.stopLingering?.();
+    this.#endReel(entry);
     entry.current?.host.close();
     entry.next?.host.close();
     entry.picture?.replace();
@@ -822,6 +850,7 @@ export class SceneLayers {
       stopLingering: undefined,
       reached: undefined,
       exact: undefined,
+      reel: undefined,
     };
     this.#entries.set(layer.id, entry);
     this.#options.send({ type: "scene-status", layer: layer.id, status: entry.status });
@@ -846,6 +875,7 @@ export class SceneLayers {
 
   /** Whatever ran for this clip is not going to show any more. */
   #stopRuns(entry: Entry): void {
+    this.#endReel(entry);
     entry.current?.host.close();
     entry.next?.host.close();
     entry.current = undefined;
@@ -988,8 +1018,10 @@ export class SceneLayers {
   #startMoving(entry: Entry, run: Run, plan: RenderPlan): void {
     const { layer } = entry;
     this.#tellTime(entry, run);
+    this.#endReel(entry);
     this.#goTo(entry, run, this.#frameFor(layer, plan));
-    if (!this.#base) return;
+    // Backwards it does not go by itself: it gets asked for each frame.
+    if (!this.#base || isTurned(layer)) return;
     run.frame = undefined;
     run.ahead = false;
     run.host.play(baseFor(layer, plan, this.#base, this.#momentIn(layer)));
@@ -1007,9 +1039,75 @@ export class SceneLayers {
 
   #seek(entry: Entry, plan: RenderPlan): void {
     const frame = this.#frameFor(entry.layer, plan);
+    if (this.#goesBack(entry, frame)) {
+      const run = entry.current as Run;
+      if (run.frame === frame && entry.reel) return;
+      run.frame = frame;
+      run.ahead = false;
+      entry.reached = undefined;
+      entry.reel ??= this.#reelOf(entry, run);
+      entry.reel.want(this.#comingBack(entry.layer, plan));
+      return;
+    }
+    this.#endReel(entry);
     for (const run of [entry.current, entry.next]) {
       if (run && run.frame !== frame) this.#goTo(entry, run, frame);
     }
+  }
+
+  /**
+   * Whether a scene that keeps count shows frame after frame backwards, for which it would have to
+   * start over each time, see `SceneReel`. Not for a single frame somebody goes to.
+   */
+  #goesBack({ layer, current, next, reel }: Entry, frame: number): boolean {
+    if (!current || next || !isTurned(layer) || !this.#options.budget) return false;
+    if (!this.#base && !this.#options.inOrder?.()) return false;
+    const { stateful, position } = current.host;
+    const last = current.frame;
+    if (!stateful || last === undefined) return false;
+    return reel ? frame <= last : position !== undefined && frame < position;
+  }
+
+  /** The frames a layer shows from now on, as far as each is earlier in the scene than the last. */
+  #comingBack(layer: RenderLayer, plan: RenderPlan): readonly number[] {
+    const { fps } = plan.scenes;
+    const end = rangeOf(layer).end;
+    const now = this.#momentIn(layer);
+    const coming = [this.#frameFor(layer, plan)];
+    // A slow clip shows each frame of its scene several times.
+    for (let index = 1; index <= SceneReel.ahead * MOST_REPEATS; index += 1) {
+      const seconds = now + (index * fps.den) / fps.num;
+      const frame = scenePositionAt(layer, Math.min(seconds, end), fps);
+      const last = coming.at(-1) as number;
+      if (frame > last || seconds > end || coming.length >= SceneReel.ahead) break;
+      if (frame < last) coming.push(frame);
+    }
+    return coming;
+  }
+
+  #reelOf(entry: Entry, run: Run): SceneReel {
+    const reel: SceneReel = new SceneReel({
+      seek: (frame) => run.host.seek(frame),
+      show: (picture) => entry.reel === reel && this.#showPicture(entry, picture),
+      shows: (picture) => entry.picture === picture,
+      failed: () => {
+        if (entry.reel !== reel || run.frame === undefined) return;
+        const { frame } = run;
+        this.#endReel(entry);
+        void this.#goTo(entry, run, frame);
+      },
+      join: (bytes, changed) => (this.#options.budget as () => FrameBudget)().join(bytes, changed),
+    });
+    return reel;
+  }
+
+  /** The scene is not where its pictures were: the next look at the time sends it there. */
+  #endReel(entry: Entry): void {
+    const { reel, current } = entry;
+    if (!reel) return;
+    entry.reel = undefined;
+    reel.close();
+    if (current) current.frame = undefined;
   }
 
   #goTo(entry: Entry, run: Run, frame: number): Promise<boolean> {
@@ -1033,7 +1131,7 @@ export class SceneLayers {
     this.#follow();
     for (const entry of this.#entries.values()) {
       // Past its clip a scene has nothing left to do, and it is on its way out.
-      if (entry.stopLingering) continue;
+      if (entry.stopLingering || isTurned(entry.layer)) continue;
       for (const run of [entry.current, entry.next]) {
         if (!run) continue;
         if (base.jump) this.#startMoving(entry, run, plan);
@@ -1053,6 +1151,11 @@ export class SceneLayers {
     for (const entry of this.#entries.values()) {
       for (const run of [entry.current, entry.next]) {
         if (!run) continue;
+        if (isTurned(entry.layer)) {
+          // Whoever looks at it now may want more than its picture.
+          this.#endReel(entry);
+          continue;
+        }
         run.host.pause();
         if (plan) this.#stayIfAhead(entry, run, plan);
       }
@@ -1136,8 +1239,13 @@ export class SceneLayers {
       picture.image.close();
       return;
     }
+    if (entry.reel) entry.reel.take(picture);
+    else this.#showPicture(entry, picture);
+  }
+
+  #showPicture(entry: Entry, picture: HeldPicture): void {
     if (entry.picture?.frame !== picture.frame) entry.pictures += 1;
-    entry.picture?.replace();
+    if (entry.picture !== picture) entry.picture?.replace();
     entry.picture = picture;
     if (entry.status.state !== "ready") this.#setStatus(entry, { state: "ready" });
     const wait = entry.exact;
@@ -1150,12 +1258,14 @@ export class SceneLayers {
   }
 
   #takeOver(entry: Entry, run: Run): void {
+    this.#endReel(entry);
     entry.current?.host.close();
     entry.current = run;
     entry.next = undefined;
   }
 
   #onFailure(entry: Entry, run: Run, failure: SceneFailure): void {
+    this.#endReel(entry);
     const { reason, message, phase, frame, target, retrying } = failure;
     const details = {
       reason,

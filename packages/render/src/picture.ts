@@ -15,6 +15,8 @@ export interface VideoSampleLike {
   readonly displayHeight: number;
   readonly rotation: number;
   readonly flip: boolean;
+  /** For a smaller copy of a frame: how large the frame itself shows. */
+  readonly standsFor?: { readonly width: number; readonly height: number };
   /** Draws a part of it, in pixels as it shows, turned the way the video says. */
   draw(
     target: Context2D,
@@ -33,7 +35,8 @@ export interface VideoSampleLike {
 /**
  * A frame of a video, as large as the video it is of shows. Of a smaller copy that stands in for a
  * video, `standsFor` is how large that one shows: the frame is drawn that large, so that where things
- * are on the picture does not change, only how sharp they are.
+ * are on the picture does not change, only how sharp they are. A frame that is a smaller copy says so
+ * by itself.
  *
  * What a phone records upright is stored on its side with a note to turn it, and only the sample
  * knows how to read parts of that. Going around it for all the other videos keeps the numbers that
@@ -41,7 +44,7 @@ export interface VideoSampleLike {
  */
 export function videoPicture(
   sample: VideoSampleLike,
-  standsFor?: { readonly width: number; readonly height: number },
+  standsFor: VideoSampleLike["standsFor"] = sample.standsFor,
 ): Picture {
   const width = standsFor?.width ?? sample.displayWidth;
   const height = standsFor?.height ?? sample.displayHeight;

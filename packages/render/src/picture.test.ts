@@ -39,6 +39,17 @@ describe("a frame of a video", () => {
     expect(drawn).toEqual([["image", 100, 50, 750, 450, 400, 200, 3000, 1800]]);
   });
 
+  it("that is a smaller copy is as large as the frame it was made of, unless told otherwise", () => {
+    const { frame, target, drawn } = sample(240, 135);
+    const copy = { ...frame, standsFor: { width: 1920, height: 1080 } };
+    const picture = videoPicture(copy);
+    expect([picture.width, picture.height]).toEqual([1920, 1080]);
+    picture.draw(target, 0, 0, 1920, 1080);
+    expect(drawn).toEqual([["image", 0, 0, 240, 135, 0, 0, 1920, 1080]]);
+    // A copy of a frame of a stand-in: the video itself is larger still.
+    expect(videoPicture(copy, { width: 3840, height: 2160 }).width).toBe(3840);
+  });
+
   it("of a stand-in that a phone turned is drawn the way the sample turns it", () => {
     const { frame, target, drawn } = sample(540, 960, 90);
     const picture = videoPicture(frame, { width: 2160, height: 3840 });

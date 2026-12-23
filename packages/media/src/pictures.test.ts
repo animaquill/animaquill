@@ -111,6 +111,18 @@ describe("a picture that moves", () => {
     // Sums of floats come out a little short.
     expect(at(0.2 - 1e-9)).toBe(1);
   });
+
+  it("shows each frame for as long backwards as forwards", () => {
+    const moving = { delays: Array.from({ length: 10 }, () => 100) };
+    const frames = Array.from({ length: 30 }, (_, frame) => frame);
+    const forwards = frames.map((frame) => animationFrameAt(moving, frame / 30));
+    const backwards = frames.map((frame) => animationFrameAt(moving, 1 - frame / 30, true));
+    expect(backwards).toEqual(forwards.toReversed());
+    const before = (seconds: number) => animationFrameAt(moving, seconds, true);
+    expect([-1, 0, 0.1, 0.1 + 1e-9, 0.9, 1, 7].map((s) => before(s))).toEqual([
+      0, 0, 0, 0, 8, 9, 9,
+    ]);
+  });
 });
 
 describe("a drawing", () => {

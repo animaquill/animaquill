@@ -13,9 +13,10 @@ import type { Picture } from "./picture.ts";
 export interface OpenedImage {
   /**
    * What it shows at this second of it: the same at any moment, unless it moves. Past its end it
-   * stays on its last frame. Whether it starts over is for its clip to say, see `mediaTimeOf`.
+   * stays on its last frame. Whether it starts over is for its clip to say, see `mediaTimeOf`. With
+   * `before`, for a clip that plays backwards, it is the frame before this second.
    */
-  at(seconds: number): Promise<Picture>;
+  at(seconds: number, before?: boolean): Promise<Picture>;
   /** Seconds that it takes once, when it moves. */
   readonly duration?: number;
   close(): void;
@@ -102,8 +103,8 @@ function openMoving(bytes: Uint8Array<ArrayBuffer>, animation: Animation): Opene
   );
   return {
     duration: animationLength(animation),
-    async at(seconds) {
-      const { frame, release } = await frames.hold(animationFrameAt(animation, seconds));
+    async at(seconds, before) {
+      const { frame, release } = await frames.hold(animationFrameAt(animation, seconds, before));
       return imagePicture(frame, release);
     },
     close() {

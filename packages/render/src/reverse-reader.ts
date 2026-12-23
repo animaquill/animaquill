@@ -1,5 +1,5 @@
 import { TIME_TOLERANCE } from "@animaquill/core/view";
-import type { TimedFrame } from "./cursor.ts";
+import type { FrameReader, TimedFrame } from "./cursor.ts";
 import type { FrameBudget, FrameShare } from "./frame-budget.ts";
 
 /** The frames from one key frame up to the next, by when they start, in order. */
@@ -75,7 +75,10 @@ const bottomOf = <Frame extends TimedFrame>({ frames, from }: Block<Frame>) =>
  * Has the same questions as `VideoCursor`. For moments that go forwards, that one is the right one:
  * this one only keeps a few frames that showed, so that a step the other way and back costs nothing.
  */
-export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
+export class ReverseReader<
+  Sample extends TimedFrame,
+  Frame extends KeptFrame,
+> implements FrameReader<Frame> {
   readonly #source: ReverseSource<Sample>;
   readonly #copy: (sample: Sample) => Frame | Promise<Frame>;
   readonly #share: FrameShare;

@@ -52,11 +52,26 @@ export interface FrameSource<Frame extends TimedFrame> {
   keyframeBefore?(seconds: number): Promise<number | undefined>;
 }
 
+/** What finds the frames of a clip in its file. */
+export interface FrameReader<Frame extends TimedFrame> {
+  /**
+   * The frame that shows at a moment of the file. It stays open until the next question. Nothing
+   * comes back for a question that was given up.
+   */
+  at(seconds: number): Promise<Frame | undefined>;
+  /** Whether decoding had to start over for a frame since this was last asked. */
+  takeCold(): boolean;
+  /** Gives up what is being read when it does not lead to this moment. Says whether it did. */
+  giveUpUnlessLeadsTo(seconds: number | undefined): boolean;
+  /** Resolves once its frames and its decoder are given back. */
+  close(): Promise<void>;
+}
+
 /**
  * Reads a video forwards, because a frame in the middle of a file costs decoding everything since
  * the last keyframe. Going on from the last frame is what makes playing possible.
  */
-export class VideoCursor<Frame extends TimedFrame> {
+export class VideoCursor<Frame extends TimedFrame> implements FrameReader<Frame> {
   readonly #source: FrameSource<Frame>;
   #samples: AsyncGenerator<Frame, void, unknown> | undefined;
   #current: Frame | undefined;
