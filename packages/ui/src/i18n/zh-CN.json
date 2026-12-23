@@ -2824,6 +2824,34 @@
           "exit": "推出",
           "join": "推移"
         },
+        "typewriter": {
+          "enter": "打字机",
+          "exit": "逐字删掉"
+        },
+        "text-fade": {
+          "enter": "逐字淡入",
+          "exit": "逐字淡出"
+        },
+        "text-rise": {
+          "enter": "移入",
+          "exit": "移出"
+        },
+        "text-pop": {
+          "enter": "弹入",
+          "exit": "弹出"
+        },
+        "text-blur": {
+          "enter": "模糊聚焦",
+          "exit": "模糊散去"
+        },
+        "text-reveal": {
+          "enter": "升起",
+          "exit": "落下"
+        },
+        "text-spread": {
+          "enter": "字距收拢",
+          "exit": "字距散开"
+        },
         "blur": {
           "enter": "模糊进入",
           "exit": "模糊消失",
@@ -2904,6 +2932,30 @@
       },
       "hold": {
         "name": "闪的时长占比"
+      },
+      "by": {
+        "name": "一次动",
+        "options": {
+          "char": "一个字",
+          "word": "一个词",
+          "line": "一行",
+          "all": "整块"
+        }
+      },
+      "stagger": {
+        "name": "前后错开"
+      },
+      "order": {
+        "name": "先后",
+        "options": {
+          "forward": "从头",
+          "backward": "从尾",
+          "center": "从中间",
+          "random": "打乱"
+        }
+      },
+      "cursor": {
+        "name": "光标"
       },
       "amount": {
         "name": "强度"

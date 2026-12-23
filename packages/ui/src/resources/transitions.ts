@@ -4,6 +4,7 @@ import {
   builtInTransition,
   type TransitionMedia,
   type TransitionUse,
+  isTextMotion,
 } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import type { AttachContext } from "../timeline/transition-place.ts";
@@ -61,7 +62,8 @@ export const isBuiltInSoundId = (id: string): boolean =>
  * can go, each with the name it has there: `fade` comes in as 淡入 and goes out as 淡出, and goes
  * between two clips as 叠化 on pictures and as 交叉淡化 on sound. Pictures have theirs in the
  * transitions tab and sound in the fades tab, so a `fade` is listed in each, for that one only.
- * Which way one goes and such are its properties, which people set once it is there.
+ * Which way one goes and such are its properties, which people set once it is there. Those that move
+ * the characters of a text are not here: they are of that text, and go on nothing else.
  */
 export function builtInTransitions(
   t: TFunction,
@@ -71,6 +73,7 @@ export function builtInTransitions(
   const tagsKey = media === "picture" ? "transitionPanel.tags" : "fadePanel.tags";
   for (const use of USE_ORDER.filter((value) => TRANSITION_USES.includes(value))) {
     for (const type of SUPPORTED_TRANSITIONS[media][use]) {
+      if (media === "picture" && isTextMotion(type)) continue;
       const pick = builtInPick(type, media);
       if (!pick?.uses.includes(use)) continue;
       const tags = textOf(t, `${tagsKey}.${type}`, "");

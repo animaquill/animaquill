@@ -77,7 +77,8 @@ export function edgeWorks(model: TimelineModel, box: ClipBox, edge: Edge): boole
   if (!transition || !track) return false;
   if (model.joined.has(`${box.id} ${edge}`)) return false;
   const media = mediaOfTrack(track.kind);
-  return isSupported(findTransition(transition, media, edge), media, edge);
+  const source = box.clip.source.kind;
+  return isSupported(findTransition(transition, media, edge, source), media, edge, source);
 }
 
 /** Why a join on a cut does not do what it says. */
