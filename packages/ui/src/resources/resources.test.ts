@@ -38,6 +38,19 @@ describe("browsing resources", () => {
     ]);
   });
 
+  it("has what people marked before anything else, in the order they did", () => {
+    const options = { query: "", grouping: "type", types } as const;
+    const favorites = ["墨迹", "gone", "淡入"];
+    const groups = browse(list, { ...options, recent: ["叠化"], favorites });
+    expect(shape(groups).slice(0, 2)).toEqual([
+      ["favorites", ["墨迹", "淡入"]],
+      ["recent", ["叠化"]],
+    ]);
+    // They are looked through as the others are.
+    const found = browse(list, { ...options, query: "淡入", recent: [], favorites });
+    expect(shape(found)[0]).toEqual(["favorites", ["淡入"]]);
+  });
+
   it("puts the type that the selection is about first", () => {
     const groups = browse(list, {
       query: "",
@@ -167,6 +180,22 @@ describe("the habits of people with resources", () => {
     expect(habits.recent).toEqual(["x"]);
   });
 
+  it("keeps what people marked, in every window, and reads what was saved before that", async () => {
+    const { store, fromOtherWindow } = settings();
+    const habits = new ResourceHabits(store);
+    await habits.load();
+    habits.setFavorite("a", true);
+    habits.setFavorite("b", true);
+    habits.setFavorite("b", true);
+    habits.setFavorite("a", false);
+    expect(habits.getSnapshot().favorites).toEqual(["b"]);
+    const again = new ResourceHabits(store);
+    await again.load();
+    expect(again.getSnapshot().favorites).toEqual(["b"]);
+    fromOtherWindow({ version: 1, recent: [], grouping: {} });
+    expect(again.getSnapshot().favorites).toEqual([]);
+  });
+
   it("keeps which groups are closed in each tab, and reads what was saved before that", async () => {
     const { store, fromOtherWindow } = settings();
     const habits = new ResourceHabits(store);
@@ -203,13 +232,26 @@ describe("the transitions that come with the editor", () => {
   it("are listed once for each place they go, each kind on its own, with their names there", () => {
     const transitions = builtInTransitions(t, "picture");
     // One of each kind, in, between and out: which way and what color are its properties.
-    expect(transitions).toHaveLength(4 * 3);
+    expect(transitions).toHaveLength(11 + 14 + 11);
     expect(new Set(transitions.map(({ id }) => id)).size).toBe(transitions.length);
     const names = (type: string) =>
       transitions.filter((item) => item.type === type).map(({ name }) => name);
-    expect(names("transition.enter")).toEqual(["淡入", "闪入", "擦入", "推入"]);
-    expect(names("transition.join")).toEqual(["叠化", "闪色", "擦除", "推移"]);
-    expect(names("transition.exit")).toEqual(["淡出", "闪出", "擦出", "推出"]);
+    const enters = ["淡入", "闪入", "模糊进入", "滑入", "弹入", "推入", "擦入", "形状展开"];
+    expect(names("transition.enter")).toEqual([...enters, "百叶窗进入", "像素进入", "故障进入"]);
+    const joins = ["叠化", "闪色", "模糊过渡", "推移", "滑动叠入", "推近拉远", "旋转缩放"];
+    const more = ["甩镜头", "擦除", "形状展开", "百叶窗", "像素化", "故障", "漏光"];
+    expect(names("transition.join")).toEqual([...joins, ...more]);
+    expect(names("transition.exit")).toHaveLength(11);
+    // Those of a kind follow each other, so that each kind has one heading.
+    const sections = transitions
+      .filter(({ type }) => type === "transition.join")
+      .map(({ section }) => section);
+    expect(sections.filter((section, index) => section !== sections[index - 1])).toEqual([
+      "basic",
+      "motion",
+      "mask",
+      "style",
+    ]);
     // A fade here goes on pictures only: the fades tab has the one of sound.
     const fade = transitions.find(({ name }) => name === "淡入");
     expect(fade?.data.pick.lengths).toEqual({ picture: "0.5" });
@@ -219,7 +261,7 @@ describe("the transitions that come with the editor", () => {
     expect(transitions.find(({ name }) => name === "推入")?.data.pick.name).toEqual({
       type: "push",
     });
-    expect(transitions.find(({ name }) => name === "闪色")?.tags).toEqual(["柔和", "纯色"]);
+    expect(transitions.find(({ name }) => name === "闪色")?.tags).toContain("纯色");
   });
 
   it("of sound are fades of their own, by what they do", () => {

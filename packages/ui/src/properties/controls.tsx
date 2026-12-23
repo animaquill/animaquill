@@ -1,4 +1,4 @@
-import { componentSpecOf, componentsOf, nameKeyOf, withComponent } from "@animaquill/core";
+import { componentSpecOf, componentsOf, nameKeyOf, withComponent, isCubeName } from "@animaquill/core";
 import type { Value, ValueType } from "@animaquill/schema";
 import {
   useEffect,
@@ -13,7 +13,11 @@ import { Tip } from "../app/Tip.tsx";
 import type { PropertyRow } from "./inspect.ts";
 import { partNameOf, textOf } from "./names.ts";
 import { NumberField } from "./NumberField.tsx";
+import { Button, IconButton } from "../parts/Button.tsx";
+import { Select } from "../parts/Select.tsx";
 import styles from "./PropertiesPanel.module.css";
+import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { Pipette } from "lucide-react";
 
 /** What a kind of value shows up as. All of them can read and write, none knows about a path. */
 export interface ControlProps {
@@ -23,6 +27,11 @@ export interface ControlProps {
   readonly onPreview: (value: Value) => void;
   readonly onCommit: (value: Value) => void;
   readonly onCancel: () => void;
+  /**
+   * Called when people start to pick a color from the screen, for what hides the colors that they
+   * look for. What it gives is called once they are done.
+   */
+  readonly onPick?: () => () => void;
   /** How a value without a control of its own reads, where that is said somewhere else as well. */
   readonly format?: (value: unknown) => string;
 }
@@ -94,6 +103,11 @@ function BooleanControl({ row, label, readOnly, onCommit }: ControlProps) {
   );
 }
 
+/** Takes a color from anywhere on the screen. Not every browser has one. */
+const { EyeDropper } = globalThis as {
+  readonly EyeDropper?: new () => { open(): Promise<{ readonly sRGBHex: string }> };
+};
+
 /** What the picker of the browser gives, with how much the color showed through before. */
 const withAlphaOf = (rgb: string, alpha: string) => `${rgb}${alpha}`;
 
@@ -102,8 +116,18 @@ const withAlphaOf = (rgb: string, alpha: string) => `${rgb}${alpha}`;
  * through not at all, so how much a color shows through stays as it was. Picking shows right away,
  * and becomes one step when the picker says it is done.
  */
-function ColorControl({ row, label, readOnly, onPreview, onCommit, onCancel }: ControlProps) {
+function ColorControl({
+  row,
+  label,
+  readOnly,
+  onPreview,
+  onCommit,
+  onCancel,
+  onPick,
+}: ControlProps) {
   const { t } = useTranslation();
+  /** People are looking for a color on the screen. */
+  const [dropping, setDropping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const value = typeof row.value === "string" ? row.value.toLowerCase() : undefined;
   const alpha = value?.length === 9 ? value.slice(7) : "";
@@ -131,7 +155,7 @@ function ColorControl({ row, label, readOnly, onPreview, onCommit, onCancel }: C
     };
   }, []);
   return (
-    <span className={styles.color} data-tried={row.tried || undefined}>
+    <span className={styles.color} title={value} data-tried={row.tried || undefined}>
       <input
         ref={input}
         type="color"
@@ -146,9 +170,33 @@ function ColorControl({ row, label, readOnly, onPreview, onCommit, onCancel }: C
           onPreview(withAlphaOf(event.target.value, alpha));
         }}
       />
-      <span className={styles.colorText} title={value}>
-        {value ?? t("property.automatic")}
-      </span>
+      {EyeDropper && (
+        <IconButton
+          size="small"
+          label={t("property.pickColor")}
+          usage={t("property.help.pickColor")}
+          aria-label={`${label} ${t("property.pickColor")}`}
+          pressed={dropping}
+          disabled={readOnly || dropping}
+            onClick={() => {
+              const done = onPick?.();
+              setDropping(true);
+              // Escape ends it without a color, which is no failure.
+              new EyeDropper()
+                .open()
+                .then(({ sRGBHex }) => sRGBHex.slice(0, 7).toLowerCase())
+                .catch(() => undefined)
+                .then((picked) => {
+                  done?.();
+                  setDropping(false);
+                  if (picked) commit.current(withAlphaOf(picked, alpha));
+                });
+            }}
+          >
+            <Pipette size={12} />
+        </IconButton>
+      )}
+      <span className={styles.colorText}>{value ?? t("property.automatic")}</span>
     </span>
   );
 }
@@ -206,6 +254,52 @@ export function PlainValue({ row, format }: ControlProps) {
   return (
     <span className={styles.plain} title={text}>
       {text}
+    </span>
+  );
+}
+
+/**
+ * The color table of a `lut`: one of those that the project has, or one from a file, which the
+ * project has from then on.
+ */
+export function ColorTableControl({ row, label, readOnly, onCommit }: ControlProps) {
+  const { media, session } = useWorkbench();
+  const { t } = useTranslation();
+  const { store } = useSession();
+  const project = useProject(store);
+  const chosen =
+    typeof row.value === "object" && "asset" in row.value ? row.value.asset : undefined;
+  const tables = Object.entries(project?.assets ?? {}).filter(([, { path }]) => isCubeName(path));
+  const known = tables.some(([id]) => id === chosen);
+  const pick = () =>
+    void media.pickColorTable().then((asset) => {
+      if (asset !== undefined && session.store === store) onCommit({ asset });
+    });
+  return (
+    <span className={styles.file}>
+      {(tables.length > 0 || chosen !== undefined) && (
+        <Select
+          size="small"
+          className={styles.table}
+          label={label}
+          disabled={readOnly}
+          value={chosen ?? ""}
+          options={[
+            ...(chosen === undefined ? [{ id: "", label: t("effect.noTable") }] : []),
+            ...(chosen !== undefined && !known
+              ? [{ id: chosen, label: t("effect.tableGone", { id: chosen }) }]
+              : []),
+            ...tables.map(([id, { name, path }]) => ({
+              id,
+              label: (name ?? path.slice(path.lastIndexOf("/") + 1)).replace(/\.cube$/i, ""),
+            })),
+          ]}
+          onChange={(asset) => onCommit({ asset })}
+        />
+      )}
+      <Button size="small" disabled={readOnly} onClick={pick}>
+        {t("effect.importTable")}
+      </Button>
     </span>
   );
 }

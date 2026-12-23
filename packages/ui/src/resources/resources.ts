@@ -20,6 +20,8 @@ export interface Resource<T = unknown> {
    * `transition.enter`.
    */
   readonly type: string;
+  /** What kind of thing it does, for the smaller headings within the group of its type. */
+  readonly section?: string | undefined;
   readonly name: string;
   /** Free words for finding it, from whoever made it. */
   readonly tags: readonly string[];
@@ -29,13 +31,14 @@ export interface Resource<T = unknown> {
   readonly data: T;
 }
 
-/** How a list of resources is grouped. "Recently used" always comes first. */
+/** How a list is grouped. What people marked and what they used recently always come first. */
 export type Grouping = "source" | "tag" | "type";
 
 export const GROUPINGS: readonly Grouping[] = ["source", "tag", "type"];
 
 /** What a group of resources is, for its heading. */
 export type GroupKey =
+  | { readonly kind: "favorites" }
   | { readonly kind: "recent" }
   | { readonly kind: "source"; readonly source: ResourceSource }
   /** Without a tag for the resources that have none. */
@@ -74,6 +77,8 @@ export interface BrowseOptions {
   readonly grouping: Grouping;
   /** Ids of what was used, the most recent first. */
   readonly recent: readonly string[];
+  /** Ids of what people marked, in the order they did. */
+  readonly favorites?: readonly string[];
   /** Types in the order they show, see `GroupKey`. Others come after them. */
   readonly types?: readonly string[];
   /** A type that what is selected is about, which comes first after what was used recently. */
@@ -110,18 +115,22 @@ function browseFound<T>(resources: readonly Resource<T>[], typed: string): reado
 }
 
 /**
- * The groups of resources that people see: what was used recently, then by where they are, by
+ * The groups of resources that people see: what they marked, what was used recently, then by where they are, by
  * their tags (one can be in several) or by their type. A query keeps those that fit, the best ones
  * first, in groups as they would be. Empty groups go.
  */
 export function browse<T>(
   resources: readonly Resource<T>[],
-  { query, grouping, recent, types = [], firstType }: BrowseOptions,
+  { query, grouping, recent, favorites = [], types = [], firstType }: BrowseOptions,
 ): readonly ResourceGroup<T>[] {
   const typed = query.trim();
   const found = typed ? browseFound(resources, typed) : resources;
   const recentItems = recentOf(found, recent);
   const groups: ResourceGroup<T>[] = [];
+  const marked = favorites.flatMap((id) => found.filter((resource) => resource.id === id));
+  if (marked.length > 0) {
+    groups.push({ id: "favorites", key: { kind: "favorites" }, items: marked });
+  }
   if (recentItems.length > 0) {
     groups.push({ id: "recent", key: { kind: "recent" }, items: recentItems });
   }

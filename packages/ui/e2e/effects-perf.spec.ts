@@ -4,7 +4,7 @@ import { content, expect, findCompositor, test } from "./support.ts";
 
 /**
  * What effects cost the compositor at 1080p and 4K: a full-picture clip with each effect on its
- * own, and with all of them one after the other, against the same clip without. Each is a whole
+ * own, and with several of them one after the other, against the same clip without. Each is a whole
  * picture drawn and finished, as an export has them, so what the graphics card does counts too.
  * Without a graphics card, as on a server, the canvas draws in software, which is far slower.
  * The numbers are what this is for, so it only fails when pictures do not come at all.
@@ -26,6 +26,38 @@ const EFFECTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   blur: { radius: 20 },
   crop: { left: 0.1, right: 0.1 },
 };
+
+/** The ones that came later, at values as people put them on, and at their most expensive. */
+const LATER: typeof EFFECTS = {
+  hue: { hue: 60 },
+  tones: { highlights: -0.3, shadows: 0.5 },
+  "motion-blur": { distance: 60 },
+  sharpen: { amount: 0.8 },
+  round: { radius: 48 },
+  outline: { width: 10 },
+  shadow: { opacity: 0.5 },
+  reflection: { opacity: 0.45 },
+  flip: { horizontal: true },
+  glow: { amount: 0.8 },
+  vignette: { amount: 0.6 },
+  grain: { amount: 0.3 },
+  aberration: { amount: 8 },
+  pixelate: { size: 24 },
+  mosaic: { size: 30, width: 0.3, height: 0.3 },
+  "chroma-key": { tolerance: 0.35 },
+};
+const WIDEST: typeof EFFECTS = {
+  "motion-blur": { distance: 300 },
+  outline: { width: 60 },
+  shadow: { opacity: 0.5, blur: 200 },
+  glow: { amount: 2, radius: 200 },
+};
+/** What people put on one clip: a card, a look, and a cut-out on something else. */
+const THREE: readonly (readonly string[])[] = [
+  ["round", "outline", "shadow"],
+  ["tones", "glow", "grain"],
+  ["chroma-key", "outline", "shadow"],
+];
 
 /** Other values of an effect, measured on their own: the blur repeats the edge at first. */
 const VARIANTS: Readonly<Record<string, readonly [string, Readonly<Record<string, unknown>>]>> = {
@@ -134,6 +166,9 @@ for (const [name, size] of Object.entries(SIZES)) {
         ([label, [type, values]]) => [label, [type], { [type]: values }] as const,
       ),
       ["all six", Object.keys(EFFECTS)],
+      ...Object.keys(LATER).map((type) => [type, [type], LATER] as const),
+      ...Object.keys(WIDEST).map((type) => [`${type}, widest`, [type], WIDEST] as const),
+      ...THREE.map((types) => [types.join(" + "), types, LATER] as const),
     ];
     for (const [label, types, values] of cases) {
       const times = await stills(page, planOf(size, types, values), 12);

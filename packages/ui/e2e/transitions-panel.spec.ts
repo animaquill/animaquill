@@ -82,14 +82,22 @@ test("lists the transitions by where they go, finds them, and groups them other 
 }) => {
   await open(page);
   const groups = panel(page).getByRole("group");
-  await expect(groups.nth(0)).toHaveAccessibleName("入转场");
-  await expect(groups.nth(1)).toHaveAccessibleName("衔接转场");
+  await expect(groups.nth(0)).toHaveAccessibleName("衔接转场");
+  await expect(groups.nth(1)).toHaveAccessibleName("入转场");
   await expect(groups.nth(2)).toHaveAccessibleName("出转场");
   // One of each kind: which way it goes and what color it has are what people set afterwards.
   // Only those of pictures: the fades tab has those of sound.
-  await expect(groups.nth(0).getByRole("option")).toHaveText(["淡入", "闪入", "擦入", "推入"]);
-  await expect(groups.nth(1).getByRole("option")).toHaveText(["叠化", "闪色", "擦除", "推移"]);
-  await expect(groups.nth(2).getByRole("option")).toHaveText(["淡出", "闪出", "擦出", "推出"]);
+  const joins = ["叠化", "闪色", "模糊过渡", "推移", "滑动叠入", "推近拉远", "旋转缩放", "甩镜头"];
+  joins.push("擦除", "形状展开", "百叶窗", "像素化", "故障", "漏光");
+  await expect(groups.nth(0).getByRole("option")).toHaveText(joins);
+  const enters = ["淡入", "闪入", "模糊进入", "滑入", "弹入", "推入", "擦入", "形状展开"];
+  enters.push("百叶窗进入", "像素进入", "故障进入");
+  await expect(groups.nth(1).getByRole("option")).toHaveText(enters);
+  await expect(groups.nth(2).getByRole("option")).toHaveCount(11);
+  // Within each, by what they do.
+  for (const name of ["基础", "运动", "遮挡", "风格"]) {
+    await expect(groups.nth(0).getByText(name, { exact: true })).toBeVisible();
+  }
   await expect(groups).toHaveCount(3);
   await panel(page).screenshot(shot("transitions-panel.png"));
 
@@ -129,7 +137,7 @@ test("lists the transitions by where they go, finds them, and groups them other 
   await expect(groups.first()).toHaveAccessibleName("内置");
   await panel(page).getByRole("radio", { name: "按标签" }).click();
   await expect(panel(page).getByRole("group", { name: "运动" })).toBeVisible();
-  await expect(panel(page).getByRole("group", { name: "运动" }).getByRole("option")).toHaveCount(3);
+  await expect(panel(page).getByRole("group", { name: "运动" }).getByRole("option")).toHaveCount(7);
   // The way it groups stays after a reload.
   await page.reload();
   await showTab(page, "transitions");
@@ -138,7 +146,7 @@ test("lists the transitions by where they go, finds them, and groups them other 
 
   // Right there is only the way to the explorer.
   await item(page, "淡入").click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["在资源管理器里显示"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["收藏", "在资源管理器里显示"]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
@@ -540,13 +548,16 @@ test("work from the keyboard: arrows move, Enter puts one on", async ({ page }) 
   const search = panel(page).getByRole("searchbox", { name: "搜索转场" });
   await search.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(item(page, "淡入")).toBeFocused();
+  await expect(item(page, "叠化")).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(item(page, "闪入")).toBeFocused();
+  await expect(item(page, "闪色")).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  await expect(item(page, "淡入")).toBeFocused();
+  await expect(item(page, "叠化")).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("Home");
+  await expect(item(page, "叠化")).toBeFocused();
+  // Those between two clips come first, and one clip is selected: down to those that come in.
+  for (let left = 14; left > 0; left -= 1) await page.keyboard.press("ArrowRight");
   await expect(item(page, "淡入")).toBeFocused();
   await page.keyboard.press("Enter");
   await chooseAt(page, await onTop(page, 2, 0.08));

@@ -1,8 +1,15 @@
-import { parseTime, toSeconds, type TransitionMedia } from "@animaquill/schema";
+import {
+  curveFor,
+  parseTime,
+  toSeconds,
+  type TransitionGroup,
+  type TransitionMedia,
+} from "@animaquill/schema";
 import { Blend } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { cannotDrawTransition } from "../resources/graphics.ts";
 import { useNotice } from "../resources/notice.ts";
 import { ResourceBrowser, type ResourceIconProps } from "../resources/ResourceBrowser.tsx";
 import type { Resource } from "../resources/resources.ts";
@@ -15,6 +22,7 @@ import {
   progressOf,
   transitionPreviews,
 } from "../resources/transition-preview.ts";
+import { drawSoon } from "../resources/draw-soon.ts";
 import {
   builtInTransitions,
   firstTypeOf,
@@ -26,27 +34,41 @@ import type { TimelineEditor } from "../timeline/editor.ts";
 import { TRANSITION_DRAG_TYPE, transitionDrag } from "../timeline/transition-drag.ts";
 import { firstLength, greysOut } from "../timeline/transition-place.ts";
 import { FadeIcon } from "./FadeIcon.tsx";
+import { useCurrentPictures } from "./use-current-pictures.ts";
+import styles from "./TransitionsPanel.module.css";
 
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * The picture of a transition: still, mostly through, and on the move under the pointer. Each is
- * drawn by the shared canvases of `transitionPreviews`, and a still one only once.
+ * The picture of a transition, on the clips people are at: still, mostly through, and on the move
+ * under the pointer. Each is drawn by the shared canvases of `transitionPreviews`, and a still one
+ * only once.
  */
 export function TransitionIcon({ resource, playing }: ResourceIconProps<TransitionItem>) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const { currentPictures } = useWorkbench();
+  const current = useSyncExternalStore(currentPictures.subscribe, currentPictures.getSnapshot);
   const { pick, use, media } = resource.data;
   const [drawn, setDrawn] = useState(true);
 
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
-    const at = (share: number) =>
-      transitionPreviews.draw(element, pick.name, use, progressOf(share, pick.curve), media);
+    const curve = curveFor(pick.curve, use);
+    // One clip that comes in or goes out is the one people are at.
+    const { clip } = current;
+    const pictures = use === "join" ? current : clip ? { from: clip, to: clip } : {};
+    const at = (share: number) => {
+      const progress = progressOf(share, curve);
+      return transitionPreviews.draw(element, pick.name, use, progress, media, pictures);
+    };
     if (!playing || reducedMotion()) {
-      setDrawn(at(STILL_PROGRESS));
-      return;
+      return drawSoon(() => {
+        const done = at(STILL_PROGRESS);
+        setDrawn(done !== false);
+        return done;
+      });
     }
     const seconds = toSeconds(parseTime(firstLength(pick)));
     const began = performance.now();
@@ -61,7 +83,7 @@ export function TransitionIcon({ resource, playing }: ResourceIconProps<Transiti
       cancelAnimationFrame(loop.frame);
       at(STILL_PROGRESS);
     };
-  }, [pick, use, media, playing]);
+  }, [pick, use, media, playing, current]);
 
   if (!drawn) return media === "sound" ? <FadeIcon size={24} /> : <Blend size={24} aria-hidden />;
   return <canvas ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />;
@@ -112,6 +134,9 @@ function TransitionBrowser({ media }: { media: TransitionMedia }) {
     ]);
 
   const unavailable = ({ data }: Resource<TransitionItem>) => {
+    if (cannotDrawTransition(data.pick.name.type, media)) {
+      return { reason: t("resources.noGraphics"), draggable: false };
+    }
     const problem = timeline.attachProblem(data.use, data.pick);
     // With nothing selected a click has nothing to be about, but nothing is wrong with any of them,
     // and one between two clips can always be dragged there. Each tab has only those of its own
@@ -150,27 +175,33 @@ function TransitionBrowser({ media }: { media: TransitionMedia }) {
     say(resource.id, `${resource.name}${what}`, `✓ ${what}`);
   };
 
+  const watched = useCurrentPictures<HTMLDivElement>(media === "picture");
+
   return (
-    <ResourceBrowser<TransitionItem>
-      tab={tab}
-      label={t(`panel.${tab}.title`)}
-      searchLabel={text("search")}
-      resources={resources}
-      types={typesOf(media)}
-      firstType={firstTypeOf(context, media)}
-      defaultGrouping="type"
-      typeName={(type) => resourceTypeName(t, type)}
-      unavailable={unavailable}
-      isCurrent={(resource) => isChosen(context, resource.data)}
-      Icon={TransitionIcon}
-      onActivate={onActivate}
-      onDragStart={(resource, event) => startTransitionDrag(resource.data, resource.id, event)}
-      onDragEnd={(resource, dropped) => {
-        endTransitionDrag(timeline);
-        if (dropped) habits.used(resource.id);
-      }}
-      notice={notice}
-    />
+    <div ref={watched} className={styles.panel}>
+      <ResourceBrowser<TransitionItem>
+        tab={tab}
+        label={t(`panel.${tab}.title`)}
+        searchLabel={text("search")}
+        resources={resources}
+        types={typesOf(media)}
+        firstType={firstTypeOf(context, media)}
+        defaultGrouping="type"
+        typeName={(type) => resourceTypeName(t, type)}
+        sectionName={(section) => t(`transitionPanel.groups.${section as TransitionGroup}`)}
+        canFavorite
+        unavailable={unavailable}
+        isCurrent={(resource) => isChosen(context, resource.data)}
+        Icon={TransitionIcon}
+        onActivate={onActivate}
+        onDragStart={(resource, event) => startTransitionDrag(resource.data, resource.id, event)}
+        onDragEnd={(resource, dropped) => {
+          endTransitionDrag(timeline);
+          if (dropped) habits.used(resource.id);
+        }}
+        notice={notice}
+      />
+    </div>
   );
 }
 

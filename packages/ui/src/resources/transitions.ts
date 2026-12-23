@@ -1,6 +1,7 @@
 import {
   BUILT_IN_TRANSITIONS,
   TRANSITION_USES,
+  builtInTransition,
   type TransitionMedia,
   type TransitionUse,
 } from "@animaquill/schema";
@@ -21,12 +22,13 @@ export interface TransitionItem {
 }
 
 /**
- * The types of transitions, by where they go, in the order people see them: in, between, out. Those
- * of sound are types of their own, which people know by what they do: 淡入, 交叉淡化, 淡出.
+ * The types of transitions, by where they go, in the order people see them: those between two clips
+ * first, which most of them are for, then in and out. Those of sound are types of their own, which
+ * people know by what they do: 淡入, 交叉淡化, 淡出.
  */
 export const TRANSITION_TYPES: readonly string[] = [
-  "transition.enter",
   "transition.join",
+  "transition.enter",
   "transition.exit",
 ];
 export const FADE_TYPES: readonly string[] = ["fade.enter", "fade.join", "fade.exit"];
@@ -76,6 +78,7 @@ export function builtInTransitions(
         id: builtInTransitionId(media, type, use),
         source: { kind: "built-in" },
         type: typeOfUse(use, media),
+        section: builtInTransition(media, type)?.group,
         name: transitionName(t, pick.name, use, media),
         tags: tags ? tags.split("、") : [],
         keywords: [

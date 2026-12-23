@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { ResourceBrowser, type ResourceIconProps } from "../resources/ResourceBrowser.tsx";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH } from "../resources/transition-preview.ts";
-import { STILL_SWING, effectPreviews, swingAt } from "../resources/effect-preview.ts";
+import { drawSoon } from "../resources/draw-soon.ts";
+import { effectPreviews, stillSwing, swingAt } from "../resources/effect-preview.ts";
 import { builtInEffects, effectResourceTypes, type EffectItem } from "../resources/effects.ts";
+import { cannotDrawEffect } from "../resources/graphics.ts";
 import { useNotice } from "../resources/notice.ts";
 import { FxIcon } from "./FxIcon.tsx";
 import type { Resource } from "../resources/resources.ts";
@@ -13,26 +15,33 @@ import type { TimelineEditor } from "../timeline/editor.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
 import { useTrackName } from "../mixer/names.ts";
 import { EFFECT_DRAG_TYPE, effectDrag } from "../timeline/effect-drag.ts";
+import { useCurrentPictures } from "./use-current-pictures.ts";
+import styles from "./TransitionsPanel.module.css";
 
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * The picture of an effect on a sample: still at some strength, and going back and forth under the
- * pointer. Each is drawn by the shared canvases of `effectPreviews`, and a still one only once.
+ * The picture of an effect on the clip people are at, or on a sample: still at some strength, and
+ * going back and forth under the pointer. Each is drawn by the shared canvases of `effectPreviews`, and a still one only once.
  */
 export function EffectIcon({ resource, playing }: ResourceIconProps<EffectItem>) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { type } = resource.data;
+  const { currentPictures } = useWorkbench();
+  const picture = useSyncExternalStore(currentPictures.subscribe, currentPictures.getSnapshot).clip;
   const [drawn, setDrawn] = useState(true);
 
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
-    const at = (swing: number) => effectPreviews.draw(element, type, swing);
+    const at = (swing: number) => effectPreviews.draw(element, type, swing, picture);
     if (!playing || reducedMotion()) {
-      setDrawn(at(STILL_SWING));
-      return;
+      return drawSoon(() => {
+        const done = at(stillSwing(type));
+        setDrawn(done !== false);
+        return done;
+      });
     }
     const began = performance.now();
     const loop = { frame: 0 };
@@ -43,9 +52,9 @@ export function EffectIcon({ resource, playing }: ResourceIconProps<EffectItem>)
     loop.frame = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(loop.frame);
-      at(STILL_SWING);
+      at(stillSwing(type));
     };
-  }, [type, playing]);
+  }, [type, playing, picture]);
 
   if (!drawn) return <FxIcon size={24} />;
   return <canvas ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />;
@@ -116,6 +125,9 @@ function EffectsBrowser({ media }: { readonly media: EffectMedia }) {
     );
 
   const unavailable = ({ data }: Resource<EffectItem>) => {
+    if (cannotDrawEffect(data.type)) {
+      return { reason: t("resources.noGraphics"), draggable: false };
+    }
     const problem = timeline.effectProblem(data.type);
     // With nothing selected a click has nothing to be about, but nothing is wrong with any of them.
     if (problem === undefined || problem === "nothing") return undefined;
@@ -127,42 +139,53 @@ function EffectsBrowser({ media }: { readonly media: EffectMedia }) {
     return row ? trackName(row) : "";
   };
 
+  const watched = useCurrentPictures<HTMLDivElement>(media === "picture");
+
   return (
-    <ResourceBrowser<EffectItem>
-      tab={media === "sound" ? "soundEffects" : "effects"}
-      label={t(media === "sound" ? "panel.soundEffects.title" : "panel.effects.title")}
-      searchLabel={t(media === "sound" ? "effectPanel.soundSearch" : "effectPanel.search")}
-      resources={resources}
-      types={effectResourceTypes(media)}
-      defaultGrouping="type"
-      typeName={(type) => t(`effectPanel.types.${type.slice("effect.".length) as EffectCategory}`)}
-      unavailable={unavailable}
-      Icon={media === "sound" ? SoundEffectIcon : EffectIcon}
-      onActivate={(resource) => {
-        const onTrack = timeline.effectContext.selected === 0 && track !== undefined;
-        // Each click is one more, also where it is already: people can stack the same effect.
-        const count = timeline.attachEffect(resource.data.type);
-        if (count === 0) {
-          const problem = timeline.effectProblem(resource.data.type) ?? "failed";
-          say(resource.id, why(problem), undefined, true);
-          return;
+    <div ref={watched} className={styles.panel}>
+      <ResourceBrowser<EffectItem>
+        tab={media === "sound" ? "soundEffects" : "effects"}
+        label={t(media === "sound" ? "panel.soundEffects.title" : "panel.effects.title")}
+        searchLabel={t(media === "sound" ? "effectPanel.soundSearch" : "effectPanel.search")}
+        resources={resources}
+        types={effectResourceTypes(media)}
+        defaultGrouping="type"
+        typeName={(type) =>
+          t(`effectPanel.types.${type.slice("effect.".length) as EffectCategory}`)
         }
-        habits.used(resource.id);
-        if (onTrack) {
-          const added = t("effectPanel.addedTrack", { name: targetName() });
-          say(resource.id, `${resource.name}${added}`, `✓ ${added}`);
-          return;
-        }
-        const added = t("effectPanel.added", { count });
-        say(resource.id, t("effectPanel.addedLong", { name: resource.name, count }), `✓ ${added}`);
-      }}
-      notice={notice}
-      onDragStart={(resource, event) => startEffectDrag(resource.data, event)}
-      onDragEnd={(resource, dropped) => {
-        endEffectDrag(timeline);
-        if (dropped) habits.used(resource.id);
-      }}
-    />
+        canFavorite
+        unavailable={unavailable}
+        Icon={media === "sound" ? SoundEffectIcon : EffectIcon}
+        onActivate={(resource) => {
+          const onTrack = timeline.effectContext.selected === 0 && track !== undefined;
+          // Each click is one more, also where it is already: people can stack the same effect.
+          const count = timeline.attachEffect(resource.data.type);
+          if (count === 0) {
+            const problem = timeline.effectProblem(resource.data.type) ?? "failed";
+            say(resource.id, why(problem), undefined, true);
+            return;
+          }
+          habits.used(resource.id);
+          if (onTrack) {
+            const added = t("effectPanel.addedTrack", { name: targetName() });
+            say(resource.id, `${resource.name}${added}`, `✓ ${added}`);
+            return;
+          }
+          const added = t("effectPanel.added", { count });
+          say(
+            resource.id,
+            t("effectPanel.addedLong", { name: resource.name, count }),
+            `✓ ${added}`,
+          );
+        }}
+        notice={notice}
+        onDragStart={(resource, event) => startEffectDrag(resource.data, event)}
+        onDragEnd={(resource, dropped) => {
+          endEffectDrag(timeline);
+          if (dropped) habits.used(resource.id);
+        }}
+      />
+    </div>
   );
 }
 

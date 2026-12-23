@@ -5,13 +5,13 @@ import {
   type TransitionMedia,
   type TransitionUse,
 } from "@animaquill/schema";
-import { codeOf } from "@animaquill/render/transitions";
+import { GettingReady, Shaders, codeOf } from "@animaquill/render/transitions";
 import type { TransitionFrame, TransitionHost } from "@animaquill/render/transitions";
 import type { TransitionName } from "../timeline/transition-place.ts";
 
 /**
- * The small pictures of transitions in their tab: two sample pictures, from one to the other the
- * way the transition goes, drawn by the same code the compositor runs. The editor's own code is
+ * The small pictures of transitions in their tab: from the clip people are at to the next, or from
+ * one sample picture to another, the way the transition goes, drawn by the same code the compositor runs. The editor's own code is
  * trusted, so it runs right here, as it does in the compositor, and not in a sandbox for each
  * picture: one canvas for each kind of transition, shared by all pictures of it. Only the picture
  * under the pointer moves; the others are drawn once.
@@ -49,7 +49,13 @@ interface Runner {
   draw: ((frame: TransitionFrame) => void) | undefined;
 }
 
-interface Samples {
+/** Two pictures as large as these are, to go from one to the other. */
+export interface PreviewSides {
+  readonly from: OffscreenCanvas;
+  readonly to: OffscreenCanvas;
+}
+
+interface Samples extends PreviewSides {
   readonly from: OffscreenCanvas;
   readonly to: OffscreenCanvas;
   readonly nothing: OffscreenCanvas;
@@ -137,6 +143,12 @@ function drawGain(
   return true;
 }
 
+/** The shaders of all small pictures, of transitions and of effects. */
+export const previewShaders = new Shaders({ patient: true });
+
+/** Whether a small picture was drawn, or will be once its shaders are ready. */
+export type Drawn = boolean | "later";
+
 class TransitionPreviews {
   #samples: Samples | undefined;
   readonly #runners = new Map<string, Runner>();
@@ -149,7 +161,9 @@ class TransitionPreviews {
 
   /**
    * Draws a transition at a point of its progress onto a canvas of the page, as it goes on
-   * pictures or on sound. Says whether it could: one that this editor does not have draws nothing.
+   * pictures or on sound, between `pictures` or the samples where there are none. Says whether it
+   * could: one that this editor does not have draws nothing. While its shaders are being compiled
+   * it says "later", and what was there stays.
    */
   draw(
     target: HTMLCanvasElement,
@@ -157,7 +171,8 @@ class TransitionPreviews {
     use: TransitionUse,
     progress: number,
     media: TransitionMedia = "picture",
-  ): boolean {
+    pictures: Partial<PreviewSides> = {},
+  ): Drawn {
     const context = target.getContext("2d");
     if (!context || !this.works || name.type === undefined) return false;
     if (media === "sound") return drawGain(target, context, name, use, progress);
@@ -171,8 +186,8 @@ class TransitionPreviews {
     });
     try {
       runner.draw?.({
-        from: use === "enter" ? samples.nothing : samples.from,
-        to: use === "exit" ? samples.nothing : samples.to,
+        from: use === "enter" ? samples.nothing : (pictures.from ?? samples.from),
+        to: use === "exit" ? samples.nothing : (pictures.to ?? samples.to),
         progress,
         time: progress,
         duration: 1,
@@ -185,6 +200,8 @@ class TransitionPreviews {
         canvas: runner.canvas,
       });
     } catch (error) {
+      if (error instanceof GettingReady) return "later";
+      if (!previewShaders.works) return false;
       console.warn("A preview of a transition could not be drawn", error);
       return false;
     }
@@ -206,6 +223,7 @@ class TransitionPreviews {
       draw: undefined,
     };
     const host: TransitionHost = {
+      shaders: previewShaders,
       canvas: made.canvas,
       render: (draw) => {
         made.draw = draw;

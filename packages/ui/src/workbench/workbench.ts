@@ -156,6 +156,7 @@ import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 import { Hands } from "./hands.ts";
 import { ClipPictures, pictureOrigin } from "../media/clip-pictures.ts";
 import { Chosen } from "../resources/chosen.ts";
+import { CurrentPictures } from "../resources/current-pictures.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -211,6 +212,8 @@ export class Workbench {
   readonly palette: CommandPalette;
   /** What people used of the resources lately, and how they like each tab of them grouped. */
   readonly resourceHabits: ResourceHabits;
+  /** What the clip people are at shows, for the small pictures of transitions and effects. */
+  readonly currentPictures: CurrentPictures;
   /** Which groups of the properties tab people folded up, by the kind of clip. */
   readonly propertySections: PropertySections;
   /** Where people are in the explorer, which every tab of resources can show something in. */
@@ -767,6 +770,7 @@ export class Workbench {
     void this.videos.cleanUp();
     this.looks = this.#frameLooks(host.chatImages);
     this.clipPictures = this.#clipPictures();
+    this.currentPictures = this.#currentPictures();
     this.listens = this.#soundListens();
     this.bridge = this.#toolBridge();
     this.projectFolders = host.localFolders
@@ -2134,6 +2138,25 @@ export class Workbench {
       ],
     });
     this.#waitNotices.set(key, { id: notice, text });
+  }
+
+  /** The small pictures follow what is selected, and wait while people play, drag or export. */
+  #currentPictures(): CurrentPictures {
+    const { timeline, session, videos } = this;
+    return new CurrentPictures({
+      subscribe: (changed) => {
+        const stops = [timeline.subscribe(changed), timeline.subscribeView(changed)];
+        return () => stops.forEach((stop) => stop());
+      },
+      now: () => {
+        const { model, selection, playing } = timeline.getSnapshot();
+        const state = session.getSnapshot().store?.getState();
+        if (!model || !state || playing || timeline.isDragging || videos.busy) return undefined;
+        const seconds = timeline.frame / model.rate.fps;
+        return { state, timeline: model.id, selection, seconds };
+      },
+      views: (state, plan, seconds) => this.looks.views(state, plan, seconds),
+    });
   }
 
   /**

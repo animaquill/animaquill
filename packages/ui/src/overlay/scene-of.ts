@@ -289,7 +289,7 @@ export class OverlaySceneMaker {
       model,
       frame,
       seconds,
-      plan: withShown(settledPlan, properties.getPreviewed()),
+      plan: withShown(settledPlan, properties.getPreviewed(), state.assets),
       settled: new Map(settledPlan.layers.map((layer) => [layer.id, layer])),
       toScreen,
       toWorld,

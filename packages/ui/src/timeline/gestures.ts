@@ -1,16 +1,4 @@
-import {
-  clipEnd,
-  clipFileOf,
-  clipOffset,
-  clipStart,
-  longestJoin,
-  takenAt,
-  timelineLength,
-  type ClipState,
-  type CommandCall,
-  type HeldClip,
-  type WholeJoin,
-} from "@animaquill/core";
+import { clipEnd, clipFileOf, clipOffset, clipStart, longestJoin, takenAt, timelineLength, type ClipState, type CommandCall, type HeldClip, type WholeJoin, type ProjectState } from "@animaquill/core";
 import {
   ZERO,
   add,
@@ -138,6 +126,8 @@ export interface Preview {
   readonly besides?: readonly BesideTrack[];
   /** Where a transition dragged from the transitions tab would go, in seconds on a track. */
   readonly transitionDrop?: { readonly row: string; readonly start: number; readonly end: number };
+  /** What the picture shows with it there, see `TriedDrop`. */
+  readonly tried?: TriedDrop;
   /** What follows moves on or back, as inserting and ripple trims make it. */
   readonly shift?: PreviewShift;
   /** Where a marker is while it is dragged, in seconds; `end` for one with a duration. */
@@ -161,6 +151,18 @@ export interface Preview {
 export interface HeldPreview {
   readonly clips: ReadonlyMap<string, HeldClip>;
   /** In seconds of the timeline. */
+  readonly seconds: number;
+}
+
+/**
+ * The project as a drop would leave it, for the picture to show while a transition or an effect is
+ * held over the clip or the cut it would go on. Nothing of it is written.
+ */
+export interface TriedDrop {
+  /** What the project was when it was worked out: it no longer counts once that changes. */
+  readonly on: ProjectState;
+  readonly state: ProjectState;
+  /** A moment that shows what it does, in seconds of the timeline. */
   readonly seconds: number;
 }
 

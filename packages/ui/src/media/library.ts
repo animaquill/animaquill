@@ -1,6 +1,8 @@
 import { computePeaks, readSound } from "@animaquill/audio";
 import {
+  isCubeName,
   madeSoundOf,
+  parseCube,
   type ClipState,
   type ProjectStore,
   type CommandFailure,
@@ -110,6 +112,18 @@ async function hashOf(file: Blob): Promise<string> {
 }
 
 const extensionOf = (name: string) => /\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1]?.toLowerCase();
+
+/** What a file is, as far as the project cares: media, or a table of colors for the effect `lut`. */
+type FileFacts = MediaFacts | { readonly kind: "other" };
+
+/** No `.cube` file is larger than this: the largest there is has a few million numbers. */
+const MAX_CUBE_BYTES = 128 * 1024 ** 2;
+
+async function factsOf(file: File): Promise<FileFacts | undefined> {
+  if (!isCubeName(file.name)) return probeMedia(file);
+  if (file.size > MAX_CUBE_BYTES) return undefined;
+  return parseCube(await file.text()) ? { kind: "other" } : undefined;
+}
 
 function infoOf(facts: MediaFacts): Asset["info"] {
   const { duration, width, height, fps, sampleRate, hasAudio } = facts;
@@ -301,7 +315,7 @@ export class MediaLibrary {
       const input = document.createElement("input");
       input.type = "file";
       input.multiple = true;
-      input.accept = "video/*,audio/*,image/*";
+      input.accept = "video/*,audio/*,image/*,.cube";
       input.addEventListener("change", () => {
         void this.importFiles([...(input.files ?? [])]).then(resolve);
       });
@@ -310,12 +324,19 @@ export class MediaLibrary {
     });
   }
 
+  /** Lets people choose a table of colors, see `lut`. Resolves to the asset it became. */
+  async pickColorTable(): Promise<string | undefined> {
+    const file = await this.chooseFile("other", ".cube");
+    return file && (await this.importFiles([file]))[0];
+  }
+
   /** Lets people choose one file, of a kind of media. Resolves to nothing when they do not. */
-  chooseFile(kind: Asset["kind"]): Promise<File | undefined> {
+  chooseFile(kind: Asset["kind"], accept = ""): Promise<File | undefined> {
     return new Promise((resolve) => {
       const input = document.createElement("input");
       input.type = "file";
-      input.accept = kind === "video" || kind === "audio" || kind === "image" ? `${kind}/*` : "";
+      input.accept =
+        kind === "video" || kind === "audio" || kind === "image" ? `${kind}/*` : accept;
       input.addEventListener("change", () => resolve(input.files?.[0]));
       input.addEventListener("cancel", () => resolve(undefined));
       input.click();
@@ -362,7 +383,7 @@ export class MediaLibrary {
     } else {
       file = source.file;
     }
-    const facts = await probeMedia(file);
+    const facts = await factsOf(file);
     if (!facts) {
       await this.#unsupported(file.name, file);
       return false;
@@ -372,6 +393,7 @@ export class MediaLibrary {
       this.#messages.otherKind(file.name);
       return false;
     }
+    const info = facts.kind === "other" ? undefined : infoOf(facts);
     try {
       if (folder) place ??= await this.#copyIn(store, folder, file);
       else place = await this.#keep(store, assetId, asset, file);
@@ -385,7 +407,7 @@ export class MediaLibrary {
       type: "asset.update",
       params: {
         asset: assetId,
-        changes: { path: place.path, hash: place.hash, size: file.size, info: infoOf(facts) },
+        changes: { path: place.path, hash: place.hash, size: file.size, ...(info && { info }) },
       },
     });
     if (!result.ok) {
@@ -499,7 +521,7 @@ export class MediaLibrary {
           this.#messages.readFailed(path);
           continue;
         }
-        const facts = await probeMedia(found.file);
+        const facts = await factsOf(found.file);
         if (!facts) {
           await this.#unsupported(found.file.name, found.file);
           continue;
@@ -523,7 +545,7 @@ export class MediaLibrary {
       this.#messages.tooLarge(file.name);
       return undefined;
     }
-    const facts = await probeMedia(file);
+    const facts = await factsOf(file);
     if (!facts) {
       await this.#unsupported(file.name, file);
       return undefined;
@@ -552,7 +574,7 @@ export class MediaLibrary {
       path: `assets/${id}${extension ? `.${extension}` : ""}`,
       hash,
       size: file.size,
-      info: infoOf(facts),
+      ...(facts.kind !== "other" && { info: infoOf(facts) }),
     };
     const result = store.execute({ type: "asset.add", params: { id, asset } });
     if (result.ok) return id;
@@ -596,7 +618,7 @@ export class MediaLibrary {
     folder: FolderAssets,
     file: File,
   ): Promise<string | undefined> {
-    const facts = await probeMedia(file);
+    const facts = await factsOf(file);
     if (!facts) {
       await this.#unsupported(file.name, file);
       return undefined;
@@ -678,7 +700,7 @@ export class MediaLibrary {
     file: File,
     path: string,
     hash: string,
-    facts: MediaFacts,
+    facts: FileFacts,
   ): string | undefined {
     const known = Object.entries(store.getState().assets ?? {}).find(
       ([, asset]) => asset.path === path,
@@ -691,7 +713,7 @@ export class MediaLibrary {
       path,
       hash,
       size: file.size,
-      info: infoOf(facts),
+      ...(facts.kind !== "other" && { info: infoOf(facts) }),
     };
     const result = store.execute({ type: "asset.add", params: { id, asset } });
     if (result.ok) return id;
@@ -714,7 +736,7 @@ export class MediaLibrary {
       this.#messages.readFailed(asset.path);
       return false;
     }
-    const facts = await probeMedia(found.file);
+    const facts = await factsOf(found.file);
     if (!facts) {
       await this.#unsupported(name, found.file);
       return false;
@@ -728,7 +750,11 @@ export class MediaLibrary {
       type: "asset.update",
       params: {
         asset: assetId,
-        changes: { hash: found.hash, size: found.file.size, info: infoOf(facts) },
+        changes: {
+          hash: found.hash,
+          size: found.file.size,
+          ...(facts.kind !== "other" && { info: infoOf(facts) }),
+        },
       },
     });
     if (!result.ok) {

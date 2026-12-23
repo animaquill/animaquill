@@ -7,6 +7,8 @@ const SETTINGS_KEY = "resources";
 const FORMAT_VERSION = 1;
 /** Enough for every tab of resources to have a few of its own. */
 const RECENT_LIMIT = 40;
+/** Marked by hand, so all of them stay, short of something gone wrong. */
+const FAVORITES_LIMIT = 500;
 /** Groups closed in one tab that are kept: tags come and go, and old ones need not stay forever. */
 const COLLAPSED_LIMIT = 100;
 
@@ -18,16 +20,24 @@ interface SavedHabits {
   readonly grouping: Readonly<Record<string, Grouping>>;
   /** The groups people closed in each tab of resources, by the type of the tab and their ids. */
   readonly collapsed: Readonly<Record<string, readonly string[]>>;
+  /** Ids of resources people marked, in the order they did. */
+  readonly favorites: readonly string[];
 }
 
-const EMPTY: SavedHabits = { version: FORMAT_VERSION, recent: [], grouping: {}, collapsed: {} };
+const EMPTY: SavedHabits = {
+  version: FORMAT_VERSION,
+  recent: [],
+  grouping: {},
+  collapsed: {},
+  favorites: [],
+};
 const NONE: readonly string[] = [];
 
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 
 function parseSaved(value: unknown): SavedHabits | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { version, recent, grouping, collapsed } = value as Partial<SavedHabits>;
+  const { version, recent, grouping, collapsed, favorites } = value as Partial<SavedHabits>;
   if (version !== FORMAT_VERSION || !Array.isArray(recent)) return undefined;
   const groupings = Object.entries(isObject(grouping) ? grouping : {});
   // Saved before groups could be closed, or by something else: what is not a list of ids goes.
@@ -44,12 +54,16 @@ function parseSaved(value: unknown): SavedHabits | undefined {
       Grouping
     >,
     collapsed: Object.fromEntries(closed) as Record<string, readonly string[]>,
+    // Saved before there were any.
+    favorites: (Array.isArray(favorites) ? favorites : [])
+      .filter((id): id is string => typeof id === "string")
+      .slice(0, FAVORITES_LIMIT),
   };
 }
 
 /**
- * What people used of the resources lately, how they like each tab of them grouped, and which
- * groups they closed there. Shared by
+ * What people used of the resources lately, which they marked, how they like each tab of them
+ * grouped, and which groups they closed there. Shared by
  * all windows, as preferences are: what another window saves comes in here, so that saving here
  * does not bring back what it had. Forgetting it costs little, so nobody is told about a failure.
  */
@@ -101,6 +115,14 @@ export class ResourceHabits {
   used(id: string): void {
     if (this.#saved.recent[0] === id) return;
     this.#save({ ...this.#saved, recent: usedNow(this.#saved.recent, id, RECENT_LIMIT) });
+  }
+
+  /** Marks a resource, or takes the mark away. */
+  setFavorite(id: string, favorite: boolean): void {
+    const { favorites } = this.#saved;
+    if (favorites.includes(id) === favorite) return;
+    const next = favorite ? [...favorites, id] : favorites.filter((known) => known !== id);
+    this.#save({ ...this.#saved, favorites: next.slice(-FAVORITES_LIMIT) });
   }
 
   /** Forgets which resources were used lately, in every window; how tabs group stays. */

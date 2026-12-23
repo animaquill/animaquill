@@ -1,4 +1,4 @@
-import type { ProjectState, RenderPlan } from "@animaquill/core";
+import { filesOfLayer, type ProjectState, type RenderPlan } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
   SCENE_CORNER,
@@ -410,9 +410,7 @@ export class ExportCompositor {
   /** The sandbox runs code from projects, so it only gets what the plan uses. */
   async #sendFile(id: string): Promise<void> {
     const { plan, media } = this.#options;
-    const used = plan.layers.some(
-      ({ source }) => (source.kind === "image" || source.kind === "video") && source.file === id,
-    );
+    const used = plan.layers.some((layer) => filesOfLayer(layer).includes(id));
     const file = used ? await media(id).catch(() => undefined) : undefined;
     this.#send(file ? { type: "file", id, file } : { type: "no-file", id });
   }

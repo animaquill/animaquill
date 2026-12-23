@@ -53,6 +53,8 @@ export async function importClips(
   clips: readonly unknown[],
   sound: readonly unknown[] = [],
   tone: Buffer = toneFile(seconds),
+  /** Files of the project besides, by path, such as a scene. */
+  more: Readonly<Record<string, string | Buffer>> = {},
 ): Promise<void> {
   const files: Map<string, string | Buffer> = ProjectStore.create(
     createProject({ name: "写好的项目" }),
@@ -73,6 +75,7 @@ export async function importClips(
     files.set("assets/tone.wav", tone);
   }
   files.set(path, JSON.stringify(timeline));
+  for (const [name, text] of Object.entries(more)) files.set(name, text);
   const folder = mkdtempSync(join(tmpdir(), "animaquill-project-"));
   try {
     for (const [name, text] of files) {
@@ -84,6 +87,10 @@ export async function importClips(
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
     await page.getByRole("menu").getByRole("menuitem", { name: "导入项目文件夹" }).click();
     await (await chooser).setFiles(folder);
+    // A project with code asks first.
+    if (Object.keys(more).length > 0) {
+      await page.getByRole("dialog").getByRole("button", { name: "知道了，打开项目" }).click();
+    }
     await expect(tab(page, "preview")).toBeVisible({ timeout: 120_000 });
   } finally {
     rmSync(folder, { recursive: true });

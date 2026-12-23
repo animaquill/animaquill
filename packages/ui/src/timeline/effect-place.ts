@@ -28,9 +28,15 @@ export const STARTING_VALUES: Readonly<Record<string, Readonly<Record<string, nu
   compressor: { threshold: -18, ratio: 4 },
 };
 
-/** The starting values of an effect, as `effect.add` takes them, when it has any. */
-export const startingValues = (type: string) =>
-  Object.hasOwn(STARTING_VALUES, type) ? { values: STARTING_VALUES[type] } : {};
+/**
+ * The starting values of an effect, as `effect.add` takes them, when it has any: the ones it comes
+ * with, see `EffectSpec.start`, or those above.
+ */
+export const startingValues = (type: string) => {
+  const own = Object.hasOwn(STARTING_VALUES, type) ? STARTING_VALUES[type] : undefined;
+  const values = own ?? builtInEffect(type)?.start;
+  return values ? { values } : {};
+};
 
 /** Why the clips of a row cannot take effects for this, or nothing when they can. */
 export function blockedRow(row: Row, media: EffectMedia = "picture"): EffectBlocked | undefined {

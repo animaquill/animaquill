@@ -218,6 +218,7 @@
       "sceneOff": "场景没有运行。先在预览里重新运行场景，再导出。",
       "sceneHeld": "“{{name}}”没有运行：上次打开这个项目时页面卡死了。先在预览里打开它，或者改好它的代码，再导出。",
       "sceneUnsupported": "这个浏览器不能捕获场景，有场景的画面不能导出。请用 Chrome 或 Edge 157 以上的版本。",
+      "graphics": "这里的效果或转场要用显卡来画，而浏览器的图形加速没有打开。在浏览器设置的“系统”里打开图形加速，重启浏览器以后再导出。",
       "compositor": "负责出图的页面没有响应。可以再试一次。",
       "encoder": "编码器出错：{{message}}",
       "other": "画面没有做出来：{{message}}"
@@ -1121,6 +1122,7 @@
     "addKey": "添加关键帧",
     "removeKey": "删除关键帧",
     "reset": "恢复默认",
+    "pickColor": "吸管",
     "on": "开",
     "off": "关",
     "loop": "循环",
@@ -1131,7 +1133,8 @@
       "nextKey": "把播放头移到这个片段里的下一个关键帧。",
       "firstKey": "在播放头打第一个关键帧，这个属性就开始随时间变化。",
       "key": "在播放头添加或删除关键帧。有关键帧后，改值就在播放头写入。",
-      "reset": "清掉这个属性的值和全部关键帧。"
+      "reset": "清掉这个属性的值和全部关键帧。",
+      "pickColor": "从画面上取一种颜色。"
     },
     "group": {
       "position": "位置",
@@ -1197,7 +1200,32 @@
         "size": "大小",
         "damping": "高频阻尼",
         "mix": "干湿比",
-        "width": "宽度"
+        "width": "宽度",
+        "height": "高度",
+        "hue": "色相",
+        "highlights": "高光",
+        "midtones": "中间调",
+        "shadows": "阴影",
+        "distance": "距离",
+        "angle": "方向",
+        "amount": "强度",
+        "color": "颜色",
+        "opacity": "不透明度",
+        "blur": "柔和度",
+        "length": "长度",
+        "gap": "间距",
+        "horizontal": "左右翻转",
+        "vertical": "上下翻转",
+        "softness": "柔边",
+        "way": "散开",
+        "centerX": "中心左右",
+        "centerY": "中心上下",
+        "shape": "形状",
+        "style": "样子",
+        "tolerance": "容差",
+        "spill": "去溢色",
+        "file": "文件",
+        "strength": "强度"
       },
       "audio": {
         "volume": "音量",
@@ -1229,12 +1257,22 @@
       },
       "blend": {
         "normal": "正常",
-        "multiply": "正片叠底",
-        "screen": "滤色",
-        "overlay": "叠加",
         "darken": "变暗",
+        "multiply": "正片叠底",
+        "colorBurn": "颜色加深",
         "lighten": "变亮",
-        "add": "相加"
+        "screen": "滤色",
+        "colorDodge": "颜色减淡",
+        "add": "相加",
+        "overlay": "叠加",
+        "softLight": "柔光",
+        "hardLight": "强光",
+        "difference": "差值",
+        "exclusion": "排除",
+        "hue": "色相",
+        "saturation": "饱和度",
+        "color": "颜色",
+        "luminosity": "明度"
       },
       "effect": {
         "edge": {
@@ -1244,6 +1282,18 @@
         "slope": {
           "12": "12 dB/oct",
           "24": "24 dB/oct"
+        },
+        "way": {
+          "side": "往两边",
+          "out": "从中心往外"
+        },
+        "shape": {
+          "box": "矩形",
+          "oval": "椭圆"
+        },
+        "style": {
+          "cells": "方块",
+          "blur": "模糊"
         }
       }
     }
@@ -2422,6 +2472,7 @@
     "stillAfter": "这里前一个片段的素材已经完了，定格在它的最后一帧",
     "locked": "轨道已锁定，转场只能看，不能改。",
     "why": {
+      "noGraphics": "这个浏览器没有打开图形加速，预览按叠化显示，导出会停在这里。",
       "unsupported": "这一版的编辑器还不能显示这个转场，预览按淡入淡出显示，导出会停在这里。可以更换成编辑器自带的转场。",
       "unsupportedSound": "这一版的编辑器还不能播放这个转场，预览按淡入淡出播放，导出会停在这里。可以更换成编辑器自带的声音转场。",
       "caption": "字幕的转场这一版还没有效果。",
@@ -2454,6 +2505,54 @@
           "enter": "推入",
           "exit": "推出",
           "join": "推移"
+        },
+        "blur": {
+          "enter": "模糊进入",
+          "exit": "模糊消失",
+          "join": "模糊过渡"
+        },
+        "slide": {
+          "enter": "滑入",
+          "exit": "滑出"
+        },
+        "pop": {
+          "enter": "弹入",
+          "exit": "弹出"
+        },
+        "cover": {
+          "join": "滑动叠入"
+        },
+        "zoom": {
+          "join": "推近拉远"
+        },
+        "spin": {
+          "join": "旋转缩放"
+        },
+        "whip": {
+          "join": "甩镜头"
+        },
+        "shape": {
+          "enter": "形状展开",
+          "exit": "形状收起",
+          "join": "形状展开"
+        },
+        "blinds": {
+          "enter": "百叶窗进入",
+          "exit": "百叶窗消失",
+          "join": "百叶窗"
+        },
+        "pixelate": {
+          "enter": "像素进入",
+          "exit": "像素消失",
+          "join": "像素化"
+        },
+        "glitch": {
+          "enter": "故障进入",
+          "exit": "故障消失",
+          "join": "故障"
+        },
+        "leak": {
+          "join": "漏光"
         }
       },
       "sound": {
@@ -2487,6 +2586,53 @@
       },
       "hold": {
         "name": "闪的时长占比"
+      },
+      "amount": {
+        "name": "强度"
+      },
+      "distance": {
+        "name": "距离"
+      },
+      "scale": {
+        "name": "起始大小"
+      },
+      "way": {
+        "name": "镜头",
+        "options": {
+          "in": "推近",
+          "out": "拉远"
+        }
+      },
+      "turn": {
+        "name": "转向",
+        "options": {
+          "right": "顺时针",
+          "left": "逆时针"
+        }
+      },
+      "angle": {
+        "name": "角度"
+      },
+      "shape": {
+        "name": "形状",
+        "options": {
+          "circle": "圆",
+          "heart": "心",
+          "star": "星",
+          "diamond": "菱形"
+        }
+      },
+      "centerX": {
+        "name": "中心左右"
+      },
+      "centerY": {
+        "name": "中心上下"
+      },
+      "count": {
+        "name": "叶片数"
+      },
+      "cell": {
+        "name": "格子大小"
       }
     },
     "valuesHint": "这些属性不能打关键帧，整个转场用同一个值。"
@@ -2726,6 +2872,10 @@
       "type": "按类型"
     },
     "recent": "最近用过",
+    "favorites": "收藏",
+    "favorite": "收藏",
+    "unfavorite": "取消收藏",
+    "noGraphics": "这个浏览器没有打开图形加速，用不了",
     "sources": {
       "built-in": "内置",
       "project": "本项目"
@@ -2753,11 +2903,29 @@
       "join": "衔接转场",
       "exit": "出转场"
     },
+    "groups": {
+      "basic": "基础",
+      "motion": "运动",
+      "mask": "遮挡",
+      "style": "风格"
+    },
     "tags": {
-      "fade": "柔和",
-      "dip": "柔和、纯色",
-      "wipe": "擦除、有方向",
-      "push": "运动、有方向"
+      "fade": "柔和、渐变、溶解",
+      "dip": "柔和、纯色、闪黑、闪白",
+      "blur": "柔和、虚化、失焦",
+      "slide": "运动、淡入、有方向",
+      "pop": "缩放、弹性、放大",
+      "push": "运动、有方向",
+      "cover": "运动、覆盖、卡片、有方向",
+      "zoom": "缩放、推镜头、变焦、放大",
+      "spin": "旋转、缩放、转圈",
+      "whip": "运动、快速、平移、摇镜头、有方向",
+      "wipe": "擦除、划像、有方向",
+      "shape": "圆形、心形、星形、菱形、划像、聚焦",
+      "blinds": "条纹、有方向",
+      "pixelate": "马赛克、方块、游戏",
+      "glitch": "干扰、信号、色差、科技",
+      "leak": "光效、胶片、复古、温暖"
     },
     "why": {
       "locked": "选中的东西在锁定的轨道上，不能改",
@@ -2801,8 +2969,10 @@
     "search": "搜索效果",
     "types": {
       "color": "调色",
-      "blur": "模糊",
-      "shape": "变形",
+      "blur": "模糊和锐化",
+      "shape": "外形",
+      "style": "风格",
+      "mask": "抠像和打码",
       "eq": "均衡",
       "dynamics": "动态",
       "space": "空间"
@@ -2812,8 +2982,25 @@
       "contrast": "调色、明暗",
       "saturation": "调色、鲜艳",
       "temperature": "调色、冷暖",
-      "blur": "柔和、虚化",
+      "hue": "调色、换色",
+      "tones": "调色、明暗、亮部、暗部、中间调",
+      "lut": "滤镜、查找表、cube、色调、电影感",
+      "blur": "柔和、虚化、高斯",
+      "motion-blur": "动感、运动、拖影、速度",
+      "sharpen": "清晰、细节",
       "crop": "裁剪、边缘",
+      "round": "圆角矩形、边框、卡片",
+      "outline": "边框、贴纸、轮廓、白边",
+      "shadow": "阴影、影子、立体",
+      "reflection": "镜面、反射",
+      "flip": "左右、上下、水平、垂直、对称",
+      "glow": "辉光、光晕、霓虹、泛光",
+      "vignette": "边角、压暗、氛围",
+      "grain": "胶片、噪点、复古",
+      "aberration": "RGB、分离、镜头、故障",
+      "pixelate": "方块、游戏、复古",
+      "mosaic": "打码、遮挡、隐私、人脸",
+      "chroma-key": "绿幕、蓝幕、抠图、去背景、抠像",
       "eq": "均衡器、EQ、频率、高通、低通",
       "compressor": "压缩器、动态、响度",
       "limiter": "限幅器、峰值、响度",
@@ -2840,8 +3027,25 @@
       "contrast": "对比度",
       "saturation": "饱和度",
       "temperature": "色温",
+      "hue": "色相",
+      "tones": "高光阴影",
+      "lut": "LUT 滤镜",
       "blur": "模糊",
+      "motion-blur": "方向模糊",
+      "sharpen": "锐化",
       "crop": "裁切",
+      "round": "圆角",
+      "outline": "描边",
+      "shadow": "投影",
+      "reflection": "倒影",
+      "flip": "镜像翻转",
+      "glow": "发光",
+      "vignette": "暗角",
+      "grain": "颗粒",
+      "aberration": "色差",
+      "pixelate": "像素化",
+      "mosaic": "马赛克",
+      "chroma-key": "抠绿幕",
       "eq": "均衡",
       "compressor": "压缩",
       "limiter": "限幅",
@@ -2854,6 +3058,7 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "missing": "这一版的编辑器不认识这个效果，预览里跳过它，导出会停在这里。",
+    "noGraphics": "这个浏览器没有打开图形加速，预览里跳过它，导出会停在这里。",
     "off": "已关闭",
     "mark": "效果：{{names}}",
     "range": "生效时间",
@@ -2862,6 +3067,9 @@
     "rangeHint": "从片段开头算，写成 0:01/00 这样，也可以写秒数。留空是从片段开头或到片段结尾。",
     "rangeInvalid": "开始要在结束之前，并且都在片段之内",
     "nowhere": "生效时间是空的，这个效果不生效",
+    "noTable": "没有选",
+    "tableGone": "找不到 {{id}}",
+    "importTable": "导入 .cube…",
     "bar": "{{name}}的生效时间",
     "reverbPreset": "预设",
     "presets": {
@@ -4166,6 +4374,7 @@
         "scene": "片段「{{clip}}」的场景没有在运行",
         "transition": "片段「{{clip}}」的转场这个版本还画不了，换成别的转场",
         "scene-frame": "片段「{{clip}}」的场景没给出这一帧",
+        "graphics": "要用显卡来画，浏览器的图形加速没有打开",
         "compositor": "渲染器没有回应，再让 AI 试一次",
         "encoder": "画的时候出错了，再让 AI 试一次",
         "failed": "画的时候出错了，再让 AI 试一次",

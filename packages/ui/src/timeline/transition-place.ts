@@ -3,6 +3,7 @@ import {
   ZERO,
   builtInTransition,
   compare,
+  curveFor,
   formatTime,
   mediaOfTrack,
   newId,
@@ -128,10 +129,11 @@ function edgeTransition(
     : atMost(presetLength(pick, model, media), longestTransition(clip, edge, model));
   if (compare(length, ZERO) <= 0) return undefined;
   // What it names is checked by the command, as anything a file says.
+  const curve = curveFor(pick.curve, edge);
   return {
     ...pick.name,
     duration: current ? current.duration : formatTime(length),
-    ...(pick.curve && { curve: pick.curve }),
+    ...(curve && { curve }),
   } as Transition;
 }
 

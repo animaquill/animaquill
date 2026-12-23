@@ -41,6 +41,7 @@ import {
   type JoinBox,
   type TimelineModel,
 } from "../timeline/model.ts";
+import { cannotDrawTransition } from "../resources/graphics.ts";
 import { joinTroubleKey, transitionName } from "../timeline/transition-names.ts";
 import { CONTROLS } from "./controls.tsx";
 import type { PropertyRow } from "./inspect.ts";
@@ -489,6 +490,11 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
           <span>{t(`transition.why.${why}`)}</span>
         </div>
       )}
+      {!why && cannotDrawTransition(transition.type, media) && (
+        <div className={styles.hint} role="status">
+          <span>{t("transition.why.noGraphics")}</span>
+        </div>
+      )}
       <div className={styles.hint}>
         <span>
           {t(media === "sound" ? "transition.replaceHintSound" : "transition.replaceHint")}
@@ -566,6 +572,11 @@ function JoinProperties({ join: id }: { readonly join: string }) {
       {join.trouble && (
         <div className={styles.hint} role="status">
           <span>{t(joinTroubleKey(join.trouble, media))}</span>
+        </div>
+      )}
+      {!join.trouble && cannotDrawTransition(transition.type, media) && (
+        <div className={styles.hint} role="status">
+          <span>{t("transition.why.noGraphics")}</span>
         </div>
       )}
       {join.still.length > 0 && (

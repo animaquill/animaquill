@@ -119,6 +119,7 @@ import {
   type Pointer,
   type Preview,
   type BesideTrack,
+  type TriedDrop,
 } from "./gestures.ts";
 import {
   besideBefore,
@@ -3700,8 +3701,27 @@ export class TimelineEditor implements TouchTarget {
    * go there: where it cannot, nothing shows.
    */
   showTransitionDrop(pointer: Pointer | undefined, pick?: TransitionPick): boolean {
+    const { model } = this;
     const drop = pointer && pick ? this.transitionDropAt(pointer, pick) : undefined;
     const next = drop && { row: drop.row.id, start: drop.start, end: drop.end };
+    this.#showResourceDrop(next, () => {
+      const calls = model && drop && pick && dropCalls(model, drop, pick)?.calls;
+      if (!calls || drop.row.track.kind === "audio") return undefined;
+      // Where most of what it does shows: its middle, and nearer to nothing at an edge of a clip.
+      const share = drop.kind === "join" ? 0.5 : drop.edge === "enter" ? 0.35 : 0.65;
+      return { calls, seconds: drop.start + (drop.end - drop.start) * share };
+    });
+    return drop !== undefined;
+  }
+
+  /**
+   * Shows where a transition or an effect dragged here would go, and has the picture show the
+   * project as it would be with it (`calls`), at a moment that it can be seen. Nothing is written.
+   */
+  #showResourceDrop(
+    next: Preview["transitionDrop"],
+    trial: () => { readonly calls: readonly CommandCall[]; readonly seconds: number } | undefined,
+  ): void {
     const was = this.#preview?.transitionDrop;
     const same =
       was === next ||
@@ -3710,11 +3730,21 @@ export class TimelineEditor implements TouchTarget {
         was.row === next.row &&
         was.start === next.start &&
         was.end === next.end);
-    if (!same) {
-      this.#preview = next && { transitionDrop: next };
-      this.#viewEmitter.emit();
-    }
-    return drop !== undefined;
+    if (same) return;
+    const tried = next && this.#try(trial());
+    this.#preview = next && { transitionDrop: next, ...(tried && { tried }) };
+    this.#viewEmitter.emit();
+  }
+
+  /** What the project would be after some commands, or nothing where they cannot run. */
+  #try(
+    trial: { readonly calls: readonly CommandCall[]; readonly seconds: number } | undefined,
+  ): TriedDrop | undefined {
+    const store = this.#store;
+    if (!store || !trial) return undefined;
+    const on = store.getState();
+    const result = store.executeBatch(trial.calls, { dryRun: true });
+    return result.ok ? { on, state: result.state, seconds: trial.seconds } : undefined;
   }
 
   /** Puts a transition where it was dropped, in one step, and selects it. */
@@ -3831,18 +3861,16 @@ export class TimelineEditor implements TouchTarget {
     const box = pointer ? this.effectDropAt(pointer) : undefined;
     const row = box && model?.rowOfClip.get(box.id);
     const next = box && row && { row: row.id, start: box.start, end: box.end };
-    const was = this.#preview?.transitionDrop;
-    const same =
-      was === next ||
-      (was !== undefined &&
-        next !== undefined &&
-        was.row === next.row &&
-        was.start === next.start &&
-        was.end === next.end);
-    if (!same) {
-      this.#preview = next && { transitionDrop: next };
-      this.#viewEmitter.emit();
-    }
+    const type = effectDrag.current();
+    this.#showResourceDrop(next, () => {
+      if (!model || !box || type === undefined || mediaOfEffect(type) !== "picture") {
+        return undefined;
+      }
+      // At the playhead when it is on the clip, which is what people look at, or else its middle.
+      const now = this.#frame / model.rate.fps;
+      const seconds = now >= box.start && now < box.end ? now : (box.start + box.end) / 2;
+      return { calls: effectCalls(model, [box], type).calls, seconds };
+    });
     return next !== undefined;
   }
 
@@ -4304,6 +4332,12 @@ export class TimelineEditor implements TouchTarget {
   /** Clips as a drag holds them, which the preview shows before anything is written. */
   get held(): HeldPreview | undefined {
     return this.#preview?.held;
+  }
+
+  /** The project with what people hold over the timeline put there, see `TriedDrop`. */
+  get tried(): TriedDrop | undefined {
+    const tried = this.#preview?.tried;
+    return tried && tried.on === this.#store?.getState() ? tried : undefined;
   }
 
   /** What a finger starts by landing here. A locked clip goes nowhere, so that moves the view. */

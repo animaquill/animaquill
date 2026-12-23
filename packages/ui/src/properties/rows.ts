@@ -93,6 +93,13 @@ export class PropertyRows {
     return this.#look(clip, spec)?.inspected;
   }
 
+  /** Whether an effect of a clip hides the very color that it goes by, as a green screen does. */
+  keysOut(clip: string, effect: string): boolean {
+    const now = this.#now();
+    const found = now?.model && now.state?.timelines[now.model.id]?.clips[clip];
+    return found?.effects?.[effect]?.type === "chroma-key";
+  }
+
   #look(clip: string, spec: PropertySpec): Looked | undefined {
     const now = this.#now();
     const box = now?.model?.boxes.get(clip);

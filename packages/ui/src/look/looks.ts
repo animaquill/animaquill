@@ -384,6 +384,33 @@ export class FrameLooks {
   }
 
   /**
+   * Pictures of some moments of a plan, for the small pictures of the interface: like `pictures`,
+   * nothing is kept and it is nobody's task. What cannot be drawn is left out.
+   */
+  views(
+    state: ProjectState,
+    plan: RenderPlan,
+    seconds: readonly number[],
+  ): Promise<readonly (Blob | undefined)[]> {
+    const run = this.#queue.then(async () => {
+      const compositor = this.#options.compositor(state, plan);
+      const views: (Blob | undefined)[] = [];
+      try {
+        for (const at of seconds) {
+          const spec = { cells: [{ seconds: at, marks: [] }], columns: 1, texts: false } as const;
+          const view = await compositor.look(spec).catch(() => undefined);
+          views.push(view?.image);
+        }
+      } finally {
+        compositor.dispose();
+      }
+      return views;
+    });
+    this.#queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
    * Until people stop playing or exporting, as far as AI gives way to that, and the page shows.
    * Each of those waits says so, and the page in the background tells people once.
    */

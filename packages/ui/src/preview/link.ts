@@ -1,16 +1,4 @@
-import {
-  buildRenderPlan,
-  channelOf,
-  layerSpecOf,
-  fitOf,
-  isSceneOwned,
-  samePlan,
-  type ProjectState,
-  type ProjectStore,
-  type RenderLayer,
-  type RenderPlan,
-  type Size,
-} from "@animaquill/core";
+import { buildRenderPlan, channelOf, layerSpecOf, fitOf, isSceneOwned, samePlan, type ProjectState, type ProjectStore, type RenderLayer, type RenderPlan, type Size, filesOfLayer } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
   comesUpAfter,
@@ -25,7 +13,7 @@ import {
   type SceneSetup,
   type ToCompositor,
 } from "@animaquill/render";
-import type { PropertyValue } from "@animaquill/schema";
+import { type PropertyValue, effectOfPath } from "@animaquill/schema";
 import type { DiagnosticsRecorder } from "../diagnostics/recorder.ts";
 import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
@@ -97,9 +85,11 @@ function changesOf(
   layer: RenderLayer,
   was: ShownValues,
   now: ShownValues,
+  assets: ProjectState["assets"],
 ): LayerChanges | undefined {
   const channels: Record<string, ChannelChanges[string]> = {};
   const content: Record<string, ContentChanges[string]> = {};
+  const files: Record<string, string | null> = {};
   let fit: RenderLayer["fit"] | undefined;
   let changed = false;
   let forScene = false;
@@ -113,10 +103,23 @@ function changesOf(
       // The scene works these out itself, so they go as the clip would store them.
       content[path] = (shown ? value : layer.content[path]) ?? null;
       forScene = true;
+    } else if (layerSpecOf(layer, path)?.type === "asset") {
+      const asset = typeof value === "object" && "asset" in value ? value.asset : undefined;
+      const before = effectOfPath(path);
+      const settled = layer.effects?.find(({ id }) => id === before?.effect)?.files;
+      files[path] =
+        (shown
+          ? asset !== undefined && assets?.[asset]?.hash
+          : before && settled?.[before.parameter]) || null;
     } else channels[path] = shown ? channelFor(layer, path, value) : (layer.channels[path] ?? null);
   }
   if (!changed) return undefined;
-  return { channels, ...(fit === undefined ? {} : { fit }), ...(forScene && { content }) };
+  return {
+    channels,
+    ...(fit === undefined ? {} : { fit }),
+    ...(forScene && { content }),
+    ...(Object.keys(files).length > 0 && { files }),
+  };
 }
 
 /** Whether two drags hold the same clips at the same places, so that the plan stays as it is. */
@@ -138,10 +141,14 @@ function sameHeld(a: TimelineEditor["held"], b: TimelineEditor["held"]): boolean
 }
 
 /** A plan with something on top of it, for the compositor to start from. */
-export function withShown(plan: RenderPlan, shown: PreviewedValues): RenderPlan {
+export function withShown(
+  plan: RenderPlan,
+  shown: PreviewedValues,
+  assets: ProjectState["assets"],
+): RenderPlan {
   if (shown.size === 0) return plan;
   const layers = plan.layers.map((layer) => {
-    const changes = changesOf(layer, undefined, shown.get(layer.id));
+    const changes = changesOf(layer, undefined, shown.get(layer.id), assets);
     return changes ? layerWith(layer, changes) : layer;
   });
   return { ...plan, layers };
@@ -519,7 +526,10 @@ export class PreviewLink {
     // Clips that a drag holds show where it holds them, see `TimelineEditor.held`.
     const held = this.#timeline.held;
     this.#held = held;
-    const plan = buildRenderPlan(state, model.id, undefined, held?.clips);
+    // What people hold over a clip or a cut shows there before they let go.
+    const tried = this.#timeline.tried;
+    this.#tried = tried;
+    const plan = buildRenderPlan(tried?.state ?? state, model.id, undefined, held?.clips);
     if (!plan) return;
     const full = { width: plan.width, height: plan.height };
     const drawn = drawSize({ full, quality: this.#quality.getSnapshot().scale, moving: false });
@@ -538,7 +548,7 @@ export class PreviewLink {
     // A new plan replaces everything. What is shown on top of it goes along, because the compositor
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
     this.#shown = this.#properties.getPreviewed();
-    const shown = withShown(plan, this.#shown);
+    const shown = withShown(plan, this.#shown, state.assets);
     const scaled = drawnAt(plan, drawn);
     // Before the plan, so that the first picture is in its place already.
     this.#sendView({ shown: drawn, full });
@@ -559,36 +569,42 @@ export class PreviewLink {
     if (this.#planned !== this.#store.getState()) this.#sendPlan();
     const previewed = this.#properties.getPreviewed();
     if (!this.#plan || previewed === this.#shown) return;
-    for (const id of new Set([...this.#shown.keys(), ...previewed.keys()])) {
+    const before = this.#shown;
+    // What the compositor asks for is of what shows, see `#sendFile`.
+    this.#shown = previewed;
+    const { assets } = this.#store.getState();
+    for (const id of new Set([...before.keys(), ...previewed.keys()])) {
       const layer = this.#layers.get(id);
-      const changes = layer && changesOf(layer, this.#shown.get(id), previewed.get(id));
+      const changes = layer && changesOf(layer, before.get(id), previewed.get(id), assets);
       if (changes) this.#send({ type: "channels", layer: id, ...changes });
     }
-    this.#shown = previewed;
   };
 
   #lastSeconds: number | undefined;
   #lastPlayback: TimelineEditor["playbackStart"];
   /** What a drag held when the plan was made, see `TimelineEditor.held`. */
   #held: TimelineEditor["held"];
+  /** What was held over the timeline when the plan was made, see `TimelineEditor.tried`. */
+  #tried: TimelineEditor["tried"];
   /** When the compositor last heard what time it is, while time goes on. */
   #playingSince: number | undefined;
 
   #sendTime = (): void => {
-    const { model, frame, playbackStart, held } = this.#timeline;
+    const { model, frame, playbackStart, held, tried } = this.#timeline;
     if (!this.#ready || !model) return;
     // A drag that holds clips somewhere shows them there, at the edit it is about, and once it
     // lets go the plan of the project and the playhead come back.
-    if (!sameHeld(held, this.#held)) this.#sendPlan();
+    if (!sameHeld(held, this.#held) || tried !== this.#tried) this.#sendPlan();
+    const shown = held ?? tried;
     // Moving the playhead while playing starts playing over from there.
     const { playing: moving, rate } = this.#timeline.getSnapshot();
     // Backwards and slower than normal, the picture follows the playhead frame by frame, as when
     // people drag it: scenes cannot run backwards, and their timers would run at another speed.
-    const playing = moving && rate >= 1 && !held;
+    const playing = moving && rate >= 1 && !shown;
     const carried = playing && playbackStart && playbackStart === this.#lastPlayback;
     // What plays on under a drag is not where the picture is: once it lets go, that is a jump.
-    this.#lastPlayback = held ? undefined : playbackStart;
-    const seconds = held ? held.seconds : frame / model.rate.fps;
+    this.#lastPlayback = shown ? undefined : playbackStart;
+    const seconds = shown ? shown.seconds : frame / model.rate.fps;
     if (seconds !== this.#lastSeconds) {
       this.#lastSeconds = seconds;
       this.#noteStarting(seconds);
@@ -659,10 +675,10 @@ export class PreviewLink {
    * A video can get a smaller copy that stands in for it, see `StandIns`.
    */
   async #sendFile(id: string, again = false): Promise<void> {
-    const layers = this.#plan?.layers ?? [];
-    const used = layers.some(
-      ({ source }) => (source.kind === "image" || source.kind === "video") && source.file === id,
-    );
+    const layers = this.#plan
+      ? withShown(this.#plan, this.#shown, this.#store.getState().assets).layers
+      : [];
+    const used = layers.some((layer) => filesOfLayer(layer).includes(id));
     if (!used) return;
     const turn = (this.#sending.get(id) ?? 0) + 1;
     this.#sending.set(id, turn);

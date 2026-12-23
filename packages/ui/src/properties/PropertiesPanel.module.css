@@ -384,11 +384,17 @@
   border-color: transparent;
 }
 
+/* Where the number does not fit it is not there at all, on the line that is cut off: half of it
+   says nothing. The margin is for the focus of the swatch. */
 .color {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 12px 6px;
   min-width: 0;
+  height: calc(20px * var(--aq-size-scale));
+  overflow: clip;
+  overflow-clip-margin: 3px;
 }
 
 .swatch {
@@ -417,6 +423,18 @@
 
 .color[data-tried] .colorText {
   color: var(--aq-trial);
+}
+
+.file {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.table {
+  flex: 1;
+  width: 0;
+  min-width: 0;
 }
 
 .vector {

@@ -135,6 +135,17 @@
   gap: 6px;
 }
 
+/* A smaller heading over part of a group, on a line of its own. */
+.section {
+  grid-column: 1 / -1;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+.section:not(:first-child) {
+  margin-top: 4px;
+}
+
 /* What is only there for screen readers stays inside: out of it, it would make the tab scroll. */
 .item {
   position: relative;
@@ -213,6 +224,31 @@
 .item:hover .over,
 .item:focus-visible .over {
   opacity: 1;
+}
+
+/* The mark shows where there is one, and under the pointer where one could be. */
+.star {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  padding: 3px;
+  color: var(--aq-on-picture);
+  background: color-mix(in srgb, var(--aq-shade) 55%, transparent);
+  border: 0;
+  border-radius: 3px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.item:hover .star,
+.item:focus-visible .star,
+.star[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.star[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 .picture canvas {

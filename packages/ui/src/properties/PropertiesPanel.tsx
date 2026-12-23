@@ -2,6 +2,8 @@ import { SCENE_OBJECT_TYPES, effectsOf, isMovingImage, objectsOf } from "@animaq
 import {
   CLIP_SOUND,
   MASTER_SOUND,
+  effectOfPath,
+  effectPath,
   type ObjectDescriptor,
   type PropertySpec,
 } from "@animaquill/schema";
@@ -21,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { PopupMenu } from "../parts/Menu.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import type { ClipBox } from "../timeline/model.ts";
-import { CONTROLS, PlainValue, RowButton } from "./controls.tsx";
+import { ColorTableControl, CONTROLS, PlainValue, RowButton } from "./controls.tsx";
 import { PanControl, VolumeControl } from "./SoundControls.tsx";
 import { RecordButton } from "../keyframes/RecordButton.tsx";
 import { inspectSelection, keyEdit, writeEdit, type Blocked, type Selected } from "./inspect.ts";
@@ -96,13 +98,16 @@ const Row = memo(function Row({ rows, clip, spec, startsGroup }: RowProps) {
   const { group } = spec;
   const label = group === undefined ? name : `${groupOf(t, group)} ${name}`;
   const readOnly = blocked !== undefined;
+  const of = effectOfPath(path);
   // The volume and the pan of sound have controls of their own; the rest go by the type of value.
   const Control =
     spec.path === "audio.volume"
       ? VolumeControl
       : spec.path === "audio.pan"
         ? PanControl
-        : (CONTROLS[spec.type] ?? PlainValue);
+        : of && spec.type === "asset"
+          ? ColorTableControl
+          : (CONTROLS[spec.type] ?? PlainValue);
   /** What the playhead says when something happens, which is where the edit goes. */
   const now = () => rows.inspect(clip, spec) ?? inspected;
 
@@ -145,6 +150,15 @@ const Row = memo(function Row({ rows, clip, spec, startsGroup }: RowProps) {
             else properties.commit([writeEdit(clip, current, time, value)]);
           }}
           onCancel={() => properties.cancel()}
+          // The screen behind somebody is what they look for, so it shows while they pick its color.
+          {...(of?.parameter === "color" &&
+            rows.keysOut(clip, of.effect) && {
+              onPick: () => {
+                const tolerance = effectPath(of.effect, "tolerance");
+                properties.preview([{ owner: { clip }, path: tolerance, op: "set", value: 0 }]);
+                return () => properties.cancel();
+              },
+            })}
         />
         <RowButtons
           rows={rows}

@@ -81,9 +81,9 @@ test("lists the effects by what they do, finds them, and moves the one under the
   await open(page);
   const groups = panel(page).getByRole("group");
   await expect(groups.nth(0)).toHaveAccessibleName("调色");
-  await expect(groups.nth(1)).toHaveAccessibleName("模糊");
-  await expect(groups.nth(2)).toHaveAccessibleName("变形");
-  await expect(groups.nth(0).getByRole("option")).toHaveCount(4);
+  await expect(groups.nth(1)).toHaveAccessibleName("模糊和锐化");
+  await expect(groups.nth(2)).toHaveAccessibleName("外形");
+  await expect(groups.nth(0).getByRole("option")).toHaveCount(7);
   // How to use them is not written over them.
   await expect(panel(page).getByText(/拖到时间轴|点一个效果|也可以先选中/)).toHaveCount(0);
   await panel(page).screenshot(shot("effects-panel.png"));

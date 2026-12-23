@@ -409,6 +409,36 @@ describe("a preview", () => {
     expect(ofType("channels")[0]?.channels["transform.x"]).toMatchObject({ kind: "curve" });
   });
 
+  it("has the file of an effect that people try out, and gives it to the compositor", async () => {
+    const hash = `sha256-${"A".repeat(43)}=`;
+    const file = new Blob(["LUT"]);
+    const { hello, preview, ofType, run, fromCompositor } = setup(undefined, {
+      files: new Map([[hash, file]]),
+    });
+    run({
+      type: "asset.add",
+      params: { id: "film", asset: { kind: "other", path: "assets/film.cube", hash } },
+    } as CommandCall);
+    const add = { timeline: "main", clip: "c", id: "fx", type: "lut" };
+    run({ type: "effect.add", params: add } as CommandCall);
+    hello();
+    // Nothing of the project goes to the code in there before something takes it.
+    fromCompositor({ type: "needs", id: hash });
+    preview(showing({ "effect.fx.file": { asset: "film" } }));
+    expect(ofType("channels").at(-1)).toEqual({
+      type: "channels",
+      layer: "c",
+      channels: {},
+      files: { "effect.fx.file": hash },
+    });
+    await Promise.resolve();
+    expect(ofType("file")).toEqual([]);
+    fromCompositor({ type: "needs", id: hash });
+    await vi.waitFor(() => expect(ofType("file")).toEqual([{ type: "file", id: hash, file }]));
+    preview(new Map());
+    expect(ofType("channels").at(-1)?.files).toEqual({ "effect.fx.file": null });
+  });
+
   it("takes a property away that the preview takes away", () => {
     const { hello, preview, ofType } = setup();
     hello();

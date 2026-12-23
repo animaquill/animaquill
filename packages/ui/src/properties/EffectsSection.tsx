@@ -20,6 +20,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { effectName } from "../resources/effects.ts";
+import { cannotDrawEffect } from "../resources/graphics.ts";
 import { formatTimecode, frameContaining, frameTime, parseTimecode } from "../timeline/frames.ts";
 import { RowButton } from "./controls.tsx";
 import styles from "./PropertiesPanel.module.css";
@@ -355,6 +356,9 @@ export function EffectsSection({
                           );
                         })()
                       : null}
+                    {cannotDrawEffect(type) && (
+                      <p className={styles.effectMissing}>{t("effect.noGraphics")}</p>
+                    )}
                     {/* The equalizer has its numbers under its graph, a band to a row. */}
                     {known ? (
                       type === "eq" ? null : (

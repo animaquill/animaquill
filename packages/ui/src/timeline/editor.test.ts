@@ -1750,6 +1750,15 @@ describe("transitions from their tab", () => {
     expect(editor.showTransitionDrop(at(10.5), fade)).toBe(true);
     // What it would take of the clip lights up: as long as it comes, from the start.
     expect(editor.preview?.transitionDrop).toMatchObject({ start: 10, end: 10.5 });
+    // The picture shows it there already, and the project has nothing of it.
+    const tried = editor.tried;
+    expect(tried?.state.timelines["main"]?.clips["c"]?.enter).toMatchObject({ type: "fade" });
+    expect(tried?.seconds).toBeGreaterThan(10);
+    expect(tried?.seconds).toBeLessThan(10.5);
+    expect(main().clips["c"]?.enter).toBeUndefined();
+    editor.showTransitionDrop(undefined);
+    expect(editor.tried).toBeUndefined();
+    expect(editor.showTransitionDrop(at(10.5), fade)).toBe(true);
     expect(editor.dropTransition(at(10.5), push)).toBe(true);
     expect(editor.preview).toBeUndefined();
     expect(main().clips["c"]?.enter).toEqual({ type: "push", duration: "0.5" });
