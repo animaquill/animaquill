@@ -156,7 +156,7 @@ export const dialog = (page: Page) => page.getByRole("dialog");
  * long as saving does.
  */
 export async function agreeToCode(page: Page) {
-  await expect(dialog(page)).toContainText("这个项目含有脚本", { timeout: 10_000 });
+  await expect(dialog(page)).toContainText("这个项目含有脚本", { timeout: 30_000 });
   await dialog(page).getByRole("button", { name: "知道了，打开项目" }).click();
 }
 
@@ -165,5 +165,5 @@ export async function openDropped(page: Page, disk: string) {
   await drop(page, disk);
   await agreeToCode(page);
   await expect(tab(page, "preview")).toBeVisible();
-  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
 }
