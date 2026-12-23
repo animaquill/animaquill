@@ -1,12 +1,15 @@
-.dialog,
+/*
+ * The frame and the foot of a dialog that lays itself out (`wide`, `content`, `buttons`), and what
+ * the questions of the editor have in theirs. New dialogs are made of `parts/Dialog.tsx`.
+ */
 .wide {
-  width: min(420px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - 32px));
   margin: 96px auto auto;
   padding: 0;
   color: var(--aq-text);
   background: var(--aq-bg-menu);
-  border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border: 0;
+  border-radius: var(--aq-radius-dialog);
   box-shadow: var(--aq-shadow);
 }
 
@@ -17,33 +20,24 @@
 }
 
 @media (max-height: 640px) {
-  .dialog,
   .wide {
     margin-top: 16px;
-  }
-
-  .wide {
     max-height: calc(100dvh - 32px);
   }
 }
 
-.wide {
-  width: min(560px, calc(100vw - 32px));
-}
-
-.dialog::backdrop,
 .wide::backdrop {
   background: var(--aq-backdrop);
 }
 
 .content {
-  padding: 16px;
+  padding: 18px 20px 16px;
 }
 
 .content h2 {
   margin: 0 0 10px;
   color: var(--aq-text-strong);
-  font-size: var(--aq-font-14);
+  font-size: var(--aq-font-15);
   font-weight: 600;
 }
 
@@ -52,8 +46,9 @@
   color: var(--aq-text-muted);
 }
 
-.content p.hint {
-  margin-top: -4px;
+.hint {
+  margin: 8px 0 0;
+  color: var(--aq-text-muted);
   font-size: var(--aq-font-12);
 }
 
@@ -64,8 +59,8 @@
   color: var(--aq-text-strong);
   font: inherit;
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-accent);
-  border-radius: 3px;
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-control);
   outline: 0;
 }
 
@@ -87,24 +82,13 @@
   color: var(--aq-text);
 }
 
-.field select {
-  min-width: 0;
-  padding: 3px 6px;
-  color: var(--aq-text-strong);
-  font: inherit;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: 3px;
-}
-
 /* What is lost for good where people go on. */
 .warning {
   margin: 0 0 12px;
   padding: 8px 10px;
   color: var(--aq-text);
-  background: color-mix(in srgb, var(--aq-danger) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--aq-danger) 55%, transparent);
-  border-radius: 4px;
+  background: var(--aq-danger-soft);
+  border-radius: var(--aq-radius-control);
 }
 
 .notes {
@@ -118,7 +102,7 @@
   margin-top: 4px;
 }
 
-.content .list h3 {
+.list h3 {
   margin: 0 0 4px;
   color: var(--aq-text);
   font-size: var(--aq-font-12);
@@ -135,7 +119,7 @@
   overflow-wrap: anywhere;
   list-style: none;
   background: var(--aq-bg-input);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .list li + li {
@@ -145,7 +129,10 @@
 /* A line that shows where something is, and leaves the dialog open. */
 .link {
   padding: 0;
-  color: var(--aq-match);
+  color: var(--aq-link);
+  text-decoration: underline;
+  text-decoration-color: var(--aq-you-line);
+  text-underline-offset: 3px;
   font: inherit;
   text-align: start;
   background: none;
@@ -158,38 +145,12 @@
   text-decoration: underline;
 }
 
-.content .detail {
+.detail {
   overflow: hidden;
+  color: var(--aq-text-muted);
   font-size: var(--aq-font-12);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.bar {
-  display: block;
-  width: 100%;
-  height: 6px;
-  margin-bottom: 12px;
-  overflow: hidden;
-  background: var(--aq-bg-input);
-  border: 0;
-  border-radius: 3px;
-  accent-color: var(--aq-accent);
-}
-
-.bar::-webkit-progress-bar {
-  background: var(--aq-bg-input);
-}
-
-.bar::-webkit-progress-value {
-  background: var(--aq-accent);
-}
-
-.amount {
-  flex: 1;
-  align-self: center;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
 }
 
 .buttons {
@@ -207,29 +168,24 @@
 }
 
 .stack button {
-  padding: 6px 12px;
-  color: var(--aq-text);
+  justify-content: flex-start;
+  height: auto;
+  min-height: 30px;
+  padding: 5px 12px;
   text-align: left;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.stack .primary {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-  border-color: var(--aq-accent);
+  white-space: normal;
 }
 
 /* Many ways out wrap to another line, each in one piece. */
 .buttons button {
   white-space: nowrap;
-  padding: 4px 14px;
-  color: var(--aq-text);
-  background: var(--aq-bg-input);
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 14px;
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -239,7 +195,7 @@
 }
 
 .buttons .danger {
-  color: var(--aq-on-accent);
+  color: var(--aq-on-danger);
   background: var(--aq-danger);
 }
 

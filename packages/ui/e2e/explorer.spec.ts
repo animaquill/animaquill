@@ -292,7 +292,7 @@ test("takes away something in use only after saying where, and with its clips", 
   await expect(dialog).toContainText("时间轴上有 1 处用到它，删除会把这些片段一起删掉。可以撤销。");
   await expect(dialog.getByRole("button", { name: "取消" })).toBeFocused();
   const together = dialog.getByRole("button", { name: "一起删除" });
-  await expect(together).toHaveClass(/danger/);
+  await expect(together).toHaveAttribute("data-kind", "danger");
   const place = dialog.getByRole("listitem");
   await expect(place).toHaveText([/^.+ · 音频 1 · 旁白，0:00$/]);
   await dialog.screenshot(shot("explorer-remove.png"));

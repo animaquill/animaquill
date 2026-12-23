@@ -1,26 +1,30 @@
-/* Dockview's dark theme, in the colors of the rest of the editor. */
+/*
+ * Dockview's dark theme, in the colors of the rest of the editor. Panels are flat, with 2 pixels of
+ * the bed between them. That is the line of dockview, not its gap: the gap is shared out among the
+ * panels in fractions of a pixel, and what is drawn on a canvas gets soft.
+ */
 :root .dockview-theme-dark {
   --dv-group-view-background-color: var(--aq-bg-panel);
-  --dv-tabs-and-actions-container-background-color: var(--aq-bg-chrome);
+  --dv-tabs-and-actions-container-background-color: var(--aq-bg-panel);
   --dv-tabs-and-actions-container-font-size: var(--aq-font-13);
-  --dv-tabs-and-actions-container-height: calc(35px * var(--aq-size-scale));
+  --dv-tabs-and-actions-container-height: calc(34px * var(--aq-size-scale));
   --dv-activegroup-visiblepanel-tab-background-color: var(--aq-bg-panel);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--aq-bg-chrome);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--aq-bg-panel);
   --dv-inactivegroup-visiblepanel-tab-background-color: var(--aq-bg-panel);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--aq-bg-chrome);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--aq-bg-panel);
   --dv-activegroup-visiblepanel-tab-color: var(--aq-text-strong);
   --dv-activegroup-hiddenpanel-tab-color: var(--aq-text-muted);
   --dv-inactivegroup-visiblepanel-tab-color: var(--aq-text);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--aq-text-muted);
-  --dv-tab-divider-color: var(--aq-border);
-  --dv-separator-border: var(--aq-border);
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: var(--aq-bg-bed);
   --dv-sash-color: transparent;
-  --dv-active-sash-color: var(--aq-accent);
+  --dv-active-sash-color: var(--aq-you);
   --dv-active-sash-transition-delay: 0.1s;
-  --dv-drag-over-background-color: color-mix(in srgb, var(--aq-accent) 25%, transparent);
-  --dv-drag-over-border-color: var(--aq-accent);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--aq-you) 25%, transparent);
+  --dv-drag-over-border-color: var(--aq-you);
   --dv-icon-hover-background-color: var(--aq-bg-hover);
-  --dv-dropdown-border-radius: 6px;
+  --dv-dropdown-border-radius: var(--aq-radius-card);
   --dv-tabs-container-scrollbar-color: var(--aq-scrollbar);
   --dv-scrollbar-background-color: var(--aq-scrollbar);
 }
@@ -35,9 +39,44 @@
   scrollbar-width: none;
 }
 
-/* The accent line shows which group has the focus. */
+.dv-groupview .dv-tab:hover:not(.dv-active-tab) {
+  color: var(--aq-text-strong);
+  background-color: var(--aq-bg-hover);
+}
+
+/* A line under the tab that shows, as under every row of tabs: bright in the group people work in. */
+.dv-groupview .dv-tab.dv-active-tab {
+  background-image: linear-gradient(var(--aq-border-strong) 0 0);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: calc(100% - 20px) 2px;
+}
+
 .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
-  box-shadow: inset 0 1px 0 var(--aq-accent);
+  background-image: linear-gradient(var(--aq-on) 0 0);
+}
+
+:root
+  .dv-split-view-container.dv-horizontal
+  > .dv-view-container
+  > .dv-view:not(:first-child)::before {
+  width: 2px;
+}
+
+:root
+  .dv-split-view-container.dv-vertical
+  > .dv-view-container
+  > .dv-view:not(:first-child)::before {
+  height: 2px;
+}
+
+:root .dv-groupview .dv-tabs-container > .dv-tab:focus-visible {
+  outline: 2px solid var(--aq-you);
+  outline-offset: -2px;
+}
+
+:root .dv-groupview .dv-tabs-container > .dv-tab:focus-visible::after {
+  content: none;
 }
 
 .aq-dock {
@@ -66,13 +105,28 @@
 }
 
 :root .dv-tabs-container-vertical .dv-tab {
+  position: relative;
   padding: 0;
+  background: none;
+  isolation: isolate;
   /* What a tab shows goes by how wide it is right now, see PanelTab.module.css. */
   container-type: inline-size;
 }
 
-:root .dv-tabs-container-vertical .dv-tab::before {
-  display: none;
+/* What lights an icon up lies inside its place in the strip, which is as wide as the strip. */
+:root .dv-groupview .dv-tabs-container.dv-tabs-container-vertical > .dv-tab::before {
+  position: absolute;
+  inset: 1px 4px;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  content: "";
+  background: none;
+  border-radius: var(--aq-radius-control);
+}
+
+:root .dv-groupview .dv-tabs-container.dv-tabs-container-vertical > .dv-tab:hover::before {
+  background: var(--aq-bg-hover);
 }
 
 :root .dv-groupview .dv-tabs-and-actions-container.dv-groupview-header-vertical {
@@ -82,19 +136,36 @@
 }
 
 .dv-groupview-header-left > .dv-tabs-and-actions-container {
-  border-right: 1px solid var(--aq-border);
+  border-right: 2px solid var(--aq-bg-bed);
 }
 
 .dv-groupview-header-right > .dv-tabs-and-actions-container {
-  border-left: 1px solid var(--aq-border);
+  border-left: 2px solid var(--aq-bg-bed);
 }
 
-.dv-groupview-header-left.dv-active-group .dv-tab.dv-active-tab {
-  box-shadow: inset 2px 0 0 var(--aq-accent);
+/* The icon of the tab that shows is held down, instead of a line under it. */
+:root
+  .dv-groupview
+  > .dv-tabs-and-actions-container
+  .dv-tabs-container.dv-tabs-container-vertical
+  > .dv-tab {
+  background: none;
 }
 
-.dv-groupview-header-right.dv-active-group .dv-tab.dv-active-tab {
-  box-shadow: inset -2px 0 0 var(--aq-accent);
+:root
+  .dv-groupview
+  > .dv-tabs-and-actions-container
+  .dv-tabs-container.dv-tabs-container-vertical
+  > .dv-tab.dv-active-tab {
+  color: var(--aq-text-strong);
+}
+
+:root
+  .dv-groupview
+  > .dv-tabs-and-actions-container
+  .dv-tabs-container.dv-tabs-container-vertical
+  > .dv-tab.dv-active-tab::before {
+  background: var(--aq-bg-selected);
 }
 
 /*
@@ -119,7 +190,7 @@
   > .dv-tabs-and-actions-container
   > * {
   width: var(--aq-strip-icons);
-  background: var(--aq-bg-chrome);
+  background: var(--aq-bg-panel);
   transition: width 0.12s ease;
 }
 
@@ -237,13 +308,20 @@
  * Folded up, no icon of the strip stands out as the one that shows: what it showed is out of the
  * way, as in VS Code, and a click on it brings it back.
  */
-.dv-groupview:has(> .dv-tabs-and-actions-container [data-collapsed="true"])
+:root
+  .dv-groupview:has(> .dv-tabs-and-actions-container [data-collapsed="true"])
   > .dv-tabs-and-actions-container
   .dv-tabs-container
   > .dv-tab.dv-active-tab {
   color: var(--dv-activegroup-hiddenpanel-tab-color);
-  background-color: var(--dv-activegroup-hiddenpanel-tab-background-color);
-  box-shadow: none;
+}
+
+:root
+  .dv-groupview:has(> .dv-tabs-and-actions-container [data-collapsed="true"])
+  > .dv-tabs-and-actions-container
+  .dv-tabs-container.dv-tabs-container-vertical
+  > .dv-tab.dv-active-tab:not(:hover)::before {
+  background: none;
 }
 
 /* Where the tabs go when the empty part of their strip is let go here. */
@@ -251,7 +329,7 @@
   position: fixed;
   z-index: 2000;
   box-sizing: border-box;
-  background: color-mix(in srgb, var(--aq-accent) 30%, transparent);
-  border: 2px solid var(--aq-accent);
+  background: color-mix(in srgb, var(--aq-you) 30%, transparent);
+  border: 2px solid var(--aq-you);
   pointer-events: none;
 }

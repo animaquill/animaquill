@@ -2,11 +2,10 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
+  font-size: var(--aq-font-11);
   background: var(--aq-bg-chrome);
-  border-top: 1px solid var(--aq-border);
 }
 
 .spacer {
@@ -24,7 +23,7 @@
   font: inherit;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -55,17 +54,18 @@
 }
 
 .keepCopy {
-  min-height: 26px;
+  height: calc(26px * var(--aq-size-scale));
   padding: 0 12px;
   color: var(--aq-on-accent);
   font: inherit;
   background: var(--aq-accent);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .info {
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: default;
@@ -103,7 +103,7 @@
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -120,17 +120,17 @@
 }
 
 .choice[aria-checked="true"] {
-  background: var(--aq-accent);
+  background: var(--aq-bg-selected);
 }
 
 .choice[aria-checked="true"],
 .choice[aria-checked="true"] span {
-  color: var(--aq-on-accent);
+  color: var(--aq-text-strong);
 }
 
 .recording {
   margin-right: 4px;
-  color: var(--aq-timeline-playhead);
+  color: var(--aq-recording);
 }
 
 .export {
@@ -146,8 +146,8 @@
   overflow: hidden;
   background: var(--aq-bg-input);
   border: 0;
-  border-radius: 2px;
-  accent-color: var(--aq-accent);
+  border-radius: var(--aq-radius-clip);
+  accent-color: var(--aq-on);
 }
 
 .exportBar::-webkit-progress-bar {
@@ -155,7 +155,7 @@
 }
 
 .exportBar::-webkit-progress-value {
-  background: var(--aq-accent);
+  background: var(--aq-on);
 }
 
 .exportText {
@@ -177,7 +177,7 @@
   color: inherit;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -191,7 +191,7 @@
   font: inherit;
   background: var(--aq-accent);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 

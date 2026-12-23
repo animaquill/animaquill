@@ -92,31 +92,27 @@ test("opens with the editing layout", async ({ page }) => {
   await expect(page.locator("footer").getByRole("button", { name: "测试项目" })).toBeVisible();
 });
 
-test("the title bar has the search in the middle and the layouts on the right", async ({
+test("the title bar has the layouts in the middle, and search, settings and export on the right", async ({
   page,
 }) => {
-  const bar = await box(page.locator("header").first());
-  const search = await box(page.getByRole("button", { name: "命令面板" }));
-  expect(Math.abs(search.x + search.width / 2 - (bar.x + bar.width / 2))).toBeLessThan(2);
-  const layouts = await box(layoutMenu(page, "剪辑"));
-  expect(layouts.x).toBeGreaterThan(search.x + search.width);
-  // Right of it only the settings.
-  const end = await page
-    .locator("header")
-    .first()
-    .getByRole("button")
-    .evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const { left, right } = button.getBoundingClientRect();
-        return { name: button.getAttribute("aria-label") ?? button.textContent ?? "", left, right };
-      }),
-    );
-  const layoutButton = end.find(({ name }) => name === "布局：剪辑");
-  if (!layoutButton) throw new Error("No layout menu");
-  const after = end.filter(({ left }) => left >= layoutButton.right - 1);
-  for (const { name } of after) expect(name).toBe("设置");
-  const last = after.at(-1) ?? layoutButton;
-  expect(last.right).toBeGreaterThan(bar.x + bar.width - 20);
+  const header = page.locator("header").first();
+  const bar = await box(header);
+  // The row of layouts and the button after it for one's own, in the middle of the window.
+  const row = await box(header.getByRole("radiogroup", { name: "布局" }));
+  const more = await box(layoutMenu(page, "剪辑"));
+  const middle = (row.x + more.x + more.width) / 2;
+  expect(Math.abs(middle - (bar.x + bar.width / 2))).toBeLessThan(2);
+  const end = [
+    header.getByRole("button", { name: "命令面板" }),
+    header.getByRole("button", { name: "设置" }),
+    header.getByRole("button", { name: "导出" }),
+  ];
+  const boxes = await Promise.all(end.map((button) => box(button)));
+  const xs = boxes.map(({ x }) => x);
+  expect(xs).toEqual(xs.toSorted((a, b) => a - b));
+  expect(xs[0]).toBeGreaterThan(more.x + more.width);
+  const last = boxes.at(-1)!;
+  expect(last.x + last.width).toBeGreaterThan(bar.x + bar.width - 20);
   // Its menu opens towards the window, not past its edge.
   await layoutMenu(page, "剪辑").click();
   const menu = await box(page.getByRole("menu"));
@@ -1179,15 +1175,18 @@ test.describe("tabs down a side", () => {
     await expect(tabButton(page, "assets")).toHaveAttribute("aria-expanded", "true");
     await expect(tabButton(page, "files")).not.toHaveAttribute("aria-expanded");
     // The icon of what shows stands out in the group in use, and not once that is folded up.
-    const shadow = () =>
-      tabButton(page, "assets").evaluate((element) => getComputedStyle(element).boxShadow);
+    const NOTHING = "rgba(0, 0, 0, 0)";
+    const lit = () =>
+      tabButton(page, "assets").evaluate(
+        (element) => getComputedStyle(element, "::before").backgroundColor,
+      );
     await content(page, "assets").click({ position: { x: 100, y: 300 } });
-    expect(await shadow()).not.toBe("none");
+    expect(await lit()).not.toBe(NOTHING);
     await tab(page, "assets").click({ button: "right" });
     await item("收起这一组").click();
     await expect(content(page, "assets")).toBeHidden();
     await expect(tabButton(page, "assets")).toHaveAttribute("aria-expanded", "false");
-    expect(await shadow()).toBe("none");
+    expect(await lit()).toBe(NOTHING);
     await tab(page, "assets").click({ button: "right" });
     await item("展开这一组").click();
     await expect(content(page, "assets")).toBeVisible();

@@ -1,9 +1,10 @@
 .shell {
   display: grid;
-  grid-template-rows: calc(35px * var(--aq-size-scale)) minmax(0, 1fr) calc(
+  grid-template-rows: calc(38px * var(--aq-size-scale)) minmax(0, 1fr) calc(
       22px * var(--aq-size-scale)
     );
   height: 100%;
+  background: var(--aq-bg-bed);
 }
 
 .body {
@@ -47,14 +48,7 @@
 
 .crashed div {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
-}
-
-.crashed button {
-  padding: 6px 14px;
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-  border: 0;
-  border-radius: 2px;
-  cursor: pointer;
 }

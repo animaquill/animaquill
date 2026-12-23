@@ -97,7 +97,7 @@ const context = canvas.getContext("2d", { alpha: false });
 if (!context) throw new Error("No 2D context");
 const draw = context;
 
-Object.assign(document.documentElement.style, { height: "100%", background: "#000" });
+Object.assign(document.documentElement.style, { height: "100%", background: "transparent" });
 Object.assign(document.body.style, {
   height: "100%",
   margin: "0",

@@ -3,6 +3,7 @@ import { I18nextProvider } from "react-i18next";
 import type { i18n } from "i18next";
 import { OpeningView } from "./OpeningView.tsx";
 import { DockArea } from "../dock/DockArea.tsx";
+import { Button } from "../parts/Button.tsx";
 import { PlaybackClock } from "../timeline/PlaybackClock.tsx";
 import type { Workbench } from "../workbench/workbench.ts";
 import { CommandPaletteView } from "./CommandPaletteView.tsx";
@@ -46,28 +47,22 @@ class AppBoundary extends Component<{ workbench: Workbench; children: ReactNode 
         <h1>{t("app.crashed")}</h1>
         <p>{t("app.crashedHint")}</p>
         <div>
-          <button type="button" onClick={() => location.reload()}>
+          <Button kind="primary" onClick={() => location.reload()}>
             {t("app.reload")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void layout.forget().finally(() => location.reload())}
-          >
+          </Button>
+          <Button onClick={() => void layout.forget().finally(() => location.reload())}>
             {t("app.resetAndReload")}
-          </button>
+          </Button>
           {/* The project opens again after a reload, so if it is the cause this is the way out. */}
           {session.store && (
-            <button
-              type="button"
-              onClick={() => void session.close().finally(() => location.reload())}
-            >
+            <Button onClick={() => void session.close().finally(() => location.reload())}>
               {t("app.closeAndReload")}
-            </button>
+            </Button>
           )}
           {caught && (
-            <button type="button" onClick={() => void workbench.copyReport(caught.report)}>
+            <Button onClick={() => void workbench.copyReport(caught.report)}>
               {t("diagnostics.copy")}
-            </button>
+            </Button>
           )}
         </div>
       </div>

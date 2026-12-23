@@ -1,24 +1,46 @@
-import {
-  ChevronDown,
-  Feather,
-  LayoutDashboard,
-  Menu as MenuIcon,
-  Search,
-  Settings,
-} from "lucide-react";
+import { ChevronDown, Menu as MenuIcon, Redo2, Search, Settings, Undo2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { Button, IconButton } from "../parts/Button.tsx";
+import { Logo } from "../parts/Logo.tsx";
+import { Menu, PopupMenu } from "../parts/Menu.tsx";
+import { Segmented } from "../parts/Segmented.tsx";
 import { TrialStatus } from "../properties/TrialStatus.tsx";
 import { formatCombo } from "../workbench/keys.ts";
+import { layouts as presets } from "../workbench/layouts.ts";
 import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
-import { Menu, PopupMenu } from "../parts/Menu.tsx";
 import styles from "./TitleBar.module.css";
 
 const MENUS = ["file", "edit", "view", "timeline", "help"] as const;
 
+/** Undo and redo, which say what they are for and go grey when there is nothing to take back. */
+function History({ shortcutOf }: { readonly shortcutOf: (id: string) => string | undefined }) {
+  const { actions, trials } = useWorkbench();
+  const { t } = useTranslation();
+  useSyncExternalStore(trials.subscribe, trials.getSnapshot);
+  return [
+    { id: "edit.undo", Icon: Undo2 },
+    { id: "edit.redo", Icon: Redo2 },
+  ].map(({ id, Icon }) => {
+    const action = actions.get(id);
+    if (!action) return null;
+    return (
+      <IconButton
+        key={id}
+        label={action.title(t)}
+        shortcut={shortcutOf(id)}
+        disabled={action.enabled?.() === false}
+        onClick={() => actions.perform(action, "menu")}
+      >
+        <Icon size={16} aria-hidden />
+      </IconButton>
+    );
+  });
+}
+
 export function TitleBar() {
   const workbench = useWorkbench();
-  const { keybindings } = workbench;
+  const { keybindings, chat } = workbench;
   const { layout, layouts } = useLayout();
   const { store } = useSession();
   const project = useProject(store);
@@ -33,6 +55,7 @@ export function TitleBar() {
     workbench.attention.subscribe,
     workbench.attention.getSnapshot,
   );
+  const isAiAtWork = useSyncExternalStore(chat.subscribe, () => chat.runningCount > 0);
   useEffect(() => {
     const title = name ? `${name} - AnimaQuill` : "AnimaQuill";
     document.title = attention ? `● ${title}` : title;
@@ -61,13 +84,19 @@ export function TitleBar() {
   const paletteShortcut = shortcutOf("view.commandPalette");
   const settingsShortcut = shortcutOf("settings.open");
   const layoutName = layouts.find((choice) => choice.id === layout)?.title(t) ?? "";
+  const isPreset = presets.some(({ id }) => id === layout);
+  const exportVideo = workbench.actions.get("project.exportVideo");
 
   return (
     <header className={styles.bar}>
       <div className={styles.brand} data-title-part="">
-        <Feather size={16} />
-        <span className={styles.brandName}>AnimaQuill</span>
-        <small className={styles.version}>{workbench.version}</small>
+        <Logo lit={isAiAtWork} {...(store && { label: "AnimaQuill" })} />
+        {!store && (
+          <>
+            <span className={styles.brandName}>AnimaQuill</span>
+            <small className={styles.version}>{workbench.version}</small>
+          </>
+        )}
       </div>
       <div className={styles.menus}>
         {MENUS.map((menu) => (
@@ -105,49 +134,64 @@ export function TitleBar() {
           onClose={() => setCompact(undefined)}
         />
       )}
-      <div className={styles.middle}>
-        <button
-          type="button"
-          className={styles.search}
-          aria-label={t("palette.title")}
-          {...(paletteShortcut ? { "aria-keyshortcuts": paletteShortcut } : {})}
-          onClick={() => workbench.palette.toggle()}
-        >
-          <Search size={14} />
-          <span>{t("palette.title")}</span>
-          {paletteShortcut && <kbd aria-hidden="true">{paletteShortcut}</kbd>}
-        </button>
-      </div>
-      <div className={styles.end}>
-        {store && <TrialStatus />}
-        {store && (
+      {store && (
+        <div className={styles.history}>
+          <History shortcutOf={shortcutOf} />
+        </div>
+      )}
+      {store && (
+        <div className={styles.middle} data-custom={isPreset ? undefined : ""}>
+          <Segmented
+            label={t("layout.choose")}
+            bare
+            className={styles.layouts}
+            value={layout}
+            options={presets.map((preset) => ({ id: preset.id, label: preset.title(t) }))}
+            onChange={(id) => workbench.layout.switchLayout(id)}
+          />
+          {/* People's own layouts, and what can be done with the one that is there. */}
           <Menu
             label={t("layout.current", { name: layoutName })}
             triggerClassName={styles.layoutButton}
             trigger={
               <>
-                <LayoutDashboard size={14} />
                 <span className={styles.layoutName}>{layoutName}</span>
-                <ChevronDown size={12} />
+                <ChevronDown size={13} aria-hidden />
               </>
             }
             groups={() => menuOf("layout")}
-            align="end"
           />
-        )}
-        <button
-          type="button"
-          className={styles.settings}
-          aria-label={t("settings.title")}
-          title={
-            settingsShortcut ? `${t("settings.title")} (${settingsShortcut})` : t("settings.title")
-          }
+        </div>
+      )}
+      <div className={styles.end}>
+        {store && <TrialStatus />}
+        <IconButton
+          label={t("palette.title")}
+          shortcut={paletteShortcut}
+          {...(paletteShortcut ? { "aria-keyshortcuts": paletteShortcut } : {})}
+          onClick={() => workbench.palette.toggle()}
+        >
+          <Search size={16} aria-hidden />
+        </IconButton>
+        <IconButton
+          label={t("settings.title")}
+          shortcut={settingsShortcut}
           {...(settingsShortcut ? { "aria-keyshortcuts": settingsShortcut } : {})}
           data-testid="title-settings"
           onClick={() => workbench.openSettings()}
         >
-          <Settings size={15} />
-        </button>
+          <Settings size={16} aria-hidden />
+        </IconButton>
+        {store && exportVideo && (
+          <Button
+            kind="primary"
+            className={styles.export}
+            data-testid="title-export"
+            onClick={() => workbench.actions.perform(exportVideo, "menu")}
+          >
+            {t("export.video.short")}
+          </Button>
+        )}
       </div>
     </header>
   );

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { DialogFrame, useNarrow } from "../settings/shell.tsx";
+import { Segmented } from "../parts/Segmented.tsx";
 import settings from "../settings/Settings.module.css";
 import { toolName } from "../workbench/tool-activity.ts";
 import { hasInstructions } from "./AgentsGroup.tsx";
@@ -408,23 +409,15 @@ function LocalAiGuide() {
                 {tool !== "cursor" && tool !== "other" && (
                   <span className={styles.systemLine}>
                     {t("localAi.guide.system")}
-                    <span
-                      className={settings.segmented}
-                      role="radiogroup"
-                      aria-label={t("localAi.guide.system")}
-                    >
-                      {GUIDE_SYSTEMS.map((each) => (
-                        <button
-                          key={each}
-                          type="button"
-                          role="radio"
-                          aria-checked={each === system}
-                          onClick={() => setSystem(each)}
-                        >
-                          {t(`localAi.guide.systems.${each}`)}
-                        </button>
-                      ))}
-                    </span>
+                    <Segmented
+                      label={t("localAi.guide.system")}
+                      value={system}
+                      options={GUIDE_SYSTEMS.map((id) => ({
+                        id,
+                        label: t(`localAi.guide.systems.${id}`),
+                      }))}
+                      onChange={setSystem}
+                    />
                   </span>
                 )}
               </div>

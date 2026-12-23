@@ -14,7 +14,7 @@
   color: var(--aq-on-trial);
   font-size: var(--aq-font-11);
   background: var(--aq-trial);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   pointer-events: none;
 }
 
@@ -30,7 +30,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   background: var(--aq-bg-input);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   pointer-events: none;
 }
 
@@ -49,8 +49,10 @@
 .picture {
   flex: 1;
   min-width: 0;
-  background: var(--aq-picture-backdrop);
+  /* Around the picture its page paints nothing; seen through only where the page has this scheme. */
+  background: var(--aq-bg-stage);
   border: 0;
+  color-scheme: light;
 
   /* Focus inside a frame takes the keyboard away from the editor, and clicks never reach it. */
   pointer-events: none;
@@ -65,7 +67,6 @@
   height: calc(34px * var(--aq-size-scale));
   padding: 0 8px;
   background: var(--aq-bg-panel);
-  border-top: 1px solid var(--aq-border);
 }
 
 .buttons {
@@ -79,11 +80,12 @@
   display: flex;
   gap: 6px;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
 .time output {
-  color: var(--aq-timeline-playhead);
+  color: var(--aq-now);
   font-weight: 600;
 }
 

@@ -1,5 +1,9 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button as ButtonPart } from "../parts/Button.tsx";
+import { Segmented as SegmentedPart } from "../parts/Segmented.tsx";
+import { Select } from "../parts/Select.tsx";
+import { Switch } from "../parts/Switch.tsx";
 import type { SettingId } from "./registry.ts";
 import styles from "./Settings.module.css";
 
@@ -62,76 +66,29 @@ export interface Option<T extends string> {
   readonly label: string;
 }
 
-/** A choice of a few, side by side. */
-export function Segmented<T extends string>(props: {
+interface OptionsProps<T extends string> {
   readonly label: string;
   readonly value: T;
   readonly options: readonly Option<T>[];
   readonly onChange: (value: T) => void;
   readonly disabled?: boolean;
-}) {
-  return (
-    <span className={styles.segmented} role="radiogroup" aria-label={props.label}>
-      {props.options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={option.value === props.value}
-          disabled={props.disabled}
-          onClick={() => props.onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </span>
-  );
+}
+
+const named = <T extends string>(options: readonly Option<T>[]) =>
+  options.map(({ value, label }) => ({ id: value, label }));
+
+/** A choice of a few, side by side. */
+export function Segmented<T extends string>(props: OptionsProps<T>) {
+  return <SegmentedPart {...props} options={named(props.options)} />;
 }
 
 /** A choice of more, as a list to drop down. */
-export function Choice<T extends string>(props: {
-  readonly label: string;
-  readonly value: T;
-  readonly options: readonly Option<T>[];
-  readonly onChange: (value: T) => void;
-  readonly disabled?: boolean;
-}) {
-  return (
-    <select
-      className={styles.select}
-      aria-label={props.label}
-      value={props.value}
-      disabled={props.disabled}
-      onChange={(event) => props.onChange(event.target.value as T)}
-    >
-      {props.options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
+export function Choice<T extends string>(props: OptionsProps<T>) {
+  return <Select {...props} options={named(props.options)} className={styles.select} />;
 }
 
 /** On or off. */
-export function Toggle(props: {
-  readonly label: string;
-  readonly checked: boolean;
-  readonly onChange: (on: boolean) => void;
-  readonly disabled?: boolean;
-}) {
-  return (
-    <input
-      type="checkbox"
-      role="switch"
-      className={styles.switch}
-      aria-label={props.label}
-      checked={props.checked}
-      disabled={props.disabled}
-      onChange={(event) => props.onChange(event.target.checked)}
-    />
-  );
-}
+export const Toggle = Switch;
 
 export function Button(props: {
   readonly children: ReactNode;
@@ -141,15 +98,13 @@ export function Button(props: {
   readonly testId?: string;
 }) {
   return (
-    <button
-      type="button"
-      className={styles.button}
+    <ButtonPart
+      kind={props.danger ? "danger" : "secondary"}
       data-testid={props.testId}
-      data-danger={props.danger ? "" : undefined}
       disabled={props.disabled}
       onClick={props.onClick}
     >
       {props.children}
-    </button>
+    </ButtonPart>
   );
 }
