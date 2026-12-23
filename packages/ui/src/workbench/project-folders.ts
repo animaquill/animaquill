@@ -5,7 +5,14 @@
  * `FolderSession`. What is in a folder and what this browser keeps of it is `FolderProjects`; this
  * is the part that asks people and tells them.
  */
-import { isNoneOfIt, isProjectFile, type ProjectStore, type UndoResult, type MergeConflict, INCOMPLETE_FILE } from "@animaquill/core";
+import {
+  isNoneOfIt,
+  isProjectFile,
+  type ProjectStore,
+  type UndoResult,
+  type MergeConflict,
+  INCOMPLETE_FILE,
+} from "@animaquill/core";
 import {
   FolderError,
   type AccessAnswer,
@@ -60,7 +67,13 @@ import type { ProjectOpening } from "./opening.ts";
 import { projectKeyOf, type ProjectSession } from "./session.ts";
 import { failureMessage, translateWith } from "../i18n/failures.ts";
 import { describeBoth, isTakeable, takeSide } from "./both-changed.ts";
-import { FolderMove, type Mismatch, type MoveRefusal, type MoveResult, type MoveStep } from "../folder/move.ts";
+import {
+  FolderMove,
+  type Mismatch,
+  type MoveRefusal,
+  type MoveResult,
+  type MoveStep,
+} from "../folder/move.ts";
 
 /** The project folder that is open in this window, and how it is. */
 export interface OpenFolder {
@@ -236,8 +249,6 @@ export class ProjectFolders {
   #waiting: WaitingFolder | undefined;
   /** The folder the address asks for, once the page is there to ask people anything. */
   #pending: FolderRecord | undefined;
-  /** Where the next new project goes, as people chose in the dialog, see `choosePlace`. */
-  #newPlace: LocalFolder | undefined;
   #snapshot = NOTHING;
   /** What of the folder did not come in, and why, as problems. */
   #notes: readonly Listed[] = [];
@@ -611,45 +622,42 @@ export class ProjectFolders {
     if (store && this.#waiting) this.#setWaiting(undefined);
   }
 
-  /** Makes a new project: what it is called, then where it goes. */
-  async create(): Promise<void> {
-    const name = await this.#askName();
-    if (!name) return;
-    await this.createNamed(name);
-  }
-
   /**
    * Makes a new project of this name in a folder of its own, called after it, in the place people
-   * chose for it: the one they chose in the dialog, or the last one, or one they choose now. Has to
-   * be called right after people did something: the browser only asks for a folder, or to be let at
-   * one, then. Resolves to whether the project was made: what was asked for stays otherwise.
+   * chose for it and no other. Has to be called right after people did something: the browser only
+   * asks to be let at a folder then. "made" once the project is there. What was asked for stays
+   * otherwise: "not-now" where the same can go another time, and "elsewhere" where that place cannot
+   * have it, which people hear.
    */
-  async createNamed(name: string, format?: NewFormat): Promise<boolean> {
-    const last = this.#newPlace ?? (await this.lastPlace());
-    let place = last;
-    if (place) {
-      const answer = await place.requestAccess().catch((): AccessAnswer => "refused");
-      if (answer !== "granted") place = undefined;
+  async createNamed(
+    name: string,
+    place: LocalFolder,
+    format?: NewFormat,
+  ): Promise<"made" | "not-now" | "elsewhere"> {
+    const { t, notifications } = this.#options;
+    const answer = await place.requestAccess().catch((): AccessAnswer => "refused");
+    const status = await place.status().catch((): FolderStatus => "gone");
+    if (answer !== "granted" && status !== "gone" && status !== "blocked") return "not-now";
+    if (status === "gone" || status === "blocked") {
+      const named = { folder: place.name, interpolation: { escapeValue: false } };
+      if (status === "gone")
+        await this.#notice(t("folder.placeGoneTitle", named), t("folder.placeGone"));
+      else await this.#notice(t("folder.placeBlockedTitle", named), t("folder.placeBlocked"));
+      return "elsewhere";
     }
-    place ??= await this.#choose({ purpose: "place", ...(last && { startIn: last }) });
-    if (!place) return false;
     const inside = await this.#insideOf(place, name);
-    if (inside === undefined) {
-      this.#newPlace = undefined;
-      return false;
-    }
+    if (inside === undefined) return "elsewhere";
     let record: FolderRecord;
     try {
       record = await this.projects.create(name, place, inside, format);
     } catch (error) {
       console.warn("A project could not be made in a folder", error);
-      this.#options.notifications.push(this.#options.t("folder.createFailed"));
-      return false;
+      notifications.push(t("folder.createFailed"));
+      return "not-now";
     }
-    this.#newPlace = undefined;
     await this.#options.place?.put(place).catch(() => {});
     await this.#options.changeProject(() => this.#open(record));
-    return true;
+    return "made";
   }
 
   /**
@@ -689,14 +697,12 @@ export class ProjectFolders {
   }
 
   /**
-   * Asks people where new projects go, for the next one, see `createNamed`. Has to be called right
-   * after people did something. Resolves to what they chose, or undefined where they did not.
+   * Asks people where a new project goes, starting in the place it goes to so far. Has to be called
+   * right after people did something. Resolves to what they chose, or undefined where they did not.
    */
-  async choosePlace(): Promise<LocalFolder | undefined> {
-    const last = this.#newPlace ?? (await this.lastPlace());
-    const chosen = await this.#choose({ purpose: "place", ...(last && { startIn: last }) });
-    if (chosen) this.#newPlace = chosen;
-    return chosen;
+  async choosePlace(before?: LocalFolder): Promise<LocalFolder | undefined> {
+    const last = before ?? (await this.lastPlace());
+    return this.#choose({ purpose: "place", ...(last && { startIn: last }) });
   }
 
   /**
@@ -1329,16 +1335,6 @@ export class ProjectFolders {
       default:
         return [t(`folder.move.mismatch.${mismatch.kind}`, { file: mismatch.file })];
     }
-  }
-
-  async #askName(): Promise<string | undefined> {
-    const { dialogs, t } = this.#options;
-    return dialogs.prompt({
-      title: t("project.nameLabel"),
-      value: t("project.defaultName"),
-      hint: t("folder.chooseHint"),
-      confirm: t("folder.chooseFolder"),
-    });
   }
 
   async #choose(options?: ChooseFolderOptions): Promise<LocalFolder | undefined> {

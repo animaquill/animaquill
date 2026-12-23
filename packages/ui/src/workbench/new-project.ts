@@ -28,10 +28,15 @@ export interface NewProjectOptions {
   /** Where the last project went, where that was a folder: the next one goes there too. */
   readonly folder?: LocalFolder;
   /**
-   * Makes it, and resolves to whether it did. Called right as people press: the browser only asks
-   * for a folder then.
+   * Makes it in the folder the dialog shows, or in this browser without one, and resolves to whether
+   * it did: "elsewhere" where that folder cannot have it. Called right as people press: the browser
+   * only asks for a folder then.
    */
-  readonly make: (name: string, format: NewFormat, place: NewPlace) => Promise<boolean>;
+  readonly make: (
+    name: string,
+    format: NewFormat,
+    folder: LocalFolder | undefined,
+  ) => Promise<boolean | "elsewhere">;
 }
 
 /** What people choose in "新建项目", without the DOM: what it is called, its format, and its place. */
@@ -91,6 +96,11 @@ export class NewProjectDraft {
     this.#set({ place: "folder", folder });
   }
 
+  /** The folder cannot have it: people choose another, and nothing goes there meanwhile. */
+  #dropFolder(): void {
+    this.#set({ folder: undefined });
+  }
+
   /** The format people chose, or undefined where the format of a project does not take it. */
   get format(): NewFormat | undefined {
     const { shape, width, height, fps } = this.#snapshot;
@@ -117,7 +127,13 @@ export class NewProjectDraft {
   submit(): Promise<boolean | undefined> {
     const { format } = this;
     if (this.canSubmit && format) {
-      const making = this.#make(this.#snapshot.name.trim(), format, this.#snapshot.place);
+      const { name, place, folder } = this.#snapshot;
+      const making = this.#make(name.trim(), format, place === "folder" ? folder : undefined).then(
+        (made) => {
+          if (made === "elsewhere") this.#dropFolder();
+          return made === true;
+        },
+      );
       this.#making = making;
       this.#emitter.emit();
       const over = () => {

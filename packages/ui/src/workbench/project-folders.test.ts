@@ -24,6 +24,20 @@ import type { Workbench } from "./workbench.ts";
 
 afterEach(closeWindows);
 
+/** What people fill in to make a project, once the dialog is open. */
+async function draftOf(workbench: Workbench) {
+  await vi.waitFor(() => expect(workbench.dialogs.getSnapshot()?.kind).toBe("newProject"));
+  const shown = workbench.dialogs.getSnapshot();
+  if (shown?.kind !== "newProject") throw new Error("No dialog that makes a project");
+  return shown.draft;
+}
+
+/** The word on why it cannot go there takes the place of that dialog, and people have read it. */
+async function readNotice(workbench: Workbench) {
+  await vi.waitFor(() => expect(workbench.dialogs.getSnapshot()?.kind).toBe("confirm"));
+  return answer(workbench, true);
+}
+
 describe("a new project", () => {
   it("goes into a folder of its own in the place people choose, and gets all of it", async () => {
     const browser = browserOf();
@@ -81,11 +95,78 @@ describe("a new project", () => {
     const again = workbench.dialogs.getSnapshot();
     if (again?.kind !== "newProject") throw new Error("No dialog that makes a project");
     expect(again.draft.getSnapshot()).toMatchObject({ name: "片子", place: "folder" });
-    expect(again.draft.canSubmit).toBe(true);
+    // It says no folder now, so that nothing goes anywhere the dialog does not say.
+    expect(again.draft.getSnapshot().folder).toBeUndefined();
+    expect(again.draft.canSubmit).toBe(false);
     workbench.dialogs.answer(undefined);
     await creating;
     expect(browser.disk.has("文档/原子/片子")).toBe(false);
     expect(await workbench.projectFolders?.lastPlace()).toBeUndefined();
+  });
+
+  it("goes only where the dialog says, whatever was chosen in one that was cancelled", async () => {
+    const browser = browserOf();
+    browser.disk.folder("甲");
+    browser.disk.folder("乙");
+    putProject(browser.disk, fixture(), "原子");
+    const workbench = windowOf(browser);
+    browser.disk.chooseNext("甲");
+    let creating = workbench.newProject();
+    await fillNew(workbench, "第一个");
+    await creating;
+    await written(workbench);
+    // Another place, and then nothing after all.
+    creating = workbench.newProject();
+    let draft = await draftOf(workbench);
+    browser.disk.chooseNext("乙");
+    draft.setFolder((await workbench.projectFolders!.choosePlace(draft.getSnapshot().folder))!);
+    expect(draft.getSnapshot().folder?.name).toBe("乙");
+    workbench.dialogs.answer(undefined);
+    await creating;
+    // A folder that cannot have it, and the last place is not taken in its stead.
+    creating = workbench.newProject();
+    draft = await draftOf(workbench);
+    expect(draft.getSnapshot().folder?.name).toBe("甲");
+    browser.disk.chooseNext("原子");
+    draft.setFolder((await workbench.projectFolders!.choosePlace(draft.getSnapshot().folder))!);
+    draft.setName("第三个");
+    void draft.submit();
+    expect(await readNotice(workbench)).toMatchObject({
+      title: expect.stringContaining("folder.isProjectTitle"),
+    });
+    draft = await draftOf(workbench);
+    expect(draft.canSubmit).toBe(false);
+    expect(await draft.submit()).toBeUndefined();
+    expect(browser.disk.has("甲/第三个")).toBe(false);
+    workbench.dialogs.answer(undefined);
+    await creating;
+    creating = workbench.newProject();
+    await fillNew(workbench, "第二个");
+    await creating;
+    await written(workbench);
+    expect(browser.disk.has("甲/第二个/animaquill.json")).toBe(true);
+    expect(browser.disk.has("乙/第二个")).toBe(false);
+  });
+
+  it("does not go to a place that is not there any more, and says so", async () => {
+    const browser = browserOf();
+    browser.disk.folder("甲");
+    const workbench = windowOf(browser);
+    browser.disk.chooseNext("甲");
+    const creating = workbench.newProject();
+    const draft = await draftOf(workbench);
+    draft.setFolder((await workbench.projectFolders!.choosePlace())!);
+    browser.disk.remove("甲");
+    draft.setName("片子");
+    void draft.submit();
+    expect(await readNotice(workbench)).toMatchObject({
+      title: expect.stringContaining("folder.placeGoneTitle"),
+    });
+    const again = await draftOf(workbench);
+    expect(again.getSnapshot()).toMatchObject({ name: "片子", folder: undefined });
+    workbench.dialogs.answer(undefined);
+    await creating;
+    expect(workbench.session.store).toBeUndefined();
   });
 });
 

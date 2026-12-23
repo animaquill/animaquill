@@ -2074,11 +2074,13 @@ export class Workbench {
     const draft = new NewProjectDraft({
       name: this.t("project.defaultName"),
       ...(last && { folder: last }),
-      make: async (name, format, place) => {
-        const made =
-          place === "folder" && folders
-            ? await folders.createNamed(name, format)
-            : (await this.#createHere(name, format)) !== "failed";
+      make: async (name, format, folder) => {
+        if (folder && folders) {
+          const made = await folders.createNamed(name, folder, format);
+          if (made === "made" && isOpen()) this.dialogs.answer(undefined);
+          return made === "elsewhere" ? "elsewhere" : made === "made";
+        }
+        const made = (await this.#createHere(name, format)) !== "failed";
         if (made && isOpen()) this.dialogs.answer(undefined);
         return made;
       },

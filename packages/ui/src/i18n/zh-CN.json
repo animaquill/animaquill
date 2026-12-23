@@ -2658,8 +2658,6 @@
     "valuesHint": "这些属性不能打关键帧，整个转场用同一个值。"
   },
   "folder": {
-    "chooseHint": "下一步选一个放项目的文件夹，也可以在里面新建一个。浏览器不允许直接选“文档”“桌面”“下载”本身，选它们里面的文件夹就可以。",
-    "chooseFolder": "选文件夹…",
     "openAction": "从文件夹打开…",
     "droppedNoFolder": "拖进来的不是文件夹。要打开项目，请把项目的文件夹拖进来。",
     "droppedWhileAsking": "先回答对话框里的问题，再把文件夹拖进来。",
@@ -2804,6 +2802,10 @@
     "recordsFailed": "这个浏览器记下的项目文件夹读不出来，项目没有打开。数据没有改动，可以刷新页面再试。",
     "removeOnlyCopy": "文件夹现在找不到，或者还有改动没写进去：这个浏览器里的就是唯一的一份。移除以后找不回来。",
     "isProjectElsewhere": "这里不能新建项目，请换一个文件夹。",
+    "placeGoneTitle": "找不到“{{folder}}”了",
+    "placeGone": "换一个位置再新建。",
+    "placeBlockedTitle": "浏览器不允许写进“{{folder}}”",
+    "placeBlocked": "可能是浏览器的设置或者公司的策略。换一个位置再新建。",
     "placeIsProject": "这个文件夹本身是一个项目。新项目会在选的位置里新建一个文件夹，请选放项目的上一层文件夹。",
     "insideTitle": "“{{folder}}”在一个项目里面",
     "insideMessage": "它在项目“{{name}}”的文件夹里，在这里新建会被那个项目当成自己的文件。请在别处新建。",

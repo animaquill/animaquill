@@ -187,7 +187,7 @@ function Place({
   }, [folders, place, wanted, lookingFor]);
   const choose = () =>
     // Right in the click: the browser asks for a folder only then. Without one, nothing changes.
-    void folders.choosePlace().then((next) => {
+    void folders.choosePlace(place).then((next) => {
       if (next) draft.setFolder(next);
     });
   return (
