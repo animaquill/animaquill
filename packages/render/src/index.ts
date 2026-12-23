@@ -3,6 +3,7 @@ import type {
   Glimpse,
   Insets,
   PageText,
+  PlannedFont,
   Rect,
   RenderLayer,
   RenderPlan,
@@ -47,6 +48,8 @@ export interface FrameTiming {
   readonly ms: number;
   /** Of that, how long it waited for pictures. The rest is drawing. */
   readonly decodeMs: number;
+  /** Of the rest, what laying out and drawing texts took. Without any, nothing. */
+  readonly textMs?: number;
   /** Whether the next clip was being prepared meanwhile, which competes for the decoder. */
   readonly gettingReady: boolean;
   /** Videos that had to start decoding at a keyframe for it. This is what causes a stutter. */
@@ -196,7 +199,10 @@ export interface LookSpec {
   readonly lossless?: boolean;
 }
 
-/** The text of the page of a scene on a moment of a look, see `SceneText` of the scenes. */
+/**
+ * The text of a clip on a picture of a look: of the page of a scene, see `SceneText` of the scenes,
+ * or the lines of a text, from the top left of its box in units of it.
+ */
 export interface LookLayerTexts {
   readonly layer: string;
   readonly texts: readonly PageText[];
@@ -276,6 +282,8 @@ export type ToCompositor =
       readonly content?: ContentChanges;
       /** For the files that its effects take, see `LayerChanges`. */
       readonly files?: NonNullable<LayerChanges["files"]>;
+      /** For a text, whose font people try out. */
+      readonly fonts?: readonly PlannedFont[];
     }
   | {
       readonly type: "file";

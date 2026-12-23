@@ -27,6 +27,7 @@ import {
   viewMatrix,
   type Matrix,
   filesOfLayer,
+  type Rect,
 } from "@animaquill/core/view";
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
@@ -87,6 +88,10 @@ import { parseCube, type Cube } from "@animaquill/core/cube";
 import { putOnFrame } from "./frame.ts";
 import { grayOf, placeText } from "./glimpse.ts";
 import { outputSize } from "@animaquill/core/output";
+import { NO_ROOM, type Room } from "./effects/code.ts";
+import { TextFonts } from "./text/fonts.ts";
+import type { LaidText } from "./text/layouts.ts";
+import { KEPT_BYTES_EXPORT, TextPainter } from "./text/painter.ts";
 
 /**
  * The compositor. It runs in a sandbox on a site of its own, where it can decode, draw and later
@@ -442,9 +447,63 @@ function scenePictureOf({ id }: RenderLayer): Picture | undefined {
   return scenes.showsPlaceholder(id) ? imagePicture(placeholderPicture()) : undefined;
 }
 
-async function pictureOf(layer: RenderLayer, frame: PendingFrame): Promise<Picture | undefined> {
+/** The fonts of texts, and what draws them: see `TextPainter`. */
+const fonts = new TextFonts(document.fonts);
+const textPainter = new TextPainter(fonts);
+
+/** A file that is here, or that the editor sends, or says that it has not. */
+const fileThatComes = (id: string): Promise<Blob | undefined> => {
+  const file = fileOf(id);
+  return file ? Promise.resolve(file) : arrivals.wait(id);
+};
+
+/** Gets the fonts of a text, and draws the picture again once one is there. */
+function askForFonts({ source }: RenderLayer): void {
+  if (source.kind !== "text") return;
+  for (const font of source.fonts) {
+    if (fonts.isReady(font) || !fonts.mayAsk(font, performance.now())) continue;
+    void fonts.load(font, fileThatComes).then((isHere) => {
+      if (isHere && !loop.exporting) void loop.refresh();
+    });
+  }
+}
+
+/** A text as something to draw: as large as its box. It is drawn by `textPainter`, wherever it goes. */
+function textPicture(laid: LaidText): PictureOfLayer {
+  const { width, height } = laid.layout;
+  return { width, height, text: laid, draw() {}, close() {} };
+}
+
+/** A text in the fonts that are there: until its own is, that is the default one. */
+function textPictureOf(layer: RenderLayer): PictureOfLayer | undefined {
+  askForFonts(layer);
+  const laid = textPainter.layoutOf(layer);
+  return laid && textPicture(laid);
+}
+
+/** A text in its own fonts, or a failure that says which of them is not there. */
+async function strictTextPicture(layer: RenderLayer): Promise<PictureOfLayer> {
+  const planned = layer.source.kind === "text" ? layer.source.fonts : [];
+  const here = await Promise.all(planned.map((font) => fonts.load(font, fileThatComes)));
+  const missing = planned[here.indexOf(false)];
+  if (missing) throw new StillFailed({ reason: "font", layer: layer.id, font: missing.family });
+  const laid = textPainter.layoutOf(layer);
+  if (!laid) throw new StillFailed({ reason: "failed", message: "No layout" });
+  return textPicture(laid);
+}
+
+/** What a layer shows, with the layout for a text. */
+interface PictureOfLayer extends Picture {
+  readonly text?: LaidText;
+}
+
+async function pictureOf(
+  layer: RenderLayer,
+  frame: PendingFrame,
+): Promise<PictureOfLayer | undefined> {
   const { source } = layer;
   if (source.kind === "color") return undefined;
+  if (source.kind === "text") return textPictureOf(layer);
   if (source.kind === "scene") return scenePictureOf(layer);
   const file = fileOf(source.file);
   if (!file) return undefined;
@@ -480,6 +539,10 @@ async function getReady(layer: RenderLayer, seconds: number): Promise<void> {
   const { source } = layer;
   await readCubesOf(layer);
   if (source.kind === "color" || source.kind === "scene") return;
+  if (source.kind === "text") {
+    askForFonts(layer);
+    return;
+  }
   const file = fileOf(source.file);
   if (!file) return;
   if (source.kind === "image") {
@@ -572,7 +635,7 @@ function cornersOf(toPicture: Matrix, box: { width: number; height: number }): C
 function paint(
   target: Context2D,
   layer: RenderLayer,
-  picture: Picture | undefined,
+  picture: PictureOfLayer | undefined,
   view: Matrix,
   seconds: number,
   stage: RenderPlan["stage"],
@@ -589,6 +652,11 @@ function paint(
   if (steps.length > 0) {
     if (!canUse(toPicture)) return undefined;
     paintWithEffects(target, layer, picture, toPicture, box, steps, seconds, opacity, operation);
+    return cornersOf(toPicture, box);
+  }
+  if (picture?.text) {
+    if (!canUse(toPicture)) return undefined;
+    textPainter.paint(target, layer, picture.text, toPicture, seconds, opacity, operation);
     return cornersOf(toPicture, box);
   }
   target.globalCompositeOperation = operation;
@@ -632,12 +700,13 @@ function effectStepsAt(layer: RenderLayer, seconds: number): readonly EffectStep
 /**
  * A clip with effects: what it shows goes into a picture as large as its box is on the picture,
  * the effects work on that one after the other, and what they made goes where the box goes, see
- * `effectInputSize`. Its clock and how many pixels a unit of its box takes go along.
+ * `effectInputSize`. Its clock and how many pixels a unit of its box takes go along. The outline
+ * and the shadow of a text go past its box, so they take room around it like those of an effect.
  */
 function paintWithEffects(
   target: Context2D,
   layer: RenderLayer,
-  picture: Picture | undefined,
+  picture: PictureOfLayer | undefined,
   toPicture: Matrix,
   box: { readonly width: number; readonly height: number },
   steps: readonly EffectStep[],
@@ -645,19 +714,25 @@ function paintWithEffects(
   opacity: number,
   operation: GlobalCompositeOperation,
 ): void {
+  const text = picture?.text;
   const size = effectInputSize(toPicture, box, canvas);
   const scaleX = size.width / box.width;
   const scaleY = size.height / box.height;
   const pixelRatio = Math.sqrt(scaleX * scaleY);
-  // Around the box as much as its effects paint there, such as a shadow.
-  const room = fittingRoom(effects.roomOf(steps, { ...size, pixelRatio }), size);
+  // Around the box as much as the clip and its effects paint there, such as a shadow.
+  const own = text
+    ? roomAround(textPainter.extentOf(layer, text, seconds), box, scaleX, scaleY)
+    : NO_ROOM;
+  const room = fittingRoom(effects.roomOf(steps, { ...size, pixelRatio }, own), size, own);
   const input = effects.input(
     size.width + room.left + room.right,
     size.height + room.top + room.bottom,
   );
   const fromBox: Matrix = [scaleX, 0, 0, scaleY, room.left, room.top];
   const { source } = layer;
-  if (picture) {
+  if (text) {
+    textPainter.paint(input.context, layer, text, fromBox, seconds, 1, "source-over");
+  } else if (picture) {
     const { source: part, matrix } = fitIn(layer.fit, picture, box);
     input.context.setTransform(...multiply(fromBox, matrix));
     picture.draw(input.context, part.x, part.y, part.width, part.height);
@@ -670,6 +745,7 @@ function paintWithEffects(
   const made = effects.run(steps, input.canvas, {
     time: clockOf(layer, seconds),
     pixelRatio,
+    room: own,
     box: { x: room.left, y: room.top, ...size },
   });
   try {
@@ -693,6 +769,22 @@ function paintWithEffects(
     effects.giveBack(input);
   }
 }
+
+/**
+ * What a text puts outside its box, in pixels. At least one on every side, so that its effects know
+ * that what is next to its box is the text's own: a blur goes past the box then.
+ */
+const roomAround = (
+  { x, y, width, height }: Rect,
+  box: { readonly width: number; readonly height: number },
+  scaleX: number,
+  scaleY: number,
+): Room => ({
+  left: Math.max(1, -x * scaleX),
+  top: Math.max(1, -y * scaleY),
+  right: Math.max(1, (x + width - box.width) * scaleX),
+  bottom: Math.max(1, (y + height - box.height) * scaleY),
+});
 
 /** A transition at this moment that this editor cannot do, which a picture that goes out must not have. */
 function missingJoinAt(shown: RenderPlan, seconds: number): string | undefined {
@@ -728,7 +820,7 @@ async function drawFrame(frame: PendingFrame): Promise<boolean> {
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     if (frame.givenUp) return false;
-    paintAll(shown, showing, pictures, seconds, frame.paints);
+    frame.textMs = paintAll(shown, showing, pictures, seconds, frame.paints);
     return true;
   } finally {
     for (const picture of pictures) picture?.close();
@@ -754,14 +846,15 @@ function pictureFor(shown: RenderPlan): CanvasRenderingContext2D {
   return beside;
 }
 
+/** Draws a moment, and says how long the texts on it took. */
 function paintAll(
   shown: RenderPlan,
   showing: readonly RenderLayer[],
-  pictures: readonly (Picture | undefined)[],
+  pictures: readonly (PictureOfLayer | undefined)[],
   seconds: number,
   /** Gets how long each clip took. */
   paints?: Map<string, number>,
-): void {
+): number {
   const picture = pictureFor(shown);
   picture.resetTransform();
   picture.globalAlpha = 1;
@@ -769,6 +862,7 @@ function paintAll(
   picture.fillStyle = shown.background;
   picture.fillRect(0, 0, shown.width, shown.height);
   const view = viewMatrix(shown, seconds);
+  let textMs = 0;
   const pictureOfLayer = new Map(showing.map((layer, index) => [layer, pictures[index]]));
   try {
     composer.compose(picture, shown, showing, seconds, (target, layer, opacity, operation) => {
@@ -790,8 +884,12 @@ function paintAll(
   } finally {
     effects.end();
     shaders.end();
+    textMs = textPainter.end();
+    // For seeing how much is held, also from a test.
+    document.documentElement.dataset["textBytes"] = String(textPainter.bytes);
   }
   if (shown.onto) putOnFrame(draw, picture.canvas, shown);
+  return textMs;
 }
 
 /** Whether time goes on by itself, from what the editor says, see "play". */
@@ -889,17 +987,14 @@ async function paintStill(seconds: number): Promise<void> {
   releaseFilesExcept(showing);
   const missing = missingJoinAt(shown, seconds);
   if (missing !== undefined) throw new StillFailed({ reason: "transition", layer: missing });
-  const fileFor = (id: string) => {
-    const file = fileOf(id);
-    return file ? Promise.resolve(file) : arrivals.wait(id);
-  };
   await stillEffectFiles(showing, seconds, async (id) => {
-    const file = await fileFor(id);
+    const file = await fileThatComes(id);
     if (!file) return "missing-file";
     return (await cubeOf(id, file)) ? "read" : "cannot-decode";
   });
-  const pictures = await stillPictures<Picture>(showing, seconds, {
-    file: fileFor,
+  const pictures = await stillPictures<PictureOfLayer>(showing, seconds, {
+    file: fileThatComes,
+    text: strictTextPicture,
     image: (layer, id, file) => imagePictureOf(layer, id, file, seconds),
     video: async (layer, id, file) => {
       const video = await videoOf(id, file);
@@ -1010,7 +1105,20 @@ function drawMarks(
   painter.restore();
 }
 
-/** What the pages of the scenes on the picture say of their text, right after it was painted. */
+/** Where the lines of a text are in its box, as it was painted. */
+function linesOf(layer: RenderLayer): LookLayerTexts | undefined {
+  const laid = textPainter.layoutOf(layer);
+  if (!laid) return undefined;
+  const { source, layout } = laid;
+  const found = layout.lines.flatMap(({ second, start, end, ...line }) => {
+    const text = (second ? (source.second ?? "") : source.text).slice(start, end).trim();
+    if (text === "") return [];
+    return [{ text, x: line.x, y: line.y, width: line.width, height: line.height }];
+  });
+  return { layer: layer.id, texts: found, more: false };
+}
+
+/** Where the text on the picture is, of texts and of the pages of scenes, right after it was painted. */
 async function textsOn(
   shown: RenderPlan,
   seconds: number,
@@ -1018,9 +1126,14 @@ async function textsOn(
 ): Promise<LookLayerTexts[]> {
   const found: LookLayerTexts[] = [];
   for (const layer of shown.layers) {
-    if (layer.source.kind !== "scene" || !showsAt(layer, seconds)) continue;
-    const texts = await scenes.textsOf(layer.id, boxes);
-    if (texts && (texts.texts.length > 0 || texts.boxes)) found.push({ layer: layer.id, ...texts });
+    if (!showsAt(layer, seconds)) continue;
+    if (layer.source.kind === "text") {
+      const lines = linesOf(layer);
+      if (lines) found.push(lines);
+    }
+    if (layer.source.kind !== "scene") continue;
+    const said = await scenes.textsOf(layer.id, boxes);
+    if (said && (said.texts.length > 0 || said.boxes)) found.push({ layer: layer.id, ...said });
   }
   return found;
 }
@@ -1649,6 +1762,7 @@ function handle(data: ToCompositor): void {
   }
   if (data.type === "exporting") {
     loop.exporting = true;
+    textPainter.most = KEPT_BYTES_EXPORT;
     return;
   }
   if (data.type === "still") {

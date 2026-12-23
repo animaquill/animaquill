@@ -50,12 +50,14 @@ export class EffectRunner {
   /**
    * How much room around the box of a clip its effects take in all, in whole pixels, for a box of
    * this many. None for most of them: only what paints outside the box takes any.
+   * `own` is what the clip itself has there, such as the outline of a text.
    */
   roomOf(
     steps: readonly EffectStep[],
     box: Pick<EffectFrame, "width" | "height" | "pixelRatio">,
+    own: Room = NO_ROOM,
   ): Room {
-    let room = NO_ROOM;
+    let room = own;
     for (const { effect, values } of steps) {
       const code = effectCodeOf(effect.type);
       if (!code?.room || this.#broken.has(effect.type)) continue;
@@ -97,12 +99,13 @@ export class EffectRunner {
   run(
     steps: readonly EffectStep[],
     input: OffscreenCanvas,
-    common: Pick<EffectFrame, "time" | "pixelRatio"> & Partial<Pick<EffectFrame, "box">>,
+    common: Pick<EffectFrame, "time" | "pixelRatio"> &
+      Partial<Pick<EffectFrame, "box">> & { readonly room?: Room },
   ): { readonly canvas: OffscreenCanvas; readonly done: () => void } {
     const { width, height } = input;
     const box = common.box ?? { x: 0, y: 0, width, height };
     const size = { width: box.width, height: box.height, pixelRatio: common.pixelRatio };
-    let room = NO_ROOM;
+    let room = common.room ?? NO_ROOM;
     let current = input;
     const taken: (() => void)[] = [];
     for (const { effect, values } of steps) {
@@ -116,7 +119,8 @@ export class EffectRunner {
           height,
           canvas: instance.canvas,
           grown: hasRoom(room),
-          ...common,
+          time: common.time,
+          pixelRatio: common.pixelRatio,
           box,
         });
         room = effectCodeOf(effect.type)?.room?.({ ...size, values, before: room }) ?? room;

@@ -11,6 +11,8 @@ export class PendingFrame {
   givenUp = false;
   /** How long it waited for pictures. */
   decodeMs = 0;
+  /** How long laying out and drawing texts took. */
+  textMs = 0;
   /** Clips that had to start decoding at a keyframe for it. */
   readonly cold: ColdClip[] = [];
   /** How long the picture of each video took, see `SlowVideos`. */
@@ -151,6 +153,7 @@ export class FrameLoop {
           cold: frame.cold.length,
           behindMs: Math.max(this.#wanted - frame.seconds, 0) * 1000,
           abandoned: this.#abandoned,
+          ...(frame.textMs > 0 && { textMs: frame.textMs }),
           ...(frame.cold.length > 0 && { coldClips: frame.cold }),
         },
         newPlace,

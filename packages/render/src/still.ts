@@ -22,6 +22,8 @@ export type StillFailure =
       /** The frame of the picture it does have. */
       readonly got?: number;
     }
+  /** The file of a font of its text could not be had or read: `font` is its name. */
+  | { readonly reason: "font"; readonly layer: string; readonly font: string }
   /** What its scene imports of the built-in libraries could not be loaded, by id. */
   | { readonly reason: "library"; readonly layer: string; readonly libraries: readonly string[] }
   /** The encoder of an export failed, which may be the graphics card, and is no fault of the project. */
@@ -80,6 +82,8 @@ export interface StillSources<Picture extends { close(): void }> {
   /** Resolves to undefined, or rejects, when the file cannot be read. */
   image(layer: RenderLayer, id: string, file: Blob): Promise<Picture | undefined>;
   video(layer: RenderLayer, id: string, file: Blob): Promise<Picture | undefined>;
+  /** A text, laid out in its own fonts. Rejects with `StillFailed` when one of them is not there. */
+  text(layer: RenderLayer): Promise<Picture>;
   /** The picture of the frame the scene has to be on. Rejects with `StillFailed` if there is none. */
   scene(layer: RenderLayer): Promise<Picture>;
 }
@@ -96,6 +100,7 @@ async function pictureFor<Picture extends { close(): void }>(
   // Nothing of it reaches the picture, so nothing about it can be wrong with the picture.
   if (source.kind === "color" || shownAt(layer, seconds) <= 0) return undefined;
   if (source.kind === "scene") return sources.scene(layer);
+  if (source.kind === "text") return sources.text(layer);
   const { file: id } = source;
   const file = await sources.file(id);
   if (!file) throw new StillFailed({ reason: "missing-file", layer: layer.id, file: id });

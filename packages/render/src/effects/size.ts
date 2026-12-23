@@ -1,5 +1,5 @@
 import type { Matrix } from "@animaquill/core/view";
-import type { Room } from "./code.ts";
+import { NO_ROOM, type Room } from "./code.ts";
 
 /** The most pixels a side of the picture of a box for effects gets: what canvases can still have. */
 export const MAX_EFFECT_SIDE = 8192;
@@ -33,12 +33,16 @@ export function effectInputSize(
 /**
  * The room around a box that a canvas has left for it, in whole pixels: at most what the effects
  * want, and never more on a side than the box is long, which no shadow or glow needs to look right.
+ * What the clip itself has there comes on top: the shadow of a short text can be far away.
  */
 export function fittingRoom(
   room: Room,
   size: { readonly width: number; readonly height: number },
+  own: Room = NO_ROOM,
 ): Room {
-  const long = Math.max(size.width, size.height);
+  const long =
+    Math.max(size.width, size.height) +
+    Math.ceil(Math.max(own.left, own.top, own.right, own.bottom));
   const fit = (one: number, other: number, taken: number): readonly [number, number] => {
     const a = Math.min(Math.max(Math.ceil(one), 0), long);
     const b = Math.min(Math.max(Math.ceil(other), 0), long);

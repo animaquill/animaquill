@@ -39,6 +39,18 @@ describe("the room around a clip", () => {
     expect(room(right, step("flip", { horizontal: true }))).toMatchObject({ left: 50, right: 50 });
   });
 
+  it("starts with what a text has around its box, which a blur then goes past", () => {
+    const own = { left: 1, top: 1, right: 1, bottom: 30 };
+    const all = (...steps: ReturnType<typeof step>[]) => new EffectRunner().roomOf(steps, box, own);
+    expect(all(step("crop", { left: 0.5 }))).toEqual(own);
+    expect(all(step("blur", { radius: 20 }))).toEqual({ left: 31, top: 31, right: 31, bottom: 60 });
+    // The shadow of a short text can be further away than the text is long.
+    const far = { left: 0, top: 0, right: 0, bottom: 300 };
+    const small = { width: 40, height: 60 };
+    expect(fittingRoom(far, small).bottom).toBe(60);
+    expect(fittingRoom(far, small, far).bottom).toBe(300);
+  });
+
   it("is never more than a canvas has", () => {
     const wide = { left: 5000, top: 10, right: 5000, bottom: 1e9 };
     const size = { width: MAX_EFFECT_SIDE - 100, height: 300 };

@@ -3,7 +3,8 @@ import { clear, contextOf, numberOf, type EffectCode } from "./code.ts";
 const share = (value: number) => Math.min(Math.max(value, 0), 1);
 
 /**
- * 裁切: shares of the box go at its sides and become transparent. The box stays as large as it is,
+ * 裁切: shares of the box go at its sides and become transparent, with what is past those sides. A
+ * side with nothing cropped keeps what is there, such as a shadow. The box stays as large as it is,
  * so that what is left stays where it was, and anything after this, also a transform, sees it so.
  * Sides that meet leave nothing.
  */

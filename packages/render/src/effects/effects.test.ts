@@ -51,6 +51,8 @@ const step = (id: string, type: string, values: Record<string, unknown> = {}) =>
   values,
 });
 
+const NOW = { time: 0, pixelRatio: 1, box: { x: 0, y: 0, width: 100, height: 50 } };
+
 describe("effects", () => {
   it("work one after the other, each on what the one before made", () => {
     const runner = new EffectRunner();
@@ -58,7 +60,7 @@ describe("effects", () => {
     const made = runner.run(
       [step("a", "crop", { left: 0.5 }), step("b", "blur"), step("c", "blur")],
       input.canvas,
-      { time: 0, pixelRatio: 1 },
+      NOW,
     );
     expect(runs.map(({ type }) => type)).toEqual(["crop", "blur", "blur"]);
     expect(runs[0]?.input).toBe(input.canvas);
@@ -78,10 +80,7 @@ describe("effects", () => {
     const made = runner.run(
       [step("a", "unknown"), step("b", "blur"), step("c", "crop")],
       input.canvas,
-      {
-        time: 0,
-        pixelRatio: 1,
-      },
+      NOW,
     );
     expect(runs.map(({ type }) => type)).toEqual(["crop"]);
     expect(runs[0]?.input).toBe(input.canvas);
@@ -91,7 +90,7 @@ describe("effects", () => {
   it("give the picture as it is with nothing to do", () => {
     const runner = new EffectRunner();
     const input = runner.input(10, 10);
-    expect(runner.run([], input.canvas, { time: 0, pixelRatio: 1 }).canvas).toBe(input.canvas);
+    expect(runner.run([], input.canvas, NOW).canvas).toBe(input.canvas);
   });
 });
 

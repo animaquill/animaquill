@@ -65,11 +65,11 @@ export interface EffectFrame {
   readonly width: number;
   readonly height: number;
   /**
-   * Where the clip box is on them, in pixels: all of them, unless an effect of the clip paints
-   * outside the box, as a shadow does, which takes some room around it.
+   * Where the clip box is on them, in pixels: all of them, unless a text or an effect of the
+   * clip paints outside the box, as a shadow does, which takes some room around it.
    */
   readonly box: EffectBox;
-  /** An effect before this one painted outside the box, so what is there counts as well. */
+  /** A text, or an effect before this one, painted outside the box, so what is there counts as well. */
   readonly grown: boolean;
   /**
    * Pixels per unit of the world in the box: fewer while the preview draws with fewer pixels, and

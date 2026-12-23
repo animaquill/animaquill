@@ -1,4 +1,4 @@
-import type { RenderLayer, RenderPlan } from "@animaquill/core";
+import type { RenderLayer, RenderPlan, PlannedFont } from "@animaquill/core";
 import { effectOfPath } from "@animaquill/core/view";
 import type { ChannelChanges, ContentChanges } from "./index.ts";
 
@@ -11,6 +11,8 @@ export interface LayerChanges {
   readonly content?: ContentChanges;
   /** The files that effects take, by the property that says which, by their content. */
   readonly files?: Readonly<Record<string, string | null>>;
+  /** What a text is drawn with, where the name of its font changes. */
+  readonly fonts?: readonly PlannedFont[];
 }
 
 /** What is left of a map after changes. Null takes an entry away. */
@@ -41,10 +43,12 @@ function withFiles(
 /** A layer with new curves. Null takes a curve away, so that the default applies again. */
 export function layerWith(
   layer: RenderLayer,
-  { channels, fit, content, files }: LayerChanges,
+  { channels, fit, content, files, fonts }: LayerChanges,
 ): RenderLayer {
+  const { source } = layer;
   return {
     ...layer,
+    ...(fonts && source.kind === "text" && { source: { ...source, fonts } }),
     ...(fit === undefined ? {} : { fit }),
     channels: merged(layer.channels, channels) as typeof layer.channels,
     // A layer without a scene has nothing that would work it out.

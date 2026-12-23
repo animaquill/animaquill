@@ -49,6 +49,7 @@ const sources = (changes: Partial<StillSources<FakePicture>> = {}): StillSources
   image: async () => new FakePicture(),
   video: async () => new FakePicture(),
   scene: async () => new FakePicture(),
+  text: async () => new FakePicture(),
   ...changes,
 });
 
