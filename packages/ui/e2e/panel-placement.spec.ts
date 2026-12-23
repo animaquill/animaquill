@@ -28,15 +28,15 @@ async function box(locator: Locator) {
 }
 
 /**
- * The layout of the first rows of the table: preview; files, assets; timeline, keyframes;
+ * The layout of the first rows of the table: preview; assets, text, files; timeline, keyframes;
  * properties, chat.
  */
 async function tableLayout(page: Page) {
   await close(page, "problems");
-  // The files come from the view menu, into the tall group used last.
+  // The files come from the view menu, to the other lists.
   await showTab(page, "assets");
   await chooseFromView(page, "文件");
-  await expect(group(page, "files").locator("[data-tab]")).toHaveCount(2);
+  await expect(group(page, "files").locator("[data-tab]")).toHaveCount(3);
   await expect(group(page, "timeline").locator("[data-tab]")).toHaveCount(2);
   await expect(group(page, "properties").locator("[data-tab]")).toHaveCount(2);
 }
@@ -122,9 +122,12 @@ test("1: what people pick from opens with the assets, and the preview stays in s
   page,
 }) => {
   await tableLayout(page);
+  // Also what a layout has from the start, once it was closed.
+  await close(page, "text");
   // Used last or not.
   await showTab(page, "preview");
   for (const [name, type] of [
+    ["文字", "text"],
     ["转场", "transitions"],
     ["声音淡化", "fades"],
     ["效果", "effects"],
@@ -142,6 +145,7 @@ test("1b: no panel of the view menu covers the preview, in any layout", async ({
   const named = [
     ["文件", "files"],
     ["素材", "assets"],
+    ["文字", "text"],
     ["转场", "transitions"],
     ["声音淡化", "fades"],
     ["效果", "effects"],
@@ -198,7 +202,7 @@ test("7: without a group below, the timeline opens a new one there", async ({ pa
 test("8: assets open on the left again, also when the chat shares the group of the preview", async ({
   page,
 }) => {
-  await close(page, "assets");
+  await close(page, "assets", "text");
   // The chat into the group of the preview.
   const strip = await box(group(page, "preview").locator(".dv-tabs-container"));
   const from = await box(tab(page, "chat"));

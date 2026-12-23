@@ -44,7 +44,7 @@ const place = (type: string, layout: PlacementGroup[]) => placePanel(panel(type)
 
 describe("placing a panel", () => {
   it("1: what people pick from goes with the assets, whatever was used last", () => {
-    for (const type of ["transitions", "fades", "effects", "soundEffects"]) {
+    for (const type of ["text", "transitions", "fades", "effects", "soundEffects"]) {
       expect(place(type, defaults({ G1: 30, G4: 20, G2: 10 })), type).toEqual({
         kind: "into",
         group: "G2",

@@ -71,7 +71,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: ["tall", "large"],
     among: LISTS,
     component: TextPanel,
-    beside: "assets",
   },
   {
     type: "transitions",
