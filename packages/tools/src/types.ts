@@ -1,5 +1,7 @@
 import type { AgentDirectory } from "./agents.ts";
 import type {
+  OutputFit,
+  OutputIssue,
   ProjectState,
   ClipDescription,
   Insets,
@@ -169,6 +171,8 @@ export interface ToolHost {
    * editor can: see `aq_audio_analyze`.
    */
   listen?(request: ListenRequest): Promise<ListenAnswer>;
+  /** Exports videos, which only a place with an editor can: see `aq_export`. */
+  readonly exports?: ExportHost;
   /**
    * People asked for a plan first ("先出方案"): every tool that changes the project answers
    * `plan-first` and writes nothing, whatever its parameters, see `makeTool`. As the message the task
@@ -564,3 +568,89 @@ export type ListenFailure =
 export type ListenAnswer =
   | { readonly ok: true; readonly heard: Heard }
   | { readonly ok: false; readonly failure: ListenFailure };
+
+/** What `aq_export` asks the host to export or look over, with every choice made. */
+export interface ExportOrder {
+  readonly state: ProjectState;
+  readonly timeline: string;
+  /** The picture format it is of, by id. */
+  readonly format: string;
+  readonly width: number;
+  readonly height: number;
+  readonly fit: OutputFit;
+  /** Frames per second as the project writes them: "30", "30000/1001". */
+  readonly fps: string;
+  readonly quality: "small" | "standard" | "high";
+  /** Whether the sound goes to the loudness of online video. */
+  readonly loudness: boolean;
+  /** Seconds on the timeline. */
+  readonly from: number;
+  readonly to: number;
+  /** All of the timeline, as no range was given. */
+  readonly whole: boolean;
+  /** Of the file, without its ending; the host makes one without it. */
+  readonly name?: string;
+}
+
+/** How an export or a check that AI started is doing. */
+export interface ExportReport {
+  readonly id: string;
+  readonly kind: "export" | "check";
+  readonly status: "waiting" | "running" | "paused" | "done" | "failed" | "cancelled";
+  readonly timeline: string;
+  /** Of the file, for an export. */
+  readonly name?: string;
+  /** 0 to 1. */
+  readonly done: number;
+  /** Seconds, once there is enough to go by. */
+  readonly remaining?: number;
+  /** What it does or waits for now, where that is no plain frame after frame. */
+  readonly doing?: "measuring" | "sound" | "media" | "writing" | "hidden";
+  /** Why it failed, as people are told. */
+  readonly failure?: string;
+  readonly file?: {
+    /** The folder and the name, as people read it. */
+    readonly path: string;
+    /** What the path is in, in English. */
+    readonly place: string;
+    readonly width: number;
+    readonly height: number;
+    readonly fps: number;
+    readonly seconds: number;
+    readonly bytes: number;
+    readonly codec: string;
+    readonly soundCodec?: string;
+    readonly loudness?: number;
+    readonly truePeak?: number;
+    readonly issues: readonly OutputIssue[];
+  };
+  readonly check?: {
+    readonly from: number;
+    readonly to: number;
+    readonly loudness?: number;
+    readonly truePeak?: number;
+    /** What an export makes of the loudness, where it changes it. */
+    readonly exported?: number;
+    readonly issues: readonly OutputIssue[];
+  };
+}
+
+/** The exports of one conversation or AI tool: it sees and stops only its own. */
+export interface ExportHost {
+  /** Where files go, in English: "the exports folder of the project". */
+  readonly place: string;
+  /** What the file is going to be called, without its ending: the name it was given, or one of its own. */
+  nameOf(order: ExportOrder): Promise<string>;
+  /** Puts an export in line, or says why it cannot be: a code of `aq_export`. */
+  start(order: ExportOrder): Promise<{ readonly id: string } | { readonly refused: string }>;
+  /** Looks it over as it would be exported, without making a file. */
+  check(order: ExportOrder): { readonly id: string };
+  /** The one with this id, or the last one without it. */
+  read(id: string | undefined): ExportReport | undefined;
+  /**
+   * How it is once it is over, or after this long; "stopped" as soon as the task of the call that
+   * waits is stopped, which the host knows: the export itself goes on then.
+   */
+  wait(id: string, ms: number): Promise<ExportReport | "stopped" | undefined>;
+  cancel(id: string): Promise<void>;
+}

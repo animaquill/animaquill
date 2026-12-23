@@ -121,9 +121,11 @@ import {
 } from "./request.ts";
 import { ExportSettings } from "./settings.ts";
 import { ExportSetup, type SetupIssue } from "./setup.ts";
+import { earsFor, SceneTroubles } from "./scene-troubles.ts";
 import { workerMixer } from "./worker-mixer.ts";
 import { soundOf } from "./checkup.ts";
 import { savePicture } from "./picture-file.ts";
+import { smallPlan } from "./preview-plan.ts";
 import { describeFailure, failureOfAny, notDoneFailure, type ExportFailure } from "./words.ts";
 
 /** An export that nobody went on with for this long is not going to be. */
@@ -206,6 +208,8 @@ export interface VideoExportOptions extends ExportSite {
   readonly cover?: (picture: ImageBitmap | Blob) => Promise<CoverPicture>;
   /** An export came to its end while people may be looking elsewhere. */
   readonly onDone?: (result: ExportResult) => void;
+  /** People pressed the button of the dialog: a moment when a browser takes a question to them. */
+  readonly onAsked?: () => void;
 }
 
 /**
@@ -344,6 +348,8 @@ interface Held {
   folder?: LocalFolder | undefined;
   /** What the picture looked like so far, for the check of it once it is done. */
   readonly glimpses: Glimpse[];
+  /** What its scenes ran into so far, for the same. */
+  readonly troubles: SceneTroubles;
 }
 
 /** People paused the export, and it got to a place to go on from. */
@@ -771,7 +777,13 @@ export class VideoExport {
       return false;
     }
     const { progress, queue, plan } = saved.state as SavedState;
-    this.#held.set(saved.id, { release, target: saved.target, kind: plan.kind, glimpses: [] });
+    this.#held.set(saved.id, {
+      release,
+      target: saved.target,
+      kind: plan.kind,
+      glimpses: [],
+      troubles: new SceneTroubles(plan.range),
+    });
     this.#queue.put({
       id: saved.id,
       project: saved.project,
@@ -1304,6 +1316,7 @@ export class VideoExport {
       } else {
         const request = await dialogs.export({ setup }).finally(() => setup.dispose());
         if (request) {
+          this.#options.onAsked?.();
           void setup.keep(request);
           // A window only when this one goes right away: one in line goes in the window of the line.
           prepared = await this.#prepareAsked(store, request, setup.asked);
@@ -1394,6 +1407,7 @@ export class VideoExport {
       ownWindow,
       folder,
       glimpses: [],
+      troubles: new SceneTroubles(job.plan.range),
       ...(replacing && { replaces: replacing }),
     });
     const order = this.#queue.nextOrder();
@@ -1572,9 +1586,9 @@ export class VideoExport {
         chooseEncoding(shapeOf(each), bitrateOf(each), support, retryCard ? new Set() : noHardware),
       soundOf: (container) =>
         chooseSoundEncoding(container, this.#options.soundSupport ?? browserSoundSupport),
-      compositor: (plan, use) => {
+      compositor: (plan, use, onTrouble) => {
         const base = exportCompositorOptions(this.#options, asked, project, plan);
-        return new ExportCompositor({ ...base, unseen: use });
+        return new ExportCompositor({ ...base, unseen: use, heard: earsFor(onTrouble) });
       },
       projectFolder: this.#options.projectFolder?.(),
       folder: folderKept ? this.#options.localFolders?.fromKept(folderKept) : undefined,
@@ -1602,6 +1616,39 @@ export class VideoExport {
       goTo: (seconds) => timeline.goTo(Math.round(seconds * model.rate.fps)),
       t,
     });
+  }
+
+  /** What people chose last for the exports of a project, which the next one starts from. */
+  choiceFor(store: ProjectStore): Promise<ExportChoice | undefined> {
+    const settings = new ExportSettings(this.#options.settings);
+    return settings.choiceFor(projectKeyOf(store), store.getState().manifest.formats);
+  }
+
+  /**
+   * A small picture of a moment, as an export of a version of the project has it before any fit; it
+   * belongs to whoever gets it. Nothing where there is none.
+   */
+  async picture(
+    state: ProjectState,
+    timeline: string,
+    format: string,
+    seconds: number,
+    side: number,
+  ): Promise<ImageBitmap | undefined> {
+    const { store } = this.#options.session;
+    const plan = buildRenderPlan(state, timeline, { format });
+    if (!store || !plan) return undefined;
+    const compositor = new ExportCompositor({
+      ...exportCompositorOptions(this.#options, state, projectKeyOf(store), smallPlan(plan, side)),
+      unseen: "export-asked",
+    });
+    try {
+      return await compositor.still(seconds);
+    } catch {
+      return undefined;
+    } finally {
+      compositor.dispose();
+    }
   }
 
   /** Names that other exports of a project have, so that a new one does not suggest the same. */
@@ -1844,6 +1891,10 @@ export class VideoExport {
       const options = {
         ...base,
         document: where.document,
+        heard: earsFor((layer, trouble) => {
+          const { seconds } = frames.at(Math.min(index, total - 1));
+          held.troubles.note(plan, layer, trouble, seconds);
+        }),
         media: (hash: string) => {
           reading += 1;
           // Only a read that takes a while gets said, or the status would flicker with every file.
@@ -2290,12 +2341,15 @@ export class VideoExport {
         ...(saved.sound && { soundCodec: saved.sound.codec }),
         ...(measured?.integrated !== undefined && { loudness: measured.integrated }),
         ...(measured && Number.isFinite(measured.truePeak) && { truePeak: measured.truePeak }),
-        issues: outputIssues({
-          range,
-          glimpses,
-          ...(measured && { sound: soundOf(measured) }),
-          target: TARGET_LOUDNESS,
-        }),
+        issues: [
+          ...held.troubles.issues,
+          ...outputIssues({
+            range,
+            glimpses,
+            ...(measured && { sound: soundOf(measured) }),
+            target: TARGET_LOUDNESS,
+          }),
+        ].toSorted((a, b) => a.from - b.from),
         ...(file.read && { read: file.read }),
       };
       if (cover && saved.coverFile)

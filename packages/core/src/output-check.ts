@@ -54,7 +54,14 @@ export type OutputIssueKind =
   | "loudness"
   /** Text runs off the picture. */
   | "text-cut"
-  /** There is no picture or no sound: a file is missing, or a scene fails. Whoever renders says so. */
+  /**
+   * The code of a scene failed: from then on its picture may stand still or be another one. Whoever
+   * renders says so, as with the next two.
+   */
+  | "scene-error"
+  /** A scene could not load a file it uses, so that its picture is without it. */
+  | "scene-missing"
+  /** There is no picture or no sound: a file is missing, or a scene fails. */
   | "broken";
 
 /** One thing to look at, on the timeline. */
@@ -62,7 +69,10 @@ export interface OutputIssue {
   readonly kind: OutputIssueKind;
   readonly from: number;
   readonly to: number;
-  /** What it says, for `text-cut`; what is wrong, for `broken`. */
+  /**
+   * What it says, for `text-cut`; what is wrong, for `broken`; what the code said and where, for
+   * `scene-error`; the file, for `scene-missing`.
+   */
   readonly text?: string;
   readonly layer?: string;
   /** For `loudness`, in LUFS. */

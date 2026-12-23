@@ -118,16 +118,22 @@ describe("the tools through MCP", () => {
         annotations,
       })),
     );
-    expect(listed.length).toBe(17);
+    expect(listed.length).toBe(18);
   });
 
-  it("load aq_project_status at once, and mark what changes the project as not destructive", async () => {
+  it("load aq_project_status at once, and mark what changes something as not destructive", async () => {
     const listed = mcpToolsOf(browserTools());
     expect(listed.filter(({ _meta }) => _meta).map(({ name }) => name)).toEqual([
       "aq_project_status",
     ]);
     const writes = listed.filter(({ annotations }) => !annotations.readOnlyHint);
-    expect(writes.map(({ name }) => name)).toEqual(["aq_edit", "aq_file_edit", "aq_file_write"]);
+    // An export leaves the project alone and makes a new file, which clients ask people about too.
+    expect(writes.map(({ name }) => name)).toEqual([
+      "aq_edit",
+      "aq_file_edit",
+      "aq_file_write",
+      "aq_export",
+    ]);
     for (const { annotations } of writes) {
       expect(annotations).toMatchObject({ destructiveHint: false, idempotentHint: false });
     }

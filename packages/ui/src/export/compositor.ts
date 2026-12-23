@@ -1,6 +1,25 @@
-import { filesOfLayer, type ProjectState, type RenderPlan, GLIMPSE_SIZE, type GlimpsedText } from "@animaquill/core";
+import {
+  filesOfLayer,
+  type ProjectState,
+  type RenderPlan,
+  GLIMPSE_SIZE,
+  type GlimpsedText,
+} from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
-import { SCENE_CORNER, StillFailed, type EncodedChunk, type FrameToEncode, type FullPicture, type FromCompositor, type LookResult, type LookSpec, type SceneSetup, type SceneStatus, type ToCompositor, type GlimpseAnswer } from "@animaquill/render";
+import {
+  SCENE_CORNER,
+  StillFailed,
+  type EncodedChunk,
+  type FrameToEncode,
+  type FullPicture,
+  type FromCompositor,
+  type LookResult,
+  type LookSpec,
+  type SceneSetup,
+  type SceneStatus,
+  type ToCompositor,
+  type GlimpseAnswer,
+} from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { sceneContent } from "../preview/content.ts";
 import { ForeignMessages } from "../preview/foreign.ts";

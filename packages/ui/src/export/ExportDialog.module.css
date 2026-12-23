@@ -11,12 +11,31 @@
   }
 }
 
+/* What there is to choose scrolls where the window is low; the button is always there. */
+.dialog[open] {
+  display: flex;
+  overflow: hidden;
+}
+
 .content {
-  padding: 16px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.choices {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 2px 16px;
+  overflow-y: auto;
 }
 
 .content h2 {
-  margin: 0 0 12px;
+  flex: none;
+  margin: 0;
+  padding: 16px 16px 10px;
   color: var(--aq-text-strong);
   font-size: var(--aq-font-14);
   font-weight: 600;
@@ -44,7 +63,7 @@
 .card {
   display: grid;
   justify-items: center;
-  width: 108px;
+  width: 116px;
   padding: 8px 6px 7px;
   color: var(--aq-text);
   font: inherit;
@@ -364,16 +383,24 @@
   min-height: calc(26px * var(--aq-size-scale));
 }
 
+.coverFrame canvas {
+  display: block;
+  background: var(--aq-picture-backdrop);
+  border-radius: 2px;
+}
+
 .coverThumb {
-  height: 26px;
+  max-width: 72px;
+  height: 40px;
+  object-fit: contain;
   border-radius: 2px;
 }
 
 .coverFrame {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
+  gap: 7px;
+  padding: 3px 7px 3px 3px;
   color: var(--aq-text-strong);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -439,9 +466,10 @@
 /* One line, and only when something is in the way. */
 .issue {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin: 12px 16px 0;
   padding: 6px 8px 6px 10px;
   color: var(--aq-warning-text);
   background: var(--aq-warning-soft);
@@ -467,11 +495,12 @@
 
 .foot {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px 16px;
-  margin-top: 16px;
+  padding: 14px 16px 16px;
 }
 
 .summary {

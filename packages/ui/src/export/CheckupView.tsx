@@ -41,19 +41,26 @@ export function CheckupView() {
     );
   }
   if (!result?.issues || !model) return null;
-  const { range, loudness, issues } = result;
+  const { range, loudness, exported, issues } = result;
   const at = (seconds: number) => formatTimecode(frameAt(seconds, model.rate), model.rate);
   const isOld = store?.getState() !== result.state;
   return (
     <section className={styles.checkup} aria-label={t("export.checkup.title")}>
       <p className={styles.facts}>
-        {[
-          `${at(range.from)} – ${at(range.to)}`,
-          ...(loudness === undefined
-            ? []
-            : [t("export.done.loudness", { lufs: loudness.toFixed(1) })]),
-          ...(isOld ? [t("export.checkup.old")] : []),
-        ].join(" · ")}
+        {`${at(range.from)} – ${at(range.to)}`}
+        {loudness !== undefined && " · "}
+        {loudness !== undefined &&
+          (exported === undefined ? (
+            t("export.done.loudness", { lufs: loudness.toFixed(1) })
+          ) : (
+            <span className={styles.loudness} title={t("export.checkup.loudnessTitle")}>
+              {t("export.checkup.loudness", {
+                from: loudness.toFixed(1),
+                to: exported.toFixed(1),
+              })}
+            </span>
+          ))}
+        {isOld && ` · ${t("export.checkup.old")}`}
       </p>
       {issues.length > 0 ? (
         <IssueList issues={issues} timeline={result.timeline} />

@@ -7,6 +7,7 @@ import {
   clipNameOf,
   type ClipState,
 } from "@animaquill/core";
+import type { Approvals } from "./approve.ts";
 import type { CallerState } from "./caller.ts";
 import type { DetailLimits } from "./packs/detail.ts";
 import type { TextTable } from "./texts/index.ts";
@@ -109,6 +110,8 @@ export interface Call {
   readonly tool: string;
   /** How much results give, as the model pack has it. */
   readonly limits: DetailLimits;
+  /** What people allowed in this run, see `Approvals`. */
+  readonly approvals: Approvals;
   /**
    * The tool only works out what it would change, for people to allow: the store writes nothing,
    * and what the caller read or wrote stays as it was, as for a dry run.

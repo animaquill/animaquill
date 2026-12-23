@@ -21,6 +21,7 @@ import {
   type RanObject,
   type RunRequest,
 } from "@animaquill/tools";
+import { exportsOfTask, type PageExports } from "../../export/ai-exports.ts";
 
 /**
  * Runs the calls of AI tools on this computer in the editor: the same tools as the assistant in the
@@ -30,7 +31,8 @@ import {
  * back as a whole: `ai:mcp-` with the session, this start of the page and the batch, so that a
  * batch after a reload, or after the relay changed, is never one of before. Calls go one after the
  * other, as the editor has one compositor, and only on the project they are for; one that waits for
- * people to let go of something lets those of the other sessions by. A change that
+ * people to let go of something lets those of the other sessions by, and one that only waits for an
+ * export lets all of them by, those that stop it too. A change that
  * comes again under the same id, as after the relay changed, gets the answer it got and is not made
  * twice; one this page has no record of is not made at all, as it may have been made by a page that
  * is gone.
@@ -62,6 +64,8 @@ export type EditorToolParts = Pick<
   readonly look?: (request: LookRequest, signal: AbortSignal) => Promise<LookAnswer>;
   readonly run?: (request: RunRequest, signal: AbortSignal) => Promise<readonly RanObject[]>;
   readonly listen?: (request: ListenRequest, signal: AbortSignal) => Promise<ListenAnswer>;
+  /** The exports of one session or conversation, which sees only its own. */
+  readonly exports?: () => PageExports;
 };
 
 export interface BridgeCall {
@@ -141,7 +145,15 @@ interface SessionState {
   signal: AbortSignal | undefined;
   /** Lets the calls of the other sessions run beside the one that runs, which only waits. */
   letOn: (() => void) | undefined;
+  /** Lets all calls behind it go, those of its session too: it only waits for an export now. */
+  free: (() => void) | undefined;
 }
+
+/** Whether a call makes a file, which it does not twice. */
+const startsExport = ({ tool, args }: BridgeCall): boolean => {
+  const { action = "start" } = (args ?? {}) as { readonly action?: unknown };
+  return tool === "aq_export" && action === "start";
+};
 
 const failed = (text: string): BridgeResult => ({ text, isError: true });
 
@@ -201,32 +213,31 @@ export class BridgeExecutor {
     const kept = this.#answers.get(call.call);
     if (kept) return Promise.resolve(kept.result);
     const controller = new AbortController();
-    let letOn = () => {};
-    const waits = new Promise<void>((resolve) => {
-      letOn = resolve;
-    });
+    const waits = Promise.withResolvers<void>();
+    const freed = Promise.withResolvers<void>();
     /** Its turn among all calls, which comes once the one before it of the same session is done. */
     const turn = () => {
       const ran = this.#queue
-        .then(() => this.#run(call, controller.signal, letOn))
+        .then(() => this.#run(call, controller.signal, waits.resolve, freed.resolve))
         .catch((error: unknown) =>
           failed(`error failed: the editor could not run the call: ${(error as Error).message}`),
         );
-      this.#queue = Promise.race([ran, waits]);
+      this.#queue = Promise.race([ran, waits.promise, freed.promise]);
       return ran;
     };
     const before = this.#lastOf.get(call.session);
     const result = (before ? before.then(turn) : turn())
       .then((done) => {
-        if (WRITE_TOOLS.has(call.tool)) this.#keep(call.call, done);
+        if (WRITE_TOOLS.has(call.tool) || startsExport(call)) this.#keep(call.call, done);
         return done;
       })
       .finally(() => {
         this.#running.delete(call.call);
-        if (this.#lastOf.get(call.session) === result) this.#lastOf.delete(call.session);
+        if (this.#lastOf.get(call.session) === past) this.#lastOf.delete(call.session);
       });
     this.#running.set(call.call, { controller, result });
-    this.#lastOf.set(call.session, result);
+    const past = Promise.race([result, freed.promise]);
+    this.#lastOf.set(call.session, past);
     return result;
   }
 
@@ -277,6 +288,7 @@ export class BridgeExecutor {
       answer: call.answer,
       signal: undefined,
       letOn: undefined,
+      free: undefined,
       tools: [],
     };
     const host: ToolHost = {
@@ -324,6 +336,13 @@ export class BridgeExecutor {
             state.signal ?? new AbortController().signal,
           ) as Promise<ListenAnswer>,
       }),
+      ...(parts.exports && {
+        exports: exportsOfTask(
+          parts.exports(),
+          () => state.signal,
+          () => state.free?.(),
+        ),
+      }),
       taskStart: () => state.start,
     };
     // No `planFirst`, no `approve`: the AI tool has a plan mode of its own, and asks people before
@@ -333,7 +352,12 @@ export class BridgeExecutor {
     return state;
   }
 
-  async #run(call: BridgeCall, signal: AbortSignal, letOn: () => void): Promise<BridgeResult> {
+  async #run(
+    call: BridgeCall,
+    signal: AbortSignal,
+    letOn: () => void,
+    free: () => void,
+  ): Promise<BridgeResult> {
     const store = this.#options.store();
     if (!store || signal.aborted) {
       return failed(
@@ -347,6 +371,11 @@ export class BridgeExecutor {
       );
     }
     const writes = WRITE_TOOLS.has(call.tool);
+    if (call.again && startsExport(call)) {
+      return failed(
+        'error outcome-unknown: this export came again after the connection to the editor was lost, so it was not started again. aq_export {"action":"status"} gives the last one of this session, where there is one.',
+      );
+    }
     if (call.again && writes) {
       return failed(
         "error outcome-unknown: this change came again after the connection to the editor was lost, and the editor that has the project now has no record of it, so it was not made again here. Whether it was made before is not known: aq_timeline_read, aq_object_read or aq_file_read show the project as it is now.",
@@ -372,6 +401,7 @@ export class BridgeExecutor {
     }
     session.signal = signal;
     session.letOn = letOn;
+    session.free = free;
     this.#options.began?.({
       origin: this.#originOf(call.session, session.batch),
       session: call.session,
@@ -383,9 +413,13 @@ export class BridgeExecutor {
     try {
       result = await tool.run(call.args);
     } finally {
-      session.signal = undefined;
-      session.letOn = undefined;
-      this.#options.ended?.(call.session, signal.aborted);
+      // A call that waited for an export ends while another one of the session may run.
+      if (session.signal === signal) {
+        session.signal = undefined;
+        session.letOn = undefined;
+        session.free = undefined;
+        this.#options.ended?.(call.session, signal.aborted);
+      }
     }
     if (writes && !result.isError) {
       session.lastWrite = now;

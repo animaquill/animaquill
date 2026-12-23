@@ -1,4 +1,38 @@
-import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes, type MixPlan } from "@animaquill/core";
+import {
+  clipOffset,
+  clipStart,
+  entryOf,
+  INSTRUCTIONS_FILE,
+  INSTRUCTIONS_START,
+  ProjectStore,
+  aiTask,
+  buildRenderPlan,
+  clipEnd,
+  sceneSourceOf,
+  startingFiles,
+  withId,
+  type ClipState,
+  type ObjectRef,
+  type OperationCall,
+  type Origin,
+  type ProjectState,
+  type UndoResult,
+  placeOfNote,
+  madeSoundsOf,
+  revisionOfFiles,
+  soundFilesOf,
+  type ProblemSet,
+  type ProjectProblem,
+  usesOf,
+  objectKey,
+  objectOfPath,
+  type LatestChange,
+  type Path,
+  isFileBatch,
+  type UndoPart,
+  withProjectNotes,
+  type MixPlan,
+} from "@animaquill/core";
 import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
   aiRelayOf,
@@ -186,6 +220,8 @@ import { problemsIn } from "../export/issues.ts";
 import { rangesOf, type ExportResult } from "../export/request.ts";
 import type { PieceMixer } from "../export/sound.ts";
 import { describeFailure, failureOfAny } from "../export/words.ts";
+import { AiExports } from "../export/ai-exports.ts";
+import { earsFor } from "../export/scene-troubles.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -797,6 +833,7 @@ export class Workbench {
       look: (request, sees, signal) => this.looks.look(request, sees, signal),
       run: (request, signal) => this.looks.run(request, signal),
       listen: (request, signal) => this.listens.listen(request, signal),
+      exports: () => this.#aiExports(),
     });
     this.opening = new ProjectOpening({
       session: this.session,
@@ -913,6 +950,7 @@ export class Workbench {
       ...(localFolders && { localFolders }),
       chooseImage: () => this.media.chooseFile("image"),
       onDone: (result) => this.#exported(result),
+      onAsked: () => this.#askToNotify(),
     });
     // What nobody went on with for long goes, whichever project it is of.
     void this.videos.cleanUp();
@@ -2538,6 +2576,7 @@ export class Workbench {
         look: (request, signal) => looks.look(request, true, signal),
         run: (request, signal) => looks.run(request, signal),
         listen: (request, signal) => this.listens.listen(request, signal),
+        exports: () => this.#aiExports(),
       },
       hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
       picture: async (image) => {
@@ -2915,7 +2954,7 @@ export class Workbench {
       sceneStage: this.sceneStage,
     };
     const checkup = new Checkup({
-      compositor: (state, plan) => {
+      compositor: (state, plan, onTrouble) => {
         const { store } = this.session;
         const options = exportCompositorOptions(
           site,
@@ -2923,7 +2962,7 @@ export class Workbench {
           store ? projectKeyOf(store) : "",
           plan,
         );
-        return new ExportCompositor({ ...options, unseen: "checkup" });
+        return new ExportCompositor({ ...options, unseen: "checkup", heard: earsFor(onTrouble) });
       },
       mixer: this.#mixerOf,
       words: (error, state) => describeFailure(t, failureOfAny(error), state, this.timeline),
@@ -2934,6 +2973,12 @@ export class Workbench {
       store = this.session.store;
     });
     return checkup;
+  }
+
+  /** The exports of one conversation or AI tool, in the line of all exports. */
+  #aiExports(): AiExports {
+    const { videos, checkup, t } = this;
+    return new AiExports({ videos, checkup, store: () => this.session.store, t });
   }
 
   /** Looks over what the button for exporting would export, and shows what there is to look at. */
@@ -2947,7 +2992,13 @@ export class Workbench {
       this.notifications.push(this.t("export.emptyTimeline"));
       return;
     }
-    await this.checkup.start({ state: store.getState(), timeline: model.id, range });
+    const choice = await this.videos.choiceFor(store);
+    await this.checkup.start({
+      state: store.getState(),
+      timeline: model.id,
+      range,
+      ...(choice && { format: choice.format, levels: choice.loudness }),
+    });
   }
 
   /** Whether people can choose the covers of projects here: this browser keeps covers. */
@@ -4083,19 +4134,23 @@ export class Workbench {
   }
 
   /**
+   * As people start an export, not once it is done: they are elsewhere by then, and some browsers
+   * only take the question right after a press.
+   */
+  #askToNotify(): void {
+    if (typeof Notification === "undefined" || Notification.permission !== "default") return;
+    if (this.#askedToNotify) return;
+    this.#askedToNotify = true;
+    void Notification.requestPermission().catch(() => {});
+  }
+
+  /**
    * An export is done: people may be in another program by then, so the browser says it, where they
    * let it. In front of them the button of the title bar does.
    */
   #exported({ file, path }: ExportResult): void {
-    if (typeof Notification === "undefined" || Notification.permission === "denied") return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     if (document.visibilityState === "visible" && document.hasFocus()) return;
-    if (Notification.permission === "default") {
-      // Asked the first time there is something to tell, as for the chat.
-      if (this.#askedToNotify) return;
-      this.#askedToNotify = true;
-      void Notification.requestPermission().catch(() => {});
-      return;
-    }
     try {
       const notice = new Notification(
         this.t("export.done.notice", { file, interpolation: { escapeValue: false } }),

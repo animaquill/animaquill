@@ -4,6 +4,7 @@ import {
   type CommandFailure,
   type CommandResult,
   type ExecuteOptions,
+  type OutputFit,
   type Patch,
   type ProjectState,
   type ProjectStore,
@@ -42,6 +43,26 @@ export interface ApproveRequest {
   readonly after: ProjectState;
   /** The revision the change was worked out at: it is written against this one, or not at all. */
   readonly revision: RevisionId;
+  /** It changes nothing in the project: a video is about to be written, and this is it. */
+  readonly export?: ExportAsked;
+}
+
+/** A video AI wants to export, as people are asked about it. */
+export interface ExportAsked {
+  /** Where the file goes, in English: "the exports folder of the project". */
+  readonly place: string;
+  /** Of the file, without its ending. */
+  readonly name: string;
+  readonly timeline: string;
+  /** The picture format it is of, by id: of another shape than the output, `fit` says how it goes in. */
+  readonly format: string;
+  readonly fit: OutputFit;
+  readonly width: number;
+  readonly height: number;
+  readonly fps: string;
+  /** Seconds on the timeline. */
+  readonly from: number;
+  readonly to: number;
 }
 
 /**

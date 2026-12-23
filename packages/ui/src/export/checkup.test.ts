@@ -33,6 +33,32 @@ describe("looking a video over", () => {
     expect(result?.loudness).toBeUndefined();
   });
 
+  it("lists the code of a scene that failed, from the moment it did", async () => {
+    const { checkup } = setUp({
+      compositor: (_, plan, onTrouble) => ({
+        glimpse: async (seconds) => {
+          if (seconds === 3)
+            onTrouble(plan.layers[0]?.id ?? "", { kind: "error", message: "坏了" });
+          return { gray: new Uint8Array(CELLS).fill(90 + (Math.round(seconds * 2) % 2) * 40) };
+        },
+        dispose: () => {},
+      }),
+    });
+    const { result } = await checkup.start(whole(project(false)));
+    expect(result?.issues).toEqual([
+      { kind: "scene-error", from: 3, to: 20, text: "坏了", layer: "c" },
+    ]);
+  });
+
+  it("says what an export makes of the loudness, and finds it wrong where it stays", async () => {
+    const { checkup } = setUp();
+    const { result } = await checkup.start(whole(project()));
+    expect(result?.exported).toBeCloseTo(-14, 1);
+    const asIs = await checkup.start({ ...whole(project()), levels: false });
+    expect(asIs.result?.exported).toBeUndefined();
+    expect(asIs.result?.issues?.map(({ kind }) => kind)).toContain("loudness");
+  });
+
   it("only measures the sound for the mixer, and keeps what was found before", async () => {
     const { checkup, asked } = setUp();
     const store = project();

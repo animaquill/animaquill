@@ -1,5 +1,5 @@
 import type { OutputFit, Size } from "@animaquill/core";
-import { ChevronRight, Image as ImageIcon, Plus, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, Plus, TriangleAlert, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -37,6 +37,7 @@ const PLAIN = { interpolation: { escapeValue: false } };
 /** The preview is at most this large on the page, and drawn with twice the pixels. */
 const STAGE: Size = { width: 376, height: 236 };
 const SHARP = 2;
+const COVER: Size = { width: 72, height: 40 };
 const FITS: readonly OutputFit[] = ["crop", "bars", "blur"];
 
 /** Where a video of a shape goes, as people know the places. */
@@ -57,19 +58,21 @@ function Shape({ shape }: { readonly shape: Size }) {
   );
 }
 
-/** What an output makes of the picture of the preview. */
+/** What an output makes of the picture of the preview, or of the frame for the cover. */
 function Output({
   setup,
   fit,
   box,
   className,
+  of = "picture",
 }: {
   readonly setup: ExportSetup;
+  readonly of?: "picture" | "coverPicture";
   readonly fit: OutputFit;
   readonly box: Size;
   readonly className?: string | undefined;
 }) {
-  const { choice, picture } = useSyncExternalStore(setup.subscribe, setup.getSnapshot);
+  const { choice, [of]: picture } = useSyncExternalStore(setup.subscribe, setup.getSnapshot);
   const canvas = useRef<HTMLCanvasElement>(null);
   const { width, height } = sizeIn(choice, box);
   useEffect(() => {
@@ -85,6 +88,32 @@ function Output({
       aria-hidden="true"
     />
   );
+}
+
+/** The arrows go from one choice of a group to the next, and choose it. */
+function step(event: KeyboardEvent<HTMLDivElement>): void {
+  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+  const options = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
+  const now = options.indexOf(document.activeElement as HTMLElement);
+  if (by === undefined || now < 0) return;
+  event.preventDefault();
+  const next = options[(now + by + options.length) % options.length];
+  next?.focus();
+  next?.click();
+}
+
+/**
+ * Enter exports from wherever people are, as it does by itself in a field: a list that drops down
+ * and a card that is chosen would keep it to themselves. A card that is not chosen gets chosen, and
+ * other buttons do what they say.
+ */
+function submitOnEnter(event: KeyboardEvent<HTMLFormElement>): void {
+  if (event.key !== "Enter" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+  const from = event.target as HTMLElement;
+  if (!from.matches("select, [role=radio][aria-checked=true]")) return;
+  event.preventDefault();
+  // Held down it would go on in what opens next.
+  if (!event.repeat) event.currentTarget.requestSubmit();
 }
 
 /** The outputs with a name: one press each. The arrows go from one to the next. */
@@ -118,16 +147,6 @@ function Cards({ setup }: { readonly setup: ExportSetup }) {
     })),
   ];
   const isKnown = shown.some(({ id }) => id === card);
-  const step = (event: KeyboardEvent<HTMLDivElement>) => {
-    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    const options = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
-    const now = options.indexOf(document.activeElement as HTMLElement);
-    if (by === undefined || now < 0) return;
-    event.preventDefault();
-    const next = options[(now + by + options.length) % options.length];
-    next?.focus();
-    next?.click();
-  };
   const save = () => {
     const name = naming?.trim();
     if (name) void setup.addPreset(name.slice(0, 40));
@@ -234,13 +253,19 @@ function Preview({ setup }: { readonly setup: ExportSetup }) {
         <span className={styles.time}>{time}</span>
       </div>
       {setup.changesShape && (
-        <div className={styles.fits} role="radiogroup" aria-label={t("export.setup.fit")}>
+        <div
+          className={styles.fits}
+          role="radiogroup"
+          aria-label={t("export.setup.fit")}
+          onKeyDown={step}
+        >
           {FITS.map((fit) => (
             <button
               key={fit}
               type="button"
               role="radio"
               aria-checked={choice.fit === fit}
+              tabIndex={choice.fit === fit ? 0 : -1}
               className={styles.fit}
               data-fit={fit}
               onClick={() => setup.choose({ fit })}
@@ -434,7 +459,7 @@ function Fields({ setup }: { readonly setup: ExportSetup }) {
             title={t("export.setup.showCover")}
             onClick={() => setup.seek(cover.seconds)}
           >
-            <ImageIcon size={13} />
+            <Output setup={setup} of="coverPicture" fit={choice.fit} box={COVER} />
             {time(cover.seconds)}
           </button>
         )}
@@ -582,6 +607,7 @@ export function ExportDialog({ request }: { readonly request: ExportRequestShown
     >
       <form
         className={styles.content}
+        onKeyDown={submitOnEnter}
         onSubmit={(event) => {
           event.preventDefault();
           const answer = setup.request();
@@ -589,22 +615,24 @@ export function ExportDialog({ request }: { readonly request: ExportRequestShown
         }}
       >
         <h2>{title}</h2>
-        <Cards setup={setup} />
-        <div className={styles.body}>
-          <Preview setup={setup} />
-          <div className={styles.side}>
-            <Fields setup={setup} />
-            <button
-              type="button"
-              className={styles.moreButton}
-              aria-expanded={open}
-              aria-controls="export-more"
-              onClick={() => setOpen(!open)}
-            >
-              <ChevronRight size={13} />
-              {t("export.setup.more")}
-            </button>
-            {open && <More setup={setup} />}
+        <div className={styles.choices}>
+          <Cards setup={setup} />
+          <div className={styles.body}>
+            <Preview setup={setup} />
+            <div className={styles.side}>
+              <Fields setup={setup} />
+              <button
+                type="button"
+                className={styles.moreButton}
+                aria-expanded={open}
+                aria-controls="export-more"
+                onClick={() => setOpen(!open)}
+              >
+                <ChevronRight size={13} />
+                {t("export.setup.more")}
+              </button>
+              {open && <More setup={setup} />}
+            </div>
           </div>
         </div>
         {issue && (

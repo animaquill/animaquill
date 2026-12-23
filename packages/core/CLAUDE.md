@@ -77,6 +77,7 @@
 - 时间轴片尾、中间的空档（`src/problems/stretches.ts`）只在 AI 检查时进列表，不放进 `staticProblems`，免得人编辑途中被念。
 - 画面上的毛病（`src/look.ts` 的 `pictureIssues`：字压字、被裁、贴边、太小、对比度、缺字体、被 canvas 盖住、整段在画面外）误报比漏报更糟：正在动、半透明、被挡住、转过的字一律不报。改阈值要过 `ui/e2e/look-issues.spec.ts` 的好画面样本，一条都不许报。
 - 场景报的问题的代码都在 `src/problems/scene.ts`（`SCENE_LOADER_CODES`、`SCENE_API_CODES`），报的地方按这个类型写。加一个代码要同时给英文（`tools/src/scene-problems-en.ts`）和中文（`zh-CN.json` 的 `scene.problems.codes`），都写原因加改法：看的人和 AI 要能照着改对。
+- 成片检查（黑屏、画面不动、没有声音、爆音、字出画）的判断在 `src/output-check.ts`（`outputIssues`，纯函数）。导出时顺带跑，也能单独跑，人和 AI 看同一份结果。
 
 ## 试改
 

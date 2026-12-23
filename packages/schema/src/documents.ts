@@ -207,7 +207,8 @@ export const Assets = z.strictObject({
 
 const ParamType = z.enum(["text", "number", "color", "boolean", "choice", "asset"]);
 
-const Param = z.strictObject({
+/** A parameter of a scene or a sound, as its manifest lists them. */
+export const ScriptParam = z.strictObject({
   id: z.string().regex(/^[^\s.]+$/, "参数名不能有空格和点"),
   name: z.string().min(1),
   type: ParamType,
@@ -230,7 +231,7 @@ const scriptManifest = {
    * versions, so old projects still render the same.
    */
   runtime: z.number().int().positive(),
-  params: z.array(Param).optional(),
+  params: z.array(ScriptParam).optional(),
   /** Free words for finding it, see `ResourceTags`. */
   tags: ResourceTags.optional(),
 };

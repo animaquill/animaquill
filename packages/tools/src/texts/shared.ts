@@ -17,6 +17,7 @@ export const TYPE_TEXTS = {
   "types.PropertyValue":
     'A value of a property, or {"keys":[{"time":"0","value":0},…]} with keyframes.',
   "types.SceneManifest": "What a scene is, as its scene.json says.",
+  "types.ScriptParam": "A parameter people can set.",
   "types.SoundManifest": "What a sound is, as its sound.json says.",
   "types.SpeedCurve": "How it speeds up and slows down: [x1, y1, x2, y2] as in CSS cubic-bezier().",
   "types.Transition":

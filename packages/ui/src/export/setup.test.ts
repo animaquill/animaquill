@@ -6,7 +6,7 @@ import { bitrateOf, firstChoice, shapeOf, type ExportChoice } from "./choice.ts"
 import { chooseEncoding } from "./codecs.ts";
 import type { ExportCompositor } from "./compositor.ts";
 import { ExportSettings } from "./settings.ts";
-import { ExportSetup, type ExportSetupOptions } from "./setup.ts";
+import { ExportSetup, type ExportSetupOptions, type SetupIssue } from "./setup.ts";
 
 /** What follows from what people choose in the dialog of an export, without the dialog. */
 
@@ -148,6 +148,50 @@ describe("the setup of an export", () => {
     expect(setup.getSnapshot().issue?.text).toContain("export.setup.broken");
     setup.getSnapshot().issue?.go?.();
     expect(goTo).toHaveBeenCalledOnce();
+    setup.dispose();
+  });
+
+  it("says what a scene ran into while it was drawn, where the preview did not see it", async () => {
+    type Compositor = ExportSetupOptions["compositor"];
+    let tell: Parameters<Compositor>[2] | undefined;
+    const seen: SetupIssue[] = [];
+    const { setup, compositor, goTo } = await setUp({
+      issues: () => seen,
+      compositor: (_, use, onTrouble) => {
+        if (use === "export-preview") tell = onTrouble;
+        return compositor as unknown as ExportCompositor;
+      },
+    });
+    setup.show();
+    await vi.waitFor(() => expect(tell).toBeDefined());
+    tell?.("c", { kind: "error", message: "坏了" });
+    expect(setup.getSnapshot().issue).toMatchObject({
+      severity: "error",
+      text: "export.setup.sceneTrouble",
+    });
+    setup.getSnapshot().issue?.go?.();
+    expect(goTo).toHaveBeenCalledWith(3);
+    seen.push({ severity: "error", text: "预览里看到的" });
+    setup.rename("a");
+    expect(setup.getSnapshot()).toMatchObject({ issue: { text: "预览里看到的" } });
+    setup.dispose();
+  });
+
+  it("draws the frame of the cover, and lets go of it", async () => {
+    const { setup, compositor } = await setUp();
+    const still = vi.fn(compositor.still);
+    compositor.still = still;
+    setup.show();
+    await vi.waitFor(() => expect(setup.getSnapshot().picture).toBeDefined());
+    setup.coverFromFrame();
+    await vi.waitFor(() => expect(setup.getSnapshot().coverPicture).toBeDefined());
+    // It stays that frame while the preview goes elsewhere.
+    const { coverPicture } = setup.getSnapshot();
+    setup.seek(9);
+    await vi.waitFor(() => expect(still).toHaveBeenLastCalledWith(9));
+    expect(setup.getSnapshot()).toMatchObject({ cover: { seconds: 3 }, coverPicture });
+    setup.dropCover();
+    expect(setup.getSnapshot().coverPicture).toBeUndefined();
     setup.dispose();
   });
 

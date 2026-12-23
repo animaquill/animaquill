@@ -18,7 +18,7 @@ export {
   type NotifyOutcome,
   type SendOutcome,
 } from "./agents.ts";
-export { Approvals, type Approval, type ApproveRequest } from "./approve.ts";
+export { Approvals, type Approval, type ApproveRequest, type ExportAsked } from "./approve.ts";
 export { CallerState } from "./caller.ts";
 export { describeChanges, shortText, type ObjectChange } from "./changes.ts";
 export type { AiName, OtherChange, OtherWho } from "./context.ts";
@@ -74,9 +74,13 @@ export {
   type ListenData,
   type ListenWhat,
 } from "./tools/listen.ts";
+export { EXPORT_ACTIONS, type ExportData } from "./tools/export.ts";
 export type {
   FoundProblem,
   SeenMoment,
+  ExportHost,
+  ExportOrder,
+  ExportReport,
   Heard,
   JsonSchema,
   ListenAnswer,

@@ -38,6 +38,22 @@ const line = (name: string, args: Record<string, unknown>, done?: ToolEntry) =>
   toolSummary(say, call(name, args), done, names);
 
 describe("the line of a call of a tool", () => {
+  it("says what was exported, and how far it is", () => {
+    expect(line("aq_export", { preset: "vertical", name: "预告" })).toBe("预告 · 竖屏");
+    expect(line("aq_export", {})).toBe("");
+    expect(line("aq_export", { action: "check" })).toBe("检查成片");
+    const report = (value: Record<string, unknown>) =>
+      line("aq_export", {}, result({ export: { action: "start", report: value } }));
+    const file = { path: "exports/预告.mp4", width: 1080, height: 1920, seconds: 92.4 };
+    expect(report({ status: "running", name: "预告", done: 0.347 })).toBe("预告 · 34%");
+    expect(report({ status: "done", done: 1, file: { ...file, bytes: 86_400_000 } })).toBe(
+      "预告.mp4 · 1080×1920 · 1:32 · 86 MB",
+    );
+    const issues = [{ kind: "black", from: 0, to: 2 }];
+    expect(report({ status: "done", done: 1, check: { issues } })).toBe("找到 1 处要看的");
+    expect(approvalText(say, result({ approved: "once" }))).toBe("允许了");
+  });
+
   it("says what each of the twelve tools did, without JSON", () => {
     expect(line("aq_project_status", {})).toBe("");
     expect(line("aq_selection_read", { at: "now" })).toBe("现在的");

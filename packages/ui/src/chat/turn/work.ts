@@ -16,6 +16,8 @@ export const QUIET_MS = 60_000;
 export const LOOK_TOOL = "aq_render_frames";
 /** The tool whose level of the sound shows in the chat. */
 export const LISTEN_TOOL = "aq_audio_analyze";
+/** The tool that exports the video, which shows what came of it. */
+export const EXPORT_TOOL = "aq_export";
 
 /** The status code a failure has in its words, such as 429. */
 const codeIn = (message: string) => /\b(429|5\d\d)\b/.exec(message)?.[1];
@@ -111,7 +113,9 @@ export function phaseOf(say: Say, input: PhaseInput): Phase {
     };
   }
   if (input.approving !== undefined) {
-    const text = say("chat.phase.approve", { count: input.approving });
+    // An export changes nothing in the project, so that there is nothing to count.
+    const { approving: count } = input;
+    const text = count === 0 ? say("chat.phase.approveIt") : say("chat.phase.approve", { count });
     return { kind: "approve", text, said: text, tone: "accent" };
   }
   if (tool?.waits) {

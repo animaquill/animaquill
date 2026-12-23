@@ -40,6 +40,7 @@
 ## 对话的运行
 
 - 每条回答记下用量（`AssistantEntry.usage`，`usageOf`）、`endedAt` 和思考用时，转换历史时用量带回给 pi。token 总是有；花费只在 pi 目录里列着这个模型本身、或者服务报了账单时才有；上下文大小只在 pi 认识这个模型时才有。不要猜一个数显示出来。
+- 任务停了以后不再发下一次请求（`finishTurn`）：pi 自己不管，会再发一次并把中止当成出错。
 - 限流和服务器错误由 `Conversation` 自己重试 3 次（2、4、8 秒，或按服务说的 retry-after，`retry.ts`）。额度用完、key 错不重试。重试中的失败不记进对话。
 - 失败的任务可以 `retry()`：同一个任务、从停下的地方接着（`runTask` 不带 `prompt` 时走 pi 的 `continue`，所以 `messagesOf` 不发失败和停下的空回答）。
 - 正在写的字和思考在 `Conversation.live`（`live.ts`，React 外的小仓库）。对话的快照只在回答或工具开始、结束、等重试时变，否则每个字都重画整个聊天栏。

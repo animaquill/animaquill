@@ -261,7 +261,7 @@
       "removePreset": "删掉预设“{{name}}”",
       "use": {
         "wide": "B 站、YouTube",
-        "tall": "抖音、视频号",
+        "tall": "抖音、快手、视频号",
         "portrait": "小红书",
         "square": "朋友圈"
       },
@@ -325,7 +325,8 @@
       "noAac": "这个浏览器编不了 AAC，声音改用 Opus，老一点的播放器可能没声音。",
       "noSound": "这个浏览器不能编码声音，视频会没有声音。",
       "noCaptions": "字幕不会出现在视频里。",
-      "broken": "{{at}} 的画面导不出来：{{reason}}"
+      "broken": "{{at}} 的画面导不出来：{{reason}}",
+      "sceneTrouble": "{{at}} {{what}}"
     },
     "done": {
       "notice": "“{{file}}”导出好了",
@@ -342,8 +343,10 @@
     "checkup": {
       "title": "成片检查",
       "action": "检查成片",
-      "usage": "看一遍画面和声音：黑屏、画面不动、没有声音、爆音、缺素材、字超出画面。",
+      "usage": "看一遍画面和声音：黑屏、画面不动、没有声音、爆音、缺素材、场景代码出错、字超出画面。",
       "running": "正在检查 {{percent}}%",
+      "loudness": "{{from}} → {{to}} LUFS",
+      "loudnessTitle": "现在的响度 → 导出时调到的响度",
       "old": "检查以后改过",
       "fine": "没有发现问题",
       "failed": "没有检查完：{{reason}}"
@@ -354,7 +357,9 @@
       "silent": "{{seconds}} 秒没有声音",
       "clipping": "声音爆了",
       "loudness": "整段响度 {{lufs}} LUFS，和平台的标准差得多",
-      "text-cut": "“{{text}}”超出了画面"
+      "text-cut": "“{{text}}”超出了画面",
+      "scene-error": "场景代码出错：{{text}}",
+      "scene-missing": "场景里的文件读不出来：{{text}}"
     },
     "cover": {
       "kind": "图片",
@@ -4124,6 +4129,7 @@
       "tool": "正在{{name}}…",
       "toolOps": "正在{{name}}（{{count}} 个操作）…",
       "approve": "等你允许改 {{count}} 处",
+      "approveIt": "等你允许",
       "hands": "等你放手",
       "handsNamed": "等你放手，再改「{{name}}」",
       "retry": "{{reason}}，正在重试 {{attempt}}/{{of}}",
@@ -4159,6 +4165,15 @@
       "h": "{{h}} 小时 {{m}} 分"
     },
     "toolSummary": {
+      "exportRunning": "{{percent}}%",
+      "exportCancelled": "已取消",
+      "exportActions": {
+        "status": "看进度",
+        "cancel": "取消",
+        "check": "检查成片"
+      },
+      "checkFine": "检查过，没有发现问题",
+      "checkFound": "找到 {{count}} 处要看的",
       "dryRun": "试运行",
       "ops": "{{count}} 个操作",
       "mainTimeline": "主时间轴",
@@ -4335,10 +4350,18 @@
     "toolHeld": "没有改",
     "approve": {
       "title": "等你允许：要改 {{count}} 处",
+      "exportTitle": "等你允许：要导出一个视频",
+      "exportFit": {
+        "cropSides": "画面裁掉左右两边",
+        "cropEnds": "画面裁掉上下两边",
+        "bars": "画面放不满，留黑边",
+        "blur": "画面放不满，四周用模糊的画面填"
+      },
       "once": "允许",
       "task": "这一轮都允许",
       "no": "不允许",
       "allowed": "允许了 {{count}} 处",
+      "allowedIt": "允许了",
       "declined": "没允许",
       "declinedSaid": "不允许：",
       "typing": "发送你写的话，就是不允许，并把它告诉 AI",
@@ -4407,6 +4430,7 @@
       "file_read": "读文件",
       "aq_render_frames": "看画面",
       "aq_audio_analyze": "听声音",
+      "aq_export": "导出视频",
       "aq_agents_list": "看别的对话",
       "aq_send": "发消息",
       "aq_agents_notify": "等别的对话做完"
@@ -4976,6 +5000,7 @@
       "file_read": "读了文件",
       "aq_render_frames": "看了画面",
       "aq_audio_analyze": "听了声音",
+      "aq_export": "导出视频",
       "aq_agents_list": "看了别的对话",
       "aq_send": "发了消息",
       "aq_agents_notify": "等别的对话做完"

@@ -13,6 +13,7 @@ import {
   type BridgeCall,
   type BridgeWrite,
 } from "./executor.ts";
+import type { PageExports } from "../../export/ai-exports.ts";
 
 /**
  * The calls of AI tools on this computer as the editor runs them: the tools of the browser on the
@@ -27,6 +28,7 @@ function executorOn(
     now?: () => number;
     project?: () => { key: string; name: string } | undefined;
     held?: () => readonly ObjectRef[];
+    exports?: PageExports;
   } = {},
 ) {
   const problems = new ProblemSet();
@@ -41,6 +43,7 @@ function executorOn(
         return problems;
       },
       ...(options.held && { held: options.held }),
+      ...(options.exports && { exports: () => options.exports as PageExports }),
     },
     hidden: () => options.hidden === true,
     picture: async () => undefined,
@@ -331,6 +334,68 @@ describe("two AI tools and people changing one project at once", () => {
     expect([...there(made.b), ...there(made.you)]).toEqual(others);
     // What people changed since stays theirs; the rest goes.
     expect(there(made.a).length).toBeLessThan(own.length);
+    store.destroy();
+  });
+});
+
+describe("a call that waits for an export", () => {
+  /** An export that never ends by itself. */
+  function exporting() {
+    const store = openUnlocked();
+    const report = { id: "ex1", kind: "export", timeline: "main", done: 0.2 } as const;
+    let status: "running" | "cancelled" = "running";
+    const over = Promise.withResolvers<void>();
+    const exports: PageExports = {
+      place: "the downloads of the browser",
+      nameOf: async () => "片子",
+      start: async () => ({ id: "ex1" }),
+      check: () => ({ id: "ex1" }),
+      read: () => ({ ...report, status }),
+      cancel: async () => {
+        status = "cancelled";
+        over.resolve();
+      },
+      wait: async (_, __, signal) => {
+        if (signal?.aborted !== true && status === "running") {
+          const stopped = new Promise((resolve) => signal?.addEventListener("abort", resolve));
+          await Promise.race([over.promise, stopped]);
+        }
+        return signal?.aborted === true ? "stopped" : { ...report, status };
+      },
+    };
+    return { store, ...executorOn(store, { exports }) };
+  }
+
+  it("holds up no other call, and one of them can stop the export", async () => {
+    const { store, executor } = exporting();
+    let isOver = false;
+    const waiting = executor.run(callOf("a", "aq_export", {})).finally(() => (isOver = true));
+    // Of another session, and of the same one: a change too, once it read the project.
+    expect((await executor.run(callOf("b", "aq_project_status", {}))).isError).toBe(false);
+    await executor.run(callOf("a", "aq_timeline_read", { timeline: "main" }));
+    const added = await executor.run(callOf("a", "aq_edit", addClip("clip_meanwhile", 40)));
+    expect(added.isError, added.text).toBe(false);
+    expect(isOver).toBe(false);
+    const stopped = await executor.run(callOf("a", "aq_export", { action: "cancel" }));
+    expect(stopped.text).toContain("cancelled");
+    expect((await waiting).text).toContain("cancelled");
+    store.destroy();
+  });
+
+  it("ends as soon as the AI tool gives up on it, and only that one", async () => {
+    const { store, executor } = exporting();
+    const first = callOf("a", "aq_export", {});
+    const waiting = executor.run(first);
+    const other = executor.run(callOf("a", "aq_export", { action: "status" }));
+    await executor.run(callOf("b", "aq_project_status", {}));
+    executor.cancel(first.call);
+    expect((await waiting).text).toMatch(/^error stopped: /);
+    let isOver = false;
+    void other.finally(() => (isOver = true));
+    await executor.run(callOf("b", "aq_project_status", {}));
+    expect(isOver).toBe(false);
+    await executor.run(callOf("a", "aq_export", { action: "cancel" }));
+    expect((await other).text).toContain("cancelled");
     store.destroy();
   });
 });

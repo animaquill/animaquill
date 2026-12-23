@@ -2,10 +2,10 @@ import type { TextTable } from "./table.ts";
 
 /** What the parameters of operations are, by name: a name means the same in every operation. */
 export const PARAM_TEXTS = {
-  "params.timeline": "Timeline id (aq_project_status).",
-  "params.track": "Track id (aq_timeline_read).",
-  "params.clip": "Clip id (aq_timeline_read).",
-  "params.master": "true for the master of the timeline.",
+  "params.timeline": "Timeline id.",
+  "params.track": "Track id.",
+  "params.clip": "Clip id.",
+  "params.master": "The master of the timeline.",
   "params.section": "Section id (aq_timeline_read).",
   "params.marker": "Marker id (aq_timeline_read).",
   "params.join": "Join id (aq_timeline_read).",
@@ -13,12 +13,12 @@ export const PARAM_TEXTS = {
   "params.scene": "Scene id (aq_project_status).",
   "params.sound": "Sound id (aq_project_status).",
   "params.asset": "Asset id (aq_project_status).",
-  "params.id": "New id, to use later in the batch; optional.",
+  "params.id": "New id; optional.",
   "params.name": "Name people see.",
   "params.fps": 'Frames per second, such as "30" or "30000/1001".',
   "params.changes": "Fields to change; the rest stay.",
   "params.clear": "Fields to take away.",
-  "params.withUses": "true also removes what uses it; without, it fails while used.",
+  "params.withUses": "true also removes what uses it; else it fails while used.",
   "params.manifest": "As its manifest file: name, entry (first file), runtime 1, params.",
   "params.files":
     'Its files by path in its folder, with their text: {"index.html":"…"}. Has the entry.',
@@ -54,7 +54,7 @@ export const PARAM_TEXTS = {
   "params.at": "Moment of the timeline to cut at, seconds.",
   "params.piece": "Id for the part after the cut; leave out for a new one.",
   "params.keep": "Linked clip ids that stay whole.",
-  "params.rippleTracks": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+  "params.rippleTracks": "Track ids whose clips move; without, all tracks.",
   "params.edits":
     'Each {"owner":{"clip":id}, {"track":id} or {"master":true},"path",…,"op"}: "set" a value or keyframes, "clear", "write" at a time, or "setKey", "removeKey", "moveKey", "putKeys", "setInterp", "setExtend", "setNoise", "retimeKeys".',
   "params.renames": 'Each {"owner":{"clip":id},"from","to"}; paths may end in ".*".',

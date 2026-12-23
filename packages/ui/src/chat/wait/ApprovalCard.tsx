@@ -10,6 +10,11 @@ import type { PendingApproval } from "../session.ts";
 import { summaryOf } from "../summary.ts";
 import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
+import { changesShape, formatOfChoice, rateOf } from "../../export/choice.ts";
+import { drawOutput, sizeIn } from "../../export/preview-draw.ts";
+import { EXPORTS_FOLDER } from "../../export/request.ts";
+import { formatTimecode, frameAt } from "../../timeline/frames.ts";
+import type { ApproveRequest, ExportAsked as ExportAskedOf } from "@animaquill/tools";
 
 /**
  * The change a task waits to make while people want to be asked first ("AI 改项目前先问我"), the
@@ -58,7 +63,11 @@ function ApprovalCard({ pending }: { readonly pending: PendingApproval }) {
     <WaitCard
       kind="approve"
       icon={<ShieldQuestion size={13} aria-hidden />}
-      title={t("chat.approve.title", { count: rows.length })}
+      title={
+        request.export
+          ? t("chat.approve.exportTitle")
+          : t("chat.approve.title", { count: rows.length })
+      }
       testId="chat-approve"
       foot={
         typing ? (
@@ -88,12 +97,77 @@ function ApprovalCard({ pending }: { readonly pending: PendingApproval }) {
         },
       ]}
     >
-      <ChangeRows
-        said={summary.said}
-        rows={rows}
-        seen={seen}
-        origin={`${aiTask(task)}#ask#${id}`}
-      />
+      {request.export ? (
+        <ExportAsked request={{ ...request, export: request.export }} />
+      ) : (
+        <ChangeRows
+          said={summary.said}
+          rows={rows}
+          seen={seen}
+          origin={`${aiTask(task)}#ask#${id}`}
+        />
+      )}
     </WaitCard>
+  );
+}
+
+/** The picture of the card is at most this large on the page, and drawn with twice the pixels. */
+const PICTURE = { width: 132, height: 96 };
+const SHARP = 2;
+
+/** The video AI wants to export: what it looks like, what it is called and is, and where it goes. */
+function ExportAsked({
+  request,
+}: {
+  readonly request: ApproveRequest & { export: ExportAskedOf };
+}) {
+  const { timeline, videos } = useWorkbench();
+  const { t } = useTranslation();
+  const { before: state, export: asked } = request;
+  const { name, width, height, fps, from, to, fit } = asked;
+  const rate = timeline.model?.rate;
+  const at = (seconds: number) => (rate ? formatTimecode(frameAt(seconds, rate), rate) : "");
+  const inProject = videos.places()[0] === "project";
+  const source = formatOfChoice(state.manifest.formats, asked);
+  const cut = source && width / height < source.width / source.height ? "cropSides" : "cropEnds";
+  const size = sizeIn(asked, PICTURE);
+  const draw = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      const gone = new AbortController();
+      // From its middle, which says more of a video than how it starts.
+      void videos
+        .picture(state, asked.timeline, asked.format, (from + to) / 2, 480)
+        .then((picture) => {
+          if (picture && !gone.signal.aborted) {
+            const drawn = { width: size.width * SHARP, height: size.height * SHARP };
+            drawOutput(canvas, picture, drawn, fit);
+            canvas.dataset["ready"] = "true";
+          }
+          picture?.close();
+        });
+      return () => gone.abort();
+    },
+    [videos, state, asked, from, to, fit, size.width, size.height],
+  );
+  return (
+    <div className={styles.exported}>
+      <canvas ref={draw} style={size} aria-hidden="true" data-testid="chat-approve-picture" />
+      <div>
+        <p className={styles.exportName}>{name}</p>
+        <p>
+          {[
+            `${width}×${height}`,
+            t("export.setup.fps", { fps: Math.round(rateOf(fps) * 100) / 100 }),
+            `${at(from)} – ${at(to)}`,
+          ].join(" · ")}
+        </p>
+        {source && changesShape(source, asked) && (
+          <p className={styles.exportFit}>
+            {t(`chat.approve.exportFit.${fit === "crop" ? cut : fit}`)}
+          </p>
+        )}
+        <p>{inProject ? `${EXPORTS_FOLDER}/` : t("export.setup.place.download")}</p>
+      </div>
+    </div>
   );
 }

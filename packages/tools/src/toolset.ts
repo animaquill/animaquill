@@ -7,6 +7,7 @@ import { agentsList, agentsNotify, send } from "./tools/agents.ts";
 import { checkRun, propose } from "./tools/ask.ts";
 import { edit } from "./tools/edit.ts";
 import { fileEdit, fileWrite } from "./tools/files.ts";
+import { exportVideo } from "./tools/export.ts";
 import { guide } from "./tools/guide.ts";
 import { audioAnalyze } from "./tools/listen.ts";
 import { renderFrames } from "./tools/look.ts";
@@ -37,6 +38,7 @@ export const DEFINITIONS: readonly ToolDefinition<any>[] = [
   propose,
   renderFrames,
   audioAnalyze,
+  exportVideo,
   checkRun,
   agentsList,
   send,
@@ -104,8 +106,9 @@ export interface ToolsetOptions {
 /**
  * The tools that AI uses on a project, the same for the assistant in the browser and for
  * other AI tools through MCP: six that read, the manual, three that change, one that asks the user,
- * one that renders frames, one that
- * measures the sound, one that checks, and three for the other conversations of the project. The caller keeps what was read, over all messages of one conversation.
+ * one that renders frames, one that measures the sound, one that exports, one that checks, and
+ * three for the other conversations of the project. The caller keeps what was read, over all
+ * messages of one conversation.
  * What the tools say comes from `texts`, with how much results give: the same table at the same
  * step of detail gives the same tools, to the byte.
  */

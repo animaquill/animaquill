@@ -20,7 +20,12 @@ import { WindowClosed, type ExportCompositorOptions } from "./compositor.ts";
 import type { ExportWindow, ExportWindows } from "./window.ts";
 import { bitrateFor } from "./codecs.ts";
 import type { MakeAudioEncoder } from "./sound.ts";
-import { VideoExport, type SavedState, type VideoExportOptions, type VideoWriter } from "./video.ts";
+import {
+  VideoExport,
+  type SavedState,
+  type VideoExportOptions,
+  type VideoWriter,
+} from "./video.ts";
 import type { ExportChoice } from "./choice.ts";
 import { framesOf } from "./frames.ts";
 import type { ExportSetup } from "./setup.ts";
@@ -566,6 +571,29 @@ describe("exporting a video", () => {
     expect(context.compositor.disposed).toBe(true);
     expect(context.said()[0]).toContain("export.video.done");
     expect(context.videos.getSnapshot()).toBeUndefined();
+  });
+
+  it("says that the code of a scene failed, from the frame it did, though every frame came", async () => {
+    const onDone = vi.fn<NonNullable<VideoExportOptions["onDone"]>>();
+    const onAsked = vi.fn();
+    const context = setup({ onDone, onAsked });
+    const encode = context.compositor.encodeFrame.bind(context.compositor);
+    context.compositor.encodeFrame = async (frame) => {
+      if (context.compositor.frames.length === 36) {
+        context.opened[0]?.heard?.problem("c", "1", { kind: "error", message: "坏了", frame: 36 });
+      }
+      return encode(frame);
+    };
+    const running = context.videos.start();
+    await setupShown(context);
+    expect(onAsked).not.toHaveBeenCalled();
+    await answer(context);
+    // People just pressed: that is when a browser takes a question to them.
+    await vi.waitFor(() => expect(onAsked).toHaveBeenCalledOnce());
+    await running;
+    const [found] = onDone.mock.calls[0]?.[0].issues ?? [];
+    expect(found).toMatchObject({ kind: "scene-error", to: 2, text: "坏了", layer: "c" });
+    expect(found?.from).toBeCloseTo(1.2, 6);
   });
 
   it("takes the graphics card first, and says so", async () => {

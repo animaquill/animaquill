@@ -13,6 +13,7 @@ import {
   ownGlimpse,
   WindowClosed,
 } from "./compositor.ts";
+import { earsFor } from "./scene-troubles.ts";
 
 type Listener = (event: unknown) => void;
 
@@ -117,6 +118,16 @@ const open = (options: Partial<ConstructorParameters<typeof ExportCompositor>[0]
   });
 
 describe("an export compositor", () => {
+  it("passes on what goes wrong in a scene, as far as it is what it says", () => {
+    const onTrouble = vi.fn();
+    open({ heard: earsFor(onTrouble) });
+    say({ type: "ready" });
+    const problem = { kind: "error", message: "坏了", stack: "at x", frame: 3 };
+    say({ type: "scene-problem", layer: "clip", revision: "r", problem });
+    say({ type: "scene-problem", layer: "clip", revision: "r", problem: "nonsense" });
+    expect(onTrouble.mock.calls).toEqual([["clip", { kind: "error", message: "坏了" }]]);
+  });
+
   it("goes where it is told, with the window of that document listening", () => {
     const compositor = open();
     expect(appended).toEqual([frame]);

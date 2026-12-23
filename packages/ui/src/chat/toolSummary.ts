@@ -1,4 +1,6 @@
 import type { ToolCallEntry, ToolEntry } from "@animaquill/agent";
+import type { ExportData } from "@animaquill/tools";
+import { lengthText, sizeText } from "../export/choice.ts";
 
 /**
  * What a call of a tool did, in one line for people, by tool: what it read, what it changed, what it
@@ -69,6 +71,33 @@ function linesOf(result: ToolEntry | undefined): { added: number; removed: numbe
 function firstSentence(value: string): string {
   const end = /[。？！?!.]\s|[。？！?!]/u.exec(value);
   return cut(end ? value.slice(0, end.index + end[0].trimEnd().length) : value, 60);
+}
+
+/** What was asked to be exported and what came of it: the file, or how far it is. */
+function exportSummary(say: Say, { args }: ToolCallEntry, result: ToolEntry | undefined): string {
+  const report = (result?.data?.export as ExportData | undefined)?.report;
+  if (report?.file) {
+    const { path, width, height, seconds, bytes } = report.file;
+    return [fileName(path), `${width}×${height}`, lengthText(seconds), sizeText(bytes)].join(" · ");
+  }
+  if (report?.check) {
+    const { length } = report.check.issues;
+    return say(length === 0 ? "chat.toolSummary.checkFine" : "chat.toolSummary.checkFound", {
+      count: length,
+    });
+  }
+  if (report?.status === "cancelled") return say("chat.toolSummary.exportCancelled");
+  if (report && report.status !== "failed") {
+    return [
+      ...(report.name === undefined ? [] : [cut(report.name)]),
+      say("chat.toolSummary.exportRunning", { percent: Math.floor(report.done * 100) }),
+    ].join(" · ");
+  }
+  const { action = "start", preset, name } = args;
+  if (action !== "start") return say(`chat.toolSummary.exportActions.${String(action)}`);
+  return [text(name), text(preset) && say(`export.preset.${text(preset)}`)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The line of a call after the name of its tool: empty where the name says all. */
@@ -176,6 +205,8 @@ export function toolSummary(
         ? say("chat.toolSummary.selectionSentLatest")
         : say("chat.toolSummary.selectionSentBack", { count: back });
     }
+    case "aq_export":
+      return exportSummary(say, call, result);
     case "aq_send": {
       const message = text(args.message);
       return message ? firstSentence(message) : "";
@@ -269,5 +300,6 @@ export function approvalText(say: Say, result: ToolEntry | undefined): string | 
   const approved = result?.ok ? result.data?.approved : undefined;
   if (approved !== "once" && approved !== "task") return undefined;
   const changes = Array.isArray(result?.data?.changes) ? result.data.changes : [];
+  if (changes.length === 0) return say("chat.approve.allowedIt");
   return say("chat.approve.allowed", { count: changes.length });
 }

@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
 import { useNow } from "../clock.ts";
 import { useOpened } from "../expanded.ts";
+import { ExportRow } from "../ExportRow.tsx";
 import { ListenRow } from "../ListenRow.tsx";
 import { LookRow, LookThumbs } from "../LookRow.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
@@ -30,6 +31,7 @@ import { liveThinking, liveThinkingSince, livePhase, useLive } from "../useLive.
 import { MessageStep } from "./AgentMessage.tsx";
 import styles from "./turn.module.css";
 import {
+  EXPORT_TOOL,
   LISTEN_TOOL,
   LOOK_TOOL,
   phaseKey,
@@ -379,6 +381,16 @@ export const StepView = memo(function StepView({
       if (step.call.name === LISTEN_TOOL) {
         return (
           <ListenRow
+            call={step.call}
+            result={step.result}
+            running={runningSince(step.call.id)}
+            names={names}
+          />
+        );
+      }
+      if (step.call.name === EXPORT_TOOL) {
+        return (
+          <ExportRow
             call={step.call}
             result={step.result}
             running={runningSince(step.call.id)}

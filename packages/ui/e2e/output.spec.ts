@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Download, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
-import { chooseFolder, content, expect, tab, test } from "./scene-support.ts";
+import { chooseFolder, content, expect, importFolder, tab, test } from "./scene-support.ts";
 
 /**
  * Exporting as people do it the first time: the button of the title bar, one more press, and there
@@ -13,6 +13,8 @@ import { chooseFolder, content, expect, tab, test } from "./scene-support.ts";
 
 const FORMAT = { id: "wide", name: "横屏", width: 1280, height: 720, fps: "30" };
 const dialog = (page: Page) => page.getByRole("dialog");
+const shoot = (page: Page, name: string) =>
+  page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 const exportButton = (page: Page) => page.getByTestId("title-export");
 const summary = (page: Page) => dialog(page).locator("output").last();
 
@@ -60,7 +62,12 @@ const color = (id: string, start: number, duration: number, value: string, prope
 /** Green all over, with a red square that moves, and a quiet tone. */
 function projectFolder(
   seconds: number,
-  more: { readonly pictures?: readonly Clip[]; readonly heard?: number } = {},
+  more: {
+    readonly pictures?: readonly Clip[];
+    readonly heard?: number;
+    /** The page of a scene that covers the picture. */
+    readonly scene?: string;
+  } = {},
 ): string {
   const { pictures = [color("back", 0, seconds, "#208040")], heard = seconds } = more;
   const square = color("square", 0, seconds, "#ff0000", {
@@ -90,6 +97,14 @@ function projectFolder(
   audio.clips = [{ id: "tone", start: "0", duration: String(heard), source: sound }];
   if (pictures.length === 1) {
     timeline.tracks.splice(1, 0, { id: "over", kind: "video", clips: [square] });
+  }
+  if (more.scene !== undefined) {
+    const source = { kind: "scene", scene: "title" };
+    const title = { id: "words", name: "标题", start: "0", duration: String(seconds), source };
+    timeline.tracks.splice(1, 0, { id: "title", kind: "video", clips: [title] });
+    const about = { name: "标题", entry: "index.html", runtime: 1 };
+    written.set("scenes/title/scene.json", JSON.stringify(about));
+    written.set("scenes/title/index.html", more.scene);
   }
   written.set(path, JSON.stringify(timeline));
   const asset = { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" };
@@ -354,4 +369,119 @@ test("looking it over first lists what to look at, and goes there", async ({ pag
   await expect(places.filter({ hasText: "没有声音" })).toHaveText(/0:0[34]\//u);
   await places.filter({ hasText: "黑屏" }).click();
   await expect(content(page, "preview").locator("output")).toHaveText("0:02/00");
+});
+
+/** A square that moves across, whose code fails 1.2 seconds in: it stands still from there on. */
+const FAILING = `<!doctype html><style>body{margin:0}
+#box{position:absolute;top:200px;width:120px;height:120px;background:#fff}</style>
+<div id="box"></div><script>
+aq.frame((time) => {
+  if (time > 1.2) throw new Error("算不出来");
+  document.getElementById("box").style.left = time * 200 + "px";
+});
+</script>`;
+
+test("a scene whose code fails is no video without problems, wherever people look", async ({
+  page,
+  problems,
+}) => {
+  test.setTimeout(180_000);
+  await importFolder(page, projectFolder(3, { scene: FAILING }));
+  // The preview only showed the first frame, where all is well: the dialog finds out by itself.
+  await exportButton(page).click();
+  const line = dialog(page).getByRole("status").filter({ hasText: "算不出来" });
+  await expect(line).toBeVisible({ timeout: 60_000 });
+  await shoot(page, "scene-1-dialog");
+  await goAndGet(page);
+  await exportButton(page).click();
+  const places = dialog(page).getByRole("list", { name: "要看一眼的地方" }).getByRole("button");
+  await expect(places.filter({ hasText: "场景代码出错" })).toHaveText(/0:01\/0[5-9].*算不出来/u);
+  await expect(dialog(page)).not.toContainText("没有发现问题");
+  await shoot(page, "scene-2-done");
+  await places.filter({ hasText: "场景代码出错" }).click();
+  await expect(content(page, "preview").locator("output")).toHaveText(/0:01\/0[5-9]/u);
+  await page.keyboard.press("Escape");
+
+  await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "检查成片" }).click();
+  const found = page.getByRole("region", { name: "成片检查" });
+  await expect(found.getByRole("button", { name: /场景代码出错/u })).toBeVisible({
+    timeout: 60_000,
+  });
+  // It says what an export makes of the sound, not only that it is quiet now.
+  await expect(found).toContainText(/-\d+\.\d → -1[34]\.\d LUFS/u);
+  await shoot(page, "scene-3-check");
+
+  // What the preview saw go wrong is in the way of the next one right as the dialog opens.
+  await exportButton(page).click();
+  await expect(line).toBeVisible();
+  await line.getByRole("button", { name: "去看看" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  // The browser says it too, once in every page that ran the scene.
+  expect(new Set(problems.splice(0))).toEqual(new Set(["算不出来"]));
+});
+
+test("Enter exports from a card and from a list, and picks in a list that is open", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, projectFolder(1));
+  for (const from of ["card", "list"] as const) {
+    await page.keyboard.press("Control+m");
+    const card = dialog(page).getByRole("radio", { name: /^方形/u });
+    await card.click();
+    await expect(card).toBeFocused();
+    if (from === "list") {
+      const quality = dialog(page).getByLabel("画质");
+      await quality.focus();
+      // Open, the list has the key to itself.
+      await page.keyboard.press("Space");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(quality).toHaveValue("small");
+      await expect(dialog(page)).toBeVisible();
+    }
+    const download = page.waitForEvent("download", { timeout: 60_000 });
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    await download;
+  }
+  // A button that is no choice still does what it says.
+  await page.keyboard.press("Control+m");
+  await dialog(page).getByRole("button", { name: "更多" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page).getByRole("button", { name: "更多" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await dialog(page).getByRole("button", { name: "取消" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("in a low window the choices scroll, and the button stays there", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page, projectFolder(1));
+  await page.keyboard.press("Control+m");
+  await dialog(page).getByRole("radio", { name: /^竖屏/u }).click();
+  await dialog(page).getByRole("button", { name: "用当前画面" }).click();
+  // The frame that was chosen is there to see.
+  const chosen = dialog(page).getByRole("button", { name: /^0:00\/00$/u });
+  await expect(chosen.locator("canvas[data-ready=true]")).toBeVisible({ timeout: 30_000 });
+  await dialog(page).getByRole("button", { name: "更多" }).click();
+  const box = await dialog(page).boundingBox();
+  const button = await dialog(page)
+    .getByRole("button", { name: "导出", exact: true })
+    .boundingBox();
+  if (!box || !button) throw new Error("Not there");
+  expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height - 8);
+  await shoot(page, "low-1");
+  const own = dialog(page).getByRole("checkbox", { name: "另存一张图片" });
+  await own.scrollIntoViewIfNeeded();
+  await own.check();
+  const last = dialog(page).getByRole("radio", { name: "模糊背景" });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await last.click();
+  await shoot(page, "low-2");
 });

@@ -79,6 +79,7 @@ import {
   type UnsentWords,
   type WindowMemory,
 } from "@animaquill/host";
+import { exportsOfTask, type PageExports } from "../export/ai-exports.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import {
   planKey,
@@ -391,6 +392,8 @@ export interface ChatSessionOptions {
   readonly run?: (request: RunRequest, signal: AbortSignal) => Promise<readonly RanObject[]>;
   /** Mixes and measures the sound for AI, as `aq_audio_analyze` asks (see `SoundListens`). */
   readonly listen?: (request: ListenRequest, signal: AbortSignal) => Promise<ListenAnswer>;
+  /** The exports of one conversation (`aq_export`), which sees only its own. */
+  readonly exports?: () => PageExports;
   /** For tests: what a small request to a model answers, such as for a title. See `askModel`. */
   readonly ask?: (
     endpoint: Endpoint,
@@ -645,6 +648,8 @@ export class ChatSession {
   readonly #allowed = new WeakMap<AbortSignal, Approvals>();
   /** How each change that waits for people is answered, by its id. */
   readonly #answers = new Map<string, (answer: Approval) => void>();
+  /** The exports of each conversation, see `#exportsOf`. */
+  readonly #exports = new Map<string, PageExports>();
   #approvals: readonly PendingApproval[] = [];
   /**
    * Turns that messages of others started, and messages tasks read on their way, in all
@@ -1336,6 +1341,9 @@ export class ChatSession {
         }),
         taskStart: () => this.#started.get(task),
         ...(listen && { listen: (request: ListenRequest) => listen(request, signal) }),
+        ...(this.#options.exports && {
+          exports: exportsOfTask(this.#exportsOf(run, this.#options.exports), () => signal),
+        }),
         agents: this.#agentsOf(run),
         whoIs: this.#whoIs(run.id),
         ...(this.#options.held && { held: this.#options.held }),
@@ -1373,6 +1381,13 @@ export class ChatSession {
       if (run !== this.#shown) run.unseen = true;
       this.#refresh();
     });
+  }
+
+  /** One for as long as a conversation runs in this page, so that a later turn can ask after it. */
+  #exportsOf({ id }: Run, make: () => PageExports): PageExports {
+    const known = this.#exports.get(id) ?? make();
+    this.#exports.set(id, known);
+    return known;
   }
 
   /** People's answer to a change that waits for them, of any conversation, by its id. */

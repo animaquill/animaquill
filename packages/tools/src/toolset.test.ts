@@ -50,9 +50,10 @@ import type { Tool } from "./types.ts";
  * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
  * yet, such as versions of clips, added note.add and note.answer, gave aq_render_frames motion and
  * safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and has it say
- * how the timeline played, found assets by their tags, and says when tools are of use, how times are
- * given, and that AGENTS.md holds the notes of the project. It took 79 446 (2026-12-23). It is a
- * ceiling, so that the list does not grow unnoticed.
+ * how the timeline played, found assets by their tags, says when tools are of use, how times are
+ * given, and that AGENTS.md holds the notes of the project, and added aq_export, which exports the
+ * video and looks it over. It took 79 330 (2026-12-23). It is a ceiling, so that the list does not
+ * grow unnoticed.
  */
 const MOST_CHARACTERS = 79_450;
 
@@ -84,7 +85,7 @@ function resolve(root: unknown, ref: string): unknown {
 const plain = (text: string) => text.replace(/^rev [a-z0-9]+:/, "rev <epoch>:");
 
 describe("the toolset", () => {
-  it("is seventeen tools, in a fixed order", () => {
+  it("is eighteen tools, in a fixed order", () => {
     const { tools } = toolsOn();
     expect([...tools.keys()]).toEqual([
       "aq_project_status",
@@ -100,6 +101,7 @@ describe("the toolset", () => {
       "aq_propose",
       "aq_render_frames",
       "aq_audio_analyze",
+      "aq_export",
       "aq_check_run",
       "aq_agents_list",
       "aq_send",
@@ -228,11 +230,13 @@ describe("the toolset", () => {
     expect(before.length).toBeGreaterThan(5);
   });
 
-  it("says which tools change the project, and that none of them does what cannot be taken back", () => {
+  // aq_export leaves the project alone, but makes a file: clients that ask before a tool does
+  // something are to ask before that too.
+  it("says which tools change something, and that none of them does what cannot be taken back", () => {
     const tools = [...toolsOn().tools.values()];
     expect(
       tools.filter(({ annotations }) => !annotations.readOnlyHint).map(({ name }) => name),
-    ).toEqual(["aq_edit", "aq_file_edit", "aq_file_write"]);
+    ).toEqual(["aq_edit", "aq_file_edit", "aq_file_write", "aq_export"]);
     for (const { name, annotations } of tools) {
       expect(annotations.destructiveHint ?? false, name).toBe(false);
       expect(annotations.openWorldHint, name).toBe(false);

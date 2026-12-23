@@ -726,3 +726,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* What came of an export, under its step. */
+.exported {
+  margin: 2px 0 6px 20px;
+}

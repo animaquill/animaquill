@@ -7,6 +7,7 @@ import {
   type ProjectState,
 } from "@animaquill/core";
 import type { MediaStore } from "@animaquill/host";
+import { troubleOf } from "./scene-troubles.ts";
 import type { ExportFailure } from "./words.ts";
 
 /**
@@ -58,6 +59,15 @@ export async function missingIn(
   return [...found.values()];
 }
 
+/** What the preview saw a scene run into, in the words `troubleOf` takes, or nothing for others. */
+const troubleIn = ({ source, code, params }: ProjectProblem) =>
+  source === "runtime" && code.startsWith("scene-")
+    ? troubleOf({
+        kind: code.slice("scene-".length),
+        ...(typeof params["code"] === "string" && { code: params["code"] }),
+      })
+    : undefined;
+
 /** The problems of the project that show or sound in a part of it, those that failed first. */
 export function problemsIn(
   state: ProjectState,
@@ -65,10 +75,18 @@ export function problemsIn(
   query: OutputQuery,
 ): readonly ProjectProblem[] {
   // Code that failed says nothing of what it does to an export: the picture it leaves is wrong.
-  const failed = problems.flatMap((problem) =>
-    problem.severity === "error" && problem.subject?.kind === "clip" && !problem.affectsOutput
-      ? [{ marked: { ...problem, affectsOutput: "both" as const }, problem }]
-      : [{ marked: problem, problem }],
+  const spoils = (problem: ProjectProblem) =>
+    problem.severity === "error" || troubleIn(problem) !== undefined;
+  const { from = 0, to = Number.POSITIVE_INFINITY } = query;
+  const scenes = new Set(
+    (buildRenderPlan(state, query.timeline)?.layers ?? []).flatMap(({ source, start, end }) =>
+      source.kind === "scene" && start < to && end > from ? [source.scene] : [],
+    ),
+  );
+  const failed = problems.map((problem) =>
+    problem.subject?.kind === "clip" && !problem.affectsOutput && spoils(problem)
+      ? { marked: { ...problem, affectsOutput: "both" as const }, problem }
+      : { marked: problem, problem },
   );
   const within = new Set(
     outputProblems(
@@ -77,7 +95,12 @@ export function problemsIn(
       query,
     ),
   );
-  const found = failed.flatMap(({ marked, problem }) => (within.has(marked) ? [problem] : []));
+  // The same code fails in every clip that shows it, so that a problem of it names the scene.
+  const inScene = ({ subject }: ProjectProblem) =>
+    subject?.kind === "scene" && scenes.has(subject.id);
+  const found = failed.flatMap(({ marked, problem }) =>
+    within.has(marked) || (inScene(problem) && spoils(problem)) ? [problem] : [],
+  );
   const rank = ({ severity }: ProjectProblem) => (severity === "error" ? 0 : 1);
   return found.toSorted((a, b) => rank(a) - rank(b));
 }

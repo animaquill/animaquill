@@ -15,8 +15,9 @@ import { StillFailed } from "@animaquill/render";
 import { workerMeter, type MeterPort } from "../look/listens.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { ExportCompositor } from "./compositor.ts";
-import { measureMix, TARGET_LOUDNESS } from "./loudness.ts";
+import { loudnessGain, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
 import { smallPlan } from "./preview-plan.ts";
+import { SceneTroubles, type SceneTrouble } from "./scene-troubles.ts";
 import type { PieceMixer } from "./sound.ts";
 
 /** A stretch of a timeline to look over, as it would be exported. */
@@ -26,6 +27,8 @@ export interface CheckupRequest {
   readonly range: { readonly from: number; readonly to: number };
   /** The version of the project; without it the first. */
   readonly format?: string;
+  /** Whether the export brings the sound to the loudness of players; without it, it does. */
+  readonly levels?: boolean;
   /** Only the sound, which takes much less time: how loud it is as a whole. */
   readonly only?: "sound";
 }
@@ -35,6 +38,8 @@ export interface CheckupResult extends Pick<CheckupRequest, "state" | "timeline"
   /** Measured of the mix as the project has it, in LUFS and dBTP; nothing where nothing sounds. */
   readonly loudness?: number;
   readonly truePeak?: number;
+  /** What an export makes of the loudness, in LUFS, where it changes it. */
+  readonly exported?: number;
   /** Nothing when only the sound was measured. */
   readonly issues?: readonly OutputIssue[];
 }
@@ -53,6 +58,7 @@ export interface CheckupOptions {
   readonly compositor: (
     state: ProjectState,
     plan: RenderPlan,
+    onTrouble: (layer: string, trouble: SceneTrouble) => void,
   ) => Pick<ExportCompositor, "glimpse" | "dispose">;
   readonly mixer: (
     plan: MixPlan,
@@ -160,7 +166,7 @@ export class Checkup {
     signal: AbortSignal,
     onProgress?: (done: number) => void,
   ): Promise<CheckupResult> {
-    const { state, timeline, range, only } = request;
+    const { state, timeline, range, only, levels = true } = request;
     const about = { state, timeline, range };
     const soundShare = only === "sound" ? 1 : SOUND_SHARE;
     const broken: OutputIssue[] = [];
@@ -185,11 +191,14 @@ export class Checkup {
       ...(measured && { sound: soundOf(measured) }),
       target: TARGET_LOUDNESS,
     });
+    const gain = levels && measured ? loudnessGain(measured) : 0;
     // The export brings the whole to the loudness of players by itself: that is no thing to look at.
-    const listed = issues.filter(({ kind }) => kind !== "loudness");
+    const listed = levels ? issues.filter(({ kind }) => kind !== "loudness") : issues;
     return {
       ...about,
       ...loudness,
+      ...(gain !== 0 &&
+        measured?.integrated !== undefined && { exported: measured.integrated + gain }),
       issues: [...broken, ...seen.broken, ...listed].toSorted((a, b) => a.from - b.from),
     };
   }
@@ -224,7 +233,13 @@ export class Checkup {
   ): Promise<{ readonly glimpses: readonly Glimpse[]; readonly broken: OutputIssue[] }> {
     const plan = buildRenderPlan(state, timeline, format === undefined ? {} : { format });
     if (!plan) throw new Error("Nothing to look at");
-    const compositor = this.#options.compositor(state, smallPlan(plan, GLIMPSE_SIDE));
+    const troubles = new SceneTroubles(range);
+    let now = range.from;
+    const compositor = this.#options.compositor(
+      state,
+      smallPlan(plan, GLIMPSE_SIDE),
+      (layer, trouble) => void troubles.note(plan, layer, trouble, now),
+    );
     const stop = () => compositor.dispose();
     signal.addEventListener("abort", stop, { once: true });
     const glimpses: Glimpse[] = [];
@@ -237,6 +252,7 @@ export class Checkup {
         signal.throwIfAborted();
         onProgress(index / total);
         const seconds = Math.min(range.from + index * GLIMPSE_SECONDS, last);
+        now = seconds;
         try {
           const seen = await compositor.glimpse(seconds);
           if (seen) glimpses.push({ seconds, ...seen });
@@ -254,6 +270,6 @@ export class Checkup {
       signal.removeEventListener("abort", stop);
       compositor.dispose();
     }
-    return { glimpses, broken };
+    return { glimpses, broken: [...broken, ...troubles.issues] };
   }
 }

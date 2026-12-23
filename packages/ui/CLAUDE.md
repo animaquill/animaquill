@@ -106,7 +106,16 @@
 
 - 模型在 `core/src/problems/`。`ProblemList` 是外面一层，只管文字（`problems/words.ts`，按代码出中文）、跳转和宿主自己的动作。
 - 场景的问题跟着场景的 `revision` 走，新版本一接管就清掉旧的。通知只说一个版本的第一个问题，问题选项卡开着时不说。
-- 导出前由 `outputProblems`（`problems/output.ts`）挑出会让这次的成片不一样的，停下来问，可以仍然导出；接着导出和重试不再问。
+- 会让这次的成片不一样的由 `outputProblems`（`problems/output.ts`）挑出。导出对话框把它们列成一行（`export/issues.ts`），能点过去，不再另问；只有声音会爆的在开始前停下来问，接着导出和重试不再问。
+
+## 导出
+
+- 对话框的状态和规则都在不碰 DOM 的 `export/setup.ts`（`ExportSetup`），组件只画。
+- 成片的尺寸、帧率、比例不同时怎么放由 core 的 `outputPlan` 改渲染计划得到，预览、抽样、封面、导出都从这一份画，不要另写缩放或裁切。
+- 人用 `VideoExport.start()`，AI 用 `add()`，走同一条队列。AI 只看得见、停得了自己发起的（`export/ai-exports.ts`），不覆盖已有的文件。
+- AI 等导出只等结果：任务一停就返回，也不占本机 MCP 的调用队列（`exportsOfTask`），否则取消也进不来。
+- 响度先用同一个混音引擎把整段量一遍，增益写进混音计划（`louderMix`，在主输出的限幅之前），不对混好的样本再处理。
+- 场景代码出错不会让帧失败（画面停在原来那张），所以导出、检查和对话框的合成器都要接 `heard`（`earsFor`），记进 `export/scene-troubles.ts`。
 
 ## 封面和开始页
 

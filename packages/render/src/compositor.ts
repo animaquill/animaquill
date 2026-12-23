@@ -37,7 +37,19 @@ import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
 import { failureOf, FileArrivals, stillPictures, StillFailed, stillEffectFiles } from "./still.ts";
 import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize, SHEET_BAR } from "./look.ts";
-import type { ColdClip, FrameTiming, FrameToEncode, FromCompositor, FullPicture, LookLayerTexts, LookMarkSpec, ToCompositor, LookCheck, LookedCell, GlimpseAnswer } from "./index.ts";
+import type {
+  ColdClip,
+  FrameTiming,
+  FrameToEncode,
+  FromCompositor,
+  FullPicture,
+  LookLayerTexts,
+  LookMarkSpec,
+  ToCompositor,
+  LookCheck,
+  LookedCell,
+  GlimpseAnswer,
+} from "./index.ts";
 import {
   inkShows,
   isFlat,

@@ -26,10 +26,12 @@ import {
 import type { VideoEncoding } from "./codecs.ts";
 import type { ExportCompositor } from "./compositor.ts";
 import { framesOf, KEY_FRAME_SECONDS } from "./frames.ts";
+import { issueText } from "./issue-text.ts";
 import { suggestedName } from "./names.ts";
 import { smallPlan } from "./preview-plan.ts";
 import type { ExportRange, ExportRequest } from "./request.ts";
 import { sampleEncoding } from "./sample.ts";
+import { SceneTroubles, type SceneTrouble } from "./scene-troubles.ts";
 import type { ExportSettings, KeptChoice, OwnPreset } from "./settings.ts";
 import type { SoundEncoding } from "./sound.ts";
 import { describeFailure } from "./words.ts";
@@ -72,6 +74,8 @@ export interface SetupSnapshot {
   readonly at: number;
   /** That moment, as the version of the project has it: small, and before any fit. */
   readonly picture: ImageBitmap | undefined;
+  /** The frame people chose for the cover, the same way. */
+  readonly coverPicture: ImageBitmap | undefined;
 }
 
 export interface ExportSetupOptions {
@@ -103,7 +107,11 @@ export interface ExportSetupOptions {
   ) => Promise<VideoEncoding | undefined>;
   readonly soundOf: (container: "mp4" | "webm") => Promise<SoundEncoding | undefined>;
   /** Draws a plan, out of sight. `use` says what for. */
-  readonly compositor: (plan: RenderPlan, use: string) => ExportCompositor;
+  readonly compositor: (
+    plan: RenderPlan,
+    use: string,
+    onTrouble: (layer: string, trouble: SceneTrouble) => void,
+  ) => ExportCompositor;
   readonly projectFolder: LocalFolder | undefined;
   readonly folder: LocalFolder | undefined;
   readonly places: readonly PlaceId[];
@@ -142,8 +150,13 @@ export class ExportSetup {
   /** A frame that the samples showed cannot be drawn. */
   #broken: { readonly key: string; readonly issue: SetupIssue } | undefined;
   #preview: { readonly format: string; readonly compositor: ExportCompositor } | undefined;
+  /** What scenes ran into while the samples and the preview were drawn. */
+  readonly #troubles = new SceneTroubles({ from: 0, to: Number.POSITIVE_INFINITY });
   /** The preview draws, and goes on with the last moment asked for. */
   #drawing = false;
+  /** The moment it draws now, and the frame of the cover it drew last. */
+  #drawingAt = 0;
+  #coverDrawn: string | undefined;
   #shown = false;
 
   /** With how it gets encoded, so that the dialog has nothing to fill in once it is there. */
@@ -182,6 +195,7 @@ export class ExportSetup {
       moreIssues: 0,
       at: Math.min(Math.max(seconds, range.from), this.#lastOf(range)),
       picture: undefined,
+      coverPicture: undefined,
     };
     this.#settle();
   }
@@ -343,6 +357,7 @@ export class ExportSetup {
   /** The moment the preview shows becomes the cover. */
   coverFromFrame(): void {
     this.#change({ cover: { kind: "frame", seconds: this.#snapshot.at } });
+    if (this.#shown) this.#draw();
   }
 
   async coverFromImage(): Promise<void> {
@@ -351,7 +366,10 @@ export class ExportSetup {
   }
 
   dropCover(): void {
-    this.#change({ cover: undefined, coverFile: false });
+    const before = this.#snapshot.coverPicture;
+    this.#coverDrawn = undefined;
+    this.#change({ cover: undefined, coverFile: false, coverPicture: undefined });
+    before?.close();
   }
 
   set(changes: Partial<Pick<SetupSnapshot, "coverFile" | "ownWindow">>): void {
@@ -427,7 +445,8 @@ export class ExportSetup {
     this.#preview?.compositor.dispose();
     this.#preview = undefined;
     this.#snapshot.picture?.close();
-    this.#snapshot = { ...this.#snapshot, picture: undefined };
+    this.#snapshot.coverPicture?.close();
+    this.#snapshot = { ...this.#snapshot, picture: undefined, coverPicture: undefined };
   }
 
   /* What follows. */
@@ -488,6 +507,8 @@ export class ExportSetup {
     // What the samples ran into is most likely one of those, which say it better.
     if (errors.length === 0 && this.#broken?.key === this.#key()) found.push(this.#broken.issue);
     found.push(...errors);
+    // What the preview saw already says the same of the scenes it showed.
+    if (errors.length === 0) found.push(...this.#sceneIssues());
     // What the project has comes before what this browser is like, which is the same every time.
     found.push(...inProject.filter(({ severity }) => severity === "warning"));
     if (encoding && !checking) {
@@ -507,6 +528,32 @@ export class ExportSetup {
       found.push({ severity: "warning", text: t("export.setup.noCaptions") });
     }
     return found;
+  }
+
+  #noteTrouble(plan: RenderPlan, layer: string, trouble: SceneTrouble, seconds: number): void {
+    const isNew = this.#troubles.note(plan, layer, trouble, seconds);
+    if (isNew && !this.#gone.signal.aborted) this.#change({});
+  }
+
+  #sceneIssues(): readonly SetupIssue[] {
+    const { t, goTo } = this.#options;
+    const { range } = this.#snapshot;
+    return this.#troubles.issues
+      .filter(({ from, to }) => from < range.to && to > range.from)
+      .map((issue) => ({
+        severity: "error" as const,
+        text: t("export.setup.sceneTrouble", {
+          at: this.#timecode(issue.from),
+          what: issueText(t, issue),
+          ...PLAIN,
+        }),
+        go: () => goTo(issue.from),
+      }));
+  }
+
+  #timecode(seconds: number): string {
+    const { rate } = this.#options;
+    return formatTimecode(Math.round(seconds * rate.fps), rate);
   }
 
   #hasCaptions(): boolean {
@@ -583,10 +630,12 @@ export class ExportSetup {
     this.#sampling = run;
     const plan = planOfOutput(base, choice);
     const frames = framesOf(range, plan.scenes.fps);
-    const compositor = this.#options.compositor(plan, "export-size");
+    let last = range.from;
+    const compositor = this.#options.compositor(plan, "export-size", (layer, trouble) =>
+      this.#noteTrouble(plan, layer, trouble, last),
+    );
     const { signal } = stop;
     signal.addEventListener("abort", () => compositor.dispose(), { once: true });
-    let last = range.from;
     try {
       const samples = await sampleEncoding(
         compositor,
@@ -615,8 +664,8 @@ export class ExportSetup {
   }
 
   #issueAt(seconds: number, { failure }: StillFailed): SetupIssue {
-    const { t, state, rate } = this.#options;
-    const at = formatTimecode(Math.round(seconds * rate.fps), rate);
+    const { t, state } = this.#options;
+    const at = this.#timecode(seconds);
     const reason = describeFailure(t, failure, state, this.#options.editor);
     return {
       severity: "error",
@@ -634,38 +683,56 @@ export class ExportSetup {
     const base = this.#planOf(format.id);
     if (!base) return undefined;
     const plan = smallPlan(base, PREVIEW_SIDE);
-    const compositor = this.#options.compositor(plan, "export-preview");
+    const compositor = this.#options.compositor(plan, "export-preview", (layer, trouble) =>
+      this.#noteTrouble(plan, layer, trouble, this.#drawingAt),
+    );
     this.#preview = { format: format.id, compositor };
     return compositor;
   }
 
-  /** Draws the moment asked for last, one at a time. */
+  /** Draws the moment asked for last, and the frame of the cover, one at a time. */
   #draw(): void {
     if (this.#drawing) return;
     this.#drawing = true;
     void (async () => {
       let done: string | undefined;
-      for (;;) {
-        const { at } = this.#snapshot;
+      while (!this.#gone.signal.aborted) {
+        const { at, cover } = this.#snapshot;
         const { format } = this;
         const wanted = `${format.id}/${at}`;
-        if (done === wanted || this.#gone.signal.aborted) return;
-        done = wanted;
-        // A moment that has no picture leaves the one before: what is wrong is said by the samples.
-        const picture = await this.#compositorOf(format)
-          ?.still(at)
-          .catch(() => undefined);
-        if (this.#gone.signal.aborted) {
-          picture?.close();
-          return;
-        }
-        if (!picture) continue;
-        const before = this.#snapshot.picture;
-        this.#change({ picture });
-        before?.close();
+        const ofCover = cover?.kind === "frame" ? `${format.id}/${cover.seconds}` : undefined;
+        if (done !== wanted) {
+          done = wanted;
+          this.#show("picture", await this.#stillOf(format, at));
+        } else if (cover?.kind === "frame" && this.#coverDrawn !== ofCover) {
+          this.#coverDrawn = ofCover;
+          const picture = await this.#stillOf(format, cover.seconds);
+          // Another one was chosen meanwhile, or none.
+          if (this.#coverDrawn === ofCover) this.#show("coverPicture", picture);
+          else picture?.close();
+        } else return;
       }
     })().finally(() => {
       this.#drawing = false;
     });
+  }
+
+  /** A moment that has no picture leaves the one before: what is wrong is said by the samples. */
+  async #stillOf(format: Format, seconds: number): Promise<ImageBitmap | undefined> {
+    this.#drawingAt = seconds;
+    return this.#compositorOf(format)
+      ?.still(seconds)
+      .catch(() => undefined);
+  }
+
+  #show(what: "picture" | "coverPicture", picture: ImageBitmap | undefined): void {
+    if (!picture) return;
+    if (this.#gone.signal.aborted) {
+      picture.close();
+      return;
+    }
+    const before = this.#snapshot[what];
+    this.#change({ [what]: picture });
+    before?.close();
   }
 }

@@ -112,6 +112,42 @@
   overflow-wrap: anywhere;
 }
 
+/* A video AI wants to export: its picture, and what it is beside it. */
+.exported {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0 10px 10px;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+}
+
+.exported canvas {
+  flex: none;
+  background: var(--aq-picture-backdrop);
+  border-radius: 3px;
+}
+
+.exported > div {
+  min-width: 0;
+}
+
+.exported p {
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
+}
+
+.exported .exportName {
+  color: var(--aq-text-strong);
+  font-size: var(--aq-font-13);
+  font-weight: 600;
+}
+
+.exported .exportFit {
+  color: var(--aq-warning-text);
+}
+
 .options {
   display: flex;
   flex-wrap: wrap;

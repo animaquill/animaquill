@@ -18,6 +18,7 @@ import {
   PropertyPath,
   PropertyValue,
   SceneManifest,
+  ScriptParam,
   SoundManifest,
   Time,
   Transition,
@@ -63,6 +64,7 @@ const SHARED: readonly (readonly [z.ZodType, string])[] = [
   [PropertyOwner, "PropertyOwner"],
   [PropertyEdit, "PropertyEdit"],
   [PropertyRename, "PropertyRename"],
+  [ScriptParam, "ScriptParam"],
   [SceneManifest, "SceneManifest"],
   [SoundManifest, "SoundManifest"],
 ];

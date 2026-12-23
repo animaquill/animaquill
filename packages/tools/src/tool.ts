@@ -11,6 +11,8 @@ import { PARAM, textOf, type TextTable } from "./texts/index.ts";
 import type { JsonSchema, Tool, ToolAnnotations, ToolHost, ToolResult } from "./types.ts";
 import { exactTimes } from "./times.ts";
 import { triedResult } from "./trying.ts";
+import { DECLINED, PLAN_FIRST, STOPPED, declinedWith } from "./gate-words.ts";
+import { Time } from "@animaquill/schema";
 
 /** How many things wrong with parameters one error lists. */
 const MAX_ISSUES = 5;
@@ -36,6 +38,8 @@ export interface ToolDefinition<P> {
   readonly target?: (args: Readonly<Record<string, unknown>>) => WriteTarget;
   /** Other ways to write the parameters that mean one thing, put as the schema has them. */
   readonly prepare?: (args: unknown) => unknown;
+  /** It leaves the project as it is, and does something outside of it: a file, a run that goes on. */
+  readonly effects?: boolean;
   /** More checks of parameters than the schema has, as the lines of an error. */
   readonly check?: (args: P, texts: TextTable) => ToolResult | undefined;
   run(call: Call, args: P): ToolResult | Promise<ToolResult>;
@@ -115,9 +119,18 @@ export function paramMaxima(params: z.ZodType): ReadonlyMap<string, number> {
   return found;
 }
 
+/** How a time is written, which the words of the parameters say and an error shows an example of. */
+const TIME_PATTERN = z.toJSONSchema(Time).pattern;
+
 /** The parameters of a tool, as JSON Schema with a description for each of them. */
 export function schemaOf(params: z.ZodType, texts: TextTable, tool: string): JsonSchema {
-  const schema = z.toJSONSchema(params, { target: "draft-2020-12", io: "input" }) as Node;
+  const schema = z.toJSONSchema(params, {
+    target: "draft-2020-12",
+    io: "input",
+    override: ({ jsonSchema }) => {
+      if (jsonSchema.pattern === TIME_PATTERN) delete jsonSchema.pattern;
+    },
+  }) as Node;
   delete schema.$schema;
   withTexts(schema, texts, `tools.${tool}.params`);
   return schema;
@@ -141,6 +154,8 @@ export function paramsError(error: z.ZodError, schema: z.ZodType, input: unknown
   );
 }
 
+export { DECLINED, PLAN_FIRST, STOPPED, declinedWith } from "./gate-words.ts";
+
 /** The text of a call that was not run, because of what came before it in the same answer. */
 const NOT_RUN_FAILED =
   "error not-run: an earlier change in this answer that this one may go by failed, so this one was not run; the same call in a later answer runs. Nothing was written.";
@@ -153,17 +168,6 @@ const NOT_RUN_DECLINED =
 const OTHER_REQUEST = (request: string | undefined) =>
   `error invalid-params: request_id ${JSON.stringify(request)} was used for a different call in this conversation; a new request_id runs a new call. Nothing was written.`;
 
-/** What a change answers that the user saw and did not allow. */
-export const DECLINED =
-  "error declined: the user was shown this change and did not allow it. Nothing was written, and no later change of this answer runs.";
-/**
- * What a change answers that the user did not allow, saying what to do instead: their words as a
- * JSON string, so that no line or quote of theirs reads as more of the result.
- */
-export const declinedWith = (said: string) => `${DECLINED}\nThe user said: ${JSON.stringify(said)}`;
-/** What a change answers that waited for the user while the task stopped. */
-export const STOPPED =
-  "error stopped: the task stopped while this change waited for the user. Nothing was written.";
 /** What a change answers that waited for people to let go of something while the task stopped. */
 const STOPPED_WAITING =
   "error stopped: the task stopped before this change was made. Nothing was written.";
@@ -174,13 +178,6 @@ const CLOSED =
 /** The line after an error of a change the user allowed, where the project changed meanwhile. */
 const CHANGED_MEANWHILE =
   "the project changed while this change waited for the user, and the change was checked again against what the user saw.";
-
-/**
- * What every tool that changes the project answers while people asked for a plan first, whatever
- * its parameters: nothing was written, and it is no failure (nothing after it is held back).
- */
-export const PLAN_FIRST =
-  'error plan-first: the user asked for a plan first, so nothing in this turn changes the project. Nothing was written. Reading and looking work as always; the plan goes to the user with aq_propose kind "plan".';
 
 /** A result with more data for people, which never goes to the model. */
 const withData = (result: ToolResult, data: Readonly<Record<string, unknown>>): ToolResult => ({
@@ -203,16 +200,16 @@ export function makeTool<P>(
   limits: DetailLimits,
   approvals: Approvals = new Approvals(),
 ): Tool {
-  const { name, title, params, writes = false } = definition;
+  const { name, title, params, writes = false, effects = false } = definition;
   const description = definition.describe?.(texts) ?? textOf(texts, `tools.${name}.description`);
   const inputSchema = definition.inputSchema?.(texts) ?? schemaOf(params, texts, name);
   const annotations: ToolAnnotations = {
     title,
-    readOnlyHint: !writes,
+    readOnlyHint: !writes && !effects,
     // Every change is on record and can be taken back as a whole, removals too: none of them
     // is destructive. Sent again, a change can do it twice, such as a clip without an id:
     // request_id is for that.
-    ...(writes && { destructiveHint: false, idempotentHint: false }),
+    ...((writes || effects) && { destructiveHint: false, idempotentHint: false }),
     openWorldHint: false,
   };
   const targetOf = (args: unknown): WriteTarget =>
@@ -396,7 +393,7 @@ export function makeTool<P>(
         if (held) return held;
       }
       if (writes) caller.own.add(host.origin());
-      const call: Call = { host, caller, store, texts, tool: name, limits };
+      const call: Call = { host, caller, store, texts, tool: name, limits, approvals };
       if (writes && rest.dry_run !== true) {
         const inHand = await handsOff(call, value);
         if (inHand) {

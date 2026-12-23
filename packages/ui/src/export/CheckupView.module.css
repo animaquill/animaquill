@@ -15,6 +15,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.loudness {
+  white-space: nowrap;
+}
+
 .fine {
   display: flex;
   align-items: center;
