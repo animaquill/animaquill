@@ -23,7 +23,7 @@ const card = (page: Page) => chat(page).getByTestId("chat-card").last();
 const row = (page: Page, name: string) =>
   card(page).getByTestId("chat-change").filter({ hasText: name });
 const status = (page: Page) =>
-  page.getByRole("contentinfo").getByRole("button", { name: /^上次的操作：/ });
+  page.getByRole("contentinfo").getByRole("button", { name: /^上一步：/ });
 
 type Clips = Record<string, { properties?: Record<string, unknown>; duration: string }>;
 

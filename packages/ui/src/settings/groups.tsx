@@ -342,7 +342,7 @@ function PersistRow() {
     const now = await (persistence.askAgain ?? persistence.persist)();
     setKept(now);
     setAsking(false);
-    if (!now) notifications.push(t("settings.persist.refused"));
+    notifications.push(t(now ? "settings.persist.done" : "settings.persist.refused"));
   };
   return (
     <SettingRow id="storage.persist" name={t("settings.persist.notKept")}>

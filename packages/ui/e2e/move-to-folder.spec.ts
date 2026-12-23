@@ -314,7 +314,7 @@ test.describe("a browser that cannot write folders", () => {
     await expect(page.getByRole("button", { name: /^打开文件夹/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "导入项目文件夹" })).toBeVisible();
     // Nothing to choose: there is one place.
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await expect(dialog(page).getByRole("radio")).toHaveCount(0);
     await dialog(page).getByRole("textbox", { name: "项目名称" }).fill(NAME);
     await dialog(page).getByRole("button", { name: "新建", exact: true }).click();

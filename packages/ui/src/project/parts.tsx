@@ -166,20 +166,6 @@ export function Small(props: {
   );
 }
 
-/** A part to read: words beside a value, one line each. */
-export function Facts({ items }: { readonly items: readonly (readonly [string, ReactNode])[] }) {
-  return (
-    <dl className={styles.facts}>
-      {items.map(([name, value]) => (
-        <div key={name} className={styles.fact}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 const when = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 
 /** A moment as people read it, or a dash where it is not known. */

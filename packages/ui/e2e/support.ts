@@ -221,7 +221,7 @@ export async function openEditMenu(page: Page): Promise<Locator> {
 
 /** Creates a project the way people do. */
 export async function createProject(page: Page, name = "测试项目") {
-  await page.getByRole("button", { name: "空白项目" }).click();
+  await page.getByRole("button", { name: "新建项目" }).click();
   await page.getByRole("textbox", { name: "项目名称" }).fill(name);
   await page.keyboard.press("Enter");
   await expect(tab(page, "preview")).toBeVisible();

@@ -14,7 +14,7 @@ devPageOnly("window.aqExecute and window.aqState");
 const chat = (page: Page) => content(page, "chat");
 const card = (page: Page) => chat(page).getByTestId("chat-card").last();
 const status = (page: Page) =>
-  page.getByRole("contentinfo").getByRole("button", { name: /^上次的操作：/ });
+  page.getByRole("contentinfo").getByRole("button", { name: /^上一步：/ });
 const bubble = (page: Page) => page.getByRole("dialog", { name: "最近的操作" });
 
 const shot = (page: Page, name: string) =>

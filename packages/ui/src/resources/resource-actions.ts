@@ -337,7 +337,7 @@ export function useResourceActions(): ResourceActions {
       resources.length > 1
         ? t("library.actions.removeSeveral", { count: resources.length })
         : t("library.actions.remove"),
-    shortcut: "Del",
+    shortcut: "Delete",
     danger: true,
     run: () => void remove(resources),
   });

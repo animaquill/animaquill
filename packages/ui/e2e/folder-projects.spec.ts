@@ -37,7 +37,7 @@ test.describe("a project folder", () => {
   }) => {
     await installChosen(page);
     await page.reload();
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await page.getByRole("textbox", { name: "项目名称" }).fill("新的片子");
     // In this browser, until people choose otherwise.
     await expect(dialog(page).getByRole("radio", { name: "这个浏览器里" })).toBeChecked();
@@ -65,7 +65,7 @@ test.describe("a project folder", () => {
     await installChosen(page);
     await page.reload();
     await putPrivate(page, "选的/片子", { "笔记.txt": "别人的" });
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await page.getByRole("textbox", { name: "项目名称" }).fill("第一个");
     await dialog(page).getByRole("radio", { name: "电脑上的文件夹" }).check();
     await expect(dialog(page).locator("[data-place]")).toHaveText("选的 › 第一个");
@@ -77,7 +77,7 @@ test.describe("a project folder", () => {
     await page.evaluate(() => {
       window.chosenFolder = "别处";
     });
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await page.getByRole("textbox", { name: "项目名称" }).fill("片子");
     // Where the last one went, which is a folder.
     await expect(dialog(page).getByRole("radio", { name: "电脑上的文件夹" })).toBeChecked();
@@ -95,7 +95,7 @@ test.describe("a project folder", () => {
     // Where it goes can be changed in the dialog.
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
     await page.getByRole("menuitem", { name: "关闭项目", exact: true }).click();
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await dialog(page).getByRole("button", { name: "更改…" }).click();
     await expect(dialog(page).locator("[data-place]")).toHaveText(/^别处/);
   });
@@ -237,7 +237,7 @@ test.describe("a folder dropped on the page", () => {
   });
 
   test("while a dialog asks something says to answer it first", async ({ page }) => {
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await expect(dialog(page)).toBeVisible();
     await drop(page, emptyOnDisk());
     await expect(page.getByText("先回答对话框里的问题，再把文件夹拖进来。")).toBeVisible();

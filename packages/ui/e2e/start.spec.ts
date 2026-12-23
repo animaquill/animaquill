@@ -51,7 +51,7 @@ async function newInFolder(page: Page, name: string, place: string) {
   await page.evaluate((chosen) => {
     window.chosenFolder = chosen;
   }, place);
-  await page.getByRole("button", { name: "空白项目" }).click();
+  await page.getByRole("button", { name: "新建项目" }).click();
   await page.getByRole("textbox", { name: "项目名称" }).fill(name);
   // Choosing a folder the first time asks for it at once.
   await dialog(page).getByRole("radio", { name: "电脑上的文件夹" }).check();
@@ -184,7 +184,7 @@ test.describe("the start page", () => {
   test("welcomes people with nothing yet", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("你想做一个什么视频？");
     await expect(askBox(page)).toBeVisible();
-    for (const way of ["空白项目", "导入项目文件夹", "从配音或稿子开始", "导入备份"])
+    for (const way of ["新建项目", "导入项目文件夹", "从配音或稿子开始", "导入备份"])
       await expect(page.getByRole("button", { name: way })).toBeEnabled();
     // Nothing to sort into views and groups yet.
     await expect(sidebar(page)).toHaveCount(0);
@@ -194,7 +194,7 @@ test.describe("the start page", () => {
     await expect(projectCard(page, "年会开场")).toBeVisible();
     // The box takes a line once there are projects, and everything is still there to press.
     await expect(askBox(page)).toHaveAttribute("data-compact", "true");
-    await expect(page.getByRole("button", { name: "空白项目" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "新建项目" })).toBeVisible();
   });
 
   test("offers what the button of a card does on a right click too, where the pointer is", async ({
@@ -221,7 +221,7 @@ test.describe("the start page", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(projectCard(page, "年会开场")).toBeVisible();
     const ask = await askBox(page).boundingBox();
-    const ways = await page.getByRole("button", { name: "空白项目" }).boundingBox();
+    const ways = await page.getByRole("button", { name: "新建项目" }).boundingBox();
     expect(ask && ways && ask.y + ask.height <= ways.y + 1).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,

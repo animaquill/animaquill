@@ -91,7 +91,7 @@ test.describe("without a project", () => {
   });
 
   test("suggests a name, and needs one", async ({ page }) => {
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     const input = page.getByRole("textbox", { name: "项目名称" });
     await expect(input).toHaveValue("未命名项目");
     await expect(input).toBeFocused();
@@ -102,14 +102,14 @@ test.describe("without a project", () => {
   });
 
   test("can cancel creating a project", async ({ page }) => {
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await noProjects(page);
   });
 
   test("leaves Enter to the input method during composition", async ({ page }) => {
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     const input = page.getByRole("textbox", { name: "项目名称" });
     await input.evaluate((element) => {
       element.dispatchEvent(

@@ -26,7 +26,7 @@ import {
   type SafeAreaChoice,
   FORMAT_SHAPES,
 } from "./changes.ts";
-import { CommitText, ColorPick, Facts, Group, Row, Small, length, moment } from "./parts.tsx";
+import { CommitText, ColorPick, Group, Row, Small, length, moment } from "./parts.tsx";
 import styles from "./Project.module.css";
 import { Segmented as Shapes } from "../parts/Segmented.tsx";
 
@@ -88,6 +88,7 @@ export function GeneralGroup({ store, locked: disabled }: GroupProps) {
         name={t("projectProps.general.name")}
         help={
           folder !== undefined &&
+          folder !== manifest.name &&
           t("projectProps.general.nameHelpFolder", {
             folder,
             interpolation: { escapeValue: false },
@@ -105,7 +106,6 @@ export function GeneralGroup({ store, locked: disabled }: GroupProps) {
       <Row
         id="description"
         name={t("projectProps.general.description")}
-        help={t("projectProps.general.descriptionHelp")}
         wide
         below={
           <CommitText
@@ -154,7 +154,6 @@ function CreditsRow({ credits, disabled }: { credits: readonly Credit[]; disable
     <Row
       id="credits"
       name={t("projectProps.general.credits")}
-      help={t("projectProps.general.creditsHelp")}
       wide
       below={
         <div className={styles.list} data-testid="project-credits">
@@ -223,13 +222,9 @@ function TagsRow({ tags }: { tags: readonly Tag[] }) {
     <Row
       id="tags"
       name={t("projectProps.general.tags")}
-      help={t("projectProps.general.tagsHelp")}
       wide
       below={
         <div className={styles.list} data-testid="project-tags">
-          {tags.length === 0 && (
-            <span className={settings.note}>{t("projectProps.tags.none")}</span>
-          )}
           {tags.map((tag, index) => (
             <div key={`${index}:${tag.name}`} className={styles.listRow} data-tag={tag.name}>
               <ColorPick
@@ -705,7 +700,6 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
   const several = timelines.length > 1;
   return (
     <Group title={t("projectProps.groups.timelines")}>
-      {several && <p className={settings.intro}>{t("projectProps.timelines.intro")}</p>}
       {timelines.map((id, index) => {
         const timeline = state.timelines[id];
         if (!timeline) {
@@ -718,67 +712,55 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
             />
           );
         }
-        const markers = Object.keys(timeline.markers).length;
+        const count = (value: number) => t("projectProps.timelines.count", { count: value });
+        /** What there is to read of it, a line each as what can be set. */
+        const facts = [
+          ["length", length(t, toSeconds(timelineLength(timeline)))],
+          ["sections", count(orderedSections(timeline).length)],
+          ["markers", count(Object.keys(timeline.markers).length)],
+        ] as const;
         return (
-          <Row
-            key={id}
-            id={`timeline:${id}`}
-            name={timeline.name}
-            wide
-            below={
-              <div className={styles.timeline} data-timeline={id}>
-                <label className={styles.field}>
-                  <span>{t("projectProps.timelines.name")}</span>
-                  <CommitText
-                    label={t("projectProps.timelines.nameLabel", { id })}
-                    value={timeline.name}
-                    disabled={disabled}
-                    width={200}
-                    onCommit={(name) => projectEdits.renameTimeline(id, name)}
-                  />
-                </label>
-                <Facts
-                  items={[
-                    [
-                      t("projectProps.timelines.length"),
-                      length(t, toSeconds(timelineLength(timeline))),
-                    ],
-                    [
-                      t("projectProps.timelines.sections"),
-                      t("projectProps.timelines.count", {
-                        count: orderedSections(timeline).length,
-                      }),
-                    ],
-                    [
-                      t("projectProps.timelines.markers"),
-                      t("projectProps.timelines.count", { count: markers }),
-                    ],
-                  ]}
+          <section key={id} data-timeline={id} aria-label={timeline.name}>
+            {several && <h3 className={styles.timelineName}>{timeline.name}</h3>}
+            <Row id={`timeline:${id}`} name={t("projectProps.timelines.name")}>
+              <CommitText
+                label={t("projectProps.timelines.nameLabel", { id })}
+                value={timeline.name}
+                disabled={disabled}
+                width={260}
+                onCommit={(name) => projectEdits.renameTimeline(id, name)}
+              />
+            </Row>
+            <Row id={`timeline:${id}:background`} name={t("projectProps.timelines.background")}>
+              <ColorPick
+                label={t("projectProps.timelines.backgroundLabel", { name: timeline.name })}
+                value={timeline.background ?? "#000000"}
+                disabled={disabled}
+                onPick={(color) => projectEdits.setTimelineBackground(id, color)}
+              />
+            </Row>
+            {several && (
+              <Row id={`timeline:${id}:default`} name={t("projectProps.timelines.default")}>
+                <input
+                  type="radio"
+                  name="default-timeline"
+                  aria-label={t("projectProps.timelines.defaultLabel", { name: timeline.name })}
+                  checked={index === 0}
+                  disabled={disabled}
+                  onChange={() => projectEdits.setDefaultTimeline(id)}
                 />
-                {several && (
-                  <label className={styles.check}>
-                    <input
-                      type="radio"
-                      name="default-timeline"
-                      checked={index === 0}
-                      disabled={disabled}
-                      onChange={() => projectEdits.setDefaultTimeline(id)}
-                    />
-                    {t("projectProps.timelines.default")}
-                  </label>
-                )}
-                <span className={styles.field}>
-                  <span>{t("projectProps.timelines.background")}</span>
-                  <ColorPick
-                    label={t("projectProps.timelines.backgroundLabel", { name: timeline.name })}
-                    value={timeline.background ?? "#000000"}
-                    disabled={disabled}
-                    onPick={(color) => projectEdits.setTimelineBackground(id, color)}
-                  />
-                </span>
-              </div>
-            }
-          />
+              </Row>
+            )}
+            {facts.map(([fact, value]) => (
+              <Row
+                key={fact}
+                id={`timeline:${id}:${fact}`}
+                name={t(`projectProps.timelines.${fact}`)}
+              >
+                <span className={settings.value}>{value}</span>
+              </Row>
+            ))}
+          </section>
         );
       })}
     </Group>
