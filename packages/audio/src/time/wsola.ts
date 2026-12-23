@@ -20,11 +20,15 @@
 
 /** Samples from one grain to the next: 10 ms. A grain is twice as long. */
 export const HOP = 480;
-/** How far from where it belongs a grain may come from: 15 ms of the media. */
-export const DRIFT = 720;
+/** How far from where it belongs a grain may come from: 15 ms of the media, see `driftAt`. */
+const DRIFT = 720;
+/** Up to this many times as fast, two grains still have all of the sound between them. */
+const WHOLE_RATE = 2;
+/** Faster than this, more is left out than kept, whatever one does. */
+const MOST_RATE = 16;
 
 /** Changes whenever the same sound could give other places: tables of another one do not count. */
-export const WSOLA_VERSION = 1;
+export const WSOLA_VERSION = 2;
 
 /** A stretch of a sound in one channel, by which the places get picked. */
 export interface MonoSamples {
@@ -32,9 +36,6 @@ export interface MonoSamples {
   readonly first: number;
   readonly data: Float32Array;
 }
-
-/** From how far around the places of a path its search looks at samples. */
-export const REACH = DRIFT + 2 * HOP;
 
 /** The way through a stretch: `places[n]` is the media sample that grain `first + n` plays. */
 export interface GrainPath {
@@ -50,6 +51,11 @@ const JUMP = 0.05;
 const OFF = 0.001;
 /** For an attack that a jump repeats or leaves out: the worst that can happen. */
 const ACROSS = 3;
+/**
+ * For one that a grain leaves behind it for good, where grains are too far apart for the next one to
+ * play it in time. That one pays `ACROSS` for it, but by then the ways that had it are given up.
+ */
+const LEFT = 1;
 /** For one that fades out right after it began, or that fades in. */
 const FADED = 0.7;
 /** For an attack that is off by `HELD`, in output samples: less is hardly anything, more is a lot. */
@@ -66,6 +72,19 @@ const ALL = 18;
 const PARTS = 6;
 /** What a way may cost more than the cheapest: it could still save an attack from going wrong. */
 const WORSE = 2;
+
+/**
+ * How far from where it belongs a grain may come from where the media goes `rate` times as fast as
+ * the grains do. Up to twice as fast that is `DRIFT`. Faster, grains leave out some of the sound
+ * between them, and this grows with that, so that one can still get to any attack in there and play
+ * it in time: that takes `(rate - 1) * HOP / 2`.
+ */
+export function driftAt(rate: number): number {
+  const more = (Math.min(rate, MOST_RATE) - WHOLE_RATE) * (HOP / 2);
+  // As many steps of the low rate for each part. The rate comes from places: it is not quite exact.
+  const step = (PARTS * LOW) / 2;
+  return DRIFT + step * Math.max(Math.ceil(more / step - 1e-6), 0);
+}
 
 /* ---- The sound in three rates: most of the search is at a low one, where it is quick. */
 
@@ -359,9 +378,9 @@ const AT_ONCE = 100;
 
 /**
  * The best way from grain `first` through `count` of them. It starts right where it belongs, so it
- * comes from what is in this stretch alone. `mono` has to reach `REACH` further than the places at
- * both ends (what is not there is silence). Yields now and then, for whoever has to do something
- * else in between.
+ * comes from what is in this stretch alone. `mono` has to reach twice as far as a grain may be off,
+ * and a grain more, beyond the places at both ends (what is not there is silence). Yields now and
+ * then, for whoever has to do something else in between.
  */
 export function* planning(
   mono: MonoSamples,
@@ -381,13 +400,10 @@ export function* planning(
   let costs = new Float64Array(PARTS).fill(Number.POSITIVE_INFINITY);
   costs[start] = 0;
 
-  // A step of the low rate each, over all of where a grain may be.
-  const lags = (2 * DRIFT) / LOW + 1;
-  const lagsInPart = (lags - 1) / PARTS;
-  const partOfLag = Uint8Array.from({ length: lags }, (_, lag) =>
-    Math.min(Math.floor(lag / lagsInPart), PARTS - 1),
-  );
-  const offs = new Float64Array(lags);
+  const mostLags = (2 * driftAt(MOST_RATE)) / LOW + 1;
+  const offs = new Float64Array(mostLags);
+  const partOfLag = new Uint8Array(mostLags);
+  let lags = 0;
   let next = new Float64Array(PARTS);
   const jumped = new Uint8Array(PARTS);
   const order = Array.from({ length: PARTS }, (_, part) => part);
@@ -397,20 +413,33 @@ export function* planning(
     const before = target;
     target = nominal(first + hop);
     const rate = Math.max((target - before) / HOP, 0.01);
+    const drift = driftAt(rate);
+    // A step of the low rate each, over all of where a grain may be.
+    if (lags !== (2 * drift) / LOW + 1) {
+      lags = (2 * drift) / LOW + 1;
+      const lagsInPart = (lags - 1) / PARTS;
+      for (let lag = 0; lag < lags; lag += 1) {
+        partOfLag[lag] = Math.min(Math.floor(lag / lagsInPart), PARTS - 1);
+      }
+    }
     const offAt = (place: number) => {
-      const share = (place - target) / DRIFT;
-      return OFF * share * share + lateness(analysis, place, target, rate);
+      const share = (place - target) / drift;
+      const cost = OFF * share * share + lateness(analysis, place, target, rate);
+      if (rate <= WHOLE_RATE + 1e-6) return cost;
+      const over = target + (rate * HOP) / 2;
+      const ends = place + HOP / 2;
+      return ends < over ? cost + LEFT * attacksIn(analysis, ends, over) : cost;
     };
     next.fill(Number.POSITIVE_INFINITY);
     const base = hop * PARTS;
-    const lowest = Math.round((target - DRIFT) / LOW) * LOW;
+    const lowest = Math.round((target - drift) / LOW) * LOW;
     const lands = lowest - HOP / 2;
     for (let lag = 0; lag < lags; lag += 1) offs[lag] = offAt(lowest + lag * LOW);
 
     // Playing on, from wherever that is possible.
     for (let from = 0; from < PARTS; from += 1) {
       const on = (placeAt[base - PARTS + from] as number) + HOP;
-      if ((costs[from] as number) > WORSE || Math.abs(on - target) > DRIFT) continue;
+      if ((costs[from] as number) > WORSE || Math.abs(on - target) > drift) continue;
       const lag = Math.min(Math.max(Math.floor((on - lowest) / LOW), 0), lags - 1);
       const part = partOfLag[lag] as number;
       const cost = (costs[from] as number) + offAt(on);
@@ -428,12 +457,12 @@ export function* planning(
       if (cost > WORSE) break;
       const place = placeAt[base - PARTS + from] as number;
       // Right next to where it goes on anyway is no jump.
-      const on = Math.abs(place + HOP - target) <= DRIFT ? (place + HOP - lowest) / LOW : -9;
+      const on = Math.abs(place + HOP - target) <= drift ? (place + HOP - lowest) / LOW : -9;
       const leaves = place + HOP / 2;
       const window = windowAt(analysis, leaves);
       const energy = energyAt(analysis, window);
       const to = windowAt(analysis, lands);
-      const last = Math.max(leaves, lands + 2 * DRIFT);
+      const last = Math.max(leaves, lands + 2 * drift);
       const crosses = attacksIn(analysis, Math.min(leaves, lands) - HOP, last) > 0;
       for (let lag = 0; lag < lags; lag += 1) {
         const part = partOfLag[lag] as number;

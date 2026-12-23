@@ -3,12 +3,11 @@ import { MediaFeed } from "./media-feed.ts";
 import type { SoundReader } from "./reader.ts";
 import { clockAt, mediaAt, rateAt, type TimeMap } from "./time-map.ts";
 import {
-  DRIFT,
+  driftAt,
   findSeam,
   GLIDE,
   HOP,
   planning,
-  REACH,
   shiftAfter,
   WSOLA_VERSION,
   type GrainPath,
@@ -43,6 +42,8 @@ export interface StretchShape {
   readonly hopAt: (media: number) => number;
   /** How fast the media goes there. */
   readonly rate: (hop: number) => number;
+  /** How far from where it belongs any of its grains may come from at most, in samples. */
+  readonly drift: number;
 }
 
 /**
@@ -63,6 +64,7 @@ export function shapeOf(map: TimeMap, pitch: number): StretchShape {
     nominal: (hop) => mediaAt(along, hop / hops) * MIX_RATE,
     hopAt: (media) => (clockAt(along, media) as number) * hops,
     rate: (hop) => rateAt(along, hop / hops),
+    drift: driftAt(Math.max(...(knots ? knots.map((knot) => knot.speed) : [speed])) / pitch),
   };
 }
 
@@ -75,8 +77,8 @@ export interface BlockGrid {
   readonly head?: number;
 }
 
-/** The blocks that tables get kept in: every 20 seconds of the sound. */
-export function soundGrid(shape: StretchShape): BlockGrid {
+/** The blocks that tables get kept in: every 20 seconds of the sound, from 0 or `endless` on. */
+export function soundGrid(shape: StretchShape, endless = false): BlockGrid {
   const start = (block: number) => Math.ceil(shape.hopAt(block * BLOCK_SECONDS));
   return {
     start,
@@ -87,7 +89,7 @@ export function soundGrid(shape: StretchShape): BlockGrid {
       while (start(block + 1) <= hop) block += 1;
       return block;
     },
-    head: 0,
+    ...(!endless && { head: 0 }),
   };
 }
 
@@ -127,7 +129,7 @@ export class StretchTable {
   ) {
     this.shape = shape;
     this.source = source;
-    this.#grid = options.grid ?? soundGrid(shape);
+    this.#grid = options.grid ?? soundGrid(shape, source.endless);
     this.#cache = options.cache;
   }
 
@@ -201,10 +203,26 @@ export class StretchTable {
   }
 
   /** What to search in, for grains whose places are about `low` up to `high`. */
-  #mono(low: number, high: number): Promise<MonoSamples> {
-    const { from, to } = reachOf(low, high);
-    const feed = new MediaFeed(this.source, to / MIX_RATE);
-    return feed.takeMono(from, to).finally(() => feed.close());
+  async #mono(low: number, high: number): Promise<MonoSamples> {
+    const { from, to } = this.#reach(low, high);
+    while (true) {
+      const { source } = this;
+      const feed = new MediaFeed(source, to / MIX_RATE);
+      try {
+        return await feed.takeMono(from, to);
+      } catch (error) {
+        // The one that had this open closed it meanwhile: another one has the same sound.
+        if (source === this.source) throw error;
+      } finally {
+        await feed.close();
+      }
+    }
+  }
+
+  /** The samples that the search looks at, for places about `low` up to `high`. */
+  #reach(low: number, high: number): { from: number; to: number } {
+    const around = 2 * this.shape.drift + 2 * HOP;
+    return { from: Math.floor(low) - around, to: Math.ceil(high) + around };
   }
 
   async #block(block: number): Promise<GrainPath> {
@@ -220,7 +238,10 @@ export class StretchTable {
     if (known?.length === count) return { first: start, places: known };
     const { nominal } = this.shape;
     const mono = await this.#mono(nominal(start), nominal(start + count));
-    const head = partOf(mono, reachOf(nominal(start), nominal(start + this.#size(block - 1).over)));
+    const head = partOf(
+      mono,
+      this.#reach(nominal(start), nominal(start + this.#size(block - 1).over)),
+    );
     if (head) this.#heads.set(block, head);
     const plan = planning(mono, nominal, start, count);
     let step = plan.next();
@@ -246,7 +267,7 @@ export class StretchTable {
       const from = nominal(after.first);
       // The samples of the block have these in them, where it was not kept from the last time.
       const mono =
-        partOf(this.#heads.get(block), reachOf(from, nominal(end))) ??
+        partOf(this.#heads.get(block), this.#reach(from, nominal(end))) ??
         (await this.#mono(from, nominal(end)));
       this.#heads.delete(block);
       const seam = findSeam(mono, before, after);
@@ -295,11 +316,6 @@ const glideIn = (own: number) => Math.min(GLIDE, Math.floor(own / 2));
 
 /** Lets others have this thread: a block takes a while, and what plays now cannot wait for it. */
 const breathe = () => new Promise((resolve) => setTimeout(resolve));
-
-const reachOf = (low: number, high: number) => ({
-  from: Math.floor(low) - DRIFT - REACH,
-  to: Math.ceil(high) + DRIFT + REACH,
-});
 
 function partOf(
   mono: MonoSamples | undefined,

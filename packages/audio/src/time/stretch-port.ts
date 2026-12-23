@@ -1,3 +1,4 @@
+import { readSamples } from "../engine/decode.ts";
 import type { DecodedChunk } from "../engine/samples.ts";
 import type { MixPort } from "../mix-port.ts";
 import { offerReader, RemoteReader } from "./reader-port.ts";
@@ -33,6 +34,7 @@ type ToStretcher =
       readonly file?: Blob;
       /** Where the page offers the reader, where it is no file. */
       readonly from?: MessagePort;
+      readonly endless: boolean;
       /** Where to offer the outcome. */
       readonly to: MessagePort;
       readonly map: TimeMap;
@@ -56,33 +58,66 @@ interface FromStretcher {
   readonly message?: string;
 }
 
+/** A table and the sounds that are open with it, by their number: any of them can feed it. */
+interface SharedTable {
+  readonly table: StretchTable;
+  readonly sources: Map<number, SoundReader>;
+}
+
+/** Tables that nobody has open are kept for a moment, this many: a sound gets opened again soon. */
+const UNUSED_TABLES = 8;
+
 /** The worker's side. `cache` keeps tables for the next time. */
 export function serveStretch(port: MixPort, cache?: TableCache): void {
-  const tables = new Map<string, StretchTable>();
+  /** By the sound and the speed, those that were closed last at the end. */
+  const tables = new Map<string, SharedTable>();
   const open = new Map<number, { reader: StretchReader; close: () => void }>();
   const preparing = new Map<number, AbortController>();
   const answer = (message: FromStretcher) => port.postMessage(message, []);
 
+  /** The sound with this number is closed: its table goes on with the others that have it open. */
+  const release = (key: string, id: number) => {
+    const shared = tables.get(key);
+    if (!shared?.sources.delete(id)) return;
+    const other = [...shared.sources.values()].at(-1);
+    if (other) {
+      shared.table.source = other;
+      return;
+    }
+    tables.delete(key);
+    tables.set(key, shared);
+    const unused = [...tables].filter(([, { sources }]) => sources.size === 0);
+    for (const [old] of unused.slice(0, -UNUSED_TABLES)) tables.delete(old);
+  };
+
   port.addEventListener("message", ({ data }: MessageEvent<ToStretcher>) => {
     if (data.kind === "open") {
-      const { key, file, from, to, map, pitch, missing } = data;
-      const remote = from && new RemoteReader(from, key);
-      const source = file ? fileReader(file, key) : remote;
+      const { key, file, from, endless, to, map, pitch, missing } = data;
+      const remote = from && new RemoteReader(from, key, endless);
+      const source = file ? fileReader(key, file, readSamples) : remote;
       if (!source) return;
       const shape = shapeOf(map, pitch);
       const id = `${key}/${shape.key}`;
-      let table = tables.get(id);
-      // The one it came from may be closed by now, and this one is the same sound.
-      if (table) table.source = source;
-      else {
-        table = new StretchTable(source, shape, { ...(cache && { cache }) });
-        tables.set(id, table);
+      let shared = tables.get(id);
+      if (!shared) {
+        shared = {
+          table: new StretchTable(source, shape, { ...(cache && { cache }) }),
+          sources: new Map(),
+        };
+        tables.set(id, shared);
       }
+      const { table, sources } = shared;
+      // The one it came from may be closed by now, and this one is the same sound.
+      table.source = source;
+      sources.set(data.id, source);
       const reader = new StretchReader(source, map, { pitch, missing, table });
-      offerReader(to, reader);
+      const stop = offerReader(to, reader);
       from?.start();
       to.start();
       const close = () => {
+        // First, so that what the table is at goes on from another one when this one fails.
+        release(id, data.id);
+        stop();
         remote?.fail(new Error("the sound was closed"));
         from?.close();
         to.close();
@@ -126,7 +161,7 @@ export interface OpenStretch extends SoundReader {
 export class Stretcher {
   readonly #port: MixPort;
   readonly #preparing = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
-  readonly #open = new Map<number, RemoteReader>();
+  readonly #open = new Map<number, { readonly fail: (error: Error) => void }>();
   #ids = 0;
   #failed: Error | undefined;
 
@@ -143,7 +178,7 @@ export class Stretcher {
   /** The worker is gone: everything that is open or waits fails with this. */
   fail(error: Error): void {
     this.#failed = error;
-    for (const reader of this.#open.values()) reader.fail(error);
+    for (const { fail } of this.#open.values()) fail(error);
     for (const { reject } of this.#preparing.values()) reject(error);
     this.#preparing.clear();
   }
@@ -154,22 +189,29 @@ export class Stretcher {
     const id = this.#ids;
     const outcome = new MessageChannel();
     const remote = new RemoteReader(outcome.port1, source.key);
-    this.#open.set(id, remote);
     outcome.port1.start();
     const transfer: Transferable[] = [outcome.port2];
     let from: MessageChannel | undefined;
+    let stop: (() => void) | undefined;
     if ("reader" in source) {
       from = new MessageChannel();
-      offerReader(from.port1, source.reader);
+      stop = offerReader(from.port1, source.reader);
       from.port1.start();
       transfer.push(from.port2);
     }
+    const fail = (error: Error) => {
+      remote.fail(error);
+      stop?.();
+    };
+    this.#open.set(id, { fail });
+    const endless = "reader" in source && source.reader.endless === true;
     const message: ToStretcher = {
       kind: "open",
       id,
       key: source.key,
       ...("file" in source && { file: source.file }),
       ...(from && { from: from.port2 }),
+      endless,
       to: outcome.port2,
       map,
       pitch,
@@ -178,11 +220,12 @@ export class Stretcher {
     this.#port.postMessage(message, transfer);
     return {
       key: stretchKey(source.key, map, pitch),
+      endless,
       read: (start: number, end: number): AsyncIterable<DecodedChunk> => remote.read(start, end),
       prepare: (start, end, first = start, signal) => this.#prepare(id, start, end, first, signal),
       close: () => {
         if (!this.#open.delete(id)) return;
-        remote.fail(new Error("the sound was closed"));
+        fail(new Error("the sound was closed"));
         this.#port.postMessage({ kind: "close", id } satisfies ToStretcher, []);
         outcome.port1.close();
         from?.port1.close();

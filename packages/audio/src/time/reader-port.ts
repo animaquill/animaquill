@@ -18,14 +18,23 @@ type Answer =
   | { readonly kind: "end"; readonly ask: number }
   | { readonly kind: "failed"; readonly ask: number; readonly message: string };
 
-/** Lets the other side of `port` read `reader`. */
-export function offerReader(port: MixPort, reader: SoundReader): void {
+/**
+ * Lets the other side of `port` read `reader`. Gives what ends that: the reads that go on are over,
+ * so that no decoder stays open where the other side is gone or cannot say so any more.
+ */
+export function offerReader(port: MixPort, reader: SoundReader): () => void {
   const reads = new Map<number, AsyncIterator<DecodedChunk>>();
+  let isOver = false;
   const answer = (message: Answer, transfer?: Transferable[]) =>
     port.postMessage(message, transfer);
   const failed = (ask: number, error: unknown) => {
     reads.delete(ask);
     answer({ kind: "failed", ask, message: error instanceof Error ? error.message : `${error}` });
+  };
+  const stop = (ask: number) => {
+    const read = reads.get(ask);
+    reads.delete(ask);
+    void read?.return?.().catch(() => undefined);
   };
   const next = async (ask: number) => {
     const read = reads.get(ask);
@@ -49,6 +58,7 @@ export function offerReader(port: MixPort, reader: SoundReader): void {
     }
   };
   port.addEventListener("message", ({ data }: MessageEvent<Ask>) => {
+    if (isOver) return;
     if (data.kind === "read") {
       try {
         reads.set(data.ask, reader.read(data.from, data.to)[Symbol.asyncIterator]());
@@ -56,17 +66,18 @@ export function offerReader(port: MixPort, reader: SoundReader): void {
         failed(data.ask, error);
       }
     } else if (data.kind === "next") void next(data.ask);
-    else {
-      const read = reads.get(data.ask);
-      reads.delete(data.ask);
-      void read?.return?.().catch(() => undefined);
-    }
+    else stop(data.ask);
   });
+  return () => {
+    isOver = true;
+    for (const ask of reads.keys()) stop(ask);
+  };
 }
 
-/** The reader that the other side of `port` offers, whose key is `key`. */
+/** The reader that the other side of `port` offers, with the `key` and `endless` that it has. */
 export class RemoteReader implements SoundReader {
   readonly key: string;
+  readonly endless: boolean;
   readonly #port: MixPort;
   readonly #waiting = new Map<
     number,
@@ -75,9 +86,10 @@ export class RemoteReader implements SoundReader {
   #asks = 0;
   #failed: Error | undefined;
 
-  constructor(port: MixPort, key: string) {
+  constructor(port: MixPort, key: string, endless = false) {
     this.#port = port;
     this.key = key;
+    this.endless = endless;
     port.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
       const waiting = this.#waiting.get(data.ask);
       if (!waiting) return;

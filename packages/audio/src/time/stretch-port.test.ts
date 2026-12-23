@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { serveStretch, Stretcher } from "./stretch-port.ts";
 import { StretchReader } from "./stretch-reader.ts";
-import { at, back, MadeReader, readAll, same, voice } from "./test-support.ts";
+import { at, back, LoopedReader, MadeReader, readAll, same, tone, voice } from "./test-support.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -43,6 +43,83 @@ describe("changing the speed in a worker", () => {
     expect(second.frames).toBe(0);
     expect((await readAll(two, 1, 2))[0]?.some((sample) => sample !== 0)).toBe(true);
     two.close();
+    port.close();
+  });
+
+  it("goes on with a table after another one that has it is closed", async () => {
+    const { stretcher, port } = connected();
+    const sound = voice(45);
+    const open = () =>
+      stretcher.open({ source: { key: "made", reader: new MadeReader(sound) }, map: at(1.5) });
+    const [first, second] = [open(), open()];
+    // The one opened last is what the table reads from: it goes while that is going on.
+    const work = first.prepare(0, 5);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    second.close();
+    await work;
+    const here = new StretchReader(new MadeReader(sound), at(1.5));
+    expect(same(await readAll(first, 0, 5), await readAll(here, 0, 5))).toBe(true);
+    // And a block that nobody asked for before.
+    expect(same(await readAll(first, 20, 24), await readAll(here, 20, 24))).toBe(true);
+    first.close();
+    port.close();
+  });
+
+  it("keeps few tables that nobody has open", async () => {
+    const { stretcher, port } = connected();
+    const sound = tone(440, 3);
+    const framesFor = async (speed: number) => {
+      const reader = new MadeReader(sound);
+      const opened = stretcher.open({ source: { key: "made", reader }, map: at(speed) });
+      await opened.prepare(0, 1);
+      opened.close();
+      return reader.frames;
+    };
+    // As from a slider that is dragged.
+    for (let step = 0; step < 20; step += 1) await framesFor(1.1 + step / 100);
+    expect(await framesFor(1.29)).toBe(0);
+    expect(await framesFor(1.1)).toBeGreaterThan(0);
+    port.close();
+  });
+
+  it("closes what it reads from when it is closed halfway", async () => {
+    for (const end of ["close", "fail"] as const) {
+      const { stretcher, port } = connected();
+      const sound = new MadeReader(voice(40));
+      const count = { opened: 0, closed: 0 };
+      const reader = {
+        key: "made",
+        async *read(from: number, to: number) {
+          count.opened += 1;
+          try {
+            yield* sound.read(from, to);
+          } finally {
+            count.closed += 1;
+          }
+        },
+      };
+      const opened = stretcher.open({ source: { key: "made", reader }, map: at(1.25) });
+      await opened.prepare(0, 30);
+      const chunks = opened.read(0, 30)[Symbol.asyncIterator]();
+      expect((await chunks.next()).done).toBe(false);
+      expect(count.opened).toBeGreaterThan(count.closed);
+      if (end === "close") opened.close();
+      else stretcher.fail(new Error("the worker stopped"));
+      await vi.waitFor(() => expect(count.closed).toBe(count.opened));
+      await expect(chunks.next()).rejects.toThrow();
+      port.close();
+    }
+  });
+
+  it("knows that a sound has no beginning", async () => {
+    const { stretcher, port } = connected();
+    const reader = new LoopedReader(tone(440, 3));
+    const there = stretcher.open({ source: { key: reader.key, reader }, map: back(1.5, 2) });
+    const here = new StretchReader(reader, back(1.5, 2));
+    const samples = await readAll(there, 4, 6);
+    expect(samples[0]?.some((sample) => Math.abs(sample) > 0.4)).toBe(true);
+    expect(same(samples, await readAll(here, 4, 6))).toBe(true);
+    there.close();
     port.close();
   });
 

@@ -6,6 +6,7 @@ import {
   back,
   chord,
   claps,
+  LoopedReader,
   MadeReader,
   noise,
   readAll,
@@ -232,6 +233,29 @@ describe("an attack", () => {
     expect(checked).toBeGreaterThan(40);
   });
 
+  it.each([
+    [3, 0],
+    [4, 0],
+    [1.5, -12],
+    [2, -12],
+    [1, -24],
+    [1.25, -12],
+  ])("is not left out at %s times and %s semitones", async (speed, semitones) => {
+    // Going down stretches less than the speed says: here grains leave out half of it and more.
+    const { sound, times } = claps(24);
+    const options = { pitch: pitchOf(semitones) };
+    const reader = new StretchReader(new MadeReader(sound), at(speed), options);
+    const [samples] = await readAll(reader, 0, 24 / speed);
+    const peaks = times.map((time) => {
+      const near = Math.round((time / speed) * RATE);
+      const around = (samples as Float32Array).subarray(near - 720, near + 1440);
+      return 20 * Math.log10(around.reduce((most, sample) => Math.max(most, Math.abs(sample)), 0));
+    });
+    const middle = peaks.toSorted((a, b) => a - b)[peaks.length >> 1] as number;
+    expect(middle).toBeGreaterThan(-20);
+    expect(Math.min(...peaks)).toBeGreaterThan(middle - 10);
+  });
+
   it("is heard once", async () => {
     const { sound, times } = claps(20);
     for (const speed of [0.5, 0.75, 1.25, 2]) {
@@ -351,9 +375,71 @@ describe("what is silent", () => {
     expect(loudness(whole, 3 * RATE + 960, RATE)).toBeLessThan(-100);
   });
 
+  /** How many channels each chunk of a read has, and up to where they go, in seconds. */
+  const chunksOf = async (reader: StretchReader, to: number) => {
+    const channels = new Set<number>();
+    let end = 0;
+    for await (const chunk of reader.read(0, to)) {
+      channels.add(chunk.channels.length);
+      end = (chunk.start + (chunk.channels[0]?.length ?? 0)) / RATE;
+    }
+    return { channels: [...channels], end };
+  };
+
+  it("does not change how many channels there are", async () => {
+    const sound = tone(440, 6, RATE, 2);
+    // Before it, all of it, and after it; also where all of it is gone when the reading begins.
+    for (const map of [at(1.5, -3), back(1.5, 9)]) {
+      const { channels, end } = await chunksOf(new StretchReader(new MadeReader(sound), map), 10);
+      expect(channels).toEqual([2]);
+      // It is over at 6 seconds, and backwards a chunk can have two.
+      expect(end).toBeLessThan(8.5);
+    }
+    const after = await chunksOf(new StretchReader(new MadeReader(sound), at(1.5, 20)), 3);
+    expect(after.channels).toEqual([]);
+    const knots = knotsOf([
+      { media: 2, speed: 1 },
+      { media: 30, speed: 40 },
+      { media: 60, speed: 40 },
+      { media: 62, speed: 1 },
+    ]);
+    const map: TimeMap = { zero: 0, direction: 1, speed: 1, knots, start: startOf(knots, 0) };
+    const long = new MadeReader(tone(440, 70, RATE, 2));
+    const through = await chunksOf(new StretchReader(long, map), 8);
+    expect(through.channels).toEqual([2]);
+    expect(through.end).toBeGreaterThan(7);
+  });
+
   it("is a sound that has nothing", async () => {
     const [samples] = await readAll(new StretchReader(new MadeReader(tone(500, 0)), at(2)), 0, 1);
     expect(samples?.every((sample) => sample === 0)).toBe(true);
+  });
+});
+
+describe("a sound that starts over at its end", () => {
+  const sound = tone(440, 3, 44_100, 2);
+
+  it.each([
+    ["before its beginning", at(1.5, -30), 1],
+    ["backwards through its beginning", back(1.25, 8), 1],
+    ["backwards and higher", back(0.8, 5), pitchOf(4)],
+  ])("goes on without an end: %s", async (_, map, pitch) => {
+    const reader = () => new StretchReader(new LoopedReader(sound), map, { pitch });
+    const whole = await readAll(reader(), 0, 36, 2);
+    for (const channel of whole) {
+      for (let start = 0; start < channel.length; start += RATE / 4) {
+        expect(loudness(channel, start, RATE / 4)).toBeGreaterThan(-12);
+      }
+    }
+    const cycles = frequencyOf((whole[0] as Float32Array).subarray(0, RATE)) / pitch;
+    expect(Math.abs(cycles / 440 - 1)).toBeLessThan(0.005);
+    for (const [from, to] of [
+      [5.5, 7.25],
+      [23, 25],
+    ] as const) {
+      const wanted = whole.map((channel) => channel.subarray(from * RATE, to * RATE));
+      expect(same(await readAll(reader(), from, to, 2), wanted)).toBe(true);
+    }
   });
 });
 
@@ -459,5 +545,22 @@ describe("a preview before the table is there", () => {
     await reader.prepare(17, 30);
     const exported = await readAll(new StretchReader(new MadeReader(tone(1000, 50)), map), 17, 30);
     expect(same(await readAll(reader, 17, 30), exported)).toBe(true);
+  });
+
+  it("does not stop for places that are not there further on", async () => {
+    const source = new MadeReader(voice(100));
+    const reader = new StretchReader(source, at(1.25), { missing: "start" });
+    await reader.prepare(0, 10);
+    expect(reader.ready(0, 10)).toBe(true);
+    source.frames = 0;
+    let most = 0;
+    let read = 0;
+    for await (const _ of reader.read(0, 60)) {
+      most = Math.max(most, source.frames - read);
+      read = source.frames;
+    }
+    // Never a block of 20 seconds between one chunk and the next.
+    expect(most / RATE).toBeLessThan(10);
+    expect(reader.ready(20, 40)).toBe(false);
   });
 });

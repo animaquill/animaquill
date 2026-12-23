@@ -1,19 +1,18 @@
+import type { SampleReader } from "../engine/decode.ts";
 import type { DecodedChunk } from "../engine/samples.ts";
-import { readSamples } from "../engine/decode.ts";
 
-/**
- * Something that has sound: a file, what code made, a timeline inside of a clip, or any of these at
- * another speed.
- */
+/** Where samples come from: a file, or something worked out from another source. */
 export interface SoundReader {
-  /** The hash of what it has, by which others keep what they worked out from it. */
+  /** What it is made of: the same key gives the same samples. */
   readonly key: string;
-  /** A stretch of it, in seconds of its own time, going forwards. */
+  /** Whether it goes on before 0 as well, and has no end: see `looped`. */
+  readonly endless?: boolean;
+  /** The samples from `from` up to `to`, in seconds of this source, front to back. */
   read(from: number, to: number): AsyncIterable<DecodedChunk>;
 }
 
-/** The sound of a file. `key` is the hash of the file. */
-export const fileReader = (file: Blob, key: string): SoundReader => ({
+/** A file as a source, in its own time. */
+export const fileReader = (key: string, file: Blob, read: SampleReader): SoundReader => ({
   key,
-  read: (from, to) => readSamples(file, from, to),
+  read: (from, to) => read(file, from, to),
 });

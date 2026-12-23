@@ -143,6 +143,33 @@ export class MadeReader implements SoundReader {
   }
 }
 
+/**
+ * A made sound that starts over at its end and went on like that before 0, as that of a clip that
+ * loops. Its chunks are as long as they happen to be.
+ */
+export class LoopedReader implements SoundReader {
+  readonly key = "looped";
+  readonly endless = true;
+  readonly #sound: Made;
+
+  constructor(sound: Made) {
+    this.#sound = sound;
+  }
+
+  async *read(from: number, to: number): AsyncGenerator<DecodedChunk> {
+    const { rate, channels } = this.#sound;
+    const length = channels[0]?.length ?? 0;
+    const last = to * rate;
+    let start = Math.floor(from * rate);
+    while (start < last) {
+      const within = ((start % length) + length) % length;
+      const parts = channels.map((channel) => channel.slice(within, within + 1024));
+      yield { start, rate, channels: parts };
+      start += parts[0]?.length ?? 0;
+    }
+  }
+}
+
 /** All that a reader has from `from` up to `to`, in seconds of its own. */
 export async function readAll(
   reader: SoundReader,

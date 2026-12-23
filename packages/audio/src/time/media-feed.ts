@@ -11,13 +11,16 @@ const NEAR = 1;
 /**
  * Stretches of a sound at the rate of the mix, taken from it as they are asked for. Asking in order
  * decodes everything once. Each sample comes from its own place in the sound alone, so any two takes
- * have the same samples where they overlap. Before the sound and after it there is silence.
+ * have the same samples where they overlap. Before the sound and after it there is silence, unless
+ * the sound is `endless`.
  */
 export class MediaFeed {
   readonly #source: SoundReader;
   /** Nothing after this second gets asked for: a decoder need not go further. */
   readonly #limit: number;
   #store = new SampleStore();
+  /** Which frame of the sound the first of the store is: a store has none before 0. */
+  #origin = 0;
   #chunks: AsyncIterator<DecodedChunk> | undefined;
   /** The seconds that are here. */
   #from = 0;
@@ -33,11 +36,12 @@ export class MediaFeed {
 
   /** Makes the seconds from `from` up to `to` be here. */
   async #reach(from: number, to: number): Promise<void> {
-    const start = Math.max(from, 0);
+    const start = this.#source.endless ? from : Math.max(from, 0);
     if (to <= start) return;
     if (!this.#chunks || start < this.#from || start > this.#upTo + NEAR) {
       await this.close();
       this.#store = new SampleStore();
+      this.#origin = 0;
       this.#from = start;
       this.#upTo = start;
       this.#chunks = this.#source.read(start, Math.max(this.#limit, to))[Symbol.asyncIterator]();
@@ -46,11 +50,13 @@ export class MediaFeed {
       const { value: chunk, done } = await this.#chunks.next();
       if (done) {
         // Where the limit ended it there may be more.
-        if (this.#upTo < this.#limit) this.end = Math.ceil(this.#upTo * MIX_RATE);
+        if (!this.#source.endless && this.#upTo < this.#limit)
+          this.end = Math.ceil(this.#upTo * MIX_RATE);
         this.#upTo = Number.POSITIVE_INFINITY;
         break;
       }
-      this.#store.add(chunk);
+      if (this.#source.endless && this.#store.rate === undefined) this.#origin = chunk.start;
+      this.#store.add({ ...chunk, start: chunk.start - this.#origin });
       const end = (chunk.start + (chunk.channels[0]?.length ?? 0)) / chunk.rate;
       this.#upTo = Math.max(this.#upTo, end);
     }
@@ -61,18 +67,22 @@ export class MediaFeed {
     const from = before / MIX_RATE - AROUND;
     const rate = this.#store.rate;
     if (rate === undefined || from <= this.#from) return;
-    this.#store.keepOnly(Math.floor(from * rate), Number.POSITIVE_INFINITY);
+    this.#store.keepOnly(Math.floor(from * rate) - this.#origin, Number.POSITIVE_INFINITY);
     this.#from = from;
   }
 
-  /** Samples `from` up to `to`, at the rate of the mix, as one channel or two. */
-  async take(from: number, to: number): Promise<MediaSamples> {
+  /**
+   * Samples `from` up to `to`, at the rate of the mix, as one channel or two. Nothing where none of
+   * the sound is around there: how many channels it has is not known then either.
+   */
+  async take(from: number, to: number): Promise<MediaSamples | undefined> {
     const count = Math.max(to - from, 0);
     await this.#reach(from / MIX_RATE - AROUND, to / MIX_RATE + AROUND);
     const store = this.#store;
     const { rate, channels: number } = store;
-    const channels = Array.from({ length: Math.max(number, 1) }, () => new Float32Array(count));
-    if (rate === undefined || count === 0) return { first: from, channels };
+    if (rate === undefined) return undefined;
+    const channels = Array.from({ length: number }, () => new Float32Array(count));
+    if (count === 0) return { first: from, channels };
     const [left, right] = channels as [Float32Array, Float32Array?];
     if (rate === MIX_RATE) {
       const [l, r] = this.#frames(from, count);
@@ -147,7 +157,7 @@ export class MediaFeed {
   #frames(from: number, count: number): [Float64Array, Float64Array] {
     const left = new Float64Array(count);
     const right = new Float64Array(this.#store.channels === 2 ? count : 0);
-    this.#store.read(from, count, left, right, 0);
+    this.#store.read(from - this.#origin, count, left, right, 0);
     return [left, right];
   }
 
