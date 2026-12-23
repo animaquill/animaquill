@@ -10,6 +10,7 @@ import { othersOf } from "./since.ts";
 import { PARAM, textOf, type TextTable } from "./texts/index.ts";
 import type { JsonSchema, Tool, ToolAnnotations, ToolHost, ToolResult } from "./types.ts";
 import { exactTimes } from "./times.ts";
+import { triedResult } from "./trying.ts";
 
 /** How many things wrong with parameters one error lists. */
 const MAX_ISSUES = 5;
@@ -283,6 +284,8 @@ export function makeTool<P>(
     if (approvals.all) {
       const inHand = await handsOff(call, args);
       if (inHand) return { result: inHand, untried: true };
+      const trying = await triedResult(call, (now) => definition.run(now, args));
+      if (trying) return { result: trying, untried: true };
       const result = await definition.run(call, args);
       return { result: result.isError ? result : withData(result, { approved: "earlier" }) };
     }
@@ -334,6 +337,9 @@ export function makeTool<P>(
     if (answer === "task") approvals.allowAll();
     const inHand = await handsOff(call, args);
     if (inHand) return { result: inHand, untried: true };
+    // They can have started to try a value it writes while it waited for them.
+    const trying = await triedResult(call, (now) => definition.run(now, args));
+    if (trying) return { result: trying, untried: true };
     const result = await definition.run(allowedHere, args);
     if (!result.isError) return { result: withData(result, { approved: answer }) };
     if (store.revisionId === revision) return { result };
@@ -401,6 +407,14 @@ export function makeTool<P>(
         // What came of the changes beside it, while it waited.
         const held = heldBack(value);
         if (held) return held;
+      }
+      if (writes) {
+        const tried = await triedResult(call, (now) => definition.run(now, parsed.value));
+        if (tried) {
+          // As any change that failed, but nothing was tried: sent again, it is a new call.
+          caller.hold("failed");
+          return tried;
+        }
       }
       // Read once for the call: people may turn it on or off meanwhile, for the next call.
       const ask = writes && rest.dry_run !== true ? host.approve : undefined;

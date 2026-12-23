@@ -324,37 +324,51 @@ describe("what happens to clips", () => {
   });
 });
 
-describe("the setting", () => {
-  it("is on until somebody says otherwise", async () => {
+describe("what AI hears of it", () => {
+  it("is each value that is not saved, also while people compare", async () => {
     const { trials } = await setup();
-    expect(trials.getSnapshot().enabled).toBe(true);
-    expect(trials.takesEdits).toBe(true);
+    expect(trials.getTried()).toEqual([]);
+    trials.write([write(0.5, "opacity")]);
+    const tried = [{ timeline: "main", clip: "c", path: "opacity", value: 0.5 }];
+    expect(trials.getTried()).toEqual(tried);
+    trials.toggleCompare();
+    expect(trials.getTried()).toEqual(tried);
+    trials.save();
+    expect(trials.getTried()).toEqual([]);
+  });
+});
+
+describe("the setting", () => {
+  it("is off until somebody turns it on", async () => {
+    const { trials } = await setup();
+    expect(trials.getSnapshot().enabled).toBe(false);
+    expect(trials.takesEdits).toBe(false);
   });
 
   it("is kept, and all windows go by it", async () => {
     const { trials, place, id } = await setup();
-    trials.setEnabled(false);
-    expect(trials.takesEdits).toBe(false);
-    await expect(place.settings.load("trial")).resolves.toEqual({ version: 1, enabled: false });
+    trials.setEnabled(true);
+    expect(trials.takesEdits).toBe(true);
+    await expect(place.settings.load("trial")).resolves.toEqual({ version: 1, enabled: true });
     const next = await open(place, id);
-    expect(next.trials.getSnapshot().enabled).toBe(false);
+    expect(next.trials.getSnapshot().enabled).toBe(true);
   });
 
   it("follows another window", async () => {
     const { trials, place } = await setup();
-    place.settings.fromElsewhere("trial", { version: 1, enabled: false });
-    expect(trials.getSnapshot().enabled).toBe(false);
+    place.settings.fromElsewhere("trial", { version: 1, enabled: true });
+    expect(trials.getSnapshot().enabled).toBe(true);
   });
 
   it.each([
-    ["nonsense", "关"],
-    ["another version", { version: 2, enabled: false }],
+    ["nonsense", "开"],
+    ["another version", { version: 2, enabled: true }],
     ["no answer", { version: 1 }],
-  ])("stays on with %s", async (_, value) => {
+  ])("stays off with %s", async (_, value) => {
     const place = browser();
     const { id } = await setup(place);
     place.settings.values.set("trial", value);
-    expect((await open(place, id)).trials.getSnapshot().enabled).toBe(true);
+    expect((await open(place, id)).trials.getSnapshot().enabled).toBe(false);
   });
 
   it("does not leave what is being tried without a way out", async () => {

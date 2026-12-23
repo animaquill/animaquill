@@ -16,6 +16,8 @@ import {
 import { content, expect, tab, test, newAsset, showTab } from "./support.ts";
 import { sidebar } from "./start-support.ts";
 
+test.use({ trying: true });
+
 const RED = [255, 0, 0] as const;
 
 const bar = (page: Page) => page.getByRole("group", { name: "试改", exact: true });
@@ -69,7 +71,7 @@ test("a change shows in the picture and stays out of the project and of an expor
   await expect(count(page)).toHaveText("试改 1 处");
   await expect(field(page, "位置 X")).toHaveValue("-500");
   await expect(field(page, "位置 X")).toHaveAttribute("data-tried", "true");
-  await expect(row(page, "位置 Y").getByRole("spinbutton")).not.toHaveAttribute("data-tried");
+  await expect(field(page, "位置 Y")).not.toHaveAttribute("data-tried");
   await expectColor(page, 460, 540, RED);
   await expectColor(page, 960, 540, BLACK);
 

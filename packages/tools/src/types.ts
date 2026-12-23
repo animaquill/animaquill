@@ -13,6 +13,7 @@ import type {
   ProjectStore,
   StaticInputs,
 } from "@animaquill/core";
+import type { TriedValue } from "./trying.ts";
 import type { Approval, ApproveRequest } from "./approve.ts";
 import type { AiName } from "./context.ts";
 
@@ -166,6 +167,11 @@ export interface ToolHost {
    * send words to (`aq_agents_list`, `aq_send`): a host without others leaves it out.
    */
   readonly agents?: AgentDirectory | undefined;
+  /**
+   * Values people try in the editor and did not save yet, as "试改" has them. Reading what they are
+   * about says so, and a change that writes one of those properties is not made, see `triedResult`.
+   */
+  trying?(): readonly TriedValue[];
   /**
    * Whether the task these calls are of stopped, as people stopping it: a change people allowed is
    * not written once it did, also where the stop came right after their answer.

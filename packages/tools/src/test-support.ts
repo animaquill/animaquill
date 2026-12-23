@@ -9,6 +9,7 @@ import { loadFixture } from "../../schema/scripts/fixture.ts";
 import { CallerState } from "./caller.ts";
 import { DEFAULT_TEXTS, type TextTable } from "./texts/index.ts";
 import { createToolset, type ToolsetOptions } from "./toolset.ts";
+import type { TriedValue } from "./trying.ts";
 import type { SelectionFacts, Tool, ToolHost, ToolResult } from "./types.ts";
 
 /** The sample project, without the tag that locks it, so that it can be changed. */
@@ -32,6 +33,8 @@ export interface TestHost extends ToolHost {
   /** People want to be asked before a change, see `ToolHost.approve`: unset, they are not. */
   approve: ToolHost["approve"];
   stopped?: () => boolean;
+  /** What people try and did not save, see `ToolHost.trying`. */
+  tried: readonly TriedValue[];
   open(store: ProjectStore | undefined): void;
 }
 
@@ -44,6 +47,8 @@ export function testHost(store: ProjectStore | undefined = openSample(), task = 
     plan: false,
     planFirst: () => host.plan,
     approve: undefined,
+    tried: [],
+    trying: () => host.tried,
     store: () => open,
     origin: () => aiTask(host.task),
     selection: () => host.selected,

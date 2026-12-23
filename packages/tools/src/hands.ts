@@ -95,7 +95,7 @@ export function busyResult(state: ProjectState, objects: readonly ObjectRef[]): 
   const names = objects.map((ref) => objectText(state, ref)).join(", ");
   const them = objects.length === 1 ? "it" : "them";
   return failed(
-    `error busy: the user is changing ${names} in the editor right now, so this change waited ${HANDS_MS / 1000} seconds and was not made. The same call works once the user lets go of ${them}; other objects can be changed meanwhile. Nothing was written.`,
+    `error busy: the user is changing ${names} in the editor right now, so this change waited ${HANDS_MS / 1000} seconds and was not made. Once the user let go of ${them}, read ${them} again before deciding whether to make the change still: the user may have just decided this. Other objects can be changed meanwhile. Nothing was written.`,
     {
       busy: objects.map((ref) => {
         const name = nameOf(state, ref);

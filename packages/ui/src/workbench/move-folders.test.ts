@@ -142,6 +142,7 @@ describe("an open project of the browser", () => {
     expect(
       store.execute({ type: "clip.add", params: { timeline: "main", track, ...clip } }).ok,
     ).toBe(true);
+    workbench.trials.setEnabled(true);
     const x = () => main()?.clips["c"]?.properties?.["transform.x"];
     workbench.properties.commit([
       { owner: { clip: "c" }, path: "transform.x", op: "write", time: "1", value: 10 },

@@ -8,6 +8,7 @@ import {
 } from "@animaquill/core";
 import type { SettingsStore, TrialStore } from "@animaquill/host";
 import type { PropertyValue } from "@animaquill/schema";
+import type { TriedValue } from "@animaquill/tools";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import { PlaceKeeper } from "../workbench/keeper.ts";
@@ -76,7 +77,7 @@ export class TrialSession {
   readonly #messages: TrialMessages;
   readonly #emitter = new Emitter();
   #snapshot: TrialSnapshot = {
-    enabled: true,
+    enabled: false,
     count: 0,
     conflicts: 0,
     setAside: 0,
@@ -144,6 +145,15 @@ export class TrialSession {
 
   /** What the picture shows on top of the project. It stays the same object until it changes. */
   getValues = (): PreviewedValues => (this.#snapshot.comparing ? NOTHING : this.#values);
+
+  /** What is being tried, for AI, which leaves these to people: see `TriedValue`. */
+  getTried = (): readonly TriedValue[] => {
+    const timeline = this.#timeline.model?.id;
+    if (timeline === undefined) return [];
+    return [...this.#changes].flatMap(([clip, held]) =>
+      [...held].map(([path, { value }]) => ({ timeline, clip, path, value })),
+    );
+  };
 
   /** Whether closing the page now would lose what is being tried, or what is set aside. */
   get notKept(): boolean {

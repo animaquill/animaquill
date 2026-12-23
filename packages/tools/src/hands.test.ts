@@ -140,7 +140,7 @@ describe("a change of what people hold", () => {
     await pass(400);
     expect(change.result?.isError).toBe(true);
     expect(change.result?.text).toMatch(/^error busy: the user is changing clip_title "标题"/);
-    expect(change.result?.text).toContain("other objects can be changed meanwhile");
+    expect(change.result?.text).toContain("Other objects can be changed meanwhile");
     expect(change.result?.data?.busy).toEqual([{ ...TITLE, name: "标题" }]);
     expect(yOf(store, "clip_title")).toBeUndefined();
     expect(waiting.at(-1)).toBeUndefined();
@@ -191,7 +191,7 @@ describe("a change of what people hold", () => {
     expect(waiting).toEqual([[TITLE], [LOGO]]);
     expect(change.result).toBeUndefined();
     await pass(1_200);
-    expect(change.result?.data?.busy).toEqual([{ ...LOGO }]);
+    expect(change.result?.data?.busy).toEqual([{ ...LOGO, name: "logo.svg" }]);
   });
 
   it("does not hold back a dry run, a read, or a batch that fails anyway", async () => {
