@@ -22,7 +22,10 @@ interface SliderProps {
   /** The value in words, for screen readers. */
   readonly text?: string;
   readonly disabled?: boolean;
-  /** Tab goes past it, because a field next to it does all it does with keys. */
+  /**
+   * Tab and screen readers go past it, because a field next to it, of the same name, does all it
+   * does.
+   */
   readonly pointerOnly?: boolean;
   /** While it moves. `onCommit` or `onCancel` always comes after. */
   readonly onPreview?: (value: number) => void;
@@ -134,6 +137,7 @@ export function Slider(props: SliderProps) {
         value={shown}
         disabled={disabled}
         tabIndex={props.pointerOnly ? -1 : 0}
+        aria-hidden={props.pointerOnly ? true : undefined}
         onPointerDown={(event) => {
           byKey.current = false;
           const before = press.current;

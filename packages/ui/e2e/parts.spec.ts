@@ -82,6 +82,13 @@ test("a number is typed, summed up, stepped and dragged, one step to undo each",
   await expect(steps(page)).toContainText("改了 5 步");
 });
 
+test("a slider beside a number is for the pointer only", async ({ page }) => {
+  const size = page.getByRole("spinbutton", { name: "大小" });
+  await expect(size).toBeVisible();
+  await expect(page.getByLabel("大小")).toHaveCount(2);
+  await expect(page.getByRole("slider", { name: "大小" })).toHaveCount(0);
+});
+
 test("a slider shows as it goes, and writes once", async ({ page }) => {
   const pan = page.getByRole("slider", { name: "声像" });
   const box = (await pan.boundingBox())!;
