@@ -15,7 +15,7 @@ import {
   type PanelRegistry,
 } from "../workbench/panels.ts";
 import { placePanel, type Placement, type PlacementGroup } from "./placement.ts";
-import { parseLooks, type TabStrips } from "./strips.ts";
+import { SIDE_WIDTH, parseLooks, type TabStrips } from "./strips.ts";
 import {
   PANEL_COMPONENT,
   toDockviewState,
@@ -23,7 +23,6 @@ import {
   type PanelParams,
 } from "./toDockview.ts";
 
-const SIDE_WIDTH = 280;
 const BOTTOM_HEIGHT = 260;
 
 /** A panel shared by two layouts stays as it is, so switching does not restart a preview. */

@@ -265,6 +265,26 @@ describe("folding a group up to its strip", () => {
     expect(strips.isCollapsed(group)).toBe(true);
   });
 
+  it("gives a layout that came into a narrow window room once that is wide", () => {
+    for (const isOpened of [false, true]) {
+      const strips = new TabStrips();
+      const { group } = sizedGroup("a", 118);
+      strips.attach({
+        toJSON: () => ({ grid: grid("HORIZONTAL", branch(leaf("a"), leaf("b"))) }),
+        groups: [group],
+      } as never);
+      // Also where another layout comes into a window that is narrow already.
+      strips.fitWindow(900);
+      strips.reset({ a: { narrow: "folds" } });
+      strips.fitWindow(900);
+      expect(strips.isCollapsed(group)).toBe(true);
+      if (isOpened) strips.expand(group);
+      strips.fitWindow(1280);
+      expect(strips.isCollapsed(group)).toBe(false);
+      expect(group.width).toBe(280);
+    }
+  });
+
   it("does not open what people folded themselves, once the window is wide", () => {
     const strips = new TabStrips();
     const { group } = sizedGroup("a", 300);

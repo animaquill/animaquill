@@ -202,13 +202,15 @@ describe("a conversation", () => {
   });
 
   it("tells a failure of the service by its kind", async () => {
-    const { conversation, target } = setup([{ error: "TypeError: Failed to fetch" }]);
+    const { conversation, target } = setup(
+      Array.from({ length: 6 }, () => ({ error: "TypeError: Failed to fetch" })),
+    );
     const outcome = await conversation.send("你好", target);
     expect(outcome?.end).toBe("failed");
     expect(outcome?.failure?.kind).toBe("network");
   });
 
-  it("tries a busy service again by itself, waiting 2, 4 and 8 seconds", async () => {
+  it("tries a busy service again by itself, waiting longer each time", async () => {
     const { conversation, target, endpoint, waited } = setup([
       { error: "429 rate_limit_error: too many requests" },
       { error: "529 overloaded_error: Overloaded" },
@@ -223,19 +225,29 @@ describe("a conversation", () => {
     expect(roles).toEqual(["user", "assistant"]);
   });
 
-  it("gives up after three tries again, and keeps the last failure", async () => {
+  it("gives up after a minute of tries again, and keeps the last failure", async () => {
     const busy = { error: "503 service unavailable" };
-    const { conversation, target, endpoint, waited } = setup([busy, busy, busy, busy, busy]);
+    const { conversation, target, endpoint, waited } = setup(Array.from({ length: 7 }, () => busy));
     const outcome = await conversation.send("你好", target);
     expect(outcome?.end).toBe("failed");
     expect(outcome?.failure?.kind).toBe("server");
-    expect(waited).toEqual([2000, 4000, 8000]);
-    expect(endpoint.requests).toBe(4);
+    expect(waited).toEqual([2000, 4000, 8000, 16_000, 30_000]);
+    expect(endpoint.requests).toBe(6);
     const answers = conversation
       .getSnapshot()
       .entries.filter((entry) => entry.role === "assistant");
     expect(answers).toHaveLength(1);
     expect(conversation.failedTask()).toBe("t1");
+  });
+
+  it("goes on by itself after the connection dropped", async () => {
+    const { conversation, target, waited } = setup([
+      { error: "TypeError: Failed to fetch" },
+      { error: "terminated" },
+      { text: "好了。" },
+    ]);
+    expect(await conversation.send("你好", target)).toEqual({ task: "t1", end: "done" });
+    expect(waited).toEqual([2000, 4000]);
   });
 
   it("waits as long as the service asks", async () => {

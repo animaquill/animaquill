@@ -127,6 +127,27 @@ async function trying(folders = noFolders, more: Partial<Host> = {}) {
 }
 
 const run = (workbench: Workbench, action: string) => workbench.actions.get(action)?.run();
+describe("a moment a block of the chat points at", () => {
+  it("is gone to, and past the end people hear why the playhead stops there", async () => {
+    const { workbench } = setup();
+    await create(workbench, "时间");
+    const store = workbench.session.store as ProjectStore;
+    expect(workbench.goToRef("aq://time?t=4")).toBe(true);
+    expect(notices(workbench)).toEqual(["chat.refs.nothingYet"]);
+    const track = orderedTracks(store.getState().timelines["main"] as never)[0]?.id;
+    const source = { kind: "color", color: "#ff0000" };
+    const clip = { id: "c", start: "0", duration: "5", source };
+    store.execute({ type: "clip.add", params: { timeline: "main", track, ...clip } });
+    workbench.goToRef("aq://time?t=4");
+    expect(workbench.timeline.frame).toBe(120);
+    expect(notices(workbench)).toHaveLength(1);
+    // Said again, it takes the place of what is still there.
+    workbench.goToRef("aq://time?t=9");
+    expect(workbench.timeline.frame).toBe(150);
+    expect(notices(workbench)).toEqual(["chat.refs.pastEnd"]);
+  });
+});
+
 const countOf = (workbench: Workbench) => workbench.trials.getSnapshot().count;
 
 describe("trying things out, while it is off", () => {

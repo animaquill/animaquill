@@ -10,7 +10,7 @@ import { formatNumber } from "../properties/scrub.ts";
 import { formatTimecode, frameAt } from "../timeline/frames.ts";
 import { changePicturesOf, type ShownPictures } from "./change-pictures.ts";
 import type { ChangeRow } from "./change-rows.ts";
-import { rateOf, valueWords, type About } from "./change-value.ts";
+import { rateOf, unsetValue, valueWords, type About } from "./change-value.ts";
 import {
   detailOf,
   hasKeys,
@@ -134,14 +134,18 @@ export function KeysChart({
 }) {
   const field = detail.fields.find((each) => each.path === path);
   if (!field || !hasKeys(field)) return null;
-  const chart = keysChart(field, detail.clock);
+  const abouts = {
+    before: { change, state: seen.before },
+    after: { change, state: seen.after },
+  };
+  const chart = keysChart(field, detail.clock, abouts);
   const lists = (
     <div className={styles.keyLists}>
-      <KeyList path={path} value={field.before} about={{ change, state: seen.before }} />
+      <KeyList path={path} value={field.before} about={abouts.before} />
       <span className={styles.arrow} aria-hidden="true">
         →
       </span>
-      <KeyList path={path} value={field.after} about={{ change, state: seen.after }} />
+      <KeyList path={path} value={field.after} about={abouts.after} />
     </div>
   );
   if (!chart) return <div className={styles.keys}>{lists}</div>;
@@ -197,7 +201,7 @@ function KeyList({
   readonly most?: number;
 }) {
   const { t } = useTranslation();
-  const keys = keysOf(valueOf(path, value));
+  const keys = keysOf(valueOf(path, value, about));
   if (keys.length === 0) return <span className={styles.valueNone}>—</span>;
   const rate = rateOf(about.state);
   return (
@@ -233,7 +237,7 @@ function OneValue({
 }) {
   const { t } = useTranslation();
   // Never set, it is as its kind has it by itself.
-  const given = value ?? spec?.default;
+  const given = value ?? (spec && unsetValue(spec.path, about, spec));
   const words =
     spec && typeof given === "number"
       ? { text: formatNumber(given, spec), color: undefined }
@@ -287,7 +291,10 @@ export function ChangedField({
       </span>
     );
   }
-  const chart = keysChart(field, undefined);
+  const chart = keysChart(field, undefined, {
+    before: { change, state: seen.before },
+    after: { change, state: seen.after },
+  });
   return (
     <div className={styles.keys}>
       {chart && <KeysCurves chart={chart} name="" />}

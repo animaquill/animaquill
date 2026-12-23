@@ -4978,6 +4978,8 @@
       "sectionAt": "第 {{number}} 段",
       "property": "{{clip}}的{{property}}",
       "more": "还有 {{count}} 个",
+      "pastEnd": "视频还没有 {{time}} 那么长，先停在片尾。",
+      "nothingYet": "时间轴还是空的，{{time}} 还没有画面。",
       "gone": "它已经不在项目里了",
       "goneMark": "已删除",
       "elsewhere": "在另一条时间轴上，切过去才能定位",

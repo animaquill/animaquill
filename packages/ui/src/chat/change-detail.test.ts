@@ -7,7 +7,8 @@ import {
 } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../../../schema/scripts/fixture.ts";
-import { detailOf, hasKeys, keysChart, keysOf, mayOpen } from "./change-detail.ts";
+import { detailOf, hasKeys, keysChart, keysOf, mayOpen, valueOf } from "./change-detail.ts";
+import { valueWords } from "./change-value.ts";
 import type { TurnChange } from "./summary.ts";
 
 /**
@@ -123,6 +124,35 @@ describe("a line of the card, opened", () => {
       { time: 0, value: "#ff0000" },
       { time: 1, value: "#00ff00" },
     ]);
+  });
+
+  it("goes by the look of the track where a caption has none of its own", () => {
+    const store = open();
+    const keys = { keys: [{ time: "0", value: 54 }] };
+    run(store, {
+      type: "clip.clearProperty",
+      params: { timeline: "main", clip: "clip_line", path: "text.size" },
+    });
+    const change = clipChange("clip_line", "changed", ["properties.text.size"]);
+    const both = seen(store);
+    const [size] = detailOf(change, both)?.fields ?? [];
+    const about = { change, state: both.after };
+    expect(size).toMatchObject({ before: 48, after: undefined });
+    // Its track says 54, and a text by itself has 72.
+    expect(valueOf("properties.text.size", undefined, about)).toBe(54);
+    expect(
+      valueWords(((key: string) => key) as never, "properties.text.size", undefined, about)?.text,
+    ).toMatch(/^54/);
+    const chart =
+      size && keysChart({ ...size, before: keys }, undefined, { before: about, after: about });
+    expect(
+      new Set(
+        chart?.lines.flatMap(({ points }) => points.split(" ").map((point) => point.split(",")[1])),
+      ).size,
+    ).toBe(1);
+    // A title is on no track with a look.
+    const title = { change: clipChange("clip_title", "changed"), state: both.after };
+    expect(valueOf("properties.opacity", undefined, title)).toBe(1);
   });
 
   it("has the code of a file before and after, and the scene of it to look at", () => {

@@ -10,6 +10,7 @@ import {
   goToSettingsGroup,
   isConnectionTest,
   openSettingsPage,
+  quickRetries,
   settingsOf,
 } from "./ai-support.ts";
 import { dirOf, scene, sceneBothThemes } from "./shots-support.ts";
@@ -551,6 +552,7 @@ test("the card of changes, a message and its menu, editing it, a failure of each
   await page.evaluate(() =>
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true }),
   );
+  await quickRetries(page);
   for (const [fail, name] of [
     ["network", "8-failure-network"],
     ["key", "9-failure-key"],

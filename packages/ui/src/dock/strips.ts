@@ -52,6 +52,9 @@ export const clampWidth = (width: number): number =>
 /** As narrow as a group gets unless it is folded up: dockview's own least width of a group. */
 export const OPEN_MIN_WIDTH = 100;
 
+/** As wide as a group beside the preview is by itself, so that what is in it has room. */
+export const SIDE_WIDTH = 280;
+
 type GridNode = SerializedDockview["grid"]["root"];
 
 /**
@@ -117,6 +120,8 @@ export class TabStrips {
   #narrow = false;
   /** How wide the groups that give way were as the window got narrow, to go back to. */
   #wide = new Map<string, number>();
+  /** A whole layout has just come in, with widths that go by the window as it is now. */
+  #fresh = true;
 
   subscribe = this.#emitter.subscribe;
   /** Changes with every change of any strip. */
@@ -186,22 +191,26 @@ export class TabStrips {
   fitWindow(width: number): void {
     const narrow = width < NARROW_WINDOW;
     const changed = narrow !== this.#narrow;
+    const fresh = this.#fresh;
+    this.#fresh = false;
     this.#narrow = narrow;
     const groups = this.#api?.groups ?? [];
-    if (changed && narrow) {
+    if ((changed || fresh) && narrow) {
       // Those that give way, or need less in a narrow window. The others take what is left.
       const giving = groups.filter(
         (group) =>
           !this.isCollapsed(group) &&
           (this.lookOf(group).narrow !== undefined || this.#isForOne(group)),
       );
-      this.#wide = new Map(giving.map((group) => [group.id, group.width]));
+      this.#wide = new Map(
+        giving.map((group) => [group.id, this.#wideWidth(group, group.width, fresh)]),
+      );
     }
     for (const group of groups) {
       const { narrow: state, collapsed } = this.lookOf(group);
       if (state === undefined) continue;
       if (narrow && state === "folds" && collapsed === undefined) {
-        this.collapse(group);
+        this.#collapse(group, this.#wideWidth(group, group.width, fresh));
         if (this.isCollapsed(group)) this.#set(group, { narrow: "folded" });
       } else if (!narrow && state !== "folds") {
         if (state === "folded") this.expand(group);
@@ -217,6 +226,14 @@ export class TabStrips {
       if (back !== undefined && !this.isCollapsed(group)) group.api.setSize({ width: back });
     }
     this.#wide.clear();
+  }
+
+  /**
+   * How wide a group that gives way is to be in a wide window. In a layout that came into a narrow
+   * one it has only its part of that, which is too little to go back to.
+   */
+  #wideWidth(group: DockviewGroupPanel, width: number, fresh: boolean): number {
+    return fresh && this.lookOf(group).narrow !== undefined ? Math.max(width, SIDE_WIDTH) : width;
   }
 
   isCollapsed(group: DockviewGroupPanel): boolean {
@@ -244,9 +261,13 @@ export class TabStrips {
   }
 
   collapse(group: DockviewGroupPanel): void {
+    this.#collapse(group, group.width);
+  }
+
+  /** Folds a group up, to open again as wide as `back`. */
+  #collapse(group: DockviewGroupPanel, back: number): void {
     if (this.isCollapsed(group) || !this.canCollapse(group)) return;
-    const width = Math.round(group.width);
-    this.#set(group, { collapsed: Math.max(width, OPEN_MIN_WIDTH) });
+    this.#set(group, { collapsed: Math.max(Math.round(back), OPEN_MIN_WIDTH) });
     this.#fit(group);
   }
 
@@ -343,6 +364,7 @@ export class TabStrips {
   reset(looks: Readonly<Record<string, SavedLook>>): void {
     this.#looks = new Map(Object.entries(looks));
     this.#wide.clear();
+    this.#fresh = true;
     this.#changed();
   }
 

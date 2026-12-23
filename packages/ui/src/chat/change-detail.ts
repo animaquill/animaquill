@@ -14,7 +14,6 @@ import {
   type TimelineState,
 } from "@animaquill/core";
 import {
-  BUILT_IN_PROPERTIES,
   isAnimation,
   parseTime,
   toSeconds,
@@ -23,6 +22,7 @@ import {
   type ValueType,
 } from "@animaquill/schema";
 import { pathOfField } from "./change-rows.ts";
+import { unsetValue, type About } from "./change-value.ts";
 import type { TurnChange } from "./summary.ts";
 
 /**
@@ -236,17 +236,15 @@ export function detailOf(
   };
 }
 
-/**
- * A value as it counts: a built-in property that is not there has its default, as the properties
- * panel shows it.
- */
-export function valueOf(path: string, value: unknown): unknown {
-  if (value !== undefined || !path.startsWith("properties.")) return value;
-  const property = path.slice(11);
-  return Object.hasOwn(BUILT_IN_PROPERTIES, property)
-    ? BUILT_IN_PROPERTIES[property]?.default
-    : undefined;
+/** A value as it counts: a property that is not there has what `unsetValue` says. */
+export function valueOf(path: string, value: unknown, about?: About): unknown {
+  return value === undefined && path.startsWith("properties.")
+    ? unsetValue(path.slice("properties.".length), about)
+    : value;
 }
+
+/** What a field is of, before and after. */
+export type Sides = Readonly<Record<"before" | "after", About>>;
 
 /** Whether a field has keys on either side. */
 export const hasKeys = ({ before, after }: FieldDetail): boolean =>
@@ -261,8 +259,14 @@ function valuesOf(value: unknown): readonly unknown[] {
 }
 
 /** What a property of numbers is, so that its curve can be worked out; undefined for any other. */
-function numericType({ path, before, after }: FieldDetail): ValueType | undefined {
-  const values = [...valuesOf(valueOf(path, before)), ...valuesOf(valueOf(path, after))];
+function numericType(
+  { path, before, after }: FieldDetail,
+  sides: Sides | undefined,
+): ValueType | undefined {
+  const values = [
+    ...valuesOf(valueOf(path, before, sides?.before)),
+    ...valuesOf(valueOf(path, after, sides?.after)),
+  ];
   if (values.length === 0) return undefined;
   if (values.every((value) => typeof value === "number" && Number.isFinite(value))) return "number";
   const [first] = values;
@@ -313,10 +317,11 @@ const keyTimes = (value: unknown): readonly number[] =>
 export function keysChart(
   field: FieldDetail,
   clock: ChangeDetail["clock"],
+  abouts?: Sides,
   width = 240,
   height = 56,
 ): KeysChart | undefined {
-  const type = numericType(field);
+  const type = numericType(field, abouts);
   if (!type) return undefined;
   const times = [...keyTimes(field.before), ...keyTimes(field.after)].filter(Number.isFinite);
   let from = Math.min(clock?.from ?? Infinity, ...times);
@@ -327,7 +332,7 @@ export function keysChart(
     to += 0.5;
   }
   const sides = (["before", "after"] as const).flatMap((side) => {
-    const value = valueOf(field.path, field[side]);
+    const value = valueOf(field.path, field[side], abouts?.[side]);
     const channel = compileChannel(value as PropertyValue | undefined, type);
     if (!channel) return [];
     const samples = Array.from({ length: SAMPLES }, (_, index) => {

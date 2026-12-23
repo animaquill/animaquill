@@ -151,7 +151,8 @@ async function openStart(page: Page, start: Task["start"]) {
   await showTab(page, "assets");
   const chooser = page.waitForEvent("filechooser");
   await content(page, "assets").getByRole("button", { name: "导入" }).click();
-  const buffer = readFileSync(new URL("fixtures/clip.mp4", import.meta.url));
+  // Twelve seconds: three questions, each on the picture with its answer, four seconds each.
+  const buffer = readFileSync(new URL("fixtures/interview.mp4", import.meta.url));
   await (await chooser).setFiles([{ name: "采访.mp4", mimeType: "video/mp4", buffer }]);
   await expect.poll(async () => Object.keys((await stateOf(page)).assets ?? {}).length).toBe(1);
 }

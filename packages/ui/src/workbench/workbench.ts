@@ -4237,6 +4237,9 @@ export class Workbench {
     );
   }
 
+  /** What was said last about a moment past the end, see `#sayPastEnd`. */
+  #pastEnd: number | undefined;
+
   /** Goes to what a block of the chat points at: a moment, a clip, a key, a resource, lines. */
   goToRef(href: string): boolean {
     const address = parseAddress(href);
@@ -4248,8 +4251,10 @@ export class Workbench {
         if (!model) return false;
         if (address.timeline !== undefined && address.timeline !== model.id)
           return this.#elsewhere(address.timeline);
-        this.timeline.goTo(frameAt(toSeconds(parseTime(address.t)), model.rate));
+        const frame = frameAt(toSeconds(parseTime(address.t)), model.rate);
+        this.timeline.goTo(frame);
         this.layout.openPanel("timeline");
+        if (frame > this.timeline.frame) this.#sayPastEnd(formatTimecode(frame, model.rate));
         return true;
       }
       case "keyframe": {
@@ -4332,6 +4337,15 @@ export class Workbench {
       this.t("chat.refs.otherTimeline", { name, interpolation: { escapeValue: false } }),
     );
     return false;
+  }
+
+  /** A moment the video does not reach yet: the playhead goes to the end, and people hear why. */
+  #sayPastEnd(time: string): void {
+    const isEmpty = (this.timeline.model?.duration ?? 0) === 0;
+    this.#pastEnd = this.notifications.update(
+      this.#pastEnd,
+      this.t(isEmpty ? "chat.refs.nothingYet" : "chat.refs.pastEnd", { time }),
+    );
   }
 
   /**

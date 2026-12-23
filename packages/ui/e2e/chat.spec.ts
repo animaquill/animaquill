@@ -5,6 +5,7 @@ import {
   goToSettingsGroup,
   openAdvanced,
   openSettingsPage,
+  quickRetries,
   settingsOf,
 } from "./ai-support.ts";
 import { sceneBothThemes } from "./shots-support.ts";
@@ -546,6 +547,7 @@ test("says what to do when the service cannot be reached, or refuses the key", a
     });
   });
   await setUpService(page);
+  await quickRetries(page);
   const online = (on: boolean) =>
     page.evaluate(
       (value) =>
@@ -682,7 +684,7 @@ test("a busy service is tried again by itself, and the chat says so meanwhile", 
   await setUpService(page);
   await send(page, "你好");
   const phase = chat(page).locator('[data-testid="chat-work"][data-tone]');
-  await expect(phase).toContainText("服务太忙（429），正在重试 1/3");
+  await expect(phase).toContainText("服务太忙（429），正在重试 1/5");
   await expect(phase).toHaveAttribute("data-state", "retry");
   await expect(chat(page).getByText("等了一下，好了。")).toBeVisible({ timeout: 10_000 });
   await expect(chat(page).getByTestId("chat-failure")).toHaveCount(0);

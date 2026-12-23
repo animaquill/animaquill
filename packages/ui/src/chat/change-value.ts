@@ -1,4 +1,11 @@
-import { entryOf, nameKeyOf, projectFrameRate, type ProjectState } from "@animaquill/core";
+import {
+  clipStart,
+  entryOf,
+  nameKeyOf,
+  projectFrameRate,
+  valueWithout,
+  type ProjectState,
+} from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
   COLOR_PATTERN,
@@ -115,6 +122,24 @@ function specOf(property: string, about: About | undefined): PropertySpec | unde
     return effect && parameterOf(effect, inner);
   }
   return undefined;
+}
+
+/**
+ * What a property nobody set comes to, which is what the picture shows: a caption goes by the look of
+ * its track, and all else by the default.
+ */
+export function unsetValue(
+  property: string,
+  about: About | undefined,
+  spec = specOf(property, about),
+): unknown {
+  if (!spec) return undefined;
+  const clip = clipOf(about);
+  const timeline = about?.change.timeline;
+  if (clip?.source.kind !== "text" || !about?.state || timeline === undefined) return spec.default;
+  const track = entryOf(entryOf(about.state.timelines, timeline)?.tracks, clip.track);
+  const at = toSeconds(clipStart(clip));
+  return valueWithout(about.state, clip, spec, at, undefined, track) ?? spec.default;
 }
 
 /**
@@ -259,7 +284,10 @@ export function valueWords(
   const property = path.startsWith("properties.") ? path.slice("properties.".length) : undefined;
   const spec = property === undefined ? undefined : specOf(property, about);
   // A property nobody set has a value all the same, which is what the picture shows.
-  const given = value === undefined || value === null ? spec?.default : value;
+  const given =
+    property !== undefined && (value === undefined || value === null)
+      ? unsetValue(property, about, spec)
+      : (value ?? undefined);
   if (given === undefined) return undefined;
   if (property !== undefined && isAnimation(given as PropertyValue)) {
     const { keys } = given as { keys: readonly unknown[] };

@@ -240,6 +240,15 @@ export async function onlyModel(page: Page, model: string) {
   await expect(service.getByTestId("ai-models-count")).toContainText("1 / ");
 }
 
+/** The waits before a failed request is tried again go by at once, instead of in a minute. */
+export const quickRetries = (page: Page) =>
+  page.evaluate(() => {
+    const later = window.setTimeout.bind(window);
+    const waits = [2000, 4000, 8000, 16_000, 30_000];
+    window.setTimeout = ((run: () => void, ms = 0) =>
+      later(run, waits.includes(ms) ? 50 : ms)) as typeof window.setTimeout;
+  });
+
 /**
  * Turns off the titles the model writes after the first turn of a conversation, in the group of the
  * chat, and goes back to the AI models: each title would be one more request to the pretend service,
