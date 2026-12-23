@@ -10,6 +10,9 @@ import { formatCombo } from "../workbench/keys.ts";
 import { layouts as presets } from "../workbench/layouts.ts";
 import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
 import styles from "./TitleBar.module.css";
+import type { MenuAction } from "../workbench/actions.ts";
+import type { MenuItem } from "./Menu.tsx";
+import { nestMenu } from "./nest-menu.ts";
 
 const MENUS = ["file", "edit", "view", "timeline", "help"] as const;
 
@@ -66,21 +69,22 @@ export function TitleBar() {
     return combo ? formatCombo(combo, keybindings.platform) : undefined;
   };
 
-  const menuOf = (menu: string) =>
-    workbench.actions.menu(menu).map((group) =>
-      group.map((action) => {
-        const shortcut = shortcutOf(action.id);
-        return {
-          id: action.id,
-          label: (action.menu?.title ?? action.title)(t),
-          ...(action.ticked?.() && { ticked: t("menu.opened") }),
-          run: () => workbench.actions.perform(action, "menu"),
-          disabled: action.enabled?.() === false,
-          ...(action.selected ? { selected: action.selected() } : {}),
-          ...(shortcut ? { shortcut } : {}),
-        };
-      }),
-    );
+  const itemOf = (action: MenuAction): MenuItem => {
+    const shortcut = shortcutOf(action.id);
+    return {
+      id: action.id,
+      label: (action.menu.title ?? action.title)(t),
+      ...(action.ticked?.() && { ticked: t("menu.opened") }),
+      run: () => workbench.actions.perform(action, "menu"),
+      disabled: action.enabled?.() === false,
+      ...(action.selected ? { selected: action.selected() } : {}),
+      ...(shortcut ? { shortcut } : {}),
+    };
+  };
+  const menuOf = (menu: string) => nestMenu(workbench.actions.menu(menu), itemOf, t);
+  /** The same where the menu is in one already, which menus go no further than: all in a row. */
+  const flatMenuOf = (menu: string) =>
+    workbench.actions.menu(menu).map((group) => group.map(itemOf));
   const paletteShortcut = shortcutOf("view.commandPalette");
   const settingsShortcut = shortcutOf("settings.open");
   const layoutName = layouts.find((choice) => choice.id === layout)?.title(t) ?? "";
@@ -128,7 +132,7 @@ export function TitleBar() {
               id: menu,
               label: t(`menu.${menu}`),
               run: () => {},
-              items: menuOf(menu),
+              items: flatMenuOf(menu),
             })),
           ]}
           onClose={() => setCompact(undefined)}

@@ -9,6 +9,15 @@ export interface ActionMenu {
   readonly title?: (t: TFunction) => string;
   /** Its group comes at the end of the menu, whatever was registered after it. */
   readonly last?: true;
+  /**
+   * It is in a menu of its own inside this one, with the others that say the same `id`, where the
+   * first of them would be. `part` keeps some of them together there, as groups do in a menu.
+   */
+  readonly submenu?: {
+    readonly id: string;
+    readonly title: (t: TFunction) => string;
+    readonly part?: string;
+  };
 }
 
 /** An action as one menu has it: with only the place it has there. */

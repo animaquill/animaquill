@@ -29,6 +29,8 @@ export interface MenuItem {
    * read after the label. Choosing the item does not take it away, so it is no checkbox.
    */
   readonly ticked?: string;
+  /** Drawn before the label, where pictures tell the items apart. */
+  readonly icon?: ReactNode;
   readonly shortcut?: string;
   readonly disabled?: boolean;
   /** It takes something away, which shows. */
@@ -37,7 +39,7 @@ export interface MenuItem {
   readonly note?: string;
   /**
    * A menu of its own, which opens beside it, or in place of the menu where there is no room:
-   * `run` is not called then. Only in menus that open at the pointer, see `PopupMenu`.
+   * `run` is not called then.
    */
   readonly items?: readonly (readonly MenuItem[])[];
 }
@@ -246,6 +248,7 @@ const MenuList = forwardRef<HTMLDivElement, MenuListProps>(function MenuList(
                   <Check size={14} />
                 )}
               </span>
+              {item.icon && <span className={styles.icon}>{item.icon}</span>}
               <span className={styles.label}>{item.label}</span>
               {item.note && <span className={styles.note}>{item.note}</span>}
               {item.shortcut && (
@@ -264,6 +267,8 @@ const MenuList = forwardRef<HTMLDivElement, MenuListProps>(function MenuList(
 
 export function Menu({ label, trigger, triggerClassName, align, groups }: MenuProps) {
   const [open, setOpen] = useState(false);
+  /** Where a menu that has menus of its own opens: those need the layer of `PopupMenu`. */
+  const [place, setPlace] = useState<{ readonly x: number; readonly y: number }>();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -281,6 +286,18 @@ export function Menu({ label, trigger, triggerClassName, align, groups }: MenuPr
     button.current?.focus();
   };
 
+  const toggle = () => {
+    if (open || place) {
+      setOpen(false);
+      setPlace(undefined);
+      return;
+    }
+    const box = button.current?.getBoundingClientRect();
+    const nested = groups().some((group) => group.some(({ items }) => items !== undefined));
+    if (nested && box) setPlace({ x: box.left, y: box.bottom + 4 });
+    else setOpen(true);
+  };
+
   return (
     <div className={styles.root} ref={root} onBlur={closeOnLeaving}>
       <button
@@ -288,9 +305,13 @@ export function Menu({ label, trigger, triggerClassName, align, groups }: MenuPr
         type="button"
         className={`${styles.trigger} ${triggerClassName ?? ""}`}
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={open || place !== undefined}
         {...(trigger !== undefined && { "aria-label": label })}
-        onClick={() => setOpen(!open)}
+        // Keeps the focus in the open menu, or it would close first and the click open it again.
+        onMouseDown={(event) => {
+          if (place) event.preventDefault();
+        }}
+        onClick={toggle}
       >
         {trigger ?? label}
       </button>
@@ -300,6 +321,15 @@ export function Menu({ label, trigger, triggerClassName, align, groups }: MenuPr
           groups={groups()}
           className={align === "end" ? styles.end : undefined}
           onClose={close}
+        />
+      )}
+      {place && (
+        <PopupMenu
+          label={label}
+          groups={groups()}
+          x={place.x}
+          y={place.y}
+          onClose={() => setPlace(undefined)}
         />
       )}
     </div>
@@ -392,7 +422,8 @@ export function PopupMenu({ label, groups, x, y, onClose }: PopupMenuProps) {
     // A menu of an item is at least as wide as a menu is at the least, which is about this one.
     const room = Math.max(innerWidth - left - width - GAP - EDGE, left - GAP - EDGE);
     setNarrow(room < width);
-    itemsIn(element)[0]?.focus();
+    // With nothing to choose the menu itself has the focus, so that leaving it closes it too.
+    (itemsIn(element)[0] ?? element).focus();
   }, [x, y]);
 
   // The menu of an item: to its right, or to its left where the window ends, or in place.
