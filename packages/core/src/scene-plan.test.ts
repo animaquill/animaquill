@@ -181,6 +181,22 @@ describe("the revision of a scene", () => {
     expect(source().revision).not.toBe(before);
   });
 
+  it("has the fonts of the theme of aq/kit, which only the styles of the kit name", () => {
+    const { run, addScene, addClip, source } = setup();
+    const fonts = () => source().fonts.map(({ family }) => family);
+    addScene("title", {
+      "index.html": `<html data-theme="candy"><script type="module" src="main.js"></script>`,
+      "main.js": `import { timeline } from "aq/kit"`,
+    });
+    addClip();
+    expect(fonts()).toEqual(["Noto Sans SC", "站酷快乐体"]);
+    run("file.write", { path: "scenes/title/index.html", text: `<html data-theme="blueprint">` });
+    expect(fonts()).toEqual(["Noto Sans SC", "得意黑"]);
+    // Without the kit, a theme is a word like any other.
+    run("file.write", { path: "scenes/title/main.js", text: "" });
+    expect(fonts()).toEqual([]);
+  });
+
   it("has the libraries its code and shared code import", () => {
     const { run, addScene, addClip, source } = setup();
     addScene("title", { "index.html": `<script type="module">import "aq/kit"</script>` });

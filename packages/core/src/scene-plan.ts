@@ -6,7 +6,7 @@ import {
   type Value,
   type ValueType,
 } from "@animaquill/schema";
-import { librariesNamedIn } from "@animaquill/scene-kit";
+import { fontsOfKit, librariesNamedIn } from "@animaquill/scene-kit";
 import { entryOf, type ProjectState } from "./model.ts";
 import { isIdPart, paramDefault, zeroOf } from "./registration.ts";
 import { defaultFamilyOf, fontNames, type FontFamily, type FontFile } from "./text/families.ts";
@@ -335,6 +335,42 @@ function fontsNamed(
 /** Code of sounds draws nothing, and other files, such as the instructions for AI, are no code. */
 const canDraw = (path: string) => path.startsWith("scenes/") || path.startsWith("code/");
 
+const KIT = /^aq\/kit@/;
+const NO_TEXT: Pick<FileFacts, "text" | "fonts"> = { text: "", fonts: new Map() };
+
+interface KitText {
+  readonly files: ProjectState["files"];
+  readonly given: string;
+  readonly facts: Pick<FileFacts, "text" | "fonts">;
+}
+
+const kitTexts = new WeakMap<SceneManifest, KitText>();
+
+/** The names of the fonts a scene has from the styles of `aq/kit`, as if its own code had them. */
+function factsOfKit(
+  state: ProjectState,
+  scene: string,
+  manifest: SceneManifest,
+): Pick<FileFacts, "text" | "fonts"> {
+  const given = textsGivenIn(state.timelines).get(scene) ?? "";
+  const known = kitTexts.get(manifest);
+  if (known && known.files === state.files && known.given === given) return known.facts;
+  const paths = sceneFilesOf(state, scene);
+  let facts = NO_TEXT;
+  if (librariesOf(state, paths).some((id) => KIT.test(id))) {
+    const files = indexOf(state.files);
+    const texts = [
+      ...paths.map((path) => files.factsOf(path).text),
+      factsOfManifest(manifest).text,
+      // Values come without quotes, which a theme is told by.
+      ...given.split("\n").map((text) => JSON.stringify(text)),
+    ];
+    facts = { text: fontsOfKit(texts).join("\n"), fonts: new Map() };
+  }
+  kitTexts.set(manifest, { files: state.files, given, facts });
+  return facts;
+}
+
 /** The fonts that the code of any scene names, also shared code, or a clip gives a scene. */
 export function fontsNamedInCode(state: ProjectState): readonly FontFamily[] {
   const files = indexOf(state.files);
@@ -343,24 +379,25 @@ export function fontsNamedInCode(state: ProjectState): readonly FontFamily[] {
       .filter(canDraw)
       .map((path) => files.factsOf(path)),
     ...Object.values(state.scenes).map(factsOfManifest),
+    ...Object.entries(state.scenes).map(([id, manifest]) => factsOfKit(state, id, manifest)),
     { text: [...textsGivenIn(state.timelines).values()].join("\n"), fonts: new Map() },
   ]);
 }
 
 /** Where code names the font of an asset: a file, or the scene whose manifest does. */
-function codeNamingFont(state: ProjectState, asset: string, only?: string): string | undefined {
+function codeNamingFont(state: ProjectState, asset: string): string | undefined {
   const isIt = ({ files }: FontFamily) => files.some((file) => file.asset === asset);
   const files = indexOf(state.files);
   const names = [...fontNames(state)].flatMap(([name, family]) => (isIt(family) ? [name] : []));
   if (names.length === 0) return undefined;
   const has = (facts: Pick<FileFacts, "text" | "fonts">) =>
     names.some((name) => namesFont(facts, name));
-  const paths =
-    only === undefined ? Object.keys(state.files).filter(canDraw) : sceneFilesOf(state, only);
+  const paths = Object.keys(state.files).filter(canDraw);
   const named = paths.find((path) => has(files.factsOf(path)));
   if (named !== undefined) return named;
-  const scenes = Object.entries(state.scenes).filter(([id]) => only === undefined || id === only);
-  const scene = scenes.find(([, manifest]) => has(factsOfManifest(manifest)));
+  const scene = Object.entries(state.scenes).find(
+    ([id, manifest]) => has(factsOfManifest(manifest)) || has(factsOfKit(state, id, manifest)),
+  );
   return scene && `scenes/${scene[0]}`;
 }
 
@@ -425,6 +462,7 @@ function sceneFontsOf(
   const texts = [
     ...paths.map((path) => files.factsOf(path)),
     factsOfManifest(manifest),
+    factsOfKit(state, scene, manifest),
     { text: given, fonts: new Map<string, boolean>() },
   ];
   const named = fontsNamed(state, texts);

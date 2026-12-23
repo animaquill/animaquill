@@ -16,3 +16,4 @@ export {
   type TemplateIssue,
   type TemplateScene,
 } from "./templates.ts";
+export { fontsOfKit } from "./theme-fonts.ts";
