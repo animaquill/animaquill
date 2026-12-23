@@ -207,6 +207,7 @@ describe("sizes of the panels", () => {
         "problems",
         "properties",
         "soundEffects",
+        "text",
         "timeline",
         "transitions",
       ].toSorted(),
