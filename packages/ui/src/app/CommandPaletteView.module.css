@@ -54,8 +54,8 @@
 }
 
 .option[aria-selected="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-on-highlight);
+  background: var(--aq-highlight);
 }
 
 .option kbd {

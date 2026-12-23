@@ -797,12 +797,15 @@
   gap: 6px;
   min-height: calc(34px * var(--aq-size-scale));
   padding: 0 14px;
-  color: var(--aq-on-accent);
   font: inherit;
-  background: var(--aq-accent);
   border: 0;
   border-radius: var(--aq-radius-card);
   cursor: pointer;
+}
+
+.primary {
+  color: var(--aq-on-accent);
+  background: var(--aq-accent);
 }
 
 .secondary,

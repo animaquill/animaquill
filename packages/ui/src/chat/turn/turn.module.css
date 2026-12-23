@@ -508,7 +508,7 @@
 
 .split > .primary {
   padding: 0 5px;
-  border-left-color: color-mix(in srgb, var(--aq-on-accent) 35%, transparent);
+  border-left-color: color-mix(in srgb, var(--aq-on-ai) 35%, transparent);
   border-radius: 0 var(--aq-radius-control) var(--aq-radius-control) 0;
 }
 

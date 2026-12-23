@@ -30,6 +30,23 @@ const wrong = (is: (declaration: (typeof all)[number]) => boolean) =>
 
 const NAMED = /(?<![\w-])(white|black|red|green|blue|gray|grey|orange|yellow|cyan|purple)(?![\w-])/;
 
+/**
+ * The main buttons. New ones are a `Button` of the parts; what is chosen, open or under the pointer
+ * has tokens of its own (`--aq-highlight`, `--aq-bg-selected`, `--aq-on`), so that the colour of
+ * the main button can change alone.
+ */
+const MAIN_BUTTON =
+  /(\.primary|\[data-kind="primary"\]|\.newProject|\.keepCopy|\.exportResume|\.addButton|\.apply|\.save|\.message button)$/;
+
+/** The parts of the selectors whose rules use a token of the main button, without their states. */
+function usingAccent(file: string): string[] {
+  const text = readFileSync(new URL(file, SRC), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...text.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /var\(--aq-(on-)?accent\b/.test(body ?? ""))
+    .flatMap(([, selectors]) => (selectors ?? "").split(","))
+    .map((selector) => selector.trim().replace(/:(hover|active|not\(:disabled\)|enabled)/g, ""));
+}
+
 describe("the styles of the editor", () => {
   it("are all looked at", () => {
     expect(files.length).toBeGreaterThan(40);
@@ -45,6 +62,12 @@ describe("the styles of the editor", () => {
           (NAMED.test(value) && !/^linear-gradient\((to \w+, )?[^)]*black/.test(value)),
       ),
     ).toEqual([]);
+  });
+
+  it("keep the colour of the main button to main buttons", () => {
+    const uses = files.flatMap((file) => usingAccent(file).map((selector) => ({ file, selector })));
+    expect(uses.length).toBeGreaterThan(0);
+    expect(uses.filter(({ selector }) => !MAIN_BUTTON.test(selector))).toEqual([]);
   });
 
   it("have the radii of the tokens", () => {

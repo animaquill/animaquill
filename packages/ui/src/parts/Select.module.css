@@ -93,8 +93,8 @@
 
   .select option:hover:enabled,
   .select option:focus:enabled {
-    color: var(--aq-on-accent);
-    background: var(--aq-accent);
+    color: var(--aq-on-highlight);
+    background: var(--aq-highlight);
     outline: 0;
   }
 

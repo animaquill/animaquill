@@ -111,6 +111,7 @@ const PAIRS: readonly { text: string; on: Surface; large?: true }[] = [
   { text: "on-accent", on: "accent" },
   { text: "on-accent", on: "accent-hover" },
   { text: "on-accent", on: "accent-active" },
+  { text: "on-highlight", on: "highlight" },
   // The other main button, which sets AI to work.
   { text: "on-ai", on: "ai-fill" },
   { text: "on-ai", on: "ai-fill-hover" },
@@ -129,7 +130,7 @@ const PAIRS: readonly { text: string; on: Surface; large?: true }[] = [
   { text: "text-strong", on: "bg-segment" },
   { text: "text", on: "bg-control" },
   // The words a search found, on the option of the palette that is chosen.
-  { text: "text-strong", on: ["match-chosen", "bg-selected"] },
+  { text: "on-highlight", on: ["match-chosen", "highlight"] },
   { text: "on-knob", on: "on" },
   { text: "tip-text", on: "tip" },
   { text: "tip-muted", on: "tip" },

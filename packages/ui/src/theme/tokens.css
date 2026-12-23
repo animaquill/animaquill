@@ -123,6 +123,9 @@
   --aq-accent-hover: #ffffff;
   --aq-accent-active: #b4b4b4;
   --aq-on-accent: #121212;
+  /* The line of a menu or a list that Enter or a click takes: turned round, as systems have it. */
+  --aq-highlight: #e4e4e4;
+  --aq-on-highlight: #121212;
   /* A switch, a box to tick and the filled part of a slider: on, and off, each with what is on it. */
   --aq-on: #f7f7f7;
   --aq-on-knob: #181818;
@@ -362,6 +365,8 @@
   --aq-accent-hover: #000000;
   --aq-accent-active: #4a4a4a;
   --aq-on-accent: #f8f8f8;
+  --aq-highlight: #242424;
+  --aq-on-highlight: #f8f8f8;
   --aq-on: #1a1a1a;
   --aq-on-knob: #ffffff;
   --aq-off: #e8e8e8;
@@ -370,7 +375,7 @@
   --aq-hatch: #00000024;
 
   --aq-match: #5e4200;
-  --aq-match-chosen: #ffffff66;
+  --aq-match-chosen: #ffffff4d;
   --aq-found-text: #000000;
   --aq-warning: #6b4c00;
   --aq-warning-text: #5e4200;
