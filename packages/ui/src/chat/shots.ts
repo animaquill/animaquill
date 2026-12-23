@@ -7,7 +7,6 @@ import type { ImageFrame } from "@animaquill/agent";
 
 /** How large a frame goes at most, on its longer side; "original" leaves it as the project has it. */
 export type ShotSize = 1024 | 1568 | "original";
-export const SHOT_SIZES: readonly ShotSize[] = [1024, 1568, "original"];
 /**
  * 1568 pixels is what Anthropic says is the most a picture should have on its longer side: a larger
  * one is made smaller by the service first, and only costs more. The others take about as much.

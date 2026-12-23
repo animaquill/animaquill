@@ -3,14 +3,12 @@ import {
   buildRenderPlan,
   cornersOf,
   entryOf,
-  formatOf,
   isShownAt,
   layerMatrix,
   naturalSizeOf,
   placementOf,
   sceneViewOf,
   shownAt,
-  stageOf,
   transformPoint,
   type Point,
   type ProjectState,
@@ -278,10 +276,4 @@ export function planOf(
   format: string | undefined,
 ): RenderPlan | undefined {
   return buildRenderPlan(state, timeline, format === undefined ? undefined : { format });
-}
-
-/** The stage of a format of the project, in world units. */
-export function stageOfFormat(state: ProjectState, format: string | undefined): Size | undefined {
-  const found = formatOf(state, format === undefined ? undefined : { format });
-  return found && stageOf(found);
 }

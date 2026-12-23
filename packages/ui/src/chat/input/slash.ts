@@ -3,11 +3,6 @@
  * anywhere after a space. Pure, for the box to ask where the caret is.
  */
 
-/** What starts a command: `/`, the wide `／`, and `、`, which `/` types in Chinese input. */
-export const SLASHES = ["/", "／", "、"] as const;
-/** What starts a block of the project. */
-export const ATS = ["@", "＠"] as const;
-
 export type SlashId = "plan" | "new" | "compact" | "frame" | "rename";
 
 export interface SlashCommand {

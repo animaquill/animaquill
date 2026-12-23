@@ -3,7 +3,6 @@ import {
   effectsOf,
   orderedSections,
   type ClipState,
-  type ProjectState,
   type TimelineState,
 } from "@animaquill/core";
 import {
@@ -110,7 +109,3 @@ export const codeLine = (
   id: string,
   manifest: { readonly name?: string; readonly entry: string },
 ) => `${named(id, manifest.name)} entry=${manifest.entry}`;
-
-/** All files of the project's code, by path. */
-export const codeFiles = (state: ProjectState): readonly string[] =>
-  Object.keys(state.files).toSorted();

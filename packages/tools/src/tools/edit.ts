@@ -1,5 +1,4 @@
 import {
-  OPERATIONS,
   entryOf,
   objectKey,
   objectOfPath,
@@ -8,7 +7,6 @@ import {
   staticProblems,
   type CommandFailure,
   type ObjectRef,
-  type Operation,
   type ProjectState,
   type Revision,
 } from "@animaquill/core";
@@ -668,6 +666,3 @@ interface RemovedKeys {
   readonly path: string;
   readonly times: readonly string[];
 }
-
-/** Every operation of the registry by name, also those AI cannot use, for words about them. */
-export const ALL_OPERATIONS: readonly Operation[] = OPERATIONS as readonly Operation[];

@@ -225,21 +225,6 @@ export function codeUsingAsset(state: ProjectState, asset: string): string | und
 }
 
 /**
- * Whether the code of a scene or a sound, by `scenes/<id>` or `sounds/<id>`, asks for an asset: one
- * of its files names it, also the shared code, or one of its parameters starts out with it.
- */
-export function codeOfAsksFor(state: ProjectState, owner: string, asset: string): boolean {
-  const [root, id = ""] = owner.split("/");
-  const paths = root === "sounds" ? soundFilesOf(state, id) : sceneFilesOf(state, id);
-  const files = indexOf(state.files);
-  if (paths.some((path) => files.factsOf(path).assets.includes(asset))) return true;
-  const manifest = root === "sounds" ? entryOf(state.sounds, id) : entryOf(state.scenes, id);
-  const startsWithIt = (param: NonNullable<SceneManifest["params"]>[number]) =>
-    param.type === "asset" && assetIdOf(param.default) === asset;
-  return manifest?.params?.some(startsWithIt) === true;
-}
-
-/**
  * What scenes were shown as, by scene and then revision: one that stays what it was keeps its
  * identity. A few revisions of each, so that two states with the same scene, such as a project and
  * a copy of it, do not take turns at making it anew, and a project with many scenes keeps them all.
