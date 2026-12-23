@@ -306,6 +306,41 @@ test("somebody else changes the same words: people choose, and nothing is lost",
     .toEqual(["原来的话，我加的！"]);
 });
 
+test("going on elsewhere with the question open: every key counts there, and theirs is one click away", async ({
+  page,
+}) => {
+  await addText(page, { text: "原来的话", second: "One" });
+  await open(page);
+  await page.keyboard.type("，我加的");
+  const source = { kind: "text", text: "AI 写的话", second: "One" };
+  await run(page, "clip.update", { clip: "t", changes: { source } }, "ai:e2e");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alert").filter({ hasText: "AI 写的话" })).toBeVisible();
+  // Nothing chosen: they go on in the properties instead.
+  const words = content(page, "properties").getByRole("textbox", {
+    name: "第二种文字",
+    exact: true,
+  });
+  await words.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("Second line");
+  await expect(words).toHaveValue("Second line");
+  await expect(field(page)).toHaveCount(0);
+  await words.press("Control+Enter");
+  await expect.poll(async () => (await clips(page))["t"]?.source.second).toBe("Second line");
+  expect(await textOf(page)).toBe("AI 写的话");
+  const note = page.getByRole("status").filter({ hasText: "原来的话，我加的" });
+  await expect(note).toBeVisible();
+  // What was typed is still to be had after a reload.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(note).toBeVisible({ timeout: 20_000 });
+  await note.getByRole("button", { name: "用我的" }).click();
+  await expect.poll(() => textOf(page)).toBe("原来的话，我加的");
+  expect((await clips(page))["t"]?.source.second).toBe("Second line");
+  await expect(note).toHaveCount(0);
+});
+
 test("a reload in the middle of a word keeps what was typed", async ({ page }) => {
   await addText(page, { text: "一" });
   await open(page);

@@ -123,7 +123,7 @@ function Typing({ typing, state, on, canvas }: TypingProps) {
       if (isInside(target)) return;
       // The input method takes over what it has first, as it does in any field.
       if (composing.current) element.blur();
-      typing.finish();
+      typing.leave();
     };
     const onFocusIn = ({ target }: Event) => {
       // A press on the picture that did not end it, as people have to choose first.
@@ -134,6 +134,8 @@ function Typing({ typing, state, on, canvas }: TypingProps) {
       // Code of a scene can take the focus, which `KeyboardKeeper` takes back.
       if (isInside(target) || (target as Element).tagName === "IFRAME") return;
       if (performance.now() - began < SETTLING_MS) element.focus({ preventScroll: true });
+      // Into another field they go to type there, which nothing here may keep them from.
+      else if ((target as Element).matches("input, textarea, [contenteditable]")) typing.leaveNow();
       else typing.finish();
     };
     page.addEventListener("pointerdown", onPointerDown, true);

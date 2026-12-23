@@ -22,6 +22,8 @@ export interface NotificationOptions {
   readonly actions?: readonly NotificationAction[];
   readonly warning?: Notification["warning"];
   readonly details?: Notification["details"];
+  /** It went: people closed it or did something about it, or its time was over. */
+  readonly onGone?: () => void;
 }
 
 /** What of the options shows, without what is not there. */
@@ -41,6 +43,7 @@ export class Notifications {
   #items: readonly Notification[] = [];
   #nextId = 1;
   readonly #timers = new Map<number, ReturnType<typeof setTimeout> | undefined>();
+  readonly #onGone = new Map<number, () => void>();
 
   subscribe = this.#emitter.subscribe;
   getSnapshot = (): readonly Notification[] => this.#items;
@@ -49,6 +52,7 @@ export class Notifications {
   push(message: string, options: NotificationOptions = {}): number {
     const id = this.#nextId++;
     this.#items = [...this.#items, { id, message, ...shownOf(options) }];
+    if (options.onGone) this.#onGone.set(id, options.onGone);
     this.#emitter.emit();
     if (!options.stays)
       this.#timers.set(
@@ -108,6 +112,9 @@ export class Notifications {
     this.#timers.delete(id);
     if (items.length === this.#items.length) return;
     this.#items = items;
+    const onGone = this.#onGone.get(id);
+    this.#onGone.delete(id);
+    onGone?.();
     this.#emitter.emit();
   }
 }

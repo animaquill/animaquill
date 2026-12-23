@@ -131,7 +131,7 @@ export function PreviewOverlay() {
     const { currentTarget } = event;
     if (typing.getSnapshot()) {
       // A press beside the text ends typing, and the text stays selected with its handles.
-      if (!typing.finish() || !overlay.isOver(pointerOf(event, currentTarget))) return;
+      if (!typing.leave() || !overlay.isOver(pointerOf(event, currentTarget))) return;
     }
     // Before the focus goes: what is typed in a field is written first, and leaves its row.
     const anchors = overlay.inAnchorRow;

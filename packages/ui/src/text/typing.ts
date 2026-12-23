@@ -94,10 +94,22 @@ interface Now {
 
 export type TypingStart = { readonly select: "all" | "end" } | { readonly at: TextSpot };
 
+/** What people can still have of what they typed; both take the message away. */
+interface AsideAnswers {
+  readonly use: () => void;
+  /** They closed the message, and do not want it. */
+  readonly drop: () => void;
+}
+
 export interface TypingMessages {
   failed(failure: CommandFailure): void;
-  /** The text went away while people typed in it; `restore` puts it back with what they typed. */
-  gone(restore: () => void): void;
+  /**
+   * The text went away while people typed in it; `use` puts it back with what they typed. Gives
+   * what takes the message away.
+   */
+  gone(answers: AsideAnswers): () => void;
+  /** Somebody else changed the same words, and theirs are what stayed: `use` puts `mine` there. */
+  aside(mine: string, answers: AsideAnswers): () => void;
 }
 
 export interface TypingSources {
@@ -136,6 +148,10 @@ export interface TypingSources {
 const PAUSE_MS = 1000;
 const MOST_STEPS = 200;
 const MEMORY = "text-typing";
+/** What was typed and did not go into the project, until people say what becomes of it. */
+const ASIDE_MEMORY = "text-aside";
+/** The most characters of it that a message has. */
+const MOST_SAID = 40;
 const NO_VALUES: Values = new Map();
 const NOBODY: readonly ObjectRef[] = [];
 
@@ -211,6 +227,12 @@ interface Kept {
   readonly values: readonly (readonly [string, PropertyValue | undefined])[];
 }
 
+interface Aside {
+  readonly kept: Kept;
+  /** Takes the message about it away; undefined while its project is not open. */
+  close: (() => void) | undefined;
+}
+
 /** A clip as a text, where it is one. */
 export const textOf = (clip: ClipState | undefined) =>
   clip?.source.kind === "text" ? (clip as ClipState & { readonly source: TextSource }) : undefined;
@@ -219,7 +241,8 @@ export const textOf = (clip: ClipState | undefined) =>
  * Typing into a text right on the picture. What is typed is here and nowhere else until people are
  * done: then it goes into the project as one step. Others can change the project meanwhile. What
  * they do to the same text comes together with what is typed at the end, and where it does not,
- * people choose; a text that goes away can come back with what was typed. Nothing typed is ever
+ * people choose. When they go on with something else instead, the words in the project stay and
+ * theirs wait in a message; those of a text that went away wait like that too. Nothing typed is ever
  * dropped without a word, also when the page reloads. No DOM: `TextTypingLayer` has the keyboard.
  */
 export class TextTyping {
@@ -240,6 +263,7 @@ export class TextTyping {
   /** What people type into a text somewhere else, see `showTyped`. */
   #elsewhere: ElsewhereTyped | undefined;
   #waiting: Promise<unknown> = Promise.resolve();
+  #asides: readonly Aside[] = [];
   #typed: TypedTexts = NOTHING_TYPED;
   #store: ProjectStore | undefined;
   #stopStore: (() => void) | undefined;
@@ -310,7 +334,7 @@ export class TextTyping {
       this.#place(how);
       return true;
     }
-    if (!this.canStart(clip) || !this.finish()) return false;
+    if (!this.canStart(clip) || !this.leave()) return false;
     const { session, timeline } = this.#sources;
     const { model } = timeline;
     const { store } = session;
@@ -422,9 +446,35 @@ export class TextTyping {
     return true;
   }
 
+  /**
+   * People go on with something else. The first time that is a question where somebody else changed
+   * the same words, as in `finish`; the second time they do not want to answer it now: the words of
+   * the other one stay, and what they typed waits in a message. So it never keeps them from what
+   * they do next.
+   */
+  leave(): boolean {
+    return this.#now?.state.clash === undefined ? this.finish() : this.#setAside();
+  }
+
+  /** The same without the question. */
+  leaveNow(): boolean {
+    return this.finish() || this.#setAside();
+  }
+
+  #setAside(): boolean {
+    const now = this.#now;
+    const kept = now && this.#keptOf(now);
+    if (kept) this.#addAside(kept);
+    return this.finish("theirs");
+  }
+
   /** Ends it and waits until it is written; says whether it did, see `finish`. */
   async settle(): Promise<boolean> {
-    if (!this.finish()) return false;
+    if (!this.finish()) {
+      // The question is on the picture, and people have to see it to answer.
+      if (!this.#now?.state.beside) this.#sources.show();
+      return false;
+    }
     await this.#waiting;
     return true;
   }
@@ -695,7 +745,11 @@ export class TextTyping {
   /* What others do meanwhile. */
 
   #clipOf(store: ProjectStore, { state, timeline }: Now) {
-    return textOf(entryOf(entryOf(store.getState().timelines, timeline)?.clips ?? {}, state.clip));
+    return this.#clipIn(store, timeline, state.clip);
+  }
+
+  #clipIn(store: ProjectStore, timeline: string, clip: string) {
+    return textOf(entryOf(entryOf(store.getState().timelines, timeline)?.clips ?? {}, clip));
   }
 
   #followSession = (): void => {
@@ -705,6 +759,10 @@ export class TextTyping {
     this.#store = store;
     this.#stopStore = store?.subscribe(this.#followStore);
     this.#going.clear();
+    // They stay in the memory of the window for when their project opens again.
+    const asides = this.#asides;
+    this.#asides = [];
+    for (const { close } of asides) close?.();
     // What was typed is in the memory of the window, for when the project opens again.
     this.#now = undefined;
     this.#trying = undefined;
@@ -719,7 +777,8 @@ export class TextTyping {
     if (!clip) {
       const isChanged = this.isChanged;
       this.#end();
-      if (isChanged) this.#sources.messages.gone(() => this.#bringBack(now));
+      const kept = isChanged && this.#keptOf(now);
+      if (kept) this.#addAside(kept);
       return;
     }
     if (clip === now.last.clip) return;
@@ -748,7 +807,7 @@ export class TextTyping {
   #followTimeline = (): void => {
     const now = this.#now;
     const { timeline, session } = this.#sources;
-    if (!now || now.state.clash !== undefined) return;
+    if (!now) return;
     const { model } = timeline;
     // What the project says about the clip comes first: it may be gone, see `#followStore`.
     if (!session.store || !this.#clipOf(session.store, now)) return;
@@ -757,7 +816,14 @@ export class TextTyping {
       model?.id !== now.timeline ||
       (box !== undefined &&
         clampedFrame(box.clip, model, timeline.shownFrame) !== timeline.shownFrame);
-    if (timeline.getSnapshot().playing || isElsewhere) this.finish();
+    const { playing, selection } = timeline.getSnapshot();
+    if (now.state.clash === undefined) {
+      if (playing || isElsewhere) this.finish();
+    }
+    // They went on: the question went out of sight, or is about a text they are not at any more.
+    if (this.#now?.state.clash === undefined) return;
+    if (playing || isElsewhere || (selection.size > 0 && !selection.has(now.state.clip)))
+      this.#setAside();
   };
 
   /** Puts a text back that went away, with what was typed, on its track or else on a new one. */
@@ -809,17 +875,72 @@ export class TextTyping {
 
   #remember(): void {
     const now = this.#now;
+    const kept = now && this.isChanged && this.#keptOf(now);
+    if (kept) this.#sources.memory.write(MEMORY, JSON.stringify(kept));
+  }
+
+  #keptOf(now: Now): Kept | undefined {
     const project = this.#sources.session.getSnapshot().key;
-    if (!now || project === undefined || !this.isChanged) return;
-    const kept: Kept = {
-      project,
-      timeline: now.timeline,
-      ...now.last,
-      base: now.base,
-      own: onlyWords(now.state),
-      values: [...now.values],
+    if (project === undefined) return undefined;
+    const { timeline, last, base, state, values } = now;
+    return { project, timeline, ...last, base, own: onlyWords(state), values: [...values] };
+  }
+
+  /** What was typed waits, with a message that says so. */
+  #addAside(kept: Kept): void {
+    this.#writeAsides([...this.#readAsides(), kept]);
+    this.#tellAside(kept);
+  }
+
+  #tellAside(kept: Kept): void {
+    const { session, messages } = this.#sources;
+    const { store } = session;
+    if (!store) return;
+    const aside: Aside = { kept, close: undefined };
+    this.#asides = [...this.#asides, aside];
+    const drop = () => {
+      // Not when the project closed, see `#followSession`.
+      if (!this.#asides.includes(aside)) return;
+      this.#asides = this.#asides.filter((one) => one !== aside);
+      const said = JSON.stringify(kept);
+      this.#writeAsides(this.#readAsides().filter((one) => JSON.stringify(one) !== said));
     };
-    this.#sources.memory.write(MEMORY, JSON.stringify(kept));
+    const use = () => {
+      drop();
+      if (session.store === store) this.#useAside(kept);
+    };
+    const isThere = this.#clipIn(store, kept.timeline, kept.clip.id) !== undefined;
+    const said = (kept.own.text.trim() || kept.own.second.trim()).replaceAll(/\s+/gu, " ");
+    const mine = said.length > MOST_SAID ? `${said.slice(0, MOST_SAID)}…` : said;
+    aside.close = isThere ? messages.aside(mine, { use, drop }) : messages.gone({ use, drop });
+  }
+
+  /** Writes what was typed over what the text says now, or puts back the text that went. */
+  #useAside({ timeline, clip, track, base, own, values }: Kept): void {
+    const { store } = this.#sources.session;
+    if (!store || !this.leaveNow()) return;
+    const now = this.#clipIn(store, timeline, clip.id);
+    if (!now) {
+      this.#bringBack({ timeline, values: new Map(values), last: { clip, track }, state: own });
+      return;
+    }
+    this.#open({ timeline, clip: now, track, base, own, values: new Map(values) });
+    this.finish("mine");
+    if (this.#sources.timeline.model?.id === timeline) this.#sources.timeline.selectOnly(clip.id);
+  }
+
+  #readAsides(): readonly Kept[] {
+    const said = this.#sources.memory.read(ASIDE_MEMORY);
+    if (!said) return [];
+    try {
+      return JSON.parse(said) as readonly Kept[];
+    } catch {
+      return [];
+    }
+  }
+
+  #writeAsides(all: readonly Kept[]): void {
+    this.#sources.memory.write(ASIDE_MEMORY, all.length > 0 ? JSON.stringify(all) : "");
   }
 
   #forget(): void {
@@ -829,6 +950,10 @@ export class TextTyping {
   /** What was being typed when the page went away goes into the project, once it is open again. */
   restore(): void {
     const { session, memory, timeline } = this.#sources;
+    if (session.store && this.#asides.length === 0) {
+      const project = session.getSnapshot().key;
+      for (const aside of this.#readAsides()) if (aside.project === project) this.#tellAside(aside);
+    }
     const said = memory.read(MEMORY);
     const { store } = session;
     if (!said || !store || this.#now) return;
@@ -843,13 +968,9 @@ export class TextTyping {
     this.#forget();
     const values = new Map(kept.values);
     const { own, base, track } = kept;
-    const state = { ...own, clip: kept.clip.id };
-    const now = { timeline: kept.timeline, values, last: { clip: kept.clip, track } };
-    const clip = textOf(
-      entryOf(entryOf(store.getState().timelines, kept.timeline)?.clips ?? {}, kept.clip.id),
-    );
+    const clip = this.#clipIn(store, kept.timeline, kept.clip.id);
     if (!clip) {
-      this.#sources.messages.gone(() => this.#bringBack({ ...now, state }));
+      this.#addAside(kept);
       return;
     }
     this.#open({ timeline: kept.timeline, clip, track, base, own, values });
@@ -857,7 +978,7 @@ export class TextTyping {
     // People have to say which words to keep, and to see them for that.
     const { model } = timeline;
     if (model?.id !== kept.timeline) {
-      this.finish("mine");
+      this.#setAside();
       return;
     }
     timeline.selectOnly(clip.id);

@@ -404,10 +404,7 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
   // What is typed here goes along when the panel shows something else.
   useEffect(
     () => () => {
-      if (!typing.getSnapshot()?.beside || typing.finish()) return;
-      // Which words to keep is still to be said: the picture asks for it.
-      const { clip: open } = typing.getSnapshot() ?? {};
-      if (open !== undefined) typing.start(open, { select: "end" });
+      if (typing.getSnapshot()?.beside) typing.leaveNow();
     },
     [typing],
   );
@@ -415,7 +412,7 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
   const shown: Words = typed?.clip === id ? typed : words;
 
   const write = async (changes: Partial<Words>) => {
-    if (!(await typing.settle())) return;
+    if (!typing.leaveNow() || !(await typing.settle())) return;
     const { model: current } = timeline;
     const project = store?.getState();
     const now = textOf(current?.state.clips[id]);

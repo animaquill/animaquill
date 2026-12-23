@@ -1339,10 +1339,21 @@ export class Workbench {
       memory: host.windowMemory,
       messages: {
         failed: (failure) => this.notifications.push(commandFailedText(t, failure)),
-        gone: (restore) =>
-          this.notifications.push(t("typing.gone"), {
-            actions: [{ label: t("typing.restore"), run: restore }],
-          }),
+        gone: ({ use, drop }) => {
+          const id = this.notifications.push(t("typing.gone"), {
+            stays: true,
+            actions: [{ label: t("typing.restore"), run: use }],
+            onGone: drop,
+          });
+          return () => this.notifications.dismiss(id);
+        },
+        aside: (mine, { use, drop }) => {
+          const id = this.notifications.push(
+            t("typing.aside", { text: mine, interpolation: { escapeValue: false } }),
+            { stays: true, actions: [{ label: t("typing.mine"), run: use }], onGone: drop },
+          );
+          return () => this.notifications.dismiss(id);
+        },
       },
     });
     const showTyped = () => this.typing.showTyped(this.captions.typed);
@@ -3989,7 +4000,7 @@ export class Workbench {
     kind: "title" | "caption",
     place?: { readonly row: Row; readonly seconds: number },
   ): void {
-    if (!this.typing.finish()) return;
+    if (!this.typing.leaveNow()) return;
     const text = this.t(`typing.new.${kind}`);
     const clip =
       kind === "title" ? this.timeline.addTitle(text) : this.timeline.addCaption(text, place);

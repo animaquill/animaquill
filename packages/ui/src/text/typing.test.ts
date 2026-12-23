@@ -45,9 +45,11 @@ async function setup({ run }: Partial<Pick<TypingSources, "run">> = {}) {
   let now = 0;
   let restore: (() => void) | undefined;
   const failed = vi.fn();
-  const gone = vi.fn((back: () => void) => {
-    restore = back;
+  const gone = vi.fn(({ use }: { use: () => void; drop: () => void }) => {
+    restore = use;
+    return () => {};
   });
+  const aside = vi.fn((_mine: string, _answers: { use: () => void; drop: () => void }) => () => {});
   const memory: WindowMemory = memoryWindow();
   const make = () =>
     new TextTyping({
@@ -59,7 +61,7 @@ async function setup({ run }: Partial<Pick<TypingSources, "run">> = {}) {
         (async (into: ProjectStore, calls: readonly CommandCall[]) => into.executeBatch(calls)),
       show: vi.fn(),
       memory,
-      messages: { failed, gone },
+      messages: { failed, gone, aside },
       now: () => now,
     });
   const typing = make();
@@ -88,6 +90,7 @@ async function setup({ run }: Partial<Pick<TypingSources, "run">> = {}) {
     sourceOf,
     failed,
     gone,
+    aside,
     restore: () => restore?.(),
     memory,
     pass: (ms: number) => {
@@ -339,6 +342,76 @@ describe("what others do meanwhile", () => {
     expect(typing.finish(keep)).toBe(true);
     expect(sourceOf("t")?.["text"]).toBe(kept);
     expect(typing.getSnapshot()).toBeUndefined();
+  });
+
+  describe("when people go on with something else instead of choosing", () => {
+    async function clashing() {
+      const world = await setup();
+      world.add("t", { text: "原来的" });
+      world.add("other", { text: "别处" }, { start: "10" });
+      world.typing.start("t", { select: "all" });
+      world.type("我改的");
+      world.elsewhere("clip.update", {
+        clip: "t",
+        changes: { source: { kind: "text", text: "AI 改的" } },
+      });
+      expect(world.typing.leave()).toBe(false);
+      return world;
+    }
+
+    it("keeps the words of the project, lets them type there, and has theirs one click away", async () => {
+      const { typing, type, aside, sourceOf } = await clashing();
+      expect(aside).not.toHaveBeenCalled();
+      // The next text takes every key right away.
+      expect(typing.start("other", { select: "all" })).toBe(true);
+      type("接着打");
+      expect(typing.finish()).toBe(true);
+      expect(sourceOf("other")?.["text"]).toBe("接着打");
+      expect(sourceOf("t")?.["text"]).toBe("AI 改的");
+      expect(aside).toHaveBeenCalledExactlyOnceWith("我改的", expect.anything());
+      await settled();
+      aside.mock.calls[0]?.[1].use();
+      expect(sourceOf("t")?.["text"]).toBe("我改的");
+      expect(typing.getSnapshot()).toBeUndefined();
+    });
+
+    it.each(["a playhead elsewhere", "another clip"])("does so for %s too", async (how) => {
+      const { typing, timeline, aside } = await clashing();
+      if (how === "another clip") timeline.selectOnly("other");
+      else timeline.seek(300);
+      expect(typing.getSnapshot()).toBeUndefined();
+      expect(aside).toHaveBeenCalledOnce();
+    });
+
+    it("still has them after a reload, until they are used or not wanted", async () => {
+      const { typing, make, aside, sourceOf } = await clashing();
+      typing.leaveNow();
+      typing.dispose();
+      const after = make();
+      after.restore();
+      expect(aside).toHaveBeenCalledTimes(2);
+      expect(aside.mock.calls[1]?.[0]).toBe("我改的");
+      after.dispose();
+      const again = make();
+      again.restore();
+      aside.mock.calls[2]?.[1].drop();
+      again.dispose();
+      make().restore();
+      expect(aside).toHaveBeenCalledTimes(3);
+      expect(sourceOf("t")?.["text"]).toBe("AI 改的");
+    });
+
+    it("puts the text back with them where it is gone by then", async () => {
+      const { typing, aside, elsewhere, main } = await clashing();
+      typing.leaveNow();
+      elsewhere("clip.remove", { clips: ["t"] });
+      aside.mock.calls[0]?.[1].use();
+      await settled();
+      const said = Object.values(main().clips).map(
+        ({ source }) => (source as { text: string }).text,
+      );
+      expect(said.toSorted()).toEqual(["别处", "我改的"].toSorted());
+    });
   });
 
   it("leaves alone what others gave the text apart from its words", async () => {
