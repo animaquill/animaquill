@@ -9,6 +9,7 @@ import {
   read,
   send,
 } from "./ai-presence-support.ts";
+import { closeSettings, openSettingsPage, settingsOf } from "./ai-support.ts";
 import { content, devPageOnly, expect, showTab, test } from "./support.ts";
 import { execute } from "./undo-support.ts";
 
@@ -134,6 +135,93 @@ test("out of sight, a sign at the edge says where, and only a click on it goes t
   await expect(sign).toHaveCount(0);
   await expect(clip(page, "片尾")).toHaveAttribute("data-ai", "changing");
   await go("A");
+});
+
+test("a sign at the edge does not cover the names of the clips there", async ({ page }) => {
+  await openPlaces(page);
+  const { go } = await pretend(page, {
+    A: [read, change("logo", { opacity: 0.5 }), "hold", "A 好了。"],
+    B: [read, change("end", { opacity: 0.5 }), "hold", "B 好了。"],
+  });
+  await send(page, "A：标志");
+  await expect(clip(page, "Logo")).toHaveAttribute("data-ai", "changing");
+  await chat(page).getByTestId("chat-new").click();
+  await send(page, "B：片尾");
+  const sign = page.getByTestId("timeline-ai-away");
+  await expect(sign).toHaveText("「B：片尾」在 1:20");
+  await sign.click();
+  // Now the other one is out of sight, on the same track, right where the clip is that shows.
+  await expect(sign).toHaveText("「A：标志」在 0:00");
+  await expect(sign).toHaveAttribute("data-side", "left");
+  const over = await sign.boundingBox();
+  const under = await clip(page, "片尾").boundingBox();
+  if (!over || !under) throw new Error("no sign or no clip");
+  expect(over.y).toBeGreaterThan(under.y + 18);
+  await go("A");
+  await go("B");
+});
+
+test("while people are asked, and where it is refused, it shows as looked at", async ({ page }) => {
+  await openPlaces(page);
+  const { go } = await pretend(page, {
+    A: [
+      // Refused: it did not read anything first.
+      change("photo", { opacity: 0.5 }),
+      "hold",
+      read,
+      change("logo", { opacity: 0.5 }),
+      "hold",
+      "好了。",
+    ],
+  });
+  await openSettingsPage(page, "AI 聊天");
+  await settingsOf(page).getByRole("switch", { name: "AI 改项目前先问我" }).check();
+  await closeSettings(page);
+  await showTab(page, "chat");
+  await send(page, "A：标志淡一点");
+  await expect(clip(page, "照片")).toHaveAttribute("data-ai", "looking");
+  await go("A");
+  await expect(chat(page).getByTestId("chat-approve")).toBeVisible({ timeout: 15_000 });
+  await expect(clip(page, "Logo")).toHaveAttribute("data-ai", "looking");
+  // It has nothing to say about what is only planned, however long people think about it.
+  await page.waitForTimeout(1500);
+  await expect(clip(page, "Logo")).toHaveAttribute("data-ai", "looking");
+  await expect(content(page, "timeline").locator('[data-ai="changing"]')).toHaveCount(0);
+  await expect(onPicture(page)).toHaveAttribute("data-ai", "looking");
+  await chat(page).getByTestId("chat-approve-once").click();
+  await expect(clip(page, "Logo")).toHaveAttribute("data-ai", "changing");
+  await go("A");
+  await expect(clip(page, "Logo")).toHaveAttribute("data-ai", "changed");
+});
+
+test("the dot of a property with keys says when they are and what they were at", async ({
+  page,
+}) => {
+  await openPlaces(page);
+  await pretend(page, {
+    A: [
+      read,
+      change("logo", {
+        opacity: {
+          keys: [
+            { time: "0", value: 0 },
+            { time: "2", value: 0.6 },
+          ],
+        },
+      }),
+      "好了。",
+    ],
+  });
+  await send(page, "A：标志淡入");
+  await expect(chat(page).getByText("好了。", { exact: true })).toBeVisible();
+  const box = await clip(page, "Logo").boundingBox();
+  if (!box) throw new Error("no clip");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await showTab(page, "properties");
+  await dot(page, "properties", "不透明度").click();
+  const bubble = page.getByRole("dialog", { name: "AI 改过「不透明度」" });
+  await expect(bubble.locator('[data-side="before"]')).toHaveText("改前100%");
+  await expect(bubble.locator('[data-side="after"]')).toHaveText(/^改后0:00\/000%0:02\/0060%$/);
 });
 
 test("a dot before what it changed says what it was, and takes only that back", async ({

@@ -119,15 +119,50 @@ describe("where AI is in the project", () => {
     const { store, presence, shown } = setup();
     presence.start("a", TURN);
     presence.call("a", TURN, "aq_edit", editOf("c1"));
-    expect(shown()).toEqual({ c1: "changing AI" });
+    // Nothing is written yet.
+    expect(shown()).toEqual({ c1: "looking AI" });
     const { serial } = presence.getSnapshot().written;
     run(store, TURN, set("c1", "opacity", 0.5));
     expect(presence.getSnapshot().written).toEqual({ clips: new Set(["c1"]), serial: serial + 1 });
+    expect(shown()).toEqual({ c1: "changing AI" });
     presence.end("a");
     expect(shown()).toEqual({ c1: "changing AI" });
     vi.advanceTimersByTime(SHOWN_MS);
     expect(shown()).toEqual({ c1: "changed AI" });
     expect(presence.getSnapshot().changes.get(changeKey("c1", "opacity"))?.origin).toBe(TURN);
+  });
+
+  it("only looks at what it wants to change while people are asked, or where it is refused", () => {
+    const { store, presence, shown } = setup();
+    presence.start("a", TURN);
+    presence.call("a", TURN, "aq_edit", editOf("c1"));
+    vi.advanceTimersByTime(60_000);
+    expect(shown()).toEqual({ c1: "looking AI" });
+    // People allow it.
+    run(store, TURN, set("c1", "opacity", 0.5));
+    expect(shown()).toEqual({ c1: "changing AI" });
+    // It wants to go on there, which is no reason to flicker, but nothing comes of it.
+    vi.advanceTimersByTime(30_000);
+    presence.call("a", TURN, "aq_edit", editOf("c1"));
+    expect(shown()).toEqual({ c1: "changing AI" });
+    vi.advanceTimersByTime(SHOWN_MS);
+    expect(shown()).toEqual({ c1: "looking AI" });
+    // This time it is written, and stays.
+    presence.call("a", TURN, "aq_edit", editOf("c1"));
+    run(store, TURN, set("c1", "opacity", 0.6));
+    vi.advanceTimersByTime(30_000);
+    expect(shown()).toEqual({ c1: "changing AI" });
+  });
+
+  it("only looks at what an AI tool on this computer was refused to change", () => {
+    const { presence, shown } = setup();
+    const worker = toolWorker("s1");
+    presence.call(worker, "ai:mcp-s1-x-1", "aq_edit", editOf("c1"));
+    presence.rest(worker);
+    vi.advanceTimersByTime(SHOWN_MS);
+    expect(shown()).toEqual({ c1: "looking Claude Code" });
+    vi.advanceTimersByTime(TOOL_REST_MS + SHOWN_MS);
+    expect(shown()).toEqual({});
   });
 
   it("says where it wrote, also where the call did not say it", () => {
@@ -155,12 +190,12 @@ describe("where AI is in the project", () => {
   });
 
   it("gives two conversations at once their own names, and one of them AI again after", () => {
-    const { presence, shown } = setup();
+    const { store, presence, shown } = setup();
     presence.start("a", TURN);
     presence.start("b", LATER);
-    presence.call("a", TURN, "aq_edit", editOf("c1"));
-    presence.call("b", LATER, "aq_edit", editOf("c2"));
-    expect(shown()).toEqual({ c1: "changing 剪开场", c2: "changing 配字幕" });
+    run(store, TURN, set("c1", "opacity", 0.5));
+    presence.call("b", LATER, "aq_object_read", { ids: ["c2"] });
+    expect(shown()).toEqual({ c1: "changing 剪开场", c2: "looking 配字幕" });
     presence.end("b", true);
     expect(shown()).toEqual({ c1: "changing AI" });
   });
@@ -231,6 +266,83 @@ describe("where AI is in the project", () => {
     presence.goOn();
     expect(presence.getSnapshot().quiet).toBe(true);
     expect(shown()).toEqual({ c3: "changed AI" });
+  });
+
+  it("keeps what one changed while another that ran along with it goes on", () => {
+    const { store, presence, shown } = setup();
+    presence.start("a", TURN);
+    presence.start("b", LATER);
+    run(store, TURN, set("c0", "opacity", 0.5));
+    presence.end("a");
+    vi.advanceTimersByTime(20_000);
+    run(store, LATER, set("c1", "opacity", 0.5));
+    expect(shown()).toEqual({ c0: "changed 剪开场", c1: "changing AI" });
+    expect(presence.getSnapshot().changes.has(changeKey("c0", "opacity"))).toBe(true);
+    // The next turn of the first takes the place of its own, and not of the one that still runs.
+    const NEXT = aiTask("three");
+    presence.start("a", NEXT);
+    run(store, NEXT, set("c2", "opacity", 0.5));
+    expect(Object.keys(shown()).toSorted()).toEqual(["c1", "c2"]);
+    presence.end("a", true);
+    presence.end("b", true);
+    // One that begins once all are over takes the place of all.
+    const LAST = aiTask("four");
+    presence.start("b", LAST);
+    run(store, LAST, set("c3", "opacity", 0.5));
+    expect(Object.keys(shown())).toEqual(["c3"]);
+  });
+
+  it("keeps what a conversation changed while a tool that began before it was over goes on", () => {
+    const { store, presence, shown } = setup();
+    const worker = toolWorker("s1");
+    const batch = "ai:mcp-s1-x-1";
+    presence.start("a", TURN);
+    run(store, TURN, set("c0", "opacity", 0.5));
+    presence.call(worker, batch, "aq_object_read", { ids: ["c1"] });
+    presence.end("a", true);
+    run(store, batch, set("c1", "opacity", 0.5));
+    expect(shown()).toEqual({ c0: "changed AI", c1: "changing Claude Code" });
+    // Its next batch is a later turn, for its own last one and for the conversation.
+    const next = "ai:mcp-s1-x-2";
+    presence.call(worker, next, "aq_edit", editOf("c2"));
+    run(store, next, set("c2", "opacity", 0.5));
+    vi.advanceTimersByTime(SHOWN_MS);
+    expect(Object.keys(shown())).toEqual(["c2"]);
+  });
+
+  it("knows every property of a change of very many places, and which people changed", async () => {
+    const { store, presence, shown } = setup(300);
+    const ids = Array.from({ length: 300 }, (_, index) => `c${index}`);
+    const has = (clip: string, property: string) =>
+      presence.getSnapshot().changes.has(changeKey(clip, property));
+    presence.start("a", TURN);
+    run(
+      store,
+      TURN,
+      ...ids.flatMap((id) => [set(id, "element.title.x", 5), set(id, "opacity", 0.5)]),
+    );
+    expect(Object.keys(shown())).toHaveLength(300);
+    await Promise.resolve();
+    expect(presence.getSnapshot().changes.size).toBe(600);
+    expect([has("c0", "element.title.x"), has("c0", "opacity")]).toEqual([true, true]);
+    // Not only the element: all of the clip was changed.
+    const mark = clipMarksOn(presence.getSnapshot().marks, "main").get("c0");
+    expect(mark?.doing).toBe("changing");
+    expect(mark?.elements).toBeUndefined();
+    presence.end("a", true);
+    run(
+      store,
+      USER,
+      ...ids.slice(0, 299).flatMap((id) => [set(id, "transform.y", 7), set(id, "opacity", 0.7)]),
+    );
+    await Promise.resolve();
+    expect([has("c0", "opacity"), has("c298", "opacity"), has("c299", "opacity")]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(has("c0", "element.title.x")).toBe(true);
+    expect(shown()).toEqual({ c299: "changed AI" });
   });
 
   it("is about an element while only that is changed", () => {
