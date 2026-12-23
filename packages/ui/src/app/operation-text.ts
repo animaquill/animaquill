@@ -42,7 +42,9 @@ export function operationText(
   }
   const named = commands.filter((command) => !ALONG.has(command));
   const code = named.find((command) => command !== "asset.add");
-  const main = code !== undefined && CODE_COMMANDS.has(code) ? code : (named[0] ?? commands[0]);
+  const main =
+    commands.find((command) => command.startsWith("text.")) ??
+    (code !== undefined && CODE_COMMANDS.has(code) ? code : (named[0] ?? commands[0]));
   return main === undefined
     ? t("operations.unknown")
     : textOf(t, `operations.command.${main}`, t("operations.unknown"));

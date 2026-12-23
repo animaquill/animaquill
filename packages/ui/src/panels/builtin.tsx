@@ -1,20 +1,4 @@
-import {
-  AudioLines,
-  Blend,
-  Captions,
-  CodeXml,
-  Diamond,
-  Download,
-  Files,
-  Gauge,
-  Images,
-  MessagesSquare,
-  MonitorPlay,
-  Rows3,
-  SlidersHorizontal,
-  SlidersVertical,
-  TriangleAlert,
-} from "lucide-react";
+import { AudioLines, Blend, Captions, CodeXml, Diamond, Download, Files, Gauge, Images, MessagesSquare, MonitorPlay, Rows3, SlidersHorizontal, SlidersVertical, TriangleAlert, Type } from "lucide-react";
 import { FadeIcon } from "./FadeIcon.tsx";
 import { FxIcon } from "./FxIcon.tsx";
 import { CaptionsPanel } from "../captions/CaptionsPanel.tsx";
@@ -33,13 +17,14 @@ import { AssetsPanel } from "./AssetsPanel.tsx";
 import { PreviewPanel } from "./PreviewPanel.tsx";
 import { EffectsPanel, SoundEffectsPanel } from "./EffectsPanel.tsx";
 import { FadesPanel, TransitionsPanel } from "./TransitionsPanel.tsx";
+import { TextPanel } from "../text/TextPanel.tsx";
 
 const LARGE: readonly PanelSize[] = ["large"];
 const TALL: readonly PanelSize[] = ["tall"];
 const WIDE: readonly PanelSize[] = ["wide"];
 
 /** Lists to pick from, which belong together: none of them opens over the picture they are for. */
-const LISTS = ["assets", "transitions", "fades", "effects", "soundEffects", "files"];
+const LISTS = ["assets", "text", "transitions", "fades", "effects", "soundEffects", "files"];
 
 export const builtinPanels: readonly PanelDefinition[] = [
   {
@@ -60,6 +45,16 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: ["tall", "large"],
     among: LISTS,
     component: AssetsPanel,
+  },
+  {
+    type: "text",
+    title: (t) => t("panel.text.title"),
+    icon: Type,
+    area: "left",
+    sizes: ["tall", "large"],
+    among: LISTS,
+    component: TextPanel,
+    beside: "assets",
   },
   {
     type: "transitions",

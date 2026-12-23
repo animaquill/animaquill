@@ -413,7 +413,9 @@ export class KeyframeEditor {
   get model(): TimelineModel | undefined {
     const { track } = this.#timeline.getSnapshot();
     const model = this.#timeline.shownModel;
-    return model && withTrackClip(model, track);
+    // How all captions of a track look has no keys.
+    const sound = model?.rows.find(({ id }) => id === track)?.track.kind !== "caption";
+    return model && withTrackClip(model, sound ? track : undefined);
   }
 
   /** Where the playhead stands, which is what is drawn and what drags snap to. */

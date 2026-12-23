@@ -1,5 +1,6 @@
 import {
   CommandError,
+  FONT_PROPERTIES,
   applyEdit,
   clipStart,
   editContextOf,
@@ -12,6 +13,7 @@ import {
   type ClipDescription,
   type ClipState,
   type ClipPropertyEdit,
+  type CommandCall,
   type CommandFailure,
   type ObjectRef,
 } from "@animaquill/core";
@@ -27,6 +29,7 @@ import {
   type PropertyValue,
   type Value,
 } from "@animaquill/schema";
+import { spread } from "../text/spread.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
@@ -41,9 +44,13 @@ export interface PropertyWriterMessages {
   commandFailed(failure: CommandFailure): void;
   /** Nothing gets written while people compare with what is saved. */
   comparing(): void;
+  /** Runs commands that can start to use a font, whose file may have to come first. */
+  runFonts?(calls: readonly CommandCall[]): void;
 }
 
 const NOTHING: PreviewedValues = new Map();
+
+const isFontPath = (path: string) => FONT_PROPERTIES.some((one) => one === path);
 
 /**
  * Whether keys on a property do something in this version. The pitch of sound takes only one value
@@ -212,7 +219,14 @@ export class PropertyWriter {
 
   #refresh = (): void => {
     const tried = this.#trials.getValues();
-    const previewed = this.#dragged.size === 0 ? tried : withDragged(tried, this.#dragged);
+    const previewed =
+      this.#dragged.size === 0
+        ? tried
+        : spread(
+            this.#timeline.model,
+            withDragged(tried, this.#dragged),
+            this.#timeline.shownFrame,
+          );
     if (previewed === this.#previewed) return;
     this.#previewed = previewed;
     this.#emitter.emit();
@@ -457,7 +471,12 @@ export class PropertyWriter {
     const timeline = this.#timeline.model?.id;
     if (!store || timeline === undefined || edits.length === 0) return false;
     const owned = edits.map((edit) => ({ ...edit, owner: ownerOf(edit.owner.clip) }));
-    const result = store.execute({ type: "property.edit", params: { timeline, edits: owned } });
+    const call = { type: "property.edit", params: { timeline, edits: owned } } as const;
+    if (this.#messages.runFonts && edits.some(({ path }) => isFontPath(path))) {
+      this.#messages.runFonts([call]);
+      return true;
+    }
+    const result = store.execute(call);
     if (!result.ok) this.#messages.commandFailed(result.error);
     return result.ok;
   }

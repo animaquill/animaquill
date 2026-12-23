@@ -10,7 +10,8 @@ import { frameTime } from "../timeline/frames.ts";
 import type { ClipBox, Row, TimelineModel } from "../timeline/model.ts";
 
 /**
- * A track of sound, as what has properties: its volume and its pan, keyed on the timeline's time.
+ * A track of sound, as what has properties: its volume and its pan, keyed on the timeline's time;
+ * and one of captions, by a text that has how all of them look, without keys.
  * The properties tab and the keyframe tab are made for clips, and a track has the same two rows a
  * clip of sound has, so it shows there as a clip of its own that covers all of the timeline, whose
  * clock is the timeline's time. Nothing of it is in the project: edits of it go to the track, see
@@ -73,7 +74,7 @@ export function withTrackClip(model: TimelineModel, track: string | undefined): 
   if (track === undefined) return model;
   const row = model.rows.find((one) => one.id === track);
   const master = track === MASTER_CLIP;
-  if (!master && (row?.track.kind !== "audio" || row.gone)) return model;
+  if (!master && (!row || row.track.kind === "video" || row.gone)) return model;
   let own = single.get(model);
   if (!own) single.set(model, (own = new Map()));
   const known = own.get(track);
@@ -88,16 +89,16 @@ export function withTrackClip(model: TimelineModel, track: string | undefined): 
 
 const all = new WeakMap<TimelineModel, TimelineModel>();
 
-/** The timeline with the clips of all its tracks of sound, as the mixer has them. */
+/** The timeline with the clips of all its tracks of sound, as the mixer has them, and of captions. */
 export function withTrackClips(model: TimelineModel): TimelineModel {
   const known = all.get(model);
   if (known) return known;
-  const sound = model.rows.filter((row) => row.track.kind === "audio" && !row.gone);
+  const standing = model.rows.filter((row) => row.track.kind !== "video" && !row.gone);
   const boxes = new Map(model.boxes);
   const master = masterBoxOf(model);
   boxes.set(master.id, master);
   const rowOfClip = new Map(model.rowOfClip);
-  for (const row of sound) {
+  for (const row of standing) {
     const box = trackBoxOf(model, row);
     boxes.set(box.id, box);
     rowOfClip.set(box.id, row);
@@ -116,6 +117,7 @@ function trackBoxOf(model: TimelineModel, row: Row): ClipBox {
   return boxOf(model, {
     id: trackClipId(track.id),
     track: track.id,
+    ...(track.kind === "caption" && { source: { kind: "text", text: "" } }),
     ...("properties" in track && track.properties && { properties: track.properties }),
     ...(effects && { effects }),
   });

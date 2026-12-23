@@ -81,6 +81,7 @@ async function setup() {
     showInAssets: vi.fn(),
     openProperties: vi.fn(),
     addCaption: vi.fn(),
+    style: { copyable: undefined, canPasteStyle: false, copyStyle: vi.fn(), pasteStyle: vi.fn() },
     soundFailed: vi.fn<(clip: ClipState) => boolean>(() => false),
     retrySound: vi.fn(),
     pickColor: vi.fn(),

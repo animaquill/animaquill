@@ -1,0 +1,31 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  font-size: var(--aq-font-12);
+}
+
+.top {
+  flex: none;
+  padding: 10px 10px 4px;
+}
+
+.top > button {
+  width: 100%;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 10px 12px;
+  overflow: auto;
+}
+
+.heading {
+  margin: 0;
+  padding: 10px 0 6px;
+  color: var(--aq-text-muted);
+  font-weight: 400;
+  font-size: var(--aq-font-12);
+}

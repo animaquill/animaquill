@@ -13,6 +13,7 @@ import {
   type SoundManifest,
   type Transition,
   type TransitionUse,
+  type Properties,
 } from "@animaquill/schema";
 import {
   clipEnd,
@@ -35,6 +36,9 @@ import {
   type TrackState,
   type ProjectState,
   type ShortClip,
+  TEXT_LENGTH,
+  TEXT_STYLE_NAMES,
+  styledText,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -264,10 +268,13 @@ type DropMode = "avoid" | "overwrite" | "insert";
 /** Something of the project that people put on the timeline, by what it is. */
 export interface MediaPick {
   /** A template is no part of the project before it is dropped, so it brings what it `makes`. */
-  readonly kind: "asset" | "scene" | "sound" | "template";
+  readonly kind: "asset" | "scene" | "sound" | "template" | "text";
+  /** Of a text, the name of its style. */
   readonly id: string;
   /** What the clip is called and how long it is, in seconds. */
   readonly makes?: { readonly name: string; readonly duration: number };
+  /** What a new text says. */
+  readonly text?: string;
   /** Only the picture or only the sound of a video with sound, which then is one clip, unlinked. */
   readonly only?: "video" | "audio";
   /** Only this much of a file, in its own seconds, as marked where its details are. */
@@ -311,7 +318,9 @@ interface MediaWhat {
   readonly parts: readonly MediaPart[];
   readonly duration: Rational;
   readonly name?: string;
-  readonly properties?: Readonly<Record<string, number>>;
+  readonly properties?: Properties;
+  /** How it comes in, for a text whose style says so. */
+  readonly enter?: Transition;
   /** Where in its file it starts, when it is not at the beginning. */
   readonly offset?: Rational;
   /** Commands that go first in the same step, such as adding the scene it shows. */
@@ -570,18 +579,27 @@ export interface TimelineSnapshot {
   /** Selected instead of clips: the empty time between two clips, see `GapChoice`. */
   readonly gap: GapChoice | undefined;
   /**
-   * Selected instead of clips: a track of sound, by id, whose volume and pan the properties and the
-   * keyframes show then. Like clips it is no part of the project.
+   * Selected instead of clips: a track, by id. Of one of sound the properties and the keyframes show
+   * the volume and the pan then, of one of captions the properties how they look. Like clips it is
+   * no part of the project.
    */
   readonly track: string | undefined;
+  /**
+   * What changing how a selected caption looks is about: all captions of its track, which is what
+   * people want nearly always, or only that one.
+   */
+  readonly captionScope: CaptionScope;
 }
 
-/** A track of sound that is on a timeline, or undefined. */
-function soundTrackIn(model: TimelineModel | undefined, track: string | undefined) {
+export type CaptionScope = "track" | "item";
+
+/** A track that can be selected on a timeline, one of sound or captions, or undefined. */
+function ownTrackIn(model: TimelineModel | undefined, track: string | undefined) {
   if (track === undefined || !model) return undefined;
   if (track === MASTER_CLIP) return track;
   const row = model.rows.find((one) => one.id === track);
-  return row?.track.kind === "audio" && !row.gone ? track : undefined;
+  const own = row?.track.kind === "audio" || row?.track.kind === "caption";
+  return own && !row.gone ? track : undefined;
 }
 
 /** Where playing started, by the clock, and how fast it goes. */
@@ -627,6 +645,11 @@ export interface TimelineMessages {
   /** What a new sound is called, and the words for what it has to be told. */
   soundName?(number: number): string;
   soundWords?(): { readonly duration: string; readonly seed: string };
+  /**
+   * Runs commands that put texts on the timeline, whose fonts may have to come first, and then what
+   * follows once they are there.
+   */
+  runTexts?(calls: readonly CommandCall[], then: () => void): void;
 }
 
 /**
@@ -791,6 +814,7 @@ export class TimelineEditor implements TouchTarget {
     renaming: undefined,
     gap: undefined,
     track: undefined,
+    captionScope: "track",
   };
   /** What was copied, in this window. */
   #clipboard: readonly ClipState[] = [];
@@ -1534,7 +1558,7 @@ export class TimelineEditor implements TouchTarget {
           ? this.#snapshot.renaming
           : undefined,
       gap: model && this.#snapshot.gap ? stillAGap(model, this.#snapshot.gap) : undefined,
-      track: soundTrackIn(model, this.#snapshot.track),
+      track: ownTrackIn(model, this.#snapshot.track),
     };
     // A shorter timeline takes the playhead along. That came from elsewhere, such as another window,
     // so the view stays where it is: only what this window does moves it.
@@ -1917,11 +1941,11 @@ export class TimelineEditor implements TouchTarget {
 
   /**
    * Selects a track of sound instead of clips: the properties and the keyframes show its volume and
-   * pan, and the mixer its strip. Nothing for a track of pictures or captions. `MASTER_CLIP` is the
-   * master, the same way.
+   * pan, and the mixer its strip. Of a track of captions, the properties show how all of them look.
+   * Nothing for a track of pictures. `MASTER_CLIP` is the master, the same way.
    */
   selectTrack(track: string): void {
-    if (soundTrackIn(this.model, track) === undefined) return;
+    if (ownTrackIn(this.model, track) === undefined) return;
     const { selection, transition, marker, gap } = this.#snapshot;
     const alone = selection.size === 0 && !transition && marker === undefined && !gap;
     if (this.#snapshot.track === track && alone) return;
@@ -1936,6 +1960,13 @@ export class TimelineEditor implements TouchTarget {
     this.#chosen.emit();
     this.#emitter.emit();
     this.#viewEmitter.emit();
+  }
+
+  /** Has changes of how captions look be about all of a track, or about the selected ones. */
+  setCaptionScope(captionScope: CaptionScope): void {
+    if (captionScope === this.#snapshot.captionScope) return;
+    this.#snapshot = { ...this.#snapshot, captionScope };
+    this.#emitter.emit();
   }
 
   /** To do something with all of it, which is nothing for a locked clip. */
@@ -3500,6 +3531,17 @@ export class TimelineEditor implements TouchTarget {
       const known = state.sounds[pick.id];
       return known && this.#codeMedia(model, { kind: "sound", sound: pick.id }, known.name, before);
     }
+    if (pick.kind === "text") {
+      const text = pick.text ?? "";
+      const style = TEXT_STYLE_NAMES.find((name) => name === pick.id);
+      const frames = Math.max(frameAt(Number(TEXT_LENGTH), model.rate), 1);
+      return {
+        parts: [{ kind: "video", source: { kind: "text", text } }],
+        duration: frameTime(frames, model.rate),
+        before,
+        ...styledText(state, style, text),
+      };
+    }
     const asset = state.assets?.[pick.id];
     if (!asset) return undefined;
     const known = asset.info?.duration;
@@ -3728,6 +3770,7 @@ export class TimelineEditor implements TouchTarget {
             source,
             ...(loop && { loop }),
             ...(piece.properties && { properties: piece.properties }),
+            ...(piece.enter && { enter: piece.enter }),
             ...link,
             ...(plan.mode === "overwrite" ? { overlap: "overwrite" } : {}),
           },
@@ -3738,12 +3781,20 @@ export class TimelineEditor implements TouchTarget {
     const end = add(plan.at, plan.duration);
     const room =
       plan.mode === "insert" ? openGapCall(model, plan.at, end, this.#rippleTracks(model)) : [];
-    if (!this.#run([...what.before, ...trackCalls, ...room, ...calls])) return undefined;
-    this.#select(new Set(ids));
     const from = toSeconds(plan.at);
     const to = toSeconds(end);
-    this.#bringIntoView(from, to, ids);
-    this.flash({ clips: new Set(ids) });
+    const show = () => {
+      this.#select(new Set(ids));
+      this.#bringIntoView(from, to, ids);
+      this.flash({ clips: new Set(ids) });
+    };
+    const all = [...what.before, ...trackCalls, ...room, ...calls];
+    if (what.parts.some(({ source }) => source.kind === "text")) {
+      this.#messages.runTexts?.(all, show);
+      return undefined;
+    }
+    if (!this.#run(all)) return undefined;
+    show();
     return { clips: ids, tracks, start: from, frame: frameAt(from, model.rate) };
   }
 
@@ -4570,6 +4621,13 @@ export class TimelineEditor implements TouchTarget {
     this.#addedEmitter.emit();
     this.flash({ bands: new Set(added.keys()) });
     this.#showClips([...added.keys()]);
+  }
+
+  /** Selects clips that just came, brings them into view and lights them up. */
+  showNew(clips: readonly string[]): void {
+    this.#select(this.#withLinked(new Set(clips)));
+    this.#showClips(clips);
+    this.flash({ clips: new Set(clips) });
   }
 
   /** Brings the first of some clips into view, when none of them can be seen. */

@@ -1,0 +1,121 @@
+/* The font of a text, as a field that opens. */
+.current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: calc(24px * var(--aq-size-scale));
+  padding: 0 6px 0 8px;
+  color: var(--aq-text);
+  font: inherit;
+  text-align: start;
+  background: var(--aq-bg-input);
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-clip);
+  cursor: pointer;
+}
+
+.current:hover:not(:disabled),
+.current[aria-expanded="true"] {
+  border-color: var(--aq-border-strong);
+}
+
+.current:focus-visible {
+  border-color: var(--aq-you);
+  outline: none;
+}
+
+.current:disabled {
+  color: var(--aq-text-muted);
+  background: transparent;
+  cursor: default;
+}
+
+.current[data-unknown] {
+  color: var(--aq-danger-text);
+}
+
+.current > svg {
+  flex: none;
+  color: var(--aq-text-muted);
+}
+
+.bubble {
+  width: calc(252px * var(--aq-size-scale));
+  padding: 10px 8px 8px;
+}
+
+.list {
+  position: relative;
+  /* The title, the field and the button around it take the rest. */
+  max-height: min(calc(380px * var(--aq-size-scale)), calc(var(--room) - 118px));
+  margin: 0 -2px;
+  overflow: auto;
+}
+
+.heading {
+  margin: 0;
+  padding: 6px 8px 3px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(32px * var(--aq-size-scale));
+  padding: 0 8px;
+  color: var(--aq-text);
+  font-size: var(--aq-font-15);
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.row[data-at="true"] {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.row[aria-selected="true"] {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
+}
+
+.comes {
+  flex: none;
+  color: var(--aq-text-muted);
+}
+
+.note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+.note b {
+  color: var(--aq-link);
+  font-weight: 500;
+}
+
+.turning {
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.none {
+  margin: 0;
+  padding: 16px 8px;
+  color: var(--aq-text-muted);
+  text-align: center;
+}

@@ -5,7 +5,12 @@ import { AiChangeDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { asksProperties } from "../workbench/ai-menu.ts";
 import { usePropertyMenu } from "../keyframes/PropertyMenu.tsx";
-import { effectOfPath, effectPath, type PropertySpec } from "@animaquill/schema";
+import {
+  effectOfPath,
+  effectPath,
+  type PropertySpec,
+  BUILT_IN_PROPERTIES,
+} from "@animaquill/schema";
 import {
   ColorTableControl,
   CONTROLS,
@@ -23,12 +28,18 @@ import type { PropertyRows } from "./rows.ts";
 import type { PropertyWriter } from "./writer.ts";
 import { PanControl, VolumeControl } from "./SoundControls.tsx";
 import { ThemeControl, picksTheme } from "./ThemeControl.tsx";
+import { FontControl } from "../text/FontPicker.tsx";
+import { AlignControl, PlaceControl } from "../text/TextRowControls.tsx";
+import type { ClipPropertyEdit } from "@animaquill/core";
 
 /** The volume and the pan of sound have controls of their own; the rest go by the type of value. */
 function controlOf({ spec }: LinePart, alone: boolean) {
   if (spec.path === "audio.volume") return VolumeControl;
   if (spec.path === "audio.pan") return PanControl;
   if (picksTheme(spec)) return ThemeControl;
+  if (spec.path === "text.align") return AlignControl;
+  if (spec.path === "text.place") return PlaceControl;
+  if (spec.type === "font") return FontControl;
   if (alone && (spec.type === "number" || spec.type === "angle")) return SliderControl;
   if (spec.type === "asset" && effectOfPath(spec.path)) return ColorTableControl;
   return CONTROLS[spec.type] ?? PlainValue;
@@ -63,6 +74,20 @@ function pickingOf(
   };
 }
 
+const MOVED = ["transform.x", "transform.y"].map(
+  (path) => BUILT_IN_PROPERTIES[path] as PropertySpec,
+);
+
+/** What puts texts right at their place, however far people dragged them from it. */
+const unmoved = (rows: PropertyRows, { cells }: LinePart): readonly ClipPropertyEdit[] =>
+  cells.flatMap(({ clip }) =>
+    MOVED.flatMap((spec) => {
+      const now = rows.inspect(clip, spec);
+      if (!now || now.blocked !== undefined || now.row.stored === undefined) return [];
+      return [{ owner: { clip }, path: spec.path, op: "clear" as const }];
+    }),
+  );
+
 /** The properties of some clips that can change now, as they are at the playhead. */
 const changeable = (rows: PropertyRows, cells: readonly Cell[]) =>
   cells.flatMap(({ clip, spec }) => {
@@ -75,7 +100,16 @@ const changeable = (rows: PropertyRows, cells: readonly Cell[]) =>
  * several. It follows the playhead by itself, as far as what it shows changes: playing goes through
  * here with every frame, and most rows stay the same.
  */
-export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRows; line: Line }) {
+export const LineRow = memo(function LineRow({
+  rows,
+  line,
+  ownMarks = false,
+}: {
+  rows: PropertyRows;
+  line: Line;
+  /** Marks what a caption says itself, where the rest is as its track says. */
+  ownMarks?: boolean;
+}) {
   const { properties, fieldFocus } = useWorkbench();
   const { t } = useTranslation();
   const { parts, startsGroup } = line;
@@ -138,6 +172,7 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
   // and elsewhere the name does not get cut off for it.
   const named = alone && spec.name !== undefined;
   const [, bare = name, more = ""] = named ? (/^(.+?)[（(](.+)[）)]$/.exec(name) ?? []) : [];
+  const own = ownMarks && each.some((row) => row.stored !== undefined);
   const stops = (pick: "previousKey" | "nextKey") =>
     each.flatMap((row) => (row.animated ? (row[pick] ?? []) : []));
   const [before, after] = [stops("previousKey"), stops("nextKey")];
@@ -165,7 +200,12 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
         }}
       >
         <AiChangeDot cells={cells} name={label} beside />
-        <span className={styles.name} data-own={named || undefined} title={name}>
+        <span
+          className={styles.name}
+          data-own={named || undefined}
+          data-apart={own || undefined}
+          title={name}
+        >
           {bare}
           {list && more && <span className={styles.format}>{more}</span>}
         </span>
@@ -186,7 +226,10 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
                 }
                 // The track can get locked while a value is still in somebody's hands.
                 onCommit={(value, change) => {
-                  const edits = lineEdits(line, part, rows.inspect, value, change);
+                  const edits = [
+                    ...lineEdits(line, part, rows.inspect, value, change),
+                    ...(part.spec.path === "text.place" ? unmoved(rows, part) : []),
+                  ];
                   if (edits.length === 0) properties.cancel();
                   else properties.commit(edits);
                 }}
@@ -205,6 +248,7 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
           nextKey={after.length > 0 ? Math.min(...after) : undefined}
           canKey={!blocked && each.some((row) => row.value !== undefined)}
           canReset={!blocked && each.some((row) => row.stored !== undefined)}
+          toTrack={ownMarks}
         />
       </div>
       {each.some((row) => row.changedElsewhere) && (
@@ -224,6 +268,8 @@ interface LineButtonsProps {
   readonly nextKey: number | undefined;
   readonly canKey: boolean;
   readonly canReset: boolean;
+  /** Going back is to what the track of captions says. */
+  readonly toTrack: boolean;
 }
 
 /**
@@ -232,7 +278,7 @@ interface LineButtonsProps {
  * the default with something to go back from; their places stay, so that nothing moves.
  */
 const LineButtons = memo(function LineButtons(props: LineButtonsProps) {
-  const { rows, cells, animated, onKey, previousKey, nextKey, canKey, canReset } = props;
+  const { rows, cells, animated, onKey, previousKey, nextKey, canKey, canReset, toTrack } = props;
   const { properties, timeline } = useWorkbench();
   const { t } = useTranslation();
   const slot = <span className={styles.buttonSlot} />;
@@ -284,8 +330,8 @@ const LineButtons = memo(function LineButtons(props: LineButtonsProps) {
       )}
       {canReset ? (
         <RowButton
-          name={t("property.reset")}
-          usage={t("property.help.reset")}
+          name={t(toTrack ? "property.resetToTrack" : "property.reset")}
+          usage={toTrack ? "" : t("property.help.reset")}
           unavailable={false}
           onClick={() =>
             properties.commit(

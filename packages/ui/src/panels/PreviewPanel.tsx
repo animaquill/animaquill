@@ -17,6 +17,7 @@ import { NO_PROGRESS } from "../folder/assets.ts";
 import { offerProxy } from "../proxy/offer.ts";
 import { EmptyProject } from "./EmptyProject.tsx";
 import { VoiceButton, VoiceCountdown } from "../voice/VoiceButton.tsx";
+import { usePictureDrop } from "../text/picture-drop.ts";
 import { PopupMenu } from "../parts/Menu.tsx";
 
 /** Only for whoever records: the page opens without it. */
@@ -174,6 +175,7 @@ export function PreviewPanel() {
   const onLink = useCallback((current: PreviewLink | undefined) => {
     link.current = current;
   }, []);
+  const drop = usePictureDrop();
   const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>();
 
   return (
@@ -181,6 +183,8 @@ export function PreviewPanel() {
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- all of it is in the menus of the window too */}
       <div
         className={styles.stage}
+        data-dropping={drop.dropping || undefined}
+        {...drop.events}
         onContextMenu={(event) => {
           if (!model || event.defaultPrevented) return;
           event.preventDefault();

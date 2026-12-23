@@ -263,6 +263,9 @@ import { TextSizes } from "../text/sizes.ts";
 import { withTyped, withTypedValues } from "../text/typed.ts";
 import { TextTyping } from "../text/typing.ts";
 import type { Row } from "../timeline/model.ts";
+import { TextActions, registerTextActions } from "../text/actions.ts";
+import { RecentFonts } from "../text/recent-fonts.ts";
+import { Emitter } from "./emitter.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -335,6 +338,8 @@ export class Workbench {
   /** Which groups of the properties tab people folded up, by the kind of clip. */
   readonly propertySections: PropertySections;
   readonly recentColors: RecentColors;
+  /** The fonts people chose last. */
+  readonly recentFonts: RecentFonts;
   /** Where people are in the assets tab, and whose details show in the properties. */
   readonly library = new LibraryState();
   /** What people marked of the files of the project to use, see `SourceMarksState`. */
@@ -389,6 +394,8 @@ export class Workbench {
   readonly fieldFocus = new FieldFocus();
   readonly captions: CaptionEditor;
   readonly captionFiles: CaptionFiles;
+  /** Adding texts and giving them another look. */
+  readonly text: TextActions;
   readonly trials: TrialSession;
   /** What changed the project lately, for the status bar, and taking it back from there. */
   readonly operations: OperationLog;
@@ -685,6 +692,7 @@ export class Workbench {
     this.resourceHabits = new ResourceHabits(host.settings);
     this.propertySections = new PropertySections(host.settings);
     this.recentColors = new RecentColors(host.settings);
+    this.recentFonts = new RecentFonts(host.settings);
     this.startHabits = new StartHabits(host.settings);
     this.#address = host.address;
     this.persistence = host.persistence;
@@ -855,6 +863,14 @@ export class Workbench {
         }),
       soundName: (number) => t("sound.newName", { number }),
       soundWords: () => ({ duration: t("sound.param.duration"), seed: t("sound.param.seed") }),
+      runTexts: (calls, then) => this.text.runTexts(calls, then),
+    });
+    this.text = new TextActions({
+      timeline: this.timeline,
+      store: () => this.session.store,
+      run: runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
+      failed: (failure) => this.notifications.push(commandFailedText(t, failure)),
+      type: (clip) => this.typeText(clip),
     });
     this.sceneTemplates = new SceneTemplates({
       session: this.session,
@@ -1263,6 +1279,7 @@ export class Workbench {
       {
         commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
         comparing: () => this.notifications.push(t("notice.comparing")),
+        runFonts: (calls) => this.text.runTexts(calls),
       },
       (clip) => this.keyframes.describe(clip),
       (clip) => this.textBoxes.of(clip),
@@ -1408,6 +1425,7 @@ export class Workbench {
       () => this.sceneTemplates.open(),
       (kind) => this.typeNewText(kind),
     );
+    registerTextActions(this.actions, this.text);
     if (this.voice.isAvailable)
       registerVoiceActions(this.actions, this.voice, this.timeline, this.layout);
     // The box for a speed of their own is in the properties.
@@ -1597,6 +1615,26 @@ export class Workbench {
         this.notifications.push(commandFailedText(this.t, result.error));
       }
     });
+  }
+
+  readonly #typeEmitter = new Emitter();
+  /** The text whose words people were just taken to, until its field has the keyboard. */
+  #typed: string | undefined;
+
+  /** Has people type in a text, with all that it says selected. */
+  typeText(clip: string): void {
+    this.#typed = clip;
+    this.layout.openPanel("properties");
+    this.#typeEmitter.emit();
+  }
+
+  subscribeTyping = this.#typeEmitter.subscribe;
+
+  /** Whether the field of a text should take the keyboard, which it is told once. */
+  takeTyping(clip: string): boolean {
+    if (this.#typed !== clip) return false;
+    this.#typed = undefined;
+    return true;
   }
 
   /**
@@ -2367,6 +2405,7 @@ export class Workbench {
       this.resourceHabits.load(),
       this.propertySections.load(),
       this.recentColors.load(),
+      this.recentFonts.load(),
       this.startHabits.load(),
       this.ask.load(),
       this.reminders.load(),

@@ -36,7 +36,7 @@ export const layouts: readonly LayoutPreset[] = [
               [
                 29,
                 {
-                  ...left("assets", "properties"),
+                  ...left("assets", "text", "properties"),
                   foldsNarrow: true,
                 },
               ],
@@ -53,7 +53,7 @@ export const layouts: readonly LayoutPreset[] = [
     id: "edit",
     title: (t) => t("layout.edit"),
     layout: column(
-      [60, row([22, left("assets")], [52, top("preview")], [26, right("properties", "chat")])],
+      [60, row([22, left("assets", "text")], [52, top("preview")], [26, right("properties", "chat")])],
       [40, left("timeline", "keyframes", "problems")],
     ),
   },
@@ -65,7 +65,7 @@ export const layouts: readonly LayoutPreset[] = [
       [
         50,
         row(
-          [21, left("assets")],
+          [21, left("assets", "text")],
           [28, top("preview")],
           [28, top("code")],
           [23, right("properties", "chat")],

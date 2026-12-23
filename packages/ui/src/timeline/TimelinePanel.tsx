@@ -95,6 +95,7 @@ import { stretchAt } from "./readiness-place.ts";
 import { SpeedTools } from "./SpeedTools.tsx";
 import { formatSpeed, isFrozen, isReversed, speedMark, speedOf } from "./speed.ts";
 import { typesOnEnter } from "../text/enter.ts";
+import { TEXT_DRAG_TYPE } from "../text/text-drag.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -416,8 +417,9 @@ function TrackHeader({
     if (!state) return;
     clearTimeout(state.timer);
     if (state.active) editor.moveTrack(row.id, editor.trackDrop(row.id, laneOf(event)).index);
-    // A click on a track of sound is about the track: its volume and pan.
-    else if (sound) editor.selectTrack(row.id);
+    // A click on a track of sound is about the track: its volume and pan. On one of captions, how
+    // all of them look.
+    else if (sound || row.track.kind === "caption") editor.selectTrack(row.id);
     reorder.current = undefined;
     onReorder(undefined);
   };
@@ -1019,6 +1021,7 @@ function Surface({
     event.dataTransfer.types.includes(SCENE_DRAG_TYPE) ||
     event.dataTransfer.types.includes(SOUND_DRAG_TYPE) ||
     event.dataTransfer.types.includes(TEMPLATE_DRAG_TYPE) ||
+    event.dataTransfer.types.includes(TEXT_DRAG_TYPE) ||
     event.dataTransfer.types.includes("Files");
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -1131,6 +1134,7 @@ function Surface({
       const { x, y } = menuPlace.current;
       setColorAt({ anchor: new DOMRect(x, y, 0, 0), clips });
     },
+    style: workbench.text,
     soundFailed: (clip) => sounds.stateOf(clip)?.state === "failed",
     retrySound: (clip) => sounds.retry(clip),
   };

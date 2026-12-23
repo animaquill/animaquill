@@ -43,6 +43,9 @@ export function Bubble({
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
+    // For a bubble with a list in it, which scrolls where the larger side has no room for all.
+    const room = Math.max(anchor.top, innerHeight - anchor.bottom) - GAP - MARGIN;
+    element.style.setProperty("--room", `${room}px`);
     const { width, height } = element.getBoundingClientRect();
     const middle = anchor.left + anchor.width / 2;
     const left = Math.min(Math.max(middle - width / 2, MARGIN), innerWidth - width - MARGIN);

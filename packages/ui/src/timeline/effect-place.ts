@@ -87,7 +87,8 @@ export function effectContext(
 ): EffectContext {
   const chosenRow = track === undefined ? undefined : model?.rows.find((one) => one.id === track);
   const trackLocked = chosenRow?.track.locked === true;
-  const chosen = model && (track === MASTER_CLIP || chosenRow) && !trackLocked ? track : undefined;
+  const takes = track === MASTER_CLIP || chosenRow?.track.kind === "audio";
+  const chosen = model && takes && !trackLocked ? track : undefined;
   const none = {
     boxes: { picture: [], sound: [] },
     blocked: { picture: undefined, sound: undefined },

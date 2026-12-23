@@ -1,0 +1,176 @@
+.group {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 1px;
+}
+
+.body {
+  min-width: 0;
+  padding: 2px 6px 6px 0;
+}
+
+.body[hidden] {
+  display: none;
+}
+
+/* One line for what is on or off, with the switch at its end. */
+.switched {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(28px * var(--aq-size-scale));
+  padding: 0 6px 0 16px;
+  border-top: 1px solid var(--aq-border);
+}
+
+.switchedName {
+  color: var(--aq-text-strong);
+}
+
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 8px 0;
+}
+
+.scopeChoice {
+  flex: 1;
+}
+
+.words {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(46px * var(--aq-size-scale));
+  padding: 6px 8px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-13);
+  line-height: 1.5;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-control);
+  resize: vertical;
+}
+
+.words + .words {
+  margin-top: 4px;
+}
+
+.words:focus-visible {
+  border-color: var(--aq-you);
+  outline: none;
+}
+
+.words:read-only {
+  color: var(--aq-text-muted);
+  background: transparent;
+}
+
+.wordsTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: calc(24px * var(--aq-size-scale));
+  padding-top: 2px;
+}
+
+.stands {
+  max-width: 100%;
+  overflow: hidden;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  text-underline-offset: 3px;
+}
+
+.wordsEnd {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.clash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 2px;
+  color: var(--aq-text);
+}
+
+.clash span {
+  flex: 1 1 100%;
+}
+
+.motions {
+  display: grid;
+  gap: 8px;
+}
+
+.motionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The picture in small, with the nine places on it. */
+.places {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  width: calc(108px * var(--aq-size-scale));
+  margin: 3px 0;
+  overflow: hidden;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-control);
+}
+
+.places[data-upright] {
+  width: calc(60px * var(--aq-size-scale));
+}
+
+.placeChoice {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.placeChoice::after {
+  position: absolute;
+  inset: 0;
+  width: 4px;
+  height: 4px;
+  margin: auto;
+  background: var(--aq-text-muted);
+  border-radius: 50%;
+  content: "";
+}
+
+.placeChoice:hover:not(:disabled) {
+  background: var(--aq-bg-hover);
+}
+
+.placeChoice[aria-checked="true"]::after {
+  width: 60%;
+  height: 5px;
+  background: var(--aq-you);
+  border-radius: var(--aq-radius-clip);
+}
+
+.placeChoice:focus-visible {
+  outline: 1px solid var(--aq-you);
+  outline-offset: -1px;
+}
+
+.placeChoice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

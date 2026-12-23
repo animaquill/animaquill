@@ -832,6 +832,9 @@
     "assets": {
       "title": "素材"
     },
+    "text": {
+      "title": "文字"
+    },
     "transitions": {
       "title": "转场"
     },
@@ -1515,6 +1518,104 @@
           "blur": "模糊"
         }
       }
+    },
+    "resetToTrack": "和整轨一样"
+  },
+  "text": {
+    "add": "添加文字",
+    "addNew": "再加一个",
+    "addStyled": "加一个{{name}}",
+    "one": "字",
+    "groups": {
+      "plain": "标题",
+      "fancy": "花字",
+      "captions": "字幕"
+    },
+    "styles": {
+      "title": "标题",
+      "subtitle": "副标题",
+      "lower-third": "人名条",
+      "note": "注释",
+      "big": "重点大字",
+      "number": "数字",
+      "quote": "引用",
+      "variety": "综艺字",
+      "banner": "色条",
+      "comic": "漫画",
+      "round": "圆体描边",
+      "neon": "霓虹",
+      "brush": "毛笔",
+      "gold": "鎏金",
+      "light": "细字",
+      "caption-outline": "描边字幕",
+      "caption-bar": "底条字幕",
+      "caption-yellow": "黄字字幕"
+    },
+    "words": {
+      "none": "文字",
+      "title": "标题",
+      "subtitle": "副标题",
+      "lower-third": "人名\n身份",
+      "note": "注释",
+      "big": "重点",
+      "number": "128",
+      "quote": "引用",
+      "variety": "综艺",
+      "banner": "快讯",
+      "comic": "漫画",
+      "round": "圆润",
+      "neon": "霓虹",
+      "brush": "毛笔",
+      "gold": "鎏金",
+      "light": "轻语",
+      "caption-outline": "字幕",
+      "caption-bar": "字幕",
+      "caption-yellow": "字幕"
+    },
+    "command": "文字：{{action}}",
+    "copyStyle": "复制样式",
+    "pasteStyle": "粘贴样式",
+    "says": "文字",
+    "look": "样式",
+    "scope": {
+      "title": "改哪些字幕",
+      "track": "整轨",
+      "item": "这一条",
+      "items": "这几条",
+      "follow": "和整轨一样"
+    },
+    "motion": {
+      "title": "动画",
+      "enter": "入场",
+      "exit": "出场",
+      "none": "无"
+    },
+    "emphasize": "突出选中的字",
+    "emphasizeHelp": "先在上面选中几个字",
+    "plainAgain": "“{{word}}”不再突出",
+    "secondHelp": "翻译之类的第二行",
+    "clash": "这段字刚被改成了“{{text}}”",
+    "useMine": "用我的",
+    "useTheirs": "用新的",
+    "gone": "这段文字被删了",
+    "copyTyped": "复制刚打的字",
+    "font": {
+      "choose": "选字体",
+      "search": "搜字体",
+      "recent": "最近用过",
+      "project": "项目里的",
+      "builtIn": "内置",
+      "import": "导入字体文件",
+      "none": "没有这样的字体",
+      "coming": "正在下载",
+      "offline": "没有网络，下载不了",
+      "failed": "没下载下来",
+      "again": "重试",
+      "unknown": "没有这款字体",
+      "inUse": "有 {{count}} 处文字在用它。文字会留着，换成另一种字体。可以撤销。",
+      "instead": "换成",
+      "replaceAndRemove": "换掉并删除",
+      "removeSeveral": "删除选中的字体？"
     }
   },
   "timeline": {
@@ -1993,6 +2094,10 @@
         "add": "添加标记",
         "update": "改标记",
         "remove": "删除标记"
+      },
+      "text": {
+        "add": "添加文字",
+        "style": "换文字样式"
       },
       "caption": {
         "add": "添加字幕",
@@ -3758,10 +3863,11 @@
         "folder": "没能复制进项目文件夹：现在写不了项目文件夹，看下面的状态栏。",
         "other": "没能复制进项目文件夹。"
       },
-      "empty-folder": "里面没有视频、图片或声音。",
+      "empty-folder": "里面没有视频、图片、声音或字体。",
       "not-fetched": "所在的网页不让别处取用。在图片上点右键存到电脑上，再拖进来。",
       "moving": "是动图，这个浏览器放不了。用新版的 Chrome 或 Edge 打开再导入。",
-      "svg": "不是完整的 SVG。重新导出一份再导入。"
+      "svg": "不是完整的 SVG。重新导出一份再导入。",
+      "font-collection": "这是字体合集，请导入单个字体文件。"
     }
   },
   "ai": {

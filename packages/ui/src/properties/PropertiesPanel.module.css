@@ -400,6 +400,18 @@
   text-overflow: ellipsis;
 }
 
+/* A caption says this itself, and not its track. */
+.name[data-apart]::before {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  vertical-align: middle;
+  background: var(--aq-you);
+  border-radius: 50%;
+  content: "";
+}
+
 /* What rows after it belong to, where their own names do not say it. */
 .groupName {
   margin: 4px 0 0;

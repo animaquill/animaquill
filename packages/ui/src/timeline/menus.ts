@@ -8,6 +8,7 @@ import { frameAt } from "./frames.ts";
 import type { MarkerBox } from "./markers.ts";
 import type { ClipBox, Edge, JoinBox, Row } from "./model.ts";
 import { SPEEDS, formatSpeed } from "./speed.ts";
+import type { TextActions } from "../text/actions.ts";
 
 /**
  * The menus of the right mouse button on the timeline, by what is under it: a clip, a transition,
@@ -33,6 +34,8 @@ export interface MenuSite {
   openProperties(): void;
   /** Adds a caption at a place of a track, and types into it. */
   addCaption(place: { readonly row: Row; readonly seconds: number }): void;
+  /** The look of a text, to give it to others. */
+  readonly style: Pick<TextActions, "copyable" | "canPasteStyle" | "copyStyle" | "pasteStyle">;
   /** Whether code could not make the sound of a clip, and trying again. */
   readonly soundFailed: (clip: ClipState) => boolean;
   retrySound(clip: ClipState): void;
@@ -206,6 +209,18 @@ export function clipMenu(site: MenuSite, box: ClipBox, row: Row, frame: number):
       editor.canRippleTrim && trims,
     ],
     timeItems(site, frame),
+    [
+      site.style.copyable !== undefined && {
+        id: "copyStyle",
+        label: t("text.copyStyle"),
+        run: () => site.style.copyStyle(),
+      },
+      site.style.canPasteStyle && {
+        id: "pasteStyle",
+        label: t("text.pasteStyle"),
+        run: () => void site.style.pasteStyle(),
+      },
+    ],
     [
       clipToRename !== undefined &&
         withKey(site, "renameClip", t("timeline.menu.rename"), () =>

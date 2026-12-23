@@ -1,0 +1,111 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: 6px;
+}
+
+.grid[data-small] {
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 4px;
+}
+
+.place {
+  position: relative;
+  min-width: 0;
+}
+
+.tile {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: var(--aq-bg-chrome);
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.grid[data-small] .tile {
+  aspect-ratio: 1;
+}
+
+.tile[draggable="true"] {
+  cursor: grab;
+}
+
+.tile:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--aq-you-line);
+}
+
+.tile[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--aq-you);
+}
+
+.tile:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--aq-you);
+}
+
+.tile:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.name {
+  display: block;
+  padding: 3px 0 2px;
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+  white-space: nowrap;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.place:hover .name,
+.tile[aria-pressed="true"] + .name {
+  color: var(--aq-text);
+}
+
+/* A click gives what is selected this look, instead of adding a text. */
+.brush {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: flex;
+  color: var(--aq-on-picture);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.add {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  padding: 3px;
+  color: var(--aq-on-picture);
+  background: var(--aq-overlay-halo);
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.place:hover .add,
+.add:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .add {
+    opacity: 1;
+  }
+}

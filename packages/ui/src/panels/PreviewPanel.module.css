@@ -46,6 +46,15 @@
   min-height: 0;
 }
 
+/* A style of the text tab is over it, which becomes a text there. */
+.stage[data-dropping]::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--aq-you);
+  content: "";
+  pointer-events: none;
+}
+
 .picture {
   flex: 1;
   min-width: 0;
