@@ -1866,6 +1866,7 @@ export class FolderSession {
   /** Why this window does not write the folder for now, see the role "stopped". */
   #stopped: FolderTrouble | undefined;
   #unpark = () => {};
+  #looking = false;
   /** The last turn left the folder written, but not noted down, see `FolderSnapshot.unrecorded`. */
   #unrecorded = false;
   /** The turn that compared the folder with the project, see `FolderSnapshot.compared`. */
@@ -2020,6 +2021,29 @@ export class FolderSession {
     return "connected";
   }
 
+  /**
+   * Goes on with a folder that is back where it was, by itself: people who put it back expect
+   * that. Not before every file that was written there is: while a folder is being copied back, the
+   * ones on their way would pass for deleted. Then it is up to people, see `reconnect`.
+   */
+  async #lookAgain(): Promise<void> {
+    if (this.#looking) return;
+    this.#looking = true;
+    try {
+      if ((await this.#folder.status()) !== "ready") return;
+      const there = new Set<string>();
+      for await (const path of this.#folder.list()) there.add(path);
+      const known = await this.#bases.load(this.#id);
+      if (known.length === 0) return;
+      if (known.some(({ path, base }) => base !== undefined && !there.has(path))) return;
+      if (this.#stopped?.reason === "gone") await this.reconnect();
+    } catch {
+      // Not there after all: the next look says.
+    } finally {
+      this.#looking = false;
+    }
+  }
+
   async #run(ready: () => void): Promise<void> {
     while (!this.#isClosed) {
       if (this.#stopped) {
@@ -2027,9 +2051,15 @@ export class FolderSession {
         this.#setRole("stopped");
         ready();
         if (this.#stopped.reason === "outdated") return;
-        await new Promise<void>((resolve) => {
+        const found = new Promise<void>((resolve) => {
           this.#unpark = resolve;
         });
+        const looking =
+          this.#stopped.reason === "gone"
+            ? setInterval(() => void this.#lookAgain(), this.#timing.retryMs)
+            : undefined;
+        await found;
+        clearInterval(looking);
         continue;
       }
       const claim = await this.#claimTurn(ready);

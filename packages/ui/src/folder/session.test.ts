@@ -644,6 +644,26 @@ describe("the place of the folder", () => {
     expect(textOn(browser.disk, MAIN)).toBe(other.get(MAIN));
   });
 
+  it("goes on by itself once the folder is back, with all that was written there", async () => {
+    const browser = new TestBrowser();
+    const { store, session } = await browser.open();
+    const away = `${PROJECT}-搬走`;
+    browser.disk.move(PROJECT, away);
+    await browser.settle();
+    expect(session.getSnapshot().trouble).toEqual({ reason: "gone" });
+    renameClip(store, "clip_title", "搬走时改的");
+    // Copied back one by one: the timeline is not there yet, and was not deleted.
+    const manifest = browser.disk.text(`${away}/${MANIFEST_FILE}`);
+    browser.disk.write(`${PROJECT}/${MANIFEST_FILE}`, manifest);
+    await browser.settle(20_000);
+    expect(session.getSnapshot().trouble).toEqual({ reason: "gone" });
+    for (const path of filesOf(browser.disk, away).keys())
+      browser.disk.write(`${PROJECT}/${path}`, browser.disk.text(`${away}/${path}`));
+    await browser.settle(20_000);
+    expect(session.getSnapshot()).toMatchObject({ role: "writing", trouble: undefined });
+    expect(clipIn(JSON.parse(textOn(browser.disk, MAIN)), "clip_title").name).toBe("搬走时改的");
+  });
+
   it("is checked before writing, when the browser said nothing", async () => {
     const browser = new TestBrowser();
     // A browser without FileSystemObserver tells nothing, also not that the folder went.
