@@ -1967,6 +1967,17 @@ export class TimelineEditor implements TouchTarget {
     this.#scrollTo(this.#scrollX, y);
   }
 
+  /** Brings the tracks of sound into view, as far as they fit, for the layout that is about them. */
+  showSoundRows(): void {
+    const rows = this.model?.rows.filter(({ track }) => track.kind === "audio") ?? [];
+    const [first, last] = [rows[0], rows.at(-1)];
+    if (!first || !last) return;
+    const height = this.#height - RULER_HEIGHT;
+    const end = last.top + last.height;
+    if (first.top >= this.#scrollY && end <= this.#scrollY + height) return;
+    this.#scrollTo(this.#scrollX, Math.min(first.top, end - height));
+  }
+
   addToSelection(clip: string): void {
     this.#select(new Set([...this.#snapshot.selection, ...this.#withLinked(new Set([clip]))]));
   }

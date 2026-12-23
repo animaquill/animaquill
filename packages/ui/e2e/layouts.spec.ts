@@ -50,13 +50,13 @@ test.describe("the layouts that come with the editor", () => {
     await expect(content(page, "timeline")).toBeVisible();
   });
 
-  test("animation: the preview and the code side by side, keyframes below", async ({ page }) => {
+  test("animation: the preview with all of the middle, keyframes below", async ({ page }) => {
     const editBelow = await box(group(page, "timeline"));
+    const editPreview = await box(content(page, "preview"));
     await chooseLayout(page, "动画");
-    const preview = await box(content(page, "preview"));
-    const code = await box(content(page, "code"));
-    expect(code.x).toBeGreaterThanOrEqual(preview.x + preview.width - 1);
-    expect(Math.abs(code.y - preview.y)).toBeLessThan(2);
+    // No empty code beside it, which opens with a scene.
+    await expect(tab(page, "code")).toHaveCount(0);
+    expect((await box(content(page, "preview"))).width).toBeCloseTo(editPreview.width, -1);
     await expect(content(page, "keyframes")).toBeVisible();
     await expect(group(page, "keyframes").locator('[data-tab="timeline"]')).toBeVisible();
     expect((await box(group(page, "keyframes"))).height).toBeGreaterThan(editBelow.height + 40);
@@ -186,9 +186,9 @@ test.describe("layouts of one's own", () => {
         element.dataset["marker"] = "kept";
       });
     }
-    // “创作” and “音频” have no code, so that one has to start again there.
-    for (const name of ["动画", "我的", "剪辑"]) await chooseLayout(page, name);
-    await chooseLayout(page, "动画");
+    // The layouts that come with the editor have no code until people open it there, so that one has
+    // to start again in them.
+    for (const name of ["剪辑", "我的"]) await chooseLayout(page, name);
     for (const type of ["preview", "code"]) {
       await expect(content(page, type)).toHaveAttribute("data-marker", "kept");
     }

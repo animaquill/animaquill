@@ -12,6 +12,9 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  /* The first one always shows whole, wherever scrolling ends. */
+  scroll-snap-type: x mandatory;
+  container-type: inline-size;
 }
 
 .strip,
@@ -28,6 +31,28 @@
 
 .strip {
   width: calc(68px * var(--aq-size-scale));
+  scroll-snap-align: start;
+}
+
+/* In a narrow window as many whole strips as there is room for, rather than half of one. */
+@container (max-width: 107px) {
+  .strip {
+    width: 100cqw;
+  }
+}
+
+@container (min-width: 108px) and (max-width: 161px) {
+  .strip {
+    width: 50cqw;
+    padding: 6px 0 8px;
+  }
+}
+
+@container (min-width: 162px) and (max-width: 215px) {
+  .strip {
+    width: calc(100cqw / 3);
+    padding: 6px 0 8px;
+  }
 }
 
 .strip[data-selected] {

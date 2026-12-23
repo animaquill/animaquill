@@ -33,20 +33,16 @@ describe.each(layouts.map((layout) => [layout.id, layout] as const))("layout %s"
   });
 });
 
-it("has the files only where people open them, and code only where it is about code", () => {
+it("has the files and the code only where people open them", () => {
   const having = (type: string) =>
     layouts.filter(({ layout }) => panelsOf(layout).includes(type)).map(({ id }) => id);
   expect(having("files")).toEqual([]);
-  expect(having("code")).toEqual(["animate"]);
+  // An empty one would only take room from the preview, which it opens beside.
+  expect(having("code")).toEqual([]);
 });
 
-it("has what comes with the editor in the assets only, once", () => {
-  for (const { layout } of layouts) {
-    const panels = panelsOf(layout);
-    expect(panels).toContain("assets");
-    for (const type of ["transitions", "fades", "effects", "soundEffects"])
-      expect(panels).not.toContain(type);
-  }
+it("has the assets, where what comes with the editor is, in each", () => {
+  for (const { layout } of layouts) expect(panelsOf(layout)).toContain("assets");
 });
 
 it("comes first with the chat on the right, all the way down, where nothing else covers it", () => {

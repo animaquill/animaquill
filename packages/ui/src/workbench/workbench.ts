@@ -670,10 +670,16 @@ export class Workbench {
       restoreFailed: () => this.notifications.push(t("notice.keybindingsRestoreFailed")),
       saveFailed: () => this.notifications.push(t("notice.keybindingsSaveFailed")),
     });
-    let choices = this.layout.getSnapshot().layouts;
+    let { layouts: choices, layout: current } = this.layout.getSnapshot();
     this.layout.subscribe(() => {
-      const { active, layouts: now } = this.layout.getSnapshot();
+      const { active, layouts: now, layout } = this.layout.getSnapshot();
       this.keybindings.notePanel(active);
+      if (layout !== current) {
+        current = layout;
+        // Once the timeline has the room it gets there: in the frame after the next.
+        if (layout === "audio")
+          requestAnimationFrame(() => requestAnimationFrame(() => this.timeline.showSoundRows()));
+      }
       // The keys of layouts go by their place in the list.
       if (now !== choices) {
         choices = now;

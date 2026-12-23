@@ -63,16 +63,12 @@ export const layouts: readonly LayoutPreset[] = [
   {
     id: "animate",
     title: (t) => t("layout.animate"),
-    // The preview and the code side by side, to see a change while making it.
+    // The code of a scene opens beside the preview once people ask for it: until then a tab for it
+    // would only take room from the picture.
     layout: column(
       [
         50,
-        row(
-          [21, left("assets", "text")],
-          [28, top("preview")],
-          [28, top("code")],
-          [23, right("properties", "chat")],
-        ),
+        row([22, left("assets", "text")], [52, top("preview")], [26, right("properties", "chat")]),
       ],
       [50, left("keyframes", "timeline", "problems")],
     ),
@@ -82,16 +78,16 @@ export const layouts: readonly LayoutPreset[] = [
     title: (t) => t("layout.audio"),
     layout: column(
       [
-        55,
+        48,
         row(
-          [18, left("assets")],
+          [18, { ...left("assets"), foldsNarrow: true }],
           [36, top("preview")],
           // The faders and meters stay in sight beside what a selected track shows.
           [26, right("mixer")],
           [20, right("properties")],
         ),
       ],
-      [45, left("timeline", "keyframes", "problems")],
+      [52, left("timeline", "keyframes", "problems")],
     ),
   },
 ];
