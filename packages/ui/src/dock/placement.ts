@@ -20,6 +20,8 @@ export interface PlacedPanel {
   readonly area: PanelArea;
   /** Opens in a column of its own to the right of this panel, when it is there. */
   readonly beside?: string | undefined;
+  /** Opens as a tab where the first of these is that is there, or else in a group of its own. */
+  readonly among?: readonly string[] | undefined;
 }
 
 export type Placement =
@@ -66,14 +68,23 @@ export function placePanel(
     const partner = groups.find((group) => group.panels.includes(panel.beside ?? ""));
     if (partner) return { kind: "beside", group: partner.id };
   }
-  // What only large room does, as the preview, does not go in with lists that can be large too.
+  if (panel.among !== undefined) {
+    for (const type of panel.among) {
+      const company = groups.find((group) => group.panels.includes(type));
+      if (company) return { kind: "into", group: company.id };
+    }
+    // On its own: people use it together with what the other groups have.
+    return { kind: "new", area: panel.area };
+  }
+  // What only large room does, as the preview, does not go in with lists that can be large too, nor
+  // they with it: they would cover the picture that people pick from them for.
   const onlyLarge = isOnlyLarge(panel.sizes);
   const middle = (group: PlacementGroup) => group.panels.some((type) => isOnlyLarge(sizesOf(type)));
   for (const size of SIZE_ORDER) {
     if (!panel.sizes.includes(size)) continue;
     const scored = groups
       .map((group) => ({ group, share: shareOf(group, size, sizesOf) }))
-      .filter(({ group, share }) => share > 0 && (size !== "large" || !onlyLarge || middle(group)));
+      .filter(({ group, share }) => share > 0 && (size !== "large" || middle(group) === onlyLarge));
     const best = scored.reduce<(typeof scored)[number] | undefined>(
       (sofar, next) => (sofar && compare(sofar, next, size) <= 0 ? sofar : next),
       undefined,

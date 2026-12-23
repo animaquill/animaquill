@@ -1725,17 +1725,15 @@ describe("the view menu", () => {
     ]);
   });
 
-  it("has no panel that is still to come, and nothing else does either", () => {
+  it("has every panel there is", () => {
     const { workbench } = setup(noFolders, {}, { panels: builtinPanels });
-    const planned = workbench.panels.list().filter((panel) => panel.planned);
-    expect(planned.length).toBeGreaterThan(0);
-    for (const { type } of planned)
-      expect(workbench.actions.get(`view.open.${type}`)).toBeUndefined();
     const listed = workbench.actions
       .menu("view")
       .flat()
       .map(({ id }) => id);
-    expect(listed).toContain("view.open.preview");
+    expect(listed).toEqual(
+      expect.arrayContaining(builtinPanels.map(({ type }) => `view.open.${type}`)),
+    );
   });
 });
 

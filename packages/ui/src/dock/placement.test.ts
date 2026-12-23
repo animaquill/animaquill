@@ -12,7 +12,8 @@ const sizes = (type: string) => {
 const panel = (type: string) => {
   const definition = known.get(type);
   if (!definition) throw new Error(type);
-  return { type, sizes: sizesOf(definition), area: definition.area, beside: definition.beside };
+  const { area, beside, among } = definition;
+  return { type, sizes: sizesOf(definition), area, beside, among };
 };
 
 /** Groups in the order given, all the same size and never used unless the test says otherwise. */
@@ -41,9 +42,27 @@ const defaults = (used: Record<string, number> = {}) =>
 
 const place = (type: string, layout: PlacementGroup[]) => placePanel(panel(type), layout, sizes);
 
-describe("placing a panel (settings-and-properties 11.5)", () => {
-  it("1: effects go to the only large group", () => {
-    expect(place("effects", defaults())).toEqual({ kind: "into", group: "G1" });
+describe("placing a panel", () => {
+  it("1: what people pick from goes with the assets, whatever was used last", () => {
+    for (const type of ["transitions", "fades", "effects", "soundEffects"]) {
+      expect(place(type, defaults({ G1: 30, G4: 20, G2: 10 })), type).toEqual({
+        kind: "into",
+        group: "G2",
+      });
+    }
+    const layout = groups(["G2", ["assets"]], ["G1", ["preview"]], ["G4", ["properties"]]);
+    expect(place("files", layout)).toEqual({ kind: "into", group: "G2" });
+  });
+
+  it("1b: without the assets, it goes where another list is, and never over the preview", () => {
+    const layout = groups(
+      ["G1", ["preview"], { used: 30 }],
+      ["G2", ["effects"], { used: 10 }],
+      ["G4", ["properties"], { used: 20 }],
+    );
+    expect(place("transitions", layout)).toEqual({ kind: "into", group: "G2" });
+    const without = groups(["G1", ["preview"]], ["G4", ["properties"]]);
+    expect(place("transitions", without)).toEqual({ kind: "new", area: "left" });
   });
 
   it("2: the mixer goes to the tall group used last, the chat's", () => {
@@ -71,13 +90,12 @@ describe("placing a panel (settings-and-properties 11.5)", () => {
         ["G3", ["timeline"]],
         ["G4", ["properties"], { used: right }],
       );
-    expect(place("transitions", layout(1, 2))).toEqual({ kind: "into", group: "G4" });
-    expect(place("transitions", layout(2, 1))).toEqual({ kind: "into", group: "G2" });
+    expect(place("mixer", layout(1, 2))).toEqual({ kind: "into", group: "G4" });
+    expect(place("mixer", layout(2, 1))).toEqual({ kind: "into", group: "G2" });
   });
 
   it("6b: fades are made for the same room as transitions, and go next to them", () => {
     expect(sizes("fades")).toEqual(sizes("transitions"));
-    // The group of transitions is one for large room too, which comes before a tall one used last.
     const layout = groups(
       ["G2", ["files", "transitions"], { used: 1 }],
       ["G3", ["timeline"]],
@@ -93,7 +111,6 @@ describe("placing a panel (settings-and-properties 11.5)", () => {
       );
     expect(place("fades", without(1, 2))).toEqual(place("transitions", without(1, 2)));
     expect(place("fades", without(2, 1))).toEqual(place("transitions", without(2, 1)));
-    expect(place("fades", defaults())).toEqual({ kind: "into", group: "G1" });
   });
 
   it("7: without a wide group, the timeline opens a new group below", () => {
@@ -101,27 +118,27 @@ describe("placing a panel (settings-and-properties 11.5)", () => {
     expect(place("timeline", layout)).toEqual({ kind: "new", area: "bottom" });
   });
 
-  it("8: assets go to the only large group, half of which is the chat", () => {
+  it("8: assets do not cover the preview, also where it shares its group with the chat", () => {
     const layout = groups(["G5", ["preview", "chat"]], ["G2", ["files"]]);
-    expect(place("assets", layout)).toEqual({ kind: "into", group: "G5" });
+    expect(place("assets", layout)).toEqual({ kind: "into", group: "G2" });
   });
 
-  it("9: history goes to the group that is all tall, before the one that is half", () => {
+  it("9: the mixer goes to the group that is all tall, before the one that is half", () => {
     const layout = groups(["G5", ["preview", "chat"], { used: 10 }], ["G4", ["properties"]]);
-    expect(place("history", layout)).toEqual({ kind: "into", group: "G4" });
+    expect(place("mixer", layout)).toEqual({ kind: "into", group: "G4" });
   });
 
-  it("10: between two large groups, effects go to the one used last", () => {
-    const layout = groups(["G6", ["assets"], { used: 1 }], ["G1", ["preview"], { used: 2 }]);
-    expect(place("effects", layout)).toEqual({ kind: "into", group: "G1" });
+  it("10: between two large groups, the preview goes to the one used last", () => {
+    const layout = groups(["G6", ["code"], { used: 1 }], ["G1", ["code"], { used: 2 }]);
+    expect(place("preview", layout)).toEqual({ kind: "into", group: "G1" });
   });
 
-  it("11: between two large groups nobody used, effects go to the larger one", () => {
+  it("11: between two large groups nobody used, the preview goes to the larger one", () => {
     const layout = groups(
-      ["G6", ["assets"], { width: 280, height: 700 }],
-      ["G1", ["preview"], { width: 900, height: 500 }],
+      ["G6", ["code"], { width: 280, height: 700 }],
+      ["G1", ["code"], { width: 900, height: 500 }],
     );
-    expect(place("effects", layout)).toEqual({ kind: "into", group: "G1" });
+    expect(place("preview", layout)).toEqual({ kind: "into", group: "G1" });
   });
 
   it("12: code opens in a column of its own next to the preview", () => {
@@ -176,29 +193,21 @@ describe("sizes of the panels", () => {
     expect(builtinPanels.map((definition) => definition.type).toSorted()).toEqual(
       [
         "assets",
-        "cache",
         "chat",
         "code",
-        "differences",
         "effects",
         "exports",
         "fades",
         "files",
-        "history",
         "keyframes",
         "mixer",
-        "music",
-        "notes",
         "performance",
         "preview",
         "problems",
         "properties",
-        "recording",
         "soundEffects",
-        "terminal",
         "timeline",
         "transitions",
-        "versions",
       ].toSorted(),
     );
   });

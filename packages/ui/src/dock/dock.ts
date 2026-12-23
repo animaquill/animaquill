@@ -239,18 +239,20 @@ export function createDock(
         existing.api.setActive();
         // Asked for, it shows, also where it was the one of its folded group already.
         strips.expand(existing.group);
-      }
-      // Still to come: it has no place yet, as in layouts.
-      else if (definition && !definition.planned) {
+      } else if (definition) {
+        const { area, beside, among } = definition;
         const where = placePanel(
-          { type, sizes: sizesOf(definition), area: definition.area, beside: definition.beside },
+          { type, sizes: sizesOf(definition), area, beside, among },
           groupsFor(used),
           (other) => {
             const known = panels.get(other);
             return known ? sizesOf(known) : [];
           },
         );
-        addPanel(definition, optionsFor(where, definition.area));
+        addPanel(definition, optionsFor(where, area));
+        // Asked for, it shows, also where the group it goes into was folded up.
+        const group = api.getPanel(type)?.group;
+        if (group) strips.expand(group);
       } else return;
       if (focusing) focus(type);
     },

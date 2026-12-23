@@ -813,8 +813,7 @@
       "hint": "这个选项卡在当前版本里不存在，可以关闭它。"
     },
     "files": {
-      "title": "文件",
-      "hint": "项目里的场景和共用代码。"
+      "title": "文件"
     },
     "assets": {
       "title": "素材"
@@ -831,62 +830,26 @@
     "soundEffects": {
       "title": "声音效果"
     },
-    "notes": {
-      "title": "经验库",
-      "hint": "项目关联的经验，AI 工作时会参考。"
-    },
-    "history": {
-      "title": "历史记录",
-      "hint": "项目的存档，可以查看和回到任何一个。"
-    },
     "preview": {
       "title": "预览"
     },
     "code": {
-      "title": "代码",
-      "hint": "场景和声音的 HTML、CSS 和 JavaScript。"
-    },
-    "versions": {
-      "title": "版本矩阵",
-      "hint": "一个项目的所有语言和画幅。"
+      "title": "代码"
     },
     "properties": {
       "title": "属性"
     },
     "chat": {
-      "title": "聊天",
-      "hint": "和 AI 工具对话。"
+      "title": "聊天"
     },
     "timeline": {
-      "title": "时间轴",
-      "hint": "片段、轨道和播放头。"
+      "title": "时间轴"
     },
     "keyframes": {
       "title": "关键帧"
     },
-    "music": {
-      "title": "音乐",
-      "hint": "编写音乐和合成音效。"
-    },
-    "recording": {
-      "title": "录音",
-      "hint": "看着画面录旁白。"
-    },
-    "differences": {
-      "title": "差异列表",
-      "hint": "每个版本和主版本的不同之处。"
-    },
     "problems": {
-      "title": "问题",
-      "hint": "项目里需要处理的问题。"
-    },
-    "terminal": {
-      "title": "终端",
-      "hint": "AI 工具的命令行。"
-    },
-    "cache": {
-      "title": "缓存",
-      "hint": "预览用的素材和占用的空间。"
+      "title": "问题"
     },
     "performance": {
       "title": "运行情况"

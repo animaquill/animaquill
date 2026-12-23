@@ -24,7 +24,7 @@ const LISTS = {
   soundEffects: "声音效果",
 } as const;
 
-/** Opens them beside the assets, which is where they go once the assets were used last. */
+/** Opens them beside the assets, which is where they go. */
 export async function openLists(page: Page, ...types: (keyof typeof LISTS)[]): Promise<void> {
   await showTab(page, "assets");
   for (const type of types) {

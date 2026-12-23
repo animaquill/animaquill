@@ -50,19 +50,6 @@ test("the view menu ticks the panels that are open, and says so", async ({ page 
   }
   await expect(viewItem(page, "运行情况")).not.toHaveAccessibleDescription("已打开");
   await expect(viewItem(page, "运行情况").locator("svg")).toHaveCount(0);
-  // What is still to come is not there to choose.
-  for (const name of [
-    "音乐",
-    "录音",
-    "版本矩阵",
-    "历史记录",
-    "经验库",
-    "差异列表",
-    "终端",
-    "缓存",
-  ]) {
-    await expect(viewItem(page, name)).toHaveCount(0);
-  }
   // Only says how things are: it is no checkbox.
   await expect(viewMenu(page).getByRole("menuitemcheckbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -131,11 +118,56 @@ test("14: a ticked panel behind another tab comes to the front with the keyboard
   await expect(page.getByTestId("chat-input")).toBeFocused();
 });
 
-test("1: effects go into the group of the preview, the only large one", async ({ page }) => {
+test("1: what people pick from opens with the assets, and the preview stays in sight", async ({
+  page,
+}) => {
   await tableLayout(page);
-  await chooseFromView(page, "效果");
-  await expect(group(page, "preview").locator('[data-tab="effects"]')).toHaveCount(1);
-  await expect(content(page, "effects")).toBeVisible();
+  // Used last or not.
+  await showTab(page, "preview");
+  for (const [name, type] of [
+    ["转场", "transitions"],
+    ["声音淡化", "fades"],
+    ["效果", "effects"],
+    ["声音效果", "soundEffects"],
+  ] as const) {
+    await chooseFromView(page, name);
+    await expect(group(page, "assets").locator(`[data-tab="${type}"]`)).toHaveCount(1);
+    await expect(content(page, type)).toBeVisible();
+    await expect(content(page, "preview")).toBeVisible();
+  }
+});
+
+test("1b: no panel of the view menu covers the preview, in any layout", async ({ page }) => {
+  test.setTimeout(120_000);
+  const named = [
+    ["文件", "files"],
+    ["素材", "assets"],
+    ["转场", "transitions"],
+    ["声音淡化", "fades"],
+    ["效果", "effects"],
+    ["声音效果", "soundEffects"],
+    ["代码", "code"],
+    ["属性", "properties"],
+    ["混音器", "mixer"],
+    ["聊天", "chat"],
+    ["时间轴", "timeline"],
+    ["关键帧", "keyframes"],
+    ["问题", "problems"],
+    ["导出", "exports"],
+    ["运行情况", "performance"],
+  ] as const;
+  const layouts = page.getByRole("radiogroup", { name: "布局" }).getByRole("radio");
+  const count = await layouts.count();
+  for (let at = 0; at < count; at++) {
+    await layouts.nth(at).click();
+    await showTab(page, "preview");
+    for (const [name, type] of named) {
+      if ((await tab(page, type).count()) > 0) continue;
+      await chooseFromView(page, name);
+      await expect(content(page, type), `${at} ${type}`).toBeVisible();
+      await expect(content(page, "preview"), `${at} ${type}`).toBeVisible();
+    }
+  }
 });
 
 test("2: the mixer goes into the tall group used last", async ({ page }) => {
@@ -163,7 +195,9 @@ test("7: without a group below, the timeline opens a new one there", async ({ pa
   await expect(group(page, "timeline").locator("[data-tab]")).toHaveCount(1);
 });
 
-test("8: assets go to the preview, also when the chat shares its group", async ({ page }) => {
+test("8: assets open on the left again, also when the chat shares the group of the preview", async ({
+  page,
+}) => {
   await close(page, "assets");
   // The chat into the group of the preview.
   const strip = await box(group(page, "preview").locator(".dv-tabs-container"));
@@ -178,8 +212,11 @@ test("8: assets go to the preview, also when the chat shares its group", async (
   await expect(group(page, "preview").locator('[data-tab="chat"]')).toHaveCount(1);
 
   await chooseFromView(page, "素材");
-  await expect(group(page, "preview").locator('[data-tab="assets"]')).toHaveCount(1);
+  await expect(group(page, "assets").locator("[data-tab]")).toHaveCount(1);
+  const assets = await box(group(page, "assets"));
+  expect(assets.x + assets.width).toBeLessThanOrEqual((await box(group(page, "preview"))).x + 1);
   await expect(content(page, "assets")).toBeVisible();
+  await expect(content(page, "chat")).toBeVisible();
 });
 
 test("12: code opens in a column of its own to the right of the preview", async ({ page }) => {

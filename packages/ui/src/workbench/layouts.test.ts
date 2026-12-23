@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import { toDockviewState } from "../dock/toDockview.ts";
 import { builtinPanels } from "../panels/builtin.tsx";
 import { isBindable } from "./keys.ts";
-import { panelsOf, pruneLayout, type LayoutNode, type LayoutTabs } from "./layout.ts";
+import { panelsOf, type LayoutNode, type LayoutTabs } from "./layout.ts";
 import { layouts } from "./layouts.ts";
 
-const ready = new Set(builtinPanels.filter((panel) => !panel.planned).map((panel) => panel.type));
 const facts = { title: (type: string) => type, keepAlive: () => false };
 
 function groupsOf(node: LayoutNode): LayoutTabs[] {
@@ -15,7 +14,6 @@ function groupsOf(node: LayoutNode): LayoutTabs[] {
 
 describe.each(layouts.map((layout) => [layout.id, layout] as const))("layout %s", (_, layout) => {
   const panels = panelsOf(layout.layout);
-  const shown = pruneLayout(layout.layout, (type) => ready.has(type));
 
   it("uses only panels that exist", () => {
     const known = new Set(builtinPanels.map((panel) => panel.type));
@@ -26,16 +24,12 @@ describe.each(layouts.map((layout) => [layout.id, layout] as const))("layout %s"
     expect(new Set(panels).size).toBe(panels.length);
   });
 
-  it("shows the preview and the timeline with the panels there are now", () => {
-    expect(shown && panelsOf(shown)).toEqual(expect.arrayContaining(["preview", "timeline"]));
-  });
-
-  it("keeps every group of the design with the panels there are now", () => {
-    expect(shown && groupsOf(shown)).toHaveLength(groupsOf(layout.layout).length);
+  it("shows the preview and the timeline", () => {
+    expect(panels).toEqual(expect.arrayContaining(["preview", "timeline"]));
   });
 
   it("can be built", () => {
-    expect(() => shown && toDockviewState(shown, 1440, 843, facts)).not.toThrow();
+    expect(() => toDockviewState(layout.layout, 1440, 843, facts)).not.toThrow();
   });
 });
 

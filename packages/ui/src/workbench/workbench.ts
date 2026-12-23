@@ -622,7 +622,7 @@ export class Workbench {
       host.settings,
       host.windowMemory,
       layouts,
-      () => this.panels.ready(),
+      () => this.panels.types(),
       {
         restoreFailed: () => this.notifications.push(t("notice.layoutRestoreFailed")),
         saveFailed: () => this.notifications.push(t("notice.layoutSaveFailed")),
@@ -5415,8 +5415,7 @@ export class Workbench {
       menu: { name: "view", group: "commands" },
       palette: false,
     });
-    // A panel that is still to come is nowhere to be chosen, until it is ready.
-    for (const panel of this.panels.list().filter(({ planned }) => !planned)) {
+    for (const panel of this.panels.list()) {
       this.actions.register({
         id: `view.open.${panel.type}`,
         title: (t) => t("action.openPanel", { panel: panel.title(t) }),

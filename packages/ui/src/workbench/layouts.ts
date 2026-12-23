@@ -16,11 +16,9 @@ const left = tabs("left");
 const right = tabs("right");
 
 /**
- * The layouts that come with the editor, the first for who has none yet. They also name panels that
- * are not there yet: history, notes, music, recording, versions and the terminal, which are
- * placeholders. Each shows up in its place once it is ready, see `LayoutController`. Transitions,
- * fades and effects are in the assets, under what comes with the editor; panels of their own open
- * from the view menu.
+ * The layouts that come with the editor, the first for who has none yet. Transitions, fades and
+ * effects are in the assets, under what comes with the editor; panels of their own open from the
+ * view menu.
  */
 export const layouts: readonly LayoutPreset[] = [
   {
@@ -38,7 +36,7 @@ export const layouts: readonly LayoutPreset[] = [
               [
                 29,
                 {
-                  ...left("assets", "properties", "history", "notes"),
+                  ...left("assets", "properties"),
                   foldsNarrow: true,
                 },
               ],
@@ -55,15 +53,8 @@ export const layouts: readonly LayoutPreset[] = [
     id: "edit",
     title: (t) => t("layout.edit"),
     layout: column(
-      [
-        60,
-        row(
-          [22, left("assets")],
-          [52, top("preview", "music", "recording", "versions")],
-          [26, right("properties", "chat", "history", "notes")],
-        ),
-      ],
-      [40, left("timeline", "keyframes", "problems", "terminal")],
+      [60, row([22, left("assets")], [52, top("preview")], [26, right("properties", "chat")])],
+      [40, left("timeline", "keyframes", "problems")],
     ),
   },
   {
@@ -77,7 +68,7 @@ export const layouts: readonly LayoutPreset[] = [
           [21, left("assets")],
           [28, top("preview")],
           [28, top("code")],
-          [23, right("properties", "chat", "history")],
+          [23, right("properties", "chat")],
         ),
       ],
       [50, left("keyframes", "timeline", "problems")],
@@ -91,10 +82,10 @@ export const layouts: readonly LayoutPreset[] = [
         55,
         row(
           [18, left("assets")],
-          [36, top("music", "recording", "preview")],
+          [36, top("preview")],
           // The faders and meters stay in sight beside what a selected track shows.
           [26, right("mixer")],
-          [20, right("properties", "history")],
+          [20, right("properties")],
         ),
       ],
       [45, left("timeline", "keyframes", "problems")],

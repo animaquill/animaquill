@@ -1,28 +1,19 @@
 import {
   AudioLines,
   Blend,
-  BookOpen,
   CodeXml,
   Diamond,
-  Diff,
   Download,
   Files,
   Gauge,
-  Grid3x3,
-  HardDrive,
-  History,
   Images,
   MessagesSquare,
-  Mic,
   MonitorPlay,
-  Music,
   Rows3,
   SlidersHorizontal,
   SlidersVertical,
-  SquareTerminal,
   TriangleAlert,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { FadeIcon } from "./FadeIcon.tsx";
 import { FxIcon } from "./FxIcon.tsx";
 import { ChatPanel } from "../chat/ChatPanel.tsx";
@@ -30,8 +21,7 @@ import { CodePanel } from "../code/CodePanel.tsx";
 import { FilesPanel } from "../code/FilesPanel.tsx";
 import { ProblemsPanel } from "../problems/ProblemsPanel.tsx";
 import { TimelinePanel } from "../timeline/TimelinePanel.tsx";
-import type { PanelArea, PanelDefinition, PanelSize } from "../workbench/panels.ts";
-import type zhCN from "../i18n/zh-CN.json";
+import type { PanelDefinition, PanelSize } from "../workbench/panels.ts";
 import { DiagnosticsPanel } from "../diagnostics/DiagnosticsPanel.tsx";
 import { ExportsPanel } from "../export/ExportsPanel.tsx";
 import { KeyframesPanel } from "../keyframes/KeyframesPanel.tsx";
@@ -41,67 +31,13 @@ import { AssetsPanel } from "./AssetsPanel.tsx";
 import { PreviewPanel } from "./PreviewPanel.tsx";
 import { EffectsPanel, SoundEffectsPanel } from "./EffectsPanel.tsx";
 import { FadesPanel, TransitionsPanel } from "./TransitionsPanel.tsx";
-import styles from "./Placeholder.module.css";
-
-type Type = {
-  [K in keyof typeof zhCN.panel]: (typeof zhCN.panel)[K] extends { title: string } ? K : never;
-}[keyof typeof zhCN.panel];
-
-type Extra = Pick<PanelDefinition, "keepAlive" | "keys">;
 
 const LARGE: readonly PanelSize[] = ["large"];
 const TALL: readonly PanelSize[] = ["tall"];
 const WIDE: readonly PanelSize[] = ["wide"];
 
-/** A panel whose real content comes in a later stage. */
-function planned(
-  type: Exclude<
-    Type,
-    | "unknown"
-    | "code"
-    | "files"
-    | "timeline"
-    | "preview"
-    | "assets"
-    | "performance"
-    | "problems"
-    | "properties"
-    | "keyframes"
-    | "exports"
-    | "transitions"
-    | "fades"
-    | "effects"
-    | "soundEffects"
-    | "chat"
-    | "mixer"
-  >,
-  area: PanelArea,
-  sizes: readonly PanelSize[],
-  icon: PanelDefinition["icon"],
-  extra: Extra = {},
-): PanelDefinition {
-  const Icon = icon;
-  function Placeholder() {
-    const { t } = useTranslation();
-    return (
-      <div className={styles.placeholder}>
-        <Icon size={32} />
-        <h2>{t(`panel.${type}.title`)}</h2>
-        <p>{t(`panel.${type}.hint`)}</p>
-      </div>
-    );
-  }
-  return {
-    type,
-    title: (t) => t(`panel.${type}.title`),
-    icon,
-    area,
-    sizes,
-    component: Placeholder,
-    planned: true,
-    ...extra,
-  };
-}
+/** Lists to pick from, which belong together: none of them opens over the picture they are for. */
+const LISTS = ["assets", "transitions", "fades", "effects", "soundEffects", "files"];
 
 export const builtinPanels: readonly PanelDefinition[] = [
   {
@@ -111,6 +47,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     area: "left",
     sizes: TALL,
     component: FilesPanel,
+    among: LISTS,
     keys: ["mod+shift+e"],
   },
   {
@@ -119,6 +56,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     icon: Images,
     area: "left",
     sizes: ["tall", "large"],
+    among: LISTS,
     component: AssetsPanel,
   },
   {
@@ -127,6 +65,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     icon: Blend,
     area: "left",
     sizes: ["tall", "large"],
+    among: LISTS,
     component: TransitionsPanel,
   },
   {
@@ -135,6 +74,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     icon: FadeIcon,
     area: "left",
     sizes: ["tall", "large"],
+    among: LISTS,
     component: FadesPanel,
   },
   {
@@ -143,6 +83,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     icon: FxIcon,
     area: "left",
     sizes: ["tall", "large"],
+    among: LISTS,
     component: EffectsPanel,
   },
   {
@@ -151,6 +92,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     icon: AudioLines,
     area: "left",
     sizes: ["tall", "large"],
+    among: LISTS,
     component: SoundEffectsPanel,
   },
   {
@@ -172,9 +114,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     keepAlive: true,
     beside: "preview",
   },
-  planned("music", "center", ["large", "tall"], Music),
-  planned("recording", "center", LARGE, Mic),
-  planned("versions", "center", LARGE, Grid3x3),
   {
     type: "properties",
     title: (t) => t("panel.properties.title"),
@@ -201,8 +140,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     keepAlive: true,
     alone: { minWidth: 340, narrowMinWidth: 300 },
   },
-  planned("history", "right", TALL, History),
-  planned("notes", "right", ["tall", "large"], BookOpen),
   {
     type: "timeline",
     title: (t) => t("panel.timeline.title"),
@@ -219,7 +156,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: WIDE,
     component: KeyframesPanel,
   },
-  planned("differences", "bottom", WIDE, Diff),
   {
     type: "problems",
     title: (t) => t("panel.problems.title"),
@@ -237,11 +173,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: ["wide", "tall"],
     component: ExportsPanel,
   },
-  planned("terminal", "bottom", ["wide", "large"], SquareTerminal, {
-    keepAlive: true,
-    keys: ["mod+`"],
-  }),
-  planned("cache", "bottom", ["wide", "tall"], HardDrive),
   {
     type: "performance",
     title: (t) => t("panel.performance.title"),

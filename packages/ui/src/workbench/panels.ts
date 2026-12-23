@@ -35,11 +35,6 @@ export interface PanelDefinition {
   /** What room it is made for. Left out, it follows from the area. */
   readonly sizes?: readonly PanelSize[];
   readonly component: ComponentType;
-  /**
-   * The real content comes later, and the panel only says so. Until it is ready, it is in no menu,
-   * command or list of keys, and opens nowhere; layouts keep its place without showing it.
-   */
-  readonly planned?: boolean;
   /** Default keys that open this panel. */
   readonly keys?: readonly KeyCombo[];
   /** Keep the content in place while the tab is hidden or dragged. An iframe would reload otherwise. */
@@ -49,6 +44,8 @@ export interface PanelDefinition {
    * top of the preview would hide the one thing people want to see change.
    */
   readonly beside?: string;
+  /** Opens as a tab where the first of these is, or else in a group of its own. */
+  readonly among?: readonly string[];
   /**
    * How wide its group is at least while it has one of its own, and where the window is narrow. Such
    * a group is its alone: no panel that opens goes in front of it.
@@ -79,8 +76,8 @@ export class PanelRegistry {
     return [...this.#panels.values()];
   }
 
-  /** The panels that layouts show. */
-  ready(): ReadonlySet<string> {
-    return new Set(this.list().flatMap((panel) => (panel.planned ? [] : [panel.type])));
+  /** The names of all of them. */
+  types(): ReadonlySet<string> {
+    return new Set(this.#panels.keys());
   }
 }
