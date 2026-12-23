@@ -97,6 +97,8 @@ test.describe("capture", () => {
   test("gets other pixels while it runs: no code runs, nothing is laid out, nothing is missed", async ({
     page,
   }) => {
+    // Reading all of seven pictures, some of them large, takes its time without a graphics card.
+    test.slow();
     const scene = await pageScene(page, RICH, { comparePictures: true });
     await scene.seek(40);
     const before = await ranIn(scene);
@@ -162,6 +164,22 @@ test.describe("capture", () => {
     const { pictures, failures } = await scene.info();
     expect(failures).toEqual([]);
     expect(pictures.length).toBeLessThan(30);
+  });
+
+  test("does not wait forever for a picture that does not come", async ({ page }) => {
+    const scene = await pageScene(page, RICH);
+    await scene.seek(40);
+    await scene.call("show", false);
+    await scene.call("resolution", 2);
+    await scene.call("resolution", 0.5);
+    // Longer than the wait for a picture.
+    await page.waitForTimeout(4000);
+    await scene.call("show", true);
+    await newest(scene, 640);
+    const { pictures, failures } = await scene.info();
+    expect(failures).toEqual([]);
+    // It heard of the size that is wanted by now without having made the other one.
+    expect(pictures.map(({ width }) => width)).toEqual([1280, 640]);
   });
 
   test("a page that takes over after going back has the new pixels", async ({ page }) => {

@@ -801,6 +801,7 @@ export class SceneHost {
     for (const frame of [this.#current, this.#next]) {
       // What happened to one frame just now can have taken the other along.
       if (!frame || (frame !== this.#current && frame !== this.#next)) continue;
+      if (frame.ready) this.#askForSize(frame, frame.sizes.giveUp(now));
       const verdict = frame.dog.check(now, visible);
       if (verdict === "ping") {
         const nonce = randomNonce();

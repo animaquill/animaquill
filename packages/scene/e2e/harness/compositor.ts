@@ -190,6 +190,13 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   channels: (id: number, layer: string, channels: Readonly<Record<string, unknown>>) =>
     sceneOf(id).host.channels(layer, channels),
   resolution: (id: number, capture: number) => sceneOf(id).host.resolution(capture),
+  /** A frame that does not show takes no pictures. */
+  show: (id: number, on: boolean) => {
+    for (const frame of document.querySelectorAll("iframe")) {
+      if (new URL(frame.src).origin === sceneOf(id).host.origin)
+        frame.style.display = on ? "" : "none";
+    }
+  },
   close: (id: number) => {
     sceneOf(id).host.close();
     scenes.delete(id);
