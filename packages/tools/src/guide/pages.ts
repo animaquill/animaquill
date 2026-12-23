@@ -627,9 +627,13 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "words give each word its moment on the clip's clock, to color it as it is said; they go along with all of these.",
       "",
+      "Upright, 1080×1920: apps cover about the top 140 px, the right 150 px and the bottom 380 px, and in a talking shot the face is in the upper half. transform.y counts from the center of the picture down: at 400 the middle of the captions is at 1360 px, below the face and above what the app puts at the bottom, and transform.width 760 leaves the buttons on the right free. The place is of the track, the same for every caption.",
+      "",
       "Examples (illustrative; their ids come from a sample project):",
       "Two captions on the first track of captions, and all captions of that track larger:",
       '[{"op":"caption.add","timeline":"main","items":[{"start":"10","end":"12.4","text":"Atoms are very small"},{"start":"12.4","end":"15","text":"and mostly empty"}]},{"op":"property.edit","timeline":"main","edits":[{"owner":{"track":"track_captions"},"path":"text.size","op":"set","value":56}]}]',
+      "Upright, from nothing: the format, a track of captions with its look and place, and the captions, in one step:",
+      '[{"op":"project.setFormats","formats":[{"id":"portrait","name":"Portrait","width":1080,"height":1920,"fps":"30"}]},{"op":"track.add","timeline":"main","id":"track_words","kind":"caption","name":"Captions"},{"op":"caption.add","timeline":"main","track":"track_words","items":[{"start":"0","end":"1.8","text":"A dollar in 1970"},{"start":"1.8","end":"4","text":"bought a whole lunch"}]},{"op":"text.style","timeline":"main","track":"track_words","style":"caption-bar"},{"op":"property.edit","timeline":"main","edits":[{"owner":{"track":"track_words"},"path":"text.size","op":"set","value":64},{"owner":{"track":"track_words"},"path":"text.place","op":"set","value":"center"},{"owner":{"track":"track_words"},"path":"transform.y","op":"set","value":400},{"owner":{"track":"track_words"},"path":"transform.width","op":"set","value":760}]}]',
     ),
   },
   {
@@ -879,7 +883,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
     text: lines(
       "# Exporting the video",
       "",
-      "aq_export makes the file the button of the editor makes. It is a new file each time, in the exports folder of the project, or in the downloads of the browser where the project is no folder.",
+      'aq_export makes the file the button of the editor makes, for when the user asks for the finished video: a video that is done being edited is not exported by itself, and action "check" looks it over without a file. It is a new file each time, in the exports folder of the project, or in the downloads of the browser where the project is no folder.',
       "",
       "Where it goes, and what fits:",
       '- Douyin, Kuaishou, WeChat Channels, TikTok, Reels, Shorts: {"preset": "vertical"}, 1080x1920',

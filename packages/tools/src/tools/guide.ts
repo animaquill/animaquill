@@ -3,6 +3,7 @@ import { z } from "zod";
 import { answer, failed, fitted, type Call } from "../context.ts";
 import { aiCode } from "../failures-en.ts";
 import { HOWTO_PAGES, TYPE_PAGES, type ManualPage } from "../guide/pages.ts";
+import { namedIn, notThere } from "../guide/search-words.ts";
 import { AI_OPERATIONS, DEFS_AT, fieldsOf, signatureOf, type Field } from "../schema.ts";
 import { mostLike } from "../similar.ts";
 import {
@@ -214,6 +215,8 @@ async function allPages(texts: TextTable): Promise<readonly Page[]> {
 
 interface Found {
   readonly page: Page;
+  /** How much the query calls it by a name of what it is about, see `namedIn`. */
+  readonly named: number;
   /** How many of the words it has, in its title or its text. */
   readonly hits: number;
   /** How many of them its title has. */
@@ -222,8 +225,15 @@ interface Found {
   readonly text: string;
 }
 
-/** The pages with any of the words: those with more of them first, then with more in the title. */
-async function search(pages: readonly Page[], words: readonly string[]): Promise<readonly Found[]> {
+/**
+ * The pages a query finds: those it calls by a name of what they are about first, then those with
+ * more of its words, then with more of them in the title.
+ */
+async function search(
+  pages: readonly Page[],
+  query: string,
+  words: readonly string[],
+): Promise<readonly Found[]> {
   const count = (text: string) => {
     const lower = text.toLowerCase();
     return words.filter((word) => lower.includes(word)).length;
@@ -237,12 +247,18 @@ async function search(pages: readonly Page[], words: readonly string[]): Promise
         const has = count(line);
         if (has > best.count) best = { text: line, count: has };
       }
-      return { page, hits: count(`${title}\n${text}`), titled: count(title), text: best.text };
+      return {
+        page,
+        named: namedIn(query, page.topic),
+        hits: count(`${title}\n${text}`),
+        titled: count(title),
+        text: best.text,
+      };
     }),
   );
   return found
-    .filter(({ hits }) => hits > 0)
-    .toSorted((a, b) => b.hits - a.hits || b.titled - a.titled);
+    .filter(({ named, hits }) => named > 0 || hits > 0)
+    .toSorted((a, b) => b.named - a.named || b.hits - a.hits || b.titled - a.titled);
 }
 
 /** The table of contents: the pages by part, one line each, with what each part has. */
@@ -328,24 +344,29 @@ export const guide: ToolDefinition<z.output<typeof GuideParams>> = {
       ]);
     }
     if (args.query !== undefined) {
-      const words = [...new Set(args.query.toLowerCase().split(/\s+/).filter(Boolean))];
-      const found = await search(all, words);
-      const whole = found.filter(({ hits }) => hits === words.length);
+      const query = args.query.toLowerCase().trim();
+      const words = [...new Set(query.split(/\s+/).filter(Boolean))];
+      const found = await search(all, query, words);
+      const fits = ({ named, hits }: Found) => named > 0 || hits === words.length;
+      const whole = found.filter(fits);
       // Few pages have every word of a long question: those with most of them fill up the list.
       const listed = [
         ...whole.slice(0, MAX_FOUND),
-        ...found.slice(whole.length, Math.max(whole.length, LEAST_FOUND)),
+        ...found
+          .filter((each) => !fits(each))
+          .slice(0, Math.max(0, LEAST_FOUND - Math.min(whole.length, MAX_FOUND))),
       ];
-      if (listed.length === 0) return answer(call, ["nothing found"]);
+      const missing = notThere(query);
+      if (listed.length + missing.length === 0) return answer(call, ["nothing found"]);
       const line = ({ page, text, hits }: Found) => {
-        const part = hits < words.length ? ` (${hits} of ${words.length} words)` : "";
+        const part = hits > 0 && hits < words.length ? ` (${hits} of ${words.length} words)` : "";
         return `${page.topic}${part}: ${text.trim().slice(0, 160)}`;
       };
       const more =
         whole.length > MAX_FOUND
           ? [`and ${whole.length - MAX_FOUND} more pages; more words narrow the search`]
           : [];
-      return answer(call, [...listed.map(line), ...more]);
+      return answer(call, [...missing, ...listed.map(line), ...more]);
     }
     return answer(call, [fitted(contents(all), undefined, call.limits.result)]);
   },

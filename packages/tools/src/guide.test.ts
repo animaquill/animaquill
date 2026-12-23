@@ -2,6 +2,7 @@ import { TEXT_STYLE } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { CRAFT_PAGES } from "./guide/craft.ts";
 import { HOWTO_PAGES, TYPE_PAGES } from "./guide/pages.ts";
+import { NAMED_TOPICS } from "./guide/search-words.ts";
 import { HAS_CHINESE, englishRule } from "./issues.ts";
 import { AI_OPERATIONS, fieldsOf, operationsParameter } from "./schema.ts";
 import { ADVICE, COMMAND, DIRECTIVE_PHRASES, toolsOn } from "./test-support.ts";
@@ -249,5 +250,125 @@ describe("the table of contents", () => {
     const sections = text.split("\n").filter((line) => /^(format|scene-runtime)\//.test(line));
     expect(sections.length).toBeGreaterThan(10);
     for (const line of sections) expect(line, line).not.toMatch(/ — \s*\(/);
+  });
+});
+
+/** What people and models type, and the page that answers it. */
+const QUERIES: readonly (readonly [query: string, topic: string])[] = [
+  ["caption.style", "ops/text.style"],
+  ["字幕位置", "howto/captions"],
+  ["字幕", "howto/captions"],
+  ["把字幕往上挪一点", "howto/captions"],
+  ["双语字幕", "howto/captions"],
+  ["subtitle position", "howto/captions"],
+  ["caption safe area tiktok", "howto/captions"],
+  ["导入字幕 srt", "ops/caption.import"],
+  ["import srt", "ops/caption.import"],
+  ["字幕对不上", "ops/caption.shift"],
+  ["transcribe", "howto/captions"],
+  ["speech", "howto/captions"],
+  ["speech to text", "howto/captions"],
+  ["语音识别", "howto/captions"],
+  ["自动字幕", "howto/captions"],
+  ["配音", "howto/captions"],
+  ["text to speech voiceover", "howto/captions"],
+  ["背景音乐", "howto/make-sound"],
+  ["bgm", "howto/make-sound"],
+  ["加一个转场音效", "howto/make-sound"],
+  ["竖屏", "howto/portrait"],
+  ["横屏改竖屏", "howto/portrait"],
+  ["vertical 9:16", "howto/portrait"],
+  ["透明度", "types/PropertyEdit"],
+  ["opacity", "types/PropertyEdit"],
+  ["blend mode", "types/PropertyEdit"],
+  ["淡入", "howto/transitions"],
+  ["fade in", "howto/transitions"],
+  ["crossfade between two clips", "howto/transitions"],
+  ["交叉淡化", "ops/join.add"],
+  ["慢动作", "howto/speed"],
+  ["slow motion", "howto/speed"],
+  ["倒放", "howto/speed"],
+  ["定格", "ops/clip.freeze"],
+  ["画中画", "howto/effects"],
+  ["picture in picture", "ops/clip.add"],
+  ["绿幕抠像", "howto/effects"],
+  ["马赛克", "howto/effects"],
+  ["rounded corners", "howto/effects"],
+  ["color grading", "howto/effects"],
+  ["转成 mp4", "howto/export"],
+  ["render to mp4", "howto/export"],
+  ["导出 4k 视频", "howto/export"],
+  ["字体", "types/TextProperties"],
+  ["font size", "types/TextProperties"],
+  ["描边颜色", "types/TextProperties"],
+  ["karaoke", "types/TextProperties"],
+  ["关键帧", "howto/keyframes"],
+  ["ken burns zoom", "howto/keyframes"],
+  ["easing", "types/PropertyValue"],
+  ["抖动", "types/PropertyValue"],
+  ["音量太小", "howto/sound"],
+  ["lufs", "howto/sound"],
+  ["ducking", "howto/mixing"],
+  ["混响", "howto/mixing"],
+  ["卡顿", "howto/scene-performance"],
+  ["截图看一下画面", "howto/frames"],
+  ["撤销", "howto/batches"],
+  ["undo", "howto/batches"],
+  ["图层顺序", "ops/track.move"],
+  ["z-index", "ops/track.move"],
+  ["静音", "ops/track.update"],
+  ["split clip", "ops/clip.split"],
+  ["分割片段", "ops/clip.split"],
+  ["分离音频", "ops/clip.unlink"],
+  ["柱状图", "howto/scene-kit"],
+  ["片头模板", "howto/templates"],
+  ["去掉停顿", "howto/cut-video"],
+  ["three.js", "howto/scene-code"],
+  ["循环播放", "howto/loop"],
+  ["水印", "howto/text"],
+  ["lower third", "howto/text"],
+  ["frame rate", "ops/project.setFrameRate"],
+  ["上传图片", "howto/assets"],
+];
+
+describe("the search of the manual", () => {
+  const search = async (query: string) =>
+    (await toolsOn().call("aq_guide", { query })).text.split("\n").slice(1);
+  const pagesOf = (lines: readonly string[]) =>
+    lines.filter((line) => !line.startsWith("not there: ")).map((line) => line.split(/[ :]/)[0]);
+
+  it("finds the page that answers it among the first three", async () => {
+    const wrong: string[] = [];
+    for (const [query, topic] of QUERIES) {
+      const first = pagesOf(await search(query)).slice(0, 3);
+      if (!first.includes(topic)) wrong.push(`${query}: ${first.join(", ")}, not ${topic}`);
+    }
+    expect(QUERIES.length).toBeGreaterThanOrEqual(60);
+    expect(wrong).toEqual([]);
+  });
+
+  it.each([
+    ["语音识别", "speech recognition"],
+    ["transcribe the video", "speech recognition"],
+    ["whisper", "speech recognition"],
+    ["tts", "a voice that reads text"],
+    ["给视频配音", "a voice that reads text"],
+    ["text to speech", "a voice that reads text"],
+    ["翻译字幕", "a translation service"],
+    ["generate image", "pictures or footage"],
+  ])("says first what is not there and what does instead: %s", async (query, what) => {
+    const [first] = await search(query);
+    expect(first).toMatch(new RegExp(`^not there: ${what}.*topic "howto/`));
+  });
+
+  it("says nothing of that for what is there", async () => {
+    for (const query of ["字幕", "fade in", "音乐", "caption.fromScript", "image"])
+      expect((await search(query))[0], query).not.toMatch(/^not there/);
+  });
+
+  it("knows only pages there are", async () => {
+    const { call } = toolsOn();
+    for (const topic of NAMED_TOPICS)
+      expect((await call("aq_guide", { topic })).isError, topic).toBe(false);
   });
 });
