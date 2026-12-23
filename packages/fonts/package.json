@@ -13,6 +13,7 @@
     ".": "./src/index.ts",
     "./characters": "./src/shapes.ts",
     "./files": "./src/files.ts",
+    "./samples": "./src/samples.ts",
     "./vite": "./scripts/vite.ts",
     "./package.json": "./package.json"
   },

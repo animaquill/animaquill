@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./compositor": "./src/compositor.ts",
     "./text": "./src/text/layouts.ts",
+    "./text-painter": "./src/text/painter.ts",
     "./effects": "./src/effects/built-in.ts",
     "./transitions": "./src/transitions/built-in.ts"
   },

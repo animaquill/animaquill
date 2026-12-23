@@ -83,6 +83,8 @@ export const TextAdd = z.strictObject({
   properties: Clip.shape.properties,
 });
 
+export type TextAddParams = z.input<typeof TextAdd>;
+
 export const TextAdded = z.strictObject({ id: Id, track: Id });
 
 const ONE_OF = (rule: string) => ({ message: rule });
@@ -186,6 +188,23 @@ function motionOf(
   return atItsSpeed(transition, "picture", edge);
 }
 
+/**
+ * What a new text has from a style: how it looks, its place, and how it comes in. For whoever puts
+ * one somewhere in another way than `text.add`, as by a drag onto the timeline.
+ */
+export function styledText(
+  state: ProjectState,
+  style: TextStyleName | undefined,
+  text: string,
+): { readonly properties?: Properties; readonly enter?: z.output<typeof Transition> } {
+  if (style === undefined) return {};
+  const { enter }: TextStyle = TEXT_STYLES[style];
+  return {
+    properties: textStyleOf(state, style),
+    ...(enter !== undefined && { enter: motionOf(enter, "enter", text) }),
+  };
+}
+
 /** Puts a text on a timeline: with a look, a place and a way to come and go, as one step. */
 export function addText(
   draft: Draft,
@@ -221,13 +240,13 @@ export function addText(
     }
     assertFree(target, track, [span], new Set());
   }
-  const look: TextStyle | undefined = name && TEXT_STYLES[name];
+  const styled = styledText(draft.state, name, text);
   const properties = {
-    ...(name && textStyleOf(draft.state, name)),
+    ...styled.properties,
     ...(place && { "text.place": place }),
     ...params.properties,
   };
-  const enter = params.enter ?? look?.enter;
+  const enter = params.enter === undefined ? styled.enter : motionOf(params.enter, "enter", text);
   const clip = clipStateOf(
     {
       id,
@@ -240,7 +259,7 @@ export function addText(
         ...(emphasis && emphasis.length > 0 && { emphasis }),
       },
       ...(Object.keys(properties).length > 0 && { properties }),
-      ...(enter !== undefined && { enter: motionOf(enter, "enter", text) }),
+      ...(enter && { enter }),
       ...(params.exit !== undefined && { exit: motionOf(params.exit, "exit", text) }),
     },
     track,
