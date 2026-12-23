@@ -21,6 +21,7 @@ import {
   type Matrix,
   filesOfLayer,
   type Rect,
+  showsAt as isOnAt,
 } from "@animaquill/core/view";
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
@@ -39,6 +40,7 @@ import { reverseSourceOf } from "./reverse-source.ts";
 import { isTurned, standsStill, TurnedReader, type TwoWaySource } from "./turned-reader.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
+import { LastPicture } from "./last-picture.ts";
 import { PlaybackHealth } from "./health.ts";
 import type { Corners } from "./transitions/code.ts";
 import { VideoReads, type SpecialReader } from "./reads.ts";
@@ -794,6 +796,13 @@ function missingJoinAt(shown: RenderPlan, seconds: number): string | undefined {
   return join?.from;
 }
 
+/** What playing goes on showing while the scene that comes next is not there yet. */
+const lastPicture = new LastPicture();
+const joinsAt = ({ joins }: RenderPlan, seconds: number) =>
+  joins.filter((join) => isOnAt(join, seconds));
+const openingOf = (showing: readonly RenderLayer[]): ReadonlySet<string> =>
+  new Set(showing.flatMap(({ id }) => (scenes.isOpening(id) ? [id] : [])));
+
 /** Everything is decoded first, so that a frame appears whole and never half drawn. */
 async function drawFrame(frame: PendingFrame): Promise<boolean> {
   const shown = plan;
@@ -819,6 +828,12 @@ async function drawFrame(frame: PendingFrame): Promise<boolean> {
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     if (frame.givenUp) return false;
+    if (
+      playing &&
+      lastPicture.stays(showing, joinsAt(shown, seconds), openingOf(showing), loop.jumps)
+    )
+      return false;
+    lastPicture.painted(showing, loop.jumps);
     frame.textMs = paintAll(shown, showing, pictures, seconds, frame.paints);
     return true;
   } finally {
@@ -928,6 +943,17 @@ function frameMsOf(shown: RenderPlan | undefined): number {
   return fps && fps.num > 0 && fps.den > 0 ? (1000 * fps.den) / fps.num : 1000 / 30;
 }
 
+/** Behind every message that is waiting already. A timer would wait longer, most of all hidden. */
+const queue = new MessageChannel();
+const waiting: (() => void)[] = [];
+queue.port1.addEventListener("message", () => waiting.shift()?.());
+queue.port1.start();
+const heard = () =>
+  new Promise<void>((resolve) => {
+    waiting.push(resolve);
+    queue.port2.postMessage(null);
+  });
+
 /** One frame at a time, see `FrameLoop`. */
 const loop = new FrameLoop({
   layers: () => plan?.layers ?? [],
@@ -967,6 +993,7 @@ const loop = new FrameLoop({
     };
     for (const id of slowVideos.note(played)) send({ type: "slow-video", id });
   },
+  heard,
   wait(milliseconds, run) {
     const timer = setTimeout(run, milliseconds);
     return () => clearTimeout(timer);

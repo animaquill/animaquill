@@ -131,6 +131,51 @@ test.describe("a scene from the start", () => {
       await expect.poll(() => squareIsAt(page, moment)).toBe(true);
     });
 
+    test("keeps the picture up while the next scene is not ready, and never shows an empty one", async ({
+      page,
+    }) => {
+      // The second one takes a second or two before it can draw anything. Its clock stands still
+      // meanwhile, so it counts and does not wait.
+      const slow = `<!doctype html><style>body { background: #00ff00 }</style>
+        <script>let sum = 0; for (let i = 0; i < 5e7; i++) sum = (sum * 31 + i) | 0;</script>`;
+      const folder = projectFolder(
+        {
+          a: { "index.html": "<!doctype html><style>body { background: #ff0000 }</style>" },
+          b: { "index.html": slow },
+        },
+        [
+          { id: "one", scene: "a", duration: "9" },
+          { id: "two", scene: "b", start: "9", duration: "10" },
+        ],
+      );
+      await importFolder(page, folder);
+      // Too short before it for it to be ready.
+      await goTo(page, "0:07/10");
+      await expect.poll(() => colorAt(page, 960, 540).then(([red]) => red)).toBeGreaterThan(200);
+      await (
+        await compositor(page)
+      ).evaluate(() => {
+        const colors: string[] = [];
+        (globalThis as { colors?: string[] }).colors = colors;
+        // On a canvas of its own: reading the large one that often would slow the playing down.
+        const small = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+        setInterval(() => {
+          const canvas = document.querySelector("canvas");
+          if (!canvas || !small) return;
+          small.drawImage(canvas, 960, 540, 1, 1, 0, 0, 1, 1);
+          const [red = 0, green = 0] = small.getImageData(0, 0, 1, 1).data;
+          const now = red > 200 ? "red" : green > 200 ? "green" : "empty";
+          if (colors.at(-1) !== now) colors.push(now);
+        }, 50);
+      });
+      await previewButton(page, "播放").click();
+      const seen = async () =>
+        (await compositor(page)).evaluate(() =>
+          (globalThis as { colors?: string[] }).colors?.slice(0, 2),
+        );
+      await expect.poll(seen, { timeout: 20_000 }).toEqual(["red", "green"]);
+    });
+
     test("plays by itself, and stops where the playhead stops", async ({ page }) => {
       await openScene(page, SLIDE);
       await expect.poll(() => squareIsAt(page, 0)).toBe(true);

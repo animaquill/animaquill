@@ -1,6 +1,6 @@
 import type { RenderLayer } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
-import { readingAt, VideoCursor, type FrameSource, type TimedFrame } from "./cursor.ts";
+import { readingAt, scenesNear, VideoCursor, type FrameSource, type TimedFrame } from "./cursor.ts";
 
 const STEP = 0.25;
 const LAST = 400;
@@ -368,5 +368,41 @@ describe("where a clip gets read", () => {
   it("is nowhere otherwise", () => {
     expect(readingAt(layer, 5)).toBeUndefined();
     expect(readingAt(layer, 20)).toBeUndefined();
+  });
+});
+
+describe("which scenes run at a moment", () => {
+  const scene = (id: string, start: number, end: number, kind = "scene") =>
+    ({
+      id,
+      start,
+      end,
+      offset: 0,
+      source: { kind },
+      fit: "contain",
+      channels: {},
+    }) as unknown as RenderLayer;
+  const layers = [
+    scene("a", 0, 3),
+    scene("b", 3, 8),
+    scene("b2", 3, 5),
+    scene("c", 8, 12),
+    scene("film", 1, 20, "video"),
+    scene("far", 30, 40),
+  ];
+  const near = (seconds: number, playing: boolean) =>
+    scenesNear(layers, seconds, playing).map(({ id }) => id);
+
+  it("are those in the picture and those that come up soon", () => {
+    expect(near(0, false)).toEqual(["a"]);
+    expect(near(2, false)).toEqual(["a", "b", "b2"]);
+  });
+
+  it("are the next ones as well while playing, long enough before to get ready", () => {
+    expect(near(0, true)).toEqual(["a", "b", "b2"]);
+    expect(near(3, true)).toEqual(["b", "b2", "c"]);
+    expect(near(8, true)).toEqual(["c"]);
+    expect(near(24.5, true)).toEqual(["far"]);
+    expect(near(20, true)).toEqual([]);
   });
 });

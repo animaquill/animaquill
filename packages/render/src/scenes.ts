@@ -25,7 +25,7 @@ import {
   type SceneView,
   type TimeBase,
 } from "@animaquill/scene";
-import { comesUpAfter, showsAt } from "./cursor.ts";
+import { scenesNear, showsAt } from "./cursor.ts";
 import {
   SCENE_CORNER,
   sceneKey,
@@ -580,6 +580,12 @@ export class SceneLayers {
     return entry !== undefined && !entry.picture && this.#isOut(entry);
   }
 
+  /** Whether a layer has no picture yet, and one is on its way. */
+  isOpening(layer: string): boolean {
+    const entry = this.#entries.get(layer);
+    return entry !== undefined && !entry.picture && !this.#isOut(entry);
+  }
+
   #isOut({ status: { state } }: Entry): boolean {
     const blocked = state === "unsupported" || state === "too-new" || state === "off";
     return blocked || state === "stopped" || this.#setup?.stage === "plain";
@@ -649,11 +655,8 @@ export class SceneLayers {
 
   /** Which layers need a scene now: those on the picture, and those that are about to be. */
   #wanted(): readonly (RenderLayer & { source: SceneSource })[] {
-    const seconds = this.#seconds;
-    const layers = this.#plan?.layers ?? [];
-    return layers
-      .filter(isScene)
-      .filter((layer) => showsAt(layer, seconds) || comesUpAfter(layer, seconds));
+    const scenes = (this.#plan?.layers ?? []).filter(isScene);
+    return scenesNear(scenes, this.#seconds, this.#base !== undefined);
   }
 
   #follow(): void {

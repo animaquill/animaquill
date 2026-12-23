@@ -17,10 +17,9 @@ import {
 } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
-  comesUpAfter,
   layerWith,
   sceneKey,
-  showsAt,
+  scenesNear,
   type ChannelChanges,
   type ContentChanges,
   type FrameTiming,
@@ -591,10 +590,11 @@ export class PreviewLink {
    */
   #noteStarting(seconds: number): void {
     if (!this.#setup.run || this.#scenes.length === 0) return;
+    const { playing, rate } = this.#timeline.getSnapshot();
+    const layers = this.#scenes.map(([layer]) => layer);
+    const near = new Set(scenesNear(layers, seconds, playing && rate >= 1));
     const starting = this.#scenes.flatMap(([layer, key]) =>
-      (showsAt(layer, seconds) || comesUpAfter(layer, seconds)) && !this.#skip.includes(key)
-        ? [key]
-        : [],
+      near.has(layer) && !this.#skip.includes(key) ? [key] : [],
     );
     if (starting.length > 0) this.#status.noteStarting(starting);
   }

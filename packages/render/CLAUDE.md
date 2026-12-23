@@ -12,6 +12,8 @@
 - 衔接转场让两边的图层在片段外多显示一段（`RenderLayer.shows`）。视频、场景、预加载都要按这个范围算，不要只看片段的开头结尾。
 - 会动的图片（GIF 这类）哪一刻显示哪一帧，只由 `media/src/animation.ts` 的 `animationFrameAt` 按文件里写的时长算，给它的是 `mediaTimeOf`（变速、循环已经算好）和是不是倒放（倒放取这一刻之前开始的那帧），预览和导出才一致。
 - 循环的场景一次只知道一遍（`mapOfLap`）：过接缝时由 `SceneLayers` 重新开始，场景运行时不管循环。
+- 播放时，`FrameLoop` 每帧之前先等排着的消息收完（`heard`），只画最新的时刻；少了这一步，慢的电脑会把每个时刻都画一遍，越积越多，场景得不到时间打开。
+- 播放到一个还没有第一张画面的场景时，画面留在上一张（`last-picture.ts`），停着、拖动和导出不留。哪些场景该在跑只由 `scenesNear` 说：合成器和界面的安全记录（`ui/src/preview/link.ts`）用同一个，播放时下一个提前 6 秒打开。
 - SVG 每帧按图形画（`src/images.ts`），不要先栅格化，否则放大就糊。画之前经过 `media/src/svg.ts` 去掉脚本和动画；用 `data:` 地址载入：`blob:` 的带 `foreignObject` 时会污染画布，导出就读不出来。
 - AI 看画面时的标注、总览的拼图和对比的差异都在合成器里画（`src/look.ts`、合成器的 `look` 消息），出来的只有编码后的图。看出毛病的时刻过 0.2 秒再看一次，把还在动的去掉。看不清的字再看片段后半段，轮到它时会亮起来的（颜色或透明度变了）也去掉。
 - 倒着读视频用 `src/reverse-reader.ts` 的 `ReverseReader`（问法和 `VideoCursor` 一样，时刻往前走时仍用 `VideoCursor`）：取的是开始时刻**早于**这一刻的最后一帧，不是正好在这一刻的那帧。留着等着显示的帧都是复制品（`frame-copy.ts`：导出留解码器的原格式，预览用 `previewCopyOf`，多半是画面大小的图，用 `standsFor` 带着原来的尺寸，“固定大小”的片段才不会跟着变小），不许留着解码器给的帧，硬件解码器会停住；要留帧的都从 `frame-budget.ts` 领份额，上限是硬的。刚放过的几帧也留着（算在份额里），小步来回不用重解。声音倒着读是 `audio/src/time/resample.ts` 的 `retimed`，它要求从哪里开始读样本的位置都一样：Vorbis 和按毫秒记时间的容器（MKV、WebM）靠 `audio/src/engine/place.ts` 校正，读文件的声音都走 `readSamples`。改这些要跑 `packages/ui/e2e/reverse.spec.ts`（`e2e/fixtures/numbered` 里的视频每帧画着自己的帧号）。

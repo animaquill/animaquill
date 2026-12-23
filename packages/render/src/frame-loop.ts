@@ -48,6 +48,13 @@ export interface FrameLoopParts {
   giveUpFor(seconds: number): readonly string[];
   /** After each frame that was not given up, and whether it showed a new place. */
   drew(timing: FrameTiming, newPlace: boolean, frame: PendingFrame): void;
+  /**
+   * Comes back once all that was said to this page by now has been heard. A frame of scenes alone
+   * waits for nothing, so without this each step of the playhead would get a frame of its own, however
+   * late: a computer that takes longer over a frame than it lasts would fall further and further
+   * behind, and never get to hear of the scenes that are ready.
+   */
+  heard(): Promise<void>;
   wait: Wait;
   now(): number;
 }
@@ -65,6 +72,8 @@ export class FrameLoop {
   /** It only draws what an export asks for, which goes on another way. */
   exporting = false;
   #drawing: PendingFrame | undefined;
+  /** It is at it: drawing, or about to. */
+  #busy = false;
   #again = false;
   #preparing = false;
   /** Frames given up since the last one that was drawn. */
@@ -118,11 +127,15 @@ export class FrameLoop {
 
   async refresh(): Promise<void> {
     if (this.exporting) return;
-    if (this.#drawing) {
+    if (this.#busy) {
       this.#again = true;
       return;
     }
+    this.#busy = true;
     do {
+      this.#drawing = undefined;
+      await this.#parts.heard();
+      if (this.exporting) break;
       this.#again = false;
       const frame = new PendingFrame(this.#wanted, this);
       this.#drawing = frame;
@@ -162,6 +175,7 @@ export class FrameLoop {
       this.#abandoned = 0;
     } while (this.#again);
     this.#drawing = undefined;
+    this.#busy = false;
   }
 
   /**

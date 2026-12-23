@@ -189,6 +189,7 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
     prepare: (layer, seconds) => reads.prepare(layer, "file", video, seconds),
     giveUpFor: (seconds) => reads.giveUpFor(layers, seconds),
     drew: (timing) => drawn.push({ ...timing, at: Date.now() }),
+    heard: async () => {},
     wait(milliseconds, run) {
       const timer = setTimeout(run, milliseconds);
       return () => clearTimeout(timer);
@@ -282,6 +283,50 @@ describe("somebody moving the playhead", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(decoder.cancelled).toBeGreaterThan(0);
     expect(drawn.at(-1)?.seconds).toBe(9);
+  });
+});
+
+describe("a computer that takes longer over a frame than it lasts", () => {
+  it("skips the moments that went by meanwhile, also when frames wait for nothing", async () => {
+    // Messages wait while a frame is drawn, and each of them is a task of its own, as in a page.
+    const tasks: (() => void)[] = [];
+    const drawn: number[] = [];
+    let now = 0;
+    let told = 0;
+    const tell = () => {
+      for (; told * 33 <= now && told < 100; told += 1) {
+        const seconds = told / TIMELINE_FPS;
+        tasks.push(() => {
+          loop.seek(seconds, false);
+          void loop.refresh();
+        });
+      }
+    };
+    const loop: FrameLoop = new FrameLoop({
+      layers: () => [],
+      async draw({ seconds }) {
+        drawn.push(seconds);
+        // Longer than a frame of the timeline.
+        now += 40;
+        tell();
+        return true;
+      },
+      prepare: async () => {},
+      giveUpFor: () => [],
+      drew: () => {},
+      heard: () => new Promise((resolve) => tasks.push(resolve)),
+      wait: () => () => {},
+      now: () => now,
+    });
+    tell();
+    for (let task = tasks.shift(); task; task = tasks.shift()) {
+      task();
+      // What only waits for what is there already runs before the next task.
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    }
+    expect(drawn.at(-1)).toBeCloseTo(99 / TIMELINE_FPS);
+    // Every moment getting a frame would take 4 seconds for 3.3 seconds of the timeline.
+    expect(now).toBeLessThan(3500);
   });
 });
 

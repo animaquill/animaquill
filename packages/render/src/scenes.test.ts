@@ -674,11 +674,13 @@ describe("following the time", () => {
     const { scenes, hosts } = setup();
     const plan = planOf(layer("a"));
     scenes.handle(CONTENT);
-    scenes.follow(plan, 5);
-    scenes.handle({ type: "play", seconds: 5, at: 1000, rate: 1, jump: true });
+    // Further away than a scene gets started for.
+    scenes.follow(plan, 3);
+    scenes.handle({ type: "play", seconds: 3, at: 1000, rate: 1, jump: true });
+    expect(hosts).toHaveLength(0);
     scenes.follow(plan, 9);
     expect(hosts[0]?.seeks).toEqual([0]);
-    expect(hosts[0]?.plays[0]).toMatchObject({ frame: 0, at: 6000 });
+    expect(hosts[0]?.plays[0]).toMatchObject({ frame: 0, at: 8000 });
   });
 
   it("goes along when the clip moves while it plays: time only goes forward by itself", () => {

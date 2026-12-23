@@ -22,7 +22,7 @@ import type {
 import type { PlayedSecond } from "./health.ts";
 import type { StillFailure } from "./still.ts";
 
-export { comesUpAfter, showsAt } from "./cursor.ts";
+export { scenesNear, showsAt } from "./cursor.ts";
 export type { PlayedSecond, ScenePace, SlowLayer } from "./health.ts";
 export { layerWith, withText, type LayerChanges, type ShownText } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";

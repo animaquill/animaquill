@@ -7,6 +7,12 @@ export { isShownAt as showsAt };
 /** Longer than any file takes to open, short enough to hold only the next clip or two. */
 export const GET_READY_SECONDS = 1.5;
 
+/**
+ * A scene takes a page of its own, its fonts, its code and a first picture: a second or two, and up
+ * to five on a computer without a graphics card. While playing, the next one gets that long.
+ */
+export const SCENE_READY_SECONDS = 6;
+
 /** A jump this far ahead is cheaper by starting over at a keyframe than by decoding the way there. */
 const MAX_WALK_SECONDS = 2;
 
@@ -14,6 +20,28 @@ const MAX_WALK_SECONDS = 2;
 export function comesUpAfter(layer: RenderLayer, seconds: number): boolean {
   const { start } = rangeOf(layer);
   return start - TIME_TOLERANCE > seconds && start - seconds <= GET_READY_SECONDS;
+}
+
+/**
+ * The scenes that run at a moment: those in the picture, those that come up soon and, while playing,
+ * the next one already well before it does. Only that one: each takes memory and time from those
+ * that show, and with a quick cut there would be many.
+ */
+export function scenesNear<Layer extends RenderLayer>(
+  layers: readonly Layer[],
+  seconds: number,
+  playing: boolean,
+): readonly Layer[] {
+  const scenes = layers.filter(({ source }) => source.kind === "scene");
+  const startOf = (layer: Layer) => rangeOf(layer).start;
+  const next = playing
+    ? Math.min(...scenes.map(startOf).filter((start) => start - TIME_TOLERANCE > seconds))
+    : Infinity;
+  const until = next - seconds <= SCENE_READY_SECONDS ? next : -Infinity;
+  return scenes.filter(
+    (layer) =>
+      isShownAt(layer, seconds) || comesUpAfter(layer, seconds) || startOf(layer) === until,
+  );
 }
 
 /**
