@@ -63,7 +63,7 @@ test.describe("files and code", () => {
     await open(page, { "main.js": "let a = 1;\n" });
     await showTab(page, "files");
     await expect(row(page, "main.js")).toBeVisible();
-    await page.keyboard.press("Alt+Shift+3");
+    await showTab(page, "code");
     await expect(tab(page, "code")).toBeVisible();
     expect(asked.filter((url) => /monaco/i.test(url))).toEqual([]);
     await openFile(page, "main.js");
@@ -264,7 +264,7 @@ test.describe("files and code", () => {
     await page.getByRole("menuitem", { name: "关闭项目" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "全部保存" }).click();
-    await expect(page.getByRole("button", { name: "空白项目" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "新建项目" })).toBeVisible();
     await page.getByRole("link", { name: /^场景项目/ }).click();
     await expect(tab(page, "preview")).toBeVisible();
     await openFile(page, "a.js");
@@ -398,7 +398,7 @@ test.describe("problems", () => {
     await expect(
       status(page).getByRole("button", { name: "问题：1 个错误，0 个警告" }),
     ).toBeVisible();
-    await expect(problems(page).getByText("scenes/a/a.js")).toBeVisible();
+    await expect(problems(page).getByText("a.js", { exact: true })).toBeVisible();
     await showTab(page, "timeline");
     await showTab(page, "problems");
     await listed.click();
@@ -483,7 +483,11 @@ test.describe("saving a scene", () => {
     await status(page)
       .getByRole("button", { name: /^问题：/ })
       .click();
-    const listed = problems(page).getByRole("button", { name: /代码出错.*场景 a.*第 2 行/ });
+    // Under what it belongs to, by its name, not its path.
+    const listed = problems(page)
+      .getByRole("listitem")
+      .filter({ hasText: "场景 a" })
+      .getByRole("button", { name: /代码出错.*第 2 行/ });
     await expect(listed).toBeVisible();
     await listed.click();
     await expect(editorTab(page, "main.js")).toHaveAttribute("aria-selected", "true");

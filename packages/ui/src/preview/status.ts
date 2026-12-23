@@ -268,7 +268,8 @@ export class PreviewStatus {
   }
 
   noteProblem(clip: string, revision: string, problem: SceneProblem): void {
-    const first = this.#told.get(clip) !== revision;
+    // The same code fails the same way in every clip that shows it: said once for all of them.
+    const first = ![...this.#told.values()].includes(revision);
     this.#told.set(clip, revision);
     this.#messages.problem(clip, revision, problem, first);
   }

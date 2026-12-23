@@ -39,6 +39,12 @@
   cursor: pointer;
 }
 
+.of {
+  margin-left: 6px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
 .close {
   display: grid;
   place-items: center;

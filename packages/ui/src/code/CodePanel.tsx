@@ -5,14 +5,24 @@ import { AiObjectDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { isPage, type PageTab as PageTabItem, type ResourceTab } from "../resources/pages.ts";
 import { isDirty, type CodeDocument } from "./documents.ts";
+import { fileTitle } from "./file-title.ts";
 import { loadCodeEditor } from "./load.ts";
 import { aiGroup } from "../workbench/ai-menu.ts";
 import styles from "./CodePanel.module.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-function DocumentTab({ document, active }: { document: CodeDocument; active: boolean }) {
-  const { code, resourcePages } = useWorkbench();
+function DocumentTab({
+  document,
+  active,
+  alike,
+}: {
+  document: CodeDocument;
+  active: boolean;
+  /** Another tab has a file of the same name: this one says which scene it is of. */
+  alike: boolean;
+}) {
+  const { code, resourcePages, session } = useWorkbench();
   const { t } = useTranslation();
   const { path } = document;
   const dirty = isDirty(document);
@@ -38,6 +48,9 @@ function DocumentTab({ document, active }: { document: CodeDocument; active: boo
         onClick={() => resourcePages.showCode(path)}
       >
         {dirty ? t("code.unsavedName", { name }) : name}
+        {alike && (
+          <span className={styles.of}>{fileTitle(session.store?.getState(), path).name}</span>
+        )}
       </button>
       <AiObjectDot of={{ kind: "file", id: path }} />
       <button
@@ -105,6 +118,7 @@ function Tabs({
   active: string | undefined;
 }) {
   const { t } = useTranslation();
+  const names = tabs.flatMap((tab) => (isPage(tab) ? [] : [nameOf(tab.path)]));
   return (
     <div className={styles.tabs} role="tablist" aria-label={t("panel.code.title")}>
       {tabs.map((tab) => {
@@ -117,6 +131,7 @@ function Tabs({
             key={`code:${tab.path}`}
             document={document}
             active={page === undefined && tab.path === active}
+            alike={names.filter((name) => name === nameOf(tab.path)).length > 1}
           />
         ) : null;
       })}

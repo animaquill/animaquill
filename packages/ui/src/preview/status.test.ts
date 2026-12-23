@@ -168,14 +168,17 @@ describe("how scenes are doing", () => {
     expect(firsts(problem)).toEqual([true, true]);
   });
 
-  it("keeps count by clip, and starts over when a scene starts over", () => {
+  it("counts once for all clips of a scene, and starts over when it starts over in all", () => {
     const { status, problem } = setup();
     status.noteProblem("a", "1", said);
     status.noteProblem("b", "1", said);
     status.noteProblem("a", "1", said);
     status.noteScene("a", { state: "opening" });
     status.noteProblem("a", "1", said);
-    expect(firsts(problem)).toEqual([true, true, false, true]);
+    for (const clip of ["a", "b"]) status.noteScene(clip, { state: "opening" });
+    status.noteProblem("b", "1", said);
+    status.noteProblem("a", "1", said);
+    expect(firsts(problem)).toEqual([true, false, false, false, true, false]);
   });
 
   it("says which scenes stopped, and when that is over", () => {

@@ -9,6 +9,7 @@ import {
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { fileTitle } from "../code/file-title.ts";
 import { fixing } from "../chat/inline/asks.ts";
 import { PopupMenu } from "../parts/Menu.tsx";
 import { fixProblems, withAi } from "../workbench/ai-menu.ts";
@@ -62,7 +63,16 @@ function Fix({ problems, all }: { problems: readonly ListedProblem[]; all?: bool
   );
 }
 
-function Row({ problem, onMenu }: { problem: ListedProblem; onMenu: (menu: RowMenu) => void }) {
+function Row({
+  problem,
+  group,
+  onMenu,
+}: {
+  problem: ListedProblem;
+  /** What it stands under: not said once more in the row. */
+  group: string | undefined;
+  onMenu: (menu: RowMenu) => void;
+}) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
   const { severity, text, line, column, place, origin, action } = problem;
@@ -91,7 +101,7 @@ function Row({ problem, onMenu }: { problem: ListedProblem; onMenu: (menu: RowMe
             {t("problems.affectsOutput")}
           </span>
         )}
-        <span className={styles.origin}>{origin}</span>
+        {origin !== group && <span className={styles.origin}>{origin}</span>}
         {where !== undefined && <span className={styles.where}>{where}</span>}
       </button>
       {action && (
@@ -134,20 +144,25 @@ export function ProblemsPanel() {
         </div>
       )}
       <ul className={styles.groups} aria-label={t("panel.problems.title")}>
-        {byFile(snapshot.problems).map(([file, listed]) => (
-          <li key={file ?? ""}>
-            <div className={styles.file}>
-              <FileCode size={14} />
-              <span>{file ?? t("problems.noFile")}</span>
-              <span className={styles.count}>{listed.length}</span>
-            </div>
-            <ul>
-              {listed.map((problem) => (
-                <Row key={problem.id} problem={problem} onMenu={setMenu} />
-              ))}
-            </ul>
-          </li>
-        ))}
+        {byFile(snapshot.problems).map(([file, listed]) => {
+          const title =
+            file === undefined ? undefined : fileTitle(workbench.session.store?.getState(), file);
+          return (
+            <li key={file ?? ""}>
+              <div className={styles.file} title={file}>
+                <FileCode size={14} />
+                <span>{title?.name ?? t("problems.noFile")}</span>
+                {title?.file !== undefined && <span className={styles.part}>{title.file}</span>}
+                <span className={styles.count}>{listed.length}</span>
+              </div>
+              <ul>
+                {listed.map((problem) => (
+                  <Row key={problem.id} problem={problem} group={title?.name} onMenu={setMenu} />
+                ))}
+              </ul>
+            </li>
+          );
+        })}
       </ul>
       {menu && (
         <PopupMenu
