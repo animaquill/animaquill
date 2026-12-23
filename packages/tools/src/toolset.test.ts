@@ -50,7 +50,7 @@ import type { Tool } from "./types.ts";
  * with it, and took 75 721 (2026-11-26); 2026.22 added aq_agents_list, aq_send and aq_agents_notify,
  * for the other conversations of the project, and took 77 297 (2026-11-28); 2026.23 left out what the
  * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
- * yet, such as versions of clips, added clip.setSpeed, note.add and note.answer, gave aq_render_frames
+ * yet, such as versions of clips, added clip.setSpeed, clip.freeze, note.add and note.answer, gave aq_render_frames
  * motion and safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and
  * has it say how the timeline played, found assets by their tags, gave scene.add template and params,
  * made titles and captions one kind of clip with eight operations of their own, says when tools are

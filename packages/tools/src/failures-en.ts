@@ -79,7 +79,7 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
   "speed-range": ({ clip, speed, least, most }) =>
     `Clip ${clip} would go at ${speed}: a speed is between ${least} and ${most} (2 is twice as fast).`,
   "speed-or-duration": () =>
-    "Give either speed or duration, not both; or only reverse. A frozen clip takes only reverse.",
+    "Give speed or duration, not both. reverse alone is for clips that go at one speed: one that stands still or changes its speed needs a speed too.",
   "speed-lengths": () =>
     "One duration only fits clips that are as long as each other: give speed, or change each clip on its own.",
   type: ({ path, expects, length }) =>

@@ -1048,18 +1048,17 @@ export const OPERATION_TEXTS = {
   ],
 
   "ops.clip.setSpeed.summary":
-    "makes clips faster, slower or backwards; with ripple, captions, pictures and what follows go along",
+    "makes clips faster, slower or backwards; ripple takes what goes with them along",
   "ops.clip.setSpeed.description":
     'Changes how fast clips of video, audio, moving images, scenes and sounds play: speed is how many times as fast as the media (2 is twice as fast, 0.5 half, 1 its own speed again), or duration is how long the clips take then; one of the two. reverse plays them backwards, picture and sound, alone or with a speed. A clip starts where it did and shows the same stretch of its media, so its length changes, to a whole frame. Keyframes, and the times of its effects, go along with what it shows. Clips change only when listed: list the picture and the sound of a video together. With ripple: true everything that is not on a locked track goes along: what is over the clips, such as captions with their words and pictures, stays with what the clips show there, and what comes after moves as much as they got shorter or longer; clips that run under it, such as music and backgrounds, are not cut. rippleTracks lists the tracks that go along instead. Without ripple nothing else changes, and clips that get longer fail with overlap where others are in the way. The result gives each clip with its new times, map (seconds of the media of the first clip against seconds of the timeline), moved, resized, and short: clips whose media ends before what they should cover, with the seconds missing. Topic "howto/speed" has more.',
   "ops.clip.setSpeed.params.clips": "Clip ids (aq_timeline_read), each once; the linked clips too.",
-  "ops.clip.setSpeed.params.speed":
-    "How many times as fast as the media, 0.1 to 100; this or duration.",
+  "ops.clip.setSpeed.params.speed": "Times as fast as the media, 0.1 to 100; or duration.",
   "ops.clip.setSpeed.params.duration":
-    "How long the clips take then, in seconds as a string; with several, they have to be as long as each other now.",
+    "Seconds the clips take then; several have to be equally long.",
+  "ops.clip.setSpeed.params.reverse": "true: backwards, false: forwards.",
   "ops.clip.setSpeed.params.keys":
-    '"scale" (the default): keyframes go along with what the clip shows. "keep": those of transform, opacity, effects and volume keep their own pace.',
-  "ops.clip.setSpeed.params.ripple":
-    "true takes captions, pictures and what follows along; leave out rippleTracks for all tracks that are not locked.",
+    '"keep": keyframes of transform, opacity, effects and volume keep their pace; "scale" is the default.',
+  "ops.clip.setSpeed.params.ripple": "true takes captions, pictures and what follows along.",
   "ops.clip.setSpeed.errors.not-found":
     "There is no timeline or clip with this id, or one of rippleTracks is not on it.",
   "ops.clip.setSpeed.errors.invalid-value":
@@ -1079,18 +1078,18 @@ export const OPERATION_TEXTS = {
     },
     {
       title: "A video backwards",
-      params: { timeline: "main", clips: ["clip_interview"], reverse: true },
+      params: { timeline: "main", clips: ["clip_interview"], speed: 1, reverse: true },
     },
   ],
 
-  "ops.clip.freeze.summary":
-    "has a clip stand still on a frame: for some seconds, after which it goes on, or up to its end",
+  "ops.clip.freeze.summary": "has a clip stand still for a while, or up to its end",
   "ops.clip.freeze.description":
     "Holds the frame that a clip shows at at, a moment of the timeline within it. mode insert (the default) cuts the clip there and puts a still in between, duration seconds long; the clip goes on after it. The still is a clip of its own, with every property as it is at that moment. together lists clips that wait too, such as its sound: they are cut at the same moment, with silence in between. What comes later moves back to make room; captions and pictures that go on over that moment last longer, and music and sounds that are not in together play on. mode rest turns the rest of the clip into the still and changes nothing else. The result gives the id of the still, after (the clip that goes on), moved, resized and short, as clip.setSpeed does.",
-  "ops.clip.freeze.params.duration": "Seconds as a string, 3 by default; for insert.",
-  "ops.clip.freeze.params.together": "Clip ids that wait too: list the sound of a video.",
-  "ops.clip.freeze.params.ripple":
-    "false moves and lengthens nothing else: the track has to have room.",
+  "ops.clip.freeze.params.mode":
+    "insert (the default): it goes on after the still; rest: it does not.",
+  "ops.clip.freeze.params.duration": "Seconds, 3 by default; for insert.",
+  "ops.clip.freeze.params.together": "Clip ids that wait too, such as its sound.",
+  "ops.clip.freeze.params.ripple": "false moves nothing else: the track needs room.",
   "ops.clip.freeze.params.id": "The id of the still.",
   "ops.clip.freeze.errors.not-found":
     "There is no timeline or clip with this id, or one of rippleTracks is not on it.",
@@ -1106,7 +1105,7 @@ export const OPERATION_TEXTS = {
         clip: "clip_interview",
         at: "10",
         duration: "4",
-        together: ["clip_interview_sound"],
+        together: ["clip_voice"],
       },
     },
     {

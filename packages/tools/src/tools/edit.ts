@@ -222,7 +222,8 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
     if (refused) return refused;
     const definition = operationForAi(op);
     if (!definition || definition.ai !== "yes") {
-      const similar = mostLike(op, AI_NAMES);
+      // By letters alone, `clip.delete` is as close to `clip.freeze` as to what it means.
+      const similar = mostLike(op.replace(/\.delete$/, ".remove"), AI_NAMES);
       const meant = didYouMean(op, AI_NAMES);
       const hint = meant
         ? ` Did you mean "${meant}"?`

@@ -11,6 +11,7 @@ import type { TextTable } from "../table.ts";
  * give back stays.
  */
 export const DIRECTIVE_OVERRIDES = {
+  "params.timeline": "Timeline id (aq_project_status).",
   "tools.aq_object_read.params.response_format":
     '"detailed" (the default) gives every field as JSON; "concise" one line per object and its top-level fields.',
   "ops.clip.add.params.enter": "Transition at its start; null takes it away.",
