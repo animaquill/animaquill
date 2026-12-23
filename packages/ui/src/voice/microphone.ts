@@ -33,6 +33,8 @@ export function microphoneProblem(error: unknown): MicrophoneProblem {
     case "NotFoundError":
     case "OverconstrainedError":
       return "none";
+    case "NotSupportedError":
+      return "unsupported";
     default:
       return "busy";
   }

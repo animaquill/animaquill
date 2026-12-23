@@ -83,6 +83,8 @@ test.use({
     args: [
       "--site-per-process",
       "--use-fake-device-for-media-stream",
+      // The browser that comes with Playwright has nobody to ask, and without this no microphone.
+      "--use-fake-ui-for-media-stream",
       `--use-file-for-fake-audio-capture=${spokenFile}`,
     ],
     ...(process.env["AQ_CHROME"] && { executablePath: process.env["AQ_CHROME"] }),

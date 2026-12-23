@@ -55,6 +55,7 @@ describe("why there is no microphone", () => {
     expect(microphoneProblem(error("NotFoundError"))).toBe("none");
     expect(microphoneProblem(error("NotReadableError"))).toBe("busy");
     expect(microphoneProblem(error("AbortError"))).toBe("busy");
+    expect(microphoneProblem(error("NotSupportedError", "Not supported"))).toBe("unsupported");
   });
 });
 
