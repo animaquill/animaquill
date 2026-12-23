@@ -476,6 +476,14 @@ test.describe("a double click", () => {
     const found = content(page, "assets").getByRole("option", { selected: true });
     await expect(found).toBeFocused();
     await expect(found).toContainText("采访");
+    // Also out of a search that does not find it.
+    const search = content(page, "assets").getByRole("searchbox", { name: "搜索素材" });
+    await search.fill("场景");
+    await expect(content(page, "assets").getByRole("option", { name: /采访/ })).toHaveCount(0);
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2 + 6);
+    await expect(search).toHaveValue("");
+    await expect(found).toBeFocused();
+    await expect(found).toContainText("采访");
   });
 
   test("shows the properties of a colour", async ({ page }) => {

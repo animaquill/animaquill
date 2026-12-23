@@ -244,15 +244,21 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
     };
   }, [menu]);
 
-  // A resource shown from elsewhere comes into view, out of a closed group if it has to.
+  // A resource shown from elsewhere comes into view, out of a search that does not find it and out
+  // of a closed group if it has to.
   const revealing = useRef(false);
   useEffect(() => {
     if (!revealed || selected === undefined) return;
     revealing.current = true;
     const holds = (group: (typeof groups)[number]) =>
       group.items.some((resource) => resource.id === selected);
-    const closed = groups.filter((group) => holds(group) && collapsed.has(group.id));
-    if (closed.length > 0 && !groups.some((group) => holds(group) && !collapsed.has(group.id))) {
+    let all = groups;
+    if (query !== "" && !groups.some(holds)) {
+      all = browse(resources, { query: "", grouping, recent, types, firstType });
+      if (all.some(holds)) setQuery("");
+    }
+    const closed = all.filter((group) => holds(group) && collapsed.has(group.id));
+    if (closed.length > 0 && !all.some((group) => holds(group) && !collapsed.has(group.id))) {
       habits.setCollapsed(tab, (closed[0] as (typeof groups)[number]).id, false);
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only when it is shown again
