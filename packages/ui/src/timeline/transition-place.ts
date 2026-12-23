@@ -441,6 +441,9 @@ export function dropCalls(
 /** Why the clips selected cannot take transitions at all. */
 export type Blocked = "locked" | "caption";
 
+/** Two clips that touch, with the track they are on. */
+type Pair = readonly [Row, ClipBox, ClipBox];
+
 /** What a click on a transition in the tab is about: what is selected on the timeline. */
 export type AttachContext =
   | { readonly kind: "nothing" }
@@ -463,10 +466,37 @@ export type AttachContext =
       /** Those that can take transitions, in time order on each track. */
       readonly boxes: readonly ClipBox[];
       /** Selected clips that follow each other on a track, with nothing in between. */
-      readonly pairs: readonly (readonly [Row, ClipBox, ClipBox])[];
+      readonly pairs: readonly Pair[];
+      /** Without any: the cut that one clip by itself has with the one after it, or before it. */
+      readonly beside: readonly Pair[];
       /** Why none of them can, when none can. */
       readonly blocked: Blocked | undefined;
     };
+
+/**
+ * The cut of one clip with what is right after it, or else right before it, where a transition can
+ * go. A picture and the sound linked to it are one clip to people, and each has its own.
+ */
+function cutsBeside(model: TimelineModel, boxes: readonly ClipBox[]): readonly Pair[] {
+  const [first, ...others] = boxes;
+  if (!first || others.some(({ clip }) => !clip.link || clip.link !== first.clip.link)) return [];
+  if (new Set(boxes.map(({ id }) => model.rowOfClip.get(id))).size < boxes.length) return [];
+  return boxes.flatMap((box) => {
+    const row = model.rowOfClip.get(box.id);
+    if (!row) return [];
+    const at = row.clips.indexOf(box);
+    const [before, after] = [row.clips[at - 1], row.clips[at + 1]];
+    const cuts: Pair[] = [
+      ...(after && touching(box, after) ? [[row, box, after] as const] : []),
+      ...(before && touching(before, box) ? [[row, before, box] as const] : []),
+    ];
+    return cuts.filter(([, from, to]) => canJoin(model, row, from, to)).slice(0, 1);
+  });
+}
+
+/** Where a click puts a transition that goes between two clips. */
+const pairsOf = ({ pairs, beside }: Extract<AttachContext, { kind: "clips" }>) =>
+  pairs.length > 0 ? pairs : beside;
 
 /** What a click on a transition would be about, from what is selected. */
 export function attachContext(
@@ -514,7 +544,7 @@ export function attachContext(
     }
   }
   const boxes: ClipBox[] = [];
-  const pairs: (readonly [Row, ClipBox, ClipBox])[] = [];
+  const pairs: Pair[] = [];
   for (const [row, ids] of byRow) {
     let before: ClipBox | undefined;
     for (const box of row.clips) {
@@ -531,6 +561,7 @@ export function attachContext(
     kind: "clips",
     boxes,
     pairs,
+    beside: pairs.length === 0 ? cutsBeside(model, boxes) : [],
     blocked: boxes.length > 0 ? undefined : (blocked ?? "locked"),
   };
 }
@@ -579,7 +610,7 @@ export function attachProblem(
       return fits(context.join.from) ? undefined : otherMedia;
     case "clips": {
       if (use === "join") {
-        const joinable = context.pairs.filter(
+        const joinable = pairsOf(context).filter(
           ([row, from, to]) => model && canJoin(model, row, from, to),
         );
         if (joinable.some(([row]) => fitsRow(pick, row))) return undefined;
@@ -612,7 +643,8 @@ const canJoin = (model: TimelineModel, row: Row, from: ClipBox, to: ClipBox) =>
  * What a click on a transition does with what is selected, as commands of one step: a transition
  * that is selected becomes it, as long as it was; the clips selected get one that comes in at their
  * start and one that goes out at their end, and each pair of them that touch gets one that goes
- * between them there.
+ * between them there. One clip by itself gets
+ * that at its cut with the next one, or with the one before.
  */
 export function attachCalls(
   model: TimelineModel,
@@ -635,7 +667,7 @@ export function attachCalls(
         : [replaceJoinCall(model, context.join.id, pick)];
     case "clips":
       if (use === "join") {
-        const calls = context.pairs.flatMap(([row, from, to]) => {
+        const calls = pairsOf(context).flatMap(([row, from, to]) => {
           const made = fitsRow(pick, row) ? joinCall(model, row, from, to, pick) : undefined;
           return made ? [made.call] : [];
         });

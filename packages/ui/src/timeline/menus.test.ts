@@ -82,6 +82,7 @@ async function setup() {
     openProperties: vi.fn(),
     soundFailed: vi.fn<(clip: ClipState) => boolean>(() => false),
     retrySound: vi.fn(),
+    pickColor: vi.fn(),
   } satisfies MenuSite;
   const row = (id = video) => editor.model!.rows.find((each) => each.id === id)!;
   const box = (id: string) => editor.model!.boxes.get(id)!;
@@ -112,7 +113,7 @@ describe("the menu of a clip", () => {
     expect(ids(menu)).toEqual([
       ["cut", "copy", "delete", "rippleDelete"],
       ["splitHere"],
-      ["renameClip", "toggleEnabled"],
+      ["renameClip", "color", "toggleEnabled"],
       ["properties"],
     ]);
     expect(menu.flat().every(({ disabled }) => disabled === undefined)).toBe(true);
@@ -167,6 +168,15 @@ describe("the menu of a clip", () => {
     expect(main().clips["b"]?.start).toBe("0");
     choose(menuOf("b"), "delete");
     expect(main().clips["c"]?.start).toBe("2");
+  });
+
+  it("has the color of clips that are only a color", async () => {
+    const { add, menuOf, editor, site } = await setup();
+    add("a", 0, 2);
+    add("b", 2, 2);
+    editor.selectAll();
+    choose(menuOf("a"), "color");
+    expect(site.pickColor).toHaveBeenCalledExactlyOnceWith(["a", "b"]);
   });
 
   it("turns clips off, and on again", async () => {

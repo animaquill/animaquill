@@ -576,6 +576,21 @@ describe("moving", () => {
     expect(store.revision).toBe(revision + 1);
   });
 
+  it("says that clips are on the move, not that an edge of one is trimmed", async () => {
+    const { editor, addClip, at } = await setup();
+    addClip("a", 2, 2);
+    editor.press(at(3));
+    expect(editor.isMovingClips).toBe(false);
+    editor.drag(at(6));
+    expect(editor.isMovingClips).toBe(true);
+    editor.cancelDrag();
+    const edge = { ...at(4), x: at(4).x - 2 };
+    editor.press(edge);
+    editor.drag(at(5));
+    expect(editor.preview?.clips?.get("a")?.end).toBeGreaterThan(4.5);
+    expect(editor.isMovingClips).toBe(false);
+  });
+
   it("lands on a frame", async () => {
     const { addClip, at, clip, drag, editor } = await setup();
     editor.toggleSnapping();
@@ -1851,6 +1866,18 @@ describe("transitions from their tab", () => {
     expect(main().clips["c"]).not.toHaveProperty("exit");
   });
 
+  it("between two clips go on the cut of one selected clip with the next, or else the one before", async () => {
+    const { editor, main, store } = await clips();
+    const between = () => Object.values(main().joins ?? {}).map(({ from, to }) => [from, to]);
+    for (const id of ["a", "b"]) {
+      editor.selectOnly(id);
+      expect(editor.attachContext).toMatchObject({ kind: "clips", pairs: [] });
+      expect(editor.attachTransition(push, "join")).toMatchObject({ joins: 1 });
+      expect(between()).toEqual([["a", "b"]]);
+      store.undo();
+    }
+  });
+
   it("go on each of several clips, and between those that touch, in one step", async () => {
     const { editor, main, store } = await clips();
     editor.selectOnly("a");
@@ -2815,7 +2842,8 @@ describe("changing the project from the keyboard and menus", () => {
   });
 
   describe("adding a colour", () => {
-    it("goes to the playhead on the first track, and the playhead moves past it", async () => {
+    // So that it shows, and its color can change right there.
+    it("goes to the playhead on the first track, and the playhead stays at its start", async () => {
       const { editor, main, video, selection } = await setup();
       editor.seek(30);
       editor.addColorClip();
@@ -2823,18 +2851,42 @@ describe("changing the project from the keyboard and menus", () => {
       expect(added?.track).toBe(video);
       expect(added?.start).toBe("1");
       expect(added?.duration).toBe("5");
-      expect(editor.frame).toBe(180);
+      expect(editor.frame).toBe(30);
       expect(selection()).toEqual([added?.id]);
     });
 
-    it("makes a row of clips when repeated", async () => {
+    it("goes on a track above where there is one already, and takes nothing away", async () => {
       const { editor, main } = await setup();
       editor.addColorClip();
       editor.addColorClip();
+      const added = Object.values(main().clips);
+      expect(added.map(({ start }) => start)).toEqual(["0", "0"]);
+      expect(new Set(added.map(({ track }) => track)).size).toBe(2);
+    });
+
+    it("changes on all of the selected ones in one step, and shows on the way", async () => {
+      const { editor, main, store } = await setup();
       editor.addColorClip();
-      const starts = Object.values(main().clips).map(({ start }) => start);
-      expect(starts.toSorted()).toEqual(["0", "10", "5"]);
-      expect(editor.model?.duration).toBe(15);
+      editor.addColorClip();
+      const ids = Object.keys(main().clips);
+      const colors = () =>
+        ids.map((id) => {
+          const source = main().clips[id]?.source;
+          return source?.kind === "color" ? source.color : undefined;
+        });
+      const before = colors();
+      editor.selectAll();
+      expect(editor.selectedColors?.clips.toSorted()).toEqual(ids.toSorted());
+      expect(editor.selectedColors?.color).toBeUndefined();
+      editor.showClipColor(ids, "#123456");
+      expect(editor.shownColor?.color).toBe("#123456");
+      expect(colors()).toEqual(before);
+      editor.setClipColor(ids, "#123456");
+      expect(colors()).toEqual(["#123456", "#123456"]);
+      expect(editor.shownColor).toBeUndefined();
+      expect(editor.selectedColors?.color).toBe("#123456");
+      store.undo();
+      expect(colors()).toEqual(before);
     });
 
     it("uses different colours", async () => {
@@ -2939,6 +2991,8 @@ describe("changing the project from the keyboard and menus", () => {
       for (let frame = 1; frame < 200; frame += 3) {
         editor.seek(frame);
         editor.addColorClip();
+        // The playhead stays at the start of the first one, and the next goes to its end.
+        editor.seek(frame + 150);
         editor.addColorClip();
         expect(Object.keys(main().tracks)).toHaveLength(2);
         expect(Object.values(main().clips).every(({ track }) => track === video)).toBe(true);
@@ -2966,6 +3020,7 @@ describe("changing the project from the keyboard and menus", () => {
       editor.addColorClip();
       const [added] = Object.values(main().clips);
       expect(added?.duration).toBe("5.005");
+      editor.seek(150);
       editor.addColorClip();
       const starts = Object.values(main().clips).map(({ start }) => start);
       expect(starts).toContain("5.005");
@@ -6436,17 +6491,17 @@ describe("following the playhead", () => {
         step();
         expect(editor.frame, name).toBe(45);
       }
-      // A new clip goes at the playhead, which goes to its end as a step, and nowhere else.
+      // A new clip goes at the playhead, which stays at its start.
       editor.addColorClip();
-      expect(editor.frame).toBe(45 + 150);
+      expect(editor.frame).toBe(45);
       // Dragging a clip into the edge scrolls only the view, and nothing else while it lasts.
       const press = at(1.5);
       editor.press(press);
       editor.drag({ ...press, x: WIDTH - 5 });
       for (let step = 0; step < 10; step += 1) editor.scrollDuringDrag(press, 50, 0);
-      expect(editor.frame).toBe(195);
+      expect(editor.frame).toBe(45);
       clock.pass(300);
-      expect(editor.frame).toBe(195);
+      expect(editor.frame).toBe(45);
     });
 
     it("leaves the view where a drag took it, with the playhead in its middle", async () => {

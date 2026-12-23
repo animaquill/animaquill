@@ -44,6 +44,8 @@ import type { AiMark } from "../workbench/ai-presence.ts";
 
 const CLIP_RADIUS = 2;
 const NAME_BAND_MIN_CLIP = 40;
+/** How far above and below its middle the name of a clip can be clicked. */
+const NAME_REACH = 9;
 /** The corners of what is behind the pictures, which has the band with the name on top of it. */
 const BED_CORNERS = [0, 0, CLIP_RADIUS, CLIP_RADIUS];
 const PICTURES_MIN_WIDTH = 16;
@@ -303,6 +305,20 @@ export class TimelinePainter extends StagePainter {
     this.#sources = sources;
   }
 
+  /** Where the names of clips are now, by clip: from left to right, and their middle. */
+  readonly #names = new Map<
+    string,
+    { readonly from: number; readonly to: number; readonly y: number }
+  >();
+
+  /** The clip whose name is at a place, the words themselves and not the rest of the clip. */
+  nameAt({ x, y }: { readonly x: number; readonly y: number }): string | undefined {
+    for (const [id, name] of this.#names) {
+      if (x >= name.from && x <= name.to && Math.abs(y - name.y) <= NAME_REACH) return id;
+    }
+    return undefined;
+  }
+
   protected paint(): void {
     const { model, width, height, pixelsPerSecond } = this.#editor;
     // Behind another tab there is nothing to paint on, and no scale to work out positions with.
@@ -311,6 +327,7 @@ export class TimelinePainter extends StagePainter {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.fillStyle = this.theme.background;
     context.fillRect(0, 0, width, height);
+    this.#names.clear();
     if (!model) return;
     context.font = `${12 * this.theme.fontScale}px ${this.theme.font}`;
     context.textBaseline = "middle";
@@ -1428,6 +1445,7 @@ export class TimelinePainter extends StagePainter {
     }
     context.fillStyle = color;
     context.fillText(label, x, y);
+    if (length > 0) this.#names.set(box.id, { from: x - glyphRoom, to: x + length, y });
     // Linked clips have their names underlined, as in Premiere.
     const link = box.clip.link;
     if (length > 0 && link !== undefined && (model?.links.get(link)?.length ?? 0) > 1) {

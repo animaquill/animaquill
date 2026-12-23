@@ -20,10 +20,17 @@ export const mediaOfEffect = (type: string): EffectMedia =>
   builtInEffect(type)?.media.includes("sound") ? "sound" : "picture";
 
 /**
- * What an effect of sound put on from the interface starts with, so that it is heard at once: the
- * format's defaults change nothing (a reverb all dry, a compressor at 1:1). An equalizer stays flat.
+ * What an effect put on from the interface starts with, so that people see or hear it at once: the
+ * format's defaults change nothing (a blur of 0, a reverb all dry, a compressor at 1:1), and those
+ * are what `effect.add` gives without values. An equalizer stays flat.
  */
 export const STARTING_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  brightness: { brightness: 0.2 },
+  contrast: { contrast: 0.2 },
+  saturation: { saturation: 0.3 },
+  temperature: { temperature: 0.3 },
+  blur: { radius: 12 },
+  crop: { left: 0.1, top: 0.1, right: 0.1, bottom: 0.1 },
   reverb: { mix: 0.2 },
   compressor: { threshold: -18, ratio: 4 },
 };

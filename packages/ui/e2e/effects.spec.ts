@@ -156,11 +156,15 @@ test("go on once more with each click, and say so where they went", async ({ pag
   await page.keyboard.down("Shift");
   await page.mouse.click(...xy(await onClip(page, 1)));
   await page.keyboard.up("Shift");
+  // It lights up for less than a second, so somebody has to look from before the click.
+  // In plain CSS: finding by role over and over keeps the page from getting on.
+  const first = `[aria-label="时间轴片段"] [role="option"][data-flash="true"]:not([role="option"] ~ *)`;
+  const lit = content(page, "timeline").locator(first).waitFor({ state: "attached" });
   await item(page, "模糊").click();
   // The effect says on how many clips it went, and the clips light up for a moment.
   await expect(item(page, "模糊")).toContainText("已加到 2 个片段");
   await expect(panel(page).getByRole("status")).toHaveText("模糊已加到 2 个片段");
-  await expect(clips(page).nth(0)).toHaveAttribute("data-flash", "true");
+  await lit;
   await content(page, "timeline").screenshot(shot("effects-flash.png"));
   await panel(page).screenshot(shot("effects-added.png"));
   await expect(clips(page).nth(0)).not.toHaveAttribute("data-flash");
@@ -333,8 +337,6 @@ test("work for a time of the clip, which their bar under the clip and the proper
 });
 
 test.describe("in the properties tab", () => {
-  test.use({ trying: false });
-
   async function withThree(page: Page) {
     await importClips(page, 4, [
       {

@@ -33,6 +33,8 @@ export interface MenuSite {
   /** Whether code could not make the sound of a clip, and trying again. */
   readonly soundFailed: (clip: ClipState) => boolean;
   retrySound(clip: ClipState): void;
+  /** Opens the color of clips that are only a color, where people pointed. */
+  pickColor(clips: readonly string[]): void;
 }
 
 type Item = MenuItem | undefined | false;
@@ -103,7 +105,7 @@ export function clipMenu(site: MenuSite, box: ClipBox, row: Row, frame: number):
     };
     return groupsOf([copy], [unlock], [propertiesItem(site)]);
   }
-  const { linkAction, enableAction, clipToRename } = editor;
+  const { linkAction, enableAction, clipToRename, selectedColors } = editor;
   const trims: MenuItem = {
     id: "trim",
     label: t("timeline.menu.trim"),
@@ -143,6 +145,11 @@ export function clipMenu(site: MenuSite, box: ClipBox, row: Row, frame: number):
         withKey(site, "renameClip", t("timeline.menu.rename"), () =>
           editor.renameClip(clipToRename),
         ),
+      selectedColors && {
+        id: "color",
+        label: t("timeline.pickColor"),
+        run: () => site.pickColor(selectedColors.clips),
+      },
       enableAction &&
         withKey(site, "toggleEnabled", t(`timeline.menu.${enableAction}`), () =>
           editor.toggleEnabled(),

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { clipDrag } from "../chat/inline/clip-drag.ts";
 import { onAppearanceChange, sizeScale } from "../theme/watch.ts";
 import type { AiMark } from "../workbench/ai-presence.ts";
 import { aiText } from "../workbench/ai-words.ts";
@@ -251,6 +252,11 @@ export function useStage(
     scrolling.current = undefined;
     const pointer = lastPointer.current;
     if (!pointer || !editor.isDragging) return;
+    // Held over the box of the chat, outside: nothing here moves meanwhile.
+    if (clipDrag.over()) {
+      scrolling.current = requestAnimationFrame((next) => scrollWhileNearEdge(next));
+      return;
+    }
     const seconds = (now - before) / 1000;
     const speed = (distance: number) =>
       Math.max(0, Math.min(1, distance / SCROLL_ZONE)) * SCROLL_SPEED * seconds;

@@ -154,6 +154,17 @@ function sameHeld(a: TimelineEditor["held"], b: TimelineEditor["held"]): boolean
   return true;
 }
 
+/** A plan with clips of one color in the one that people are trying on them. */
+function inColor(plan: RenderPlan, shown: TimelineEditor["shownColor"]): RenderPlan {
+  if (!shown) return plan;
+  const layers = plan.layers.map((layer) =>
+    layer.source.kind === "color" && shown.clips.has(layer.id)
+      ? { ...layer, source: { ...layer.source, color: shown.color } }
+      : layer,
+  );
+  return { ...plan, layers };
+}
+
 /** A plan with something on top of it, for the compositor to start from. */
 export function withShown(
   plan: RenderPlan,
@@ -557,12 +568,14 @@ export class PreviewLink {
     const state = this.#store.getState();
     this.#planned = state;
     // Clips that a drag holds show where it holds them, see `TimelineEditor.held`.
-    const held = this.#timeline.held;
+    const { held, shownColor } = this.#timeline;
     this.#held = held;
     // What people hold over a clip or a cut shows there before they let go.
     const tried = this.#timeline.tried;
     this.#tried = tried;
-    const plan = buildRenderPlan(tried?.state ?? state, model.id, undefined, held?.clips);
+    this.#shownColor = shownColor;
+    const built = buildRenderPlan(tried?.state ?? state, model.id, undefined, held?.clips);
+    const plan = built && inColor(built, shownColor);
     if (!plan) return;
     const full = { width: plan.width, height: plan.height };
     const drawn = drawSize({ full, quality: this.#quality.getSnapshot().scale, moving: false });
@@ -619,15 +632,18 @@ export class PreviewLink {
   #held: TimelineEditor["held"];
   /** What was held over the timeline when the plan was made, see `TimelineEditor.tried`. */
   #tried: TimelineEditor["tried"];
+  /** The color people were trying when the plan was made, see `TimelineEditor.shownColor`. */
+  #shownColor: TimelineEditor["shownColor"];
   /** When the compositor last heard what time it is, while time goes on. */
   #playingSince: number | undefined;
 
   #sendTime = (): void => {
-    const { model, shownFrame: frame, playbackStart, held, tried } = this.#timeline;
+    const { model, shownFrame: frame, playbackStart, held, tried, shownColor } = this.#timeline;
     if (!this.#ready || !model) return;
     // A drag that holds clips somewhere shows them there, at the edit it is about, and once it
     // lets go the plan of the project and the playhead come back.
-    if (!sameHeld(held, this.#held) || tried !== this.#tried) this.#sendPlan();
+    if (!sameHeld(held, this.#held) || tried !== this.#tried || shownColor !== this.#shownColor)
+      this.#sendPlan();
     const shown = held ?? tried;
     // Moving the playhead while playing starts playing over from there.
     const { playing: moving, rate } = this.#timeline.getSnapshot();

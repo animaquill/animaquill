@@ -498,6 +498,12 @@ export interface AiAway {
   readonly side: "left" | "right" | "up" | "down";
 }
 
+/** Clips of one color as people try another one on them. */
+export interface ShownColor {
+  readonly clips: ReadonlySet<string>;
+  readonly color: string;
+}
+
 /** What React shows. The view changes far more often and goes through `subscribeView`. */
 export interface TimelineSnapshot {
   readonly model: TimelineModel | undefined;
@@ -3639,8 +3645,7 @@ export class TimelineEditor implements TouchTarget {
 
   /**
    * Adds a colour where it fits without taking anything away: at the given place, or else at the
-   * playhead on the first track with room. The playhead moves past it, so that the next one
-   * follows on.
+   * playhead on the first track with room. The playhead is at its start then, so that it shows.
    */
   addColorClip(place?: { readonly row: Row; readonly seconds: number }): void {
     const { model } = this;
@@ -3674,7 +3679,52 @@ export class TimelineEditor implements TouchTarget {
     ]);
     if (!added) return;
     this.#select(new Set([id]));
-    this.seek(frameAt(toSeconds(add(start, duration)), rate));
+    this.seek(frameAt(toSeconds(start), rate));
+  }
+
+  /* The color of clips that are only a color. */
+
+  #shownColor: ShownColor | undefined;
+
+  /** What people are picking for clips of one color, which the preview shows before it is written. */
+  get shownColor(): ShownColor | undefined {
+    return this.#shownColor;
+  }
+
+  /** The selected clips of one color, when all of them are, and the color where they agree on it. */
+  get selectedColors(): { readonly clips: readonly string[]; readonly color?: string } | undefined {
+    const { model } = this;
+    const clips = this.#changeable(this.#snapshot.selection, model);
+    const colors = clips.map((id) => {
+      const source = model?.boxes.get(id)?.clip.source;
+      return source?.kind === "color" ? String(source.color) : undefined;
+    });
+    const [color] = colors;
+    if (color === undefined || colors.includes(undefined)) return undefined;
+    return colors.every((one) => one === color) ? { clips, color } : { clips };
+  }
+
+  /** Shows clips of one color in another one, up to however often: `setClipColor` writes it. */
+  showClipColor(clips: readonly string[], color: string | undefined): void {
+    this.#shownColor =
+      color === undefined
+        ? undefined
+        : { clips: new Set(this.#changeable(clips, this.model)), color };
+    this.#viewEmitter.emit();
+  }
+
+  /** Gives clips of one color another one, all in one step. */
+  setClipColor(clips: readonly string[], color: string): boolean {
+    const { model } = this;
+    const calls = this.#changeable(clips, model).flatMap((clip) => {
+      const source = model?.state.clips[clip]?.source;
+      if (!model || source?.kind !== "color" || source.color === color) return [];
+      const params = { timeline: model.id, clip, changes: { source: { ...source, color } } };
+      return [{ type: "clip.update", params }];
+    });
+    const done = calls.length > 0 && this.#run(calls);
+    this.showClipColor([], undefined);
+    return done;
   }
 
   #videoRowsFirstToLast(model: TimelineModel): readonly Row[] {
@@ -4524,6 +4574,11 @@ export class TimelineEditor implements TouchTarget {
     return this.#gesture !== undefined;
   }
 
+  /** Whether the drag takes clips somewhere, not one that trims, slips, slides or rolls them. */
+  get isMovingClips(): boolean {
+    return this.#gesture instanceof MoveGesture && this.#preview?.clips !== undefined;
+  }
+
   /** The cursor while dragging. */
   get dragCursor(): string {
     if (this.#preview?.copying) return "copy";
@@ -4538,7 +4593,12 @@ export class TimelineEditor implements TouchTarget {
   get heldObjects(): readonly ObjectRef[] {
     const { model } = this;
     const preview = this.#preview;
-    if (!preview || !model || !this.#gesture) return [];
+    if (!model) return [];
+    if (!preview || !this.#gesture) {
+      // A color that people are picking for clips, which is not written yet.
+      const colored = [...(this.#shownColor?.clips ?? [])];
+      return colored.map((id) => ({ kind: "clip" as const, id, timeline: model.id }));
+    }
     const clips = new Set<string>(preview.copying ? [] : preview.clips?.keys());
     for (const clip of preview.held?.clips.keys() ?? []) clips.add(clip);
     if (preview.transition) clips.add(preview.transition.clip);

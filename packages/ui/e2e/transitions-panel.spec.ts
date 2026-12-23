@@ -194,6 +194,19 @@ test("go where they are dropped, which lights up first, and nowhere else", async
   await expect(properties(page).getByText("红 → 绿")).toHaveCount(0);
 });
 
+test("one selected clip takes one between two on the cut next to it", async ({ page }) => {
+  await open(page);
+  await page.mouse.click(...xy(await onClip(page, 0, 0.5)));
+  await item(page, "叠化").click();
+  await expect(panel(page).getByRole("status")).not.toHaveText(/衔接转场要拖到/);
+  const seam = await onTop(page, 0, 1);
+  await chooseAt(page, { x: seam.x - 2, y: seam.y });
+  await expect(properties(page).getByRole("region", { name: "叠化" })).toBeVisible();
+  await expect(properties(page).getByText("红 → 绿")).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(properties(page).getByRole("region", { name: "叠化" })).toHaveCount(0);
+});
+
 test("go on what is selected with a click: in at the start, out at the end, between two", async ({
   page,
 }) => {
@@ -715,7 +728,9 @@ test("have what they say people can set, without keys, which the picture shows",
   await expect(dip).toBeVisible();
   await goTo(page, "0:09/28");
   await expect.poll(async () => near(await pixelAt(page, 0.5, 0.5), [0, 0, 30])).toBe(true);
-  await dip.getByRole("group", { name: "颜色" }).locator("input[type=color]").fill("#ffffff");
+  const color = dip.getByRole("group", { name: "颜色" }).getByRole("textbox", { name: "颜色" });
+  await color.fill("#ffffff");
+  await color.press("Enter");
   await expect.poll(async () => near(await pixelAt(page, 0.5, 0.5), [225, 225, 255])).toBe(true);
   await expect(dip.getByRole("group", { name: "闪的时长占比" })).toBeVisible();
   await dip.screenshot(shot("transition-dip-properties.png"));
