@@ -49,10 +49,10 @@ import type { Tool } from "./types.ts";
  * for the other conversations of the project, and took 77 297 (2026-11-28); 2026.23 left out what the
  * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
  * yet, such as versions of clips, added note.add and note.answer, gave aq_render_frames motion and
- * safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, found assets by
- * their tags, and says when tools are of use, how times are given, and that AGENTS.md holds the
- * notes of the project. It took 79 447 (2026-12-23). It is a ceiling, so that the list does not
- * grow unnoticed.
+ * safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and has it say
+ * how the timeline played, found assets by their tags, and says when tools are of use, how times are
+ * given, and that AGENTS.md holds the notes of the project. It took 79 446 (2026-12-23). It is a
+ * ceiling, so that the list does not grow unnoticed.
  */
 const MOST_CHARACTERS = 79_450;
 

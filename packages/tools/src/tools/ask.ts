@@ -15,7 +15,7 @@ import { offsetOf, paged } from "../page.ts";
 import { problemLines } from "../problems-en.ts";
 import { PARAM } from "../texts/index.ts";
 import type { ToolDefinition } from "../tool.ts";
-import type { ToolResult } from "../types.ts";
+import type { ToolResult, PlaybackCause, PlaybackFacts } from "../types.ts";
 
 /** How many steps a plan has at most. */
 export const MOST_PLAN_STEPS = 20;
@@ -206,6 +206,85 @@ function ranText(run: CodeRun | undefined, kind: RunKind, canRun: boolean): stri
 /** So many scenes and sounds that did not run get a line of their own. */
 const MOST_MISSED = 20;
 
+/** Seconds as people read them: no more digits than a frame needs. */
+const secondsText = (seconds: number) => String(Math.round(seconds * 100) / 100);
+
+const rangeText = ({ from, to }: { readonly from: number; readonly to: number }) =>
+  `${secondsText(from)}-${secondsText(to)} s`;
+
+/** How many stretches at most, each of a line for each thing to blame. */
+const MOST_STRETCHES = 20;
+
+function causeText(
+  cause: PlaybackCause,
+  frames: PlaybackFacts["stretches"][number]["frames"],
+): string {
+  const { kind } = cause;
+  if (kind === "scene") {
+    return `scene ${cause.scene} drew ${cause.drawn} of ${cause.wanted} frames a second in the preview (clip ${cause.clip})`;
+  }
+  if (kind === "stopped") return `scene ${cause.scene} stopped running (clip ${cause.clip})`;
+  if (kind === "missing" || kind === "undecodable") {
+    const why = kind === "missing" ? "its file is missing" : "this browser cannot decode its file";
+    return `asset ${cause.asset} does not play: ${why} (clip ${cause.clip})`;
+  }
+  const shown = frames
+    ? `the preview showed ${frames.drawn} of ${frames.asked} frames a second`
+    : "the preview dropped frames";
+  if (kind === "decode") {
+    return `${shown}: decoding asset ${cause.asset} is too slow (clip ${cause.clip})`;
+  }
+  return cause.clip === undefined
+    ? `${shown}: drawing the picture is too slow, with no single clip behind it`
+    : `${shown}: drawing clip ${cause.clip} is too slow`;
+}
+
+/**
+ * How the timeline in the editor played, as far as it did: only what did not play well. A scene that
+ * stopped is on the list of problems with its error, so `told` leaves it out here.
+ */
+function playbackLines(facts: PlaybackFacts, told: (scene: string) => boolean): string[] {
+  const { timeline, unplayed, unclear } = facts;
+  const stretches = facts.stretches
+    .map((stretch) => ({
+      ...stretch,
+      causes: stretch.causes.filter((cause) => cause.kind !== "stopped" || !told(cause.scene)),
+    }))
+    .filter(({ causes }) => causes.length > 0);
+  const lines = stretches
+    .slice(0, MOST_STRETCHES)
+    .flatMap((stretch) =>
+      stretch.causes.map((cause) => `${rangeText(stretch)}: ${causeText(cause, stretch.frames)}`),
+    );
+  const more = stretches.length - MOST_STRETCHES;
+  if (more > 0)
+    lines.push(
+      `${more} more stretches after ${secondsText(stretches[MOST_STRETCHES - 1]?.to ?? 0)} s`,
+    );
+  const listOf = (ranges: PlaybackFacts["unplayed"]) => {
+    const listed = ranges.slice(0, MOST_STRETCHES).map(rangeText);
+    if (ranges.length > listed.length) listed.push(`${ranges.length - listed.length} more`);
+    return listed.join(", ");
+  };
+  if (unplayed.length > 0) lines.push(`not played yet: ${listOf(unplayed)}`);
+  // Said as well, or it would pass for time that went well.
+  if (unclear.length > 0) {
+    lines.push(
+      `played but not measured (playing had just started, or the editor was held up): ${listOf(unclear)}`,
+    );
+  }
+  if (stretches.some(({ causes }) => causes.some(({ kind }) => kind === "scene")))
+    lines.push('what costs time in a scene: aq_guide topic "howto/scene-performance"');
+  const nothing =
+    facts.stretches.length > 0
+      ? "no dropped frames seen besides the scenes that stopped, listed above"
+      : "no dropped frames seen";
+  return [
+    `playback of timeline ${timeline} in the preview:${lines.length > 0 ? "" : ` ${nothing}`}`,
+    ...lines.map((line) => `  ${line}`),
+  ];
+}
+
 export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
   name: "aq_check_run",
   title: "Check the project",
@@ -298,6 +377,14 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
       const owner = problem.source === "runtime" ? ownerOf(problem) : undefined;
       return isNow && owner && !isNow(owner) ? "from the code before its last change" : undefined;
     };
+    // About the timeline as a whole, so not where only some of the problems are asked for.
+    const isAll = args.subject === undefined && args.severity === undefined && offset === 0;
+    const playback = wantsProblems && isAll ? host.playback?.() : undefined;
+    const isTold = (scene: string) =>
+      listed.some((problem) => {
+        const owner = problem.source === "runtime" ? ownerOf(problem) : undefined;
+        return owner?.kind === "scene" && owner.id === scene;
+      });
     const items = listed.flatMap((problem) =>
       problemLines(state, problem, before(problem)).join("\n"),
     );
@@ -308,6 +395,7 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
       offset,
       limit: args.limit ?? call.limits.problems,
       title: (first, last, total) => `problems ${first}-${last} of ${total}:`,
+      ...(playback && { tail: playbackLines(playback, isTold) }),
       data: {
         problems: listed.map(({ id, code, severity }) => ({ id, code, severity })),
         subjects,

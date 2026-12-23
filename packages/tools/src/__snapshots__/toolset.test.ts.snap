@@ -55,6 +55,7 @@ howto/choose-transition — which transition when: hard cuts first, then dissolv
 howto/effects — effects: the list of a clip, the built-in effects, and their parameters as properties
 howto/assets — assets: finding them, their names and tags, swapping one for another, taking them out
 howto/scene-code — scene and sound code: files and folders, what the code reaches, and how it meets the editor
+howto/scene-performance — scenes that are too slow for the preview: what aq_check_run says of playback, what costs time in a scene, and how to draw less
 howto/frames — seeing the picture: aq_render_frames, what its list measures, regions and comparisons
 howto/notes — notes: what the user points at and asks for, answering one, and asking the user
 howto/mixing — mixing: the way sound goes, the effects of sound and their parameters, the master

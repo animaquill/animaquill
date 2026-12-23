@@ -55,6 +55,38 @@ export interface SentMessage {
   readonly selection?: SelectionFacts;
 }
 
+/** Something to blame for a stretch that does not play well, with the clip where it is one. */
+export type PlaybackCause =
+  | {
+      readonly kind: "scene";
+      readonly scene: string;
+      readonly clip: string;
+      /** Pictures a second. */
+      readonly drawn: number;
+      readonly wanted: number;
+    }
+  | { readonly kind: "decode"; readonly asset: string; readonly clip: string }
+  | { readonly kind: "draw"; readonly clip?: string }
+  | { readonly kind: "missing" | "undecodable"; readonly asset: string; readonly clip: string }
+  | { readonly kind: "stopped"; readonly scene: string; readonly clip: string };
+
+/** How a timeline plays in the preview, as far as it played. Times are seconds. */
+export interface PlaybackFacts {
+  readonly timeline: string;
+  /** What does not play well, in order. Everything else did, apart from the last two. */
+  readonly stretches: readonly {
+    readonly from: number;
+    readonly to: number;
+    /** Frames a second that reached the screen, of those it should show. */
+    readonly frames?: { readonly drawn: number; readonly asked: number };
+    readonly causes: readonly PlaybackCause[];
+  }[];
+  /** What nobody played since it last changed, which nothing is known of. */
+  readonly unplayed: readonly { readonly from: number; readonly to: number }[];
+  /** What played without telling anything, as the first second after playing starts. */
+  readonly unclear: readonly { readonly from: number; readonly to: number }[];
+}
+
 /**
  * Where the tools work: the project, who the changes are made as, and what only some hosts know,
  * such as what the editor selected and what scenes said about themselves when they ran.
@@ -104,6 +136,11 @@ export interface ToolHost {
    * them. Hosts that run no code leave it out.
    */
   scenesOff?(state: ProjectState): { readonly all: boolean; readonly held: readonly string[] };
+  /**
+   * How the timeline the editor shows went the last time it played in the preview. Hosts without a
+   * preview leave it out, and one that shows no timeline gives nothing.
+   */
+  playback?(): PlaybackFacts | undefined;
   /**
    * Renders frames, as the export renders them, which only a place with an editor can: see
    * `aq_render_frames`. It waits for people to stop playing and for the page to show, and never

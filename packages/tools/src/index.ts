@@ -98,6 +98,8 @@ export type {
   RanProblem,
   RunRequest,
   SceneToRun,
+  PlaybackCause,
+  PlaybackFacts,
   SelectionFacts,
   SentMessage,
   Tool,
