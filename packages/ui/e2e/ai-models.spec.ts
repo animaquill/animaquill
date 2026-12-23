@@ -458,7 +458,7 @@ test("a service of the catalog: its models as switches on the right, a dot only 
   const settings = settingsOf(page);
   await settings.getByTestId("ai-add").locator('[data-kind="anthropic"]').click();
   const service = settings.getByTestId("ai-service");
-  const item = settings.locator('[data-testid="ai-service-item"]', { hasText: "Anthropic" });
+  const item = settings.locator('[data-testid="ai-service-item"]', { hasText: "Claude" });
   const dot = item.getByTestId("ai-service-dot");
   // No key: yellow.
   await expect(dot).toHaveAttribute("data-state", "noKey");

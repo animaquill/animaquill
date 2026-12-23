@@ -549,13 +549,9 @@ export const InputArea = forwardRef<
             shortcut={keysOf(COMMANDS.plus)}
           />
           {shown.planFirst && (
-            <span
-              className={styles.mode}
-              data-testid="chat-mode-plan"
-              title={t("chat.compose.planFirst")}
-            >
+            <span className={styles.mode} data-testid="chat-mode-plan">
               <ListChecks size={12} aria-hidden />
-              <span className={styles.modeName}>{t("chat.compose.planFirst")}</span>
+              {t("chat.compose.planFirst")}
               <button
                 type="button"
                 className={styles.modeOff}

@@ -24,7 +24,7 @@ export const ENTER_AFTER_MS = 500;
  * listen hear that it is there (`said`). With the focus on it, Enter does the main button and Esc
  * the one that says no; on a button of it, Enter is that button. Enter is no answer for half a
  * second after the card shows or gets the focus, nor held down: a key pressed for what was there
- * before never answers what came after. Words typed at the card go to the box of the chat, where
+ * before never answers what came after, and neither does a number. Words typed at the card go to the box of the chat, where
  * people write. A card that goes with the focus on it gives the focus back to the box, so that the
  * next one takes it.
  */
@@ -40,6 +40,8 @@ export function WaitCard(props: {
   readonly actions?: readonly WaitAction[];
   /** At the left of the foot, before the buttons. */
   readonly foot?: ReactNode;
+  /** What 1, 2, 3 and so on do while the card or something in it has the focus. */
+  readonly numbered?: readonly (() => void)[];
   /** Keys of its own while the card has the focus, before Enter and Esc. */
   readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   readonly children?: ReactNode;
@@ -80,10 +82,17 @@ export function WaitCard(props: {
   const actions = props.actions ?? [];
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     props.onKeyDown?.(event);
-    if (event.defaultPrevented || event.target !== event.currentTarget) return;
-    if (event.nativeEvent.isComposing) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    const pick = plain && /^[1-9]$/u.test(event.key) && props.numbered?.[Number(event.key) - 1];
+    if (pick) {
+      event.preventDefault();
+      if (!event.repeat && Date.now() >= enterFrom.current) pick();
+      return;
+    }
+    if (event.target !== event.currentTarget) return;
     // Words typed at the card go to the box, where people write.
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.key.length === 1 && plain) {
       ui.focusInput();
       return;
     }

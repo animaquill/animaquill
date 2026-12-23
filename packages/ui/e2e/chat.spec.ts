@@ -368,7 +368,14 @@ test("AI asks a question, the turn stops, and a pick goes as the next message", 
   // The turn waits for the answer: nothing more went to the service.
   await expect(chat(page).getByRole("button", { name: "停止" })).toBeHidden();
   expect(requests).toHaveLength(1);
-  await question.getByRole("button", { name: /蓝色/ }).click();
+  // Each answer has its number, which is its key while the card has the focus; not at once, as a key
+  // pressed for what was there before is no answer.
+  await expect(question.getByTestId("chat-question-option")).toHaveText(["1蓝色", "2红色"]);
+  await chat(page).getByTestId("chat-wait").focus();
+  await page.keyboard.press("1");
+  expect(requests).toHaveLength(1);
+  await page.waitForTimeout(600);
+  await page.keyboard.press("1");
   await expect(chat(page).getByText("好，用蓝色。")).toBeVisible();
   const sent = requests[1]?.postDataJSON() as Sent;
   expect(JSON.stringify(sent.messages.at(-1))).toContain("蓝色");
@@ -721,7 +728,7 @@ test("what a conversation took: a pie on top opening to it all, and a line under
   await expect(panel.getByTestId("chat-info-cost")).toHaveText("$0.24（按公开价格估算）");
   await expect(panel).toContainText("380k / 1.1k");
   await expect(panel).toContainText("缓存命中 98%");
-  await expect(panel).toContainText("Claude Opus 5（Anthropic）");
+  await expect(panel).toContainText("Claude Opus 5（Claude）");
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
 });

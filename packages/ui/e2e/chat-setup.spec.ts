@@ -220,7 +220,7 @@ test("a service abroad that hides why it refuses: out of reach, or the key", asy
   await card(page, "anthropic").getByRole("button").first().click();
   await card(page, "anthropic").getByTestId("ai-connect-key").fill(KEY);
   await page.keyboard.press("Enter");
-  await expect(failed(page)).toHaveText(/^连不上 Anthropic，先确认能访问国外。/);
+  await expect(failed(page)).toHaveText(/^连不上 Claude，先确认能访问国外。/);
   quiet(problems);
 });
 

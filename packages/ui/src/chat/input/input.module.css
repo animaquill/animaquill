@@ -609,17 +609,12 @@
 }
 
 @container (max-width: 379px) {
-  .wideOnly,
-  .modeName {
+  .wideOnly {
     display: none;
   }
 
   .narrowOnly {
     display: inline;
-  }
-
-  .mode {
-    padding-left: 6px;
   }
 }
 

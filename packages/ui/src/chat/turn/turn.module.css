@@ -457,8 +457,8 @@
   padding: 0 10px;
   color: var(--aq-text-strong);
   white-space: nowrap;
-  background: var(--aq-bg-raised);
-  border: 1px solid var(--aq-border);
+  background: var(--aq-bg-control);
+  border: 1px solid var(--aq-border-control);
   border-radius: var(--aq-radius-control);
 }
 
@@ -551,16 +551,15 @@
   min-width: 0;
 }
 
-/* A failure: red, one sentence, the way out of it. */
+/* A failure: a quiet card with a red mark, one sentence, the way out of it. */
 .failure {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
   padding: 8px 10px;
-  background: color-mix(in srgb, var(--aq-danger) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--aq-danger) 45%, transparent);
-  border-left: 3px solid var(--aq-danger);
+  background: var(--aq-bg-raised);
+  border: 1px solid var(--aq-border);
   border-radius: var(--aq-radius-dialog);
 }
 

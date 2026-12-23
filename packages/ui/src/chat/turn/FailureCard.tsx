@@ -9,7 +9,7 @@ import styles from "./turn.module.css";
 import { CommandFor } from "../setup/OwnComputer.tsx";
 
 /**
- * A turn that failed: a red card with one sentence of what went wrong and the way out of that very
+ * A turn that failed: a card with a red mark, one sentence of what went wrong and the way out of that very
  * kind on buttons, what the service said folded away. Only the newest turn has buttons. Tried again
  * after it changed something, the buttons become, in their place, taking that back first or going
  * on from it.

@@ -105,7 +105,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
   },
   {
     id: "anthropic",
-    name: "Anthropic",
+    name: "Claude",
     protocol: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
     keyUrl: "https://platform.claude.com/settings/keys",

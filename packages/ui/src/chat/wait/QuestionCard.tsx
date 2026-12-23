@@ -9,7 +9,8 @@ import styles from "./wait.module.css";
 /**
  * A question of AI: what it asks, and its answers, what each means in a line under it. A pick
  * goes as the next message; people can also answer in the box of the chat, which says so. With the
- * focus on the card, ← and → go from answer to answer, Enter sends the one that has it.
+ * focus on the card, the number of an answer picks it, ← and → go from answer to answer, and
+ * Enter sends the one that has it.
  */
 export function QuestionCard({ question }: { readonly question: Question }) {
   const { chat } = useWorkbench();
@@ -38,6 +39,11 @@ export function QuestionCard({ question }: { readonly question: Question }) {
       said={`${t("chat.question.title")}：${question.question}`}
       testId="chat-question"
       onKeyDown={onKeyDown}
+      numbered={question.options.map(
+        ({ label }) =>
+          () =>
+            void chat.send(label),
+      )}
     >
       <p className={styles.question}>{question.question}</p>
       <div
@@ -53,10 +59,14 @@ export function QuestionCard({ question }: { readonly question: Question }) {
               type="button"
               className={`${styles.button} ${styles.option}`}
               data-testid="chat-question-option"
+              aria-keyshortcuts={String(index + 1)}
               aria-describedby={detail ? `${id}-${index}` : undefined}
               onClick={() => void chat.send(label)}
             >
-              {label}
+              <span className={styles.optionNumber} aria-hidden>
+                {index + 1}
+              </span>
+              <span>{label}</span>
             </button>
             {detail && (
               <span className={styles.meaning} id={`${id}-${index}`}>

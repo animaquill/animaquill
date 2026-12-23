@@ -168,19 +168,30 @@
   min-width: 0;
 }
 
+/* Under the words of the answer, past its number. */
 .meaning {
-  padding: 0 2px;
+  padding: 0 2px 0 26px;
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
   overflow-wrap: anywhere;
 }
 
+/* Its number, which is also its key, and what it says. */
 .card .option {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
   height: auto;
   min-height: 26px;
   padding: 3px 10px;
   white-space: normal;
   text-align: left;
+}
+
+.optionNumber {
+  flex: none;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
 }
 
 /* The plan: a line each step, which shows it can be clicked, its pencil and × on hovering. */

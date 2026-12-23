@@ -131,7 +131,7 @@ test("stopping the task ends the wait at once, without an error, and the export 
   await expect(stop).toBeHidden({ timeout: 3_000 });
   await page.waitForTimeout(1_000);
   await expect(chat(page)).not.toContainText("signal is aborted");
-  await expect(chat(page)).not.toContainText("Anthropic 说");
+  await expect(chat(page)).not.toContainText("Claude 说");
   await shoot(page, "chat-export-3-stopped");
   // The model was not asked for anything after it.
   expect(bodies).toHaveLength(1);

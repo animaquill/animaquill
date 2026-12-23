@@ -14,9 +14,6 @@ import styles from "./setup.module.css";
  */
 const FIRST: readonly string[] = ["deepseek", "dashscope", "anthropic"];
 
-/** A kind as people know it: Anthropic by its models. */
-export const cardName = (kind: ServiceKind) => (kind.id === "anthropic" ? "Claude" : kind.name);
-
 /**
  * Setting up AI, right in the chat: a card for each of the services to start with, and all the
  * others under "更多". A card opens in its place to the one thing it needs, the key. Nothing of it
@@ -74,9 +71,9 @@ export function Setup(props: {
           aria-expanded={isOpen}
           onClick={() => setOpen(isOpen ? undefined : kind.id)}
         >
-          <ServiceAvatar kind={kind.id} name={cardName(kind)} />
+          <ServiceAvatar kind={kind.id} name={kind.name} />
           <span className={styles.words}>
-            <span className={styles.name}>{cardName(kind)}</span>
+            <span className={styles.name}>{kind.name}</span>
             <span className={styles.about}>{t(`ai.about.${kind.id}` as "ai.about.deepseek")}</span>
           </span>
           <ChevronDown size={14} aria-hidden className={styles.chevron} />
@@ -93,7 +90,7 @@ export function Setup(props: {
           >
             {away(kind) ? (
               <>
-                <p className={styles.note}>{t("ai.setup.away", { service: cardName(kind) })}</p>
+                <p className={styles.note}>{t("ai.setup.away", { service: kind.name })}</p>
                 <RunHere />
               </>
             ) : (
