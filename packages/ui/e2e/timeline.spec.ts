@@ -877,6 +877,59 @@ test.describe("menus", () => {
     await expect(clips(page)).toHaveCount(0);
   });
 
+  test("close on Escape, a press elsewhere, another tab and the wheel, wherever the keyboard is", async ({
+    page,
+  }) => {
+    await addColor(page);
+    const menu = page.getByRole("menu");
+    const elsewhere = await boxOf(content(page, "preview"));
+    const ways: Record<string, () => Promise<unknown>> = {
+      escape: () => page.keyboard.press("Escape"),
+      press: () => page.mouse.click(elsewhere.x + 5, elsewhere.y + elsewhere.height - 5),
+      tab: () => tab(page, "assets").click(),
+      wheel: async () => {
+        await page.mouse.move(elsewhere.x + 5, elsewhere.y + elsewhere.height - 5);
+        await page.mouse.wheel(0, 100);
+      },
+    };
+    for (const [name, close] of Object.entries(ways)) {
+      for (const focused of [true, false]) {
+        await showTab(page, "timeline");
+        await page.mouse.click(...(await middleOf(clips(page).first())), { button: "right" });
+        await expect(menu).toBeVisible();
+        // The keyboard can be somewhere else than in the menu, which must not keep it open.
+        if (!focused) {
+          await page.evaluate(() => {
+            const at = document.activeElement as HTMLElement;
+            at.addEventListener("focusout", (event) => event.stopImmediatePropagation(), {
+              capture: true,
+              once: true,
+            });
+            at.blur();
+          });
+        }
+        await close();
+        await expect(menu, `${name}, focused: ${focused}`).toHaveCount(0);
+      }
+    }
+  });
+
+  test("offer to paste once there is something to", async ({ page }) => {
+    const header = await boxOf(trackHeader(page, "音频 1"));
+    const area = await boxOf(stage(page));
+    const y = header.y + header.height / 2;
+    await page.mouse.click(area.x + area.width / 2, y, { button: "right" });
+    await expect(page.getByRole("menuitem", { name: "新建声音" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "粘贴到这里" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await addColor(page);
+    await page.mouse.click(...(await middleOf(clips(page).first())));
+    await page.keyboard.press("Control+c");
+    await page.mouse.click(area.x + area.width / 2, y, { button: "right" });
+    await expect(page.getByRole("menuitem", { name: "粘贴到这里" })).toBeVisible();
+  });
+
   test("stay inside the window", async ({ page }) => {
     await addColor(page);
     const area = await boxOf(stage(page));

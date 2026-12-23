@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   type RefObject,
 } from "react";
+import { useDismiss } from "../../parts/dismiss.ts";
 
 /**
  * A menu that opens from a button of the input box, as the menus of desktops: a click of the mouse
@@ -43,25 +44,8 @@ export function useBoxMenu(): BoxMenu {
   useEffect(() => {
     if (open && focusIn) wrap.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
   }, [open, focusIn]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
-    };
-    // Opened with the mouse, the caret stays in the box: Esc there closes it too, and only it.
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || wrap.current?.contains(document.activeElement)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", escape, true);
-    };
-  }, [open]);
+  // Opened with the mouse, the caret stays in the box: Esc there closes it too, and only it.
+  useDismiss(open, wrap, () => setOpen(false));
 
   const show = (focus: boolean, back: HTMLElement | null = null) => {
     backTo.current = back;

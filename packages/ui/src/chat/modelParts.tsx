@@ -10,6 +10,7 @@ import {
 import { Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { useDismiss } from "../parts/dismiss.ts";
 import styles from "./AiSettings.module.css";
 
 /**
@@ -26,18 +27,20 @@ export function Marked(props: {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
   const edited = props.mark === "edited";
   const said = edited ? t("ai.mark.edited") : undefined;
   return (
-    <span className={styles.marked} ref={box}>
+    <span
+      className={styles.marked}
+      ref={box}
+      onKeyDown={(event) => {
+        if (!open || event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+      }}
+    >
       {edited &&
         (props.onRevert ? (
           <button

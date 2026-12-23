@@ -15,6 +15,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import styles from "./Menu.module.css";
+import { isOpenTrigger, useDismiss } from "./dismiss.ts";
 
 export interface MenuItem {
   readonly id: string;
@@ -272,11 +273,15 @@ export function Menu({ label, trigger, triggerClassName, align, groups }: MenuPr
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
+  // With nothing to choose the menu itself has the keyboard, so that Escape and leaving it close it.
   useEffect(() => {
-    if (open) itemsIn(root.current)[0]?.focus();
+    if (!open) return;
+    const menu = root.current?.querySelector<HTMLElement>('[role="menu"]');
+    (itemsIn(root.current)[0] ?? menu)?.focus();
   }, [open]);
+  useDismiss(open, root, () => setOpen(false));
 
-  // Losing the focus covers clicks anywhere, including in an iframe, and other windows.
+  // Going on to somewhere else with the keyboard. Presses elsewhere are up to `useDismiss`.
   const closeOnLeaving = (event: FocusEvent) => {
     if (!root.current?.contains(event.relatedTarget)) setOpen(false);
   };
@@ -367,15 +372,33 @@ interface Opened {
   readonly inPlace: boolean;
 }
 
+/** Whether there is anything to choose in a menu, or in the menu of one of its items. */
+const isUsable = (groups: readonly (readonly MenuItem[])[]): boolean =>
+  groups.some((group) =>
+    group.some((item) => item.disabled !== true && (!item.items || isUsable(item.items))),
+  );
+
 /**
- * A menu that opens at the pointer, for right clicks. It stays inside the window.
+ * A menu that opens at the pointer, for right clicks. It stays inside the window. One with nothing
+ * to choose does not open. It closes as `useDismiss` says, and when the keyboard goes elsewhere.
  *
  * The menu of an item opens beside it, as the mouse rests on the item or as it is clicked. Where the
  * window has no room for it on either side, it takes the place of the menu instead, and only a click
  * or a key opens it, never the pointer passing by: what is under the pointer does not change by
  * itself.
  */
-export function PopupMenu({ label, groups, x, y, onClose }: PopupMenuProps) {
+export function PopupMenu(props: PopupMenuProps) {
+  const { groups, onClose } = props;
+  // What can be chosen when it opens decides: an item that goes grey while it is open stays there.
+  const [usable] = useState(() => isUsable(groups));
+  useEffect(() => {
+    if (!usable) onClose();
+    // oxlint-disable-next-line react/exhaustive-deps -- once, as it opens
+  }, [usable]);
+  return usable ? <OpenPopup {...props} /> : null;
+}
+
+function OpenPopup({ label, groups, x, y, onClose }: PopupMenuProps) {
   const holder = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const sub = useRef<HTMLDivElement>(null);
@@ -387,6 +410,9 @@ export function PopupMenu({ label, groups, x, y, onClose }: PopupMenuProps) {
   const [quiet, setQuiet] = useState<Quiet>();
   const down = useRef({ x: 0, y: 0 });
   useEffect(() => () => clearTimeout(timer.current), []);
+  useDismiss(true, holder, () => {
+    if (quiet === undefined || performance.now() >= quiet.until) onClose();
+  });
   // The second click of a double click that opened a menu in place lands where the item was, which
   // may now be past its end: it does nothing there either, rather than close the menus.
   useEffect(() => {
@@ -510,7 +536,9 @@ export function PopupMenu({ label, groups, x, y, onClose }: PopupMenuProps) {
         down.current = { x: event.clientX, y: event.clientY };
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) onClose();
+        const to = event.relatedTarget;
+        // Its own button closes it with the click, which would open it again after this.
+        if (!event.currentTarget.contains(to) && !isOpenTrigger(to)) onClose();
       }}
     >
       <MenuList
