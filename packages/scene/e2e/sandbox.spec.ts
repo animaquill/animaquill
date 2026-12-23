@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { COMPOSITOR, EDITOR, OUTSIDE, SCENES } from "./hosts.ts";
+import { COMPOSITOR, EDITOR, OUTSIDE, SCENES, answerAt } from "./hosts.ts";
 import { expect, leaks, openLab, pageScene, type TestScene } from "./support.ts";
 
 test.beforeEach(({ page }) => openLab(page));
@@ -218,13 +218,13 @@ test.describe("the network", () => {
 test.describe("the page itself", () => {
   test("has its policy in the response, and nothing else on the site", async ({ request }) => {
     const [origin] = SCENES;
-    const response = await request.get(`${origin}/scene.html`);
+    const response = await answerAt(request, `${origin}/scene.html`);
     expect(response.status()).toBe(200);
     const policy = response.headers()["content-security-policy"];
     expect(policy).toContain("default-src 'none'");
     expect(policy).toContain("sandbox allow-scripts");
-    expect((await request.get(`${origin}/secret`)).status()).toBe(404);
-    expect((await request.get(`${origin}/`)).status()).toBe(404);
+    expect((await answerAt(request, `${origin}/secret`)).status()).toBe(404);
+    expect((await answerAt(request, `${origin}/`)).status()).toBe(404);
   });
 
   test("has no origin even when opened directly", async ({ page }) => {

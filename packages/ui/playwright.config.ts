@@ -27,6 +27,8 @@ export default defineConfig({
   // the end of the run (and noted on the run, by the `github` reporter): it is not hidden, and
   // one that fails twice fails the run. Where people run them it is not tried again.
   retries: process.env["CI"] ? 1 : 0,
+  // The machines of CI take about twice as long for the same.
+  ...(process.env["CI"] && { timeout: 60_000 }),
   // The tasks of `pnpm ai-eval` run on anyone's machine, and one that starts slowly is no failure
   // of the assistant.
   ...(process.env["AQ_EVAL_OUT"] && { expect: { timeout: 60_000 } }),

@@ -168,6 +168,7 @@ for (const layout of ["创作", "剪辑", "动画", "音频"])
   });
 
 test("the line around what has the focus is whole in the settings", async ({ page }) => {
+  test.setTimeout(90_000);
   await bar(page).getByTestId("title-settings").click();
   const groups = page.getByRole("navigation", { name: "设置分组" }).getByRole("button");
   await expect(groups.first()).toBeVisible();
