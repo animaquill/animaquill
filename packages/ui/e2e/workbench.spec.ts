@@ -7,6 +7,7 @@ import {
   layoutMenu,
   needsDevPage,
   openLists,
+  showTab,
   tab,
   test,
 } from "./support.ts";
@@ -247,21 +248,34 @@ async function besideTheAssets(page: Page, type: "transitions") {
   await expect(content(page, "assets")).toBeVisible();
 }
 
-/**
- * The files beside the assets on the left: only tall, so that the preview is more of a large group
- * than theirs, and what is closed there opens in the middle.
- */
-async function filesOnTheLeft(page: Page) {
-  await chooseFromView(page, "文件");
-  await expect(group(page, "assets").locator('[data-tab="files"]')).toBeVisible();
+/** Drops a tab in the middle of the preview, which makes it the last one of that group. */
+async function overThePreview(page: Page, type: string) {
+  const target = await box(content(page, "preview"));
+  await dragTab(page, type, target.x + target.width / 2, target.y + target.height / 2);
+  await expect(group(page, "preview").locator("[data-tab]").last()).toHaveAttribute(
+    "data-tab",
+    type,
+  );
+  // Until it moves again, the mouse still counts as being where the drag started, whose names
+  // would be out.
+  await page.mouse.move(target.x + target.width / 2 + 20, target.y + target.height / 2 + 20);
 }
 
 test("a panel opens in a group of the kind of room it is made for", async ({ page }) => {
-  // Tall and large: large comes first, and the preview is the large group.
-  await filesOnTheLeft(page);
-  await chooseFromView(page, "效果");
-  await expect(group(page, "preview").locator('[data-tab="effects"]')).toBeVisible();
-  await expect(content(page, "effects")).toBeVisible();
+  // Tall ones go to the tall group used last, lists to pick from together, wide ones below.
+  await tab(page, "keyframes").click({ button: "middle" });
+  await tab(page, "chat").click();
+  await tab(page, "preview").click();
+  for (const [name, type, beside] of [
+    ["混音器", "mixer", "properties"],
+    ["效果", "effects", "assets"],
+    ["关键帧", "keyframes", "timeline"],
+  ] as const) {
+    await chooseFromView(page, name);
+    await expect(group(page, beside).locator(`[data-tab="${type}"]`)).toBeVisible();
+    await expect(content(page, type)).toBeVisible();
+    await expect(content(page, "preview")).toBeVisible();
+  }
 });
 
 test("the layout survives a reload", async ({ page }) => {
@@ -397,7 +411,7 @@ test("reset brings back the design of the current layout only", async ({ page })
   await expect(tab(page, "chat")).toHaveCount(0);
 });
 
-const EVERY_TAB = ["assets", "preview", "properties", "chat"];
+const EVERY_TAB = ["assets", "text", "preview", "properties", "chat"];
 const EVERY_TAB_BELOW = ["timeline", "keyframes", "problems"];
 
 test("closing everything leaves a way back", async ({ page }) => {
@@ -416,14 +430,19 @@ test("panels of every area find their place in an empty dock", async ({ page }) 
   await chooseFromView(page, "时间轴");
   await chooseFromView(page, "属性");
   // Tall, as properties are: into their group.
+  await chooseFromView(page, "混音器");
+  await expect(group(page, "properties").locator('[data-tab="mixer"]')).toHaveCount(1);
+  // A list, and no other is there to go with: on its own.
   await chooseFromView(page, "文件");
-  await expect(group(page, "properties").locator('[data-tab="files"]')).toHaveCount(1);
+  await expect(group(page, "files").locator("[data-tab]")).toHaveCount(1);
   await chooseFromView(page, "预览");
-  for (const type of ["timeline", "files", "preview"]) {
+  for (const type of ["timeline", "mixer", "files", "preview"]) {
     await expect(content(page, type)).toBeVisible();
   }
-  const side = await box(group(page, "files"));
+  const files = await box(group(page, "files"));
+  const side = await box(group(page, "mixer"));
   const preview = await box(group(page, "preview"));
+  expect(preview.x).toBeGreaterThanOrEqual(files.x + files.width - 1);
   expect(side.x).toBeGreaterThanOrEqual(preview.x + preview.width - 1);
 });
 
@@ -561,6 +580,19 @@ test("a scrollbar that is really needed is thin and can be seen", async ({ page 
   expect((await page.screenshot({ clip })).equals(before)).toBe(false);
 });
 
+/** The tabs of the group with this one take more room than their strip has. */
+async function expectFull(page: Page, type: string) {
+  const strip = group(page, type).locator(".dv-tabs-container");
+  await expect
+    .poll(() =>
+      strip.evaluate(
+        (element: HTMLElement) =>
+          element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight,
+      ),
+    )
+    .toBe(true);
+}
+
 async function expectTabInView(page: Page, type: string) {
   await expect(content(page, type)).toBeVisible();
   await page.waitForTimeout(150);
@@ -573,11 +605,10 @@ async function expectTabInView(page: Page, type: string) {
 }
 
 /**
- * Panels that are also made for large room, which go to the preview, enough to fill its strip in a
- * small window.
+ * Lists to pick from, which go where the assets are, enough to fill the strip of the preview in a
+ * small window once the assets are there.
  */
 const MORE_IN_THE_MIDDLE = [
-  ["assets", "素材"],
   ["transitions", "转场"],
   ["fades", "声音淡化"],
   ["soundEffects", "声音效果"],
@@ -585,11 +616,11 @@ const MORE_IN_THE_MIDDLE = [
 ] as const;
 
 async function fillTheMiddle(page: Page) {
-  await filesOnTheLeft(page);
-  await tab(page, "assets").click({ button: "middle" });
+  await overThePreview(page, "assets");
   for (const [, name] of MORE_IN_THE_MIDDLE) await chooseFromView(page, name);
   await expect(group(page, "preview").locator("[data-tab]")).toHaveCount(6);
-  await tab(page, "files").click({ button: "middle" });
+  await tab(page, "text").click({ button: "middle" });
+  await expectFull(page, "preview");
 }
 
 test("the active tab is not hidden in a narrow group", async ({ page }) => {
@@ -609,24 +640,24 @@ test("the active tab stays in view when the strip first runs out of room", async
 });
 
 /**
- * Tall panels, which go down the right side once it was used last, enough to fill its strip in a
- * low window.
+ * Fills the strip down the right side in a low window: with a tall panel, which goes there once it
+ * was used last, and with two from below.
  */
-const MORE_ON_THE_RIGHT = [
-  ["files", "文件"],
-  ["mixer", "混音器"],
-] as const;
-
 async function fillTheRight(page: Page) {
   await tab(page, "properties").click();
-  for (const [, name] of MORE_ON_THE_RIGHT) await chooseFromView(page, name);
-  await chooseFromView(page, "导出");
+  await chooseFromView(page, "混音器");
+  for (const type of ["keyframes", "problems"]) {
+    const { x, y, width, height } = await box(content(page, "mixer"));
+    await dragTab(page, type, x + width / 2, y + height / 2);
+    await showTab(page, "mixer");
+  }
   await chooseFromView(page, "聊天");
   await expect(group(page, "properties").locator("[data-tab]")).toHaveCount(5);
+  await expectFull(page, "properties");
 }
 
 test("the active tab of a full strip down a side is in view", async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 360 });
+  await page.setViewportSize({ width: 1100, height: 320 });
   await fillTheRight(page);
   await expectTabInView(page, "chat");
   await chooseFromView(page, "属性");
@@ -851,9 +882,8 @@ test.describe("tabs down a side", () => {
     page,
   }) => {
     // Another tab of its group.
-    await filesOnTheLeft(page);
-    await chooseFromView(page, "效果");
-    await expect(group(page, "preview").locator('[data-tab="effects"]')).toBeVisible();
+    await openLists(page, "effects");
+    await overThePreview(page, "effects");
     await tab(page, "preview").click();
     await content(page, "preview").evaluate((element: HTMLElement) => {
       element.dataset["marker"] = "kept";
@@ -1041,10 +1071,9 @@ test.describe("tabs down a side", () => {
 
   test("take tabs from across the top, and give them back", async ({ page }) => {
     // Another tab of its group.
-    await filesOnTheLeft(page);
-    await chooseFromView(page, "效果");
-    await expect(group(page, "preview").locator('[data-tab="effects"]')).toBeVisible();
-    const left = await box(group(page, "assets").locator(".dv-tabs-container"));
+    await openLists(page, "effects");
+    await overThePreview(page, "effects");
+    const left = await settledBox(group(page, "assets").locator(".dv-tabs-container"));
     await dragTab(page, "effects", left.x + left.width / 2, left.y + left.height - 6);
     await expect(group(page, "assets").locator('[data-tab="effects"]')).toBeVisible();
     await expect(content(page, "effects")).toBeVisible();
@@ -1248,11 +1277,10 @@ test.describe("tabs down a side", () => {
   });
 
   test("switch with the arrow keys while the tabs have the focus", async ({ page }) => {
-    await besideTheAssets(page, "transitions");
     await tabButton(page, "assets").focus();
     await page.keyboard.press("ArrowDown");
-    await expect(content(page, "transitions")).toBeVisible();
-    await expect(tabButton(page, "transitions")).toBeFocused();
+    await expect(content(page, "text")).toBeVisible();
+    await expect(tabButton(page, "text")).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(content(page, "assets")).toBeVisible();
     await expect(tabButton(page, "assets")).toBeFocused();

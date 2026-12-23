@@ -8,6 +8,7 @@ import {
   isConnectionTest,
 } from "./ai-support.ts";
 import {
+  canCapture,
   content,
   expect,
   goTo,
@@ -274,7 +275,10 @@ test("AI knows which scenes do not run, its look says so and runs none, and peop
   await expect(chat.getByTestId("chat-answer")).toHaveText("是一个死循环。", { timeout: 60_000 });
   const heard = JSON.stringify(sent[1]?.messages);
   expect(heard).toContain("scenes not running, the page hung with them");
-  expect(heard).toContain("the page hung with this code");
+  // Where the browser cannot draw scenes at all, that comes first.
+  expect(heard).toContain(
+    canCapture ? "the page hung with this code" : "this browser cannot capture scenes",
+  );
   expect(sceneFrames(second)).toHaveLength(0);
   await expect(held(second)).toBeVisible();
 });

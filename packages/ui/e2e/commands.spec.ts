@@ -426,10 +426,10 @@ test.describe("shortcuts", () => {
     await openShortcuts(page);
     const search = page.getByLabel("搜索命令或快捷键");
     await search.fill("alt+shift+3");
-    await expect(page.locator("[data-action]")).toHaveCount(1);
+    await expect(keys(page).locator("[data-action]")).toHaveCount(1);
     await expect(row(page, "layout.switch.animate")).toBeVisible();
     await search.fill("打开选项卡：时间轴");
-    await expect(page.locator("[data-action]")).toHaveCount(1);
+    await expect(keys(page).locator("[data-action]")).toHaveCount(1);
     await search.fill("没有这个");
     await expect(keys(page).getByText("没有匹配的命令")).toBeVisible();
   });

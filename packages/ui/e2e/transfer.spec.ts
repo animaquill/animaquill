@@ -816,7 +816,7 @@ test.describe("a folder with something wrong with it", () => {
     page,
   }) => {
     writeFileSync(join(folder, "assets.json"), "{ 不是 JSON");
-    await skipBroken(page, "所有素材");
+    await skipBroken(page, "素材：全部不会带入");
     await showTab(page, "timeline");
     await expect(clips(page)).toHaveCount(3);
     await showTab(page, "assets");

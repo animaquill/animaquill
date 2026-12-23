@@ -107,7 +107,7 @@ test("what people changed since stays, and says which; all of it changed, nothin
   const first = chat(page).getByTestId("chat-card").first();
   await first.getByRole("button", { name: "撤销这一轮" }).click();
   await expect.poll(() => markers(page)).toEqual({ m2: "我改的" });
-  const notice = page.getByText("撤销了 1 处");
+  const notice = page.getByRole("status").getByText("撤销了 1 处");
   await expect(notice).toBeVisible();
   await expect(page.getByText("1 处你后来又改过，保留了你的。")).toBeVisible();
   await shot(page, "partly");

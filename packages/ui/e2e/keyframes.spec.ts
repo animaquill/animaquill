@@ -1007,10 +1007,11 @@ test.describe("with changes written right away", () => {
   });
 
   test("the tab scrolls and zooms on its own, and the playhead is the same", async ({ page }) => {
-    // Pixel by pixel, at the width this was measured at, which was the room the editor had beside
-    // the activity bar: what makes keys land on a pixel or between two, and a zoom step keep both.
-    await page.setViewportSize({ width: 1392, height: 900 });
+    // Wide enough for the timeline to have its slider, beside the keys.
+    await page.setViewportSize({ width: 1600, height: 900 });
     await keyedColor(page);
+    // Between the two keys, so that both stay in view as it zooms in around the playhead.
+    await goTo(page, "0:01/15");
     const button = (name: string) => panel(page).getByRole("button", { name, exact: true });
     const gap = async () => {
       const found = await keys(page, "位置 X").all();
