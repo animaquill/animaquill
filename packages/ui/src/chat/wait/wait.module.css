@@ -119,6 +119,26 @@
   padding: 0 10px 10px;
 }
 
+.options[data-told] {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.meaning {
+  padding: 0 2px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+  overflow-wrap: anywhere;
+}
+
 .card .option {
   height: auto;
   min-height: 26px;

@@ -177,6 +177,25 @@ describe("a line of the card, opened", () => {
     expect(detail?.fields).toEqual([{ path: "duration", before: "5", after: "4" }]);
   });
 
+  it("shows what a new clip is made with only while people are asked about it", () => {
+    const store = open();
+    run(store, {
+      type: "clip.update",
+      params: { timeline: "main", clip: "clip_title", changes: { name: "新名字" } },
+    });
+    const both = seen(store);
+    const added = clipChange("clip_title", "added");
+    expect(detailOf(added, both)?.fields).toEqual([]);
+    const asked = detailOf(added, both, undefined, true);
+    const properties = Object.keys(
+      both.after.timelines["main"]?.clips["clip_title"]?.properties ?? {},
+    );
+    expect(asked?.fields.map(({ path }) => path)).toEqual(
+      expect.arrayContaining(properties.map((name) => `properties.${name}`)),
+    );
+    expect(asked?.fields.every(({ before }) => before === undefined)).toBe(true);
+  });
+
   it("has no picture where only the name of a clip changed", () => {
     const store = open();
     run(store, {

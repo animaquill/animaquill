@@ -4162,7 +4162,9 @@
       "allowed": "允许了 {{count}} 处",
       "declined": "没允许",
       "declinedSaid": "不允许：",
-      "typing": "发送你写的话，就是不允许，并把它告诉 AI"
+      "typing": "发送你写的话，就是不允许，并把它告诉 AI",
+      "place": "{{track}} · 从 {{time}} 起 · 长 {{seconds}} 秒",
+      "at": "在 {{time}}"
     },
     "result": "结果",
     "undoTask": "撤销这一轮",

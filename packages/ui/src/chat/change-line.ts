@@ -1,9 +1,11 @@
-import { type ProjectState } from "@animaquill/core";
+import { type ProjectState, clipEnd, clipStart, entryOf, orderedTracks, projectFrameRate } from "@animaquill/core";
 import type { TFunction } from "i18next";
 import type { ChangeRow, FieldRow } from "./change-rows.ts";
 import { fieldName, isNone, toldWords, type About, type ValueWords } from "./change-value.ts";
 import { changeName } from "./objectName.ts";
 import type { TurnChange } from "./summary.ts";
+import { formatTimecode, frameAt, frameRate } from "../timeline/frames.ts";
+import { parseTime, toSeconds } from "@animaquill/schema";
 
 export { fieldName } from "./change-value.ts";
 
@@ -183,4 +185,41 @@ export function rowWords(
     ...(only.after && { after: only.after }),
     fields: [],
   };
+}
+
+/**
+ * Where something new goes, for people asked to allow it: the track of a clip, when it starts and
+ * how long it is ("视频 2 · 从 0:03/00 起 · 长 5 秒"), the time of a marker. `after` is the project
+ * as it would be. Nothing for what has no place of its own, or is there already.
+ */
+export function newPlaceOf(
+  t: TFunction,
+  change: TurnChange,
+  after: ProjectState,
+): string | undefined {
+  if (change.change !== "added" || change.timeline === undefined) return undefined;
+  const timeline = entryOf(after.timelines, change.timeline);
+  if (!timeline) return undefined;
+  const rate = frameRate(projectFrameRate(after.manifest));
+  const at = (seconds: number) => formatTimecode(frameAt(seconds, rate), rate);
+  if (change.kind === "marker") {
+    const marker = entryOf(timeline.markers, change.id);
+    return marker && t("chat.approve.at", { time: at(toSeconds(parseTime(marker.time))) });
+  }
+  if (change.kind !== "clip") return undefined;
+  const clip = entryOf(timeline.clips, change.id);
+  if (!clip) return undefined;
+  const track = timeline.tracks[clip.track];
+  const number =
+    orderedTracks(timeline)
+      .filter(({ kind }) => kind === track?.kind)
+      .findIndex(({ id }) => id === clip.track) + 1;
+  const start = toSeconds(clipStart(clip));
+  const seconds = Math.round((toSeconds(clipEnd(clip)) - start) * 100) / 100;
+  return t("chat.approve.place", {
+    track: track ? (track.name ?? t(`timeline.track.${track.kind}`, { number })) : clip.track,
+    time: at(start),
+    seconds,
+    ...asText,
+  });
 }

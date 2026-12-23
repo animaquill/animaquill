@@ -165,6 +165,15 @@
   padding-left: 17px;
 }
 
+/* Where something new goes, under its row. */
+.place {
+  margin: -3px 0 5px;
+  padding: 0 8px 0 17px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+  overflow-wrap: anywhere;
+}
+
 .twisty {
   flex: none;
   color: var(--aq-text-muted);

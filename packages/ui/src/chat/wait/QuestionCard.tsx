@@ -1,20 +1,20 @@
 import { MessageCircleQuestion } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { useId, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
-import { Tip } from "../../app/Tip.tsx";
 import type { Question } from "./question.ts";
 import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
 
 /**
- * A question of AI: what it asks, and its answers in a row, what each means on hovering. A pick
+ * A question of AI: what it asks, and its answers, what each means in a line under it. A pick
  * goes as the next message; people can also answer in the box of the chat, which says so. With the
  * focus on the card, ← and → go from answer to answer, Enter sends the one that has it.
  */
 export function QuestionCard({ question }: { readonly question: Question }) {
   const { chat } = useWorkbench();
   const { t } = useTranslation();
+  const id = useId();
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     const options = [
@@ -40,29 +40,31 @@ export function QuestionCard({ question }: { readonly question: Question }) {
       onKeyDown={onKeyDown}
     >
       <p className={styles.question}>{question.question}</p>
-      <div className={styles.options} role="group" aria-label={question.question}>
-        {question.options.map(({ label, detail }) => {
-          const button = (
+      <div
+        className={styles.options}
+        // With words under them, each answer has a line of its own.
+        data-told={question.options.some(({ detail }) => detail) || undefined}
+        role="group"
+        aria-label={question.question}
+      >
+        {question.options.map(({ label, detail }, index) => (
+          <div key={label} className={styles.answer}>
             <button
-              key={label}
               type="button"
               className={`${styles.button} ${styles.option}`}
               data-testid="chat-question-option"
+              aria-describedby={detail ? `${id}-${index}` : undefined}
               onClick={() => void chat.send(label)}
             >
               {label}
-              {/* What it means: on hovering, and for those who listen with it. */}
-              {detail && <span className={styles.srOnly}>：{detail}</span>}
             </button>
-          );
-          return detail ? (
-            <Tip key={label} name={detail} usage="">
-              {button}
-            </Tip>
-          ) : (
-            button
-          );
-        })}
+            {detail && (
+              <span className={styles.meaning} id={`${id}-${index}`}>
+                {detail}
+              </span>
+            )}
+          </div>
+        ))}
       </div>
     </WaitCard>
   );

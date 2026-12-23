@@ -2,7 +2,7 @@ import { ProjectStore, type ProjectState } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../../../schema/scripts/fixture.ts";
 import { createI18n } from "../i18n/i18n.ts";
-import { changeLine, rowWords } from "./change-line.ts";
+import { changeLine, rowWords, newPlaceOf } from "./change-line.ts";
 import { rowsOf } from "./change-rows.ts";
 import { fieldName, valueWords } from "./change-value.ts";
 import type { TurnChange } from "./summary.ts";
@@ -126,5 +126,38 @@ describe("a value, as the editor shows it elsewhere", () => {
     expect(fieldName(t, "properties.transform.y")).toBe("位置 Y");
     expect(fieldName(t, "properties.transform.width")).toBe("大小 宽");
     expect(fieldName(t, "properties.opacity")).toBe("不透明度");
+  });
+});
+
+describe("where something new goes, for people asked to allow it", () => {
+  const after = () => {
+    const { store } = ProjectStore.open(loadFixture("v1"));
+    if (!store) throw new Error("fixture did not open");
+    return store.getState();
+  };
+
+  it("is the track of a clip, when it starts and how long it is", () => {
+    const project = after();
+    const clips = Object.entries(project.timelines["main"]?.clips ?? {});
+    expect(clips.length).toBeGreaterThan(0);
+    for (const [id] of clips) {
+      const place = newPlaceOf(t, change({ change: "added", id }), project);
+      expect(place, id).toMatch(/^.+ · 从 [\d:/]+ 起 · 长 [\d.]+ 秒$/);
+      // What is there already says where it goes nowhere.
+      expect(newPlaceOf(t, change({ id }), project)).toBeUndefined();
+    }
+    expect(newPlaceOf(t, change({ change: "added", id: "gone" }), project)).toBeUndefined();
+  });
+
+  it("is the time of a marker, and nothing for what has no place", () => {
+    const project = after();
+    const [marker] = Object.keys(project.timelines["main"]?.markers ?? {});
+    if (marker !== undefined)
+      expect(
+        newPlaceOf(t, change({ change: "added", kind: "marker", id: marker }), project),
+      ).toMatch(/^在 /);
+    expect(
+      newPlaceOf(t, change({ change: "added", kind: "track", id: "v1" }), project),
+    ).toBeUndefined();
   });
 });

@@ -15,9 +15,16 @@ import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { IconButton } from "../parts/Button.tsx";
 import { Tip } from "../parts/Tip.tsx";
 import type { Workbench } from "../workbench/workbench.ts";
-import { changeLine, fieldWords, rowWords, type FieldWords, type RowWords } from "./change-line.ts";
+import {
+  changeLine,
+  fieldWords,
+  newPlaceOf,
+  rowWords,
+  type FieldWords,
+  type RowWords,
+} from "./change-line.ts";
 import { isBehind, refOf, type ChangeRow, type FieldRow, type Place } from "./change-rows.ts";
-import type { ValueWords } from "./change-value.ts";
+import { fieldName, valueWords, type ValueWords } from "./change-value.ts";
 import { ChangeDetailView, KeysChart, useDetails, type Detail } from "./ChangeDetailView.tsx";
 import { changeName } from "./objectName.ts";
 import styles from "./card.module.css";
@@ -144,6 +151,7 @@ function Row({
   const [own, setOwn] = useState<{ readonly open: boolean; readonly under: boolean }>();
   const wanted = own !== undefined && own.under === allOpen ? own.open : allOpen;
   const { change, place } = row;
+  const goesTo = seen && newPlaceOf(t, change, seen.after);
   const pending = seen !== undefined;
   const words = rowWords(t, row, state, pending);
   const canOpen = opens(row, words, detail);
@@ -180,6 +188,8 @@ function Row({
   // Open, its fields are in lines of their own: the line of the row says only what it is.
   const listed =
     open && countShown(row) > 0 ? row.fields : words.fields.map(({ row: each }) => each);
+  // What something new is made with, for people asked to allow it.
+  const made = open && pending && change.change === "added" ? (detail?.detail.fields ?? []) : [];
   const head = (
     <>
       <span className={styles.label}>
@@ -219,7 +229,8 @@ function Row({
           </span>
         )}
         <span className={styles.acts} data-pending={pending || undefined}>
-          {change.change !== "removed" && change.kind !== "project" && (
+          {/* What is only asked about cannot be gone to yet. */}
+          {change.change !== "removed" && change.kind !== "project" && (there || !pending) && (
             <IconButton
               size="small"
               className={`${styles.act} ${styles.go}`}
@@ -249,6 +260,18 @@ function Row({
           )}
         </span>
       </div>
+      {goesTo !== undefined && (
+        <p className={styles.place} data-testid="chat-change-place">
+          {goesTo}
+        </p>
+      )}
+      {made.length > 0 && detail && (
+        <div className={styles.fields}>
+          {made.map(({ path, after }) => (
+            <Made key={path} path={path} value={after} detail={detail} change={change} />
+          ))}
+        </div>
+      )}
       {listed.length > 0 && (
         <div className={styles.fields}>
           {listed.map((field) => (
@@ -280,7 +303,7 @@ function Row({
           change={change}
           detail={detail.detail}
           seen={detail.seen}
-          isListed={listed.length > 0}
+          isListed={listed.length > 0 || made.length > 0}
         />
       )}
     </div>
@@ -378,6 +401,36 @@ function Field({
         </span>
       </div>
       {children}
+    </div>
+  );
+}
+
+/** One thing a new object is made with, that people are asked to allow. */
+function Made({
+  path,
+  value,
+  detail: { detail, seen },
+  change,
+}: {
+  readonly path: string;
+  readonly value: unknown;
+  readonly detail: Detail;
+  readonly change: ChangeRow["change"];
+}) {
+  const { t } = useTranslation();
+  const about = { change, state: seen.after };
+  const name = fieldName(t, path, about);
+  return (
+    <div className={styles.field} data-field={path} data-testid="chat-change-field">
+      <div className={styles.line}>
+        <span className={styles.still}>
+          <span className={styles.label}>
+            <span className={styles.what}>{name}</span>
+          </span>
+          <Values after={valueWords(t, path, value, about)} out={false} />
+        </span>
+      </div>
+      <KeysChart path={path} name={name} detail={detail} seen={seen} change={change} />
     </div>
   );
 }

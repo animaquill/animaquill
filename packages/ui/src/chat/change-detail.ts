@@ -165,6 +165,18 @@ export function mayOpen(change: TurnChange): "surely" | "maybe" | "never" {
     : "never";
 }
 
+/** What a new clip is made with, as far as it is given: its words, and its properties. */
+const madeWith = (clip: ClipState): readonly FieldDetail[] => [
+  ...(clip.source.kind === "text" && "text" in clip.source
+    ? [{ path: "text", before: undefined, after: clip.source.text }]
+    : []),
+  ...Object.entries(clip.properties ?? {}).map(([name, after]) => ({
+    path: `properties.${name}`,
+    before: undefined,
+    after,
+  })),
+];
+
 /**
  * What a line shows when it opens, or undefined where there is nothing beyond its sentence: a clip
  * on a track that is not in the picture that went away, say.
@@ -173,6 +185,8 @@ export function detailOf(
   change: TurnChange,
   seen: BeforeAfter,
   shown?: string,
+  /** People are asked about it: a new clip shows what it is made with, there is nothing else to see. */
+  asked = false,
 ): ChangeDetail | undefined {
   const at = pathOfObject({
     kind: change.kind,
@@ -190,8 +204,13 @@ export function detailOf(
       code = { path: change.id, before, after, large };
     }
   }
-  const fields =
-    change.kind === "file" || change.change !== "changed"
+  const fresh =
+    asked && change.change === "added" && change.kind === "clip" && change.timeline !== undefined
+      ? entryOf(clipsOf(seen.after, change.timeline), change.id)
+      : undefined;
+  const fields: readonly FieldDetail[] = fresh
+    ? madeWith(fresh)
+    : change.kind === "file" || change.change !== "changed"
       ? []
       : change.fields.flatMap(({ path }): FieldDetail[] => {
           const where = pathOfField(at, path);

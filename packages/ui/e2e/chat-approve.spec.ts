@@ -132,7 +132,7 @@ test("allowed: the card shows what would change and opens to before and after; t
   await expect(asking(page)).toContainText("片头标记挪到 2 秒，再加一个");
   const lines = asking(page).getByTestId("chat-change");
   // A row: the object, what of it, before and after; the whole sentence is what it is called.
-  await expect(lines).toHaveText([/^片头时间0:01\/000:02\/00$/, /^m1新加标记$/]);
+  await expect(lines).toHaveText([/^片头时间0:01\/000:02\/00$/, /^m1新加标记在 [\d:/]+$/]);
   const said = (line: number) => lines.nth(line).locator("[aria-label]").first();
   await expect(said(0)).toHaveAttribute(
     "aria-label",

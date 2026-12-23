@@ -68,10 +68,14 @@ export function useDetails(
     if (!seen) return found;
     for (const { key, change } of rows) {
       if (mayOpen(change) === "never") continue;
-      const detail = detailOf(change, seen, shown);
+      const detail = detailOf(change, seen, shown, given !== undefined);
       if (!detail) continue;
       const hasMore =
-        detail.code !== undefined || detail.picture !== undefined || detail.fields.some(hasKeys);
+        detail.code !== undefined ||
+        detail.picture !== undefined ||
+        detail.fields.some(hasKeys) ||
+        // What is asked about has nothing else to see what it is made with.
+        (change.change === "added" && detail.fields.length > 0);
       found.set(key, { detail, seen, hasMore });
     }
     return found;
