@@ -276,8 +276,9 @@ const brightIn = (page: Page, video: Buffer): Promise<number> =>
     element.muted = true;
     element.src = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
     await new Promise((resolve, reject) => {
-      element.onseeked = resolve;
-      element.onerror = () => reject(new Error(element.error?.message));
+      element.addEventListener("seeked", resolve, { once: true });
+      const fail = () => reject(new Error(element.error?.message));
+      element.addEventListener("error", fail, { once: true });
       element.currentTime = 0.5;
     });
     const canvas = new OffscreenCanvas(element.videoWidth, element.videoHeight);

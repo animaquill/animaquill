@@ -837,17 +837,6 @@ export class CaptionEditor {
     }
   }
 
-  /** Gives the selected captions a look, or all that have none of their own. */
-  setStyle(style: string, scope: "track" | "selected"): void {
-    const { track, locked } = this.#snapshot;
-    if (locked || track === undefined) return;
-    this.commit();
-    const clips = this.#selected.map(({ id }) => id);
-    const timeline = this.#timelineId;
-    const params = scope === "track" ? { timeline, track, style } : { timeline, clips, style };
-    void this.#run(() => [{ type: "text.style", params }]);
-  }
-
   /** Whether any of the selected ones has a look of its own. */
   get canClearStyle(): boolean {
     return !this.#snapshot.locked && this.#selected.some(({ styled }) => styled);

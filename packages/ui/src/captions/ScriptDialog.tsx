@@ -113,17 +113,21 @@ export function ScriptDialog({
         }}
       />
       <div className={styles.fields}>
-        <span>{t("captions.script.where")}</span>
-        <Segmented<Stretch>
-          label={t("captions.script.where")}
-          value={chosen}
-          options={[
-            ...(marked ? [{ id: "marked" as const, label: t("captions.script.marked") }] : []),
-            ...(end > 0 ? [{ id: "all" as const, label: t("captions.script.all") }] : []),
-            { id: "playhead", label: t("captions.script.playhead") },
-          ]}
-          onChange={setChosen}
-        />
+        {(marked || end > 0) && (
+          <>
+            <span>{t("captions.script.where")}</span>
+            <Segmented<Stretch>
+              label={t("captions.script.where")}
+              value={chosen}
+              options={[
+                ...(marked ? [{ id: "marked" as const, label: t("captions.script.marked") }] : []),
+                ...(end > 0 ? [{ id: "all" as const, label: t("captions.script.all") }] : []),
+                { id: "playhead", label: t("captions.script.playhead") },
+              ]}
+              onChange={setChosen}
+            />
+          </>
+        )}
         <span>{t("captions.script.most")}</span>
         <NumberField
           label={t("captions.script.most")}
