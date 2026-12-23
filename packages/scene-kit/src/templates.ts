@@ -26,6 +26,11 @@ export interface SceneTemplate {
   readonly duration: number;
   /** A moment that shows what it looks like, in seconds. */
   readonly cover: number;
+  /**
+   * What is under it shows through: it goes over a video. The command that takes its pictures looks
+   * and writes this down.
+   */
+  readonly overlay?: boolean;
   /** The names of its files, without `scene.json`. */
   readonly files: readonly string[];
   /** Its `scene.json`. */
@@ -79,7 +84,7 @@ export type TemplateScene =
   | {
       readonly ok: true;
       /** What `scene.add` takes. */
-      readonly manifest: SceneTemplate["manifest"];
+      readonly manifest: SceneTemplate["manifest"] & { readonly template: string };
       readonly files: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly issues: readonly TemplateIssue[] };
@@ -109,6 +114,7 @@ export async function sceneOfTemplate(
     manifest: {
       ...manifest,
       ...(words !== "" && { name: words }),
+      template: id,
       params: params.map((param) =>
         Object.hasOwn(values, param.id) ? { ...param, default: values[param.id] } : param,
       ),

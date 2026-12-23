@@ -8,6 +8,7 @@ export {
   libraryFileOf,
   type SceneLibrary,
 } from "./libraries.ts";
+export { THEMES, type KitTheme } from "./themes.ts";
 export {
   TEMPLATES,
   sceneOfTemplate,

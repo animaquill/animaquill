@@ -27,4 +27,6 @@
 
 - 一个文件夹一个模板：`template.json`（名字、分组、给 AI 的英文说明、建议时长、封面时刻）、`scene.json`（参数）、`index.html`。加了或改了要运行 `pnpm --filter @animaquill/scene-kit templates`，生成 `src/templates/`：目录进主入口，文件正文按需加载。
 - 用的时候是抄一份进项目（`sceneOfTemplate`），以后改模板不影响已有的场景。
+- 加了或改了画面还要运行 `pnpm --filter @animaquill/scene-kit pictures`（只做几个时后面加 `-g 名字`）：真的渲染出横竖两份封面和短片（一个不超过 `MOST_BYTES`），底是透明的就在 `template.json` 里记 `overlay`（放进时间轴时盖在上面，不接在后面），最后重新生成目录。
+- 六个主题的颜色在 `src/themes.ts` 另有一份给编辑器画色块，`templates.test.ts` 查它和 `kit.css` 一致。
 - 每个模板都有 `theme` 参数，颜色只用主题的变量，四种画幅都要好看（`e2e/examples.spec.ts` 查越界和乱序）。

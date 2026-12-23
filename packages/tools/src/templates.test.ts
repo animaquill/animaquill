@@ -26,8 +26,12 @@ describe("scene.add from a template", () => {
     expect(result.text).toContain('title (text) "黑洞是什么？"');
     expect(result.text).toContain("scenes/hook/index.html | made for a clip of 5 s");
     const scene = host.store()?.getState().scenes["hook"];
-    expect(scene).toMatchObject({ name: "黑洞是什么？", entry: "index.html" });
-    expect(JSON.stringify(scene)).not.toContain("template");
+    // It knows where it is from, for people to give it another look, and has all of it in itself.
+    expect(scene).toMatchObject({
+      name: "黑洞是什么？",
+      entry: "index.html",
+      template: "title-hero",
+    });
   });
 
   it.each([
