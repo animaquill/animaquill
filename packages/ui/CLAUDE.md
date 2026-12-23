@@ -8,6 +8,7 @@
 - 在画面上打字（`src/text/typing.ts` 的 `TextTyping`，画在 `overlay/TextTypingLayer.tsx`）：没打完的字不进项目也不进试改，预览、手柄都从 `withTyped` 叠上去，结束时一条 `clip.update`。它记着开始时的样子，写进去之前和现在的比：对方改了同一段就让人选，不静默覆盖。保存、关项目之前先 `typing.settle()`。
 - 输入法选字的过程（`composing`）里，Enter、Esc、方向键都归输入法；看不见的 textarea 的内容在选字时不能从外面改，改了候选就断。
 - `@animaquill/render/text` 和 `@animaquill/fonts/characters`（每款有哪些字，大）只用 `import()`，不进首屏。
+- 后加载的组件用 `app/lazy-part.tsx` 的 `lazyPart`，不用 `React.lazy`：断网或站点换了版本时，后者会把整个编辑器带崩。没有网络时也要能用的东西用 `loadLater` 登记，空闲时提前取。
 - 界面文字都放在 `src/i18n`，不写在组件里。
 - 颜色、字号和圆角只用 `src/theme/tokens.css` 的变量（`styles.test.ts` 查写死的）。新的颜色深色、浅色两套都给值（`tokens.test.ts` 查漏掉的和文字的对比度）；画面上和自带颜色上的东西用两套一样的（`--aq-on-picture` 这类）。
 - 颜色按意思分工，不混用：`--aq-you` 是人选中、拖动、吸附的东西；`--aq-ai` 一组只给 AI 的标记和让 AI 开工的按钮；`--aq-now` 只给播放头和当前时间；`--aq-accent` 只给其他主按钮；菜单、下拉、命令面板里光标所在的那一行用 `--aq-highlight`；开着和选中的选项用 `--aq-on`、`--aq-bg-selected`。

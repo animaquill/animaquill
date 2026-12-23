@@ -1,12 +1,12 @@
 import type { SceneTemplate } from "@animaquill/scene-kit";
-import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { lazyPart } from "../app/lazy-part.tsx";
 import { Button } from "../parts/Button.tsx";
 import styles from "./TemplateRow.module.css";
 import { useIsTall } from "./use-shape.ts";
 
-const TemplatePicture = lazy(() => import("./TemplatePicture.tsx"));
+const TemplatePicture = lazyPart(() => import("./TemplatePicture.tsx"));
 
 interface TemplateRowProps {
   readonly clip: string;
@@ -22,9 +22,7 @@ export function TemplateRow({ clip, template, readOnly }: TemplateRowProps) {
   return (
     <div className={styles.row}>
       <span className={styles.picture} data-tall={tall || undefined}>
-        <Suspense>
-          <TemplatePicture id={template.id} tall={tall} />
-        </Suspense>
+        <TemplatePicture id={template.id} tall={tall} />
       </span>
       <span className={styles.name} title={template.name}>
         {template.name}

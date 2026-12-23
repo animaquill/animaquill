@@ -1,6 +1,7 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- packages that bundle this need it too
 /// <reference path="../virtual.d.ts" />
 import { builtInPath } from "@animaquill/scene-kit";
+import { loadLater } from "../app/part-loader.ts";
 
 /**
  * The files of the built-in libraries and fonts, which scenes get as the plan names them
@@ -81,3 +82,5 @@ export const editorBuiltIns: BuiltInFiles = builtInFiles({
   fetch: (url) => fetch(url),
   cache: async () => ("caches" in globalThis ? caches.open("animaquill-kit") : undefined),
 });
+// What a new scene starts with, and the templates: with it they show without a network as well.
+loadLater(() => editorBuiltIns("aq/kit@1"));

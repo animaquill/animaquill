@@ -3,10 +3,19 @@ import { buildMixPlan, type MixPlan } from "@animaquill/core";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { loadLater } from "../app/part-loader.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import { triedApart } from "../mixer/track-clip.ts";
 import { microphoneOf } from "../voice/microphone.ts";
 import { StretchWorker } from "./stretcher.ts";
+
+// The mix runs in the audio thread, from the editor's own address as what keeps the pitch does.
+const mixerFile = () => import("@animaquill/audio/mixer-worklet?worker&url");
+const pitchFile = () => import("@animaquill/audio/stretch-worklet?worker&url");
+// Without the first there is no sound at all, so both are in the cache of the browser early on.
+loadLater(async () => {
+  for (const file of [mixerFile, pitchFile]) await fetch((await file()).default);
+});
 
 /** Plays the sound and keeps time by it, whichever panels are open. */
 export function PlaybackClock() {
@@ -32,15 +41,11 @@ export function PlaybackClock() {
         notifications.push(
           t(reason === "stopped" ? "notice.previewSoundStopped" : "notice.previewNoSound"),
         ),
-      // The mix runs in the audio thread, from the editor's own address as the next one.
       mixer: async (context) => {
-        const { default: url } = await import("@animaquill/audio/mixer-worklet?worker&url");
-        return createMixer(context, url);
+        return createMixer(context, (await mixerFile()).default);
       },
-      // Its own file, because the editor runs no scripts that it did not serve itself.
       keepPitch: async (context) => {
-        const { default: url } = await import("@animaquill/audio/stretch-worklet?worker&url");
-        return createPitchKeeper(context, url);
+        return createPitchKeeper(context, (await pitchFile()).default);
       },
       ...(typeof Worker !== "undefined" && { stretcher: () => worker.get() }),
     });

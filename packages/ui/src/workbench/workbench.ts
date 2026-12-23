@@ -96,6 +96,7 @@ import { CodeDocuments, type CodePlace } from "../code/documents.ts";
 import { CodeDrafts } from "../code/drafts.ts";
 import { FileActions } from "../code/files.ts";
 import { copyText } from "../app/copy-text.ts";
+import { loadParts } from "../app/part-loader.ts";
 import { ErrorReports, type ErrorReport } from "../diagnostics/errors.ts";
 import { namesIn } from "../diagnostics/privacy.ts";
 import {
@@ -376,7 +377,7 @@ export class Workbench {
     project: () => this.session.store,
     write: (font, file) => this.#writeFont(font, file),
   });
-  #defaultFontAsked = false;
+  #gotAhead = false;
   /** Which assets of the open project have no file, for the assets tab. */
   readonly missingFiles: MissingFileWatch;
   readonly dialogs = new Dialogs();
@@ -989,7 +990,7 @@ export class Workbench {
     });
     this.opening.subscribe(() => {
       if (this.opening.getSnapshot().step !== "live") return;
-      this.#fetchDefaultFont();
+      this.#getAhead();
       this.typing.restore();
     });
     this.tools = new ToolActivity({
@@ -3316,11 +3317,26 @@ export class Workbench {
     };
   }
 
-  /** Gets the default font while nothing else is going on: most text needs it, if only in part. */
-  #fetchDefaultFont(): void {
-    if (this.#defaultFontAsked || typeof requestIdleCallback !== "function") return;
-    this.#defaultFontAsked = true;
-    requestIdleCallback(() => void this.fonts.file(DEFAULT_FONT).catch(() => {}));
+  /**
+   * Gets what most people use next while nothing else is going on: the code of what shows later,
+   * then the default font, which most text needs, if only in part. All of it is here then when the
+   * network goes.
+   */
+  #getAhead(): void {
+    if (this.#gotAhead || typeof requestIdleCallback !== "function") return;
+    this.#gotAhead = true;
+    const steps = [loadParts, () => this.textSizes.getAhead(), () => this.fonts.file(DEFAULT_FONT)];
+    requestIdleCallback(async () => {
+      // One after the other, not to take the network from what people do. What does not come is
+      // asked for again where it is wanted.
+      for (const step of steps) await step().catch(() => {});
+    });
+  }
+
+  /** Says that a part of the editor did not load, and what helps. */
+  sayPartMissing(): void {
+    const offline = navigator.onLine === false;
+    this.notifications.push(this.t(offline ? "notice.partOffline" : "notice.partMissing"));
   }
 
   /**

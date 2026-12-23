@@ -1,8 +1,9 @@
-import { lazy, Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { SceneTemplate } from "@animaquill/scene-kit";
 import { useWorkbench } from "../app/context.ts";
+import { lazyPart } from "../app/lazy-part.tsx";
 import { addedText } from "../resources/added-text.ts";
 import { TEMPLATE_RESOURCE } from "../resources/library-state.ts";
 import { useNotice } from "../resources/notice.ts";
@@ -18,7 +19,7 @@ import { useIsTall } from "./use-shape.ts";
 import styles from "../panels/TransitionsPanel.module.css";
 
 // The addresses of the pictures come with the first of them that shows.
-const TemplatePicture = lazy(() => import("./TemplatePicture.tsx"));
+const TemplatePicture = lazyPart(() => import("./TemplatePicture.tsx"));
 
 const GROUPS = groupsOf(SCENE_TEMPLATES);
 
@@ -36,11 +37,7 @@ const templateResources = (t: TFunction): readonly Resource<SceneTemplate>[] =>
 
 function TemplateIcon({ resource, playing }: ResourceIconProps<SceneTemplate>) {
   const tall = useIsTall();
-  return (
-    <Suspense>
-      <TemplatePicture id={resource.data.id} tall={tall} playing={playing} />
-    </Suspense>
-  );
+  return <TemplatePicture id={resource.data.id} tall={tall} playing={playing} />;
 }
 
 const always = () => undefined;

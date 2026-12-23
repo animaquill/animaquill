@@ -46,6 +46,11 @@ export class TextSizes {
     return this.#loading;
   }
 
+  /** Gets the code before there is a text, for when there is no network then. */
+  async getAhead(): Promise<void> {
+    await this.#load();
+  }
+
   #changed(): void {
     this.#version += 1;
     this.#emitter.emit();

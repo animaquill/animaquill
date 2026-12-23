@@ -536,6 +536,8 @@
     "layoutSaveFailed": "布局无法保存到这个浏览器，关闭页面后会回到默认布局。",
     "keybindingsRestoreFailed": "快捷键设置无法读取，已恢复默认。",
     "keybindingsSaveFailed": "快捷键无法保存到这个浏览器，关闭页面后会回到默认设置。",
+    "partOffline": "断网了，这一部分没有加载出来，联网后再试。",
+    "partMissing": "这一部分没有加载出来，刷新页面再试。",
     "projectCreateFailed": "项目无法保存到这个浏览器，可能是空间不足，或者浏览器禁止了存储。",
     "projectNotFound": "没有找到这个项目。它可能已经被删除，或者保存在别的浏览器里。",
     "projectOpenFailed": "项目打不开，数据没有改动。",
@@ -4436,6 +4438,7 @@
       "rate": "服务太忙",
       "server": "服务那边出了问题",
       "network": "连不上服务",
+      "cut": "答到一半断了",
       "key": "服务拒绝了 key",
       "notFound": "服务说找不到",
       "other": "出错了",
@@ -4444,7 +4447,6 @@
     "duration": {
       "s": "{{n}} 秒",
       "m": "{{m}} 分 {{s}} 秒",
-      "cut": "答到一半断了",
       "h": "{{h}} 小时 {{m}} 分"
     },
     "toolSummary": {

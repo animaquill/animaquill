@@ -1,16 +1,9 @@
 import { Camera, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import {
-  Suspense,
-  lazy,
-  useCallback,
-  useEffect,
-  useRef,
-  useSyncExternalStore,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { lazyPart } from "../app/lazy-part.tsx";
 import { PreviewLink } from "../preview/link.ts";
 import { PreviewNotices } from "../preview/PreviewNotices.tsx";
 import { QualityButton } from "../preview/Quality.tsx";
@@ -27,7 +20,7 @@ import { VoiceButton, VoiceCountdown } from "../voice/VoiceButton.tsx";
 import { PopupMenu } from "../parts/Menu.tsx";
 
 /** Only for whoever records: the page opens without it. */
-const VoiceBar = lazy(() => import("../voice/VoiceBar.tsx"));
+const VoiceBar = lazyPart(() => import("../voice/VoiceBar.tsx"));
 
 /**
  * The compositor. A new one of these is the only way out of one that hangs: going to another address
@@ -214,9 +207,12 @@ export function PreviewPanel() {
         )}
       </div>
       {recording && (
-        <Suspense>
-          <VoiceBar />
-        </Suspense>
+        <VoiceBar
+          onMissing={() => {
+            voice.close();
+            workbench.sayPartMissing();
+          }}
+        />
       )}
       {menu && (
         <PopupMenu
