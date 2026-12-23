@@ -367,7 +367,6 @@ test("says where a click put it, and lights it up on the timeline", async ({ pag
   await item.click();
   await expect(clips(page)).toHaveCount(1);
   await expect(clips(page).first()).toHaveAttribute("data-flash", "true");
-  await expect(item).toContainText("✓ 已加到 视频 1，0:00");
   await expect(assets(page).locator("[data-notice]")).toHaveText("封面.png已加到 视频 1，0:00");
   await assets(page).screenshot(shot("assets-added.png"));
   await timeline(page).screenshot(shot("assets-added-flash.png"));

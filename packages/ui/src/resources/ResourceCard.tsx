@@ -134,11 +134,6 @@ function Card<T>(props: ResourceCardProps<T>): ReactNode {
         )}
         {props.about !== undefined && <span className={styles.about}>{props.about}</span>}
       </div>
-      {notice?.badge !== undefined && (
-        <span key={notice.at} className={styles.badge} aria-hidden>
-          {notice.badge}
-        </span>
-      )}
       {why !== undefined && (
         <span id={props.whyId} className={styles.hidden}>
           {why}

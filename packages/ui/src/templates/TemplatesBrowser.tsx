@@ -55,12 +55,12 @@ export function TemplatesBrowser({ chosen }: { readonly chosen?: ChosenProps }) 
   const add = async ({ id, name, data }: Resource<SceneTemplate>) => {
     const added = await sceneTemplates.add(data.id);
     if (!added) {
-      say(id, t("assetPanel.failed"), undefined, true);
+      say(id, t("assetPanel.failed"), true);
       return;
     }
     habits.used(id);
     const where = addedText(t, added, timeline.model?.rate);
-    say(id, `${name}${where}`, `✓ ${where}`);
+    say(id, `${name}${where}`);
   };
 
   return (

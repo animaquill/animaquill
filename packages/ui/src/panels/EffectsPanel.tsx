@@ -172,21 +172,16 @@ export function EffectsBrowser({
           const count = timeline.attachEffect(resource.data.type);
           if (count === 0) {
             const problem = timeline.effectProblem(resource.data.type) ?? "failed";
-            say(resource.id, why(problem), undefined, true);
+            say(resource.id, why(problem), true);
             return;
           }
           habits.used(resource.id);
           if (onTrack) {
             const added = t("effectPanel.addedTrack", { name: targetName() });
-            say(resource.id, `${resource.name}${added}`, `✓ ${added}`);
+            say(resource.id, `${resource.name}${added}`);
             return;
           }
-          const added = t("effectPanel.added", { count });
-          say(
-            resource.id,
-            t("effectPanel.addedLong", { name: resource.name, count }),
-            `✓ ${added}`,
-          );
+          say(resource.id, t("effectPanel.addedLong", { name: resource.name, count }));
         }}
         notice={notice}
         onDragStart={(resource, event) => startEffectDrag(resource.data, event)}

@@ -150,8 +150,6 @@ export interface ResourceBrowserProps<T> {
 export interface Notice {
   readonly resource: string;
   readonly text: string;
-  /** Short, on the resource itself, such as how many clips it went on. Without it, only below. */
-  readonly badge?: string;
   /** It says why a click did nothing: the resource shakes a little. */
   readonly failed?: boolean;
   readonly at: number;
@@ -421,7 +419,7 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
   const activate = (resource: Resource<T>, element: HTMLElement) => {
     const off = unavailable(resource);
     if (off) {
-      refuse(resource.id, off.reason, undefined, true);
+      refuse(resource.id, off.reason, true);
       return;
     }
     onActivate(resource, element.getBoundingClientRect());

@@ -162,7 +162,6 @@ test("go on once more with each click, and say so where they went", async ({ pag
   const lit = content(page, "timeline").locator(first).waitFor({ state: "attached" });
   await item(page, "模糊").click();
   // The effect says on how many clips it went, and the clips light up for a moment.
-  await expect(item(page, "模糊")).toContainText("已加到 2 个片段");
   await expect(panel(page).getByRole("status")).toHaveText("模糊已加到 2 个片段");
   await lit;
   await content(page, "timeline").screenshot(shot("effects-flash.png"));

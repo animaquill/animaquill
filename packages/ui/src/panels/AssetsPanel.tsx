@@ -200,12 +200,12 @@ function ProjectLibraryView() {
     card.stop();
     const added = place(resources, only);
     if (!added) {
-      say(first.id, t("assetPanel.failed"), undefined, true);
+      say(first.id, t("assetPanel.failed"), true);
       return;
     }
     const where = addedText(t, added, timeline.model?.rate);
     const what = more ? t("assetPanel.several", { count: resources.length }) : first.name;
-    say(first.id, `${what}${where}`, `✓ ${where}`);
+    say(first.id, `${what}${where}`);
   };
 
   const startDrag = (

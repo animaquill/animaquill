@@ -11,18 +11,17 @@ export const NOTICE_MS = 2500;
  */
 export function useNotice(): readonly [
   Notice | undefined,
-  (resource: string, text: string, badge?: string, failed?: boolean) => void,
+  (resource: string, text: string, failed?: boolean) => void,
 ] {
   const [notice, setNotice] = useState<Notice>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const say = useCallback((resource: string, text: string, badge?: string, failed?: boolean) => {
+  const say = useCallback((resource: string, text: string, failed?: boolean) => {
     clearTimeout(timer.current);
     setNotice({
       resource,
       text,
       at: performance.now(),
-      ...(badge === undefined ? {} : { badge }),
       ...(failed ? { failed } : {}),
     });
     timer.current = setTimeout(() => setNotice(undefined), NOTICE_MS);

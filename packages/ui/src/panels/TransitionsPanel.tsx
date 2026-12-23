@@ -162,7 +162,7 @@ export function TransitionBrowser({
     const { pick, use } = resource.data;
     const problem = timeline.attachProblem(use, pick);
     if (problem) {
-      say(resource.id, text(`why.${problem}`), undefined, true);
+      say(resource.id, text(`why.${problem}`), true);
       return;
     }
     if (isChosen(context, resource.data)) {
@@ -171,7 +171,7 @@ export function TransitionBrowser({
     }
     const done = timeline.attachTransition(pick, use);
     if (!done) {
-      say(resource.id, text("failed"), undefined, true);
+      say(resource.id, text("failed"), true);
       return;
     }
     habits.used(resource.id);
@@ -182,7 +182,7 @@ export function TransitionBrowser({
         : t(use === "exit" ? "transitionPanel.addedEnd" : "transitionPanel.addedStart", {
             count: done.edges,
           });
-    say(resource.id, `${resource.name}${what}`, `✓ ${what}`);
+    say(resource.id, `${resource.name}${what}`);
   };
 
   const watched = useCurrentPictures<HTMLDivElement>(media === "picture");

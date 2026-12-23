@@ -450,7 +450,6 @@ test("say what a click did, light it up, and shake with the reason when it did n
   await page.keyboard.up("Shift");
   await item(page, "擦入").click();
   await expect(item(page, "擦入")).not.toHaveAttribute("data-shake");
-  await expect(item(page, "擦入")).toContainText("✓ 已加到 2 个片段的开头");
   await expect(panel(page).locator("[data-notice]")).toHaveText("擦入已加到 2 个片段的开头");
   await expect(clips(page).nth(0)).toHaveAttribute("data-flash", "true");
   await expect(clips(page).nth(2)).toHaveAttribute("data-flash", "true");
@@ -458,7 +457,7 @@ test("say what a click did, light it up, and shake with the reason when it did n
   await panel(page).screenshot(shot("transition-added.png"));
   await content(page, "timeline").screenshot(shot("transition-added-flash.png"));
   await item(page, "推出").click();
-  await expect(item(page, "推出")).toContainText("✓ 已加到 2 个片段的结尾");
+  await expect(panel(page).locator("[data-notice]")).toHaveText("推出已加到 2 个片段的结尾");
 
   // Effects say it the same way. Their tab has the sign of effects, fx, not a sparkle of AI.
   await showTab(page, "effects");
@@ -468,7 +467,7 @@ test("say what a click did, light it up, and shake with the reason when it did n
   const effects = content(page, "effects");
   const blur = effects.getByRole("option", { name: "模糊", exact: true }).first();
   await blur.click();
-  await expect(blur).toContainText("✓ 已加到 2 个片段");
+  await expect(effects.locator("[data-notice]")).toHaveText("模糊已加到 2 个片段");
   await expect(clips(page).nth(0)).toHaveAttribute("data-flash", "true");
   await effects.screenshot(shot("effect-added.png"));
   // With nothing selected it shakes, and says why.
