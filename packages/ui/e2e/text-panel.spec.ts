@@ -278,13 +278,15 @@ test("texts on a locked track stay as they are", async ({ page }) => {
   await showTab(page, "text");
   const before = JSON.stringify((await main(page)).tracks["cap"]);
   await tile(page, "描边字幕").click();
-  // Another track of captions comes instead.
-  await expect
-    .poll(async () =>
-      Object.values((await main(page)).tracks).filter(({ kind }) => kind === "caption"),
-    )
-    .toHaveLength(2);
+  // People hear why nothing came, and can have it there after all.
+  const note = page.getByRole("status").filter({ hasText: "字幕轨道锁着" });
+  await expect(note).toBeVisible();
   expect(JSON.stringify((await main(page)).tracks["cap"])).toBe(before);
+  await note.getByRole("button", { name: "解锁" }).click();
+  await expect
+    .poll(async () => (await main(page)).tracks["cap"])
+    .toMatchObject({ properties: { "text.stroke.color": "#000000" } });
+  await expect.poll(async () => JSON.stringify((await main(page)).tracks)).not.toBe(before);
 });
 
 test("captions start from here too: one to write, or a script", async ({ page }) => {

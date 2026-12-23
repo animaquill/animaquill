@@ -1614,6 +1614,7 @@
       "removeSeveral": "删除选中的字体？"
     },
     "captions": {
+      "locked": "字幕轨道锁着，没有加上",
       "add": "写一条",
       "import": "导入文件",
       "script": "粘贴文稿"

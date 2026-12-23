@@ -44,7 +44,8 @@ function parseSaved(value: unknown): SavedKeybindings | undefined {
 /** Inputs that take no typing, so that shortcuts keep working while one has the focus. */
 const NO_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "button", "color", "file"]);
 
-function isTextEntry(target: EventTarget | null): boolean {
+/** Whether people type into it. */
+export function isTextEntry(target: EventTarget | null): boolean {
   const element = target as Partial<HTMLInputElement> | null;
   if (!element?.tagName) return false;
   if (element.tagName === "INPUT") return !NO_TEXT_INPUTS.has(element.type ?? "text");

@@ -188,7 +188,7 @@ import { Dialogs } from "./dialogs.ts";
 import { Flag } from "./flag.ts";
 import { followSelection } from "./follow-selection.ts";
 import { InputMode } from "./input-mode.ts";
-import { KeybindingService } from "./keybindings.ts";
+import { KeybindingService, isTextEntry } from "./keybindings.ts";
 import { type Platform, formatCombo } from "./keys.ts";
 import { LayoutController, type LayoutChoice, type LayoutPreset } from "./layout.ts";
 import { NewProjectDraft, type NewFormat } from "./new-project.ts";
@@ -879,6 +879,20 @@ export class Workbench {
       run: runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
       failed: (failure) => this.notifications.push(commandFailedText(t, failure)),
       type: (clip) => this.typing.start(clip, { select: "all" }),
+      watch: () => {
+        const at = document.activeElement;
+        return () => {
+          const now = document.activeElement;
+          // A text that came just before this one, with nothing typed in it, is not somewhere else.
+          const isAtNew = this.typing.getSnapshot() !== undefined && !this.typing.isChanged;
+          return now !== at && isTextEntry(now) && !isAtNew;
+        };
+      },
+      captionTrack: () => this.captions.getSnapshot().track,
+      locked: (unlock) =>
+        this.notifications.push(t("text.captions.locked"), {
+          actions: [{ label: t("captions.unlock"), run: unlock }],
+        }),
     });
     this.sceneTemplates = new SceneTemplates({
       session: this.session,
@@ -4002,9 +4016,13 @@ export class Workbench {
   ): void {
     if (!this.typing.leaveNow()) return;
     const text = this.t(`typing.new.${kind}`);
-    const clip =
-      kind === "title" ? this.timeline.addTitle(text) : this.timeline.addCaption(text, place);
-    if (clip !== undefined) this.typing.start(clip, { select: "all" });
+    if (kind === "title") {
+      void this.text.add(text);
+      return;
+    }
+    const { model } = this.timeline;
+    const at = place && model && frameTime(frameAt(place.seconds, model.rate), model.rate);
+    void this.text.addCaption(text, { place: at && { track: place.row.id, at } });
   }
 
   /**

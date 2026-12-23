@@ -1413,6 +1413,42 @@ describe("handles that reach another object by an older name", () => {
   });
 });
 
+describe("a caption", () => {
+  async function captioned() {
+    const context = await setup({ textSize: { width: 400, height: 80 } });
+    const { store, timeline } = context;
+    const run = (type: string, params: object) => {
+      const result = store.execute({ type, params: { timeline: "main", ...params } });
+      if (!result.ok) throw new Error(result.error.code);
+    };
+    run("track.add", { id: "cap", kind: "caption" });
+    const source = { kind: "text", text: "字幕" };
+    run("clip.add", { track: "cap", id: "k", start: "0", duration: "4", source });
+    timeline.seek(0);
+    timeline.selectOnly("k");
+    const main = () => store.getState().timelines["main"]!;
+    const ofTrack = () => (main().tracks["cap"] as { properties?: object }).properties ?? {};
+    const ofClip = () => main().clips["k"]?.properties ?? {};
+    return { ...context, ofTrack, ofClip };
+  }
+
+  it("moves with all of its track, or by itself, as people chose in the properties", async () => {
+    const { drag, pointer, timeline, ofTrack, ofClip } = await captioned();
+    drag(pointer(480, 480), pointer(480, 430));
+    expect(ofTrack()).toMatchObject({ "transform.y": -100 });
+    expect(ofClip()).toEqual({});
+    timeline.setCaptionScope("item");
+    drag(pointer(480, 430), pointer(480, 380));
+    expect(ofTrack()).toMatchObject({ "transform.y": -100 });
+    expect(ofClip()).toMatchObject({ "transform.y": -200 });
+    // From then on it goes its own way.
+    timeline.setCaptionScope("track");
+    drag(pointer(480, 380), pointer(480, 330));
+    expect(ofTrack()).toMatchObject({ "transform.y": -100 });
+    expect(ofClip()).toMatchObject({ "transform.y": -300 });
+  });
+});
+
 describe("with automatic keys on", () => {
   const timesAndValues = (value: unknown) =>
     (value as Animation).keys.map(({ time, value: v }) => [time, v]);

@@ -95,7 +95,7 @@ export function TextPanel() {
                 disabled={!model}
                 onChoose={(style) => {
                   if (restyles) void text.restyle(style, about);
-                  else if (captions) void text.addCaption(wordsOf(style), style);
+                  else if (captions) void text.addCaption(wordsOf(style), { style });
                   else add(style);
                 }}
                 onAdd={restyles && !captions ? add : undefined}

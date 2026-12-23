@@ -2,14 +2,23 @@ import {
   channelOf,
   effectiveProperties,
   entryOf,
+  isCaption,
   numberAt,
   sample,
   type GrabHandle,
   type RenderLayer,
 } from "@animaquill/core";
-import type { ObjectDescriptor, PropertySpec, PropertyValue } from "@animaquill/schema";
+import {
+  CAPTION_TRACK_PATHS,
+  isPathAmong,
+  type ObjectDescriptor,
+  type PropertySpec,
+  type PropertyValue,
+} from "@animaquill/schema";
+import { trackClipId } from "../mixer/track-clip.ts";
 import { inspectProperty, writeEdit } from "../properties/inspect.ts";
-import type { ClipBox } from "../timeline/model.ts";
+import type { CaptionScope } from "../timeline/editor.ts";
+import type { ClipBox, TimelineModel } from "../timeline/model.ts";
 import type { Binder } from "./extension.ts";
 import type { Bound, Live } from "./gestures.ts";
 import type { OverlaySources } from "./scene-of.ts";
@@ -51,6 +60,25 @@ export function bindsOf(handle: GrabHandle): readonly string[] {
   const { bind } = handle;
   if (typeof bind === "string") return [bind];
   return [bind.x, bind.y].filter((name): name is string => name !== undefined);
+}
+
+/**
+ * The track that a change of a caption on the picture is for, where it is not for the caption
+ * itself: people change all captions of a track together, unless they chose otherwise, as in the
+ * properties. A caption that has a place of its own keeps going its own way.
+ */
+export function trackBehind(
+  model: TimelineModel,
+  clip: string,
+  path: string,
+  scope: CaptionScope,
+): string | undefined {
+  const box = model.boxes.get(clip);
+  if (scope !== "track" || !box || !isCaption(model.state, box.clip)) return undefined;
+  if (!isPathAmong(CAPTION_TRACK_PATHS, path)) return undefined;
+  const group = path.startsWith("transform.") ? "transform." : path;
+  const own = Object.keys(box.clip.properties ?? {}).some((one) => one.startsWith(group));
+  return own ? undefined : box.clip.track;
 }
 
 /** Says how a drag on the picture writes the properties of a clip: the way the properties tab does. */
@@ -114,6 +142,14 @@ export class PropertyBinds {
       const inspected = inspectProperty(state, model, current, spec, frame, view);
       const { row, blocked, time } = inspected;
       if (blocked) return undefined;
+      const { captionScope } = timeline.getSnapshot();
+      const track = trackBehind(model, box.id, spec.path, captionScope);
+      if (track !== undefined) {
+        // What is for all of them has no keys: it holds what the picture shows.
+        const owner = { clip: trackClipId(track) };
+        const write = (value: number) => ({ owner, path: spec.path, op: "set", value }) as const;
+        return { stored: start, write };
+      }
       return {
         stored: row.stored,
         write: (value) => writeEdit(box.id, row, time, value),

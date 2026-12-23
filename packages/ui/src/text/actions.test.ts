@@ -5,7 +5,8 @@ import { describe, expect, test, vi } from "vitest";
 import words from "../i18n/zh-CN.json";
 import { setup } from "../mixer/test-support.ts";
 import { trackClipId } from "../mixer/track-clip.ts";
-import { TextActions, hasOwnLook, styleOf, textTarget } from "./actions.ts";
+import { TextActions, styleOf, textTarget } from "./actions.ts";
+import { hasOwnLook } from "./own-look.ts";
 import { spread } from "./spread.ts";
 import { STYLE_GROUPS, moveInGrid } from "./style-grid.ts";
 
@@ -14,12 +15,17 @@ async function texts() {
   const { store, timeline } = around;
   const failed = vi.fn();
   const type = vi.fn();
+  const locked = vi.fn();
+  const at: { track?: string; elsewhere?: boolean } = {};
   const text = new TextActions({
     timeline,
     store: () => store,
     run: async (on, calls) => on.executeBatch(calls),
     failed,
     type,
+    watch: () => () => at.elsewhere === true,
+    captionTrack: () => at.track,
+    locked,
   });
   const run = (kind: string, params: object) => {
     const result = store.execute({ type: kind, params: { timeline: "main", ...params } });
@@ -45,7 +51,7 @@ async function texts() {
     }
   };
   const styleNow = () => styleOf(store.getState(), "main", text.target);
-  return { ...around, text, run, main, captions, failed, type, styleNow };
+  return { ...around, text, run, main, captions, failed, type, locked, at, styleNow };
 }
 
 describe("adding texts", () => {
@@ -70,6 +76,27 @@ describe("adding texts", () => {
     expect(Object.keys(main().tracks)).toHaveLength(3);
   });
 
+  test("has people type at once after the key for a text or a caption", async () => {
+    const { text, main, type } = await texts();
+    const before = Object.keys(main().clips).length;
+    void text.add("标题");
+    void text.addCaption("字幕");
+    // Nothing was waited for: the next key goes into the text.
+    expect(type).toHaveBeenCalledTimes(2);
+    expect(Object.keys(main().clips)).toHaveLength(before + 2);
+  });
+
+  test("does not take the keys of people who type somewhere else by the time it is there", async () => {
+    const { text, timeline, main, type, at } = await texts();
+    timeline.seek(0);
+    at.elsewhere = true;
+    const id = (await text.add("标题", "title")) as string;
+    expect(main().clips[id]).toBeDefined();
+    expect(type).not.toHaveBeenCalled();
+    expect(timeline.frame).toBe(0);
+    expect(timeline.getSnapshot().selection.has(id)).toBe(false);
+  });
+
   test("leaves locked tracks alone, and puts it where people drop it on the picture", async () => {
     const { text, main, run } = await texts();
     const first = (await text.add("一")) as string;
@@ -85,11 +112,74 @@ describe("adding texts", () => {
 
   test("starts captions with one on a track that has the style", async () => {
     const { text, main, styleNow } = await texts();
-    const id = (await text.addCaption("字幕", "caption-yellow")) as string;
+    const id = (await text.addCaption("字幕", { style: "caption-yellow" })) as string;
     const track = main().tracks[main().clips[id]?.track as string];
     expect(track).toMatchObject({ kind: "caption" });
     expect(hasOwnLook(main().clips[id] as never)).toBe(false);
     expect(styleNow()).toBe("caption-yellow");
+  });
+});
+
+describe("adding captions", () => {
+  test("goes after the one there, only as far as the next one, and looks as those there", async () => {
+    const { text, timeline, main, run } = await texts();
+    const first = (await text.addCaption("字幕")) as string;
+    expect(main().clips[first]).toMatchObject({ start: "0", duration: "3" });
+    const { track } = main().clips[first]!;
+    timeline.seek(45);
+    const second = (await text.addCaption("字幕")) as string;
+    expect(main().clips[second]).toMatchObject({ start: "3", duration: "3", track });
+    const later = await text.addCaption("字幕", { place: { track, at: parseTime("8") } });
+    expect(main().clips[later as string]?.start).toBe("8");
+    timeline.seek(0);
+    const between = await text.addCaption("字幕");
+    expect(main().clips[between as string]).toMatchObject({ start: "6", duration: "2" });
+    // What they look like is all of the track, so that they are the same however they came.
+    for (const clip of Object.values(main().clips).filter((one) => one.track === track))
+      expect(hasOwnLook(clip)).toBe(false);
+    run("track.add", { id: "other", kind: "caption" });
+    expect(Object.values(main().tracks).filter(({ kind }) => kind === "caption")).toHaveLength(2);
+  });
+
+  test("goes on the track people are at, and else on one that they can see", async () => {
+    const { text, main, run, at } = await texts();
+    run("track.add", { id: "low", kind: "caption" });
+    run("track.add", { id: "high", kind: "caption" });
+    const trackOf = async () => {
+      const id = (await text.addCaption("字")) as string;
+      return main().clips[id]?.track;
+    };
+    expect(await trackOf()).toBe("low");
+    at.track = "high";
+    expect(await trackOf()).toBe("high");
+    run("track.update", { track: "high", changes: { hidden: true } });
+    expect(await trackOf()).toBe("low");
+  });
+
+  test("shows a hidden track again in the same step where there is no other", async () => {
+    const { text, main, run, store } = await texts();
+    run("track.add", { id: "cap", kind: "caption" });
+    run("track.update", { track: "cap", changes: { hidden: true } });
+    const id = (await text.addCaption("字")) as string;
+    expect(main().clips[id]?.track).toBe("cap");
+    expect(main().tracks["cap"]).not.toHaveProperty("hidden", true);
+    store.undo();
+    expect(main().clips[id]).toBeUndefined();
+    expect(main().tracks["cap"]).toHaveProperty("hidden", true);
+  });
+
+  test("asks for a locked track where there is no other, and goes on once it is unlocked", async () => {
+    const { text, main, run, locked } = await texts();
+    run("track.add", { id: "cap", kind: "caption" });
+    run("track.update", { track: "cap", changes: { locked: true } });
+    expect(await text.addCaption("字")).toBeUndefined();
+    const captions = () => Object.values(main().clips).filter(({ track }) => track === "cap");
+    expect(captions()).toHaveLength(0);
+    expect(locked).toHaveBeenCalledOnce();
+    const [unlock] = locked.mock.calls[0] as [() => void];
+    unlock();
+    await vi.waitFor(() => expect(captions()).toHaveLength(1));
+    expect(main().tracks["cap"]).not.toHaveProperty("locked", true);
   });
 });
 

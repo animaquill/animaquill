@@ -5,10 +5,12 @@ import {
   type Point,
   type ProjectStore,
 } from "@animaquill/core";
+import { trackClipId } from "../mixer/track-clip.ts";
 import { spotAt, type TextSpot } from "../text/caret.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { GripRole } from "./extension.ts";
 import type { Gesture, OverlayPointer } from "./gestures.ts";
+import { trackBehind } from "./binds.ts";
 import { pickAt, type Hit } from "./pick.ts";
 import {
   OverlaySceneMaker,
@@ -315,9 +317,9 @@ export class OverlayEditor {
     const clip = body?.clip ?? grip?.clip;
     const text = clip === undefined ? undefined : this.#maker.textOn(this.#view(), clip);
     if (!text) return;
-    if (grip?.role === "width" && this.#hasWidth(text.clip)) {
-      const path = "transform.width";
-      properties.commit([{ owner: { clip: text.clip }, path, op: "clear" }]);
+    const width = grip?.role === "width" ? this.#widthOf(text.clip) : undefined;
+    if (width !== undefined) {
+      properties.commit([{ owner: { clip: width }, path: "transform.width", op: "clear" }]);
       return;
     }
     // Those on the box of a small text are all over it.
@@ -326,9 +328,18 @@ export class OverlayEditor {
     if (at) typing?.start(text.clip, { at });
   }
 
-  #hasWidth(clip: string): boolean {
-    const properties = this.#sources.timeline.model?.boxes.get(clip)?.clip.properties;
-    return properties?.["transform.width"] !== undefined;
+  /** What gives a text its width: itself, or its track where people change all of that. */
+  #widthOf(clip: string): string | undefined {
+    const path = "transform.width";
+    const { model } = this.#sources.timeline;
+    if (!model) return undefined;
+    if (model.boxes.get(clip)?.clip.properties?.[path] !== undefined) return clip;
+    const { captionScope } = this.#sources.timeline.getSnapshot();
+    const track = trackBehind(model, clip, path, captionScope);
+    const home = track === undefined ? undefined : model.state.tracks[track];
+    return home?.kind === "caption" && home.properties?.[path] !== undefined
+      ? trackClipId(home.id)
+      : undefined;
   }
 
   /** The place in a text that is nearest to the pointer. */

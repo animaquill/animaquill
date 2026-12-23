@@ -221,7 +221,6 @@ const MARKER_BAR_REACH = 8;
 const SEAM_REACH = 10;
 const REMEMBER_DELAY_MS = 300;
 const NEW_CLIP_SECONDS = 5;
-const NEW_CAPTION_SECONDS = 3;
 export const DEFAULT_HEADER_WIDTH = 148;
 const MIN_HEADER_WIDTH = 96;
 const MAX_HEADER_WIDTH = 360;
@@ -4168,83 +4167,6 @@ export class TimelineEditor implements TouchTarget {
     if (!added) return;
     this.#select(new Set([id]));
     this.seek(frameAt(toSeconds(start), rate));
-  }
-
-  /**
-   * Adds a text at the playhead: in front of everything, on the front track where that only has
-   * texts and nothing at that time, else on a new one. Says which clip it is.
-   */
-  addTitle(text: string): string | undefined {
-    const { model } = this;
-    if (!model) return undefined;
-    const start = frameTime(this.#frame, model.rate);
-    const front = this.#videoRowsFirstToLast(model).at(-1);
-    const onlyTexts = front?.clips.every(({ clip }) => clip.source.kind === "text") === true;
-    const isFront =
-      front !== undefined &&
-      front === model.rows.find((row) => !row.gone && row.track.kind === "video");
-    const room = onlyTexts && isFront ? this.#roomAt(front, start, model) : undefined;
-    const row = room ? front : undefined;
-    return this.#addText(model, "video", row, text, start, room ?? this.#newClipDuration(model));
-  }
-
-  /**
-   * Adds a caption where there is room: at a place of a track, or else at the playhead, after the
-   * ones that are there. It stays until the next one, as long as that is not too long.
-   */
-  addCaption(
-    text: string,
-    place?: { readonly row: Row; readonly seconds: number },
-  ): string | undefined {
-    const { model } = this;
-    if (!model) return undefined;
-    const { rate } = model;
-    const row =
-      place?.row ??
-      model.rows.find(({ track, gone }) => track.kind === "caption" && !track.locked && !gone);
-    let frame = place ? frameAt(place.seconds, rate) : this.#frame;
-    let room: Rational | undefined;
-    if (row) {
-      room = this.#roomAt(row, frameTime(frame, rate), model);
-      while (room === undefined) {
-        const at = frameTime(frame, rate);
-        const here = row.clips.find(
-          ({ clip }) => compare(clipStart(clip), at) <= 0 && compare(clipEnd(clip), at) > 0,
-        );
-        // What is locked has no room anywhere, and a place that people pointed at is only there.
-        if (!here || place) return undefined;
-        frame = Math.max(Math.ceil(here.end * rate.fps - 1e-6), frame + 1);
-        room = this.#roomAt(row, frameTime(frame, rate), model);
-      }
-    }
-    const wanted = frameTime(frameAt(NEW_CAPTION_SECONDS, rate), rate);
-    const duration = room && compare(room, wanted) < 0 ? room : wanted;
-    return this.#addText(model, "caption", row, text, frameTime(frame, rate), duration);
-  }
-
-  #addText(
-    model: TimelineModel,
-    kind: "video" | "caption",
-    row: Row | undefined,
-    text: string,
-    start: Rational,
-    duration: Rational,
-  ): string | undefined {
-    const id = newId("clip");
-    const track = row?.id ?? newId("track");
-    const clip = {
-      id,
-      start: formatTime(start),
-      duration: formatTime(duration),
-      source: { kind: "text", text },
-    };
-    const added = this.#run([
-      ...(row ? [] : [{ type: "track.add", params: { timeline: model.id, id: track, kind } }]),
-      { type: "clip.add", params: { timeline: model.id, track, ...clip } },
-    ]);
-    if (!added) return undefined;
-    this.#select(new Set([id]));
-    return id;
   }
 
   /* The color of clips that are only a color. */

@@ -11,7 +11,6 @@ import {
   textStyleOf,
   trackForText,
   TEXT_STYLE_NAMES,
-  type ClipState,
   type CommandCall,
   type CommandResult,
   type Point,
@@ -29,26 +28,22 @@ import {
   subtract,
   toSeconds,
   type Properties,
+  type Rational,
   type Transition,
 } from "@animaquill/schema";
+import { placeFor, rowsOf } from "../captions/rows.ts";
 import type { MotionEdge } from "./MotionGrid.tsx";
+import { isTrackLook } from "./own-look.ts";
 import { frameAt, frameTime, type FrameRate } from "../timeline/frames.ts";
 import type { CaptionScope, TimelineEditor } from "../timeline/editor.ts";
-import type { TimelineModel } from "../timeline/model.ts";
+import type { Row, TimelineModel } from "../timeline/model.ts";
 import type { ActionRegistry } from "../workbench/actions.ts";
-
-/** How long a caption stays that people add by hand. */
-const CAPTION_LENGTH = "3";
 
 /** As long as captions are, for how long a motion of all of them takes. */
 const USUAL_CAPTION = "一条字幕差不多这么长";
 
-/** Whether a track of captions can say this for all of them. */
-const isTrackLook = (path: string): boolean => /^(?:text|transform)\.|^opacity$/u.test(path);
-
-/** Whether a caption says something about its look itself. */
-export const hasOwnLook = ({ enter, exit, properties = {} }: ClipState): boolean =>
-  (enter ?? exit) !== undefined || Object.keys(properties).some(isTrackLook);
+const isHidden = (row: Row | undefined): boolean =>
+  row !== undefined && row.track.kind !== "audio" && row.track.hidden === true;
 
 /** The first frame that is not before a time. */
 const frameFrom = (time: ReturnType<typeof parseTime>, rate: FrameRate) =>
@@ -148,6 +143,15 @@ export interface TextActionsOptions {
   readonly failed: (failure: Extract<CommandResult, { ok: false }>["error"]) => void;
   /** Has people type in a text that just came, with what it says selected. */
   readonly type: (clip: string) => void;
+  /**
+   * Remembers where people are, and says later whether they went on to type somewhere else: a new
+   * text can wait for its font, and must not take the keys that are for something else by then.
+   */
+  readonly watch: () => () => boolean;
+  /** The track of captions that people are at in the list of captions. */
+  readonly captionTrack: () => string | undefined;
+  /** There is no track of captions but locked ones: `unlock` has it done there after all. */
+  readonly locked: (unlock: () => void) => void;
 }
 
 /** Adding texts and giving them another look, for the text tab, keys and menus alike. */
@@ -207,6 +211,17 @@ export class TextActions {
     return result?.ok === true;
   }
 
+  /**
+   * Puts a new text there. One with a style waits for its font. One without is there at once, as
+   * people type right after the key for it: its font comes with the words, see `TextTyping`.
+   */
+  #put(calls: readonly CommandCall[], waits: boolean): Promise<boolean> | boolean {
+    if (waits) return this.run(calls);
+    const result = this.#options.store()?.executeBatch(calls);
+    if (result && !result.ok) this.#options.failed(result.error);
+    return result?.ok === true;
+  }
+
   /** Runs what puts texts there, and goes on once they are. */
   runTexts(calls: readonly CommandCall[], then?: () => void): void {
     void this.run(calls).then((done) => {
@@ -216,22 +231,26 @@ export class TextActions {
 
   /**
    * Adds a text at the playhead, in front of everything, selects it and has people type. Locked
-   * tracks stay as they are: then it goes on a new one. With a place, its middle is there: a point
+   * and hidden tracks stay as they are: then it goes on a new one. With a place, its middle is there: a point
    * of the world.
    */
   async add(text: string, style?: TextStyleName, at?: Point): Promise<string | undefined> {
     const { timeline } = this.#options;
     const { model } = timeline;
     if (!model) return undefined;
+    const wentOn = this.#options.watch();
     const state = this.#options.store()?.getState();
     const from = frameTime(timeline.frame, model.rate);
     const id = newId("clip");
     const start = formatTime(from);
     const span = { from, to: add(from, parseTime(TEXT_LENGTH)) };
-    const isLocked = (track: string) => model.state.tracks[track]?.locked === true;
-    const free = trackForText(model.state, span, isLocked);
+    const isShut = (track: string) => {
+      const row = model.rows.find(({ id: one }) => one === track);
+      return row?.track.locked === true || isHidden(row);
+    };
+    const free = trackForText(model.state, span, isShut);
     const track = free ?? newId("track");
-    const added = await this.run([
+    const calls = [
       ...(free === undefined
         ? [{ type: "track.add", params: { timeline: model.id, id: track, kind: "video" } }]
         : []),
@@ -247,44 +266,92 @@ export class TextActions {
           ...(at && state && placedAt(state, at)),
         },
       },
-    ]);
-    if (!added) return undefined;
-    timeline.showNew([id]);
+    ];
+    const isThere = this.#put(calls, style !== undefined);
+    // Without a wait in between where there is none, so that the very next key is typed.
+    const added = typeof isThere === "boolean" ? isThere : await isThere;
+    return added ? this.#goTo(id, wentOn()) : undefined;
+  }
+
+  /** A new text is there: people type in it, unless they are typing somewhere else by now. */
+  #goTo(id: string, wentOn: boolean): string {
+    if (wentOn) return id;
+    this.#options.timeline.showNew([id]);
     this.#showWhole([id]);
     this.#options.type(id);
     return id;
   }
 
+  /** The track for a new caption: one that people see and can change, as far as there is one. */
+  #captionRow(): Row | undefined {
+    const at = this.#options.captionTrack();
+    const rows = (this.#options.timeline.model?.rows ?? [])
+      .filter(({ track, gone }) => track.kind === "caption" && !gone)
+      // The one people are at, and then from the first one, which is the lowest.
+      .toReversed()
+      .toSorted((a, b) => Number(b.id === at) - Number(a.id === at));
+    const open = rows.filter(({ track }) => !track.locked);
+    return open.find((row) => !isHidden(row)) ?? open[0] ?? rows[0];
+  }
+
   /**
-   * A click on a style of captions with nothing selected: the captions of the timeline get it, and
-   * without any a first one comes at the playhead, on a track that has the style.
+   * Adds a caption at the playhead, or at a moment of a track, selects it and has people type: after
+   * the one that is there, and until the next one, as long as that is not too long. A hidden track
+   * shows again, as nobody types what they cannot see. Without a track there is a new one, which can
+   * have a style.
    */
-  async addCaption(text: string, style: TextStyleName): Promise<string | undefined> {
+  async addCaption(
+    text: string,
+    {
+      style,
+      place,
+    }: {
+      readonly style?: TextStyleName;
+      readonly place?: { readonly track: string; readonly at: Rational } | undefined;
+    } = {},
+  ): Promise<string | undefined> {
     const { timeline } = this.#options;
     const { model } = timeline;
     if (!model) return undefined;
+    const row = place ? model.rows.find(({ id }) => id === place.track) : this.#captionRow();
+    if (row?.track.locked) {
+      this.#options.locked(() => {
+        timeline.updateTrack(row.id, { locked: false });
+        const tracks = [row.id];
+        if (style) void this.restyle(style, { ...NO_TARGET, tracks });
+        else void this.addCaption(text, { place });
+      });
+      return undefined;
+    }
+    const wentOn = this.#options.watch();
     const id = newId("clip");
-    const track = newId("track");
-    const added = await this.run([
-      { type: "track.add", params: { timeline: model.id, id: track, kind: "caption" } },
-      { type: "text.style", params: { timeline: model.id, track, style } },
+    const track = row?.id ?? newId("track");
+    const now = place?.at ?? frameTime(timeline.frame, model.rate);
+    const { from, to } = placeFor(rowsOf(model.state, row?.id), now);
+    const params = { timeline: model.id, track };
+    const calls = [
+      ...(row
+        ? []
+        : [{ type: "track.add", params: { timeline: model.id, id: track, kind: "caption" } }]),
+      ...(isHidden(row)
+        ? [{ type: "track.update", params: { ...params, changes: { hidden: false } } }]
+        : []),
+      ...(style ? [{ type: "text.style", params: { ...params, style } }] : []),
       {
-        type: "clip.add",
+        type: "text.add",
         params: {
-          timeline: model.id,
+          ...params,
           id,
-          track,
-          start: formatTime(frameTime(timeline.frame, model.rate)),
-          duration: CAPTION_LENGTH,
-          source: { kind: "text", text },
+          text,
+          start: formatTime(from),
+          duration: formatTime(subtract(to, from)),
         },
       },
-    ]);
-    if (!added) return undefined;
-    timeline.showNew([id]);
-    this.#showWhole([id]);
-    this.#options.type(id);
-    return id;
+    ];
+    const isThere = this.#put(calls, style !== undefined);
+    // Without a wait in between where there is none, so that the very next key is typed.
+    const added = typeof isThere === "boolean" ? isThere : await isThere;
+    return added ? this.#goTo(id, wentOn()) : undefined;
   }
 
   /**
