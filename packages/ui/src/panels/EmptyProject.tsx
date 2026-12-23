@@ -1,6 +1,7 @@
 import { Import, Sparkles, SquarePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../parts/Button.tsx";
+import { useShownChat } from "../chat/shown.ts";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import styles from "./EmptyProject.module.css";
 
@@ -10,10 +11,11 @@ import styles from "./EmptyProject.module.css";
  */
 export function EmptyProject() {
   const workbench = useWorkbench();
-  const { timeline, media, layout } = workbench;
+  const { timeline } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const state = useProject(store);
+  const { talk, running } = useShownChat();
   const isEmpty =
     state !== undefined &&
     [state.assets, state.scenes, state.sounds].every(
@@ -23,19 +25,21 @@ export function EmptyProject() {
   if (!isEmpty) return null;
   const addFiles = async () => {
     // What people brought is what they want to see: on the timeline, one after the other.
-    for (const asset of await media.pickFiles()) timeline.addAsset(asset);
+    for (const asset of await workbench.pickFiles()) timeline.addAsset(asset);
   };
   return (
     <div className={styles.empty} role="group" aria-label={t("preview.empty.label")}>
-      {/* It only goes to the box of the chat: what sets AI to work is there. */}
-      <Button
-        kind="primary"
-        size="large"
-        icon={<Sparkles size={16} aria-hidden="true" />}
-        onClick={() => layout.openPanel("chat", { focus: true })}
-      >
-        {t("preview.empty.ai")}
-      </Button>
+      {/* Not once AI is asked: it is at work on it, or waits for people in the chat. */}
+      {talk.entries.length === 0 && !running && (
+        <Button
+          kind="ai"
+          size="large"
+          icon={<Sparkles size={16} aria-hidden="true" />}
+          onClick={() => workbench.beginWithAi()}
+        >
+          {t("preview.empty.ai")}
+        </Button>
+      )}
       <Button
         size="large"
         icon={<Import size={16} aria-hidden="true" />}

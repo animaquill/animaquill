@@ -601,6 +601,26 @@
   }
 }
 
+/* People were led to it: a ring that comes and goes, see `lightUp`. */
+.area .send[data-lit] {
+  outline: 0 solid var(--aq-you);
+  outline-offset: 2px;
+  animation: lit 0.6s ease-in-out 2;
+}
+
+@keyframes lit {
+  50% {
+    outline-width: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .area .send[data-lit] {
+    outline-width: 3px;
+    animation: none;
+  }
+}
+
 /* What holds the message back shakes when people press send meanwhile. */
 .area [data-shake] {
   animation: shake 0.45s ease-in-out;

@@ -15,3 +15,8 @@
 .empty button {
   pointer-events: auto;
 }
+
+/* On the black of the picture, where a dark button would not stand out in a light theme. */
+.empty button[data-kind] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--aq-on-picture) 40%, transparent);
+}

@@ -16,6 +16,7 @@ import { formatCombo } from "../../workbench/keys.ts";
 import type { AttachRefusal } from "../attachments.ts";
 import { Attachments } from "../AttachmentsView.tsx";
 import { ChatInput, type ChatInputHandle } from "../ChatInput.tsx";
+import { lightUp } from "../light.ts";
 import { useChatUi } from "../ui.ts";
 import { ModelTag, type ModelTagHandle } from "../model/ModelTag.tsx";
 import { WITHHELD } from "../session.ts";
@@ -163,8 +164,18 @@ export const InputArea = forwardRef<
     input.click();
   };
   // The commands of the palette reach the box through the workbench, as it is at the moment.
-  const commands = useRef({ insertTime, insertSelection, choose });
-  commands.current = { insertTime, insertSelection, choose };
+  const commands = useRef({ insertTime, insertSelection, choose, begin: () => {} });
+  /**
+   * People want a first version and are led here: words to begin with where there are none yet, then
+   * on to what is left to do, which is to set up AI or to send.
+   */
+  const begin = () => {
+    if (text.trim() === "") write(t("preview.empty.starter"));
+    if (ui.openSetup()) return;
+    box.current?.focus();
+    lightUp(card.current?.querySelector('[data-testid="chat-send"]'));
+  };
+  commands.current = { insertTime, insertSelection, choose, begin };
   const compose = useMemo(
     () => ({
       time: () => commands.current.insertTime(),
@@ -174,6 +185,7 @@ export const InputArea = forwardRef<
       models: () => tag.current?.toggle(),
       effort: () => tag.current?.cycleEffort(),
       focus: () => box.current?.focus(),
+      begin: () => commands.current.begin(),
     }),
     [],
   );

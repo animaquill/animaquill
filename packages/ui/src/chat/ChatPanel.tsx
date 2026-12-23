@@ -33,6 +33,7 @@ import packStyles from "./ModelPacks.module.css";
 import { OpenPackView, PackViewer, type PackViewRequest } from "./PackViews.tsx";
 import { noteLabel, packLabel } from "./packText.ts";
 import { followsAfterScroll, showsToLatest } from "./scroll.ts";
+import { lightUp } from "./light.ts";
 import { namesIn } from "./names.ts";
 import { Setup } from "./setup/Setup.tsx";
 import { groupsOf, turnOf } from "./turns.ts";
@@ -77,6 +78,7 @@ export function ChatPanel() {
         if (!setup) return false;
         setup.scrollIntoView({ block: "nearest" });
         setup.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+        lightUp(setup);
         return true;
       },
       openModels: (request) => inputRef.current?.openModels(request?.pictures),

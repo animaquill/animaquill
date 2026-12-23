@@ -9,6 +9,25 @@
   margin: auto;
 }
 
+/* People were led here: a ring that comes and goes, see `lightUp`. */
+.setup[data-lit] .card {
+  animation: lit 0.6s ease-in-out 2;
+}
+
+@keyframes lit {
+  50% {
+    border-color: var(--aq-you);
+    box-shadow: 0 0 0 2px var(--aq-you);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup[data-lit] .card {
+    border-color: var(--aq-you);
+    animation: none;
+  }
+}
+
 .title {
   margin: 0 0 6px;
   color: var(--aq-text-strong);

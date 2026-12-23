@@ -3343,6 +3343,13 @@ export class Workbench {
     return this.#composers.findLast((each) => each[which] !== undefined)?.[which];
   }
 
+  /** "让 AI 做第一版": to the chat, which says what is left to do. What sets AI to work is there. */
+  beginWithAi(): void {
+    this.layout.openPanel("chat", { focus: true });
+    // Once the panel is there and has the focus.
+    requestAnimationFrame(() => this.#compose("begin")?.());
+  }
+
   /** The frame at the playhead goes with the next message of the chat, which opens for it. */
   sendFrameToChat(): void {
     const project = this.chat.projectKey;
@@ -4607,6 +4614,8 @@ export interface ComposeHandlers {
   /** How hard the model reasons, one step up. */
   readonly effort: () => void;
   readonly focus: () => void;
+  /** Leads people who want a first version to what is left to do for it, see `beginWithAi`. */
+  readonly begin: () => void;
 }
 
 /** The browser, as people call it: for who takes the calls of AI tools. */
