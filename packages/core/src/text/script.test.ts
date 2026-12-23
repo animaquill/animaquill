@@ -1,6 +1,14 @@
 import { ZERO, formatTime, parseTime, rational } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
-import { readingTime, shortSeconds, splitScript, spreadOver, textWidth } from "./script.ts";
+import {
+  captionsOf,
+  isBilingualScript,
+  readingTime,
+  shortSeconds,
+  splitScript,
+  spreadOver,
+  textWidth,
+} from "./script.ts";
 
 const FRAME = rational(1n, 30n);
 
@@ -32,6 +40,31 @@ describe("cutting a script into captions", () => {
     for (const most of [4, 7, 14, 30]) {
       expect(bare(splitScript(script, most).join(""))).toBe(bare(script));
     }
+  });
+});
+
+describe("a script in two languages", () => {
+  it("has them line by line, whichever is first, also with empty lines between", () => {
+    expect(isBilingualScript("你好\nHello\n\n再见\nBye\n")).toBe(true);
+    expect(isBilingualScript("Hello\r\n你好")).toBe(true);
+    expect(captionsOf("你好\nHello\n\n再见\nBye\n", 4)).toEqual([
+      { text: "你好", second: "Hello" },
+      { text: "再见", second: "Bye" },
+    ]);
+  });
+
+  it("is none with one language, or where they do not take turns", () => {
+    for (const script of [
+      "",
+      "你好",
+      "你好\n再见",
+      "Hello\nBye",
+      "你好\nHello\n再见",
+      "你好\nHello\nBye\n再见",
+      "你好\n2026",
+    ])
+      expect(isBilingualScript(script)).toBe(false);
+    expect(captionsOf("你好。\n再见。", 10)).toEqual([{ text: "你好。" }, { text: "再见。" }]);
   });
 });
 

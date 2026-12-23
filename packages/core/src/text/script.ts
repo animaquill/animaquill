@@ -109,6 +109,41 @@ export function splitScript(script: string, most: number): readonly string[] {
   return captions;
 }
 
+const HAN = /\p{Script=Han}/u;
+const LETTER = /\p{L}/u;
+
+const linesOf = (script: string): readonly string[] =>
+  script.split(/\r\n|\r|\n/).flatMap((line) => line.trim() || []);
+
+/** Whether a script has each line in Chinese and then in another language, or the other way around. */
+export function isBilingualScript(script: string): boolean {
+  const lines = linesOf(script);
+  const [first] = lines;
+  if (first === undefined || lines.length % 2 !== 0) return false;
+  const isFirstHan = HAN.test(first);
+  return lines.every(
+    (line, index) => LETTER.test(line) && HAN.test(line) === ((index % 2 === 0) === isFirstHan),
+  );
+}
+
+/**
+ * The captions of a script, see `splitScript`. Where every other line is the one before it in
+ * another language, the two are one caption, whole: cut, the parts would not say the same.
+ */
+export function captionsOf(
+  script: string,
+  most: number,
+  bilingual = isBilingualScript(script),
+): readonly { readonly text: string; readonly second?: string }[] {
+  if (!bilingual) return splitScript(script, most).map((text) => ({ text }));
+  const lines = linesOf(script);
+  return lines.flatMap((text, index) => {
+    if (index % 2 === 1) return [];
+    const second = lines[index + 1];
+    return [{ text, ...(second !== undefined && { second }) }];
+  });
+}
+
 /**
  * Lays captions over a stretch of time, one right after the other, each as long as there is of it
  * to say. They begin on frames, where there is time for that.

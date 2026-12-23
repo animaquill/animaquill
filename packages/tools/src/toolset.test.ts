@@ -56,10 +56,10 @@ import type { Tool } from "./types.ts";
  * made titles and captions one kind of clip with ten operations of their own, says when tools are
  * of use, how times are given, and that AGENTS.md holds the notes of the project, added aq_export,
  * which exports the video and looks it over, has twelve templates for scenes, gave clips
- * sourceEnd, and gave sound.add template and params. It took 87 099 (2026-12-23). It is a ceiling, so
- * that the list does not grow unnoticed.
+ * sourceEnd, gave sound.add template and params, and gave caption.fromScript bilingual. It took
+ * 87 240 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 87_100;
+const MOST_CHARACTERS = 87_250;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

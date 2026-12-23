@@ -2982,6 +2982,10 @@
                     "type": "integer",
                     "minimum": 4,
                     "maximum": 100
+                  },
+                  "bilingual": {
+                    "description": "Whether every other line is another language; default: as it looks.",
+                    "type": "boolean"
                   }
                 },
                 "required": [

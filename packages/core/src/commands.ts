@@ -2713,7 +2713,7 @@ export const OPERATIONS = [
   ),
   define(
     "caption.fromScript",
-    "把一篇文稿按标点和长度拆成字幕，按字数铺满一段时间。",
+    "把一篇文稿按标点和长度拆成字幕，按字数铺满一段时间；中外文一行隔一行时两行合成一条双语字幕。",
     CaptionFromScript,
     captionsFromScript,
     {

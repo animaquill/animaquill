@@ -6219,6 +6219,9 @@
       "there": "那里已有 {{count}} 条",
       "beside": "放到新轨道",
       "replace": "换掉它们",
+      "pairs": "中外文隔行",
+      "together": "合成双语",
+      "apart": "各成一条",
       "result": "{{count}} 条，{{from}} 到 {{to}}",
       "make": "变成字幕"
     }

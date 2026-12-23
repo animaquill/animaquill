@@ -47,6 +47,8 @@ export interface ScriptToSpread {
   readonly from: Rational;
   readonly to: Rational;
   readonly maxChars: number;
+  /** Whether every other line is the one before it in another language. */
+  readonly bilingual: boolean;
   /** What to do with captions that are in that stretch: they stay, on another track, or go. */
   readonly over: "beside" | "replace";
 }
@@ -221,7 +223,7 @@ export class CaptionFiles {
   }
 
   /** Makes captions of a script. Resolves to whether they are there. */
-  async spread({ text, from, to, maxChars, over }: ScriptToSpread): Promise<boolean> {
+  async spread({ text, from, to, maxChars, bilingual, over }: ScriptToSpread): Promise<boolean> {
     const { t, notifications, captions } = this.#options;
     const open = this.#open;
     if (!open) return false;
@@ -238,6 +240,7 @@ export class CaptionFiles {
           start: formatTime(from),
           end: formatTime(to),
           maxChars,
+          bilingual,
           ...(on !== undefined && { track: on }),
         },
       },

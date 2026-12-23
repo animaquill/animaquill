@@ -474,7 +474,7 @@ export const OPERATION_TEXTS = {
 
   "ops.track.add.summary": "adds a video, audio or caption track",
   "ops.track.add.description":
-    "Adds a track to a timeline: video tracks hold video, image, scene, timeline, color and text clips; audio tracks hold audio, sound and timeline clips; caption tracks hold text clips, and a new one has a look for them that people can read on any picture. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
+    "Adds a track to a timeline: video tracks hold video, image, scene, timeline, color and text clips; audio tracks hold audio, sound and timeline clips; caption tracks hold text clips, and a new one has a look for them that people can read on any picture, above the captions of the tracks that are there. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
   "ops.track.add.params.kind": '"video", "audio" or "caption".',
   "ops.track.add.params.role": "What it is for, on audio tracks: a label.",
   "ops.track.add.params.before":
@@ -1378,7 +1378,7 @@ export const OPERATION_TEXTS = {
 
   "ops.text.style.summary": "gives texts another look, or that of another text",
   "ops.text.style.description":
-    "Changes how text clips, captions or a whole track of captions look, and nothing else: words, times, place and transform stay. All of the old look goes, single properties too. A way of coming in that a style brought becomes that of the new style; one that was chosen stays. On a track it sets the look of all captions that say none themselves. style and from: one of the two; clips and track: one of the two.",
+    "Changes how text clips, captions or a whole track of captions look, and nothing else: words, times, place and transform stay. All of the old look goes, single properties too. A way of coming in that a style brought becomes that of the new style; one that was chosen stays. On a track it sets the look of all captions that say none themselves; captions listed in clips keep their look from then on, whatever the track gets. style and from: one of the two; clips and track: one of the two.",
   "ops.text.style.params.clips": "Text clips; or track.",
   "ops.text.style.params.track": "A track of captions; or clips.",
   "ops.text.style.params.style": 'Topic "howto/text"; or from.',
@@ -1527,7 +1527,7 @@ export const OPERATION_TEXTS = {
 
   "ops.caption.import.summary": "adds the subtitles of an SRT or WebVTT file as captions",
   "ops.caption.import.description":
-    "Reads an SRT or WebVTT file and adds its subtitles as captions: text is what the file says, or file its path in the project folder. Subtitles that overlap others go on another track of captions. A file with Chinese and another language in each subtitle gets the second one as second; bilingual says so or not. Entries that cannot be read are left out, and the result lists them by line. Without track they go on a track of captions with nothing in the way, or a new one.",
+    "Reads an SRT or WebVTT file and adds its subtitles as captions: text is what the file says, or file its path in the project folder. Subtitles that overlap others go on another track of captions, which shows them a line higher. A file with Chinese and another language in each subtitle gets the second one as second; bilingual says so or not. Entries that cannot be read are left out, and the result lists them by line. Without track they go on a track of captions with nothing in the way, or a new one.",
   "ops.caption.import.params.text": "What the file says; or file.",
   "ops.caption.import.params.file": "Its path in the project folder; or text.",
   "ops.caption.import.params.track": "A track of captions; default: one that is free.",
@@ -1554,13 +1554,15 @@ export const OPERATION_TEXTS = {
 
   "ops.caption.fromScript.summary": "cuts a script into captions over a stretch of time",
   "ops.caption.fromScript.description":
-    "Cuts a script into captions, at new lines, at the end of sentences, and at commas or between words where it would get longer than maxChars, and lays them over the time from start to end, each as long as there is of it to say. Nothing of the script is lost. The times are estimates: where the voice says something else, caption.update puts them right.",
+    "Cuts a script into captions, at new lines, at the end of sentences, and at commas or between words where it would get longer than maxChars, and lays them over the time from start to end, each as long as there is of it to say. Where every other line is the one before it in another language, the two become one caption with a second. Nothing of the script is lost. The times are estimates: where the voice says something else, caption.update puts them right.",
   "ops.caption.fromScript.params.text": "The script.",
   "ops.caption.fromScript.params.start": "Start of the first caption.",
   "ops.caption.fromScript.params.end": "End of the last caption.",
   "ops.caption.fromScript.params.track": "A track of captions; default: the first, or a new one.",
   "ops.caption.fromScript.params.maxChars":
     "Longest caption, in Chinese characters (a letter is half of one); default 18, 14 for a high picture.",
+  "ops.caption.fromScript.params.bilingual":
+    "Whether every other line is another language; default: as it looks.",
   "ops.caption.fromScript.errors.not-found": "There is no timeline or track with this id.",
   "ops.caption.fromScript.errors.invalid-value": "end is not after start.",
   "ops.caption.fromScript.errors.wrong-track": "The track is not one of captions.",

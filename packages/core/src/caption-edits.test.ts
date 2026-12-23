@@ -398,6 +398,19 @@ describe("caption.fromScript", () => {
     expect(to).toEqual({ n: 8n, d: 1n });
   });
 
+  it("makes one of every two lines where they are in two languages", () => {
+    const store = withCaptions([]);
+    const text = "原子很小。它几乎是空的。\nAtoms are small. They are mostly empty.\n再见\nBye";
+    done(store, "caption.fromScript", { text, start: "0", end: "9" });
+    expect(said(store).map((line) => line.replace(/^\S+ /, ""))).toEqual([
+      "原子很小。它几乎是空的。 | Atoms are small. They are mostly empty.",
+      "再见 | Bye",
+    ]);
+    store.undo();
+    done(store, "caption.fromScript", { text, start: "0", end: "9", bilingual: false });
+    expect(said(store).some((line) => line.includes("|"))).toBe(false);
+  });
+
   it("does not go over what is there", () => {
     const store = withCaptions([["old", "3", "1", "已经有的"]]);
     const params = { text: "你好。", start: "2", end: "8" };

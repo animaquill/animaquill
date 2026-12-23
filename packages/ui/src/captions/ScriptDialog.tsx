@@ -1,4 +1,4 @@
-import { readingTime, splitScript } from "@animaquill/core";
+import { captionsOf, isBilingualScript, readingTime } from "@animaquill/core";
 import { ZERO, add, fromSeconds, toSeconds, type Rational } from "@animaquill/schema";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,11 +45,18 @@ export function ScriptDialog({
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const late = useDeferredValue(text);
-  const lines = useMemo(() => (late.trim() === "" ? [] : splitScript(late, most)), [late, most]);
+  const [together, setTogether] = useState(true);
+  /** Every other line looks like the one before it in another language. */
+  const pairs = useMemo(() => isBilingualScript(late), [late]);
+  const bilingual = pairs && together;
+  const lines = useMemo(
+    () => (late.trim() === "" ? [] : captionsOf(late, most, bilingual)),
+    [late, most, bilingual],
+  );
 
   if (!model) return null;
   const now = frameTime(timeline.frame, model.rate);
-  const read = lines.reduce<Rational>((sum, line) => add(sum, readingTime(line)), ZERO);
+  const read = lines.reduce<Rational>((sum, line) => add(sum, readingTime(line.text)), ZERO);
   const span =
     chosen === "marked" && marked
       ? marked
@@ -67,7 +74,8 @@ export function ScriptDialog({
   const make = async () => {
     if (text.trim() === "" || busy) return;
     setBusy(true);
-    const made = await files.spread({ text, ...span, maxChars: most, over });
+    const isPairs = isBilingualScript(text) && together;
+    const made = await files.spread({ text, ...span, maxChars: most, bilingual: isPairs, over });
     setBusy(false);
     if (!made) return;
     files.keepScript("");
@@ -128,20 +136,37 @@ export function ScriptDialog({
             />
           </>
         )}
-        <span>{t("captions.script.most")}</span>
-        <NumberField
-          label={t("captions.script.most")}
-          scale={plainScale({
-            min: FEWEST,
-            max: MOST,
-            digits: 0,
-            perPixel: 0.25,
-            unit: t("captions.script.characters"),
-          })}
-          value={most}
-          onPreview={(value) => setMost(Math.round(value))}
-          onCommit={(value) => setMost(Math.round(value))}
-        />
+        {pairs && (
+          <>
+            <span>{t("captions.script.pairs")}</span>
+            <Segmented<"together" | "apart">
+              label={t("captions.script.pairs")}
+              value={together ? "together" : "apart"}
+              options={[
+                { id: "together", label: t("captions.script.together") },
+                { id: "apart", label: t("captions.script.apart") },
+              ]}
+              onChange={(how) => setTogether(how === "together")}
+            />
+          </>
+        )}
+        {/* Two languages stay together line by line: nothing gets cut. */}
+        {!bilingual && <span>{t("captions.script.most")}</span>}
+        {!bilingual && (
+          <NumberField
+            label={t("captions.script.most")}
+            scale={plainScale({
+              min: FEWEST,
+              max: MOST,
+              digits: 0,
+              perPixel: 0.25,
+              unit: t("captions.script.characters"),
+            })}
+            value={most}
+            onPreview={(value) => setMost(Math.round(value))}
+            onCommit={(value) => setMost(Math.round(value))}
+          />
+        )}
         {inTheWay > 0 && (
           <>
             <span>{t("captions.script.there", { count: inTheWay })}</span>
