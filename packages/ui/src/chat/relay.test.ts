@@ -46,6 +46,10 @@ describe("rounds with other conversations", () => {
   it("give the last words of an answer, and names that tell each one apart", () => {
     expect(lastAnswerOf([answer("一"), answer("最后一句"), answer("")])).toBe("最后一句");
     expect(lastAnswerOf([answer("长".repeat(400))]).length).toBe(300);
+    // One that was cut off and went on is one answer; what people said after is not part of it.
+    const cut: ChatEntry = { ...answer("第一步淡入，"), end: "length" } as ChatEntry;
+    expect(lastAnswerOf([user("a"), cut, answer("第二步放大。")])).toBe("第一步淡入，第二步放大。");
+    expect(lastAnswerOf([user("a"), cut, user("b"), answer("好")])).toBe("好");
     expect(distinctNames([{ name: "配乐" }, { name: "开场" }, { name: "配乐" }])).toEqual([
       { name: "配乐" },
       { name: "开场" },

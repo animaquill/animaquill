@@ -448,14 +448,20 @@ const FAILURES: readonly [FailureKind, RegExp][] = [
 ];
 
 const REFUSES_PICTURES =
-  /unknown variant [`'"]?image|image(?:[_ ]url| input|s| content)?\b[^.]{0,60}\b(?:not supported|unsupported|not enabled|not allowed|only supported by|cannot be used)|(?:not|n't) (?:currently )?support(?:ing)?\b[^.]{0,40}\b(?:image|vision|multimodal)|(?:no endpoints|unsupported)[^.]{0,40}\bimage|at most 0 image|not a (?:multimodal|vision) model|missing data required for image input|content must be a string/i;
+  /unknown variant [`'"]?image|\bimage(?:_url|[_ ]inputs?|[_ ]urls?|[_ ]content|s)?[`'"]? (?:is |are )?(?:currently )?(?:not supported|unsupported|not enabled|not allowed|only supported by)|(?:not|n't) (?:currently )?support(?:ing)?\b[^.]{0,20}\b(?:images?|vision|multimodal)|no endpoints[^.]{0,40}\bimage|unsupported[^.]{0,20}\bimage_url|at most 0 image|not a (?:multimodal|vision) model|missing data required for image input|content must be a string/i;
+/** What a sentence about one picture, or about making pictures, says besides. */
+const ONE_PICTURE =
+  /\b(?:formats?|media[ _-]?types?|mime|animat\w*|gif|svg|webp|avif|heic|heif|tiff?|bmp|larger|bigger|sizes?|exceed\w*|dimensions?|resolutions?|corrupt\w*|generat\w*|outputs?|edit(?:s|ing)?)\b/i;
 
 /**
  * Whether a service refused a request because the model takes no pictures, in the words of the
  * services: DeepSeek, Mistral, Groq, OpenRouter, llama.cpp, vLLM, Ollama, OpenAI. Not where one
- * picture was too large or could not be read.
+ * picture was too large, broken or of a kind it does not read, which says nothing of the model.
  */
-export const refusesPictures = (message: string): boolean => REFUSES_PICTURES.test(message);
+export const refusesPictures = (message: string): boolean =>
+  message
+    .split(/(?<=[.!?])\s|\n/)
+    .some((sentence) => REFUSES_PICTURES.test(sentence) && !ONE_PICTURE.test(sentence));
 
 /** What kind of failure a message tells of. */
 export function failureOf(

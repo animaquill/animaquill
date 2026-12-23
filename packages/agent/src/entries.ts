@@ -201,6 +201,23 @@ export const wasCut = (entry: ChatEntry): boolean =>
   entry.role === "assistant" && entry.end === "length" && entry.calls.length === 0;
 
 /**
+ * The words of each answer as people read them: after one that was cut off, with its words before
+ * its own. A new message of people starts over.
+ */
+export function wordsOfAnswers(entries: readonly ChatEntry[]): ReadonlyMap<ChatEntry, string> {
+  const words = new Map<ChatEntry, string>();
+  let before: AssistantEntry | undefined;
+  for (const entry of entries) {
+    if (entry.role === "user") before = undefined;
+    if (entry.role !== "assistant") continue;
+    const started = before && wasCut(before) ? (words.get(before) ?? "") : "";
+    words.set(entry, started + entry.text);
+    before = entry;
+  }
+  return words;
+}
+
+/**
  * The tokens of one request and its answer, as the service counted them. The cost, in US dollars,
  * only where it is known: from the prices pi lists for this very model, or as the service billed it;
  * a model pi does not list has tokens only. So has the size of the context of the model.

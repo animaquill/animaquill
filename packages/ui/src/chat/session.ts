@@ -2214,9 +2214,9 @@ export class ChatSession {
       pictures: {
         sees,
         read: (ref) => this.attachments.base64Of(ref),
-        refused: () => {
+        refused: () => browserSystemPrompt(use.texts, false),
+        blind: () => {
           if (asked) this.#options.ai.tookNoPictures(asked.service, asked.model);
-          return browserSystemPrompt(use.texts, false);
         },
       },
       endpoint: target.endpoint,

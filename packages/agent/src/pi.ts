@@ -219,9 +219,11 @@ export interface Pictures {
   ) => Promise<{ readonly data: string; readonly mimeType: string } | undefined>;
   /**
    * The service said the model takes no pictures (`refusesPictures`): the task goes on without
-   * them, with the system prompt this gives, and whoever gave this remembers it for the model.
+   * them, with the system prompt this gives.
    */
   readonly refused?: () => string;
+  /** The same request went through without the pictures: whoever gave this remembers it. */
+  readonly blind?: () => void;
 }
 
 export interface RunOptions {
@@ -707,7 +709,8 @@ function messagesOf(
           .find(({ role }) => role === "assistant" || role === "user" || role === "tool");
         const wentOn = wasCut(entry) && (next ? next.role === "assistant" : goesOn);
         const goOn = () => {
-          if (wentOn) messages.push({ role: "user", content: GO_ON, timestamp: entry.at });
+          if (wentOn)
+            messages.push({ role: "user", content: afterCut(entry.text), timestamp: entry.at });
         };
         // What the model said stays its own: calls written as text would teach it to write calls.
         const current = entry.calls.filter((call) => tools.has(call.name));
@@ -762,6 +765,13 @@ export const MOST_CUT_OFF = 3;
  */
 export const GO_ON =
   "[From the editor, not the user: your answer reached its length limit and was cut off there. Go on from exactly where it stopped, without repeating or commenting. Keep what is left short; a long file or a large change goes in parts, over several calls.]";
+
+/** The same after an answer that had said nothing yet: all of it went into thinking. */
+export const THOUGHT_OUT =
+  "[From the editor, not the user: your answer reached its length limit while you were still thinking, so nothing was said or done. Do not write down your thinking. Think less now and act: call a tool with a first small step, or answer in short.]";
+
+/** What goes after an answer that was cut off without calls, by the words it had. */
+const afterCut = (words: string): string => (words.trim() === "" ? THOUGHT_OUT : GO_ON);
 
 /** What a call says that was cut off with its answer, in place of pi's words: how to split it. */
 export const CUT_OFF =
@@ -1097,7 +1107,8 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
         if (cutOffs >= MOST_CUT_OFF) return { action: "end" };
         // Calls went back as failed, saying so (`CUT_OFF`); words go on after a word of ours.
         if (!message.content.some((part) => part.type === "toolCall")) {
-          agent.steer({ role: "user", content: GO_ON, timestamp: Date.now() } as AgentMessage);
+          const content = afterCut(textOf(message.content));
+          agent.steer({ role: "user", content, timestamp: Date.now() } as AgentMessage);
         }
       }
       return undefined;

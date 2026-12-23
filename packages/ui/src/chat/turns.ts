@@ -1,5 +1,6 @@
 import {
   wasCut,
+  wordsOfAnswers,
   type AssistantEntry,
   type ChatEntry,
   type MessageFrom,
@@ -70,12 +71,11 @@ export function turnOf(user: UserEntry, entries: readonly ChatEntry[], running =
   const answers = entries.filter((entry): entry is AssistantEntry => entry.role === "assistant");
   const last = answers.at(-1);
   // An answer cut off at its limit goes on in the next one: people read them as one.
-  const words = new Map<AssistantEntry, string>();
+  const words = wordsOfAnswers(answers);
   const wentOn = new Set<AssistantEntry>();
   answers.forEach((entry, at) => {
     const before = answers[at - 1];
     if (before && wasCut(before)) wentOn.add(before);
-    words.set(entry, (before && wasCut(before) ? (words.get(before) ?? "") : "") + entry.text);
   });
   const wordsOf = (entry: AssistantEntry) => words.get(entry) ?? entry.text;
   const answerEntry = !running && last && wordsOf(last).trim() !== "" ? last : undefined;

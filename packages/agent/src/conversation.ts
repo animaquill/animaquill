@@ -429,15 +429,26 @@ export class Conversation {
           held = entry;
           return;
         }
-        if (entry.role === "assistant" && entry.end !== "failed") answered += 1;
+        if (entry.role === "assistant" && entry.end !== "failed") {
+          answered += 1;
+          if (entry.end !== "stopped") {
+            tryingBlind?.();
+            tryingBlind = undefined;
+          }
+        }
         if (entry.role === "tool") attempts += 1;
         const tool = entry.role === "tool" ? undefined : running.tool;
         this.#set({ entries: [...this.#snapshot.entries, entry], running: { ...running, tool } });
       }
     };
 
+    /** Whether pictures went out with the requests of this try. */
+    let pictured = false;
+    /** Remembers that the model takes no pictures, once an answer without them went through. */
+    let tryingBlind: (() => void) | undefined;
     /** The service said that the model takes no pictures, and they went: the task can do without. */
     const blindNow = (error: string) =>
+      pictured &&
       target.pictures?.sees === true &&
       target.pictures.refused !== undefined &&
       refusesPictures(error);
@@ -467,6 +478,16 @@ export class Conversation {
       }
       for (; ; first = undefined) {
         held = undefined;
+        pictured = false;
+        const { pictures: from } = target;
+        const pictures: Pictures | undefined = from && {
+          ...from,
+          read: async (ref) => {
+            const read = await from.read(ref);
+            if (read) pictured = true;
+            return read;
+          },
+        };
         if (controller.signal.aborted) {
           result = { end: "stopped" };
           break;
@@ -489,7 +510,7 @@ export class Conversation {
             ...(first.since !== undefined && { since: first.since }),
           }),
           ...(target.inbox && { inbox: target.inbox }),
-          ...(target.pictures && { pictures: target.pictures }),
+          ...(pictures && { pictures }),
           signal: controller.signal,
           before: () => {
             if (calls >= max) return { reason: limitReason(max), stop: true };
@@ -523,13 +544,9 @@ export class Conversation {
           break;
         }
         const error = result.error ?? "";
-        const { pictures } = target;
-        if (result.end === "failed" && pictures?.refused && blindNow(error)) {
-          target = {
-            ...target,
-            system: pictures.refused(),
-            pictures: { ...pictures, sees: false },
-          };
+        if (result.end === "failed" && from?.refused && blindNow(error)) {
+          tryingBlind = from.blind;
+          target = { ...target, system: from.refused(), pictures: { ...from, sees: false } };
           continue;
         }
         if (

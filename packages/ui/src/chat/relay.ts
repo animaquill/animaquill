@@ -1,4 +1,4 @@
-import type { ChatEntry, MessageFrom } from "@animaquill/agent";
+import { wordsOfAnswers, type ChatEntry, type MessageFrom } from "@animaquill/agent";
 
 /**
  * How conversations pass words to each other without going on forever, as Claude Code's sessions
@@ -53,10 +53,9 @@ export function roundsOf(entries: readonly ChatEntry[]): {
 
 /** The last words of a conversation's answer, for whoever asked to be told it is idle. */
 export function lastAnswerOf(entries: readonly ChatEntry[]): string {
-  const answer = entries.findLast(
-    (entry) => entry.role === "assistant" && entry.text.trim() !== "",
-  );
-  const text = answer?.role === "assistant" ? answer.text.trim() : "";
+  // One cut off at its limit and what went on from there are one answer.
+  const text =
+    [...wordsOfAnswers(entries).values()].findLast((words) => words.trim() !== "")?.trim() ?? "";
   return text.length > IDLE_WORDS ? `${text.slice(0, IDLE_WORDS - 1)}…` : text;
 }
 

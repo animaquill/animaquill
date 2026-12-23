@@ -30,6 +30,7 @@ export {
   readEntries,
   promptOf,
   wasCut,
+  wordsOfAnswers,
   readEntry,
   readImage,
   readSelection,
