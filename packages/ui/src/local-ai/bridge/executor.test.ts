@@ -158,6 +158,46 @@ describe("the calls of AI tools in the editor", () => {
     store.destroy();
   });
 
+  it("give every picture of a result, also two frames that look the same", async () => {
+    const store = openUnlocked();
+    // One picture for both frames, as the store keeps them by what is in them.
+    const kept = new Map([["same", "aaaa"]]);
+    const picture = { image: "same", type: "image/jpeg", width: 100, height: 56, bytes: 3 };
+    const executor = new BridgeExecutor({
+      store: () => store,
+      parts: {
+        problems: () => new ProblemSet(),
+        look: async (request) => ({
+          ok: true,
+          sees: true,
+          width: 100,
+          height: 56,
+          shots: request.shots.map(() => ({ picture })),
+          moments: request.shots.map(() => ({ texts: [] })),
+          problems: [],
+          ran: 0,
+        }),
+      },
+      hidden: () => false,
+      picture: async (image) => {
+        const data = kept.get(image);
+        return data === undefined ? undefined : { type: "image/jpeg", data };
+      },
+      sent: async (images) => {
+        for (const image of images) kept.delete(image);
+      },
+    });
+    const frames = await executor.run(
+      callOf("a", "aq_render_frames", { timeline: "main", times: ["0", "1"] }),
+    );
+    expect(frames.isError, frames.text).toBe(false);
+    expect(frames.images).toHaveLength(2);
+    expect(frames.text).not.toContain("not attached");
+    // And nothing stays behind.
+    expect(kept.size).toBe(0);
+    store.destroy();
+  });
+
   it("keep what each session read apart: one that read nothing may change nothing", async () => {
     const store = openUnlocked();
     const { executor } = executorOn(store);

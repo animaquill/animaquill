@@ -117,6 +117,11 @@ export interface BridgeExecutorOptions {
   /** A call starts to run, and then is over: answered, or stopped by the AI tool. */
   readonly began?: (start: BridgeStart) => void;
   readonly ended?: (session: string, stopped: boolean) => void;
+  /**
+   * The pictures of a result are on their way, and nothing asks for them again. Each of them once:
+   * two frames that look the same are one picture, which the result has twice.
+   */
+  readonly sent?: (images: readonly string[]) => Promise<void>;
   readonly wrote?: (write: BridgeWrite) => void;
   readonly now?: () => number;
   /**
@@ -485,6 +490,8 @@ export class BridgeExecutor {
       else
         missing.push(`${image.note.replace(/\]$/, "")} — not attached: the picture is not here]`);
     }
+    const all = new Set((result.images ?? []).map(({ image }) => image));
+    if (all.size > 0) await this.#options.sent?.([...all]).catch(() => {});
     const text =
       (missing.length === 0 ? result.text : `${missing.join("\n")}\n${result.text}`) + messages;
     return { text, isError: result.isError, ...(images.length > 0 && { images }) };

@@ -2582,7 +2582,6 @@ export class Workbench {
       picture: async (image) => {
         const blob = await pictures.read(image);
         if (!blob) return undefined;
-        await pictures.delete([image]);
         const bytes = new Uint8Array(await blob.arrayBuffer());
         let text = "";
         for (let at = 0; at < bytes.length; at += 0x8000) {
@@ -2599,6 +2598,7 @@ export class Workbench {
         if (stopped) this.presence.end(toolWorker(session), true);
         else this.presence.rest(toolWorker(session));
       },
+      sent: (images) => pictures.delete([...images]),
       wrote: (write) => this.tools.wrote(write),
       // The conversations of the chat, as others it sees and sends to.
       agents: (id, name) => this.chat.agentsFor(id, name),
