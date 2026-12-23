@@ -245,6 +245,12 @@
   flex: 0 1 140px;
 }
 
+.ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
 .ending {
   min-width: 34px;
   color: var(--aq-text-muted);

@@ -98,6 +98,7 @@ import {
   type SoundEncoding,
   type SoundSupportCheck,
 } from "./sound.ts";
+import { captionFileOf, captionedPlan, hasCaptions } from "./captions.ts";
 import { coverPicture } from "./cover-picture.ts";
 import { LOUDNESS_CEILING, loudnessGain, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
 import { FRAME_TOLERANCE, framesOf } from "./frames.ts";
@@ -115,6 +116,7 @@ import {
 import {
   EXPORTS_FOLDER,
   rangesOf,
+  type CaptionsChoice,
   type ExportRange,
   type ExportRequest,
   type ExportResult,
@@ -234,6 +236,7 @@ export interface SavedPlan {
   readonly loudness?: boolean;
   readonly cover?: CoverChoice;
   readonly coverFile?: boolean;
+  readonly captions?: CaptionsChoice;
   /** The folder it is in, for people. */
   readonly folder?: string;
 }
@@ -1576,6 +1579,7 @@ export class VideoExport {
       choice,
       taken,
       audible: isAudible(asked, model.id),
+      captioned: hasCaptions(asked, model.id),
       cardFailed: noHardware.size > 0,
       waiting: this.#isRunning() ? this.#queue.waiting() + 1 : 0,
       windows: this.#windows.supported,
@@ -1775,6 +1779,7 @@ export class VideoExport {
       loudness: choice.loudness,
       ...(request.cover && { cover: request.cover }),
       ...(request.cover && request.coverFile && { coverFile: true }),
+      ...(request.captions && { captions: request.captions }),
       ...(file.kind === "file" &&
         request.folder && { folder: folderName(where, request.folder.name) }),
     };
@@ -2354,6 +2359,8 @@ export class VideoExport {
       };
       if (cover && saved.coverFile)
         await this.#saveCover(cover.picture, file.name, held.folder, saved);
+      const captions = saved.captions?.file && captionFileOf(state, timelineId, range);
+      if (captions) await this.#saveCaptions(captions, file.name, held.folder, saved);
       this.#queue.update(id, { status: "done", done: total, total, result });
       this.#held.get(id)?.release();
       this.#held.delete(id);
@@ -2500,16 +2507,39 @@ export class VideoExport {
     { data, mimeType }: CoverPicture,
     video: string,
     folder: LocalFolder | undefined,
+    plan: SavedPlan,
+  ): Promise<void> {
+    const extension = mimeType === "image/png" ? "png" : "jpg";
+    const description = this.#options.t("export.cover.kind");
+    const picture = new Blob([new Uint8Array(data)], { type: mimeType });
+    const kind = { description, mime: mimeType, extension };
+    await this.#saveBeside(picture, video, kind, folder, plan);
+  }
+
+  /** The captions as subtitles: next to the video, or in the downloads. */
+  async #saveCaptions(
+    text: string,
+    video: string,
+    folder: LocalFolder | undefined,
+    plan: SavedPlan,
+  ): Promise<void> {
+    const description = this.#options.t("export.captions.kind");
+    const kind = { description, mime: "application/x-subrip", extension: "srt" };
+    await this.#saveBeside(new Blob([text], { type: kind.mime }), video, kind, folder, plan);
+  }
+
+  /** Something that belongs to a video, under the same name. */
+  async #saveBeside(
+    content: Blob,
+    video: string,
+    kind: FileKind,
+    folder: LocalFolder | undefined,
     { folder: path }: SavedPlan,
   ): Promise<void> {
-    const { folders, t } = this.#options;
-    const extension = mimeType === "image/png" ? "png" : "jpg";
-    const name = `${stemOf(video)}.${extension}`;
-    const kind: FileKind = { description: t("export.cover.kind"), mime: mimeType, extension };
-    const picture = new Blob([new Uint8Array(data)], { type: mimeType });
+    const { folders } = this.#options;
     const within = path?.endsWith(`/${EXPORTS_FOLDER}`) ? [EXPORTS_FOLDER] : [];
     const place = { folders, folder: path === undefined ? undefined : folder, path: within };
-    await savePicture(place, picture, name, kind);
+    await savePicture(place, content, `${stemOf(video)}.${kind.extension}`, kind);
   }
 
   #catchingUp(run: object, done: number | undefined, total: number): void {
@@ -2935,7 +2965,7 @@ function choiceOf(state: ProjectState, plan: SavedPlan): ExportChoice | undefine
 
 /** The plan an export is drawn from, wherever it is worked out: at the start, or going on. */
 function planOf(state: ProjectState, saved: SavedPlan): RenderPlan | undefined {
-  const plan = buildRenderPlan(state, saved.timeline, { format: saved.format });
+  const plan = captionedPlan(state, saved.timeline, saved.format, saved.captions);
   return plan && saved.output ? planOfOutput(plan, saved.output) : plan;
 }
 

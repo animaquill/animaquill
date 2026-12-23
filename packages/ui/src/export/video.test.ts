@@ -671,6 +671,45 @@ describe("exporting a video", () => {
     expect(context.compositor.frames).toHaveLength(120);
   });
 
+  it("leaves captions out of the picture and puts them next to it, from where the part starts", async () => {
+    const saved: { readonly text: Promise<string>; readonly name: string }[] = [];
+    const saveFile = (file: Blob, name: string) => void saved.push({ text: file.text(), name });
+    const context = setup({}, 4);
+    Object.assign(context.folders, { saveFile });
+    const items = [
+      { start: "0", end: "1", text: "之前" },
+      { start: "1", end: "2.5", text: "跨着开头", second: "Across" },
+      { start: "3", end: "4", text: "里面" },
+    ];
+    const params = { timeline: "main", items };
+    expect(context.store.execute({ type: "caption.add", params }).ok).toBe(true);
+    context.timeline.hasMarks = true;
+    context.timeline.markedRange = { from: parseTime("2"), to: parseTime("4") };
+    const running = context.videos.start();
+    const form = await setupShown(context);
+    form.chooseCaptions({ inPicture: false, file: true });
+    context.dialogs.answer(form.request());
+    await running;
+    expect(context.opened[0]?.plan.layers.map(({ source }) => source.kind)).toEqual(["color"]);
+    expect(saved.map(({ name }) => name)).toEqual(["视频.srt"]);
+    expect(await saved[0]?.text).toBe(
+      "1\n00:00:00,000 --> 00:00:00,500\n跨着开头\nAcross\n\n2\n00:00:01,000 --> 00:00:02,000\n里面\n",
+    );
+  });
+
+  it("has captions in the picture, and no file of them, unless people say so", async () => {
+    const context = setup({}, 4);
+    const params = { timeline: "main", items: [{ start: "0", end: "1", text: "字幕" }] };
+    expect(context.store.execute({ type: "caption.add", params }).ok).toBe(true);
+    const running = context.videos.start();
+    expect((await answer(context)).captions).toEqual({ inPicture: true, file: false });
+    await running;
+    expect(context.opened[0]?.plan.layers.map(({ source }) => source.kind)).toEqual([
+      "color",
+      "text",
+    ]);
+  });
+
   it("suggests in to out where people marked them", async () => {
     const context = setup({}, 4);
     context.selection.add("c");

@@ -305,6 +305,9 @@
       },
       "sound": "声音",
       "loudness": "调到平台的响度（−14 LUFS）",
+      "captions": "字幕",
+      "captionsInPicture": "烧进画面",
+      "captionsFile": "另存 SRT",
       "cover": "封面",
       "coverFrame": "用当前画面",
       "coverImage": "选图片…",
@@ -328,7 +331,6 @@
       "noAvc": "这个浏览器编不了 H.264，改用 {{codec}}，有的播放器和网站不认。",
       "noAac": "这个浏览器编不了 AAC，声音改用 Opus，老一点的播放器可能没声音。",
       "noSound": "这个浏览器不能编码声音，视频会没有声音。",
-      "noTexts": "文字和字幕不会出现在视频里。",
       "broken": "{{at}} 的画面导不出来：{{reason}}",
       "sceneTrouble": "{{at}} {{what}}"
     },
@@ -364,6 +366,9 @@
       "text-cut": "“{{text}}”超出了画面",
       "scene-error": "场景代码出错：{{text}}",
       "scene-missing": "场景里的文件读不出来：{{text}}"
+    },
+    "captions": {
+      "kind": "字幕"
     },
     "cover": {
       "kind": "图片",

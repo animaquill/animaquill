@@ -13,6 +13,13 @@ export interface ExportRange {
   readonly to: number;
 }
 
+/** What becomes of the captions. Without one they are in the picture, as they are in the preview. */
+export interface CaptionsChoice {
+  readonly inPicture: boolean;
+  /** They go next to the video too, as subtitles in a file of their own. */
+  readonly file: boolean;
+}
+
 /** Everything about an export that somebody decides before it starts: people, or AI. */
 export interface ExportRequest {
   readonly timeline: string;
@@ -26,6 +33,7 @@ export interface ExportRequest {
   readonly cover?: CoverChoice | undefined;
   /** The cover goes next to the video too, as a picture of its own. */
   readonly coverFile?: boolean;
+  readonly captions?: CaptionsChoice | undefined;
   /** It goes in a small window of its own where the browser has them, so that it goes on behind others. */
   readonly ownWindow: boolean;
   /** The graphics card failed here before, and gets another try. */

@@ -304,7 +304,7 @@ function CoverThumb({ image }: { readonly image: Blob }) {
 function Fields({ setup }: { readonly setup: ExportSetup }) {
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(setup.subscribe, setup.getSnapshot);
-  const { choice, name, place, folder, range, encoding, cover, coverFile } = snapshot;
+  const { choice, name, place, folder, range, encoding, cover, coverFile, captions } = snapshot;
   const { rate } = setup;
   const time = (seconds: number) => formatTimecode(Math.round(seconds * rate.fps), rate);
   const ending = encoding ? `.${containerName(encoding.codec).toLowerCase()}` : "";
@@ -429,6 +429,23 @@ function Fields({ setup }: { readonly setup: ExportSetup }) {
           <Checkbox checked={choice.loudness} onChange={(loudness) => setup.choose({ loudness })}>
             {t("export.setup.loudness")}
           </Checkbox>
+        </>
+      )}
+
+      {setup.captioned && (
+        <>
+          <span aria-hidden="true">{t("export.setup.captions")}</span>
+          <span className={styles.ticks} role="group" aria-label={t("export.setup.captions")}>
+            <Checkbox
+              checked={captions.inPicture}
+              onChange={(inPicture) => setup.chooseCaptions({ inPicture })}
+            >
+              {t("export.setup.captionsInPicture")}
+            </Checkbox>
+            <Checkbox checked={captions.file} onChange={(file) => setup.chooseCaptions({ file })}>
+              {t("export.setup.captionsFile")}
+            </Checkbox>
+          </span>
         </>
       )}
 

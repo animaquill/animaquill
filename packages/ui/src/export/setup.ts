@@ -1,4 +1,4 @@
-import { buildRenderPlan, type ProjectState, type RenderPlan } from "@animaquill/core";
+import type { ProjectState, RenderPlan } from "@animaquill/core";
 import type { LocalFolder } from "@animaquill/host";
 import { containerOf } from "@animaquill/media";
 import { StillFailed } from "@animaquill/render";
@@ -6,6 +6,7 @@ import type { TFunction } from "i18next";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { formatTimecode, type FrameRate } from "../timeline/frames.ts";
 import { Emitter } from "../workbench/emitter.ts";
+import { IN_PICTURE, captionedPlan } from "./captions.ts";
 import {
   cardFor,
   cardsOf,
@@ -29,7 +30,7 @@ import { framesOf, KEY_FRAME_SECONDS } from "./frames.ts";
 import { issueText } from "./issue-text.ts";
 import { suggestedName } from "./names.ts";
 import { smallPlan } from "./preview-plan.ts";
-import type { ExportRange, ExportRequest } from "./request.ts";
+import type { CaptionsChoice, ExportRange, ExportRequest } from "./request.ts";
 import { sampleEncoding } from "./sample.ts";
 import { SceneTroubles, type SceneTrouble } from "./scene-troubles.ts";
 import type { ExportSettings, KeptChoice, OwnPreset } from "./settings.ts";
@@ -59,6 +60,7 @@ export interface SetupSnapshot {
   readonly folder: LocalFolder | undefined;
   readonly cover: CoverChoice | undefined;
   readonly coverFile: boolean;
+  readonly captions: CaptionsChoice;
   readonly ownWindow: boolean;
   readonly retryCard: boolean;
   /** How it gets encoded, or nothing where this browser cannot, or while that is found out. */
@@ -92,6 +94,8 @@ export interface ExportSetupOptions {
   /** Names that other exports of this project have, without their endings. */
   readonly taken: ReadonlySet<string>;
   readonly audible: boolean;
+  /** Whether there are captions that show, so that people choose what becomes of them. */
+  readonly captioned: boolean;
   /** The graphics card failed here before, so that the processor encodes. */
   readonly cardFailed: boolean;
   /** Its place in line, or 0 when it goes right away. */
@@ -149,7 +153,8 @@ export class ExportSetup {
   #sampleTimer: ReturnType<typeof setTimeout> | undefined;
   /** A frame that the samples showed cannot be drawn. */
   #broken: { readonly key: string; readonly issue: SetupIssue } | undefined;
-  #preview: { readonly format: string; readonly compositor: ExportCompositor } | undefined;
+  /** Of a version of the project, with its captions or without. */
+  #preview: { readonly of: string; readonly compositor: ExportCompositor } | undefined;
   /** What scenes ran into while the samples and the preview were drawn. */
   readonly #troubles = new SceneTroubles({ from: 0, to: Number.POSITIVE_INFINITY });
   /** The preview draws, and goes on with the last moment asked for. */
@@ -169,7 +174,7 @@ export class ExportSetup {
   private constructor(options: ExportSetupOptions) {
     this.#options = options;
     const { choice: kept, ranges, seconds, presets, places, folder } = options;
-    const { place: keptPlace, ...choice } = kept;
+    const { place: keptPlace, captions = IN_PICTURE, ...choice } = kept;
     const range = ranges[0] as ExportRange;
     const isThere = (place: PlaceId | undefined): place is PlaceId =>
       place !== undefined && places.includes(place) && (place !== "folder" || folder !== undefined);
@@ -185,6 +190,7 @@ export class ExportSetup {
       folder,
       cover: undefined,
       coverFile: false,
+      captions: options.captioned ? captions : IN_PICTURE,
       ownWindow: options.windows,
       retryCard: false,
       encoding: undefined,
@@ -234,6 +240,10 @@ export class ExportSetup {
 
   get audible(): boolean {
     return this.#options.audible;
+  }
+
+  get captioned(): boolean {
+    return this.#options.captioned;
   }
 
   get cardFailed(): boolean {
@@ -376,6 +386,13 @@ export class ExportSetup {
     this.#change(changes);
   }
 
+  chooseCaptions(changes: Partial<CaptionsChoice>): void {
+    this.#change({ captions: { ...this.#snapshot.captions, ...changes } });
+    if (changes.inPicture === undefined) return;
+    this.#sampleSoon();
+    if (this.#shown) this.#draw();
+  }
+
   retryCard(retryCard: boolean): void {
     this.#change({ retryCard });
     void this.#check();
@@ -409,8 +426,8 @@ export class ExportSetup {
 
   /** What people decided, once they press the button. Undefined while it cannot go. */
   request(): ExportRequest | undefined {
-    const { choice, range, name, place, folder, cover, coverFile, ownWindow, retryCard } =
-      this.#snapshot;
+    const { choice, range, name, place, folder, cover, coverFile, captions } = this.#snapshot;
+    const { ownWindow, retryCard } = this.#snapshot;
     if (!this.#snapshot.encoding) return undefined;
     return {
       timeline: this.#options.timeline,
@@ -420,14 +437,16 @@ export class ExportSetup {
       place,
       folder: place === "project" ? this.#options.projectFolder : folder,
       ...(cover && { cover, coverFile }),
+      ...(this.captioned && { captions }),
       ownWindow,
       retryCard,
     };
   }
 
   /** The next export of this project starts from this one. */
-  keep({ choice, place }: ExportRequest): Promise<void> {
-    return this.#options.settings.keep(this.#options.project, { ...choice, place });
+  keep({ choice, place, captions }: ExportRequest): Promise<void> {
+    const kept = { ...choice, place, ...(captions && { captions }) };
+    return this.#options.settings.keep(this.#options.project, kept);
   }
 
   /** The dialog is there: the preview draws, and samples of it say how large it gets. */
@@ -524,9 +543,6 @@ export class ExportSetup {
         found.push({ severity: "warning", text: t("export.setup.noAac") });
       }
     }
-    if (this.#hasTexts()) {
-      found.push({ severity: "warning", text: t("export.setup.noTexts") });
-    }
     return found;
   }
 
@@ -556,18 +572,16 @@ export class ExportSetup {
     return formatTimecode(Math.round(seconds * rate.fps), rate);
   }
 
-  #hasTexts(): boolean {
-    const clips = this.#options.state.timelines[this.#options.timeline]?.clips ?? {};
-    return Object.values(clips).some(({ source }) => source.kind === "text");
-  }
-
   /** What makes the samples of one export not those of another. */
   #key(): string {
-    const { choice, range, encoding } = this.#snapshot;
+    const { choice, range, encoding, captions } = this.#snapshot;
     const { format, width, height, fps, fit } = choice;
+    const { inPicture } = captions;
     const bitrate = encoding?.config.bitrate;
     const codec = encoding?.config.codec;
-    return [format, width, height, fps, fit, bitrate, codec, range.from, range.to].join("/");
+    return [format, width, height, fps, fit, bitrate, codec, range.from, range.to, inPicture].join(
+      "/",
+    );
   }
 
   #size(): SetupSnapshot["size"] {
@@ -602,7 +616,8 @@ export class ExportSetup {
   }
 
   #planOf(format: string): RenderPlan | undefined {
-    return buildRenderPlan(this.#options.state, this.#options.timeline, { format });
+    const { state, timeline } = this.#options;
+    return captionedPlan(state, timeline, format, this.#snapshot.captions);
   }
 
   /* About how large it gets. */
@@ -675,8 +690,13 @@ export class ExportSetup {
 
   /* The preview. */
 
+  #versionOf({ id }: Format): string {
+    return `${id}/${this.#snapshot.captions.inPicture ? "captions" : ""}`;
+  }
+
   #compositorOf(format: Format): ExportCompositor | undefined {
-    if (this.#preview?.format === format.id) return this.#preview.compositor;
+    const of = this.#versionOf(format);
+    if (this.#preview?.of === of) return this.#preview.compositor;
     this.#preview?.compositor.dispose();
     this.#preview = undefined;
     const base = this.#planOf(format.id);
@@ -685,7 +705,7 @@ export class ExportSetup {
     const compositor = this.#options.compositor(plan, "export-preview", (layer, trouble) =>
       this.#noteTrouble(plan, layer, trouble, this.#drawingAt),
     );
-    this.#preview = { format: format.id, compositor };
+    this.#preview = { of, compositor };
     return compositor;
   }
 
@@ -698,8 +718,9 @@ export class ExportSetup {
       while (!this.#gone.signal.aborted) {
         const { at, cover } = this.#snapshot;
         const { format } = this;
-        const wanted = `${format.id}/${at}`;
-        const ofCover = cover?.kind === "frame" ? `${format.id}/${cover.seconds}` : undefined;
+        const version = this.#versionOf(format);
+        const wanted = `${version}/${at}`;
+        const ofCover = cover?.kind === "frame" ? `${version}/${cover.seconds}` : undefined;
         if (done !== wanted) {
           done = wanted;
           this.#show("picture", await this.#stillOf(format, at));

@@ -1,7 +1,7 @@
 import type { FileKind, FolderAccess, LocalFolder } from "@animaquill/host";
 
 /**
- * A picture as a file: in a folder of people where there is one, else in the downloads, so that it
+ * A picture, or what else goes with a video, as a file: in a folder of people where there is one, else in the downloads, so that it
  * is never lost to a folder that is closed by now. Resolves to where it is, as people read it.
  */
 export async function savePicture(
@@ -27,7 +27,7 @@ export async function savePicture(
       await file.finish();
       return [...path, file.name].join("/");
     } catch (error) {
-      console.warn("The picture is a download instead", error);
+      console.warn("It is a download instead", error);
     }
   }
   folders.saveFile(picture, name);

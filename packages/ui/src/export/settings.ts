@@ -11,6 +11,7 @@ import {
   type PlaceId,
   type QualityChoice,
 } from "./choice.ts";
+import type { CaptionsChoice } from "./request.ts";
 
 /** What this browser remembers of exports: what was chosen for each project, and people's presets. */
 
@@ -24,6 +25,7 @@ const MOST_PRESETS = 24;
 /** What is kept of a choice. Which part, the name and the cover belong to one export. */
 export interface KeptChoice extends ExportChoice {
   readonly place?: PlaceId;
+  readonly captions?: CaptionsChoice;
 }
 
 /** An output people gave a name. It is of whatever project is open, so it has no version. */
@@ -55,7 +57,7 @@ const isFit = (value: unknown): value is OutputFit =>
 /** What was kept, as far as it can be read: it comes from the disk and may be of another version. */
 function choiceFrom(value: unknown): KeptChoice | undefined {
   if (!isRecord(value)) return undefined;
-  const { format, width, height, fps, fit, quality, loudness, place } = value;
+  const { format, width, height, fps, fit, quality, loudness, place, captions } = value;
   if (typeof format !== "string" || !isRate(fps) || !isFit(fit) || !isQualityChoice(quality)) {
     return undefined;
   }
@@ -69,6 +71,9 @@ function choiceFrom(value: unknown): KeptChoice | undefined {
     quality,
     loudness: loudness !== false,
     ...(PLACES.includes(place as PlaceId) && { place: place as PlaceId }),
+    ...(isRecord(captions) && {
+      captions: { inPicture: captions["inPicture"] !== false, file: captions["file"] === true },
+    }),
   };
 }
 
@@ -121,10 +126,7 @@ export class ExportSettings {
    * are still those; otherwise the project as it is, with the quality, the sound and the place of the
    * last export of any project.
    */
-  async choiceFor(
-    project: string,
-    formats: readonly Format[],
-  ): Promise<(ExportChoice & { readonly place?: PlaceId }) | undefined> {
+  async choiceFor(project: string, formats: readonly Format[]): Promise<KeptChoice | undefined> {
     const first = firstChoice(formats);
     if (!first) return undefined;
     const { projects } = await this.#load();

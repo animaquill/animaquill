@@ -31,6 +31,14 @@ describe("what is remembered of exports", () => {
     expect(await settings.choiceFor("a", [WIDE])).toEqual({ ...chosen, place: "download" });
   });
 
+  it("has what becomes of the captions, for that project", async () => {
+    const { settings } = setUp();
+    const captions = { inPicture: false, file: true };
+    await settings.keep("a", { ...chosen, captions });
+    expect((await settings.choiceFor("a", [WIDE]))?.captions).toEqual(captions);
+    expect((await settings.choiceFor("b", [WIDE]))?.captions).toBeUndefined();
+  });
+
   it("starts another project as it is, with the quality and the place of the last one", async () => {
     const { settings } = setUp();
     await settings.keep("a", { ...chosen, place: "folder" });

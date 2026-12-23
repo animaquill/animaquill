@@ -44,6 +44,7 @@ async function setUp(changes: Partial<ExportSetupOptions> = {}) {
     choice: firstChoice(state.manifest.formats) as ExportChoice,
     taken: new Set(),
     audible: true,
+    captioned: false,
     cardFailed: false,
     waiting: 0,
     windows: true,
@@ -68,6 +69,22 @@ async function setUp(changes: Partial<ExportSetupOptions> = {}) {
 }
 
 describe("the setup of an export", () => {
+  it("has the captions in the picture until people say otherwise, and knows it next time", async () => {
+    const without = await setUp();
+    expect(without.setup.request()).not.toHaveProperty("captions");
+    const { setup } = await setUp({ captioned: true });
+    expect(setup.request()?.captions).toEqual({ inPicture: true, file: false });
+    setup.chooseCaptions({ inPicture: false });
+    setup.chooseCaptions({ file: true });
+    expect(setup.request()?.captions).toEqual({ inPicture: false, file: true });
+    const choice = { ...setup.getSnapshot().choice, captions: { inPicture: false, file: true } };
+    const again = await setUp({ captioned: true, choice });
+    expect(again.setup.request()?.captions).toEqual({ inPicture: false, file: true });
+    // What was chosen when there were some says nothing of a timeline without any.
+    const none = await setUp({ choice });
+    expect(none.setup.getSnapshot().captions.inPicture).toBe(true);
+  });
+
   it("is ready to go as it opens, with nothing filled in", async () => {
     const { setup } = await setUp();
     expect(setup.getSnapshot()).toMatchObject({
