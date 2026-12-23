@@ -1,6 +1,15 @@
-import { ZERO, formatTime, parseTime, subtract } from "@animaquill/schema";
+import {
+  ZERO,
+  formatTime,
+  isAnimation,
+  parseTime,
+  subtract,
+  type Animation,
+  type PropertyValue,
+} from "@animaquill/schema";
+import { mergeKeys } from "./merge-keys.ts";
 import type { ProjectState } from "./model.ts";
-import { Mutator, diff, getIn, settled, settledPatch, type Patch } from "./patch.ts";
+import { Mutator, deepEqual, diff, getIn, settled, settledPatch, type Patch } from "./patch.ts";
 import { isFlat, isStanding, writePathOf, type Path } from "./structure.ts";
 import { UNWRITTEN, WriteTree, sameWrites, type WriteId, type Written } from "./write-tree.ts";
 
@@ -150,12 +159,31 @@ export class Draft {
 
   /**
    * Takes back a step of an earlier change. Only the write that the document holds now can go, also
-   * when something else left the same value. Returns whether it went. See `Written`.
+   * when something else left the same value. Returns whether it went. See `Written`. With `byKey`
+   * what it did to keyframes also goes from under what was done to other ones of the property since.
    */
-  takeBack({ patch, inverse, replaced, left }: Step): boolean {
-    if (!sameWrites(this.#writes.at(writePathOf(patch.path)), left)) return false;
-    this.#record(inverse, replaced);
+  takeBack({ patch, inverse, replaced, left }: Step, byKey = false): boolean {
+    if (sameWrites(this.#writes.at(writePathOf(patch.path)), left)) {
+      this.#record(inverse, replaced);
+      return true;
+    }
+    const keys = byKey ? this.#withoutKeysOf(patch, inverse) : undefined;
+    if (!keys) return false;
+    this.set(patch.path, keys);
     return true;
+  }
+
+  /** A property as it is, without what a step did to its keys, where nobody changed those since. */
+  #withoutKeysOf({ path, ...patch }: Patch, inverse: Patch): Animation | undefined {
+    if (path.at(-2) !== "properties" || patch.op !== "set" || inverse.op !== "set")
+      return undefined;
+    const now = getIn(this.state, path) as PropertyValue | undefined;
+    const [after, before] = [patch.value, inverse.value] as [PropertyValue, PropertyValue];
+    if (now === undefined || !isAnimation(now)) return undefined;
+    if (!isAnimation(after) || !isAnimation(before)) return undefined;
+    const merged = mergeKeys(after, before, now);
+    if (!merged || merged.clashes.length > 0 || deepEqual(merged.value, now)) return undefined;
+    return merged.value;
   }
 
   #record(patch: Patch, left: Written): void {

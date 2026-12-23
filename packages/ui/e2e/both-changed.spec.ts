@@ -180,6 +180,50 @@ test("one key both changed says so by its name, and the other side is a press aw
   await expect.poll(() => placesOn(disk)).toEqual(["0.5=0", "1.5=222", "3=300", "4=50"]);
 });
 
+test("Ctrl+Z takes back what people did to a key, also after a program changed another one", async ({
+  page,
+  devPage,
+}) => {
+  test.skip(!devPage, needsDevPage("window.aqExecute"));
+  const disk = keyedProject();
+  await openIn(page, disk);
+  await setKey(page, "1.5", 111);
+  outside(disk, (clip) => {
+    clip.properties[X].keys[2].value = 777;
+  });
+  await expect
+    .poll(() => placesOn(disk), { timeout: 40_000 })
+    .toEqual(["0.5=0", "1.5=111", "3=777"]);
+  await expect(page.getByText("已并入")).toBeVisible({ timeout: 40_000 });
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(() => placesOn(disk), { timeout: 40_000 })
+    .toEqual(["0.5=0", "1.5=100", "3=777"]);
+  await expect(page.getByText("这一步之后别人改过")).toHaveCount(0);
+});
+
+test("a key dragged both ways that a program changed too shows where it went", async ({
+  page,
+  devPage,
+}) => {
+  test.skip(!devPage, needsDevPage("window.aqExecute"));
+  const disk = keyedProject();
+  await openIn(page, disk);
+  await execute(page, { op: "moveKey", moves: [{ from: "1.5", to: "2" }] });
+  await setKey(page, "2", 150);
+  outside(disk, (clip) => {
+    clip.properties[X].keys[1].value = 222;
+  });
+  await expect(page.getByText("片段「标题」的位置 X，外面也改了，留了你的。")).toBeVisible({
+    timeout: 40_000,
+  });
+  await page.getByRole("button", { name: "对比" }).click();
+  const both = dialog(page).getByRole("region", { name: "片段「标题」的位置 X" });
+  await expect(both.getByRole("button", { name: /^你的/ })).toContainText(/挪到 .+，150/);
+  await both.getByRole("button", { name: /^外面的/ }).click();
+  await expect.poll(() => placesOn(disk)).toEqual(["0.5=0", "1.5=222", "3=300"]);
+});
+
 test.describe("two editors of different addresses on one folder", () => {
   /** The same page at another address, which shares nothing in the browser with the first one. */
   const elsewhere = (page: Page) => page.url().replace(/\/\/localhost/, "//other.localhost");

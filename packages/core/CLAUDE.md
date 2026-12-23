@@ -39,7 +39,7 @@
 
 ## 撤销和并发
 
-- 不用 `Y.UndoManager`：两边同时改一个字段再撤销时，它可能让这个字段没有值。撤销用命令记录的逆操作。
+- 不用 `Y.UndoManager`：两边同时改一个字段再撤销时，它可能让这个字段没有值。撤销用命令记录的逆操作。用户自己的和文件夹那批的撤销，遇到同一属性的别的关键帧后来改过时，只退自己改的那几个（`Draft.takeBack` 的 `byKey`）；AI 的按 `undo-parts.ts` 的部分退。
 - 涉及并发的改动要跑随机测试 `src/fuzz*.test.ts`，手写用例发现不了这类问题。分成几个文件是为了同时跑，共用的在 `fuzz-support.ts`。
 
 ## 文件进来
@@ -50,7 +50,9 @@
 项目文件夹里在外面改了的文件用 `mergeFiles` 并入（`src/merge-files.ts`），以基准做三方合并：
 
 - 基准是编辑器上次写出或读到的内容。从基准到新内容的差异才是外面的改动，只把它加到编辑器现在的内容上，编辑器还没写出去的改动不会被冲掉。
-- 文档按 `structure.ts` 的层合并，单个素材、批注、场景和声音清单按字段合并，代码按行合并（`merge-text.ts`）。两边改了同一处保留编辑器的，列在 `conflicts`，带着外面那一侧（`theirs`）。
+- 文档按 `structure.ts` 的层合并，单个素材、批注、场景和声音清单按字段合并，代码按行合并（`merge-text.ts`）。两边改了同一处保留编辑器的，列在 `conflicts`，带着外面那一侧（`theirs`）；`conflict.take` 换成另一侧，界面在 `ui/src/workbench/both-changed.ts`。
+- 存成一个值、里面有好几项的（关键帧、主输出、轨道的效果、清单里的画幅和语言、场景的参数）按 `merge-parts.ts` 的形状表逐项合并。新加这样的字段要登记一行，没登记的整份取一边。这一种冲突是 `parts`：`theirs` 只在冲突处是外面的，`clashes` 列出是哪几处。
+- 关键帧没有 ID，按时刻、内容和次序认是哪一个（`merge-keys.ts`）。值有重复、说不准是哪一个而另一边又动过它时，一定记一条冲突，不能悄悄落到别的关键帧上。改这里要跑 `fuzz-merge-keys.test.ts`。
 - 一批文件是一次改动、一个来源（`folderBatch`，不算用户本人），用 `undoOrigin` 整批撤销，只留最近 `MAX_BATCHES` 批。
 - 不管是谁做的、按时间一步步退用 `undoLatest`、`redoLatest`，来源由调用方给。用户做了新改动、那个任务继续写了或别的任务开始写以后，先前撤掉的 AI 改动不再由 `redoLatest` 做回来，只能指名重做（`redoOrigin`、`redoOriginPart`）。
 - AI 做的单独退一处用 `partsOf`、`undoOriginPart`。一条命令写的默认同进退；各处互不相干的命令在登记时写 `separable`。只为给片段腾地方而加长时间轴用 `Draft.follow`，没有片段需要了它自己跟着退。改这里要跑 `fuzz-undo*.test.ts`。

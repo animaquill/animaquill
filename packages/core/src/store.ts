@@ -699,6 +699,14 @@ interface KnownParts {
 
 const NOTHING_DONE: UndoResult = { ok: false, error: NOTHING_TO_UNDO };
 
+/**
+ * Whether keyframes go back one by one, see `Draft.takeBack`: for what people did and what came from
+ * the folder, which often change one property at once. What an AI task did goes back by its parts,
+ * which have ways of their own to tell what somebody changed since, see undo-parts.ts.
+ */
+const isByKey = (origin: Origin, direction: "undo" | "redo") =>
+  direction === "undo" && (origin === USER || isFileBatch(origin));
+
 /** Nothing of it can go back, and why. */
 const blockedBy = ({
   kept,
@@ -1514,10 +1522,11 @@ export class ProjectStore {
       const log = this.#undo.get(origin);
       const entries = (direction === "undo" ? log?.done : log?.undone.slice(-1)) ?? [];
       if (entries.length === 0) return { origin, result: NOTHING_DONE };
-      const plan = this.#planBack(entries, origin, state, written);
+      const byKey = isByKey(origin, direction);
+      const plan = this.#planBack(entries, origin, state, written, byKey);
       if (plan.back.size === 0) return { origin, result: blockedBy(plan) };
       const draft = new Draft(state, origin, written);
-      for (const step of plan.back) draft.takeBack(step);
+      for (const step of plan.back) draft.takeBack(step, byKey);
       state = draft.state;
       written = draft.written;
       const result: UndoResult = {
@@ -1565,7 +1574,8 @@ export class ProjectStore {
     const at = `${this.#revision}:${entries.map(({ serial }) => serial).join(",")}`;
     const known = this.#outlooks.get(origin);
     if (known?.at === at) return known.outlook;
-    const { back, obstacle } = this.#planBack(entries, origin);
+    const byKey = isByKey(origin, direction);
+    const { back, obstacle } = this.#planBack(entries, origin, this.#state, this.#written, byKey);
     const outlook: UndoOutlook = back.size === 0 ? { direction, blocked: obstacle } : { direction };
     this.#outlooks.set(origin, { at, outlook });
     return outlook;
@@ -2111,6 +2121,7 @@ export class ProjectStore {
     origin: Origin,
     state: ProjectState = this.#state,
     written: Written = this.#written,
+    byKey = false,
   ) {
     const steps = entries.toReversed().flatMap((entry) => entry.steps.toReversed());
     const known = new Set(entries.flatMap((entry) => entry.danglingBefore));
@@ -2131,7 +2142,7 @@ export class ProjectStore {
       const draft = new Draft(state, origin, written);
       const obstacle: UndoObstacle = stuck.size > 0 ? "inUse" : "changed";
       const back = steps.filter(
-        (step) => !stuck.has(step) && !held.has(step) && draft.takeBack(step),
+        (step) => !stuck.has(step) && !held.has(step) && draft.takeBack(step, byKey),
       );
       const onTop = onKept(steps, new Set(back));
       if (onTop.length > 0) {
@@ -2169,7 +2180,8 @@ export class ProjectStore {
     origin: Origin,
     direction: "undo" | "redo",
   ): UndoResult {
-    const plan = this.#planBack(entries, origin);
+    const byKey = isByKey(origin, direction);
+    const plan = this.#planBack(entries, origin, this.#state, this.#written, byKey);
     const { back, obstacle, kept: paths } = plan;
     const log = origin === USER ? undefined : this.#undo.get(origin);
     const stay = sliceAll(entries, (step) => !back.has(step));
@@ -2179,7 +2191,7 @@ export class ProjectStore {
     const parts = unitsTaken(entries, [...back]);
     const takesBack = { entries, to, facts, direction, parts };
     const result = this.#commit(["undo"], origin, { takesBack }, (draft) => {
-      for (const step of back) draft.takeBack(step);
+      for (const step of back) draft.takeBack(step, byKey);
       return [];
     });
     if (!result.ok) return result;
