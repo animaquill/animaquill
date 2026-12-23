@@ -103,10 +103,11 @@ export interface PlaybackAudioOptions {
   readonly fileOf: (file: string) => Promise<Blob | undefined>;
   readonly onProblem: (file: string) => void;
   /**
-   * The mixer could not start in this context, see `mixer`: nothing will be heard, which people
-   * should know. Once for each context.
+   * Nothing will be heard, which people should know. `start`: the mixer could not start in this
+   * context, see `mixer`, said once for each. `stopped`: it broke down while playing, and the next
+   * time it plays there is a new one.
    */
-  readonly onNoMixer?: () => void;
+  readonly onNoMixer?: (reason: "start" | "stopped") => void;
   readonly read?: SampleReader;
   readonly createContext?: () => AudioContext;
   readonly wallClock?: () => number;
@@ -174,7 +175,7 @@ let runs = 0;
 export class PlaybackAudio {
   readonly #fileOf: (file: string) => Promise<Blob | undefined>;
   readonly #onProblem: (file: string) => void;
-  readonly #onNoMixer: () => void;
+  readonly #onNoMixer: NonNullable<PlaybackAudioOptions["onNoMixer"]>;
   readonly #read: SampleReader;
   readonly #createContext: () => AudioContext;
   readonly #wallClock: () => number;
@@ -185,6 +186,8 @@ export class PlaybackAudio {
   #mixer: Promise<MixerNode | undefined> = Promise.resolve(undefined);
   /** The mixer once it is there, to stop it right away. */
   #mixerNow: MixerNode | undefined;
+  /** Whether the mixer broke down, and playing takes a new one. */
+  #mixerBroken = false;
   #keeper: Promise<PitchKeeper | undefined> | undefined;
   #run: Run | undefined;
   #time = 0;
@@ -315,38 +318,56 @@ export class PlaybackAudio {
       if (!this.#context) {
         const context = this.#createContext();
         this.#context = context;
-        this.#mixer = (this.#makeMixer?.(context) ?? Promise.resolve(undefined)).then(
-          (mixer) => {
-            mixer?.listen((report) => {
-              if (report.kind === "levels") {
-                // What was on its way when it stopped is not what plays.
-                if (this.#run) this.#tellLevels(report);
-                return;
-              }
-              if (report.kind !== "late" || report.ms < NOTICEABLE_LATE_MS) return;
-              this.#note("audio.late", { ms: report.ms, seconds: report.seconds });
-            });
-            this.#mixerNow = mixer;
-            return mixer;
-          },
-          (error: unknown) => {
-            console.warn("No sound", error);
-            this.#note("audio.no-mixer", { error: String(error) });
-            this.#onNoMixer();
-            return undefined;
-          },
-        );
+        this.#mixer = this.#newMixer(context);
         // Made right away, so that it is there by the time people play at another speed.
         this.#keeper = this.#keepPitch?.(context).catch((error: unknown) => {
           console.warn("Sound at other speeds keeps no pitch", error);
           this.#note("audio.no-pitch", { error: String(error) });
           return undefined;
         });
+      } else if (this.#mixerBroken) {
+        this.#mixerBroken = false;
+        this.#mixer = this.#newMixer(this.#context);
       }
     } catch (error) {
       console.warn("No sound", error);
     }
     return this.#context;
+  }
+
+  async #newMixer(context: AudioContext): Promise<MixerNode | undefined> {
+    try {
+      const mixer = await this.#makeMixer?.(context);
+      mixer?.listen((report) => {
+        if (report.kind === "levels") {
+          // What was on its way when it stopped is not what plays.
+          if (this.#run) this.#tellLevels(report);
+          return;
+        }
+        if (report.kind !== "late" || report.ms < NOTICEABLE_LATE_MS) return;
+        this.#note("audio.late", { ms: report.ms, seconds: report.seconds });
+      });
+      mixer?.onFailure((error) => this.#mixerFailed(mixer, error));
+      this.#mixerNow = mixer;
+      return mixer;
+    } catch (error) {
+      console.warn("No sound", error);
+      this.#note("audio.no-mixer", { error: String(error) });
+      this.#onNoMixer("start");
+      return undefined;
+    }
+  }
+
+  /** The clock goes on without sound until the next time it plays, which gets a new mixer. */
+  #mixerFailed(mixer: MixerNode, error: string): void {
+    if (this.#mixerNow !== mixer) return;
+    this.#mixerNow = undefined;
+    this.#mixerBroken = true;
+    mixer.output.disconnect();
+    this.#tellLevels(undefined);
+    console.warn("The mixer broke down", error);
+    this.#note("audio.mixer-stopped", { error });
+    this.#onNoMixer("stopped");
   }
 
   /**

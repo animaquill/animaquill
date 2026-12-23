@@ -647,6 +647,109 @@ test("a compressed file mixed piece by piece, as the export does, is one continu
   expect(result.opened).toEqual([0]);
 });
 
+test("the preview from the middle has the tail of a reverb as the export has it, and a mixer that broke down is replaced", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await page.mouse.click(10, 10);
+  const result = await page.evaluate(async () => {
+    const lab = window as unknown as Lab;
+    const audio = await lab.aqAudio();
+    const url = await lab.aqMixerModule();
+    const RATE = 48_000;
+    const SECONDS = 12;
+    const frames = SECONDS * RATE;
+    const samples = new Float32Array(frames * 2);
+    // Half a second of sound from 5 s on: from 6 s on there is only its tail.
+    for (let index = 0; index < RATE / 2; index += 1) {
+      const value = 0.7 * Math.sin(index * 0.03) + 0.2 * Math.sin(index * 0.21);
+      samples[5 * RATE + index] = value;
+      samples[frames + 5 * RATE + index] = value;
+    }
+    const file = await audio.wavOf(new Blob([samples]), 2, frames, RATE);
+    const still = (value: number) => ({ kind: "still" as const, value });
+    const track = {
+      id: "t",
+      gain: 1,
+      muted: false,
+      solo: false,
+      effects: [{ id: "r", type: "reverb", params: { mix: still(0.6), decay: still(3) } }],
+    };
+    const plan = {
+      tracks: [track],
+      sounds: [{ id: "a", file: "a", track: "t", start: 0, end: SECONDS, offset: 0, gain: 1 }],
+      master: { gain: 1, limit: { ceiling: -1 } },
+    };
+    const exported = (
+      await new audio.SoundMixer(plan, { fileOf: async () => file }).mix(0, frames)
+    ).getChannelData(0);
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const context = new AudioContext({ sampleRate: RATE });
+    const heard: { sample: number; left: Float32Array }[] = [];
+    const reasons: string[] = [];
+    const mixers: Awaited<ReturnType<typeof audio.createMixer>>[] = [];
+    const playback = new audio.PlaybackAudio({
+      // As long as finding a file can take.
+      fileOf: async () => {
+        await sleep(60);
+        return file;
+      },
+      onProblem: () => {},
+      onNoMixer: (reason) => reasons.push(reason),
+      createContext: () => context,
+      mixer: async (each) => {
+        const mixer = await audio.createMixer(each, url);
+        mixer.send({ kind: "capture", on: true });
+        mixer.listen((report) => {
+          if (report.kind === "captured") heard.push(report);
+        });
+        mixers.push(mixer);
+        return mixer;
+      },
+    });
+    await context.resume();
+    const playFrom = async (from: number) => {
+      heard.length = 0;
+      playback.play(plan, from, playback.now());
+      await sleep(4000);
+      let first: number | undefined;
+      let most = 0;
+      let peak = 0;
+      for (const { sample, left } of heard) {
+        if (first === undefined && left.every((value) => value === 0)) continue;
+        first ??= sample;
+        for (const [index, value] of left.entries()) {
+          most = Math.max(most, Math.abs(value - (exported[sample + index] ?? 0)));
+          peak = Math.max(peak, Math.abs(value));
+        }
+      }
+      const seconds = first === undefined ? undefined : first / RATE - from;
+      return { silentSeconds: seconds, most, peak };
+    };
+    const middle = await playFrom(6);
+    // Keys that are not there: the processor throws at its next quantum, and is silent for good.
+    const volume = { kind: "curve" } as unknown as ReturnType<typeof still>;
+    mixers[0]?.send({ kind: "plan", plan: { ...plan, tracks: [{ ...track, volume }] } });
+    await sleep(500);
+    const broken = [...reasons];
+    playback.stop();
+    const again = await playFrom(6);
+    playback.dispose();
+    return { middle, broken, again, mixers: mixers.length, reasons };
+  });
+  console.log("the preview of a tail:", JSON.stringify(result));
+  for (const { silentSeconds, most, peak } of [result.middle, result.again]) {
+    expect(peak).toBeGreaterThan(0.001);
+    // Getting ready takes a moment, and then it is what the export has: to −96 dBFS.
+    expect(silentSeconds).toBeLessThan(3);
+    expect(most).toBeLessThanOrEqual(2 ** -16);
+  }
+  expect(result.broken).toEqual(["stopped"]);
+  expect(result.reasons).toEqual(["stopped"]);
+  expect(result.mixers).toBe(2);
+});
+
 test("the browser mixes the fixed plans as Node does", async ({ page }) => {
   await open(page);
   const browser = await page.evaluate(async (cases) => {

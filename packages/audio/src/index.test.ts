@@ -32,6 +32,7 @@ function fakeContext(latency = 0) {
  */
 function fakeMixer(context: ReturnType<typeof fakeContext>) {
   const handlers: ((report: MixerReport) => void)[] = [];
+  const broken: ((message: string) => void)[] = [];
   const sent: MixerMessage[] = [];
   const heard = new Map<number, [number, number]>();
   const core = new MixerCore((report) => {
@@ -60,6 +61,11 @@ function fakeMixer(context: ReturnType<typeof fakeContext>) {
       core.receive(message);
     },
     listen: (handler) => handlers.push(handler),
+    onFailure: (handler) => broken.push(handler),
+  };
+  /** Breaks down, as when the processor in the audio thread throws. */
+  const fail = () => {
+    for (const handler of broken) handler("no number");
   };
   const left = new Float32Array(QUANTUM);
   const right = new Float32Array(QUANTUM);
@@ -74,7 +80,7 @@ function fakeMixer(context: ReturnType<typeof fakeContext>) {
     }
     context.currentTime = until / MIX_RATE;
   };
-  return { node, output, sent, heard, quanta };
+  return { node, output, sent, heard, quanta, fail };
 }
 
 function setup(
@@ -92,6 +98,9 @@ function setup(
 ) {
   const context = fakeContext(options.latency);
   const mixer = fakeMixer(context);
+  /** The mixers made so far, the last of them playing. */
+  const mixers = [mixer];
+  let made = 0;
   let wall = 0;
   const read = vi.fn(async function* (_file: Blob, from: number, to: number) {
     await options.gate;
@@ -120,7 +129,11 @@ function setup(
     onNote: (kind, data) => notes.push([kind, data]),
     mixer: async () => {
       if (options.mixer === "fails") throw new Error("no worklets");
-      return mixer.node;
+      made += 1;
+      if (made === 1) return mixer.node;
+      const next = fakeMixer(context);
+      mixers.push(next);
+      return next.node;
     },
     ...(options.keepPitch && { keepPitch: options.keepPitch }),
   });
@@ -129,13 +142,17 @@ function setup(
     for (let done = 0; done < ms; done += 10) {
       wall += 10;
       await vi.advanceTimersByTimeAsync(10);
-      mixer.quanta(0.01);
+      const clock = context.currentTime;
+      for (const each of mixers) {
+        context.currentTime = clock;
+        each.quanta(0.01);
+      }
     }
   };
   const walk = (ms: number) => {
     wall += ms;
   };
-  return { context, ...mixer, audio, read, onProblem, onNoMixer, notes, pass, walk };
+  return { context, ...mixer, mixers, audio, read, onProblem, onNoMixer, notes, pass, walk };
 }
 
 /** What the engine gives at a sample of the timeline for a sound with all of its file. */
@@ -212,6 +229,37 @@ describe("the clock", () => {
     expect(onNoMixer).toHaveBeenCalledTimes(1);
     audio.play(planOf([sound()]), 0, audio.now());
     await pass(50);
+    expect(onNoMixer).toHaveBeenCalledTimes(1);
+    expect(onNoMixer).toHaveBeenCalledWith("start");
+    audio.stop();
+  });
+
+  it("goes on without sound when the mixer breaks down, says so, and has a new one next time", async () => {
+    const { audio, mixers, fail, notes, pass, onNoMixer } = setup();
+    const levels = vi.fn();
+    audio.listenLevels(levels);
+    const played = sound({ end: 4 });
+    audio.play(planOf([played]), 0, audio.now());
+    await pass(200);
+    fail();
+    expect(onNoMixer).toHaveBeenCalledTimes(1);
+    expect(onNoMixer).toHaveBeenCalledWith("stopped");
+    expect(notes.map(([kind]) => kind)).toContain("audio.mixer-stopped");
+    // The meters drop.
+    expect(levels).toHaveBeenLastCalledWith(undefined);
+    const start = audio.now();
+    await pass(100);
+    expect(audio.now() - start).toBeCloseTo(100, -1);
+    expect(mixers).toHaveLength(1);
+
+    audio.stop();
+    audio.play(planOf([played]), 1, audio.now());
+    await pass(300);
+    expect(mixers).toHaveLength(2);
+    const at = sampleOf(1.1);
+    expect(mixers[1]?.heard.get(at)?.[0]).toBe(want(played, at));
+    // One that broke down before is not heard of again.
+    fail();
     expect(onNoMixer).toHaveBeenCalledTimes(1);
     audio.stop();
   });

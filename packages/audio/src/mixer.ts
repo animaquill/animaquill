@@ -8,6 +8,11 @@ export interface MixerNode {
   send(message: MixerMessage, transfer?: Transferable[]): void;
   /** Hears what the mixer says, from now on. */
   listen(handler: (report: MixerReport) => void): void;
+  /**
+   * Hears when it broke down: the browser never asks a processor that threw for sound again, so
+   * from then on it is silent, and only a new mixer plays.
+   */
+  onFailure(handler: (message: string) => void): void;
 }
 
 /** What the worklet registers itself as. */
@@ -33,9 +38,15 @@ export async function createMixer(
     for (const handler of handlers) handler(data);
   });
   port.start();
+  const failed: ((message: string) => void)[] = [];
+  // Not a listener of "processorerror": Chrome calls this one alone, with an event called "error".
+  node.onprocessorerror = ({ message }) => {
+    for (const handler of failed) handler(message);
+  };
   return {
     output: node,
     send: (message, transfer = []) => port.postMessage(message, transfer),
     listen: (handler) => handlers.push(handler),
+    onFailure: (handler) => failed.push(handler),
   };
 }
