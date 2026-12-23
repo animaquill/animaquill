@@ -22,6 +22,8 @@ export type ProblemSource =
   | "timing"
   /** What code of scenes and sounds said when it ran. Hosts that run it report it. */
   | "runtime"
+  /** What the frames of clips and the stretches of a timeline show to whoever rendered them. */
+  | "picture"
   /** What the code editor sees in files. */
   | "editor"
   /** Between the project and its folder. */
@@ -30,7 +32,7 @@ export type ProblemSource =
   | "import";
 
 /** The sources that only a host can tell, and reports. */
-export type ReportedSource = "runtime" | "editor" | "folder" | "import";
+export type ReportedSource = "runtime" | "picture" | "editor" | "folder" | "import";
 
 /**
  * What a problem is about: an object, as changes and what AI read are about objects, see

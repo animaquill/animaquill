@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./curve": "./src/curve.ts",
     "./view": "./src/view.ts",
+    "./look": "./src/look.ts",
     "./registration": "./src/registration.ts",
     "./handles": "./src/handles.ts",
     "./disk-folder": "./src/disk-folder.ts",

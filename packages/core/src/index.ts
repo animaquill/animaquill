@@ -128,6 +128,22 @@ export {
 export { retimedTime, type ClockFrames } from "./retime.ts";
 export * from "./problems/index.ts";
 export {
+  isFlat,
+  layersOfIssues,
+  markMoving,
+  measuredContrast,
+  onlyClip,
+  pictureIssues,
+  placeTexts,
+  safeInsets,
+  type Insets,
+  type LayerTexts,
+  type PageText,
+  type PictureIssue,
+  type PictureSide,
+  type PlacedText,
+} from "./look.ts";
+export {
   PropertyRename,
   convertedValue,
   inverseOf,
@@ -239,6 +255,7 @@ export {
   sceneFilesOf,
   hashOfText,
   sceneSourceOf,
+  revisionOfFiles,
   soundFilesOf,
   type SceneAsset,
   type SceneParam,

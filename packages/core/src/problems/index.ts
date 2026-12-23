@@ -21,3 +21,12 @@ export { outputProblems, staticProblems, type OutputQuery, type StaticInputs } f
 export { UNSUPPORTED_CODES, unsupportedProblems, type UnsupportedCode } from "./unsupported.ts";
 export { TIMING_CODES, timingProblems } from "./timing.ts";
 export { MANIFEST_CODES, manifestProblems } from "./manifest.ts";
+export { PICTURE_CODES, pictureKey, pictureProblem, shortText } from "./picture.ts";
+export {
+  STRETCH_CODES,
+  contentOfTimeline,
+  plainSeconds,
+  stretchProblems,
+  type ContentOfTimeline,
+  type Stretch,
+} from "./stretches.ts";
