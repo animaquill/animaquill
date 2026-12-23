@@ -7,6 +7,7 @@ import {
   pathOf,
   PROJECTS_HERE_KEY,
   projectOfPath,
+  renewAddress,
 } from "./browser.ts";
 import { SCRATCH_FOLDER } from "./growing.ts";
 import { RELAY_PORTS_KEY, RELAY_TRUST_KEY } from "./scope.ts";
@@ -148,5 +149,27 @@ describe("the address of a project", () => {
     expect(projectOfPath("/offline/abc")).toBe("abc");
     for (const start of ["/offline", "/offline/", "/offline/p/", "/offlines/abc"])
       expect(projectOfPath(start), start).toBeUndefined();
+  });
+
+  it("is written as it is now as the page starts, with what else it says", () => {
+    const renewed = (path: string) => {
+      const replaceState = vi.fn();
+      vi.stubGlobal("location", new URL(path, "https://editor.test"));
+      vi.stubGlobal("history", { state: null, replaceState });
+      renewAddress();
+      const url = replaceState.mock.calls[0]?.[2] as URL | undefined;
+      return url && url.href.slice(url.origin.length);
+    };
+    try {
+      expect(renewed("/offline")).toBe("/");
+      expect(renewed("/offline/")).toBe("/");
+      expect(renewed("/offline?open=a&name=b#c")).toBe("/?open=a&name=b#c");
+      expect(renewed("/offline/abc")).toBe("/p/abc");
+      expect(renewed("/offline/p/%E7%89%87?x=1")).toBe("/p/%E7%89%87?x=1");
+      for (const now of ["/", "/p/abc", "/offlines", "/?open=a"])
+        expect(renewed(now), now).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

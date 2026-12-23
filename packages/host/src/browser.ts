@@ -810,11 +810,21 @@ export function projectOfPath(pathname: string): string | undefined {
 export const pathOf = (project: string | undefined): string =>
   project === undefined ? "/" : `${PROJECT_PATH}${encodeURIComponent(project)}`;
 
+/** Writes an address of before 1.0 (`OLD_PATH`) as it is now; what else it says stays. */
+export function renewAddress(): void {
+  const { pathname } = location;
+  if (pathname !== OLD_PATH && !pathname.startsWith(`${OLD_PATH}/`)) return;
+  const url = new URL(location.href);
+  url.pathname = pathOf(projectOfPath(pathname));
+  history.replaceState(history.state, "", url);
+}
+
 /**
  * The address bar has exactly the right lifetime for which project this window shows: one per
  * window, kept through a reload. What else the address says stays.
  */
 function browserAddress(): ProjectAddress {
+  if (typeof location !== "undefined") renewAddress();
   const at = (project: string | undefined) => {
     const url = new URL(location.href);
     url.hash = "";
