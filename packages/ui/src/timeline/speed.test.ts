@@ -118,7 +118,7 @@ async function voice() {
   const all = await setup();
   const { add, video, audio, caption, editor } = all;
   add("voice", audio, 0, 10, AUDIO);
-  add("words", caption, 4, 2, { kind: "caption", text: "字" });
+  add("words", caption, 4, 2, { kind: "text", text: "字" });
   add("drawing", video, 6, 2, { kind: "color", color: "#112233" });
   add("next", audio, 10, 5, AUDIO);
   editor.selectOnly("voice");
@@ -338,13 +338,13 @@ describe("what a change of speed says", () => {
 
   it("says nothing of locked tracks that would have stayed anyway", async () => {
     const { editor, run, add, caption, audio, lockedTracks } = await setup();
-    add("before", caption, 0, 2, { kind: "caption", text: "字" });
+    add("before", caption, 0, 2, { kind: "text", text: "字" });
     add("voice", audio, 2, 4, AUDIO);
     run("track.update", { track: caption, changes: { locked: true } });
     editor.selectOnly("voice");
     editor.speed.apply({ speed: 2 });
     editor.setSpeedRipple(false);
-    add("after", caption, 5, 2, { kind: "caption", text: "字" });
+    add("after", caption, 5, 2, { kind: "text", text: "字" });
     editor.speed.apply({ speed: 4 });
     expect(lockedTracks).not.toHaveBeenCalled();
   });
@@ -371,7 +371,7 @@ describe("what a change of speed says", () => {
 
   it("is about clips that have a speed only", async () => {
     const { editor, add, video, caption } = await setup();
-    add("words", caption, 0, 2, { kind: "caption", text: "字" });
+    add("words", caption, 0, 2, { kind: "text", text: "字" });
     add("plain", video, 0, 2, { kind: "color", color: "#112233" });
     add("still", video, 2, 2, VIDEO, { time: { speed: 0, zero: "1" } });
     editor.selectAll();

@@ -6,12 +6,10 @@ export const TOOL_TEXTS = {
     "Overview of the open AnimaQuill project: its name, frame rate, picture formats and languages; each timeline with its length and its numbers of tracks and clips; its scenes, sounds, assets (with audio=yes or no, tags, and uses, how many clips use each) and shared code files (up to {listed} of each; aq_search finds the rest); the notes of the project from its AGENTS.md, which say how this project looks and is made; whether it can be changed; and how many problems it has. Clips and keyframes are in aq_timeline_read and aq_object_read. Like every result, it starts with the project revision; the tools keep track of it, so no call needs it back.",
   "tools.aq_timeline_read.description":
     "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated; then the captions, by track, as id start..end and the text in quotes. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit. as gives the captions as the text of a subtitle file instead, SRT or WebVTT.",
-  "tools.aq_timeline_read.params.timeline":
-    "Timeline id (aq_project_status). Without it, the first of the project.",
+  "tools.aq_timeline_read.params.timeline": "Timeline id; without it, the first.",
   "tools.aq_timeline_read.params.from":
     'Only clips that end after this moment. Seconds as a string, such as "12.5".',
-  "tools.aq_timeline_read.params.to":
-    'Only clips that start before this moment. Seconds as a string, such as "12.5".',
+  "tools.aq_timeline_read.params.to": "Only clips that start before this moment.",
   "tools.aq_timeline_read.params.tracks": "Only clips on these tracks, by track id.",
   "tools.aq_timeline_read.params.as":
     '"srt" or "vtt": the captions as such a file, with from as its zero.',
@@ -110,37 +108,32 @@ export const TOOL_TEXTS = {
   "tools.aq_render_frames.params.times":
     'Moments to render, 1 to {max}, seconds as strings such as "12.5"; each gives a picture. Not with range or motion.',
   "tools.aq_render_frames.params.range":
-    'An overview: {"from": "0", "to": "30"}, seconds as strings; count frames evenly spread from from, up to 12 in a picture. Not with times, motion, region or compare.',
+    'An overview: {"from": "0", "to": "30"}, seconds as strings, with count. Not with times, motion, region or compare.',
   "tools.aq_render_frames.params.count":
     "How many frames an overview has, 2 to {max}; 12 by default. Only with range.",
   "tools.aq_render_frames.params.motion":
-    'How things move: {"from": "2", "to": "2.5"}, at most 2 seconds: every frame of a short stretch, and 12 spread over a longer one, in one picture. Not with times, range, region or compare.',
+    'How things move: {"from": "2", "to": "2.5"}, at most 2 seconds. Not with times, range, region or compare.',
   "tools.aq_render_frames.params.safe":
     'Which margin text is measured against: "title" is 5% on every side, "douyin" is what the buttons and words of a Douyin video cover, "none" is no margin. Without it, the safe area of the project, or only text that nearly touches an edge.',
-  "tools.aq_render_frames.params.timeline":
-    "Timeline id (aq_project_status). Without it, the first of the project.",
+  "tools.aq_render_frames.params.timeline": "Timeline id; without it, the first.",
   "tools.aq_render_frames.params.version":
-    "Picture format id (aq_project_status), for that version of the picture. Without it, the first format.",
-  "tools.aq_render_frames.params.size":
-    '"small" (512 pixels on the longer side), "medium" (1024) or "large" (1568). Without it, the size the user set, medium by default.',
+    "Picture format id (aq_project_status); without it, the first.",
+  "tools.aq_render_frames.params.size": "Without it, the size the user set, medium by default.",
   "tools.aq_render_frames.params.region":
-    'A part of the picture to render at the full size of a picture, in world units: {"x": -960, "y": 0, "width": 960, "height": 540} is the bottom left quarter of a 1920×1080 picture; x and y are its top left corner, from the center of the picture.',
-  "tools.aq_render_frames.params.annotate":
-    "true draws a box with the id and name of every clip on the picture; a list of clip ids draws only those, 1 to 20.",
+    'A part of the picture, in world units: {"x": -960, "y": 0, "width": 960, "height": 540} is the bottom left quarter of a 1920×1080 picture; x and y are its top left corner.',
+  "tools.aq_render_frames.params.annotate": "true for every clip, or a list of 1 to 20 clip ids.",
   "tools.aq_render_frames.params.compare":
-    '"task_start", or a revision such as "k3x9:42" from the rev line of an earlier result of this conversation: each time is rendered as the project was then and as it is now, with what differs. At most 4 times.',
+    '"task_start", or a revision such as "k3x9:42". At most 4 times.',
   "tools.aq_audio_analyze.description":
     "Mixes a part of a timeline as the export mixes it, mute and solo included, and measures it. Nothing is played to the user. loudness gives the integrated loudness in LUFS and the loudest 3 seconds (short-term max), as EBU R128 measures them, the true peak in dBTP (between samples too) and the sample peak in dBFS. For orientation: online video and streaming aim at about -14 LUFS integrated with the true peak at or below -1 dBTP; broadcast (EBU R128) at -23 LUFS. silence gives each stretch below -50 dBFS for 0.3 s or longer. clipping gives each place where samples stay at full scale for 3 samples or more, or go over it. envelope gives where the sound is loudest, its attack (from 10% to 90% of its peak) and its decay (from the peak to 40 dB below it): check a short sound made by code with it. clip measures that clip alone over its time on the timeline, as if nothing else sounded. Times in the result are seconds on the timeline. A part that cannot be mixed whole gives an error with the reason and no numbers.",
   "tools.aq_audio_analyze.params.range":
-    'The part to measure: {"from": "0", "to": "30"}, seconds as strings, at most 600 seconds long. Without it, the whole timeline, or the time of clip on it.',
-  "tools.aq_audio_analyze.params.timeline":
-    "Timeline id (aq_project_status). Without it, the first of the project.",
+    'The part to measure: {"from": "0", "to": "30"}, seconds as strings, at most 600 seconds long. Without it, the whole timeline, or clip.',
+  "tools.aq_audio_analyze.params.timeline": "Timeline id; without it, the first.",
   "tools.aq_audio_analyze.params.version":
-    "Picture format id (aq_project_status); the sound of every format is the same today. Without it, the first format.",
-  "tools.aq_audio_analyze.params.clip":
-    "A clip id: measures only that clip, as if nothing else sounded, such as a sound made by code.",
+    "Picture format id; the sound of every format is the same today.",
+  "tools.aq_audio_analyze.params.clip": "A clip id: measures only that clip.",
   "tools.aq_audio_analyze.params.what":
-    'Which measures: "loudness", "silence", "clipping", "envelope". By default loudness, silence and clipping; with clip, loudness, clipping and envelope.',
+    "By default loudness, silence and clipping; with clip, loudness, clipping and envelope.",
   "tools.aq_export.description":
     "Exports the video to a new file, in the exports folder of the project or in the downloads; no file is written over. Without parameters: the whole first timeline as the project has it, MP4, the sound at -14 LUFS. An export goes on by itself: a call answers once it is done, or after wait seconds with how far it is. The result gives the file, its size, length and loudness, and what to look at, with times: black, frozen or silent stretches, clipped sound, text that runs off the picture, scenes whose code failed. aq_guide howto/export has what fits which platform.",
   "tools.aq_export.params.action":

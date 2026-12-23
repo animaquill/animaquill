@@ -11,6 +11,36 @@ import type { TextTable } from "../table.ts";
  * give back stays.
  */
 export const DIRECTIVE_OVERRIDES = {
+  "tools.aq_timeline_read.params.timeline":
+    "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+  "tools.aq_timeline_read.params.to":
+    'Only clips that start before this moment. Seconds as a string, such as "12.5".',
+  "tools.aq_render_frames.params.range":
+    'An overview: {"from": "0", "to": "30"}, seconds as strings; count frames evenly spread from from, up to 12 in a picture. Not with times, motion, region or compare.',
+  "tools.aq_render_frames.params.motion":
+    'How things move: {"from": "2", "to": "2.5"}, at most 2 seconds: every frame of a short stretch, and 12 spread over a longer one, in one picture. Not with times, range, region or compare.',
+  "tools.aq_render_frames.params.timeline":
+    "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+  "tools.aq_render_frames.params.version":
+    "Picture format id, as aq_project_status lists it, for that version of the picture. Without it, the first format.",
+  "tools.aq_render_frames.params.size":
+    '"small" (512 pixels on the longer side), "medium" (1024) or "large" (1568). Without it, the size the user set, medium by default.',
+  "tools.aq_render_frames.params.region":
+    'A part of the picture to render at the full size of a picture, in world units: {"x": -960, "y": 0, "width": 960, "height": 540} is the bottom left quarter of a 1920×1080 picture; x and y are its top left corner, from the center of the picture.',
+  "tools.aq_render_frames.params.annotate":
+    "true draws a box with the id and name of every clip on the picture; a list of clip ids draws only those, 1 to 20.",
+  "tools.aq_render_frames.params.compare":
+    '"task_start", or a revision such as "k3x9:42" from the rev line of an earlier result of this conversation: each time is rendered as the project was then and as it is now, with what differs. At most 4 times.',
+  "tools.aq_audio_analyze.params.range":
+    'The part to measure: {"from": "0", "to": "30"}, seconds as strings, at most 600 seconds long. Without it, the whole timeline, or the time of clip on it.',
+  "tools.aq_audio_analyze.params.timeline":
+    "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+  "tools.aq_audio_analyze.params.version":
+    "Picture format id, as aq_project_status lists it; the sound of every format is the same today. Without it, the first format.",
+  "tools.aq_audio_analyze.params.clip":
+    "A clip id: measures only that clip, as if nothing else sounded, such as a sound made by code.",
+  "tools.aq_audio_analyze.params.what":
+    'Which measures: "loudness", "silence", "clipping", "envelope". By default loudness, silence and clipping; with clip, loudness, clipping and envelope.',
   "params.timeline": "Timeline id (aq_project_status).",
   "tools.aq_object_read.params.response_format":
     '"detailed" (the default) gives every field as JSON; "concise" one line per object and its top-level fields.',

@@ -55,7 +55,7 @@ import type { Tool } from "./types.ts";
  * has it say how the timeline played, found assets by their tags, gave scene.add template and params,
  * made titles and captions one kind of clip with eight operations of their own, says when tools are
  * of use, how times are given, and that AGENTS.md holds the notes of the project, added aq_export,
- * which exports the video and looks it over, and has twelve templates for scenes. It took 86 236
+ * which exports the video and looks it over, and has twelve templates for scenes. It took 86 297
  * (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
 const MOST_CHARACTERS = 86_300;

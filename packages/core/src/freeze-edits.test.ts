@@ -80,7 +80,7 @@ function open(clip: object = {}, more: { follows?: object[]; version?: object } 
               ],
             },
           },
-          { id: "s2", start: "7", duration: "1", source: { kind: "caption", text: "三" } },
+          { id: "s2", start: "7", duration: "1", source: { kind: "text", text: "三" } },
         ],
       },
     ],

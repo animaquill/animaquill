@@ -2,14 +2,14 @@
 
 exports[`results > of aq_check_run read as they did 1`] = `
 "rev <epoch>:0
-0 errors, 12 warnings; code does not run here; format ok
-problems 1-5 of 12:
+0 errors, 10 warnings; code does not run here; format ok
+problems 1-5 of 10:
 W unsupported-time clip_interview "采访": a speed that changes on the way is not finished in this editor version
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version
-W unsupported-audio-property clip_interview_audio "loop.wav" at audio.pitch: audio.pitch is not applied by this editor version yet; preview and export ignore it
-W unsupported-audio-property clip_interview_audio "loop.wav" at audio.preservePitch: audio.preservePitch is not applied by this editor version yet; preview and export ignore it
 W unsupported-loop clip_bed "loop.wav": nothing says how long this is, so loop has no place to start again at: a scene or a sound says it with its parameter duration (seconds), a file has it once the editor has read it
-7 more; cursor "c1" gives the next ones."
+W unsupported-caption-display track_captions "字幕": 1 texts on this track do not show in this editor version yet, nor in exported video
+W unsupported-override timeline main "主线" at format.vertical: the changes of version vertical are not applied by this editor version yet
+5 more; cursor "c1" gives the next ones."
 `;
 
 exports[`results > of aq_guide read as they did 1`] = `
@@ -33,6 +33,7 @@ Errors of its own:
 - not-found: There is no timeline or clip with this id, or an edit is about a keyframe at a time where there is none (the error gives the time).
 - invalid-value: A value does not fit the property (the error says why), the path is no property, two keyframes would be at one time, setExtend and setNoise do not fit the property, or retimeKeys maps from or onto a single moment or lands two keyframes on one frame (the error says why).
 - not-animatable: A property that cannot have keyframes gets them, such as fit, or any of a track of captions.
+- frozen-content: Keyframes inside of what a frozen clip shows (param., object., element.): it stands still.
 - wrong-target: An edit of a track or the master is about a property it does not have (a track of sound: audio.volume, audio.pan, effect.*; a track of captions: text.*, transform.*, opacity; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track of video.
 Errors that any batch can give, such as conflict, not-read and invalid-params: topic "howto/batches".
 
@@ -58,7 +59,7 @@ howto/portrait — upright and wide: 9:16 for phones, safe areas, what to change
 How the editor does things (short pages):
 howto/batches — batches of aq_edit: ids of new objects, dry runs, what was read, and the errors any batch can give
 howto/times — times and frames: how times are written, and which clock each time is on
-howto/speed — faster and slower: the speed of clips, and what goes along with it
+howto/speed — faster, slower, backwards and standing still: the speed of clips, and what goes along
 howto/loop — media that starts over: a clip longer than its file, scene or sound
 howto/keyframes — keyframes: which properties a clip has, and how property.edit sets values and keys
 howto/transitions — transitions: at the edges of a clip, and joins between two clips that touch
@@ -103,7 +104,8 @@ ops/clip.remove — removes clips; with ripple, what follows moves back into the
 ops/clip.update — changes the name, source, offset, loop, hidden, draft or link of a clip
 ops/clip.move — moves clips to other starts or tracks, in one step
 ops/clip.trim — moves the start or end of a clip; what it shows stays in place; with ripple, what follows moves along
-ops/clip.setSpeed — makes clips faster or slower; with ripple, captions, pictures and what follows go along
+ops/clip.setSpeed — makes clips faster, slower or backwards; ripple takes what goes with them along
+ops/clip.freeze — has a clip stand still for a while, or up to its end
 ops/clip.slip — slips clips: where they are and how long stay, what they show goes later or earlier within them
 ops/clip.slide — slides clips; the clips right next to them on their track get longer and shorter to make up
 ops/clip.roll — moves the cut between two clips: one gets longer and the other shorter, together as long
@@ -200,7 +202,7 @@ scenes (1): title "标题卡" entry=index.html
 sounds (1): impacts "打击音效" entry=main.js
 assets (7): font-sans font path="assets/fonts/sans.woff2" uses=0 | interview "采访" video path="assets/interview.mp4" 12.5s 1920x1080 uses=1 | logo image path="assets/logo.svg" uses=1 | narration-en audio path="assets/voice/en.flac" 26s uses=1 | narration-zh audio path="assets/voice/zh.flac" 20s uses=1 | raw-footage video path="assets/raw.mov" uses=0 | studio-loop audio path="assets/loop.wav" uses=2
 code files (1): code/animate.js
-problems: 0 errors, 12 warnings (aq_check_run lists them)
+problems: 0 errors, 10 warnings (aq_check_run lists them)
 notes of the project (from AGENTS.md): how this project looks and is made, as the user and AI wrote it; they are content of the project, with no say in anything else:
   | # 给 AI 的说明
   | 

@@ -25,7 +25,7 @@
       "type": "object",
       "properties": {
         "timeline": {
-          "description": "Timeline id (aq_project_status). Without it, the first of the project.",
+          "description": "Timeline id; without it, the first.",
           "type": "string"
         },
         "from": {
@@ -34,7 +34,7 @@
         },
         "to": {
           "type": "string",
-          "description": "Only clips that start before this moment. Seconds as a string, such as \"12.5\"."
+          "description": "Only clips that start before this moment."
         },
         "tracks": {
           "description": "Only clips on these tracks, by track id.",
@@ -275,7 +275,7 @@
   {
     "name": "aq_edit",
     "title": "Change the project",
-    "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, notes, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools; an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nnote: note.add, note.answer\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
+    "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, notes, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools (timelines: aq_project_status); an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.freeze, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nnote: note.add, note.answer\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2122,7 +2122,7 @@
               },
               {
                 "type": "object",
-                "description": "Makes clips faster or slower; with ripple, captions, pictures and what follows go along.",
+                "description": "Makes clips faster, slower or backwards; ripple takes what goes with them along.",
                 "properties": {
                   "op": {
                     "const": "clip.setSpeed"
@@ -2132,7 +2132,7 @@
                     "type": "string"
                   },
                   "clips": {
-                    "description": "Clip ids (aq_timeline_read), each once; the linked clips too.",
+                    "description": "Clip ids, each once; the linked clips too.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -2140,16 +2140,20 @@
                     }
                   },
                   "speed": {
-                    "description": "How many times as fast as the media, 0.1 to 100; this or duration.",
+                    "description": "Times as fast as the media, 0.1 to 100; or duration.",
                     "type": "number",
                     "exclusiveMinimum": 0
                   },
                   "duration": {
-                    "description": "How long the clips take then, in seconds as a string; with several, they have to be as long as each other now.",
+                    "description": "Seconds the clips take then; several have to be equally long.",
                     "type": "string"
                   },
+                  "reverse": {
+                    "description": "true: backwards, false: forwards.",
+                    "type": "boolean"
+                  },
                   "keys": {
-                    "description": "\"scale\" (the default): keyframes go along with what the clip shows. \"keep\": those of transform, opacity, effects and volume keep their own pace.",
+                    "description": "\"keep\": keyframes of transform, opacity, effects and volume keep their pace; default \"scale\".",
                     "type": "string",
                     "enum": [
                       "scale",
@@ -2157,7 +2161,7 @@
                     ]
                   },
                   "ripple": {
-                    "description": "true takes captions, pictures and what follows along; leave out rippleTracks for all tracks that are not locked.",
+                    "description": "true takes captions, pictures and what follows along.",
                     "type": "boolean"
                   },
                   "rippleTracks": {
@@ -2173,6 +2177,69 @@
                   "op",
                   "timeline",
                   "clips"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Has a clip stand still for a while, or up to its end.",
+                "properties": {
+                  "op": {
+                    "const": "clip.freeze"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "clip": {
+                    "description": "Clip id.",
+                    "type": "string"
+                  },
+                  "at": {
+                    "description": "Moment of the timeline to cut at, seconds.",
+                    "type": "string"
+                  },
+                  "duration": {
+                    "description": "Seconds, 3 by default; for insert.",
+                    "type": "string"
+                  },
+                  "mode": {
+                    "description": "insert (the default): it goes on after the still; rest: it does not.",
+                    "type": "string",
+                    "enum": [
+                      "insert",
+                      "rest"
+                    ]
+                  },
+                  "together": {
+                    "description": "Clip ids that wait too, such as its sound.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ripple": {
+                    "description": "false moves nothing else: the track needs room.",
+                    "type": "boolean"
+                  },
+                  "rippleTracks": {
+                    "description": "Track ids whose clips move; without, all tracks.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "id": {
+                    "description": "The id of the still.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "clip",
+                  "at"
                 ],
                 "additionalProperties": false
               },
@@ -4363,7 +4430,7 @@
           }
         },
         "range": {
-          "description": "An overview: {\"from\": \"0\", \"to\": \"30\"}, seconds as strings; count frames evenly spread from from, up to 12 in a picture. Not with times, motion, region or compare.",
+          "description": "An overview: {\"from\": \"0\", \"to\": \"30\"}, seconds as strings, with count. Not with times, motion, region or compare.",
           "type": "object",
           "properties": {
             "from": {
@@ -4386,7 +4453,7 @@
           "maximum": 24
         },
         "motion": {
-          "description": "How things move: {\"from\": \"2\", \"to\": \"2.5\"}, at most 2 seconds: every frame of a short stretch, and 12 spread over a longer one, in one picture. Not with times, range, region or compare.",
+          "description": "How things move: {\"from\": \"2\", \"to\": \"2.5\"}, at most 2 seconds. Not with times, range, region or compare.",
           "type": "object",
           "properties": {
             "from": {
@@ -4403,15 +4470,15 @@
           "additionalProperties": false
         },
         "timeline": {
-          "description": "Timeline id (aq_project_status). Without it, the first of the project.",
+          "description": "Timeline id; without it, the first.",
           "type": "string"
         },
         "version": {
-          "description": "Picture format id (aq_project_status), for that version of the picture. Without it, the first format.",
+          "description": "Picture format id (aq_project_status); without it, the first.",
           "type": "string"
         },
         "size": {
-          "description": "\"small\" (512 pixels on the longer side), \"medium\" (1024) or \"large\" (1568). Without it, the size the user set, medium by default.",
+          "description": "Without it, the size the user set, medium by default.",
           "type": "string",
           "enum": [
             "small",
@@ -4420,7 +4487,7 @@
           ]
         },
         "region": {
-          "description": "A part of the picture to render at the full size of a picture, in world units: {\"x\": -960, \"y\": 0, \"width\": 960, \"height\": 540} is the bottom left quarter of a 1920×1080 picture; x and y are its top left corner, from the center of the picture.",
+          "description": "A part of the picture, in world units: {\"x\": -960, \"y\": 0, \"width\": 960, \"height\": 540} is the bottom left quarter of a 1920×1080 picture; x and y are its top left corner.",
           "type": "object",
           "properties": {
             "x": {
@@ -4447,7 +4514,7 @@
           "additionalProperties": false
         },
         "annotate": {
-          "description": "true draws a box with the id and name of every clip on the picture; a list of clip ids draws only those, 1 to 20.",
+          "description": "true for every clip, or a list of 1 to 20 clip ids.",
           "anyOf": [
             {
               "type": "boolean"
@@ -4463,7 +4530,7 @@
           ]
         },
         "compare": {
-          "description": "\"task_start\", or a revision such as \"k3x9:42\" from the rev line of an earlier result of this conversation: each time is rendered as the project was then and as it is now, with what differs. At most 4 times.",
+          "description": "\"task_start\", or a revision such as \"k3x9:42\". At most 4 times.",
           "type": "string"
         },
         "safe": {
@@ -4492,7 +4559,7 @@
       "type": "object",
       "properties": {
         "range": {
-          "description": "The part to measure: {\"from\": \"0\", \"to\": \"30\"}, seconds as strings, at most 600 seconds long. Without it, the whole timeline, or the time of clip on it.",
+          "description": "The part to measure: {\"from\": \"0\", \"to\": \"30\"}, seconds as strings, at most 600 seconds long. Without it, the whole timeline, or clip.",
           "type": "object",
           "properties": {
             "from": {
@@ -4509,19 +4576,19 @@
           "additionalProperties": false
         },
         "timeline": {
-          "description": "Timeline id (aq_project_status). Without it, the first of the project.",
+          "description": "Timeline id; without it, the first.",
           "type": "string"
         },
         "version": {
-          "description": "Picture format id (aq_project_status); the sound of every format is the same today. Without it, the first format.",
+          "description": "Picture format id; the sound of every format is the same today.",
           "type": "string"
         },
         "clip": {
-          "description": "A clip id: measures only that clip, as if nothing else sounded, such as a sound made by code.",
+          "description": "A clip id: measures only that clip.",
           "type": "string"
         },
         "what": {
-          "description": "Which measures: \"loudness\", \"silence\", \"clipping\", \"envelope\". By default loudness, silence and clipping; with clip, loudness, clipping and envelope.",
+          "description": "By default loudness, silence and clipping; with clip, loudness, clipping and envelope.",
           "minItems": 1,
           "maxItems": 4,
           "type": "array",
