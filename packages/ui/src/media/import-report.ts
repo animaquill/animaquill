@@ -1,6 +1,7 @@
 import { usesOf, type CommandFailure, type ProjectState, type ResourceUse } from "@animaquill/core";
 import type { Unreadable } from "@animaquill/media";
 import type { TFunction } from "i18next";
+import type { FontProblem } from "../text/read-font.ts";
 import { commandFailedText } from "../i18n/failures.ts";
 
 /** Why a file did not get into the project folder. */
@@ -16,6 +17,7 @@ export type CopyFailure =
 /** Why a file did not come into the project, or not in the place of another one. */
 export type FileProblem =
   | Unreadable
+  | FontProblem
   /** Larger than what this browser can keep, see `MAX_FILE_BYTES`. */
   | { readonly reason: "too-large" }
   /** This browser could not keep it, most likely for lack of room. */

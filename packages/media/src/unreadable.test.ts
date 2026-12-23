@@ -36,6 +36,7 @@ describe("why a file cannot be read", () => {
   test("a folder brings in what looks like media", () => {
     expect(looksLikeMedia("片子.MOV")).toBe(true);
     expect(looksLikeMedia("照片.heic")).toBe(true);
+    expect(looksLikeMedia("手写体.TTF")).toBe(true);
     expect(looksLikeMedia(".DS_Store")).toBe(false);
     expect(looksLikeMedia("剪辑说明.txt")).toBe(false);
   });

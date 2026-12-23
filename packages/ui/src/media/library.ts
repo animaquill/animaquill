@@ -42,6 +42,7 @@ import {
   soundUsesOf,
 } from "./import-report.ts";
 import { chooseFiles } from "./choose-files.ts";
+import { fontInfoOf, isFont, type FontInfo } from "../text/read-font.ts";
 
 /**
  * Peaks are worked out from a file. A new way of doing that gets a new key, and old ones stay
@@ -62,8 +63,10 @@ export interface FilmStrip {
 /** Hashing reads a whole file into memory, and browsers stop somewhere around here. */
 const MAX_FILE_BYTES = 2 * 1024 ** 3;
 
+const FONT_FILES = ".ttf,.otf,.woff,.woff2,.ttc";
+
 /** What the file picker offers for assets. */
-export const MEDIA_FILES = "video/*,audio/*,image/*,.cube";
+export const MEDIA_FILES = `video/*,audio/*,image/*,.cube,${FONT_FILES}`;
 
 const SMALL_BYTES = 64 * 1024 ** 2;
 
@@ -174,10 +177,20 @@ async function hashOf(file: Blob): Promise<string> {
   return formatHash(new Uint8Array(digest));
 }
 
+
 const extensionOf = (name: string) => /\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1]?.toLowerCase();
 
-/** What a file is, as far as the project cares: media, or a table of colors for the effect `lut`. */
-type FileFacts = MediaFacts | { readonly kind: "other" };
+/** What a file is, as far as the project cares: media, a font, or a table of colors for the effect `lut`. */
+type FileFacts =
+  MediaFacts | { readonly kind: "other" } | { readonly kind: "font"; readonly font: FontInfo };
+
+/** What an asset says about its file. */
+const describedBy = (facts: FileFacts): Pick<Asset, "info" | "font"> =>
+  facts.kind === "other"
+    ? {}
+    : facts.kind === "font"
+      ? { font: facts.font }
+      : { info: infoOf(facts) };
 
 /** No `.cube` file is larger than this: the largest there is has a few million numbers. */
 const MAX_CUBE_BYTES = 128 * 1024 ** 2;
@@ -393,6 +406,11 @@ export class MediaLibrary {
     return file && (await this.importFiles([file]))[0];
   }
 
+  /** Lets people choose fonts, and resolves to the assets they are then. */
+  async pickFonts(): Promise<readonly string[]> {
+    return this.importFiles(await chooseFiles(FONT_FILES, true));
+  }
+
   /** Lets people choose one file, of a kind of media. Resolves to nothing when they do not. */
   async chooseFile(kind: Asset["kind"], accept = ""): Promise<File | undefined> {
     const isMedia = kind === "video" || kind === "audio" || kind === "image";
@@ -450,7 +468,7 @@ export class MediaLibrary {
       this.#messages.otherKind(file.name);
       return false;
     }
-    const info = facts.kind === "other" ? undefined : infoOf(facts);
+    const described = describedBy(facts);
     const sound = await this.#askAboutSound(store, assetId, facts, true);
     if (!sound) return false;
     try {
@@ -473,7 +491,7 @@ export class MediaLibrary {
         type: "asset.update",
         params: {
           asset: assetId,
-          changes: { path: place.path, hash: place.hash, size: file.size, ...(info && { info }) },
+          changes: { path: place.path, hash: place.hash, size: file.size, ...described },
         },
       },
     ]);
@@ -722,6 +740,10 @@ export class MediaLibrary {
       const isTable = file.size <= MAX_CUBE_BYTES && parseCube(await file.text()) !== undefined;
       return isTable ? { kind: "other" } : { reason: "broken" };
     }
+    if (await isFont(file)) {
+      const font = await fontInfoOf(file, name);
+      return "reason" in font ? font : { kind: "font", font };
+    }
     const facts = await probeMedia(file);
     if (!facts) return whyUnreadable(file, name);
     if (facts.kind === "image") return facts;
@@ -960,15 +982,17 @@ export class MediaLibrary {
   ): Promise<string | undefined> {
     const { found } = batch;
     const assets = Object.entries(store.getState().assets ?? {});
-    const other = assets.find(([, asset]) => asset.name === file.name)?.[0];
-    const name = freeName(file.name, new Set(assets.flatMap(([, asset]) => asset.name ?? [])));
+    // A font goes by what it is called, as everywhere else that has fonts to choose.
+    const called = facts.kind === "font" ? facts.font.family : file.name;
+    const other = assets.find(([, asset]) => asset.name === called)?.[0];
+    const name = freeName(called, new Set(assets.flatMap(([, asset]) => asset.name ?? [])));
     const asset = {
       name,
       kind: facts.kind,
       path,
       hash,
       size: file.size,
-      ...(facts.kind !== "other" && { info: infoOf(facts) }),
+      ...describedBy(facts),
     };
     const result = store.execute({ type: "asset.add", params: { id, asset } });
     if (!result.ok) {
@@ -1015,7 +1039,7 @@ export class MediaLibrary {
         changes: {
           hash: found.hash,
           size: found.file.size,
-          ...(facts.kind !== "other" && { info: infoOf(facts) }),
+          ...describedBy(facts),
         },
       },
     });
@@ -1092,6 +1116,12 @@ export class MediaLibrary {
     const url = this.#load(assetId);
     this.#urls.set(assetId, { key, url });
     return url;
+  }
+
+  /** A file of the open project by its hash. */
+  async fileOf(hash: string): Promise<Blob | undefined> {
+    const store = this.#session.store;
+    return store && this.#media(store).get(hash);
   }
 
   async #load(assetId: string): Promise<string | undefined> {

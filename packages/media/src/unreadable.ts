@@ -111,12 +111,13 @@ const FOREIGN: readonly {
   },
 ];
 
-/** What the names of files of media end in that browsers read, or may. */
+/** What the names of files of media and of fonts end in that browsers read, or may. */
 const READABLE: ReadonlySet<string> = new Set(
   [
     "mp4 m4v mov webm mkv ogv ts mts m2ts 3gp",
     "mp3 wav m4a aac flac ogg oga opus weba",
     "png jpg jpeg jfif gif webp avif bmp ico svg jxl",
+    "ttf otf woff woff2 ttc",
   ].flatMap((kind) => kind.split(" ")),
 );
 
@@ -128,7 +129,7 @@ const text = (head: Uint8Array, from: number, length: number) =>
 
 const extensionOf = (name: string) => /\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1]?.toLowerCase() ?? "";
 
-/** Whether a file is media going by its name alone, also of a format that browsers do not read. */
+/** Whether a file is media or a font going by its name alone, also of a format that browsers do not read. */
 export function looksLikeMedia(name: string): boolean {
   const extension = extensionOf(name);
   return READABLE.has(extension) || FOREIGN.some((each) => each.extensions.includes(extension));

@@ -65,7 +65,13 @@ export {
 } from "./curve.ts";
 export { subtitlesOf } from "./caption-edits.ts";
 export { isCaption } from "./caption-time.ts";
-export { TEXT_LENGTH, trackForText } from "./text-edits.ts";
+export {
+  LOOK_PATHS,
+  TEXT_LENGTH,
+  styledText,
+  trackForText,
+  type TextAddParams,
+} from "./text-edits.ts";
 export { inherited, type Inherited } from "./text/inherit.ts";
 export { joinTexts, shareBefore } from "./text/divide.ts";
 export { readingTime, splitScript, textWidth } from "./text/script.ts";
@@ -386,6 +392,13 @@ export {
   type FontFamily,
   type FontFile,
 } from "./text/families.ts";
+export {
+  fontFormatOf,
+  fontNameOfFile,
+  readFontFile,
+  type FontFacts,
+  type FontFormat,
+} from "./text/font-file.ts";
 export {
   executeWithFonts,
   fontsBefore,

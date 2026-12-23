@@ -17,6 +17,7 @@ const shelfWith = (ids: readonly string[]): FontShelf => ({
     if (!ids.includes(id)) throw new TypeError("offline");
     return new Blob([`editor ${id}`]);
   },
+  has: async ({ id }) => ids.includes(id),
 });
 
 const nothing = async () => undefined;

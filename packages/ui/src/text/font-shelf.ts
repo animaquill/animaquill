@@ -11,6 +11,8 @@ import type { WriteResult } from "../folder/assets.ts";
 export interface FontShelf {
   /** The file of a font. Rejects when it cannot be had, or is not the one of the catalog. */
   file(font: CatalogFont): Promise<Blob>;
+  /** Whether it is here already, so that using it takes no network. */
+  has(font: CatalogFont): Promise<boolean>;
 }
 
 /** What the shelf takes of the browser. */
@@ -61,6 +63,17 @@ export function fontShelf({ base, fetch, cache }: FontSource): FontShelf {
       // Without a network it fails now, and later it may be there.
       loading.catch(() => had.delete(font.id));
       return loading;
+    },
+    has: async (font) => {
+      const known = had.get(font.id);
+      if (known) {
+        return known.then(
+          () => true,
+          () => false,
+        );
+      }
+      const kept = await cache().catch(() => undefined);
+      return (await kept?.match(`${base}${font.file}`).catch(() => undefined)) !== undefined;
     },
   };
 }
