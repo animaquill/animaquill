@@ -1973,7 +1973,9 @@ export class Workbench {
       const chose =
         now.selection !== seen.selection ||
         now.transition !== seen.transition ||
-        now.track !== seen.track;
+        now.track !== seen.track ||
+        // Chosen once more, it is what people go back to from a resource.
+        now.selection.size > 0;
       seen = now;
       if (chose) this.library.inspect(undefined);
     });

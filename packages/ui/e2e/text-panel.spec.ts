@@ -1,10 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 import { goTo } from "./scene-support.ts";
-import { content, devPageOnly, expect, setLength, showTab, test } from "./support.ts";
+import { content, devPageOnly, expect, resourcesIn, setLength, showTab, test } from "./support.ts";
 
 /** Titles and captions by hand: from the tiles of the text tab, and what the properties have of them. */
 
 devPageOnly("window.aqExecute");
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 interface Text {
   readonly id: string;
@@ -268,6 +273,24 @@ test("words typed beside the picture show there as they come, and are one step",
   await expect.poll(async () => (await texts(page))[0]?.source.text).toBe("旁边打的");
   await undo(page);
   await expect.poll(async () => (await texts(page))[0]?.source.text).toBe("文字");
+});
+
+test("the properties go back to a text that was selected all along, once people click it", async ({
+  page,
+}) => {
+  await captions(page);
+  await clickClip(page, "第二条");
+  await expect(words(page)).toHaveValue("第二条");
+  await showTab(page, "assets");
+  const chooser = page.waitForEvent("filechooser");
+  await content(page, "assets").getByRole("button", { name: "导入", exact: true }).click();
+  await (await chooser).setFiles({ name: "封面.png", mimeType: "image/png", buffer: PNG });
+  // To look at it: a plain click puts it on the timeline.
+  const picture = resourcesIn(page, "assets").filter({ hasText: "封面.png" });
+  await picture.click({ modifiers: ["Control"] });
+  await expect(words(page)).toHaveCount(0);
+  await clickClip(page, "第二条");
+  await expect(words(page)).toHaveValue("第二条");
 });
 
 test("texts on a locked track stay as they are", async ({ page }) => {
