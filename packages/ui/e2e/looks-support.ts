@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { BUILT_IN_TRANSITIONS } from "@animaquill/schema";
-import type { RenderLayer, RenderPlan } from "@animaquill/core";
+import { plannedFonts, type RenderLayer, type RenderPlan } from "@animaquill/core";
+import { CATALOG } from "@animaquill/fonts";
 import { content, expect, findCompositor } from "./support.ts";
 
 /**
@@ -147,6 +148,13 @@ export async function sheetOf(
             sent = key;
             for (const layer of plan.layers) {
               const { source } = layer;
+              if (source.kind === "text") {
+                for (const { file: id } of source.fonts.flatMap((font) => font.files)) {
+                  const file = await (await fetch(`/fonts/${given.fonts[id]}`)).blob();
+                  post({ type: "file", id, file });
+                }
+                continue;
+              }
               if (source.kind !== "image") continue;
               const file = files.get(source.file);
               if (file) post({ type: "file", id: source.file, file });
@@ -181,13 +189,54 @@ export async function sheetOf(
           text += String.fromCharCode(...bytes.subarray(at, at + 8192));
         return btoa(text);
       },
-      { samples: SAMPLES, moments, columns, cell },
+      {
+        samples: SAMPLES,
+        fonts: Object.fromEntries(CATALOG.map(({ hash, file }) => [hash, file])),
+        moments,
+        columns,
+        cell,
+      },
     );
   return Buffer.from(base64, "base64");
 }
 
 /** The points of a transition that its pictures show: the start, three on the way, and the end. */
 export const POINTS = [0, 0.25, 0.5, 0.75, 1] as const;
+
+/** Whether a transition moves the characters of a text, and does nothing to anything else. */
+export const isForText = (type: string): boolean =>
+  BUILT_IN_TRANSITIONS.picture[type]?.sources?.includes("text") === true;
+
+/** Two lines of a title in the middle of the picture, as large as they go into small pictures. */
+function textLayer(
+  id: string,
+  start: number,
+  end: number,
+  motion: NonNullable<Extract<RenderLayer["source"], { kind: "text" }>["motion"]>,
+): RenderLayer {
+  const text = "科学 Go\n动起来";
+  return {
+    id,
+    start,
+    end,
+    offset: 0,
+    source: {
+      kind: "text",
+      text,
+      fonts: plannedFonts({}, {}, { text }),
+      maxWidth: 1690,
+      pictureWidth: 1920,
+      motion,
+    },
+    fit: "fixed",
+    base: { left: -845, right: 845, top: -475, bottom: 475 },
+    channels: {
+      "text.size": still(330),
+      "text.color": still("#d1495b"),
+      "text.weight": still(900),
+    } as unknown as RenderLayer["channels"],
+  };
+}
 
 /** A transition at one place, as a plan: a join of two samples, or a sample that comes in or goes. */
 export function transitionPlan(
@@ -212,6 +261,23 @@ export function transitionPlan(
     return planOf(
       [sampleLayer("a", "landscape", 0, 2, { shows }), sampleLayer("b", "lesson", 2, 4, { shows })],
       [{ ...planned, id: "j", track: "t", from: "a", to: "b", start: 1, end: 3 }],
+      more.size,
+    );
+  }
+  if (isForText(type)) {
+    const spec = BUILT_IN_TRANSITIONS.picture[type];
+    const values = {
+      ...Object.fromEntries(
+        (spec?.properties ?? []).flatMap(({ path, default: value }) =>
+          value === undefined ? [] : [[path, value]],
+        ),
+      ),
+      ...more.values,
+    };
+    const moves = { ...planned, how: { ...how, values }, start: 1, end: 3 };
+    return planOf(
+      [sampleLayer("page", "lesson", 0, 4), textLayer("title", 1, 3, { [use]: moves })],
+      [],
       more.size,
     );
   }

@@ -7,6 +7,7 @@ import {
   colorsOf,
   differenceOf,
   effectSheet,
+  isForText,
   planOf,
   sampleLayer,
   sheetOf,
@@ -128,10 +129,13 @@ async function aroundEdge(
 test("a small clip shows for most of the time it comes in and goes out, with its shadow", async ({
   page,
 }) => {
-  // A push goes in from outside of the picture, and a dip has its color all over it.
+  // A push goes in from outside of the picture, and a dip has its color all over it. Those of texts
+  // do nothing to a picture.
   const types = transitions.filter(
     (type) =>
-      BUILT_IN_TRANSITIONS.picture[type]?.uses.includes("enter") && !["push", "dip"].includes(type),
+      BUILT_IN_TRANSITIONS.picture[type]?.uses.includes("enter") &&
+      !["push", "dip"].includes(type) &&
+      !isForText(type),
   );
   for (const type of types) {
     const enter = await aroundEdge(page, type, "enter");

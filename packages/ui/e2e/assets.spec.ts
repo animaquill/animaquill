@@ -144,7 +144,7 @@ test("groups by type, finds by name, and shows the frame under the pointer", asy
   await expect(groups).toHaveCount(1);
   await expect(groups.first()).toHaveAccessibleName("全部");
   await showAs(page, "按类型分组");
-  await expect(groups).toHaveCount(4);
+  await expect(groups).toHaveCount(5);
 
   // What was put on the timeline shows first next time.
   await items(page).filter({ hasText: "封面.png" }).dblclick();
@@ -152,7 +152,7 @@ test("groups by type, finds by name, and shows the frame under the pointer", asy
   await page.reload();
   const recent = assets(page).getByRole("group", { name: "最近用过" });
   await expect(recent.getByRole("option")).toHaveText([/封面\.png/]);
-  await expect(items(page)).toHaveCount(4);
+  await expect(items(page)).toHaveCount(5);
 });
 
 test("a transport stream is as long as it is, and shows its frames", async ({ page }) => {

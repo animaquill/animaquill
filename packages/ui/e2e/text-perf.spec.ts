@@ -55,7 +55,12 @@ async function played(page: Page): Promise<readonly number[]> {
     element.contentWindow?.postMessage({ type: "record", on: true }, "*");
   });
   await preview.getByRole("button", { name: "播放", exact: true }).click();
-  // Without a graphics card, a picture can take longer than a second.
+  // Without a graphics card, a picture can take longer than a second, and the first one much longer.
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { textTimes: number[] }).textTimes.length),
+    )
+    .toBeGreaterThan(0);
   await page.waitForTimeout(6000);
   await page.keyboard.press("Space");
   return page.evaluate(() => (window as unknown as { textTimes: number[] }).textTimes);

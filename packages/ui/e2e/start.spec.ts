@@ -261,11 +261,20 @@ test.describe("the start page", () => {
       await expect(tab(page, "preview")).toBeVisible();
       expect(new URL(page.url()).pathname, old).toBe(now);
     }
-    for (const old of ["/offline", "/offline?open=nothing-here", "/offline/nothing-here"]) {
+    for (const old of ["/offline", "/offline/nothing-here"]) {
       await page.goto(old);
       await expect(projectCard(page, "年会开场")).toBeVisible();
       await expect(page, old).toHaveURL((url) => url.pathname === "/" && url.search === "");
     }
+    // What AI tools asked to open goes along. This browser cannot open folders, so the address keeps
+    // it, for people to take it to one that can.
+    await page.goto("/offline?open=nothing-here");
+    await expect(page.getByRole("dialog")).toContainText("把这个网址复制过去打开");
+    await expect(page).toHaveURL(
+      (url) => url.pathname === "/" && url.search === "?open=nothing-here",
+    );
+    await page.getByRole("dialog").getByRole("button", { name: "先不打开" }).click();
+    await expect(projectCard(page, "年会开场")).toBeVisible();
   });
 
   test("has nothing of the timeline in its command palette", async ({ page }) => {

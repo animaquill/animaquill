@@ -760,7 +760,8 @@ test.describe("a new scene", () => {
     await showTab(page, "timeline");
     await expect(clips(page)).toHaveCount(1);
     await showTab(page, "assets");
-    await expect(items(page)).toHaveCount(1);
+    // With the font of its title, which came into the project with it.
+    await expect(items(page)).toHaveText([/场景 1/, /思源黑体/]);
   });
 
   test.describe("in a browser that can capture", () => {

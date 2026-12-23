@@ -482,8 +482,9 @@ test.describe("a double click", () => {
     ).setFiles({ name: "采访.mp4", mimeType: "video/mp4", buffer: readFileSync(VIDEO) });
     await resourcesIn(page, "assets").filter({ hasText: "采访" }).first().click();
     await expect(clips(page)).toHaveCount(3);
-    const video = clips(page).nth(1);
-    await expect(video).toHaveAttribute("aria-label", /采访/);
+    // By its name: the scene that comes next goes on a track above it.
+    const video = clips(page).and(page.locator('[aria-label^="采访.mp4，视频 1"]'));
+    await expect(video).toHaveCount(1);
     // Something else is chosen among the assets by now.
     await newAsset(page, "场景");
     await showTab(page, "timeline");
