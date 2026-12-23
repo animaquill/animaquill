@@ -31,7 +31,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import { effectsOf } from "@animaquill/core";
+import { effectsOf, textContentOf } from "@animaquill/core";
 import { mediaOfTrack } from "@animaquill/schema";
 import { useTranslation } from "react-i18next";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
@@ -94,6 +94,7 @@ import { ReadinessBar } from "./ReadinessBar.tsx";
 import { stretchAt } from "./readiness-place.ts";
 import { SpeedTools } from "./SpeedTools.tsx";
 import { formatSpeed, isFrozen, isReversed, speedMark, speedOf } from "./speed.ts";
+import { typesOnEnter } from "../text/enter.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -926,6 +927,11 @@ function Surface({
         const lanePainter = new LanePainter(lanes, keyframes.labelOfValue);
         return (painter.current = new TimelinePainter(element, editor, {
           labelOf: (box) => labels.current(box),
+          secondOf: ({ clip }) => {
+            const state = workbench.session.store?.getState();
+            const { second } = state ? textContentOf(state, clip) : {};
+            return second?.replaceAll(/\s+/gu, " ").trim() || undefined;
+          },
           peaksOf: (clip) => media.peaksOf(clip),
           stripOf: (clip) =>
             // A video and an image that moves have frames of their file.
@@ -1109,6 +1115,7 @@ function Surface({
     showInAssets: (clip) => workbench.showClipInAssets(clip),
     openProperties: () => workbench.layout.openPanel("properties"),
     newScene: (place) => workbench.sceneTemplates.open({ place }),
+    addCaption: (place) => workbench.typeNewText("caption", place),
     pickColor: (clips) => {
       const { x, y } = menuPlace.current;
       setColorAt({ anchor: new DOMRect(x, y, 0, 0), clips });
@@ -1198,11 +1205,15 @@ function Surface({
         return;
       }
       const { clip } = hit.box;
+      // The name of a text that has none is what it says.
       if (painter.current?.nameAt(pointer) === clip.id && !hit.row.track.locked)
         editor.renameClip(clip.id);
+      else if (workbench.typing.start(clip.id, { select: "all" })) return;
       else if (site.hasCode(clip)) site.openCode(clip);
       else if (site.isInAssets(clip)) site.showInAssets(clip);
       else site.openProperties();
+    } else if (hit.kind === "lane" && hit.row.track.kind === "caption" && !hit.row.track.locked) {
+      site.addCaption({ row: hit.row, seconds: editor.timeAt(pointer.x) });
     }
   };
 
@@ -1224,8 +1235,10 @@ function Surface({
         role="group"
         aria-label={t("panel.timeline.title")}
         {...events}
-        onKeyDown={({ key, shiftKey }) => {
+        onKeyDown={(event) => {
+          const { key, shiftKey } = event;
           menuKey.current = key === "ContextMenu" || (key === "F10" && shiftKey);
+          if (typesOnEnter(workbench, event)) event.preventDefault();
         }}
         onPointerDownCapture={() => {
           menuKey.current = false;

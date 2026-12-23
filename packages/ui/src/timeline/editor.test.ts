@@ -2861,6 +2861,41 @@ describe("changing the project from the keyboard and menus", () => {
     expect(editor.canSplit).toBe(true);
   });
 
+  describe("adding a text", () => {
+    it("goes in front of everything, and next to other texts where there is room", async () => {
+      const { editor, main, video, addClip, selection } = await setup();
+      addClip("a", 0, 10);
+      const first = editor.addTitle("文字") as string;
+      const { track } = main().clips[first]!;
+      expect(main().clips[first]).toMatchObject({ start: "0", source: { text: "文字" } });
+      expect(track).not.toBe(video);
+      expect(editor.model?.rows.find((row) => row.track.kind === "video")?.id).toBe(track);
+      expect(selection()).toEqual([first]);
+      editor.seek(200);
+      const second = editor.addTitle("文字") as string;
+      expect(main().clips[second]?.track).toBe(track);
+      const third = editor.addTitle("文字") as string;
+      expect(main().clips[third]?.track).not.toBe(track);
+    });
+
+    it("goes after the captions there, and only as far as the next one", async () => {
+      const { editor, main } = await setup();
+      const first = editor.addCaption("字幕") as string;
+      expect(main().clips[first]).toMatchObject({ start: "0", duration: "3" });
+      const { track } = main().clips[first]!;
+      editor.seek(45);
+      const second = editor.addCaption("字幕") as string;
+      expect(main().clips[second]).toMatchObject({ start: "3", duration: "3", track });
+      const row = () => editor.model!.rows.find(({ id }) => id === track)!;
+      const later = editor.addCaption("字幕", { row: row(), seconds: 8 }) as string;
+      expect(main().clips[later]?.start).toBe("8");
+      editor.seek(0);
+      const between = editor.addCaption("字幕") as string;
+      expect(main().clips[between]).toMatchObject({ start: "6", duration: "2" });
+      expect(editor.addCaption("字幕", { row: row(), seconds: 7 })).toBeUndefined();
+    });
+  });
+
   describe("adding a colour", () => {
     // So that it shows, and its color can change right there.
     it("goes to the playhead on the first track, and the playhead stays at its start", async () => {

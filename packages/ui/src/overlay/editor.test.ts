@@ -1,5 +1,7 @@
 import {
   describeClip,
+  layoutStyleIn,
+  layoutText,
   orderedTracks,
   sceneSourceOf,
   type ClipDescription,
@@ -127,6 +129,12 @@ async function setup({
     presence = { marks: new Map(marks), quiet };
     for (const listener of aiListeners) listener();
   };
+  const typing = {
+    getSnapshot: () => undefined,
+    getTyped: () => new Map(),
+    subscribe: () => () => {},
+    start: vi.fn(() => true),
+  };
   const elements = new ElementBoxes();
   const aiMarks = () =>
     overlay.getSnapshot().scene.marks.flatMap((mark) => (mark.kind === "ai" ? [mark] : []));
@@ -141,8 +149,16 @@ async function setup({
     elements,
     registrations,
     describe: describing ?? ((clip) => describeClip(store.getState(), clip, registrations)),
+    typing,
     textSizes: {
       sizeOf: ({ source }) => (source.kind === "text" ? textSize : undefined),
+      // Every character is as wide as it is high.
+      layoutOf: ({ source, channels }) =>
+        source.kind === "text" && textSize
+          ? layoutText(source, layoutStyleIn(channels), {
+              measure: (text, { size }) => [...text].length * size,
+            })
+          : undefined,
       subscribe: () => () => {},
       getVersion: () => 0,
     },
@@ -242,6 +258,7 @@ async function setup({
     setAi,
     elements,
     aiMarks,
+    typing,
   };
 }
 
@@ -366,10 +383,65 @@ describe("a text", () => {
   }
 
   it("has its handles around its box, where its place puts it", async () => {
-    const { grip } = await caption();
-    expectAt(grip("t scale s").at, 480, BOTTOM);
+    const { grip, grips } = await caption();
+    expectAt(grip("t scale sw").at, 380, BOTTOM);
     expectAt(grip("t scale nw").at, 380, BOTTOM - 50);
     expectAt(grip("t anchor").at, 480, BOTTOM);
+    // The box is as high as its lines, so nothing above and below could change that.
+    const roles = grips().map(({ role, detail }) => `${role} ${detail}`);
+    expect(roles).toEqual([
+      "scale nw",
+      "scale ne",
+      "width e",
+      "scale se",
+      "scale sw",
+      "width w",
+      "rotate rotate",
+      "anchor anchor",
+    ]);
+  });
+
+  it("gets a width from its sides, and the other side stays where it is", async () => {
+    const { drag, pointer, property, grip, store } = await caption();
+    const { x, y } = grip("t width e").at;
+    drag(pointer(x, y), pointer(x - 50, y));
+    expect(property("t", "transform.width")).toBe(300);
+    // The anchor is in the middle of the bottom, which goes half as far.
+    expect(property("t", "transform.x")).toBe(-50);
+    expect(property("t", "transform.height")).toBeUndefined();
+    expect(property("t", "transform.scale")).toBeUndefined();
+    store.undo();
+    expect(property("t", "transform.width")).toBeUndefined();
+    // Not narrower than one of its characters.
+    drag(pointer(x, y), pointer(x - 400, y));
+    expect(property("t", "transform.width")).toBe(72);
+  });
+
+  it("goes by its words again after a double click on a handle that gave it a width", async () => {
+    const { overlay, pointer, property, grip, typing, set } = await caption();
+    set("t", { "transform.width": 200 });
+    const again = grip("t width w").at;
+    overlay.doubleClick(pointer(again.x, again.y));
+    expect(property("t", "transform.width")).toBeUndefined();
+    expect(typing.start).not.toHaveBeenCalled();
+  });
+
+  it("is typed into after a double click, at the character there", async () => {
+    // Two characters of 72 as the layout here has them, half as large on the screen.
+    const context = await setup({ textSize: { width: 144, height: 97.2 } });
+    const { overlay, pointer, typing, addClip } = context;
+    addClip("t", { properties: { "text.place": "center" } }, { kind: "text", text: "字幕" });
+    overlay.doubleClick(pointer(480 - 30, 270));
+    expect(typing.start).toHaveBeenLastCalledWith("t", { at: { second: false, at: 0 } });
+    overlay.doubleClick(pointer(480 + 4, 270));
+    expect(typing.start).toHaveBeenLastCalledWith("t", { at: { second: false, at: 1 } });
+    // Nothing for a click beside it, or on what is no text.
+    typing.start.mockClear();
+    overlay.doubleClick(pointer(100, 100));
+    addClip("c", { start: "4" });
+    context.timeline.seek(130);
+    overlay.doubleClick(pointer(480, 270));
+    expect(typing.start).not.toHaveBeenCalled();
   });
 
   it("moves from its place, and grows away from there", async () => {
@@ -377,12 +449,10 @@ describe("a text", () => {
     drag(pointer(480, BOTTOM - 25), pointer(530, BOTTOM - 45));
     expect(property("t", "transform.x")).toBe(100);
     expect(property("t", "transform.y")).toBe(-40);
-    drag(
-      pointer(grip("t scale n").at.x, grip("t scale n").at.y),
-      pointer(grip("t scale n").at.x, grip("t scale n").at.y - 50),
-    );
+    const { x, y } = grip("t scale nw").at;
+    drag(pointer(x, y), pointer(x - 100, y - 50));
     expect(property("t", "transform.scale")).toBeCloseTo(2);
-    expectAt(grip("t scale s").at, 530, BOTTOM - 20);
+    expectAt(grip("t scale sw").at, 330, BOTTOM - 20);
   });
 
   it("stays where it is while its anchor goes somewhere else", async () => {
@@ -391,7 +461,7 @@ describe("a text", () => {
     drag(pointer(480, BOTTOM), pointer(480, BOTTOM - 50));
     expect(property("t", "transform.anchorY")).toBe(0);
     expect(property("t", "transform.y")).toBeCloseTo(-100);
-    expectAt(grip("t scale s").at, 480, BOTTOM);
+    expectAt(grip("t scale se").at, 580, BOTTOM);
     expectAt(grip("t scale nw").at, 380, BOTTOM - 50);
   });
 

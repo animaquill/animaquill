@@ -80,6 +80,7 @@ async function setup() {
     isInAssets: vi.fn<(clip: ClipState) => boolean>(() => false),
     showInAssets: vi.fn(),
     openProperties: vi.fn(),
+    addCaption: vi.fn(),
     soundFailed: vi.fn<(clip: ClipState) => boolean>(() => false),
     retrySound: vi.fn(),
     pickColor: vi.fn(),
@@ -401,13 +402,19 @@ describe("the menus of places", () => {
     expect(pasted).toMatchObject({ start: "5", track: above.id });
   });
 
-  it("has a sound for a track of sound, new tracks under them, and only markers on a locked one", async () => {
-    const { site, row, audio, video, run, main } = await setup();
+  it("has a caption or a sound for a track of those, new tracks under them, and only markers on a locked one", async () => {
+    const { site, row, audio, video, run, main, editor } = await setup();
     const place = { seconds: 1, frame: 30, gap: false };
     const sound = emptyMenu(site, { ...place, row: row(audio) });
     expect(ids(sound)).toEqual([["addSound", "addMarker"]]);
     choose(sound, "addSound");
     expect(Object.keys(main().clips)).toHaveLength(1);
+    editor.addTrack("caption");
+    const captions = editor.model!.rows.find(({ track }) => track.kind === "caption")!;
+    const caption = emptyMenu(site, { ...place, row: captions });
+    expect(ids(caption)).toEqual([["addCaption", "addMarker"]]);
+    choose(caption, "addCaption");
+    expect(site.addCaption).toHaveBeenCalledWith({ row: captions, seconds: 1 });
     const under = emptyMenu(site, { ...place, row: undefined });
     expect(ids(under)).toEqual([["addMarker"], ["track-video", "track-audio", "track-caption"]]);
     const before = Object.keys(main().tracks).length;

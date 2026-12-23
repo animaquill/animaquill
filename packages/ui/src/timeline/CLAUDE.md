@@ -10,6 +10,7 @@
 - 音量线在 `volume-line.ts`（不碰 DOM）和 `../keyframes/volume-lines.ts`（`ClipExtras`），加关键帧的修饰键只在 `ADD_KEY_MODIFIER` 一处。
 - 命令怎么处理衔接转场见 `packages/core/CLAUDE.md`。
 - 双击片段的名字（那几个字，`TimelinePainter.nameAt`）是改名，双击别处是打开代码、素材或属性。
+- 双击文字是在画面上打字（有自己名字的，双击名字仍是改名）；双击字幕轨的空处新建一条并打字。文字块上写的是内容，不是名字。
 - 右键菜单都从 `menus.ts`（不碰 DOM）来，按点到的东西分组。现在做不了的不放进去，不放灰的。
 - 片段的颜色按 `clip-kinds.ts` 的七种取 `--aq-clip-*`。画在画布上的颜色都从 `stage-painter.ts` 的 `readTheme` 来，不写死。
 - 停用的片段用变淡和划掉的眼睛说，不画斜线：斜线留给 AI 还没做到的那半截。

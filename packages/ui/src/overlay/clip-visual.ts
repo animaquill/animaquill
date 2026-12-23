@@ -3,6 +3,7 @@ import {
   baseOf,
   clockOf,
   entryOf,
+  layoutStyleIn,
   motionPath,
   multiply,
   transformPoint,
@@ -29,7 +30,8 @@ import { anchorGesture, pathKeyGesture, stretchGesture, type BoxSide } from "./g
  * Scaling changes `transform.scale` and never the size of the box, which keeps a clip following its
  * stage:. So a clip keeps its shape, except where its picture fills its box out of shape anyway
  * (`fit` "stretch"): there the handles on the sides change the width or the height of the box, and
- * those at the corners still scale.
+ * those at the corners still scale. The box of a text is as high as its lines are: the handles on
+ * its left and right say where they break, and there are none above and below.
  */
 
 /** Where on the part of a box with a picture each side is, as shares of it. */
@@ -62,12 +64,15 @@ function transformHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHand
   const anchorOnScreen = transformPoint(toScreen, anchor);
   // Until the size of the media is known, it is placed as contained, and so it scales.
   const stretches = target.layer.fit === "stretch" && target.knowsSize;
-  const handles: ExtensionHandle[] = SIDES.map((side) => {
+  const isText = layer.source.kind === "text";
+  const sides = isText ? SIDES.filter((side) => side !== "n" && side !== "s") : SIDES;
+  const handles: ExtensionHandle[] = sides.map((side) => {
     const [shareX, shareY] = SIDE_AT[side];
     const inBox = { x: picture.x + picture.width * shareX, y: picture.y + picture.height * shareY };
     const world = transformPoint(matrix, inBox);
     const at = transformPoint(toScreen, world);
-    if (stretches && side.length === 1) return stretchHandle(target, side as BoxSide, at, angle);
+    if ((stretches || isText) && side.length === 1)
+      return stretchHandle(target, side as BoxSide, at, angle);
     return {
       id: `scale ${side}`,
       role: "scale",
@@ -137,7 +142,8 @@ function transformHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHand
 
 /**
  * A handle on a side of a box whose picture fills it out of shape: it changes the width or the
- * height, see `stretchGesture`. A box that has neither written gets both as they are, once.
+ * height, see `stretchGesture`. A box that has neither written gets both as they are, once. That of
+ * a text gets a width, and no less than one large character goes on a line.
  */
 function stretchHandle(
   target: ExtensionTarget,
@@ -145,14 +151,16 @@ function stretchHandle(
   at: Point,
   angle: number,
 ): ExtensionHandle {
-  const { placement, toScreen, toWorld, properties } = target;
+  const { placement, toScreen, toWorld, properties, layer } = target;
   const { box, transform } = placement;
+  const isText = layer.source.kind === "text";
+  const base = baseOf(layer);
   const across = side === "e" || side === "w";
   // The way the side goes on the screen, which is the way the cursor points.
   const [a, b, c, d] = multiply(toScreen, placement.matrix);
   return {
-    id: `stretch ${side}`,
-    role: "stretch",
+    id: `${isText ? "width" : "stretch"} ${side}`,
+    role: isText ? "width" : "stretch",
     detail: side,
     look: "side",
     at,
@@ -161,10 +169,16 @@ function stretchHandle(
     solve: (bind, pointer) => {
       const written = (path: string) => entryOf(properties, path) !== undefined;
       const width = bind("transform.width", box.width);
+      const x = bind("transform.x", transform.x - base.x);
+      const y = bind("transform.y", transform.y - base.y);
+      if (!width || !x || !y) return undefined;
+      if (isText) {
+        const { size, padding } = layoutStyleIn(layer.channels);
+        const binds = { size: width, x, y, smallest: size + padding * 2 };
+        return stretchGesture(side, placement, toWorld, binds, pointer);
+      }
       const height = bind("transform.height", box.height);
-      const x = bind("transform.x", transform.x);
-      const y = bind("transform.y", transform.y);
-      if (!width || !height || !x || !y) return undefined;
+      if (!height) return undefined;
       const [size, other] = across ? [width, height] : [height, width];
       const neither = !written("transform.width") && !written("transform.height");
       const binds = { size, x, y, ...(neither && { other }) };

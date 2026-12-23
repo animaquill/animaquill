@@ -31,6 +31,8 @@ export interface MenuSite {
   readonly isInAssets: (clip: ClipState) => boolean;
   showInAssets(clip: ClipState): void;
   openProperties(): void;
+  /** Adds a caption at a place of a track, and types into it. */
+  addCaption(place: { readonly row: Row; readonly seconds: number }): void;
   /** Whether code could not make the sound of a clip, and trying again. */
   readonly soundFailed: (clip: ClipState) => boolean;
   retrySound(clip: ClipState): void;
@@ -371,6 +373,12 @@ export function emptyMenu(site: MenuSite, place: EmptyPlace): MenuGroups {
           id: "addColor",
           label: t("timeline.menu.newColor"),
           run: () => editor.addColorClip({ row, seconds }),
+        },
+      kind === "caption" &&
+        row && {
+          id: "addCaption",
+          label: t("timeline.menu.newCaption"),
+          run: () => site.addCaption({ row, seconds }),
         },
       kind === "audio" && {
         id: "addSound",

@@ -5,6 +5,8 @@
 ## 文字、颜色和控件
 
 - 时间轴文字的大小（手柄、宽度、给 AI 的框）走 `src/text/sizes.ts` 的 `TextSizes`，用和画面同一份排版和字体，不要另量。
+- 在画面上打字（`src/text/typing.ts` 的 `TextTyping`，画在 `overlay/TextTypingLayer.tsx`）：没打完的字不进项目也不进试改，预览、手柄都从 `withTyped` 叠上去，结束时一条 `clip.update`。它记着开始时的样子，写进去之前和现在的比：对方改了同一段就让人选，不静默覆盖。保存、关项目之前先 `typing.settle()`。
+- 输入法选字的过程（`composing`）里，Enter、Esc、方向键都归输入法；看不见的 textarea 的内容在选字时不能从外面改，改了候选就断。
 - `@animaquill/render/text` 和 `@animaquill/fonts/characters`（每款有哪些字，大）只用 `import()`，不进首屏。
 - 界面文字都放在 `src/i18n`，不写在组件里。
 - 颜色、字号和圆角只用 `src/theme/tokens.css` 的变量（`styles.test.ts` 查写死的）。新的颜色深色、浅色两套都给值（`tokens.test.ts` 查漏掉的和文字的对比度）；画面上和自带颜色上的东西用两套一样的（`--aq-on-picture` 这类）。

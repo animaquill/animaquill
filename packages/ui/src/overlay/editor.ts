@@ -1,5 +1,13 @@
-import { type ProjectStore, type ClipPropertyEdit } from "@animaquill/core";
+import {
+  invert,
+  transformPoint,
+  type ClipPropertyEdit,
+  type Point,
+  type ProjectStore,
+} from "@animaquill/core";
+import { spotAt, type TextSpot } from "../text/caret.ts";
 import { Emitter } from "../workbench/emitter.ts";
+import type { GripRole } from "./extension.ts";
 import type { Gesture, OverlayPointer } from "./gestures.ts";
 import { pickAt, type Hit } from "./pick.ts";
 import {
@@ -8,11 +16,19 @@ import {
   type OverlayScene,
   type OverlaySources,
   type OverlayView,
+  type TextOnPicture,
 } from "./scene-of.ts";
 
 export { ROTATE_REACH } from "./clip-visual.ts";
 export { SIDES, type GripLook, type GripRole, type Mark, type Side } from "./extension.ts";
-export type { Body, Grip, OverlayMessages, OverlayScene, OverlaySources } from "./scene-of.ts";
+export type {
+  Body,
+  Grip,
+  OverlayMessages,
+  OverlayScene,
+  OverlaySources,
+  TextOnPicture,
+} from "./scene-of.ts";
 
 export interface OverlaySnapshot {
   readonly scene: OverlayScene;
@@ -24,6 +40,8 @@ export interface OverlaySnapshot {
 
 /** Moving less than this is a click, as on the timeline. */
 const CLICK_REACH = 4;
+
+const ON_THE_BOX: ReadonlySet<string> = new Set<GripRole>(["scale", "width", "anchor"]);
 
 interface Drag {
   readonly start: OverlayPointer;
@@ -68,7 +86,7 @@ export class OverlayEditor {
     this.#maker = new OverlaySceneMaker(sources);
     const changed = () => this.#changed();
     const { session, timeline, properties, trials, quality, handles, registrations } = sources;
-    const { ai, elements, textSizes } = sources;
+    const { ai, elements, textSizes, typing } = sources;
     let store: ProjectStore | undefined;
     let stopStore: (() => void) | undefined;
     const follow = () => {
@@ -97,6 +115,7 @@ export class OverlayEditor {
       ...(ai ? [ai.subscribe(changed)] : []),
       ...(elements ? [elements.subscribe(changed)] : []),
       ...(textSizes ? [textSizes.subscribe(changed)] : []),
+      ...(typing ? [typing.subscribe(changed)] : []),
     ];
     follow();
     this.#stop = () => {
@@ -285,6 +304,44 @@ export class OverlayEditor {
     );
   }
 
+  /**
+   * A double click types into the text there, at the character under the pointer. On a handle that
+   * gives a text its width it takes that width away again, so that the box goes by the text.
+   */
+  doubleClick(pointer: OverlayPointer): void {
+    this.cancel();
+    const { typing, properties } = this.#sources;
+    const { body, grip } = this.#hit(pointer, this.inAnchorRow) ?? {};
+    const clip = body?.clip ?? grip?.clip;
+    const text = clip === undefined ? undefined : this.#maker.textOn(this.#view(), clip);
+    if (!text) return;
+    if (grip?.role === "width" && this.#hasWidth(text.clip)) {
+      const path = "transform.width";
+      properties.commit([{ owner: { clip: text.clip }, path, op: "clear" }]);
+      return;
+    }
+    // Those on the box of a small text are all over it.
+    if (grip && !ON_THE_BOX.has(grip.role)) return;
+    const at = this.#spotOn(text, pointer);
+    if (at) typing?.start(text.clip, { at });
+  }
+
+  #hasWidth(clip: string): boolean {
+    const properties = this.#sources.timeline.model?.boxes.get(clip)?.clip.properties;
+    return properties?.["transform.width"] !== undefined;
+  }
+
+  /** The place in a text that is nearest to the pointer. */
+  #spotOn({ layout, toScreen }: TextOnPicture, pointer: Point): TextSpot | undefined {
+    const back = invert(toScreen);
+    return back && spotAt(layout, transformPoint(back, pointer));
+  }
+
+  /** Whether there is anything to grab or to select under the pointer. */
+  isOver(pointer: OverlayPointer): boolean {
+    return this.#hit(pointer, false) !== undefined;
+  }
+
   /** What is under the pointer, see `pickAt`. */
   #hit(pointer: OverlayPointer, anchors: boolean): Hit | undefined {
     return pickAt(this.getSnapshot().scene, pointer, {
@@ -308,7 +365,7 @@ export class OverlayEditor {
   #update(): void {
     const { session, timeline, properties, trials, quality, handles, registrations, textSizes } =
       this.#sources;
-    const { ai, elements } = this.#sources;
+    const { ai, elements, typing } = this.#sources;
     const { model } = timeline;
     const { selection, playing } = timeline.getSnapshot();
     const inputs = [
@@ -330,6 +387,8 @@ export class OverlayEditor {
       ai?.getSnapshot().marks,
       ai?.getSnapshot().quiet,
       elements?.getVersion(),
+      typing?.getTyped(),
+      typing?.getSnapshot()?.clip,
     ];
     if (
       inputs.length === this.#inputs.length &&

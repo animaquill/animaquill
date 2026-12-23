@@ -75,6 +75,8 @@ export function registerTimelineActions(
   keys: LaneKeys,
   /** Opens the panel to pick a new scene from. */
   newScene: () => void,
+  /** Adds a text at the playhead and types into it. */
+  type: (kind: "title" | "caption") => void = () => {},
 ): void {
   const hasTimeline = () => editor.model !== undefined;
   const hasKeys = () => keys.hasSelection;
@@ -175,6 +177,24 @@ export function registerTimelineActions(
     group: "clipboard",
   });
 
+  // Everywhere, as the picture is where the text goes: T as in Premiere, whose tool puts one there.
+  for (const [id, kind, key] of [
+    ["addTitle", "title", "t"],
+    ["addCaption", "caption", "shift+t"],
+  ] as const) {
+    actions.register({
+      id: `timeline.${id}`,
+      title: (t) => t("timeline.command", { action: t(`timeline.action.${id}`) }),
+      run: () => type(kind),
+      keys: [key],
+      enabled: hasTimeline,
+      menu: {
+        name: "timeline",
+        ...placeOf("add"),
+        title: (t) => t(`timeline.action.${id}`),
+      },
+    });
+  }
   add("addColor", () => editor.addColorClip(), { group: "add" });
   add("addScene", newScene, { group: "add" });
   add("addSound", () => editor.createSound(), { group: "add" });

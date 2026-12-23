@@ -62,6 +62,8 @@ const EXPANDER_KEY = 4;
 const OFF_ALPHA = 0.45;
 const OFF_LABEL_ALPHA = 0.85;
 const LABEL_MIN_WIDTH = 28;
+/** The height of a clip that has room for two lines. */
+const TWO_LINES_MIN = 24;
 const LABEL_PADDING = 6;
 /** What a name leaves free at the end of its clip. */
 const LABEL_EDGE = 2;
@@ -280,6 +282,8 @@ interface AiClip {
 /** What the painter shows that the timeline itself does not know, and the words it writes. */
 export interface PainterSources {
   readonly labelOf: ClipLabel;
+  /** What a caption says in its second language, on one line. */
+  readonly secondOf: (box: ClipBox) => string | undefined;
   readonly peaksOf: (clip: ClipState) => Uint8Array | undefined;
   /** Pictures of what a clip shows: frames of a video or a scene, or its image. */
   readonly stripOf: (clip: ClipState) => ClipStrip | undefined;
@@ -753,7 +757,7 @@ export class TimelinePainter extends StagePainter {
         look.start === box.start ? row.joins.find(({ to }) => to.id === box.id) : undefined;
       const intoClip = Math.max(edges.enter, join ? join.end - box.start : 0);
       const entering = intoClip > 0 ? editor.xAt(look.start + intoClip) - left : 0;
-      this.#paintLabel(box, left, top, width, height, fill, entering);
+      this.#paintLabel(box, left, top, width, height, fill, entering, row.track.kind);
     }
     this.#paintTransitions(box, look, edges, { left, right, top, height, width });
     if (box.clip.source.kind === "audio" || box.clip.source.kind === "sound") {
@@ -1438,6 +1442,7 @@ export class TimelinePainter extends StagePainter {
     height: number,
     fill: string,
     room: number,
+    track: Row["track"]["kind"],
   ): void {
     const { context } = this;
     context.save();
@@ -1446,9 +1451,21 @@ export class TimelinePainter extends StagePainter {
     context.clip();
     const { kind } = box.clip.source;
     const band = nameBand(kind, height);
-    const y = band > 0 ? top + band / 2 : top + Math.min(height / 2, 12);
     const full = this.#sources.labelOf(box);
     const scale = this.theme.fontScale;
+    // What a text says is not its name, which people gave it or not.
+    const isNamed = kind !== "text" || Boolean(box.clip.name);
+    // A caption says both of its languages where they fit, small and one under the other.
+    const under =
+      isNamed || track !== "caption" || height < TWO_LINES_MIN * scale
+        ? undefined
+        : this.#sources.secondOf(box);
+    const y =
+      band > 0
+        ? top + band / 2
+        : under !== undefined
+          ? top + height / 2 - 6 * scale
+          : top + (track === "caption" ? height / 2 : Math.min(height / 2, 12));
     const font = context.font;
     const syncFont = `600 ${10 * scale}px ${this.theme.font}`;
     // Out of step with its partner: how many frames, in red, right after the name, which gives way
@@ -1458,12 +1475,15 @@ export class TimelinePainter extends StagePainter {
     const syncText = sync ? signedFrames(sync) : "";
     context.font = syncFont;
     const plate = sync ? context.measureText(syncText).width + SYNC_PADDING * 2 : 0;
-    context.font = font;
+    context.font = under === undefined ? font : `${10 * scale}px ${this.theme.font}`;
     // How fast it goes, after its name, which gives way to it the same.
     const pace = speedMark(box.clip);
     const paceWidth = pace === undefined ? 0 : context.measureText(pace).width;
     const after = (sync ? plate + SYNC_GAP : 0) + (pace === undefined ? 0 : paceWidth + SYNC_GAP);
-    const glyph = glyphOf(box.clip.hidden === true ? "off" : isFrozen(box.clip) ? "frozen" : kind);
+    // On a track of captions all of them are: only one that is off says so.
+    const own = track === "caption" ? undefined : isFrozen(box.clip) ? "frozen" : kind;
+    const mark = box.clip.hidden === true ? "off" : own;
+    const glyph = mark && glyphOf(mark);
     const size = Math.round(12 * scale);
     const named = (glyphRoom: number) => {
       const start = Math.max(left, 0) + LABEL_PADDING + room + glyphRoom;
@@ -1508,7 +1528,18 @@ export class TimelinePainter extends StagePainter {
     context.fillStyle = color;
     context.fillText(label, x, y);
     if (showsPace) context.fillText(pace, paceAt, y);
-    if (length > 0) this.#names.set(box.id, { from: x - glyphRoom, to: x + length, y });
+    if (under !== undefined) {
+      const fitted = fitName(
+        (text) => context.measureText(text).width,
+        under,
+        left + width - x - LABEL_EDGE,
+      );
+      context.save();
+      context.globalAlpha *= 0.75;
+      context.fillText(fitted.text, x, y + 12 * scale);
+      context.restore();
+    }
+    if (length > 0 && isNamed) this.#names.set(box.id, { from: x - glyphRoom, to: x + length, y });
     // Linked clips have their names underlined, as in Premiere.
     const link = box.clip.link;
     if (length > 0 && link !== undefined && (model?.links.get(link)?.length ?? 0) > 1) {

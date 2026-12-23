@@ -15,6 +15,8 @@ import type { BoxSide, OverlayPointer } from "./gestures.ts";
 import { paintOverlay, readOverlayTheme, type OverlayTheme } from "./paint.ts";
 import { boundsOf } from "./pick.ts";
 import { usePreviewMenu } from "./PreviewMenu.tsx";
+import { TextTypingLayer } from "./TextTypingLayer.tsx";
+import { typesOnEnter } from "../text/enter.ts";
 import styles from "./PreviewOverlay.module.css";
 
 /** How large the stand-in of a handle is in the list, for whoever reads the page instead of seeing it. */
@@ -37,6 +39,8 @@ function nameOf(t: TFunction, grip: Grip): string {
       return t(`overlay.grip.scale.${grip.detail as Side}`);
     case "stretch":
       return t(`overlay.grip.stretch.${grip.detail as BoxSide}`);
+    case "width":
+      return t(`overlay.grip.width.${grip.detail as "e" | "w"}`);
     case "key":
       return t("overlay.grip.key", { time: grip.detail });
     case "object":
@@ -56,7 +60,8 @@ const usageOf = (t: TFunction, { role }: Grip): string => t(`overlay.usage.${rol
  * on the picture lands here, on the editor's side of the sandbox.
  */
 export function PreviewOverlay() {
-  const { overlay, input } = useWorkbench();
+  const workbench = useWorkbench();
+  const { overlay, input, typing } = workbench;
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(overlay.subscribe, overlay.getSnapshot);
   const area = useRef<HTMLDivElement>(null);
@@ -124,6 +129,10 @@ export function PreviewOverlay() {
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     const { currentTarget } = event;
+    if (typing.getSnapshot()) {
+      // A press beside the text ends typing, and the text stays selected with its handles.
+      if (!typing.finish() || !overlay.isOver(pointerOf(event, currentTarget))) return;
+    }
     // Before the focus goes: what is typed in a field is written first, and leaves its row.
     const anchors = overlay.inAnchorRow;
     currentTarget.focus({ preventScroll: true });
@@ -149,6 +158,10 @@ export function PreviewOverlay() {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
+    if (!overlay.isDragging && typesOnEnter(workbench, event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key !== "Escape" || !overlay.isDragging) return;
     event.preventDefault();
     event.stopPropagation();
@@ -185,7 +198,9 @@ export function PreviewOverlay() {
           previewMenu.open(event.clientX, event.clientY, pointerOf(event, event.currentTarget));
         }}
         onKeyDown={onKeyDown}
+        onDoubleClick={(event) => overlay.doubleClick(pointerOf(event, event.currentTarget))}
       />
+      <TextTypingLayer canvas={canvas} />
       {previewMenu.menu}
       {/* What is drawn, where it is drawn, for whoever reads the page. The pointer goes to the canvas. */}
       <ul className={styles.list} aria-label={t("overlay.list")}>

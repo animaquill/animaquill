@@ -23,6 +23,8 @@ export type GripRole =
   | "scale"
   /** Changes the width or the height of a clip that stretches. `detail` is its side. */
   | "stretch"
+  /** Changes how wide the lines of a text get. `detail` is its side. */
+  | "width"
   | "rotate"
   | "anchor"
   /** A key on the path of a clip. `detail` is its time on the clock of the clip. */

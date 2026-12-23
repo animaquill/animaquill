@@ -324,6 +324,8 @@ export interface StretchBinds {
   /** The position, which keeps the side across where it is. */
   readonly x: Bound;
   readonly y: Bound;
+  /** The smallest it gets, where that is not `SMALLEST_SIDE`. */
+  readonly smallest?: number;
 }
 
 /** The smallest a side makes a box, in world units, unless it was smaller already. */
@@ -355,7 +357,7 @@ export function stretchGesture(
   const toBox = (pointer: OverlayPointer) => transformPoint(back, transformPoint(toWorld, pointer));
   const from = toBox(pressed);
   const far = side === "e" || side === "s" ? 1 : -1;
-  const smallest = Math.min(SMALLEST_SIDE, start);
+  const smallest = Math.min(binds.smallest ?? SMALLEST_SIDE, start);
   return {
     edits(pointer) {
       const to = toBox(pointer);

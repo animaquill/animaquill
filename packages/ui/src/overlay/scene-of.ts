@@ -19,6 +19,7 @@ import {
   sceneMatrix,
   sceneViewOf,
   showsAt,
+  textLookAt,
   shownAt,
   transformPoint,
   type ClipDescription,
@@ -34,6 +35,7 @@ import {
   type RenderLayer,
   type Size,
   type RenderPlan,
+  type TextLook,
   type SceneRegistry,
 } from "@animaquill/core";
 import {
@@ -50,7 +52,10 @@ import type { PropertyWriter } from "../properties/writer.ts";
 import type { TrialSession } from "../properties/trial.ts";
 import type { QualitySnapshot } from "../preview/quality.ts";
 import { withShown } from "../preview/link.ts";
+import type { TextLayout } from "@animaquill/core/text";
 import type { TextSizes } from "../text/sizes.ts";
+import { NOTHING_TYPED, withTyped, withTypedValues } from "../text/typed.ts";
+import type { TextTyping } from "../text/typing.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { frameTime, type FrameRate } from "../timeline/frames.ts";
 import type { ClipBox, TimelineModel } from "../timeline/model.ts";
@@ -124,6 +129,17 @@ export interface OverlayScene {
   readonly target: Body | undefined;
   /** What is in it, in the order it is drawn. */
   readonly elements: readonly SceneElement[];
+  /** The text people type into, which has no handles meanwhile. */
+  readonly typing?: TextOnPicture | undefined;
+}
+
+/** Where the lines and characters of a text are on the overlay. */
+export interface TextOnPicture {
+  readonly clip: string;
+  readonly layout: TextLayout;
+  readonly look: TextLook;
+  /** From its layout to the overlay. */
+  readonly toScreen: Matrix;
 }
 
 /** The parts of the workbench the overlay goes by. */
@@ -150,7 +166,9 @@ export interface OverlaySources {
   /** What a clip offers beyond what the editor knows by itself, as the properties tab has it. */
   readonly describe: (clip: ClipState) => ClipDescription | undefined;
   /** The boxes of texts. */
-  readonly textSizes?: Pick<TextSizes, "sizeOf" | "subscribe" | "getVersion">;
+  readonly textSizes?: Pick<TextSizes, "sizeOf" | "layoutOf" | "subscribe" | "getVersion">;
+  /** Typing right on the picture. */
+  readonly typing?: Pick<TextTyping, "getSnapshot" | "getTyped" | "subscribe" | "start">;
   readonly messages: OverlayMessages;
 }
 
@@ -272,7 +290,12 @@ export class OverlaySceneMaker {
       if (!view.pointed.has(one.layer.id) || selection.has(one.layer.id)) continue;
       marks.push({ kind: "outline", clip: one.layer.id, corners: one.corners, style: "selected" });
     }
-    if (target) this.#targetScene(frame, target, marks, grips, elements);
+    const typed = this.#sources.typing?.getSnapshot()?.clip;
+    const typing = typed === undefined ? undefined : placed.find(({ layer }) => layer.id === typed);
+    if (typing) {
+      const { layer, corners } = typing;
+      marks.push({ kind: "outline", clip: layer.id, corners, style: "target" });
+    } else if (target) this.#targetScene(frame, target, marks, grips, elements);
     handles.want(target?.layer.source.kind === "scene" ? target.layer.id : undefined);
     return {
       marks,
@@ -280,7 +303,28 @@ export class OverlaySceneMaker {
       bodies,
       target: target && { clip: target.layer.id, corners: target.corners },
       elements,
+      typing: typing && this.#textOf(frame, typing),
     };
+  }
+
+  /** Where the text of a clip is on the picture. */
+  textOn(view: OverlayView, clip: string): TextOnPicture | undefined {
+    const frame = this.#frame(view);
+    const layer = frame?.plan.layers.find(({ id }) => id === clip);
+    const placed = frame && layer && this.#placed(frame, layer);
+    return placed && this.#textOf(frame, placed);
+  }
+
+  #textOf(
+    { seconds }: Frame,
+    { layer, placement: { picture }, boxToScreen }: Placed,
+  ): TextOnPicture | undefined {
+    const layout = this.#sources.textSizes?.layoutOf(layer);
+    if (!layout) return undefined;
+    // The layout counts from the top left of its box.
+    const toScreen = multiply(boxToScreen, [1, 0, 0, 1, picture.x, picture.y]);
+    const look = textLookAt(layer.channels, clockOf(layer, seconds));
+    return { clip: layer.id, layout, look, toScreen };
   }
 
   /** Dragging a clip itself, where it has no handle. */
@@ -314,6 +358,8 @@ export class OverlaySceneMaker {
     if (!settledPlan) return undefined;
     const frame = timeline.shownFrame;
     const seconds = frame / model.rate.fps;
+    const typed = this.#sources.typing?.getTyped() ?? NOTHING_TYPED;
+    const shown = withTypedValues(properties.getPreviewed(), typed);
     const sizes = { frame: { width: view.width, height: view.height }, ...size };
     const toScreen = worldToScreen(settledPlan, sizes, seconds);
     const toWorld = toScreen && invert(toScreen);
@@ -324,7 +370,7 @@ export class OverlaySceneMaker {
       model,
       frame,
       seconds,
-      plan: withShown(state, settledPlan, properties.getPreviewed()),
+      plan: withShown(state, withTyped(state, settledPlan, typed), shown),
       settled: new Map(settledPlan.layers.map((layer) => [layer.id, layer])),
       toScreen,
       toWorld,

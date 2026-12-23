@@ -50,6 +50,15 @@ import { CompositorWatch } from "./watch.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import type { ReadinessReports } from "./readiness.ts";
 import { fontFileOf, usesFont } from "./scene-fonts.ts";
+import {
+  NOTHING_TYPED,
+  settledTextOf,
+  shownTextOf,
+  withTyped,
+  withTypedValues,
+  type TypedTexts,
+} from "../text/typed.ts";
+import type { TextTyping } from "../text/typing.ts";
 
 /** What is around the picture in the frame of the compositor. */
 const OUTSIDE = "#000";
@@ -259,6 +268,7 @@ export class PreviewLink {
   readonly #standIns: StandIns | undefined;
   readonly #onSlowVideo: ((hash: string) => void) | undefined;
   readonly #readiness: ReadinessReports | undefined;
+  readonly #typing: TextTyping | undefined;
   /**
    * What the compositor got for each video it asked for, by id: the stand-in, or undefined for the
    * video itself. A file that comes later takes the place of the one before.
@@ -292,6 +302,8 @@ export class PreviewLink {
   #planned: ProjectState | undefined;
   /** What the compositor has on top of the plan, by layer. */
   #shown = NOTHING_SHOWN;
+  /** The texts the compositor has as people type them, see `TextTyping`. */
+  #typed: TypedTexts = NOTHING_TYPED;
   #stop = () => {};
 
   constructor(
@@ -317,7 +329,10 @@ export class PreviewLink {
     elements?: ElementBoxes,
     /** Told how what plays keeps up. */
     readiness?: ReadinessReports,
+    /** What people type into texts right on the picture. */
+    typing?: TextTyping,
   ) {
+    this.#typing = typing;
     this.#readiness = readiness;
     this.#elements = elements;
     this.#onSlowVideo = onSlowVideo;
@@ -361,6 +376,7 @@ export class PreviewLink {
       this.#sendScenesWith(hash);
     });
     const stopProperties = properties.subscribe(this.#sendPreview);
+    const stopTyping = typing?.subscribe(this.#sendPreview);
     const stopQuality = quality.subscribe(this.#sendPlan);
     const stopStatus = status.subscribe(this.#sendSkip);
     const stopHandles = handles?.subscribeWanted(this.#sendHandles);
@@ -381,6 +397,7 @@ export class PreviewLink {
       stopQuality();
       quality.noteSize(undefined);
       stopProperties();
+      stopTyping?.();
       stopStore();
       stopView();
       stopTimeline();
@@ -634,8 +651,9 @@ export class PreviewLink {
     this.#noteStarting(this.#lastSeconds ?? 0);
     // A new plan replaces everything. What is shown on top of it goes along, because the compositor
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
-    this.#shown = this.#properties.getPreviewed();
-    const shown = withShown(state, plan, this.#shown);
+    this.#typed = this.#typing?.getTyped() ?? NOTHING_TYPED;
+    this.#shown = withTypedValues(this.#properties.getPreviewed(), this.#typed);
+    const shown = this.#showing(state, plan);
     const scaled = drawnAt(plan, drawn);
     // Before the plan, so that the first picture is in its place already.
     this.#sendView({ shown: drawn, full });
@@ -654,19 +672,41 @@ export class PreviewLink {
     // What ends a preview can be the project taking over its values. That comes first, whoever gets
     // to hear about it first, or the old values would show for a moment.
     if (this.#planned !== this.#store.getState()) this.#sendPlan();
-    const previewed = this.#properties.getPreviewed();
-    if (!this.#plan || previewed === this.#shown) return;
+    const typed = this.#typing?.getTyped() ?? NOTHING_TYPED;
+    const previewed = withTypedValues(this.#properties.getPreviewed(), typed);
+    if (!this.#plan || (previewed === this.#shown && typed === this.#typed)) return;
     const before = this.#shown;
+    const wasTyped = this.#typed;
     // What the compositor asks for is of what shows, see `#sendFile`.
     this.#shown = previewed;
-    for (const id of new Set([...before.keys(), ...previewed.keys()])) {
+    this.#typed = typed;
+    const ids = [before, previewed, wasTyped, typed].flatMap((shown) => [...shown.keys()]);
+    for (const id of new Set(ids)) {
       const layer = this.#layers.get(id);
       const planned = this.#planned;
-      const changes =
-        layer && planned && changesOf(planned, layer, before.get(id), previewed.get(id));
-      if (changes) this.#send({ type: "channels", layer: id, ...changes });
+      if (!layer || !planned) continue;
+      const own = typed.get(id);
+      const text =
+        own === wasTyped.get(id)
+          ? undefined
+          : own
+            ? shownTextOf(planned, layer, own)
+            : settledTextOf(layer);
+      const changes = changesOf(planned, layer, before.get(id), previewed.get(id));
+      if (!changes && !text) continue;
+      this.#send({
+        type: "channels",
+        layer: id,
+        ...(changes ?? { channels: {} }),
+        ...(text && { text }),
+      });
     }
   };
+
+  /** A plan with all that shows on top of it. */
+  #showing(state: ProjectState, plan: RenderPlan): RenderPlan {
+    return withShown(state, withTyped(state, plan, this.#typed), this.#shown);
+  }
 
   #lastSeconds: number | undefined;
   #lastPlayback: TimelineEditor["playbackStart"];
@@ -790,8 +830,7 @@ export class PreviewLink {
     const plan = this.#plan;
     const state = this.#planned;
     if (!plan || !state) return false;
-    const shown = withShown(state, plan, this.#properties.getPreviewed());
-    return usesFont(plan, id) || usesFont(shown, id);
+    return usesFont(plan, id) || usesFont(this.#showing(state, plan), id);
   }
 
   /**
@@ -801,7 +840,7 @@ export class PreviewLink {
    */
   async #sendFile(id: string, again = false): Promise<void> {
     const planned = this.#planned;
-    const layers = this.#plan && planned ? withShown(planned, this.#plan, this.#shown).layers : [];
+    const layers = this.#plan && planned ? this.#showing(planned, this.#plan).layers : [];
     if (this.#usesFont(id)) {
       const media = this.#projects.media(projectKeyOf(this.#store));
       const font = await fontFileOf(id, (hash) => media.get(hash));

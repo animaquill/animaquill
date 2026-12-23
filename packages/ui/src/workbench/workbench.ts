@@ -243,6 +243,9 @@ import { DEFAULT_FONT, type CatalogFont } from "@animaquill/fonts";
 import { withShown } from "../preview/link.ts";
 import { fontFileOf } from "../preview/scene-fonts.ts";
 import { TextSizes } from "../text/sizes.ts";
+import { withTyped, withTypedValues } from "../text/typed.ts";
+import { TextTyping } from "../text/typing.ts";
+import type { Row } from "../timeline/model.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -335,13 +338,17 @@ export class Workbench {
       const { model } = this.timeline;
       const plan = state && model && buildRenderPlan(state, model.id);
       if (!plan) return undefined;
-      const { layers } = withShown(state, plan, this.properties.getPreviewed());
+      const typed = this.typing.getTyped();
+      const shown = withTypedValues(this.properties.getPreviewed(), typed);
+      const { layers } = withShown(state, withTyped(state, plan, typed), shown);
       const layer = layers.find(({ id }) => id === clip);
       return layer && this.textSizes.sizeOf(layer);
     },
     subscribe: this.textSizes.subscribe,
     getVersion: this.textSizes.getVersion,
   };
+  /** Typing into texts right on the picture. */
+  readonly typing: TextTyping;
   /** Which characters the fonts have, once a project with texts asked for it. */
   #characters: StaticInputs["characters"];
   #charactersComing = false;
@@ -939,7 +946,9 @@ export class Workbench {
       isFolder: (key) => this.projectFolders?.holds(key) === true,
     });
     this.opening.subscribe(() => {
-      if (this.opening.getSnapshot().step === "live") this.#fetchDefaultFont();
+      if (this.opening.getSnapshot().step !== "live") return;
+      this.#fetchDefaultFont();
+      this.typing.restore();
     });
     this.tools = new ToolActivity({
       t,
@@ -1241,8 +1250,24 @@ export class Workbench {
           frame: 0,
         }),
     });
+    this.typing = new TextTyping({
+      session: this.session,
+      timeline: this.timeline,
+      comparing: () => this.trials.getSnapshot().comparing,
+      run: runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
+      show: () => this.layout.openPanel("preview"),
+      memory: host.windowMemory,
+      messages: {
+        failed: (failure) => this.notifications.push(commandFailedText(t, failure)),
+        gone: (restore) =>
+          this.notifications.push(t("typing.gone"), {
+            actions: [{ label: t("typing.restore"), run: restore }],
+          }),
+      },
+    });
     this.hands = new Hands(
       [
+        () => this.typing.heldObjects,
         () => this.timeline.heldObjects,
         () => this.properties.heldObjects,
         () => this.keyframes.heldObjects,
@@ -1253,6 +1278,7 @@ export class Workbench {
     );
     this.overlay = new OverlayEditor({
       textSizes: this.textSizes,
+      typing: this.typing,
       session: this.session,
       timeline: this.timeline,
       properties: this.properties,
@@ -1328,8 +1354,12 @@ export class Workbench {
     this.#registerEditActions();
     this.#registerViewActions();
     this.#registerHelpActions();
-    registerTimelineActions(this.actions, this.timeline, this.keyframes.inTimeline, () =>
-      this.sceneTemplates.open(),
+    registerTimelineActions(
+      this.actions,
+      this.timeline,
+      this.keyframes.inTimeline,
+      () => this.sceneTemplates.open(),
+      (kind) => this.typeNewText(kind),
     );
     if (this.voice.isAvailable)
       registerVoiceActions(this.actions, this.voice, this.timeline, this.layout);
@@ -3784,7 +3814,20 @@ export class Workbench {
    * out of habit, so there is nothing to do but try again what could not be saved, and to keep the
    * browser from answering with its dialog for saving the web page.
    */
+  /** Adds a title or a caption at the playhead, or at a place of a track, and types into it. */
+  typeNewText(
+    kind: "title" | "caption",
+    place?: { readonly row: Row; readonly seconds: number },
+  ): void {
+    if (!this.typing.finish()) return;
+    const text = this.t(`typing.new.${kind}`);
+    const clip =
+      kind === "title" ? this.timeline.addTitle(text) : this.timeline.addCaption(text, place);
+    if (clip !== undefined) this.typing.start(clip, { select: "all" });
+  }
+
   async save(): Promise<void> {
+    if (!(await this.typing.settle())) return;
     // A number that is still being typed is part of what people mean to save.
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
       if (document.activeElement.matches('[role="spinbutton"]')) document.activeElement.blur();
@@ -4562,6 +4605,7 @@ export class Workbench {
   /** Resolves to false when people would rather stay with what could not be saved. */
   async #leaveProject(): Promise<boolean> {
     if (!this.session.store) return true;
+    if (!(await this.typing.settle())) return false;
     if (!(await this.#settleCode())) return false;
     if (!(await this.#settleTrial())) return false;
     if (!(await this.session.trySave())) {
