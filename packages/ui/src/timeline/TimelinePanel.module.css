@@ -221,6 +221,13 @@
   }
 }
 
+/* Then the time goes, which the bar under the preview has too. */
+@container (max-width: 500px) {
+  .cornerTime {
+    display: none;
+  }
+}
+
 .body {
   display: flex;
   flex: 1;

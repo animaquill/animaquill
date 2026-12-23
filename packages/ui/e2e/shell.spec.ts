@@ -180,18 +180,19 @@ test("the line around what has the focus is whole in the settings", async ({ pag
 });
 
 test.describe("in a narrow window", () => {
-  test.use({ viewport: { width: 900, height: 700 } });
-  test("the tools of the timeline keep clear of its zoom", async ({ page }) => {
-    await chooseLayout(page, "创作");
-    const toolbar = content(page, "timeline").getByRole("toolbar", { name: "时间轴工具" });
-    const last = toolbar.getByRole("group", { name: "操作" });
-    const zoom = toolbar.getByRole("group", { name: "缩放" });
-    await expect
-      .poll(async () => {
-        const [before, after] = [await last.boundingBox(), await zoom.boundingBox()];
-        return before && after && before.x + before.width <= after.x + 0.5;
-      })
-      .toBe(true);
-    await expect(zoom.getByRole("button").last()).toBeInViewport({ ratio: 1 });
-  });
+  for (const width of [900, 800])
+    test(`the tools of the timeline keep clear of its zoom, ${width} wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await chooseLayout(page, "创作");
+      const toolbar = content(page, "timeline").getByRole("toolbar", { name: "时间轴工具" });
+      const last = toolbar.getByRole("group", { name: "操作" });
+      const zoom = toolbar.getByRole("group", { name: "缩放" });
+      await expect
+        .poll(async () => {
+          const [before, after] = [await last.boundingBox(), await zoom.boundingBox()];
+          return before && after && before.x + before.width <= after.x + 0.5;
+        })
+        .toBe(true);
+      await expect(zoom.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+    });
 });
