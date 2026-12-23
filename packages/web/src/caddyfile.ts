@@ -19,9 +19,10 @@ export function caddyfileOf(sites: Sites): string {
 	persist_config off
 }
 
-# The editor.
+# The editor. The code goes compressed, which is less than a third of it.
 :8080 {
 	root * /site
+	encode zstd gzip
 
 	header {
 ${lines({ "X-Content-Type-Options": "nosniff", ...headers.editor }, "\t\t")}
@@ -31,10 +32,10 @@ ${lines({ "X-Content-Type-Options": "nosniff", ...headers.editor }, "\t\t")}
 	@maps path *.map
 	respond @maps 404
 
-	# File names under /assets contain a hash of their content.
-	@hashed path /assets/*
+	# File names under /assets contain a hash of their content, and those of fonts their version.
+	@hashed path /assets/* /fonts/*
 	header @hashed Cache-Control ${JSON.stringify(CACHE.hashed)}
-	@plain not path /assets/*
+	@plain not path /assets/* /fonts/*
 	header @plain Cache-Control ${JSON.stringify(CACHE.plain)}
 
 	# The editor is one page: which project it has open is in its path. Those under /offline are
@@ -48,6 +49,7 @@ ${lines({ "X-Content-Type-Options": "nosniff", ...headers.editor }, "\t\t")}
 # The compositor: only its page and its code. It runs with an opaque origin, so its modules need CORS.
 :8081 {
 	root * /site
+	encode zstd gzip
 
 	@open {
 		path ${COMPOSITOR_PAGE} /assets/*

@@ -33,3 +33,12 @@ test("addresses of projects, old ones too, are the editor's page, and code is ke
   expect(blocks["8081"]).not.toContain("index.html");
   expect(blocks["8082"]).not.toContain("/assets");
 });
+
+test("code goes compressed: as it is, it takes most of ten seconds on a slow network", () => {
+  for (const port of ["8080", "8081"]) expect(blocks[port], port).toMatch(/^\tencode zstd gzip$/m);
+});
+
+test("the fonts are kept as code is, as their files have their version in their name", () => {
+  expect(blocks["8080"]).toContain("@hashed path /assets/* /fonts/*\n");
+  expect(blocks["8080"]).toContain("@plain not path /assets/* /fonts/*\n");
+});
