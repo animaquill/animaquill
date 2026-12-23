@@ -46,6 +46,8 @@ export interface ChoiceOptions {
   readonly choices: readonly DialogChoice[];
   /** What people should know besides, one line each, under the message. */
   readonly notes?: readonly string[];
+  /** Lists below the message, which can get long. */
+  readonly details?: readonly DialogDetail[];
   /** Pictures side by side under the message, such as before and after a change. */
   readonly pictures?: readonly DialogPicture[];
   /** The choices are a sentence each: one under another, with cancelling apart below them. */

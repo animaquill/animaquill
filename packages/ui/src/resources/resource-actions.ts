@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../parts/Menu.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { soundUsesOf } from "../media/import-report.ts";
 import { commandFailedText } from "../i18n/failures.ts";
 import type { ResourceItem } from "./catalog.ts";
 import { usedOf } from "./catalog.ts";
@@ -216,7 +217,12 @@ export function useResourceActions(): ResourceActions {
       confirm: t("library.swap.confirm"),
     });
     const to = answer?.["to"];
-    if (to !== undefined) run({ type: "source.replace", params: { kind, from, to } });
+    if (to === undefined) return;
+    if (kind === "asset" && state.assets?.[to]?.info?.hasAudio === false) {
+      const silent = soundUsesOf(state, from);
+      if (silent.length > 0 && !(await workbench.askAboutLostSounds(from, silent, false))) return;
+    }
+    run({ type: "source.replace", params: { kind, from, to } });
   };
 
   const afterFile = (done: Promise<boolean>) =>

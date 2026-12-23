@@ -50,6 +50,11 @@ const files = {
     mimeType: "video/webm",
     buffer: readFileSync(new URL("./fixtures/red-blue.webm", import.meta.url)),
   },
+  silent: {
+    name: "默片.webm",
+    mimeType: "video/webm",
+    buffer: readFileSync(new URL("./fixtures/red.webm", import.meta.url)),
+  },
   loud: { name: "响.wav", mimeType: "audio/wav", buffer: wav(3, true) },
 };
 
@@ -142,6 +147,36 @@ test("groups by type, finds by name, and shows the frame under the pointer", asy
   const recent = assets(page).getByRole("group", { name: "最近用过" });
   await expect(recent.getByRole("option")).toHaveText([/封面\.png/]);
   await expect(items(page)).toHaveCount(4);
+});
+
+/** Chooses another file for the first asset, from its menu. */
+async function replaceFirst(page: Page, file: (typeof files)[keyof typeof files]) {
+  await items(page).first().click({ button: "right" });
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "替换文件…" }).click();
+  await (await chooser).setFiles([file]);
+}
+
+test("asks before a video without sound takes the place of one whose sound plays", async ({
+  page,
+}) => {
+  await importFiles(page, files.video);
+  await items(page).first().dblclick();
+  await expect(clips(page)).toHaveCount(2);
+
+  await replaceFirst(page, files.silent);
+  const dialog = page.getByRole("dialog", { name: "“采访.mp4”换上的文件没有声音" });
+  await expect(dialog).toContainText("时间轴上有 1 处在放它的声音");
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(items(page)).toHaveCount(1);
+
+  await replaceFirst(page, files.silent);
+  await dialog.getByRole("button", { name: "只换画面，声音不变" }).click();
+  await expect(dialog).toBeHidden();
+  // The file of before stays, for its sound.
+  await expect(items(page)).toHaveCount(2);
+  await expect(clips(page)).toHaveCount(2);
 });
 
 test("does not keep the same file twice", async ({ page }) => {

@@ -114,7 +114,7 @@ function Question({ request }: { request: QuestionRequest }) {
   const stacked = request.kind === "choice" && request.stacked === true;
   const isConfirm = request.kind === "confirm";
   const danger = isConfirm && request.danger === true;
-  const details = request.kind === "confirm" ? (request.details ?? []) : [];
+  const details = isConfirm || request.kind === "choice" ? (request.details ?? []) : [];
   const notes = request.kind === "choice" ? (request.notes ?? []) : [];
   const pictures = request.kind === "choice" ? (request.pictures ?? []) : [];
   const canConfirm = !isPrompt || request.allowEmpty === true || value.trim().length > 0;

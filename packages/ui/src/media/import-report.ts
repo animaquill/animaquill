@@ -1,4 +1,4 @@
-import type { CommandFailure, ProjectState } from "@animaquill/core";
+import { usesOf, type CommandFailure, type ProjectState, type ResourceUse } from "@animaquill/core";
 import type { Unreadable } from "@animaquill/media";
 import type { TFunction } from "i18next";
 import { commandFailedText } from "../i18n/failures.ts";
@@ -65,6 +65,22 @@ export function freeName(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
+/** Where the sound of a video plays by itself: those places go silent with a file without sound. */
+export function soundUsesOf(state: ProjectState, asset: string): readonly ResourceUse[] {
+  if (state.assets?.[asset]?.kind !== "video") return [];
+  return usesOf(state, { kind: "asset", id: asset }).filter(
+    ({ timeline, clip, version, effect }) => {
+      if (clip === undefined || effect !== undefined) return false;
+      const on = state.timelines[timeline];
+      const source =
+        version === undefined
+          ? on?.clips[clip]?.source
+          : (on?.overrides[version]?.clips?.[clip]?.source?.value as { kind?: string } | undefined);
+      return source?.kind === "audio";
+    },
+  );
+}
+
 /**
  * Whether an asset can take the file of another without anything of what uses it breaking: the same
  * kind of media, as clips of a video cannot play a sound file, and with sound where clips play the
@@ -75,12 +91,7 @@ export function canTakeFileOf(state: ProjectState, asset: string, by: string): b
   const next = state.assets?.[by];
   if (!old || !next || old.kind !== next.kind) return false;
   if (old.kind !== "video" || next.info?.hasAudio !== false) return true;
-  return !Object.values(state.timelines).some(({ clips }) =>
-    Object.values(clips).some(({ source }) => {
-      const { media } = source as { media?: { asset?: string } };
-      return source.kind === "audio" && media?.asset === asset;
-    }),
-  );
+  return soundUsesOf(state, asset).length === 0;
 }
 
 /** What is wrong with a file, and what people can do about it, in one line. */

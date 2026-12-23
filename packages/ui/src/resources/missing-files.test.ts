@@ -37,6 +37,7 @@ async function setup() {
     failed: fail,
     confirmCopy: async () => true,
     otherKind: fail,
+    losesSound: fail,
   };
   const media = new MediaLibrary(session, projects, messages, "");
   await session.create("我的项目");

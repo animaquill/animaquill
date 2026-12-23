@@ -24,6 +24,7 @@ import {
   type ProblemSet,
   type ProjectProblem,
   usesOf,
+  type ResourceUse,
   objectKey,
   objectOfPath,
   type LatestChange,
@@ -114,7 +115,7 @@ import { SoundListens } from "../look/listens.ts";
 import { FrameLooks } from "../look/looks.ts";
 import { chooseFiles } from "../media/choose-files.ts";
 import type { Hasher } from "../media/hasher.ts";
-import { MediaLibrary, type FilesToImport } from "../media/library.ts";
+import { MediaLibrary, type FilesToImport, type SoundChoice } from "../media/library.ts";
 import { MadeSounds, SoundMaker } from "../media/sounds.ts";
 import { MixLevels } from "../mixer/levels.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
@@ -203,6 +204,7 @@ import {
   type FailedFile,
   type ImportReport as MediaReport,
 } from "../media/import-report.ts";
+import { askAboutLostSounds } from "../resources/lost-sounds.ts";
 import { LibraryState, placeOfResource } from "../resources/library-state.ts";
 import { operationText } from "../app/operation-text.ts";
 import { changeLine } from "../chat/change-line.ts";
@@ -735,6 +737,7 @@ export class Workbench {
             confirm: t("folder.copy.confirm"),
           }),
         otherKind: (name) => this.notifications.push(t("folder.asset.otherKind", { name })),
+        losesSound: (asset, uses, canKeep) => this.askAboutLostSounds(asset, uses, canKeep),
       },
       compositorUrl,
       () => this.projectFolders?.assets(),
@@ -1688,6 +1691,21 @@ export class Workbench {
     const done = await this.media.replaceFile(assetId, source);
     if (done) folders?.checkAssetsSoon();
     return done;
+  }
+
+  /** What people want for the places that would play an asset without sound, see `MediaMessages`. */
+  async askAboutLostSounds(
+    assetId: string,
+    uses: readonly ResourceUse[],
+    canKeep: boolean,
+  ): Promise<SoundChoice | undefined> {
+    const state = this.session.store?.getState();
+    if (!state) return undefined;
+    const asset = state.assets?.[assetId];
+    const name = asset?.name ?? asset?.path ?? assetId;
+    const goTo = (use: ResourceUse) => void this.goToUse(use);
+    const { t, dialogs } = this;
+    return askAboutLostSounds({ t, dialogs, state, goTo }, { name, uses, canKeep });
   }
 
   /** The file of a missing asset is somewhere else in the project folder: the asset goes there. */

@@ -4,12 +4,16 @@ import type { Asset } from "@animaquill/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
+import type { MediaMessages } from "./library.ts";
 import type { FailedFile, ImportReport } from "./import-report.ts";
 import { MediaLibrary } from "./library.ts";
 
 vi.mock("@animaquill/media", async (original) => ({
   ...(await original<typeof import("@animaquill/media")>()),
-  probeMedia: async () => ({ kind: "image", width: 1, height: 1 }),
+  probeMedia: async (file: File) =>
+    file.type.startsWith("video/")
+      ? { kind: "video", duration: 4, width: 2, height: 2, hasAudio: file.name.includes("有声") }
+      : { kind: "image", width: 1, height: 1 },
 }));
 
 const CONTENT = new File(["这是一张图片"], "封面.png", { type: "image/png" });
@@ -31,6 +35,7 @@ async function setup() {
     failed: vi.fn<(file: FailedFile) => void>(),
     confirmCopy: vi.fn<(name: string, bytes: number) => Promise<boolean>>(async () => true),
     otherKind: vi.fn<(name: string) => void>(),
+    losesSound: vi.fn<MediaMessages["losesSound"]>(async () => undefined),
   };
   const library = new MediaLibrary(session, projects, messages, "");
   await session.create("我的项目");
@@ -232,5 +237,80 @@ describe("another file for an asset", () => {
     expect(await library.replaceFile("cover", { file: CONTENT })).toBe(false);
     expect(messages.otherKind).toHaveBeenCalledWith("封面.png");
     expect(store.getState().assets?.["cover"]).toEqual(before);
+  });
+
+  describe("without sound, where its sound plays on the timeline", () => {
+    const video = (name: string) => new File([name], name, { type: "video/mp4" });
+
+    async function withSound() {
+      const all = await setup();
+      const { library, store } = all;
+      const [asset = ""] = await library.importFiles([video("有声.mp4")]);
+      const media = { asset };
+      const add = (id: string, kind: "video" | "audio") => [
+        { type: "track.add", params: { timeline: "main", id, kind } },
+        {
+          type: "clip.add",
+          params: {
+            timeline: "main",
+            track: id,
+            id: `${id}-clip`,
+            start: "0",
+            duration: "4",
+            source: { kind, media },
+          },
+        },
+      ];
+      const added = store.executeBatch([...add("v", "video"), ...add("a", "audio")]);
+      expect(added).toMatchObject({ ok: true });
+      const clips = () => store.getState().timelines["main"]?.clips ?? {};
+      const usedBy = (id: string) =>
+        (clips()[id]?.source as { media: { asset: string } } | undefined)?.media.asset;
+      return { ...all, asset, usedBy };
+    }
+
+    it("asks, naming those places, and leaves all as it is where people do not say", async () => {
+      const { library, store, messages, asset } = await withSound();
+      const before = store.getState();
+      expect(await library.replaceFile(asset, { file: video("默片.mp4") })).toBe(false);
+      const uses = [{ timeline: "main", clip: "a-clip" }];
+      expect(messages.losesSound).toHaveBeenCalledWith(asset, uses, true);
+      expect(store.getState()).toEqual(before);
+    });
+
+    it("keeps the sound of the file of before", async () => {
+      const { library, store, messages, asset, usedBy, projects, id } = await withSound();
+      const before = store.getState();
+      const old = before.assets?.[asset];
+      messages.losesSound.mockResolvedValue("keep");
+      expect(await library.replaceFile(asset, { file: video("默片.mp4") })).toBe(true);
+      expect(usedBy("v-clip")).toBe(asset);
+      const kept = usedBy("a-clip") ?? "";
+      expect(kept).not.toBe(asset);
+      const { assets = {} } = store.getState();
+      expect(assets[kept]).toMatchObject({ hash: old?.hash, info: { hasAudio: true } });
+      expect(assets[asset]).toMatchObject({ info: { hasAudio: false } });
+      expect(assets[kept]?.path).not.toBe(assets[asset]?.path);
+      expect(await (await projects.media(id).get(old?.hash ?? ""))?.text()).toBe("有声.mp4");
+      // One step.
+      store.undo();
+      expect(store.getState()).toEqual(before);
+    });
+
+    it("goes ahead where people want that", async () => {
+      const { library, store, messages, asset, usedBy } = await withSound();
+      messages.losesSound.mockResolvedValue("lose");
+      expect(await library.replaceFile(asset, { file: video("默片.mp4") })).toBe(true);
+      expect(usedBy("a-clip")).toBe(asset);
+      expect(store.getState().assets?.[asset]?.info?.hasAudio).toBe(false);
+    });
+
+    it("does not ask for a file with sound, or where only the picture is used", async () => {
+      const { library, store, messages, asset } = await withSound();
+      expect(await library.replaceFile(asset, { file: video("也有声.mp4") })).toBe(true);
+      store.execute({ type: "clip.remove", params: { timeline: "main", clips: ["a-clip"] } });
+      expect(await library.replaceFile(asset, { file: video("默片.mp4") })).toBe(true);
+      expect(messages.losesSound).not.toHaveBeenCalled();
+    });
   });
 });

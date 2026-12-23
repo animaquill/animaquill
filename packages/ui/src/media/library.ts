@@ -7,6 +7,7 @@ import {
   type ProjectStore,
   type CommandFailure,
   type CommandCall,
+  type ResourceUse,
 } from "@animaquill/core";
 import { FolderError, type ProjectLibrary } from "@animaquill/host";
 import {
@@ -38,6 +39,7 @@ import {
   type FailedFile,
   type FileProblem,
   type ImportReport,
+  soundUsesOf,
 } from "./import-report.ts";
 import { chooseFiles } from "./choose-files.ts";
 
@@ -74,7 +76,20 @@ export interface MediaMessages {
   confirmCopy(name: string, bytes: number): Promise<boolean>;
   /** The file that took the place of the file of an asset is another kind of file. */
   otherKind(name: string): void;
+  /**
+   * The file that is about to take the place of the one of a video has no sound, while its sound
+   * plays in places of the timeline: those would go silent. `canKeep` where the file of before is
+   * still there to play it from. Resolves to what people want, undefined to leave it all.
+   */
+  losesSound(
+    asset: string,
+    uses: readonly ResourceUse[],
+    canKeep: boolean,
+  ): Promise<SoundChoice | undefined>;
 }
+
+/** `keep`: those places go on playing the file of before. `lose`: they go silent. */
+export type SoundChoice = "keep" | "lose";
 
 /** Files to bring in at once. */
 export interface FilesToImport {
@@ -438,6 +453,8 @@ export class MediaLibrary {
       return false;
     }
     const info = facts.kind === "other" ? undefined : infoOf(facts);
+    const sound = await this.#askAboutSound(store, assetId, facts, true);
+    if (!sound) return false;
     try {
       if (folder) place ??= await this.#copyIn(store, folder, file);
       else {
@@ -452,19 +469,69 @@ export class MediaLibrary {
       return false;
     }
     if (!place || this.#session.store !== store) return false;
-    const result = store.execute({
-      type: "asset.update",
-      params: {
-        asset: assetId,
-        changes: { path: place.path, hash: place.hash, size: file.size, ...(info && { info }) },
+    const result = store.executeBatch([
+      ...(sound === "keep" ? this.#keepSound(store, assetId, folder !== undefined) : []),
+      {
+        type: "asset.update",
+        params: {
+          asset: assetId,
+          changes: { path: place.path, hash: place.hash, size: file.size, ...(info && { info }) },
+        },
       },
-    });
+    ]);
     if (!result.ok) {
       this.#messages.failed({ name: file.name, problem: refused(result.error) });
       return false;
     }
     this.filesChanged([asset.path, place.path]);
     return true;
+  }
+
+  /**
+   * What becomes of the places that play the sound of an asset once it has a file with these facts:
+   * people say so where that one has none. Undefined to leave the asset as it is.
+   */
+  async #askAboutSound(
+    store: ProjectStore,
+    assetId: string,
+    facts: FileFacts,
+    isApart: boolean,
+  ): Promise<SoundChoice | undefined> {
+    if (facts.kind !== "video" || facts.hasAudio !== false) return "lose";
+    const uses = soundUsesOf(store.getState(), assetId);
+    if (uses.length === 0) return "lose";
+    const asset = store.getState().assets?.[assetId];
+    const folder = this.#folder();
+    const isThere =
+      isApart &&
+      asset?.hash !== undefined &&
+      (folder ? await hasItsFile(folder, asset.path, asset.hash) : await this.hasFile(assetId));
+    // What only a version plays is not a clip of its own to give another file.
+    const canKeep = isThere && uses.every(({ version }) => version === undefined);
+    const choice = await this.#messages.losesSound(assetId, uses, canKeep);
+    return this.#session.store === store ? choice : undefined;
+  }
+
+  /** The file of before becomes an asset of its own, for what plays its sound. */
+  #keepSound(store: ProjectStore, assetId: string, isFolder: boolean): readonly CommandCall[] {
+    const state = store.getState();
+    const asset = state.assets?.[assetId];
+    if (!asset) return [];
+    const id = newId("asset");
+    const extension = extensionOf(asset.path);
+    // In the browser the new file can take the path of this one, and the content goes by its hash.
+    const path = isFolder ? asset.path : `assets/${id}${extension ? `.${extension}` : ""}`;
+    return [
+      { type: "asset.add", params: { id, asset: { ...asset, path } } },
+      ...soundUsesOf(state, assetId).flatMap(({ timeline, clip = "" }): CommandCall[] => {
+        const source = state.timelines[timeline]?.clips[clip]?.source;
+        if (source?.kind !== "audio") return [];
+        const changes = {
+          source: { ...source, media: { ...(source.media as { asset: string }), asset: id } },
+        };
+        return [{ type: "clip.update", params: { timeline, clip, changes } }];
+      }),
+    ];
   }
 
   /** Keeps a file in this browser for an asset, at a path with the extension of the file. */
@@ -941,6 +1008,8 @@ export class MediaLibrary {
       this.#messages.otherKind(name);
       return false;
     }
+    // The file of before is gone from the folder already.
+    if (!(await this.#askAboutSound(store, assetId, facts, false))) return false;
     const result = store.execute({
       type: "asset.update",
       params: {
