@@ -651,7 +651,7 @@
        },
        {
         "type": "object",
-        "description": "Creates a sound made by code, with its files.",
+        "description": "Creates music or sound effects from a template, or a sound of its own code.",
         "properties": {
          "op": {
           "const": "sound.add"
@@ -670,12 +670,23 @@
           "additionalProperties": {
            "type": "string"
           }
+         },
+         "template": {
+          "description": "Ready music, effects: topic \"howto/make-sound\".",
+          "type": "string",
+          "enum": [
+           "music",
+           "sfx"
+          ]
+         },
+         "params": {
+          "description": "Its values, by id.",
+          "type": "object",
+          "additionalProperties": {}
          }
         },
         "required": [
-         "op",
-         "manifest",
-         "files"
+         "op"
         ],
         "additionalProperties": false
        },
@@ -3116,173 +3127,156 @@
       },
       "ClipSource": {
        "description": "What a clip shows or plays.",
-       "anyOf": [
+       "oneOf": [
         {
-         "oneOf": [
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "video"
-            },
-            "media": {
-             "$ref": "#/properties/operations/$defs/MediaRef"
-            }
-           },
-           "required": [
-            "kind",
-            "media"
-           ]
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "video"
           },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "image"
-            },
-            "media": {
-             "$ref": "#/properties/operations/$defs/MediaRef"
-            }
-           },
-           "required": [
-            "kind",
-            "media"
-           ]
-          },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "audio"
-            },
-            "media": {
-             "$ref": "#/properties/operations/$defs/MediaRef"
-            }
-           },
-           "required": [
-            "kind",
-            "media"
-           ]
-          },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "scene"
-            },
-            "scene": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "kind",
-            "scene"
-           ]
-          },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "sound"
-            },
-            "sound": {
-             "type": "string"
-            },
-            "output": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "kind",
-            "sound"
-           ]
-          },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "timeline"
-            },
-            "timeline": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "kind",
-            "timeline"
-           ]
-          },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "color"
-            },
-            "color": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "kind",
-            "color"
-           ]
-          },
-          {
-           "type": "object",
-           "properties": {
-            "kind": {
-             "const": "text"
-            },
-            "text": {
-             "type": "string"
-            },
-            "second": {
-             "type": "string"
-            },
-            "emphasis": {
-             "type": "array",
-             "items": {
-              "type": "string"
-             }
-            },
-            "words": {
-             "type": "array",
-             "items": {
-              "type": "object",
-              "properties": {
-               "text": {
-                "type": "string"
-               },
-               "time": {
-                "type": "string"
-               }
-              },
-              "required": [
-               "text",
-               "time"
-              ]
-             }
-            }
-           },
-           "required": [
-            "kind",
-            "text"
-           ]
+          "media": {
+           "$ref": "#/properties/operations/$defs/MediaRef"
           }
+         },
+         "required": [
+          "kind",
+          "media"
          ]
         },
         {
          "type": "object",
          "properties": {
           "kind": {
-           "type": "string",
-           "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+           "const": "image"
+          },
+          "media": {
+           "$ref": "#/properties/operations/$defs/MediaRef"
           }
          },
          "required": [
-          "kind"
-         ],
-         "additionalProperties": {}
+          "kind",
+          "media"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "audio"
+          },
+          "media": {
+           "$ref": "#/properties/operations/$defs/MediaRef"
+          }
+         },
+         "required": [
+          "kind",
+          "media"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "scene"
+          },
+          "scene": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "scene"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "sound"
+          },
+          "sound": {
+           "type": "string"
+          },
+          "output": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "sound"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "timeline"
+          },
+          "timeline": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "timeline"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "color"
+          },
+          "color": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "color"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "const": "text"
+          },
+          "text": {
+           "type": "string"
+          },
+          "second": {
+           "type": "string"
+          },
+          "emphasis": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "words": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "text": {
+              "type": "string"
+             },
+             "time": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "text",
+             "time"
+            ]
+           }
+          }
+         },
+         "required": [
+          "kind",
+          "text"
+         ]
         }
        ]
       },

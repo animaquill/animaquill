@@ -1,0 +1,14 @@
+{
+  "name": "音效",
+  "entry": "sfx.js",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "kind",
+      "name": "声音",
+      "type": "choice",
+      "options": ["转场呼啸", "弹出", "叮", "点击", "上升", "落地", "闪光", "打字"],
+      "default": "转场呼啸"
+    }
+  ]
+}

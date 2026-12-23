@@ -100,12 +100,13 @@ describe("the manual", () => {
       AI_OPERATIONS.length + TYPE_PAGES.length + HOWTO_PAGES.length + CRAFT_PAGES.length,
     );
     const found: string[] = [];
-    // How a good video is made is advice, and these pages are there to give it; and the texts that
-    // templates come with are for people.
+    // How a good video is made is advice, and these pages are there to give it; and the texts and
+    // choices that templates come with are for people.
     const craft = new Set(CRAFT_PAGES.map(({ topic }) => topic));
+    const templates = new Set(["howto/templates", "howto/make-sound"]);
     for (const topic of topics) {
       const text = prose(await page(topic));
-      if (HAS_CHINESE.test(text) && topic !== "howto/templates") found.push(`${topic}: Chinese`);
+      if (HAS_CHINESE.test(text) && !templates.has(topic)) found.push(`${topic}: Chinese`);
       if (craft.has(topic)) continue;
       if (/\b(IMPORTANT|MUST|NEVER|ALWAYS|CRITICAL)\b/.test(text)) found.push(`${topic}: capitals`);
       for (const phrase of [...DIRECTIVE_PHRASES, ...ADVICE, COMMAND]) {
@@ -146,7 +147,6 @@ describe("the manual", () => {
     const long = await search("sound code aq.sound audio synthesis oscillators frames sampleRate");
     expect(long.length).toBeGreaterThanOrEqual(3);
     expect(long[0]).toMatch(/ \(\d of 8 words\): /);
-    expect(topics(long)).toContain("howto/make-sound");
     expect(topics(long)).toContain("scene-runtime/sound");
     expect(await search("zzzz qqqq")).toEqual(["nothing found"]);
   });
@@ -159,15 +159,17 @@ describe("the manual", () => {
     "音效",
     "配乐",
     "背景音乐",
-  ])("finds the programs for sound by %s", async (query) => {
+  ])("finds the sounds that are ready by %s", async (query) => {
     const { call } = toolsOn();
     const found = (await call("aq_guide", { query })).text.split("\n").slice(1, 4);
     expect(found.join("\n")).toContain("howto/make-sound: ");
   });
 
-  it("gives the programs for sound in one part of 8 KB", async () => {
+  it("gives the sounds that are ready in one short part, without their code", async () => {
     const text = await page("howto/make-sound");
-    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8 * 1024);
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(4 * 1024);
+    expect(text).not.toContain("aq.sound(");
+    expect(text).toContain("转场呼啸");
   });
 
   it("gives a table of contents that one result holds", async () => {

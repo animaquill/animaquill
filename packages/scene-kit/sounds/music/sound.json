@@ -1,0 +1,23 @@
+{
+  "name": "配乐",
+  "entry": "music.js",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "mood",
+      "name": "情绪",
+      "type": "choice",
+      "options": ["平静", "明亮", "好奇", "紧张"],
+      "default": "平静"
+    },
+    { "id": "tempo", "name": "速度", "type": "number", "default": 1, "min": 0.5, "max": 2 },
+    {
+      "id": "key",
+      "name": "调",
+      "type": "choice",
+      "options": ["C", "D", "E", "F", "G", "A", "B"],
+      "default": "C"
+    },
+    { "id": "seed", "name": "种子", "type": "number", "default": 1 }
+  ]
+}

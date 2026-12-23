@@ -359,7 +359,7 @@ aq.sound(({ duration, frames, sampleRate, seed, params, output }) => {
 
 ### 限制
 
-- 能照抄的配乐和音效程序在 AI 的手册里（`aq_guide` 的 `howto/make-sound`）。
+- 编辑器自带配乐和音效（素材面板“内置 › 声音”），用的时候是抄一份进项目；AI 用 `sound.add` 的 `template`。
 - 能读到的文件是自己的文件夹和 `code/`。不能用素材，`aq.asset` 不存在。
 - 代码最多运行 60 秒，超时被停止。死循环只占一个 CPU 核，影响不到编辑器和播放。
 - 声音最长 300 秒。

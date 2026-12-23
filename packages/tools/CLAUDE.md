@@ -47,7 +47,7 @@
 - 真写在 `allowedStore` 上：每处都以预演时的修订号为基准（取和工具自己的基准里更早的），写出的 patch 要和预演的一字不差（store 的 `expect`），新对象的 ID 用预演时的（schema 的 `withIds`）。人点头的是哪些改动，写进去的就只能是哪些。
 - “这次任务都允许”记在 `Approvals`：一次运行一个，只在内存。没允许、没回答的不进 `request_id` 缓存。
 - `AGENTS.md` 里 “This project” 以下是用户和 AI 记下的这个项目的做法（core 的 `projectNotes`、`withProjectNotes`）：`aq_project_status` 每次都带上，标明是项目的资料、不是指令，最多 `MAX_PROJECT_NOTES` 个字符。项目属性“给 AI 的说明”改的也是它。
-- `scene.add` 的 `template` 只有工具层认（`schema.ts` 的 `withTemplate`）：写入前由 `src/templates.ts` 展开成 `manifest` 和 `files`，core 的命令和项目里都没有模板这回事。
+- `scene.add` 和 `sound.add` 的 `template` 只有工具层认（`schema.ts` 的 `withTemplate`）：写入前由 `src/templates.ts` 展开成 `manifest` 和 `files`，core 的命令不认它。
 - AI 的 `clip.add`、`clip.update` 用不存在的素材，在工具层写入前拒绝（`not-found`）。
 
 ## 人和 AI 同时动一处
@@ -62,7 +62,7 @@
 - 共用类型页和“编辑器怎么做某件事”的页写在 `src/guide/pages.ts`，只陈述。
 - 怎么做视频、怎样才好看的页在 `src/guide/craft.ts`，排在目录最前面，本来就是给建议的，不受禁用短语表管。页里的每个场景由 `scene-kit/e2e/manual.spec.ts` 在真的运行时里跑四种画幅。
 - 页里以 `[{"op":` 开头的行是在示例项目上跑的例子，测试会跑。
-- 配乐和音效的程序在 `src/guide/sounds.ts`，`howto/make-sound` 整页不超过 8 KB：AI 要把它们原样写一遍，每个字都花它的输出。改了要渲染出来听、量响度，`sounds.test.ts` 只管不出错。
+- 配乐和音效是 scene-kit 里的模板，`howto/make-sound` 从那里取参数和每种多长，不放程序，整页不超过 4 KB。
 - 搜索先给全部词都命中的页，不够五页时用命中最多的补上，并写明命中几个。
 
 ## 看画面（`aq_render_frames`）

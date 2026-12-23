@@ -127,14 +127,15 @@ export const CRAFT_PAGES: readonly ManualPage[] = [
     text: lines(
       "# Start here",
       "",
-      "Pages to go on with: howto/templates (scenes that are ready), howto/scene-kit (what a scene is written with), howto/look and howto/motion (what makes it good), howto/make-sound (music and sound effects, programs to copy), howto/cut-video, howto/portrait.",
+      "Pages to go on with: howto/templates (scenes that are ready), howto/scene-kit (what a scene is written with), howto/look and howto/motion (what makes it good), howto/make-sound (music and sound effects that are ready), howto/cut-video, howto/portrait.",
       "",
       "## A video from nothing",
       "1. aq_project_status: format, frame rate, what is there, how this project looks.",
       "2. Split what is to be said into scenes of one idea each: a question or a surprise in the first 3 seconds, the explanation in 2 to 5 steps, one line to remember. 4 to 8 seconds a scene; the words on screen divided by 5 characters a second, plus 2 seconds, is the least.",
       "3. Pick one theme for all scenes (howto/scene-kit). Colors of your own go in code/theme.css, once, for every scene.",
       "4. One batch of aq_edit: scene.add for each scene, from a template or with files, and clip.add for each, end to end on one video track. With ids of your own, later operations can name them.",
-      "5. aq_render_frames: an overview of all of it, then single frames of what is close together. aq_check_run at the end.",
+      '5. Sound, in one batch too: music under all of it and an effect on what counts, sound.add with template "music" and "sfx" (howto/make-sound).',
+      "6. aq_render_frames: an overview of all of it, then single frames of what is close together. aq_check_run at the end.",
       "",
       "Two scenes that make 11 seconds, in one batch; the ids of the timeline and track are those of a sample project:",
       batch(

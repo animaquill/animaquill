@@ -182,15 +182,16 @@ function withClips(args: unknown): unknown {
 
 const AI_NAMES = AI_OPERATIONS.map(({ name }) => name);
 
-/** What a scene from a template has: what to set next, and how long its clip is. */
-function templateLine({ template, params }: UsedTemplate, made: unknown): string {
+/** What a scene or a sound from a template has: what to set next, and how long its clip is. */
+function templateLine(used: UsedTemplate, made: unknown): string {
   const { id = "" } = (made ?? {}) as { readonly id?: string };
-  const values = params.map(({ id: param, type, options, default: value }) => {
+  const values = used.params.map(({ id: param, type, options, default: value }) => {
     const kind = options ? `one of ${options.join(", ")}` : type;
     return `${param} (${kind}) ${JSON.stringify(value)}`;
   });
-  const files = template.files.map((file) => `scenes/${id}/${file}`);
-  return `scene ${id} from template ${template.id}: params ${values.join("; ")} | files ${files.join(", ")} | made for a clip of ${template.duration} s`;
+  const files = used.files.map((file) => `${used.folder}/${id}/${file}`);
+  const what = used.folder === "scenes" ? "scene" : "sound";
+  return `${what} ${id} from template ${used.id}: params ${values.join("; ")} | files ${files.join(", ")} | ${used.length}`;
 }
 
 /** Every operation of a batch against its schema, all the faults at once, before anything runs. */

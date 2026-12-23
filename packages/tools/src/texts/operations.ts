@@ -272,9 +272,16 @@ export const OPERATION_TEXTS = {
     { title: "A scene and its clips", params: { scene: "title", withUses: true } },
   ],
 
-  "ops.sound.add.summary": "creates a sound made by code, with its files",
+  "ops.sound.add.summary":
+    "creates music or sound effects from a template, or a sound of its own code",
+  "ops.sound.add.params.template": 'Ready music, effects: topic "howto/make-sound".',
+  "ops.sound.add.params.params": "Its values, by id.",
   "ops.sound.add.description":
-    'Creates the folder sounds/<id>/ with the manifest of the sound (sound.json) and its first files, as one step. Sound code computes audio once, in a worker without a page, so manifest.entry is a .js or .mjs file, and has to be one of files. manifest.runtime is 1 in this editor. outputs names several sounds that one program makes; a clip picks one with source.output. A file is at most 8 MiB. Clips play it with source {"kind":"sound","sound":"<id>"} on an audio track. Topic "howto/make-sound" has music and sound effects to copy.',
+    'Creates the folder sounds/<id>/ with the manifest of the sound (sound.json) and its first files, as one step: from a template, music or sound effects that are ready (topic "howto/make-sound"), or from manifest and files of its own. Sound code computes audio once, in a worker without a page, so manifest.entry is a .js or .mjs file, and has to be one of files. manifest.runtime is 1 in this editor. outputs names several sounds that one program makes; a clip picks one with source.output. A file is at most 8 MiB. Clips play it with source {"kind":"sound","sound":"<id>"} on an audio track; clip.add can come in the same batch.',
+  "ops.sound.add.fields.template":
+    "Id of a template; the sound gets a copy of its files. The result lists its params, its files and how long its clips are best.",
+  "ops.sound.add.fields.params":
+    "Values of the template, by the id of the param. They become its defaults; a clip sets its own as param.<id>.",
   "ops.sound.add.fields.files":
     'Path in the folder of the sound → text of the file, such as {"sound.js":"…"}. Paths are relative, with / between folders.',
   "ops.sound.add.errors.id-taken": "There is a sound with this id already.",
@@ -289,6 +296,10 @@ export const OPERATION_TEXTS = {
     "manifest.runtime is newer than this editor's runtime, 1.",
   "ops.sound.add.errors.missing-entry": "manifest.entry is not one of files.",
   "ops.sound.add.examples": [
+    {
+      title: "Background music that is ready; its clip says how long it is",
+      params: { id: "bgm", template: "music", params: { tempo: 1.2 } },
+    },
     {
       title: "A sound of one file, a second of silence",
       params: {

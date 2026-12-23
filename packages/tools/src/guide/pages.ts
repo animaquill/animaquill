@@ -1,8 +1,7 @@
 import { TEXT_STYLE_NAMES, type TextStyleName } from "@animaquill/core";
-import { LIBRARIES } from "@animaquill/scene-kit";
+import { LIBRARIES, SOUND_TEMPLATES } from "@animaquill/scene-kit";
 import { TEXT_STYLE, type PropertySpec } from "@animaquill/schema";
 import { CHOICES, DEFAULT_FONT, namesOf, type CatalogFont } from "@animaquill/fonts";
-import { EFFECTS, MUSIC } from "./sounds.ts";
 
 /**
  * Pages of the manual that people write, in English: the types that operations of aq_edit share,
@@ -94,21 +93,27 @@ function textProperty(spec: PropertySpec): string {
   return `- ${path}: ${parts.filter(Boolean).join(", ")}`;
 }
 
-/** A piece of music and effects on moments of the picture, on tracks of their own. */
+/** The sounds that come with the editor, with what each param takes. */
+const SOUND_LINES = SOUND_TEMPLATES.flatMap(({ id, about, manifest, lengths }) => [
+  "",
+  `## ${id}`,
+  about,
+  ...manifest.params.map(({ id: param, type, options, min, max, default: value }) => {
+    const range = min === undefined ? "" : ` from ${min} to ${max}`;
+    const takes = options ? `one of ${options.join(", ")}` : `${type}${range}`;
+    return `- ${param} (${takes}): ${JSON.stringify(value)}`;
+  }),
+  ...(lengths
+    ? [
+        `- Seconds a clip takes: ${Object.entries(lengths)
+          .map(([choice, seconds]) => `${choice} ${seconds}`)
+          .join(", ")}`,
+      ]
+    : []),
+]);
+
+/** Music and three effects on tracks of their own, for a video of 30 seconds. */
 const SOUNDS = (() => {
-  const choice = (id: string, name: string, ...options: readonly string[]) => ({
-    id,
-    name,
-    type: "choice",
-    options,
-    default: options[0],
-  });
-  const sound = (id: string, name: string, code: string, ...params: readonly object[]) => ({
-    op: "sound.add",
-    id,
-    manifest: { name, entry: `${id}.js`, runtime: 1, params },
-    files: { [`${id}.js`]: code },
-  });
   const track = (id: string, name: string) => ({
     op: "track.add",
     timeline: "main",
@@ -116,34 +121,21 @@ const SOUNDS = (() => {
     kind: "audio",
     name,
   });
-  const clip = (at: string, start: string, duration: string, properties: object) => ({
+  const clip = (sound: string, start: string, duration: string, properties: object) => ({
     op: "clip.add",
     timeline: "main",
-    track: at,
+    track: sound,
     start,
     duration,
-    source: { kind: "sound", sound: at },
+    source: { kind: "sound", sound },
     properties,
   });
   return JSON.stringify([
-    sound(
-      "music",
-      "配乐",
-      MUSIC,
-      choice("mood", "情绪", "平静", "明亮", "好奇", "紧张"),
-      { id: "tempo", name: "速度", type: "number", default: 80, min: 50, max: 160 },
-      choice("key", "调", "C", "D", "E", "F", "G", "A", "B"),
-      { id: "seed", name: "种子", type: "number", default: 1 },
-    ),
-    sound(
-      "sfx",
-      "音效",
-      EFFECTS,
-      choice("kind", "声音", "转场呼啸", "弹出", "叮", "点击", "上升", "落地", "闪光", "打字"),
-    ),
-    track("music", "配乐"),
+    { op: "sound.add", id: "bgm", template: "music" },
+    { op: "sound.add", id: "sfx", template: "sfx" },
+    track("bgm", "配乐"),
     track("sfx", "音效"),
-    clip("music", "0", "30", { "param.mood": "好奇", "param.tempo": 90, "audio.volume": -4 }),
+    clip("bgm", "0", "30", { "param.mood": "好奇", "audio.volume": -4 }),
     clip("sfx", "4.6", "1", { "param.kind": "转场呼啸" }),
     clip("sfx", "5.8", "0.2", { "param.kind": "弹出" }),
     clip("sfx", "12", "1.5", { "param.kind": "叮" }),
@@ -841,19 +833,22 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
     topic: "howto/make-sound",
     also: ["howto/music", "howto/sound-effects"],
     title:
-      "background music and sound effects made by code (背景音乐, 配乐, 音效): programs to copy, where they go, levels",
+      "background music and sound effects (背景音乐, 配乐, 音效) that are ready: where they go, levels",
     text: lines(
-      "# Music and sound effects made by code",
+      "# Music and sound effects",
       "",
-      "The two programs are finished: copied letter by letter, they are music. A shorter one in their place beeps and is too quiet. Only names, clips and values change. An effect goes with something that is seen, 3 to 6 in 15 s.",
+      "sound.add with template puts one that is ready into the project; clips on an audio track play it, each with its own param.<id>. One sfx is enough for all effects: every effect is a clip of its own, which the user can move.",
       "",
-      "- music is as long as its clip and ends on the home chord. Tempo of the moods: calm 70, bright 100, curious 90, tense 110.",
-      "- sfx is one program for all effects, and each is a clip of its own to move; its source has only kind and sound. Seconds: whoosh 1 (peak at 0.4), pop 0.2, ding 1.5, click 0.1, riser 1.4 (peak at the end), landing 0.5, sparkle 1.3, typing any length.",
-      "- A moment is the start of the scene's clip plus the time in its code (data-at). Here: a cut at 5, a number at 5.8, the answer at 12.",
-      "- audio.volume of the music: -4 alone, -18 under a voice. Effects peak at -8 dBFS.",
-      "- aq_audio_analyze gives -20 to -14 LUFS, no clipping. Below, volumes go up.",
-      "",
+      "Here: music under 30 s, a whoosh whose loudest moment is on a cut at 5, a pop on a number at 5.8, a ding on the answer at 12.",
       SOUNDS,
+      "",
+      "- An effect goes with something that is seen, 3 to 6 in 15 s. Its moment is the start of the scene's clip plus the time in its code (data-at).",
+      "- audio.volume of the music: -4 alone, -18 under a voice. Effects peak at -8 dBFS.",
+      "- aq_audio_analyze then gives -20 to -14 LUFS, no clipping. Below, volumes go up.",
+      "- source takes only kind and sound; start, duration and properties are of the clip.",
+      ...SOUND_LINES,
+      "",
+      "Anything else is a sound of its own: sound.add with manifest and files (topic scene-runtime/sound).",
     ),
   },
   {
@@ -875,7 +870,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "The volume is the property audio.volume (dB) of a clip or of a track, which aq_edit sets; a measure after the change shows what it did.",
       "",
-      'Music and sound effects made by code, with programs to copy: topic "howto/make-sound".',
+      'Music and sound effects that are ready: topic "howto/make-sound".',
     ),
   },
   {

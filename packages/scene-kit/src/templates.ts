@@ -80,6 +80,24 @@ function wrongWith({ type, options, min, max }: TemplateParam, value: unknown): 
 export const templateOf = (id: string): SceneTemplate | undefined =>
   TEMPLATES.find((template) => template.id === id);
 
+/** The params of a template with these values as their defaults, or what is wrong with the values. */
+export function withValues(
+  params: readonly TemplateParam[],
+  values: Readonly<Record<string, unknown>>,
+): { readonly params: readonly TemplateParam[]; readonly issues: readonly TemplateIssue[] } {
+  const issues = Object.entries(values).flatMap(([name, value]) => {
+    const param = params.find((one) => one.id === name);
+    const takes = param
+      ? wrongWith(param, value)
+      : `there is no such param; it has ${params.map((one) => one.id).join(", ")}`;
+    return takes === undefined ? [] : [{ param: name, takes }];
+  });
+  const set = params.map((param) =>
+    Object.hasOwn(values, param.id) ? { ...param, default: values[param.id] } : param,
+  );
+  return { params: set, issues };
+}
+
 export type TemplateScene =
   | {
       readonly ok: true;
@@ -97,14 +115,7 @@ export async function sceneOfTemplate(
   { id, manifest }: SceneTemplate,
   values: Readonly<Record<string, unknown>> = {},
 ): Promise<TemplateScene> {
-  const { params } = manifest;
-  const issues = Object.entries(values).flatMap(([name, value]) => {
-    const param = params.find((one) => one.id === name);
-    const takes = param
-      ? wrongWith(param, value)
-      : `there is no such param; it has ${params.map((one) => one.id).join(", ")}`;
-    return takes === undefined ? [] : [{ param: name, takes }];
-  });
+  const { params, issues } = withValues(manifest.params, values);
   if (issues.length > 0) return { ok: false, issues };
   const { TEMPLATE_FILES } = await import("./templates/files.ts");
   const given = params.find(({ id: one, type }) => type === "text" && Object.hasOwn(values, one));
@@ -115,9 +126,7 @@ export async function sceneOfTemplate(
       ...manifest,
       ...(words !== "" && { name: words }),
       template: id,
-      params: params.map((param) =>
-        Object.hasOwn(values, param.id) ? { ...param, default: values[param.id] } : param,
-      ),
+      params,
     },
     files: TEMPLATE_FILES[id] ?? {},
   };

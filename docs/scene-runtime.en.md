@@ -278,7 +278,7 @@ One `Float32Array` is mono, two of the same length are left and right. Shorter t
 
 The same code, params, seed, rate and length give the same samples: `Math.random` comes from the seed, clocks are fixed. The result is kept, and made again when a file of `sounds/<id>/` or `code/` changes.
 
-- Programs to copy, for background music and for sound effects: `howto/make-sound` in the manual that AI reads (`aq_guide`).
+- Background music and sound effects come with the editor: `sound.add` with `template` puts a copy into the project (`howto/make-sound`).
 - It reads its own folder and `code/`, and no assets.
 - It runs for 60 seconds at most and makes up to 300 seconds.
 - A sound that is not ready does not hold up the preview. One that failed is made again after its code changes.

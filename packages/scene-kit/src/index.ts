@@ -17,4 +17,12 @@ export {
   type TemplateIssue,
   type TemplateScene,
 } from "./templates.ts";
+export {
+  SOUND_TEMPLATES,
+  choicesOf,
+  soundOfTemplate,
+  soundTemplateOf,
+  type SoundTemplate,
+  type TemplateSound,
+} from "./sounds.ts";
 export { fontsOfKit } from "./theme-fonts.ts";

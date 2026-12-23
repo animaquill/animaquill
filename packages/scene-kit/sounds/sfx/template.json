@@ -1,0 +1,16 @@
+{
+  "name": "音效",
+  "group": "effects",
+  "about": "One short sound effect a clip: 转场呼啸 a whoosh for a cut (loudest at 0.4 s), 弹出 a pop, 叮 a ding, 点击 a click, 上升 a riser (loudest at its end), 落地 a landing, 闪光 a sparkle, 打字 typing for as long as its clip.",
+  "by": "kind",
+  "lengths": {
+    "转场呼啸": 1,
+    "弹出": 0.2,
+    "叮": 1.5,
+    "点击": 0.1,
+    "上升": 1.4,
+    "落地": 0.5,
+    "闪光": 1.3,
+    "打字": 2
+  }
+}

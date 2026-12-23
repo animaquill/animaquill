@@ -850,7 +850,7 @@ k = 1080 / min(format.width, format.height)
 
 参数的 `type` 是 `text`、`number`、`color`、`boolean`、`choice` 或 `asset`。片段用 `param.<id>` 赋值，也可以打关键帧。参数的 `id` 要能写进属性路径，只用英文字母、数字、下划线和连字符，否则片段不能给它赋值。
 
-`scene.json` 和 `sound.json` 必填 `name`、`entry` 和 `runtime`，可以写 `description`、`params` 和 `tags`；`scene.json` 还可以写 `template`，说它是从编辑器的哪个场景模板做出来的（模板的 ID，比如 `title-hero`），编辑器凭它提供“换样子”，不影响画面。每个参数必填 `id`、`name` 和 `type`，可以写 `default`、`min`、`max`，`choice` 用 `options` 列出能选的值。
+`scene.json` 和 `sound.json` 必填 `name`、`entry` 和 `runtime`，可以写 `description`、`params` 和 `tags`；`scene.json` 还可以写 `template`，说它是从编辑器的哪个场景模板做出来的（模板的 ID，比如 `title-hero`），编辑器凭它提供“换样子”，不影响画面；`sound.json` 也可以写 `template`（`music` 或 `sfx`），编辑器凭它给片段起名，不影响声音。每个参数必填 `id`、`name` 和 `type`，可以写 `default`、`min`、`max`，`choice` 用 `options` 列出能选的值。
 
 声音和场景一样，放在 `sounds/`，代码生成音频。`outputs` 列出一段程序能产生的多个声音，片段用 `source.output` 选一个。入口要是 `.js` 或 `.mjs` 文件，代码能用什么见[场景运行时](scene-runtime.md#声音)。
 

@@ -26,7 +26,7 @@ import {
   TransitionCurve,
   Value,
 } from "@animaquill/schema";
-import { TEMPLATES } from "@animaquill/scene-kit";
+import { SOUND_TEMPLATES, TEMPLATES } from "@animaquill/scene-kit";
 import { z } from "zod";
 import {
   DEFAULT_TEXTS,
@@ -38,12 +38,23 @@ import {
 } from "./texts/index.ts";
 import type { JsonSchema } from "./types.ts";
 
-/** `scene.add` as AI has it: from a template that comes with the editor, or from files of its own. */
+/** What comes with the editor for an operation, by the operation. */
+const TEMPLATES_OF: Readonly<Record<string, readonly { readonly id: string }[]>> = {
+  "scene.add": TEMPLATES,
+  "sound.add": SOUND_TEMPLATES,
+};
+
+/**
+ * `scene.add` and `sound.add` as AI has them: from a template that comes with the editor, or from
+ * files of its own.
+ */
 function withTemplate(op: Operation): Operation {
+  const templates = TEMPLATES_OF[op.name];
+  if (!templates) return op;
   const params = (op.params as z.ZodObject)
     .partial()
     .extend({
-      template: z.enum(TEMPLATES.map(({ id }) => id)).optional(),
+      template: z.enum(templates.map(({ id }) => id)).optional(),
       params: z.record(z.string(), z.unknown()).optional(),
     })
     .superRefine(({ template, params: values, manifest, files }, context) => {
@@ -59,7 +70,7 @@ function withTemplate(op: Operation): Operation {
         context.addIssue({
           code: "custom",
           path: ["params"],
-          message: "goes with template; the params of a scene of its own are in manifest.params",
+          message: "goes with template; the params of one of its own are in manifest.params",
         });
       }
     });
@@ -69,7 +80,7 @@ function withTemplate(op: Operation): Operation {
 /** The operations AI can use, in the order of the registry. */
 export const AI_OPERATIONS: readonly Operation[] = (OPERATIONS as readonly Operation[])
   .filter((op) => op.ai === "yes")
-  .map((op) => (op.name === "scene.add" ? withTemplate(op) : op));
+  .map(withTemplate);
 
 /** An operation with the parameters it has for AI, or one that AI does not have as it is. */
 export const operationForAi = (name: string): Operation | undefined =>
@@ -248,7 +259,8 @@ function operationsSchema(texts: TextTable): Node {
   });
   const defs = rehome(generated.$defs ?? {}) as Record<string, Node>;
   // Which template it is from: scene.add with `template` says so by itself.
-  if (defs.SceneManifest) withoutParam(defs.SceneManifest, ["template"]);
+  for (const manifest of [defs.SceneManifest, defs.SoundManifest])
+    if (manifest) withoutParam(manifest, ["template"]);
   return {
     type: "array",
     description: textOf(texts, "tools.aq_edit.params.operations"),

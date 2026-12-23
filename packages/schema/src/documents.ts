@@ -271,6 +271,11 @@ export const SoundManifest = z.strictObject({
   ...scriptManifest,
   /** Named results of one program, for example one per kind of effect. */
   outputs: z.array(z.string().min(1)).optional(),
+  /**
+   * The template of the editor it was made from, by its id: the editor then names its clips after
+   * what they play. Nothing it plays depends on this.
+   */
+  template: Id.optional(),
 });
 
 /** scene.json and sound.json as files, which can still have what the format has no more. */
