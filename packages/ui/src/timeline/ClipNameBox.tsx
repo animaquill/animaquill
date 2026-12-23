@@ -17,6 +17,8 @@ export function ClipNameBox({ editor }: { editor: TimelineEditor }) {
   const { renaming, model } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
+  /** What it said when it opened. The name of the clip can change under it, as AI does. */
+  const opened = useRef("");
   // Text, so that it stays the same while nothing moves. In view also where the clip is not.
   const place = useSyncExternalStore(editor.subscribeView, () => {
     const id = editor.getSnapshot().renaming;
@@ -33,6 +35,7 @@ export function ClipNameBox({ editor }: { editor: TimelineEditor }) {
     if (renaming === undefined) return;
     input.current?.focus({ preventScroll: true });
     input.current?.select();
+    opened.current = input.current?.value ?? "";
   }, [renaming]);
 
   const box = renaming === undefined ? undefined : model?.boxes.get(renaming);
@@ -46,7 +49,7 @@ export function ClipNameBox({ editor }: { editor: TimelineEditor }) {
     if (byKey)
       input.current?.closest<HTMLElement>('[role="group"]')?.focus({ preventScroll: true });
     editor.renameClip(undefined);
-    if (name !== undefined) editor.nameClip(box.id, name);
+    if (name !== undefined && name !== opened.current) editor.nameClip(box.id, name);
   };
 
   return (

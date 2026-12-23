@@ -186,6 +186,25 @@ test.describe("the menu of a clip", () => {
     await expect(clips(page).first()).toHaveAttribute("aria-label", /片头底色/);
   });
 
+  test("leaves a name alone that changed under the open box, where nobody typed", async ({
+    page,
+  }) => {
+    const box = panel(page).getByRole("textbox", { name: "片段名字" });
+    await page.keyboard.press("F2");
+    await box.fill("旧名字");
+    await page.keyboard.press("Enter");
+    await expect(clips(page).first()).toHaveAttribute("aria-label", /旧名字/);
+    await page.keyboard.press("F2");
+    await expect(box).toHaveValue("旧名字");
+    // Something else changes it, such as AI: the keyboard stays in the box.
+    await stage(page).dispatchEvent("keydown", { key: "z", code: "KeyZ", ctrlKey: true });
+    await expect(clips(page).first()).not.toHaveAttribute("aria-label", /旧名字/);
+    await expect(box).toBeFocused();
+    await header(page, "音频 1").click();
+    await expect(box).toHaveCount(0);
+    await expect(clips(page).first()).not.toHaveAttribute("aria-label", /旧名字/);
+  });
+
   test("turns it off and on, as Shift+E does", async ({ page }) => {
     await choose(page, clips(page).first(), "停用");
     await expect(clips(page).first()).toHaveAttribute("data-off", "true");
