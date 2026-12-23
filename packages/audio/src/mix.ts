@@ -154,7 +154,9 @@ export class SoundMixer {
     let stream = this.#streams.get(sound.id);
     const elsewhere =
       stream &&
-      (fileFrom + BACK_TOLERANCE < stream.held || fileFrom - stream.read > SKIP_AHEAD_SECONDS);
+      (fileFrom + BACK_TOLERANCE < stream.held ||
+        // Past the end of the file there is nothing to get to: a clip can be longer than its file.
+        (!stream.done && fileFrom - stream.read > SKIP_AHEAD_SECONDS));
     if (!stream || elsewhere) {
       if (stream) this.#end(sound.id);
       stream = await this.#open(sound, fileFrom);

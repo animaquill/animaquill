@@ -85,6 +85,27 @@ describe("the mix of an export", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("reads a sound once also when its clip goes on long after the end of its file", async () => {
+    // Opening it again would also cut off what effects of the clip still give: here, a tail that
+    // goes on over the end of the first piece.
+    const asked: { from: number; to: number }[] = [];
+    const short = chunksOf({ frames: 4.5 * RATE, size: RATE / 10 });
+    const still = (value: number) => ({ kind: "still" as const, value });
+    const reverb = { id: "r", type: "reverb", params: { mix: still(0.6), decay: still(8) } };
+    const plan = planOf([sound({ end: 30, effects: [reverb] })]);
+    const mixer = new SoundMixer(plan, { fileOf: file, read: reader(short, asked) });
+    const store = storeOf(short);
+    const whole = new Float32Array(30 * RATE);
+    new MixEngine(plan, () => store).render(0, whole.length, whole, new Float32Array(whole.length));
+    expect(whole.subarray(10.1 * RATE, 11 * RATE).some((value) => value !== 0)).toBe(true);
+    for (const from of [0, 10, 20]) {
+      const piece = await mixer.mix(from, 10 * RATE);
+      const wantedPiece = whole.subarray(from * RATE, (from + 10) * RATE);
+      expect(piece.getChannelData(0).every((value, at) => value === wantedPiece[at])).toBe(true);
+    }
+    expect(asked).toHaveLength(1);
+  });
+
   it("reads again from where it is asked when that is further back", async () => {
     const asked: { from: number; to: number }[] = [];
     const mixer = new SoundMixer(planOf([sound({ end: 30 })]), {
