@@ -113,6 +113,8 @@ async function newConversation(page: Page) {
 async function openRow(page: Page, text: string) {
   await title(page).click();
   await row(page, text).click();
+  // The one before stays on the screen for a moment.
+  await expect(title(page)).toContainText(text);
 }
 
 test("to one that is idle: it answers in a turn of its own, from whom it says; @ names it", async ({
