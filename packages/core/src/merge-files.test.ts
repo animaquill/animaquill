@@ -365,6 +365,27 @@ describe("code changed in the folder", () => {
     });
   });
 
+  it("keeps code of which the editor only took characters away, when the folder took the file away", () => {
+    const store = open();
+    run(store, "file.write", { path: CODE, text: "x// 44\n" });
+    const base = written(store);
+    run(store, "file.write", { path: CODE, text: "x" });
+    const batch = changesOf(base, (files) => files.delete(CODE));
+    const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
+    expect(store.getState().files[CODE]).toBe("x");
+    expect(result.conflicts).toMatchObject([{ file: CODE, path: ["files", CODE] }]);
+  });
+
+  it("keeps the folder's code of which it only took characters away, when the editor took the file away", () => {
+    const store = open();
+    run(store, "file.write", { path: "code/extra.js", text: "x// 44\n" });
+    const base = written(store);
+    run(store, "file.remove", { path: "code/extra.js" });
+    const batch = changesOf(base, (files) => files.set("code/extra.js", "x"));
+    const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
+    expect(result.conflicts).toMatchObject([{ file: "code/extra.js", theirs: "x" }]);
+  });
+
   it("takes a file away that the editor left as it was", () => {
     const store = open();
     run(store, "file.write", { path: "code/extra.js", text: "export {};\n" });

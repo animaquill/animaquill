@@ -465,6 +465,11 @@ export function randomCommand(
     () => ({ type: "section.add", params: { timeline, duration: "2" } }),
     () => ({ type: "section.remove", params: { timeline, section } }),
     () => ({ type: "section.update", params: { timeline, section, duration: "3" } }),
+    () => ({ type: "section.split", params: { timeline, at: String(random.int(60)) } }),
+    () => ({
+      type: "section.moveBoundary",
+      params: { timeline, section, at: String(1 + random.int(60)) },
+    }),
     () => ({ type: "marker.add", params: { timeline, time: String(random.int(60)) } }),
     () => ({ type: "project.rename", params: { name: `name ${random.int(9)}` } }),
     () => ({
