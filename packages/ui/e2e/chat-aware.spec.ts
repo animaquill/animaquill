@@ -228,6 +228,79 @@ test("another clip in people's hands does not make AI wait; Escape lets go witho
   expect(await startOf(page, "clip_title")).toBe(0);
 });
 
+test("the bar of when an effect works is in people's hands as well while they drag it", async ({
+  page,
+}) => {
+  const update = { op: "effect.update", timeline: "main", clip: "clip_title", effect: "x" };
+  const { sent, go } = await setUp(
+    page,
+    [[read], [edit({ ...update, end: "3.5" })], "你在调，我先不动。"],
+    [1],
+  );
+  const added = await execute(page, {
+    type: "effect.add",
+    params: {
+      timeline: "main",
+      clip: "clip_title",
+      id: "x",
+      type: "brightness",
+      start: "1",
+      end: "2",
+    },
+  });
+  expect(added).toBe(true);
+  const endOf = async () =>
+    (
+      (await clip(page, "clip_title")) as unknown as {
+        effects: Record<string, { end?: string }> | { end?: string }[];
+      }
+    ).effects;
+  const whole = await content(page, "timeline")
+    .getByRole("option", { name: /标题/ })
+    .first()
+    .boundingBox();
+  if (!whole) throw new Error("no clip");
+  await page.mouse.click(whole.x + whole.width / 3, whole.y + whole.height / 2);
+  await page.keyboard.press("u");
+  const row = content(page, "timeline")
+    .getByRole("treeitem", { name: "亮度", exact: true })
+    .first();
+  await expect(row).toBeVisible();
+  // Down to the row of the effect: the wheel over the names of the rows goes up and down.
+  const panel = await content(page, "timeline").boundingBox();
+  const heading = await content(page, "timeline")
+    .getByRole("treeitem", { name: "标题", exact: true })
+    .boundingBox();
+  if (!panel || !heading) throw new Error("no rows of the clip");
+  await page.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2);
+  await expect(async () => {
+    const at = await row.boundingBox();
+    if (at && at.y + 24 < panel.y + panel.height - 20) return;
+    await page.mouse.wheel(0, 60);
+    throw new Error("the row of the effect is below the panel");
+  }).toPass({ intervals: [100], timeout: 15_000 });
+  await send(page, "效果久一点");
+  const bar = await row.boundingBox();
+  if (!bar) throw new Error("no row of the effect");
+  // The end of the bar at the bottom of its row, 2 of the 4 seconds into the clip, goes to 3.
+  const x = (seconds: number) => whole.x + (whole.width * seconds) / 4 - 1;
+  const y = bar.y + 19;
+  await page.mouse.move(x(2), y);
+  await page.mouse.down();
+  await page.mouse.move(x(2.5), y, { steps: 4 });
+  await page.mouse.move(x(3), y, { steps: 4 });
+  await go();
+  await expect(work(page)).toHaveText("等你放手，再改「标题」");
+  await page.waitForTimeout(600);
+  expect(JSON.stringify(await endOf())).toContain('"end":"2"');
+  expect(sent).toHaveLength(2);
+  await page.mouse.up();
+  await expect(chat(page).getByText("你在调，我先不动。")).toBeVisible({ timeout: 15_000 });
+  // What people let go at stays, and AI hears that it is theirs.
+  expect(JSON.stringify(await endOf())).toContain('"end":"3"');
+  expect(JSON.stringify(sent[2]?.messages.at(-1))).toContain("error conflict: the user changed");
+});
+
 test("held for more than ten seconds: AI hears that it is busy and does something else", async ({
   page,
 }) => {

@@ -886,6 +886,8 @@ export class Workbench {
       [
         () => this.timeline.heldObjects,
         () => this.properties.heldObjects,
+        () => this.keyframes.heldObjects,
+        () => this.keyframes.inTimeline.heldObjects,
         () => this.code.heldObjects,
       ],
       () => this.timeline.model?.id,

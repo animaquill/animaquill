@@ -47,6 +47,12 @@
 - “这次任务都允许”记在 `Approvals`：一次运行一个，只在内存。没允许、没回答的不进 `request_id` 缓存。
 - AI 的 `clip.add`、`clip.update` 用不存在的素材，在工具层写入前拒绝（`not-found`）。
 
+## 人和 AI 同时动一处
+
+- 人手里拿着的，AI 等：写工具在排审批和真写之前问宿主 `ToolHost.held()`（`src/hands.ts`），要写的路径（预演得出，只在有东西被拿着时才预演）碰到它就等松手，最多 10 秒，超时返回 `busy`。松手后照常按“看过的修订号”查冲突。
+- 人改了什么告诉 AI：`src/since.ts` 从 `changesSince` 算出改前到改后，跟着下一条消息或下一个工具结果的 `others:` 一行，只说一次（`CallerState.toldAt`）。
+- 跟着消息的那段（`UserEntry.since`）发送时算一次存进去，以后不重算：历史里的字变了，缓存前缀就作废。
+
 ## 手册（`aq_guide`）
 
 - 操作页由登记表和文字表拼成：`ops.<操作>.description`、`fields.<路径>`、`errors.<代码>`；`examples` 只进手册，不进工具清单。

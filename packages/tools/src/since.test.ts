@@ -126,6 +126,23 @@ describe("what goes with the next message", () => {
     expect(text).toContain("- another window changed clip_card");
   });
 
+  it("says who else changed the same on the way, whoever came last", async () => {
+    const { store, said } = await after();
+    setTo(store, "clip_title", "transform.y", -200, aiTask("other"));
+    setTo(store, "clip_title", "transform.y", -180);
+    setTo(store, "clip_logo", "transform.x", 1);
+    setTo(store, "clip_logo", "transform.x", 2, aiTask("other"));
+    const text = said() ?? "";
+    expect(text).toContain(
+      '- the user changed clip_title "标题": properties.transform.y -300→-180 (in between, the conversation "配乐" changed it)',
+    );
+    expect(text).toContain("properties.transform.x 768→2 (in between, the user changed it)");
+    // One that others did not touch says nothing of them.
+    setTo(store, "clip_title", "opacity", 0.5, aiTask("other"));
+    setTo(store, "clip_title", "transform.y", -170);
+    expect(said()).toMatch(/properties\.transform\.y -180→-170$/m);
+  });
+
   it("names ten objects at most, and says how many more", async () => {
     const { store, said } = await after();
     for (let index = 0; index < 13; index += 1) {
@@ -185,6 +202,48 @@ describe("after the project opened again", () => {
     const { store, source } = await reopened(true);
     setTo(store, "clip_title", "transform.y", -300);
     expect(tellSince(source)).toBeUndefined();
+  });
+
+  it("puts what was before and after of one object together, without what came back", async () => {
+    const { store, caller, source } = await after();
+    setTo(store, "clip_title", "transform.y", -180);
+    run(store, "clip.update", { timeline: "main", clip: "clip_title", changes: { name: "大" } });
+    const { changes } = untoldOf(source);
+    const again = ProjectStore.fromUpdates([store.encodeState()]).store as ProjectStore;
+    const back = CallerState.from(JSON.parse(JSON.stringify(caller)));
+    back.carry(again, JSON.parse(JSON.stringify(changes)));
+    const next = { store: again, caller: back, own: (origin: string) => back.own.has(origin) };
+    setTo(again, "clip_title", "opacity", 0.5);
+    run(again, "clip.update", { timeline: "main", clip: "clip_title", changes: { name: "标题" } });
+    const text = tellSince(next) ?? "";
+    expect(text.split("\n")).toHaveLength(2);
+    expect(text).toContain("properties.transform.y -300→-180");
+    expect(text).toContain("properties.opacity ");
+    expect(text).not.toContain("name");
+  });
+
+  it("says who changed it before the project opened again, where another did after", async () => {
+    const { store, caller, source } = await after();
+    setTo(store, "clip_title", "transform.y", -200, aiTask("other"));
+    const { changes } = untoldOf(source);
+    const again = ProjectStore.fromUpdates([store.encodeState()]).store as ProjectStore;
+    const back = CallerState.from(JSON.parse(JSON.stringify(caller)));
+    back.carry(again, JSON.parse(JSON.stringify(changes)));
+    setTo(again, "clip_title", "transform.y", -180);
+    const next = { store: again, caller: back, own: (origin: string) => back.own.has(origin) };
+    expect(tellSince(next)).toBe(
+      `${HEAD}\n- the user changed clip_title "标题": properties.transform.y -300→-180 (in between, the conversation "配乐" changed it)`,
+    );
+  });
+
+  it("says that there may be more where nobody kept anything, once", async () => {
+    const { store, caller } = await after();
+    const again = ProjectStore.fromUpdates([store.encodeState()]).store as ProjectStore;
+    const back = CallerState.from(JSON.parse(JSON.stringify(caller)));
+    back.carry(again, [], undefined, true);
+    const next = { store: again, caller: back, own: () => false };
+    expect(tellSince(next)).toMatch(/^\[From the editor.*\n- the project was opened again.*$/);
+    expect(tellSince(next)).toBeUndefined();
   });
 
   it("goes on without what nobody kept", async () => {

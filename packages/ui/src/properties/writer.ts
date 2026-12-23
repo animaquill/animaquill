@@ -31,7 +31,7 @@ import { Emitter } from "../workbench/emitter.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import type { PreviewedValues, TrialSession } from "./trial.ts";
-import { ownerOf, standsFor, withTrackClips } from "../mixer/track-clip.ts";
+import { objectOfClip, ownerOf, standsFor, withTrackClips } from "../mixer/track-clip.ts";
 
 export type { PreviewedValues } from "./trial.ts";
 
@@ -329,12 +329,7 @@ export class PropertyWriter {
   get heldObjects(): readonly ObjectRef[] {
     const timeline = this.#timeline.model?.id;
     if (this.#dragged.size === 0 || timeline === undefined) return [];
-    return [...this.#dragged.keys()].map((id) => {
-      const owner = ownerOf(id);
-      if ("clip" in owner) return { kind: "clip", id: owner.clip, timeline };
-      if ("track" in owner) return { kind: "track", id: owner.track, timeline };
-      return { kind: "timeline", id: timeline };
-    });
+    return [...this.#dragged.keys()].map((id) => objectOfClip(id, timeline));
   }
 
   /** Goes back to showing what was there before the drag. */

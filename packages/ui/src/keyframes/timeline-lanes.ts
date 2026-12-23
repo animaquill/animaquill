@@ -1,4 +1,5 @@
-import type { ClipNode } from "@animaquill/core";
+import type { ClipNode, ObjectRef } from "@animaquill/core";
+import { objectOfClip } from "../mixer/track-clip.ts";
 import type { LaneKeys } from "../timeline/actions.ts";
 import { RULER_HEIGHT, type RowExtras, type TimelineEditor } from "../timeline/editor.ts";
 import type { Gesture, Pointer } from "../timeline/gestures.ts";
@@ -111,6 +112,13 @@ export class TimelineLanes extends KeyArea implements RowExtras, LaneKeys {
   get holdsDrag(): boolean {
     if (this.#range !== undefined) return true;
     return this.keyframes.preview !== undefined && this.keyframes.isPreviewOf(this);
+  }
+
+  /** The clip whose effect a drag of its bar shows at another time, which AI waits for. */
+  get heldObjects(): readonly ObjectRef[] {
+    const timeline = this.#timeline.model?.id;
+    if (!this.#range || timeline === undefined) return [];
+    return [objectOfClip(this.#range.clip, timeline)];
   }
 
   /* When effects work: a bar in the row of each, see effect-ranges.ts. */

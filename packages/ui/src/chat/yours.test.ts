@@ -44,6 +44,20 @@ describe("what people changed, as the tag over the input box lists it", () => {
     expect(fieldWords(t, "properties.opacity")).toBe("不透明度");
   });
 
+  it("says which conversation changed it on the way, but not that people did themselves", () => {
+    const value = { path: "properties.transform.y", before: "-300", after: "-180" };
+    const also = [
+      { who: "ai", by: { id: "b", name: "配乐", kind: "chat" } },
+      { who: "undo" },
+    ] as const;
+    expect(row({ values: [{ ...value, also }] }).fields).toEqual([
+      { name: "位置 Y", before: "−300", after: "−180", between: "其间「配乐」也改过" },
+    ]);
+    expect(row({ values: [{ ...value, also: [{ who: "undo" }] }] }).fields[0]).not.toHaveProperty(
+      "between",
+    );
+  });
+
   it("says what was removed, added and taken back in a word, and a field without values by its name", () => {
     expect(row({ removed: true, fields: ["start"] })).toMatchObject({ did: "删了", fields: [] });
     expect(row({ added: true })).toMatchObject({ fields: [] });

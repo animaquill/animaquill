@@ -398,21 +398,44 @@ const TITLE_TIMEOUT_MS = 20_000;
 /** Where the window keeps which conversation of a project it had open. */
 const openKey = (project: string) => `chat.open\n${project}`;
 
-/** Where the window keeps what people changed that a conversation was not told yet, see `#noteSince`. */
+/** Where the window keeps what people changed that a conversation was not told yet, see `#keepSince`. */
 const sinceKey = (project: string, chat: string) => `chat.since\n${project}\n${chat}`;
+/** Where it keeps which conversations it has that of, the latest last. */
+const sincesKey = (project: string) => `chat.since\n${project}`;
+/** How many conversations of a project it keeps that of. */
+const KEPT_SINCES = 20;
 /** How long the project rests before the chat looks what people changed. */
 const SINCE_DELAY_MS = 200;
 /** What people did themselves, of what others changed. */
 const YOURS: ReadonlySet<string> = new Set(["user", "undo", "redo"]);
 
-/** What `#noteSince` kept, as far as it can be read. */
-function sinceFrom(
-  kept: string | undefined,
-): { readonly at: string; readonly changes: readonly UntoldChange[] } | undefined {
+/** What a conversation was not told yet, as the window keeps it. */
+interface KeptSince {
+  /** The revision the changes go up to, and the one of the last call of the conversation. */
+  readonly at: string;
+  readonly lastCall: string;
+  readonly reopened?: boolean;
+  readonly changes: readonly UntoldChange[];
+}
+
+/** Which conversations the window keeps what they were not told of, as far as it can be read. */
+function sincesFrom(kept: string | undefined): readonly string[] {
+  try {
+    const ids: unknown = JSON.parse(kept || "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What `#keepSince` kept, as far as it can be read. */
+function sinceFrom(kept: string | undefined): KeptSince | undefined {
   if (!kept) return undefined;
   try {
-    const { at, changes } = JSON.parse(kept) as Record<string, unknown>;
-    if (typeof at !== "string" || !Array.isArray(changes)) return undefined;
+    const { at, lastCall, reopened, changes } = JSON.parse(kept) as Record<string, unknown>;
+    if (typeof at !== "string" || typeof lastCall !== "string" || !Array.isArray(changes)) {
+      return undefined;
+    }
     const fits = changes.every(
       (each: Partial<UntoldChange> | null) =>
         typeof each?.who === "string" &&
@@ -421,7 +444,9 @@ function sinceFrom(
         Array.isArray(each.fields) &&
         Array.isArray(each.values),
     );
-    return fits ? { at, changes: changes as UntoldChange[] } : undefined;
+    return fits
+      ? { at, lastCall, reopened: reopened === true, changes: changes as UntoldChange[] }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -679,26 +704,34 @@ export class ChatSession {
 
   #stopSince = () => {};
   #sinceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The project as it opened: what changed since then, any conversation can be told with values. */
+  #opened: { readonly at: string; readonly state: ProjectState } | undefined;
+  /**
+   * What the conversations that the window has not read (yet, or any more) were told last: what
+   * changes until people open one goes on being counted for it, also over the next reload.
+   */
+  readonly #asleep = new Map<string, CallerState>();
+  /** The conversations the window keeps in its memory what they were not told of, see `#keepSince`. */
+  #keptSinces: readonly string[] = [];
 
   /** What `untoldOf` needs for a conversation, on the project it is of while that is open. */
   #sourceOf(run: Run): UntoldSource | undefined {
-    const project = this.#project;
-    if (!project || project.key !== run.project) return undefined;
-    const { caller } = run;
-    return {
-      store: project.store,
-      caller,
-      own: (origin) => caller.own.has(origin),
-      whoIs: this.#whoIs(run),
-    };
+    return this.#project?.key === run.project ? this.#sourceFor(run.id, run.caller) : undefined;
+  }
+
+  #sourceFor(id: string, caller: CallerState): UntoldSource | undefined {
+    const store = this.#project?.store;
+    return (
+      store && { store, caller, own: (origin) => caller.own.has(origin), whoIs: this.#whoIs(id) }
+    );
   }
 
   /** Another conversation of the window by its name, or an AI tool on this computer. */
-  #whoIs(run: Run): NonNullable<ToolHost["whoIs"]> {
+  #whoIs(id: string): NonNullable<ToolHost["whoIs"]> {
     return (origin) => {
       const chat = origin.startsWith("ai:") ? this.chatOfTask(origin.slice(3)) : undefined;
       if (chat) {
-        return chat.id === run.id ? undefined : { id: chat.id, name: chat.title, kind: "chat" };
+        return chat.id === id ? undefined : { id: chat.id, name: chat.title, kind: "chat" };
       }
       return this.#options.whoIs?.(origin);
     };
@@ -707,24 +740,92 @@ export class ChatSession {
   /** Looks what people changed once the project rests, for all conversations of the window. */
   #lookSoon(): void {
     clearTimeout(this.#sinceTimer);
-    this.#sinceTimer = setTimeout(() => {
-      for (const run of this.#runs.values()) this.#noteSince(run);
-    }, SINCE_DELAY_MS);
+    this.#sinceTimer = setTimeout(() => this.#noteSinces(), SINCE_DELAY_MS);
+  }
+
+  #noteSinces(): void {
+    for (const run of this.#runs.values()) this.#noteSince(run);
+    for (const [id, caller] of this.#asleep) this.#keepSince(id, caller);
   }
 
   /**
-   * What others changed since a conversation was told last: shown over the input box as far as
-   * people did it, and kept with the window, so that after a reload, when the revisions of the
-   * project are new, the next message still says it with its values.
+   * What others changed since a conversation was told last, kept with the window, so that after a
+   * reload, when the revisions of the project are new, the next message still says it with its
+   * values. Also where nothing changed: it says that what changes from then on is all there is.
    */
+  #keepSince(id: string, caller: CallerState): readonly UntoldChange[] | undefined {
+    const project = this.#project?.key;
+    const source = this.#sourceFor(id, caller);
+    if (!source || project === undefined || caller.lastCall === undefined) return undefined;
+    const { changes, reopened } = untoldOf(source);
+    const kept: KeptSince = {
+      at: source.store.revisionId,
+      lastCall: caller.lastCall,
+      ...(reopened && { reopened }),
+      changes,
+    };
+    this.#options.memory?.write(sinceKey(project, id), JSON.stringify(kept));
+    if (!this.#keptSinces.includes(id)) {
+      const oldest =
+        this.#keptSinces.length < KEPT_SINCES
+          ? undefined
+          : this.#keptSinces.find((each) => !this.#runs.has(each));
+      if (oldest !== undefined) this.#forgetSince(oldest);
+      this.#setKeptSinces([...this.#keptSinces, id]);
+    }
+    return changes;
+  }
+
+  #setKeptSinces(ids: readonly string[]): void {
+    this.#keptSinces = ids;
+    const project = this.#project?.key;
+    if (project !== undefined) {
+      this.#options.memory?.write(sincesKey(project), JSON.stringify(ids));
+    }
+  }
+
+  /** Nothing is counted for a conversation any more: it is gone, or there are too many. */
+  #forgetSince(id: string): void {
+    this.#asleep.delete(id);
+    if (!this.#keptSinces.includes(id)) return;
+    this.#setKeptSinces(this.#keptSinces.filter((each) => each !== id));
+    const project = this.#project?.key;
+    if (project !== undefined) this.#options.memory?.write(sinceKey(project, id), "");
+  }
+
+  /** The project opened: what the window kept of its conversations goes on from there. */
+  #wakeSinces(project: string, store: ProjectStore): void {
+    this.#opened = { at: store.revisionId, state: store.getState() };
+    this.#keptSinces = sincesFrom(this.#options.memory?.read(sincesKey(project)));
+    for (const id of this.#keptSinces) {
+      const kept = sinceFrom(this.#options.memory?.read(sinceKey(project, id)));
+      if (!kept) continue;
+      const caller = new CallerState();
+      caller.lastCall = kept.lastCall;
+      // Closed and opened again in this page, it can still be the project it was.
+      const same = store.revisionOf(kept.at) !== undefined;
+      caller.carry(store, kept.changes, same ? { at: kept.at } : this.#opened, kept.reopened);
+      this.#asleep.set(id, caller);
+    }
+  }
+
+  /**
+   * Where a conversation read again goes on being told what others changed: from where the window
+   * left it. Without that, as in a new tab, from the project as it opened, and it hears that there
+   * may be more; where another window went on with it since, from now on.
+   */
+  #goOnTelling(tools: CallerState, before: CallerState | undefined): void {
+    const store = this.#project?.store;
+    if (!store || tools.lastCall === undefined) return;
+    if (before && tools.goOnFrom(before)) return;
+    if (store.revisionOf(tools.lastCall) !== undefined) return;
+    tools.carry(store, [], before ? undefined : this.#opened, true);
+  }
+
+  /** Shows over the input box what people changed themselves, of what a conversation was not told. */
   #noteSince(run: Run): void {
-    const source = this.#sourceOf(run);
-    if (!source || (run.caller.lastCall === undefined && run.caller.toldAt === undefined)) return;
-    const { changes } = untoldOf(source);
-    this.#options.memory?.write(
-      sinceKey(run.project as string, run.id),
-      changes.length > 0 ? JSON.stringify({ at: source.store.revisionId, changes }) : "",
-    );
+    const changes = run.project === this.#project?.key && this.#keepSince(run.id, run.caller);
+    if (!changes) return;
     const yours = changes.filter(({ who }) => YOURS.has(who));
     if (JSON.stringify(yours) === JSON.stringify(run.fields.since)) return;
     this.#update(run, { since: yours });
@@ -869,8 +970,12 @@ export class ChatSession {
       clearInterval(this.#roomTimer);
       room.close();
     }
+    this.#asleep.clear();
+    this.#keptSinces = [];
+    this.#opened = undefined;
     this.#shown = undefined;
     this.#project = project;
+    if (project) this.#wakeSinces(project.key, project.store);
     this.#stopSince();
     if (project) this.#stopSince = project.store.subscribe(() => this.#lookSoon());
     if (project && this.#options.post) this.#enter(this.#options.post, project.key);
@@ -887,6 +992,7 @@ export class ChatSession {
    */
   #retire(run: Run): void {
     this.#runs.delete(run.id);
+    if (run.caller.lastCall !== undefined) this.#asleep.set(run.id, run.caller);
     this.#handBack(run);
     this.#serveSoon();
     run.conversation.stop();
@@ -950,13 +1056,8 @@ export class ChatSession {
     show = true,
   ): Run {
     const tools = caller === undefined ? new CallerState() : CallerState.from(caller);
-    if (this.#project && id !== undefined && tools.lastCall !== undefined) {
-      const { store, key } = this.#project;
-      const told = sinceFrom(this.#options.memory?.read(sinceKey(key, id)));
-      const known = (revision: string) => store.revisionOf(revision) !== undefined;
-      // Opened again: its revisions say nothing of before, what the window kept does.
-      if (told) tools.carry(store, told.changes, known(told.at) ? told.at : undefined);
-      else if (!known(tools.lastCall)) tools.carry(store, []);
+    if (id !== undefined) {
+      this.#goOnTelling(tools, this.#runs.get(id)?.caller ?? this.#asleep.get(id));
     }
     const conversation = new Conversation({
       entries,
@@ -1056,6 +1157,7 @@ export class ChatSession {
     }
     made = run;
     this.#runs.set(chatId, run);
+    this.#asleep.delete(chatId);
     this.#mark(run, entries, false);
     run.fields = { ...run.fields, paused: this.#pausedOf(run) };
     if (show) this.#show(run);
@@ -1202,7 +1304,7 @@ export class ChatSession {
         taskStart: () => this.#started.get(task),
         ...(listen && { listen: (request: ListenRequest) => listen(request, signal) }),
         agents: this.#agentsOf(run),
-        whoIs: this.#whoIs(run),
+        whoIs: this.#whoIs(run.id),
         ...(this.#options.held && { held: this.#options.held }),
         // The line of its work says that it waits for people to let go.
         waiting: (objects) => conversation.setWaits(objects?.[0]),
@@ -1344,7 +1446,7 @@ export class ChatSession {
 
   /** Writes what any conversation of the window waits to write. */
   async flush(): Promise<void> {
-    for (const run of this.#runs.values()) this.#noteSince(run);
+    this.#noteSinces();
     await Promise.all([...this.#runs.values()].map((run) => this.#flushRun(run)));
   }
 
@@ -1758,6 +1860,7 @@ export class ChatSession {
       } else this.#refresh();
     }
     this.drafts.clear(project, id);
+    this.#forgetSince(id);
     // What other windows said of it, left for it, or wait for it to be idle for goes with it.
     await this.#room?.forget(id).catch(() => {});
     await this.#chats.remove(project, id).catch((error: unknown) => {
@@ -2952,6 +3055,7 @@ export class ChatSession {
   #goneElsewhere(room: AgentRoom, id: string): void {
     const run = this.#runs.get(id);
     if (this.#room !== room) return;
+    this.#forgetSince(id);
     if (run) {
       this.#runs.delete(id);
       run.gone = true;

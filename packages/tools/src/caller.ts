@@ -137,6 +137,8 @@ export class CallerState {
   toldAt: RevisionId | undefined;
   /** What others changed that it was not told before the project opened again, see `carry`. */
   carried: readonly UntoldChange[] = [];
+  /** Nobody knows what changed before the project opened again, see `carry`. */
+  reopened = false;
   readonly #results = new Map<string, { readonly call: string; readonly result: ToolResult }>();
   readonly #cursors = new Map<string, Cursor>();
   #cursorCount = 0;
@@ -204,6 +206,7 @@ export class CallerState {
   /** The caller was told of what others changed up to a revision: never one before what it was told. */
   told(store: ProjectStore, at: RevisionId): void {
     this.carried = [];
+    this.reopened = false;
     const last = this.toldAt === undefined ? undefined : store.revisionOf(this.toldAt);
     const now = store.revisionOf(at);
     if (last === undefined || now === undefined || now >= last) this.toldAt = at;
@@ -211,13 +214,40 @@ export class CallerState {
 
   /**
    * The project opened again: what others changed before that and the caller was not told, as the
-   * host kept it. What they change from here on is told with it, or from `at`, up to where the host
-   * kept it, where the project is still the one it was.
+   * host kept it. What they change from `from` on is told with it: the project as it opened, or up
+   * to where the host kept it, where the project is still the one it was. `reopened` where the
+   * host kept nothing: then the caller hears that there may be more.
    */
-  carry(store: ProjectStore, changes: readonly UntoldChange[], at = store.revisionId): void {
+  carry(
+    store: ProjectStore,
+    changes: readonly UntoldChange[],
+    from: { readonly at: RevisionId; readonly state?: ProjectState } = {
+      at: store.revisionId,
+      state: store.getState(),
+    },
+    reopened = false,
+  ): void {
     this.carried = changes;
-    this.toldAt = at;
-    if (at === store.revisionId) this.keepState(at, store.getState());
+    this.reopened = reopened;
+    this.toldAt = from.at;
+    if (from.state) this.keepState(from.at, from.state);
+  }
+
+  /**
+   * Goes on from what another one of the same conversation was told and what it kept to compare
+   * with. False where the calls of this one were made elsewhere since, as in another window: what
+   * it was told there, nobody knows here.
+   */
+  goOnFrom(before: CallerState): boolean {
+    // Revisions of one open project have one epoch and count up, see `RevisionId`.
+    const [epoch, count] = partsOf(this.lastCall);
+    const [known, upTo] = partsOf(before.lastCall);
+    if (epoch !== known || count > upTo) return false;
+    this.carried = before.carried;
+    this.reopened = before.reopened;
+    this.toldAt = before.toldAt ?? before.lastCall;
+    for (const [revision, state] of before.#states) this.keepState(revision, state);
+    return true;
   }
 
   /** The latest project kept from before a revision, and not from before another one. */
@@ -366,6 +396,11 @@ export class CallerState {
     return cursor;
   }
 }
+
+const partsOf = (revision: RevisionId = ""): readonly [epoch: string, count: number] => {
+  const at = revision.lastIndexOf(":");
+  return [revision.slice(0, Math.max(at, 0)), Number(revision.slice(at + 1))];
+};
 
 /** Whether every line of a file was read, of the text it has now. */
 export function readWhole(seen: FileSeen | undefined, hash: string, lines: number): boolean {

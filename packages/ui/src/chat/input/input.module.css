@@ -578,6 +578,10 @@
   font-weight: 500;
 }
 
+.sinceBetween {
+  display: block;
+}
+
 .narrowOnly {
   display: none;
 }

@@ -1,6 +1,6 @@
 import type { ProjectState } from "@animaquill/core";
 import { BUILT_IN_PROPERTIES } from "@animaquill/schema";
-import type { OtherChange, UntoldChange } from "@animaquill/tools";
+import type { FieldValue, OtherChange, UntoldChange } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { textOf } from "../properties/names.ts";
 import { fieldName } from "./change-line.ts";
@@ -74,7 +74,26 @@ export interface YoursRow {
     readonly name: string;
     readonly before?: string;
     readonly after?: string;
+    /** Who else changed it on the way: "其间「配乐」也改过". */
+    readonly between?: string;
   }[];
+}
+
+/** Who changed something, in a word: people are "你", a conversation goes by its name. */
+const whoName = (t: TFunction, { who, by }: Pick<OtherChange, "who" | "by">): string =>
+  ["user", "undo", "redo"].includes(who)
+    ? t("chat.yours.you")
+    : who === "ai" && by
+      ? `「${by.name}」`
+      : t(`chat.yours.who.${who}`, { defaultValue: t("chat.yours.who.window") });
+
+/** The others that changed the same on the way, but for people themselves. */
+function betweenWords(t: TFunction, also: FieldValue["also"]): string | undefined {
+  const names = (also ?? [])
+    .filter(({ who }) => who === "ai" || who === "folder" || who === "window")
+    .map((one) => whoName(t, one));
+  const who = [...new Set(names)].join("、");
+  return who === "" ? undefined : t("chat.yours.between", { who, ...asText });
 }
 
 /** One object people changed, as the list of the tag has it. */
@@ -98,7 +117,8 @@ export function yoursRow(
     change.removed || change.added
       ? []
       : [
-          ...change.values.map(({ path, before, after, keys }) => {
+          ...change.values.map(({ path, before, after, keys, also }) => {
+            const between = betweenWords(t, also);
             const from = keys === undefined ? shown(before) : undefined;
             const to = keys === undefined ? shown(after) : t("chat.yours.keys");
             return {
@@ -106,6 +126,7 @@ export function yoursRow(
               // Where a track or a section is among the others reads as words for AI only.
               ...(from !== undefined && path !== "position" && { before: from }),
               ...(to !== undefined && path !== "position" && { after: to }),
+              ...(between !== undefined && { between }),
             };
           }),
           ...change.fields
@@ -140,11 +161,7 @@ export function conflictLine(t: TFunction, data: unknown): string {
   const changes = objectsIn(data) as readonly OtherChange[];
   const [first] = changes;
   if (!first) return t("chat.yours.conflict");
-  const who = ["user", "undo", "redo"].includes(first.who)
-    ? t("chat.yours.you")
-    : first.who === "ai" && first.by
-      ? `「${first.by.name}」`
-      : t(`chat.yours.who.${first.who}`, { defaultValue: t("chat.yours.who.window") });
+  const who = whoName(t, first);
   const object = first.name ? `「${first.name}」` : t(`chat.kinds.${first.kind}`);
   const values = { who, object, count: changes.length, ...asText };
   if (changes.length > 1) return t("chat.yours.conflictMany", values);

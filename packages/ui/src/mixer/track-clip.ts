@@ -1,4 +1,10 @@
-import { MASTER_CLIP, effectStates, type ClipState, type PropertyOwner } from "@animaquill/core";
+import {
+  MASTER_CLIP,
+  effectStates,
+  type ClipState,
+  type ObjectRef,
+  type PropertyOwner,
+} from "@animaquill/core";
 import { formatTime, type PropertyValue } from "@animaquill/schema";
 import { frameTime } from "../timeline/frames.ts";
 import type { ClipBox, Row, TimelineModel } from "../timeline/model.ts";
@@ -39,6 +45,14 @@ export function ownerOf(clip: string): PropertyOwner {
   if (clip === MASTER_CLIP) return { master: true };
   const track = trackOfClip(clip);
   return track === undefined ? { clip } : { track };
+}
+
+/** The object of the project whose properties a clip has: itself, or what it stands for. */
+export function objectOfClip(clip: string, timeline: string): ObjectRef {
+  const owner = ownerOf(clip);
+  if ("clip" in owner) return { kind: "clip", id: owner.clip, timeline };
+  if ("track" in owner) return { kind: "track", id: owner.track, timeline };
+  return { kind: "timeline", id: timeline };
 }
 
 /** Where an effect of a clip is, for the commands of effects: on the clip, its track or the master. */

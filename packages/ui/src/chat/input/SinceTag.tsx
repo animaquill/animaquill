@@ -144,13 +144,14 @@ function List(props: {
             {object}
             {did !== undefined && <span className={styles.sinceDid}>{did}</span>}
           </div>
-          {fields.slice(0, FIELDS).map(({ name, before, after }) => (
+          {fields.slice(0, FIELDS).map(({ name, before, after, between }) => (
             <div key={name} className={styles.sinceField}>
               <span>{name}</span>
               {!bare && after !== undefined && (
                 <span className={styles.sinceValue}>
                   {before !== undefined && `${before} → `}
                   <strong>{after}</strong>
+                  {between !== undefined && <span className={styles.sinceBetween}>{between}</span>}
                 </span>
               )}
             </div>

@@ -39,14 +39,20 @@ export interface FieldValue {
   readonly after?: string;
   /** Which keys of an animation came, went and changed, where both were animations. */
   readonly keys?: string;
+  /** Who else changed it between `before` and `after`: the change is not all of whoever it is of. */
+  readonly also?: readonly Who[];
 }
 
 /** What others did to one object since the caller was told, with the values. */
 export interface UntoldChange extends OtherChange {
   /** The fields whose values are known. `fields` names all of them. */
   readonly values: readonly FieldValue[];
-  /** For files. */
-  readonly lines?: { readonly added: number; readonly removed: number };
+  /** For files, with who else changed it on the way as `FieldValue.also` has it. */
+  readonly lines?: {
+    readonly added: number;
+    readonly removed: number;
+    readonly also?: readonly Who[];
+  };
 }
 
 export interface Untold {
@@ -54,6 +60,8 @@ export interface Untold {
   readonly changes: readonly UntoldChange[];
   /** The record of changes does not go back far enough: there were more than it holds. */
   readonly tooMany?: true;
+  /** The project was opened again since, and nobody here knows what changed before that. */
+  readonly reopened?: true;
 }
 
 /** How many objects a text names, and how many fields of each. */
@@ -145,11 +153,14 @@ export const isOthers =
 
 /** What one of them did to one object, as it is put together. */
 interface Group {
+  readonly words: string;
   readonly by: Who;
   readonly ref: ObjectRef;
   /** Everywhere it wrote, and of that where nobody wrote after it: the values now are its own. */
   readonly wrote: Map<string, Path>;
   readonly last: Set<string>;
+  /** Who else wrote a place before it did, by the words for them. */
+  readonly also: Map<string, ReadonlyMap<string, Who>>;
   latest: number;
 }
 
@@ -162,7 +173,12 @@ export interface UntoldSource {
 }
 
 /** What others changed since the caller was told last, as one change for each object and each of them. */
-export function untoldOf({ store, caller, own, whoIs }: UntoldSource): Untold {
+export function untoldOf(source: UntoldSource): Untold {
+  const found = changedSince(source);
+  return source.caller.reopened ? { ...found, reopened: true } : found;
+}
+
+function changedSince({ store, caller, own, whoIs }: UntoldSource): Untold {
   const since = caller.toldAt ?? caller.lastCall;
   const from = since === undefined ? undefined : store.revisionOf(since);
   // Nothing was ever told, or the project was opened again and nobody kept what changed before.
@@ -176,6 +192,7 @@ export function untoldOf({ store, caller, own, whoIs }: UntoldSource): Untold {
   /** Who wrote each place last: what it is now is theirs. */
   const last = new Map<string, Group>();
   const firsts = new Map<string, number>();
+  const writers = new Map<string, Map<string, Who>>();
   for (const change of changes) {
     if (!others(change)) {
       for (const path of change.paths) {
@@ -192,10 +209,12 @@ export function untoldOf({ store, caller, own, whoIs }: UntoldSource): Untold {
       const object = objectKey(ref);
       const key = `${words}\n${object}`;
       const group: Group = groups.get(key) ?? {
+        words,
         by,
         ref,
         wrote: new Map(),
         last: new Set(),
+        also: new Map(),
         latest: 0,
       };
       groups.set(key, group);
@@ -205,6 +224,9 @@ export function untoldOf({ store, caller, own, whoIs }: UntoldSource): Untold {
       last.set(place, group);
       group.last.add(place);
       group.wrote.set(place, path);
+      const all = writers.get(place) ?? new Map<string, Who>();
+      writers.set(place, all.set(words, by));
+      group.also.set(place, all);
       if (!firsts.has(object)) firsts.set(object, change.revision);
     }
   }
@@ -262,9 +284,36 @@ function changeOf(group: Group, before: ProjectState, now: ProjectState): Untold
   // Of what somebody else wrote after it, only that it changed it: the value now is theirs.
   const mine = differ.flatMap(([place, path]) => (group.last.has(place) ? [path] : []));
   const [change] = describeChanges(before, now, mine);
-  const values = (change?.fields ?? []).map((value) => withKeys(value, ref, before, now));
-  return { ...base, fields, values, ...(change?.lines && { lines: change.lines }) };
+  const values = (change?.fields ?? []).map((value) => ({
+    ...withKeys(value, ref, before, now),
+    ...alsoOf(group, value.path),
+  }));
+  return {
+    ...base,
+    fields,
+    values,
+    ...(change?.lines && { lines: { ...change.lines, ...alsoOf(group) } }),
+  };
 }
+
+/** Who else wrote what a value is of, or anything of the object, before this group wrote it last. */
+function alsoOf({ words, ref, wrote, last, also }: Group, value?: string) {
+  const others = new Map<string, Who>();
+  for (const place of last) {
+    const path = wrote.get(place) as Path;
+    const field = path.slice(ref.kind === "project" ? 1 : path.indexOf(ref.id) + 1).join(".");
+    if (value !== undefined && !isWithin(value, field) && !isWithin(field, value)) continue;
+    for (const [who, by] of also.get(place) ?? []) if (who !== words) others.set(who, by);
+  }
+  return others.size === 0 ? undefined : { also: [...others.values()] };
+}
+
+/** Whether what a value is named by is of a field: the same, or a part of it. */
+const isWithin = (value: string, field: string): boolean =>
+  value === field ||
+  value.startsWith(`${field}.`) ||
+  // Where a track or a section is among the others, see `describeChanges`.
+  (field === "order" && value === "position");
 
 const isAnimated = (value: unknown): value is Animation =>
   typeof value === "object" && value !== null && isAnimation(value as never);
@@ -336,25 +385,84 @@ function withCarried(
       left.push(old);
       continue;
     }
-    const again = new Map(old.values.map(({ path, before }) => [path, before]));
+    const again = new Map(old.values.map((value) => [value.path, value]));
     const written = new Set(later.flatMap((each) => each.values.map(({ path }) => path)));
     fresh = fresh.flatMap((each) => {
       if (objectOf(each) !== key) return [each];
       const values = each.values.flatMap((value) => {
-        if (!again.has(value.path)) return [value];
-        const before = again.get(value.path);
+        const first = again.get(value.path);
+        if (!first) return [value];
+        const { before } = first;
         if (before === value.after) return [];
-        return [{ ...value, ...(before !== undefined && { before }) }];
+        const also = othersThan(each, [old, ...(first.also ?? []), ...(value.also ?? [])]);
+        return [{ ...value, ...(before !== undefined && { before }), ...also }];
       });
       const back = each.values.length > 0 && values.length === 0;
-      return back ? [] : [{ ...each, values }];
+      return back ? [] : [{ ...each, values, fields: fieldsLeft(each, values) }];
     });
     const values = old.values.filter(({ path }) => !written.has(path));
-    if (values.length === 0 && old.values.length > 0) continue;
+    const fields = fieldsLeft(old, values);
+    if (fields.length === 0 && values.length === 0 && old.fields.length > 0) continue;
     const known = nameOf(now, refOf(old));
-    left.push({ ...old, values, ...(known !== undefined && known !== "" && { name: known }) });
+    left.push({
+      ...old,
+      values,
+      fields,
+      ...(known !== undefined && known !== "" && { name: known }),
+    });
   }
-  return [...fresh, ...left];
+  return together([...fresh, ...left]);
+}
+
+/** The fields of a change once some of its values went: without those that nothing is left of. */
+const fieldsLeft = (change: UntoldChange, values: readonly FieldValue[]): readonly string[] =>
+  change.fields.filter(
+    (field) =>
+      values.some(({ path }) => isWithin(path, field)) ||
+      !change.values.some(({ path }) => isWithin(path, field)),
+  );
+
+/** Everyone of a list but whoever a change is of, each once. */
+function othersThan(change: Who, all: readonly Who[]): Pick<FieldValue, "also"> {
+  const words = whoWords(change);
+  const others = new Map(
+    all.map(({ who, by, of }): [string, Who] => {
+      const one = { who, ...(by && { by }), ...(of && { of }) };
+      return [whoWords(one), one];
+    }),
+  );
+  others.delete(words);
+  return others.size === 0 ? {} : { also: [...others.values()] };
+}
+
+/** What the same one did to the same object before the project opened again and after, as one. */
+function together(changes: readonly UntoldChange[]): readonly UntoldChange[] {
+  const found = new Map<string, UntoldChange>();
+  for (const change of changes) {
+    const key = `${whoWords(change)}\n${objectOf(change)}`;
+    const known = found.get(key);
+    if (!known) {
+      found.set(key, change);
+      continue;
+    }
+    const has = new Set(known.values.map(({ path }) => path));
+    const [one, other] = [known.lines, change.lines];
+    const lines =
+      one && other
+        ? {
+            added: one.added + other.added,
+            removed: one.removed + other.removed,
+            ...othersThan(change, [...(one.also ?? []), ...(other.also ?? [])]),
+          }
+        : (one ?? other);
+    found.set(key, {
+      ...known,
+      fields: [...new Set([...known.fields, ...change.fields])],
+      values: [...known.values, ...change.values.filter(({ path }) => !has.has(path))],
+      ...(lines && { lines }),
+    });
+  }
+  return [...found.values()];
 }
 
 const refOf = ({ kind, id, timeline }: OtherChange): ObjectRef => ({
@@ -370,17 +478,23 @@ function objectWords({ kind, id, name }: OtherChange): string {
   return `${said}${named(id, name)}`;
 }
 
+/** That others changed the same on the way, so that nobody takes `before` for what it was right then. */
+const alsoWords = (also: readonly Who[] | undefined) =>
+  also === undefined ? "" : ` (in between, ${also.map((by) => `${whoWords(by)} it`).join(", ")})`;
+
 /** The fields of a change with their values, or their names alone. */
 function fieldWords(change: UntoldChange, withValues: boolean): string {
-  if (change.lines && withValues) return `+${change.lines.added} -${change.lines.removed} lines`;
+  if (change.lines && withValues) {
+    const { added, removed, also } = change.lines;
+    return `+${added} -${removed} lines${alsoWords(also)}`;
+  }
   const valued = withValues ? change.values : [];
-  const covered = (field: string) =>
-    valued.some(({ path }) => path === field || path.startsWith(`${field}.`)) ||
-    (field === "order" && valued.some(({ path }) => path === "position"));
+  const covered = (field: string) => valued.some(({ path }) => isWithin(path, field));
   const parts = [
-    ...valued.map(({ path, before = "none", after = "none", keys }) =>
-      keys === undefined ? `${path} ${flat(before)}→${flat(after)}` : `${path} keys ${flat(keys)}`,
-    ),
+    ...valued.map(({ path, before = "none", after = "none", keys, also }) => {
+      const what = keys === undefined ? `${flat(before)}→${flat(after)}` : `keys ${flat(keys)}`;
+      return `${path} ${what}${alsoWords(also)}`;
+    }),
     ...change.fields.filter((field) => !covered(field)),
   ];
   const more = parts.length > MAX_FIELDS ? [`and ${parts.length - MAX_FIELDS} more`] : [];
@@ -408,8 +522,8 @@ export function untoldInline(changes: readonly UntoldChange[]): string {
  * off, so only which objects and fields. Nothing where nothing changed.
  */
 export function sinceText(state: ProjectState, untold: Untold, names = false): string | undefined {
-  const { changes, tooMany } = untold;
-  if (changes.length === 0 && !tooMany) return undefined;
+  const { changes, tooMany, reopened } = untold;
+  if (changes.length === 0 && !tooMany && !reopened) return undefined;
   const lines = changes.slice(0, MAX_TOLD).map((change) => {
     const who = whoWords(change);
     const what = objectWords(change);
@@ -428,6 +542,11 @@ export function sinceText(state: ProjectState, untold: Untold, names = false): s
     ...lines,
     ...(changes.length > MAX_TOLD ? [`- and ${changes.length - MAX_TOLD} more objects`] : []),
     ...(tooMany ? ["- more changes than the editor keeps track of"] : []),
+    ...(reopened
+      ? [
+          "- the project was opened again since then, and what changed before that is not known here: what you read of it earlier may be out of date",
+        ]
+      : []),
   ].join("\n");
 }
 

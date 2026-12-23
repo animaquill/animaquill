@@ -46,6 +46,7 @@ import {
   type Lane,
 } from "./lanes.ts";
 import { RETIME_PAD, type ShownHandle } from "./area.ts";
+import { effectOfLane } from "./effect-ranges.ts";
 import { handlePoint, type CurvePoint } from "./handles.ts";
 import { KeySelection, type KeyRef } from "./selection.ts";
 
@@ -2381,6 +2382,71 @@ describe("keys on the timeline", () => {
     });
     return { ...setting, box, lane, at, inTimeline };
   }
+
+  it("the clip whose effect works at another time while its bar is dragged is held, until it is let go", async () => {
+    const { store, timeline, inTimeline, main } = await opened();
+    const params = {
+      timeline: "main",
+      clip: "a",
+      id: "x",
+      type: "brightness",
+      start: "1",
+      end: "2",
+    };
+    expect(store.execute({ type: "effect.add", params }).ok).toBe(true);
+    const bar = inTimeline.lanes.find((one) => effectOfLane(one) !== undefined);
+    if (!bar) throw new Error("no row of the effect");
+    // The end of the bar: the clip starts at 1 and the effect works up to 2 seconds of it.
+    const grab = (seconds: number): Pointer => ({
+      x: timeline.xAt(seconds),
+      y: inTimeline.screenY(bar.top) + bar.keyHeight - 5,
+      shift: false,
+      alt: false,
+      mod: false,
+    });
+    const held = [{ kind: "clip", id: "a", timeline: "main" }];
+    timeline.press(grab(3));
+    expect(inTimeline.heldObjects).toEqual([]);
+    timeline.drag(grab(4));
+    expect(inTimeline.heldObjects).toEqual(held);
+    expect(main().clips["a"]?.effects?.["x"]?.end).toBe("2");
+    timeline.release(grab(4));
+    expect(inTimeline.heldObjects).toEqual([]);
+    expect(main().clips["a"]?.effects?.["x"]?.end).toBe("3");
+    timeline.press(grab(4));
+    timeline.drag(grab(5));
+    expect(inTimeline.heldObjects).toEqual(held);
+    timeline.cancelDrag();
+    expect(inTimeline.heldObjects).toEqual([]);
+  });
+
+  it("the clips of keys that move are held, also with too many keys to show in the picture", async () => {
+    const { addClip, keyframes, timeline, at, inTimeline, edit, writer, savedTimes } =
+      await opened();
+    addClip("long", 10, 200);
+    const many = Array.from({ length: 2001 }, (_, index) => ({
+      time: `${index}/30`,
+      value: index,
+    }));
+    edit({ owner: { clip: "long" }, path: X, op: "putKeys", keys: many });
+    keyframes.select(
+      KeySelection.of([
+        { clip: "a", path: X, time: "2" },
+        ...savedTimes("long", X).map((time) => ({ clip: "long", path: X, time })),
+      ]),
+    );
+    keyframes.toggleOpen("a/group:position");
+    const from = at(1 + 2, laneOf("a", X));
+    timeline.press(from);
+    expect(keyframes.heldObjects).toEqual([]);
+    timeline.drag({ ...from, x: from.x + 30 });
+    timeline.drag({ ...from, x: from.x + 60 });
+    expect(writer.heldObjects).toEqual([]);
+    expect(keyframes.heldObjects.map(({ id }) => id).toSorted()).toEqual(["a", "long"]);
+    timeline.cancelDrag();
+    expect(keyframes.heldObjects).toEqual([]);
+    expect(inTimeline.heldObjects).toEqual([]);
+  });
 
   it("a clip has what it can animate, and something without any has nothing to open", async () => {
     const { keyframes, timeline, store, video } = await opened();

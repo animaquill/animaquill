@@ -23,6 +23,7 @@ import {
   type KeyEase,
   type ListRange,
   type ObjectNode,
+  type ObjectRef,
   type ProjectState,
   type ProjectStore,
   type ClipPropertyEdit,
@@ -100,7 +101,13 @@ import { animationIn, hasKeyAt } from "./tables.ts";
 import { TimelineLanes } from "./timeline-lanes.ts";
 import { KeyframesView } from "./view.ts";
 import { VolumeLines } from "./volume-lines.ts";
-import { standsFor, trackClipId, trackOfClip, withTrackClip } from "../mixer/track-clip.ts";
+import {
+  objectOfClip,
+  standsFor,
+  trackClipId,
+  trackOfClip,
+  withTrackClip,
+} from "../mixer/track-clip.ts";
 import { nameOfTrack } from "../mixer/names.ts";
 
 const REMEMBER_DELAY_MS = 300;
@@ -415,6 +422,19 @@ export class KeyframeEditor {
 
   get preview(): KeyPreview | undefined {
     return this.#preview;
+  }
+
+  /**
+   * What the selected keys that a drag moves or stretches are of, which AI waits for: from the
+   * drag itself, as too many keys to show in the picture never come to the properties.
+   */
+  get heldObjects(): readonly ObjectRef[] {
+    const timeline = this.model?.id;
+    const { shift, retime } = this.#preview ?? {};
+    if (timeline === undefined || (shift === undefined && retime === undefined)) return [];
+    return [...new Set(this.movingChannels().map(({ clip }) => clip))].map((clip) =>
+      objectOfClip(clip, timeline),
+    );
   }
 
   /** Whether a drag of keys is about something of this area. */

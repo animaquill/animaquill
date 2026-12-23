@@ -2340,6 +2340,126 @@ describe("what people changed since AI last looked", () => {
     expect(said(entries(again.chat)).at(-1)).toContain("name 甲→丙");
   });
 
+  describe("a conversation that did not show over a reload", () => {
+    /** A put the name at "甲" and is not shown any more, B is. */
+    async function away() {
+      const chats = memoryChats();
+      const memory = windowMemory();
+      const { chat, fake, first } = setup({ chats, memory });
+      fake({ fake: [{ calls: [status] }, { calls: [rename("甲")] }, { text: "好" }] });
+      await chat.send("改名");
+      const a = chat.getSnapshot().id as string;
+      chat.newConversation();
+      fake({ fake: [{ text: "好" }] });
+      await chat.send("别的");
+      return { chat, fake, chats, memory, first, a };
+    }
+    /** The page loads again: the same project, whose revisions are new. */
+    async function load(store: ProjectStore, options: { chats: ChatStore; memory: WindowMemory }) {
+      const again = setup(options);
+      const next = ProjectStore.fromUpdates([store.encodeState()]).store as ProjectStore;
+      again.open({ store: next, key: "p1" });
+      again.ai.add("deepseek", "DeepSeek");
+      again.fake({ fake: [{ text: "好" }] });
+      // The one the window had open comes by itself: what people open comes after it.
+      await vi.waitFor(() => expect(entries(again.chat)?.length).toBeGreaterThan(0));
+      return { ...again, store: next };
+    }
+    const tell = async ({ chat }: { readonly chat: ChatSession }, id: string) => {
+      await chat.open(id);
+      await chat.send("接着");
+      return said(entries(chat)).at(-1);
+    };
+
+    it("is told what people changed before it and after, up to what it is now", async () => {
+      const { chat, first, a, chats, memory } = await away();
+      people(first, "乙");
+      await chat.flush();
+      const again = await load(first, { chats, memory });
+      people(again.store, "最后");
+      const text = await tell(again, a);
+      expect(text).toContain("the user changed the project settings: name 甲→最后");
+      expect(text).not.toContain("乙");
+      expect(text).not.toContain("opened again");
+    });
+
+    it("is told with values what people only changed after it", async () => {
+      const { chat, first, a, chats, memory } = await away();
+      await chat.flush();
+      const again = await load(first, { chats, memory });
+      people(again.store, "乙");
+      await again.chat.open(a);
+      expect(again.chat.getSnapshot().since[0]?.values).toEqual([
+        { path: "name", before: "甲", after: "乙" },
+      ]);
+      expect(await tell(again, a)).toContain("name 甲→乙");
+    });
+
+    it("is still told over two reloads without opening it", async () => {
+      const { chat, first, a, chats, memory } = await away();
+      people(first, "乙");
+      await chat.flush();
+      const second = await load(first, { chats, memory });
+      people(second.store, "丙");
+      await second.chat.flush();
+      const third = await load(second.store, { chats, memory });
+      people(third.store, "丁");
+      expect(await tell(third, a)).toContain("name 甲→丁");
+    });
+
+    it("is told once: what a message said is not said again after a reload", async () => {
+      const { first, a, chats, memory, chat } = await away();
+      people(first, "乙");
+      await chat.flush();
+      const again = await load(first, { chats, memory });
+      expect(await tell(again, a)).toContain("甲→乙");
+      again.chat.newConversation();
+      await again.chat.flush();
+      expect(await tell(await load(again.store, { chats, memory }), a)).toBeUndefined();
+    });
+
+    it("hears in a new tab that the project was opened again, with what changed since then", async () => {
+      const { chat, first, a, chats } = await away();
+      people(first, "乙");
+      await chat.flush();
+      const again = await load(first, { chats, memory: windowMemory() });
+      people(again.store, "丙");
+      const text = await tell(again, a);
+      expect(text).toContain("name 乙→丙");
+      expect(text).toContain("- the project was opened again since then");
+      again.fake({ fake: [{ text: "好" }] });
+      await again.chat.send("还有");
+      expect(said(entries(again.chat)).at(-1)).toBeUndefined();
+    });
+
+    it("is not told again what another window told it", async () => {
+      const { chat, first, a, chats, memory } = await away();
+      people(first, "乙");
+      await chat.flush();
+      const other = await load(first, { chats, memory: windowMemory() });
+      await other.chat.open(a);
+      other.fake({ fake: [{ calls: [status] }, { text: "好" }] });
+      await other.chat.send("在另一个标签页接着");
+      await other.chat.flush();
+      const text = await tell(await load(first, { chats, memory }), a);
+      expect(text).not.toContain("乙");
+      expect(text).toContain("- the project was opened again since then");
+    });
+
+    it("is told with values what changed after the window let go of it", async () => {
+      const { chat, first, fake, a } = await away();
+      for (let index = 0; index < 8; index += 1) {
+        chat.newConversation();
+        fake({ fake: [{ text: "好" }] });
+        await chat.send(`第 ${index} 个`);
+      }
+      expect(chat.conversationOf(a)).toBeUndefined();
+      people(first, "乙");
+      fake({ fake: [{ text: "好" }] });
+      expect(await tell({ chat }, a)).toContain("name 甲→乙");
+    });
+  });
+
   it("tells each conversation what the others did, by name, and only people's own over the box", async () => {
     const { chat, fake, first } = setup({ ask: async () => ({ ok: true, text: "剪开场" }) });
     fake({ fake: [{ calls: [status] }, { text: "好" }] });
