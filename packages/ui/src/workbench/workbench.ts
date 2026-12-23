@@ -43,6 +43,7 @@ import {
   type Host,
   type ProjectLibrary,
   type ProjectSummary,
+  type SettingsStore,
   type StoragePersistence,
 } from "@animaquill/host";
 import { isSameHash } from "@animaquill/media";
@@ -140,6 +141,7 @@ import { ActionRegistry, type Action } from "./actions.ts";
 import { Appearance } from "./appearance.ts";
 import { Dialogs } from "./dialogs.ts";
 import { Flag } from "./flag.ts";
+import { followSelection } from "./follow-selection.ts";
 import { InputMode } from "./input-mode.ts";
 import { KeybindingService } from "./keybindings.ts";
 import type { Platform } from "./keys.ts";
@@ -153,6 +155,7 @@ import { PanelRegistry, type PanelDefinition } from "./panels.ts";
 import { ProjectFolders } from "./project-folders.ts";
 import { PROJECT_GROUPS, ProjectNav, type ProjectPlace } from "./project-nav.ts";
 import { ProjectSession, projectKeyOf } from "./session.ts";
+import { readSetting } from "./settings.ts";
 import { SETTINGS_GROUPS, SettingsNav, type SettingsPlace } from "./settings-nav.ts";
 import { SwitchSetting } from "./switch-setting.ts";
 import { ToolActivity, toolName } from "./tool-activity.ts";
@@ -189,6 +192,9 @@ import { AiPresence, clipMarksOn, isToolWorker, toolWorker } from "./ai-presence
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
 
+/** The layout that comes first, see `layouts`, and that people who had others were told of it. */
+const CREATE_LAYOUT = "ai";
+const CREATE_OFFERED_KEY = "layout.createOffered";
 /** Where people noted that projects stay in this browser, see `#createHere`. */
 const BROWSER_PROJECTS_KEY = "offline.browserProjects";
 
@@ -883,6 +889,7 @@ export class Workbench {
       projects: host.projects,
       ...(this.projectFolders && host.localFolders && { records: host.localFolders.records }),
     });
+    followSelection(this.timeline, this.layout);
     this.#keepStoredOnceSaved();
     this.missingFiles = new MissingFileWatch(this.session, this.media, this.projectFolders);
     this.#keepPresence(host);
@@ -1920,6 +1927,7 @@ export class Workbench {
       this.ai.load(),
       this.packs.load(),
     ]);
+    void this.#offerCreateLayout(this.#settings);
     void this.bridge.start();
     // An address of a project folder opens as one once the page is there, see `resume`.
     if (!(await this.projectFolders?.restore())) await this.session.restore();
@@ -2007,6 +2015,49 @@ export class Workbench {
         })
         .catch(() => {});
     await this.#changeProject(() => this.session.create(name, format));
+  }
+
+  /**
+   * Says once, to people who have arranged layouts before, that the first one is new: theirs stay
+   * as they are, and the window in the one it was in.
+   */
+  async #offerCreateLayout(settings: SettingsStore): Promise<void> {
+    const offered = await readSetting(settings, CREATE_OFFERED_KEY, (value) =>
+      value === true ? value : undefined,
+    );
+    if (offered.kind !== "empty") return;
+    const save = () =>
+      settings.save(CREATE_OFFERED_KEY, true).catch((error: unknown) => {
+        console.warn("That the layout was offered could not be kept", error);
+      });
+    if (!this.layout.hadLayouts) {
+      void save();
+      return;
+    }
+    // Once there are panels to see it with.
+    const offer = () => {
+      if (!this.session.store) return false;
+      void save();
+      const { layout } = this.layout.getSnapshot();
+      if (layout === CREATE_LAYOUT) return true;
+      this.notifications.push(this.t("layout.offer.text"), {
+        stays: true,
+        actions: [
+          {
+            label: this.t("layout.offer.use"),
+            run: () => {
+              this.layout.switchLayout(CREATE_LAYOUT);
+              this.layout.resetLayout();
+            },
+          },
+        ],
+      });
+      return true;
+    };
+    if (offer()) return;
+    const stop = this.session.subscribe(() => {
+      if (offer()) stop();
+    });
   }
 
   /**

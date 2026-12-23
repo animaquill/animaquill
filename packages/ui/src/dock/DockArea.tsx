@@ -27,7 +27,7 @@ import { GroupStrip } from "./GroupStrip.tsx";
 import { PanelHost } from "./PanelHost.tsx";
 import { PanelTab } from "./PanelTab.tsx";
 import { StripsContext } from "./strips-context.ts";
-import { ICONS_WIDTH, TabStrips } from "./strips.ts";
+import { ICONS_WIDTH, NARROW_WINDOW, TabStrips } from "./strips.ts";
 import { PANEL_COMPONENT, type PanelParams } from "./toDockview.ts";
 
 const COMPONENTS = {
@@ -72,10 +72,24 @@ export function DockArea() {
   const { t } = useTranslation();
   const [strips] = useState(() => new TabStrips());
   const api = useRef<DockviewApi>(undefined);
+  const area = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuPlace>();
   const [hint, setHint] = useState<DropHint>();
   const stopDragging = useRef<() => void>(undefined);
   useEffect(() => () => stopDragging.current?.(), []);
+  useEffect(() => {
+    const fit = () => {
+      const { innerWidth } = window;
+      // Dockview hears of a new size a frame later, and widths given before that would grow with
+      // it. In a narrow window groups give way first, and it lays out what is left.
+      const room = area.current?.firstElementChild;
+      if (room && innerWidth >= NARROW_WINDOW)
+        api.current?.layout(room.clientWidth, room.clientHeight);
+      strips.fitWindow(innerWidth);
+    };
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [strips]);
   /** The tab pressed on, and whether it was the one that shows then, before dockview switched. */
   const pressed = useRef<{ readonly panel: IDockviewPanel; readonly showing: boolean }>(undefined);
 
@@ -283,6 +297,7 @@ export function DockArea() {
   return (
     <StripsContext value={strips}>
       <div
+        ref={area}
         className="aq-dock"
         onFocus={followFocus}
         onContextMenu={openMenu}

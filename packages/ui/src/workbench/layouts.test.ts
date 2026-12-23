@@ -55,15 +55,13 @@ it("has what comes with the editor in the assets only, once", () => {
   }
 });
 
-it("keeps what has to do with AI on the right, all the way down, as icons", () => {
+it("comes first with the chat on the right, all the way down, where nothing else covers it", () => {
+  expect(layouts[0]?.id).toBe("ai");
   const ai = layouts.find((layout) => layout.id === "ai")?.layout;
   if (ai?.kind !== "split") throw new Error("No AI layout");
   expect(ai.direction).toBe("row");
   const right = ai.children.at(-1)?.[1];
-  expect(right).toMatchObject({ kind: "tabs", strip: "right", pinned: false });
-  expect(right?.kind === "tabs" && right.panels).toEqual(
-    expect.arrayContaining(["chat", "history", "notes"]),
-  );
+  expect(right).toMatchObject({ kind: "tabs", panels: ["chat"] });
 });
 
 it("shows only the icons of tabs down a side, everywhere", () => {

@@ -49,6 +49,11 @@ export interface PanelDefinition {
    * top of the preview would hide the one thing people want to see change.
    */
   readonly beside?: string;
+  /**
+   * How wide its group is at least while it has one of its own, and where the window is narrow. Such
+   * a group is its alone: no panel that opens goes in front of it.
+   */
+  readonly alone?: { readonly minWidth: number; readonly narrowMinWidth: number };
 }
 
 /**

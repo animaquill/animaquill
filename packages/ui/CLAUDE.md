@@ -16,6 +16,8 @@
 
 - dockview 只在 `src/dock` 里使用：这类关键依赖不进业务代码。
 - 打开面板一律走 `LayoutController.openPanel`。放在哪由 `dock/placement.ts`（`placePanel`）按面板的大小标签（`PanelDefinition.sizes`，没写时按区域推）定，改了跑 `dock/placement.test.ts`。
+- 布局预设在 `workbench/layouts.ts`，第一个是新用户看到的“创作”。`alone` 的面板（对话）独占一组，别的面板不往里放，保证它不被盖住；窗口窄时收成图标条的组和恢复原宽由 `dock/strips.ts` 算。
+- 选中片段时把素材换成属性在 `workbench/follow-selection.ts`：只在两者同一组、而且人是在时间轴、关键帧或预览里点选的时候换，取消选中就换回来。从素材面板或 AI 加进来的片段虽然是选中的，也不换：人正在用素材面板。
 - 只有人从视图菜单、命令面板、快捷键要的面板才把键盘放进去（`focus: true`）。
 - 对话框用 `Workbench.dialogs`，不要自己写弹窗。
 - 界面上的操作是动作，改项目的是命令，两者不要混用。动作的按键只属于一个选项卡时写 `scope`。

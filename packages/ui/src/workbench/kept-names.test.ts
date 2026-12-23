@@ -65,6 +65,7 @@ it("what people set is where it always was", async () => {
     "keybindings",
     "keyframes",
     "layout",
+    "layout.createOffered",
     "localAi.autoConnect",
     "palette",
     "previewQuality",

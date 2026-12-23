@@ -199,6 +199,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: TALL,
     component: ChatPanel,
     keepAlive: true,
+    alone: { minWidth: 340, narrowMinWidth: 300 },
   },
   planned("history", "right", TALL, History),
   planned("notes", "right", ["tall", "large"], BookOpen),

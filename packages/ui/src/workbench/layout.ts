@@ -25,6 +25,8 @@ export interface LayoutTabs {
   readonly strip?: TabStrip;
   /** Only for tabs down a side: names next to the icons all the time. Only icons when left out. */
   readonly pinned?: boolean;
+  /** Folds up to its strip where the window is narrow, and opens again where it is not. */
+  readonly foldsNarrow?: boolean;
 }
 
 /** A layout that comes with the editor. */
@@ -77,6 +79,14 @@ export interface Dock {
    * `dock/placement.ts`.
    */
   open(type: string, opening: PanelOpening): void;
+  /**
+   * Shows a panel in place of the one its group shows, without making it the one people work in:
+   * only where it shares its group with `beside`, and that is not folded up. Returns the panel that
+   * showed before; nothing where nothing changed.
+   */
+  swap(type: string, beside: string): string | undefined;
+  /** Puts the keyboard in a panel that shows. */
+  focus(type: string): void;
   /** Adds a panel next to the first of its neighbours that is there, without showing it. */
   add(type: string, neighbours: PanelNeighbours): void;
   items(): readonly DockItem[];
@@ -291,6 +301,10 @@ export class LayoutController {
   #lastActive: string | undefined;
   /** While a layout is put on screen, which is not people switching panels. */
   #arranging = false;
+  /** What a panel is wanted for as soon as there is a dock, see `focusPanel` and `openPanel`. */
+  #next: (() => void) | undefined;
+  /** People had layouts of their own when this window started, see `hadLayouts`. */
+  #had = false;
 
   constructor(
     settings: SettingsStore,
@@ -327,7 +341,10 @@ export class LayoutController {
   async load(): Promise<void> {
     const reading = await readSetting(this.#settings, SETTINGS_KEY, parseSaved);
     if (reading.kind === "broken") this.#messages.restoreFailed();
-    if (reading.kind === "ok" && reading.value !== RETIRED) this.#take(reading.value);
+    if (reading.kind === "ok" && reading.value !== RETIRED) {
+      this.#had = true;
+      this.#take(reading.value);
+    }
     this.#layout = this.#startingLayout();
     this.#refresh();
     this.#settings.listen(SETTINGS_KEY, (value) => this.#adopt(value));
@@ -349,6 +366,13 @@ export class LayoutController {
       this.#refresh();
       this.#scheduleSave();
     });
+    this.#next?.();
+    this.#next = undefined;
+  }
+
+  /** Whether people arranged layouts before this window started: what comes first now is new to them. */
+  get hadLayouts(): boolean {
+    return this.#had;
   }
 
   /** Lets go of the dock before it goes away, keeping how it was arranged. */
@@ -425,9 +449,40 @@ export class LayoutController {
   /**
    * Shows a panel and makes it the active one, wherever it is; one that is not open goes where it
    * belongs. With `focus`, the keyboard goes there too, as when people ask for it themselves.
+   * Before the panels are there, as while a project opens, the last one asked for opens with them.
    */
   openPanel(type: string, { focus = false }: { focus?: boolean } = {}): void {
-    this.#dock?.open(type, { used: (panel) => this.#used[panel], focus });
+    if (this.#dock) this.#dock.open(type, { used: (panel) => this.#used[panel], focus });
+    else this.#next = () => this.openPanel(type, { focus });
+  }
+
+  /**
+   * Puts the keyboard in a panel, where it shows: at once, or as soon as the panels are there. That
+   * is not people arranging anything: it saves nothing by itself.
+   */
+  focusPanel(type: string): void {
+    if (!this.#dock) {
+      this.#next = () => this.focusPanel(type);
+      return;
+    }
+    this.#capture();
+    const isSaved = JSON.stringify(this.#saved) === this.#written;
+    this.#dock.focus(type);
+    // What people changed and is still to be saved takes this with it.
+    if (!isSaved) return;
+    this.#capture();
+    this.#written = JSON.stringify(this.#saved);
+  }
+
+  /** See `Dock.swap`. */
+  swapPanel(type: string, beside: string): string | undefined {
+    const shown = this.#dock?.swap(type, beside);
+    // Dockview says nothing about a group that is not the one people work in.
+    if (shown !== undefined) {
+      this.#refresh();
+      this.#scheduleSave();
+    }
+    return shown;
   }
 
   /**

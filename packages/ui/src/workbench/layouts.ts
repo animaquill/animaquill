@@ -16,12 +16,42 @@ const left = tabs("left");
 const right = tabs("right");
 
 /**
- * The layouts that come with the editor. They also name panels that are not there yet: history,
- * notes, music, recording, versions and the terminal, which are placeholders. Each shows up in its
- * place once it is ready, see `LayoutController`. Transitions, fades and effects are in the assets,
- * under what comes with the editor; panels of their own open from the view menu.
+ * The layouts that come with the editor, the first for who has none yet. They also name panels that
+ * are not there yet: history, notes, music, recording, versions and the terminal, which are
+ * placeholders. Each shows up in its place once it is ready, see `LayoutController`. Transitions,
+ * fades and effects are in the assets, under what comes with the editor; panels of their own open
+ * from the view menu.
  */
 export const layouts: readonly LayoutPreset[] = [
+  {
+    // Named for AI alone once: people's arrangements of it are kept by this id.
+    id: "ai",
+    title: (t) => t("layout.create"),
+    // The chat has the whole right side, and nothing goes in front of it. What people pick from and
+    // what they set about it take turns on the left, see `followSelection`.
+    layout: row(
+      [
+        75,
+        column(
+          [
+            60,
+            row(
+              [
+                29,
+                {
+                  ...left("assets", "properties", "history", "notes"),
+                  foldsNarrow: true,
+                },
+              ],
+              [71, top("preview")],
+            ),
+          ],
+          [40, left("timeline", "keyframes", "problems")],
+        ),
+      ],
+      [25, right("chat")],
+    ),
+  },
   {
     id: "edit",
     title: (t) => t("layout.edit"),
@@ -69,21 +99,6 @@ export const layouts: readonly LayoutPreset[] = [
         ),
       ],
       [45, left("timeline", "keyframes", "problems")],
-    ),
-  },
-  {
-    id: "ai",
-    title: (t) => t("layout.ai"),
-    // What has to do with AI is on the right, all the way down.
-    layout: row(
-      [
-        76,
-        column(
-          [60, row([28, left("assets")], [72, top("preview")])],
-          [40, left("timeline", "keyframes", "problems")],
-        ),
-      ],
-      [24, right("chat", "history", "notes", "properties")],
     ),
   },
 ];

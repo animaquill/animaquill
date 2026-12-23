@@ -58,7 +58,11 @@ export function toDockviewState(
       if (shown) data.activeView = shown;
       if (node.strip === "left" || node.strip === "right") {
         data.headerPosition = node.strip;
-        if (node.pinned === true) strips[id] = { pinned: true };
+        const look: SavedLook = {
+          ...(node.pinned === true && { pinned: true }),
+          ...(node.foldsNarrow === true && { narrow: "folds" }),
+        };
+        if (Object.keys(look).length > 0) strips[id] = look;
       }
       return { type: "leaf", size, data };
     }

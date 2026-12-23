@@ -56,7 +56,13 @@ export function createDock(
   api.onWillDragGroup((event) => event.nativeEvent.preventDefault());
   // A group that comes later may get the id of one that went.
   api.onDidRemoveGroup((group) => strips.forget(group.id));
-  strips.attach(api);
+  /** The panel that has a group to itself, where it is one that wants that. */
+  const aloneIn = (group: DockviewGroupPanel) =>
+    group.panels.length === 1 ? panels.get(typeOf(group.panels[0]!))?.alone : undefined;
+  strips.attach(api, (group, narrow) => {
+    const alone = aloneIn(group);
+    return (narrow ? alone?.narrowMinWidth : alone?.minWidth) ?? 0;
+  });
   /** While a whole layout comes in: what it says about folded groups comes after it. */
   let arranging = false;
   // Whatever shows another panel of a group that is folded up opens it: a click on another of its
@@ -76,7 +82,15 @@ export function createDock(
       arranging = false;
     }
     strips.fitCollapsed();
+    strips.fitWindow(window.innerWidth);
   };
+  // Tabs come, go and move: a group that has one to itself now, or not any more.
+  const refit = () => {
+    if (!arranging) strips.refit();
+  };
+  api.onDidAddPanel(refit);
+  api.onDidRemovePanel(refit);
+  api.onDidMovePanel(refit);
 
   const facts = {
     title: (type: string) => panels.get(type)?.title(t) ?? t("panel.unknown.title"),
@@ -111,10 +125,9 @@ export function createDock(
 
   /** The groups as `placePanel` sees them, in the order of the layout: by rows, then columns. */
   const groupsFor = (used: (type: string) => number | undefined): PlacementGroup[] => {
-    const boxes = api.groups.map((group) => ({
-      group,
-      box: group.element.getBoundingClientRect(),
-    }));
+    const boxes = api.groups
+      .filter((group) => !aloneIn(group))
+      .map((group) => ({ group, box: group.element.getBoundingClientRect() }));
     boxes.sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left);
     return boxes.map(({ group }, order) => {
       const types = group.panels.map(typeOf);
@@ -240,6 +253,23 @@ export function createDock(
         addPanel(definition, optionsFor(where, definition.area));
       } else return;
       if (focusing) focus(type);
+    },
+    swap(type, beside) {
+      const panel = api.getPanel(type);
+      const group = panel?.group;
+      const shown = group?.activePanel;
+      if (!panel || !group || !shown || shown === panel) return undefined;
+      if (api.getPanel(beside)?.group !== group || strips.isCollapsed(group)) return undefined;
+      // The group shows it, and people go on working where they are.
+      group.model.openPanel(panel, { skipSetGroupActive: true });
+      return typeOf(shown);
+    },
+    focus(type) {
+      const panel = api.getPanel(type);
+      if (!panel?.api.isVisible) return;
+      // Now, not once the keyboard is there: see `LayoutController.focusPanel`.
+      panel.api.setActive();
+      focus(type);
     },
     add(type, neighbours) {
       const definition = panels.get(type);

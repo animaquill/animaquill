@@ -66,6 +66,8 @@ class FakeDock implements Dock {
 
   serialize = () => this.state;
   open = vi.fn();
+  focus = vi.fn();
+  swap = vi.fn((): string | undefined => undefined);
 
   add(type: string, neighbours: PanelNeighbours) {
     this.added.push({ type, neighbours });
@@ -741,5 +743,45 @@ describe("opening a panel", () => {
     const { layout } = await opened();
     await vi.advanceTimersByTimeAsync(0);
     expect([...layout.getSnapshot().open]).toEqual(["timeline"]);
+  });
+
+  it("opens or focuses the last panel asked for before there was a dock, once", async () => {
+    const { layout, dock } = setup();
+    await layout.load();
+    layout.focusPanel("timeline");
+    layout.openPanel("keyframes", { focus: true });
+    layout.attach(dock);
+    expect(dock.focus).not.toHaveBeenCalled();
+    expect(dock.open).toHaveBeenCalledTimes(1);
+    expect(dock.open).toHaveBeenCalledWith("keyframes", expect.objectContaining({ focus: true }));
+    await layout.detach();
+    layout.attach(dock);
+    expect(dock.open).toHaveBeenCalledTimes(1);
+    layout.focusPanel("timeline");
+    expect(dock.focus).toHaveBeenCalledWith("timeline");
+  });
+
+  it("saves nothing because the keyboard went to a panel, only what people arranged", async () => {
+    const { layout, dock, settings } = setup();
+    dock.focus.mockImplementationOnce((type: string) => {
+      void dock.userChanges({ name: "in front", panels: [type] });
+    });
+    await layout.load();
+    layout.focusPanel("timeline");
+    layout.attach(dock);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(settings.save).not.toHaveBeenCalled();
+    // What is still to be saved is not lost over it.
+    await dock.userChanges({ name: "moved", panels: ["timeline"] });
+    layout.focusPanel("timeline");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(settings.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows people who arranged layouts before from those who are new", async () => {
+    const fresh = await opened();
+    expect(fresh.layout.hadLayouts).toBe(false);
+    const known = await opened({ version: 3, current: "edit", custom: [], states: {} });
+    expect(known.layout.hadLayouts).toBe(true);
   });
 });

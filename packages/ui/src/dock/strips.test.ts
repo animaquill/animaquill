@@ -227,4 +227,66 @@ describe("folding a group up to its strip", () => {
     expect(strips.isCollapsed(group)).toBe(false);
     expect(strips.canCollapse(group)).toBe(false);
   });
+
+  it("folds what gives way in a narrow window, and opens it again in a wide one", () => {
+    const strips = new TabStrips();
+    const { group } = sizedGroup("a", 300);
+    const beside = sizedGroup("b", 400).group;
+    const rest = sizedGroup("c", 700).group;
+    strips.attach(
+      {
+        toJSON: () => ({ grid: grid("HORIZONTAL", branch(leaf("a"), leaf("c"), leaf("b"))) }),
+        groups: [group, rest, beside],
+      } as never,
+      (each) => (each === beside ? 340 : 0),
+    );
+    strips.reset({ a: { narrow: "folds" } });
+    strips.fitWindow(1440);
+    expect(strips.isCollapsed(group)).toBe(false);
+    strips.fitWindow(1100);
+    expect(strips.isCollapsed(group)).toBe(true);
+    expect(strips.isCollapsed(beside)).toBe(false);
+    // Dockview gives everything its part of a window that gets wide again.
+    beside.api.setSize({ width: 560 });
+    rest.api.setSize({ width: 980 });
+    strips.fitWindow(1440);
+    expect(strips.isCollapsed(group)).toBe(false);
+    expect(group.width).toBe(300);
+    expect(beside.width).toBe(400);
+    // The preview and the like take what is left.
+    expect(rest.width).toBe(980);
+    // One that people open in a narrow window stays open while it is narrow.
+    strips.fitWindow(1100);
+    strips.expand(group);
+    strips.fitWindow(1000);
+    expect(strips.isCollapsed(group)).toBe(false);
+    strips.fitWindow(1440);
+    strips.fitWindow(1100);
+    expect(strips.isCollapsed(group)).toBe(true);
+  });
+
+  it("does not open what people folded themselves, once the window is wide", () => {
+    const strips = new TabStrips();
+    const { group } = sizedGroup("a", 300);
+    strips.attach({
+      toJSON: () => ({ grid: grid("HORIZONTAL", branch(leaf("a"), leaf("b"))) }),
+      groups: [group],
+    } as never);
+    strips.reset({ a: { narrow: "folds" } });
+    strips.collapse(group);
+    strips.fitWindow(1100);
+    strips.fitWindow(1440);
+    expect(strips.isCollapsed(group)).toBe(true);
+  });
+
+  it("is as wide open as what is in it needs, less in a narrow window", () => {
+    const strips = new TabStrips();
+    const { group, asked } = sizedGroup("a", 200);
+    strips.attach({ groups: [group] } as never, (_, narrow) => (narrow ? 300 : 340));
+    strips.refit();
+    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: 340 });
+    expect(group.width).toBe(340);
+    strips.fitWindow(1100);
+    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: 300 });
+  });
 });
