@@ -265,7 +265,6 @@ import { TextTyping } from "../text/typing.ts";
 import type { Row } from "../timeline/model.ts";
 import { TextActions, registerTextActions } from "../text/actions.ts";
 import { RecentFonts } from "../text/recent-fonts.ts";
-import { Emitter } from "./emitter.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -870,7 +869,7 @@ export class Workbench {
       store: () => this.session.store,
       run: runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
       failed: (failure) => this.notifications.push(commandFailedText(t, failure)),
-      type: (clip) => this.typeText(clip),
+      type: (clip) => this.typing.start(clip, { select: "all" }),
     });
     this.sceneTemplates = new SceneTemplates({
       session: this.session,
@@ -1615,26 +1614,6 @@ export class Workbench {
         this.notifications.push(commandFailedText(this.t, result.error));
       }
     });
-  }
-
-  readonly #typeEmitter = new Emitter();
-  /** The text whose words people were just taken to, until its field has the keyboard. */
-  #typed: string | undefined;
-
-  /** Has people type in a text, with all that it says selected. */
-  typeText(clip: string): void {
-    this.#typed = clip;
-    this.layout.openPanel("properties");
-    this.#typeEmitter.emit();
-  }
-
-  subscribeTyping = this.#typeEmitter.subscribe;
-
-  /** Whether the field of a text should take the keyboard, which it is told once. */
-  takeTyping(clip: string): boolean {
-    if (this.#typed !== clip) return false;
-    this.#typed = undefined;
-    return true;
   }
 
   /**

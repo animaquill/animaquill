@@ -1595,10 +1595,6 @@
     "plainAgain": "“{{word}}”不再突出",
     "secondHelp": "翻译之类的第二行",
     "clash": "这段字刚被改成了“{{text}}”",
-    "useMine": "用我的",
-    "useTheirs": "用新的",
-    "gone": "这段文字被删了",
-    "copyTyped": "复制刚打的字",
     "font": {
       "choose": "选字体",
       "search": "搜字体",

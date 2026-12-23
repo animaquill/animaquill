@@ -1,4 +1,4 @@
-import { inherited, isCaption, mergeText, textContentOf, type ClipState } from "@animaquill/core";
+import { inherited, isCaption, textContentOf, type ClipState } from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
   TEXT_VISUAL,
@@ -9,17 +9,15 @@ import { Highlighter, Languages } from "lucide-react";
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
-  type Ref,
+  type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { copyText } from "../app/copy-text.ts";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { trackClipId, trackOfClip } from "../mixer/track-clip.ts";
 import { Button, IconButton } from "../parts/Button.tsx";
@@ -35,6 +33,7 @@ import { hasOwnLook, styleOf, textTarget, type TextTarget } from "./actions.ts";
 import { MotionGrid, type MotionEdge } from "./MotionGrid.tsx";
 import { StyleGrid } from "./StyleGrid.tsx";
 import { STYLE_GROUPS } from "./style-grid.ts";
+import { sourceWith, textOf, wordsOf, type Words } from "./typing.ts";
 import styles from "./TextControls.module.css";
 
 /** The groups of a text, by which they fold up. */
@@ -383,95 +382,100 @@ function Motions({
 
 /* What a text says. */
 
-interface Words {
-  readonly text: string;
-  readonly second: string;
-  readonly emphasis: readonly string[];
-}
-
 /**
- * What a text says, to type here as well as on the picture. It is one step once people leave the
- * field. Where somebody else changed the same words meanwhile, both changes stay, or people choose.
+ * What a text says, to type here as well as on the picture, which shows it as it is typed: see
+ * `TextTyping`. It is one step once people leave the field.
  */
 function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly readOnly: boolean }) {
-  const workbench = useWorkbench();
+  const { timeline, typing, text } = useWorkbench();
   const { t } = useTranslation();
   const { store } = useSession();
   const state = useProject(store);
-  const { model } = useSyncExternalStore(
-    workbench.timeline.subscribe,
-    workbench.timeline.getSnapshot,
-  );
+  const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  const typed = useSyncExternalStore(typing.subscribe, typing.getSnapshot);
   const clip = model?.state.clips[id];
-  const words = useMemo((): Words => {
-    const {
-      text = "",
-      second = "",
-      emphasis = [],
-    } = state && clip ? textContentOf(state, clip) : {};
-    return { text, second, emphasis };
-  }, [state, clip]);
+  const words = useMemo(
+    (): Words | undefined => (state && clip ? wordsOf(state, clip) : undefined),
+    [state, clip],
+  );
   const [adding, setAdding] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const [chosen, setChosen] = useState("");
+  // What is typed here goes along when the panel shows something else.
+  useEffect(
+    () => () => {
+      if (!typing.getSnapshot()?.beside || typing.finish()) return;
+      // Which words to keep is still to be said: the picture asks for it.
+      const { clip: open } = typing.getSnapshot() ?? {};
+      if (open !== undefined) typing.start(open, { select: "end" });
+    },
+    [typing],
+  );
+  if (!words) return null;
+  const shown: Words = typed?.clip === id ? typed : words;
 
-  useEffect(() => {
-    const take = () => {
-      const element = field.current;
-      if (!element || !workbench.takeTyping(id)) return;
-      element.focus({ preventScroll: true });
-      element.select();
-    };
-    take();
-    return workbench.subscribeTyping(take);
-  }, [workbench, id]);
-
-  const write = (changes: Partial<Words>) => {
-    const now = workbench.timeline.model?.state.clips[id];
-    if (!now || !workbench.timeline.model) return Promise.resolve(false);
-    if (now.source.kind !== "text" && now.source.kind !== "caption") return Promise.resolve(false);
-    const { second = words.second, emphasis = words.emphasis, text = words.text } = changes;
-    const { second: _second, emphasis: _emphasis, ...source } = now.source;
-    const kept = emphasis.filter((one) => text.includes(one) || second.includes(one));
-    const next = {
-      ...source,
-      // A string of the string tables stays one until people write something else.
-      ...(changes.text !== undefined && { text }),
-      ...(second !== "" && { second: changes.second === undefined ? _second : second }),
-      ...(kept.length > 0 && { emphasis: kept }),
-    };
-    return workbench.text.run([
+  const write = async (changes: Partial<Words>) => {
+    if (!(await typing.settle())) return;
+    const { model: current } = timeline;
+    const project = store?.getState();
+    const now = textOf(current?.state.clips[id]);
+    if (!current || !project || !now) return;
+    const before = wordsOf(project, now);
+    const next = sourceWith(now.source, before, { ...before, ...changes });
+    void text.run([
       {
         type: "clip.update",
-        params: { timeline: workbench.timeline.model.id, clip: id, changes: { source: next } },
+        params: { timeline: current.id, clip: id, changes: { source: next } },
       },
     ]);
   };
-  const stands = chosen !== "" && words.emphasis.includes(chosen);
+  const toggleStandsOut = () => {
+    const element = field.current;
+    if (!element) return;
+    const { selectionStart: from, selectionEnd: to } = element;
+    if (!typing.start(id, { select: "end" }, { beside: true })) return;
+    typing.select("text", from, to);
+    typing.toggleStandsOut();
+    // From the keyboard: nobody is in the field, so nobody leaves it either.
+    if (element.ownerDocument.activeElement !== element) typing.finish();
+  };
 
   return (
     <Group id="text:words" title={t("text.says")}>
       <div {...holds("clip", id)}>
         <WordsField
           ref={field}
-          label={t("text.says")}
-          value={words.text}
+          clip={id}
+          field="text"
+          value={shown.text}
           readOnly={readOnly}
-          onWrite={(text) => write({ text })}
           onChoose={setChosen}
         />
-        {(words.second !== "" || adding) && (
+        {(shown.second !== "" || adding) && (
           <WordsField
-            label={t("property.group.second")}
-            value={words.second}
+            clip={id}
+            field="second"
+            value={shown.second}
             readOnly={readOnly}
             autoFocus={adding}
-            onWrite={(second) => write({ second })}
             onLeave={() => setAdding(false)}
           />
         )}
+        {typed?.clip === id && typed.beside && typed.clash !== undefined && (
+          <div className={styles.clash} role="alert">
+            <span>
+              {t("text.clash", { text: typed.clash, interpolation: { escapeValue: false } })}
+            </span>
+            <Button size="small" onClick={() => typing.finish("mine")}>
+              {t("typing.mine")}
+            </Button>
+            <Button size="small" onClick={() => typing.finish("theirs")}>
+              {t("typing.theirs")}
+            </Button>
+          </div>
+        )}
         <div className={styles.wordsTools}>
-          {words.emphasis.map((word) => (
+          {shown.emphasis.map((word) => (
             <Button
               key={word}
               kind="bare"
@@ -480,7 +484,7 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
               className={styles.stands}
               aria-label={t("text.plainAgain", { word, interpolation: { escapeValue: false } })}
               title={t("text.plainAgain", { word, interpolation: { escapeValue: false } })}
-              onClick={() => void write({ emphasis: words.emphasis.filter((one) => one !== word) })}
+              onClick={() => void write({ emphasis: shown.emphasis.filter((one) => one !== word) })}
             >
               {word}
             </Button>
@@ -490,18 +494,11 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
               label={t("text.emphasize")}
               usage={t("text.emphasizeHelp")}
               size="small"
-              pressed={stands}
+              pressed={chosen !== "" && shown.emphasis.includes(chosen)}
               disabled={readOnly || chosen === ""}
               // What is chosen in the field stays chosen.
               onPointerDown={(event) => event.preventDefault()}
-              onClick={() =>
-                void write({
-                  text: field.current?.value ?? words.text,
-                  emphasis: stands
-                    ? words.emphasis.filter((one) => one !== chosen)
-                    : [...words.emphasis, chosen],
-                })
-              }
+              onClick={toggleStandsOut}
             >
               <Highlighter size={13} />
             </IconButton>
@@ -509,10 +506,10 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
               label={t("property.group.second")}
               usage={t("text.secondHelp")}
               size="small"
-              pressed={words.second !== "" || adding}
+              pressed={shown.second !== "" || adding}
               disabled={readOnly}
               onClick={() => {
-                if (words.second === "") setAdding(!adding);
+                if (shown.second === "") setAdding(!adding);
                 else void write({ second: "" });
               }}
             >
@@ -526,113 +523,94 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
 }
 
 interface WordsFieldProps {
-  readonly ref?: Ref<HTMLTextAreaElement>;
-  readonly label: string;
+  readonly ref?: RefObject<HTMLTextAreaElement | null>;
+  readonly clip: string;
+  readonly field: "text" | "second";
   readonly value: string;
   readonly readOnly: boolean;
   readonly autoFocus?: boolean;
-  readonly onWrite: (text: string) => Promise<boolean>;
-  /** What is chosen in it, on one line. */
+  /** What is chosen in it: nothing for more than one line. */
   readonly onChoose?: (words: string) => void;
   readonly onLeave?: () => void;
 }
 
 function WordsField(props: WordsFieldProps) {
-  const { ref, label, value, readOnly, autoFocus = false, onWrite, onChoose, onLeave } = props;
-  const { notifications } = useWorkbench();
+  const { ref, clip, field, value, readOnly, autoFocus = false, onChoose, onLeave } = props;
+  const { typing } = useWorkbench();
   const { t } = useTranslation();
-  /** What people typed and what they started from, while it is not written yet. */
-  const [typed, setTyped] = useState<{ readonly text: string; readonly from: string }>();
-  const [clash, setClash] = useState<string>();
-  const typing = useRef(typed);
-  const latest = useRef({ value, onWrite });
-  useLayoutEffect(() => {
-    latest.current = { value, onWrite };
-  });
-  const type = (next: typeof typed) => {
-    typing.current = next;
-    setTyped(next);
-    setClash(undefined);
+  /** Where what the input method puts together starts, and how long it is. */
+  const composing = useRef<{ from: number; length: number }>(undefined);
+  /** Whether people type in this field, which they start with the first letter. */
+  const isIn = () => {
+    const now = typing.getSnapshot();
+    return now?.clip === clip && now.beside && now.field === field;
   };
-  const finish = (keep?: "mine" | "theirs") => {
-    const now = typing.current;
-    if (!now) return;
-    const { value: theirs, onWrite: put } = latest.current;
-    let { text } = now;
-    if (keep !== "mine" && theirs !== now.from && theirs !== text) {
-      const merged = mergeText(now.from, text, theirs);
-      if (keep === undefined && merged.conflicts.length > 0) {
-        setClash(theirs);
-        return;
-      }
-      text = keep === "theirs" ? theirs : merged.text;
-    }
-    type(undefined);
-    if (text !== theirs) void put(text);
+  const start = (): boolean => {
+    if (isIn()) return true;
+    if (!typing.start(clip, { select: "end" }, { beside: true })) return false;
+    typing.select(field, value.length, value.length);
+    return true;
   };
-  // Another text gets selected while people type here: what they typed is kept.
-  useEffect(
-    () => () => {
-      const now = typing.current;
-      if (!now) return;
-      typing.current = undefined;
-      const { value: theirs, onWrite: put } = latest.current;
-      const merged = mergeText(now.from, now.text, theirs);
-      if (merged.text === theirs) return;
-      void put(merged.text).then((done) => {
-        if (done) return;
-        const copy = { label: t("text.copyTyped"), run: () => void copyText(now.text) };
-        notifications.push(t("text.gone"), { actions: [copy] });
-      });
-    },
-    [notifications, t],
-  );
-  const shown = typed?.text ?? value;
+  const read = ({ value: text, selectionStart: from, selectionEnd: to }: HTMLTextAreaElement) => {
+    if (!start()) return;
+    const range = composing.current;
+    typing.write(text, from, to, range && { from: range.from, to: range.from + range.length });
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    const done =
-      event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey));
-    if (!done) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const around = event.currentTarget.closest<HTMLElement>("[tabindex]");
-    if (around) around.focus({ preventScroll: true });
-    else event.currentTarget.blur();
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const { key, currentTarget } = event;
+    const mod = event.ctrlKey || event.metaKey;
+    const done = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    if (key === "Escape" || (key === "Enter" && mod)) {
+      done();
+      const around = currentTarget.closest<HTMLElement>("[tabindex]");
+      if (around) around.focus({ preventScroll: true });
+      else currentTarget.blur();
+    } else if (mod && !event.altKey && ["z", "Z", "y"].includes(key) && isIn()) {
+      done();
+      if (event.shiftKey || key === "y") typing.redo();
+      else typing.undo();
+    }
   };
   return (
-    <>
-      <textarea
-        ref={ref}
-        className={styles.words}
-        aria-label={label}
-        value={shown}
-        readOnly={readOnly}
-        rows={Math.min(Math.max(shown.split("\n").length, 2), 6)}
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- people just asked for this field
-        autoFocus={autoFocus}
-        spellCheck={false}
-        onChange={({ target }) => type({ text: target.value, from: typing.current?.from ?? value })}
-        onSelect={({ currentTarget: { value: all, selectionStart, selectionEnd } }) => {
-          const words = all.slice(selectionStart, selectionEnd).trim();
-          onChoose?.(words.includes("\n") ? "" : words);
-        }}
-        onBlur={() => {
-          finish();
-          onLeave?.();
-        }}
-        onKeyDown={onKeyDown}
-      />
-      {clash !== undefined && (
-        <div className={styles.clash} role="alert">
-          <span>{t("text.clash", { text: clash, interpolation: { escapeValue: false } })}</span>
-          <Button size="small" onClick={() => finish("mine")}>
-            {t("text.useMine")}
-          </Button>
-          <Button size="small" onClick={() => finish("theirs")}>
-            {t("text.useTheirs")}
-          </Button>
-        </div>
-      )}
-    </>
+    <textarea
+      ref={ref}
+      className={styles.words}
+      aria-label={t(field === "text" ? "text.says" : "property.group.second")}
+      value={value}
+      readOnly={readOnly}
+      rows={Math.min(Math.max(value.split("\n").length, 2), 6)}
+      // oxlint-disable-next-line jsx-a11y/no-autofocus -- people just asked for this field
+      autoFocus={autoFocus}
+      spellCheck={false}
+      onChange={({ target }) => read(target)}
+      onSelect={({ currentTarget: { value: all, selectionStart: from, selectionEnd: to } }) => {
+        const words = all.slice(from, to).trim();
+        onChoose?.(words.includes("\n") ? "" : words);
+        if (isIn() && !composing.current) typing.select(field, from, to);
+      }}
+      onBlur={() => {
+        if (isIn()) typing.finish();
+        onLeave?.();
+      }}
+      onKeyDown={onKeyDown}
+      onCompositionStart={({ currentTarget }) => {
+        if (!start()) return;
+        composing.current = { from: currentTarget.selectionStart, length: 0 };
+        typing.composeStart();
+      }}
+      onCompositionUpdate={({ data }) => {
+        if (composing.current) composing.current.length = data.length;
+      }}
+      onCompositionEnd={({ currentTarget }) => {
+        if (!composing.current) return;
+        composing.current = undefined;
+        read(currentTarget);
+        typing.composeEnd();
+      }}
+    />
   );
 }

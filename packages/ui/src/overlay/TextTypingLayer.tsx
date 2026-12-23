@@ -64,7 +64,8 @@ export function TextTypingLayer({ canvas }: LayerProps) {
   const { typing, overlay } = useWorkbench();
   const state = useSyncExternalStore(typing.subscribe, typing.getSnapshot);
   const { scene } = useSyncExternalStore(overlay.subscribe, overlay.getSnapshot);
-  if (!state) return null;
+  // The field they type in has all of this when it is beside the picture.
+  if (!state || state.beside) return null;
   const on = scene.typing?.clip === state.clip ? scene.typing : undefined;
   return <Typing key={state.clip} typing={typing} state={state} on={on} canvas={canvas} />;
 }

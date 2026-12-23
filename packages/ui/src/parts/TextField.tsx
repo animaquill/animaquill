@@ -55,7 +55,7 @@ export function TextField({
           {...rest}
           ref={ref}
           type={type === "search" ? "text" : type}
-          {...(type === "search" && { role: "searchbox" })}
+          {...(type === "search" && { role: rest.role ?? "searchbox" })}
           aria-label={label}
           {...(problem && { "aria-invalid": true, "aria-describedby": said })}
           value={value}

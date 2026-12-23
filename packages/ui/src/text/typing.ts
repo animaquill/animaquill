@@ -51,6 +51,8 @@ const FIELDS = ["text", "second"] as const;
 
 export interface TypingState extends Words {
   readonly clip: string;
+  /** People type in a field beside the picture, which only shows it: that field has the keyboard. */
+  readonly beside: boolean;
   /** Whether it is a caption, where Enter is the end of it. */
   readonly caption: boolean;
   /** Which of the texts the caret is in, and what is chosen there: from `anchor` to `head`. */
@@ -136,7 +138,7 @@ const NOBODY: readonly ObjectRef[] = [];
 /** One kind of new line, as fields of text have it. */
 const plain = (text: string) => text.replaceAll(/\r\n?/gu, "\n");
 
-function wordsOf(state: ProjectState, clip: ClipState): Words {
+export function wordsOf(state: ProjectState, clip: ClipState): Words {
   const { text, second = "", emphasis = [] } = textContentOf(state, clip);
   return { text: plain(text), second: plain(second), emphasis };
 }
@@ -205,7 +207,8 @@ interface Kept {
   readonly values: readonly (readonly [string, PropertyValue | undefined])[];
 }
 
-const textOf = (clip: ClipState | undefined) =>
+/** A clip as a text, where it is one. */
+export const textOf = (clip: ClipState | undefined) =>
   clip?.source.kind === "text" ? (clip as ClipState & { readonly source: TextSource }) : undefined;
 
 /**
@@ -296,9 +299,10 @@ export class TextTyping {
     );
   }
 
-  /** Types into the text of a clip; says whether it does. */
-  start(clip: string, how: TypingStart): boolean {
+  /** Types into the text of a clip, on the picture or in a field beside it; says whether it does. */
+  start(clip: string, how: TypingStart, { beside = false } = {}): boolean {
     if (this.#now?.state.clip === clip) {
+      this.#update({ beside });
       this.#place(how);
       return true;
     }
@@ -316,7 +320,7 @@ export class TextTyping {
     if (frame !== timeline.shownFrame) timeline.seek(frame);
     this.#sources.show();
     const base = wordsOf(store.getState(), state);
-    this.#open({ timeline: model.id, clip: state, track: row.track, base, own: base });
+    this.#open({ timeline: model.id, clip: state, track: row.track, base, own: base, beside });
     this.#place(how);
     return true;
   }
@@ -328,6 +332,7 @@ export class TextTyping {
     base,
     own,
     values = NO_VALUES,
+    beside = false,
   }: {
     readonly timeline: string;
     readonly clip: ClipState;
@@ -335,6 +340,7 @@ export class TextTyping {
     readonly base: Words;
     readonly own: Words;
     readonly values?: Values;
+    readonly beside?: boolean;
   }): void {
     this.#undo = [];
     this.#redo = [];
@@ -346,6 +352,7 @@ export class TextTyping {
       state: {
         ...own,
         clip: clip.id,
+        beside,
         caption: track.kind === "caption",
         field: "text",
         anchor: end,

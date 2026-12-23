@@ -73,6 +73,7 @@ it("what people set is where it always was", async () => {
     "properties",
     "proxyOffer",
     "recentColors",
+    "recentFonts",
     "removeEmptyTracks",
     "resources",
     "start.keepReminded",

@@ -15,7 +15,8 @@ import styles from "./TextPanel.module.css";
  * A drag always adds one, wherever it goes.
  */
 export function TextPanel() {
-  const { timeline, text } = useWorkbench();
+  const workbench = useWorkbench();
+  const { timeline, text } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const state = useProject(store);
@@ -40,14 +41,17 @@ export function TextPanel() {
     () => [target, ofCaptions].map((one) => state && model && styleOf(state, model.id, one)),
     [state, model, target, ofCaptions],
   );
-  const add = (style?: TextStyleName) => {
-    void text.add(style ? wordsOf(style) : t("text.words.none"), style);
-  };
+  const add = (style: TextStyleName) => void text.add(wordsOf(style), style);
 
   return (
     <div className={styles.panel}>
       <div className={styles.top}>
-        <Button size="large" icon={<Type size={16} />} onClick={() => add()} disabled={!model}>
+        <Button
+          size="large"
+          icon={<Type size={16} />}
+          onClick={() => workbench.typeNewText("title")}
+          disabled={!model}
+        >
           {t("text.add")}
         </Button>
       </div>

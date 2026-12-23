@@ -2,7 +2,7 @@ import type { SettingsStore } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
 import { readSetting } from "../workbench/settings.ts";
 
-const SETTINGS_KEY = "fonts";
+const SETTINGS_KEY = "recentFonts";
 const FORMAT_VERSION = 1;
 /** Few enough to be found at a glance above all of the others. */
 const LIMIT = 4;
