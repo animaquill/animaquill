@@ -35,6 +35,7 @@ Errors of its own:
 - not-animatable: A property that cannot have keyframes gets them, such as fit, or any of a track of captions.
 - frozen-content: Keyframes inside of what a frozen clip shows (param., object., element.): it stands still.
 - wrong-target: An edit of a track or the master is about a property it does not have (a track of sound: audio.volume, audio.pan, effect.*; a track of captions: text.*, transform.*, opacity; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track of video.
+- unknown-font: text.font or text.second.font names a font that neither the project nor the editor has.
 Errors that any batch can give, such as conflict, not-read and invalid-params: topic "howto/batches".
 
 Examples (illustrative; their ids come from a sample project, not from the open one):
@@ -64,6 +65,7 @@ howto/loop — media that starts over: a clip longer than its file, scene or sou
 howto/keyframes — keyframes: which properties a clip has, and how property.edit sets values and keys
 howto/transitions — transitions: at the edges of a clip, and joins between two clips that touch
 howto/choose-transition — which transition when: hard cuts first, then dissolves, and the others only for a reason
+howto/text — text on the picture: adding titles, names and notes, and every style by name
 howto/captions — captions: writing many, timing, SRT and WebVTT files, how they look, and other edits
 howto/effects — effects: the list of a clip, the built-in effects, and their parameters as properties
 howto/assets — assets: finding them, their names and tags, swapping one for another, taking them out
@@ -112,6 +114,8 @@ ops/clip.roll — moves the cut between two clips: one gets longer and the other
 ops/clip.split — cuts a clip in two at a moment of the timeline
 ops/clip.link — links clips into a group of their own, like the picture and sound of a video
 ops/clip.unlink — takes clips out of their linked groups
+ops/text.add — puts a text on the picture: a title, a name, a note
+ops/text.style — gives texts another look, or that of another text
 ops/caption.add — adds captions to a track of captions, or to a new one
 ops/caption.update — changes texts and times of captions, many at once
 ops/caption.split — cuts a caption in two, dividing its text

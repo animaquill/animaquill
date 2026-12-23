@@ -228,7 +228,7 @@
  },
  {
   "name": "aq_edit",
-  "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools (timelines: aq_project_status); an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.freeze, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
+  "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools (timelines: aq_project_status); an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.freeze, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: text.add, text.style, caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -529,6 +529,10 @@
          "withUses": {
           "description": "true also removes what uses it; else it fails while used.",
           "type": "boolean"
+         },
+         "replaceWith": {
+          "description": "For a font: another for its texts, by name.",
+          "type": "string"
          }
         },
         "required": [
@@ -2459,6 +2463,146 @@
          "op",
          "timeline",
          "renames"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Puts a text on the picture: a title, a name, a note.",
+        "properties": {
+         "op": {
+          "const": "text.add"
+         },
+         "timeline": {
+          "description": "Timeline id.",
+          "type": "string"
+         },
+         "id": {
+          "description": "New id; optional.",
+          "type": "string"
+         },
+         "text": {
+          "description": "What it says.",
+          "type": "string"
+         },
+         "start": {
+          "description": "Start, seconds.",
+          "type": "string"
+         },
+         "duration": {
+          "description": "Seconds; \"4\" by default.",
+          "type": "string"
+         },
+         "track": {
+          "description": "Default: the front one of texts, or a new one.",
+          "type": "string"
+         },
+         "style": {
+          "description": "\"title\", \"lower-third\"…: topic \"howto/text\".",
+          "type": "string"
+         },
+         "place": {
+          "description": "Part of the picture; default: that of the style.",
+          "type": "string",
+          "enum": [
+           "top-left",
+           "top",
+           "top-right",
+           "left",
+           "center",
+           "right",
+           "bottom-left",
+           "bottom",
+           "bottom-right"
+          ]
+         },
+         "enter": {
+          "description": "How it comes: a type such as \"text-rise\", or a Transition.",
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/properties/operations/$defs/Transition"
+           }
+          ]
+         },
+         "exit": {
+          "description": "How it goes, as enter.",
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/properties/operations/$defs/Transition"
+           }
+          ]
+         },
+         "emphasis": {
+          "description": "Words that stand out.",
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "second": {
+          "description": "Another language, below.",
+          "type": "string"
+         },
+         "properties": {
+          "description": "Other properties, by path.",
+          "type": "object",
+          "propertyNames": {
+           "$ref": "#/properties/operations/$defs/PropertyPath"
+          },
+          "additionalProperties": {
+           "$ref": "#/properties/operations/$defs/PropertyValue"
+          }
+         }
+        },
+        "required": [
+         "op",
+         "timeline",
+         "text",
+         "start"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "description": "Gives texts another look, or that of another text.",
+        "properties": {
+         "op": {
+          "const": "text.style"
+         },
+         "timeline": {
+          "description": "Timeline id.",
+          "type": "string"
+         },
+         "clips": {
+          "description": "Text clips; or track.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "track": {
+          "description": "A track of captions; or clips.",
+          "type": "string"
+         },
+         "style": {
+          "description": "Topic \"howto/text\"; or from.",
+          "type": "string"
+         },
+         "from": {
+          "description": "A text to look like; or style.",
+          "type": "string"
+         }
+        },
+        "required": [
+         "op",
+         "timeline"
         ],
         "additionalProperties": false
        },
