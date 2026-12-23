@@ -1,13 +1,13 @@
-import { sceneSourceOf, type ProjectState } from "@animaquill/core";
-import { sceneKey } from "@animaquill/render";
+import { sceneSourceOf, type ProjectState, type RenderPlan } from "@animaquill/core";
+import { sceneKey, showsAt } from "@animaquill/render";
 
-/** A record of each window that runs scenes nobody knows to be fine yet, see `OpeningRecord`. */
+/** A record of each window that runs scenes, or did a moment ago, see `OpeningRecord`. */
 const RECORD = "animaquill.opening.";
 /** The lock a window holds for as long as it is there: a crash lets go of it as well. */
 const LOCK = "animaquill.opening.";
 /** The scenes of each project that wait for people or for other code, over reloads. */
 const HELD = "animaquill.held-scenes.";
-/** For how long the compositor has to go on answering before a scene that runs counts as fine. */
+/** For how long the compositor has to go on answering after time last moved over a scene. */
 export const FINE_AFTER_MS = 10_000;
 /** What nobody opened again for this long is of a project that is gone. */
 const FORGET_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
@@ -21,6 +21,27 @@ export function heldScenes(state: ProjectState, held: readonly string[]): readon
     const now = sceneSourceOf(state, scene);
     return now && sceneKey(scene, now.revision) === key ? [scene] : [];
   });
+}
+
+/**
+ * Where to look at a scene: the clip with it at the playhead, or else its first one, and the frame.
+ * Undefined where the timeline does not show it.
+ */
+export function placeOfScene(
+  { layers }: Pick<RenderPlan, "layers">,
+  key: string,
+  { frame, fps }: { readonly frame: number; readonly fps: number },
+): { readonly clip: string; readonly frame: number } | undefined {
+  const uses = layers.filter(
+    ({ source }) => source.kind === "scene" && sceneKey(source.scene, source.revision) === key,
+  );
+  const here = uses.find((layer) => showsAt(layer, frame / fps));
+  if (here) return { clip: here.id, frame };
+  const [first] = uses.toSorted((a, b) => a.start - b.start);
+  if (!first) return undefined;
+  // A clip can start in the middle of a frame, which does not show it yet.
+  const start = Math.round(first.start * fps);
+  return { clip: first.id, frame: showsAt(first, start / fps) ? start : start + 1 };
 }
 
 /** What of `Storage` this needs. */
@@ -48,7 +69,9 @@ const stringsOf = (value: unknown): readonly string[] =>
 /**
  * Finds out which scenes took the page down with them, so that the next opening of the project does
  * not run them again. Before scenes run, the window writes down which; once the compositor went on
- * answering for a while, or the page goes away as pages do, it takes that back. A record whose
+ * answering for a while with time standing still, or the page goes away as pages do, it takes that
+ * back. Nothing is fine for good: a scene can hang at a moment that nobody got to yet, so whenever
+ * time moves over one it is written down again. A record whose
  * window is gone, which its lock says, is of a window that never got to do either. Another tab that
  * is open holds its lock, so what it runs right now says nothing.
  */
@@ -59,10 +82,8 @@ export class OpeningRecord {
   #lock: Promise<boolean> | undefined;
   #locked = false;
   #project: string | undefined;
-  /** Since when each scene runs that nobody knows to be fine yet. */
+  /** The scenes in the record, and when time last moved over each. */
   readonly #running = new Map<string, number>();
-  /** Scenes that ran here for long enough. */
-  readonly #fine = new Set<string>();
 
   constructor(options: OpeningRecordOptions) {
     this.#options = options;
@@ -89,19 +110,21 @@ export class OpeningRecord {
     return all;
   }
 
-  /** Scenes are about to run. It is written before anybody tells the compositor. */
+  /**
+   * Scenes are about to run, or to get to another moment. It is written before anybody tells the
+   * compositor. While something plays this is every frame, so storage only hears of new ones.
+   */
   starting(scenes: Iterable<string>): void {
     if (!this.#locked) return;
     let changed = false;
     for (const scene of scenes) {
-      if (this.#fine.has(scene) || this.#running.has(scene)) continue;
+      changed ||= !this.#running.has(scene);
       this.#running.set(scene, this.#now());
-      changed = true;
     }
     if (changed) this.#write();
   }
 
-  /** The compositor answers, so this page is well, and so is what has been running for a while. */
+  /** The compositor answers, so this page is well, and so is what stood still for a while. */
   answered(): void {
     if (this.#running.size === 0) return;
     const now = this.#now();
@@ -109,7 +132,6 @@ export class OpeningRecord {
     for (const [scene, since] of this.#running) {
       if (now - since < FINE_AFTER_MS) continue;
       this.#running.delete(scene);
-      this.#fine.add(scene);
       changed = true;
     }
     if (changed) this.#write();

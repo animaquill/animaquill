@@ -33,7 +33,14 @@ import { isSameHash } from "@animaquill/media";
 import type { SceneStatus } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
-import { TOOLSET_VERSION, createToolset, mcpListHash, parseAddress, type BridgeWaiting, type ToolHost } from "@animaquill/tools";
+import {
+  TOOLSET_VERSION,
+  createToolset,
+  mcpListHash,
+  parseAddress,
+  type BridgeWaiting,
+  type ToolHost,
+} from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import type { FrameShot } from "../chat/attachments.ts";
 import { proposedIn } from "../chat/conversations.ts";
@@ -136,7 +143,7 @@ import { ToolActivity, toolName } from "./tool-activity.ts";
 import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
 import { keptByOf, tellTakenBack } from "./undo-text.ts";
 import { linkOf } from "../chat/refs.ts";
-import { heldScenes, pageOpeningRecord } from "../preview/opening-record.ts";
+import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -1370,15 +1377,11 @@ export class Workbench {
     return { all: false, held: heldScenes(state, skip) };
   }
 
-  /** The project opened last, and whether its scenes run, which goes for that one only. */
-  #openedLast: string | undefined;
+  /** Whether the project that opens runs its scenes, which goes for that one only. */
   #withoutScenes = false;
 
   async #beforeOpen(key: string): Promise<void> {
-    const again = key === this.#openedLast && this.#reopening === key;
-    const runScenes = !this.#withoutScenes && (!again || this.preview.getSnapshot().runScenes);
-    this.#openedLast = key;
-    await this.preview.opening(key, { runScenes });
+    await this.preview.opening(key, { runScenes: !this.#withoutScenes });
   }
 
   /** Opens a project, the way `open` does, and runs none of its scenes until people say so. */
@@ -1389,6 +1392,19 @@ export class Workbench {
     } finally {
       this.#withoutScenes = false;
     }
+  }
+
+  /** Takes the playhead to where a scene shows, by its `sceneKey`, and returns the clip with it. */
+  showScene(key: string): string | undefined {
+    const { model, frame } = this.timeline;
+    const state = this.session.getSnapshot().store?.getState();
+    const plan = model && state && buildRenderPlan(state, model.id);
+    const place = plan && placeOfScene(plan, key, { frame, fps: model.rate.fps });
+    if (!place) return undefined;
+    // Or it is gone again before anybody saw it.
+    this.timeline.pause();
+    this.timeline.goTo(place.frame);
+    return place.clip;
   }
 
   /** Asks AI in the chat why scenes took the page down: it is in the box, and people send it. */
@@ -1405,19 +1421,6 @@ export class Workbench {
     if (!this.chat.drafts.read(project, id).includes(text))
       this.chat.drafts.restore(project, id, text);
     requestAnimationFrame(() => this.#compose("focus")?.());
-  }
-
-  /**
-   * Goes to what a conflict with GitHub is about, from the list of them: the lines of code, the
-   * file, the clip on the timeline, the scene.
-   */
-  #locateConflict(conflict: RepositoryConflict): void {
-    if (conflict.kind === "lines" && conflict.lines) {
-      this.showCode(conflict.file, { line: conflict.lines.from + 1 });
-      return;
-    }
-    const object = objectOfConflict(conflict);
-    if (object) this.goToObject(object);
   }
 
   /** Resolves to whether the project has that file. */

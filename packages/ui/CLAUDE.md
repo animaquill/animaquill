@@ -67,3 +67,8 @@
 - `look/looks.ts` 的 `FrameLooks` 是 `aq_render_frames` 的像素来源：每次看用自己的看不见的导出合成器，放大是把渲染计划的相机定在那块上。
 - 导出时总是等，播放时按设置等，页面在后台时等。
 - 出来的图存进对话的图片库，随 `ToolEntry.images` 发给模型；只给人看的标 `forPeople`。
+
+## 安全模式
+
+- 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。
+- 清单在 `PreviewStatus` 的 `skip`，**每个跑场景的合成器都要带上**（导出那类走 `exportCompositorOptions`），否则看不见的合成器会再卡一次。让合成器多跑场景的改动，要先经 `PreviewLink` 的 `#noteStarting` 记下再发。

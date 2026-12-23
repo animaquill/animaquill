@@ -1,8 +1,21 @@
-import { ProjectStore, sceneSourceOf } from "@animaquill/core";
+import {
+  ProjectStore,
+  buildRenderPlan,
+  entryOf,
+  orderedTracks,
+  sceneSourceOf,
+  type TimelineState,
+} from "@animaquill/core";
 import { sceneKey } from "@animaquill/render";
 import { createProject } from "@animaquill/schema";
-import { beforeEach, describe, expect, it } from "vitest";
-import { FINE_AFTER_MS, OpeningRecord, heldScenes, type RecordStorage } from "./opening-record.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  FINE_AFTER_MS,
+  OpeningRecord,
+  heldScenes,
+  placeOfScene,
+  type RecordStorage,
+} from "./opening-record.ts";
 
 /** What the tabs of one browser share. */
 class Browser {
@@ -103,14 +116,41 @@ describe("the record of an opening", () => {
     await record.open("p");
     record.starting(["a@1"]);
     browser.now += FINE_AFTER_MS - 1;
-    record.starting(["a@1", "b@1"]);
+    record.starting(["b@1"]);
     record.answered();
     browser.now += 1;
     record.answered();
-    // One that ran for long enough is not written down again.
-    record.starting(["a@1", "b@1"]);
     crash();
     expect(await browser.tab().record.open("p")).toEqual(["b@1"]);
+  });
+
+  it("is written again when what was fine plays on, and stays for as long as it plays", async () => {
+    const { record, crash } = browser.tab();
+    await record.open("p");
+    record.starting(["a@1"]);
+    browser.now += FINE_AFTER_MS;
+    record.answered();
+    expect(browser.kept.size).toBe(0);
+    for (let second = 0; second < 30; second += 1) {
+      record.starting(["a@1"]);
+      browser.now += 1000;
+      record.answered();
+      expect(browser.kept.size).toBe(1);
+    }
+    crash();
+    expect(await browser.tab().record.open("p")).toEqual(["a@1"]);
+  });
+
+  it("only goes to storage when it says something else", async () => {
+    const { record } = browser.tab();
+    await record.open("p");
+    const set = vi.spyOn(browser.storage, "setItem");
+    record.starting(["a@1"]);
+    browser.now += 100;
+    record.starting(["a@1"]);
+    expect(set).toHaveBeenCalledTimes(1);
+    record.starting(["a@1", "b@1"]);
+    expect(set).toHaveBeenCalledTimes(2);
   });
 
   it("does not count where the browser put the page away by itself", async () => {
@@ -170,5 +210,56 @@ describe("scenes that are held back", () => {
     const revision = sceneSourceOf(store.getState(), "s")?.revision ?? "";
     const held = [sceneKey("s", revision), sceneKey("s", "older"), sceneKey("gone", "1")];
     expect(heldScenes(store.getState(), held)).toEqual(["s"]);
+  });
+});
+
+describe("where to look at a scene", () => {
+  function placed(...starts: string[]) {
+    const store = ProjectStore.create(createProject({ name: "p" }));
+    const run = (call: Parameters<typeof store.execute>[0]) =>
+      expect(store.execute(call).ok).toBe(true);
+    run({
+      type: "scene.add",
+      params: {
+        id: "s",
+        manifest: { name: "场景", entry: "index.html", runtime: 1 },
+        files: { "index.html": "<p>场景</p>" },
+      },
+    });
+    const timeline = "main";
+    const main = entryOf(store.getState().timelines, timeline) as TimelineState;
+    const track = orderedTracks(main).find(({ kind }) => kind === "video");
+    for (const [index, start] of starts.entries()) {
+      run({
+        type: "clip.add",
+        params: {
+          timeline,
+          id: `c${index}`,
+          track: track?.id,
+          start,
+          duration: "2",
+          source: { kind: "scene", scene: "s" },
+        },
+      });
+    }
+    const plan = buildRenderPlan(store.getState(), timeline);
+    if (!plan) throw new Error("no plan");
+    const key = sceneKey("s", sceneSourceOf(store.getState(), "s")?.revision ?? "");
+    return (frame: number, of = key) => placeOfScene(plan, of, { frame, fps: 30 });
+  }
+
+  it("is right here where the playhead is on it, and its first clip otherwise", () => {
+    const place = placed("9", "3");
+    expect(place(10 * 30)).toEqual({ clip: "c0", frame: 10 * 30 });
+    expect(place(0)).toEqual({ clip: "c1", frame: 3 * 30 });
+  });
+
+  it("is a frame that shows it, also where the clip starts inside of one", () => {
+    expect(placed("301/100")(0)).toEqual({ clip: "c0", frame: 91 });
+  });
+
+  it("is nowhere for what the timeline does not have, or has with other code", () => {
+    expect(placed()(0)).toBeUndefined();
+    expect(placed("0")(0, "s@older")).toBeUndefined();
   });
 });

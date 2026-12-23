@@ -427,6 +427,7 @@ describe("scenes the editor does not run", () => {
     expect(text).toContain("the page hung with this code");
     expect(text).toContain("Rendering again gives the same");
     expect(text).toContain("fix the code of the scene");
+    expect(text).toContain("If nothing in the code can hang, leave it as it is");
   });
 
   it("says of all of them that only the user runs them again", async () => {
@@ -443,6 +444,7 @@ describe("scenes the editor does not run", () => {
     const held = await status({ scenesOff: () => ({ all: false, held: ["star-sky"] }) });
     expect(held).toMatch(/scenes not running, the page hung with them .*\(1\): star-sky\./);
     expect(held).toContain("runs again by itself once its code changes");
+    expect(held).toContain("If nothing in the code can hang, leave it as it is");
     expect(await status({ scenesOff: () => ({ all: true, held: [] }) })).toContain(
       "scenes not running: all.",
     );

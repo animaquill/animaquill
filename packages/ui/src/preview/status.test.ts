@@ -183,14 +183,15 @@ describe("scenes that took the page down the last time", () => {
     const shows = new Map(scenes.map((scene) => [`clip-${scene}`, scene]));
     /** What a new compositor says at first. */
     const say = () => {
-      status.noteRevisions(new Map(), shows);
       for (const [clip, scene] of shows) {
         const skipped = status.getSnapshot().skip.includes(scene);
         status.noteScene(clip, skipped ? { state: "off", skipped: true } : { state: "opening" });
       }
     };
     say();
-    return { status, record, messages, say };
+    /** Takes the playhead to a scene, as the workbench does. */
+    const show = vi.fn((scene: string): string | undefined => `clip-${scene}`);
+    return { status, record, messages, say, show };
   }
   const rest = () => vi.advanceTimersByTimeAsync(0);
 
@@ -203,8 +204,8 @@ describe("scenes that took the page down the last time", () => {
   });
 
   it("open one by one, the next once the one before shows something or stopped", async () => {
-    const { status, messages } = await held("a@1", "b@1", "c@1");
-    const opened = status.openOneByOne(["a@1", "b@1", "c@1"]);
+    const { status, messages, show } = await held("a@1", "b@1", "c@1");
+    const opened = status.openOneByOne(["a@1", "b@1", "c@1"], show);
     await rest();
     expect(status.getSnapshot()).toMatchObject({
       skip: ["b@1", "c@1"],
@@ -228,8 +229,8 @@ describe("scenes that took the page down the last time", () => {
   });
 
   it("wait again when they take the compositor along, and the next one opens in the new one", async () => {
-    const { status, record, say } = await held("a@1", "b@1");
-    void status.openOneByOne(["a@1", "b@1"]);
+    const { status, record, say, show } = await held("a@1", "b@1");
+    void status.openOneByOne(["a@1", "b@1"], show);
     await rest();
     status.hung();
     expect(status.getSnapshot()).toMatchObject({ compositor: "restarting", generation: 1 });
@@ -246,9 +247,37 @@ describe("scenes that took the page down the last time", () => {
     expect(status.getSnapshot()).toMatchObject({ skip: ["a@1"], trying: undefined });
   });
 
+  it("get the playhead one after the other, and one that is nowhere holds up nobody", async () => {
+    const { status, show } = await held("a@1", "b@1", "c@1");
+    // Nothing is known of scenes that are far from the playhead.
+    status.forgetScenes();
+    const skipped: (readonly string[])[] = [];
+    show.mockImplementation((scene) => {
+      skipped.push(status.getSnapshot().skip);
+      return scene === "a@1" ? undefined : `clip-${scene}`;
+    });
+    const opened = status.openOneByOne(["a@1", "b@1", "c@1"], show);
+    await rest();
+    expect(show.mock.calls).toEqual([["a@1"], ["b@1"]]);
+    // The playhead is there before the scene may run.
+    expect(skipped[1]).toEqual(["b@1", "c@1"]);
+    expect(status.getSnapshot()).toMatchObject({ skip: ["c@1"], trying: { scene: "b@1" } });
+    // What the compositor says on the way there is not the end of it.
+    status.noteScene("clip-b@1", { state: "off", skipped: true });
+    status.noteScene("clip-b@1", { state: "opening" });
+    await rest();
+    expect(status.getSnapshot().trying?.scene).toBe("b@1");
+    status.noteScene("clip-b@1", { state: "ready" });
+    await rest();
+    expect(status.getSnapshot().trying?.scene).toBe("c@1");
+    status.noteScene("clip-c@1", { state: "ready" });
+    await opened;
+    expect(status.getSnapshot()).toMatchObject({ skip: [], trying: undefined });
+  });
+
   it("stop opening when another project opens", async () => {
-    const { status, record } = await held("a@1", "b@1");
-    const opened = status.openOneByOne(["a@1", "b@1"]);
+    const { status, record, show } = await held("a@1", "b@1");
+    const opened = status.openOneByOne(["a@1", "b@1"], show);
     await rest();
     record.open.mockResolvedValue([]);
     await status.opening("q", { runScenes: false });

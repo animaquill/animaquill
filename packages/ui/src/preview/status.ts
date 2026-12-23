@@ -72,8 +72,6 @@ export class PreviewStatus {
   readonly #emitter = new Emitter();
   readonly #messages: PreviewMessages;
   readonly #record: OpeningRecord | undefined;
-  /** What each clip shows, as `SceneSetup.skip` has it. */
-  #shows: ReadonlyMap<string, string> = new Map();
   /** The state of each clip people heard of problems in. A new start of a scene starts it over. */
   readonly #told = new Map<string, string>();
   /** Where scenes must not run any more, which only ends with this page. */
@@ -130,9 +128,12 @@ export class PreviewStatus {
   /**
    * Runs scenes of `skip` again, each once the one before shows something or is not going to. One
    * that hangs stops by itself, as any scene does. One that takes the compositor along waits again.
-   * Those that are not near the playhead run when it gets to them.
+   * `show` takes the playhead to a scene, as only those near it run, and returns the clip with it.
    */
-  async openOneByOne(scenes: readonly string[]): Promise<void> {
+  async openOneByOne(
+    scenes: readonly string[],
+    show: (scene: string) => string | undefined,
+  ): Promise<void> {
     if (this.#snapshot.trying) return;
     for (const [at, scene] of scenes.entries()) {
       // One that took the compositor along: the next one runs in the new one, which says how
@@ -143,9 +144,8 @@ export class PreviewStatus {
       // Somebody opened it meanwhile, or another project.
       if (!this.#snapshot.skip.includes(scene)) return;
       const trying = { scene, index: at + 1, count: scenes.length };
-      const waiting = [...this.#snapshot.scenes].flatMap(([clip, { skipped }]) =>
-        skipped && this.#shows.get(clip) === scene ? [clip] : [],
-      );
+      const shown = show(scene);
+      const waiting = shown === undefined ? [] : [shown];
       const opening = new Map(this.#snapshot.scenes);
       for (const clip of waiting) opening.set(clip, { state: "opening" });
       this.#record?.release([scene]);
@@ -255,8 +255,7 @@ export class PreviewStatus {
   }
 
   /** A new plan. Nothing else says that a scene changed: it takes over without opening again. */
-  noteRevisions(revisions: ReadonlyMap<string, string>, shows?: ReadonlyMap<string, string>): void {
-    if (shows) this.#shows = shows;
+  noteRevisions(revisions: ReadonlyMap<string, string>): void {
     this.#messages.revisions(revisions);
   }
 }

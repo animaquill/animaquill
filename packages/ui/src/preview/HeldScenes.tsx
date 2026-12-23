@@ -38,11 +38,22 @@ export function HeldScenes() {
     const id = trying.scene.slice(0, trying.scene.lastIndexOf("@"));
     const name = entryOf(state?.scenes, id)?.name || id;
     const { index, count } = trying;
-    return <Notice>{t("preview.held.trying", { name, index, count, ...plain })}</Notice>;
+    return (
+      <Notice>
+        {count === 1
+          ? t("preview.held.tryingOne", { name, ...plain })
+          : t("preview.held.trying", { name, index, count, ...plain })}
+      </Notice>
+    );
   }
   const [first] = scenes;
   if (!first) return null;
 
+  const openOneByOne = () =>
+    void preview.openOneByOne(
+      scenes.map(({ key }) => key),
+      (key) => workbench.showScene(key),
+    );
   const ask = (
     <button type="button" data-quiet="" onClick={() => workbench.askAboutScenes(scenes)}>
       {t("preview.held.askAi")}
@@ -53,7 +64,7 @@ export function HeldScenes() {
       <Notice
         actions={
           <span className={styles.actions}>
-            <button type="button" onClick={() => preview.openAll()}>
+            <button type="button" onClick={openOneByOne}>
               {t("preview.held.open")}
             </button>
             {ask}
@@ -70,10 +81,7 @@ export function HeldScenes() {
       actions={
         <span className={styles.actions}>
           <Tip name={t("preview.held.oneByOne")} usage={t("preview.held.oneByOneHelp")}>
-            <button
-              type="button"
-              onClick={() => void preview.openOneByOne(scenes.map(({ key }) => key))}
-            >
+            <button type="button" onClick={openOneByOne}>
               {t("preview.held.oneByOne")}
             </button>
           </Tip>

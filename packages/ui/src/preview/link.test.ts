@@ -1219,6 +1219,19 @@ describe("scenes that may take the page down", () => {
     expect(starting[0]?.after.filter((type) => type === "seek")).toHaveLength(1);
   });
 
+  it("are written down again when playing starts, before the compositor plays", () => {
+    const { hello, tick, clock, starting, key } = withScene();
+    hello();
+    tick(6 * 30);
+    starting.length = 0;
+    // Time has not moved yet.
+    clock.playing = true;
+    clock.playbackStart = { frame: 6 * 30, since: 0, rate: 1 };
+    tick(6 * 30);
+    expect(starting[0]?.scenes).toEqual([key()]);
+    expect(starting[0]?.after).not.toContain("play");
+  });
+
   it("are written down again with other code, before the plan with it", () => {
     const { hello, tick, run, starting, key } = withScene();
     hello();

@@ -98,7 +98,7 @@ function scenesOffLines({ host, limits }: Call, state: ProjectState): readonly s
   if (!off || off.held.length === 0) return [];
   const names = off.held.map((id) => named(id, entryOf(state.scenes, id)?.name));
   return [
-    `${listLine("scenes not running, the page hung with them when the project was open last", names, limits.listed)}. Their frames cannot be rendered. A scene runs again by itself once its code changes: look for a loop that never ends, or far too much work or memory in a frame.`,
+    `${listLine("scenes not running, the page hung with them when the project was open last", names, limits.listed)}. Their frames cannot be rendered. A scene runs again by itself once its code changes: look for a loop that never ends, or far too much work or memory in a frame. The page can also have gone down for another reason. If nothing in the code can hang, leave it as it is and ask the user to run the scene with the button on the preview.`,
   ];
 }
 

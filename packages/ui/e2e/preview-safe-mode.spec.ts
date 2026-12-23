@@ -10,6 +10,7 @@ import {
 import {
   content,
   expect,
+  goTo,
   importFolder,
   needsPlainStage,
   openForScenes,
@@ -78,6 +79,16 @@ const write = (page: Page, path: string, text: string) =>
     { path, text },
   );
 
+/** The scenes of this browser's records of windows that run some. */
+const recorded = (page: Page) =>
+  page.evaluate(() =>
+    Object.entries(localStorage)
+      .filter(([key]) => key.startsWith("animaquill.opening."))
+      .flatMap(([, kept]) => (JSON.parse(kept as string) as { scenes: string[] }).scenes)
+      .map((scene) => scene.slice(0, scene.lastIndexOf("@")))
+      .toSorted(),
+  );
+
 /** The scene that is fine runs. One that hangs never answers, so nobody waits for that. */
 const isFine = (page: Page) =>
   expect
@@ -137,6 +148,59 @@ test("scenes open one by one: the one that hangs stops with a word, and the othe
   });
   await isFine(second);
   await expect(held(second)).toHaveCount(0);
+});
+
+test("a crash while something plays counts, however long the project was open before", async ({
+  page,
+  context,
+}) => {
+  await openForScenes(page);
+  await importFolder(
+    page,
+    projectFolder({ late: { "index.html": FINE } }, [{ scene: "late", duration: "30" }]),
+  );
+  await expect.poll(() => recorded(page)).toEqual(["late"]);
+  // It stood still and answered for long enough.
+  await expect.poll(() => recorded(page), { timeout: 60_000 }).toEqual([]);
+  const address = page.url();
+  await button(page, "播放").first().click();
+  await expect.poll(() => recorded(page)).toEqual(["late"]);
+  await crash(page);
+  const second = await openAgain(context, address);
+  await expect(held(second)).toContainText("先没有运行“场景 late”");
+  await button(second, "运行它").click();
+  await expect(held(second)).toHaveCount(0);
+  await isFine(second);
+});
+
+test("scenes that open one by one get the playhead, wherever they are", async ({
+  page,
+  context,
+}) => {
+  await openForScenes(page);
+  await importFolder(
+    page,
+    projectFolder({ b: { "index.html": FINE }, c: { "index.html": FINE } }, [
+      { scene: "b", start: "8", duration: "3" },
+      { scene: "c", start: "20", duration: "3" },
+    ]),
+  );
+  const address = page.url();
+  await goTo(page, "0:09");
+  await expect.poll(() => recorded(page)).toEqual(["b"]);
+  await goTo(page, "0:21");
+  await expect.poll(() => recorded(page)).toEqual(["b", "c"]);
+  await crash(page);
+
+  const second = await openAgain(context, address);
+  await expect(held(second)).toContainText("先没有运行 2 个场景");
+  const time = second.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+  await expect(time).toContainText("0:00");
+  await button(second, "逐个打开").click();
+  await expect(time).toContainText("0:20", { timeout: 60_000 });
+  await isFine(second);
+  await expect(held(second)).toHaveCount(0);
+  await expect(preview(second).getByText(/正在打开/)).toHaveCount(0);
 });
 
 test("all scenes open at once, and opening them that takes the page down again is remembered", async ({

@@ -456,7 +456,7 @@ export class PreviewLink {
   };
 
   /**
-   * Which scenes the compositor starts at a moment, written down before it hears of it: should one
+   * Which scenes the compositor runs at a moment, written down before it hears of it: should one
    * take this page down, the next opening leaves it out, see `OpeningRecord`.
    */
   #noteStarting(seconds: number): void {
@@ -501,7 +501,7 @@ export class PreviewLink {
       const key = shows.get(layer.id);
       return key === undefined ? [] : [[layer, key] as const];
     });
-    this.#status.noteRevisions(revisionsOf(plan), shows);
+    this.#status.noteRevisions(revisionsOf(plan));
     this.#noteStarting(this.#lastSeconds ?? 0);
     // A new plan replaces everything. What is shown on top of it goes along, because the compositor
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
@@ -575,6 +575,8 @@ export class PreviewLink {
     const since = this.#playingSince;
     if (carried && since !== undefined && now - since < CORRECT_TIME_EVERY_MS) return;
     this.#playingSince = now;
+    // Playing starts at the moment the picture is at already, which is no news to `#sendTime`.
+    this.#noteStarting(seconds);
     const at = performance.timeOrigin + now;
     this.#send({ type: "play", seconds, at, rate, jump: !carried });
   }
