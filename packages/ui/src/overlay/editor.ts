@@ -80,7 +80,8 @@ export class OverlayEditor {
     const timelineChanged = () => {
       // Whatever was in somebody's hands is not where it was any more.
       const drag = this.#drag;
-      if (drag && (timeline.getSnapshot().playing || timeline.frame !== drag.frame)) this.cancel();
+      if (drag && (timeline.getSnapshot().playing || timeline.shownFrame !== drag.frame))
+        this.cancel();
       changed();
     };
     const stops = [
@@ -174,7 +175,7 @@ export class OverlayEditor {
     this.cancel();
     const { timeline } = this.#sources;
     const hit = this.#hit(pointer);
-    const frame = timeline.frame;
+    const frame = timeline.shownFrame;
     if (!hit) {
       this.#drag = this.#newDrag(pointer, frame, undefined, undefined, () =>
         timeline.clearSelection(),
@@ -293,7 +294,7 @@ export class OverlayEditor {
     const inputs = [
       session.store?.getState(),
       model,
-      timeline.frame,
+      timeline.shownFrame,
       selection,
       playing,
       properties.getPreviewed(),

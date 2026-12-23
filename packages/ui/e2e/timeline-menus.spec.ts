@@ -119,17 +119,17 @@ test.describe("the menu of a clip", () => {
 
   test("copies, pastes, cuts, splits, trims and deletes", async ({ page }) => {
     await choose(page, clips(page).first(), "复制");
-    // To the end of the video, which is ten seconds long to begin with.
+    // To the end of the video, which is that of the last clip.
     await page.keyboard.press("End");
-    await expect(timeButton(page)).toHaveText("0:10/00");
+    await expect(timeButton(page)).toHaveText("0:05/00");
     await choose(page, clips(page).first(), "粘贴");
     await expect(clips(page)).toHaveCount(2);
-    expect((await spanOf(clips(page).nth(1)))[0]).toBe("0:10/00");
+    expect((await spanOf(clips(page).nth(1)))[0]).toBe("0:05/00");
     await choose(page, clips(page).nth(1), "剪切");
     await page.keyboard.press("End");
-    await expect(timeButton(page)).toHaveText("0:15/00");
+    await expect(timeButton(page)).toHaveText("0:05/00");
     await page.keyboard.press("Control+v");
-    await expect.poll(async () => (await spanOf(clips(page).nth(1)))[0]).toBe("0:15/00");
+    await expect.poll(async () => (await spanOf(clips(page).nth(1)))[0]).toBe("0:05/00");
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     await expect(clips(page)).toHaveCount(1);

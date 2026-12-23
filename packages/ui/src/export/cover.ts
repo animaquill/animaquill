@@ -100,7 +100,7 @@ export function coverShotOf(
   const durationMs = Math.round(length * 1000);
   const chosen = chosenShot(state);
   if (chosen) return { state, key, ...chosen, durationMs };
-  return { state, key, timeline, seconds: length >= 1 ? 1 : length / 2, durationMs };
+  return { state, key, timeline, seconds: length > 1 ? 1 : length / 2, durationMs };
 }
 
 /** The frame the project chose for its cover, while it is on a timeline the project has. */

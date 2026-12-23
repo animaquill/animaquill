@@ -24,19 +24,28 @@ function TimeBubble({ anchor, onClose }: { anchor: DOMRect; onClose: () => void 
   const { t } = useTranslation();
   const { model } = timeline;
   const [invalid, setInvalid] = useState(false);
+  const [follows, setFollows] = useState(timeline.followsContent);
   if (!model) return null;
   const { rate } = model;
+  const length = formatTimecode(frameAt(model.duration, rate), rate);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const current = parseTimecode(String(data.get("current")), rate);
-    const total = parseTimecode(String(data.get("total")), rate);
+    const typed = String(data.get("total") ?? length);
+    const total = parseTimecode(typed, rate);
     if (current === undefined || total === undefined) {
       setInvalid(true);
       return;
     }
-    timeline.setEnd(total);
+    if (follows) timeline.setFollowsContent(true);
+    else {
+      // An end between two frames shows as the one next to it, and stays where nobody typed.
+      if (typed !== length) timeline.setEnd(total);
+      // As long as it was, and from now on whatever happens to its clips.
+      timeline.setFollowsContent(false);
+    }
     timeline.goTo(current);
     onClose();
   };
@@ -57,8 +66,18 @@ function TimeBubble({ anchor, onClose }: { anchor: DOMRect; onClose: () => void 
           <input
             name="total"
             spellCheck={false}
-            defaultValue={formatTimecode(frameAt(model.duration, rate), rate)}
+            defaultValue={length}
+            // Its own length starts with typing one: no need to find the box to tick first.
+            onChange={() => setFollows(false)}
           />
+        </label>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={follows}
+            onChange={(event) => setFollows(event.currentTarget.checked)}
+          />
+          {t("timeline.followContent")}
         </label>
         <p className={invalid ? styles.invalid : styles.hint}>
           {invalid ? t("timeline.timeInvalid") : t("timeline.timeHint")}

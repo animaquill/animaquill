@@ -9,6 +9,7 @@ import { Dialogs } from "../workbench/dialogs.ts";
 import { Notifications } from "../workbench/notifications.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { ExportCompositorOptions } from "./compositor.ts";
+import { fixLength } from "../timeline/length-support.ts";
 import { StillExport, type StillCompositor, type StillExportOptions } from "./still.ts";
 
 /** Says the key and what goes into it, so that what is said can be checked without the words. */
@@ -19,6 +20,7 @@ const t = ((key: string, options?: Record<string, unknown>) => {
 
 function setup(changes: Partial<StillExportOptions> = {}) {
   const store = ProjectStore.create(createProject({ name: "封面" }));
+  fixLength(store);
   const main = () => store.getState().timelines["main"];
   const track = orderedTracks(main() as never).find(({ kind }) => kind === "video")?.id;
   const clip = { id: "c", start: "0", duration: "5", source: { kind: "color", color: "#ff0000" } };
@@ -41,7 +43,7 @@ function setup(changes: Partial<StillExportOptions> = {}) {
   const stills = new StillExport({
     session: { store } as unknown as ProjectSession,
     timeline: {
-      frame: 45,
+      shownFrame: 45,
       model: { id: "main", rate: { fps: 30 }, boxes: new Map() },
     } as unknown as TimelineEditor,
     projects: {
@@ -210,7 +212,7 @@ describe("exporting the frame at the playhead", () => {
   });
 
   it("does nothing without a timeline", async () => {
-    const context = setup({ timeline: { frame: 0 } as unknown as TimelineEditor });
+    const context = setup({ timeline: { shownFrame: 0 } as unknown as TimelineEditor });
     await context.stills.run();
     expect(context.opened).toEqual([]);
     expect(context.dialogs.getSnapshot()).toBeUndefined();
@@ -273,7 +275,7 @@ describe("what people hear when there is no frame", () => {
       { reason: "missing-file", layer: "c", file: "a" },
       {
         timeline: {
-          frame: 0,
+          shownFrame: 0,
           model: { id: "main", rate: { fps: 30 }, boxes: new Map([["c", { clip }]]) },
         } as unknown as TimelineEditor,
       },

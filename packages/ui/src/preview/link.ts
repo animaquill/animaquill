@@ -603,7 +603,7 @@ export class PreviewLink {
   #playingSince: number | undefined;
 
   #sendTime = (): void => {
-    const { model, frame, playbackStart, held, tried } = this.#timeline;
+    const { model, shownFrame: frame, playbackStart, held, tried } = this.#timeline;
     if (!this.#ready || !model) return;
     // A drag that holds clips somewhere shows them there, at the edit it is about, and once it
     // lets go the plan of the project and the playhead come back.

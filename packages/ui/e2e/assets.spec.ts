@@ -279,8 +279,11 @@ test("shows where a drag lands, snapped and over what, and lands right there", a
   const differs = (a: readonly number[], b: readonly number[]) =>
     a.some((value, index) => Math.abs(value - (b[index] ?? 0)) > 24);
   expect(differs(ghost, lane)).toBe(true);
+  // Both past the end of the timeline as it was, which is darker there.
   const after = await keptColor(page, clip.x + clip.width + 12, clip.y + clip.height / 2);
-  expect(differs(after, lane)).toBe(false);
+  const further = await keptColor(page, clip.x + clip.width + 60, clip.y + clip.height / 2);
+  expect(differs(after, further)).toBe(false);
+  expect(differs(ghost, after)).toBe(true);
 
   // Overwriting, it stays where the mouse is, and says what it would cover.
   await timeline(page).getByRole("button", { name: "覆盖模式" }).click();

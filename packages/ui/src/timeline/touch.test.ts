@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress, memoryWindow } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import { RULER_HEIGHT, TimelineEditor } from "./editor.ts";
+import { fixLength } from "./length-support.ts";
 import { TouchController } from "./touch.ts";
 
 async function setup() {
@@ -18,6 +19,7 @@ async function setup() {
   await session.create("触屏");
   const store = session.store;
   if (!store) throw new Error("no project");
+  fixLength(store);
   const settings = {
     load: async () => undefined,
     save: async () => {},

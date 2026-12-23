@@ -10,7 +10,7 @@ import {
   clipEnd,
   clipOffset,
   clipStart,
-  orderedSections,
+  placedSections,
   projectFrameRate,
   type ClipState,
   type ProjectState,
@@ -83,10 +83,9 @@ export function timingProblems(state: ProjectState): readonly ProjectProblem[] {
     }
     let count = 0;
     try {
-      let end: Rational = parseTime("0");
-      for (const section of orderedSections(content)) {
-        end = add(end, parseTime(section.duration));
-        if (!onGrid(end, rate)) count += 1;
+      // Where the last clip ends is up to that clip, which has a problem of its own.
+      for (const { end, follows } of placedSections(content)) {
+        if (!follows && !onGrid(end, rate)) count += 1;
       }
       for (const marker of Object.values(content.markers)) {
         if (!onGrid(parseTime(marker.time), rate)) count += 1;

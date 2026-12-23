@@ -22,6 +22,7 @@ import {
   content,
   expect,
   group,
+  setLength,
   tab,
   test,
   showTab,
@@ -224,6 +225,7 @@ test("finds a property by its name", async ({ page }) => {
 });
 
 test("the list follows the playhead, and stays as it is while playing", async ({ page }) => {
+  await setLength(page);
   await addColor(page);
   await animate(page);
   await deselect(page);
@@ -285,6 +287,7 @@ test.describe("with changes written right away", () => {
   test("the diamond writes a key at the playhead, and the value writes the next one", async ({
     page,
   }) => {
+    await setLength(page);
     await addColor(page);
     await animate(page);
     await open(page, "纯色");
@@ -425,6 +428,7 @@ test.describe("with changes written right away", () => {
   test("the menu of selected keys turns them around where they are, in one step", async ({
     page,
   }) => {
+    await setLength(page);
     await threeKeys(page);
     // Zoomed out the keys are close together, and the handle that leaves the middle one reaches
     // over the last one: a press a little toward it is still for the key, which is nearer.
@@ -504,6 +508,7 @@ test.describe("with changes written right away", () => {
   });
 
   test("copying puts keys at the playhead, as far apart as they were", async ({ page }) => {
+    await setLength(page);
     await keyedColor(page);
     await panel(page).getByRole("button", { name: "X", exact: true }).click();
     await expect(keys(page, "位置 X").first()).toHaveAttribute("aria-selected", "true");
@@ -1141,6 +1146,7 @@ test.describe("with changes written right away", () => {
   });
 
   test("after keys were copied, clips that are cut are what a paste moves", async ({ page }) => {
+    await setLength(page);
     const { timeline } = await openOnTimeline(page);
     const second = await centerOf(keysOf(timeline, "位置 X").nth(1));
     await page.mouse.click(second.x, second.y);

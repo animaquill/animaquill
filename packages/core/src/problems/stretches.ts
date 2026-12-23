@@ -1,5 +1,5 @@
 import { formatTime, parseTime, rational, subtract, type Rational } from "@animaquill/schema";
-import { entryOf, orderedSections, timelineLength, type ProjectState } from "../model.ts";
+import { entryOf, placedSections, timelineLength, type ProjectState } from "../model.ts";
 import { buildAudioPlan, buildRenderPlan } from "../render-plan.ts";
 import { rangeOf } from "../view.ts";
 import { withId, type ProjectProblem } from "./model.ts";
@@ -88,12 +88,10 @@ function secondsOf(time: string): number {
 /** What takes an empty end away: the last section shorter, where the end is all in it. */
 function shorterEnd(state: ProjectState, timeline: string, end: number): ProjectProblem["fix"] {
   const content = entryOf(state.timelines, timeline);
-  const last = content && orderedSections(content).at(-1);
+  const last = content && placedSections(content).at(-1);
   if (!last) return undefined;
-  const total = timelineLength(content);
   const wanted: Rational = rational(BigInt(Math.round(end * 1000)), 1000n);
-  const less = subtract(total, wanted);
-  const left = subtract(parseTime(last.duration), less);
+  const left = subtract(wanted, last.start);
   if (left.n <= 0n) return undefined;
   return {
     type: "section.update",

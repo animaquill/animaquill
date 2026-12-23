@@ -695,7 +695,7 @@ export const search: ToolDefinition<z.output<typeof SearchParams>> = {
         for (const section of orderedSections(timeline)) {
           if (fits(section.id, section.name))
             items.push(
-              `section ${on} ${named(section.id, section.name)} duration=${section.duration}`,
+              `section ${on} ${named(section.id, section.name)} ${section.duration === undefined ? "no duration: ends with the last clip" : `duration=${section.duration}`}`,
             );
         }
       }

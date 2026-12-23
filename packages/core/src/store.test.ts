@@ -1490,8 +1490,50 @@ describe("editing clips on the timeline", () => {
   });
 
   describe("the length of a timeline", () => {
+    /** Ten seconds, whatever is on it: what people set by dragging the end. */
+    const fixed = (store: ProjectStore) => {
+      const [section] = Object.keys(timeline(store).sections);
+      const params = { timeline: "main", section, duration: "10" };
+      success(store.execute({ type: "section.update", params }));
+    };
+
+    it("goes on to the end of the last clip, until somebody sets it", () => {
+      const { store, track } = withClips([]);
+      expect(toSeconds(length(store))).toBe(0);
+      const add = (id: string, start: string, duration: string) =>
+        success(
+          store.execute({
+            type: "clip.add",
+            params: { timeline: "main", track, id, start, duration, source: color },
+          }),
+        );
+      add("a", "0", "2");
+      expect(toSeconds(length(store))).toBe(2);
+      add("b", "5", "1.5");
+      expect(toSeconds(length(store))).toBe(6.5);
+      success(trim(store, "b", { end: "5.5" }));
+      expect(toSeconds(length(store))).toBe(5.5);
+      success(store.execute({ type: "clip.remove", params: { timeline: "main", clips: ["b"] } }));
+      expect(toSeconds(length(store))).toBe(2);
+      // Nothing of that is written: the section says no length.
+      expect(Object.values(timeline(store).sections)).toEqual([
+        { id: expect.any(String), order: expect.anything() },
+      ]);
+      fixed(store);
+      expect(toSeconds(length(store))).toBe(10);
+      const [section] = Object.keys(timeline(store).sections);
+      success(
+        store.execute({
+          type: "section.update",
+          params: { timeline: "main", section, clear: ["duration"] },
+        }),
+      );
+      expect(toSeconds(length(store))).toBe(2);
+    });
+
     it("grows with a clip placed past the end, in the last section", () => {
       const { store, track } = withClips([]);
+      fixed(store);
       success(
         store.execute({
           type: "section.add",
@@ -1517,6 +1559,7 @@ describe("editing clips on the timeline", () => {
 
     it("grows when a clip moves or gets longer past the end", () => {
       const { store } = withClips([{ id: "a", start: "0", duration: "2" }]);
+      fixed(store);
       success(move(store, "a", "11"));
       expect(toSeconds(length(store))).toBe(13);
       success(trim(store, "a", { end: "14" }));
@@ -1532,6 +1575,7 @@ describe("editing clips on the timeline", () => {
 
     it("stays as it is when there is room, and undoes with the change", () => {
       const { store } = withClips([{ id: "a", start: "0", duration: "2" }]);
+      fixed(store);
       expect(toSeconds(length(store))).toBe(10);
       success(move(store, "a", "20"));
       store.undo();
@@ -2058,12 +2102,13 @@ describe("two people at once", () => {
 
   it("still writes a valid timeline when both remove the last sections", () => {
     const store = ProjectStore.create(createProject({ name: "a" }));
-    success(
-      store.execute({
-        type: "section.add",
-        params: { timeline: "main", id: "second", duration: "2" },
-      }),
-    );
+    const [whole] = Object.keys(store.getState().timelines["main"]?.sections ?? {});
+    for (const call of [
+      { type: "section.update", params: { timeline: "main", section: whole, duration: "10" } },
+      { type: "section.add", params: { timeline: "main", id: "second", duration: "2" } },
+    ]) {
+      success(store.execute(call));
+    }
     const other = twin(store);
     const first = Object.keys(store.getState().timelines["main"]?.sections ?? {}).find(
       (id) => id !== "second",

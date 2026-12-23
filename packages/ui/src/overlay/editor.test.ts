@@ -23,6 +23,7 @@ import {
 import { ProjectSession } from "../workbench/session.ts";
 import { OverlayEditor, ROTATE_REACH, type Grip } from "./editor.ts";
 import type { OverlayPointer } from "./gestures.ts";
+import { fixLength } from "../timeline/length-support.ts";
 import { SceneHandles } from "./scene-handles.ts";
 
 interface Size {
@@ -51,6 +52,7 @@ async function setup({
   await session.create("手柄");
   const store = session.store;
   if (!store) throw new Error("no project");
+  fixLength(store);
   const settings = {
     load: async (key: string) => (key === "trial" ? { version: 1, enabled: trying } : undefined),
     save: async () => {},

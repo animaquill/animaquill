@@ -1,11 +1,17 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject, type SoundManifest } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { png } from "./property-helpers.ts";
-import { chooseLayout, waitSaved, showTab } from "./support.ts";
+import {
+  chooseLayout,
+  createProject as newProject,
+  resourcesIn,
+  showTab,
+  waitSaved,
+} from "./support.ts";
 import {
   canCapture,
   chooseFolder,
@@ -367,6 +373,97 @@ async function stillAt(page: Page, time: string): Promise<Buffer> {
 }
 
 test.use({ withProject: false });
+
+/** How bright frames of the file are, from 0 to 1, and its sound: how long and how loud. */
+async function seenAndHeard(page: Page, file: Buffer, frames: readonly number[]) {
+  const packets = await Promise.all(frames.map((index) => framePackets(file, index)));
+  return page.evaluate(
+    async ({ packets: all, base64 }) => {
+      const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+      const brightness = [];
+      for (const { config, description, packets: chunks } of all) {
+        let last: VideoFrame | undefined;
+        const decoder = new VideoDecoder({
+          output: (frame) => {
+            last?.close();
+            last = frame;
+          },
+          error: (error) => {
+            throw error;
+          },
+        });
+        decoder.configure({ ...config, ...(description && { description: bytes(description) }) });
+        for (const { data, key, timestamp } of chunks) {
+          const type = key ? "key" : "delta";
+          decoder.decode(new EncodedVideoChunk({ type, timestamp, data: bytes(data) }));
+        }
+        await decoder.flush();
+        if (!last) throw new Error("Nothing decoded");
+        const canvas = new OffscreenCanvas(32, 18);
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context?.drawImage(last, 0, 0, 32, 18);
+        last.close();
+        const pixels = context?.getImageData(0, 0, 32, 18).data ?? new Uint8ClampedArray(4);
+        let sum = 0;
+        for (let at = 0; at < pixels.length; at += 4) {
+          sum += Math.max(pixels[at] ?? 0, pixels[at + 1] ?? 0, pixels[at + 2] ?? 0) / 255;
+        }
+        brightness.push(sum / (pixels.length / 4));
+      }
+      const heard = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(
+        bytes(base64).buffer,
+      );
+      const loudest = heard
+        .getChannelData(0)
+        .reduce((most, one) => Math.max(most, Math.abs(one)), 0);
+      return { brightness, seconds: heard.duration, loudest };
+    },
+    { packets, base64: file.toString("base64") },
+  );
+}
+
+test.describe("a new project", () => {
+  test("with a video of two seconds exports two seconds, with its sound and no black", async ({
+    page,
+  }) => {
+    // The whole of 1080p, which the processor encodes here.
+    test.setTimeout(120_000);
+    await installSavePicker(page);
+    await page.reload();
+    await newProject(page, "第一条");
+    // Nothing on it yet: there is nothing to export, and it says so.
+    await chooseFrom(page, "导出视频…");
+    await expect(dialog(page)).toContainText("时间轴是空的");
+    await dialog(page).getByRole("button", { name: "关闭" }).click();
+
+    await showTab(page, "assets");
+    const chooser = page.waitForEvent("filechooser");
+    await content(page, "assets").getByRole("button", { name: "导入" }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "两秒.mp4",
+      mimeType: "video/mp4",
+      buffer: readFileSync(new URL("./fixtures/clip.mp4", import.meta.url)),
+    });
+    const card = resourcesIn(page, "assets").first();
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(
+      page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" }),
+    ).toContainText("| 0:02/00");
+    await startExport(page);
+    await exported(page);
+    const file = (await savedFile(page)) as Buffer;
+    const facts = await factsOf(file);
+    expect(facts.duration).toBeCloseTo(2, 1);
+    expect(facts.frames).toBe(60);
+    const { brightness, seconds, loudest } = await seenAndHeard(page, file, [0, 30, 58, 59]);
+    for (const each of brightness) expect(each).toBeGreaterThan(0.1);
+    expect(Math.abs(seconds - 2)).toBeLessThan(0.1);
+    expect(loudest).toBeGreaterThan(0.01);
+  });
+});
 
 test.describe("a video", () => {
   test("has the frames, the size and the length of the timeline", async ({ page }) => {

@@ -30,7 +30,11 @@
   gap: 8px;
 }
 
-.form input,
+.form .check {
+  justify-content: flex-start;
+}
+
+.form input:not([type="checkbox"]),
 .custom input {
   width: 120px;
   padding: 2px 6px;

@@ -2,6 +2,7 @@ import { ProjectStore } from "@animaquill/core";
 import { COVER_BYTES, coverEtag } from "@animaquill/host";
 import { memoryCoverStore } from "@animaquill/host/browser";
 import { createProject } from "@animaquill/schema";
+import { fixLength } from "../timeline/length-support.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COVER_QUALITIES,
@@ -100,17 +101,26 @@ describe("the moment a cover shows", () => {
     const store = projectOf();
     const shot = coverShotOf(store.getState(), "folder-1");
     expect(shot?.timeline).toBe("main");
-    expect(shot?.seconds).toBe(shot!.durationMs >= 1000 ? 1 : shot!.durationMs / 2000);
+    expect(shot?.seconds).toBe(0);
+    // Where a timeline ends nothing shows any more, so one of a second has its middle.
+    for (const [length, seconds] of [
+      [0.5, 0.25],
+      [1, 0.5],
+      [1.5, 1],
+      [10, 1],
+    ] as const) {
+      fixLength(store, length);
+      expect(coverShotOf(store.getState(), "folder-1")).toMatchObject({
+        seconds,
+        durationMs: length * 1000,
+      });
+    }
   });
 
   it("is the frame the project chose, while that is on its timeline", () => {
     const store = projectOf();
     const main = store.getState().manifest.timelines[0] ?? "";
-    const longer = store.execute({
-      type: "section.add",
-      params: { timeline: main, duration: "10" },
-    });
-    expect(longer.ok).toBe(true);
+    fixLength(store);
     const chosen = store.execute({
       type: "project.setCover",
       params: { cover: { timeline: main, time: "7.5" } },

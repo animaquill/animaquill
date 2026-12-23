@@ -277,7 +277,7 @@ export class OverlaySceneMaker {
     if (!state || !model || !size || timeline.getSnapshot().playing) return undefined;
     const settledPlan = buildRenderPlan(state, model.id);
     if (!settledPlan) return undefined;
-    const frame = timeline.frame;
+    const frame = timeline.shownFrame;
     const seconds = frame / model.rate.fps;
     const sizes = { frame: { width: view.width, height: view.height }, ...size };
     const toScreen = worldToScreen(settledPlan, sizes, seconds);

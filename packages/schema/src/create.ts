@@ -48,12 +48,13 @@ export function newFormat(
     : undefined;
 }
 
-const NEW_TIMELINE_SECONDS = "10";
-
-/** What a new timeline starts with: one track of each kind, one empty section. */
+/**
+ * What a new timeline starts with: one track of each kind, and one section without a duration, so
+ * that the timeline is as long as what is on it.
+ */
 export const createTimeline = (name: string): Timeline => ({
   name,
-  sections: [{ id: newId("section"), duration: NEW_TIMELINE_SECONDS }],
+  sections: [{ id: newId("section") }],
   tracks: [
     { id: newId("track"), kind: "video", clips: [] },
     { id: newId("track"), kind: "audio", clips: [] },

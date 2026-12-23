@@ -403,9 +403,12 @@ export {
   clipStateOf,
   effectsOf,
   effectStates,
+  contentEnd,
   entryOf,
+  followsContent,
   orderedSections,
   orderedTracks,
+  placedSections,
   projectFrameRate,
   projectToState,
   isMovingImage,
@@ -427,6 +430,7 @@ export {
   type JoinState,
   type JoinTransition,
   type TrackState,
+  type PlacedSection,
 } from "./model.ts";
 export { deepEqual, getIn, type Patch } from "./patch.ts";
 export { beforeAfter, patchedState, type BeforeAfter } from "./before-after.ts";
@@ -491,8 +495,6 @@ export {
   applyGapPlan,
   closingPlan,
   openingPlan,
-  placedSections,
   type GapPlan,
   type MarkerShift,
-  type PlacedSection,
 } from "./section-edits.ts";

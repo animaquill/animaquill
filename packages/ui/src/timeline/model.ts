@@ -8,6 +8,7 @@ import {
   partsOf,
   placedJoins,
   stillDuring,
+  followsContent,
   timelineLength,
   trackKindFor,
   type ClipState,
@@ -173,6 +174,8 @@ export interface TimelineModel {
   readonly rows: readonly Row[];
   /** Seconds. */
   readonly duration: number;
+  /** It ends where its last clip does, see `followsContent`. */
+  readonly follows: boolean;
   readonly height: number;
   readonly boxes: ReadonlyMap<string, ClipBox>;
   readonly rowOfClip: ReadonlyMap<string, Row>;
@@ -447,6 +450,7 @@ export function buildModel(
     rate,
     rows,
     duration: toSeconds(timelineLength(state)),
+    follows: followsContent(state),
     height: top,
     boxes: all,
     rowOfClip,

@@ -28,13 +28,13 @@ import {
   clipEnd,
   clipOffset,
   clipStart,
+  placedSections,
   timelineLength,
   type ClipState,
   type TimelineState,
 } from "./model.ts";
 import { deepEqual } from "./patch.ts";
 import { closeGaps, mergeSpans, openGap } from "./ripple-edits.ts";
-import { placedSections } from "./section-edits.ts";
 import { ProjectStore, USER, type CommandCall } from "./store.ts";
 
 /**

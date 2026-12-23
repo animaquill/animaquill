@@ -243,6 +243,13 @@ export function rulerMenu(site: MenuSite, frame: number): MenuGroups {
         label: t("timeline.menu.endHere"),
         run: () => editor.setEnd(frame),
       },
+      // An empty timeline has no length to keep, so there it always follows.
+      (!editor.followsContent || editor.visibleDuration > 0) && {
+        id: "followContent",
+        label: t("timeline.followContent"),
+        checked: editor.followsContent,
+        run: () => editor.setFollowsContent(!editor.followsContent),
+      },
     ],
   );
 }

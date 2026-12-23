@@ -15,6 +15,7 @@
 - 衔接转场在哪里生效、各占两边多少，都用 `src/joins.ts`，不要自己算。
 - 会动的图片也是 `image`，时长在素材的 `info.duration`。片段有没有开头一律问 `isTimeless`，不要按 `source.kind` 判断。它放完停在最后一帧，所以右端不设上限（`sourceLength` 没有值）；要知道内容到哪里为止（转场的余量）问 `contentLength`。
 - 段落、轨道、片段在一条时间轴里共用一套 ID，新建它们的命令按整条时间轴查重。
+- 时间轴有多长只问 `src/model.ts` 的 `placedSections`、`timelineLength`，不读 `Section.duration`：最后一段可以没写时长，那就到最后一个片段的结尾为止（新项目就是这样），空时间轴的长度是 0。
 
 ## 错误
 

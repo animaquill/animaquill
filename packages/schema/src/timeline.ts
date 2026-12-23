@@ -322,11 +322,15 @@ export const Mix = z.strictObject({
     .optional(),
 });
 
-/** A stretch of the timeline. Sections end to end make up its length, in every language. */
+/**
+ * A stretch of the timeline. Sections end to end make up its length, in every language. One without
+ * a duration goes on to the end of the last clip: as the last section, that makes the timeline as
+ * long as what is on it.
+ */
 export const Section = z.strictObject({
   id: Id,
   name: z.string().optional(),
-  duration: Duration,
+  duration: Duration.optional(),
 });
 
 export const Marker = z.strictObject({
@@ -367,7 +371,7 @@ const timelineOf = <T extends z.ZodType>(track: T) =>
       .strictObject({
         name: z.string().min(1),
         background: Color.optional(),
-        /** At least one. Their durations add up to the length of the timeline, kept nowhere else. */
+        /** At least one. End to end they are the length of the timeline, kept nowhere else. */
         sections: z.array(Section).min(1),
         markers: z
           .array(Marker)

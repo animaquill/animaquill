@@ -2,6 +2,7 @@ import {
   ZERO,
   add,
   compare,
+  createProject,
   formatTime,
   parseTime,
   subtract,
@@ -9,10 +10,24 @@ import {
 } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { Draft } from "./draft.ts";
-import { FUZZ, openUnlocked, randomFrom, seedIds, type Random } from "./fuzz-support.ts";
-import { timelineLength, type TimelineState } from "./model.ts";
-import { applyGapPlan, closingPlan, openingPlan, placedSections } from "./section-edits.ts";
-import { USER, type ProjectStore } from "./store.ts";
+import {
+  FUZZ,
+  openUnlocked,
+  randomFrom,
+  replica,
+  seedIds,
+  sync,
+  type Random,
+} from "./fuzz-support.ts";
+import {
+  contentEnd,
+  followsContent,
+  placedSections,
+  timelineLength,
+  type TimelineState,
+} from "./model.ts";
+import { applyGapPlan, closingPlan, openingPlan } from "./section-edits.ts";
+import { USER, ProjectStore } from "./store.ts";
 
 /**
  * Sections split, merged, removed and with boundaries dragged, at random, and the stretches that
@@ -298,3 +313,65 @@ describe.each([1, 2, 3, 4, 5, 6, 7, 8])("stretches out and in, seed %i", FUZZ, (
     }
   });
 });
+
+describe.each([1, 2, 3, 4, 5, 6, 7, 8])(
+  "sections with and without a duration on two devices, seed %i",
+  FUZZ,
+  (seed) => {
+    it("lie end to end, come out the same on both, and are in the files", () => {
+      seedIds(seed);
+      const random = randomFrom(seed);
+      const store = ProjectStore.create(createProject({ name: "段落" }));
+      const other = replica(store);
+      let without = 0;
+      for (let round = 0; round < 40; round += 1) {
+        for (const device of [store, other]) {
+          for (let step = random.int(4); step > 0; step -= 1) {
+            const timeline = main(device);
+            const section = random.pick(placedSections(timeline))?.id;
+            const track = random.pick(Object.keys(timeline.tracks));
+            const clip = random.pick(Object.keys(timeline.clips));
+            const time = t(frameIn(random, parseTime("8")));
+            const duration = t(add(FRAME, frameIn(random, parseTime("4"))));
+            const source = { kind: "color", color: "#336699" };
+            const calls = [
+              ["clip.add", { track, start: time, duration, source, overlap: "overwrite" }],
+              ["clip.trim", { clip, end: time }],
+              ["clip.remove", { clips: [clip] }],
+              ["section.add", random.chance(0.5) ? { duration } : {}],
+              ["section.split", { at: time }],
+              ["section.remove", { section }],
+              ["section.moveBoundary", { section, at: time }],
+              ["section.update", { section, duration }],
+              ["section.update", { section, clear: ["duration"] }],
+            ] as const;
+            const [type, params] = random.pick(calls) as (typeof calls)[number];
+            const before = structuredClone(main(device));
+            const result = device.execute({ type, params: { timeline: "main", ...params } });
+            const after = main(device);
+            if (!result.ok) expect(after).toEqual(before);
+            else if (device === store && step === 1) without += followsContent(after) ? 1 : 0;
+          }
+        }
+        sync(store, other);
+        const timeline = main(store);
+        expect(main(other)).toEqual(timeline);
+        let at = ZERO;
+        for (const { start, end } of placedSections(timeline)) {
+          expect(t(start)).toBe(t(at));
+          expect(compare(end, start)).toBeGreaterThanOrEqual(0);
+          at = end;
+        }
+        expect(t(timelineLength(timeline))).toBe(t(at));
+        if (followsContent(timeline)) {
+          expect(compare(timelineLength(timeline), contentEnd(timeline))).toBeGreaterThanOrEqual(0);
+        }
+        const { files, problems } = store.exportFiles();
+        expect(problems.filter(({ severity }) => severity === "error")).toEqual([]);
+        const { store: read } = ProjectStore.open(files);
+        expect(t(timelineLength(main(read as ProjectStore)))).toBe(t(at));
+      }
+      expect(without).toBeGreaterThan(0);
+    });
+  },
+);

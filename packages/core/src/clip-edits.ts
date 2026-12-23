@@ -722,12 +722,16 @@ export function clearSpans(
   }
 }
 
-/** A timeline is as long as its sections, so something placed past the end makes the last longer. */
+/**
+ * A timeline is as long as its sections, so something placed past the end makes the last longer,
+ * unless that is as long as what is on it anyway.
+ */
 export function extendToFit(draft: Draft, timeline: string, end: Rational): void {
   const target = timelineOf(draft, timeline);
-  const missing = subtract(end, timelineLength(target));
   const last = orderedSections(target).at(-1);
-  if (compare(missing, ZERO) <= 0 || !last) return;
+  if (last?.duration === undefined) return;
+  const missing = subtract(end, timelineLength(target));
+  if (compare(missing, ZERO) <= 0) return;
   const path = [...timelinePath(timeline), "sections", last.id, "duration"];
   draft.follow(path, formatTime(add(parseTime(last.duration), missing)));
 }

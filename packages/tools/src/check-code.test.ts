@@ -267,9 +267,14 @@ describe("aq_check_run", () => {
     const { store } = ProjectStore.open(writeProject(createProject({ name: "短片" })));
     if (!store) throw new Error("no project");
     const { call } = toolsOn(testHost(store));
-    const [track] = Object.keys(store.getState().timelines.main?.tracks ?? {});
+    const { tracks, sections } = store.getState().timelines.main ?? {};
+    const [track] = Object.keys(tracks ?? {});
+    const [section] = Object.keys(sections ?? {});
+    await call("aq_timeline_read");
     const added = await call("aq_edit", {
       operations: [
+        // Without a length of its own it ends with what is on it.
+        { op: "section.update", timeline: "main", section, duration: "10" },
         {
           op: "clip.add",
           timeline: "main",

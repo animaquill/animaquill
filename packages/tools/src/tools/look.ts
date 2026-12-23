@@ -513,6 +513,11 @@ export const renderFrames: ToolDefinition<Params> = {
     const picture = pictureRect(plan.stage);
     const unit = format.width / plan.stage.width;
 
+    if (compare(length, parseTime("0")) === 0)
+      return failed(
+        `error out-of-range: timeline ${timeline} is empty; there is nothing to see. It ends where its last clip ends.`,
+      );
+
     // The moments, each on the frame the export renders there.
     const asked = args.times ?? [];
     let times: string[];

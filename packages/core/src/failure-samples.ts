@@ -46,6 +46,8 @@ const RULES: { readonly [R in InvalidValue["rule"]]: Extract<InvalidValue, { rul
   "section-edge": { rule: "section-edge", path: "at", time: "5" },
   "boundary-outside": { rule: "boundary-outside", path: "at", time: "12", from: "5", to: "10" },
   "no-next-section": { rule: "no-next-section", section: "s1" },
+  "section-not-last": { rule: "section-not-last", section: "s1" },
+  "section-without-length": { rule: "section-without-length", section: "s1" },
   "range-backwards": { rule: "range-backwards", path: "ranges.0", from: "8", to: "6" },
   "range-outside": { rule: "range-outside", path: "to", to: "40", length: "30.005" },
 };

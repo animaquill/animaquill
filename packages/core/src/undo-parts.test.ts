@@ -2,7 +2,7 @@
  * Taking back one thing of what an AI task did, `undoOriginPart`, and what of it hangs together,
  * `partsOf`. The random test is in fuzz-undo-parts.test.ts.
  */
-import { createProject } from "@animaquill/schema";
+import { createProject, toSeconds } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import {
   ProjectStore,
@@ -12,18 +12,24 @@ import {
   type Origin,
   type PartUndoResult,
 } from "./store.ts";
+import { timelineLength } from "./model.ts";
 import type { PartSelection, UndoPart } from "./undo-parts.ts";
 import { isUndoRecord } from "./undo-record.ts";
 
 const AI = aiTask("turn");
 const color = { kind: "color", color: "#112233" };
 
-/** Three clips on the first track, with room after each: c 0–8, d 10–18, e 20–28. */
+/**
+ * Three clips on the first track, with room after each: c 0–8, d 10–18, e 20–28. The timeline has a
+ * length of its own, unlike a new one, which ends with its last clip.
+ */
 function open(): ProjectStore {
   const store = ProjectStore.create(createProject({ name: "一处一处" }));
+  const [section = ""] = Object.keys(main(store).sections);
   run(
     store,
     "setup",
+    { type: "section.update", params: { timeline: "main", section, duration: "10" } },
     { type: "track.add", params: { timeline: "main", id: "v", kind: "video" } },
     ...["c", "d", "e"].map((id, index) => add(id, String(index * 10), "8")),
   );
@@ -61,8 +67,7 @@ const property = (id: string, path: string) => at("clips", id, "properties", pat
 const main = (store: ProjectStore) => store.getState().timelines["main"]!;
 const value = (store: ProjectStore, id: string, path: string) =>
   main(store).clips[id]?.properties?.[path];
-const length = (store: ProjectStore) =>
-  Object.values(main(store).sections).reduce((sum, { duration }) => sum + Number(duration), 0);
+const length = (store: ProjectStore) => toSeconds(timelineLength(main(store)));
 
 function reopened(store: ProjectStore): ProjectStore {
   const records = store.loggedOrigins.map((origin) => store.saveUndo(origin));
@@ -446,6 +451,19 @@ describe("a timeline that got longer", () => {
     expect(lines(store.partsOf(AI))).toEqual(["clip x: undone"]);
     went(store.redoOriginPart(AI, clip("x")));
     expect([main(store).clips["x"]?.start, length(store)]).toEqual(["100", 200]);
+  });
+
+  it("gives back any clip where the timeline ends with its last one", () => {
+    const store = open();
+    const [section = ""] = Object.keys(main(store).sections);
+    const params = { timeline: "main", section, clear: ["duration"] };
+    run(store, USER, { type: "section.update", params });
+    const end = length(store);
+    run(store, AI, add("x", "100", "10"));
+    went(store.undoOriginPart(AI, clip("x")));
+    expect(length(store)).toBe(end);
+    went(store.redoOriginPart(AI, clip("x")));
+    expect(length(store)).toBe(110);
   });
 
   it("gives back a clip that was past the end already when the task removed it", () => {

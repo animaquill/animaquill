@@ -94,7 +94,13 @@ import {
   type TimelineState,
   type TrackState,
 } from "./model.ts";
-import { moveBoundary, removeSection, splitSection } from "./section-edits.ts";
+import {
+  moveBoundary,
+  removeSection,
+  splitSection,
+  addSection,
+  followClips,
+} from "./section-edits.ts";
 import { rollEdges, slideClips, slipClips } from "./slip-edits.ts";
 import {
   checkSpan,
@@ -1236,11 +1242,11 @@ export const OPERATIONS = [
 
   define(
     "section.add",
-    "在时间轴上加一个段落（时间轴由段落首尾相接组成），可以指定放在哪个段落前面。",
+    "在时间轴上加一个段落（时间轴由段落首尾相接组成），可以指定放在哪个段落前面。放在最后的可以不写时长，到最后一个片段为止。",
     z.strictObject({
       timeline: Id,
       id: Id.optional(),
-      duration: Duration,
+      duration: Duration.optional(),
       name: z.string().optional(),
       before: Id.optional(),
     }),
@@ -1250,34 +1256,39 @@ export const OPERATIONS = [
       const id = params.id ?? newId("section");
       assertIdFree(target, id, "section");
       const order = orderBefore("section", orderedSections(target), before);
-      const section = { id, ...(name ? { name } : {}), duration, order };
-      draft.set([...timelinePath(timeline), "sections", id], section);
+      addSection(draft, timeline, { id, name, duration, order }, before === undefined);
       return { id };
     },
-    { group: "timeline", result: Made, failures: ["not-found", "id-taken"] },
+    { group: "timeline", result: Made, failures: ["not-found", "id-taken", "invalid-value"] },
   ),
 
   define(
     "section.update",
-    "改段落的时长或名字，clear 去掉名字。",
+    "改段落的时长或名字，clear 去掉名字，或者去掉最后一段的时长，让时间轴到最后一个片段为止。",
     z.strictObject({
       timeline: Id,
       section: Id,
       duration: Duration.optional(),
       name: z.string().optional(),
-      clear: z.array(z.enum(["name"])).optional(),
+      clear: z.array(z.enum(["name", "duration"])).optional(),
     }),
     (draft, { timeline, section, duration, name, clear }) => {
       const target = entryOf(timelineOf(draft, timeline).sections, section);
       if (!target) fail("not-found", { kind: "section", id: section });
       const path = [...timelinePath(timeline), "sections", section];
       if (duration !== undefined) draft.set([...path, "duration"], duration);
+      else if (clear?.includes("duration")) followClips(draft, timeline, section);
       if (name !== undefined) draft.set([...path, "name"], name);
       else if (clear?.includes("name") && target?.name !== undefined) {
         draft.delete([...path, "name"]);
       }
     },
-    { group: "timeline", result: Nothing, failures: ["not-found"], separable: () => "paths" },
+    {
+      group: "timeline",
+      result: Nothing,
+      failures: ["not-found", "invalid-value"],
+      separable: () => "paths",
+    },
   ),
 
   define(
@@ -1308,7 +1319,7 @@ export const OPERATIONS = [
    */
   define(
     "section.remove",
-    "删除一个段落，它的时长并进前一段（第一段并进后一段），时间轴的长度、其他分界和上面的内容都不动；时间轴至少要留一个段落。",
+    "删除一个段落，它的时长并进前一段（第一段并进后一段），其他分界和上面的内容都不动，时间轴的长度也不变，除非最后一段是跟着内容的；时间轴至少要留一个段落。",
     z.strictObject({ timeline: Id, section: Id }),
     (draft, { timeline, section }) => removeSection(draft, timeline, section),
     { group: "timeline", result: Nothing, failures: ["not-found", "last-section"] },

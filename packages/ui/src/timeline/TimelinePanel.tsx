@@ -1116,6 +1116,7 @@ function Surface({
     if (pointer.y >= RULER_HEIGHT && popups.doubleClick(pointer)) return;
     const hit = editor.hitAt(pointer);
     if (hit.kind === "marker") editor.editMarker(hit.box.id);
+    else if (hit.kind === "end") editor.setFollowsContent(true);
     // The other tools do something with each click, and Shift and Ctrl choose more than one.
     if (editor.getSnapshot().tool !== "select" || pointer.shift || pointer.mod) return;
     if (hit.kind === "join") {

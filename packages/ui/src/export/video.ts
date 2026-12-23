@@ -1455,6 +1455,10 @@ export class VideoExport {
       return undefined;
     }
     const ranges = this.#ranges();
+    if (ranges.length === 0) {
+      await this.#notice(t("export.video.failed"), t("export.emptyTimeline"));
+      return undefined;
+    }
     const first = formats[0];
     const firstEncoding = first && encodings.get(`${first.id}/${quality}`);
     const soundSupport = this.#options.soundSupport ?? browserSoundSupport;

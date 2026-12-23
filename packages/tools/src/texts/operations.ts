@@ -371,10 +371,12 @@ export const OPERATION_TEXTS = {
 
   "ops.section.add.summary": "adds a section to a timeline, which makes it longer",
   "ops.section.add.description":
-    "A timeline is made of sections laid end to end, and its length is the sum of their durations. section.add puts a new one before the section named by before, or last. Clips keep their start times: they are on the timeline, not in sections. Sections, tracks and clips of one timeline share their ids.",
+    "A timeline is made of sections laid end to end, and its length is the sum of theirs. section.add puts a new one before the section named by before, or last. The last section can have no duration: it, and the timeline, then end where the last clip ends, as in a new timeline. Adding one after it gives it the duration it has at that moment. Clips keep their start times: they are on the timeline, not in sections. Sections, tracks and clips of one timeline share their ids.",
   "ops.section.add.errors.not-found": "There is no timeline with this id, or no section before.",
   "ops.section.add.errors.id-taken":
     "A section, track or clip of the timeline has this id already.",
+  "ops.section.add.errors.invalid-value":
+    "A section before another one has no duration, or the last section ends with the last clip and there are no clips yet, so that it has no length to come after.",
   "ops.section.add.examples": [
     {
       title: "A section at the end",
@@ -388,9 +390,12 @@ export const OPERATION_TEXTS = {
 
   "ops.section.update.summary": "changes the duration or name of a section",
   "ops.section.update.description":
-    "Changes the duration or the name of a section; clear takes the name away. The timeline gets longer or shorter by as much and the sections after it move; clips keep their start times, so a shorter section can leave clips past the end of the timeline. section.moveBoundary moves a boundary without changing the length.",
-  "ops.section.update.params.clear": '["name"] takes the name away.',
+    "Changes the duration or the name of a section; clear takes the name away, or the duration of the last section, which then ends where the last clip ends, and the timeline with it. A duration for that section makes the timeline that long, also past the last clip, where it is empty. The timeline gets longer or shorter by as much and the sections after it move; clips keep their start times, so a shorter section can leave clips past the end of the timeline. section.moveBoundary moves a boundary without changing the length.",
+  "ops.section.update.params.clear":
+    '["name"] takes the name away; ["duration"] takes the duration of the last section away.',
   "ops.section.update.errors.not-found": "There is no timeline or section with this id.",
+  "ops.section.update.errors.invalid-value":
+    "clear has duration for a section that is not the last one.",
   "ops.section.update.examples": [
     {
       title: "A longer section",
@@ -399,6 +404,10 @@ export const OPERATION_TEXTS = {
     {
       title: "A section without its name",
       params: { timeline: "main", section: "section_body", clear: ["name"] },
+    },
+    {
+      title: "The timeline ends with its last clip again",
+      params: { timeline: "main", section: "section_end", clear: ["duration"] },
     },
   ],
 
@@ -436,7 +445,7 @@ export const OPERATION_TEXTS = {
 
   "ops.section.remove.summary": "removes a section; its time goes to the one before it",
   "ops.section.remove.description":
-    "Takes a section away and adds its duration to the section before it, or to the next one when it is the first. The length of the timeline, the other boundaries and everything on the timeline stay. The last section of a timeline stays.",
+    "Takes a section away and adds its duration to the section before it, or to the next one when it is the first. The length of the timeline, the other boundaries and everything on the timeline stay. Where one of the two has no duration, what is left has none either and ends with the last clip. The last section of a timeline stays.",
   "ops.section.remove.errors.not-found": "There is no timeline or section with this id.",
   "ops.section.remove.errors.last-section": "It is the only section of the timeline.",
   "ops.section.remove.examples": [
@@ -518,7 +527,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.add.summary":
     "puts a clip on a track: an asset, a scene, a sound, a color or a caption",
   "ops.clip.add.description":
-    'Puts a new clip on a track, from start (on the timeline) for duration. source says what it shows or plays, and the kind of the track has to hold it (topic "types/ClipSource"). A scene, sound or asset that is not in the project fails with not-found (only the user adds assets). A clip past the end of the timeline makes its last section longer. Clips already in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away; or "insert": then room is made first as timeline.openGap does at start for duration, on rippleTracks and its own track (the result lists what moved and what was cut in two). properties sets values and keyframes from the start (paths: topic "howto/keyframes"); enter and exit are transitions at its edges; effects are the effects on its picture, whose parameters go in properties as effect.<effect id>.<parameter>. Sections, tracks and clips of one timeline share their ids; with id, later operations of the batch can name the clip.',
+    'Puts a new clip on a track, from start (on the timeline) for duration. source says what it shows or plays, and the kind of the track has to hold it (topic "types/ClipSource"). A scene, sound or asset that is not in the project fails with not-found (only the user adds assets). A clip past the end of the timeline makes it longer. Clips already in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away; or "insert": then room is made first as timeline.openGap does at start for duration, on rippleTracks and its own track (the result lists what moved and what was cut in two). properties sets values and keyframes from the start (paths: topic "howto/keyframes"); enter and exit are transitions at its edges; effects are the effects on its picture, whose parameters go in properties as effect.<effect id>.<parameter>. Sections, tracks and clips of one timeline share their ids; with id, later operations of the batch can name the clip.',
   "ops.clip.add.params.enter": "Transition at its start.",
   "ops.clip.add.params.exit": "Transition at its end.",
   "ops.clip.add.fields.properties":
@@ -937,7 +946,7 @@ export const OPERATION_TEXTS = {
 
   "ops.clip.move.summary": "moves clips to other starts or tracks, in one step",
   "ops.clip.move.description":
-    'Moves clips to new start times on the timeline, to other tracks of the same timeline, or both, as one step: a place one clip leaves is free for another of the same batch. What a clip shows moves with it, and so do its keyframes, effects and transitions. Each clip appears once. Clips in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away. A clip past the end of the timeline makes its last section longer. Joins go along while their two clips stay together; a join whose clips come apart is removed, and the result lists it under changed. With overlap "insert", room is made first as timeline.openGap does, from the earliest start the clips land at to the latest end, on rippleTracks and the tracks they land on; the clips themselves take no part in that, and where they were stays empty.',
+    'Moves clips to new start times on the timeline, to other tracks of the same timeline, or both, as one step: a place one clip leaves is free for another of the same batch. What a clip shows moves with it, and so do its keyframes, effects and transitions. Each clip appears once. Clips in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away. A clip past the end of the timeline makes it longer. Joins go along while their two clips stay together; a join whose clips come apart is removed, and the result lists it under changed. With overlap "insert", room is made first as timeline.openGap does, from the earliest start the clips land at to the latest end, on rippleTracks and the tracks they land on; the clips themselves take no part in that, and where they were stays empty.',
   "ops.clip.move.params.clips": 'Each {"clip":id,"start"?,"track"?}.',
   "ops.clip.move.fields.clips.start":
     'New start on the timeline, seconds as a string: "12.5"; without it, the start stays.',

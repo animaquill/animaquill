@@ -663,7 +663,10 @@ export class Workbench {
       playhead: () => {
         const model = this.timeline.getSnapshot().model;
         return (
-          model && { timeline: model.id, seconds: frameSeconds(this.timeline.frame, model.rate) }
+          model && {
+            timeline: model.id,
+            seconds: frameSeconds(this.timeline.shownFrame, model.rate),
+          }
         );
       },
       proxies: () =>
@@ -2938,7 +2941,7 @@ export class Workbench {
     const state = store.getState();
     const plan = buildRenderPlan(state, model.id);
     if (!plan) return undefined;
-    const frame = this.timeline.frame;
+    const frame = this.timeline.shownFrame;
     const seconds = frame / model.rate.fps;
     const key = this.session.getSnapshot().key ?? "";
     const projects: ProjectLibrary = {

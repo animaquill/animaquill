@@ -23,6 +23,7 @@ import {
 import { frameAt } from "./frames.ts";
 import { builtInPick, greysOut, type TransitionPick } from "./transition-place.ts";
 import type { Pointer } from "./gestures.ts";
+import { fixLength } from "./length-support.ts";
 import { sceneTemplate } from "./scene-template.ts";
 
 const WIDTH = 1000;
@@ -70,6 +71,7 @@ async function setup(
   await session.create("时间轴");
   const store = session.store;
   if (!store) throw new Error("no project");
+  fixLength(store);
   const commandFailed = vi.fn<(failure: CommandFailure) => void>();
   const saved = new Map<string, unknown>();
   let fromOtherWindow: (value: unknown) => void = () => {};
@@ -2507,6 +2509,100 @@ describe("the razor", () => {
     editor.setTool("select");
     expect(editor.razorAt).toBeUndefined();
     expect(editor.hover(at(4))).toBe("default");
+  });
+});
+
+describe("a timeline as long as its clips", () => {
+  const following = async () => {
+    const context = await setup();
+    context.editor.setFollowsContent(true);
+    return context;
+  };
+  const written = ({ main }: Awaited<ReturnType<typeof setup>>) =>
+    Object.values(main().sections).map(({ duration }) => duration);
+
+  it("is what a new project has", async () => {
+    const context = await following();
+    const { editor, addClip } = context;
+    expect(editor.followsContent).toBe(true);
+    expect(editor.model?.duration).toBe(0);
+    // Empty, there is still room to see and to drop things on.
+    expect(editor.xAt(10)).toBeLessThan(WIDTH);
+    expect(editor.xAt(10)).toBeGreaterThan(WIDTH / 2);
+    addClip("a", 0, 2);
+    expect(editor.model?.duration).toBe(2);
+    addClip("b", 5, 1.5);
+    expect(editor.model?.duration).toBe(6.5);
+    expect(written(context)).toEqual([undefined]);
+  });
+
+  it("gets longer and shorter with the clip that is dragged", async () => {
+    const { editor, addClip, at } = await following();
+    addClip("a", 0, 2);
+    addClip("b", 2, 2);
+    editor.press(at(3));
+    editor.drag(at(5));
+    editor.drag(at(7));
+    expect(editor.visibleDuration).toBeCloseTo(8, 1);
+    editor.release(at(7));
+    expect(editor.model?.duration).toBeCloseTo(8, 1);
+  });
+
+  it("stays as long as people drag the end, and follows again when they say so", async () => {
+    const context = await following();
+    const { editor, addClip, onRuler, drag, store } = context;
+    addClip("a", 0, 4);
+    drag(onRuler(4), onRuler(7));
+    expect(written(context)).toEqual(["7"]);
+    expect(editor.followsContent).toBe(false);
+    addClip("b", 4, 1);
+    expect(editor.model?.duration).toBe(7);
+    editor.setFollowsContent(true);
+    expect(editor.model?.duration).toBe(5);
+    expect(written(context)).toEqual([undefined]);
+    store.undo();
+    expect(editor.model?.duration).toBe(7);
+  });
+
+  it("goes on following after a click on the end, and a drag that comes back or goes in front of it", async () => {
+    const context = await following();
+    const { editor, addClip, onRuler, drag } = context;
+    addClip("a", 0, 4);
+    editor.press(onRuler(4));
+    editor.release(onRuler(4));
+    drag(onRuler(4), onRuler(2));
+    expect(written(context)).toEqual([undefined]);
+    expect(editor.model?.duration).toBe(4);
+  });
+
+  it("shows its last frame with the playhead at the end, where it stops", async () => {
+    const { editor, addClip } = await following();
+    addClip("a", 0, 2);
+    editor.seekToEnd();
+    expect(editor.frame).toBe(60);
+    expect(editor.shownFrame).toBe(59);
+    editor.seek(30);
+    expect(editor.shownFrame).toBe(30);
+    editor.seek(9999);
+    expect(editor.frame).toBe(60);
+  });
+
+  it("takes the playhead where it stands at the end, and not the end", async () => {
+    const { editor, addClip, onRuler } = await following();
+    addClip("a", 0, 4);
+    editor.seekToEnd();
+    expect(editor.hitAt(onRuler(4)).kind).not.toBe("end");
+    editor.seekToStart();
+    expect(editor.hitAt(onRuler(4)).kind).toBe("end");
+  });
+
+  it("has nothing to set by hand while it is empty", async () => {
+    const context = await following();
+    context.editor.setFollowsContent(false);
+    expect(written(context)).toEqual([undefined]);
+    context.addClip("a", 0, 3);
+    context.editor.setFollowsContent(false);
+    expect(written(context)).toEqual(["3"]);
   });
 });
 

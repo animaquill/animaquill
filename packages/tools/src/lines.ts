@@ -1,18 +1,11 @@
 import {
   clipEnd,
   effectsOf,
-  orderedSections,
+  placedSections,
   type ClipState,
   type TimelineState,
 } from "@animaquill/core";
-import {
-  add,
-  formatTime,
-  isAnimation,
-  parseTime,
-  type Asset,
-  type Transition,
-} from "@animaquill/schema";
+import { formatTime, isAnimation, type Asset, type Transition } from "@animaquill/schema";
 import { named, quoted } from "./context.ts";
 
 /**
@@ -76,11 +69,10 @@ export function clipLine(clip: ClipState): string {
 
 /** The sections of a timeline, end to end, in one line. */
 export function sectionsLine(timeline: TimelineState): string {
-  let at = parseTime("0");
-  const parts = orderedSections(timeline).map((section) => {
-    const from = formatTime(at);
-    at = add(at, parseTime(section.duration));
-    return `${named(section.id, section.name)} ${from}..${formatTime(at)}`;
+  const parts = placedSections(timeline).map((section) => {
+    const own = section.follows ? " (no duration: ends with the last clip)" : "";
+    const span = `${formatTime(section.start)}..${formatTime(section.end)}`;
+    return `${named(section.id, section.name)} ${span}${own}`;
   });
   return `sections: ${parts.join(" | ")}`;
 }

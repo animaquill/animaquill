@@ -1,4 +1,10 @@
-import { RULER_HEIGHT, clamp, zoomRange, type TimelineEditor } from "../timeline/editor.ts";
+import {
+  RULER_HEIGHT,
+  clamp,
+  spanToFit,
+  zoomRange,
+  type TimelineEditor,
+} from "../timeline/editor.ts";
 import { ScrubGesture, type Gesture, type Pointer } from "../timeline/gestures.ts";
 import type { StageEditor } from "../timeline/stage.ts";
 import type { TouchStart } from "../timeline/touch.ts";
@@ -142,7 +148,7 @@ export class KeyframesView extends KeyArea implements StageEditor {
 
   #fitScale(): number {
     const { model } = this;
-    const duration = Math.max(model?.duration ?? 0, 1);
+    const duration = Math.max(spanToFit(model), 1);
     const [low, high] = this.#zoomRange();
     return clamp((Math.max(this.#fitWidth, 1) * FIT_SHARE) / duration, low, high);
   }
@@ -154,7 +160,7 @@ export class KeyframesView extends KeyArea implements StageEditor {
 
   #zoomRange(): readonly [number, number] {
     const { model } = this;
-    return zoomRange(this.#fitWidth, model?.duration ?? 1, model?.rate.fps ?? 30);
+    return zoomRange(this.#fitWidth, spanToFit(model), model?.rate.fps ?? 30);
   }
 
   /** How far across it can scroll, see `TimelineEditor.scrollRange`. */

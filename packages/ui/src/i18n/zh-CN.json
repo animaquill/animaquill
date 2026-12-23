@@ -215,6 +215,7 @@
     "frameDone": "已导出“{{file}}”。",
     "frameCancelled": "导出已取消。",
     "frameFailed": "当前帧没有导出",
+    "emptyTimeline": "时间轴是空的，先放一个片段再导出。",
     "failure": {
       "missingFile": "“{{name}}”的素材文件不在这台设备上。",
       "cannotDecode": "“{{name}}”的素材读不出来，这个文件可能坏了，或者这个浏览器不支持它的格式。",
@@ -671,6 +672,8 @@
       "section-edge": "{{time}} 秒是段落的开头或结尾，要在段落中间才能分段",
       "boundary-outside": "段落的分界要在 {{from}} 秒和 {{to}} 秒之间，{{time}} 秒不行",
       "no-next-section": "最后一段后面没有段落，它的结尾就是时间轴的结尾：改它的时长",
+      "section-not-last": "只有最后一段能跟着内容，别的段落要有时长",
+      "section-without-length": "最后一段跟着内容，时间轴上还没有片段，先给它定一个时长，才能在后面加段落",
       "range-backwards": "时间段要先开始再结束：{{from}} 秒到 {{to}} 秒不行",
       "range-outside": "{{to}} 秒超出了时间轴的结尾：时间轴只有 {{length}} 秒长"
     }
@@ -1553,6 +1556,7 @@
     "moveIntoSync": "移回同步",
     "outOfSync": "和联动的片段差 {{frames}} 帧",
     "lockedLeft": "锁定轨道上的 {{count}} 个片段没动",
+    "followContent": "结尾跟着最后一个片段",
     "rippleOnlyThese": "只动这几条轨道",
     "gapLabel": "空隙，{{track}}，{{start}} 到 {{end}}",
     "menu": {

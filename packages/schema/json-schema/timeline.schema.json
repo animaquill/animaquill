@@ -27,7 +27,7 @@
         "name": { "type": "string" },
         "duration": { "$ref": "#/$defs/__schema6" }
       },
-      "required": ["id", "duration"],
+      "required": ["id"],
       "additionalProperties": false
     },
     "__schema5": { "type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },

@@ -463,6 +463,17 @@ export async function waitSaved(page: Page) {
 }
 
 /**
+ * Makes the timeline that long from now on, in the bubble of its status bar, for tests of moments
+ * on it: a new one is only as long as its clips.
+ */
+export async function setLength(page: Page, length = "0:10/00") {
+  await page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" }).click();
+  await page.getByRole("textbox", { name: "总时长" }).fill(length);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "总时长" })).toHaveCount(0);
+}
+
+/**
  * Makes something new from the "新建" menu of the assets tab: a scene, a clip of a colour at the
  * playhead, or a sound made by code
  */

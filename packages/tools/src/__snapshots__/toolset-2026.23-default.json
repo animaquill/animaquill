@@ -872,8 +872,7 @@
         },
         "required": [
          "op",
-         "timeline",
-         "duration"
+         "timeline"
         ],
         "additionalProperties": false
        },
@@ -901,12 +900,13 @@
           "type": "string"
          },
          "clear": {
-          "description": "[\"name\"] takes the name away.",
+          "description": "[\"name\"] takes the name away; [\"duration\"] takes the duration of the last section away.",
           "type": "array",
           "items": {
            "type": "string",
            "enum": [
-            "name"
+            "name",
+            "duration"
            ]
           }
          }

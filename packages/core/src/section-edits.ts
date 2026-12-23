@@ -10,28 +10,14 @@ import {
 import { timelineOf, timelinePath } from "./clip-edits.ts";
 import type { Draft } from "./draft.ts";
 import { fail } from "./failures.ts";
-import { entryOf, orderedSections, timelineLength, type TimelineState } from "./model.ts";
-
-/** A section where it is on the timeline, exactly. Sections lie end to end from zero. */
-export interface PlacedSection {
-  readonly id: string;
-  readonly name?: string | undefined;
-  readonly duration: Rational;
-  readonly start: Rational;
-  readonly end: Rational;
-}
-
-/** The sections of a timeline in order, each with where it starts and ends. */
-export function placedSections(timeline: TimelineState): readonly PlacedSection[] {
-  let start = ZERO;
-  return orderedSections(timeline).map(({ id, name, duration }) => {
-    const length = parseTime(duration);
-    const end = add(start, length);
-    const placed = { id, ...(name !== undefined && { name }), duration: length, start, end };
-    start = end;
-    return placed;
-  });
-}
+import {
+  entryOf,
+  orderedSections,
+  placedSections,
+  timelineLength,
+  type PlacedSection,
+  type TimelineState,
+} from "./model.ts";
 
 const sectionPath = (timeline: string, section: string) => [
   ...timelinePath(timeline),
@@ -55,44 +41,92 @@ const minOf = (a: Rational, b: Rational) => (compare(a, b) <= 0 ? a : b);
  * the first: the other boundaries and the length of the timeline stay, and so does everything on
  * it, because clips and markers are placed by the time of the whole timeline. A version that makes
  * either of the two longer or shorter gets the sum of both as it has them, so that it stays as long
- * as it was too.
+ * as it was too. When one of the two has no duration of its own, what is left of them has none
+ * either: only empty time past the last clip goes then.
  */
 export function removeSection(draft: Draft, timeline: string, section: string): void {
   const target = timelineOf(draft, timeline);
   if (!entryOf(target.sections, section)) fail("not-found", { kind: "section", id: section });
-  const ordered = orderedSections(target);
-  if (ordered.length === 1) fail("last-section", { timeline });
-  const index = ordered.findIndex(({ id }) => id === section);
-  const gone = ordered[index];
-  const into = ordered[index - 1] ?? ordered[index + 1];
+  const placed = placedSections(target);
+  if (placed.length === 1) fail("last-section", { timeline });
+  const index = placed.findIndex(({ id }) => id === section);
+  const gone = placed[index];
+  const into = placed[index - 1] ?? placed[index + 1];
   if (!gone || !into) return;
-  const both = add(parseTime(into.duration), parseTime(gone.duration));
+  const partOf = (own: string | undefined, { duration }: PlacedSection) =>
+    own === undefined ? duration : parseTime(own);
   for (const [version, override] of Object.entries(target.overrides)) {
     const own = entryOf(override.sections, gone.id)?.duration;
     const other = entryOf(override.sections, into.id)?.duration;
     if (!own && !other) continue;
-    const value = add(
-      parseTime(other?.value ?? into.duration),
-      parseTime(own?.value ?? gone.duration),
-    );
-    const hasBase = own?.base !== undefined || other?.base !== undefined;
-    const base = add(
-      parseTime(other?.base ?? into.duration),
-      parseTime(own?.base ?? gone.duration),
-    );
+    const value = add(partOf(other?.value, into), partOf(own?.value, gone));
+    const base = add(partOf(other?.base, into), partOf(own?.base, gone));
+    const hasBase =
+      (own?.base !== undefined || other?.base !== undefined) && compare(base, ZERO) > 0;
     draft.set(versionSectionPath(timeline, version, into.id), {
       duration: { value: formatTime(value), ...(hasBase && { base: formatTime(base) }) },
     });
     if (own) draft.delete(versionSectionPath(timeline, version, gone.id));
   }
-  draft.set([...sectionPath(timeline, into.id), "duration"], formatTime(both));
+  const path = [...sectionPath(timeline, into.id), "duration"];
+  if (!gone.follows && !into.follows) {
+    draft.set(path, formatTime(add(into.duration, gone.duration)));
+  } else if (!into.follows) draft.delete(path);
   draft.delete(sectionPath(timeline, gone.id));
 }
 
 /**
+ * Gives a section that ends where the last clip does the duration it has right now, for something
+ * to come after it. One with no length yet, as on an empty timeline, has none to keep.
+ */
+function settleLast(draft: Draft, timeline: string): void {
+  const last = placedSections(timelineOf(draft, timeline)).at(-1);
+  if (!last?.follows) return;
+  if (compare(last.duration, ZERO) <= 0) {
+    fail("invalid-value", { rule: "section-without-length", section: last.id });
+  }
+  draft.set([...sectionPath(timeline, last.id), "duration"], formatTime(last.duration));
+}
+
+/**
+ * Puts a new section at `order`, `last` when that is after all others. Only the last section can be
+ * without a duration, which is what ends where the last clip does, see `placedSections`.
+ */
+export function addSection(
+  draft: Draft,
+  timeline: string,
+  section: {
+    readonly id: string;
+    readonly name?: string | undefined;
+    readonly duration?: string | undefined;
+    readonly order: number;
+  },
+  last: boolean,
+): void {
+  const { id, name, duration, order } = section;
+  if (last) settleLast(draft, timeline);
+  else if (duration === undefined) fail("invalid-value", { rule: "section-not-last", section: id });
+  draft.set(sectionPath(timeline, id), {
+    id,
+    ...(name ? { name } : {}),
+    ...(duration === undefined ? {} : { duration }),
+    order,
+  });
+}
+
+/** Takes the duration of the last section away, so that the timeline is as long as its clips. */
+export function followClips(draft: Draft, timeline: string, section: string): void {
+  const sections = orderedSections(timelineOf(draft, timeline));
+  if (sections.at(-1)?.id !== section) fail("invalid-value", { rule: "section-not-last", section });
+  if (sections.at(-1)?.duration !== undefined) {
+    draft.delete([...sectionPath(timeline, section), "duration"]);
+  }
+}
+
+/**
  * Splits the section that a moment is in, there: the first part keeps the section, its name and
- * what versions say of it, and the second is a new one right after it. The moment has to be inside
- * a section, not where one starts or ends.
+ * what versions say of it, and the second is a new one right after it, which ends where the last
+ * clip does if the section did. The moment has to be inside a section, not where one starts or ends.
  */
 export function splitSection(
   draft: Draft,
@@ -117,7 +151,7 @@ export function splitSection(
   );
   const section = placed[index];
   if (!section) fail("invalid-value", { rule: "section-edge", path: "at", time: formatTime(at) });
-  const { start, end } = section as PlacedSection;
+  const { start, end, follows } = section as PlacedSection;
   const ordered = orderedSections(target);
   const order = (ordered[index] as { order: number }).order;
   const next = ordered[index + 1]?.order;
@@ -125,15 +159,16 @@ export function splitSection(
   draft.set(sectionPath(timeline, id), {
     id,
     ...(name ? { name } : {}),
-    duration: formatTime(subtract(end, at)),
+    ...(follows ? {} : { duration: formatTime(subtract(end, at)) }),
     order: next === undefined ? order + 1 : (order + next) / 2,
   });
 }
 
 /**
  * Moves the boundary between a section and the one after it to a moment, which stays inside the
- * two: the first gets longer and the second shorter by as much, or the other way round. The
- * length of the timeline stays, and so does everything on it.
+ * two: the first gets longer and the second shorter by as much, or the other way round. A second
+ * one that ends where the last clip does goes on doing so. The length of the timeline stays, and so
+ * does everything on it.
  */
 export function moveBoundary(draft: Draft, timeline: string, section: string, at: Rational): void {
   const target = timelineOf(draft, timeline);
@@ -155,6 +190,7 @@ export function moveBoundary(draft: Draft, timeline: string, section: string, at
     });
   }
   draft.set([...sectionPath(timeline, before!.id), "duration"], formatTime(subtract(at, start)));
+  if (after!.follows) return;
   draft.set([...sectionPath(timeline, after!.id), "duration"], formatTime(subtract(end, at)));
 }
 
@@ -180,7 +216,8 @@ export interface GapPlan {
 
 /**
  * Taking `[from, to)` out of a timeline. Sections lose what of them is in there, and those that are
- * all in there go; when that would be all of them, the first stays, one `least` long. Markers after
+ * all in there go; when that would be all of them, the first stays, one `least` long. A section
+ * without a duration ends where the last clip does by itself, and always stays. Markers after
  * it move back by its length, those in it go to `from`, and a marker that spans part of it gets
  * shorter, or turns into a point at `from` when all of it was in there. Every marker stays.
  */
@@ -193,7 +230,8 @@ export function closingPlan(
   const resized = new Map<string, Rational>();
   const removed: string[] = [];
   const placed = placedSections(timeline);
-  for (const { id, start, end, duration } of placed) {
+  for (const { id, start, end, duration, follows } of placed) {
+    if (follows) continue;
     const inside = subtract(minOf(end, to), maxOf(start, from));
     if (compare(inside, ZERO) <= 0) continue;
     if (compare(inside, duration) >= 0) removed.push(id);
@@ -228,7 +266,8 @@ export function closingPlan(
 /**
  * Putting `length` into a timeline at `at`. The section it goes into gets longer: on a boundary
  * that is the one after it, since what comes in belongs with what follows, and at the end the last
- * one. Markers from `at` on move on by as much, and a marker that spans `at` gets longer.
+ * one; one without a duration does so by itself, as what is on it moves on. Markers from `at` on
+ * move on by as much, and a marker that spans `at` gets longer.
  */
 export function openingPlan(timeline: TimelineState, at: Rational, length: Rational): GapPlan {
   const resized = new Map<string, Rational>();
@@ -236,7 +275,7 @@ export function openingPlan(timeline: TimelineState, at: Rational, length: Ratio
   const into =
     placed.find(({ start, end }) => compare(start, at) <= 0 && compare(at, end) < 0) ??
     placed.at(-1);
-  if (into) resized.set(into.id, add(into.duration, length));
+  if (into && !into.follows) resized.set(into.id, add(into.duration, length));
   const markers = new Map<string, MarkerShift>();
   for (const marker of Object.values(timeline.markers)) {
     const time = parseTime(marker.time);

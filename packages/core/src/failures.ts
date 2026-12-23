@@ -157,6 +157,10 @@ export const InvalidValue = z.discriminatedUnion("rule", [
   }),
   /** The last section ends where the timeline does, with no section after it to give way. */
   z.strictObject({ rule: z.literal("no-next-section"), section: z.string() }),
+  /** Only the last section can end where the last clip does, without a duration of its own. */
+  z.strictObject({ rule: z.literal("section-not-last"), section: z.string() }),
+  /** The last section ends where the last clip does, and there is none: nothing can come after it. */
+  z.strictObject({ rule: z.literal("section-without-length"), section: z.string() }),
   /** A stretch of a timeline starts before it ends. */
   z.strictObject({
     rule: z.literal("range-backwards"),

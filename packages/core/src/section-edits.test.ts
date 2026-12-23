@@ -1,9 +1,16 @@
-import { createProject, formatTime, parseTime, type Rational } from "@animaquill/schema";
+import { add, createProject, formatTime, parseTime, type Rational } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../../schema/scripts/fixture.ts";
-import { orderedSections, timelineLength, type TimelineState } from "./model.ts";
+import {
+  contentEnd,
+  followsContent,
+  orderedSections,
+  placedSections,
+  timelineLength,
+  type TimelineState,
+} from "./model.ts";
 import { Draft } from "./draft.ts";
-import { applyGapPlan, closingPlan, openingPlan, placedSections } from "./section-edits.ts";
+import { applyGapPlan, closingPlan, openingPlan } from "./section-edits.ts";
 import { ProjectStore, type CommandResult } from "./store.ts";
 
 /** The example project without its locked tag: sections 片头 5, 讲解 20 and 结尾 5.005. */
@@ -241,6 +248,81 @@ describe("marker.update", () => {
       }),
     );
     expect(main(store).markers["marker_turn"]?.duration).toBe("3");
+  });
+});
+
+describe("a last section without a duration", () => {
+  /** The fixture, whose last section ends where the last clip does. */
+  const follow = () => {
+    const store = open();
+    success(run(store, "section.update", { section: "section_end", clear: ["duration"] }));
+    return store;
+  };
+  const written = (store: ProjectStore) =>
+    orderedSections(main(store)).map(({ id, duration }) => `${id} ${duration ?? "-"}`);
+
+  it("ends where the last clip does, and says so in the files", () => {
+    const store = follow();
+    const end = formatTime(contentEnd(main(store)));
+    expect(length(store)).toBe(end);
+    expect(followsContent(main(store))).toBe(true);
+    expect(written(store).at(-1)).toBe("section_end -");
+    const { problems, files } = store.exportFiles();
+    expect(problems).toEqual([]);
+    const opened = ProjectStore.open(files);
+    expect(opened.problems.filter(({ severity }) => severity === "error")).toEqual([]);
+    expect(formatTime(timelineLength(main(opened.store as ProjectStore)))).toBe(end);
+  });
+
+  it("is only ever the last one", () => {
+    const store = open();
+    const error = failure(
+      run(store, "section.update", { section: "section_body", clear: ["duration"] }),
+    );
+    expect(error).toMatchObject({ code: "invalid-value", params: { rule: "section-not-last" } });
+    expect(failure(run(store, "section.add", { before: "section_body" }))).toMatchObject({
+      code: "invalid-value",
+      params: { rule: "section-not-last" },
+    });
+  });
+
+  it("keeps the length it has when another section comes after it", () => {
+    const store = follow();
+    const before = length(store);
+    success(run(store, "section.add", { id: "tail", duration: "2" }));
+    expect(followsContent(main(store))).toBe(false);
+    expect(length(store)).toBe(formatTime(add(parseTime(before), parseTime("2"))));
+  });
+
+  it("gives none to one after it on an empty timeline, which has no length to keep", () => {
+    const store = ProjectStore.create(createProject({ name: "a" }));
+    expect(failure(run(store, "section.add", { duration: "2" }))).toMatchObject({
+      code: "invalid-value",
+      params: { rule: "section-without-length" },
+    });
+  });
+
+  it("goes on following when it is split, joined or its start is moved", () => {
+    const store = follow();
+    const end = length(store);
+    success(run(store, "section.split", { at: "26", id: "tail" }));
+    expect(written(store).slice(-2)).toEqual(["section_end 1", "tail -"]);
+    success(run(store, "section.moveBoundary", { section: "section_end", at: "25.5" }));
+    expect(written(store).slice(-2)).toEqual(["section_end 0.5", "tail -"]);
+    success(run(store, "section.remove", { section: "tail" }));
+    expect(written(store).at(-1)).toBe("section_end -");
+    success(run(store, "section.remove", { section: "section_end" }));
+    expect(written(store).at(-1)).toBe("section_body -");
+    expect(length(store)).toBe(end);
+  });
+
+  it("is left alone when time is taken out or put in", () => {
+    const store = follow();
+    const at = parseTime("26");
+    const closing = closingPlan(main(store), at, parseTime("27"), parseTime("1/30"));
+    expect([...closing.resized.keys()]).toEqual([]);
+    expect(closing.removed).toEqual([]);
+    expect([...openingPlan(main(store), at, parseTime("1")).resized.keys()]).toEqual([]);
   });
 });
 

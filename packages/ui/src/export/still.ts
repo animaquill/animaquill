@@ -68,11 +68,15 @@ export class StillExport {
   async run(): Promise<void> {
     const { session, timeline, dialogs, notifications, t } = this.#options;
     const { store } = session;
-    const { model, frame } = timeline;
+    const { model, shownFrame: frame } = timeline;
     if (!store || !model) return;
     const state = store.getState();
     const plan = buildRenderPlan(state, model.id);
     if (!plan) return;
+    if (model.duration === 0) {
+      await this.#notice(t("export.emptyTimeline"));
+      return;
+    }
     const seconds = frame / model.rate.fps;
     // A picture is no sound: only what shows otherwise than the project says stops it.
     const notDone = transitionsNotDone(plan, undefined);
@@ -131,10 +135,14 @@ export class StillExport {
   }
 
   async #say(failure: ExportFailure, state: ProjectState): Promise<void> {
+    await this.#notice(describeFailure(this.#options.t, failure, state, this.#options.timeline));
+  }
+
+  async #notice(message: string): Promise<void> {
     const { dialogs, t } = this.#options;
     await dialogs.confirm({
       title: t("export.frameFailed"),
-      message: describeFailure(t, failure, state, this.#options.timeline),
+      message,
       confirm: t("dialog.close"),
       noticeOnly: true,
     });

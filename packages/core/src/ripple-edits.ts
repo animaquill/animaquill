@@ -31,6 +31,7 @@ import {
   clipStart,
   entryOf,
   projectFrameRate,
+  contentEnd,
   timelineLength,
   type ClipState,
   type TimelineState,
@@ -226,7 +227,7 @@ export function closeRoom(
   if (!stays) notesAfterGaps(draft, timeline, gaps);
 
   // What stayed where it was can now be past the end, which must not cut it off.
-  const reach = reachOf(timelineOf(draft, timeline));
+  const reach = contentEnd(timelineOf(draft, timeline));
   extendToFit(draft, timeline, compare(reach, length) < 0 ? reach : length);
   return { moved, sectionsRemoved };
 }
@@ -337,18 +338,8 @@ export function openRoom(
     notesAfterRoom(draft, timeline, at, length);
   }
   // What moved on can end past the end, when sections stayed or it was there already.
-  extendToFit(draft, timeline, reachOf(timelineOf(draft, timeline)));
+  extendToFit(draft, timeline, contentEnd(timelineOf(draft, timeline)));
   return { moved, split };
-}
-
-/** Where the last clip of a timeline ends. */
-function reachOf(timeline: TimelineState): Rational {
-  let reach = ZERO;
-  for (const clip of Object.values(timeline.clips)) {
-    const end = clipEnd(clip);
-    if (compare(end, reach) > 0) reach = end;
-  }
-  return reach;
 }
 
 /** What a ripple trim did, apart from the trim: see `rippleTrim`. */
@@ -476,7 +467,7 @@ export function rippleTrim(
   });
   if (inTheWay.length > 0) blocked(inTheWay);
 
-  extendToFit(draft, timeline, reachOf(timelineOf(draft, timeline)));
+  extendToFit(draft, timeline, contentEnd(timelineOf(draft, timeline)));
   const joinsRemoved = followJoins(draft, timeline, together);
   return { moved, split, joinsRemoved, sectionsRemoved };
 }

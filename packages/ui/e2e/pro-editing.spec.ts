@@ -8,6 +8,7 @@ import {
   newAsset,
   openTimelineMenu,
   showTab,
+  setLength,
 } from "./support.ts";
 
 /** In and out, and J, K and L. */
@@ -51,6 +52,8 @@ async function stepRight(page: Page, frames: number) {
 test.beforeEach(async ({ page }) => {
   await showTab(page, "timeline");
   await expect(panel(page)).toBeVisible();
+  // Room after the clips, and moments past them.
+  await setLength(page);
   await stage(page).focus();
 });
 

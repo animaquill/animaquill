@@ -23,6 +23,8 @@ import {
   type TimelineFiles,
   type Track,
   type Value,
+  compare,
+  subtract,
 } from "@animaquill/schema";
 import type { z } from "zod";
 import type { Patch } from "./patch.ts";
@@ -329,13 +331,62 @@ export const isTimeless = (state: ProjectState, clip: ClipState): boolean =>
   clip.source.kind === "color" ||
   clip.source.kind === "caption" ||
   (clip.source.kind === "image" && !isMovingImage(state, clip));
+/** Where the last clip of a timeline ends, whatever it is and also when it is hidden. */
+export function contentEnd(timeline: TimelineState): Rational {
+  let last = ZERO;
+  for (const clip of Object.values(timeline.clips)) {
+    const end = clipEnd(clip);
+    if (compare(end, last) > 0) last = end;
+  }
+  return last;
+}
+
+/** A section where it is on the timeline, exactly. Sections lie end to end from zero. */
+export interface PlacedSection {
+  readonly id: string;
+  readonly name?: string | undefined;
+  readonly duration: Rational;
+  readonly start: Rational;
+  readonly end: Rational;
+  /** It has no duration of its own and ends where the last clip does, see `placedSections`. */
+  readonly follows: boolean;
+}
+
+/**
+ * The sections of a timeline in order, each with where it starts and ends. One without a duration
+ * goes on to the end of the last clip, and has no length where that is not after its start.
+ */
+export function placedSections(timeline: TimelineState): readonly PlacedSection[] {
+  let content: Rational | undefined;
+  let start = ZERO;
+  return orderedSections(timeline).map(({ id, name, duration }) => {
+    let end: Rational;
+    if (duration === undefined) {
+      content ??= contentEnd(timeline);
+      end = compare(content, start) > 0 ? content : start;
+    } else end = add(start, parseTime(duration));
+    const placed = {
+      id,
+      ...(name !== undefined && { name }),
+      duration: subtract(end, start),
+      start,
+      end,
+      follows: duration === undefined,
+    };
+    start = end;
+    return placed;
+  });
+}
 
 /** Sections end to end make up the length of a timeline, which is kept nowhere else. */
 export const timelineLength = (timeline: TimelineState): Rational =>
-  Object.values(timeline.sections).reduce(
-    (length, section) => add(length, parseTime(section.duration)),
-    ZERO,
-  );
+  placedSections(timeline).at(-1)?.end ?? ZERO;
+
+/** Whether a timeline is as long as what is on it: its last section has no duration of its own. */
+export const followsContent = (timeline: TimelineState): boolean => {
+  const last = orderedSections(timeline).at(-1);
+  return last !== undefined && last.duration === undefined;
+};
 
 const KINDS_OF_TRACK: Readonly<Record<string, string>> = {
   audio: "audio",

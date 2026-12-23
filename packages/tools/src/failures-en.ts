@@ -117,6 +117,10 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
     `${path} ${time} is where a section starts or ends: a section splits only inside it.`,
   "boundary-outside": ({ path, time, from, to }) =>
     `${path} ${time} is outside the two sections: the boundary has to be after ${from} and before ${to}.`,
+  "section-not-last": ({ section }) =>
+    `Section ${section} is not the last one: only the last section of a timeline can be without a duration.`,
+  "section-without-length": ({ section }) =>
+    `The last section, ${section}, ends where the last clip ends, and there are no clips after its start, so it has no length and nothing can come after it. With a duration (section.update) it has one; a new section can also go before it (before: "${section}").`,
   "no-next-section": ({ section }) =>
     `Section ${section} is the last one and ends where the timeline ends: section.update changes its duration.`,
   "range-backwards": ({ path, from, to }) =>

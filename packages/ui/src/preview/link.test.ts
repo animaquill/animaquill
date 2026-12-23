@@ -14,6 +14,7 @@ import { Emitter } from "../workbench/emitter.ts";
 import { PreviewLink } from "./link.ts";
 import { PreviewFrameRate } from "./frame-rate.ts";
 import { PreviewQuality } from "./quality.ts";
+import { fixLength } from "../timeline/length-support.ts";
 import { PreviewStatus, type PreviewMessages } from "./status.ts";
 
 type Listener = (event: { data: unknown; source: unknown }) => void;
@@ -59,6 +60,7 @@ function setup(
 ) {
   const restored: ((hash: string) => void)[] = [];
   const store = ProjectStore.create(createProject({ name: "预览" }));
+  fixLength(store);
   hearsFirst?.(store);
   const main = () => store.getState().timelines["main"];
   const track = orderedTracks(main() as never).find(({ kind }) => kind === "video")?.id;
@@ -110,6 +112,9 @@ function setup(
     },
     getSnapshot: () => ({ playing: clock.playing, rate: clock.rate }),
     model: { id: "main", rate: { fps: 30 } },
+    get shownFrame() {
+      return clock.frame;
+    },
     get frame() {
       return clock.frame;
     },

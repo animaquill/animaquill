@@ -10,6 +10,7 @@ import {
   tab,
   test,
   showTab,
+  setLength,
 } from "./support.ts";
 
 const panel = (page: Page) => content(page, "timeline");
@@ -337,6 +338,11 @@ test.describe("cutting", () => {
 });
 
 test.describe("the playhead", () => {
+  // Moments up to ten seconds, whatever is on the timeline.
+  test.beforeEach(async ({ page }) => {
+    await setLength(page);
+  });
+
   test("jumps to a click on the ruler and follows a drag", async ({ page }) => {
     const area = await boxOf(stage(page));
     await page.mouse.click(area.x + area.width / 2, area.y + 10);
@@ -943,6 +949,67 @@ test.describe("menus", () => {
 });
 
 test.describe("the end of the timeline", () => {
+  const total = (page: Page) =>
+    page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+  /** Where the end is in the ruler, which is that of the only clip. */
+  const endOf = async (page: Page, index = 0): Promise<[number, number]> => {
+    await settle(page);
+    const { x, width } = await boxOf(clips(page).nth(index));
+    return [x + width, (await boxOf(stage(page))).y + 10];
+  };
+
+  test("follows the clips of a new project until it is dragged, and again when asked", async ({
+    page,
+  }) => {
+    await expect(total(page)).toContainText("| 0:00/00");
+    await addColor(page);
+    await expect(total(page)).toContainText("| 0:05/00");
+    // A shorter clip makes it shorter, and the playhead stops there.
+    await page.keyboard.press("Home");
+    await settle(page);
+    const { x, y, width, height } = await boxOf(clips(page).first());
+    await drag(page, [x + width - 2, y + height / 2], [x + width / 2, y + height / 2]);
+    await expect(total(page)).not.toContainText("| 0:05/00");
+    const shorter = (await total(page).innerText()).split("|")[1]?.trim() ?? "";
+    await stage(page).focus();
+    await page.keyboard.press("End");
+    await expect(timecode(page)).toHaveText(shorter);
+    await page.keyboard.press("Home");
+
+    // Dragged past the clip it is a length of its own, which no clip changes.
+    const [endX, endY] = await endOf(page);
+    await drag(page, [endX, endY], [endX + 150, endY]);
+    await expect(total(page)).not.toContainText(shorter);
+    const fixed = (await total(page).innerText()).split("|")[1]?.trim() ?? "";
+    // A double click on it goes back to following.
+    await page.mouse.dblclick(endX + 150, endY);
+    await expect(total(page)).toContainText(`| ${shorter}`);
+    await page.keyboard.press("Control+z");
+    await expect(total(page)).toContainText(`| ${fixed}`);
+
+    // So does its menu, which says which of the two it is.
+    const follow = page.getByRole("menuitemcheckbox", { name: "结尾跟着最后一个片段" });
+    await page.mouse.click(endX + 150, endY, { button: "right" });
+    await expect(follow).toHaveAttribute("aria-checked", "false");
+    await follow.click();
+    await expect(total(page)).toContainText(`| ${shorter}`);
+    await page.mouse.click(endX, endY, { button: "right" });
+    await expect(follow).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+  });
+
+  test("stops playing at the end of the last clip, on its last frame", async ({ page }) => {
+    await addColor(page);
+    await page.mouse.click(...(await endOf(page)));
+    await page.keyboard.press("Home");
+    for (let jump = 0; jump < 4; jump++) await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Space");
+    await expect(timecode(page)).toHaveText("0:05/00", { timeout: 20_000 });
+    await expect(
+      content(page, "preview").getByRole("button", { name: "播放", exact: true }),
+    ).toBeVisible();
+  });
+
   test("can be dragged, and stops at the last clip", async ({ page }) => {
     await addColor(page);
     await page.keyboard.press("Home");
@@ -1182,6 +1249,7 @@ test.describe("copying", () => {
   });
 
   test("Ctrl+X keeps the clip until Ctrl+V, in one step to undo", async ({ page }) => {
+    await setLength(page);
     await addColor(page);
     await stage(page).focus();
     await page.keyboard.press("Control+a");
@@ -1385,6 +1453,8 @@ test.describe("a touch screen", () => {
   }
 
   test.beforeEach(async ({ page }) => {
+    // Longer than its clip, for something to scroll to.
+    await setLength(page);
     await addColor(page);
     await page.keyboard.press("Home");
     await panel(page).getByRole("button", { name: "放大" }).click();
@@ -1495,6 +1565,11 @@ test.describe("the toolbar", () => {
 test.describe("the preview", () => {
   const preview = (page: Page) => content(page, "preview");
 
+  // Moments up to ten seconds, whatever is on the timeline.
+  test.beforeEach(async ({ page }) => {
+    await setLength(page);
+  });
+
   test("plays, pauses and steps through frames", async ({ page }) => {
     await preview(page).getByRole("button", { name: "下一帧" }).click();
     await expect(timecode(page)).toHaveText("0:00/01");
@@ -1531,6 +1606,7 @@ test.describe("the status bar", () => {
   const bar = (page: Page) => page.getByRole("contentinfo");
 
   test("changes the frame rate from a list, and the ruler follows", async ({ page }) => {
+    await setLength(page);
     await bar(page).getByRole("button", { name: "项目帧率" }).click();
     await page.getByRole("dialog").getByRole("radio", { name: "24", exact: true }).click();
     // What changing it comes to is asked first, as in the project properties.

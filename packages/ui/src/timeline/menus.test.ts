@@ -5,6 +5,7 @@ import type { MenuItem } from "../parts/Menu.tsx";
 import { MemoryLibrary, memoryAddress, memoryWindow } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import { RULER_HEIGHT, TimelineEditor } from "./editor.ts";
+import { fixLength } from "./length-support.ts";
 import {
   clipMenu,
   emptyMenu,
@@ -42,6 +43,7 @@ async function setup() {
   await session.create("菜单");
   const { store } = session;
   if (!store) throw new Error("no project");
+  fixLength(store);
   const commandFailed = vi.fn();
   const editor = new TimelineEditor(
     session,
@@ -292,6 +294,22 @@ describe("the menus of places", () => {
     expect(has(120)).toBe(true);
     // Where it ends already.
     expect(has(300)).toBe(false);
+  });
+
+  it("lets the timeline end with its last clip, or keep its length", async () => {
+    const { site, add, editor } = await setup();
+    add("a", 0, 4);
+    expect(find(rulerMenu(site, 60), "followContent").checked).toBe(false);
+    choose(rulerMenu(site, 60), "followContent");
+    expect(editor.model?.duration).toBe(4);
+    expect(find(rulerMenu(site, 60), "followContent").checked).toBe(true);
+    choose(rulerMenu(site, 60), "followContent");
+    expect([editor.followsContent, editor.model?.duration]).toEqual([false, 4]);
+    // An empty one has no length to keep.
+    choose(rulerMenu(site, 60), "followContent");
+    editor.selectOnly("a");
+    editor.deleteSelection();
+    expect(ids(rulerMenu(site, 60)).flat()).not.toContain("followContent");
   });
 
   it("closes a gap, and puts things in there", async () => {

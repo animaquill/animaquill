@@ -327,10 +327,10 @@ export function SectionBand({
   // Where each section shows, also while a boundary or the end is dragged, as text.
   const places = useView(editor, () => {
     const sections = editor.model?.sections ?? [];
-    const { boundary, end } = editor.preview ?? {};
+    const { boundary } = editor.preview ?? {};
     const moved = (index: number, seconds: number) => {
       if (boundary && sections[index]?.id === boundary.section) return boundary.seconds;
-      return index === sections.length - 1 && end !== undefined ? end : seconds;
+      return index === sections.length - 1 ? editor.visibleDuration : seconds;
     };
     const ends = sections.map((section, index) => moved(index, section.end));
     return ends

@@ -1449,9 +1449,9 @@ export class EndGesture implements Gesture {
     const landing = this.#landing;
     if (!landing) return;
     const { model } = this.#host;
+    // Back where it was, it goes on following the clips where it did.
+    if (compare(landing.exact(), timelineLength(model.state)) === 0) return;
     const duration = subtract(landing.exact(), this.#section.start);
-    const current = model.state.sections[this.#section.id]?.duration;
-    if (current === formatTime(duration)) return;
     this.#host.run([
       {
         type: "section.update",

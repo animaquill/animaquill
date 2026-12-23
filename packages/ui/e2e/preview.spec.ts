@@ -7,6 +7,7 @@ import {
   findCompositor,
   group,
   resourcesIn,
+  setLength,
   tab,
   test,
   showTab,
@@ -310,6 +311,8 @@ test("jumping leaves no decoded frame open", async ({ page }) => {
 });
 
 test("time going on while playing is not a jump, and moving the playhead is", async ({ page }) => {
+  // The few frames a busy machine shows of one clip are not enough to tell.
+  await setLength(page, "0:10/00");
   await importAndPlace(page, redBlue);
   await expect.poll(() => isRed(page)).toBe(true);
   await (
@@ -451,6 +454,8 @@ test("frames appear with the preview tab closed", async ({ page }) => {
 });
 
 test("the status bar says how many frames the preview really shows", async ({ page }) => {
+  // It goes on playing while the pointer goes there.
+  await setLength(page, "0:30/00");
   await importAndPlace(page, redBlue);
   await items(page).first().dblclick();
   await items(page).first().dblclick();

@@ -18,7 +18,6 @@ import {
   clipStart,
   effectsOf,
   longestJoin,
-  orderedSections,
   projectFrameRate,
   isTimeless,
   sourceLength,
@@ -30,6 +29,7 @@ import {
   type ProjectStore,
   type WholeJoin,
   type CommandFailure,
+  placedSections,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -585,6 +585,13 @@ interface RememberedView {
   readonly frame: number;
 }
 
+/** How much of an empty timeline shows, which has no length of its own yet, in seconds. */
+const EMPTY_SPAN = 10;
+
+/** What fits in the view when all of a timeline does, in seconds. */
+export const spanToFit = (model: Pick<TimelineModel, "duration"> | undefined): number =>
+  model && model.duration > 0 ? model.duration : EMPTY_SPAN;
+
 /** The range of zoom levels of a timeline, in pixels per second. */
 export function zoomRange(width: number, duration: number, fps: number): readonly [number, number] {
   const shortest = Math.max(duration, 1 / fps);
@@ -879,6 +886,16 @@ export class TimelineEditor implements TouchTarget {
     return this.#frame;
   }
 
+  /**
+   * The frame that shows: the one at the playhead, or the last one of the timeline with the playhead
+   * at its end, where nothing is any more, as in other video editors.
+   */
+  get shownFrame(): number {
+    const { model } = this;
+    if (!model || this.#frame === 0) return this.#frame;
+    return frameSeconds(this.#frame, model.rate) < model.duration ? this.#frame : this.#frame - 1;
+  }
+
   get pixelsPerSecond(): number {
     return this.#pixelsPerSecond;
   }
@@ -998,7 +1015,16 @@ export class TimelineEditor implements TouchTarget {
 
   /** The end of the timeline as it looks right now, which a drag can change. */
   get visibleDuration(): number {
-    return this.#preview?.end ?? this.model?.duration ?? 0;
+    const { model } = this;
+    const end = this.#preview?.end ?? model?.duration ?? 0;
+    return model?.follows ? this.#withDragged(end) : end;
+  }
+
+  /** The end, or that of clips dragged past it. */
+  #withDragged(end: number): number {
+    let last = end;
+    for (const clip of this.#preview?.clips?.values() ?? []) last = Math.max(last, clip.end);
+    return last;
   }
 
   /** The size of everything that can be scrolled to the usual way. */
@@ -1008,9 +1034,7 @@ export class TimelineEditor implements TouchTarget {
 
   /** The end of the timeline, or of clips dragged past it. */
   get #contentEnd(): number {
-    let last = this.visibleDuration;
-    for (const { end } of this.#preview?.clips?.values() ?? []) last = Math.max(last, end);
-    return last;
+    return this.#withDragged(this.visibleDuration);
   }
 
   /**
@@ -1192,7 +1216,7 @@ export class TimelineEditor implements TouchTarget {
 
   #zoomRange(): readonly [number, number] {
     const { model } = this;
-    return zoomRange(this.#fitWidth, model?.duration ?? 1, model?.rate.fps ?? 30);
+    return zoomRange(this.#fitWidth, spanToFit(model), model?.rate.fps ?? 30);
   }
 
   /**
@@ -1216,7 +1240,7 @@ export class TimelineEditor implements TouchTarget {
   }
 
   #fit(): void {
-    const duration = Math.max(this.model?.duration ?? 0, 1);
+    const duration = Math.max(spanToFit(this.model), 1);
     this.#pixelsPerSecond = this.#limitZoom((this.#fitWidth * FIT_SHARE) / duration);
   }
 
@@ -2617,6 +2641,10 @@ export class TimelineEditor implements TouchTarget {
   }
 
   /** In to out, exactly: without an in from the start, without an out to the end. */
+  get markedRange(): { readonly from: Rational; readonly to: Rational } | undefined {
+    return this.model && this.#markedRange(this.model);
+  }
+
   #markedRange(
     model: TimelineModel,
   ): { readonly from: Rational; readonly to: Rational } | undefined {
@@ -2860,18 +2888,36 @@ export class TimelineEditor implements TouchTarget {
     return [...model.boxes.values()].every(({ clip }) => compare(clipEnd(clip), end) <= 0);
   }
 
-  /** Sets the end of the timeline, which cannot go in front of what is on it. */
+  /** Whether the timeline ends where its last clip does, see `placedSections`. */
+  get followsContent(): boolean {
+    return this.model?.follows === true;
+  }
+
+  /** Makes the timeline end where its last clip does, or stay as long as it is now. */
+  setFollowsContent(follows: boolean): void {
+    const { model } = this;
+    const last = model && placedSections(model.state).at(-1);
+    if (!model || !last || last.follows === follows || (!follows && model.duration === 0)) return;
+    const params = { timeline: model.id, section: last.id };
+    const change = follows ? { clear: ["duration"] } : { duration: formatTime(last.duration) };
+    this.#run([{ type: "section.update", params: { ...params, ...change } }]);
+  }
+
+  /**
+   * Sets the end of the timeline, which cannot go in front of what is on it, and stays there from
+   * then on. Where it is already, nothing changes.
+   */
   setEnd(frame: number): void {
     const { model } = this;
-    const last = model && orderedSections(model.state).at(-1);
+    const last = model && placedSections(model.state).at(-1);
     if (!model || !last) return;
-    const start = subtract(timelineLength(model.state), parseTime(last.duration));
+    const { start } = last;
     let end = frameTime(frame, model.rate);
     const floor = [add(start, frameTime(1, model.rate))];
     for (const { clip } of model.boxes.values()) floor.push(clipEnd(clip));
     for (const limit of floor) if (compare(limit, end) > 0) end = limit;
+    if (compare(end, last.end) === 0) return;
     const duration = formatTime(subtract(end, start));
-    if (duration === last.duration) return;
     const params = { timeline: model.id, section: last.id, duration };
     this.#run([{ type: "section.update", params }]);
   }
@@ -3624,14 +3670,23 @@ export class TimelineEditor implements TouchTarget {
     return at(x, topOf(first) + (first?.height ?? 0) / 2);
   }
 
+  /** Whether the mark at the end of the timeline, in the ruler, is at a place across the view. */
+  isOnEnd(x: number): boolean {
+    const end = this.visibleDuration;
+    return end > 0 && Math.abs(x - this.xAt(end)) <= END_HANDLE_REACH;
+  }
+
   /* The mouse. */
 
   hitAt({ x, y }: Pointer): Hit {
     const { model } = this;
     if (!model) return { kind: "empty" };
     if (y < RULER_HEIGHT) {
-      const onEnd = Math.abs(x - this.xAt(this.visibleDuration)) <= END_HANDLE_REACH;
-      if (onEnd) return { kind: "end" };
+      // The playhead comes first where it stands at an end that follows the clips, which is where
+      // it stops after playing: people take that one, and an end at its place needs no dragging.
+      const onPlayhead = Math.abs(x - this.xAt(frameSeconds(this.#frame, model.rate)));
+      const first = model.follows && onPlayhead <= END_HANDLE_REACH;
+      if (!first && this.isOnEnd(x)) return { kind: "end" };
       // The ends of in and out first, then markers, which can be inside the band between them.
       const part = this.#marksAt(x, y);
       if (part && part !== "both") return { kind: "marks", part };
@@ -4464,10 +4519,8 @@ export class TimelineEditor implements TouchTarget {
       this.selectMarker(hit.box.id);
       this.#gesture = new MarkerGesture(host, hit.box, hit.part, pointer);
     } else if (hit.kind === "end") {
-      const last = orderedSections(model.state).at(-1);
-      if (!last) return;
-      const start = subtract(timelineLength(model.state), parseTime(last.duration));
-      this.#gesture = new EndGesture(host, { id: last.id, start }, pointer);
+      const last = placedSections(model.state).at(-1);
+      if (last) this.#gesture = new EndGesture(host, last, pointer);
     } else if (hit.kind === "clip") {
       this.#pressClip(hit, pointer);
     } else if (hit.kind === "join") {

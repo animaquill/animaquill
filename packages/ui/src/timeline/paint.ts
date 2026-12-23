@@ -307,9 +307,12 @@ export class TimelinePainter extends StagePainter {
     this.#paintClips(model);
     this.#paintJoins(model);
     this.#paintMarkedLanes();
-    this.#paintPreview();
+    // What a drag puts past the end is not outside where the end moves along to it.
+    const follows = this.#editor.followsContent;
+    if (!follows) this.#paintPreview();
     this.#sources.below?.(context, this.theme, (value) => this.sharp(value));
     this.#paintOutside();
+    if (follows) this.#paintPreview();
     this.#paintMarquee();
     context.restore();
 
@@ -1358,7 +1361,8 @@ export class TimelinePainter extends StagePainter {
     const start = this.sharp(editor.xAt(0));
     context.fillStyle = this.theme.outside;
     if (start > 0) context.fillRect(0, RULER_HEIGHT, Math.min(start, editor.width), editor.height);
-    if (end >= editor.width) return;
+    // An empty timeline has no end to be past of yet: all of it is room for the first clip.
+    if (end >= editor.width || editor.visibleDuration === 0) return;
     context.fillRect(Math.max(end, 0), RULER_HEIGHT, editor.width, editor.height);
   }
 
@@ -1393,6 +1397,7 @@ export class TimelinePainter extends StagePainter {
     }
     this.#paintMarkers(model);
     this.#paintMarks();
+    if (editor.visibleDuration === 0) return;
 
     const end = this.sharp(editor.xAt(editor.visibleDuration));
     context.fillStyle = theme.end;
@@ -1546,7 +1551,9 @@ export class TimelinePainter extends StagePainter {
     const { context } = this;
     context.fillStyle = this.theme.end;
     const end = this.sharp(editor.xAt(editor.visibleDuration));
-    if (end >= 0 && end <= editor.width) context.fillRect(end, RULER_HEIGHT, 1, editor.height);
+    if (end >= 0 && end <= editor.width && editor.visibleDuration > 0) {
+      context.fillRect(end, RULER_HEIGHT, 1, editor.height);
+    }
     context.fillStyle = this.theme.snap;
     for (const moment of [editor.preview?.snap, editor.razorAt, editor.pointedAt]) {
       if (moment === undefined) continue;

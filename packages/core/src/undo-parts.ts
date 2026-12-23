@@ -4,6 +4,7 @@ import {
   clipEnd,
   clipStart,
   entryOf,
+  followsContent,
   timelineLength,
   type ClipState,
   type ProjectState,
@@ -999,32 +1000,28 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
     return compare(next, end) < 0;
   }
 
-  /** How long a timeline is once these steps went, in the order they were written. */
+  /**
+   * How long a timeline is once these steps went, in the order they were written. Nothing where it
+   * ends with its last clip then: whatever is on it fits.
+   */
   #lengthAfter(
     now: TimelineState,
     timeline: string,
     steps: readonly number[],
   ): Rational | undefined {
-    const lengths = new Map<string, unknown>();
+    const sections: Record<string, unknown> = { ...now.sections };
     for (const index of steps.toReversed()) {
       const { patch, inverse } = this.steps[index] as Step;
       const [, on, , item = "", field] = patch.path;
       if (on !== timeline || !isSection(patch.path)) continue;
       const back = inverse.op === "delete" ? undefined : inverse.value;
-      if (field === undefined) lengths.set(item, (back as { duration?: unknown })?.duration);
-      else if (field === "duration") lengths.set(item, back);
+      if (field === undefined) {
+        if (back === undefined) delete sections[item];
+        else sections[item] = back;
+      } else if (sections[item]) sections[item] = { ...sections[item], [field]: back };
     }
-    try {
-      let length = timelineLength(now);
-      for (const [section, duration] of lengths) {
-        const was = now.sections[section]?.duration;
-        if (was !== undefined) length = subtract(length, parseTime(was));
-        if (typeof duration === "string") length = add(length, parseTime(duration));
-      }
-      return length;
-    } catch {
-      return undefined;
-    }
+    const after = { ...now, sections: sections as TimelineState["sections"] };
+    return followsContent(after) ? undefined : lengthOf(after);
   }
 
   /**
@@ -1042,6 +1039,8 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
       const now = entryOf(this.#state.timelines, id);
       const length = now && lengthOf(now);
       if (!now || !length || compare(contentEnd(now), length) > 0) return undefined;
+      // It ends with its last clip, so a clip that comes back always fits.
+      if (followsContent(now)) return undefined;
       const { length: reach, wasMade } = this.#roomFor(id, length, undefined, new Set(), cannot);
       const room = { length, reach, wasMade };
       timelines.set(id, room);
