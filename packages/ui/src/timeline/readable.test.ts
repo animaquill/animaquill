@@ -10,6 +10,9 @@ describe("words and waveforms on a clip", () => {
     expect(readableOn("#8f5fb5")).toBe("#ffffff");
     expect(readableOn("#000000")).toBe("#ffffff");
     expect(readableOn("#ffffff")).toBe("#000000");
+    // As the build writes some of the theme.
+    expect(readableOn("#fff")).toBe("#000000");
+    expect(readableOn("#225")).toBe("#ffffff");
   });
 });
 

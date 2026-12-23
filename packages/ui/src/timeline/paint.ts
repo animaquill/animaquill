@@ -146,7 +146,9 @@ const AI_TAG_MOST = 132;
  * contrast: white on the green of sound reads at 3:1, black at 6:1. Words and waveforms of clips.
  */
 export function readableOn(color: string): string {
-  const value = Number.parseInt(color.slice(1, 7), 16);
+  // The build writes `#ffffff` of the theme as `#fff`.
+  const hex = color.length < 7 ? color.slice(1, 4).replaceAll(/./g, "$&$&") : color.slice(1, 7);
+  const value = Number.parseInt(hex, 16);
   const linear = (channel: number) => {
     const part = channel / 255;
     return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
