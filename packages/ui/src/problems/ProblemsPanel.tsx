@@ -15,7 +15,10 @@ import { fixProblems, withAi } from "../workbench/ai-menu.ts";
 import { canGoTo, type ListedProblem } from "./list.ts";
 import styles from "./ProblemsPanel.module.css";
 
-/** Goes by file, like the list is sorted. What is about no file is a group of its own. */
+/**
+ * Goes by file, like the list is sorted, those with errors first: what stops something is not to be
+ * looked for under what is only worth a look. What is about no file is a group of its own.
+ */
 function byFile(problems: readonly ListedProblem[]) {
   const groups = new Map<string | undefined, ListedProblem[]>();
   for (const problem of problems) {
@@ -23,7 +26,9 @@ function byFile(problems: readonly ListedProblem[]) {
     if (group) group.push(problem);
     else groups.set(problem.file, [problem]);
   }
-  return [...groups];
+  const hasError = (listed: readonly ListedProblem[]) =>
+    listed.some(({ severity }) => severity === "error");
+  return [...groups].toSorted(([, a], [, b]) => Number(hasError(b)) - Number(hasError(a)));
 }
 
 interface RowMenu {
