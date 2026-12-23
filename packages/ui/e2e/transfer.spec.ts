@@ -921,6 +921,22 @@ test.describe("an export that does not get to the end", () => {
     await expect(page.getByText("导出已取消。")).toBeVisible();
   });
 
+  test("goes on when people click beside it", async ({ page }) => {
+    await page.evaluate(() => {
+      window.holdFile = "assets.json";
+    });
+    await startExport(page);
+    const progress = dialog(page);
+    await expect.poll(() => page.evaluate(() => window.release !== undefined)).toBe(true);
+    await page.mouse.click(5, 400);
+    await expect(progress.getByRole("button", { name: "取消" })).toBeEnabled();
+    await expect(progress.getByText("正在停下来")).toHaveCount(0);
+    await page.evaluate(() => window.release?.());
+    await expect(page.getByText("导出已取消。")).toHaveCount(0);
+    await expect(progress.getByRole("heading", { name: "正在导出“测试项目”" })).toHaveCount(0);
+    expect(await folderNames(page, "chosen/测试项目")).toContain("animaquill.json");
+  });
+
   test("says so when writing fails, and takes back what it wrote", async ({ page }) => {
     await page.evaluate(() => {
       window.failFile = "assets.json";

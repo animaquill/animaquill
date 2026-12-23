@@ -15,13 +15,14 @@ import { useWorkbench } from "./context.ts";
 import { NewProjectDialog } from "./NewProjectDialog.tsx";
 import styles from "./DialogHost.module.css";
 
-/** Something that takes a while. It stays until that is over, whatever people press. */
+/** Something that takes a while. It stays until that is over; only Escape and its button stop it. */
 function Waiting({ request }: { request: ProgressRequest }) {
   const { title, detail, ratio, amount, cancel, stopping, stopped, stop } = request;
   return (
     <Dialog
       title={title}
       onDismiss={stop}
+      outside={false}
       foot={amount ?? ""}
       buttons={
         <Button disabled={stopped} onClick={stop}>

@@ -7,6 +7,8 @@ interface DialogProps {
   readonly wide?: boolean;
   /** Escape, or a click beside it. Without it only its buttons answer. */
   readonly onDismiss?: (() => void) | undefined;
+  /** Off where a click beside it, easily made by accident, would lose something: only Escape then. */
+  readonly outside?: boolean;
   /** Where the keyboard is when it opens. The first thing in it that takes the focus, unless given. */
   readonly focus?: RefObject<HTMLElement | null> | undefined;
   /** At the end of its foot, the main one last. */
@@ -22,7 +24,17 @@ interface DialogProps {
  * hands it back afterwards, and nothing behind it can be reached.
  */
 export function Dialog(props: DialogProps) {
-  const { title, wide, onDismiss, focus, buttons, foot, onKeyDown, children } = props;
+  const {
+    title,
+    wide,
+    onDismiss,
+    outside = true,
+    focus,
+    buttons,
+    foot,
+    onKeyDown,
+    children,
+  } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const first = useRef(focus);
 
@@ -58,7 +70,7 @@ export function Dialog(props: DialogProps) {
       }}
       // The inner element fills the dialog, so what reaches the dialog itself is the backdrop.
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onDismiss?.();
+        if (outside && event.target === event.currentTarget) onDismiss?.();
       }}
     >
       <div className={styles.content} onKeyDown={onKeyDown}>
