@@ -153,6 +153,26 @@ test.describe("the editor on this computer", () => {
     await newProjectOnDisk(page);
   });
 
+  test("has a relay of AI services for its own page only", async ({ page }) => {
+    await page.goto("/");
+    // What tells the page that the server it came from has one: the static site says nothing.
+    await expect(page.locator('meta[name="animaquill-ai-relay"]')).toHaveCount(1);
+    const path = "/ai-relay/https/api.moonshot.cn/v1/models";
+    const { port } = new URL(page.url());
+    const ask = (host: string) =>
+      page.request.get(`http://127.0.0.1:${port}${path}`, {
+        headers: { host: `${host}:${port}`, "x-animaquill-relay": "1" },
+      });
+    // No service is asked: these do not come from the editor's page, and the relay says so.
+    const own = await ask("animaquill.localhost");
+    expect(own.status()).toBe(403);
+    expect(await own.text()).toContain("aq-relay:forbidden");
+    // The sites of scenes and of the compositor have no relay at all.
+    for (const host of ["animaquill-scene-0.localhost", "animaquill-sandbox.localhost"]) {
+      expect(await (await ask(host)).text(), host).not.toContain("aq-relay");
+    }
+  });
+
   test("is where localhost leads", async ({ page }) => {
     const { port } = new URL(page.url());
     await page.goto(`http://localhost:${port}/`);

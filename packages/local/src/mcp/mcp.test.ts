@@ -231,8 +231,9 @@ describe("the command line", () => {
   });
 
   it("answers a command that is not there in one line", () => {
+    const bin = fileURLToPath(new URL("../bin.ts", import.meta.url));
     const run = (...args: string[]) => {
-      const { status, stderr } = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+      const { status, stderr } = spawnSync(process.execPath, [bin, ...args], { encoding: "utf8" });
       return { status, said: stderr.trim() };
     };
     expect(run("chekc")).toEqual({
