@@ -144,6 +144,7 @@ export function TitleBar() {
           <Segmented
             label={t("layout.choose")}
             bare
+            passing
             className={styles.layouts}
             value={layout}
             options={presets.map((preset) => ({ id: preset.id, label: preset.title(t) }))}

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { content, expect, layoutMenu, newAsset, test } from "./support.ts";
+import { content, expect, layoutMenu, newAsset, tab, test } from "./support.ts";
 
 /**
  * The shell of the editor: the title bar does what it shows, and everything in it is within reach
@@ -11,8 +11,10 @@ const layouts = (page: Page) => bar(page).getByRole("radiogroup", { name: "布�
 
 test("the layouts are one press away, and by the arrows", async ({ page }) => {
   const edit = layouts(page).getByRole("radio", { name: "剪辑" });
-  await edit.click();
+  await edit.focus();
+  await page.keyboard.press("Enter");
   await expect(edit).toBeChecked();
+  await expect(edit).toBeFocused();
   await expect(layoutMenu(page, "剪辑")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   const next = layouts(page).getByRole("radio", { checked: true });
@@ -20,6 +22,23 @@ test("the layouts are one press away, and by the arrows", async ({ page }) => {
   await expect(next).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(edit).toBeChecked();
+});
+
+test("the arrows step through the frames again after a click on a layout", async ({ page }) => {
+  await newAsset(page, "纯色片段");
+  // The timeline is what people are using.
+  await tab(page, "timeline").click();
+  await page.keyboard.press("Home");
+  const time = content(page, "preview").locator("output");
+  await expect(time).toHaveText("0:00/00");
+  const animate = layouts(page).getByRole("radio", { name: "动画" });
+  await animate.click();
+  await expect(animate).toBeChecked();
+  await expect(animate).not.toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(time).toHaveText("0:00/02");
+  await expect(animate).toBeChecked();
 });
 
 test("undo and redo are lit only where there is something to take back", async ({ page }) => {

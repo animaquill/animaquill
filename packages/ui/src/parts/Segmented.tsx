@@ -20,6 +20,11 @@ interface SegmentedProps<T extends string> {
   readonly disabled?: boolean;
   /** Without the sunk ground, where the row is a bar of its own, as the layouts in the title bar. */
   readonly bare?: boolean;
+  /**
+   * A click leaves no focus here, so that the arrows go on meaning the editor, as over the timeline.
+   * For rows in a bar of the editor; in a form people go on from where they clicked.
+   */
+  readonly passing?: boolean;
   readonly className?: string | undefined;
 }
 
@@ -34,6 +39,7 @@ export function Segmented<T extends string>({
   onChange,
   disabled = false,
   bare,
+  passing = false,
   className,
 }: SegmentedProps<T>) {
   const off = options.map((option) => disabled || option.disabled === true);
@@ -64,7 +70,11 @@ export function Segmented<T extends string>({
             tabIndex={index === reachable ? 0 : -1}
             data-roving=""
             {...(option.icon !== undefined && { "aria-label": option.label })}
-            onClick={() => onChange(option.id)}
+            onClick={(event) => {
+              // Enter and Space click too, with no clicks counted: then the focus stays.
+              if (passing && event.detail > 0) event.currentTarget.blur();
+              onChange(option.id);
+            }}
           >
             {option.icon ?? option.label}
           </button>
