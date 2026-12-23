@@ -1,0 +1,8 @@
+.logo {
+  display: block;
+  flex: none;
+}
+
+.light {
+  fill: var(--aq-ai);
+}
