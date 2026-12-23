@@ -7,12 +7,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { FONT_SIZES, THEME_CHOICES } from "../workbench/appearance.ts";
+import { ISSUES, LICENSE, RELEASES, THIRD_PARTY_LICENSES } from "../workbench/places.ts";
 import { Button, GroupPage, Segmented, SettingRow, Toggle, Fold } from "./parts.tsx";
 import { clearChats, usageOfChats, type ChatsUsage } from "./storage.ts";
 import styles from "./Settings.module.css";
-
-/** Where the code of the editor is, with its licence and its issues. */
-export const REPOSITORY = "https://github.com/animaquill/animaquill";
 
 // ---- 常规
 
@@ -565,14 +563,17 @@ export function AboutGroup() {
         <span className={styles.value} data-testid="settings-version">
           {workbench.version}
         </span>
-        <Link href={`${REPOSITORY}/releases`}>{t("settings.about.changelog")}</Link>
+        <Link href={RELEASES}>{t("settings.about.changelog")}</Link>
+      </SettingRow>
+      <SettingRow id="about.source">
+        <Link href={workbench.source}>{workbench.source.replace(/^https?:\/\//, "")}</Link>
       </SettingRow>
       <SettingRow id="about.license">
-        <Link href={`${REPOSITORY}/blob/main/LICENSE`}>AGPL-3.0</Link>
-        <Link href={`${REPOSITORY}/blob/main/LICENSES/pi-web.txt`}>pi-web (MIT)</Link>
+        <Link href={LICENSE}>AGPL-3.0</Link>
+        <Link href={THIRD_PARTY_LICENSES}>{t("settings.about.thirdParty")}</Link>
       </SettingRow>
       <SettingRow id="about.feedback">
-        <Link href={`${REPOSITORY}/issues`}>{t("settings.about.issues")}</Link>
+        <Link href={ISSUES}>{t("settings.about.issues")}</Link>
       </SettingRow>
       <SettingRow
         id="about.performance"

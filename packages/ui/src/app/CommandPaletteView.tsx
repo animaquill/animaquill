@@ -74,7 +74,6 @@ function Dialog() {
     handler();
   };
 
-  const showGroups = !query.trim() && entries.some((entry) => entry.recent);
   const optionId = (index: number) => `${id}-${index}`;
 
   return (
@@ -113,13 +112,12 @@ function Dialog() {
             const combo = keybindings.keysFor(entry.action.id)[0];
             const shortcut = combo && formatCombo(combo, keybindings.platform);
             const detail = entry.action.detail?.(t);
-            const startsOthers = showGroups && !entry.recent && entries[index - 1]?.recent;
+            const { group } = entry;
             return (
               <div key={entry.action.id} role="presentation">
-                {showGroups && index === 0 && (
-                  <div className={styles.group}>{t("palette.recent")}</div>
+                {group && group !== entries[index - 1]?.group && (
+                  <div className={styles.group}>{t(`palette.${group}`)}</div>
                 )}
-                {startsOthers && <div className={styles.group}>{t("palette.others")}</div>}
                 <div
                   ref={index === active ? reveal : undefined}
                   id={optionId(index)}

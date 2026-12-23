@@ -456,6 +456,7 @@
     "title": "命令面板",
     "placeholder": "输入命令名称",
     "recent": "最近使用",
+    "common": "常用",
     "others": "其他命令",
     "empty": "没有匹配的命令"
   },
@@ -1046,9 +1047,13 @@
           "name": "版本",
           "keywords": "version 版本 更新 更新记录 changelog"
         },
+        "source": {
+          "name": "源代码",
+          "keywords": "source 源代码 源码 代码 github 开源"
+        },
         "license": {
-          "name": "许可",
-          "keywords": "license 许可 开源 agpl mit pi-web 第三方"
+          "name": "许可证",
+          "keywords": "license 许可 许可证 开源 agpl 第三方 third party"
         },
         "feedback": {
           "name": "问题反馈",
@@ -1134,7 +1139,8 @@
       "changelog": "更新记录",
       "issues": "在 GitHub 上反馈",
       "performanceOpen": "打开“运行情况”",
-      "performanceClosed": "打开项目后可用。"
+      "performanceClosed": "打开项目后可用。",
+      "thirdParty": "第三方许可"
     },
     "elsewhere": {
       "project": "项目的帧率、分辨率、名称这些属于项目，不在设置里，在“项目属性”里改：点状态栏左下角的项目名，或者“文件 › 项目属性…”。"
@@ -6046,5 +6052,11 @@
       "folder": "存到文件夹再导入",
       "here": "先放浏览器里"
     }
+  },
+  "help": {
+    "guide": "使用说明",
+    "examples": "打开示例项目",
+    "openExample": "打开示例：{{name}}",
+    "feedback": "反馈问题"
   }
 }

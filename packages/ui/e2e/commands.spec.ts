@@ -206,6 +206,28 @@ test.describe("command palette", () => {
     await expect(options(page).nth(1)).toContainText("关键帧");
   });
 
+  test("starts with what people do most, and has the pages of settings only for a search", async ({
+    page,
+  }) => {
+    await openPalette(page);
+    await expect(palette(page).getByText("常用", { exact: true })).toBeVisible();
+    await expect(options(page).nth(0)).toContainText("导入素材");
+    await expect(options(page).filter({ hasText: "导出视频" })).toBeInViewport();
+    await expect(options(page).filter({ hasText: /项目属性：|设置：/ })).toHaveCount(0);
+    await palette(page).screenshot({ path: test.info().outputPath("palette.png") });
+    await input(page).fill("项目属性");
+    await expect(options(page).filter({ hasText: "项目属性：封面" })).toBeVisible();
+    await input(page).fill("快捷键");
+    await expect(options(page).filter({ hasText: "设置：快捷键" })).toBeVisible();
+    // The list of shortcuts goes by the same.
+    await page.keyboard.press("Enter");
+    await expect(keys(page)).toBeVisible();
+    await expect(row(page, "settings.open")).toBeVisible();
+    await expect(row(page, "settings.open.chat")).toHaveCount(0);
+    await keys(page).getByRole("searchbox").fill("AI 聊天");
+    await expect(row(page, "settings.open.chat")).toBeVisible();
+  });
+
   test("does not offer itself", async ({ page }) => {
     await openPalette(page);
     await input(page).fill("命令面板");
@@ -223,10 +245,6 @@ test.describe("shortcuts", () => {
     await expect(content(page, "files")).toBeVisible();
     await page.keyboard.press("Control+Shift+KeyM");
     await expect(content(page, "problems")).toBeVisible();
-    // The terminal is still to come: its keys open nothing yet.
-    await page.keyboard.press("Control+Backquote");
-    await expect(content(page, "problems")).toBeVisible();
-    await expect(content(page, "terminal")).toHaveCount(0);
   });
 
   test("appear in the layout menu", async ({ page }) => {

@@ -122,6 +122,7 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     host: options.host,
     t: i18n.t,
     version: options.version,
+    ...(options.source !== undefined && { source: options.source }),
     platform: /Mac/.test(navigator.platform) ? "mac" : "other",
     panels: [...builtinPanels, ...(options.panels ?? [])],
     layouts,

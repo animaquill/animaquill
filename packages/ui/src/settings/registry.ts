@@ -58,6 +58,7 @@ export const SETTING_ITEMS: readonly SettingItem[] = [
   { id: "storage.undo", group: "storage" },
   { id: "storage.usage", group: "storage" },
   { id: "about.version", group: "about" },
+  { id: "about.source", group: "about" },
   { id: "about.license", group: "about" },
   { id: "about.feedback", group: "about" },
   { id: "about.performance", group: "about" },

@@ -49,8 +49,12 @@ export interface Action {
    * changing it: menus tick it and screen readers hear it, but it is no on and off.
    */
   readonly ticked?: () => boolean;
-  /** False for actions that make no sense from the command palette. */
-  readonly palette?: false;
+  /**
+   * False for actions that make no sense from the command palette. "search" for one of many of a
+   * kind, such as each page of the settings: there, and in the list of shortcuts, once people look
+   * for it, so that what they have not asked for does not bury the rest.
+   */
+  readonly palette?: false | "search";
   /** Whether it can run right now. Menus grey it out, the palette leaves it out. */
   readonly enabled?: () => boolean;
   /**

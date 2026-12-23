@@ -14,6 +14,7 @@ import {
   memoryWindow,
 } from "./memory-library.ts";
 import { LatestSteps } from "./latest.ts";
+import { COMMON_COMMANDS } from "./palette.ts";
 import { Workbench } from "./workbench.ts";
 import { layouts } from "./layouts.ts";
 
@@ -1734,6 +1735,15 @@ describe("the view menu", () => {
     expect(listed).toEqual(
       expect.arrayContaining(builtinPanels.map(({ type }) => `view.open.${type}`)),
     );
+  });
+});
+
+describe("the command palette", () => {
+  it("has a command for each of the common ones", () => {
+    const { workbench } = setup(noFolders, {}, { panels: builtinPanels });
+    const missing = COMMON_COMMANDS.filter((id) => !workbench.actions.get(id));
+    // Only where the browser has folders.
+    expect(missing).toEqual(["project.openFolder"]);
   });
 });
 

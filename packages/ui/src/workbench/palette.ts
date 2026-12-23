@@ -9,8 +9,26 @@ export interface PaletteEntry {
   readonly action: Action;
   readonly title: string;
   readonly positions: readonly number[];
-  readonly recent: boolean;
+  /** What it is under while nothing is typed. */
+  readonly group: PaletteGroup | undefined;
 }
+
+export type PaletteGroup = "recent" | "common" | "others";
+
+/** What people open the palette for most, in the order it shows them, until they have their own. */
+export const COMMON_COMMANDS: readonly string[] = [
+  "project.importMedia",
+  "chat.askHere",
+  "timeline.split",
+  "timeline.addMarker",
+  "project.exportVideo",
+  "project.exportFrame",
+  "project.new",
+  "project.openFolder",
+  "project.properties",
+  "settings.open",
+  "help.guide",
+];
 
 interface SavedPalette {
   readonly version: typeof FORMAT_VERSION;
@@ -93,7 +111,10 @@ export class CommandPalette {
     this.#emitter.emit();
   }
 
-  /** Without a query: what was used recently, then everything. With one: the best matches. */
+  /**
+   * Without a query: what was used recently, what is used most, then the rest. With one: the best
+   * matches, also of what only shows up for one.
+   */
   search(query: string, t: TFunction): readonly PaletteEntry[] {
     const rank = (action: Action) => {
       const index = this.#recent.indexOf(action.id);
@@ -107,14 +128,25 @@ export class CommandPalette {
       );
 
     if (!query.trim()) {
-      return candidates
+      const groupOf = ({ id }: Action): PaletteGroup =>
+        this.#recent.includes(id) ? "recent" : COMMON_COMMANDS.includes(id) ? "common" : "others";
+      const entries = candidates
+        .filter((action) => action.palette !== "search" || groupOf(action) === "recent")
         .map((action) => ({
           action,
           title: action.title(t),
           positions: [],
-          recent: this.#recent.includes(action.id),
-        }))
-        .toSorted((a, b) => rank(a.action) - rank(b.action));
+          group: groupOf(action),
+        }));
+      const inOrder = (group: PaletteGroup, order: readonly string[]) =>
+        entries
+          .filter((entry) => entry.group === group)
+          .toSorted((a, b) => order.indexOf(a.action.id) - order.indexOf(b.action.id));
+      return [
+        ...inOrder("recent", this.#recent),
+        ...inOrder("common", COMMON_COMMANDS),
+        ...entries.filter(({ group }) => group === "others"),
+      ];
     }
 
     const found: (PaletteEntry & { readonly score: number })[] = [];
@@ -129,7 +161,7 @@ export class CommandPalette {
         action,
         title,
         positions: useTitle ? byTitle.positions : [],
-        recent: false,
+        group: undefined,
         score: useTitle ? byTitle.score : (idScore as number),
       });
     }

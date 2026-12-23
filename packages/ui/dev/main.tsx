@@ -72,12 +72,16 @@ const holdLoad = new URLSearchParams(location.search).has("holdLoad")
 /** Without React's strict mode, as the site is in effect: `?strict=off`, see `strict` of the editor. */
 const strict = new URLSearchParams(location.search).get("strict") !== "off";
 
+/** Where the source of a build is, as a site that changed the editor says: `?source=`. */
+const source = new URLSearchParams(location.search).get("source");
+
 const host = createHost();
 const root = document.querySelector<HTMLElement>("#root");
 if (root)
   await mountEditor(root, {
     host,
     version: "dev",
+    ...(source !== null && { source }),
     compositorUrl: "/compositor.html",
     sceneOrigins,
     ...(sceneStage && { sceneStage: "plain" }),

@@ -158,8 +158,12 @@ export function KeybindingsPage() {
 
   const matches = (action: Action) => {
     const text = query.trim().toLowerCase();
-    if (!text) return true;
     const keys = keybindings.keysFor(action.id);
+    // What the palette has not, or only for a query, has a place here once it has keys.
+    const hasKeys = keys.length > 0 || action.keys !== undefined;
+    if (!hasKeys && (action.palette === false || (!text && action.palette === "search")))
+      return false;
+    if (!text) return true;
     const labels = keys.map((combo) => formatCombo(combo, keybindings.platform).toLowerCase());
     return fuzzyMatch(query, action.title(t)) !== undefined || labels.some((l) => l.includes(text));
   };

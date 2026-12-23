@@ -177,6 +177,7 @@ import { Notifications } from "./notifications.ts";
 import { ProjectOpening } from "./opening.ts";
 import { OperationLog, type Operation } from "./operations.ts";
 import { CommandPalette } from "./palette.ts";
+import { ISSUES, RELEASES, REPOSITORY, USER_GUIDE } from "./places.ts";
 import { PanelRegistry, type PanelDefinition } from "./panels.ts";
 import { ProjectFolders } from "./project-folders.ts";
 import { PROJECT_GROUPS, ProjectNav, type ProjectPlace } from "./project-nav.ts";
@@ -259,6 +260,8 @@ export interface WorkbenchOptions {
   readonly host: Host;
   readonly t: TFunction;
   readonly version: string;
+  /** Where the source of this build is, a web address. The repository of the editor without it. */
+  readonly source?: string;
   readonly platform: Platform;
   readonly panels: readonly PanelDefinition[];
   readonly layouts: readonly LayoutPreset[];
@@ -302,6 +305,7 @@ const FONT_WAIT_SAID_MS = 600;
 export class Workbench {
   readonly t: TFunction;
   readonly version: string;
+  readonly source: string;
   readonly panels = new PanelRegistry();
   readonly actions = new ActionRegistry();
   readonly notifications = new Notifications();
@@ -536,6 +540,7 @@ export class Workbench {
     const { host, t, version, platform, panels, layouts, compositorUrl } = options;
     this.t = t;
     this.version = version;
+    this.source = options.source ?? REPOSITORY;
     const library = host.projects;
     this.projects = {
       list: () => library.list(),
@@ -2339,6 +2344,8 @@ export class Workbench {
     ]);
     void this.#offerCreateLayout(this.#settings);
     void this.bridge.start();
+    // For the help menu, which has them wherever people are.
+    void this.examples.load();
     // An address of a project folder opens as one once the page is there, see `resume`.
     if (!(await this.projectFolders?.restore())) await this.session.restore();
     await this.#openForAiFromAddress();
@@ -4676,6 +4683,7 @@ export class Workbench {
     for (const group of PROJECT_GROUPS) {
       this.actions.register({
         id: `project.properties.${group}`,
+        palette: "search",
         title: (t) => t("projectProps.openGroup", { group: t(`projectProps.groups.${group}`) }),
         run: () => this.openProjectProperties({ group, depth: 1 }),
         enabled: isOpen,
@@ -4923,6 +4931,7 @@ export class Workbench {
     for (const group of SETTINGS_GROUPS) {
       this.actions.register({
         id: `settings.open.${group}`,
+        palette: "search",
         title: (t) => t("settings.openGroup", { group: t(`settings.groups.${group}`) }),
         run: () => this.openSettings({ group, depth: group === "packs" ? 2 : 1 }),
         ...(group === "keys" && {
@@ -4938,6 +4947,38 @@ export class Workbench {
   }
 
   #registerHelpActions(): void {
+    const opens = (url: string) => () => window.open(url, "_blank", "noopener,noreferrer");
+    this.actions.register({
+      id: "help.guide",
+      title: (t) => t("help.guide"),
+      run: opens(USER_GUIDE),
+      menu: { name: "help", group: "guide" },
+    });
+    this.actions.register({
+      id: "help.keys",
+      title: (t) => t("settings.groups.keys"),
+      run: () => this.openSettings({ group: "keys", depth: 1 }),
+      menu: { name: "help", group: "guide" },
+      // The palette and the list of shortcuts have it as the group of the settings that it is.
+      palette: false,
+    });
+    this.actions.provide(() =>
+      this.examples
+        .getSnapshot()
+        .toSorted((a, b) => Number(a.kind === "template") - Number(b.kind === "template"))
+        .map((example) => ({
+          id: `help.example.${example.id}`,
+          title: (t) => t("help.openExample", { name: example.name }),
+          run: () => void this.openExample(example),
+          palette: "search",
+          menu: {
+            name: "help",
+            group: "guide",
+            title: () => example.name,
+            submenu: { id: "examples", title: (t) => t("help.examples") },
+          },
+        })),
+    );
     this.actions.register({
       id: "help.localAi",
       title: (t) => t("localAi.action"),
@@ -4945,16 +4986,31 @@ export class Workbench {
       menu: { name: "help", group: "localAi" },
     });
     this.actions.register({
-      id: "help.about",
-      title: (t) => t("about.title"),
-      run: () => this.showAbout(),
-      menu: { name: "help", group: "about" },
+      id: "help.releases",
+      title: (t) => t("settings.about.changelog"),
+      run: opens(RELEASES),
+      menu: { name: "help", group: "editor" },
+    });
+    this.actions.register({
+      id: "help.feedback",
+      title: (t) => t("help.feedback"),
+      run: opens(ISSUES),
+      menu: { name: "help", group: "editor" },
     });
     this.actions.register({
       id: "help.diagnostics",
       title: (t) => t("panel.performance.title"),
       run: () => this.layout.openPanel("performance"),
-      menu: { name: "help", group: "diagnostics" },
+      // It is a panel beside a project, which the palette has as every panel.
+      visible: () => this.session.store !== undefined,
+      palette: false,
+      menu: { name: "help", group: "editor" },
+    });
+    this.actions.register({
+      id: "help.about",
+      title: (t) => t("about.title"),
+      run: () => this.showAbout(),
+      menu: { name: "help", group: "about" },
     });
   }
 

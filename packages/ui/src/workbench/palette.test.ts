@@ -57,6 +57,31 @@ describe("searching", () => {
     ]);
   });
 
+  it("starts with what is used most, in its own order, under what was used recently", async () => {
+    const { palette, actions, items } = await setup();
+    actions.register(action("settings.open", "设置"));
+    actions.register(action("project.importMedia", "导入素材"));
+    expect(palette.search("", t).map(({ action, group }) => [action.id, group])).toEqual([
+      ["project.importMedia", "common"],
+      ["settings.open", "common"],
+      ["view.open.timeline", "others"],
+      ["view.open.keyframes", "others"],
+      ["layout.switch.animate", "others"],
+    ]);
+    palette.run(items[1]!);
+    expect(ids(palette, "").slice(0, 2)).toEqual(["view.open.keyframes", "project.importMedia"]);
+  });
+
+  it("has one of many of a kind only for a query, and once it was used", async () => {
+    const { palette, actions } = await setup();
+    const cover = action("project.properties.cover", "项目属性：封面", { palette: "search" });
+    actions.register(cover);
+    expect(ids(palette, "")).not.toContain("project.properties.cover");
+    expect(ids(palette, "封面")).toEqual(["project.properties.cover"]);
+    palette.run(cover);
+    expect(ids(palette, "")[0]).toBe("project.properties.cover");
+  });
+
   it("finds by title and says what to highlight", async () => {
     const { palette } = await setup();
     const [entry, ...rest] = palette.search("时间", t);
@@ -91,9 +116,9 @@ describe("recent commands", () => {
       version: 1,
       recent: ["layout.switch.animate"],
     });
-    expect(palette.search("", t)[0]?.recent).toBe(true);
+    expect(palette.search("", t)[0]?.group).toBe("recent");
     palette.clearRecent();
-    expect(palette.search("", t).some((entry) => entry.recent)).toBe(false);
+    expect(palette.search("", t).some((entry) => entry.group === "recent")).toBe(false);
     expect(values.get("palette")).toEqual({ version: 1, recent: [] });
     palette.run(items[1]!);
     expect(values.get("palette")).toEqual({ version: 1, recent: ["view.open.keyframes"] });
@@ -104,7 +129,11 @@ describe("recent commands", () => {
     palette.run(items[1] as Action);
     palette.run(items[2] as Action);
     expect(ids(palette, "").slice(0, 2)).toEqual(["layout.switch.animate", "view.open.keyframes"]);
-    expect(palette.search("", t).map((entry) => entry.recent)).toEqual([true, true, false]);
+    expect(palette.search("", t).map((entry) => entry.group)).toEqual([
+      "recent",
+      "recent",
+      "others",
+    ]);
   });
 
   it("does not list a command twice", async () => {
