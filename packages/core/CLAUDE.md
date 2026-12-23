@@ -96,6 +96,8 @@
 - 字幕轨的样式和动画只在两处继承：画的时候（`src/text/inherit.ts` 的 `inherited`）和“没写时是什么”（`valueWithout` 的轨道参数）。`effectiveProperties` 和一切改片段的代码只看条目自己的，把轨道的值混进去会把它写死在条目上；字幕离开字幕轨（`clip.move`）时才写到条目上。
 - 断行和每个字的位置只有 `src/text/layout.ts` 一份（纯函数，世界单位，字宽由调用方量）：画、手柄、打字、报给 AI 都用它，不在别处再算，否则看到的和点到的对不上。随时间变的字重、字距用 `keep` 保留原来的行和框。
 - 文字的 `transform.x`、`y` 从 `text.place` 定的基点算（`view.ts` 的 `baseOf`），把画面上的位置写回属性前要减掉它。
+- 样式（`src/text/styles.ts`）只是一组属性，用过就和它没有关系。认一段文字现在是哪个样式用 `sameLook`，它把没写的按默认值比，不要直接比属性。
+- 导入的字体由 `src/text/font-file.ts` 读名字和字重，有哪些字在导入时量好写进素材的 `font`：用的时候不再读文件。
 - 名字怎么找到字体只看 `src/text/families.ts`（`fontFamilyOf`，先项目、后自带），从不用电脑上装的字体，否则换台电脑就变样。
 - 会带来字体的改动（保存场景代码、放场景模板、加文字、换字体、AI 的写工具）走 `src/text/with-fonts.ts` 的 `executeWithFonts`（放在哪要等字体到了再算的先 `fontsBefore`）：文件到了项目里，再把 `asset.add` 放在最前面一步写入，撤销一起走；取不到整批不写（`font-unavailable`，`reason` 分开说）。漏走这条路画面不会错，但项目文件夹里没有那款字体。
 - 波纹剪辑不被字幕挡住：字幕跟着时间走，变短或整条删掉，结果写 `captionsRemoved`。
