@@ -471,8 +471,8 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       'The full runtime, in Chinese: topics "scene-runtime/…".',
       "",
-      "Example (illustrative; its ids come from a sample project): a scene whose text follows a parameter, eased by a shared module, and a clip of it with the parameter set.",
-      '[{"op":"scene.add","id":"headline","manifest":{"name":"Headline","entry":"index.html","runtime":1,"params":[{"id":"text","name":"Text","type":"text","default":"Hello"}]},"files":{"index.html":"<!doctype html><h1 id=\\"line\\"></h1><script type=\\"module\\" src=\\"main.js\\"></script>","main.js":"import { ease } from \\"../../code/animate.js\\";\\nconst line = document.getElementById(\\"line\\");\\naq.frame((seconds) => {\\n  line.textContent = aq.param(\\"text\\", seconds);\\n  line.style.opacity = String(ease(Math.min(seconds, 1)));\\n});\\n"}},{"op":"clip.add","timeline":"main","track":"track_video","start":"31","duration":"4","source":{"kind":"scene","scene":"headline"},"properties":{"param.text":"Chapter 2"}}]',
+      "Example (illustrative; its ids come from a sample project): a scene whose text follows a parameter, eased by a module of its own, and a clip of it with the parameter set.",
+      '[{"op":"scene.add","id":"headline","manifest":{"name":"Headline","entry":"index.html","runtime":1,"params":[{"id":"text","name":"Text","type":"text","default":"Hello"}]},"files":{"index.html":"<!doctype html><h1 id=\\"line\\"></h1><script type=\\"module\\" src=\\"main.js\\"></script>","main.js":"import { ease } from \\"./ease.js\\";\\nconst line = document.getElementById(\\"line\\");\\naq.frame((seconds) => {\\n  line.textContent = aq.param(\\"text\\", seconds);\\n  line.style.opacity = String(0.2 + 0.8 * ease(Math.min(seconds, 1)));\\n});\\n","ease.js":"export const ease = (t) => 1 - (1 - t) ** 3;\\n"}},{"op":"clip.add","timeline":"main","track":"track_video","start":"31","duration":"4","source":{"kind":"scene","scene":"headline"},"properties":{"param.text":"Chapter 2"}}]',
     ),
   },
   {

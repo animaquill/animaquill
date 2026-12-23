@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diskWriter } from "@animaquill/core/disk-folder";
+import { DEFAULT_TEXTS } from "@animaquill/tools";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
@@ -716,6 +717,15 @@ describe("the skill", () => {
     for (const [, link] of text.matchAll(/\]\((references\/[^)]+)\)/g)) {
       expect(existsSync(join(SKILL, link as string)), link).toBe(true);
     }
+  });
+
+  it("says what makes a video look good, as the prompt of the editor does", () => {
+    const skill = read(SKILL, "SKILL.md").replaceAll("`", "");
+    const said = String(DEFAULT_TEXTS["system.craft"]).split("\n- ").slice(1);
+    // The last one is of AGENTS.md, which the skill says in its own words.
+    expect(said.length).toBeGreaterThan(3);
+    for (const line of said.slice(0, -1)) expect(skill).toContain(line);
+    expect(skill).toContain('under "This project", for the next conversation');
   });
 
   it("gives batches that aq_edit takes, and names only tools there are", () => {
