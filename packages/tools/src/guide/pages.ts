@@ -1,7 +1,7 @@
 /**
  * Pages of the manual that people write, in English: the types that operations of aq_edit share,
- * and short pages on how the editor does a kind of thing (its mechanisms and conventions, as facts:
- * not how a work should be made). The pages of operations are made from the registry and the table
+ * and short pages on how the editor does a kind of thing (its mechanisms and conventions, as facts;
+ * how a video is made, and what makes it good, is in craft.ts). The pages of operations are made from the registry and the table
  * of texts instead, see tools/guide.ts. A line of a page that starts with `[{"op":` is a batch of
  * aq_edit that runs on the sample project, packages/schema/fixtures/v1: the tests run each one.
  */
@@ -469,7 +469,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "Sound code: the entry is an ES module that runs once in a worker, without a page: aq.sound(({ duration, frames, sampleRate, seed, params, output }) => samples) returns a Float32Array (mono) or two (stereo) of samples from -1 to 1. It reaches its own folder and code/, and no assets.",
       "",
-      'The full runtime, in Chinese: topics "scene-runtime/…".',
+      'The full runtime: topics "scene-runtime/…". What a scene is written with, with motion, themes and layout ready: topic "howto/scene-kit".',
       "",
       "Example (illustrative; its ids come from a sample project): a scene whose text follows a parameter, eased by a module of its own, and a clip of it with the parameter set.",
       '[{"op":"scene.add","id":"headline","manifest":{"name":"Headline","entry":"index.html","runtime":1,"params":[{"id":"text","name":"Text","type":"text","default":"Hello"}]},"files":{"index.html":"<!doctype html><h1 id=\\"line\\"></h1><script type=\\"module\\" src=\\"main.js\\"></script>","main.js":"import { ease } from \\"./ease.js\\";\\nconst line = document.getElementById(\\"line\\");\\naq.frame((seconds) => {\\n  line.textContent = aq.param(\\"text\\", seconds);\\n  line.style.opacity = String(0.2 + 0.8 * ease(Math.min(seconds, 1)));\\n});\\n","ease.js":"export const ease = (t) => 1 - (1 - t) ** 3;\\n"}},{"op":"clip.add","timeline":"main","track":"track_video","start":"31","duration":"4","source":{"kind":"scene","scene":"headline"},"properties":{"param.text":"Chapter 2"}}]',

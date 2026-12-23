@@ -1,7 +1,7 @@
 /**
  * What the code of an AnimaQuill sound can use: the global `aq` of the sound runtime, version 1
- * (`"runtime": 1` in sound.json). See the scene runtime of the manual, section "声音" (`animaquill
- * guide scene-runtime/声音`, or docs/scene-runtime.md of https://github.com/animaquill/animaquill).
+ * (`"runtime": 1` in sound.json). See the scene runtime of the manual, section "Sound" (`animaquill
+ * guide scene-runtime/sound`, or docs/scene-runtime.en.md of https://github.com/animaquill/animaquill).
  * Use it with `/// <reference types="animaquill/types/sound" />`.
  */
 

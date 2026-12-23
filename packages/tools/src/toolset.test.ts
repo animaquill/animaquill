@@ -3,7 +3,8 @@ import { createProject } from "@animaquill/schema";
 import { ProjectStore, SCENE_API_CODES, SCENE_LOADER_CODES, aiTask } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import { HOWTO_PAGES, TYPE_PAGES } from "./guide/pages.ts";
-import { PROJECT_FORMAT, SCENE_RUNTIME } from "./guide/texts.ts";
+import { CRAFT_PAGES } from "./guide/craft.ts";
+import { KIT_GUIDE, PROJECT_FORMAT, SCENE_RUNTIME } from "./guide/texts.ts";
 import { HAS_CHINESE } from "./issues.ts";
 import { PROBLEM_TEXTS, STATIC_PROBLEM_CODES } from "./problems-en.ts";
 import { AI_OPERATIONS } from "./schema.ts";
@@ -18,6 +19,7 @@ import {
   testHost,
   toolsOn,
 } from "./test-support.ts";
+import { fromTemplates } from "./templates.ts";
 import { TOOLSET_VERSION } from "./toolset.ts";
 import type { Tool } from "./types.ts";
 
@@ -283,11 +285,11 @@ describe("the toolset", () => {
     expect(over).toEqual([]);
   });
 
-  it("has examples that fit and run on the sample project", () => {
+  it("has examples that fit and run on the sample project", async () => {
     const store = openSample();
     const edit = toolsOn(testHost(store)).tools.get("aq_edit") as Tool;
     // The batches of the pages that people write, one line each.
-    const written = [...HOWTO_PAGES, ...TYPE_PAGES].flatMap(({ text }) =>
+    const written = [...CRAFT_PAGES, ...HOWTO_PAGES, ...TYPE_PAGES].flatMap(({ text }) =>
       text
         .split("\n")
         .filter((line) => line.startsWith('[{"op":'))
@@ -307,7 +309,9 @@ describe("the toolset", () => {
     ];
     for (const operations of batches) {
       expect(edit.validate({ operations }), JSON.stringify(operations)).toBeUndefined();
-      const calls = operations.map(({ op, ...params }) => ({ type: String(op), params }));
+      const templates = await fromTemplates(operations);
+      if ("error" in templates) throw new Error(templates.error.text);
+      const calls = templates.operations.map(({ op, ...params }) => ({ type: String(op), params }));
       const result = store.executeBatch(calls, { origin: aiTask("t"), dryRun: true });
       expect(result.ok, `${JSON.stringify(operations)} ${JSON.stringify(result)}`).toBe(true);
     }
@@ -318,7 +322,8 @@ describe("the toolset", () => {
       readFileSync(new URL(`../../../docs/${name}`, import.meta.url), "utf8");
     // Run `pnpm --filter @animaquill/tools guide-texts` when one of them changed.
     expect(PROJECT_FORMAT).toBe(read("project-format.md"));
-    expect(SCENE_RUNTIME).toBe(read("scene-runtime.md"));
+    expect(SCENE_RUNTIME).toBe(read("scene-runtime.en.md"));
+    expect(KIT_GUIDE).toBe(read("../packages/scene-kit/src/kit/GUIDE.md"));
   });
 });
 

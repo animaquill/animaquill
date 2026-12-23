@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CRAFT_PAGES } from "./guide/craft.ts";
 import { HOWTO_PAGES, TYPE_PAGES } from "./guide/pages.ts";
 import { HAS_CHINESE } from "./issues.ts";
 import { AI_OPERATIONS, fieldsOf, operationsParameter } from "./schema.ts";
@@ -35,9 +36,10 @@ function fieldNames(node: unknown, names = new Set<string>()): Set<string> {
   return names;
 }
 
-/** What the words of a page say, as sentences: without list marks, headings and batches. */
+/** What the words of a page say, as sentences: without list marks, headings, batches and code. */
 const prose = (text: string) =>
   text
+    .replaceAll(/^```[\s\S]*?^```$/gm, "")
     .split("\n")
     .filter((line) => !line.startsWith('[{"op":'))
     .map((line) => line.replace(/^\s*(?:- |# )/, ""))
@@ -75,11 +77,17 @@ describe("the manual", () => {
       .split("\n")
       .map((line) => line.split(" ")[0] ?? "")
       .filter((topic) => /^(ops|types|howto)\//.test(topic));
-    expect(topics.length).toBe(AI_OPERATIONS.length + TYPE_PAGES.length + HOWTO_PAGES.length);
+    expect(topics.length).toBe(
+      AI_OPERATIONS.length + TYPE_PAGES.length + HOWTO_PAGES.length + CRAFT_PAGES.length,
+    );
     const found: string[] = [];
+    // How a good video is made is advice, and these pages are there to give it; and the texts that
+    // templates come with are for people.
+    const craft = new Set(CRAFT_PAGES.map(({ topic }) => topic));
     for (const topic of topics) {
       const text = prose(await page(topic));
-      if (HAS_CHINESE.test(text)) found.push(`${topic}: Chinese`);
+      if (HAS_CHINESE.test(text) && topic !== "howto/templates") found.push(`${topic}: Chinese`);
+      if (craft.has(topic)) continue;
       if (/\b(IMPORTANT|MUST|NEVER|ALWAYS|CRITICAL)\b/.test(text)) found.push(`${topic}: capitals`);
       for (const phrase of [...DIRECTIVE_PHRASES, ...ADVICE, COMMAND]) {
         const match = phrase.exec(text);
@@ -91,9 +99,7 @@ describe("the manual", () => {
     }
     const english = contents
       .split("\n")
-      .filter(
-        (line) => !/^(format|scene-runtime)\//.test(line) && !line.startsWith("The project format"),
-      )
+      .filter((line) => !line.startsWith("format/") && !line.startsWith("The project format"))
       .join("\n");
     for (const phrase of [...DIRECTIVE_PHRASES, ...ADVICE, COMMAND]) {
       if (phrase.test(prose(english))) found.push(`contents: ${String(phrase)}`);

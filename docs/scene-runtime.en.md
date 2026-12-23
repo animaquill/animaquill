@@ -1,0 +1,272 @@
+# Scene runtime
+
+Version 1: `"runtime": 1` in `scene.json`. What the code of a scene can rely on, and what it cannot. The same in Chinese: [scene-runtime.md](scene-runtime.md).
+
+## Where scenes run
+
+Every scene is a page of its own in a sandbox: no storage, no other page, no network. It reaches its own folder, `code/` and the assets it uses, and no camera, microphone or device. Requests are blocked and listed as problems; `WebSocket`, `EventSource`, `RTCPeerConnection` and `WebTransport` are there but throw when a connection is made, also in Workers and in sound code.
+
+The viewport is the clip box, and 1 world unit is 1 CSS pixel. The page is laid out at that size and drawn with the pixels of the export, so text is sharp at any resolution. The clip's move, scale, rotation and opacity happen outside the page.
+
+The size of the box is fixed when the clip starts. With keyframes on width or height the picture is laid out at the first size and stretched after that. After a change of width or height is saved, the scene opens again.
+
+While it plays, the scene goes along the timeline by itself and draws each frame it gets to. When drawing cannot keep up, frames are left out, but code with state (`requestAnimationFrame`, timers) still runs for each of them, so the result is the same.
+
+## `aq`
+
+| | |
+| --- | --- |
+| `aq.runtime` | version of this interface |
+| `aq.view` | `width`, `height`, `pixelRatio`, `format`, `language` |
+| `aq.duration` | where the clip ends, in seconds of the clock that `aq.frame` gives. With the start of the clip cut off, that part counts too; what a transition shows past the end does not. It changes with the length of the clip without opening the scene again, and the callbacks of `aq.frame` run again: read there, a way out stays at the end. A clip cut in two ends its first part at the cut, and the way out plays there too; a boolean param can turn it off on that part |
+| `aq.asset(id)` | address of an asset. The editor finds the assets of a scene in its code, so `id` is written as a literal: `aq.asset("logo")`. An asset it does not have gives an empty address and a problem. Defaults of `asset` params count as used |
+| `aq.frame(callback)` | calls back for each frame with the seconds; returns a function that stops it |
+| `aq.object(id, options)` | an object with properties that take keyframes, see [objects](#objects-with-keyframes) |
+| `aq.param(id, seconds?)` | the value of a param at that moment: the clip's value or keyframes, else the `default` in `scene.json`. Now, without `seconds` |
+
+The page also has `lang`, `data-format` and the CSS variables `--aq-width`, `--aq-height`, `--aq-pixel-ratio`.
+
+`pixelRatio` is how many pixels of the export one unit takes. It does not change with the quality of the preview or the size of a rendered frame. A `<canvas>` of the scene sets its pixels by it: `canvas.width = width * aq.view.pixelRatio`.
+
+```js
+// Fades out in the last half second, however long the clip is.
+aq.frame((seconds) => {
+  title.style.opacity = Math.min(1, (aq.duration - seconds) / 0.5);
+});
+```
+
+## Built-in libraries
+
+Module scripts import these by name, with nothing to download and no import map. They work offline, and are the same in the preview, the export and rendered frames.
+
+| Import | For |
+| --- | --- |
+| `import { timeline } from "aq/kit"` | motion, type, charts, camera, themes and layout: topic `howto/scene-kit` |
+| `import * as THREE from "three"` | 3D |
+| `import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"` | parts of three, listed below |
+| `import * as d3 from "d3"` | scales, shapes, layouts, maps |
+| `import { animate, stagger } from "animejs"` | anime.js 5; `import anime from "animejs"` too |
+| `import katex from "katex"` | formulas, with their styles and fonts |
+| `import lottie from "lottie-web"` | Lottie animations, as SVG |
+
+- The name stands in the `import` as it is: the editor looks for it in the code. A name that code puts together is not found.
+- The timeline has the time, so a library is moved to a moment in `aq.frame`: anime.js with `animate(…, { autoplay: false })` and `seek(seconds * 1000)`, Lottie with `autoplay: false` and `goToAndStop(seconds * 1000)`, three by placing things by `seconds` and then `render`.
+- An import map of the page goes first where it leads to a file of the project. One that leads to a CDN gets the built-in library in its place, in the version that is built in.
+- A name without a version is the first version the editor came with, and stays that, so old scenes keep their looks. With a version: `aq/kit@1`, `three@0.188.0`. Another version goes into `code/` as a file, with an import map.
+- Libraries that are not here (GSAP, Chart.js, PixiJS, MathJax) and CDN addresses do not work; the problem names what does it. An ES module in one file works from `code/`, by its relative path.
+
+Parts of three, all under `three/addons/`:
+
+- `environments/RoomEnvironment.js`
+- `geometries/ConvexGeometry.js`, `geometries/ParametricGeometry.js`, `geometries/RoundedBoxGeometry.js`
+- `lines/Line2.js`, `lines/LineGeometry.js`, `lines/LineMaterial.js`
+- `loaders/SVGLoader.js`
+- `math/ImprovedNoise.js`, `math/MeshSurfaceSampler.js`, `math/SimplexNoise.js`
+- `objects/Reflector.js`
+- `postprocessing/BokehPass.js`, `postprocessing/EffectComposer.js`, `postprocessing/OutputPass.js`, `postprocessing/RenderPass.js`, `postprocessing/ShaderPass.js`, `postprocessing/UnrealBloomPass.js`
+- `utils/BufferGeometryUtils.js`
+
+## Canvas
+
+A picture is put together in layers: the background of the page, canvases at the back, all of the HTML, canvases in front. No canvas goes between two pieces of HTML.
+
+- A `<canvas>` with nothing drawn before it, so that all text, pictures and elements with a background are over it, goes to the back. Particles with a title over them: the canvas first, the title with `position: relative` or `z-index`. The order is the one of CSS, so a canvas with `position: absolute` covers text without a position.
+- `data-aq-layer="back"` puts it at the back whatever the page has: over the background of `body`, under that of any other element. So a background for the whole picture belongs on `body`; a canvas that the background of another element covers whole is the problem `canvas-hidden`.
+- Every other canvas is in front. Where it covers HTML that was over it, that is the problem `canvas-layer`. The usual reason is an element as large as the picture behind it, whose background belongs on `body`. What has to be in between is drawn as SVG, or into the canvas.
+- It goes by the structure of the page, not by one frame, so fading something changes no order. From 2000 elements on nothing is looked at, and a canvas without `data-aq-layer` is in front.
+- Position, size, translate, scale and opacity work on it, also those of elements around it. Filters, blend modes, masks, rotation and 3D transforms do not (`canvas-style`); drawn inside the canvas they do.
+
+## Objects with keyframes
+
+Three kinds of things in a scene can have keyframes. They are kept on the clip and not in the code, so two clips of one scene have their own.
+
+| | Path | How it gets there |
+| --- | --- | --- |
+| params | `param.<id>` | declared in `scene.json` |
+| elements | `element.<id>.<property>` | every element with an `id` |
+| objects of code | `object.<object>.<property>` | `aq.object` |
+
+When a value changes while the scene stands still, it goes to that frame again and the callbacks of `aq.frame` run again. What `requestAnimationFrame` draws waits for the playhead to move.
+
+### Objects of code
+
+```js
+const arm = aq.object("arm", {
+  name: "手臂",
+  properties: {
+    x: { type: "number", unit: "world", default: 0, group: "position" },
+    rotation: { type: "angle", default: 0, min: -180, max: 180 },
+    tint: { type: "color", default: "#ffffff" },
+    visible: true,
+  },
+});
+
+aq.frame((seconds) => {
+  const { x, rotation, tint } = arm.at(seconds);
+  draw(x, rotation, tint);
+});
+```
+
+- The id has letters, digits, `_` and `-`, with dots for levels: `rig.arm_l`. It is part of the path, so another id loses the keyframes, see [other names](#other-names). `name` is what people read. Names of properties have no dot.
+- `type`: `number`, `angle`, `boolean`, `choice` (with `options`), `text`, `asset`, `color`, `vec2`, `vec3`, `vec4`, `numbers`. A bare value is short for its default: `visible: true`, `"#ff0000"` is a color, two to four numbers are a vector.
+- Also: `default`, `min`, `max`, `softMin`, `softMax` (the range that dragging suggests), `unit` (`world`, `deg`, `ratio`), `name`, `group`, `components` (names of the parts of a vector), `animatable: false`, `aliases`.
+- Of the object: `name`, `parent` (only where it shows), `spans` (when it is there, `[[0, 2], [5, 8]]`), `presence` (a property that is true or above 0 while it is there), `aliases`.
+- `arm.at(seconds)` has every property at that moment, keyframes worked in. It is the same object each time.
+- The same id again with the same description changes nothing; with another one it is replaced. All objects are there by the first frame; one that comes later works, with a problem that says so.
+- Coordinates have their origin in the middle of the clip box, y down, in world units, so one set of keyframes does for wide and upright.
+- At most 2000 objects, 10000 properties in all, 256 for one object.
+
+### Handles on the picture
+
+```js
+aq.object("arm", {
+  properties: {
+    x: { type: "number", default: 0 },
+    y: { type: "number", default: 0 },
+    rotation: { type: "angle", default: 0 },
+    length: { type: "number", default: 200, min: 0 },
+  },
+  bounds: (v) => [v.x - 60, v.y - 60, 120, 120],
+  handles: (v) => [
+    { kind: "move", id: "base", at: [v.x, v.y], bind: { x: "x", y: "y" } },
+    { kind: "rotate", id: "turn", at: [v.x, v.y], radius: 80, bind: "rotation" },
+    { kind: "scale", id: "tip", at: [v.x + v.length, v.y], center: [v.x, v.y], bind: "length" },
+  ],
+});
+```
+
+`bounds` and `handles` get the values of the moment and give plain data. While the clip is selected, people drag these handles on the preview, and the editor writes the property. `move` adds how far the pointer went, `rotate` how far it turned around `at`, `scale` multiplies by how much farther from `center` it is. `line`, `polyline` (`points`) and `circle` (`at`, `radius`) only show. `bind` names a `number` or `angle` property of the same object. At most 64 objects, 64 handles and 256 points show at once.
+
+### Params
+
+```js
+aq.frame((seconds) => {
+  title.textContent = aq.param("title", seconds);
+  title.style.fontSize = `${aq.param("size", seconds)}px`;
+});
+```
+
+Declared in `scene.json`, set on the clip as `param.<id>`. Ids have letters, digits, `_` and `-`. A param that is read only once, while the scene opens, shows no later change (`param-read-once`): it is read in `aq.frame`, or in `scene()` of `aq/kit`. The value of an `asset` param is `{ "asset": "<id>" }`.
+
+### Elements
+
+Every element whose `id` has only letters, digits, `_` and `-`:
+
+| Property | HTML | SVG | Written to |
+| --- | --- | --- | --- |
+| `x`, `y` | yes | yes | CSS `translate`, from where the element is, in world units |
+| `scale` | yes | yes | CSS `scale` |
+| `rotation` | yes | yes | CSS `rotate`, degrees |
+| `opacity` | yes | yes | CSS `opacity` |
+| `blur` | yes | no | CSS `filter: blur()`, world units |
+| `color`, `background` | yes | no | CSS `color`, `background-color` |
+| `fill`, `stroke` | no | yes | CSS `fill`, `stroke` |
+
+- Without a value the element is as the page has it. With one it is written with `!important` after the callbacks and animations, so it wins; taken away, the element's own style is back.
+- `translate`, `rotate` and `scale` add to the element's `transform`, and take the place of its own property of the same name. `blur` takes the place of `filter`.
+- Scale and rotation go around the middle of what one sees, whatever `transform-origin` says.
+- Elements in a line of text, such as `<span>`, need `display: inline-block` to move.
+- The editor lists up to 1000 elements that are there when the scene opens.
+
+### Other names
+
+Keyframes of an object or property that has another id now stay on the clip and do nothing, listed as a problem. `aliases` gives them back:
+
+```js
+aq.object("arm_l", {
+  aliases: ["arm"],
+  properties: { angle: { type: "angle", aliases: ["rotation"] } },
+});
+```
+
+`property.rename` of `aq_edit` moves the keyframes to the new path: `object.arm.*` to `object.arm_l.*`, also with a change of unit.
+
+## Time
+
+The timeline has the time, frame by frame, and no real clock does. A scene opens at 0. The same project and frame give the same picture. These all follow:
+
+- CSS animations and transitions, Web Animations with `finished`, `play` and `pause`, also in a shadow DOM; SMIL
+- `requestAnimationFrame`, `setTimeout`, `setInterval`, `requestIdleCallback`, `AbortSignal.timeout`, `scheduler.postTask`
+- `Date`, `performance.now` and the rest of `performance`, `document.timeline`, `Event.timeStamp`, `Temporal.Now`
+- `Math.random`, `crypto.getRandomValues`, `crypto.randomUUID`, from a fixed seed
+
+### Going to a moment
+
+Forward, code with timers or `requestAnimationFrame` runs frame by frame. Back:
+
+| Code | Back |
+| --- | --- |
+| only CSS, Web Animations, SMIL, `aq.frame` | there at once, in any order |
+| timers or `requestAnimationFrame` ran after that frame | the scene opens again and runs from the start; the old picture stays meanwhile |
+
+So drawing that goes by the moment alone belongs in `aq.frame`. Its callback is synchronous, uses only the seconds it gets, and may skip or repeat frames. `Math.random()` in it gives the same numbers for the same frame.
+
+### Pictures and fonts
+
+Before a frame shows, its pictures are decoded and its fonts there, for up to three seconds (`content-timeout` after that). `loading="lazy"` does nothing.
+
+## What is not the same every time
+
+| | |
+| --- | --- |
+| time zone and language | "now" is fixed, but `getHours()`, `toLocaleString()` and the default of `Intl` go by the computer: `{ timeZone: "UTC" }` and a language make them the same |
+| `<video>`, `<audio>`, Web Audio | real time. Footage and sound are clips of the timeline |
+| GIF, APNG, animated SVG as a picture | real time |
+| `animation-play-state` changed later | does nothing; `paused` from the start holds |
+| `PerformanceObserver` | real time |
+| keys of `crypto.subtle` | other ones each time |
+| an `<iframe>` of the page | a clock of its own. Its content goes in `srcdoc`, and scripts in it do not run (`frame-scripts`): code belongs in the page of the scene |
+| Paint and Audio Worklets | real time and chance (`worklet`) |
+| a loop that waits, `while (Date.now() < end)` | the clock stands still, and the scene counts as stuck |
+
+A Worker has a steady clock and chance of its own, but when its messages arrive is real time, so a picture that waits for one can differ (`worker-timing`). There is no `SharedWorker`. Going forward, the runtime waits one second at most for files and dynamic imports (`slow-work`).
+
+## After code changes
+
+The new scene opens beside the old one, goes to the moment and takes over once it has a picture. Code that does not parse (`SyntaxError`) does not take over: the last version that worked stays, and the error is a problem with its line. Code that throws while it runs does take over.
+
+## Limits
+
+- A scene gets no mouse and no keys. `focus()` does nothing.
+- One that is stuck opens again, three times at most.
+- One that writes messages to the page around it in a flood, or takes the focus over and over, is taken away.
+- A `<script>` that is never closed does not run.
+- `showModal`, popovers and full screen are not in the picture.
+- A folder of a scene has text only. Pictures and fonts are assets.
+- The files of other scenes are out of reach; what two share is in `code/`.
+- Paths stand in the page, the styles and the scripts as they are. A relative path in a CSS `url()` or `innerHTML` that code puts together is blocked; assets go by `aq.asset(id)`.
+- `history` and `location.hash` are of no use.
+- `preserveDrawingBuffer` of WebGL is on.
+
+## Sound
+
+Code of a sound has the same runtime version, in `sound.json`, and no page: its entry is an ES module in a Worker. It runs once and makes all of the sound.
+
+```js
+aq.sound(({ duration, frames, sampleRate, seed, params, output }) => {
+  const samples = new Float32Array(frames);
+  for (let at = 0; at < frames; at += 1) {
+    samples[at] = 0.5 * Math.sin((2 * Math.PI * 440 * at) / sampleRate);
+  }
+  return samples;
+});
+```
+
+| | |
+| --- | --- |
+| `aq.runtime` | version of this interface |
+| `aq.sound(callback)` | what makes the sound, called once after the module ran; the last one counts; may be `async` |
+| `duration` | seconds |
+| `frames` | samples in each channel |
+| `sampleRate` | 48000 now |
+| `seed` | `param.seed`, a whole number |
+| `params` | every `param.<id>`, with `duration` and `seed` |
+| `output` | the output the clip chose, or `undefined` |
+
+One `Float32Array` is mono, two of the same length are left and right. Shorter than `frames` ends in silence; longer, more than two channels or another type is a failure. Samples go from -1 to 1 and are cut there.
+
+The same code, params, seed, rate and length give the same samples: `Math.random` comes from the seed, clocks are fixed. The result is kept, and made again when a file of `sounds/<id>/` or `code/` changes.
+
+- It reads its own folder and `code/`, and no assets.
+- It runs for 60 seconds at most and makes up to 300 seconds.
+- A sound that is not ready does not hold up the preview. One that failed is made again after its code changes.

@@ -1,7 +1,7 @@
 /**
  * What the code of an AnimaQuill scene can use: the global `aq` of the scene runtime, version 1
  * (`"runtime": 1` in scene.json). What each of these does, and what a scene cannot rely on, is in
- * the scene runtime of the manual (`animaquill guide scene-runtime/aq`, or docs/scene-runtime.md
+ * the scene runtime of the manual (`animaquill guide scene-runtime/aq`, or docs/scene-runtime.en.md
  * of https://github.com/animaquill/animaquill). Use it from the code of a scene with
  * `/// <reference types="animaquill/types/scene" />`, or from jsconfig.json / tsconfig.json.
  */

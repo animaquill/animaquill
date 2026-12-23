@@ -753,19 +753,6 @@ test("mistakes are said in the words of the scene, and do not stop it", async ({
   }
 });
 
-test("the example of the guide works, and the guide has every call", async ({ page: tab }) => {
-  const guide = readFileSync(new URL("../src/kit/GUIDE.md", import.meta.url), "utf8");
-  const html = /```html\n([\s\S]*?)```/.exec(guide)?.[1] ?? "";
-  const params = [{ id: "title", type: "text", default: "为什么天空是蓝色的？" }] as const;
-  const scene = await openKit(tab, html, { params });
-  expect(new Set((await looksOf(scene, FRAMES)).values()).size).toBe(FRAMES.length);
-  expect(await problemsOf(scene)).toEqual([]);
-  const types = readFileSync(new URL("../src/kit/kit.d.ts", import.meta.url), "utf8");
-  for (const [, name = ""] of types.matchAll(/^ {2}export (?:function|const) (\w+)/gm)) {
-    expect(guide).toContain(name);
-  }
-});
-
 test("nothing in the kit runs by itself", async ({ page: tab }) => {
   const scene = await openKit(
     tab,

@@ -21,8 +21,8 @@ import { GROUPS } from "./edit.ts";
  * The manual: a page for each operation of aq_edit, made from the registry and the table of texts;
  * pages on the types that operations share and on how the editor does a kind of thing, which people
  * write (guide/pages.ts); and the project format and the scene runtime, one page for each section of
- * the two public documents (in Chinese, as they are written). The documents load only when a page
- * of them is asked for.
+ * the two public documents (the format in Chinese, as it is written). First come pages on how a video
+ * is made (guide/craft.ts). Craft and documents load only when the manual is read.
  */
 
 interface Page {
@@ -30,6 +30,8 @@ interface Page {
   /** Other topics that find the page. */
   readonly also?: readonly string[];
   readonly title: string;
+  /** On how a video is made, for the first part of the table of contents. */
+  readonly craft?: boolean;
   readonly text: () => Promise<string> | string;
 }
 
@@ -126,7 +128,7 @@ function operationPage(op: Operation, texts: TextTable): string {
   ].join("\n");
 }
 
-/** What the sections of the two documents are about, in English, for the table of contents and search. */
+/** What the sections of the project format are about, in English, for the table of contents and search. */
 const ENGLISH: Readonly<Record<string, string>> = {
   "format/目录结构": "folder layout",
   "format/通用规则": "general rules: times, ids, world coordinates",
@@ -139,16 +141,17 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "format/批注": "notes",
   "format/校验和问题": "checks and problems",
   "format/导出和导入": "export and import",
-  "scene-runtime/场景在哪里跑": "where scenes run",
-  "scene-runtime/aq": "the aq object of scene code",
-  "scene-runtime/自带的库": "libraries that scenes import by name, and parts of three",
+};
+
+/** What the sections of the scene runtime are about, where their headings do not say all. */
+const RUNTIME: Readonly<Record<string, string>> = {
+  "scene-runtime/aq": "the aq object of scene code: frame, param, duration, asset, view",
+  "scene-runtime/built-in-libraries": "libraries that scenes import by name, and parts of three",
   "scene-runtime/canvas": "canvases behind and in front of the page",
-  "scene-runtime/可以打关键帧的对象": "objects whose properties have keyframes: registering them",
-  "scene-runtime/时间": "time in scene code",
-  "scene-runtime/做不到确定的事": "what cannot be the same every time",
-  "scene-runtime/改了代码之后": "after code changes",
-  "scene-runtime/限制": "limits",
-  "scene-runtime/声音": "sound code",
+  "scene-runtime/objects-with-keyframes":
+    "params, elements and objects of code that have keyframes, and handles on the picture",
+  "scene-runtime/time": "which clocks follow the timeline, and going back",
+  "scene-runtime/sound": "sound code",
 };
 
 /**
@@ -172,8 +175,10 @@ async function allPages(texts: TextTable): Promise<readonly Page[]> {
   const known = made.get(texts);
   if (known) return known;
   const { PROJECT_FORMAT, SCENE_RUNTIME } = await import("../guide/texts.ts");
+  const { CRAFT_PAGES } = await import("../guide/craft.ts");
   const written = (page: ManualPage): Page => ({ ...page, text: () => page.text });
   const pages = [
+    ...CRAFT_PAGES.map((page) => ({ ...written(page), craft: true })),
     ...HOWTO_PAGES.map(written),
     ...BY_GROUP.map((op) => ({
       topic: `ops/${op.name}`,
@@ -190,7 +195,7 @@ async function allPages(texts: TextTable): Promise<readonly Page[]> {
       })),
     ...sectionsOf(SCENE_RUNTIME, "scene-runtime").map(({ topic, title, body }) => ({
       topic,
-      title: `${ENGLISH[topic] ?? ""} (${title})`,
+      title: RUNTIME[topic] ?? title,
       text: () => body,
     })),
   ];
@@ -206,8 +211,13 @@ function contents(pages: readonly Page[]): readonly string[] {
   return [
     'The manual of AnimaQuill. A topic is one page; topic "<topic>:2" is the next part of a long one; query searches titles and pages.',
     "",
+    "Making a video and its scenes, from the first step to what makes it good:",
+    ...pages.filter(({ craft }) => craft).map(line),
+    "",
     "How the editor does things (short pages):",
-    ...part("howto/").map(line),
+    ...part("howto/")
+      .filter(({ craft }) => !craft)
+      .map(line),
     "",
     "Operations of aq_edit (each page: what it does, parameters and the fields inside them, result, errors, examples):",
     ...part("ops/").map(line),
@@ -218,7 +228,7 @@ function contents(pages: readonly Page[]): readonly string[] {
     "The project format (in Chinese; Chinese words find them too, such as 关键帧 for keyframe):",
     ...part("format/").map(line),
     "",
-    "The scene runtime: what scene and sound code can use (in Chinese):",
+    "The scene runtime: what scene and sound code can use:",
     ...part("scene-runtime/").map(line),
   ];
 }
