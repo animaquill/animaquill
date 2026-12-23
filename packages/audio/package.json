@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./meter": "./src/meter.ts",
     "./mixer-worklet": "./src/mixer-worklet.ts",
-    "./stretch-worklet": "./src/stretch-worklet.ts"
+    "./stretch-worklet": "./src/stretch-worklet.ts",
+    "./time": "./src/time/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

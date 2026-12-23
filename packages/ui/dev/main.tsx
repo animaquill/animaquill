@@ -117,6 +117,8 @@ if (root)
         aqMixLab: () => import("../../audio/src/engine/test-support.ts"),
         // Reads videos and sounds backwards with the decoders of the browser (`e2e/reverse.spec.ts`).
         aqReverseLab: () => import("./reverse-lab.ts"),
+        // Sound at other speeds in a worker, for `e2e/stretch.spec.ts`.
+        aqStretchLab: () => import("./stretch-lab.ts"),
         // For keeping a project folder in step in the browser tests, without the editor around it.
         aqFolders: async () => ({ host, ...(await import("./folder-lab.ts")) }),
         // How the proxies of the open project are, by the hash of each video, for the browser tests.
