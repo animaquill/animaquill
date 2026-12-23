@@ -9,6 +9,7 @@ import {
   showsAt,
   type BlendMode,
 } from "@animaquill/core/view";
+import { Shaders } from "./shaders.ts";
 import { codeOf } from "./transitions/built-in.ts";
 import type { Corners, TransitionFrame, TransitionUse } from "./transitions/code.ts";
 
@@ -104,12 +105,22 @@ export class Pool<T> {
 /** What the canvas calls a blend mode of the format. `add` adds up colors and their coverage. */
 const OPERATIONS: Readonly<Record<BlendMode, GlobalCompositeOperation>> = {
   normal: "source-over",
-  multiply: "multiply",
-  screen: "screen",
-  overlay: "overlay",
   darken: "darken",
+  multiply: "multiply",
+  colorBurn: "color-burn",
   lighten: "lighten",
+  screen: "screen",
+  colorDodge: "color-dodge",
   add: "lighter",
+  overlay: "overlay",
+  softLight: "soft-light",
+  hardLight: "hard-light",
+  difference: "difference",
+  exclusion: "exclusion",
+  hue: "hue",
+  saturation: "saturation",
+  color: "color",
+  luminosity: "luminosity",
 };
 
 export const operationOf = (mode: BlendMode): GlobalCompositeOperation => OPERATIONS[mode];
@@ -185,6 +196,7 @@ export class Composer {
   readonly #buffers = new Pool<Buffer>(({ canvas }) => letGo(canvas));
   readonly #instances = new Map<string, Pool<Instance>>();
   readonly #scratches = new Pool<OffscreenCanvas>(letGo);
+  readonly #shaders: Shaders;
   /** What a run of code took for its steps in between, which goes back when it is done. */
   #lent: OffscreenCanvas[] = [];
   #nothing: OffscreenCanvas | undefined;
@@ -195,6 +207,11 @@ export class Composer {
   #width = 1;
   #height = 1;
   #pixelRatio = 1;
+
+  /** The shaders are for whatever draws the frame, so whoever has them says when it is done. */
+  constructor(shaders: Shaders = new Shaders()) {
+    this.#shaders = shaders;
+  }
 
   /**
    * Puts the layers that show at this moment on a picture that has the background of the plan on
@@ -354,7 +371,12 @@ export class Composer {
   ): Drawn {
     const from = this.#solid(before);
     const to = this.#solid(after);
-    const type = transition.how.type;
+    // Without a graphics card for its shaders it is a fade, which the compositor says.
+    let { type } = transition.how;
+    if (codeOf(type).shaders && !this.#shaders.works) {
+      this.#shaders.miss();
+      type = "fade";
+    }
     const instance = this.#instance(type);
     try {
       instance.draw({
@@ -416,7 +438,12 @@ export class Composer {
    */
   #empty(): Drawn {
     this.#nothingTaken = this.#frame;
-    const nothing = (this.#nothing ??= new OffscreenCanvas(1, 1));
+    if (!this.#nothing) {
+      this.#nothing = new OffscreenCanvas(1, 1);
+      // A canvas that nobody ever asked for a context is no picture to a shader.
+      this.#nothing.getContext("2d");
+    }
+    const nothing = this.#nothing;
     return { canvas: nothing, box: null, alpha: 1, operation: "source-over", done: () => {} };
   }
 
@@ -490,6 +517,7 @@ export class Composer {
           draw = given;
         },
         scratch: (width, height) => this.#scratch(width, height),
+        shaders: this.#shaders,
       });
       return { canvas, draw: (frame) => draw?.(frame) };
     });

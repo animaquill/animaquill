@@ -1,5 +1,6 @@
 import type { TransitionImplementation, TransitionNotDone } from "@animaquill/core";
 import type { Point } from "@animaquill/core/view";
+import type { ShaderRun, ShaderTexture, Shaders } from "../shaders.ts";
 
 /** Where a transition is: at the start of a clip, at its end, or on the cut between two. */
 export type TransitionUse = TransitionNotDone["use"];
@@ -57,10 +58,15 @@ export interface TransitionHost {
    * canvases of its own keeps their memory as long as it runs.
    */
   scratch(width: number, height: number): OffscreenCanvas;
+  /** Runs shaders, which everything on the page shares, see ../shaders.ts. */
+  readonly shaders: Pick<Shaders, "shade">;
 }
 
-/** The code of a transition, which runs once with `aq`, like the top of a module. */
-export type TransitionCode = (aq: TransitionHost) => void;
+/**
+ * The code of a transition, which runs once with `aq`, like the top of a module. `shaders` says that
+ * it cannot do without them, see `shaded`.
+ */
+export type TransitionCode = ((aq: TransitionHost) => void) & { readonly shaders?: true };
 
 /** A share, as the canvas takes one: it leaves the one before in place for anything else. */
 export const share = (value: number): number =>
@@ -97,4 +103,64 @@ export function contextOf(canvas: OffscreenCanvas): OffscreenCanvasRenderingCont
   const context = canvas.getContext("2d");
   if (!context) throw new Error("No 2D context");
   return context;
+}
+
+/**
+ * A transition that is drawn by shaders, from the two sides as textures. Nothing on a side is a
+ * texture of one clear pixel.
+ */
+export function shaded(
+  draw: (run: ShaderRun, from: ShaderTexture, to: ShaderTexture, frame: TransitionFrame) => void,
+): TransitionCode {
+  const code = (aq: TransitionHost) => {
+    const context = contextOf(aq.canvas);
+    aq.render((frame) =>
+      aq.shaders.shade(context, frame.width, frame.height, (run) =>
+        draw(run, run.picture(frame.from), run.picture(frame.to), frame),
+      ),
+    );
+  };
+  return Object.assign(code, { shaders: true as const });
+}
+
+/** A number that a transition sets, or what stands in for it. */
+export const numberOf = (values: TransitionValues, name: string, fallback = 0): number => {
+  const value = values[name];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+};
+
+/** A stretch of the picture, in pixels. */
+export interface Region {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * What a transition works across: the whole picture between two clips, and at the edge of one the
+ * place its box takes, so that it goes the same on a small clip as on one that fills the picture.
+ */
+export function regionOf({ use, boxes, width, height }: TransitionFrame): Region {
+  const box = use === "enter" ? boxes.to : use === "exit" ? boxes.from : null;
+  if (!box) return { x: 0, y: 0, width, height };
+  const xs = box.map(({ x }) => x);
+  const ys = box.map(({ y }) => y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return {
+    x,
+    y,
+    width: Math.max(Math.max(...xs) - x, 1),
+    height: Math.max(Math.max(...ys) - y, 1),
+  };
+}
+
+/** How much is going on at a point of a transition between two clips: nothing at its two ends. */
+export const swell = (progress: number): number => Math.sin(Math.PI * share(progress));
+
+/** From 0 to 1 between two points, slowly at both, as GLSL has it. */
+export function smoothstep(from: number, to: number, value: number): number {
+  const at = share((value - from) / (to - from));
+  return at * at * (3 - 2 * at);
 }

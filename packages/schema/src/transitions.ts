@@ -56,12 +56,25 @@ export const SPEED_PRESETS: Readonly<Record<"easeIn" | "easeOut" | "easeInOut", 
  */
 export type TransitionValues = Readonly<Record<string, Value>>;
 
+/**
+ * What kind of thing a transition does, which is how the transitions tab groups them: plain ones,
+ * ones that move, ones where a shape opens, and ones that make something of the picture.
+ */
+export type TransitionGroup = "basic" | "motion" | "mask" | "style";
+
+export const TRANSITION_GROUPS: readonly TransitionGroup[] = ["basic", "motion", "mask", "style"];
+
 /** What a transition that comes with the editor is, as a description says it for any other. */
 export interface TransitionSpec {
+  /** Sound has too few to group. */
+  readonly group?: TransitionGroup;
   readonly uses: readonly TransitionUse[];
   /** How long it is when it is put somewhere, in seconds, exactly. */
   readonly duration: string;
-  /** How it goes when it is put somewhere, and when it takes the place of another. Even without. */
+  /**
+   * How it goes when it is put somewhere, and when it takes the place of another. Even without. At
+   * the end of a clip it goes backwards, see `curveFor`.
+   */
   readonly curve?: SpeedCurve;
   /** A speed curve that goes past 0 and 1 is used as it is. Otherwise it stops there. */
   readonly overshoot?: boolean;
@@ -75,6 +88,29 @@ export interface TransitionSpec {
 
 /** Which way something goes on the picture: the way the picture moves, or the edge does. */
 export const DIRECTIONS: readonly string[] = ["left", "right", "up", "down"];
+
+/** Fast in the middle and slow at both ends, for what moves across the whole picture. */
+const THROUGH: SpeedCurve = [0.7, 0, 0.3, 1];
+
+/** A share that people set, from nothing or `min` up to `max`. */
+const share = (path: string, fallback: number, max = 1, min = 0): PropertySpec => ({
+  path,
+  type: "number",
+  unit: "ratio",
+  default: fallback,
+  min,
+  max,
+  animatable: false,
+});
+
+/** One of a few, the first of them when nobody says. */
+const choice = (path: string, options: readonly string[]): PropertySpec => ({
+  path,
+  type: "choice",
+  options,
+  default: options[0] as string,
+  animatable: false,
+});
 
 /** Which way a transition goes, with the way it goes when nobody says. */
 const direction = (fallback: string): PropertySpec => ({
@@ -94,12 +130,13 @@ export const BUILT_IN_TRANSITIONS: Readonly<
   Record<TransitionMedia, Readonly<Record<string, TransitionSpec>>>
 > = {
   picture: {
-    fade: { uses: TRANSITION_USES, duration: "0.5" },
+    fade: { group: "basic", uses: TRANSITION_USES, duration: "0.5" },
     /**
      * Through a plain color. `hold` is the share of the time that is nothing but the color: in the
      * middle of a join, at the start of an enter and at the end of an exit.
      */
     dip: {
+      group: "basic",
       uses: TRANSITION_USES,
       duration: "0.5",
       properties: [
@@ -115,8 +152,84 @@ export const BUILT_IN_TRANSITIONS: Readonly<
         },
       ],
     },
+    /** Out of focus and back. `amount` is the widest blur, as a share of the short side. */
+    blur: {
+      group: "basic",
+      uses: TRANSITION_USES,
+      duration: "0.6",
+      properties: [share("amount", 0.04, 0.2)],
+    },
+    /** A clip comes in from a short way off, or goes out the same way, while it fades. */
+    slide: {
+      group: "motion",
+      uses: ["enter", "exit"],
+      duration: "0.5",
+      curve: [0.16, 1, 0.3, 1],
+      overshoot: true,
+      properties: [direction("up"), share("distance", 0.15)],
+    },
+    /** A clip grows from `scale` of its size around its middle, a little past it and back. */
+    pop: {
+      group: "motion",
+      uses: ["enter", "exit"],
+      duration: "0.4",
+      curve: [0.34, 1.56, 0.64, 1],
+      overshoot: true,
+      properties: [share("scale", 0.5, 3)],
+    },
+    push: {
+      group: "motion",
+      uses: TRANSITION_USES,
+      duration: "0.5",
+      overshoot: true,
+      properties: [direction("left")],
+    },
+    /** The side after slides in over the side before, which goes a part of the way along. */
+    cover: {
+      group: "motion",
+      uses: ["join"],
+      duration: "0.6",
+      curve: [0.65, 0, 0.35, 1],
+      properties: [direction("left")],
+    },
+    /** Into the side before until the side after comes out of it, or away from it. */
+    zoom: {
+      group: "motion",
+      uses: ["join"],
+      duration: "0.6",
+      curve: THROUGH,
+      properties: [choice("way", ["in", "out"]), share("amount", 0.4)],
+    },
+    /** Both sides turn by `angle`, and come closer in the middle. */
+    spin: {
+      group: "motion",
+      uses: ["join"],
+      duration: "0.7",
+      curve: THROUGH,
+      properties: [
+        choice("turn", ["right", "left"]),
+        {
+          path: "angle",
+          type: "angle",
+          unit: "deg",
+          default: 90,
+          min: 0,
+          max: 360,
+          animatable: false,
+        },
+      ],
+    },
+    /** The camera whips from one side to the other. */
+    whip: {
+      group: "motion",
+      uses: ["join"],
+      duration: "0.5",
+      curve: THROUGH,
+      properties: [direction("left")],
+    },
     /** The soft edge is a share of the short side of the picture. */
     wipe: {
+      group: "mask",
       uses: TRANSITION_USES,
       duration: "0.5",
       properties: [
@@ -132,11 +245,58 @@ export const BUILT_IN_TRANSITIONS: Readonly<
         },
       ],
     },
-    push: {
+    /** The side after shows in a shape that grows from a point, a share of the picture. */
+    shape: {
+      group: "mask",
+      uses: TRANSITION_USES,
+      duration: "0.8",
+      curve: SPEED_PRESETS.easeInOut,
+      properties: [
+        choice("shape", ["circle", "heart", "star", "diamond"]),
+        share("centerX", 0.5),
+        share("centerY", 0.5),
+        share("softness", 0.01, 0.5),
+      ],
+    },
+    /** `count` slats turn over, one shortly after the other. */
+    blinds: {
+      group: "mask",
+      uses: TRANSITION_USES,
+      duration: "0.8",
+      curve: SPEED_PRESETS.easeInOut,
+      properties: [
+        direction("right"),
+        {
+          path: "count",
+          type: "number",
+          unit: "count",
+          default: 8,
+          min: 2,
+          max: 40,
+          animatable: false,
+        },
+      ],
+    },
+    /** Into cells and out again. `cell` is the largest, as a share of the short side. */
+    pixelate: {
+      group: "style",
+      uses: TRANSITION_USES,
+      duration: "0.6",
+      properties: [share("cell", 0.08, 0.4, 0.01)],
+    },
+    /** Bands jump aside and colors come apart. */
+    glitch: {
+      group: "style",
       uses: TRANSITION_USES,
       duration: "0.5",
-      overshoot: true,
-      properties: [direction("left")],
+      properties: [share("amount", 0.6)],
+    },
+    /** Light on the film, bright enough in the middle to hide the cut. */
+    leak: {
+      group: "style",
+      uses: ["join"],
+      duration: "0.9",
+      properties: [{ path: "color", type: "color", default: "#ff6b1a", animatable: false }],
     },
   },
   sound: {
@@ -150,6 +310,21 @@ const NO_PROPERTIES: readonly PropertySpec[] = [];
 /** What people can set for a transition, in the order they see it. */
 export const propertiesOf = (spec: TransitionSpec): readonly PropertySpec[] =>
   spec.properties ?? NO_PROPERTIES;
+
+/**
+ * The curve a transition gets where it is put: the one it comes with, and at the end of a clip that
+ * one backwards in time, so that what settles as it comes in gets going as it leaves.
+ */
+export function curveFor(
+  curve: SpeedCurve | undefined,
+  use: TransitionUse,
+): SpeedCurve | undefined {
+  if (!curve || use !== "exit") return curve;
+  const [x1, y1, x2, y2] = curve;
+  // Without what floats make of 1 − 0.34, since projects keep these numbers.
+  const back = (value: number) => Math.round((1 - value) * 1000) / 1000;
+  return [back(x2), back(y2), back(x1), back(y1)];
+}
 
 /** A built-in transition by what it changes and its name, or nothing for one there is not. */
 export function builtInTransition(
@@ -236,10 +411,11 @@ export function transitionValueProblems(
   });
 }
 
-/** Every picture transition that comes with the editor. */
-const PICTURES = ["fade", "dip", "wipe", "push"];
-/** And every one of sound. */
-const SOUNDS = ["fade", "fade-linear"];
+/** Every transition that comes with the editor that goes there. */
+const namesOf = (media: TransitionMedia, use: TransitionUse): readonly string[] =>
+  Object.entries(BUILT_IN_TRANSITIONS[media]).flatMap(([type, { uses }]) =>
+    uses.includes(use) ? [type] : [],
+  );
 
 /**
  * What this editor does so far. The format has the rest already, so that a project can have it: it
@@ -248,8 +424,16 @@ const SOUNDS = ["fade", "fade-linear"];
 export const SUPPORTED_TRANSITIONS: Readonly<
   Record<TransitionMedia, Readonly<Record<TransitionUse, readonly string[]>>>
 > = {
-  picture: { enter: PICTURES, exit: PICTURES, join: PICTURES },
-  sound: { enter: SOUNDS, exit: SOUNDS, join: SOUNDS },
+  picture: {
+    enter: namesOf("picture", "enter"),
+    exit: namesOf("picture", "exit"),
+    join: namesOf("picture", "join"),
+  },
+  sound: {
+    enter: namesOf("sound", "enter"),
+    exit: namesOf("sound", "exit"),
+    join: namesOf("sound", "join"),
+  },
 };
 
 /** How a transition says what it is. */

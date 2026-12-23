@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { specValueIssue } from "./properties.ts";
 import { formatTime, parseTime } from "./time.ts";
 import { Join, Transition } from "./timeline.ts";
 import {
   BUILT_IN_TRANSITIONS,
   SUPPORTED_TRANSITIONS,
+  TRANSITION_GROUPS,
+  curveFor,
   findTransition,
   isSupported,
   joinParts,
@@ -48,12 +51,13 @@ describe("what a transition is", () => {
     expect(findTransition({ type: "toString" }, "sound", "enter").kind).toBe("missing");
   });
 
-  it("is done here for every transition that comes with the editor", () => {
+  it("is done here for every transition that comes with the editor, wherever it is for", () => {
     for (const media of ["picture", "sound"] as const) {
-      for (const type of Object.keys(BUILT_IN_TRANSITIONS[media])) {
+      for (const [type, { uses }] of Object.entries(BUILT_IN_TRANSITIONS[media])) {
         for (const use of ["enter", "exit", "join"] as const) {
           const found = findTransition({ type }, media, use);
-          expect(isSupported(found, media, use), `${media} ${type} ${use}`).toBe(true);
+          const about = `${media} ${type} ${use}`;
+          expect(isSupported(found, media, use), about).toBe(uses.includes(use));
         }
       }
     }
@@ -124,11 +128,50 @@ describe("what a transition is", () => {
     for (const spec of Object.values(BUILT_IN_TRANSITIONS.picture)) {
       for (const property of propertiesOf(spec)) expect(property.animatable).toBe(false);
     }
-    expect(Object.keys(BUILT_IN_TRANSITIONS.picture)).toEqual(["fade", "dip", "wipe", "push"]);
+    expect(Object.keys(BUILT_IN_TRANSITIONS.picture).toSorted()).toEqual([
+      "blinds",
+      "blur",
+      "cover",
+      "dip",
+      "fade",
+      "glitch",
+      "leak",
+      "pixelate",
+      "pop",
+      "push",
+      "shape",
+      "slide",
+      "spin",
+      "whip",
+      "wipe",
+      "zoom",
+    ]);
+    // Each is in a group, starts with values that it can have, and lasts for a moment.
+    for (const [type, spec] of Object.entries(BUILT_IN_TRANSITIONS.picture)) {
+      expect(TRANSITION_GROUPS, type).toContain(spec.group);
+      expect(Number(spec.duration), type).toBeGreaterThan(0.2);
+      expect(Number(spec.duration), type).toBeLessThanOrEqual(1);
+      for (const property of propertiesOf(spec)) {
+        expect(specValueIssue(property, property.default), `${type} ${property.path}`).toBe(
+          undefined,
+        );
+      }
+    }
     expect(Object.keys(BUILT_IN_TRANSITIONS.sound)).toEqual(["fade", "fade-linear"]);
     expect(BUILT_IN_TRANSITIONS.picture["fade"]?.duration).toBe("0.5");
     expect(BUILT_IN_TRANSITIONS.sound["fade"]?.duration).toBe("0.2");
     expect(BUILT_IN_TRANSITIONS.picture["push"]?.overshoot).toBe(true);
+  });
+});
+
+describe("the curve a transition gets", () => {
+  it("goes backwards at the end of a clip, and is as it is elsewhere", () => {
+    const curve = [0.34, 1.56, 0.64, 1] as const;
+    expect(curveFor(curve, "enter")).toBe(curve);
+    expect(curveFor(curve, "join")).toBe(curve);
+    expect(curveFor(curve, "exit")).toEqual([0.36, 0, 0.66, -0.56]);
+    expect(curveFor(curveFor(curve, "exit"), "exit")).toEqual(curve);
+    expect(curveFor(undefined, "exit")).toBeUndefined();
   });
 });
 

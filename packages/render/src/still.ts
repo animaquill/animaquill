@@ -1,5 +1,5 @@
 import type { RenderLayer } from "@animaquill/core";
-import { missingTransitionAt, shownAt } from "@animaquill/core/view";
+import { effectWorksAt, missingTransitionAt, shownAt } from "@animaquill/core/view";
 import type { SceneStatus } from "./index.ts";
 
 /** Why there is no picture of a moment. There is never a picture with something missing in it. */
@@ -24,6 +24,11 @@ export type StillFailure =
     }
   /** The encoder of an export failed, which may be the graphics card, and is no fault of the project. */
   | { readonly reason: "encoder"; readonly message: string }
+  /**
+   * An effect or a transition needs shaders, and this browser has no WebGL 2: usually its graphics
+   * acceleration is off. The preview goes on without it.
+   */
+  | { readonly reason: "graphics" }
   /** The compositor stopped answering. */
   | { readonly reason: "compositor" }
   /** Drawing or reading back went wrong, which says something about the browser. */
@@ -96,6 +101,26 @@ async function pictureFor<Picture extends { close(): void }>(
   const picture = await read(layer, id, file).catch(() => undefined);
   if (!picture) throw new StillFailed({ reason: "cannot-decode", layer: layer.id, file: id });
   return picture;
+}
+
+/**
+ * Waits for the files that the effects at a moment take, and fails when one of them does not come
+ * or is not what it should be. The preview goes on without it.
+ */
+export async function stillEffectFiles(
+  layers: readonly RenderLayer[],
+  seconds: number,
+  read: (id: string) => Promise<"read" | "missing-file" | "cannot-decode">,
+): Promise<void> {
+  for (const layer of layers) {
+    for (const effect of layer.effects ?? []) {
+      if (!effect.files || !effectWorksAt(effect, seconds)) continue;
+      for (const file of Object.values(effect.files)) {
+        const reason = await read(file);
+        if (reason !== "read") throw new StillFailed({ reason, layer: layer.id, file });
+      }
+    }
+  }
 }
 
 /**
