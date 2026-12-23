@@ -30,6 +30,7 @@ import {
   type JoinBox,
   type Row,
   type TimelineModel,
+  soundAreaOf,
 } from "./model.ts";
 import { effectBandOf } from "./effect-band.ts";
 import { RULER_LABEL_Y, paintRuler, rulerLabels } from "./ruler.ts";
@@ -61,7 +62,9 @@ const EXPANDER_KEY = 4;
 /** What is turned off, a clip or its whole track. */
 const OFF_ALPHA = 0.45;
 const OFF_LABEL_ALPHA = 0.85;
+/** Narrower than this a clip only has the mark of its kind, and even narrower not that either. */
 const LABEL_MIN_WIDTH = 28;
+const MARK_MIN_WIDTH = 16;
 /** The height of a clip that has room for two lines. */
 const TWO_LINES_MIN = 24;
 const LABEL_PADDING = 6;
@@ -91,7 +94,7 @@ const EFFECT_BAND_MIN_CLIP = 34;
 const EFFECT_BAND_LABEL_MIN = 20;
 const TRANSITION_HANDLE = 8;
 /** How tall a track that a drop would make shows, before it is there: as rows of its kind are. */
-const NEW_TRACK_HEIGHT = { video: 52, audio: 44, caption: 32 } as const;
+const NEW_TRACK_HEIGHT = { video: 52, audio: 48, caption: 32 } as const;
 /**
  * How tall a new track next to a row shows while clips are dragged onto another clip: a slot over
  * the line between two rows, which stay where they are under the pointer. It is a slot to go in,
@@ -242,13 +245,20 @@ interface Area {
 
 /** What shows as pictures: frames of a video or a scene, or an image. */
 const hasPictures = (kind: string) => kind === "video" || kind === "scene" || kind === "image";
+const isSound = (kind: string) => kind === "audio" || kind === "sound";
 
 /**
- * How high the band with the name of a clip is over its pictures, as high as the blocks of its
+ * How high the band with the name of a clip is over its pictures or its waveform, as high as the blocks of its
  * transitions, in the colour of its kind. A low track has none: its pictures take all of it.
  */
 const nameBand = (kind: string, height: number) =>
-  hasPictures(kind) && height >= NAME_BAND_MIN_CLIP ? TRANSITION_BAND : 0;
+  hasPictures(kind)
+    ? height >= NAME_BAND_MIN_CLIP
+      ? TRANSITION_BAND
+      : 0
+    : isSound(kind)
+      ? height - soundAreaOf({ top: 0, height }).height
+      : 0;
 
 interface ClipLook {
   readonly row: Row;
@@ -754,10 +764,10 @@ export class TimelinePainter extends StagePainter {
       context.fill();
     }
 
-    this.#paintContent(box, look, { left, right, top, height, width }, fill);
+    this.#paintContent(box, look, { left, right, top, height, width });
     const expander = editor.showsExpander(box) ? editor.expanderAt(left, width) : undefined;
     const edges = this.#edgesOf(box);
-    if (width >= LABEL_MIN_WIDTH) {
+    if (width >= MARK_MIN_WIDTH) {
       // The name of the clip starts after what comes in, which has a name of its own, and so does
       // a join at its start, where the clip has not moved.
       const join =
@@ -773,9 +783,10 @@ export class TimelinePainter extends StagePainter {
       this.#paintLabel(box, left, top, width, height, fill, room, row.track.kind);
     }
     this.#paintTransitions(box, look, edges, { left, right, top, height, width });
-    if (box.clip.source.kind === "audio" || box.clip.source.kind === "sound") {
-      const on = readableOn(fill);
-      editor.onClips?.paint(context, box, look, { left, top, height, width }, on, this.theme);
+    if (isSound(box.clip.source.kind)) {
+      const on = readableOn(this.theme.clips[clipKindOf(box.clip, row.track)].bed);
+      const wave = soundAreaOf({ left, top, height, width });
+      editor.onClips?.paint(context, box, look, wave, on, this.theme);
     }
     this.#paintEffectsBand(box, look, { left, right, top, height, width }, expander);
     if (expander !== undefined) this.#paintExpander(box, expander, top + height, fill);
@@ -1157,23 +1168,26 @@ export class TimelinePainter extends StagePainter {
    * What a clip shows, by its kind: pictures under a band for its name, or the waveform of what it
    * sounds like. A colour is its fill, and a caption its name.
    */
-  #paintContent(box: ClipBox, look: ClipLook, area: Area, fill: string): void {
+  #paintContent(box: ClipBox, look: ClipLook, area: Area): void {
     const { kind } = box.clip.source;
-    if (kind === "audio" || kind === "sound") {
-      this.#paintWaveform(box, look, area, fill);
-      this.#paintSeams(box, look, area, readableOn(fill));
-      return;
-    }
-    if (!hasPictures(kind) || area.width < CLIP_RADIUS * 3) return;
+    const sound = isSound(kind);
+    if ((!sound && !hasPictures(kind)) || area.width < CLIP_RADIUS * 3) return;
     const band = nameBand(kind, area.height);
     const { context } = this;
     const under = { ...area, top: area.top + band, height: area.height - band };
-    // Dark behind the pictures, which can let through what is under them or not be there yet.
-    if (band > 0) {
-      context.fillStyle = this.theme.clips[clipKindOf(box.clip, look.row.track)].bed;
+    const colors = this.theme.clips[clipKindOf(box.clip, look.row.track)];
+    // Behind the pictures, which can let through what is under them or not be there yet, and
+    // behind a waveform, which so never runs through the name.
+    if (band > 0 || sound) {
+      context.fillStyle = colors.bed;
       context.beginPath();
       context.roundRect(under.left, under.top, under.width, under.height, BED_CORNERS);
       context.fill();
+    }
+    if (sound) {
+      this.#paintWaveform(box, look, under, colors.ink);
+      this.#paintSeams(box, look, under, readableOn(colors.bed));
+      return;
     }
     // A few pixels wide it shows nothing anybody could tell, and thousands may be on screen.
     const strip = area.width >= PICTURES_MIN_WIDTH ? this.#sources.stripOf(box.clip) : undefined;
@@ -1271,7 +1285,7 @@ export class TimelinePainter extends StagePainter {
       readonly top: number;
       readonly height: number;
     },
-    fill: string,
+    ink: string,
   ): void {
     const peaks = this.#sources.peaksOf(box.clip);
     if (!peaks) return;
@@ -1285,9 +1299,7 @@ export class TimelinePainter extends StagePainter {
     if (time && !time.knots && time.speed === 0) return;
     const clockAt = (x: number) => offset + editor.timeAt(x) - moved - box.start;
     const middle = area.top + area.height / 2;
-    const alpha = context.globalAlpha;
-    context.globalAlpha = alpha * 0.6;
-    context.fillStyle = readableOn(fill);
+    context.fillStyle = ink;
     context.beginPath();
     const first = Math.max(Math.floor(area.left), 0);
     const last = Math.min(Math.ceil(area.right), editor.width);
@@ -1307,7 +1319,6 @@ export class TimelinePainter extends StagePainter {
       context.rect(x, middle - half, 1, half * 2);
     }
     context.fill();
-    context.globalAlpha = alpha;
   }
 
   #fillOf({ clip }: ClipBox, track: Row["track"]): string {
@@ -1496,19 +1507,28 @@ export class TimelinePainter extends StagePainter {
     // On a track of captions all of them are: only one that is off says so.
     const own = track === "caption" ? undefined : isFrozen(box.clip) ? "frozen" : kind;
     const mark = box.clip.hidden === true ? "off" : own;
-    const glyph = mark && glyphOf(mark);
     const size = Math.round(12 * scale);
     const named = (glyphRoom: number) => {
       const start = Math.max(left, 0) + LABEL_PADDING + room + glyphRoom;
       const free = left + width - start - LABEL_EDGE - after;
-      return { start, ...fitName((text) => context.measureText(text).width, full, free) };
+      const fitted =
+        width < LABEL_MIN_WIDTH
+          ? { text: "", width: 0 }
+          : fitName((text) => context.measureText(text).width, full, free);
+      return { start, ...fitted };
     };
+    let glyph = mark && glyphOf(mark);
     let glyphRoom = glyph && width >= GLYPH_MIN_WIDTH ? size + GLYPH_GAP : 0;
     let name = named(glyphRoom);
-    // Not even two letters of the name: what kind of clip it is still shows.
-    if (name.text === "" && full !== "" && glyph && glyphRoom === 0 && !sync) {
-      glyphRoom = name.start + size <= left + width ? size + GLYPH_GAP : 0;
-      name = { ...name, start: name.start + glyphRoom };
+    // Not even two letters of the name: what kind of clip it is still shows, in the middle of what
+    // there is of it, so that it never looks like one with nothing in it.
+    if (name.text === "" && full !== "" && !sync) {
+      glyph ??= track === "caption" ? glyphOf("caption") : undefined;
+      const from = Math.max(left, 0) + room;
+      const free = left + width - from;
+      glyphRoom = glyph && free >= size ? size + GLYPH_GAP : 0;
+      if (glyphRoom > 0)
+        name = { ...name, start: from + Math.min((free - size) / 2, LABEL_PADDING) + glyphRoom };
     }
     const { start: x, text: label, width: length } = name;
     const paceAt = x + (length > 0 ? length + SYNC_GAP : 0);

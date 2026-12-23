@@ -18,8 +18,10 @@ export interface Theme {
   readonly picture: string;
   readonly sound: string;
   readonly caption: string;
-  /** The seven kinds of clips: the bar with the name, and the bed under pictures. */
-  readonly clips: Readonly<Record<ClipKind, { readonly fill: string; readonly bed: string }>>;
+  /** The seven kinds of clips: the bar with the name, the bed under it, and a waveform on that. */
+  readonly clips: Readonly<
+    Record<ClipKind, { readonly fill: string; readonly bed: string; readonly ink: string }>
+  >;
   readonly selected: string;
   /** What AI just changed. */
   readonly ai: string;
@@ -84,7 +86,10 @@ export function readTheme(element: Element): Theme {
     sound: clip("voice"),
     caption: clip("text"),
     clips: Object.fromEntries(
-      CLIP_KINDS.map((kind) => [kind, { fill: clip(kind), bed: clip(`${kind}-bed`) }]),
+      CLIP_KINDS.map((kind) => [
+        kind,
+        { fill: clip(kind), bed: clip(`${kind}-bed`), ink: clip(`${kind}-ink`) },
+      ]),
     ) as Theme["clips"],
     selected: you,
     ai: style.getPropertyValue("--aq-ai").trim(),

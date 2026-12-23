@@ -265,7 +265,7 @@ describe("the volume line on a clip of sound", () => {
     // 4 s on the timeline is 3.5 s on the clock: between the keys at 2 and 4.
     const from = onLine(4);
     expect(timeline.hover(from)).toBe("ns-resize");
-    drag(from, { ...from, y: from.y + 12 });
+    drag(from, { ...from, y: from.y + 6 });
     const [first, second, third] = keysOf().map(({ value }) => value as number);
     expect(first).toBe(0);
     expect(second).toBeLessThan(-6);

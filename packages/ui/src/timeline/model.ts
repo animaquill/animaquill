@@ -39,7 +39,7 @@ import { markerBoxesOf, sectionBoxesOf, type MarkerBox, type SectionBox } from "
 const ROW_HEIGHTS: Readonly<Record<TrackState["kind"], number>> = {
   caption: 32,
   video: 52,
-  audio: 44,
+  audio: 48,
 };
 
 /** The transitions at the start and the end of a clip, by the field that holds each. */
@@ -120,6 +120,19 @@ export const clipAreaOf = (rowTop: number, row: Pick<Row, "height">) => ({
   top: rowTop + ROW_INSET,
   height: row.height - ROW_INSET * 2 - 1,
 });
+
+/** The band along the top of a clip with its name, as high as the blocks of its transitions. */
+export const NAME_BAND = 16;
+/** A clip of sound lower than this has no band: its waveform takes all of it. */
+const SOUND_BAND_MIN_CLIP = 38;
+
+/** Where the waveform and the volume line of a clip of sound are: under the band with its name. */
+export function soundAreaOf<T extends { readonly top: number; readonly height: number }>(
+  area: T,
+): T {
+  const band = area.height >= SOUND_BAND_MIN_CLIP ? NAME_BAND : 0;
+  return { ...area, top: area.top + band, height: area.height - band };
+}
 
 /** A clip as the timeline draws it. Times are floats: fine for drawing, not for saving. */
 export interface ClipBox {

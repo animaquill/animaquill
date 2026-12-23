@@ -32,7 +32,13 @@ import {
   type Landing,
   type Pointer,
 } from "../timeline/gestures.ts";
-import { clipAreaOf, type ClipBox, type Row, type TimelineModel } from "../timeline/model.ts";
+import {
+  clipAreaOf,
+  soundAreaOf,
+  type ClipBox,
+  type Row,
+  type TimelineModel,
+} from "../timeline/model.ts";
 import { snapPointsOf, type SnapPoints } from "../timeline/snap.ts";
 import type { Theme } from "../timeline/stage-painter.ts";
 import {
@@ -105,7 +111,7 @@ export class VolumeLines implements ClipExtras {
 
   /** Where the clip of a row is on screen, up and down. */
   areaOf(row: Row): LineArea {
-    return clipAreaOf(RULER_HEIGHT - this.timeline.scrollY + row.top, row);
+    return soundAreaOf(clipAreaOf(RULER_HEIGHT - this.timeline.scrollY + row.top, row));
   }
 
   /** The line as it shows: what is tried, and what a drag shows on top. */

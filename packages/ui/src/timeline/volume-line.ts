@@ -17,10 +17,13 @@ import type { ClipBox } from "./model.ts";
 
 export const VOLUME_PATH = "audio.volume";
 
-/** A clip lower than this has no line: there is no room to point at it. */
-export const VOLUME_LINE_MIN_HEIGHT = 28;
-/** How far from the line, up or down, the pointer is on it. */
-export const LINE_REACH = 4;
+/** A waveform lower than this has no line: there is no room to point at it. */
+export const VOLUME_LINE_MIN_HEIGHT = 20;
+/**
+ * How far from the line, up or down, the pointer is on it. No more than this: at 0 dB it is close to
+ * the middle of the clip, where people take the clip itself to move it.
+ */
+export const LINE_REACH = 3;
 /** How far from a key the pointer is on it. */
 export const KEY_REACH = 6;
 /** Half the size of the mark of a key. */
@@ -38,7 +41,7 @@ export const ADD_KEY_MODIFIER: "mod" | "alt" = "mod";
 export const addsKey = (pointer: Pick<Pointer, "mod" | "alt">): boolean =>
   pointer[ADD_KEY_MODIFIER];
 
-/** Where a clip is on screen, in pixels: what the line is drawn in. */
+/** Where the waveform of a clip is on screen, in pixels: what the line is drawn in. */
 export interface LineArea {
   readonly top: number;
   readonly height: number;

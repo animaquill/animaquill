@@ -153,6 +153,7 @@ import {
   edgesOf,
   firstEndingAfter,
   forEachBetween,
+  NAME_BAND,
   isInsideClip,
   joinAt,
   rowAt,
@@ -181,7 +182,7 @@ const TOUCH_EDGE_REACH = 16;
  * How far down from the top of a clip its transitions at the edges are, as blocks with their
  * names. Below it the clip is the clip.
  */
-export const TRANSITION_BAND = 16;
+export const TRANSITION_BAND = NAME_BAND;
 /** How far down the handles of transitions reach: the height they show at, as fades had them. */
 const HANDLE_REACH = 10;
 const SNAP_REACH = 8;

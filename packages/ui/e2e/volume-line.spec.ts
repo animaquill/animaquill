@@ -102,8 +102,11 @@ async function clipBox(page: Page) {
   return box;
 }
 
-/** Where 0 dB is on the clip, a third from the top of it (with room of 3 pixels at each end). */
-const unityY = (box: { y: number; height: number }) => box.y + 3 + (box.height - 6) / 3;
+/** The band with the name of the clip, over its waveform. */
+const BAND = 16;
+/** Where 0 dB is, a third from the top of the waveform (with room of 3 pixels at each end). */
+const unityY = (box: { y: number; height: number }) =>
+  box.y + BAND + 3 + (box.height - BAND - 6) / 3;
 
 const volumeField = (page: Page) =>
   content(page, "properties").getByRole("spinbutton", { name: "音量" });
