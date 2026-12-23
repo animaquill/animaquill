@@ -1229,7 +1229,6 @@ function Surface({
         <DropStatus editor={editor} />
         <ClipNameBox editor={editor} />
         <KeyList area={lanes} />
-        <ClipNameBox editor={editor} />
         {model.boxes.size === 0 && <p className={styles.hint}>{t("timeline.emptyHint")}</p>}
         <div
           ref={playhead}
