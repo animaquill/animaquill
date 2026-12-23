@@ -155,7 +155,9 @@ interface Range {
 }
 
 /** Where each of the words with a moment is, one after another. One that is not there is nowhere. */
-function spokenRanges(content: TextContent): readonly (Range & { readonly index: number })[] {
+export function spokenRanges(
+  content: Pick<TextContent, "text" | "words">,
+): readonly (Range & { readonly index: number })[] {
   const ranges: (Range & { index: number })[] = [];
   let from = 0;
   (content.words ?? []).forEach(({ text }, index) => {

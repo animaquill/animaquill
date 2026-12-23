@@ -7,7 +7,13 @@ import {
   type EffectMedia,
   type EffectSpec,
 } from "./effects.ts";
-import { cannotHaveKeys, isAnimation, specValueProblem, CAPTION_TRACK_PATHS, isPathAmong } from "./properties.ts";
+import {
+  cannotHaveKeys,
+  isAnimation,
+  specValueProblem,
+  CAPTION_TRACK_PATHS,
+  isPathAmong,
+} from "./properties.ts";
 import { add, compare, parseTime, type Rational } from "./time.ts";
 import {
   TIMED_KINDS,

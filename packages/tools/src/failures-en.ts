@@ -138,6 +138,9 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
     `Section ${section} is the last one and ends where the timeline ends: section.update changes its duration.`,
   "range-backwards": ({ path, from, to }) =>
     `${path} goes from ${from} to ${to}: a stretch has to start before it ends.`,
+  "one-of": ({ paths }) => `Exactly one of ${paths.join(" and ")} says what to do.`,
+  "linked-text": ({ clip }) =>
+    `The text of ${clip} is from the string tables, for every language: it cannot be put together with another. clip.update can give it a text of its own.`,
   "range-outside": ({ path, to, length }) =>
     `${path} ${to} is past the end of the timeline, which is ${length} seconds long: a stretch has to be within it.`,
 };
@@ -210,7 +213,9 @@ export const FAILURE_TEXTS: Texts = {
           : media === "picture"
             ? `This is an effect of pictures: it goes on clips on video tracks, not on a clip on ${an(trackKind)} track; sound takes eq, compressor, limiter and reverb.`
             : `${an(trackKind, true)} track takes no effects: only audio tracks (track) and clips on video and audio tracks have them.`
-        : `${an(trackKind, true)} track cannot have joins; joins go between clips on video and audio tracks.`,
+        : holds === "caption"
+          ? `That clip is no caption: it is ${an(sourceKind ?? "other")} clip on ${an(trackKind)} track, and captions are text clips on tracks of captions.`
+          : `${an(trackKind, true)} track cannot have joins; joins go between clips on video and audio tracks.`,
   overlap: ({ clips, moved }) =>
     moved
       ? `Clips would land on the same place: ${clips.map((clip) => clip.id).join(", ")}; moved clips cannot overlap each other.`
@@ -219,10 +224,24 @@ export const FAILURE_TEXTS: Texts = {
     `Clips ${clips.map((clip) => clip.id).join(", ")} are in the time that would be taken out, on tracks ${tracks.join(", ")}, which move with it: nothing moved. rippleTracks without those tracks leaves them where they are.`,
   "would-vanish": ({ clips }) =>
     `Clips ${clips.map((clip) => clip.id).join(", ")} would get shorter than one frame along with the speed: nothing changed. A slower speed works, or making them longer or removing them first, or rippleTracks without their tracks.`,
+  "caption-overlap": ({ overlaps, count }) => {
+    const pairs = overlaps.map(
+      ({ first, second, by }) =>
+        `${first.id} ${JSON.stringify(first.text)} and ${second.id} ${JSON.stringify(second.text)} by ${by} s`,
+    );
+    const more = count > overlaps.length ? `; and ${count - overlaps.length} more` : "";
+    return `Captions of one track would overlap: ${pairs.join("; ")}${more}. Nothing gets cut short by itself.`;
+  },
+  "text-not-found": ({ find }) =>
+    `No caption that this is about has ${JSON.stringify(find)} in it; texts are compared as they are written, and those from the string tables are not looked at.`,
+  "not-subtitles": () =>
+    'Nothing in there reads as a subtitle: SRT and WebVTT have lines such as "00:00:01,000 --> 00:00:03,500" with the text below.',
   "not-adjacent": ({ from, to, why }) =>
-    why === "tracks"
-      ? `Clips ${from} and ${to} are on different tracks: a join needs both on one track.`
-      : `There is a gap between clips ${from} and ${to}: a join needs the second to start where the first ends.`,
+    why === "captions"
+      ? `Captions ${from} and ${to} do not follow each other on one track.`
+      : why === "tracks"
+        ? `Clips ${from} and ${to} are on different tracks: a join needs both on one track.`
+        : `There is a gap between clips ${from} and ${to}: a join needs the second to start where the first ends.`,
   "last-section": ({ timeline }) => `Timeline ${timeline} needs at least one section.`,
   "source-start": ({ clip }) =>
     `Clip ${clip} would start before what it shows starts: trim its start to a later time.`,

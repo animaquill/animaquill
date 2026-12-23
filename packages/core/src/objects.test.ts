@@ -1,4 +1,12 @@
-import { BUILT_IN_PROPERTIES, CLIP_SOUND, CLIP_VISUAL, SCENE_VISUAL, createProject, TEXT_STYLE, TEXT_VISUAL } from "@animaquill/schema";
+import {
+  BUILT_IN_PROPERTIES,
+  CLIP_SOUND,
+  CLIP_VISUAL,
+  SCENE_VISUAL,
+  createProject,
+  TEXT_STYLE,
+  TEXT_VISUAL,
+} from "@animaquill/schema";
 import type { ObjectDescriptor, PropertySpec } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import type { ClipState } from "./model.ts";

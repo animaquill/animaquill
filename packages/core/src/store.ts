@@ -10,7 +10,7 @@ import {
 import * as Y from "yjs";
 import { operationOf, type Operation } from "./commands.ts";
 import { beforeAfter, type BeforeAfter } from "./before-after.ts";
-import { Draft, factsTakenBack, type ClipFact, type Step } from "./draft.ts";
+import { Draft, factsTakenBack, type ClipFact, type Step, bondOf, type Bond } from "./draft.ts";
 import { NO_TIDYING, removeEmptiedTracks, type Tidying, type TrackOf } from "./tidy-tracks.ts";
 import {
   CommandError,
@@ -1750,6 +1750,12 @@ export class ProjectStore {
     if (!log || isEmptyLog(log)) return undefined;
     const writes = new WriteTree(this.#written);
     const marks: Marks = new Map();
+    const bonds = new Map<Bond, number>();
+    const numberOf = (bond: Bond): number => {
+      const number = bonds.get(bond) ?? bonds.size;
+      bonds.set(bond, number);
+      return number;
+    };
     const saveEntry = (entry: UndoEntry): SavedEntry => ({
       steps: entry.steps.map((step) => {
         const where = writePathOf(step.patch.path);
@@ -1760,6 +1766,7 @@ export class ProjectStore {
           replaced: this.#saveWritten(step.replaced),
           left: this.#saveWritten(step.left),
           now: this.#saveWritten(writes.at(where)),
+          ...(step.bond && { bond: numberOf(step.bond) }),
         };
       }),
       facts: entry.facts ?? null,
@@ -1854,6 +1861,20 @@ export class ProjectStore {
             marksNow(where);
           }
         }
+        const bonded = new Map<number, Pick<Step, "patch" | "left">[]>();
+        for (const { steps } of [...done, ...undone, ...aside.done, ...aside.undone]) {
+          for (const { patch, left, bond } of steps) {
+            if (bond === undefined) continue;
+            const others = bonded.get(bond) ?? [];
+            bonded.set(bond, others);
+            others.push({ patch, left: this.#readWritten(left) });
+          }
+        }
+        const bonds = new Map([...bonded].map(([bond, steps]) => [bond, bondOf(steps)]));
+        const bondAt = (number: number | undefined): Pick<Step, "bond"> => {
+          const bond = number === undefined ? undefined : bonds.get(number);
+          return bond ? { bond } : {};
+        };
         const serial = this.#serial;
         const toEntry = (saved: SavedEntry, index: number): UndoEntry => ({
           serial: serial + index + 1,
@@ -1864,6 +1885,7 @@ export class ProjectStore {
             inverse: step.inverse,
             replaced: this.#readWritten(step.replaced),
             left: this.#readWritten(step.left),
+            ...bondAt(step.bond),
           })),
           facts: saved.facts ?? undefined,
           danglingBefore: saved.danglingBefore,
@@ -2288,20 +2310,37 @@ export class ProjectStore {
     };
     // Steps that would hand back what a step of these changes wrote, which stays: see `onKept`.
     const held = new Set<Step>();
+    // Steps that belong together stay together.
+    const bonds = new Map<Bond, Step[]>();
+    for (const step of steps) {
+      if (!step.bond) continue;
+      const bonded = bonds.get(step.bond);
+      if (bonded) bonded.push(step);
+      else bonds.set(step.bond, [step]);
+    }
+    const keep = (staying: Set<Step>, step: Step) => {
+      for (const each of (step.bond && bonds.get(step.bond)) ?? [step]) staying.add(each);
+    };
     for (;;) {
       const draft = new Draft(state, origin, written);
       const obstacle: UndoObstacle = stuck.size > 0 ? "inUse" : "changed";
-      const back = steps.filter(
-        (step) => !stuck.has(step) && !held.has(step) && draft.takeBack(step, byKey),
-      );
+      const back = steps.filter((step) => {
+        if (!stuck.has(step) && !held.has(step)) return draft.takeBack(step, byKey);
+        draft.leave(step);
+        return false;
+      });
+      const going = new Set(back);
       // A note goes as a whole: with an answer or other words from somebody else on it, it stays.
       const half = incompleteNotes(draft.state);
       const ofHalf = back.filter(
         ({ patch: { path } }) => path[0] === "notes" && half.has(path[1] ?? ""),
       );
-      const onTop = ofHalf.length > 0 ? ofHalf : onKept(steps, new Set(back));
+      const apart = [...bonds.values()].flatMap((bonded) =>
+        bonded.every((step) => going.has(step)) ? [] : bonded.filter((step) => going.has(step)),
+      );
+      const onTop = ofHalf.length > 0 ? ofHalf : [...onKept(steps, going), ...apart];
       if (onTop.length > 0) {
-        for (const step of onTop) held.add(step);
+        for (const step of onTop) keep(held, step);
         continue;
       }
       const dangling = back.filter(({ patch }) => {
@@ -2320,7 +2359,7 @@ export class ProjectStore {
         const all = new Set(back);
         return { back: all, obstacle, kept: keptOf(all), state: draft.state };
       }
-      for (const step of dangling) stuck.add(step);
+      for (const step of dangling) keep(stuck, step);
     }
   }
 

@@ -13,6 +13,7 @@ import {
   type PropertyValue,
   type Rational,
   type Transition,
+  toSeconds,
 } from "@animaquill/schema";
 import { fail, type Draft } from "./draft.ts";
 import { named, nameOf } from "./failures.ts";
@@ -38,6 +39,9 @@ import {
   timeOf,
   withoutUntil,
 } from "./clip-time.ts";
+import { besideSpan, isCaption, type MomentMap, warpCaption } from "./caption-time.ts";
+import { deepEqual } from "./patch.ts";
+import { divideText, type Said, type TextCut } from "./text/divide.ts";
 
 interface TextWord {
   readonly text: string;
@@ -485,6 +489,46 @@ export function trimClip(
   fitEffects(draft, timeline, clip.id, moved, length);
 }
 
+/**
+ * Moves a caption to where a map of time takes it, see `warpCaption`, with the words of it and what
+ * it shows between its edges at the pace it had. Returns what became of it: one that got shorter
+ * than `least` goes, and one that was that short already stays.
+ */
+export function moveCaption(
+  draft: Draft,
+  timeline: string,
+  clip: ClipState,
+  map: MomentMap,
+  least: Rational = ZERO,
+): "stayed" | "moved" | "resized" | "removed" {
+  const { span, source } = warpCaption(clip, map);
+  const start = clipStart(clip);
+  const length = subtract(span.to, span.from);
+  const was = parseTime(clip.duration);
+  const resized = compare(length, was) !== 0;
+  if (compare(length, was) < 0 && (compare(length, ZERO) <= 0 || compare(length, least) < 0)) {
+    removeClips(draft, timeline, [clip.id]);
+    return "removed";
+  }
+  const path = clipPath(timeline, clip.id);
+  const said = source(clip.source);
+  if (said !== clip.source) draft.set([...path, "source"], said);
+  forEachOverride(draft, timeline, clip.id, (changes, overridePath) => {
+    if (changes.source === undefined) return;
+    const { value, base } = changes.source;
+    const next = { value: source(value), ...(base !== undefined && { base: source(base) }) };
+    if (next.value !== value || next.base !== base) {
+      draft.set([...overridePath, "source"], next);
+    }
+  });
+  const moved = compare(span.from, start) !== 0;
+  // Its end first, as it is where it starts: that way its keys stay on its clock. No joins go
+  // between captions.
+  if (resized) trimClip(draft, timeline, clip, { from: start, to: add(start, length) }, true, {});
+  if (moved) draft.set([...path, "start"], formatTime(span.from));
+  return resized ? "resized" : moved ? "moved" : "stayed";
+}
+
 /** Whether two clips are one after the other on a track, exactly. */
 const nextTo = (from: ClipState | undefined, to: ClipState | undefined, track?: string) =>
   from !== undefined &&
@@ -584,6 +628,11 @@ export function followJoins(
  * the clock of the clip they are in the same place as before, so nothing has to be calculated. The
  * part before keeps the transition at the start and the part after the one at the end, each as long
  * as the part can take, and a join from the clip goes from the part after the cut.
+ *
+ * What a caption says goes to the two parts (`text` "divide"), see `divideText`, also in versions;
+ * a title is whole in both ("keep"). Without it, that goes by the track, so that no cut leaves a
+ * sentence twice. `place` is where in the text people cut, when they picked that. A caption that
+ * was cut goes back to one only as a whole: see `Draft.together`.
  */
 export function splitClip(
   draft: Draft,
@@ -592,10 +641,34 @@ export function splitClip(
   at: Rational,
   rightId: string,
   rightLink?: string,
+  text: "divide" | "keep" = isCaption(timelineOf(draft, timeline), clip) ? "divide" : "keep",
+  place?: number,
+): void {
+  if (text === "keep") cutInTwo(draft, timeline, clip, at, rightId, rightLink);
+  else {
+    const before = subtract(at, clipStart(clip));
+    const cut = {
+      at: add(clipOffset(clip), before),
+      share: toSeconds(before) / toSeconds(parseTime(clip.duration)),
+      ...(place !== undefined && { place }),
+    };
+    draft.together(() => cutInTwo(draft, timeline, clip, at, rightId, rightLink, cut));
+  }
+}
+
+function cutInTwo(
+  draft: Draft,
+  timeline: string,
+  clip: ClipState,
+  at: Rational,
+  rightId: string,
+  rightLink: string | undefined,
+  cut?: TextCut,
 ): void {
   const { enter, exit } = joinsAtEdgesOf(timelineOf(draft, timeline), clip.id);
   const { enter: _enter, offset: _offset, ...rest } = clip;
   const offset = add(clipOffset(clip), subtract(at, clipStart(clip)));
+  const parts = cut && divideText(clip.source, cut);
   const rightLength = subtract(clipEnd(clip), at);
   draft.note({ kind: "cut", clip: clip.id, piece: rightId });
   notesAtCut(draft, timeline, clip.id, at, rightId);
@@ -605,6 +678,7 @@ export function splitClip(
     start: formatTime(at),
     duration: formatTime(rightLength),
     offset: formatTime(offset),
+    ...(parts && { source: parts[1] }),
     ...(rightLink === undefined ? {} : { link: rightLink }),
   });
   for (const [id, join] of Object.entries(timelineOf(draft, timeline).joins ?? {})) {
@@ -614,13 +688,27 @@ export function splitClip(
   const leaving = exit && { exit: { ...exit, from: rightId } };
   fitTransitions(draft, timeline, right, rightLength, "start", leaving);
   // What a version changes goes for both parts, apart from where they are.
-  forEachOverride(draft, timeline, clip.id, (changes, _path, version) => {
+  forEachOverride(draft, timeline, clip.id, (changes, overridePath, version) => {
     const { start: _start, duration: _duration, offset: _changed, ...shared } = changes;
     if (Object.keys(shared).length === 0) return;
     const target = [...timelinePath(timeline), "overrides", version, "clips", rightId];
-    draft.set(target, shared);
+    const { source } = shared;
+    if (!cut || !source) {
+      draft.set(target, shared);
+      return;
+    }
+    // Another language says something else, which gets cut on its own at the same moment.
+    const { place: _place, ...elsewhere } = cut;
+    const says = (said: Said) => ("text" in said ? said.text : undefined);
+    const isSame = deepEqual(says(source.value), says(clip.source));
+    const value = divideText(source.value, isSame ? cut : elsewhere);
+    const base = source.base && divideText(source.base, cut);
+    const of = (side: 0 | 1) => ({ value: value[side], ...(base && { base: base[side] }) });
+    draft.set(target, { ...shared, source: of(1) });
+    draft.set([...overridePath, "source"], of(0));
   });
   const path = clipPath(timeline, clip.id);
+  if (parts && !deepEqual(parts[0], clip.source)) draft.set([...path, "source"], parts[0]);
   const leftLength = subtract(at, clipStart(clip));
   draft.set([...path, "duration"], formatTime(leftLength));
   if (clip.time?.until !== undefined) setTime(draft, timeline, clip, withoutUntil(clip.time));
@@ -670,7 +758,10 @@ export class PieceLinks {
   }
 }
 
-/** Counts the cuts that clearing spans of a track would make, see `PieceLinks`. */
+/**
+ * Counts the cuts that clearing spans of a track would make, see `PieceLinks`. A caption is not
+ * cut, see `cutOut`.
+ */
 export function expectCuts(
   timeline: TimelineState,
   track: string,
@@ -679,6 +770,7 @@ export function expectCuts(
   links: PieceLinks,
 ): void {
   for (const { clip, spans: touched } of clipsInTheWay(timeline, track, spans, moving)) {
+    if (isCaption(timeline, clip)) continue;
     for (const span of touched) expectCut(clip, span, links);
   }
 }
@@ -697,7 +789,8 @@ export type CutOut =
 
 /**
  * Takes away the part of a clip under a span. What comes after a cut is not looked at again. The
- * links of parts after a cut go through `links`.
+ * links of parts after a cut go through `links`. A caption that goes on before and after the span
+ * is not cut: all of it stays on the side where more of it is.
  */
 export function cutOut(
   draft: Draft,
@@ -711,14 +804,15 @@ export function cutOut(
   const { from, to } = spanOf(clip);
   const before = compare(from, span.from) < 0;
   const after = compare(to, span.to) > 0;
-  if (before && after) {
+  if (before && after && isCaption(timelineOf(draft, timeline), clip)) {
+    moveCaption(draft, timeline, clip, besideSpan(clip, span));
+  } else if (before && after) {
     const piece = newId("clip");
     splitClip(draft, timeline, clip, span.to, piece, links.linkFor(clip.link, span.to));
     const left = entryOf(timelineOf(draft, timeline).clips, id) as ClipState;
     trimClip(draft, timeline, left, { from, to: span.from });
     return { kind: "split", piece };
-  }
-  if (before) trimClip(draft, timeline, clip, { from, to: span.from });
+  } else if (before) trimClip(draft, timeline, clip, { from, to: span.from });
   else if (after) trimClip(draft, timeline, clip, { from: span.to, to });
   else {
     removeClips(draft, timeline, [id]);

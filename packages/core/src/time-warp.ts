@@ -18,6 +18,7 @@ import {
   trimClip,
   type Span,
 } from "./clip-edits.ts";
+import { warpCaption } from "./caption-time.ts";
 import { clockRange, loopLength } from "./clip-time.ts";
 import type { Draft } from "./draft.ts";
 import { fail, named } from "./failures.ts";
@@ -302,11 +303,6 @@ export function applyWarp(
   }
 }
 
-interface Word {
-  readonly text: string;
-  readonly time: string;
-}
-
 /** Each word goes to where the moment that it was at goes. */
 function warpWords(
   draft: Draft,
@@ -315,18 +311,11 @@ function warpWords(
   warp: Warp,
   newStart: Rational,
 ): void {
-  const offset = clipOffset(clip);
   const start = clipStart(clip);
-  const warped = <T>(source: T): T => {
-    const { words } = (source ?? {}) as { readonly words?: readonly Word[] };
-    if (!Array.isArray(words)) return source;
-    const next = (words as readonly Word[]).map((word) => {
-      const moment = add(start, subtract(parseTime(word.time), offset));
-      const time = add(subtract(warp.exact(moment), newStart), offset);
-      return { ...word, time: formatTime(most(time, ZERO)) };
-    });
-    return { ...source, words: next };
-  };
+  // Its start goes to a frame, and the words count from there.
+  const { source: warped } = warpCaption(clip, (moment) =>
+    compare(moment, start) === 0 ? newStart : warp.exact(moment),
+  );
   const source = warped(clip.source);
   if (source !== clip.source) draft.set([...clipPath(timeline, clip.id), "source"], source);
   forEachOverride(draft, timeline, clip.id, (changes, path) => {

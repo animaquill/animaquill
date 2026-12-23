@@ -646,8 +646,15 @@
     "wrong-track": {
       "clip": "{{trackKind}} 轨道不能放 {{sourceKind}} 片段",
       "effect": "这一版只有画面能加效果",
-      "join": "字幕轨道不能放衔接转场"
+      "join": "字幕轨道不能放衔接转场",
+      "caption": "这不是字幕：字幕是字幕轨道上的文字"
     },
+    "caption-overlap": {
+      "plain": "字幕会重叠 {{by}} 秒：「{{first}}」和「{{second}}」",
+      "more": "有 {{count}} 处字幕会重叠，第一处差 {{by}} 秒：「{{first}}」和「{{second}}」"
+    },
+    "text-not-found": "字幕里没有「{{find}}」",
+    "not-subtitles": "里面没有认得出的字幕，要是 SRT 或 WebVTT 文件",
     "overlap": {
       "plain": "这里已经有片段了：{{names}}",
       "moved": "片段落在了同一个位置：{{names}}"
@@ -662,7 +669,8 @@
     },
     "not-adjacent": {
       "tracks": "衔接转场的两个片段要在同一条轨道上",
-      "gap": "两个片段之间有空隙，先把它们接上，才能加衔接转场"
+      "gap": "两个片段之间有空隙，先把它们接上，才能加衔接转场",
+      "captions": "只能合并同一条轨道上相邻的字幕"
     },
     "last-section": "时间轴至少要有一个段落",
     "source-start": "已经到内容的开头了：{{name}}",
@@ -770,6 +778,8 @@
       "effect-outside": "效果的生效时间要在片段之内",
       "effect-backwards": "效果的开始要在结束之前",
       "replace-same": "换成的{{kind}}和原来的是同一个：{{id}}",
+      "one-of": "{{paths}} 里要写一个，也只能写一个",
+      "linked-text": "这条字幕的文字来自文字表，不能和别的合成一条：{{clip}}",
       "source-kind": "片段 {{clip}} 是{{sourceKind}}，用不了这种素材：{{asset}}",
       "source-kind-version": "版本 {{version}} 里的片段 {{clip}} 用不了这种素材：{{asset}}",
       "join-one-clip": "衔接转场的两边要是两个片段",
@@ -1738,6 +1748,7 @@
     "openProperties": "展开关键帧",
     "closeProperties": "收起关键帧",
     "joinsRemoved": "{{count}} 个衔接转场两边的片段分开了，衔接转场已删除。撤销可以恢复。",
+    "captionsRemoved": "{{count}} 条字幕整条在去掉的时间里，跟着删除了。撤销可以恢复。",
     "link": "联动",
     "unlink": "取消联动",
     "linkSound": "联动画面和声音",

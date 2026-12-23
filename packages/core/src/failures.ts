@@ -187,6 +187,10 @@ export const InvalidValue = z.discriminatedUnion("rule", [
     from: z.string(),
     to: z.string(),
   }),
+  /** Exactly one of these parameters says what to do. */
+  z.strictObject({ rule: z.literal("one-of"), paths: z.array(z.string()).readonly() }),
+  /** A caption whose text is in a string table cannot be put together with another. */
+  z.strictObject({ rule: z.literal("linked-text"), clip: z.string() }),
   /** A stretch of a timeline ends at its end at the latest. */
   z.strictObject({
     rule: z.literal("range-outside"),
@@ -242,11 +246,12 @@ export const FAILURES = {
   "id-taken": z.strictObject({ kind: FailedKind, id: z.string(), by: FailedKind }),
   /**
    * A track that cannot hold this: a clip of another kind, effects, joins. `media` is what the
-   * effect is for, when it is for the other kind of clip: one of sound on a picture.
+   * effect is for, when it is for the other kind of clip: one of sound on a picture. With `caption`,
+   * a clip there is no caption, which a change of captions is about.
    */
   "wrong-track": z.strictObject({
     trackKind: z.string(),
-    holds: z.enum(["clip", "effect", "join"]),
+    holds: z.enum(["clip", "effect", "join", "caption"]),
     sourceKind: z.string().optional(),
     media: z.enum(["picture", "sound"]).optional(),
   }),
@@ -267,11 +272,30 @@ export const FAILURES = {
   "would-vanish": z.strictObject({
     clips: z.array(z.strictObject({ id: z.string(), name: z.string().optional() })),
   }),
-  /** A join needs two clips next to each other on one track. */
+  /**
+   * Captions of one track that would run into each other, by how many seconds: the first ten, and
+   * how many there are. Each by the id of its clip, or by its place in the parameters, such as
+   * `items.3`, with how its text starts.
+   */
+  "caption-overlap": z.strictObject({
+    overlaps: z.array(
+      z.strictObject({
+        first: z.strictObject({ id: z.string(), text: z.string() }),
+        second: z.strictObject({ id: z.string(), text: z.string() }),
+        by: z.string(),
+      }),
+    ),
+    count: z.number(),
+  }),
+  /** No caption that this is about says that. */
+  "text-not-found": z.strictObject({ find: z.string() }),
+  /** Nothing in there reads as a subtitle of an SRT or WebVTT file. */
+  "not-subtitles": none,
+  /** A join needs two clips next to each other on one track; captions that merge do too. */
   "not-adjacent": z.strictObject({
     from: z.string(),
     to: z.string(),
-    why: z.enum(["tracks", "gap"]),
+    why: z.enum(["tracks", "gap", "captions"]),
   }),
   "last-section": z.strictObject({ timeline: z.string() }),
   /** A clip cannot start before what it shows does. */

@@ -80,6 +80,9 @@ const hyphenated = (mark: TextUnit, before: TextUnit | undefined, after: TextUni
 
 const standsAlone = ({ text }: TextUnit) => WIDE.test(text) || EMOJI.test(text);
 
+/** Whether a character stands alone, as Chinese ones do, and not in a word that spaces go around. */
+export const isWide = (character: string): boolean => WIDE.test(character) || EMOJI.test(character);
+
 /**
  * Whether a line can break before each of these units, which are one line of text. Spaces stay at the
  * end of the line before, and no line starts because of what is only spaces.

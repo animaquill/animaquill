@@ -63,6 +63,10 @@ function invalidValue(t: Translate, params: Params): string {
       });
     case "speed-kind":
       return t(`failures.invalid-value.${rule}`, { name: params.name ?? params.clip });
+    case "one-of":
+      return t("failures.invalid-value.one-of", {
+        paths: (params.paths as readonly string[]).join("、"),
+      });
     case "source-kind":
       return params.version === undefined
         ? t("failures.invalid-value.source-kind", params)
@@ -120,6 +124,20 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
     case "merge-would-break": {
       const which = str(params.holds ?? params.why ?? params.by ?? params.kind);
       return t(`${key}.${which}`, params);
+    }
+    case "caption-overlap": {
+      const [first] = params.overlaps as readonly {
+        readonly first: { readonly text: string };
+        readonly second: { readonly text: string };
+        readonly by: string;
+      }[];
+      const count = Number(params.count);
+      return t(count > 1 ? `${key}.more` : `${key}.plain`, {
+        first: first?.first.text,
+        second: first?.second.text,
+        by: first?.by,
+        count,
+      });
     }
     case "overlap": {
       const names = namesOf(params);

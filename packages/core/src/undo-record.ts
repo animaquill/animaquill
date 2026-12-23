@@ -22,6 +22,11 @@ export interface SavedStep {
   readonly left: SavedWritten;
   /** What the store said was written at the path of the step when this was saved. */
   readonly now: SavedWritten;
+  /**
+   * The same number for the steps of a record that only go back together, see `Draft.together`. Not
+   * there for one that goes on its own, nor in records from before anybody kept this.
+   */
+  readonly bond?: number;
 }
 
 export interface SavedEntry {
@@ -127,7 +132,8 @@ const isStep = (value: unknown): value is SavedStep =>
   isPatch(value.inverse) &&
   isWritten(value.replaced) &&
   isWritten(value.left) &&
-  isWritten(value.now);
+  isWritten(value.now) &&
+  (value.bond === undefined || Number.isInteger(value.bond));
 
 const isPosition = (value: unknown): boolean =>
   isObject(value) &&

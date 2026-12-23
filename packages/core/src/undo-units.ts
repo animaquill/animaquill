@@ -1,4 +1,4 @@
-import type { Step } from "./draft.ts";
+import type { Bond, Step } from "./draft.ts";
 import type { ProjectState } from "./model.ts";
 import { objectKey, objectOfPath } from "./object-of-path.ts";
 import type { Path } from "./structure.ts";
@@ -124,6 +124,21 @@ function askedParts(
   return objects.map(({ number }) => together.of(number));
 }
 
+/** What was bonded goes back only together, however a command comes apart: see `Draft.together`. */
+function withBonds(units: readonly number[], steps: readonly Step[]): readonly number[] {
+  if (!steps.some(({ bond }) => bond)) return units;
+  const together = new Together(steps.length + 1);
+  const first = new Map<Bond, number>();
+  steps.forEach(({ bond }, index) => {
+    if (!bond) return;
+    const unit = units[index] as number;
+    const known = first.get(bond);
+    if (known === undefined) first.set(bond, unit);
+    else together.join(known, unit);
+  });
+  return units.map((unit) => together.of(unit));
+}
+
 /**
  * For each step of a batch, which others it goes back with when only a part of the batch does: those
  * with the same number. Each call of a command counts on its own, and comes apart as the command
@@ -170,5 +185,7 @@ export function unitsOf(
     hasOpen = !isTrack(patch.path);
     if (!hasOpen) next += 1;
   }
-  return units.map((unit, index) => (followers.has(steps[index] as Step) ? FOLLOWS : unit));
+  return withBonds(units, steps).map((unit, index) =>
+    followers.has(steps[index] as Step) ? FOLLOWS : unit,
+  );
 }

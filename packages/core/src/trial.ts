@@ -399,8 +399,15 @@ function isPieceOf(piece: ClipState, whole: ClipState): boolean {
     compare(clipStart(piece), clipStart(whole)) > 0 &&
     compare(clipEnd(piece), clipEnd(whole)) <= 0 &&
     compare(clockZero(piece), clockZero(whole)) === 0 &&
-    deepEqual(piece.source, whole.source)
+    (deepEqual(piece.source, whole.source) || isPartOfText(piece, whole))
   );
+}
+
+/** Whether a clip says a part of what another one said, as the parts of a caption do after a cut. */
+function isPartOfText(piece: ClipState, whole: ClipState): boolean {
+  if (piece.source.kind !== "text" || whole.source.kind !== "text") return false;
+  const [part, all] = [piece.source.text, whole.source.text];
+  return typeof part === "string" && part !== "" && typeof all === "string" && all.includes(part);
 }
 
 /** How far all keys of a property moved, if that is what happened to them. */

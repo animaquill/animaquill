@@ -53,6 +53,8 @@ const RULES: { readonly [R in InvalidValue["rule"]]: Extract<InvalidValue, { rul
   "section-not-last": { rule: "section-not-last", section: "s1" },
   "section-without-length": { rule: "section-without-length", section: "s1" },
   "range-backwards": { rule: "range-backwards", path: "ranges.0", from: "8", to: "6" },
+  "one-of": { rule: "one-of", paths: ["at", "after"] },
+  "linked-text": { rule: "linked-text", clip: "c1" },
   "range-outside": { rule: "range-outside", path: "to", to: "40", length: "30.005" },
 };
 
@@ -91,6 +93,17 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
     code: "would-vanish",
     params: { clips: [{ id: "clip_flash", name: "闪光" }] },
   },
+  "caption-overlap": {
+    code: "caption-overlap",
+    params: {
+      overlaps: [
+        { first: { id: "items.2", text: "你好" }, second: { id: "c1", text: "再见" }, by: "0.3" },
+      ],
+      count: 1,
+    },
+  },
+  "text-not-found": { code: "text-not-found", params: { find: "你好" } },
+  "not-subtitles": { code: "not-subtitles", params: {} },
   "not-adjacent": { code: "not-adjacent", params: { from: "c1", to: "c2", why: "gap" } },
   "last-section": { code: "last-section", params: { timeline: "main" } },
   "source-start": { code: "source-start", params: { clip: "c1", name: "片头" } },

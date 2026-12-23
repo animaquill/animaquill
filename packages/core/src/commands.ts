@@ -1,4 +1,38 @@
-import { Asset, Clip, ClipSource, Duration, Id, KnownProperties, Marker, MediaInfo, ProjectManifest, PropertyPath, PropertyValue, ResourceTags, Time, Track, Transition, TIME_PATTERN, ZERO, add, canHold, cannotHaveKeys, compare, findTransition, formatTime, isSupported, mediaOfTrack, newId, normalizeTime, parseTime, subtract, TIMED_KINDS, CAPTION_TRACK_PATHS, isAnimation, isRetiredProperty } from "@animaquill/schema";
+import {
+  Asset,
+  Clip,
+  ClipSource,
+  Duration,
+  Id,
+  KnownProperties,
+  Marker,
+  MediaInfo,
+  ProjectManifest,
+  PropertyPath,
+  PropertyValue,
+  ResourceTags,
+  Time,
+  Track,
+  Transition,
+  TIME_PATTERN,
+  ZERO,
+  add,
+  canHold,
+  cannotHaveKeys,
+  compare,
+  findTransition,
+  formatTime,
+  isSupported,
+  mediaOfTrack,
+  newId,
+  normalizeTime,
+  parseTime,
+  subtract,
+  TIMED_KINDS,
+  CAPTION_TRACK_PATHS,
+  isAnimation,
+  isRetiredProperty,
+} from "@animaquill/schema";
 import { z } from "zod";
 import {
   assertFree,
@@ -22,6 +56,29 @@ import {
   type JoinedEdges,
   type Span,
 } from "./clip-edits.ts";
+import {
+  CaptionAdd,
+  CaptionFromScript,
+  CaptionImport,
+  CaptionMerge,
+  CaptionReplace,
+  CaptionShift,
+  CaptionSplit,
+  CaptionUpdate,
+  CaptionsAdded,
+  CaptionsChanged,
+  CaptionsImported,
+  CaptionsMade,
+  CaptionsMoved,
+  addCaptions,
+  captionsFromScript,
+  importCaptions,
+  mergeCaptions,
+  replaceInCaptions,
+  shiftCaptions,
+  splitCaption,
+  updateCaptions,
+} from "./caption-edits.ts";
 import { fail, type Draft } from "./draft.ts";
 import { formatFailure, nameOf, named, type FailureCode } from "./failures.ts";
 import {
@@ -189,6 +246,7 @@ export type OperationGroup =
   | "timeline"
   | "track"
   | "clip"
+  | "text"
   | "transition"
   | "effect"
   | "property"
@@ -315,13 +373,15 @@ const RippledFields = {
   moved: z.array(Id).readonly().optional(),
   ...JoinsRemoved,
   sectionsRemoved: z.array(Id).readonly().optional(),
+  captionsRemoved: z.array(Id).readonly().optional(),
 };
 
 /** What a ripple edit says it did: only what there is of it. */
-const rippled = ({ moved, joinsRemoved, sectionsRemoved }: Rippled) => ({
+const rippled = ({ moved, joinsRemoved, sectionsRemoved, captionsRemoved }: Rippled) => ({
   ...(moved.length > 0 && { moved }),
   ...apart(joinsRemoved),
   ...(sectionsRemoved.length > 0 && { sectionsRemoved }),
+  ...(captionsRemoved.length > 0 && { captionsRemoved }),
 });
 
 /** Keys that gave way to keys that `retimeKeys` put where they were, by property. */
@@ -1703,12 +1763,14 @@ export const OPERATIONS = [
       const span = { from: parseTime(from), to: parseTime(to) };
       checkSpan(target, span, "from", "to");
       const together = joinsTogether(target);
-      const lifted = liftSpan(draft, timeline, span, tracks);
+      const lifted = liftSpan(draft, timeline, span, tracks, ripple ? "leave" : "lift");
       const apartNow = followJoins(draft, timeline, together);
       if (!ripple) return { ...lifted, ...apart(apartNow) };
       const closed = closeGaps(draft, timeline, [span], tracks);
       const joinsRemoved = [...apartNow, ...closed.joinsRemoved];
-      return { ...lifted, ...rippled({ ...closed, joinsRemoved }) };
+      // Captions in there were asked to go like everything else in there.
+      const removed = [...lifted.removed, ...closed.captionsRemoved];
+      return { ...lifted, removed, ...rippled({ ...closed, joinsRemoved, captionsRemoved: [] }) };
     },
     {
       group: "timeline",
@@ -2109,6 +2171,7 @@ export const OPERATIONS = [
             moved: [],
             joinsRemoved: union(({ joinsRemoved }) => joinsRemoved),
             sectionsRemoved: union(({ sectionsRemoved }) => sectionsRemoved),
+            captionsRemoved: union(({ captionsRemoved }) => captionsRemoved),
           }),
         };
         return Object.keys(told).length > 0 ? told : undefined;
@@ -2387,6 +2450,95 @@ export const OPERATIONS = [
       group: "property",
       result: z.strictObject({ renamed: z.number() }),
       failures: ["not-found", "invalid-value", "path-taken", "not-animatable"],
+    },
+  ),
+
+  /**
+   * Captions: clips with text on a track of captions. Everything that clips have works on them as
+   * well; these are for many at once, for cutting and merging by what they say, and for files.
+   */
+  define(
+    "caption.add",
+    "一次加一条或多条字幕；不写 end 就到下一条开头，最后一条按字数给时长；没有字幕轨道就新建一条，replace 为 true 时先清掉这段时间里原有的字幕。",
+    CaptionAdd,
+    addCaptions,
+    {
+      group: "text",
+      result: CaptionsAdded,
+      failures: ["not-found", "invalid-value", "wrong-track", "caption-overlap"],
+    },
+  ),
+  define(
+    "caption.update",
+    "一次改多条字幕的文字、第二语言、开始和结束时间，一起校验，两条可以互换时间。",
+    CaptionUpdate,
+    updateCaptions,
+    {
+      group: "text",
+      result: Nothing,
+      failures: ["not-found", "invalid-value", "wrong-track", "caption-overlap"],
+      separable: ({ items }) => items.map(({ id }) => id),
+    },
+  ),
+  define(
+    "caption.split",
+    "把一条字幕拆成两条，字分给两边：at 按时刻，after 按在哪几个字后面断开。",
+    CaptionSplit,
+    splitCaption,
+    {
+      group: "text",
+      result: Made,
+      failures: ["not-found", "invalid-value", "wrong-track", "text-not-found"],
+    },
+  ),
+  define("caption.merge", "把同一条轨道上相邻的几条字幕合成一条。", CaptionMerge, mergeCaptions, {
+    group: "text",
+    result: Made,
+    failures: ["not-found", "invalid-value", "wrong-track", "not-adjacent"],
+  }),
+  define(
+    "caption.shift",
+    "把一条字幕轨道上的字幕整体提前或推后；from、to 只移在这段时间里开始的。",
+    CaptionShift,
+    shiftCaptions,
+    {
+      group: "text",
+      result: CaptionsMoved,
+      failures: ["not-found", "invalid-value", "wrong-track", "caption-overlap"],
+    },
+  ),
+  define(
+    "caption.replace",
+    "在字幕里查找替换文字；不写 track 就是全部字幕轨道，in 只改原文或只改第二语言。",
+    CaptionReplace,
+    replaceInCaptions,
+    {
+      group: "text",
+      result: CaptionsChanged,
+      failures: ["not-found", "wrong-track", "text-not-found"],
+      separable: () => "objects",
+    },
+  ),
+  define(
+    "caption.import",
+    "导入 SRT 或 WebVTT 字幕；互相重叠的放到另一条字幕轨道，认不出的条目跳过并说明。",
+    CaptionImport,
+    importCaptions,
+    {
+      group: "text",
+      result: CaptionsImported,
+      failures: ["not-found", "invalid-value", "wrong-track", "caption-overlap", "not-subtitles"],
+    },
+  ),
+  define(
+    "caption.fromScript",
+    "把一篇文稿按标点和长度拆成字幕，按字数铺满一段时间。",
+    CaptionFromScript,
+    captionsFromScript,
+    {
+      group: "text",
+      result: CaptionsMade,
+      failures: ["not-found", "invalid-value", "wrong-track", "caption-overlap"],
     },
   ),
 

@@ -96,6 +96,66 @@ export interface Step {
   readonly replaced: Written;
   /** What it left there. As long as that is still there, the step is free to go back. */
   readonly left: Written;
+  /** Steps that only go back together, see `Draft.together`. */
+  readonly bond?: Bond;
+}
+
+/** What steps that belong together left at each path that they wrote, by the path. */
+export type Bond = Map<string, { readonly path: Path; readonly left: Written }>;
+
+/** Adds what a step left to its bond. `writes` has that step on top, and all before it. */
+function addToBond(bond: Bond, where: Path, left: Written, writes: WriteTree): void {
+  bond.set(JSON.stringify(where), { path: where, left });
+  // A write inside what another step wrote, or around it, is part of what is there now.
+  for (const [key, { path: other }] of bond) {
+    const [short, long] = other.length < where.length ? [other, where] : [where, other];
+    if (short.every((part, index) => part === long[index])) {
+      bond.set(key, { path: other, left: writes.at(other) });
+    }
+  }
+}
+
+/** The bond of steps that were saved, in the order they were made. */
+export function bondOf(steps: readonly Pick<Step, "patch" | "left">[]): Bond {
+  const bond: Bond = new Map();
+  const writes = new WriteTree();
+  for (const { patch, left } of steps) {
+    const where = writePathOf(patch.path);
+    writes.put(where, left);
+    addToBond(bond, where, left, writes);
+  }
+  return bond;
+}
+
+const TIMES: ReadonlySet<string> = new Set(["start", "duration", "offset"]);
+
+/** A path with the times of a clip as one: half of them going back would put it over its other part. */
+const stayPathOf = (where: Path): Path =>
+  where.at(-3) === "clips" && TIMES.has(where.at(-1) ?? "")
+    ? [...where.slice(0, -1), "duration"]
+    : where;
+
+const prefixesOf = (path: Path): readonly string[] =>
+  path.map((_, index) => JSON.stringify(path.slice(0, index + 1)));
+
+/** Paths of which whatever was written at them, above them or below them before has to stay. */
+class Staying {
+  readonly #at = new Set<string>();
+  readonly #above = new Set<string>();
+
+  add(where: Path): void {
+    const prefixes = prefixesOf(stayPathOf(where));
+    this.#at.add(prefixes.at(-1) ?? "");
+    for (const prefix of prefixes) this.#above.add(prefix);
+  }
+
+  has(where: Path): boolean {
+    if (this.#at.size === 0) return false;
+    const prefixes = prefixesOf(stayPathOf(where));
+    return (
+      this.#above.has(prefixes.at(-1) ?? "") || prefixes.some((prefix) => this.#at.has(prefix))
+    );
+  }
 }
 
 /**
@@ -113,6 +173,11 @@ export class Draft {
   readonly #carried = new Set<Step>();
   #isCarrying = false;
   #facts: ClipFact[] | undefined = [];
+  #bond: Bond | undefined;
+  /** For bonds that steps were taken back of here: whether they may, and the bond of doing them again. */
+  readonly #bonds = new Map<Bond, Bond | undefined>();
+  /** Where steps that belong together stay, see `leave`. */
+  readonly #staying = new Staying();
 
   /** Who is asking. */
   readonly origin: string;
@@ -226,17 +291,69 @@ export class Draft {
    * away, or there would be a clip with nothing but that field. Returns whether it went. See
    * `Written`. With `byKey` what it did to keyframes also goes from under what was done to other
    * ones of the property since.
+   *
+   * Steps that belong together go back only while what all of them left is still there. When they
+   * stay, so does what the same change wrote there before them: all of a change is one write, so
+   * nothing else tells that it was written over. Without that, the half of a sentence that stays
+   * would be next to the whole of it again.
    */
-  takeBack({ patch, inverse, replaced, left }: Step, byKey = false): boolean {
-    if (wholesAbove(patch.path).some((path) => getIn(this.state, path) === undefined)) return false;
-    if (sameWrites(this.#writes.at(writePathOf(patch.path)), left)) {
-      this.#record(inverse, replaced);
-      return true;
+  takeBack(step: Step, byKey = false): boolean {
+    const { patch, inverse, replaced, left, bond } = step;
+    const where = writePathOf(patch.path);
+    const stays =
+      this.#staying.has(where) ||
+      wholesAbove(patch.path).some((path) => getIn(this.state, path) === undefined);
+    if (stays || !sameWrites(this.#writes.at(where), left)) {
+      const keys = byKey && !stays && !bond ? this.#withoutKeysOf(patch, inverse) : undefined;
+      if (keys) this.set(patch.path, keys);
+      else this.leave(step);
+      return keys !== undefined;
     }
-    const keys = byKey ? this.#withoutKeysOf(patch, inverse) : undefined;
-    if (!keys) return false;
-    this.set(patch.path, keys);
+    let again: Bond | undefined;
+    if (bond) {
+      if (!this.#bonds.has(bond)) {
+        const free = [...bond.values()].every(
+          (each) =>
+            !this.#staying.has(each.path) && sameWrites(this.#writes.at(each.path), each.left),
+        );
+        this.#bonds.set(bond, free ? new Map() : undefined);
+      }
+      again = this.#bonds.get(bond);
+      if (!again) {
+        this.leave(step);
+        return false;
+      }
+    }
+    this.#record(inverse, replaced, again);
     return true;
+  }
+
+  /**
+   * Says that a step stays, while steps are taken back from the last one on. What belongs together
+   * with it does too, and what was written there before any of them.
+   */
+  leave({ patch, bond }: Step): void {
+    const where = writePathOf(patch.path);
+    if (this.#staying.has(where)) this.#staying.add(where);
+    if (!bond) return;
+    this.#bonds.set(bond, undefined);
+    for (const { path } of bond.values()) this.#staying.add(path);
+  }
+
+  /**
+   * The steps that `run` takes only go back together: somebody who changes a part of what they wrote
+   * keeps all of it. Two halves of a sentence are like that. Taking back only one of them would
+   * leave its words twice, or nowhere. Doing them again is the same.
+   */
+  together<T>(run: () => T): T {
+    // Part of what goes together already.
+    if (this.#bond) return run();
+    this.#bond = new Map();
+    try {
+      return run();
+    } finally {
+      this.#bond = undefined;
+    }
   }
 
   /** A property as it is, without what a step did to its keys, where nobody changed those since. */
@@ -252,7 +369,7 @@ export class Draft {
     return merged.value;
   }
 
-  #record(patch: Patch, by: Written): void {
+  #record(patch: Patch, by: Written, bond = this.#bond): void {
     const { path } = patch;
     const standing = isStanding(path);
     const before = getIn(this.state, path);
@@ -269,9 +386,12 @@ export class Draft {
     else this.#mutator.apply(patch);
     const left = this.#isCarrying ? replaced : by;
     if (!this.#isCarrying) this.#writes.put(where, left);
-    const step = { patch, inverse, replaced, left };
+    // What only keeps up with a change is not of it, so it is of no bond either.
+    const own = this.#isCarrying ? undefined : bond;
+    const step = { patch, inverse, replaced, left, ...(own && { bond: own }) };
     this.#steps.push(step);
     if (this.#isCarrying) this.#carried.add(step);
+    if (own) addToBond(own, where, left, this.#writes);
   }
 
   /**

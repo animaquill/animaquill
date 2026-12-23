@@ -89,6 +89,14 @@
 - 命令做了文档看不出来的事（切割、时钟移动、移动片段）时用 `draft.note` 说明，`Trial` 从 `store.change` 读。
 - `movedFrom` 只给用户用，只能指向同一批里移走的片段。
 
+## 文字和字幕
+
+- 标题和字幕是同一种来源 `text`，在视频轨上是标题，在字幕轨上是字幕，样子都是 `text.*` 属性。
+- 字幕轨的样式和动画只在两处继承：画的时候（`src/text/inherit.ts` 的 `inherited`）和“没写时是什么”（`valueWithout` 的轨道参数）。`effectiveProperties` 和一切改片段的代码只看条目自己的，把轨道的值混进去会把它写死在条目上；字幕离开字幕轨（`clip.move`）时才写到条目上。
+- 断行和每个字的位置只有 `src/text/layout.ts` 一份（纯函数，世界单位，字宽由调用方量）：画、手柄、打字、报给 AI 都用它，不在别处再算，否则看到的和点到的对不上。随时间变的字重、字距用 `keep` 保留原来的行和框。
+- 波纹剪辑不被字幕挡住：字幕跟着时间走，变短或整条删掉，结果写 `captionsRemoved`。
+- 切开、合并字幕时，一条里少掉的字在另一条里，这几步同一个 `bond`：撤销要退一起退（`undo-units.ts` 把它们并成一处），有一步退不动就整组留着（`Draft.leave`），否则丢字或重复。改这里要跑 `caption-undo.test.ts`。
+
 ## 声音
 
 片段和轨道的音量、声像在 `src/mix-plan.ts`，声音的转场在 `src/sound-fades.ts`。怎么求值见 `packages/audio/CLAUDE.md`。

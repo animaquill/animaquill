@@ -1,0 +1,406 @@
+import { describe, expect, it } from "vitest";
+import {
+  done,
+  inEnglish,
+  main,
+  run,
+  said,
+  textOf,
+  withCaptions,
+  wordsOf,
+} from "./caption-support.ts";
+import { subtitlesOf } from "./caption-edits.ts";
+import { writeSubtitles } from "./text/subtitles.ts";
+import type { ProjectStore } from "./store.ts";
+
+const failure = (store: ProjectStore, type: string, params: object): any => {
+  const before = main(store);
+  const outcome = run(store, type, params);
+  if (outcome.ok) throw new Error("It went through");
+  // All or nothing.
+  expect(main(store)).toEqual(before);
+  return outcome.error;
+};
+
+const captionTracks = (store: ProjectStore) =>
+  Object.values(main(store).tracks).flatMap((track) => (track.kind === "caption" ? [track] : []));
+
+describe("caption.add", () => {
+  it("ends each where the next one starts, and gives the last one time to be read", () => {
+    const store = withCaptions([["old", "20", "2", "后面的"]]);
+    done(store, "caption.add", {
+      items: [
+        { start: "1", text: "一二三四五" },
+        { start: "3", end: "4", text: "有结束", second: "ends" },
+        { start: "6", text: "一二三四五六七八九十一" },
+      ],
+    });
+    expect(said(store)).toEqual([
+      "1+2 一二三四五",
+      "3+1 有结束 | ends",
+      "6+2.4 一二三四五六七八九十一",
+      "20+2 后面的",
+    ]);
+  });
+
+  it("makes a track that looks like captions where there is none, all in one step", () => {
+    const store = withCaptions([]);
+    done(store, "track.remove", { track: "C1" });
+    const before = main(store);
+    const { track } = done(store, "caption.add", { items: [{ start: "0", text: "你好" }] });
+    expect(captionTracks(store).map(({ id }) => id)).toEqual([track]);
+    expect(captionTracks(store)[0]?.properties).toMatchObject({ "text.stroke.color": "#000000" });
+    store.undo();
+    expect(main(store)).toEqual(before);
+  });
+
+  it("says every overlap at once, and lines up what is only rounding", () => {
+    const store = withCaptions([["old", "5", "2", "已经有的"]]);
+    const error = failure(store, "caption.add", {
+      items: [
+        { start: "0", end: "2", text: "一" },
+        { start: "1", end: "3", text: "二" },
+        { start: "6", end: "8", text: "三" },
+      ],
+    });
+    expect(error).toMatchObject({
+      code: "caption-overlap",
+      params: {
+        count: 2,
+        overlaps: [
+          { first: { id: "items.0", text: "一" }, second: { id: "items.1", text: "二" }, by: "1" },
+          { first: { id: "old" }, second: { id: "items.2" }, by: "1" },
+        ],
+      },
+    });
+    done(store, "caption.add", {
+      items: [
+        { start: "0", end: "2.04", text: "一" },
+        { start: "2", end: "3", text: "二" },
+        { start: "6.98", end: "8", text: "三" },
+      ],
+    });
+    expect(said(store)).toEqual(["0+2 一", "2+1 二", "5+2 已经有的", "7+1 三"]);
+  });
+
+  it("replaces what is there when asked to", () => {
+    const store = withCaptions([
+      ["a", "0", "2", "旧一"],
+      ["b", "2", "2", "旧二"],
+      ["c", "4", "2", "旧三"],
+    ]);
+    const result = done(store, "caption.add", {
+      replace: true,
+      items: [{ start: "1", end: "4", text: "新的" }],
+    });
+    expect(said(store)).toEqual(["0+1 旧一", "1+3 新的", "4+2 旧三"]);
+    expect(result.captionsRemoved).toEqual(["b"]);
+  });
+
+  it("takes only a track of captions, and no end before the start", () => {
+    const store = withCaptions([]);
+    const items = [{ start: "3", end: "2", text: "一" }];
+    expect(failure(store, "caption.add", { items }).params).toMatchObject({
+      rule: "end-before-start",
+    });
+    expect(failure(store, "caption.add", { track: "V1", items }).code).toBe("wrong-track");
+  });
+
+  it("takes a thousand at once, in one step", () => {
+    const store = withCaptions([]);
+    const items = Array.from({ length: 1000 }, (_, i) => ({ start: String(i), text: `第${i}句` }));
+    expect(done(store, "caption.add", { items }).ids).toHaveLength(1000);
+    store.undo();
+    expect(said(store)).toEqual([]);
+  });
+});
+
+describe("caption.update", () => {
+  const two = () =>
+    withCaptions([
+      ["a", "0", "2", "一"],
+      ["b", "2", "2", "二"],
+    ]);
+
+  it("changes many at once, and two can change places", () => {
+    const store = two();
+    done(store, "caption.update", {
+      items: [
+        { id: "a", start: "2", end: "4", second: "one" },
+        { id: "b", start: "0", end: "2", text: "贰" },
+      ],
+    });
+    expect(said(store)).toEqual(["0+2 贰", "2+2 一 | one"]);
+    done(store, "caption.update", { items: [{ id: "a", second: "" }] });
+    expect(said(store)).toEqual(["0+2 贰", "2+2 一"]);
+  });
+
+  it("keeps the moments of words that are still there", () => {
+    const words = [
+      { text: "你好", time: "0" },
+      { text: "世界", time: "1" },
+    ];
+    const store = withCaptions([["a", "0", "2", "你好世界", { words }]]);
+    done(store, "caption.update", { items: [{ id: "a", text: "你好地球" }] });
+    expect(wordsOf(main(store).clips["a"])).toEqual([words[0]]);
+  });
+
+  it("changes nothing when one of them cannot be", () => {
+    const store = two();
+    const items = [
+      { id: "b", text: "改了" },
+      { id: "a", end: "3" },
+    ];
+    expect(failure(store, "caption.update", { items }).code).toBe("caption-overlap");
+    expect(failure(store, "caption.update", { items: [{ id: "x", text: "" }] }).code).toBe(
+      "not-found",
+    );
+  });
+});
+
+describe("caption.split and caption.merge", () => {
+  it("cut after some characters, at the moment that goes with them", () => {
+    const store = withCaptions([["a", "0", "4", "一二三四"]]);
+    done(store, "caption.split", { clip: "a", after: "一" });
+    expect(said(store)).toEqual(["0+1 一", "1+3 二三四"]);
+  });
+
+  it("cut where a word is said when words have moments", () => {
+    const words = [
+      { text: "一二", time: "0" },
+      { text: "三四", time: "3" },
+    ];
+    const store = withCaptions([["a", "10", "4", "一二三四", { words }]]);
+    const { id } = done(store, "caption.split", { clip: "a", after: "一二" });
+    expect(said(store)).toEqual(["10+3 一二", "13+1 三四"]);
+    // The second half reads its words on its own clock, which went on from the cut.
+    const right = main(store).clips[id];
+    expect(right?.offset).toBe("3");
+    expect(wordsOf(right)).toEqual([words[1]]);
+  });
+
+  it("say what cannot be cut", () => {
+    const store = withCaptions([["a", "0", "4", "一二三四"]]);
+    const error = (params: object) => failure(store, "caption.split", { clip: "a", ...params });
+    expect(error({}).params.rule).toBe("one-of");
+    expect(error({ at: "1", after: "一" }).params.rule).toBe("one-of");
+    expect(error({ after: "五" }).code).toBe("text-not-found");
+    expect(error({ after: "四" }).params.rule).toBe("cut-outside");
+    expect(error({ at: "4" }).params.rule).toBe("cut-outside");
+  });
+
+  it("give back what was cut when it is merged, also what a version says", () => {
+    const words = [
+      { text: "今天", time: "0" },
+      { text: "讲黑洞", time: "1" },
+      { text: "很重", time: "2.5" },
+    ];
+    const store = withCaptions(
+      [["a", "5", "4", "今天讲黑洞，很重", { words, second: "Black holes, heavy" }]],
+      [],
+      { a: { text: "Today it is black holes" } },
+    );
+    const was = main(store).clips["a"];
+    const { id } = done(store, "caption.split", { clip: "a", at: "7" });
+    done(store, "caption.merge", { clips: [id, "a"] });
+    expect(main(store).clips["a"]).toEqual(was);
+    expect(Object.keys(main(store).clips)).toEqual(["a"]);
+    expect(inEnglish(store)["a"].text).toBe("Today it is black holes");
+  });
+
+  it("have a word of the second language once again that was too short to cut", () => {
+    const store = withCaptions([["a", "0", "6", "你好世界朋友们", { second: "Hello!" }]]);
+    const { id } = done(store, "caption.split", { clip: "a", at: "3" });
+    const { id: third } = done(store, "caption.split", { clip: id, at: "4" });
+    expect(said(store).every((line) => line.endsWith("| Hello!"))).toBe(true);
+    done(store, "caption.merge", { clips: ["a", id, third] });
+    expect(said(store)).toEqual(["0+6 你好世界朋友们 | Hello!"]);
+  });
+
+  it("keep a word that is there twice because people wrote it twice", () => {
+    const store = withCaptions([
+      ["a", "0", "2", "你好", { second: "Hello!" }],
+      ["b", "2", "2", "你好啊", { second: "Hello!" }],
+      ["c", "10", "2", "多谢大家", { second: "谢谢" }],
+    ]);
+    done(store, "caption.merge", { clips: ["a", "b"] });
+    const { id } = done(store, "caption.split", { clip: "c", at: "11" });
+    done(store, "caption.merge", { clips: ["c", id] });
+    expect(said(store)).toEqual(["0+4 你好你好啊 | Hello! Hello!", "10+2 多谢大家 | 谢谢"]);
+  });
+
+  it("merge several with a gap, and only what is next to each other", () => {
+    const store = withCaptions([
+      ["a", "0", "1", "你好"],
+      ["b", "2", "1", "世界"],
+      ["c", "3", "1", "再见"],
+    ]);
+    const error = failure(store, "caption.merge", { clips: ["a", "c"] });
+    expect(error).toMatchObject({ code: "not-adjacent", params: { why: "captions" } });
+    done(store, "caption.merge", { clips: ["c", "a", "b"] });
+    expect(said(store)).toEqual(["0+4 你好世界再见"]);
+  });
+
+  it("are for captions only", () => {
+    const store = withCaptions([], [["v", "0", "4"]]);
+    expect(failure(store, "caption.split", { clip: "v", at: "1" }).params.holds).toBe("caption");
+  });
+});
+
+describe("caption.shift", () => {
+  const three = () =>
+    withCaptions([
+      ["a", "1", "1", "一"],
+      ["b", "2", "1", "二"],
+      ["c", "5", "1", "三"],
+    ]);
+
+  it("moves a track, or the part of it from one moment to another", () => {
+    const store = three();
+    expect(done(store, "caption.shift", { track: "C1", by: "-0.5" }).moved).toHaveLength(3);
+    expect(said(store)).toEqual(["0.5+1 一", "1.5+1 二", "4.5+1 三"]);
+    done(store, "caption.shift", { track: "C1", by: "1", from: "1.5", to: "4" });
+    expect(said(store)).toEqual(["0.5+1 一", "2.5+1 二", "4.5+1 三"]);
+  });
+
+  it("goes neither before zero nor over others", () => {
+    const store = three();
+    expect(failure(store, "caption.shift", { track: "C1", by: "-2" }).params.rule).toBe(
+      "before-zero",
+    );
+    expect(failure(store, "caption.shift", { track: "C1", by: "3", to: "3" }).code).toBe(
+      "caption-overlap",
+    );
+  });
+});
+
+describe("caption.replace", () => {
+  it("changes a word wherever it is, and keeps moments of words", () => {
+    const words = [
+      { text: "爱因斯坦", time: "0" },
+      { text: "说", time: "1" },
+    ];
+    const store = withCaptions([
+      ["a", "0", "2", "爱因斯坦说", { words }],
+      ["b", "2", "2", "你好", { second: "爱因斯坦" }],
+      ["c", "4", "2", "别的"],
+    ]);
+    const { changed } = done(store, "caption.replace", { find: "爱因斯坦", with: "牛顿" });
+    expect(changed.toSorted()).toEqual(["a", "b"]);
+    expect(said(store)).toEqual(["0+2 牛顿说", "2+2 你好 | 牛顿", "4+2 别的"]);
+    expect(wordsOf(main(store).clips["a"])).toEqual([{ ...words[0], text: "牛顿" }, words[1]]);
+    expect(failure(store, "caption.replace", { find: "爱因斯坦", with: "" }).code).toBe(
+      "text-not-found",
+    );
+  });
+
+  it("takes signs of patterns as they are", () => {
+    const store = withCaptions([["a", "0", "2", "价格 $1 (约)"]]);
+    done(store, "caption.replace", { find: "$1 (", with: "$& (" });
+    expect(textOf(main(store).clips["a"])).toBe("价格 $& (约)");
+  });
+});
+
+describe("caption.import", () => {
+  const SRT = `1
+00:00:01,000 --> 00:00:03,020
+甲说
+
+2
+00:00:03,000 --> 00:00:05,000
+甲又说
+
+3
+00:00:04,000 --> 00:00:06,000
+乙插话
+
+4
+00:00:09,000 --> 00:00:08,000
+坏的
+`;
+
+  it("puts who speaks at the same time on another track, and says what was left out", () => {
+    const store = withCaptions([]);
+    const result = done(store, "caption.import", { text: SRT, start: "10" });
+    expect(result).toMatchObject({ count: 3, skipped: [{ line: 14, why: "backwards" }] });
+    expect(result.tracks).toHaveLength(2);
+    expect(result.tracks[0]).toBe("C1");
+    expect(said(store)).toEqual(["11+2 甲说", "13+2 甲又说"]);
+    expect(said(store, result.tracks[1])).toEqual(["14+2 乙插话"]);
+    store.undo();
+    expect(captionTracks(store)).toHaveLength(1);
+  });
+
+  it("goes to a new track where the one there is not free", () => {
+    const store = withCaptions([["old", "1", "3", "已经有的"]]);
+    const text = "1\n00:00:01,000 --> 00:00:02,000\n新的\n";
+    const { tracks } = done(store, "caption.import", { text });
+    expect(tracks).not.toContain("C1");
+    expect(said(store)).toEqual(["1+3 已经有的"]);
+    expect(failure(store, "caption.import", { text, track: "C1" }).code).toBe("caption-overlap");
+  });
+
+  it("gives back the same file, to the letter", () => {
+    const text = `1
+00:00:01,001 --> 00:00:03,333
+第一句
+First
+
+2
+00:00:03,334 --> 00:01:05,999
+第二句
+Second
+`;
+    const store = withCaptions([]);
+    done(store, "caption.import", { text });
+    expect(said(store)[0]).toBe("1.001+2.332 第一句 | First");
+    const back = writeSubtitles(subtitlesOf(store.getState(), main(store)), { format: "srt" });
+    expect(back).toBe(text);
+  });
+
+  it("takes two hundred in two languages, in one step", () => {
+    const store = withCaptions([]);
+    const at = (seconds: number) =>
+      `00:${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")},000`;
+    const text = Array.from(
+      { length: 200 },
+      (_, index) =>
+        `${index + 1}\n${at(index * 3)} --> ${at(index * 3 + 3)}\n第${index}句话\nLine number ${index}\n`,
+    ).join("\n");
+    expect(done(store, "caption.import", { text })).toMatchObject({ count: 200, tracks: ["C1"] });
+    expect(said(store)).toHaveLength(200);
+    expect(said(store)[199]).toBe("597+3 第199句话 | Line number 199");
+    store.undo();
+    expect(said(store)).toEqual([]);
+  });
+
+  it("says when it is no such file, or when there is none", () => {
+    const store = withCaptions([]);
+    expect(failure(store, "caption.import", { text: "你好" }).code).toBe("not-subtitles");
+    expect(failure(store, "caption.import", { file: "a.srt" }).params.rule).toBe("one-of");
+    expect(failure(store, "caption.import", { file: "a.srt", text: SRT }).params.rule).toBe(
+      "one-of",
+    );
+  });
+});
+
+describe("caption.fromScript", () => {
+  it("cuts a script and fills the time with it", () => {
+    const store = withCaptions([]);
+    const text = "你好。今天讲黑洞！它很重。";
+    const { count } = done(store, "caption.fromScript", { text, start: "2", end: "8" });
+    const captions = said(store);
+    expect(count).toBe(3);
+    expect(captions.map((line) => line.replace(/^\S+ /, "")).join("")).toBe(text);
+    expect(captions[0]?.startsWith("2+")).toBe(true);
+    const { from, to } = subtitlesOf(store.getState(), main(store)).at(-1)!;
+    expect(Number(from.n) / Number(from.d)).toBeLessThan(8);
+    expect(to).toEqual({ n: 8n, d: 1n });
+  });
+
+  it("does not go over what is there", () => {
+    const store = withCaptions([["old", "3", "1", "已经有的"]]);
+    const params = { text: "你好。", start: "2", end: "8" };
+    expect(failure(store, "caption.fromScript", params).code).toBe("caption-overlap");
+  });
+});

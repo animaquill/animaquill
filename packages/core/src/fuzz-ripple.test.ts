@@ -45,6 +45,8 @@ import { ProjectStore, USER, type CommandCall } from "./store.ts";
  * linked clips stay in step; tracks that take no part stay as they were, to the letter; clips keep
  * their order; sections and markers move by what was taken out; notes stay with what they are about; joins either still join or are
  * said to be gone; properties and keyframes stay; undo and redo give back exactly what was there.
+ * Captions go along with time instead: never cut, never in the way, no text there twice or lost but
+ * those of captions that all of their time went of, which the result names.
  * Putting a stretch in and taking it out again leaves everything where it was. Two devices that do
  * ripple edits and other edits at once end up with the same valid project.
  *
@@ -75,6 +77,21 @@ interface ClipFile {
   enter?: object;
   exit?: object;
   properties?: object;
+}
+
+/** What a caption says: no two say the same. Some have a moment for each of their words. */
+function captionSource(number: number, duration: number, random: Random): object {
+  const words = [`第${number}`, "句说", "了这些", "话"];
+  return {
+    kind: "text",
+    text: words.join(""),
+    ...(random.chance(0.5) && {
+      words: words.map((text, index) => ({
+        text,
+        time: t(frames(Math.floor((duration * index) / 4))),
+      })),
+    }),
+  };
 }
 
 /** A timeline of 4 to 14 seconds on frames, made at random from a seed. */
@@ -118,7 +135,7 @@ function randomProject(random: Random): ProjectStore {
         : kind === "image"
           ? { kind: "image", media: { asset: "pic" } }
           : kind === "caption"
-            ? { kind: "text", text: "字幕" }
+            ? captionSource(made, duration, random)
             : { kind, media };
     const clip: ClipFile = {
       id: `c${made}`,
@@ -656,6 +673,75 @@ function partsLeft(clip: ClipState, span: { from: Rational; to: Rational } | und
   return parts;
 }
 
+/** What a caption has but its place and the moments of its words. */
+const saying = (clip: ClipState) => {
+  const { source, ...rest } = without(clip);
+  const { words: _words, ...said } = source as { words?: unknown };
+  return { ...rest, source: said };
+};
+
+/** The words of a caption with their moments on the timeline. */
+const spoken = (clip: ClipState) =>
+  ((clip.source as { words?: { text: string; time: string }[] }).words ?? []).map((word) => ({
+    text: word.text,
+    moment: add(subtract(clipStart(clip), clipOffset(clip)), parseTime(word.time)),
+  }));
+
+/**
+ * A caption after an edit of others, which moves every moment by `map`: where its start and end
+ * go, whole, with its words at the moments where theirs go; or gone, when nothing is left of it.
+ */
+function checkCaption(
+  clip: ClipState,
+  now: ClipState | undefined,
+  map: (moment: Rational) => Rational,
+  gone: readonly string[],
+  about: string,
+): void {
+  const [from, to] = [map(clipStart(clip)), map(clipEnd(clip))];
+  if (compare(from, to) === 0) {
+    expect(now, about).toBeUndefined();
+    expect(gone, about).toContain(clip.id);
+    return;
+  }
+  expect(now, about).toBeDefined();
+  expect(gone, about).not.toContain(clip.id);
+  expect([now!.start, t(clipEnd(now!)), now!.track], about).toEqual([t(from), t(to), clip.track]);
+  expect(saying(now!), about).toEqual(saying(clip));
+  const [said, was] = [spoken(now!), spoken(clip)];
+  expect(said.map(({ text }) => text)).toEqual(was.map(({ text }) => text));
+  // Words outside of what a trimmed caption shows are not seen: those only have to be there.
+  was.forEach(({ moment }, index) => {
+    const isSeen = compare(moment, clipStart(clip)) >= 0 && compare(moment, clipEnd(clip)) < 0;
+    if (isSeen) expect(t(said[index]!.moment), about).toBe(t(maxOf(from, map(moment))));
+  });
+}
+
+/** Where a caption goes that is across a stretch: all of it to the side where more of it is. */
+function aside(clip: ClipState, from: Rational, to: Rational): (moment: Rational) => Rational {
+  const before = subtract(from, clipStart(clip));
+  const after = subtract(clipEnd(clip), to);
+  if (compare(before, ZERO) <= 0 || compare(after, ZERO) <= 0) {
+    // It only reaches into it, or not at all.
+    return (moment) => (compare(before, ZERO) <= 0 ? maxOf(moment, to) : minOf(moment, from));
+  }
+  return compare(before, after) >= 0
+    ? (moment) => minOf(moment, from)
+    : (moment) => maxOf(moment, to);
+}
+
+/** No text is there twice, and none is changed: what every edit here has to keep. */
+function checkTexts(before: TimelineState, after: TimelineState): void {
+  const texts = (timeline: TimelineState) =>
+    Object.values(timeline.clips)
+      .filter(({ source }) => source.kind === "text")
+      .map(({ source }) => (source as { text: string }).text);
+  const now = texts(after);
+  expect(new Set(now).size).toBe(now.length);
+  const was = new Set(texts(before));
+  for (const text of now) expect(was.has(text), text).toBe(true);
+}
+
 /** Checks one ripple edit that went through against what the design asks of it. */
 function checkEdit(step: Step, before: TimelineState, after: TimelineState, result: any): void {
   const params = step.call.params as any;
@@ -712,6 +798,30 @@ function checkEdit(step: Step, before: TimelineState, after: TimelineState, resu
       expect(rest).toEqual(kept);
       checkKeptTransitions(before, after, clip, after.clips[clip.id]!);
       accounted.add(clip.id);
+      continue;
+    }
+    if (isCaption(clip.track)) {
+      const now = after.clips[clip.id];
+      if (now) accounted.add(clip.id);
+      if (ripples) {
+        const gone = step.kind === "range" ? result.removed : (result?.captionsRemoved ?? []);
+        checkCaption(clip, now, (moment) => closedMoment(gaps, moment), gone, clip.id);
+        continue;
+      }
+      const { from, to } = lifted!;
+      const isAcross = compare(clipStart(clip), from) < 0 && compare(clipEnd(clip), to) > 0;
+      const isIn = compare(clipStart(clip), from) >= 0 && compare(clipEnd(clip), to) <= 0;
+      const isApart = compare(clipStart(clip), to) >= 0 || compare(clipEnd(clip), from) <= 0;
+      if (isApart) expect(now).toEqual(clip);
+      else if (isIn) expect(now).toBeUndefined();
+      else if (isAcross) checkCaption(clip, now, aside(clip, from, to), result.removed, clip.id);
+      else {
+        // It loses an end, as every clip does, and its words stay at their moments.
+        const [part] = partsLeft(clip, lifted);
+        expect([t(clipStart(now!)), t(clipEnd(now!))]).toEqual([t(part!.from), t(part!.to)]);
+        expect(saying(now!)).toEqual(saying(clip));
+        expect(spoken(now!)).toEqual(spoken(clip));
+      }
       continue;
     }
     const parts = partsLeft(clip, lifted);
@@ -1072,9 +1182,23 @@ function checkRoom(step: Step, before: TimelineState, after: TimelineState, resu
   const untouched = new Set<string>();
   for (const clip of Object.values(before.clips)) {
     const now = after.clips[clip.id];
+    const want = wanted.get(clip.id);
+    if (isCaption(clip.track) && !want && takesPart(clip.track)) {
+      if (now) accounted.add(clip.id);
+      const beside = open ? aside(clip, open.at, open.at) : undefined;
+      const goesOn = open && beside && compare(beside(clipStart(clip)), open.at) >= 0;
+      const gaps = close ? [close] : [];
+      const map = (moment: Rational) =>
+        beside
+          ? goesOn
+            ? add(beside(moment), open!.length)
+            : beside(moment)
+          : closedMoment(gaps, moment);
+      checkCaption(clip, now, map, result?.captionsRemoved ?? [], clip.id);
+      continue;
+    }
     expect(now, clip.id).toBeDefined();
     accounted.add(clip.id);
-    const want = wanted.get(clip.id);
     if (want) {
       expect(
         [t(clipStart(now!)), t(parseTime(now!.duration)), now!.track],
@@ -1143,7 +1267,9 @@ function checkRoom(step: Step, before: TimelineState, after: TimelineState, resu
   for (const id of Object.keys(after.clips)) expect(accounted.has(id), id).toBe(true);
 
   // 6. Order on each track, apart from what the edit put somewhere itself.
-  const kept = Object.values(before.clips).filter((clip) => !special.has(clip.id));
+  const kept = Object.values(before.clips).filter(
+    (clip) => !special.has(clip.id) && after.clips[clip.id],
+  );
   for (const a of kept) {
     for (const b of kept) {
       if (a.track !== b.track || compare(clipStart(a), clipStart(b)) >= 0) continue;
@@ -1308,6 +1434,7 @@ describe.each(SEEDS)("ripple edits at random, seed %i", FUZZ, (seed) => {
       checkNotes(step, notes, notesAfter, before, after, added);
       checkTransitionsFit(after, step.call);
       checkJoinsKept(before, after, step.call.params);
+      checkTexts(before, after);
       if (step.kind === "other") checkGroups(before, after, undefined);
       else if (ROOM.has(step.kind)) {
         made += 1;
@@ -1375,6 +1502,13 @@ describe.each(SEEDS)("ripple edits at random, seed %i", FUZZ, (seed) => {
       const pieces = new Map(split.map(({ clip, piece }) => [clip, piece]));
       for (const clip of Object.values(before.clips)) {
         const piece = pieces.get(clip.id);
+        const isAcross = compare(clipStart(clip), at) < 0 && compare(clipEnd(clip), at) > 0;
+        if (isCaption(clip.track) && isAcross && (!tracks || tracks.includes(clip.track))) {
+          // Only what was on the other side is gone of it.
+          expect(piece).toBeUndefined();
+          checkCaption(clip, after.clips[clip.id], aside(clip, at, at), [], clip.id);
+          continue;
+        }
         if (!piece) {
           expect(after.clips[clip.id]).toEqual(clip);
           continue;

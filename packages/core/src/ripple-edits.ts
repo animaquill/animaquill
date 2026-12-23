@@ -20,10 +20,12 @@ import {
   trimClip,
   followJoins,
   joinsTogether,
+  moveCaption,
   spanOf,
   timelineOf,
   type Span,
 } from "./clip-edits.ts";
+import { aroundRoom, isCaption, takingOut } from "./caption-time.ts";
 import type { Draft } from "./draft.ts";
 import { fail, named } from "./failures.ts";
 import {
@@ -44,7 +46,8 @@ import { applyGapPlan, closingPlan, openingPlan } from "./section-edits.ts";
  * much. On the tracks that ripple, which are all of them unless the edit names some (the editor
  * leaves out those that people locked), the stretches have to be empty, or nothing happens:
  * moving one track and not another would take apart what belongs together in time. Sections and
- * markers move back with what is on the timeline.
+ * markers move back with what is on the timeline. Captions are never in the way: they go along with
+ * time, see `caption-time.ts`.
  */
 
 /** What a ripple edit moved and took away along with it. */
@@ -53,6 +56,8 @@ export interface Rippled {
   readonly moved: readonly string[];
   readonly joinsRemoved: readonly string[];
   readonly sectionsRemoved: readonly string[];
+  /** Captions that were all in the time that went, by id, or that less than a frame is left of. */
+  readonly captionsRemoved: readonly string[];
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -150,6 +155,8 @@ export function oneFrame(draft: Draft): Rational {
  * track that does not ripple and has something after the first stretch keeps them where they are.
  * Joins go along while their clips stay together. A clip on a track that does not ripple and now ends past the end of the timeline makes
  * its last section longer again, as far as it was. Stretches go through `mergeSpans` first.
+ * Captions can be in the stretches: they lose the time that they have there, and go when that was
+ * all of it.
  */
 export function closeGaps(
   draft: Draft,
@@ -175,7 +182,11 @@ export function closeRoom(
   const listed = isRippling(tracks);
   // Clips `aside` take no part at all, such as those that a ripple trim changes itself.
   const rippling = (clip: ClipState) => !aside.has(clip.id) && listed(clip);
-  const clips = Object.values(target.clips).filter(rippling);
+  const clips: ClipState[] = [];
+  const captions: ClipState[] = [];
+  for (const clip of Object.values(target.clips)) {
+    if (rippling(clip)) (isCaption(target, clip) ? captions : clips).push(clip);
+  }
 
   const blocking = clips.filter((clip) => {
     const { from, to } = spanOf(clip);
@@ -207,17 +218,27 @@ export function closeRoom(
     draft.set([...clipPath(timeline, clip.id), "start"], formatTime(subtract(clipStart(clip), by)));
     moved.push(clip.id);
   }
+  const least = oneFrame(draft);
+  const captionsRemoved: string[] = [];
+  const first = gaps[0];
+  if (first && captions.length > 0) {
+    const map = takingOut(gaps);
+    for (const clip of captions) {
+      if (compare(clipEnd(clip), first.from) <= 0) continue;
+      if (moveCaption(draft, timeline, clip, map, least) === "removed") {
+        captionsRemoved.push(clip.id);
+      } else if (compare(clipStart(clip), first.from) > 0) moved.push(clip.id);
+    }
+  }
 
   // Sections and markers are about the whole timeline: they move only when all of it from the
   // first gap on moves, with no track that stays there and has something after that moment.
-  const first = gaps[0];
   const stays =
     first !== undefined &&
     Object.values(target.clips).some(
       (clip) => !aside.has(clip.id) && !listed(clip) && compare(clipEnd(clip), first.from) > 0,
     );
   // From the last gap back, so that each is still where it was.
-  const least = oneFrame(draft);
   const sectionsRemoved: string[] = [];
   for (const { from, to } of stays ? [] : gaps.toReversed()) {
     const plan = closingPlan(timelineOf(draft, timeline), from, to, least);
@@ -229,7 +250,7 @@ export function closeRoom(
   // What stayed where it was can now be past the end, which must not cut it off.
   const reach = contentEnd(timelineOf(draft, timeline));
   extendToFit(draft, timeline, compare(reach, length) < 0 ? reach : length);
-  return { moved, sectionsRemoved };
+  return { moved, sectionsRemoved, captionsRemoved };
 }
 
 /** What taking a stretch out of tracks did to the clips on them. */
@@ -244,16 +265,25 @@ export interface Lifted {
  * Takes away what is on tracks in a stretch of time, as lifting does in an editor: clips all in
  * there go, clips across an end of it lose that part, and clips across all of it become two parts,
  * the one after it with a new id. Linked parts after the cut get a link of their own, see
- * `PieceLinks`. The stretch stays, empty.
+ * `PieceLinks`. The stretch stays, empty. A caption across all of it stays whole, on the side where
+ * more of it is; captions are left as they are (`captions` "leave") when the stretch goes too,
+ * since closing it takes their part in it away.
  */
-export function liftSpan(draft: Draft, timeline: string, span: Span, tracks: RippleTracks): Lifted {
+export function liftSpan(
+  draft: Draft,
+  timeline: string,
+  span: Span,
+  tracks: RippleTracks,
+  captions: "lift" | "leave" = "lift",
+): Lifted {
   const rippling = isRippling(tracks);
-  const touched = Object.values(timelineOf(draft, timeline).clips).filter((clip) => {
-    if (!rippling(clip)) return false;
+  const target = timelineOf(draft, timeline);
+  const touched = Object.values(target.clips).filter((clip) => {
+    if (!rippling(clip) || (captions === "leave" && isCaption(target, clip))) return false;
     return compare(clipStart(clip), span.to) < 0 && compare(clipEnd(clip), span.from) > 0;
   });
   const links = new PieceLinks();
-  for (const clip of touched) expectCut(clip, span, links);
+  for (const clip of touched) if (!isCaption(target, clip)) expectCut(clip, span, links);
   const removed: string[] = [];
   const split: { clip: string; piece: string }[] = [];
   for (const clip of touched) {
@@ -274,7 +304,8 @@ export interface Opened {
 /**
  * Puts a stretch of `length` into a timeline at `at`, as inserting does in an editor: on the tracks
  * that ripple, clips from `at` on move on by as much, and a clip across `at` is cut there, its part
- * after the cut moving on with them (linked parts get a link of their own, see `PieceLinks`).
+ * after the cut moving on with them (linked parts get a link of their own, see `PieceLinks`). A
+ * caption across `at` is not cut, see `aroundRoom`.
  * Clips `aside` take no part at all, such as those that a move puts there. Sections and markers
  * make room too, see `openingPlan`, when all of the timeline from `at` on moves; and in any case the
  * timeline ends no earlier than what is on it. Taking the same stretch out again with `closeGaps`
@@ -308,16 +339,18 @@ export function openRoom(
   const crossing = (clip: ClipState) =>
     compare(clipStart(clip), at) < 0 && compare(clipEnd(clip), at) > 0;
   const links = new PieceLinks();
+  const cut: ClipState[] = [];
+  const captions: ClipState[] = [];
   for (const clip of Object.values(target.clips)) {
-    if (takesPart(clip) && crossing(clip)) links.expect(clip.link, at);
+    if (takesPart(clip) && crossing(clip)) (isCaption(target, clip) ? captions : cut).push(clip);
   }
+  for (const clip of cut) links.expect(clip.link, at);
   const moved: string[] = [];
   const split: { clip: string; piece: string }[] = [];
   const later = (clip: string, from: Rational) =>
     draft.set([...clipPath(timeline, clip), "start"], formatTime(add(from, length)));
   // Cuts first, while what is on each side is still next to it, so that joins there fit the parts.
-  for (const clip of Object.values(target.clips)) {
-    if (!takesPart(clip) || !crossing(clip)) continue;
+  for (const clip of cut) {
     const piece = newId("clip");
     splitClip(draft, timeline, clip, at, piece, links.linkFor(clip.link, at));
     split.push({ clip: clip.id, piece });
@@ -328,6 +361,12 @@ export function openRoom(
     moved.push(clip.id);
   }
   for (const { piece } of split) later(piece, at);
+  for (const clip of captions) {
+    moveCaption(draft, timeline, clip, aroundRoom(clip, at, length));
+    if (compare(clipStart(timelineOf(draft, timeline).clips[clip.id] as ClipState), at) >= 0) {
+      moved.push(clip.id);
+    }
+  }
   // As `closeGaps`: sections and markers make room only when all of the timeline from `at` on
   // moves. Past the end there is nothing to make room in.
   const stays = Object.values(target.clips).some(
@@ -357,8 +396,9 @@ export interface RippleTrimmed extends Rippled {
  * they stay in step: they are neither cut nor pushed. At the start, every clip stays where it starts
  * and what it shows moves instead. A partner of theirs that is across the moment where time comes
  * in and is not among them would be cut and pushed out of step, so that fails with
- * `ripple-blocked`; so does a clip on their tracks that a clip growing would run into. A join at an
- * edge that moves stays where its clips are together again, shorter where it has to be.
+ * `ripple-blocked`, apart from captions; so does a clip on their tracks that a clip growing would
+ * run into. A join at an edge that moves stays where its clips are together again, shorter where it
+ * has to be.
  */
 export function rippleTrim(
   draft: Draft,
@@ -371,7 +411,13 @@ export function rippleTrim(
   const before = timelineOf(draft, timeline);
   const fresh = (id: string) => timelineOf(draft, timeline).clips[id] as ClipState;
   const [first] = clips;
-  const none = { moved: [], split: [], joinsRemoved: [], sectionsRemoved: [] };
+  const none = {
+    moved: [],
+    split: [],
+    joinsRemoved: [],
+    sectionsRemoved: [],
+    captionsRemoved: [],
+  };
   if (first === undefined) return none;
   const main = fresh(first);
   const at = edge === "end" ? clipEnd(main) : clipStart(main);
@@ -396,7 +442,7 @@ export function rippleTrim(
   }
   const astray = Object.values(before.clips).filter((clip) => {
     const spans = clip.link === undefined ? undefined : groupOf.get(clip.link);
-    if (!spans || trimmed.has(clip.id)) return false;
+    if (!spans || trimmed.has(clip.id) || isCaption(before, clip)) return false;
     const takesPart = rippling(clip);
     if (
       growing &&
@@ -434,6 +480,7 @@ export function rippleTrim(
   let moved: readonly string[] = [];
   let split: readonly { clip: string; piece: string }[] = [];
   let sectionsRemoved: readonly string[] = [];
+  let captionsRemoved: readonly string[] = [];
   if (growing) {
     const opened = openRoom(draft, timeline, at, by, ownTracks, trimmed);
     ({ moved, split } = opened);
@@ -444,7 +491,7 @@ export function rippleTrim(
     const gap =
       edge === "end" ? { from: subtract(at, length), to: at } : { from: at, to: add(at, length) };
     const closed = closeRoom(draft, timeline, [gap], ownTracks, trimmed);
-    ({ moved, sectionsRemoved } = closed);
+    ({ moved, sectionsRemoved, captionsRemoved } = closed);
   }
 
   // A trimmed clip must not run into what is on its track now, another trimmed one too: what they
@@ -469,7 +516,7 @@ export function rippleTrim(
 
   extendToFit(draft, timeline, contentEnd(timelineOf(draft, timeline)));
   const joinsRemoved = followJoins(draft, timeline, together);
-  return { moved, split, joinsRemoved, sectionsRemoved };
+  return { moved, split, joinsRemoved, sectionsRemoved, captionsRemoved };
 }
 
 function blocked(clips: readonly ClipState[]): never {

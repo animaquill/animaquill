@@ -63,7 +63,20 @@ export {
   type CurveChannel,
   type Handles,
 } from "./curve.ts";
+export { subtitlesOf } from "./caption-edits.ts";
+export { isCaption } from "./caption-time.ts";
 export { inherited, type Inherited } from "./text/inherit.ts";
+export {
+  decodeSubtitles,
+  readSubtitles,
+  writeSubtitles,
+  type ReadSubtitles,
+  type Skipped,
+  type Subtitle,
+  type SubtitleFormat,
+  type WhichText,
+  type WriteOptions,
+} from "./text/subtitles.ts";
 export {
   layoutText,
   widestText,
