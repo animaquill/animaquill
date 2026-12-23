@@ -263,6 +263,9 @@
   --aq-timeline-key-summary: #8c8c8c;
   --aq-timeline-curve: #f7f7f7;
   --aq-timeline-effect: #5d5075;
+  /* Along the bottom of the ruler: what dropped frames as it played, and what cannot play. */
+  --aq-timeline-dropped: #dcae4e;
+  --aq-timeline-broken: #f04b55;
   /* Markers, in the eight colours they can have (timeline/markers.ts), and the band of sections. */
   --aq-timeline-marker-green: #4caf50;
   --aq-timeline-marker-red: #e5484d;
@@ -447,6 +450,8 @@
   --aq-timeline-key-summary: #707070;
   --aq-timeline-curve: #0a0a0a;
   --aq-timeline-effect: #ab9bcb;
+  --aq-timeline-dropped: #8a6100;
+  --aq-timeline-broken: #cc2a36;
   --aq-timeline-marker-green: #2e8b37;
   --aq-timeline-marker-red: #d0343a;
   --aq-timeline-marker-purple: #7a4fd8;

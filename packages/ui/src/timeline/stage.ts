@@ -50,7 +50,12 @@ export interface StageEditor extends TouchTarget {
   readonly followMode?: "off" | "page" | "center";
 }
 
-export function pointerOf(event: MouseEvent | PointerEvent, stage: HTMLElement): Pointer {
+type PointerPlace = Pick<
+  MouseEvent,
+  "clientX" | "clientY" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey"
+>;
+
+export function pointerOf(event: PointerPlace, stage: HTMLElement): Pointer {
   const box = stage.getBoundingClientRect();
   return {
     x: event.clientX - box.left,
@@ -74,6 +79,8 @@ export interface StageOptions {
   readonly repaintOn?: (listener: () => void) => () => void;
   /** Where the wheel works, which can be more than the stage. */
   readonly wheelArea: (stage: HTMLElement) => Element | null;
+  /** Whether something else already says what is at a place, so that no title shows over it. */
+  readonly isTold?: (pointer: Pointer) => boolean;
   /** The menu of a place: a finger gets there with a long press. */
   readonly openMenu: (pointer: Pointer) => void;
 }
@@ -289,11 +296,13 @@ export function useStage(
     const marker = editor.markerTextAt?.(pointer);
     currentTarget.title =
       marker ??
-      (pointer.y < RULER_HEIGHT
-        ? t("timeline.timeFormat")
-        : about
-          ? t(about as never)
-          : aiText(t, editor.aiAt?.(pointer)));
+      (latest.current.isTold?.(pointer)
+        ? ""
+        : pointer.y < RULER_HEIGHT
+          ? t("timeline.timeFormat")
+          : about
+            ? t(about as never)
+            : aiText(t, editor.aiAt?.(pointer)));
     lastPointer.current = pointer;
     if (input.isTouch(event.pointerType)) {
       touch.current?.move(event.pointerId, pointer.x, pointer.y);

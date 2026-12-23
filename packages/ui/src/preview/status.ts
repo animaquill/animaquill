@@ -57,6 +57,8 @@ export interface PreviewMessages {
   revisions(revisions: ReadonlyMap<string, string>): void;
   /** The preview hung and starts again by itself. */
   restarted(): void;
+  /** How a scene is doing, whatever it is. */
+  scene?(clip: string, status: SceneStatus): void;
   /** A scene ran its code as it is at this revision: it got ready, said something, or failed. */
   ran?(scene: string, revision: string): void;
 }
@@ -222,6 +224,7 @@ export class PreviewStatus {
 
   noteScene(clip: string, status: SceneStatus): void {
     if (status.state === "opening") this.#told.delete(clip);
+    this.#messages.scene?.(clip, status);
     this.#messages.stopped(clip, status.state === "stopped" ? status : undefined);
     const scenes = new Map(this.#snapshot.scenes);
     if (isWorthSaying(status)) scenes.set(clip, status);

@@ -52,6 +52,7 @@ export type EditorToolParts = Pick<
   | "trying"
   | "problemInputs"
   | "ranNow"
+  | "playback"
   | "scenesOff"
   | "checkedNow"
   | "found"
@@ -289,6 +290,7 @@ export class BridgeExecutor {
       ...(parts.trying && { trying: parts.trying }),
       ...(parts.problemInputs && { problemInputs: parts.problemInputs }),
       ...(parts.ranNow && { ranNow: parts.ranNow }),
+      ...(parts.playback && { playback: parts.playback }),
       ...(parts.scenesOff && { scenesOff: parts.scenesOff }),
       ...(parts.checkedNow && { checkedNow: parts.checkedNow }),
       ...(parts.found && { found: parts.found }),

@@ -44,7 +44,7 @@ export const projectResourceId = (project: string, kind: ProjectItem["kind"], id
   `project:${project}:${kind}:${id}`;
 
 /** What a file is called where it has no name of its own. */
-const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** How long a file plays, in seconds; nothing for one without a length, or a broken one. */
 function lengthOfAsset(asset: Asset): number | undefined {

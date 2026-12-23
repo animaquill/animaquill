@@ -89,6 +89,8 @@ import { clipName } from "../properties/names.ts";
 import { useStageMenu, withAi } from "../workbench/ai-menu.ts";
 import { paintVoice } from "../voice/paint.ts";
 import { takeTime } from "../voice/time.ts";
+import { ReadinessBar } from "./ReadinessBar.tsx";
+import { stretchAt } from "./readiness-place.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -882,7 +884,8 @@ function Surface({
 }) {
   const { t } = useTranslation();
   const workbench = useWorkbench();
-  const { input, media, clipPictures, keyframes, keybindings, sounds, voice } = workbench;
+  const { input, media, clipPictures, keyframes, keybindings, sounds, voice, readiness } =
+    workbench;
   const labelOf = useClipLabel();
   const stage = useRef<HTMLDivElement>(null);
   const showMenu = useStageMenu(editor, stage, show);
@@ -951,6 +954,8 @@ function Surface({
       },
       // The wheel works over the track headers too.
       wheelArea: (element) => element.closest(`.${styles.body as string}`),
+      isTold: (pointer) =>
+        stretchAt(editor, readiness.getSnapshot().stretches, pointer) !== undefined,
       openMenu: (pointer) => {
         if (stage.current) openMenu(pointer, stage.current.getBoundingClientRect());
       },
@@ -1314,6 +1319,7 @@ function Surface({
       )}
       {colorAt && <ClipColorBubble {...colorAt} onClose={() => setColorAt(undefined)} />}
       <MarkerBubble editor={editor} stage={stage} />
+      <ReadinessBar editor={editor} stage={stage} />
     </div>
   );
 }

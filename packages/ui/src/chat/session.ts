@@ -327,6 +327,7 @@ export interface ChatSessionOptions {
   readonly scenesOff?: ToolHost["scenesOff"];
   readonly checkedNow?: ToolHost["checkedNow"];
   readonly found?: ToolHost["found"];
+  readonly playback?: ToolHost["playback"];
   /** What taking back or doing again came to, for people. */
   readonly undone: (result: UndoResult) => void;
   /**
@@ -1277,7 +1278,7 @@ export class ChatSession {
     const { conversation, caller } = run;
     const { selection, problems, describe, trying, problemInputs, ranNow, look, listen } =
       this.#options;
-    const { scenesOff } = this.#options;
+    const { scenesOff, playback } = this.#options;
     const { checkedNow, found, run: runCode } = this.#options;
     // A task tried again goes on from where it was: it started where it started the first time.
     if (project && !this.#started.has(task)) {
@@ -1329,6 +1330,7 @@ export class ChatSession {
         ...(checkedNow && { checkedNow }),
         ...(found && { found }),
         ...(runCode && { run: (request: RunRequest) => runCode(request, signal) }),
+        ...(playback && { playback }),
         ...(look && {
           look: (request: LookRequest) => look(request, sees(), signal),
         }),

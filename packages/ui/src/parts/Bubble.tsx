@@ -12,6 +12,10 @@ interface BubbleProps {
   readonly onClose: () => void;
   /** For a bubble with more in it than the usual width takes. */
   readonly className?: string | undefined;
+  /** It came by pointing at something and goes with that: the focus stays where it is. */
+  readonly passing?: boolean;
+  readonly onPointerEnter?: () => void;
+  readonly onPointerLeave?: () => void;
   readonly children: ReactNode;
 }
 
@@ -19,7 +23,16 @@ interface BubbleProps {
  * A small window that points at what opened it, as the items of the status bar in VS Code have. It
  * goes away with Escape or a click elsewhere, and the focus goes back to where it was.
  */
-export function Bubble({ anchor, title, onClose, className, children }: BubbleProps) {
+export function Bubble({
+  anchor,
+  title,
+  onClose,
+  className,
+  passing = false,
+  onPointerEnter,
+  onPointerLeave,
+  children,
+}: BubbleProps) {
   const root = useRef<HTMLDivElement>(null);
   const closing = useRef(onClose);
 
@@ -43,13 +56,13 @@ export function Bubble({ anchor, title, onClose, className, children }: BubblePr
   }, [anchor]);
 
   useEffect(() => {
-    const opener = document.activeElement;
+    const opener = passing ? undefined : document.activeElement;
     const first = root.current?.querySelector<HTMLElement>(
       "[data-autofocus], input, button:not(:disabled)",
     );
     // Without anything to press yet, the bubble itself, so that Escape closes it.
-    (first ?? root.current)?.focus();
-    if (first instanceof HTMLInputElement) first.select();
+    if (!passing) (first ?? root.current)?.focus();
+    if (!passing && first instanceof HTMLInputElement) first.select();
     const onPointerDown = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) closing.current();
     };
@@ -57,6 +70,7 @@ export function Bubble({ anchor, title, onClose, className, children }: BubblePr
     // cannot be pressed any more once it was: Escape closes the bubble all the same.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (passing) closing.current();
       const active = document.activeElement;
       const isLost =
         active === null ||
@@ -73,7 +87,7 @@ export function Bubble({ anchor, title, onClose, className, children }: BubblePr
       window.removeEventListener("keydown", onKeyDown);
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
-  }, []);
+  }, [passing]);
 
   return createPortal(
     <div
@@ -83,6 +97,8 @@ export function Bubble({ anchor, title, onClose, className, children }: BubblePr
       data-bubble=""
       aria-label={title}
       tabIndex={-1}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         // Only this closes: what opened it, as a dialog, gets the events of it too.

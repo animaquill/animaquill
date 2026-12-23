@@ -1971,6 +1971,33 @@
       "scene": "新建场景"
     }
   },
+  "readiness": {
+    "name": "播放得不好的地方",
+    "dropped": "掉帧 · {{span}}",
+    "broken": "不能播放 · {{span}}",
+    "cause": {
+      "decode": "{{name}} 解码跟不上",
+      "scene": "场景「{{name}}」每秒只画出 {{drawn}} 张",
+      "drawClip": "「{{name}}」画得太慢",
+      "draw": "画面来不及画完",
+      "missing": "找不到 {{name}}",
+      "undecodable": "这个浏览器解码不了 {{name}}"
+    },
+    "action": {
+      "proxies": "为这 {{count}} 个视频都生成代理",
+      "useProxy": "用代理播放",
+      "quality": "降低画质",
+      "optimize": "让 AI 优化",
+      "repair": "让 AI 修",
+      "replace": "替换文件…"
+    },
+    "making": "正在生成代理 {{percent}}%",
+    "waiting": "等着生成代理",
+    "ask": {
+      "optimize": "{{clip}} 预览时太慢：{{span}} 每秒只画出 {{drawn}} 张，应该有 {{wanted}} 张。请优化这个场景的代码，画面保持不变。",
+      "repair": "{{clip}} 不能播放：{{why}}\n请找出原因并修好。"
+    }
+  },
   "proxy": {
     "state": {
       "checking": "正在找代理文件",
@@ -5093,11 +5120,7 @@
       "connect": "连接 AI",
       "again": "重新选“{{name}}”",
       "try": "试试",
-      "tries": [
-        "解释复利，竖屏 45 秒",
-        "把这段口播配上动画",
-        "勾股定理的图形证明"
-      ],
+      "tries": ["解释复利，竖屏 45 秒", "把这段口播配上动画", "勾股定理的图形证明"],
       "script": "照这份稿子，配上画面",
       "voice": "给这段配音配上画面",
       "unreadable": "稿子读不出来，请再选一次。",

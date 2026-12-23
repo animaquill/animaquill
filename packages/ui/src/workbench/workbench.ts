@@ -212,6 +212,8 @@ import { microphones } from "../voice/microphone.ts";
 import { VoiceRecorder } from "../voice/recorder.ts";
 import { VoiceScript } from "../voice/script.ts";
 import { VoicePreferences } from "../voice/settings.ts";
+import { clipLabelOf } from "../chat/find.ts";
+import { Readiness } from "../preview/readiness.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -382,6 +384,10 @@ export class Workbench {
   readonly frameRate: PreviewFrameRate;
   /** How sharp the preview is drawn. Never what gets exported. */
   readonly previewQuality: PreviewQuality;
+  /** Which stretches of the timeline do not play well, and what is to blame. */
+  readonly readiness: Readiness;
+  /** Everything that renders frames for AI, which takes from what plays meanwhile. */
+  readonly #allLooks: FrameLooks[] = [];
   readonly problems: ProblemList;
   /** What the code of scenes registered when it ran, which is not in the project. */
   readonly registrations: SceneRegistrations;
@@ -526,6 +532,7 @@ export class Workbench {
         stopped: (clip, status) => this.#noteStoppedScene(clip, status),
         revisions: (revisions) => this.problems.keepRevisions(revisions),
         ran: (scene, revision) => this.#ranScenes.set(scene, revision),
+        scene: (clip, status) => this.readiness.scene(clip, status),
         restarted: () => this.notifications.push(t("preview.restarted")),
       },
       pageOpeningRecord(),
@@ -785,6 +792,7 @@ export class Workbench {
       scenesOff: (state) => this.#scenesOff(state),
       checkedNow: (object, state) => this.#checkedNow(object, state),
       found: (problems, seen) => this.problems.noteFound(problems, seen),
+      playback: () => this.readiness.facts(),
       problemInputs: () => ({
         describe: (clip) => this.keyframes.describe(clip),
         registered: (revision) => this.registrations.problemsOf(revision),
@@ -841,6 +849,22 @@ export class Workbench {
     });
     this.frameRate = new PreviewFrameRate(this.timeline);
     this.previewQuality = new PreviewQuality(host.settings, this.frameRate);
+    this.readiness = new Readiness({
+      project: () => this.session.store,
+      state: () => this.session.store?.getState(),
+      model: () => this.timeline.model,
+      missing: () => this.missingFiles.getSnapshot(),
+      // Full quality is the one that never plays a proxy.
+      standsIn: (file) =>
+        this.previewQuality.getSnapshot().choice !== "full" &&
+        this.proxies?.standInFor(file) !== undefined,
+      scale: () => this.previewQuality.getSnapshot().scale,
+      disturbed: () => {
+        const { count, comparing } = this.trials.getSnapshot();
+        const isRendering = (looks: FrameLooks) => looks.getSnapshot().kind === "rendering";
+        return count > 0 || comparing || this.videos.busy || this.#allLooks.some(isRendering);
+      },
+    });
     const differences = new OutputDifferences({
       dialogs: this.dialogs,
       t,
@@ -1004,6 +1028,7 @@ export class Workbench {
       keepFailed: () => this.notifications.push(t("notice.trialKeepFailed")),
       keepRecovered: () => this.notifications.push(t("notice.trialKeepRecovered")),
     });
+    this.#followReadiness();
     this.undo = new UndoKeeper({
       host: host.undo,
       session: this.session,
@@ -2502,6 +2527,7 @@ export class Workbench {
         scenesOff: (state) => this.#scenesOff(state),
         checkedNow: (object, state) => this.#checkedNow(object, state),
         found: (problems, seen) => this.problems.noteFound(problems, seen),
+        playback: () => this.readiness.facts(),
         problemInputs: () => ({
           describe: (clip) => this.keyframes.describe(clip),
           registered: (revision) => this.registrations.problemsOf(revision),
@@ -2782,7 +2808,7 @@ export class Workbench {
    */
   #frameLooks(images: ChatImageStore | undefined): FrameLooks {
     const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
-    return new FrameLooks({
+    const looks = new FrameLooks({
       heard: (scene, revision, problem) => this.#heardScene(scene, revision, problem),
       checked: (scene, revision) => void this.#checkedScenes.add(`${scene}\n${revision}`),
       makeSound: (state, sound, signal) => this.#makeSound(state, sound, signal),
@@ -2848,6 +2874,9 @@ export class Workbench {
         }
       },
     });
+    this.#allLooks.push(looks);
+    looks.subscribe(() => this.readiness.sync());
+    return looks;
   }
 
   /**
@@ -3462,8 +3491,7 @@ export class Workbench {
     const before = this.chat.drafts.read(project, id);
     const space = before === "" || /\s$/.test(before) ? "" : " ";
     this.chat.drafts.write(project, id, `${before}${space}${text}${refs ? " " : ""}`);
-    this.layout.openPanel("chat");
-    requestAnimationFrame(() => this.#compose("focus")?.());
+    this.#showComposer();
   }
 
   /** What the open box beside an object has goes on in the box of the chat. */
@@ -3507,6 +3535,64 @@ export class Workbench {
     // Another model for the conversation: its bubble, in the chat.
     this.layout.openPanel("chat");
     requestAnimationFrame(() => this.#compose("models")?.());
+  }
+
+  /** Has `readiness` look again whenever something it asks for may be another. */
+  #followReadiness(): void {
+    const { sync } = this.readiness;
+    let store: ProjectStore | undefined;
+    let stop: (() => void) | undefined;
+    this.session.subscribe(() => {
+      if (this.session.store === store) return;
+      stop?.();
+      store = this.session.store;
+      stop = store?.subscribe(sync);
+      sync();
+    });
+    for (const part of [
+      this.timeline,
+      this.missingFiles,
+      this.previewQuality,
+      this.trials,
+      this.videos,
+      ...(this.proxies ? [this.proxies] : []),
+    ]) {
+      part.subscribe(sync);
+    }
+  }
+
+  /**
+   * Asks AI to do something about a clip: words with a link to it go in the box of the chat, after
+   * what is there, for people to look over and send.
+   */
+  askAiAbout(clip: string, words: (link: string) => string): void {
+    const project = this.chat.projectKey;
+    const id = this.chat.getSnapshot().id;
+    const state = this.session.store?.getState();
+    const timeline = this.timeline.model?.id;
+    if (project === undefined || id === undefined || !state || timeline === undefined) return;
+    const link = linkOf({
+      label: clipLabelOf(this.t, state, timeline, clip),
+      href: formatAddress({ kind: "object", id: clip, timeline }),
+    });
+    const text = words(link);
+    // Asked twice, it is there already.
+    if (this.chat.drafts.read(project, id).includes(text)) this.#showComposer();
+    else this.writeToChat(text);
+  }
+
+  /**
+   * Shows the chat with the focus in its box, which takes a few frames where the panel was closed
+   * or behind another tab.
+   */
+  #showComposer(): void {
+    this.layout.openPanel("chat");
+    const focus = (tries: number) => {
+      this.#compose("focus")?.();
+      if (tries === 0 || document.activeElement?.closest('[data-panel="chat"]')) return;
+      requestAnimationFrame(() => focus(tries - 1));
+    };
+    requestAnimationFrame(() => focus(30));
   }
 
   /** The frame at the playhead goes with the next message of the chat, which opens for it. */

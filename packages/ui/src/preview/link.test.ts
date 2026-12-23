@@ -143,6 +143,7 @@ function setup(
     revisions: () => {},
     restarted: () => {},
   });
+  const reports: string[] = [];
   const link = new PreviewLink(
     frame,
     timeline,
@@ -167,6 +168,12 @@ function setup(
     handles,
     standIns,
     onSlowVideo,
+    undefined,
+    {
+      played: ({ from }) => reports.push(`played ${from}`),
+      cannotDecode: (file) => reports.push(`cannot decode ${file}`),
+      restored: (file) => reports.push(`restored ${file}`),
+    },
   );
   links.push(link);
   const hello = () => {
@@ -181,6 +188,7 @@ function setup(
     for (const listener of restored) listener(hash);
   };
   return {
+    reports,
     store,
     run,
     clip,
@@ -1189,6 +1197,15 @@ describe("a video with a stand-in", () => {
     // And nothing about a file the compositor never got.
     fromCompositor({ type: "slow-video", id: "sha256-other" });
     expect(slow).toEqual(["sha256-v"]);
+  });
+
+  it("passes on how it played, and which files cannot be decoded until they come again", () => {
+    const { fromCompositor, restore, reports } = withVideo();
+    const second = { from: 3, to: 4, judged: 1, due: 30, asked: 30, drawn: 12 };
+    fromCompositor({ type: "health", second: { ...second, slow: [], scenes: [] } });
+    fromCompositor({ type: "cannot-decode", id: "sha256-v" });
+    restore("sha256-v");
+    expect(reports).toEqual(["played 3", "cannot decode sha256-v", "restored sha256-v"]);
   });
 
   it("hears nothing about a stand-in that the compositor does not decode any more", async () => {

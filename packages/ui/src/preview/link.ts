@@ -45,6 +45,7 @@ import { KeyboardKeeper } from "./keyboard.ts";
 import type { PreviewStatus } from "./status.ts";
 import { CompositorWatch } from "./watch.ts";
 import { projectKeyOf } from "../workbench/session.ts";
+import type { ReadinessReports } from "./readiness.ts";
 
 /** What is around the picture in the frame of the compositor. */
 const OUTSIDE = "#000";
@@ -232,6 +233,7 @@ export class PreviewLink {
   readonly #handles: SceneHandles | undefined;
   readonly #standIns: StandIns | undefined;
   readonly #onSlowVideo: ((hash: string) => void) | undefined;
+  readonly #readiness: ReadinessReports | undefined;
   /**
    * What the compositor got for each video it asked for, by id: the stand-in, or undefined for the
    * video itself. A file that comes later takes the place of the one before.
@@ -288,7 +290,10 @@ export class PreviewLink {
     onSlowVideo?: (hash: string) => void,
     /** Where elements of scenes are that something is said about over the picture. */
     elements?: ElementBoxes,
+    /** Told how what plays keeps up. */
+    readiness?: ReadinessReports,
   ) {
+    this.#readiness = readiness;
     this.#elements = elements;
     this.#onSlowVideo = onSlowVideo;
     this.#registrations = registrations;
@@ -326,6 +331,7 @@ export class PreviewLink {
     // The compositor only asks for a file once. A file can also come again, as when it changed on
     // the disk: the one it has cannot be read any more then.
     const stopMedia = media.onRestored((hash) => {
+      this.#readiness?.restored(hash);
       void this.#sendFile(hash, true);
       this.#sendScenesWith(hash);
     });
@@ -479,6 +485,9 @@ export class PreviewLink {
       void this.#sendFile(data.id);
     } else if (data.type === "cannot-decode") {
       this.#onProblem(data.id);
+      this.#readiness?.cannotDecode(data.id);
+    } else if (data.type === "health") {
+      this.#readiness?.played(data.second);
     } else if (data.type === "slow-video") {
       // About the video itself: what stands in for it is as good as it gets.
       if (this.#sent.has(data.id) && this.#sent.get(data.id) === undefined) {

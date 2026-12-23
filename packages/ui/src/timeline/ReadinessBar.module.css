@@ -1,0 +1,87 @@
+/* Over the bottom edge of the ruler, which keeps the pointer: see `stretchAt`. */
+.bar {
+  position: absolute;
+  left: 0;
+  height: 7px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stretch {
+  --line: var(--aq-timeline-dropped);
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.stretch[data-kind="broken"] {
+  --line: var(--aq-timeline-broken);
+}
+
+.stretch::after {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  left: 0;
+  height: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.stretch[data-over]::after,
+.stretch[aria-expanded="true"]::after {
+  height: 4px;
+}
+
+.stretch:focus-visible {
+  outline-offset: -2px;
+}
+
+.bubble {
+  gap: 6px;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 12px));
+}
+
+.causes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cause {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+}
+
+.words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.causes ~ .all {
+  justify-self: end;
+}
+
+.state {
+  flex: none;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+}

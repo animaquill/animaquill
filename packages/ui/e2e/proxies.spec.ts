@@ -309,6 +309,80 @@ test.describe("the proxy of a large video", () => {
     expect(inFolder(disk)).toEqual([proxyName(hash, SPEC)]);
   });
 
+  test("ends what the ruler shows of a video that is too large to decode in time", async ({
+    page,
+  }) => {
+    // The decoder of the preview takes 40 milliseconds for each frame of a large video, as on a
+    // computer that 4K is too much for, and no time for those of the proxy.
+    await page.addInitScript(() => {
+      if (window === window.top || typeof VideoDecoder === "undefined") return;
+      const Real = VideoDecoder;
+      window.VideoDecoder = class extends Real {
+        constructor(init: VideoDecoderInit) {
+          let line: Promise<unknown> = Promise.resolve();
+          super({
+            ...init,
+            output: (decoded) => {
+              const ms = decoded.codedWidth > 400 ? 40 : 0;
+              line = line
+                .then(() => (ms > 0 ? new Promise((done) => setTimeout(done, ms)) : undefined))
+                .then(() => {
+                  if (this.state === "closed") decoded.close();
+                  else init.output(decoded);
+                });
+            },
+          });
+          Object.assign(this, { aqLine: () => line });
+        }
+
+        override async flush() {
+          await super.flush();
+          await (this as unknown as { aqLine: () => Promise<unknown> }).aqLine();
+        }
+      };
+    });
+    const { disk, hash } = projectWith(await encodeIn(page, VIDEO, 360), {
+      seconds: 6,
+      format: FORMAT,
+      shape: VIDEO,
+    });
+    await openProject(page, disk);
+    await expect.poll(() => kindIn(page, hash)).toBe("none");
+    const bar = content(page, "timeline").getByRole("group", { name: "播放得不好的地方" });
+    const playThrough = async () => {
+      await goTo(page, "0");
+      const preview = content(page, "preview");
+      await preview.getByRole("button", { name: "播放", exact: true }).click();
+      await expect(preview.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+      await expect(preview.getByRole("button", { name: "播放", exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+    };
+    await expect(bar).toHaveCount(0);
+    // Seconds in which the page stood still say nothing, which may be all of them on a busy computer.
+    const stretch = bar.getByRole("button").first();
+    await expect(async () => {
+      await playThrough();
+      await expect(stretch).toHaveAccessibleName(/^掉帧 · /, { timeout: 2000 });
+    }).toPass({ timeout: 60_000 });
+    // The line is on the ruler, which has the pointer.
+    await stretch.press("Enter");
+    const words = page.getByRole("dialog", { name: /^掉帧/ });
+    await expect(words.getByText("数字.mp4 解码跟不上")).toBeVisible();
+    await words.getByRole("button", { name: "生成代理", exact: true }).click();
+    await expect.poll(() => kindIn(page, hash), { timeout: 60_000 }).toBe("ready");
+    // What was known is of the video itself, and playing the proxy finds nothing wrong.
+    await expect(words).toHaveCount(0);
+    await expect(bar).toHaveCount(0);
+    // On a computer that is busy with other tests even the proxy is late now and then, and playing
+    // again takes that back. The video itself is late however often it plays.
+    await expect(async () => {
+      await playThrough();
+      expect((await shown(page)).standIns).toBe("1");
+      await expect(bar).toHaveCount(0, { timeout: 2000 });
+    }).toPass({ timeout: 60_000 });
+  });
+
   test("is offered also when one frame takes longer than playing lasts, as on a busy computer", async ({
     page,
   }) => {
