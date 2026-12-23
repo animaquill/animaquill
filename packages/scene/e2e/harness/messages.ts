@@ -27,6 +27,8 @@ export interface OpenScene {
   readonly seekAtOnce?: number;
   /** Starts with a frame of no size, like a frame in a process that has not caught up yet. */
   readonly startHidden?: boolean;
+  /** See `SceneHostOptions`. */
+  readonly onlyOnce?: boolean;
   readonly watchdog?: {
     readonly hello?: number;
     readonly loading?: number;

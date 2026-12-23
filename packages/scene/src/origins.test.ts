@@ -90,6 +90,19 @@ describe("OriginPool", () => {
     expect(pool.take(a)).toBeUndefined();
   });
 
+  it("knows whether several ran where one hung, also once they are gone", () => {
+    const pool = new OriginPool([a, b], box);
+    const [first, second, third] = [pool.take(), pool.take(), pool.take()] as string[];
+    expect(third).toBe(first);
+    for (const origin of [first, second] as string[]) {
+      pool.retire(origin);
+      pool.give(origin);
+      pool.retire(origin);
+    }
+    expect(pool.wasCrowded(first as string)).toBe(true);
+    expect(pool.wasCrowded(second as string)).toBe(false);
+  });
+
   it("says so once, for whoever makes the next pool", () => {
     const retired: string[] = [];
     const pool = new OriginPool([a, b], box, { onRetire: (origin) => retired.push(origin) });

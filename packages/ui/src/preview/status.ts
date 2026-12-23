@@ -1,6 +1,6 @@
 import type { ScenePhase, SceneProblem } from "@animaquill/scene";
 import { Strikes, WATCHDOG_RULES } from "@animaquill/scene";
-import type { SceneStatus } from "@animaquill/render";
+import { hungKey, isHung, type SceneStatus } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 import type { OpeningRecord } from "./opening-record.ts";
 
@@ -65,6 +65,8 @@ export interface PreviewMessages {
   ran?(scene: string, revision: string): void;
 }
 
+type HungScene = Parameters<typeof hungKey>[0];
+
 /** Nobody needs to hear about scenes that are fine. */
 const isWorthSaying = ({ state }: SceneStatus) => state !== "ready" && state !== "closed";
 
@@ -80,6 +82,8 @@ export class PreviewStatus {
   readonly #told = new Map<string, string>();
   /** Where scenes must not run any more, which only ends with this page. */
   readonly #retired = new Set<string>();
+  /** Scenes that hung in this page, by `hungKey`: what makes pictures by itself runs none of them again. */
+  readonly #hung = new Map<string, SceneStatus>();
   #strikes = new Strikes(WATCHDOG_RULES.strikes, WATCHDOG_RULES.forgiveAfterMs);
   #snapshot: PreviewSnapshot = {
     compositor: "running",
@@ -246,6 +250,21 @@ export class PreviewStatus {
 
   noteRetired(origin: string): void {
     this.#retired.add(origin);
+  }
+
+  /** What compositors that nobody asked for start with, see `SceneSetup.hung`. */
+  get hungScenes(): ReadonlyMap<string, SceneStatus> {
+    return new Map(this.#hung);
+  }
+
+  /** A scene stopped, by itself and not next to one that hung. */
+  noteStopped(scene: HungScene, status: SceneStatus): void {
+    if (isHung(status)) this.#hung.set(hungKey(scene), status);
+  }
+
+  /** People retry it. */
+  forgetHung(scene: HungScene): void {
+    this.#hung.delete(hungKey(scene));
   }
 
   noteProblem(clip: string, revision: string, problem: SceneProblem): void {

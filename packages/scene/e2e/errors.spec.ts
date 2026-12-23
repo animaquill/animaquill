@@ -304,6 +304,20 @@ test.describe("a scene that hangs", () => {
     expect(await page.evaluate(() => window.lab.call("alive"))).toBe(true);
   });
 
+  test("is left alone after the first time where that is asked for", async ({ page }) => {
+    const scene = await openScene(page, {
+      entry: "index.html",
+      files: { "index.html": `<!doctype html><script>for (;;);</script>` },
+      watchdog: LIMITS,
+      onlyOnce: true,
+    });
+    const info = await scene.info();
+    expect(info.state).toBe("stopped");
+    expect(info.failures).toEqual([
+      { reason: "silent", phase: "loading", frame: 0, retrying: false },
+    ]);
+  });
+
   test("on a later frame is noticed the same way", async ({ page }) => {
     test.setTimeout(30000);
     const scene = await pageScene(

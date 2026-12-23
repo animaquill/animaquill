@@ -6,7 +6,7 @@ import type {
   SceneProblem,
 } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FromCompositor, SceneStatus, ToCompositor } from "./index.ts";
+import { hungKey, type FromCompositor, type SceneStatus, type ToCompositor } from "./index.ts";
 import {
   baseFor,
   frameOf,
@@ -247,6 +247,54 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a scene that hung", () => {
+  const HUNG = { reason: "silent", phase: "running" } as const;
+
+  it("is started to run once: the host does not start it over by itself", () => {
+    const { hosts } = showing();
+    expect(hosts[0]?.options.onlyOnce).toBe(true);
+  });
+
+  it("does not start for another clip of it, until somebody retries", () => {
+    const { scenes, hosts, lastStatus } = showing();
+    hosts[0]?.fail(HUNG);
+    const plan = planOf(layer("a"), layer("b"));
+    scenes.follow(plan, 12);
+    expect(hosts).toHaveLength(1);
+    expect(lastStatus("b")).toMatchObject({ state: "stopped", ...HUNG });
+    scenes.handle({ type: "scene-retry", layer: "b" });
+    expect(hosts.length).toBeGreaterThan(1);
+    expect(lastStatus("b")?.state).toBe("opening");
+  });
+
+  it("starts with other parameters or other code", () => {
+    const { scenes, hosts } = showing();
+    hosts[0]?.fail(HUNG);
+    const params = [{ id: "n", type: "number", value: 2 }] as unknown as SceneSource["params"];
+    scenes.follow(planOf(layer("a", { source: source({ params }) })), 12);
+    expect(hosts).toHaveLength(2);
+  });
+
+  it("before, in this page, is stopped from the start and takes no origin", () => {
+    const status = { state: "stopped", ...HUNG } as const;
+    const { hosts, lastStatus } = showing({ hung: new Map([[hungKey(source()), status]]) });
+    expect(hosts).toHaveLength(0);
+    expect(lastStatus()).toEqual(status);
+  });
+
+  it("is only what its code did: one that failed, or never got to run any, says nothing", () => {
+    for (const failure of [
+      { reason: "failed", phase: "loading" },
+      { reason: "silent", phase: "hello" },
+    ] as const) {
+      const { scenes, hosts } = showing();
+      hosts[0]?.fail(failure);
+      scenes.follow(planOf(layer("a"), layer("b")), 12);
+      expect(hosts).toHaveLength(2);
+    }
+  });
+});
 
 describe("origins that may hold on to what hung", () => {
   const [FIRST, SECOND] = ["https://scene-0.example", "https://scene-1.example"];

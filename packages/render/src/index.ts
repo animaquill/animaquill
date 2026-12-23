@@ -7,6 +7,7 @@ import type {
   Rect,
   RenderLayer,
   RenderPlan,
+  SceneSource,
 } from "@animaquill/core";
 import type { LayerChanges } from "./plan.ts";
 import type {
@@ -104,7 +105,24 @@ export interface SceneSetup {
    * when the project was open last. Other code of the same scene runs.
    */
   readonly skip?: readonly string[];
+  /**
+   * Scenes that hung in this page as they are now, by `hungKey`: they do not start again by
+   * themselves, and count as stopped the way they did.
+   */
+  readonly hung?: ReadonlyMap<string, SceneStatus>;
 }
+
+/** A scene as far as its code can tell, which hangs again if it did: with other code or parameters it may not. */
+export const hungKey = ({
+  scene,
+  revision,
+  params,
+}: Pick<SceneSource, "scene" | "revision" | "params">): string =>
+  JSON.stringify([scene, revision, params]);
+
+/** Whether a scene stopped because its code hung, which it would do again. */
+export const isHung = ({ state, reason, phase }: SceneStatus): boolean =>
+  state === "stopped" && (reason === "silent" || reason === "stuck") && phase !== "hello";
 
 /** How a scene is doing, for showing that to people. */
 export interface SceneStatus {

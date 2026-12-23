@@ -137,6 +137,7 @@ function open(scene: OpenScene) {
       capture: scene.capture ?? scene.pixelRatio ?? 1,
     },
     ...(stage && { stage }),
+    ...(scene.onlyOnce && { onlyOnce: true }),
     ...(scene.messageRules && { messageRules: { ...MESSAGE_RULES, ...scene.messageRules } }),
     place: (frame) => {
       const size = startHidden ? "width:0;height:0" : `width:${width}px;height:${height}px`;

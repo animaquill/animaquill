@@ -26,16 +26,7 @@ import {
   type TimeBase,
 } from "@animaquill/scene";
 import { comesUpAfter, showsAt } from "./cursor.ts";
-import {
-  SCENE_CORNER,
-  sceneKey,
-  type FromCompositor,
-  type FullPicture,
-  type PlayBase,
-  type SceneSetup,
-  type SceneStatus,
-  type ToCompositor,
-} from "./index.ts";
+import { SCENE_CORNER, sceneKey, type FromCompositor, type FullPicture, type PlayBase, type SceneSetup, type SceneStatus, type ToCompositor, hungKey, isHung } from "./index.ts";
 import { StillFailed } from "./still.ts";
 import type { SceneNow } from "./health.ts";
 import type { FrameBudget } from "./frame-budget.ts";
@@ -378,6 +369,8 @@ export class SceneLayers {
   /** What was asked for, and on which plan. An answer can stay away, see `#contentOf`. */
   readonly #asked = new Map<string, RenderPlan | undefined>();
   readonly #failed = new Map<string, Failed>();
+  /** Scenes that hung, here or in the page before, by `hungKey`. */
+  readonly #hung = new Map<string, SceneStatus>();
   #setup: SceneSetup | undefined;
   #origins: OriginPool | undefined;
   #plan: RenderPlan | undefined;
@@ -407,6 +400,7 @@ export class SceneLayers {
       case "setup":
         this.#setup = message;
         this.#origins = this.#poolOf(message);
+        for (const [key, status] of message.hung ?? []) this.#hung.set(key, status);
         this.#follow();
         return true;
       case "skip":
@@ -817,6 +811,14 @@ export class SceneLayers {
       return;
     }
     if (entry.next?.key === key) return;
+    // Another clip of it hung, or it did somewhere else in this page.
+    const hung = this.#hung.get(hungKey(layer.source));
+    if (hung) {
+      entry.next?.host.close();
+      entry.next = undefined;
+      this.#setStatus(entry, hung);
+      return;
+    }
     const content = this.#contentOf(layer.source);
     if (!content) return;
     this.#failed.delete(layer.id);
@@ -957,6 +959,7 @@ export class SceneLayers {
       },
       ...(stage && { stage }),
       ...(avoid !== undefined && { avoid }),
+      onlyOnce: true,
       place: (frame) => this.#place(frame, view),
       onState: (state) => run && this.#onState(entry, run, state),
       onProblem: (problem) => run && this.#onProblem(entry, run, source.revision, problem),
@@ -1272,6 +1275,7 @@ export class SceneLayers {
     }
     const status: SceneStatus = { state: "stopped", ...details };
     this.#failed.set(entry.layer.id, { key: run.key, status });
+    if (isHung(status) && isScene(entry.layer)) this.#hung.set(hungKey(entry.layer.source), status);
     this.#setStatus(entry, status);
     // What was there before an update failed is still the best picture there is.
     if (run === entry.next) {
@@ -1296,11 +1300,15 @@ export class SceneLayers {
     const plan = this.#plan;
     if (!entry || !plan) return;
     this.#failed.delete(id);
+    if (isScene(entry.layer)) this.#hung.delete(hungKey(entry.layer.source));
     const run = entry.current;
     if (run?.host.state === "stopped") {
       this.#setStatus(entry, { state: "opening" });
       void run.host.open();
       this.#startMoving(entry, run, plan);
-    } else this.#follow();
+    } else {
+      if (entry.status.state === "stopped") this.#setStatus(entry, { state: "opening" });
+      this.#follow();
+    }
   }
 }

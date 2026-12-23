@@ -129,6 +129,12 @@ export interface SceneHostOptions {
   readonly onElements?: (frame: number, boxes: readonly SceneElementBox[]) => void;
   /** An origin not to start on: where the scene this one replaces runs, which may be stuck. */
   readonly avoid?: string;
+  /**
+   * Leaves a scene alone after its code hung once. Code that ends in a loop does so each time, and
+   * each time takes an origin out for as long as the page lives. One that may have gone down with
+   * another on its origin, or before any code of it ran, still starts over.
+   */
+  readonly onlyOnce?: boolean;
   readonly rules?: WatchdogRules;
   readonly messageRules?: MessageRules;
 }
@@ -780,7 +786,9 @@ export class SceneHost {
     // that loaded without saying hello did not get as far as running anything.
     const ranNothing = reason === "silent" && frame.dog.phase === "hello" && frame.loaded;
     if (reason !== "failed" && !ranNothing) this.#options.origins.retire(frame.origin);
-    const canRetry = reason === "silent" || reason === "stuck";
+    const { onlyOnce, origins } = this.#options;
+    const itself = frame.dog.phase !== "hello" && !origins.wasCrowded(frame.origin);
+    const canRetry = (reason === "silent" || reason === "stuck") && !(onlyOnce && itself);
     const retrying = canRetry && this.#strikes.hung(performance.now());
     const { target } = frame.dog;
     const failure: SceneFailure = {

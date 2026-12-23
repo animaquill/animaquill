@@ -7,6 +7,7 @@ import {
   type ProjectProblem,
   withId,
   sceneSourceOf,
+  type SceneSource,
 } from "@animaquill/core";
 import type { ChatImageStore } from "@animaquill/host";
 import {
@@ -74,6 +75,11 @@ export interface FrameLooksOptions {
   ) => LookCompositor;
   /** The code of a scene ran here, at a revision, and what it did wrong. */
   readonly heard?: (scene: string, revision: string, problem?: ProjectProblem) => void;
+  /** A scene stopped with nothing next to it, so because of its own code, see `isHung`. */
+  readonly stopped?: (
+    scene: Pick<SceneSource, "scene" | "revision" | "params">,
+    status: SceneStatus,
+  ) => void;
   /** A scene ran by itself from its first frame to its last, see `run`. */
   readonly checked?: (scene: string, revision: string) => void;
   /** Makes a sound of the project, for `run`: resolves to why it could not be made. */
@@ -171,13 +177,20 @@ class Heard implements SceneEars {
   readonly #tell: FrameLooksOptions["heard"];
   /** Nothing else runs now, so what stops does so because of itself. */
   readonly #isAlone: boolean;
+  readonly #stoppedItself: FrameLooksOptions["stopped"];
   readonly #problems = new Map<string, RanProblem>();
   readonly #ran = new Set<string>();
 
-  constructor(plan: RenderPlan, tell: FrameLooksOptions["heard"], isAlone: boolean) {
+  constructor(
+    plan: RenderPlan,
+    tell: FrameLooksOptions["heard"],
+    isAlone: boolean,
+    stoppedItself?: FrameLooksOptions["stopped"],
+  ) {
     this.#plan = plan;
     this.#tell = tell;
     this.#isAlone = isAlone;
+    this.#stoppedItself = stoppedItself;
   }
 
   get problems(): readonly RanProblem[] {
@@ -223,6 +236,7 @@ class Heard implements SceneEars {
     }
     const { problem, seconds } = this.#stopped(shown, status);
     this.#add(problem, seconds);
+    this.#stoppedItself?.(source, status);
     // One that hangs takes those next to it along, and they are not to blame for good.
     if (this.#isAlone) this.#tell?.(source.scene, source.revision, problem);
   };
@@ -462,7 +476,13 @@ export class FrameLooks {
     const plan = sheet
       ? lookPlan(now, sheet.cell, undefined, true)
       : lookPlan(now, side, request.region);
-    const heard = new Heard(plan, this.#options.heard, false);
+    const heard = new Heard(
+      plan,
+      this.#options.heard,
+      false,
+      // The two of a comparison start on the same origin, and one that hangs takes the other along.
+      was ? undefined : this.#options.stopped,
+    );
     // The plan as it was, at the same size and from the same place, to compare pixel by pixel.
     const before = was && { ...was, width: plan.width, height: plan.height, camera: plan.camera };
     // One picture for each moment, or for as many as go on a sheet; how many come before each.
@@ -709,7 +729,9 @@ export class FrameLooks {
     const full = buildRenderPlan(state, timeline);
     const plan = full && lookPlan(onlyClip(full, clip), RUN_SIDE);
     const what = { kind: "scene" as const, id: scene };
-    const heard = plan && new Heard(plan, this.#options.heard, isAlone);
+    const heard =
+      plan &&
+      new Heard(plan, this.#options.heard, isAlone, isAlone ? this.#options.stopped : undefined);
     const layer = plan?.layers[0];
     if (!plan || !heard || layer?.source.kind !== "scene") {
       const failure = { reason: "failed" as const, message: "No such clip" };

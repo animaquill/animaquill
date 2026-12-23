@@ -388,9 +388,11 @@ describe("running code for a check", () => {
     let running = 0;
     let most = 0;
     const alone: string[] = [];
+    const stopped = vi.fn();
     const { looks } = setUp({
       heard,
       checked,
+      stopped,
       compositor: (_, plan, _full, ears) => ({
         look: async (spec) => {
           const id = plan.layers[0]?.id as string;
@@ -442,5 +444,6 @@ describe("running code for a check", () => {
     expect(checked.mock.calls.map(([scene]) => scene)).toEqual(["a"]);
     // The list of problems hears of the one that is to blame, and only that.
     expect(heard.mock.calls.map(([scene]) => scene)).toEqual(["b"]);
+    expect(stopped.mock.calls.map(([source]) => source.scene)).toEqual(["b"]);
   });
 });

@@ -520,3 +520,15 @@ export function exportCompositorOptions(
     onRetired: (origin) => preview.noteRetired(origin),
   };
 }
+
+/**
+ * The same for pictures that nobody started: scenes that hung in this page do not run again for
+ * them. An export runs them, since people asked for it and what held a scene up may be over.
+ */
+export const withoutHung = (
+  preview: PreviewStatus,
+  options: ExportCompositorOptions,
+): ExportCompositorOptions => ({
+  ...options,
+  setup: { ...options.setup, hung: preview.hungScenes },
+});

@@ -36,6 +36,28 @@ describe("origins where something hung", () => {
   });
 });
 
+describe("scenes that hung", () => {
+  const scene = { scene: "s", revision: "r1", params: [] };
+  const HUNG = { state: "stopped", reason: "silent", phase: "running" } as const;
+
+  it("are remembered as they were, until people retry them", () => {
+    const { status } = setup();
+    status.noteStopped(scene, HUNG);
+    status.restart();
+    expect([...status.hungScenes.values()]).toEqual([HUNG]);
+    status.forgetHung(scene);
+    expect(status.hungScenes.size).toBe(0);
+  });
+
+  it("are not those that said they cannot run, or that never got to run any code", () => {
+    const { status } = setup();
+    status.noteStopped(scene, { ...HUNG, reason: "failed" });
+    status.noteStopped(scene, { ...HUNG, phase: "hello" });
+    status.noteStopped(scene, { state: "ready" });
+    expect(status.hungScenes.size).toBe(0);
+  });
+});
+
 describe("a compositor that hangs", () => {
   it("that never came up is not started again, because that would not come up either", () => {
     const { status, restarted } = setup();

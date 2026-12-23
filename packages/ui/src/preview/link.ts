@@ -403,6 +403,8 @@ export class PreviewLink {
 
   /** Gives a scene that stopped another chance. */
   retryScene(layer: string): void {
+    const source = this.#layers.get(layer)?.source;
+    if (source?.kind === "scene") this.#status.forgetHung(source);
     this.#send({ type: "scene-retry", layer });
   }
 
@@ -456,6 +458,7 @@ export class PreviewLink {
         (data.status.state === "ready" || data.status.state === "stopped")
       ) {
         this.#status.noteRan(layer.scene, layer.revision);
+        this.#status.noteStopped(layer, data.status);
       }
     } else if (data.type === "scene-problem") {
       // What is on its way out has no say any more: it would only come back after a fix.

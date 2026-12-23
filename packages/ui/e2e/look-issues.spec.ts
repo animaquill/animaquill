@@ -510,26 +510,28 @@ test("a scene that hangs is told by name, and those next to it are not blamed", 
   await open(page, {
     scenes: { fine: doc(T("正常场景")), other: doc(T("另一个正常场景")), hangs },
   });
-  const [first = "", second = ""] = await talk(
+  const check = { name: "aq_check_run", input: { run: "all" } };
+  // The first may have no time left for all of it. A page has eight places to run scenes in: the
+  // code that hung takes no more of them however often it is asked about.
+  const said = await talk(page, [check, check, check, check, check, check], 240_000);
+  for (const text of said) {
+    expect(text).not.toMatch(/not run: scene (fine|other): it stopped:/);
+    expect(text).not.toContain("scenes hung so often");
+  }
+  const all = said.join("\n");
+  expect(all).toMatch(/not run: scene hangs: it stopped: .*a loop that never ends/);
+  expect(all).toMatch(/^E scene-stopped scene hangs .*scenes\/hangs\/index\.html.*never ends/m);
+  // Put right, it runs in the same page.
+  const [, , last = ""] = await talk(
     page,
     [
-      { name: "aq_check_run", input: { run: "all" } },
-      // What the first had no time left for.
-      { name: "aq_check_run", input: { run: "all" } },
+      { name: "aq_file_read", input: { path: "scenes/hangs/index.html" } },
+      { name: "aq_file_write", input: { path: "scenes/hangs/index.html", text: doc(T("改好了")) } },
+      check,
     ],
-    240_000,
+    120_000,
   );
-  for (const text of [first, second]) {
-    expect(text).not.toMatch(/not run: scene (fine|other): it stopped:/);
-  }
-  const all = `${first}\n${second}`;
-  // On a slow computer the tries before may have used up the places a page can run scenes in: then
-  // that is said, of the same scene.
-  expect(all).toMatch(
-    /not run: scene hangs: it stopped: .*(a loop that never ends|scenes hung so often)/,
-  );
-  expect(all).toMatch(
-    /^E scene-stopped scene hangs .*scenes\/hangs\/index\.html.*(never ends|scenes hung so often)/m,
-  );
+  expect(last).toContain("ran 3 scenes");
+  expect(last).not.toContain("not run:");
   problems.splice(0);
 });

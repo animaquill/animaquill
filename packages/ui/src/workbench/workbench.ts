@@ -93,7 +93,7 @@ import {
   deviceFacts,
   type DiagnosticsReport,
 } from "../diagnostics/recorder.ts";
-import { ExportCompositor, exportCompositorOptions } from "../export/compositor.ts";
+import { ExportCompositor, exportCompositorOptions, withoutHung } from "../export/compositor.ts";
 import { CoverMaker, canvasEncoder, type CoverShot } from "../export/cover.ts";
 import { madeSoundSource } from "../export/made-sounds.ts";
 import { StillExport, type StillFormat } from "../export/still.ts";
@@ -2752,7 +2752,7 @@ export class Workbench {
     };
     signal.throwIfAborted();
     const compositor = new ExportCompositor({
-      ...exportCompositorOptions(site, state, key, plan),
+      ...withoutHung(this.preview, exportCompositorOptions(site, state, key, plan)),
       unseen: "cover",
     });
     const stop = () => compositor.dispose();
@@ -3107,7 +3107,7 @@ export class Workbench {
       media: (store) => this.projects.media(projectKeyOf(store)),
       compositor: (state, plan, hung) => {
         const key = this.session.getSnapshot().key ?? "";
-        const options = exportCompositorOptions(this, state, key, plan);
+        const options = withoutHung(this.preview, exportCompositorOptions(this, state, key, plan));
         const origin = pictureOrigin(options.setup);
         if (origin === undefined) return undefined;
         return new ExportCompositor({
@@ -3151,6 +3151,7 @@ export class Workbench {
     const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
     const looks = new FrameLooks({
       heard: (scene, revision, problem) => this.#heardScene(scene, revision, problem),
+      stopped: (scene, status) => this.preview.noteStopped(scene, status),
       checked: (scene, revision) => void this.#checkedScenes.add(`${scene}\n${revision}`),
       makeSound: (state, sound, signal) => this.#makeSound(state, sound, signal),
       compositor: (state, plan, full, heard) => {
@@ -3169,7 +3170,7 @@ export class Workbench {
           sceneStage: this.sceneStage,
         };
         return new ExportCompositor({
-          ...exportCompositorOptions(site, state, key, plan),
+          ...withoutHung(this.preview, exportCompositorOptions(site, state, key, plan)),
           full,
           unseen: "look",
           ...(heard && { heard }),

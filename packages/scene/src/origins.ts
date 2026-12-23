@@ -18,6 +18,8 @@ export interface OriginPoolOptions {
 export class OriginPool {
   readonly #uses: Map<string, number>;
   readonly #retired: Set<string>;
+  /** Where several ran as it retired. */
+  readonly #crowded = new Set<string>();
   readonly #onRetire: ((origin: string) => void) | undefined;
   #next = 0;
 
@@ -67,6 +69,12 @@ export class OriginPool {
   retire(origin: string): void {
     if (this.#retired.has(origin)) return;
     this.#retired.add(origin);
+    if ((this.#uses.get(origin) ?? 0) > 1) this.#crowded.add(origin);
     this.#onRetire?.(origin);
+  }
+
+  /** Whether several ran on it as it retired: any of them can be the one that hung, and took the others along. */
+  wasCrowded(origin: string): boolean {
+    return this.#crowded.has(origin);
   }
 }
