@@ -205,6 +205,12 @@
   cursor: pointer;
 }
 
+.treeRow:focus-visible,
+.treeAddModel:focus-visible,
+.treeAdd:focus-visible {
+  outline-offset: -2px;
+}
+
 .treeRow:hover,
 .treeModel:hover,
 .treeAddModel:hover {

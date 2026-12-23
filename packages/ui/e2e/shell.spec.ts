@@ -103,3 +103,78 @@ test("Tab goes through the whole shell, and shows where it is", async ({ page })
   }
   expect(new Set(seen)).toEqual(new Set(["title", "tabs", "panel", "status"]));
 });
+
+/** Whether the line around what has the focus is cut off, and on which sides, by what it is in. */
+const cutOff = (page: Page) =>
+  page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body || element.tagName === "IFRAME") return null;
+    const style = getComputedStyle(element);
+    const name = `${element.tagName} "${element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 20) ?? ""}"`;
+    const reach = Number.parseFloat(style.outlineOffset) + Number.parseFloat(style.outlineWidth);
+    if (style.outlineStyle === "none" || reach <= 0) return { name, sides: "" };
+    const box = element.getBoundingClientRect();
+    const sides = new Set<string>();
+    for (let at = element.parentElement; at; at = at.parentElement) {
+      const around = getComputedStyle(at);
+      const inside = at.getBoundingClientRect();
+      const left = inside.left + at.clientLeft;
+      const top = inside.top + at.clientTop;
+      // Half a pixel is rounding, not a line that is missing.
+      if (around.overflowX !== "visible") {
+        if (box.left - reach < left - 0.5) sides.add("left");
+        if (box.right + reach > left + at.clientWidth + 0.5) sides.add("right");
+      }
+      if (around.overflowY !== "visible") {
+        if (box.top - reach < top - 0.5) sides.add("top");
+        if (box.bottom + reach > top + at.clientHeight + 0.5) sides.add("bottom");
+      }
+      if (at.tagName === "DIALOG") break;
+    }
+    return { name, sides: [...sides].join(" ") };
+  });
+
+/** Presses Tab until it is back where it started, and lists what shows only a part of its line. */
+async function cutOffByTab(page: Page): Promise<string[]> {
+  const cut: string[] = [];
+  for (let presses = 0; presses < 200; presses += 1) {
+    await page.keyboard.press("Tab");
+    const isRound = await page.evaluate(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body) return false;
+      if (at.hasAttribute("data-tabbed")) return true;
+      at.setAttribute("data-tabbed", "");
+      return false;
+    });
+    if (isRound) break;
+    const at = await cutOff(page);
+    if (at?.sides) cut.push(`${at.name}: ${at.sides}`);
+  }
+  await page.evaluate(() => {
+    for (const each of document.querySelectorAll("[data-tabbed]"))
+      each.removeAttribute("data-tabbed");
+  });
+  return cut;
+}
+
+for (const layout of ["剪辑", "动画", "音频", "AI"])
+  test(`the line around what has the focus is whole in the layout ${layout}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await newAsset(page, "纯色片段");
+    await layouts(page).getByRole("radio", { name: layout }).click();
+    await expect(layoutMenu(page, layout)).toBeVisible();
+    await bar(page).getByRole("button", { name: "文件", exact: true }).focus();
+    expect(await cutOffByTab(page)).toEqual([]);
+  });
+
+test("the line around what has the focus is whole in the settings", async ({ page }) => {
+  await bar(page).getByTestId("title-settings").click();
+  const groups = page.getByRole("navigation", { name: "设置分组" }).getByRole("button");
+  await expect(groups.first()).toBeVisible();
+  const cut: string[] = [];
+  for (const group of await groups.all()) {
+    await group.click();
+    cut.push(...(await cutOffByTab(page)));
+  }
+  expect([...new Set(cut)]).toEqual([]);
+});

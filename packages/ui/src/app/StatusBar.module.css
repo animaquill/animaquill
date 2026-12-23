@@ -27,6 +27,10 @@
   cursor: pointer;
 }
 
+.name:focus-visible {
+  outline-offset: -2px;
+}
+
 .name:hover {
   color: var(--aq-text-strong);
   background: var(--aq-bg-hover);

@@ -525,9 +525,18 @@ button {
   background: var(--aq-you-soft-hover);
 }
 
+/*
+ * Around it, so that it shows on filled buttons too. What fills a row, or stands at the edge of
+ * something that cuts off what is outside, has it inside: `outline-offset: -2px`.
+ */
 :focus-visible {
   outline: 2px solid var(--aq-you);
   outline-offset: 1px;
+}
+
+/* Scrolled to with room for that line. */
+:where(button, input, select, textarea, a, summary, [tabindex]) {
+  scroll-margin: 4px;
 }
 
 /*

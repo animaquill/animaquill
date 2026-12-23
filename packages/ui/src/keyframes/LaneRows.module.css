@@ -15,6 +15,11 @@
   background: var(--aq-bg-chrome);
 }
 
+/* A row cuts off what is outside of it. */
+.lane :focus-visible {
+  outline-offset: -2px;
+}
+
 /* Like the mark for a changed line next to the code in VS Code. */
 .lane[data-tried]::before {
   position: absolute;

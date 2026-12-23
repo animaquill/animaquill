@@ -960,7 +960,7 @@
 }
 
 .sectionToggle:focus-visible {
-  outline: 1px solid var(--aq-you);
+  outline-offset: -2px;
 }
 
 .sectionChevron {

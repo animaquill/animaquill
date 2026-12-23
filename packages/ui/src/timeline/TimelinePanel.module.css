@@ -88,6 +88,11 @@
   background: var(--aq-bg-hover);
 }
 
+.button:focus-visible,
+.switch:focus-visible {
+  outline-offset: -2px;
+}
+
 .button[aria-pressed="true"] {
   color: var(--aq-text-strong);
   background: var(--aq-bg-selected);

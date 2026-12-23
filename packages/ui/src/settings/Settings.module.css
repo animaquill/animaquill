@@ -199,6 +199,10 @@
   color: var(--aq-text-muted);
 }
 
+.navItem:focus-visible {
+  outline-offset: -2px;
+}
+
 .navItem:hover {
   background: var(--aq-bg-hover);
 }

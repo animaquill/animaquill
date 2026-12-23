@@ -517,6 +517,11 @@ button.reading:hover {
   cursor: pointer;
 }
 
+.slotName:focus-visible,
+.slotAdd:focus-visible {
+  outline-offset: -2px;
+}
+
 .slotAdd:hover:not(:disabled) {
   color: var(--aq-text);
   background: var(--aq-bg-hover);

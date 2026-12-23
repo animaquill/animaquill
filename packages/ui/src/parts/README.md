@@ -39,7 +39,12 @@ development server (`?theme=light`, `?size=large`).
 
 - A change people drag is shown through `onPreview` and kept through `onCommit` once they let go: one
   step to undo. `Esc` calls `onCancel`, and what was there comes back.
-- Rows of choices are one stop for Tab, and the arrows move in them (`roving.ts`).
+- Rows of choices are one stop for Tab, and the arrows move in them (`roving.ts`). In a bar of the
+  editor, a `Segmented` is `passing`: after a click the arrows step through the frames again.
+- A `Dialog` goes away on Escape and on a click beside it. Where that click would lose work, such as
+  stopping an export, it is `outside={false}`.
+- The line around what has the focus is outside of it. Where a scroll area or a row would cut it off,
+  give it `outline-offset: -2px`.
 - `Select` is the list of the browser in our colours: its keys, its reading aloud, typing the first
   letters and room outside of the panel come with it, and where a browser cannot colour it, it still
   works.
