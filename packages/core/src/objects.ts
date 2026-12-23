@@ -14,6 +14,7 @@ import {
   type ObjectDescriptor,
   type PropertySpec,
   type SceneManifest,
+  type SoundManifest,
   type Value,
   type ValueType,
 } from "@animaquill/schema";
@@ -186,10 +187,12 @@ const PARAMS_ID = "params";
 const ELEMENTS_ID = "elements";
 
 /**
- * What `scene.json` declares, as properties. Parameters with ids no path can hold are left out, and
- * so is a default of another type than its parameter: it would be no value of it.
+ * What `scene.json` or `sound.json` declares, as properties. Parameters with ids no path can hold
+ * are left out, and so is a default of another type than its parameter: it would be no value of it.
  */
-function paramsObject(manifest: SceneManifest | undefined): ObjectDescriptor | undefined {
+function paramsObject(
+  manifest: SceneManifest | SoundManifest | undefined,
+): ObjectDescriptor | undefined {
   const properties = (manifest?.params ?? []).flatMap((param): PropertySpec[] => {
     if (!isIdPart(param.id)) return [];
     const type = param.type as ValueType;
@@ -204,6 +207,23 @@ function paramsObject(manifest: SceneManifest | undefined): ObjectDescriptor | u
   return properties.length > 0
     ? { id: PARAMS_ID, type: SCENE_OBJECT_TYPES.params, properties }
     : undefined;
+}
+
+const soundObjects = new WeakMap<SoundManifest, readonly ObjectDescriptor[]>();
+
+/**
+ * What a clip with a sound made by code offers. The code runs once, before anything plays, so its
+ * parameters take a value and no keys.
+ */
+function objectsOfSound(manifest: SoundManifest): readonly ObjectDescriptor[] {
+  let known = soundObjects.get(manifest);
+  if (!known) {
+    const params = paramsObject(manifest);
+    const properties = params?.properties.map((spec) => ({ ...spec, animatable: false }));
+    known = params && properties ? [CLIP_SOUND, { ...params, properties }] : [CLIP_SOUND];
+    soundObjects.set(manifest, known);
+  }
+  return known;
 }
 
 function elementObject({ id, kind, start }: SceneElement): ObjectDescriptor {
@@ -346,8 +366,8 @@ function withRenames(clip: ClipState, resolved: Resolved) {
 }
 
 /**
- * Everything a clip offers: what the editor knows of it, the parameters its scene declares, and
- * what the code of the scene registered when it last ran here. Paths are those of the clip, so
+ * Everything a clip offers: what the editor knows of it, the parameters its scene or sound declares,
+ * and what the code of the scene registered when it last ran here. Paths are those of the clip, so
  * the properties of code objects are `object.<id>.<property>`. What code registered is not trusted:
  * it went through `readRegistration`.
  */
@@ -357,6 +377,10 @@ export function describeClip(
   registry: SceneRegistry | undefined,
 ): ClipDescription {
   const { source } = clip;
+  if (source.kind === "sound" && typeof source.sound === "string") {
+    const sound = entryOf(state.sounds, source.sound);
+    if (sound) return { objects: withEffects(clip, objectsOfSound(sound)) };
+  }
   if (source.kind !== "scene" || typeof source.scene !== "string") {
     return { objects: objectsOf(clip) };
   }

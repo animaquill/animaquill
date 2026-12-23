@@ -229,10 +229,10 @@ export class ClipDescriptions {
 
   describe(state: ProjectState, clip: ClipState): ClipDescription {
     const known = this.#described.get(clip);
-    const isScene = clip.source.kind === "scene";
+    const ofProject = clip.source.kind === "scene" || clip.source.kind === "sound";
     const version = this.#registry.getVersion();
-    // Only a scene depends on more than the clip: on its code, its parameters and what it registered.
-    if (known && (!isScene || (known.version === version && known.state === state))) {
+    // Only code depends on more than the clip: on its parameters and what a scene registered.
+    if (known && (!ofProject || (known.version === version && known.state === state))) {
       return known.described;
     }
     const fresh = describeClip(state, clip, this.#registry);

@@ -150,6 +150,20 @@ describe("a property without a value", () => {
 });
 
 describe("what a clip with a scene offers", () => {
+  it("has the parameters of a sound, which take one value and no keys", () => {
+    const store = ProjectStore.create(createProject({ name: "声音" }));
+    const mood = { id: "mood", name: "情绪", type: "choice", options: ["静", "快"], default: "静" };
+    const manifest = { name: "配乐", entry: "a.js", runtime: 1, params: [mood] };
+    const files = { "a.js": "" };
+    store.execute({ type: "sound.add", params: { id: "bgm", manifest, files } });
+    const playing = clip({ kind: "sound", sound: "bgm" });
+    const { objects } = describeClip(store.getState(), playing, undefined);
+    expect(objects.map(({ type }) => type)).toEqual(["clip.sound", SCENE_OBJECT_TYPES.params]);
+    const { id: _id, ...rest } = mood;
+    expect(objects[1]?.properties).toEqual([{ ...rest, path: "param.mood", animatable: false }]);
+    expect(describeClip(store.getState(), playing, undefined).objects[0]).toBe(objects[0]);
+  });
+
   const sceneState = (params?: readonly object[]) => {
     const store = ProjectStore.create(createProject({ name: "场景" }));
     const scene = { name: "标题", entry: "index.html", runtime: 1, ...(params && { params }) };
