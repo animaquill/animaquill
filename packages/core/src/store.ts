@@ -335,6 +335,8 @@ export interface ChangeRecord {
    * each object instead, see `objectOfPath`.
    */
   readonly paths: readonly Path[];
+  /** `paths` is only one of each object: `partsOf` still has all of them. */
+  readonly partial?: true;
   /** It took changes of `origin` back, or did them again: that is people's doing. */
   readonly takesBack?: "undo" | "redo";
   /** It came from another window, which said who made it there: see `ChangeAuthor`. */
@@ -2561,12 +2563,13 @@ export class ProjectStore {
     }
     if (!isLoad) {
       this.#markWrites(marked, write);
-      const kept = paths.length > MAX_RECORDED_PATHS ? onePathEach(paths) : paths;
+      const partial = paths.length > MAX_RECORDED_PATHS;
       const takesBack = local ? this.#change?.takesBack : undefined;
       this.#changes.push({
         revision: this.#revision,
         origin,
-        paths: kept,
+        paths: partial ? onePathEach(paths) : paths,
+        ...(partial && { partial }),
         ...(takesBack && { takesBack }),
         ...(this.#from && transaction.origin === REMOTE && { from: this.#from }),
       });

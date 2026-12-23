@@ -195,6 +195,20 @@ describe("taking back one thing of a task", () => {
     expect(value(store, "c", "opacity")).toBe(0.5);
   });
 
+  it("knows every place of a change of so many that its record only has the objects", () => {
+    const store = open();
+    const paths = Array.from({ length: 200 }, (_, index) => `param.p${index}`);
+    const many = ["c", "d", "e"].flatMap((id) =>
+      paths.map((path): [string, string, unknown] => [id, path, 1]),
+    );
+    run(store, AI, edit(...many));
+    expect(store.keptChanges().at(-1)).toMatchObject({ partial: true });
+    expect(store.keptChanges().at(-1)?.paths).toHaveLength(3);
+    expect(store.partsOf(AI).flatMap((part) => part.paths)).toHaveLength(600);
+    run(store, AI, edit(["c", "opacity", 0.1]));
+    expect(store.keptChanges().at(-1)).not.toHaveProperty("partial");
+  });
+
   it("still shows what stayed after the whole task was taken back", () => {
     const store = open();
     run(store, AI, edit(["c", "opacity", 0.1], ["d", "opacity", 0.2]));
