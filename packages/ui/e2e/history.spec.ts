@@ -8,7 +8,7 @@ import { content, expect, tab, test, newAsset, showTab } from "./support.ts";
  */
 
 const status = (page: Page) =>
-  page.getByRole("contentinfo").getByRole("button", { name: /^上次的操作：/ });
+  page.getByRole("contentinfo").getByRole("button", { name: /^上一步：/ });
 const bubble = (page: Page) => page.getByRole("dialog", { name: "最近的操作" });
 const items = (page: Page) =>
   bubble(page).getByRole("list", { name: "最近的操作" }).getByRole("listitem");
@@ -30,14 +30,14 @@ async function rename(page: Page, name: string) {
 test("names the last operation, and takes back up to one of the list, and does it again", async ({
   page,
 }) => {
-  await expect(status(page)).toHaveAccessibleName("上次的操作：还没有操作");
+  await expect(status(page)).toHaveAccessibleName("上一步：还没有操作");
   await newScene(page);
   await expect(clips(page)).toHaveCount(1);
-  await expect(status(page)).toHaveAccessibleName("上次的操作：新建场景");
+  await expect(status(page)).toHaveAccessibleName("上一步：新建场景");
   await newScene(page);
   await expect(clips(page)).toHaveCount(2);
   await rename(page, "改过的名字");
-  await expect(status(page)).toHaveAccessibleName("上次的操作：改项目名");
+  await expect(status(page)).toHaveAccessibleName("上一步：改项目名");
 
   await status(page).click();
   await expect(items(page)).toHaveCount(3);
@@ -81,7 +81,7 @@ test("lists what another window did, which that window takes back", async ({ pag
   await newScene(other);
   await expect(clips(other)).toHaveCount(1);
   await expect(clips(page)).toHaveCount(1);
-  await expect(status(page)).toHaveAccessibleName("上次的操作：其他窗口的改动");
+  await expect(status(page)).toHaveAccessibleName("上一步：其他窗口的改动");
   await status(page).click();
   await expect(items(page).nth(0)).toContainText("其他窗口");
   await expect(items(page).nth(0)).toContainText("其他窗口的改动要在那个窗口撤销");

@@ -76,7 +76,10 @@ function QualityBubble({ anchor, onClose }: { anchor: DOMRect; onClose: () => vo
 export function QualityButton() {
   const { previewQuality } = useWorkbench();
   const { t } = useTranslation();
-  const { choice } = useSyncExternalStore(previewQuality.subscribe, previewQuality.getSnapshot);
+  const { choice, scale } = useSyncExternalStore(
+    previewQuality.subscribe,
+    previewQuality.getSnapshot,
+  );
   const [anchor, setAnchor] = useState<DOMRect>();
   return (
     <>
@@ -88,7 +91,10 @@ export function QualityButton() {
           aria-haspopup="dialog"
           onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
         >
-          {t("preview.quality.button", { choice: t(`preview.quality.${choice}`) })}
+          <span className={styles.word}>{t("preview.quality.word")} </span>
+          {choice === "auto" && scale !== 1
+            ? t("preview.quality.autoScale", { scale: t(`preview.quality.${SCALE_NAMES[scale]}`) })
+            : t(`preview.quality.${choice}`)}
         </button>
       </Tip>
       {anchor && <QualityBubble anchor={anchor} onClose={() => setAnchor(undefined)} />}
@@ -100,9 +106,9 @@ export function QualityButton() {
 const shownRate = (fps: number) => Number(fps.toFixed(2));
 
 /**
- * How the preview is doing, for the right of the status bar: the quality it draws at and, while
- * playing, how many frames it really shows. It changes all the time, and opens the same choices as
- * the button of the preview.
+ * How the preview keeps up while it plays, for the right of the status bar: how many frames it
+ * really shows of those the project has. It opens the same choices as the button of the preview,
+ * which says the quality, so there is nothing to say here while nothing plays.
  */
 export function PreviewStatus() {
   const { previewQuality, frameRate } = useWorkbench();
@@ -114,27 +120,18 @@ export function PreviewStatus() {
   const frames = useSyncExternalStore(frameRate.subscribe, frameRate.getSnapshot);
   const [anchor, setAnchor] = useState<DOMRect>();
   const name = useChoiceName();
-  if (!size) return null;
   const reading = frames.state === "playing" ? frames.reading : undefined;
-  const short = t(`preview.status.scale.${SCALE_NAMES[scale]}`);
-  const quality = choice === "auto" ? t("preview.status.auto", { scale: short }) : short;
-  const value = reading
-    ? t("preview.status.playing", { quality, painted: reading.painted })
-    : t("preview.status.value", { quality });
-  const framesUsage = reading
-    ? t("preview.frameRate.playing", {
-        painted: reading.painted,
-        fps: shownRate(reading.fps),
-        dropped: reading.dropped,
-      })
-    : t(frames.state === "playing" ? "preview.frameRate.waiting" : "preview.frameRate.paused");
+  // What it opened stays while playing ends.
+  if (!size || (!reading && !anchor)) return null;
+  const rate = reading && { painted: reading.painted, fps: shownRate(reading.fps) };
+  const value = rate ? t("preview.status.playing", rate) : "";
   const usage = t("preview.status.usage", {
     choice: name(choice, scale),
     width: size.shown.width,
     height: size.shown.height,
     fullWidth: size.full.width,
     fullHeight: size.full.height,
-    frames: framesUsage,
+    frames: rate ? t("preview.frameRate.playing", { ...rate, dropped: reading.dropped }) : "",
   });
   return (
     <>

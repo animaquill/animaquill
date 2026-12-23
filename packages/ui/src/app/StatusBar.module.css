@@ -36,6 +36,10 @@
   cursor: pointer;
 }
 
+.name > svg {
+  display: block;
+}
+
 .name:focus-visible {
   outline-offset: -2px;
 }

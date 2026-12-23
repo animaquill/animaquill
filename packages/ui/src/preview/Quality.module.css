@@ -23,6 +23,13 @@
   color: var(--aq-text-muted);
 }
 
+/* Next to the buttons of a narrow preview only the value has room: it must never be cut off. */
+@container (max-width: 400px) {
+  .word {
+    display: none;
+  }
+}
+
 /* The preview shows fewer frames than the project has. */
 .status[data-short] {
   color: var(--aq-warning);

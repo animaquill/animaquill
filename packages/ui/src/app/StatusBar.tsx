@@ -1,4 +1,15 @@
-import { Circle, CircleAlert, CircleX, Download, Pause, TriangleAlert, X } from "lucide-react";
+import {
+  Circle,
+  CircleAlert,
+  CircleX,
+  Download,
+  Hand,
+  Mouse,
+  Pause,
+  Touchpad,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import type { TFunction } from "i18next";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +33,7 @@ import { whenText } from "../local-ai/LocalAiSettings.tsx";
 import { ToolPresenceStatus } from "../local-ai/ToolPresenceStatus.tsx";
 
 const CHOICES = ["auto", "mouse", "trackpad", "touch"] as const;
+const DEVICE_ICONS = { mouse: Mouse, trackpad: Touchpad, touch: Hand } as const;
 
 /** Shows what the editor takes the input for, and lets people put it right. */
 function InputSwitch() {
@@ -30,10 +42,11 @@ function InputSwitch() {
   const { choice, device } = useSyncExternalStore(input.subscribe, input.getSnapshot);
   const [anchor, setAnchor] = useState<DOMRect>();
   const close = () => setAnchor(undefined);
+  const Icon = DEVICE_ICONS[device];
 
   return (
     <>
-      <Tip name={t("input.label")} usage={t("input.usage")}>
+      <Tip name={`${t("input.label")}：${t(`input.${device}`)}`} usage={t("input.usage")}>
         <button
           type="button"
           className={styles.name}
@@ -41,7 +54,7 @@ function InputSwitch() {
           aria-label={`${t("input.label")}：${t(`input.${device}`)}`}
           onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
         >
-          {t(`input.${device}`)}
+          <Icon size={13} aria-hidden />
         </button>
       </Tip>
       {anchor && (
@@ -480,8 +493,8 @@ export function StatusBar() {
       <VideoExportStatus />
       <RecordingStatus />
       {project && <KeyRecordingStatus />}
-      {project && <TimeStatus />}
       {project && <PreviewStatus />}
+      {project && <TimeStatus />}
       <InputSwitch />
     </footer>
   );

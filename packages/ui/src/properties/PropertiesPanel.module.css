@@ -238,7 +238,9 @@
   color: var(--aq-text);
 }
 
-.length {
+/* After its name, and not in the first cell as the field in `.words`. */
+.row > .length {
+  grid-area: auto;
   font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -949,22 +951,25 @@
   margin: 0 0 4px 22px;
 }
 
-/* The volume and the pan of sound: a slider, and the number or the side next to it. */
+/* The volume and the pan of sound: a slider, and the number or the side next to it. The number is
+   never cut off: where there is no room for a slider of any use too, it goes below it. */
 .soundControl {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 0 6px;
   min-width: 0;
 }
 
 .soundNumber {
   flex: none;
-  width: clamp(48px, 20cqi, 72px);
+  width: calc(70px * var(--aq-size-scale));
 }
 
 .slider {
   position: relative;
-  flex: 1;
+  flex: 1 1 36px;
   min-width: 24px;
   height: calc(22px * var(--aq-size-scale));
   cursor: pointer;

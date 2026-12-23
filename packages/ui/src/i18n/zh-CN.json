@@ -1983,9 +1983,9 @@
     }
   },
   "operations": {
-    "label": "上次的操作",
+    "label": "上一步",
     "none": "还没有操作",
-    "usage": "上一步做了什么。点开看最近的操作，可以撤销到其中一步",
+    "usage": "点开看最近的操作，可以撤销到其中一步",
     "title": "最近的操作",
     "listLabel": "最近的操作",
     "source": {
@@ -2299,7 +2299,8 @@
       "full": "全分辨率",
       "half": "1/2",
       "quarter": "1/4",
-      "button": "画质 {{choice}}",
+      "word": "画质",
+      "autoScale": "自动 {{scale}}",
       "autoNow": "自动（现在 {{scale}}）",
       "about": {
         "auto": "优先保证帧率：跟不上时降低分辨率，跟得上以后再升回去。",
@@ -2311,21 +2312,12 @@
       "proxyNote": "除了“全分辨率”，有代理文件的视频用代理文件解码：小一些的预览版，存在项目文件夹的 .animaquill/proxies 里，不进 Git。播放时某个视频解码跟不上会提示生成，也可以在素材里右键视频生成。导出始终用原片。"
     },
     "status": {
-      "name": "预览",
-      "label": "预览画质和帧率：{{value}}",
-      "value": "预览 {{quality}}",
-      "playing": "预览 {{quality}} · {{painted}} 帧",
-      "auto": "自动 {{scale}}",
-      "scale": {
-        "full": "完整",
-        "half": "1/2",
-        "quarter": "1/4"
-      },
+      "name": "预览帧率",
+      "label": "预览帧率：{{value}}",
+      "playing": "预览 {{painted}}/{{fps}} 帧",
       "usage": "画质是{{choice}}，现在画 {{width}}×{{height}}，导出始终是全分辨率 {{fullWidth}}×{{fullHeight}}。{{frames}}点击修改画质。"
     },
     "frameRate": {
-      "paused": "播放时显示预览最近 1 秒实际画出的帧数，用来和项目帧率比较。",
-      "waiting": "正在统计最近 1 秒实际画出的帧数。",
       "playing": "最近 1 秒实际画出 {{painted}} 帧，项目帧率 {{fps}} 帧，丢了 {{dropped}} 帧。"
     },
     "restarted": "预览没有响应，已经重新启动。",

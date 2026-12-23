@@ -127,7 +127,10 @@ export function OperationStatus() {
           }}
         >
           <History size={12} />
-          <span className={styles.text}>{text}</span>
+          <span className={styles.text}>
+            {last && !isUndone(last) && `${t("operations.label")} · `}
+            {text}
+          </span>
         </button>
       </Tip>
       {anchor && (
