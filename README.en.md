@@ -51,12 +51,12 @@ Then open a project in the editor and choose “帮助 › 连接电脑上的 AI
 
 ## Browsers
 
-| Browser                                  | What works                                                                                      |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Chrome and Edge on a computer, 157 or later | Everything                                                                                   |
-| Earlier Chrome and Edge                  | Editing, but HTML scenes only show a placeholder                                                |
-| Firefox                                  | The same for HTML scenes; projects stay in the browser, and AI tools on your computer cannot connect |
-| Phones and tablets                       | Not supported                                                                                   |
+| Browser                                     | What works                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Chrome and Edge on a computer, 157 or later | Everything                                                                                                                |
+| Earlier Chrome and Edge                     | Editing, but HTML scenes only show a placeholder, and frames with scenes cannot be exported                               |
+| Firefox                                     | Editing, with the same limits for HTML scenes; projects stay in the browser, and AI tools on your computer cannot connect |
+| Phones and tablets                          | Not supported                                                                                                             |
 
 ## Host your own
 
