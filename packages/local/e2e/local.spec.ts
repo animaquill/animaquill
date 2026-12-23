@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Download, Frame, Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 import { dialog, drop, footer } from "../../ui/e2e/folder-support.ts";
 import {
   canCapture,
@@ -74,12 +74,6 @@ async function middle(page: Page): Promise<readonly number[]> {
 
 const isRed = ([red = 0, green = 255, blue = 255]: readonly number[]) =>
   red > 200 && green < 60 && blue < 60;
-
-const bytesOf = async (download: Download) => {
-  const chunks: Buffer[] = [];
-  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
-};
 
 /** The colour in the middle of a picture, read the way the page reads pictures. */
 const middleOf = (page: Page, png: Buffer) =>
@@ -230,11 +224,17 @@ test.describe("the editor on this computer", () => {
     expect(compositor.url()).toBe(`${sitesOf(page).compositor}/compositor.html`);
     expect(await compositor.evaluate(() => self.origin)).toBe("null");
 
-    const download = page.waitForEvent("download");
+    // It goes into the folder of the project, with the other exports.
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-    await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
-    const png = await bytesOf(await download);
-    const frame = await middleOf(page, png);
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+      .click();
+    await expect(page.getByRole("status").getByText(/exports\//)).toBeVisible({ timeout: 30_000 });
+    const [still, ...more] = readdirSync(join(disk, "exports"));
+    expect(more).toEqual([]);
+    expect(still).toMatch(/\.png$/);
+    const frame = await middleOf(page, readFileSync(join(disk, "exports", still as string)));
     expect({ width: frame.width, height: frame.height }).toEqual({ width: 1920, height: 1080 });
     expect(isRed(frame.color)).toBe(true);
   });

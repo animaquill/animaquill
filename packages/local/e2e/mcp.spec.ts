@@ -133,7 +133,7 @@ test.describe("AI tools on this computer", () => {
       };
       // Every tool of the list, through MCP, in the editor.
       const { tools: listed } = await claude.listTools();
-      expect(listed).toHaveLength(17);
+      expect(listed).toHaveLength(18);
       const status = await call(claude, "aq_project_status", {});
       expect(status.text).toMatch(/^project: "原子是什么" \(the folder .+\)\n/);
       const timeline = await call(claude, "aq_timeline_read", { timeline: "main" });
@@ -172,6 +172,9 @@ test.describe("AI tools on this computer", () => {
       });
       expect(textOf(heard)).not.toMatch(/not-available/);
       await call(claude, "aq_check_run", {});
+      // A look at all of it for what is wrong with a film, without a file.
+      const film = await claude.callTool({ name: "aq_export", arguments: { action: "check" } });
+      expect(textOf(film)).toMatch(/^check \S+: done, .* No file was made$/m);
 
       // Another tool, another batch: taken back on its own, and the first one's stays.
       await call(codex, "aq_timeline_read", { timeline: "main" });
