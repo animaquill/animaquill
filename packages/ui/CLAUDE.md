@@ -4,6 +4,8 @@
 
 ## 文字、颜色和控件
 
+- 时间轴文字的大小（手柄、宽度、给 AI 的框）走 `src/text/sizes.ts` 的 `TextSizes`，用和画面同一份排版和字体，不要另量。
+- `@animaquill/render/text` 和 `@animaquill/fonts/characters`（每款有哪些字，大）只用 `import()`，不进首屏。
 - 界面文字都放在 `src/i18n`，不写在组件里。
 - 颜色、字号和圆角只用 `src/theme/tokens.css` 的变量（`styles.test.ts` 查写死的）。新的颜色深色、浅色两套都给值（`tokens.test.ts` 查漏掉的和文字的对比度）；画面上和自带颜色上的东西用两套一样的（`--aq-on-picture` 这类）。
 - 颜色按意思分工，不混用：`--aq-you` 是人选中、拖动、吸附的东西；`--aq-ai` 一组只给 AI 的标记和让 AI 开工的按钮；`--aq-now` 只给播放头和当前时间；`--aq-accent` 只给其他主按钮；菜单、下拉、命令面板里光标所在的那一行用 `--aq-highlight`；开着和选中的选项用 `--aq-on`、`--aq-bg-selected`。

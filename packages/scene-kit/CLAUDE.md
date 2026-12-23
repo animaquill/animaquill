@@ -6,6 +6,7 @@
 - 打包用到的文件由虚拟模块的 `meta.bundledFrom` 报给 `web/src/licenses.ts`，和主包的许可列在同一份里。包里抄来的别人的代码要补声明时放 `LICENSES/<包名>.txt`。
 - 用到哪些库由 `core/src/scene-plan.ts` 从场景自己的文件和 `code/` 的文字里找，算进 `revision`。预览、导出、AI 看画面只经 `ui/src/preview/content.ts` 的 `sceneContent` 取文件（`built-in.ts`，存进 Cache API，所以断网能用），放在场景的 `aq-lib/<id>/` 下。
 - 取不到时预览照开并报 `library-missing`，联网后重发；导出和看画面直接失败，不出缺东西的画面。
+- 场景写到名字的字体由 `ui/src/preview/scene-fonts.ts` 按哈希先从项目取、没有再用自带的，放在 `aq-lib/fonts/`。取不到报 `font-missing`，其余和库一样。
 - 项目的 import map 先、自带的后。只有 import map 指向外部地址、而自带的有这个名字时用自带的（`scene/src/loader/project.ts`）：外部地址本来就加载不了。
 - 不带版本的名字永远指第一次带上的版本，旧场景的画面才不变。要新版就用 npm 别名另装一份，在 `LIBRARIES` 里加一条 `pinned` 的，原来那条不动。
 
