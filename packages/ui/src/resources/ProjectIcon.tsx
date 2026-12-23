@@ -1,4 +1,5 @@
-import { parseTime, toSeconds, type Asset } from "@animaquill/schema";
+import { CATALOG } from "@animaquill/fonts";
+import { isSameHash, parseTime, toSeconds, type Asset } from "@animaquill/schema";
 import {
   AudioWaveform,
   CodeXml,
@@ -13,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import type { FilmStrip } from "../media/library.ts";
 import { NO_PROXIES, type ProxySnapshot, type ProxyState } from "../proxy/proxies.ts";
+import { FontName } from "../text/FontName.tsx";
 import { onAppearanceChange } from "../theme/watch.ts";
 import type { ResourceIconProps } from "./ResourceBrowser.tsx";
 import type { ProjectItem } from "./project-resources.ts";
@@ -239,6 +241,19 @@ export function AssetPicture({
   }
   if (url) return <img className={styles.image} src={url} alt="" draggable={false} />;
   if (peaks) return <Waveform peaks={peaks} progress={progress} />;
+  if (asset.font) {
+    return (
+      <span className={styles.font}>
+        <FontName
+          label={asset.font.family}
+          hash={asset.hash}
+          builtIn={CATALOG.find(
+            ({ hash }) => asset.hash !== undefined && isSameHash(hash, asset.hash),
+          )}
+        />
+      </span>
+    );
+  }
   const Icon =
     asset.kind === "video"
       ? FileVideo

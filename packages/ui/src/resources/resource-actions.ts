@@ -5,6 +5,7 @@ import {
   type ProjectState,
   type ResourceUse,
 } from "@animaquill/core";
+import { DEFAULT_FONT, builtInFont } from "@animaquill/fonts";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { MenuItem } from "../parts/Menu.tsx";
@@ -16,6 +17,7 @@ import { usedOf } from "./catalog.ts";
 import { parseTags, type ProjectItem } from "./project-resources.ts";
 import type { Resource } from "./resources.ts";
 import { placeOfUse } from "./use-text.ts";
+import { familiesOf } from "../text/font-families.ts";
 
 const noSubscription = () => () => {};
 const noProxies = () => undefined;
@@ -31,6 +33,9 @@ type Owned = Resource<ResourceItem> & { readonly data: { readonly kind: "project
 
 const isOwned = (resource: Resource<ResourceItem>): resource is Owned =>
   resource.data.kind === "project";
+
+const isFontItem = (item: ProjectItem | undefined): boolean =>
+  item?.kind === "asset" && item.asset.kind === "font";
 
 /** What is missing in a state, kept for as long as the state is the same. */
 const missingByState = new WeakMap<object, readonly MissingResource[]>();
@@ -52,6 +57,7 @@ export interface ResourceActions {
   ) => readonly (readonly MenuItem[])[];
   readonly rename: (resource: Resource<ResourceItem>, name: string) => void;
   readonly setTags: (resource: Resource<ResourceItem>, tags: readonly string[]) => void;
+  readonly setFontWeight: (resource: Resource<ResourceItem>, weight: number) => void;
   readonly remove: (resources: readonly Resource<ResourceItem>[]) => Promise<void>;
 }
 
@@ -78,7 +84,19 @@ export function useResourceActions(): ResourceActions {
   });
 
   const rename = (resource: Resource<ResourceItem>, name: string) => {
-    if (isOwned(resource)) run(update(resource.data.item, { name }));
+    if (!isOwned(resource)) return;
+    const { item } = resource.data;
+    const font = item.kind === "asset" ? item.asset.font : undefined;
+    // One that people brought in is called that by texts as well, which go along.
+    const renamed = font && !builtInFont(font.family) && { font: { ...font, family: name } };
+    run(update(item, { name, ...renamed }));
+  };
+
+  /** How heavy a font is that does not say so itself. */
+  const setFontWeight = (resource: Resource<ResourceItem>, weight: number) => {
+    const item = isOwned(resource) ? resource.data.item : undefined;
+    if (item?.kind !== "asset" || !item.asset.font) return;
+    run(update(item, { font: { ...item.asset.font, weight: [weight, weight] } }));
   };
 
   const tagCall = (item: ProjectItem, tags: readonly string[]) =>
@@ -116,6 +134,37 @@ export function useResourceActions(): ResourceActions {
     if (calls.length > 0) run(...calls);
   };
 
+  /** Which font texts get in place of those that go. */
+  const askForFont = async (
+    state: ProjectState,
+    count: number,
+    gone: ReadonlySet<string>,
+    name: string | undefined,
+  ): Promise<string | undefined> => {
+    const { own, builtIn } = familiesOf(state);
+    const stay = [
+      ...own.filter(({ files }) => !files.some(({ asset }) => asset && gone.has(asset))),
+      ...builtIn,
+    ];
+    const options = [...new Map(stay.map((font) => [font.family, font])).values()].map((font) => ({
+      id: font.family,
+      label: font.builtIn?.label ?? font.family,
+    }));
+    const usual = options.find(({ id }) => id === DEFAULT_FONT.family) ?? options[0];
+    if (!usual) return undefined;
+    const answer = await dialogs.form({
+      title:
+        name === undefined
+          ? t("text.font.removeSeveral")
+          : t("library.remove.title", { name, ...plain }),
+      notes: [t("text.font.inUse", { count })],
+      notesFirst: true,
+      fields: [{ id: "to", label: t("text.font.instead"), options, value: usual.id }],
+      confirm: t("text.font.replaceAndRemove"),
+    });
+    return answer?.["to"];
+  };
+
   /** What nothing uses goes right away, as undo brings it back. What is in use says where first. */
   const remove = async (resources: readonly Resource<ResourceItem>[]) => {
     const state = store?.getState();
@@ -123,7 +172,16 @@ export function useResourceActions(): ResourceActions {
     const [first, more] = owned;
     if (!state || !first) return;
     const uses = owned.map(({ data }) => usesOf(state, { kind: data.item.kind, id: data.item.id }));
-    const places = uses.flat();
+    const isFont = (index: number) => isFontItem(owned[index]?.data.item);
+    const places = uses.flatMap((some, index) => (isFont(index) ? [] : some));
+    // The texts of a font stay, in another one.
+    const written = uses.flatMap((some, index) => (isFont(index) ? some : []));
+    let replaceWith: string | undefined;
+    if (written.length > 0) {
+      const gone = new Set(owned.map(({ data }) => data.item.id));
+      replaceWith = await askForFont(state, written.length, gone, more ? undefined : first.name);
+      if (replaceWith === undefined) return;
+    }
     if (places.length > 0) {
       const count = places.length;
       const shown: readonly ResourceUse[] = places.slice(0, USES_IN_DIALOG);
@@ -154,7 +212,11 @@ export function useResourceActions(): ResourceActions {
     const done = run(
       ...owned.map(({ data: { item } }, index) => ({
         type: `${item.kind}.remove`,
-        params: { [item.kind]: item.id, ...((uses[index]?.length ?? 0) > 0 && { withUses: true }) },
+        params: {
+          [item.kind]: item.id,
+          ...((uses[index]?.length ?? 0) > 0 &&
+            (isFont(index) ? { replaceWith } : { withUses: true })),
+        },
       })),
     );
     if (!done) return;
@@ -390,5 +452,5 @@ export function useResourceActions(): ResourceActions {
     ];
   };
 
-  return { menu, rename, setTags, remove };
+  return { menu, rename, setTags, setFontWeight, remove };
 }

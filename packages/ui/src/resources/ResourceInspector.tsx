@@ -1,5 +1,6 @@
 import { usesOf, type ResourceUse } from "@animaquill/core";
-import { describeMissing, describeMissingEffect } from "@animaquill/schema";
+import { builtInFont } from "@animaquill/fonts";
+import { describeMissing, describeMissingEffect, type Asset } from "@animaquill/schema";
 import { FileQuestion } from "lucide-react";
 import {
   useEffect,
@@ -27,6 +28,7 @@ import { canPlace, usePlacing } from "./placing.ts";
 import { useResourceActions } from "./resource-actions.ts";
 import { Button } from "../parts/Button.tsx";
 import { Chip } from "../parts/Chip.tsx";
+import { Select } from "../parts/Select.tsx";
 import type { Resource } from "./resources.ts";
 import { resourceTypeName } from "./type-names.ts";
 import { labelOfUse } from "./use-text.ts";
@@ -185,6 +187,31 @@ function Tags({
   );
 }
 
+const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+
+/** How heavy a font is. Some files do not say, and then people do. */
+function FontWeight({
+  font,
+  onChange,
+}: {
+  readonly font: NonNullable<Asset["font"]>;
+  readonly onChange: (weight: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [from, to] = font.weight;
+  if (from !== to) return `${from}–${to}`;
+  if (builtInFont(font.family)) return from;
+  const all = WEIGHTS.includes(from) ? WEIGHTS : [...WEIGHTS, from].toSorted((a, b) => a - b);
+  return (
+    <Select
+      label={t("property.name.text.weight")}
+      value={String(from)}
+      options={all.map((weight) => ({ id: String(weight), label: String(weight) }))}
+      onChange={(weight) => onChange(Number(weight))}
+    />
+  );
+}
+
 function Name({
   name,
   onChange,
@@ -335,6 +362,18 @@ export function ResourceInspector({ id }: { readonly id: string }) {
     ...(asset?.size === undefined
       ? []
       : [[t("library.fields.size"), formatSize(asset.size)] as const]),
+    ...(asset?.font
+      ? [
+          [
+            t("property.name.text.weight"),
+            <FontWeight
+              key="weight"
+              font={asset.font}
+              onChange={(weight) => actions.setFontWeight(resource, weight)}
+            />,
+          ] as const,
+        ]
+      : []),
     ...(asset?.license ? [[t("library.fields.license"), asset.license] as const] : []),
     ...(asset?.credit ? [[t("library.fields.credit"), asset.credit] as const] : []),
     // In a project folder people find the file by it. In the browser it leads nowhere.

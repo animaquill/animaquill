@@ -71,3 +71,11 @@ canvas.image {
   background: color-mix(in srgb, var(--aq-danger) 75%, var(--aq-shade));
   border-radius: var(--aq-radius-clip);
 }
+
+/* The name of a font, as it writes it. */
+.font {
+  display: flex;
+  max-width: 88%;
+  color: var(--aq-text-strong);
+  font-size: var(--aq-font-18);
+}

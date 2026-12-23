@@ -1,0 +1,23 @@
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The name as the font writes it, in the color of the text around it. */
+.drawn {
+  display: block;
+  height: 1.45em;
+  background: currentColor;
+  mask: var(--drawn) left center / contain no-repeat;
+}
+
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
