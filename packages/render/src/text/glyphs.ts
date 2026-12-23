@@ -49,6 +49,14 @@ export function leaningInk(ink: Ink, leans: boolean): Ink {
   };
 }
 
+/** Whether a character leans by being drawn that way here, and not by its font. */
+export const leansHere = (
+  fonts: TextFonts,
+  planned: readonly PlannedFont[],
+  { font }: TextGlyph,
+): boolean =>
+  font.italic && font.family !== EMOJI_FONT.family && !fonts.hasItalic(planned, font.family);
+
 /**
  * Pictures of the characters of one text at one size. Every character, or word of a script that joins
  * up, is drawn once and then put where it goes, whether it stands still or moves: so there is no way
@@ -83,15 +91,6 @@ export class GlyphPictures {
     this.#pictures.clear();
   }
 
-  /** Whether a character leans by being drawn that way here, and not by its font. */
-  leans({ font }: TextGlyph): boolean {
-    return (
-      font.italic &&
-      font.family !== EMOJI_FONT.family &&
-      !this.#fonts.hasItalic(this.#planned, font.family)
-    );
-  }
-
   /** The whole pixel that a character at `x` is drawn from, and which place after it. */
   static placeOf(x: number): { readonly pixel: number; readonly place: number } {
     const places = Math.round(x * PLACES);
@@ -102,7 +101,7 @@ export class GlyphPictures {
   /** The picture of a character. Nothing for one without ink. */
   of(glyph: TextGlyph, paint: GlyphPaint, place: number): GlyphPicture | undefined {
     const { text, font } = glyph;
-    const leans = this.leans(glyph);
+    const leans = leansHere(this.#fonts, this.#planned, glyph);
     const css = this.#fonts.cssOf(this.#planned, font, font.size * this.#scale);
     const { color, outline = 0 } = paint;
     const key = `${css}\n${leans}\n${place}\n${color}\n${outline}\n${text}`;

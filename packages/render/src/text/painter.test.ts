@@ -16,12 +16,13 @@ class FakeCanvas {
   readonly calls: Call[] = [];
   readonly context: unknown;
   #transform: readonly number[] = [1, 0, 0, 1, 0, 0];
+  #width = 0;
+  height: number;
 
-  constructor(
-    public width: number,
-    public height: number,
-  ) {
+  constructor(width: number, height: number) {
     made += 1;
+    this.width = width;
+    this.height = height;
     const settings: Record<string | symbol, unknown> = {};
     this.context = new Proxy(settings, {
       get: (target, name) => {
@@ -38,6 +39,16 @@ class FakeCanvas {
         return true;
       },
     });
+  }
+
+  get width() {
+    return this.#width;
+  }
+
+  /** Another size empties a canvas. */
+  set width(width: number) {
+    this.#width = width;
+    this.calls.push({ name: "reset", args: [], transform: this.#transform });
   }
 
   /** Called for every outline of a character. */
@@ -242,6 +253,89 @@ describe("texts on the picture", () => {
       expect((args[0] as FakeCanvas).width).toBeGreaterThan(0);
       expect(painter.bytes).toBeLessThanOrEqual(painter.most);
     }
+  });
+
+  const motion = (type: string, values: object = {}) => ({
+    motion: {
+      enter: {
+        how: { type, values: { by: "char", stagger: 0.15, order: "forward", ...values } },
+        start: 0,
+        duration: 1,
+      },
+    },
+  });
+  const outlined = {
+    "text.stroke.color": "#000000",
+    "text.stroke.width": 4,
+    "text.shadow.color": "#000000",
+    "text.background.color": "#ff0000",
+  };
+  const TYPES = ["typewriter", "text-fade", "text-rise", "text-pop", "text-blur", "text-reveal"];
+
+  it.each(TYPES)("are put together as ever once they are there (%s)", async (type) => {
+    const { draw } = await setup();
+    const { draw: drawStill } = await setup();
+    draw(layerOf("标题 AVA", outlined, motion(type)), undefined, 0.5);
+    const came = draw(layerOf("标题 AVA", outlined, motion(type)), undefined, 1);
+    const stood = drawStill(layerOf("标题 AVA", outlined), undefined, 1);
+    expect(came.transform).toEqual(stood.transform);
+    // The canvas may have been one of the moments before: what counts is since it was emptied.
+    const told = ({ args }: Call) => {
+      const { calls } = args[0] as FakeCanvas;
+      return calls
+        .slice(calls.findLastIndex(({ name }) => name === "reset") + 1)
+        .map(({ name, args: given, transform }) => [name, given.slice(1), transform]);
+    };
+    expect(told(came)).toEqual(told(stood));
+  });
+
+  it("use the same canvases again while their characters come in", async () => {
+    const { painter, draw } = await setup();
+    const layer = layerOf("一个一个地进来", outlined, motion("text-blur"));
+    draw(layer, undefined, 0.3);
+    const before = made;
+    const { bytes } = painter;
+    for (let at = 0.31; at < 0.4; at += 0.01) draw(layer, undefined, at);
+    expect(made).toBe(before);
+    expect(painter.bytes).toBe(bytes);
+  });
+
+  it("are put together once where all of them move as one", async () => {
+    const { draw } = await setup();
+    const layer = layerOf(
+      "标题",
+      { "text.stroke.color": "#000000" },
+      motion("text-pop", { by: "all" }),
+    );
+    const [first, second] = [draw(layer, undefined, 0.3), draw(layer, undefined, 0.35)];
+    expect(second.args[0]).toBe(first.args[0]);
+    expect(second.transform[0]).toBeGreaterThan(first.transform[0] as number);
+  });
+
+  it("go to parts of pixels while they move, and never jump at the end", async () => {
+    const { draw } = await setup();
+    const at = (seconds: number) => {
+      const { args, transform } = draw(
+        layerOf("一二", {}, motion("text-rise")),
+        undefined,
+        seconds,
+      );
+      const last = (args[0] as FakeCanvas).calls.filter(({ name }) => name === "drawImage").at(-1);
+      return (last?.args[6] as number) + (transform[5] as number);
+    };
+    const tops = Array.from({ length: 20 }, (_, index) => at(0.8 + index * 0.01));
+    const steps = tops.slice(1).map((top, index) => (tops[index] as number) - top);
+    expect(steps.every((step) => step >= 0 && step < 1)).toBe(true);
+    expect(new Set(tops.map((top) => top % 1)).size).toBeGreaterThan(10);
+  });
+
+  it("reach further while they move, by the same all the while", async () => {
+    const { painter } = await setup();
+    const layer = layerOf("标题", {}, motion("text-rise"));
+    const laid = painter.layoutOf(layer);
+    const height = (at: number) => laid && painter.extentOf(layer, laid, at).height;
+    expect(height(0.2)).toBe(height(0.7));
+    expect(height(0.2)).toBeGreaterThan(height(1) as number);
   });
 
   it("draw their outlines once while only the color of the text changes", async () => {

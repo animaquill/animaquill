@@ -1,18 +1,25 @@
 import type { RenderLayer, TextSource } from "@animaquill/core";
 import {
+  AT_REST,
+  isInMotion,
   layoutText,
+  motionReach,
   textLookAt,
+  textPosesAt,
   type TextGlyph,
   type TextLayout,
   type TextLook,
+  type TextPose,
+  type TextPoses,
 } from "@animaquill/core/text";
 import { secondsOf } from "@animaquill/core/curve";
 import { clockOf, multiply, type Matrix, type Rect, type Size } from "@animaquill/core/view";
 import { EMOJI_FONT } from "@animaquill/fonts";
 import type { Context2D } from "../compose.ts";
-import { GlyphPictures, leaningInk, type GlyphPaint } from "./glyphs.ts";
+import { GlyphPictures, leaningInk, leansHere, type GlyphPaint } from "./glyphs.ts";
 import type { TextFonts } from "./fonts.ts";
 import { TextLayouts, type LaidText } from "./layouts.ts";
+import { asOne, posedAround, putMoved, putBlurred, type Place } from "./motions.ts";
 
 /** A text as it looks at a moment, on a canvas as large as its ink takes. */
 interface Finished {
@@ -37,6 +44,10 @@ export const KEPT_BYTES_EXPORT = 192 * 1024 * 1024;
 
 /** While a text grows, it is drawn anew at every step this much larger, and only made smaller. */
 const SCALE_STEP = 1.25;
+/** Up to this much larger than it is drawn, a character that springs still looks sharp. */
+const SHARP_UP_TO = 1.02;
+/** Less blur than this, in pixels, is none. */
+const LEAST_BLUR = 0.05;
 /** Sides and pixels that a canvas of a text has at most. A larger text gets fewer pixels. */
 const MOST_SIDE = 8192;
 const MOST_PIXELS = 3840 * 2160 * 2;
@@ -51,6 +62,9 @@ const MOVING = [
   "transform.scale",
   "transform.rotation",
 ];
+
+/** How many steps of `SCALE_STEP` a size is above 1. */
+const steps = (size: number) => Math.log(size) / Math.log(SCALE_STEP) - ALMOST;
 
 const isMoving = ({ channels }: Pick<RenderLayer, "channels">, paths = MOVING): boolean =>
   paths.some((path) => channels[path]?.kind === "curve");
@@ -129,7 +143,10 @@ export class TextPainter {
     const clock = clockOf(layer, seconds);
     const look = textLookAt(layer.channels, clock);
     const box = { x: 0, y: 0, width: laid.layout.width, height: laid.layout.height };
-    return unionOf(box, this.#reachOf(laid, this.#layoutAt(laid, look), look));
+    const layout = this.#layoutAt(laid, look);
+    const reach = this.#reachOf(laid, layout, look);
+    const { motion } = laid.source;
+    return unionOf(box, motion ? grown(reach, motionReach(motion, { layout }, seconds)) : reach);
   }
 
   /**
@@ -152,24 +169,35 @@ export class TextPainter {
     const clock = clockOf(layer, seconds);
     const look = textLookAt(layer.channels, clock);
     const grows = isMoving(layer, ["transform.scale"]);
-    const wanted = grows
-      ? SCALE_STEP ** Math.ceil(Math.log(size) / Math.log(SCALE_STEP) - ALMOST)
-      : size;
-    const made = this.#finish(laid, look, wanted, clock);
+    const poses = this.#posesOf(layer, laid, look, seconds);
+    // What moves as one is drawn as one: once for all of it, and see-through as one.
+    const whole = poses && asOne(poses, look.background?.shape);
+    const larger = whole && whole.scale > SHARP_UP_TO ? size * whole.scale : size;
+    const wanted = grows || larger !== size ? SCALE_STEP ** Math.ceil(steps(larger)) : size;
+    const made =
+      poses && !whole
+        ? this.#compose(laid, look, wanted, clock, { poses, seconds })
+        : whole?.alpha === 0
+          ? undefined
+          : this.#finish(laid, look, wanted, clock);
     if (made) {
       const { canvas, scale, x, y } = made;
-      const isStill = b === 0 && c === 0 && a > 0 && d > 0 && scale === size && !isMoving(layer);
-      const matrix: Matrix = isStill
-        ? [1, 0, 0, 1, Math.round(e) - x, Math.round(f) - y]
+      const isStill = b === 0 && c === 0 && a > 0 && d > 0 && !isMoving(layer);
+      const drawn = size / scale;
+      const atRest: Matrix = isStill
+        ? [drawn, 0, 0, drawn, Math.round(e) - x * drawn, Math.round(f) - y * drawn]
         : multiply(toTarget, [1 / scale, 0, 0, 1 / scale, -x / scale, -y / scale]);
+      const matrix = whole ? multiply(atRest, posedAround(whole, made)) : atRest;
       target.setTransform(...matrix);
       target.globalCompositeOperation = operation;
-      target.globalAlpha = Math.min(opacity, 1);
+      target.globalAlpha = Math.min(opacity, 1) * (whole?.alpha ?? 1);
       target.imageSmoothingQuality = "medium";
       target.drawImage(canvas, 0, 0);
       target.imageSmoothingQuality = "low";
       target.globalAlpha = 1;
       target.globalCompositeOperation = "source-over";
+      // While its characters move it never looks the same twice, so nothing of it is kept.
+      if (poses && !whole) this.#give(canvas);
     }
     this.#spent += performance.now() - startedAt;
   }
@@ -222,27 +250,55 @@ export class TextPainter {
     );
   }
 
+  /** Where the characters of a text are while it comes or goes, or nothing while it is just there. */
+  #posesOf(
+    layer: RenderLayer,
+    laid: LaidText,
+    look: TextLook,
+    seconds: number,
+  ): TextPoses | undefined {
+    const { motion } = laid.source;
+    if (!motion || !isInMotion(motion, seconds)) return undefined;
+    const layout = this.#layoutAt(laid, look);
+    const inks = () => {
+      const { width = 0 } = look.stroke ?? {};
+      return layout.lines.map((line) => {
+        const glyphs = layout.glyphs.slice(line.from, line.to).filter(({ space }) => !space);
+        const all = glyphs.map((glyph) => this.#inkOn(laid, layout, glyph));
+        return {
+          top: Math.min(...all.map(({ y }) => y)) - width,
+          bottom: Math.max(...all.map(({ y, height }) => y + height)) + width,
+        };
+      });
+    };
+    return textPosesAt({ layout, align: laid.style.align, seed: layer.id, inks }, motion, seconds);
+  }
+
+  /** Where the ink of a character is in the box. */
+  #inkOn({ source }: LaidText, layout: TextLayout, glyph: TextGlyph): Rect {
+    const { size } = glyph.font;
+    const ink = leaningInk(
+      this.#fonts.inkOf(source.fonts, glyph.font, glyph.text),
+      leansHere(this.#fonts, source.fonts, glyph),
+    );
+    const { baseline = 0 } = layout.lines[glyph.line] ?? {};
+    return {
+      x: glyph.x - ink.left * size,
+      y: baseline - ink.ascent * size,
+      width: Math.max((ink.left + ink.right) * size, 0),
+      height: Math.max((ink.ascent + ink.descent) * size, 0),
+    };
+  }
+
   /** What the ink of a text, its outline, its shadow and its background take. */
-  #reachOf({ source, layout: { padding } }: LaidText, layout: TextLayout, look: TextLook): Rect {
+  #reachOf(laid: LaidText, layout: TextLayout, look: TextLook): Rect {
+    const { padding } = laid.layout;
     let all: Rect | undefined;
     const take = (rect: Rect) => {
       all = all ? unionOf(all, rect) : rect;
     };
-    const pictures = new GlyphPictures(this.#fonts, source.fonts, 1);
     for (const glyph of layout.glyphs) {
-      if (glyph.space) continue;
-      const { size } = glyph.font;
-      const ink = leaningInk(
-        this.#fonts.inkOf(source.fonts, glyph.font, glyph.text),
-        pictures.leans(glyph),
-      );
-      const { baseline = 0 } = layout.lines[glyph.line] ?? {};
-      take({
-        x: glyph.x - ink.left * size,
-        y: baseline - ink.ascent * size,
-        width: Math.max((ink.left + ink.right) * size, 0),
-        height: Math.max((ink.ascent + ink.descent) * size, 0),
-      });
+      if (!glyph.space) take(this.#inkOn(laid, layout, glyph));
     }
     if (all && look.stroke) all = grown(all, look.stroke.width);
     if (all && look.shadow) {
@@ -250,7 +306,7 @@ export class TextPainter {
       take(grown({ ...all, x: all.x + x, y: all.y + y }, blur * 2));
     }
     if (look.background)
-      for (const rect of backgroundsOf(layout, padding, look.background)) take(rect);
+      for (const { rect } of backgroundsOf(layout, padding, look.background)) take(rect);
     return all ?? { x: 0, y: 0, width: 0, height: 0 };
   }
 
@@ -274,9 +330,27 @@ export class TextPainter {
       known.used = this.#frame;
       return known.value;
     }
+    const made = this.#compose(laid, look, wanted, clock);
+    if (made) this.#finished.set(key, { value: made, used: this.#frame });
+    return made;
+  }
+
+  /** Puts a text together, at rest or with its characters where they are at a moment. */
+  #compose(
+    laid: LaidText,
+    look: TextLook,
+    wanted: number,
+    clock: number,
+    moving?: { readonly poses: TextPoses; readonly seconds: number },
+  ): Finished | undefined {
+    const { source } = laid;
+    const said = look.spokenColor === undefined ? [] : this.#saidBy(source, clock);
     const layout = this.#layoutAt(laid, look);
-    const reach = this.#reachOf(laid, layout, look);
+    let reach = this.#reachOf(laid, layout, look);
     if (reach.width <= 0 || reach.height <= 0) return undefined;
+    if (moving && source.motion) {
+      reach = grown(reach, motionReach(source.motion, { layout }, moving.seconds));
+    }
     const scale = Math.min(
       wanted,
       (MOST_SIDE - 4) / Math.max(reach.width, reach.height),
@@ -288,8 +362,7 @@ export class TextPainter {
     const height = Math.ceil((reach.y + reach.height) * scale) + 2 - top;
     const { canvas, context } = this.#take(width, height);
     const made: Finished = { canvas, scale, x: -left, y: -top };
-    this.#draw(context, laid, layout, look, said, made);
-    this.#finished.set(key, { value: made, used: this.#frame });
+    this.#draw(context, laid, layout, look, said, made, moving?.poses);
     return made;
   }
 
@@ -299,43 +372,67 @@ export class TextPainter {
     layout: TextLayout,
     look: TextLook,
     said: readonly boolean[],
-    { canvas, scale, x, y }: Finished,
+    made: Finished,
+    poses?: TextPoses,
   ): void {
+    const { canvas, scale, x, y } = made;
     const { stroke, shadow, background } = look;
-    if (background) {
-      context.setTransform(scale, 0, 0, scale, x, y);
-      context.fillStyle = background.color;
-      context.beginPath();
-      for (const rect of backgroundsOf(layout, padding, background)) {
-        const most = Math.min(rect.width, rect.height) / 2;
-        context.roundRect(
-          rect.x,
-          rect.y,
-          rect.width,
-          rect.height,
-          Math.min(background.radius, most),
-        );
-      }
-      // One path for all lines, so that no part gets twice the color where they meet.
-      context.fill();
-      context.setTransform(1, 0, 0, 1, 0, 0);
-    }
+    if (background) this.#putBackground(context, layout, padding, background, made, poses);
     const picturesOf = this.#glyphsOf(source, scale);
+    const baselineOf = ({ line }: TextGlyph) =>
+      Math.round(y + (layout.lines[line]?.baseline ?? 0) * scale);
+    /** What is drawn of a character that is not where it is at rest, and where that is there. */
+    const movedOf = (glyph: TextGlyph, paint: GlyphPaint, pose: TextPose): Place | undefined => {
+      // One that is larger for a while has a picture of its own, that is only made smaller.
+      const times = pose.scale > SHARP_UP_TO ? SCALE_STEP ** Math.ceil(steps(pose.scale)) : 1;
+      const at = x + glyph.x * scale;
+      const { pixel, place } = times === 1 ? GlyphPictures.placeOf(at) : { pixel: at, place: 0 };
+      const { outline = 0 } = paint;
+      const larger = times === 1 ? paint : { ...paint, outline: outline * times };
+      const set = times === 1 ? picturesOf : this.#glyphsOf(source, scale * times);
+      const picture = set(glyph.font.weight, larger).of(glyph, larger, place);
+      return (
+        picture && {
+          picture,
+          x: pixel + picture.left / times,
+          y: baselineOf(glyph) + picture.top / times,
+          width: picture.width / times,
+          height: picture.height / times,
+        }
+      );
+    };
     const put = (
       on: OffscreenCanvasRenderingContext2D,
       paintOf: (glyph: TextGlyph) => GlyphPaint | undefined,
+      step?: "cut-out" | "fill-in",
     ) => {
-      for (const glyph of layout.glyphs) {
+      const blurred = new Map<TextPose, Place[]>();
+      for (const [index, glyph] of layout.glyphs.entries()) {
         const paint = glyph.space ? undefined : paintOf(glyph);
         if (!paint) continue;
+        const pose = poses?.glyphs[index] ?? AT_REST;
+        if (step === "cut-out" && pose.alpha >= 1) continue;
+        if (pose !== AT_REST) {
+          const moved = pose.alpha > 0 && pose.scale > 0 ? movedOf(glyph, paint, pose) : undefined;
+          if (!moved) continue;
+          if (pose.blur * scale <= LEAST_BLUR) putMoved(on, moved, pose, made, step);
+          else if (blurred.has(pose)) blurred.get(pose)?.push(moved);
+          else blurred.set(pose, [moved]);
+          continue;
+        }
         const { pixel, place } = GlyphPictures.placeOf(x + glyph.x * scale);
         const picture = picturesOf(glyph.font.weight, paint).of(glyph, paint, place);
         if (!picture) continue;
         const { sheet, width, height, left, top } = picture;
-        const baseline = Math.round(y + (layout.lines[glyph.line]?.baseline ?? 0) * scale);
-        const [toX, toY] = [pixel + left, baseline + top];
+        const [toX, toY] = [pixel + left, baselineOf(glyph) + top];
         on.drawImage(sheet.canvas, picture.x, picture.y, width, height, toX, toY, width, height);
       }
+      if (blurred.size === 0) return;
+      const apart = this.#take(canvas.width, canvas.height);
+      for (const [pose, places] of blurred) {
+        putBlurred(on, apart.context, places, pose, made, step);
+      }
+      this.#give(apart.canvas);
     };
     const outline = stroke && { ...opaqueOf(stroke.color), width: stroke.width * scale };
     const letters = (on: OffscreenCanvasRenderingContext2D) => {
@@ -355,20 +452,84 @@ export class TextPainter {
           this.#give(apart.canvas);
         }
       }
-      put(on, (glyph) => ({ color: colorOf(glyph, look, said) }));
+      const fill = (glyph: TextGlyph) => ({ color: colorOf(glyph, look, said) });
+      if (outline && poses) {
+        // A character that is see-through does not show its own outline through itself: it takes the
+        // place of that part. Once it is not see-through any more, this comes to drawing over it.
+        put(on, fill, "cut-out");
+        put(on, fill, "fill-in");
+      } else put(on, fill);
+      if (poses?.cursor) {
+        const { cursor } = poses;
+        on.setTransform(scale, 0, 0, scale, x, y);
+        on.fillStyle = colorOf(cursor.glyph, look, said);
+        on.fillRect(cursor.x, cursor.y, cursor.width, cursor.height);
+        on.setTransform(1, 0, 0, 1, 0, 0);
+      }
     };
-    if (!shadow) {
+    // Characters that take the place of their outline would take that of the background as well.
+    const overBackground = background !== undefined && outline !== undefined && poses !== undefined;
+    if (!shadow && !overBackground) {
       letters(context);
       return;
     }
     const apart = this.#take(canvas.width, canvas.height);
     letters(apart.context);
-    context.shadowColor = shadow.color;
-    context.shadowOffsetX = shadow.x * scale;
-    context.shadowOffsetY = shadow.y * scale;
-    context.shadowBlur = shadow.blur * scale;
+    if (shadow) {
+      context.shadowColor = shadow.color;
+      context.shadowOffsetX = shadow.x * scale;
+      context.shadowOffsetY = shadow.y * scale;
+      context.shadowBlur = shadow.blur * scale;
+    }
     context.drawImage(apart.canvas, 0, 0);
     context.shadowColor = "transparent";
+    this.#give(apart.canvas);
+  }
+
+  #putBackground(
+    context: OffscreenCanvasRenderingContext2D,
+    layout: TextLayout,
+    room: number,
+    background: NonNullable<TextLook["background"]>,
+    made: Finished,
+    poses: TextPoses | undefined,
+  ): void {
+    const { scale, x, y, canvas } = made;
+    const rects = backgroundsOf(layout, room, background);
+    const poseOf = (line: number | undefined) =>
+      (line === undefined ? poses?.block : poses?.lines[line]) ?? AT_REST;
+    const add = (on: OffscreenCanvasRenderingContext2D, { rect }: (typeof rects)[number]) => {
+      const most = Math.min(rect.width, rect.height) / 2;
+      const radius = Math.min(background.radius, most);
+      on.roundRect(rect.x, rect.y, rect.width, rect.height, radius);
+    };
+    if (rects.every(({ line }) => poseOf(line) === AT_REST)) {
+      context.setTransform(scale, 0, 0, scale, x, y);
+      context.fillStyle = background.color;
+      context.beginPath();
+      for (const each of rects) add(context, each);
+      // One path for all lines, so that no part gets twice the color where they meet.
+      context.fill();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      return;
+    }
+    // Lines that come one after another meet as well: they are opaque first, and then see-through
+    // as one, so that the color does not jump when the last one is there.
+    const { color, alpha } = opaqueOf(background.color);
+    const apart = this.#take(canvas.width, canvas.height);
+    apart.context.fillStyle = color;
+    for (const each of rects) {
+      const pose = poseOf(each.line);
+      if (pose.alpha <= 0) continue;
+      apart.context.setTransform(...multiply(posedAround(pose, made), [scale, 0, 0, scale, x, y]));
+      apart.context.globalAlpha = Math.min(pose.alpha, 1);
+      apart.context.beginPath();
+      add(apart.context, each);
+      apart.context.fill();
+    }
+    context.globalAlpha = alpha;
+    context.drawImage(apart.canvas, 0, 0);
+    context.globalAlpha = 1;
     this.#give(apart.canvas);
   }
 
@@ -423,7 +584,8 @@ export class TextPainter {
   }
 }
 
-const MOST_SPARE = 2;
+/** As many as one text takes at once: itself, its letters, its outlines and what is blurred. */
+const MOST_SPARE = 4;
 
 const bytesOf = ({ width, height }: Size) => width * height * 4;
 
@@ -449,13 +611,11 @@ function backgroundsOf(
   { width, height, lines, glyphs }: TextLayout,
   room: number,
   { shape, padding }: NonNullable<TextLook["background"]>,
-): readonly Rect[] {
+): readonly { readonly rect: Rect; readonly line?: number }[] {
   // A text without anything to read has no background: it would be a patch out of nowhere.
   if (glyphs.every(({ space }) => space)) return [];
-  if (shape === "block") return [grown({ x: 0, y: 0, width, height }, padding - room)];
-  return lines
-    .filter((line) => line.width > 0)
-    .map(({ x, y, width: long, height: high }) =>
-      grown({ x, y, width: long, height: high }, padding),
-    );
+  if (shape === "block") return [{ rect: grown({ x: 0, y: 0, width, height }, padding - room) }];
+  return lines.flatMap(({ x, y, width: long, height: high }, line) =>
+    long > 0 ? [{ rect: grown({ x, y, width: long, height: high }, padding), line }] : [],
+  );
 }
