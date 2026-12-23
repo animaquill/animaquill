@@ -192,12 +192,20 @@ test("a scene uses a font of the project by its name", async ({ page }) => {
 test("a font that texts use goes only with another one in its place", async ({ page }) => {
   await addText(page);
   await openPicker(page);
+  await option(page, "得意黑").click();
+  await expect.poll(() => fontOfText(page)).toBe("得意黑");
+  await openPicker(page);
   await bringIn(page, `${BLOCKS}.ttf`);
   await expect.poll(() => fontOfText(page)).toBe("测试方块");
   await showTab(page, "assets");
   const card = content(page, "assets").getByRole("option", { name: /测试方块/ });
-  // It cannot go on the timeline, which its card says, and can be chosen all the same.
-  await card.click({ force: true });
+  // A click on a font writes the selected text in it.
+  await content(page, "assets")
+    .getByRole("option", { name: /得意黑/ })
+    .click();
+  await expect.poll(() => fontOfText(page)).toBe("得意黑");
+  await card.click();
+  await expect.poll(() => fontOfText(page)).toBe("测试方块");
   await page.keyboard.press("Delete");
   const dialog = page.getByRole("dialog", { name: "删除“测试方块”？" });
   await expect(dialog).toContainText("1 处文字");
