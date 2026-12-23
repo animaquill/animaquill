@@ -86,6 +86,9 @@ export function interfaceNetworks(): Networks {
   return networks;
 }
 
+/** Where proxy programs that take over the network make up an address for every name (fake-ip). */
+const MADE_UP = new Networks(["198.18.0.0/15"]);
+
 /** The addresses a name has, as they may be connected to, IPv4 first; refused where one may not. */
 export async function checkedAddresses(
   hostname: string,
@@ -98,7 +101,11 @@ export async function checkedAddresses(
     if (!address)
       throw new RelayRefused(
         "private",
-        `${hostname} points at ${text}, which is not on the internet`,
+        `${hostname} points at ${text}, which is not on the internet${
+          MADE_UP.has(text)
+            ? ": a proxy program on this computer (Clash and others, in TUN mode) made it up. With HTTPS_PROXY set to the HTTP port of that program, as in HTTPS_PROXY=http://127.0.0.1:7890, and npx animaquill started again, it goes through the proxy"
+            : ""
+        }`,
       );
     return address;
   });

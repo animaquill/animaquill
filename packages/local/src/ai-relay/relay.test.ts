@@ -355,6 +355,8 @@ describe("the relay of `npx animaquill`", () => {
       const got = await send(port, { path: at(`${name}.llm.test`), headers: OWN }).done;
       expect(got.status, name).toBe(502);
       expect(whyOf(got), name).toBe("private");
+      // What a proxy program made up says what to do about it; nothing else does.
+      expect(got.body.includes("HTTPS_PROXY"), name).toBe(name === "proxy");
     }
     // A service the editor knows neither, wherever its name was made to point.
     names.set("api.moonshot.cn", ["127.0.0.3"]);

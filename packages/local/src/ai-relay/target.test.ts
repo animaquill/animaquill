@@ -148,7 +148,8 @@ describe("what crosses the relay", () => {
       "user-agent": RELAY_USER_AGENT,
       "accept-encoding": "identity",
       "content-type": "application/json",
-      authorization: "Bearer sk-the-key",
+      // Theirs in place of the library's, as where the request goes straight.
+      authorization: "Bearer other",
       "x-gateway-team": "video",
       "x-portkey-config": "pc-1",
     });

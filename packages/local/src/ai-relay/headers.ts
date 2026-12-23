@@ -145,8 +145,8 @@ export function requestHeadersFor(
     if (passed) own[name] = text;
     else headers[name] = text;
   }
-  // What the libraries send wins over what people set, which cannot stand in for a key.
-  for (const [name, value] of Object.entries(own)) if (!(name in headers)) headers[name] = value;
+  // What people set wins over what the libraries send, as it does where a request goes straight.
+  Object.assign(headers, own);
   headers["host"] = hostname;
   headers["user-agent"] = RELAY_USER_AGENT;
   headers["accept-encoding"] = "identity";
