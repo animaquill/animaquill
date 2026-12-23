@@ -187,6 +187,10 @@ export const OPERATION_TEXTS = {
     "creates a scene (HTML, CSS and JavaScript that draw a picture) with its files",
   "ops.scene.add.description":
     'Creates the folder scenes/<id>/ with the manifest of the scene (scene.json) and its first files, as one step. manifest.entry is the file that starts it, an .html, .js or .mjs file, and has to be one of files. manifest.runtime is the version of the scene runtime the code is written for: 1 in this editor. files maps paths inside the folder to their text: scenes hold text only, and pictures and fonts are assets, which the code gets with aq.asset. A file is at most 8 MiB. Each param of the manifest is a property param.<param id> of the clips that show the scene. Clips show it with source {"kind":"scene","scene":"<id>"}; clip.add can come in the same batch. Later changes of its code are for aq_file_edit and aq_file_write.',
+  "ops.scene.add.fields.template":
+    "Id of a template; the scene gets a copy of its files. The result lists its params, its files and how long its clip is best.",
+  "ops.scene.add.fields.params":
+    'Words and colors of the template, by the id of the param, such as {"title":"…","theme":"paper"}. They become its defaults; what is left out stays as in the template.',
   "ops.scene.add.fields.files":
     'Path in the folder of the scene → text of the file, such as {"index.html":"<!doctype html>…","main.js":"…"}. Paths are relative, with / between folders; scene.json is the manifest, no file.',
   "ops.scene.add.errors.id-taken": "There is a scene with this id already.",
@@ -201,6 +205,10 @@ export const OPERATION_TEXTS = {
     "manifest.runtime is newer than this editor's runtime, 1.",
   "ops.scene.add.errors.missing-entry": "manifest.entry is not one of files.",
   "ops.scene.add.examples": [
+    {
+      title: 'A scene from a template, with its own words (topic "howto/templates")',
+      params: { id: "opening", template: "title-hero", params: { title: "Why is the sky blue?" } },
+    },
     {
       title: "A scene of one file",
       params: {

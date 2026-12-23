@@ -3,6 +3,7 @@ import {
   PropertyEdit,
   PropertyOwner,
   PropertyRename,
+  operationOf,
   type Operation,
 } from "@animaquill/core";
 import {
@@ -25,6 +26,7 @@ import {
   TransitionCurve,
   Value,
 } from "@animaquill/schema";
+import { TEMPLATES } from "@animaquill/scene-kit";
 import { z } from "zod";
 import {
   DEFAULT_TEXTS,
@@ -36,10 +38,42 @@ import {
 } from "./texts/index.ts";
 import type { JsonSchema } from "./types.ts";
 
+/** `scene.add` as AI has it: from a template that comes with the editor, or from files of its own. */
+function withTemplate(op: Operation): Operation {
+  const params = (op.params as z.ZodObject)
+    .partial()
+    .extend({
+      template: z.enum(TEMPLATES.map(({ id }) => id)).optional(),
+      params: z.record(z.string(), z.unknown()).optional(),
+    })
+    .superRefine(({ template, params: values, manifest, files }, context) => {
+      const own = Object.entries({ manifest, files }).filter(([, value]) => value !== undefined);
+      const wrong =
+        template === undefined
+          ? own.length < 2 &&
+            "take template (with params), or manifest and files; one of the two is needed"
+          : own.length > 0 &&
+            `take template or ${own.map(([name]) => name).join(" and ")}, not both: a template brings its own`;
+      if (wrong) context.addIssue({ code: "custom", message: wrong });
+      else if (template === undefined && values !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["params"],
+          message: "goes with template; the params of a scene of its own are in manifest.params",
+        });
+      }
+    });
+  return { ...op, params: params as unknown as Operation["params"] };
+}
+
 /** The operations AI can use, in the order of the registry. */
-export const AI_OPERATIONS: readonly Operation[] = (OPERATIONS as readonly Operation[]).filter(
-  (op) => op.ai === "yes",
-);
+export const AI_OPERATIONS: readonly Operation[] = (OPERATIONS as readonly Operation[])
+  .filter((op) => op.ai === "yes")
+  .map((op) => (op.name === "scene.add" ? withTemplate(op) : op));
+
+/** An operation with the parameters it has for AI, or one that AI does not have as it is. */
+export const operationForAi = (name: string): Operation | undefined =>
+  AI_OPERATIONS.find((op) => op.name === name) ?? operationOf(name);
 
 /** Where the types that several operations share sit: in the schema of `operations` itself. */
 export const DEFS_AT = "#/properties/operations/$defs/";

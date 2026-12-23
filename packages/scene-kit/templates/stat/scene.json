@@ -1,0 +1,23 @@
+{
+  "name": "大数字",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "title", "name": "标题", "type": "text", "default": "人的一生要眨眼" },
+    { "id": "number", "name": "数字", "type": "text", "default": "4.2" },
+    { "id": "unit", "name": "单位", "type": "text", "default": "亿次" },
+    {
+      "id": "note",
+      "name": "说明",
+      "type": "text",
+      "default": "平均每分钟 15 次，每次只有 0.3 秒"
+    },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "candy"
+    }
+  ]
+}

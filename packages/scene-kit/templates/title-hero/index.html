@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      /* The sun and its planets, half out of the picture. */
+      .art {
+        position: absolute;
+        top: 50%;
+        right: calc(-250 * var(--u));
+        width: calc(1240 * var(--u));
+        translate: 0 -50%;
+      }
+      .art svg {
+        overflow: visible;
+      }
+      .ring {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 3;
+      }
+      .words {
+        display: flex;
+        flex-direction: column;
+        width: 62%;
+        gap: calc(30 * var(--u));
+      }
+      /* Upright and square: the sun over the words. */
+      @media (max-aspect-ratio: 7/5) {
+        .art {
+          top: calc(-330 * var(--u));
+          right: calc(-330 * var(--u));
+          translate: none;
+        }
+        .k-stage {
+          justify-content: end;
+        }
+        .words {
+          width: 100%;
+        }
+      }
+      @media (max-aspect-ratio: 7/5) and (min-aspect-ratio: 4/5) {
+        .art {
+          top: calc(-420 * var(--u));
+          width: calc(1000 * var(--u));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="art" data-out="fade">
+      <svg viewBox="-500 -500 1000 1000">
+        <defs>
+          <radialGradient id="light" cx="0.36" cy="0.34" r="0.8">
+            <stop offset="0" stop-color="color-mix(in srgb, var(--accent), white 45%)" />
+            <stop offset="0.55" stop-color="var(--accent)" />
+            <stop offset="1" stop-color="color-mix(in srgb, var(--accent), black 28%)" />
+          </radialGradient>
+        </defs>
+        <circle r="215" fill="url(#light)" data-in="pop" data-at="0" />
+        <!-- Each ring turns with its planets. -->
+        <g data-loop="spin" data-period="26">
+          <circle class="ring" r="300" data-draw data-at="0.2" />
+          <circle cx="212" cy="-212" r="26" fill="var(--accent-2)" data-in="pop" data-at="0.6" />
+        </g>
+        <g data-loop="spin" data-period="44">
+          <circle class="ring" r="395" data-draw data-at="0.35" />
+          <circle cx="-380" cy="-108" r="15" fill="var(--fg)" data-in="pop" data-at="0.8" />
+          <circle cx="-279" cy="279" r="36" fill="var(--accent)" data-in="pop" data-at="0.95" />
+        </g>
+        <g data-loop="spin" data-period="70">
+          <circle class="ring" r="490" data-draw data-at="0.5" />
+          <circle cx="-245" cy="-424" r="20" fill="var(--accent-2)" data-in="pop" data-at="1.1" />
+        </g>
+      </svg>
+    </div>
+    <div class="k-stage" data-out="left">
+      <div class="words">
+        <p class="k-eyebrow" data-param="eyebrow" data-in="left" data-at="0.2"></p>
+        <h1
+          class="k-display"
+          id="title"
+          data-param="title"
+          data-fit
+          data-in="rise"
+          data-split="char"
+          data-at="0.3"
+        ></h1>
+        <p class="k-body" id="subtitle" data-param="subtitle" data-in="rise" data-at="1"></p>
+      </div>
+    </div>
+    <script type="module">
+      import { scene } from "aq/kit";
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+      });
+    </script>
+  </body>
+</html>

@@ -20,6 +20,8 @@ export const PARAM_TEXTS = {
   "params.clear": "Fields to take away.",
   "params.withUses": "true also removes what uses it; else it fails while used.",
   "params.manifest": "As its manifest file: name, entry (first file), runtime 1, params.",
+  "params.template": 'A ready scene, in place of manifest and files; see topic "templates".',
+  "params.params": "Its words and colors, by id.",
   "params.files":
     'Its files by path in its folder, with their text: {"index.html":"…"}. Has the entry.',
   "params.kind": "Which kind.",

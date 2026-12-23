@@ -6,12 +6,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./kit.d.ts": "./src/kit/kit.d.ts",
     "./build": "./scripts/build.ts",
     "./vite": "./scripts/vite.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.kit.json && tsc --noEmit -p tsconfig.node.json",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "guide": "node scripts/calls.ts",
+    "templates": "node scripts/templates.ts"
   },
   "dependencies": {
     "animejs": "5.1.0",

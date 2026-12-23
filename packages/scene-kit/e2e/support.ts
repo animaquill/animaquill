@@ -9,6 +9,8 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export const EXAMPLES = readdirSync(here("../src/kit/examples"));
 
+export const TEMPLATES = readdirSync(here("../templates")).map((id) => `templates/${id}`);
+
 let bundled: Promise<string> | undefined;
 
 /** The kit as one module, the way it goes out. */
@@ -68,11 +70,13 @@ interface Manifest {
   readonly params: NonNullable<OpenScene["params"]>;
 }
 
+/** One of the examples, or a template. */
 export function example(id: string): {
   readonly html: string;
   readonly params: Manifest["params"];
 } {
-  const read = (name: string) => readFileSync(here(`../src/kit/examples/${id}/${name}`), "utf8");
+  const folder = id.startsWith("templates/") ? "../" : "../src/kit/examples/";
+  const read = (name: string) => readFileSync(here(`${folder}${id}/${name}`), "utf8");
   const { params } = JSON.parse(read("scene.json")) as Manifest;
   return { html: read("index.html"), params };
 }

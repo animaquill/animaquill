@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { EXAMPLES, example, openKit, pageAsText, SHAPES, shuffled } from "./support.ts";
+import { EXAMPLES, example, openKit, pageAsText, SHAPES, shuffled, TEMPLATES } from "./support.ts";
 
 const FRAMES = [0, 4, 9, 15, 22, 30, 41, 55, 75, 100, 139];
 
-for (const id of EXAMPLES) {
+for (const id of [...EXAMPLES, ...TEMPLATES]) {
   test(`${id}: any order of frames gives the same pictures`, async ({ page }) => {
+    // Every style of every element in 44 frames: a long look on a busy machine.
+    test.slow();
     const { html, params } = example(id);
     const scene = await openKit(page, html, { params });
     const frame = await scene.frame();

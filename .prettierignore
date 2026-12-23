@@ -12,3 +12,4 @@ packages/local/src/mcp/__snapshots__/
 ai-eval-runs
 # The recorded answers replace text of these as they were written.
 scripts/ai-eval/start
+packages/scene-kit/src/templates/

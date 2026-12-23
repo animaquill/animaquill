@@ -9,3 +9,11 @@ export {
   libraryFileOf,
   type SceneLibrary,
 } from "./libraries.ts";
+export {
+  TEMPLATES,
+  sceneOfTemplate,
+  templateOf,
+  type SceneTemplate,
+  type TemplateIssue,
+  type TemplateScene,
+} from "./templates.ts";

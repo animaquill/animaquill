@@ -1,0 +1,17 @@
+{
+  "name": "标题开场",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "title", "name": "标题", "type": "text", "default": "为什么天空是蓝色的？" },
+    { "id": "subtitle", "name": "副标题", "type": "text", "default": "一分钟看懂瑞利散射" },
+    { "id": "eyebrow", "name": "标题上面的小字", "type": "text", "default": "一分钟科普" },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "ink"
+    }
+  ]
+}

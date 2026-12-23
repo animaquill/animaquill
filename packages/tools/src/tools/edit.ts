@@ -30,7 +30,13 @@ import { issueLine } from "../issues.ts";
 import { missingLines } from "../loads.ts";
 import { tailLines } from "../look-report.ts";
 import { problemLines, notInFolder } from "../problems-en.ts";
-import { AI_OPERATIONS, MAX_OPERATIONS, operationsParameter, signatureOf } from "../schema.ts";
+import {
+  AI_OPERATIONS,
+  MAX_OPERATIONS,
+  operationsParameter,
+  signatureOf,
+  operationForAi,
+} from "../schema.ts";
 import { didYouMean, mostLike } from "../similar.ts";
 import { isOthers, whoOf, whoWords, type Who } from "../since.ts";
 import {
@@ -44,6 +50,7 @@ import {
 import { schemaOf, type ToolDefinition } from "../tool.ts";
 import { seconds } from "../times.ts";
 import type { ToolResult } from "../types.ts";
+import { fromTemplates, type UsedTemplate } from "../templates.ts";
 
 /** How many new and resolved problems a result lists; how many changed objects is up to the pack. */
 const MAX_PROBLEMS = 10;
@@ -170,6 +177,17 @@ function withClips(args: unknown): unknown {
 
 const AI_NAMES = AI_OPERATIONS.map(({ name }) => name);
 
+/** What a scene from a template has: what to set next, and how long its clip is. */
+function templateLine({ template, params }: UsedTemplate, made: unknown): string {
+  const { id = "" } = (made ?? {}) as { readonly id?: string };
+  const values = params.map(({ id: param, type, options, default: value }) => {
+    const kind = options ? `one of ${options.join(", ")}` : type;
+    return `${param} (${kind}) ${JSON.stringify(value)}`;
+  });
+  const files = template.files.map((file) => `scenes/${id}/${file}`);
+  return `scene ${id} from template ${template.id}: params ${values.join("; ")} | files ${files.join(", ")} | made for a clip of ${template.duration} s`;
+}
+
 /** Every operation of a batch against its schema, all the faults at once, before anything runs. */
 function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefined {
   const { operations } = args;
@@ -200,7 +218,7 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
     }
     const refused = notForAi(op, where);
     if (refused) return refused;
-    const definition = operationOf(op);
+    const definition = operationForAi(op);
     if (!definition || definition.ai !== "yes") {
       const similar = mostLike(op, AI_NAMES);
       const meant = didYouMean(op, AI_NAMES);
@@ -649,8 +667,11 @@ export const edit: ToolDefinition<EditArgs> = {
     operations === undefined ? undefined : { batch: JSON.stringify(operations) },
   prepare: withClips,
   check: checkOperations,
-  run: (call, args) => {
+  run: async (call, given) => {
     const { store, host } = call;
+    const templates = await fromTemplates(given.operations);
+    if ("error" in templates) return templates.error;
+    const args = { ...given, operations: templates.operations };
     const before = store.getState();
     const calls = args.operations.map(({ op, ...params }) => ({ type: String(op), params }));
     const missing = missingAsset(call, args, before);
@@ -711,6 +732,7 @@ export const edit: ToolDefinition<EditArgs> = {
       [
         first,
         ...(created.length > 0 ? [`created: ${created.join(" | ")}`] : []),
+        ...templates.used.map((used) => templateLine(used, result.results[used.index])),
         ...(removed.length > 0 ? [`keys that gave way: ${removed.join(" | ")}`] : []),
         ...(tidied.length > 0 ? [`removed empty tracks: ${tidied.join(", ")}`] : []),
         ...(shown.length > 0 ? ["changed:", ...shown, ...more] : []),

@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      .k-stage {
+        gap: calc(28 * var(--u));
+      }
+      .figure {
+        width: 100%;
+        color: var(--accent);
+        font-family: var(--font-display);
+        line-height: 1.05;
+        white-space: nowrap;
+      }
+      .figure .k-num {
+        font-weight: var(--weight-display);
+      }
+      .unit {
+        margin-left: 0.14em;
+        color: var(--fg);
+        font-size: 0.34em;
+      }
+      .line {
+        width: calc(820 * var(--u));
+        overflow: visible;
+      }
+      .line path {
+        stroke: var(--accent-2);
+        stroke-width: 12;
+      }
+      .note {
+        margin-top: calc(20 * var(--u));
+        color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas class="k-fill" id="dust"></canvas>
+    <div class="k-stage k-center" data-out="rise">
+      <h2 class="k-title" data-param="title" data-in="rise" data-at="0"></h2>
+      <!-- The number may be 7, 4.2 or 1,284,000: it gets as large as fits, and runs up to it. -->
+      <p class="figure" data-fit="400" data-in="pop" data-at="0.3">
+        <b class="k-num" data-param="number" data-count data-for="1.6" data-ease="outQuart"></b
+        ><span class="unit" data-param="unit"></span>
+      </p>
+      <svg class="line" viewBox="0 0 820 34">
+        <path class="k-path" d="M10 24 C190 4 520 2 810 16" data-draw data-at="1" />
+      </svg>
+      <p class="k-body note" data-param="note" data-in="rise" data-at="1.4"></p>
+    </div>
+    <script type="module">
+      import { scene, particles } from "aq/kit";
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        particles("#dust", { look: "dust", count: 90, seed: 4 });
+      });
+    </script>
+  </body>
+</html>
