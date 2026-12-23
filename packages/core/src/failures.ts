@@ -357,7 +357,8 @@ export const FAILURES = {
   /** Clips or versions use it (`clips`), or code does (`code`, in `file`). */
   "asset-in-use": z.strictObject({
     asset: z.string(),
-    by: z.enum(["clips", "code"]),
+    /** Text is in this font (`text`), or code names it (`code`). */
+    by: z.enum(["clips", "code", "text"]),
     file: z.string().optional(),
   }),
   "scene-in-use": z.strictObject({ scene: z.string() }),
@@ -377,6 +378,13 @@ export const FAILURES = {
   /** People said that this note is done: only they open it again. */
   "note-done": z.strictObject({ note: z.string() }),
   "not-in-use": z.strictObject({ kind: ResourceKind, id: z.string() }),
+  /** Files of fonts that a change needs are not in the project, see `FontTrouble`. */
+  "font-unavailable": z.strictObject({
+    reason: z.enum(["download", "access", "occupied", "write"]),
+    fonts: z.array(z.string()),
+    /** Where the files go in the project, in the same order. */
+    paths: z.array(z.string()),
+  }),
 
   // Taking things back.
   "nothing-to-undo": none,

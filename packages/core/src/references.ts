@@ -3,6 +3,7 @@ import { effectFilesOf } from "./effect-files.ts";
 import { entryOf, type ClipState, type ProjectState, type TimelineState } from "./model.ts";
 import { getIn } from "./patch.ts";
 import type { Path } from "./structure.ts";
+import { usesOfFont } from "./text/fonts.ts";
 
 const NONE: readonly string[] = [];
 
@@ -84,9 +85,10 @@ function usersIn(state: ProjectState): ReadonlyMap<string, readonly string[]> {
 const usersOf = (state: ProjectState, target: Path) =>
   (usersIn(state).get(target.join("/")) ?? NONE).map((from) => link(from, target));
 
-/** Whether clips, or what versions change about them, use something. */
+/** Whether clips, or what versions change about them, use something. Fonts are used by name. */
 export const isInUse = (state: ProjectState, target: Path): boolean =>
-  usersIn(state).has(target.join("/"));
+  usersIn(state).has(target.join("/")) ||
+  (target[0] === "assets" && usesOfFont(state, target[1] ?? "").length > 0);
 
 /** What something else in the project points at, and which of its own fields do that. */
 export interface PointingAt {

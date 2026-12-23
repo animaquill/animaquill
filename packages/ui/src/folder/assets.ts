@@ -80,6 +80,8 @@ export interface FolderAssetsOptions {
   readonly onProgress?: (progress: AssetProgress) => void;
   /** The clock, for tests. */
   readonly now?: () => number;
+  /** Waits before a file is written that something else is writing, for tests. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -87,6 +89,20 @@ export interface FolderAssetsOptions {
  * unseen.
  */
 export const RACY_MS = 2000;
+
+/** What came of writing the file of a font, see `FolderAssets.putFont`. */
+export type WriteResult = "written" | "access" | "occupied";
+
+/**
+ * How often, and how far apart, the file of a font is tried again that something else is writing:
+ * most likely another window, which puts the very same file there.
+ */
+const BUSY_TRIES = 40;
+const BUSY_WAIT_MS = 250;
+/** How often it is looked at again when something else got there first, which mostly settles it. */
+const TAKEN_TRIES = 4;
+
+const waitFor = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** The pieces that a kept hash is checked with, see `FolderHash.samples`. */
 const SAMPLE_BYTES = 64 * 1024;
@@ -408,6 +424,73 @@ export class FolderAssets {
       this.#note({ path, size, lastModified, hash, samples: await samplesOf(written), hashedAt });
       return { path, hash, written };
     }
+  }
+
+  /**
+   * Puts the file of a font of the editor, checked to be of this hash, where its asset says it is:
+   * only where nothing is there, or the pointer of Git LFS to this very file, as a folder cloned
+   * without Git LFS has. Any other file stays as it is ("occupied"). "access" where the folder may
+   * not be written now, until people allow it again. Where another window is writing it, or just did, this
+   * looks again once that is done: most likely it is the same file.
+   */
+  async putFont(
+    path: string,
+    file: Blob,
+    asset: { readonly hash: string; readonly size: number },
+  ): Promise<WriteResult> {
+    const { wait = waitFor } = this.#options;
+    let [busy, taken] = [0, 0];
+    for (;;) {
+      try {
+        return await this.#putFont(path, file, asset);
+      } catch (error) {
+        if (!(error instanceof FolderError)) throw error;
+        if (error.reason === "denied") return "access";
+        if (error.reason === "changed" || error.reason === "exists") {
+          taken += 1;
+          if (taken === TAKEN_TRIES) return "occupied";
+          // What is there now can mostly be told at once.
+          if (taken === 1) continue;
+        } else {
+          busy += 1;
+          if (error.reason !== "busy" || busy === BUSY_TRIES) throw error;
+        }
+        await wait(BUSY_WAIT_MS);
+      }
+    }
+  }
+
+  async #putFont(
+    path: string,
+    file: Blob,
+    asset: { readonly hash: string; readonly size: number },
+  ): Promise<"written" | "occupied"> {
+    const folder = this.#folder;
+    let expected: File | "absent";
+    try {
+      expected = await folder.file(path);
+    } catch (error) {
+      if (!(error instanceof FolderError && error.reason === "missing")) throw error;
+      expected = "absent";
+    }
+    if (expected !== "absent" && expected.size > 0 && !(await isPointerTo(expected, asset))) {
+      // That very file got there meanwhile: nothing to do.
+      const there = await this.fileAt(path);
+      return there.kind === "there" && isSameHash(there.hash, asset.hash) ? "written" : "occupied";
+    }
+    const hashedAt = this.#now();
+    const written = await folder.write(path, file, { expected });
+    const { size, lastModified } = written;
+    this.#note({
+      path,
+      size,
+      lastModified,
+      hash: asset.hash,
+      samples: await samplesOf(written),
+      hashedAt,
+    });
+    this.#options.onChanged?.([path]);
+    return "written";
   }
 
   /** Takes back a copy that came in for nothing, while it is still the one that was written. */

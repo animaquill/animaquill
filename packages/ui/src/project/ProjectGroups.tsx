@@ -833,9 +833,6 @@ export function LanguagesGroup({ store, locked: disabled }: GroupProps) {
                   )}
                 </span>
                 <code className={styles.cellMono}>{language.id}</code>
-                <span className={styles.cellMuted}>
-                  {language.font ? t("projectProps.languages.font", { font: language.font }) : ""}
-                </span>
                 <span className={styles.cellActions}>
                   {index > 0 && (
                     <Small
@@ -1079,11 +1076,9 @@ export function FontsGroup({ store }: { readonly store: ProjectStore }) {
   const { t } = useTranslation();
   const state = useProject(store);
   if (!state) return null;
-  const { fonts = [], languages } = state.manifest;
-  const assetName = (id: string) => state.assets?.[id]?.name ?? id;
+  const fonts = Object.entries(state.assets ?? {}).filter(([, { kind }]) => kind === "font");
   return (
     <Group title={t("projectProps.groups.fonts")}>
-      <p className={settings.intro}>{t("projectProps.fonts.intro")}</p>
       <Row
         id="fonts"
         name={t("projectProps.fonts.title")}
@@ -1093,33 +1088,21 @@ export function FontsGroup({ store }: { readonly store: ProjectStore }) {
             <span className={settings.note}>{t("projectProps.fonts.none")}</span>
           ) : (
             <ul className={styles.plainList} data-testid="project-fonts">
-              {fonts.map((font, index) => (
-                <li key={`${index}:${font.family}`}>
-                  <strong>{font.family}</strong>{" "}
-                  {t("projectProps.fonts.line", {
-                    asset: assetName(font.asset),
-                    weight: font.weight ?? 400,
-                    style: t(`projectProps.fonts.style.${font.style ?? "normal"}`),
-                    interpolation: { escapeValue: false },
-                  })}
+              {fonts.map(([id, { name, path, font }]) => (
+                <li key={id} title={path}>
+                  {name ?? font?.family ?? id}
+                  {font && (
+                    <span className={styles.fontFacts}>
+                      {t("projectProps.fonts.weight", {
+                        weight: [...new Set(font.weight)].join("–"),
+                      })}
+                      {font.style === "italic" && ` · ${t("projectProps.fonts.italic")}`}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
           )
-        }
-      />
-      <Row
-        id="languageFonts"
-        name={t("projectProps.fonts.languages")}
-        wide
-        below={
-          <ul className={styles.plainList}>
-            {languages.map((language) => (
-              <li key={language.id}>
-                {language.name}：{language.font ?? t("projectProps.fonts.noFont")}
-              </li>
-            ))}
-          </ul>
         }
       />
     </Group>

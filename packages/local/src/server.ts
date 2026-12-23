@@ -15,6 +15,8 @@ import type { AiRelayOptions, AiRelayServer } from "./ai-relay/relay.ts";
 export interface LocalServerOptions {
   /** The folder of the built site. */
   readonly site: string;
+  /** The folder of the fonts that come with the editor, see `SiteServerOptions.fonts`. */
+  readonly fonts?: string | undefined;
   /** The scene page as it comes, from `@animaquill/scene/page`. */
   readonly scenePage: string;
   readonly port: number;
@@ -56,9 +58,9 @@ function loopbackHandler(sites: Sites) {
 }
 
 /** Answers the requests of all sites. */
-export function localHandler({ site, scenePage, port, relay: options }: LocalServerOptions) {
+export function localHandler({ site, fonts, scenePage, port, relay: options }: LocalServerOptions) {
   const sites = localSites(port);
-  const files = siteHandler({ site, scenePage, sites, elsewhere: loopbackHandler(sites) });
+  const files = siteHandler({ site, fonts, scenePage, sites, elsewhere: loopbackHandler(sites) });
   // Loaded for the first request to it: most days it has none, and the editor starts sooner.
   let relay: Promise<AiRelayServer> | undefined;
   const loaded = () =>

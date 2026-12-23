@@ -3,7 +3,7 @@
  * time, copied in under their own names, compared with what the project says, and watched.
  */
 import { ProjectStore, USER } from "@animaquill/core";
-import type { LocalFolder, LocalFolders } from "@animaquill/host";
+import { type LocalFolder, type LocalFolders, FolderError } from "@animaquill/host";
 import { MemoryDisk, memoryFolders } from "@animaquill/host/memory";
 import { hashFile } from "@animaquill/media";
 import { createProject, type Asset } from "@animaquill/schema";
@@ -401,5 +401,76 @@ describe("watching the files of the assets", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(told.flat()).not.toContain("scenes/别的.html");
     stop();
+  });
+});
+
+describe("the file of a font of the editor", () => {
+  it("goes where nothing is, or where the pointer of Git LFS to it is, and nowhere else", async () => {
+    const { disk, assets } = await setup();
+    const content = "下载来的视频";
+    const size = bytes(content).length;
+    const hash = await hashFile(new Blob([bytes(content)]));
+    const file = new Blob([bytes(content)]);
+    // Nothing there.
+    expect(await assets.putFont("assets/a.webm", file, { hash, size })).toBe("written");
+    expect(disk.text(`${ROOT}/assets/a.webm`)).toBe(content);
+    expect(await assets.fileAt("assets/a.webm")).toMatchObject({ kind: "there", hash });
+    // A folder cloned without Git LFS has the pointer to it.
+    disk.write(`${ROOT}/assets/b.webm`, pointerTo(hash, size));
+    expect(await assets.putFont("assets/b.webm", file, { hash, size })).toBe("written");
+    expect(disk.text(`${ROOT}/assets/b.webm`)).toBe(content);
+    // Another file stays as it is: people put it there.
+    disk.write(`${ROOT}/assets/c.webm`, "别的文件");
+    expect(await assets.putFont("assets/c.webm", file, { hash, size })).toBe("occupied");
+    expect(disk.text(`${ROOT}/assets/c.webm`)).toBe("别的文件");
+    // As does the pointer to another file.
+    const other = await hashFile(new Blob([bytes("另一个")]));
+    disk.write(`${ROOT}/assets/d.webm`, pointerTo(other, size));
+    expect(await assets.putFont("assets/d.webm", file, { hash, size })).toBe("occupied");
+    expect(disk.text(`${ROOT}/assets/d.webm`)).toContain("version https://git-lfs");
+    // The very file that is there already is nothing to do.
+    expect(await assets.putFont("assets/a.webm", file, { hash, size })).toBe("written");
+  });
+
+  it("is written once by two windows at the same time, and both have it", async () => {
+    const { disk, folders, assets } = await setup();
+    const elsewhere = memoryFolders(disk);
+    disk.chooseNext(ROOT);
+    const again = (await elsewhere.choose()) as LocalFolder;
+    const second = new FolderAssets({
+      folder: () => again,
+      key: KEY,
+      bases: folders.bases,
+      browser: new MemoryLibrary().media(KEY),
+    });
+    const file = new Blob([bytes("字体")]);
+    const asset = { hash: await hashFile(file), size: file.size };
+    const put = (window: FolderAssets) => window.putFont("assets/f.woff2", file, asset);
+    expect(await Promise.all([put(assets), put(second), put(assets)])).toEqual([
+      "written",
+      "written",
+      "written",
+    ]);
+    expect(disk.text(`${ROOT}/assets/f.woff2`)).toBe("字体");
+  });
+
+  it("waits for who else is writing it, though not for ever", async () => {
+    const waits: number[] = [];
+    const { disk, folder, assets } = await setup({
+      wait: async (ms) => {
+        waits.push(ms);
+        if (waits.length === 3) disk.write(`${ROOT}/assets/f.woff2`, "字体");
+      },
+    });
+    const write = vi
+      .spyOn(folder, "write")
+      .mockImplementation(async (path) => Promise.reject(new FolderError("busy", path)));
+    const file = new Blob([bytes("字体")]);
+    const asset = { hash: await hashFile(file), size: file.size };
+    expect(await assets.putFont("assets/f.woff2", file, asset)).toBe("written");
+    expect(write).toHaveBeenCalledTimes(3);
+    await expect(assets.putFont("assets/g.woff2", file, asset)).rejects.toMatchObject({
+      reason: "busy",
+    });
   });
 });

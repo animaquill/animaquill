@@ -70,7 +70,10 @@ describe("the server of given sites", () => {
     writeFileSync(join(site, "compositor.html"), "<!doctype html><title>合成器</title>");
     writeFileSync(join(site, "THIRD_PARTY_LICENSES.txt"), "react (MIT)");
     writeFileSync(join(site, "assets", "index-abc.js"), "export {};");
-    server = createServer(siteHandler({ site, scenePage: TEMPLATE, sites: SITES }));
+    const fonts = join(folder, "fonts");
+    mkdirSync(fonts);
+    writeFileSync(join(fonts, "smiley-sans@1.woff2"), "wOF2");
+    server = createServer(siteHandler({ site, fonts, scenePage: TEMPLATE, sites: SITES }));
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     port = (server.address() as AddressInfo).port;
   });
@@ -114,6 +117,20 @@ describe("the server of given sites", () => {
     expect(status).toBe(200);
     expect(headers["content-type"]).toBe("text/plain; charset=utf-8");
     expect(body).toContain("react");
+  });
+
+  test("the editor's site has the fonts, for good, and the other sites have not", async () => {
+    const font = await get("animaquill.example.com", "/fonts/smiley-sans@1.woff2");
+    expect(font.status).toBe(200);
+    expect(font.body).toBe("wOF2");
+    expect(font.headers["content-type"]).toBe("font/woff2");
+    expect(font.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    const none = await get("animaquill.example.com", "/fonts/nothing@1.woff2");
+    expect(none.status).toBe(404);
+    expect(none.headers["cache-control"]).toBe("no-cache");
+    expect((await get("animaquill.example.com", "/fonts/..%2fsite%2findex.html")).status).toBe(400);
+    for (const host of ["sandbox.example-scenes.net", "scene-6.example-scenes.net"])
+      expect((await get(host, "/fonts/smiley-sans@1.woff2")).status).toBe(404);
   });
 
   test("the compositor and the scenes have their pages, by their names", async () => {

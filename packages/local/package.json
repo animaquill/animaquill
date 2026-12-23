@@ -21,6 +21,9 @@
   "engines": {
     "node": ">=22"
   },
+  "dependencies": {
+    "@animaquill/fonts": "workspace:*"
+  },
   "keywords": [
     "video-editor",
     "video",

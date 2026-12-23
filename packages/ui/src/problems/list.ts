@@ -139,6 +139,9 @@ export function sceneProblem(
   });
 }
 
+/** What a scene lacks for as long as there is no network, by its code. */
+const ARRIVES = new Set(["font-missing", "library-missing"]);
+
 /** Whether a line says the same and does the same as another. */
 function sameListed(a: ListedProblem, b: ListedProblem | undefined): boolean {
   if (!b) return false;
@@ -357,6 +360,17 @@ export class ProblemList {
       if (!revisions.has(clip)) stopped = this.#stopped.delete(clip) || stopped;
     }
     if (stopped) this.#reportStopped();
+  }
+
+  /** What was missing in this state of a scene came, and the scene started again with it. */
+  noteArrived(revision: string): void {
+    let changed = false;
+    for (const [id, { problem, clips }] of this.#scenes) {
+      if (!ARRIVES.has(String(problem.params?.["code"]))) continue;
+      for (const [clip, of] of clips) if (of === revision) clips.delete(clip);
+      if (clips.size === 0) changed = this.#scenes.delete(id) || changed;
+    }
+    if (changed) this.#reportScenes();
   }
 
   #reportStopped(): void {

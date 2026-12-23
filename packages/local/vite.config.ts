@@ -8,11 +8,12 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { versio
 /**
  * The site of the editor on this computer, which goes into the package as it is. The server makes
  * the scene page as it starts, when it knows its port: see src/server.ts. The server itself is
- * built by vite.server.config.ts, first, because this one empties its folder.
+ * built by vite.server.config.ts, first, because this one empties its folder. The fonts are a package
+ * of their own (`@animaquill/fonts`), which stays where it is when the editor updates.
  */
 export default defineConfig({
   plugins: [
-    webApp({ main: "src/main.ts" }),
+    webApp({ main: "src/main.ts", fonts: false }),
     {
       // The server these files come from has a relay for AI services: the static site has none, and
       // its page says nothing.

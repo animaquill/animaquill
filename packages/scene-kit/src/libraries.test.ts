@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fontsNamedIn } from "./fonts.ts";
 import {
   LIBRARIES,
   THREE_ADDONS,
@@ -76,12 +75,6 @@ describe("what a scene uses", () => {
       "three",
     ]);
     expect(librariesNamedIn(`import x from "./three"; const three = "three"`)).toEqual([]);
-  });
-
-  it("is a font for its name anywhere", () => {
-    const font = { id: "x@1", family: "Noto Sans SC", license: "OFL-1.1" };
-    expect(fontsNamedIn(`h1 { font-family: "Noto Sans SC" }`, [font])).toEqual(["x@1"]);
-    expect(fontsNamedIn("h1 { font-family: serif }", [font])).toEqual([]);
   });
 
   it("has its files in a folder no project can have", () => {

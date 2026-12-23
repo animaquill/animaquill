@@ -395,18 +395,6 @@ export function checkProject(project: Project): Problem[] {
       );
     }
   }
-  manifest.fonts?.forEach((font, index) => {
-    if (!(font.asset in assets)) {
-      problems.push(
-        warning(
-          "asset-missing",
-          manifestFile,
-          `fonts.${index}.asset`,
-          `没有这个素材：${font.asset}`,
-        ),
-      );
-    }
-  });
   if (manifest.cover && !project.timelines.has(manifest.cover.timeline)) {
     problems.push(
       warning(

@@ -193,7 +193,7 @@ describe("a project of the browser that moves into a folder", () => {
     expect(result.kind).toBe("moved");
     if (result.kind !== "moved") return;
     expect(result.missing).toEqual([
-      "assets/fonts/sans.woff2",
+      "品牌黑体",
       "采访",
       "assets/logo.svg",
       "assets/voice/en.flac",

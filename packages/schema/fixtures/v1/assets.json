@@ -1,6 +1,14 @@
 {
   "assets": {
-    "font-sans": { "kind": "font", "path": "assets/fonts/sans.woff2", "license": "OFL-1.1" },
+    "font-sans": {
+      "name": "品牌黑体",
+      "kind": "font",
+      "path": "assets/fonts/sans.woff2",
+      "hash": "sha256-9hyxpNOxk5n0XTT8xcyXZqWWXG8M4oOQPbIFbs_ZwgA=",
+      "size": 48012,
+      "font": { "family": "品牌黑体", "weight": [700, 700], "style": "normal", "covers": "IF4=" },
+      "license": "OFL-1.1"
+    },
     "interview": {
       "name": "采访",
       "kind": "video",

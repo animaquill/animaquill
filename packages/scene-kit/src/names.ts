@@ -1,6 +1,6 @@
 /**
- * What the editor has built in for scenes, libraries and fonts, goes into the sandbox as files, next
- * to the files of the project, and this folder is where they are. No project can have it: scenes are
+ * What the editor has built in for scenes, the libraries here and the fonts they name, goes into the
+ * sandbox as files, next to the files of the project, and this folder is where they are. No project can have it: scenes are
  * in `scenes/`, and shared code is in `code/`.
  */
 export const BUILT_IN_FOLDER = "aq-lib/";

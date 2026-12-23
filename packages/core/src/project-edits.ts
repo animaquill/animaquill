@@ -10,6 +10,7 @@ import {
   compare,
   formatTime,
   parseTime,
+  LanguageFields,
 } from "@animaquill/schema";
 import { z } from "zod";
 import { timelineOf, timelinePath } from "./clip-edits.ts";
@@ -169,7 +170,7 @@ export function setFormats(draft: Draft, { formats }: z.output<typeof FormatsSet
 export const LanguagesSet = z.strictObject({
   languages: z
     .array(
-      ProjectManifest.shape.languages.element.extend({
+      LanguageFields.extend({
         name: z.string().min(1).max(PROJECT_LIMITS.name),
       }),
     )

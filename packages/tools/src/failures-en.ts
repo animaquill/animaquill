@@ -284,7 +284,9 @@ export const FAILURE_TEXTS: Texts = {
   "asset-in-use": ({ asset, by, file }) =>
     by === "code"
       ? `Code uses asset ${asset} (${file ?? ""}); the asset can be removed once no code refers to it.`
-      : `Asset ${asset} is in use; withUses: true removes the clips that use it too.`,
+      : by === "text"
+        ? `Text is in the font ${asset}; it can be removed once no text, no track and no parameter of a scene names it.`
+        : `Asset ${asset} is in use; withUses: true removes the clips that use it too.`,
   "scene-in-use": ({ scene }) =>
     `Scene ${scene} is in use; withUses: true removes the clips that use it too.`,
   "sound-in-use": ({ sound }) =>
@@ -306,6 +308,19 @@ export const FAILURE_TEXTS: Texts = {
   "not-moved": ({ clip }) => `This batch did not take away clip ${clip}.`,
   "note-done": ({ note }) => `The user marked note ${note} as done: only the user opens it again.`,
   "not-in-use": ({ kind, id }) => `No clip uses the ${kind} ${id}.`,
+  "font-unavailable": ({ reason, fonts, paths }) => {
+    const names = fonts.join(", ");
+    switch (reason) {
+      case "access":
+        return `The change uses ${names}, whose file goes into the project folder, and the browser does not let the editor write there now. The same call works once the user has allowed access to the folder in the editor.`;
+      case "occupied":
+        return `The change uses ${names}, whose file goes to ${paths.join(", ")} in the project folder, and another file is there. The same call works once the user has moved or renamed that file.`;
+      case "write":
+        return `The change uses ${names}, whose file could not be written to ${paths.join(", ")} in the project folder, as when the disk is full or another program holds the file.`;
+      default:
+        return `The files of these fonts could not be had: ${names}. A font of the editor is downloaded the first time it is used, and works without a network from then on; the same call works once there is one, and fonts the project has work now.`;
+    }
+  },
   "nothing-to-undo": () => "There is nothing to undo.",
   "undo-one-by-one": () => "The user's own changes are undone one at a time.",
   "undo-blocked": (_, { obstacle }) =>

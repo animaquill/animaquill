@@ -11,6 +11,7 @@ import { thirdPartyLicenses } from "./licenses.ts";
 import { sourceOf } from "./source.ts";
 import type { Sites } from "./sites.ts";
 import { examplesPlugin } from "./examples.ts";
+import { fontFiles } from "@animaquill/fonts/vite";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -43,6 +44,11 @@ export interface WebAppOptions {
    * server that learns its sites only as it starts makes the page itself, see `scenePage`.
    */
   readonly sites?: Sites;
+  /**
+   * Off where the server has the files of the fonts beside the site and serves them itself
+   * (`SiteServerOptions.fonts`): the build is without them then.
+   */
+  readonly fonts?: boolean;
   /** Off for builds that only tests use: errors are easier to read, and it builds faster. */
   readonly minify?: boolean;
 }
@@ -118,5 +124,6 @@ export function webApp(options: WebAppOptions): PluginOption[] {
     pages,
     licenses.main,
     examplesPlugin(),
+    fontFiles({ emit: options.fonts !== false }),
   ];
 }

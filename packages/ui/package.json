@@ -11,6 +11,7 @@
     "@animaquill/agent": "workspace:*",
     "@animaquill/audio": "workspace:*",
     "@animaquill/core": "workspace:*",
+    "@animaquill/fonts": "workspace:*",
     "@animaquill/host": "workspace:*",
     "@animaquill/media": "workspace:*",
     "@animaquill/render": "workspace:*",

@@ -103,14 +103,14 @@ const CONTAINERS: Tree = {
 /**
  * What documents can still have that is no part of a project any more: the fades of clips and the
  * transitions of a timeline, from before transitions came as they are now (2026-11-08), where the
- * files of assets were kept besides the project, the libraries of a project, and the buses, beats and groups of tracks of timelines (2026-12-22). The effects of a
+ * files of assets were kept besides the project, the libraries of a project, and the buses, beats and groups of tracks of timelines, and the list of the fonts of a project, which assets say themselves (2026-12-22). The effects of a
  * clip were one list under `effects` before they sat flat (2026-11-09): that key holds no map, and
  * reading it finds nothing, so it needs nothing here. They stay in the document, where a page that is still open from before goes on writing
  * them, and nothing reads them. Everything under one of these is gone as well. What is only part of
  * a value goes by `withoutRetired`, and clips that have nothing left by `withoutRetiredClips`.
  */
 const RETIRED: Tree = {
-  manifest: { defaultStorage: {} },
+  manifest: { defaultStorage: {}, fonts: {} },
   places: {},
   libraries: {},
   lock: {},

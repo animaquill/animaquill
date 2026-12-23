@@ -328,7 +328,10 @@ export class ProjectEdits {
     const store = this.#options.store();
     if (!store) return false;
     const t = this.#t;
-    const call = { type: "project.setLanguages", params: { languages } } as const;
+    const call = {
+      type: "project.setLanguages",
+      params: { languages: languages.map(({ id, name }) => ({ id, name })) },
+    } as const;
     const tried = store.execute(call, { dryRun: true });
     if (!tried.ok) {
       this.#failed(tried.error);

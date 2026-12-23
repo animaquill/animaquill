@@ -1,4 +1,4 @@
-import { entryOf, ProjectStore, type CommandFailure } from "@animaquill/core";
+import { aiTask, entryOf, ProjectStore, type CommandFailure } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Emitter } from "../workbench/emitter.ts";
@@ -123,6 +123,84 @@ describe("open files", () => {
     expect(saved()).toBe("one");
   });
 
+  describe("while the font it needs is on its way", () => {
+    /** Tabs whose saves wait, each until it is let through. */
+    const waiting = () => {
+      const through: (() => void)[] = [];
+      code = new CodeDocuments(
+        session as unknown as ProjectSession,
+        { commandFailed: failed, closedRemoved },
+        questions,
+        async (to, calls, options) => {
+          const baseRevision = to.revisionId;
+          await new Promise<void>((go) => through.push(go));
+          return to.executeBatch(calls, { ...options, baseRevision });
+        },
+      );
+      code.open(PATH);
+      return through;
+    };
+
+    it("keeps what is typed meanwhile, which is no conflict", async () => {
+      const through = waiting();
+      code.edit(PATH, "changed");
+      const saving = code.save();
+      code.edit(PATH, "changed, and more");
+      through.shift()?.();
+      expect(await saving).toBe(false);
+      expect(saved()).toBe("changed");
+      expect(document()).toMatchObject({ text: "changed, and more", base: "changed" });
+      expect(document()?.conflict).toBeUndefined();
+      const again = code.save();
+      through.shift()?.();
+      expect(await again).toBe(true);
+      expect(questions.overwrite).not.toHaveBeenCalled();
+      expect(saved()).toBe("changed, and more");
+    });
+
+    it("keeps that people went back to what it was", async () => {
+      const through = waiting();
+      code.edit(PATH, "changed");
+      const saving = code.save();
+      code.edit(PATH, "one");
+      through.shift()?.();
+      await saving;
+      expect(document()).toMatchObject({ text: "one", base: "changed", conflict: undefined });
+    });
+
+    it("saves once more after that, with what is there by then", async () => {
+      const through = waiting();
+      code.edit(PATH, "changed");
+      const saves = [code.save()];
+      code.edit(PATH, "changed, and more");
+      saves.push(code.save());
+      expect(through).toHaveLength(1);
+      code.edit(PATH, "changed twice");
+      through.shift()?.();
+      await expect.poll(() => through.length).toBe(1);
+      through.shift()?.();
+      expect(await Promise.all(saves)).toEqual([false, true]);
+      expect(saved()).toBe("changed twice");
+      expect(failed).not.toHaveBeenCalled();
+    });
+
+    it("asks before the next save writes over what somebody else changed meanwhile", async () => {
+      const through = waiting();
+      code.edit(PATH, "changed");
+      const first = code.save();
+      const second = code.save();
+      const write = { type: "file.write", params: { path: PATH, text: "theirs" } };
+      expect(store.execute(write, { origin: aiTask("t") }).ok).toBe(true);
+      expect(document()?.conflict).toBe("changed");
+      through.shift()?.();
+      expect(await Promise.all([first, second])).toEqual([false, false]);
+      expect(failed).toHaveBeenCalledOnce();
+      expect(questions.overwrite).toHaveBeenCalledOnce();
+      expect(saved()).toBe("theirs");
+      expect(document()?.text).toBe("changed");
+    });
+  });
+
   it("writes nothing when nothing changed", async () => {
     code.open(PATH);
     const before = store.revision;
@@ -133,7 +211,7 @@ describe("open files", () => {
   it("keeps the edits when saving fails, and says why", async () => {
     code.open(PATH);
     code.edit(PATH, "changed");
-    vi.spyOn(store, "execute").mockReturnValue({
+    vi.spyOn(store, "executeBatch").mockReturnValue({
       ok: false,
       error: { code: "project-locked", params: {} },
     });
@@ -356,7 +434,7 @@ describe("open files", () => {
       questions.unsaved.mockResolvedValue("save");
       code.open(PATH);
       code.edit(PATH, "mine");
-      vi.spyOn(store, "execute").mockReturnValue({
+      vi.spyOn(store, "executeBatch").mockReturnValue({
         ok: false,
         error: { code: "project-locked", params: {} },
       });

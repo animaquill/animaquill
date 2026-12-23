@@ -15,6 +15,7 @@ export const SCENE_LOADER_CODES = [
   "base-tag",
   "css-import-cycle",
   "external-url",
+  "font-missing",
   "frameset",
   "import-map-scopes",
   "library-missing",

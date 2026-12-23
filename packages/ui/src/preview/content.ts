@@ -7,12 +7,16 @@ import {
 } from "@animaquill/core";
 import type { ToCompositor } from "@animaquill/render";
 import { editorBuiltIns, type BuiltInFiles } from "./built-in.ts";
+import { sceneFontFiles } from "./scene-fonts.ts";
+import { editorFonts, type FontShelf } from "../text/font-shelf.ts";
 
 export interface SceneContent {
   /** What goes to the compositor. */
   readonly message: Extract<ToCompositor, { type: "scene-files" }>;
-  /** The built-in libraries and fonts that could not be had, by id: there was no network. */
+  /** The built-in libraries that could not be had, by id: there was no network. */
   readonly missing: readonly string[];
+  /** The fonts it names that could not be had, by family. */
+  readonly missingFonts: readonly string[];
 }
 
 /** Whether a plan shows a scene in this state of the project. */
@@ -35,6 +39,7 @@ export async function sceneContent(
   { scene, revision }: Pick<SceneSource, "scene" | "revision">,
   mediaOf: (hash: string) => Promise<Blob | undefined>,
   builtIns: BuiltInFiles = editorBuiltIns,
+  shelf: FontShelf = editorFonts,
 ): Promise<SceneContent | undefined> {
   const source = sourceIn(plan, scene, revision);
   if (!source) return undefined;
@@ -43,8 +48,9 @@ export async function sceneContent(
   );
   const assets = new Map<string, Blob>();
   const missing: string[] = [];
-  await Promise.all([
-    ...[...source.libraries, ...source.fonts].map(async (id) => {
+  const [fonts] = await Promise.all([
+    sceneFontFiles(source.fonts, mediaOf, shelf),
+    ...source.libraries.map(async (id) => {
       try {
         for (const [path, file] of await builtIns(id)) files.set(path, file);
       } catch {
@@ -57,6 +63,7 @@ export async function sceneContent(
       if (media) assets.set(id, media);
     }),
   ]);
+  for (const [path, file] of fonts.files) files.set(path, file);
   const message = { type: "scene-files", scene, revision, files, assets } as const;
-  return { message, missing: missing.toSorted() };
+  return { message, missing: missing.toSorted(), missingFonts: fonts.missing };
 }

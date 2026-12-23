@@ -331,6 +331,8 @@ export interface ChatSessionOptions {
   readonly playback?: ToolHost["playback"];
   /** Reads a file in the folder of the project, where it has one on this computer, see `ToolHost`. */
   readonly readFile?: ToolHost["readFile"] | undefined;
+  /** Gets fonts of the editor into the project, for a change that starts to use them. */
+  readonly bringFonts?: ToolHost["bringFonts"];
   /** What taking back or doing again came to, for people. */
   readonly undone: (result: UndoResult) => void;
   /**
@@ -1286,7 +1288,7 @@ export class ChatSession {
     const { selection, problems, describe, trying, problemInputs, ranNow, look, listen } =
       this.#options;
     const { scenesOff, playback } = this.#options;
-    const { checkedNow, found, run: runCode } = this.#options;
+    const { checkedNow, found, run: runCode, bringFonts } = this.#options;
     // A task tried again goes on from where it was: it started where it started the first time.
     if (project && !this.#started.has(task)) {
       this.#started.set(task, project.store.getState());
@@ -1343,6 +1345,7 @@ export class ChatSession {
         get readFile() {
           return options.readFile;
         },
+        ...(bringFonts && { bringFonts }),
         ...(look && {
           look: (request: LookRequest) => look(request, sees(), signal),
         }),

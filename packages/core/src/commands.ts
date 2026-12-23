@@ -206,6 +206,7 @@ import {
   writeFile,
 } from "./scene-edits.ts";
 import { codeUsingAsset } from "./scene-plan.ts";
+import { usesOfFont } from "./text/fonts.ts";
 import { takeTheirs } from "./merge-files.ts";
 import { inherited, styledBy } from "./text/inherit.ts";
 import { NEW_CAPTIONS, textStyleOf } from "./text/styles.ts";
@@ -1256,6 +1257,8 @@ export const OPERATIONS = [
       if (!entryOf(draft.state.assets, asset)) fail("not-found", { kind: "asset", id: asset });
       const code = codeUsingAsset(draft.state, asset);
       if (code !== undefined) fail("asset-in-use", { asset, by: "code", file: code });
+      // Text in a font does not go with the font.
+      if (usesOfFont(draft.state, asset).length > 0) fail("asset-in-use", { asset, by: "text" });
       if (withUses) removeUses(draft, "asset", asset);
       else if (isInUse(draft.state, ["assets", asset])) {
         fail("asset-in-use", { asset, by: "clips" });

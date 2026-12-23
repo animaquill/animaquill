@@ -23,6 +23,11 @@ import {
 export interface SiteServerOptions {
   /** The folder of the built site. */
   readonly site: string;
+  /**
+   * The folder of the fonts that come with the editor (`files/` of `@animaquill/fonts`), served as
+   * `/fonts/` of the editor's site, where the built site does not have them itself.
+   */
+  readonly fonts?: string | undefined;
   /** The scene page as it comes, from `@animaquill/scene/page`. */
   readonly scenePage: string;
   readonly sites: Sites;
@@ -108,13 +113,17 @@ export function pathOf(url: string | undefined): string | undefined {
   return path;
 }
 
+/** Where the fonts that come with the editor are, on the editor's site only. */
+const FONTS_PATH = "/fonts/";
+
 /** The headers a file of the site gets on a site. */
 function headersFor(
   site: "editor" | "compositor",
   path: string,
   headers: SiteHeaders,
 ): Record<string, string> {
-  const hashed = site === "editor" && path.startsWith("/assets/");
+  // The files of fonts have their version in their name, and never change under it.
+  const hashed = site === "editor" && (path.startsWith("/assets/") || path.startsWith(FONTS_PATH));
   return {
     ...headers[site],
     "Cache-Control": hashed ? CACHE.hashed : CACHE.plain,
@@ -243,15 +252,21 @@ export function siteHandler(options: SiteServerOptions) {
           headersFor("compositor", path, headers),
         );
         return;
-      case "editor":
+      case "editor": {
+        const fonts = path.startsWith(FONTS_PATH) ? options.fonts : undefined;
         void sendFile(
           request,
           response,
-          options.site,
-          isEditorPage(path) ? "/index.html" : path,
+          fonts ?? options.site,
+          fonts !== undefined
+            ? path.slice(FONTS_PATH.length - 1)
+            : isEditorPage(path)
+              ? "/index.html"
+              : path,
           headersFor("editor", path, headers),
         );
         return;
+      }
     }
   };
 }

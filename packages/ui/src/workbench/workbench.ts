@@ -1,40 +1,4 @@
-import {
-  clipOffset,
-  clipStart,
-  entryOf,
-  INSTRUCTIONS_FILE,
-  INSTRUCTIONS_START,
-  ProjectStore,
-  aiTask,
-  buildRenderPlan,
-  clipEnd,
-  sceneSourceOf,
-  startingFiles,
-  withId,
-  type ClipState,
-  type ObjectRef,
-  type OperationCall,
-  type Origin,
-  type ProjectState,
-  type UndoResult,
-  placeOfNote,
-  madeSoundsOf,
-  revisionOfFiles,
-  soundFilesOf,
-  type ProblemSet,
-  type ProjectProblem,
-  usesOf,
-  objectKey,
-  objectOfPath,
-  type LatestChange,
-  type Path,
-  isFileBatch,
-  type UndoPart,
-  withProjectNotes,
-  type MixPlan,
-  type ShortClip,
-  type CommandFailure,
-} from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes, type MixPlan, type ShortClip, type CommandFailure, fontPath, type BringFonts } from "@animaquill/core";
 import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
   aiRelayOf,
@@ -228,6 +192,10 @@ import { earsFor } from "../export/scene-troubles.ts";
 import { ToolPresence } from "../local-ai/presence.ts";
 import { clipName } from "../properties/names.ts";
 import { nameOfTrack } from "../mixer/names.ts";
+import type { WriteResult } from "../folder/assets.ts";
+import { bringFontsTo, editorFonts, type FontShelf } from "../text/font-shelf.ts";
+import { runWithFonts } from "../text/with-fonts.ts";
+import { DEFAULT_FONT, type CatalogFont } from "@animaquill/fonts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -277,6 +245,9 @@ function saveReport(report: unknown, name: string): void {
   URL.revokeObjectURL(url);
 }
 
+/** How long a font can take before people hear that it is on its way. */
+const FONT_WAIT_SAID_MS = 600;
+
 /** The editor's frame, without any rendering, so that it can be tested on its own. */
 export class Workbench {
   readonly t: TFunction;
@@ -300,6 +271,14 @@ export class Workbench {
   readonly sourceMarks = new SourceMarksState();
   /** Playing something of the project on its own, off the timeline. */
   readonly audition: Audition;
+  /** The files of the fonts that come with the editor. */
+  readonly fonts: FontShelf = editorFonts;
+  /** They go where the files of the open project go, for a change that starts to use them. */
+  readonly #bringFonts: BringFonts = bringFontsTo(this.fonts, {
+    project: () => this.session.store,
+    write: (font, file) => this.#writeFont(font, file),
+  });
+  #defaultFontAsked = false;
   /** Which assets of the open project have no file, for the assets tab. */
   readonly missingFiles: MissingFileWatch;
   readonly dialogs = new Dialogs();
@@ -548,6 +527,7 @@ export class Workbench {
           this.#noteSceneProblem(clip, revision, problem, first),
         stopped: (clip, status) => this.#noteStoppedScene(clip, status),
         revisions: (revisions) => this.problems.keepRevisions(revisions),
+        arrived: (revision) => this.problems.noteArrived(revision),
         ran: (scene, revision) => this.#ranScenes.set(scene, revision),
         scene: (clip, status) => this.readiness.scene(clip, status),
         restarted: () => this.notifications.push(t("preview.restarted")),
@@ -648,6 +628,7 @@ export class Workbench {
         unsaved: (path) => this.#askAboutUnsaved(path),
         overwrite: (path) => this.#askAboutOverwriting(path),
       },
+      runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
     );
     this.resourcePages = new ResourcePages(this.session, this.code);
     this.drafts = new CodeDrafts(this.session, this.code, host.drafts, {
@@ -833,6 +814,7 @@ export class Workbench {
       checkedNow: (object, state) => this.#checkedNow(object, state),
       found: (problems, seen) => this.problems.noteFound(problems, seen),
       playback: () => this.readiness.facts(),
+      bringFonts: this.#bringFonts,
       problemInputs: () => ({
         describe: (clip) => this.keyframes.describe(clip),
         registered: (revision) => this.registrations.problemsOf(revision),
@@ -869,6 +851,9 @@ export class Workbench {
       session: this.session,
       undoLoaded: (store) => this.undo.loaded(store),
       isFolder: (key) => this.projectFolders?.holds(key) === true,
+    });
+    this.opening.subscribe(() => {
+      if (this.opening.getSnapshot().step === "live") this.#fetchDefaultFont();
     });
     this.tools = new ToolActivity({
       t,
@@ -2674,6 +2659,7 @@ export class Workbench {
         checkedNow: (object, state) => this.#checkedNow(object, state),
         found: (problems, seen) => this.problems.noteFound(problems, seen),
         playback: () => this.readiness.facts(),
+        bringFonts: this.#bringFonts,
         problemInputs: () => ({
           describe: (clip) => this.keyframes.describe(clip),
           registered: (revision) => this.registrations.problemsOf(revision),
@@ -3090,6 +3076,54 @@ export class Workbench {
     this.#allLooks.push(looks);
     looks.subscribe(() => this.readiness.sync());
     return looks;
+  }
+
+  /** The same for a change of people, who hear of it where it takes a while. */
+  #bringFontsSaying(): BringFonts {
+    return async (fonts) => {
+      let said: number | undefined;
+      const names = fonts.map(({ label }) => label).join("、");
+      const timer = setTimeout(() => {
+        said = this.notifications.push(this.t("fonts.coming", { names }), { stays: true });
+      }, FONT_WAIT_SAID_MS);
+      try {
+        return await this.#bringFonts(fonts);
+      } finally {
+        clearTimeout(timer);
+        if (said !== undefined) this.notifications.dismiss(said);
+      }
+    };
+  }
+
+  /** Gets the default font while nothing else is going on: most text needs it, if only in part. */
+  #fetchDefaultFont(): void {
+    if (this.#defaultFontAsked || typeof requestIdleCallback !== "function") return;
+    this.#defaultFontAsked = true;
+    requestIdleCallback(() => void this.fonts.file(DEFAULT_FONT).catch(() => {}));
+  }
+
+  /**
+   * Puts the file of a font where the files of the open project go: into its folder where it has
+   * one, and into this browser where it is only here.
+   */
+  async #writeFont(font: CatalogFont, file: Blob): Promise<WriteResult> {
+    const key = this.session.getSnapshot().key;
+    if (key === undefined) throw new Error("no project is open");
+    const folder = this.projectFolders?.assets();
+    const open = this.projectFolders?.getSnapshot().open;
+    if (!folder || !open) {
+      await this.projects.media(key).put(font.hash, file);
+      return "written";
+    }
+    const status = await open.record.folder.status().catch(() => "ask" as const);
+    if (status !== "ready") return "access";
+    const path = fontPath(font);
+    const written = await folder.putFont(path, file, { hash: font.hash, size: file.size });
+    if (written === "written") {
+      this.media.filesChanged([path]);
+      this.projectFolders?.checkAssetsSoon();
+    }
+    return written;
   }
 
   /**

@@ -1298,22 +1298,21 @@ describe("what the folder points at, that the editor just took away", () => {
     expect(result.files[0]).toMatchObject({ status: "merged", rewrite: false });
   });
 
-  it("keeps the editor's fonts when the folder starts to use an asset the editor took away", () => {
+  it("drops the fonts that animaquill.json listed once, and takes in the rest", () => {
     const store = open();
     const base = written(store);
-    run(store, "asset.remove", { asset: "raw-footage" });
     const batch = changesOf(base, (files) =>
       editJson(files, "animaquill.json", (document) => {
-        document.fonts = [...document.fonts, { family: "别的字体", asset: "raw-footage" }];
+        document.fonts = [{ family: "别的字体", asset: "font-sans" }];
+        document.languages[0].font = "别的字体";
         document.name = "外面改的项目名";
       }),
     );
     const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
-    expect(store.getState().manifest.fonts).toEqual([
-      { family: "思源黑体", asset: "font-sans", weight: 700 },
-    ]);
+    expect(store.getState().manifest).not.toHaveProperty("fonts");
+    expect(store.getState().manifest.languages[0]).toEqual({ id: "zh-CN", name: "中文" });
     expect(store.getState().manifest.name).toBe("外面改的项目名");
-    expect(result.conflicts.map(({ path }) => path)).toEqual([["manifest", "fonts"]]);
+    expect(result.conflicts).toEqual([]);
   });
 
   it("leaves code waiting that starts to use an asset whose file in the batch cannot be read", () => {

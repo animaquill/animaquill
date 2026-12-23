@@ -1,6 +1,7 @@
 import { entryOf, type CommandFailure, type ObjectRef, type ProjectStore } from "@animaquill/core";
 import { Emitter } from "../workbench/emitter.ts";
 import type { ProjectSession } from "../workbench/session.ts";
+import type { RunWithFonts } from "../text/with-fonts.ts";
 
 /** A file that is open for editing, in a tab of the code panel. */
 export interface CodeDocument {
@@ -73,6 +74,7 @@ export class CodeDocuments {
   readonly #session: ProjectSession;
   readonly #messages: CodeMessages;
   readonly #questions: CodeQuestions;
+  readonly #run: RunWithFonts;
   #store: ProjectStore | undefined;
   #stopStore = () => {};
   #snapshot = NOTHING_OPEN;
@@ -80,11 +82,20 @@ export class CodeDocuments {
   #moving = false;
   /** Where people typed last, and when. */
   #typed: { readonly path: string; readonly at: number } | undefined;
+  /** Saves on their way, which wait for a font: what each writes, by path. */
+  readonly #saving = new Map<string, { readonly text: string; readonly done: Promise<unknown> }>();
   #lines: SelectedLines | undefined;
   #pointed: SelectedLines | undefined;
   readonly #linesEmitter = new Emitter();
 
-  constructor(session: ProjectSession, messages: CodeMessages, questions: CodeQuestions) {
+  constructor(
+    session: ProjectSession,
+    messages: CodeMessages,
+    questions: CodeQuestions,
+    /** Writes files, with the fonts they start to use. */
+    run: RunWithFonts = async (store, calls, options) => store.executeBatch(calls, options),
+  ) {
+    this.#run = run;
     this.#session = session;
     this.#messages = messages;
     this.#questions = questions;
@@ -160,6 +171,7 @@ export class CodeDocuments {
     if (store === this.#store) return;
     this.#stopStore();
     this.#store = store;
+    this.#saving.clear();
     this.#stopStore = store?.subscribe(this.#followProject) ?? (() => {});
     if (this.#snapshot !== NOTHING_OPEN) {
       this.#snapshot = NOTHING_OPEN;
@@ -174,6 +186,10 @@ export class CodeDocuments {
     if (now === base) return document;
     // Saved here, or somebody came to the same text: either way there is nothing left to tell.
     if (now === text) return { ...document, base: now, conflict: undefined };
+    // Saved here too, and people typed on while a font was on its way: that is still to be saved.
+    if (now !== undefined && now === this.#saving.get(document.path)?.text) {
+      return { ...document, base: now, conflict: undefined };
+    }
     if (isDirty(document)) {
       const conflict = now === undefined ? "removed" : "changed";
       return document.conflict === conflict ? document : { ...document, conflict };
@@ -240,7 +256,12 @@ export class CodeDocuments {
 
   /** Resolves to whether what is in the tab is what the project has now. */
   async save(path = this.#snapshot.active): Promise<boolean> {
-    const document = path === undefined ? undefined : this.#find(path);
+    if (path === undefined) return false;
+    // One save of a file after the other: the next one is about what is there by then.
+    for (let before = this.#saving.get(path); before; before = this.#saving.get(path)) {
+      await before.done;
+    }
+    const document = this.#find(path);
     if (!document) return false;
     if (document.conflict) {
       const answer = await this.#questions.overwrite(document.path);
@@ -253,7 +274,7 @@ export class CodeDocuments {
     return this.#write(document.path);
   }
 
-  #write(path: string): boolean {
+  async #write(path: string): Promise<boolean> {
     // People can type while a question is open, and what they see is what they mean to save.
     const document = this.#find(path);
     const store = this.#store;
@@ -262,9 +283,20 @@ export class CodeDocuments {
       this.#followProject();
       return true;
     }
-    const result = store.execute({ type: "file.write", params: { path, text: document.text } });
-    if (!result.ok) this.#messages.commandFailed(result.error);
-    return result.ok;
+    // The code can name a font the project does not have yet, which comes in with it.
+    const { text } = document;
+    const { promise: done, resolve } = Promise.withResolvers<void>();
+    const saving = { text, done };
+    this.#saving.set(path, saving);
+    const result = await this.#run(store, [{ type: "file.write", params: { path, text } }]).finally(
+      () => {
+        if (this.#saving.get(path) === saving) this.#saving.delete(path);
+        resolve();
+      },
+    );
+    if (result?.ok === false) this.#messages.commandFailed(result.error);
+    // People can have typed on while a font was on its way.
+    return result?.ok === true && this.#find(path)?.text === this.#fileOf(path);
   }
 
   /** Saves every tab. Resolves to whether nothing is left unsaved. */

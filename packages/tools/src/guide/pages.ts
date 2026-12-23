@@ -1,3 +1,7 @@
+import { LIBRARIES } from "@animaquill/scene-kit";
+import { TEXT_STYLE, type PropertySpec } from "@animaquill/schema";
+import { CHOICES, DEFAULT_FONT, namesOf, type CatalogFont } from "@animaquill/fonts";
+
 /**
  * Pages of the manual that people write, in English: the types that operations of aq_edit share,
  * and short pages on how the editor does a kind of thing (its mechanisms and conventions, as facts;
@@ -6,8 +10,9 @@
  * aq_edit that runs on the sample project, packages/schema/fixtures/v1: the tests run each one.
  */
 
-import { LIBRARIES } from "@animaquill/scene-kit";
-import { TEXT_STYLE, type PropertySpec } from "@animaquill/schema";
+/** The name of a font of the editor in Latin letters, which it goes by as well as its own. */
+const latinName = (font: CatalogFont): string =>
+  namesOf(font).find((name) => /^[ -~]+$/.test(name)) ?? font.family;
 
 export interface ManualPage {
   readonly topic: string;
@@ -596,7 +601,9 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "A scene is a folder scenes/<id>/ of HTML, CSS and JavaScript that draws a picture, and a manifest (scene.json) that aq_object_read gives and scene.update changes. scene.add creates the folder with its manifest and first files; aq_file_read, aq_file_edit and aq_file_write read and change the files afterwards. A sound is the same under sounds/<id>/, with code that computes audio. Shared modules are in code/.",
       "",
-      'Files: the entry of the manifest starts the scene (.html, .js or .mjs). The code runs as it is, without a build: plain JavaScript and ES modules, no TypeScript. Other files of the folder load by paths relative to the file that loads them, such as "./main.js"; shared modules too, such as "../../code/animate.js" from scenes/<id>/main.js. A scene reaches its own folder, code/ and the assets it uses, and no other scene\'s files. Pictures and fonts are assets: aq.asset("<asset id>") gives the address of one, with the id written as a literal so that the editor finds it. Each file is at most 8 MiB.',
+      'Files: the entry of the manifest starts the scene (.html, .js or .mjs). The code runs as it is, without a build: plain JavaScript and ES modules, no TypeScript. Other files of the folder load by paths relative to the file that loads them, such as "./main.js"; shared modules too, such as "../../code/animate.js" from scenes/<id>/main.js. A scene reaches its own folder, code/ and the assets it uses, and no other scene\'s files. Pictures are assets: aq.asset("<asset id>") gives the address of one, with the id written as a literal so that the editor finds it. Each file is at most 8 MiB.',
+      "",
+      `Fonts: CSS names a font of the project or one that comes with the editor, such as font-family: "${latinName(DEFAULT_FONT)}", without @font-face and without an asset; the file comes into the project with the change. The editor has ${CHOICES.map(latinName).join(", ")}, all with Chinese, and also finds them by their Chinese names. The name stands whole in the code, so that the editor finds it. Characters a font lacks are drawn with ${DEFAULT_FONT.family}. Text that names no font is drawn with one of the computer, which differs between computers.`,
       "",
       "Where it runs: a page in a sandbox, with no network and no storage. Its viewport is the clip box, 1 world unit to a CSS pixel; the clip's move, scale, rotation and opacity happen outside it.",
       "",

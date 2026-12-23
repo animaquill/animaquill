@@ -38,6 +38,8 @@ export const SCENE_LOADER_TEXTS: Readonly<Record<SceneLoaderCode, Words>> = {
     `the stylesheets import each other in a circle, and${named(target)} was left out there; what both need works in a third stylesheet that both import`,
   "external-url": (target) =>
     `scenes have no network:${named(target)} is blocked; files work from the scene folder or code/, media as assets with aq.asset("id"), and libraries by import (${NAMES.join(", ")})${instead(target)}`,
+  "font-missing": (target) =>
+    `the font${named(target)} could not be loaded, so its text shows in another font until the editor is online; exports and rendered pictures fail until then`,
   frameset: () =>
     "<frameset> does not work in a scene, and its frames do not show; elements placed with CSS (grid, position: absolute) do",
   "import-map-scopes": () =>

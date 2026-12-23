@@ -188,7 +188,6 @@ describe("the revision of a scene", () => {
     expect(source().libraries).toEqual(["aq/kit@1"]);
     run("file.write", { path: "code/shared.js", text: `import * as d3 from "d3"` });
     expect(source().libraries).toEqual(["aq/kit@1", "d3@7.9.2"]);
-    expect(source().fonts).toEqual([]);
   });
 
   it("changes with the file of an asset", () => {

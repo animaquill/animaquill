@@ -19,6 +19,19 @@ describe("what failures say to people", () => {
     },
   );
 
+  it.each([
+    ["download", "连上网"],
+    ["access", "允许访问文件夹"],
+    ["occupied", "assets/fonts/smiley-sans@1.woff2 已经是别的文件"],
+    ["write", "磁盘"],
+  ])("says what to do about a font that did not come in: %s", async (reason, said) => {
+    const params = { reason, fonts: ["得意黑"], paths: ["assets/fonts/smiley-sans@1.woff2"] };
+    const { t } = await createI18n();
+    const failure = { code: "font-unavailable", params } as CommandFailure;
+    expect(failureMessage(failure, translateWith(t))).toContain(said);
+    expect(failureMessage(failure)).toContain(said);
+  });
+
   /** What the commands said themselves before they said it with codes. */
   it.each([
     [of("not-found", { kind: "clip", id: "c9" }), "没有这个片段：c9"],

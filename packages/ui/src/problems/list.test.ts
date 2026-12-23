@@ -105,6 +105,19 @@ describe("the list of problems", () => {
     expect(texts(list)).toEqual(["代码出错：新的"]);
   });
 
+  it("forgets what a scene went without once that came, and nothing else of it", () => {
+    const list = listOf();
+    const lacks = (code: string, target: string) =>
+      sceneProblem({ kind: "loader", code, target, frame: 0 }, undefined);
+    list.noteScene("c", "1", lacks("font-missing", "得意黑"), "片段");
+    list.noteScene("c", "1", lacks("library-missing", "three"), "片段");
+    list.noteScene("c", "1", error("坏了"), "片段");
+    list.noteArrived("2");
+    expect(texts(list)).toHaveLength(3);
+    list.noteArrived("1");
+    expect(texts(list)).toEqual(["代码出错：坏了"]);
+  });
+
   it("keeps a problem for as long as one of its clips still shows that state", () => {
     const list = listOf();
     list.noteScene("c", "1", error("坏了"), "片段");

@@ -99,11 +99,9 @@ export const OPERATION_TEXTS = {
 
   "ops.project.setLanguages.summary": "sets the languages, the first the master",
   "ops.project.setLanguages.description":
-    'Sets languages of animaquill.json, as a whole list of at least one: each has id (a language tag such as "en" or "zh-CN"), name, and may have font (a family of fonts). The first one is the master. A language left out of the list takes the files that are only about it along in the same step; the result lists them as filesRemoved, and dry_run lists them without changing anything. A language whose id changes is one taken away and another added: its files go, so a language keeps its id when it is renamed. The same id twice fails. At most 64 languages, names of at most 100 characters.',
+    'Sets languages of animaquill.json, as a whole list of at least one: each has id (a language tag such as "en" or "zh-CN") and name. The first one is the master. A language left out of the list takes the files that are only about it along in the same step; the result lists them as filesRemoved, and dry_run lists them without changing anything. A language whose id changes is one taken away and another added: its files go, so a language keeps its id when it is renamed. The same id twice fails. At most 64 languages, names of at most 100 characters.',
   "ops.project.setLanguages.fields.languages.id": 'Language tag, such as "en" or "zh-CN".',
   "ops.project.setLanguages.fields.languages.name": "Name people see.",
-  "ops.project.setLanguages.fields.languages.font":
-    "Family of fonts for this language, from fonts of animaquill.json.",
   "ops.project.setLanguages.errors.invalid-value":
     "The manifest with these languages does not fit the project format, such as two languages with one id.",
   "ops.project.setLanguages.examples": [
@@ -171,7 +169,7 @@ export const OPERATION_TEXTS = {
 
   "ops.asset.remove.summary": "removes an asset, and with withUses the clips that use it",
   "ops.asset.remove.description":
-    "Takes an asset out of assets.json; its file stays in the project folder. While clips use it, it fails with asset-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges. While code refers to it with aq.asset, it fails with asset-in-use whatever withUses says. dry_run lists everything it would remove.",
+    "Takes an asset out of assets.json; its file stays in the project folder. While clips use it, it fails with asset-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges. While code refers to it with aq.asset, or text or code is in the font it is, it fails with asset-in-use whatever withUses says. dry_run lists everything it would remove.",
   "ops.asset.remove.errors.not-found": "There is no asset with this id.",
   "ops.asset.remove.errors.asset-in-use":
     "Clips use the asset and withUses is not true, or the code of a scene refers to it (the error names the file).",
@@ -186,7 +184,7 @@ export const OPERATION_TEXTS = {
   "ops.scene.add.summary":
     "creates a scene (HTML, CSS and JavaScript that draw a picture) with its files",
   "ops.scene.add.description":
-    'Creates the folder scenes/<id>/ with the manifest of the scene (scene.json) and its first files, as one step. manifest.entry is the file that starts it, an .html, .js or .mjs file, and has to be one of files. manifest.runtime is the version of the scene runtime the code is written for: 1 in this editor. files maps paths inside the folder to their text: scenes hold text only, and pictures and fonts are assets, which the code gets with aq.asset. A file is at most 8 MiB. Each param of the manifest is a property param.<param id> of the clips that show the scene. Clips show it with source {"kind":"scene","scene":"<id>"}; clip.add can come in the same batch. Later changes of its code are for aq_file_edit and aq_file_write.',
+    'Creates the folder scenes/<id>/ with the manifest of the scene (scene.json) and its first files, as one step. manifest.entry is the file that starts it, an .html, .js or .mjs file, and has to be one of files. manifest.runtime is the version of the scene runtime the code is written for: 1 in this editor. files maps paths inside the folder to their text: scenes hold text only, pictures are assets, which the code gets with aq.asset, and CSS names a font of the project or of the editor directly. A file is at most 8 MiB. Each param of the manifest is a property param.<param id> of the clips that show the scene. Clips show it with source {"kind":"scene","scene":"<id>"}; clip.add can come in the same batch. Later changes of its code are for aq_file_edit and aq_file_write.',
   "ops.scene.add.fields.template":
     "Id of a template; the scene gets a copy of its files. The result lists its params, its files and how long its clip is best.",
   "ops.scene.add.fields.params":

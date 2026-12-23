@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@animaquill/core": "workspace:*",
+    "@animaquill/fonts": "workspace:*",
     "@animaquill/scene-kit": "workspace:*",
     "@animaquill/schema": "workspace:*",
     "acorn": "8.19.0",

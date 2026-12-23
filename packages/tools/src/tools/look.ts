@@ -386,7 +386,7 @@ function failureWords(
       };
     case "library":
       return {
-        text: `the scene of ${clipWords} imports ${failure.libraries.join(", ")}, which the editor could not load: it is offline, and these were not used on this computer before`,
+        text: `the scene of ${clipWords} uses ${failure.libraries.join(", ")}, which the editor could not load: it is offline, and these were not used on this computer before`,
         ...names,
       };
     case "encoder":

@@ -159,6 +159,14 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
   "not-moved": { code: "not-moved", params: { clip: "c1" } },
   "note-done": { code: "note-done", params: { note: "note_1" } },
   "not-in-use": { code: "not-in-use", params: { kind: "scene", id: "title" } },
+  "font-unavailable": {
+    code: "font-unavailable",
+    params: {
+      reason: "download",
+      fonts: ["得意黑"],
+      paths: ["assets/fonts/smiley-sans@1.woff2"],
+    },
+  },
   "nothing-to-undo": { code: "nothing-to-undo", params: {} },
   "undo-one-by-one": { code: "undo-one-by-one", params: {} },
   "undo-blocked": { code: "undo-blocked", params: {}, obstacle: "changed", conflicts: [] },

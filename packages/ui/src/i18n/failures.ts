@@ -160,6 +160,11 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
         count,
       });
     }
+    case "font-unavailable":
+      return t(`${key}.${str(params.reason)}`, {
+        fonts: ((params.fonts ?? []) as readonly string[]).join("、"),
+        paths: ((params.paths ?? []) as readonly string[]).join("、"),
+      });
     case "overlap": {
       const names = namesOf(params);
       return params.moved

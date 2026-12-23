@@ -1,4 +1,7 @@
 {
+  "fonts": {
+    "coming": "正在下载字体：{{names}}…"
+  },
   "app": {
     "noProject": "未打开项目",
     "closeAndReload": "回到开始页",
@@ -587,6 +590,12 @@
     }
   },
   "failures": {
+    "font-unavailable": {
+      "download": "字体没下载下来，什么都没有改：{{fonts}}。连上网再试一次",
+      "access": "字体放不进项目文件夹，什么都没有改：{{fonts}}。先允许访问文件夹，再试一次",
+      "occupied": "字体放不进项目文件夹，什么都没有改：{{fonts}}。{{paths}} 已经是别的文件，把它移走或改名，再试一次",
+      "write": "字体没写进项目文件夹，什么都没有改：{{fonts}}。看看磁盘是不是满了，或者文件被别的程序占着"
+    },
     "kinds": {
       "timeline": "时间轴",
       "section": "段落",
@@ -694,7 +703,8 @@
     "join-taken": "这个剪切点已经有衔接转场了：{{join}}，要换成别的就改它",
     "asset-in-use": {
       "code": "代码在用这个素材，要先改掉：{{file}}",
-      "clips": "还有片段或版本在用这个素材，要先换掉或删除它们"
+      "clips": "还有片段或版本在用这个素材，要先换掉或删除它们",
+      "text": "还有文字在用这个字体，要先换成别的字体"
     },
     "scene-in-use": "还有片段或版本在用这个场景，要先换掉或删除它们",
     "sound-in-use": "还有片段或版本在用这个声音，要先换掉或删除它们",
@@ -2081,6 +2091,7 @@
         "external-url-addon": "场景不能联网，three 的这个附加模块也没有带：{{target}}。把它的单文件 ES 模块放进 code/，用相对路径引入。带着的有 {{addons}}",
         "external-url-instead": "场景不能联网，这个地址被挡住了：{{target}}。换成 {{instead}}",
         "focus": "场景不能拿走键盘焦点。要显示选中的样子，用 class，不要用 :focus",
+        "font-missing": "字体 {{target}} 没有加载到，先用别的字体画着。连上网会自动重新加载",
         "frame-scripts": "iframe 里的脚本不会运行。把代码写在场景自己的页面里",
         "frameset": "不支持 frameset，用 CSS 排版",
         "handle-bind": "手柄 {{target}} 的 bind 要写成这个对象自己的数字或角度属性",
@@ -5589,7 +5600,6 @@
       "title": "语言",
       "help": "第一种是母版。删一种语言会一起删掉只属于它的文件，删之前会列出来。",
       "nameLabel": "语言 {{id}} 的名字",
-      "font": "字体：{{font}}",
       "removeLabel": "删掉语言“{{name}}”",
       "removeTitle": "删掉语言“{{name}}”？",
       "removeFiles": "这些文件会一起删掉（{{count}} 个），能撤销。",
@@ -5620,16 +5630,10 @@
       "cannotChoose": "这里不能换封面图。"
     },
     "fonts": {
-      "intro": "字体功能在做：这里列出项目登记的字体，帮你看出项目里用了什么。场景里的字体放进素材，用 aq.asset 取。",
       "title": "项目的字体",
-      "none": "项目没有登记字体",
-      "line": "素材“{{asset}}”，粗细 {{weight}}，{{style}}",
-      "style": {
-        "normal": "正体",
-        "italic": "斜体"
-      },
-      "languages": "每种语言用的字体",
-      "noFont": "没有指定"
+      "none": "还没有用到字体，用到时自动放进项目",
+      "weight": "粗细 {{weight}}",
+      "italic": "斜体"
     },
     "storage": {
       "browser": "只在这个浏览器里",

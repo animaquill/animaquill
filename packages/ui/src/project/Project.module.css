@@ -130,7 +130,7 @@ textarea.text {
 }
 
 .tableRow[data-language] {
-  grid-template-columns: minmax(150px, 1fr) 64px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(150px, 1fr) 64px auto;
 }
 
 .editor {
@@ -244,6 +244,11 @@ textarea.text {
   padding: 0 0 0 16px;
   color: var(--aq-text);
   line-height: 1.6;
+}
+
+.fontFacts {
+  margin-left: 10px;
+  color: var(--aq-text-muted);
 }
 
 .cover {

@@ -1,20 +1,5 @@
 import type { AgentDirectory } from "./agents.ts";
-import type {
-  OutputFit,
-  OutputIssue,
-  ProjectState,
-  ClipDescription,
-  Insets,
-  PageText,
-  Rect,
-  ClipState,
-  ObjectRef,
-  Origin,
-  ProblemSet,
-  ProjectProblem,
-  ProjectStore,
-  StaticInputs,
-} from "@animaquill/core";
+import type { OutputFit, OutputIssue, ProjectState, ClipDescription, Insets, PageText, Rect, ClipState, ObjectRef, Origin, ProblemSet, ProjectProblem, ProjectStore, StaticInputs, BringFonts } from "@animaquill/core";
 import type { TriedValue } from "./trying.ts";
 import type { Approval, ApproveRequest } from "./approve.ts";
 import type { AiName } from "./context.ts";
@@ -218,6 +203,12 @@ export interface ToolHost {
    * about says so, and a change that writes one of those properties is not made, see `triedResult`.
    */
   trying?(): readonly TriedValue[];
+  /**
+   * Gets the files of fonts that come with the editor into the project, for a change that starts to
+   * use them (`executeWithFonts`): they become assets in the same step. A host that keeps no files
+   * leaves it out, and then text and scenes still show the font, from the editor.
+   */
+  readonly bringFonts?: BringFonts | undefined;
   /**
    * Whether the task these calls are of stopped, as people stopping it: a change people allowed is
    * not written once it did, also where the stop came right after their answer.

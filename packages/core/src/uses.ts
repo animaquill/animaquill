@@ -11,6 +11,7 @@ import {
 } from "@animaquill/schema";
 import { effectFilesOf } from "./effect-files.ts";
 import { entryOf, type ClipState, type ProjectState, type TimelineState } from "./model.ts";
+import { usesOfFont } from "./text/fonts.ts";
 
 /**
  * Where the resources of a project are used, and which of them it uses that are not there: for the
@@ -43,7 +44,7 @@ export interface ResourceUse {
   readonly edge?: "enter" | "exit";
   /** The effect of the clip that is it, by its id; or of the track or the master below. */
   readonly effect?: string;
-  /** A track of sound whose effect it is, by its id, in place of a clip. */
+  /** A track, by its id, in place of a clip: whose effect it is, or whose text is in that font. */
   readonly track?: string;
   /** The master of the timeline has it among its effects. */
   readonly master?: true;
@@ -157,6 +158,7 @@ export function usesOf(state: ProjectState, resource: UsedResource): readonly Re
   for (const [id, timeline] of Object.entries(state.timelines)) {
     uses.push(...usesIn(id, timeline, resource));
   }
+  if (resource.kind === "asset") uses.push(...usesOfFont(state, resource.id));
   return sorted(state, uses);
 }
 

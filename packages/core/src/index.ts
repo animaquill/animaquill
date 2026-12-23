@@ -340,6 +340,29 @@ export {
   type ClockRange,
   type TimeMap,
 } from "./clip-time.ts";
+export {
+  FONT_PROPERTIES,
+  fontAsset,
+  fontCalls,
+  fontPath,
+  fontsMissing,
+  usesOfFont,
+  type FontUse,
+} from "./text/fonts.ts";
+export {
+  defaultFamilyOf,
+  fontFamilyOf,
+  fontNames,
+  type FontFamily,
+  type FontFile,
+} from "./text/families.ts";
+export {
+  executeWithFonts,
+  type BringFonts,
+  type FontTrouble,
+  type LackingFont,
+  type WithFontsResult,
+} from "./text/with-fonts.ts";
 export { MAX_SOURCE_BYTES, isTooLargeSource } from "./source-size.ts";
 export {
   sceneFilesOf,
@@ -348,6 +371,7 @@ export {
   revisionOfFiles,
   soundFilesOf,
   type SceneAsset,
+  type SceneFont,
   type SceneParam,
   type SceneSource,
 } from "./scene-plan.ts";

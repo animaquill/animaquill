@@ -11,7 +11,7 @@ JSON Schema 现在只写了每个文件的结构和取值范围，没有字段�
 项目是一个普通文件夹。有 `animaquill.json` 的文件夹就是项目。
 
 ```
-animaquill.json                    项目信息：语言、画幅、时间轴、字体、标签
+animaquill.json                    项目信息：语言、画幅、时间轴、标签
 assets.json                        项目用到的所有素材文件
 notes.json                         批注
 timelines/<id>/timeline.json       时间轴的母版
@@ -68,11 +68,10 @@ assets/                            素材文件
 | `id` | 必填。项目的 ID |
 | `name` | 必填。项目名 |
 | `description` | 项目的说明 |
-| `languages` | 必填，至少一种。每种有 `id`（`zh-CN` 这样的语言标记）和 `name`，可以写 `font`（这种语言用的字体，`fonts` 里的 `family`）。第一种是母版 |
+| `languages` | 必填，至少一种。每种有 `id`（`zh-CN` 这样的语言标记）和 `name`。第一种是母版 |
 | `formats` | 必填，至少一个画幅。每个有 `id`、`name`、`width`、`height`（像素，正整数）和 `fps`（导出帧率），可以写 `safeArea`。第一个是母版 |
 | `fps` | 剪辑帧率，见[片段](#片段) |
 | `timelines` | 必填，至少一条时间轴的 ID。第一条默认打开 |
-| `fonts` | 项目的字体：`family`（字体名）、`asset`（字体文件的素材 ID），可以写 `weight`（1 到 1000）和 `style`（`normal` 或 `italic`） |
 | `tags` | 项目的标签：`name`，可以写 `color` 和 `locked` |
 | `cover` | 封面：`timeline` 和 `time`，哪条时间轴的哪一刻 |
 | `credits` | 署名：每条有 `role`（做了什么）和 `name` |
@@ -81,7 +80,7 @@ assets/                            素材文件
 
 `safeArea` 是平台在画面上用自己的按钮和文字盖住的地方：`top`、`right`、`bottom`、`left` 四个都要写，各是这一边被盖住的部分占画面的比例，0 到 1。
 
-`fonts`、语言的 `font` 和 `credits` 现在只是记下来，编辑器还不用它们。场景里的字体放进素材，用 `aq.asset` 取，见[场景和声音](#场景和声音)。母版的 `safeArea` 只在预览里画成参考框，不影响导出。`cover` 是开始页卡片封面用的那一帧，不写或者那一刻已经不在时间轴里时，编辑器自己挑一帧。
+`credits` 现在只是记下来，编辑器还不用它。项目的字体是素材，见[字体](#字体)；以前写在这里的 `fonts` 和语言的 `font` 读的时候丢掉。母版的 `safeArea` 只在预览里画成参考框，不影响导出。`cover` 是开始页卡片封面用的那一帧，不写或者那一刻已经不在时间轴里时，编辑器自己挑一帧。
 
 带 `locked` 的标签表示项目不可编辑，用户和 AI 都不能改，直到标签被移除。
 
@@ -827,7 +826,7 @@ k = 1080 / min(format.width, format.height)
 
 场景的文件夹里是真实的代码，`entry` 是入口，要是 `.html`、`.js` 或 `.mjs` 文件。代码直接运行，不经过编译，所以用 JavaScript，不用 TypeScript。`runtime` 是这段代码面向的运行时接口版本，现在是 1，内容见[场景运行时](scene-runtime.md)。新版编辑器会继续支持旧接口，所以旧项目的渲染结果不变。写给更新版本的场景不运行，列入问题。
 
-场景的文件夹只放文本。图片、字体这些放进 `assets.json`，代码里用 `aq.asset(id)` 取。
+场景的文件夹只放文本。图片这些放进 `assets.json`，代码里用 `aq.asset(id)` 取；字体在 CSS 里直接写名字，见[字体](#字体)。
 
 参数的 `type` 是 `text`、`number`、`color`、`boolean`、`choice` 或 `asset`。片段用 `param.<id>` 赋值，也可以打关键帧。参数的 `id` 要能写进属性路径，只用英文字母、数字、下划线和连字符，否则片段不能给它赋值。
 
@@ -891,6 +890,7 @@ k = 1080 / min(format.width, format.height)
 | `hash`、`size` | 文件内容的 SHA-256 和字节数 |
 | `name` | 给人看的名字 |
 | `info` | 编辑器读出来的媒体信息：`duration`、`width`、`height`、`fps`、`sampleRate`、`channels`，以及 `hasAudio`（视频里有没有声音） |
+| `font` | 字体文件是什么字体，见[字体](#字体) |
 | `license`、`credit` | 许可证和署名 |
 | `tags` | 找东西用的标签 |
 
@@ -907,6 +907,38 @@ k = 1080 / min(format.width, format.height)
 - 没装 Git LFS 时克隆下来的文件夹里，`path` 上可能是 Git LFS 的指针文件（`version https://git-lfs.github.com/spec/v1`、`oid sha256:<十六进制>`、`size <字节数>` 三行，十六进制就是 `hash` 的 SHA-256）。指针和素材的 `hash`、`size` 对得上时，编辑器把它当作原片不在本机，不算文件被换了。
 
 项目是电脑上的一个文件夹时，素材文件就在这个文件夹里，编辑器按 `path` 读，不复制进浏览器。从别处拿进来的文件复制进 `assets/`，用原来的文件名（换掉系统不允许的字符，重名时加编号），写完才加进 `assets.json`；本来就在项目文件夹里的文件直接用它所在的路径。文件的内容和 `hash` 对不上（在外面被换过）或者文件不见了，编辑器列为问题，由人决定用新文件还是改成新的位置。
+
+### 字体
+
+项目用的字体也是素材，`kind` 写 `font`，用 `font` 说明它是什么字体：
+
+```json
+{
+  "assets": {
+    "font-smiley-sans": {
+      "name": "得意黑",
+      "kind": "font",
+      "path": "assets/fonts/smiley-sans@1.woff2",
+      "hash": "sha256-…",
+      "size": 1048576,
+      "font": { "family": "得意黑", "weight": [400, 400], "style": "normal" },
+      "license": "OFL-1.1"
+    }
+  }
+}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `family` | 必填。字体名，用它的地方写这个名字，不分大小写 |
+| `weight` | 必填。最细和最粗的字重（1 到 1000），只有一种字重时写两个一样的 |
+| `style` | 必填。`normal` 或 `italic` |
+| `covers` | 字体里有哪些字，编辑器给拿进来的字体写：每一段连着的字写两个数（离上一段末尾多远、这一段比一个字多几个），每个数按 7 位一字节、低位在前，最后整个写成 Base64。编辑器自带的字体不写 |
+
+- 用字体的地方只写名字。先找项目里 `family` 是这个名字的素材，没有再找编辑器自带的；两边都没有就是缺字体，不用电脑上装的同名字体，换一台电脑画出来也一样。
+- 同一个名字可以有几个文件，各管一段字重。两个文件的字重和样式一样时，用素材 ID 排在前面的那个。
+- 编辑器自带的字体：思源黑体（`Noto Sans SC`，不写字体时用它，别的字体里没有的字也用它）、思源宋体（`Noto Serif SC`）、得意黑、霞鹜文楷、霞鹜漫黑、站酷快乐体、站酷庆科黄油体、马善政毛笔楷书，都是 OFL 1.1；中文名和英文名都能写。
+- 编辑器里的改动第一次用到自带的字体时，这个字体的文件同时进项目的 `assets/fonts/`，和改动是一步，撤销时一起走。手写的文件里只写了名字、没有加素材也能画，用的是编辑器自带的那一份。
 
 ## 批注
 

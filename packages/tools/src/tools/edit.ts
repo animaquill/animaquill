@@ -53,6 +53,7 @@ import { schemaOf, type ToolDefinition } from "../tool.ts";
 import { seconds } from "../times.ts";
 import type { ToolResult } from "../types.ts";
 import { fromTemplates, type UsedTemplate } from "../templates.ts";
+import { fontsLine, runWithFonts } from "../with-fonts.ts";
 
 /** How many new and resolved problems a result lists; how many changed objects is up to the pack. */
 const MAX_PROBLEMS = 10;
@@ -684,12 +685,14 @@ export const edit: ToolDefinition<EditArgs> = {
     const bases = basesOf(call, args, before);
     // A preview for people to allow writes nothing, and counts as nothing written, as a dry run.
     const dry = args.dry_run === true || call.preview === true;
-    const result = store.executeBatch(calls, {
+    const ran = await runWithFonts(call, calls, {
       origin: host.origin(),
       baseRevision: bases.of,
       isOwn: isOwnOf(call),
       ...(dry && { dryRun: true }),
     });
+    if ("refused" in ran) return ran.refused;
+    const { result } = ran;
     if (!result.ok) return failureOf(call, args, result.error, bases);
     const paths = result.patches.map(({ path }) => path);
     const changes = describeChanges(before, result.state, paths);
@@ -767,6 +770,7 @@ export const edit: ToolDefinition<EditArgs> = {
         ...templates.used.map((used) => templateLine(used, result.results[used.index])),
         ...(removed.length > 0 ? [`keys that gave way: ${removed.join(" | ")}`] : []),
         ...speeds,
+        ...fontsLine(result),
         ...(tidied.length > 0 ? [`removed empty tracks: ${tidied.join(", ")}`] : []),
         ...(shown.length > 0 ? ["changed:", ...shown, ...more] : []),
         ...problems.lines,

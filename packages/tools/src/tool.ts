@@ -1,3 +1,4 @@
+import { CLOSED } from "./refusals.ts";
 import { z } from "zod";
 import type { CallerState, WriteTarget } from "./caller.ts";
 import { withoutAddresses } from "./address.ts";
@@ -173,8 +174,6 @@ const STOPPED_WAITING =
   "error stopped: the task stopped before this change was made. Nothing was written.";
 const ASK_FAILED =
   "error internal: the editor could not ask the user about this change. Nothing was written.";
-const CLOSED =
-  "error no-project: the project this change was for is no longer open. Nothing was written.";
 /** The line after an error of a change the user allowed, where the project changed meanwhile. */
 const CHANGED_MEANWHILE =
   "the project changed while this change waited for the user, and the change was checked again against what the user saw.";

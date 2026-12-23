@@ -4630,11 +4630,12 @@ describe("a version file for a timeline that is not there", () => {
 /**
  * What a state from back then reads as now: the fades of clips, the transitions of timelines, where
  * the files of assets were stored, libraries with all that came from them, buses, beats, groups
- * of tracks and presets of scenes are no part of a project any more, see `isRetired`.
+ * of tracks, presets of scenes and the list of fonts of the project are no part of a project any more, see `isRetired`.
  */
 function withoutRetired(state: any): any {
   const now = structuredClone(state);
   delete now.manifest.defaultStorage;
+  delete now.manifest.fonts;
   delete now.libraries;
   delete now.lock;
   for (const scene of Object.values(now.scenes) as any[]) delete scene.presets;

@@ -664,7 +664,7 @@ describe("importing", () => {
 
     expect(report?.skipped).toEqual(["制作笔记/分镜.md"]);
     expect(report?.missing).toEqual([
-      "assets/fonts/sans.woff2",
+      "品牌黑体",
       "采访",
       "assets/logo.svg",
       "assets/voice/en.flac",

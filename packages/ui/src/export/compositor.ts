@@ -461,7 +461,8 @@ export class ExportCompositor {
     const { state, plan, media } = this.#options;
     const content = await sceneContent(state, plan, { scene, revision }, media);
     if (!content) return;
-    const { message, missing } = content;
+    const { message } = content;
+    const missing = [...content.missing, ...content.missingFonts];
     if (missing.length === 0) {
       this.#send(message);
       return;

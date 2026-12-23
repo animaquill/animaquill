@@ -7,6 +7,8 @@ import { proxyFrom } from "./ai-relay/proxy.ts";
 import { PortInUse, startLocalServer } from "./server.ts";
 import { misused } from "./arguments.ts";
 import { OFFICIAL_EDITOR } from "./mcp/origins.ts";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 
 /**
  * `npx animaquill`: the editor on this computer, in Chrome or Edge: project folders, editing,
@@ -18,6 +20,9 @@ import { OFFICIAL_EDITOR } from "./mcp/origins.ts";
 
 // Next to this file once built, and the same place from the sources.
 const built = (path: string) => fileURLToPath(new URL(`../dist/${path}`, import.meta.url));
+/** The files of the fonts, in the package of their own that comes with this one. */
+const fontsFolder = (): string =>
+  join(dirname(createRequire(import.meta.url).resolve("@animaquill/fonts/package.json")), "files");
 const { version } = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ) as { version: string };
@@ -77,6 +82,7 @@ async function startEditor(port: number, open: boolean): Promise<number> {
   try {
     server = await startLocalServer({
       site: built("site"),
+      fonts: fontsFolder(),
       scenePage: readFileSync(built("scene.html"), "utf8"),
       port,
       relay: { proxy, env: process.env },

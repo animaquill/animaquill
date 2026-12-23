@@ -1356,7 +1356,7 @@ describe("code", () => {
 
   it("stays when code cannot be saved on the way out", async () => {
     const { workbench, store } = await withCode();
-    vi.spyOn(store, "execute").mockReturnValue({
+    vi.spyOn(store, "executeBatch").mockReturnValue({
       ok: false,
       error: { code: "project-locked", params: {} },
     });

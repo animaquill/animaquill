@@ -1,5 +1,4 @@
 export { BUILT_IN_FOLDER, PAGE_STYLES, builtInPath, isBuiltInPath, pageStylesIn } from "./names.ts";
-export { FONTS, fontsNamedIn, type SceneFont } from "./fonts.ts";
 export {
   LIBRARIES,
   THREE_ADDONS,

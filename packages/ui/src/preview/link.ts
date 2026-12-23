@@ -229,7 +229,7 @@ export class PreviewLink {
   readonly #registrations: SceneRegistrations | undefined;
   /** What the scene of each layer registered last, to say later that it is not sure any more. */
   readonly #registered = new Map<string, { readonly revision: string; readonly params: string }>();
-  /** Scenes that went without a built-in library or font, because there was no network. */
+  /** Scenes that went without a library or a font, because there was no network. */
   readonly #lacking = new Map<string, { readonly scene: string; readonly revision: string }>();
   readonly #handles: SceneHandles | undefined;
   readonly #standIns: StandIns | undefined;
@@ -707,15 +707,24 @@ export class PreviewLink {
     );
     if (!content) return;
     const key = `${scene}\n${revision}`;
-    if (content.missing.length > 0) this.#lacking.set(key, { scene, revision });
-    else this.#lacking.delete(key);
-    this.#send(content.message);
+    const { message, missing, missingFonts } = content;
+    if (missing.length > 0 || missingFonts.length > 0) this.#lacking.set(key, { scene, revision });
+    else if (this.#lacking.delete(key)) this.#status.noteArrived(revision);
+    this.#send(message);
+    // The scene cannot tell, because the browser takes another font by itself.
+    for (const { id, source } of this.#plan?.layers ?? []) {
+      if (source.kind !== "scene" || source.scene !== scene || source.revision !== revision)
+        continue;
+      for (const target of missingFonts) {
+        const problem = { kind: "loader", code: "font-missing", target, frame: 0 } as const;
+        this.#status.noteProblem(id, revision, problem);
+      }
+    }
   }
 
   /** The network is back, so scenes that went without a library start again, with it. */
   #sendLacking = (): void => {
     const lacking = [...this.#lacking.values()];
-    this.#lacking.clear();
     for (const { scene, revision } of lacking) void this.#sendScene(scene, revision);
   };
 

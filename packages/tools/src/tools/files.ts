@@ -1,4 +1,9 @@
-import { entryOf, type ProjectState, INSTRUCTIONS_FILE } from "@animaquill/core";
+import {
+  entryOf,
+  type ProjectState,
+  INSTRUCTIONS_FILE,
+  type WithFontsResult,
+} from "@animaquill/core";
 import { z } from "zod";
 import { describeChanges } from "../changes.ts";
 import { answer, failed, type Call } from "../context.ts";
@@ -13,6 +18,7 @@ import type { ToolResult } from "../types.ts";
 import { isNoCodeFile, textHash } from "./read.ts";
 import { readWhole } from "../caller.ts";
 import { notInFolder } from "../problems-en.ts";
+import { fontsLine, runWithFonts } from "../with-fonts.ts";
 
 /** How many changed lines a result shows, with what is around them. */
 const MAX_SHOWN = 30;
@@ -46,27 +52,28 @@ const missing = (state: ProjectState, path: string): ToolResult => {
 
 const linesWord = (count: number) => `${count} line${count === 1 ? "" : "s"}`;
 
+type Written = Extract<WithFontsResult, { readonly ok: true }>;
+
 /**
  * Writes a file as one step: the project after it, or what the result says about why not. A preview
  * for people to allow (`Call.preview`) writes nothing and counts as nothing written.
  */
-function write(
+async function write(
   call: Call,
   path: string,
   text: string,
   options: { readonly base?: string | undefined; readonly whole: boolean },
-): { readonly after: ProjectState } | { readonly refused: ToolResult } {
+): Promise<{ readonly result: Written } | { readonly refused: ToolResult }> {
   const { base, whole } = options;
   const { store, host } = call;
-  const result = store.execute(
-    { type: "file.write", params: { path, text } },
-    {
-      origin: host.origin(),
-      ...(base !== undefined && { baseRevision: base }),
-      ...(call.preview && { dryRun: true }),
-    },
-  );
-  if (result.ok && call.preview) return { after: result.state };
+  const ran = await runWithFonts(call, [{ type: "file.write", params: { path, text } }], {
+    origin: host.origin(),
+    ...(base !== undefined && { baseRevision: base }),
+    ...(call.preview && { dryRun: true }),
+  });
+  if ("refused" in ran) return ran;
+  const { result } = ran;
+  if (result.ok && call.preview) return { result };
   if (result.ok) {
     if (path !== INSTRUCTIONS_FILE) call.caller.changedCode.add(path);
     // What the caller wrote all of, it knows all of; what it changed parts of, as it knew it before.
@@ -79,11 +86,19 @@ function write(
       whole ? [1, lines] : undefined,
     );
     call.caller.saw({ kind: "file", id: path }, store.revisionId);
-    return { after: result.state };
+    return { result };
   }
   const data = result.error.code === "conflict" ? fileConflict(call, path) : undefined;
   return { refused: failed(`error ${failureText(result.error)} Nothing was written.`, data) };
 }
+
+/** What a write changed: the file, and the fonts that came with it. */
+const changesOf = (before: ProjectState, result: Written) =>
+  describeChanges(
+    before,
+    result.state,
+    result.patches.map(({ path }) => path),
+  );
 
 /** The lines that changed, with some around them, numbered as aq_file_read numbers them. */
 function changedLines(before: string, after: string): readonly string[] {
@@ -205,18 +220,19 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
     if (crlf) text = text.replaceAll("\n", "\r\n");
     const seen = call.caller.files.get(args.path);
     const lines = before.split("\n").length;
-    const written = write(call, args.path, text, {
+    const written = await write(call, args.path, text, {
       whole: readWhole(seen, textHash(before), lines),
     });
     if ("refused" in written) return written.refused;
-    const changes = describeChanges(state, written.after, [["files", args.path]]);
+    const changes = changesOf(state, written.result);
     return answer(
       call,
       [
         `edited ${args.path}: ${count} replacement${count === 1 ? "" : "s"}, now ${linesWord(text.split("\n").length)}`,
         ...changedLines(before, text),
+        ...fontsLine(written.result),
         ...(await codeFacts(args.path, text)),
-        ...missingLines(written.after, args.path, text),
+        ...missingLines(written.result.state, args.path, text),
         ...(call.preview === true ? [] : notInFolder(call.host, changes)),
       ],
       { changes },
@@ -299,20 +315,21 @@ export const fileWrite: ToolDefinition<z.output<typeof FileWriteParams>> = {
         );
       }
     }
-    const written = write(call, path, text, { base: args.base_revision, whole: true });
+    const written = await write(call, path, text, { base: args.base_revision, whole: true });
     if ("refused" in written) return written.refused;
     const lines = text.split("\n").length;
     const what =
       before === undefined
         ? `new, ${linesWord(lines)}`
         : `replaced, ${before.split("\n").length} → ${linesWord(lines)}`;
-    const changes = describeChanges(state, written.after, [["files", path]]);
+    const changes = changesOf(state, written.result);
     return answer(
       call,
       [
         `wrote ${path} (${what})`,
+        ...fontsLine(written.result),
         ...(await codeFacts(path, text)),
-        ...missingLines(written.after, path, text),
+        ...missingLines(written.result.state, path, text),
         ...(call.preview === true ? [] : notInFolder(call.host, changes)),
       ],
       { changes },

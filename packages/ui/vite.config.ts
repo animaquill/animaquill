@@ -7,6 +7,7 @@ import { sceneRuntime } from "@animaquill/scene/vite";
 import { sceneKit } from "@animaquill/scene-kit/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, searchForWorkspaceRoot, type Connect, type Plugin } from "vite";
+import { fontFiles } from "@animaquill/fonts/vite";
 
 const EDITOR = "http://localhost:5173";
 
@@ -54,7 +55,13 @@ const server = {
  */
 export default defineConfig({
   root: "dev",
-  plugins: [react(), sceneRuntime({ minify: false }), sceneKit(), scenePageOnEveryHost()],
+  plugins: [
+    react(),
+    sceneRuntime({ minify: false }),
+    sceneKit(),
+    scenePageOnEveryHost(),
+    fontFiles(),
+  ],
   // Found only once a file opens, which would make the server reload every page it serves.
   optimizeDeps: {
     include: [

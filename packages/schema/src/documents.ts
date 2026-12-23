@@ -14,12 +14,13 @@ import {
 import { currentScene, currentSound } from "./retired.ts";
 import { Value } from "./values.ts";
 
-const Language = z.strictObject({
+export const LanguageFields = z.strictObject({
   id: LanguageId,
   name: z.string().min(1),
-  /** Font family for this language, from the fonts of the project. */
-  font: z.string().optional(),
 });
+
+/** What languages had once: a font of their own, which nothing ever used (2026-12-22). */
+const Language = z.preprocess(without(["font"]), LanguageFields);
 
 /** Fractions of the picture that a platform covers with its own buttons and text. */
 const SafeArea = z.strictObject({
@@ -58,13 +59,6 @@ export const ProjectFormat = z.strictObject({
   safeArea: SafeArea.optional(),
 });
 
-const Font = z.strictObject({
-  family: z.string().min(1),
-  asset: Id,
-  weight: z.number().int().min(1).max(1000).optional(),
-  style: z.enum(["normal", "italic"]).optional(),
-});
-
 const Tag = z.strictObject({
   name: z.string().min(1),
   color: Color.optional(),
@@ -91,7 +85,6 @@ export const ProjectManifest = z
     formats: z.array(ProjectFormat).min(1),
     /** The first one opens by default. */
     timelines: z.array(Id).min(1),
-    fonts: z.array(Font).optional(),
     tags: z.array(Tag).optional(),
     /** Which frame stands for the project. */
     cover: z.strictObject({ timeline: Id, time: Time }).optional(),
@@ -116,8 +109,11 @@ export const ProjectManifest = z
     unique(project.timelines, "timelines");
   });
 
-/** What the project said once: where the files of new assets went. See `RETIRED_ASSET_FIELDS`. */
-const RETIRED_PROJECT_FIELDS: readonly string[] = ["defaultStorage"];
+/**
+ * What the project said once: where the files of new assets went, see `RETIRED_ASSET_FIELDS`, and
+ * the list of its fonts, which assets say themselves now, see `FontInfo` (2026-12-22).
+ */
+const RETIRED_PROJECT_FIELDS: readonly string[] = ["defaultStorage", "fonts"];
 
 /** animaquill.json as a file has it, also one from before a field went. */
 export const ManifestFile = z.preprocess(without(RETIRED_PROJECT_FIELDS), ProjectManifest);
@@ -132,6 +128,28 @@ export const MediaInfo = z.strictObject({
   channels: z.number().int().positive().optional(),
   /** Whether a video also has sound. */
   hasAudio: z.boolean().optional(),
+});
+
+const FontWeight = z.number().int().min(1).max(1000);
+
+/**
+ * What the file of a font is, for assets of that kind: text and scenes ask for a font by its
+ * family, and the asset of that family is the file they get.
+ */
+export const FontInfo = z.strictObject({
+  family: z.string().trim().min(1).max(200),
+  /** The lightest and the heaviest it can be: the same one twice for a font with only one. */
+  weight: z.tuple([FontWeight, FontWeight]).refine(([from, to]) => from <= to, "字重要从小写到大"),
+  style: z.enum(["normal", "italic"]),
+  /**
+   * The characters it has, for the fonts people bring in: ranges as numbers of seven bits a byte in
+   * Base64, how far each starts after the end of the one before, then how much longer than one
+   * character it is. The fonts that come with the editor leave it out.
+   */
+  covers: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]*={0,2}$/, "要写成 Base64")
+    .optional(),
 });
 
 /**
@@ -189,6 +207,8 @@ export const Asset = z.strictObject({
   hash: AssetHash.optional(),
   size: z.number().int().nonnegative().optional(),
   info: MediaInfo.optional(),
+  /** What it is by, for a font: text and scenes ask for it by its family. */
+  font: FontInfo.optional(),
   license: z.string().optional(),
   credit: z.string().optional(),
   /** Free words for finding it, such as 片头 or 竖屏可用. See `ResourceTags`. */
@@ -352,6 +372,7 @@ export const Notes = z.strictObject({
 });
 
 export type ProjectManifest = z.output<typeof ProjectManifest>;
+export type FontInfo = z.output<typeof FontInfo>;
 export type Asset = z.output<typeof Asset>;
 export type Assets = z.output<typeof Assets>;
 export type SceneManifest = z.output<typeof SceneManifest>;

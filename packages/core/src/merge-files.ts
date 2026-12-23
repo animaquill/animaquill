@@ -29,6 +29,7 @@ import { isNoneOfIt } from "./read-folder.ts";
 import { danglingAt } from "./references.ts";
 import { isTooLargeSource } from "./source-size.ts";
 import { assetsNamedIn, codeUsingAsset } from "./scene-plan.ts";
+import { usesOfFont } from "./text/fonts.ts";
 import { isContainer, isStanding, type Path } from "./structure.ts";
 
 /** A file of the project folder that changed, as whoever looks after the folder sees it. */
@@ -804,7 +805,6 @@ const FIELD_NAMES: Readonly<Record<string, string>> = {
   languages: "语言",
   formats: "画幅",
   timelines: "时间轴列表",
-  fonts: "字体",
   tags: "标签",
   cover: "封面",
   credits: "署名",
@@ -928,9 +928,7 @@ function isStillUsed(state: ProjectState, path: Path): boolean {
     case "assets":
       return (
         path.length === 2 &&
-        (isLinked() ||
-          codeUsingAsset(state, id) !== undefined ||
-          state.manifest.fonts?.some(({ asset }) => asset === id) === true)
+        (isLinked() || usesOfFont(state, id).length > 0 || codeUsingAsset(state, id) !== undefined)
       );
     case "scenes":
     case "sounds":
@@ -1050,14 +1048,14 @@ function withoutHeld(
 
 /**
  * Which fields of something point at what it points at, see `Hold`: all of it, when the editor does
- * not have it, as there is nothing to keep of it then, and all of a join and of the fonts.
+ * not have it, as there is nothing to keep of it then, and all of a join.
  */
 function pointingFields(
   before: ProjectState,
   from: Path,
   target: Path,
 ): readonly string[] | undefined {
-  if (from[0] === "manifest" || from[2] === "joins") return undefined;
+  if (from[2] === "joins") return undefined;
   if (from[2] === "overrides") return ["source"];
   if (getIn(before, from) === undefined) return undefined;
   return target[2] === "tracks" ? ["track"] : ["source"];
@@ -1543,18 +1541,6 @@ export function planMerge(
       const has = folderHas(target);
       return has === "gone" ? [] : [{ from, target, has }];
     });
-    // The same for fonts, which point at assets too.
-    const fontsBefore = new Set(
-      (before.manifest.fonts ?? []).flatMap(({ asset }) =>
-        entryOf(before.assets, asset) ? [] : [asset],
-      ),
-    );
-    for (const { asset } of state.manifest.fonts ?? []) {
-      if (entryOf(state.assets, asset) || fontsBefore.has(asset)) continue;
-      const target = ["assets", asset];
-      const has = folderHas(target);
-      if (has !== "gone") uses.push({ from: ["manifest", "fonts"], target, has });
-    }
     // And for code of the batch, which asks for assets by name.
     for (const doc of docs) {
       if (doc.blocked || doc.kind !== "source" || doc.change.text === undefined) continue;

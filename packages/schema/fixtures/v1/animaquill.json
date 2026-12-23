@@ -4,7 +4,7 @@
   "name": "原子是什么",
   "description": "一条用到格式每种能力的示例项目。",
   "languages": [
-    { "id": "zh-CN", "name": "中文", "font": "思源黑体" },
+    { "id": "zh-CN", "name": "中文" },
     { "id": "en", "name": "English" }
   ],
   "formats": [
@@ -19,9 +19,6 @@
     }
   ],
   "timelines": ["main", "highlight"],
-  "fonts": [
-    { "family": "思源黑体", "asset": "font-sans", "weight": 700 }
-  ],
   "tags": [
     { "name": "已发布", "color": "#2ea043", "locked": true }
   ],

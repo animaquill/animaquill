@@ -267,7 +267,7 @@ describe("project.setLanguages", () => {
     const result = success(
       store.execute({
         type: "project.setLanguages",
-        params: { languages: [{ id: "zh-CN", name: "中文", font: "思源黑体" }] },
+        params: { languages: [{ id: "zh-CN", name: "中文" }] },
       }),
     );
     expect(result.results[0]).toEqual({
@@ -291,7 +291,7 @@ describe("project.setLanguages", () => {
         type: "project.setLanguages",
         params: {
           languages: [
-            { id: "zh-CN", name: "中文", font: "思源黑体" },
+            { id: "zh-CN", name: "中文" },
             { id: "en", name: "英语" },
           ],
         },

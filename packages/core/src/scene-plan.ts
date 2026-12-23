@@ -6,9 +6,10 @@ import {
   type Value,
   type ValueType,
 } from "@animaquill/schema";
-import { fontsNamedIn, librariesNamedIn } from "@animaquill/scene-kit";
+import { librariesNamedIn } from "@animaquill/scene-kit";
 import { entryOf, type ProjectState } from "./model.ts";
 import { isIdPart, paramDefault, zeroOf } from "./registration.ts";
+import { defaultFamilyOf, fontNames, type FontFamily, type FontFile } from "./text/families.ts";
 
 /** One asset a scene can ask for with `aq.asset(id)`. */
 export interface SceneAsset {
@@ -24,6 +25,12 @@ export interface SceneParam {
   readonly default?: Value;
 }
 
+/** A font that a scene can ask for by any of its names. */
+export type SceneFont = Pick<FontFamily, "family" | "names"> & {
+  /** Without where they are: a file is the same one in the project and in the editor. */
+  readonly files: readonly Omit<FontFile, "asset">[];
+};
+
 /** What a clip shows when it shows a scene. Two of these are the same scene when they are equal. */
 export interface SceneSource {
   readonly kind: "scene";
@@ -36,8 +43,11 @@ export interface SceneSource {
   readonly assets: readonly SceneAsset[];
   /** The built-in libraries its code imports, by id with the version, such as `three@0.188.0`. */
   readonly libraries: readonly string[];
-  /** The built-in fonts it names, by id. Their files come along the way those of a library do. */
-  readonly fonts: readonly string[];
+  /**
+   * The fonts it names, of the project or of the editor, and with them the default one, for what
+   * they have not. Their files come along with its own.
+   */
+  readonly fonts: readonly SceneFont[];
   /** What `scene.json` declares. Clips give them values with `param.<id>`. */
   readonly params: readonly SceneParam[];
   /** What its random numbers come from. A clip that gets cut in two goes on as it was. */
@@ -94,7 +104,8 @@ interface FileFacts {
   readonly hash: string;
   readonly assets: readonly string[];
   readonly libraries: readonly string[];
-  readonly fonts: readonly string[];
+  /** Whether it has a name of a font in it, by the name, once somebody asked. */
+  readonly fonts: Map<string, boolean>;
 }
 
 /**
@@ -131,7 +142,7 @@ class FileIndex {
             hash: hashOfText(text),
             assets: assetsNamedIn(text),
             libraries: librariesNamedIn(text),
-            fonts: fontsNamedIn(text),
+            fonts: new Map(),
           };
     this.#facts.set(path, facts);
     return facts;
@@ -215,19 +226,154 @@ function assetsOf(
   });
 }
 
-/** What is built in that some files name, each once. */
-function builtInOf(
-  state: ProjectState,
-  paths: readonly string[],
-  kind: "libraries" | "fonts",
-): readonly string[] {
+const plainPattern = (text: string) => text.replaceAll(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+
+/**
+ * Whether a text has the name of a font in it, as a word of its own. One in a comment counts too,
+ * which only brings a file too many. A name that code puts together cannot be found.
+ */
+function namesFont(facts: Pick<FileFacts, "text" | "fonts">, name: string): boolean {
+  const known = facts.fonts.get(name);
+  if (known !== undefined) return known;
+  const pattern = `(?<![\\p{L}\\p{N}_])${plainPattern(name).replaceAll(" ", "\\s+")}(?![\\p{L}\\p{N}_])`;
+  const found = new RegExp(pattern, "iu").test(facts.text);
+  facts.fonts.set(name, found);
+  return found;
+}
+
+const paramFacts = new WeakMap<object, Pick<FileFacts, "text" | "fonts">>();
+
+/** What a scene has in its manifest that its code can take a font from. */
+function factsOfManifest(manifest: SceneManifest): Pick<FileFacts, "text" | "fonts"> {
+  const known = paramFacts.get(manifest);
+  if (known) return known;
+  const { params } = manifest;
+  const text = params ? JSON.stringify(params) : "";
+  const facts = { text, fonts: new Map() };
+  paramFacts.set(manifest, facts);
+  return facts;
+}
+
+/** Text that scenes get from the values of their parameters, by scene. */
+type GivenTexts = ReadonlyMap<string, string>;
+
+const NOTHING_GIVEN: readonly string[] = [];
+const textsOfValues = new WeakMap<object, readonly string[]>();
+
+/** The text of a value, of each of its keys, or of what a version puts in its place. */
+function textsIn(value: unknown): readonly string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value !== "object" || value === null) return NOTHING_GIVEN;
+  const { keys, value: inner } = value as { readonly keys?: unknown; readonly value?: unknown };
+  return Array.isArray(keys) ? keys.flatMap(textsIn) : textsIn(inner);
+}
+
+/** The text in the values that a clip, or a version of it, gives parameters. Numbers name no font. */
+function textsGiven(properties: Readonly<Record<string, unknown>> | undefined): readonly string[] {
+  if (!properties) return NOTHING_GIVEN;
+  const known = textsOfValues.get(properties);
+  if (known) return known;
+  const texts = Object.entries(properties).flatMap(([path, value]) =>
+    path.startsWith("param.") ? textsIn(value) : [],
+  );
+  const found = texts.length > 0 ? texts : NOTHING_GIVEN;
+  textsOfValues.set(properties, found);
+  return found;
+}
+
+const givenByTimelines = new WeakMap<ProjectState["timelines"], GivenTexts>();
+
+/**
+ * What the clips of each scene give its parameters, also in versions: code can take a font from one.
+ * All clips of a scene get the same fonts, as they show the same page.
+ */
+function textsGivenIn(timelines: ProjectState["timelines"]): GivenTexts {
+  const known = givenByTimelines.get(timelines);
+  if (known) return known;
+  const found = new Map<string, Set<string>>();
+  for (const { clips, overrides } of Object.values(timelines)) {
+    const versions = Object.values(overrides).map((version) => version.clips);
+    for (const clip of Object.values(clips)) {
+      const changes = versions.map((own) => entryOf(own, clip.id));
+      const texts = [clip, ...changes].flatMap((one) => textsGiven(one?.properties));
+      if (texts.length === 0) continue;
+      for (const source of [clip.source, ...changes.map((one) => one?.source?.value)]) {
+        const { kind, scene } = (source ?? {}) as { readonly kind?: string; scene?: unknown };
+        if (kind !== "scene" || typeof scene !== "string") continue;
+        const own = found.get(scene) ?? new Set();
+        found.set(scene, own);
+        for (const text of texts) own.add(text);
+      }
+    }
+  }
+  const given = new Map([...found].map(([id, texts]) => [id, [...texts].toSorted().join("\n")]));
+  givenByTimelines.set(timelines, given);
+  return given;
+}
+
+/** The fonts of a scene that a clip, or a version of it, names in the value of a parameter. */
+export const fontsNamedInValues = (
+  state: Pick<ProjectState, "assets">,
+  properties: Readonly<Record<string, unknown>> | undefined,
+): readonly FontFamily[] => {
+  const texts = textsGiven(properties);
+  if (texts.length === 0) return [];
+  return fontsNamed(state, [{ text: texts.join("\n"), fonts: new Map() }]);
+};
+
+function fontsNamed(
+  state: Pick<ProjectState, "assets">,
+  texts: readonly Pick<FileFacts, "text" | "fonts">[],
+): readonly FontFamily[] {
+  const found = new Set<FontFamily>();
+  for (const [name, family] of fontNames(state)) {
+    if (!found.has(family) && texts.some((facts) => namesFont(facts, name))) found.add(family);
+  }
+  return [...found];
+}
+
+/** Code of sounds draws nothing, and other files, such as the instructions for AI, are no code. */
+const canDraw = (path: string) => path.startsWith("scenes/") || path.startsWith("code/");
+
+/** The fonts that the code of any scene names, also shared code, or a clip gives a scene. */
+export function fontsNamedInCode(state: ProjectState): readonly FontFamily[] {
   const files = indexOf(state.files);
-  return [...new Set(paths.flatMap((path) => files.factsOf(path)[kind]))].toSorted();
+  return fontsNamed(state, [
+    ...Object.keys(state.files)
+      .filter(canDraw)
+      .map((path) => files.factsOf(path)),
+    ...Object.values(state.scenes).map(factsOfManifest),
+    { text: [...textsGivenIn(state.timelines).values()].join("\n"), fonts: new Map() },
+  ]);
+}
+
+/** Where code names the font of an asset: a file, or the scene whose manifest does. */
+function codeNamingFont(state: ProjectState, asset: string, only?: string): string | undefined {
+  const isIt = ({ files }: FontFamily) => files.some((file) => file.asset === asset);
+  const files = indexOf(state.files);
+  const names = [...fontNames(state)].flatMap(([name, family]) => (isIt(family) ? [name] : []));
+  if (names.length === 0) return undefined;
+  const has = (facts: Pick<FileFacts, "text" | "fonts">) =>
+    names.some((name) => namesFont(facts, name));
+  const paths =
+    only === undefined ? Object.keys(state.files).filter(canDraw) : sceneFilesOf(state, only);
+  const named = paths.find((path) => has(files.factsOf(path)));
+  if (named !== undefined) return named;
+  const scenes = Object.entries(state.scenes).filter(([id]) => only === undefined || id === only);
+  const scene = scenes.find(([, manifest]) => has(factsOfManifest(manifest)));
+  return scene && `scenes/${scene[0]}`;
+}
+
+/** The built-in libraries that some files import, each once. */
+function librariesOf(state: ProjectState, paths: readonly string[]): readonly string[] {
+  const files = indexOf(state.files);
+  return [...new Set(paths.flatMap((path) => files.factsOf(path).libraries))].toSorted();
 }
 
 /**
  * What in the code of a project asks for an asset: a file that names it, or a parameter that starts
- * out with it. Dead code counts, because nothing can tell. What code works out cannot be found.
+ * out with it, and for a font also what names its family. Dead code counts, because nothing can
+ * tell. What code works out cannot be found.
  */
 export function codeUsingAsset(state: ProjectState, asset: string): string | undefined {
   const files = indexOf(state.files);
@@ -240,7 +386,7 @@ export function codeUsingAsset(state: ProjectState, asset: string): string | und
       if (params.some(startsWithIt)) return `${root}/${id}`;
     }
   }
-  return undefined;
+  return entryOf(state.assets, asset)?.kind === "font" ? codeNamingFont(state, asset) : undefined;
 }
 
 /**
@@ -252,6 +398,48 @@ const sources = new Map<string, Map<string, SceneSource>>();
 /** How many revisions of one scene are kept, the ones last shown. */
 const REVISIONS_KEPT = 4;
 
+interface KnownFonts {
+  readonly files: ProjectState["files"];
+  readonly assets: ProjectState["assets"] | undefined;
+  /** What clips give its parameters, as far as it is text. */
+  readonly given: string;
+  readonly fonts: readonly SceneFont[];
+}
+
+const knownFonts = new WeakMap<SceneManifest, KnownFonts>();
+
+/** What a scene can have of fonts, the same however the project came by them. */
+function sceneFontsOf(
+  state: ProjectState,
+  scene: string,
+  manifest: SceneManifest,
+  paths: readonly string[],
+): readonly SceneFont[] {
+  const { files: code, assets } = state;
+  const given = textsGivenIn(state.timelines).get(scene) ?? "";
+  const known = knownFonts.get(manifest);
+  if (known && known.files === code && known.assets === assets && known.given === given) {
+    return known.fonts;
+  }
+  const files = indexOf(state.files);
+  const texts = [
+    ...paths.map((path) => files.factsOf(path)),
+    factsOfManifest(manifest),
+    { text: given, fonts: new Map<string, boolean>() },
+  ];
+  const named = fontsNamed(state, texts);
+  // The default font comes along: it draws every character that the others have not.
+  const fonts = [...new Set(named.length > 0 ? [...named, defaultFamilyOf(state)] : [])]
+    .map(({ family, names, files: own }) => ({
+      family,
+      names,
+      files: own.map(({ hash, weight, style }) => ({ hash, weight, style })),
+    }))
+    .toSorted((a, b) => (a.family < b.family ? -1 : 1));
+  knownFonts.set(manifest, { files: code, assets, given, fonts });
+  return fonts;
+}
+
 /** What a compositor has to know to show a scene, or undefined when there is no such scene. */
 export function sceneSourceOf(state: ProjectState, scene: string): SceneSource | undefined {
   const manifest = entryOf(state.scenes, scene);
@@ -262,8 +450,8 @@ export function sceneSourceOf(state: ProjectState, scene: string): SceneSource |
   const { runtime } = manifest;
   const content = revisionOfFiles(state, paths);
   const params = paramsOf(manifest);
-  const libraries = builtInOf(state, paths, "libraries");
-  const fonts = builtInOf(state, paths, "fonts");
+  const libraries = librariesOf(state, paths);
+  const fonts = sceneFontsOf(state, scene, manifest, paths);
   const made = [entry, runtime, content, assets, params, libraries, fonts];
   const revision = hashOfText(JSON.stringify(made));
   const kept = sources.get(scene) ?? new Map<string, SceneSource>();

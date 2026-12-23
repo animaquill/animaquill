@@ -6,7 +6,7 @@
  * (`ANIMAQUILL_RELAY_PORTS`, and `animaquill.mcp.ports` in the page), and a home of its own for the
  * identity of the relay.
  */
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -208,6 +208,44 @@ test.describe("AI tools on this computer", () => {
         .toBe("原子是什么");
       const after = await call(claude, "aq_object_read", { ids: [clip], timeline: "main" });
       expect(after.text).toContain("AI 改的");
+    } finally {
+      await Promise.all(tools.clients.map((client) => client.close()));
+    }
+  });
+
+  test("bring a font of the editor into the folder with the scene that names it, without a network", async ({
+    page,
+  }, info) => {
+    test.slow();
+    const tools = toolsFor(info.workerIndex, 4);
+    try {
+      const disk = projectOnDisk();
+      const font = join(disk, "assets/fonts/smiley-sans@1.woff2");
+      const fontsNow = () => {
+        const { assets } = JSON.parse(readFileSync(join(disk, "assets.json"), "utf8"));
+        return Object.keys(assets).filter((id) => assets[id].kind === "font");
+      };
+      await openDropped(page, disk);
+      const before = fontsNow();
+      const claude = await startTool(tools, "claude-code", disk);
+      await connectEditor(page, tools);
+      await guide(page).getByRole("button", { name: "好了" }).click();
+      const path = "scenes/title/index.html";
+      await claude.callTool({ name: "aq_file_read", arguments: { path } });
+      const text = `<!doctype html><p style='font: 120px "得意黑"'>让想法动起来</p>`;
+      const written = await claude.callTool({ name: "aq_file_write", arguments: { path, text } });
+      expect(written.isError, textOf(written)).toBeFalsy();
+      expect(textOf(written)).toContain("added fonts: 得意黑");
+      await expect.poll(() => existsSync(font), { timeout: 15_000 }).toBe(true);
+      expect(statSync(font).size).toBe(1_150_924);
+      await expect.poll(() => fontsNow().length).toBe(before.length + 1);
+
+      const notice = page.locator("[data-notifications] > div > div", {
+        hasText: /^Claude Code：/,
+      });
+      await notice.getByRole("button", { name: "撤销这次" }).click();
+      await expect.poll(fontsNow).toEqual(before);
+      await expect.poll(() => readFileSync(join(disk, path), "utf8")).not.toContain("得意黑");
     } finally {
       await Promise.all(tools.clients.map((client) => client.close()));
     }
