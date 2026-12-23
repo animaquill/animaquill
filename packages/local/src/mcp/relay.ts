@@ -144,6 +144,19 @@ export const PAGE_WAIT_MS = 5_000;
  */
 export const OPEN_WAIT_MS = 15_000;
 export const WAIT_GIVE_UP_MS = 2 * 60_000;
+
+/**
+ * The same for the AI tools that are known to give a call longer, so that it goes on by itself the
+ * first time too, when people read what the page asks, choose the folder and allow the browser two
+ * things: Claude Code moves a call to the background after two minutes, and Codex gives it one.
+ * What Claude's other apps give is not written down where people configure them: as Codex.
+ */
+export function openWaitOf(client: BridgeClient | undefined): number {
+  const name = client?.name.toLowerCase() ?? "";
+  if (name.includes("claude-code")) return 90_000;
+  if (name.startsWith("claude") || name.includes("codex")) return 45_000;
+  return OPEN_WAIT_MS;
+}
 /** How long after one project was opened in the browser it is not opened again. */
 const OPENED_AGAIN_MS = 2 * 60_000;
 /** What `Router.#openedAt` has for sessions that have not found any project. */
@@ -381,7 +394,7 @@ export class Router {
    * that has it open and is not let at its folder says so at once; otherwise the pages that are
    * connected show that AI tools wait for it, and where none is, the browser opens it, once a
    * session and once in `OPENED_AGAIN_MS` a project; a session without any project opens the start
-   * page of the editor, for people to open one. Then `OPEN_WAIT_MS`, and the call says the editor
+   * page of the editor, for people to open one. Then `openWaitOf`, and the call says the editor
    * is being opened, or at once that the browser could not be; `WAIT_GIVE_UP_MS` after the first
    * wait, that none came.
    */
@@ -433,7 +446,7 @@ export class Router {
       return { kind: "no-page", gaveUp: true, ...at };
     }
     this.#tellWaiting();
-    const wait = opening.openWaitMs ?? OPEN_WAIT_MS;
+    const wait = opening.openWaitMs ?? openWaitOf(session.client);
     const upTo = `, up to ${Math.round(wait / 1000)} seconds`;
     const onWhat = waiting ? ` on "${waiting.name}"` : "";
     const last = this.#openedAt.get(key);

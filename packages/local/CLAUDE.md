@@ -48,7 +48,7 @@
 找不到页面时：
 
 - 有连着的页面就让它们弹“在等”的通知；没有就用 `open-browser.ts` 开 `<编辑器>/?open=<id>&name=<名字>`。编辑器由 `editor-site.ts` 选（正开着的 `npx animaquill`、`--editor` 或 `ANIMAQUILL_EDITOR`、最近连过的、官网），只能是 `Origin` 名单里的。打开浏览器用 `execFile`（Windows 是 `rundll32`），测试用 `ANIMAQUILL_OPEN`。
-- 一次调用一共最多等 20 秒（AI 工具最短 30 秒就超时，**不要改长**），回 `editor-opening`，2 分钟回 `editor-not-open`，都带网址和要用户做的事；浏览器打不开时马上回，说清没打开，不说“正在打开”。
+- 一次调用一共最多等 20 秒（AI 工具最短 30 秒就超时，**不要改长**）；已知给得更久的多等，第一次选文件夹、点两次“允许”也来得及：Claude Code 95 秒（两分钟才转后台），Codex 和 Claude 的别的应用 50 秒（Codex 默认 60 秒），见 `relay.ts` 的 `openWaitOf`。等不到回 `editor-opening`，2 分钟回 `editor-not-open`，都带网址和要用户做的事；浏览器打不开时马上回，说清没打开，不说“正在打开”。
 - 没找到项目文件夹时跟着编辑器里在前台的项目，一个都没开就打开编辑器首页。清单读不了的结果不缓存，改好后下次调用就恢复。
 - 桥协议不同的页面收到带版本的 `hello` 后被关掉，调用回 `version-mismatch`，说清哪边旧、怎么更新。只在没有版本相符的页面连着时才说。
 

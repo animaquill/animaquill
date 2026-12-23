@@ -12,7 +12,7 @@ import { OFFICIAL_EDITOR, allowOrigin, allowedOrigins } from "./origins.ts";
 import { openCommand, opensAsPage } from "../open-browser.ts";
 import { peerProof } from "./peer.ts";
 import { rememberOrigin } from "./state.ts";
-import { admit } from "./relay.ts";
+import { admit, openWaitOf, PAGE_WAIT_MS, WAIT_GIVE_UP_MS } from "./relay.ts";
 import { FakePage, cleanUp, sampleFolder, storeOf, tempFolder } from "./test-support.ts";
 import { ownerOf } from "./uid.ts";
 
@@ -468,6 +468,24 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
     expect(opened).toHaveLength(1);
     await new Promise((done) => setTimeout(done, 1_600));
     expect(await link.call(call(3))).toEqual({ kind: "no-page", gaveUp: true, url });
+  });
+
+  it("waits as long as the AI tool gives a call, for people to choose the folder the first time", () => {
+    const seconds = (name?: string) => {
+      const wait = openWaitOf(name === undefined ? undefined : { name, version: "1" });
+      return (PAGE_WAIT_MS + wait) / 1000;
+    };
+    // What each gives a call: Claude Code 120 seconds, Codex 60, others maybe no more than 30.
+    expect(seconds("claude-code")).toBeGreaterThan(60);
+    expect(seconds("claude-code")).toBeLessThan(110);
+    for (const name of ["claude-ai", "codex-mcp-client"]) {
+      expect(seconds(name)).toBeGreaterThan(40);
+      expect(seconds(name)).toBeLessThan(55);
+    }
+    for (const other of ["cursor-vscode", "Visual Studio Code", undefined]) {
+      expect(seconds(other)).toBeLessThan(25);
+    }
+    expect(openWaitOf({ name: "claude-code", version: "1" })).toBeLessThan(WAIT_GIVE_UP_MS);
   });
 
   it("says at once that the browser could not be opened, to a peer too, and never that it is", async () => {

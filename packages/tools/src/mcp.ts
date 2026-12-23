@@ -18,7 +18,7 @@ const INTRO =
 
 /** What the editor on this computer has, after the rules. */
 const HOST =
-  "- The first result of a session names the project the calls work on. It is a folder on this computer: the files of scene and sound code are in it, and your own file tools can change them; the editor takes in what changes there.\n- While no editor has that folder open, the tools that only read answer from its files on the disk, and their first line says so and where it opens; changes, frames and sound need the editor, and a call that needs it opens it in the browser.\n- aq_render_frames needs the editor in front: in a background tab the browser draws nothing.";
+  "- The first result of a session names the project the calls work on. It is a folder on this computer: the files of scene and sound code are in it, and your own file tools can change them; the editor takes in what changes there.\n- While no editor has that folder open, the tools that only read answer from its files on the disk, and their first line says so and where it opens; changes, frames and sound need the editor, and a call that needs it opens it in the browser.\n- aq_render_frames needs the editor in front: in a background tab the browser draws nothing.\n- Replies show outside the editor: call objects by name, without aq:// links.";
 
 /** The instructions of the server, as MCP gives them to the client. */
 export const mcpInstructions = (): string =>

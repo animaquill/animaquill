@@ -2,7 +2,14 @@ import { EDIT_TEXTS } from "./edit.ts";
 import { OPERATION_TEXTS } from "./operations.ts";
 import { PARAM_TEXTS } from "./params.ts";
 import { TYPE_TEXTS } from "./shared.ts";
-import { AGENTS_FACT, PICTURE_FACTS, SENT_FACT, SYSTEM_PARTS, SYSTEM_TEXTS } from "./system.ts";
+import {
+  AGENTS_FACT,
+  LINKS_FACT,
+  PICTURE_FACTS,
+  SENT_FACT,
+  SYSTEM_PARTS,
+  SYSTEM_TEXTS,
+} from "./system.ts";
 import { textIn, type TextTable } from "./table.ts";
 import { TOOL_TEXTS } from "./tools.ts";
 
@@ -52,7 +59,8 @@ export function systemPromptOf(options: {
   const texts = options.texts ?? DEFAULT_TEXTS;
   let prompt = "";
   for (const part of PARTS_OF[options.entry]) {
-    const own = textIn(texts, `system.${part}`)?.trim() ?? "";
+    let own = textIn(texts, `system.${part}`)?.trim() ?? "";
+    if (part === "project" && own !== "" && options.entry === "browser") own += ` ${LINKS_FACT}`;
     const pictures =
       part === "host" && options.pictures !== undefined
         ? PICTURE_FACTS[options.pictures ? "sees" : "blind"]

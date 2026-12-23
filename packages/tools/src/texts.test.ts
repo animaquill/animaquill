@@ -167,6 +167,9 @@ describe("the system prompt", () => {
     expect(prompt).toContain("Never ask the user for API keys");
     expect(prompt).not.toContain("You are the AI assistant");
     expect(prompt).not.toContain("You cannot render frames");
+    // Its replies show in a terminal or another app, where links of the editor open nothing.
+    expect(prompt).toContain("aq://object/ID");
+    expect(prompt).not.toContain("Links like these in your replies");
   });
 
   it("takes each part from the table, and leaves out a part that is empty", () => {
