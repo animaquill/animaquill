@@ -1,4 +1,5 @@
 import type { PlannedFont, RenderLayer, Size } from "@animaquill/core";
+import type { TextLayout } from "@animaquill/core/text";
 import type { TextFonts, TextLayouts } from "@animaquill/render/text";
 import { Emitter } from "../workbench/emitter.ts";
 
@@ -60,7 +61,10 @@ export class TextSizes {
   }
 
   /** The box of a text, or nothing for another layer, or while nobody can tell. */
-  sizeOf(layer: RenderLayer): Size | undefined {
+  sizeOf = (layer: RenderLayer): Size | undefined => this.layoutOf(layer);
+
+  /** The same with where each line and character is. */
+  layoutOf(layer: RenderLayer): TextLayout | undefined {
     const { source } = layer;
     if (source.kind !== "text") return undefined;
     if (!this.#loaded) {
