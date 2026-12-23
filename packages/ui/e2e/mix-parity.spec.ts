@@ -2,6 +2,13 @@ import { readFileSync } from "node:fs";
 import type { MixSound, MixTrack, SoundFade } from "@animaquill/core";
 import { mixOfCase, type MixCase } from "../../audio/src/engine/test-support.ts";
 import type { Page } from "@playwright/test";
+import {
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacket,
+  Output,
+  WebMOutputFormat,
+} from "mediabunny";
 import { devPageOnly, expect, test } from "./support.ts";
 
 /**
@@ -499,6 +506,145 @@ test("the preview has sound at other speeds, backwards, on a device at another r
     expect(result[name].exact, name).toBeGreaterThan(10_000);
     expect(result[name].off, name).toBe(0);
   }
+});
+
+/** Seconds of the compressed file, and of each piece it is mixed in. */
+const OPUS_SECONDS = 6;
+const PIECE_SECONDS = 2;
+
+/** A webm file with Opus, as screen recordings have: a tone in each channel, with some noise. */
+async function opusFile(page: Page): Promise<string> {
+  const encoded = await page.evaluate(async (seconds) => {
+    const RATE = 48_000;
+    const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    const chunks: { data: string; timestamp: number; duration: number }[] = [];
+    let description = "";
+    const encoder = new AudioEncoder({
+      output: (chunk, meta) => {
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        const { timestamp, duration } = chunk;
+        chunks.push({ data: base64(data), timestamp, duration: duration ?? 20_000 });
+        const given = meta?.decoderConfig?.description;
+        if (!given || description) return;
+        description = base64(
+          ArrayBuffer.isView(given)
+            ? new Uint8Array(given.buffer, given.byteOffset, given.byteLength)
+            : new Uint8Array(given),
+        );
+      },
+      error: (error) => console.warn(error),
+    });
+    encoder.configure({ codec: "opus", sampleRate: RATE, numberOfChannels: 2, bitrate: 128_000 });
+    let noise = 1;
+    for (let at = 0; at < seconds * RATE; at += RATE / 10) {
+      const frames = RATE / 10;
+      const data = new Float32Array(frames * 2);
+      for (let index = 0; index < frames; index += 1) {
+        noise = (noise * 1_103_515_245 + 12_345) % 2_147_483_648;
+        const t = (at + index) / RATE;
+        data[index] = 0.4 * Math.sin(2 * Math.PI * 330 * t);
+        data[frames + index] =
+          0.3 * Math.sin(2 * Math.PI * 440 * t) + 0.1 * (noise / 2 ** 31 - 0.5);
+      }
+      const samples = new AudioData({
+        format: "f32-planar",
+        sampleRate: RATE,
+        numberOfChannels: 2,
+        numberOfFrames: frames,
+        timestamp: Math.round((at / RATE) * 1e6),
+        data,
+      });
+      encoder.encode(samples);
+      samples.close();
+    }
+    await encoder.flush();
+    encoder.close();
+    return { chunks, description };
+  }, OPUS_SECONDS);
+  const output = new Output({ format: new WebMOutputFormat(), target: new BufferTarget() });
+  const source = new EncodedAudioPacketSource("opus");
+  output.addAudioTrack(source);
+  await output.start();
+  const decoderConfig = {
+    codec: "opus",
+    sampleRate: 48_000,
+    numberOfChannels: 2,
+    ...(encoded.description && { description: Buffer.from(encoded.description, "base64") }),
+  };
+  for (const [index, { data, timestamp, duration }] of encoded.chunks.entries()) {
+    const bytes = Buffer.from(data, "base64");
+    await source.add(
+      new EncodedPacket(bytes, "key", timestamp / 1e6, duration / 1e6),
+      index === 0 ? { decoderConfig } : undefined,
+    );
+  }
+  await output.finalize();
+  const { buffer } = output.target as BufferTarget;
+  if (!buffer) throw new Error("No file");
+  return Buffer.from(buffer).toString("base64");
+}
+
+test("a compressed file mixed piece by piece, as the export does, is one continuous decode", async ({
+  page,
+}) => {
+  // The safe limiter, which every project has, reads ahead of a piece. The next one used to open
+  // the file again for that: a decoder that starts in the middle of Opus is up to a millisecond
+  // off, which was heard as a click, and all after it moved.
+  await open(page);
+  const webm = await opusFile(page);
+  const result = await page.evaluate(
+    async ({ base64, seconds, pieceSeconds }) => {
+      const audio = await (window as unknown as Lab).aqAudio();
+      const blob = new Blob([Uint8Array.from(atob(base64), (each) => each.charCodeAt(0))]);
+      const length = seconds * audio.MIX_SAMPLE_RATE;
+      // The file as its decoder gives it from the start on.
+      const decoded = [new Float32Array(length), new Float32Array(length)];
+      let end = 0;
+      for await (const { start, channels } of audio.readSamples(blob, 0, seconds)) {
+        for (const [channel, samples] of channels.entries()) {
+          const from = Math.max(-start, 0);
+          const part = samples.subarray(from, Math.max(length - start, from));
+          decoded[channel]?.set(part, start + from);
+        }
+        end = Math.max(end, start + (channels[0]?.length ?? 0));
+      }
+      const opened: number[] = [];
+      const plan = {
+        sounds: [{ id: "a", file: "a", track: "t", start: 0, end: seconds, offset: 0, gain: 1 }],
+        tracks: [{ id: "t", gain: 1, muted: false, solo: false }],
+        master: { gain: 1, limit: { ceiling: -1 } },
+      };
+      const mixer = new audio.SoundMixer(plan, {
+        fileOf: async () => blob,
+        read: (each, from, to) => {
+          opened.push(from);
+          return audio.readSamples(each, from, to);
+        },
+      });
+      let differ = 0;
+      let peak = 0;
+      const frames = pieceSeconds * audio.MIX_SAMPLE_RATE;
+      for (let at = 0; at < length; at += frames) {
+        const piece = await mixer.mix(at / audio.MIX_SAMPLE_RATE, frames);
+        for (const [channel, want] of decoded.entries()) {
+          const is = piece.getChannelData(channel);
+          for (let index = 0; index < frames; index += 1) {
+            peak = Math.max(peak, Math.abs(is[index] ?? 0));
+            if (is[index] !== want[at + index]) differ += 1;
+          }
+        }
+      }
+      mixer.close();
+      return { differ, peak, opened, decodedSeconds: end / audio.MIX_SAMPLE_RATE };
+    },
+    { base64: webm, seconds: OPUS_SECONDS, pieceSeconds: PIECE_SECONDS },
+  );
+  console.log("compressed, piece by piece:", JSON.stringify(result));
+  expect(result.decodedSeconds).toBeGreaterThan(OPUS_SECONDS - 0.1);
+  expect(result.peak).toBeGreaterThan(0.3);
+  expect(result.differ).toBe(0);
+  expect(result.opened).toEqual([0]);
 });
 
 test("the browser mixes the fixed plans as Node does", async ({ page }) => {

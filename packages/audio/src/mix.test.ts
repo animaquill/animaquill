@@ -66,6 +66,25 @@ describe("the mix of an export", () => {
     expect(asked).toEqual([{ from: 0.49, to: 27.51 }]);
   });
 
+  it("reads a sound once also with the safe limiter, which reads ahead of a piece", async () => {
+    // As every project is exported. Opening the file again for the next piece is heard as a click:
+    // a decoder of Opus or AAC that starts in the middle is not where one that got there is.
+    const asked: { from: number; to: number }[] = [];
+    const plan = {
+      ...planOf([sound({ end: 30 })]),
+      master: { gain: 1, limit: { ceiling: -1 } },
+    };
+    const mixer = new SoundMixer(plan, { fileOf: file, read: reader(FILE, asked) });
+    const store = storeOf(FILE);
+    const whole = new Float32Array(30 * RATE);
+    new MixEngine(plan, () => store).render(0, whole.length, whole, new Float32Array(whole.length));
+    for (const from of [0, 10, 20]) {
+      const piece = await mixer.mix(from, 10 * RATE);
+      expect(piece.getChannelData(0)).toEqual(whole.subarray(from * RATE, (from + 10) * RATE));
+    }
+    expect(asked).toHaveLength(1);
+  });
+
   it("reads again from where it is asked when that is further back", async () => {
     const asked: { from: number; to: number }[] = [];
     const mixer = new SoundMixer(planOf([sound({ end: 30 })]), {

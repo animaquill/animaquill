@@ -57,8 +57,8 @@ interface Stream {
   readonly store: SampleStore;
   /** Seconds in the file up to which it was read. */
   read: number;
-  /** Seconds in the file up to which it was mixed. */
-  mixed: number;
+  /** Seconds in the file from which on what was read is still here. */
+  held: number;
   done: boolean;
 }
 
@@ -144,7 +144,7 @@ export class SoundMixer {
     const chunks = read(file, begin, toFile(sound, sound.end) + MARGIN_SECONDS)[
       Symbol.asyncIterator
     ]();
-    return { chunks, store: new SampleStore(), read: begin, mixed: from, done: false };
+    return { chunks, store: new SampleStore(), read: begin, held: from, done: false };
   }
 
   /** Has the samples of a sound from `from` up to `to` on the timeline read, and those around. */
@@ -154,7 +154,7 @@ export class SoundMixer {
     let stream = this.#streams.get(sound.id);
     const elsewhere =
       stream &&
-      (fileFrom + BACK_TOLERANCE < stream.mixed || fileFrom - stream.mixed > SKIP_AHEAD_SECONDS);
+      (fileFrom + BACK_TOLERANCE < stream.held || fileFrom - stream.read > SKIP_AHEAD_SECONDS);
     if (!stream || elsewhere) {
       if (stream) this.#end(sound.id);
       stream = await this.#open(sound, fileFrom);
@@ -162,7 +162,11 @@ export class SoundMixer {
     }
     const { store } = stream;
     const rate = store.rate;
-    // What earlier pieces needed and this one does not.
+    // What earlier pieces needed and this one does not. A piece begins before the end of what the
+    // last one read, by as much as limiters look ahead: that is still here, and opening the file
+    // again for it would be heard, because a decoder that starts in the middle is not where one that
+    // got there is.
+    stream.held = fileFrom;
     if (rate !== undefined) {
       store.keepOnly(Math.floor((fileFrom - MARGIN_SECONDS) * rate), Number.POSITIVE_INFINITY);
     }
@@ -186,6 +190,5 @@ export class SoundMixer {
       this.#end(sound.id);
       throw new SoundFailed(sound, "cannot-decode", error);
     }
-    stream.mixed = fileTo;
   }
 }
