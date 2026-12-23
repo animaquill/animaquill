@@ -126,7 +126,7 @@
 .exported canvas {
   flex: none;
   background: var(--aq-picture-backdrop);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .exported > div {

@@ -93,10 +93,6 @@
   margin-left: auto;
 }
 
-.export {
-  margin-left: 6px;
-}
-
 /* The menus in one, only where the window is too narrow for them side by side. */
 .compact {
   display: none;

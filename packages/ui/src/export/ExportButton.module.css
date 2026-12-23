@@ -1,36 +1,10 @@
+/* It stands apart from the icons beside it. */
 .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: calc(24px * var(--aq-size-scale));
-  padding: 0 12px;
-  color: var(--aq-on-accent);
-  font: inherit;
-  white-space: nowrap;
-  background: var(--aq-accent);
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.button:hover {
-  filter: brightness(1.1);
-}
-
-.button:focus-visible {
-  outline: 2px solid var(--aq-accent);
-  outline-offset: 2px;
-}
-
-/* On its way it is something to look at, not what to press next. */
-.button[data-state="running"] {
-  color: var(--aq-text-strong);
-  background: var(--aq-bg-input);
+  margin-left: 6px;
 }
 
 .button[data-state="failed"] {
   color: var(--aq-danger-text);
-  background: var(--aq-bg-input);
 }
 
 .word {
@@ -39,12 +13,12 @@
 
 .ring circle {
   fill: none;
-  stroke: var(--aq-border);
+  stroke: var(--aq-off);
   stroke-width: 2.5;
 }
 
 .ring circle + circle {
-  stroke: var(--aq-link);
+  stroke: var(--aq-on);
   stroke-linecap: round;
   transition: stroke-dasharray 0.3s;
 }
@@ -74,54 +48,14 @@
   overflow-wrap: anywhere;
 }
 
-.bar {
-  width: 100%;
-  height: 6px;
-  overflow: hidden;
-  background: var(--aq-bg-input);
-  border: 0;
-  border-radius: 3px;
-  accent-color: var(--aq-accent);
-}
-
-.bar::-webkit-progress-bar {
-  background: var(--aq-bg-input);
-}
-
-.bar::-webkit-progress-value {
-  background: var(--aq-accent);
-}
-
 .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.buttons button {
-  padding: 3px 12px;
-  color: var(--aq-text);
-  font: inherit;
-  background: var(--aq-bg-input);
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.buttons button:hover {
-  background: color-mix(in srgb, var(--aq-bg-input) 80%, var(--aq-text));
-}
-
-.buttons .primary {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-}
-
-.buttons .link {
+.link {
   margin-left: auto;
-  padding: 3px 4px;
-  color: var(--aq-link);
-  background: none;
 }
 
 @media (max-width: 720px) {

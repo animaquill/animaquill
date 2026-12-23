@@ -20,7 +20,7 @@ export function project(sound = true): ProjectStore {
   const clip = { id: "c", start: "0", duration: "20", source: { kind: "color", color: "#ff0000" } };
   run("clip.add", { timeline: "main", track: trackOf("video"), ...clip });
   if (sound) {
-    const asset = { kind: "audio", path: "assets/tone.wav", storage: "local", hash: "sha256-tone" };
+    const asset = { kind: "audio", path: "assets/tone.wav", hash: "sha256-tone" };
     run("asset.add", { id: "tone", asset });
     const source = { kind: "audio", media: { asset: "tone" } };
     const tone = { id: "tone-clip", start: "0", duration: "20", source };

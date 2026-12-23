@@ -1,5 +1,13 @@
 import { Camera, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { Suspense, lazy, useCallback, useEffect, useRef, useSyncExternalStore, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";

@@ -28,16 +28,16 @@
 .choices {
   flex: 0 1 auto;
   min-height: 0;
-  padding: 2px 16px;
+  padding: 2px 20px;
   overflow-y: auto;
 }
 
 .content h2 {
   flex: none;
   margin: 0;
-  padding: 16px 16px 10px;
+  padding: 18px 20px 10px;
   color: var(--aq-text-strong);
-  font-size: var(--aq-font-14);
+  font-size: var(--aq-font-15);
   font-weight: 600;
 }
 
@@ -67,30 +67,19 @@
   padding: 8px 6px 7px;
   color: var(--aq-text);
   font: inherit;
-  background: var(--aq-bg-input);
-  border: 1px solid transparent;
-  border-radius: 6px;
+  background: var(--aq-bg-control);
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-card);
   cursor: pointer;
 }
 
 .card:hover {
-  background: color-mix(in srgb, var(--aq-bg-input) 85%, var(--aq-text));
+  background: var(--aq-bg-control-hover);
 }
 
 .card[aria-checked="true"] {
-  background: var(--aq-accent-soft);
-  border-color: var(--aq-accent);
-}
-
-.card:focus-visible,
-.fit:focus-visible,
-.small:focus-visible,
-.icon:focus-visible,
-.moreButton:focus-visible,
-.addPreset:focus-visible,
-.coverFrame:focus-visible {
-  outline: 2px solid var(--aq-accent);
-  outline-offset: 1px;
+  background: var(--aq-you-soft);
+  border-color: var(--aq-you);
 }
 
 .shapeBox {
@@ -102,12 +91,12 @@
 
 .shape {
   border: 1.5px solid var(--aq-text-muted);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .card[aria-checked="true"] .shape {
-  background: var(--aq-accent-soft);
-  border-color: var(--aq-link);
+  background: var(--aq-you-soft);
+  border-color: var(--aq-you);
 }
 
 .cardName,
@@ -133,44 +122,12 @@
   position: absolute;
   top: 3px;
   right: 3px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  color: var(--aq-text-muted);
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
   opacity: 0;
 }
 
 .cardSlot:hover .cardRemove,
 .cardRemove:focus-visible {
   opacity: 1;
-}
-
-.cardRemove:hover {
-  color: var(--aq-text-strong);
-  background: var(--aq-bg-hover);
-}
-
-.addPreset {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  color: var(--aq-link);
-  font: inherit;
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.addPreset:hover {
-  background: var(--aq-bg-hover);
 }
 
 /* The picture on the left, what there is to choose on the right. */
@@ -187,7 +144,7 @@
   place-items: center;
   height: 236px;
   background: var(--aq-bg-chrome);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .picture {
@@ -199,9 +156,9 @@
   position: absolute;
   width: 18px;
   height: 18px;
-  border: 2px solid var(--aq-picture-track);
+  border: 2px solid var(--aq-on-picture-muted);
   border-top-color: var(--aq-on-picture);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
   animation: turn 0.9s linear infinite;
 }
 
@@ -222,12 +179,6 @@
   align-items: center;
   gap: 10px;
   margin-top: 6px;
-}
-
-.scrub input {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--aq-accent);
 }
 
 .time {
@@ -254,7 +205,7 @@
   font-size: var(--aq-font-12);
   background: none;
   border: 1px solid var(--aq-border);
-  border-radius: 5px;
+  border-radius: var(--aq-radius-card);
   cursor: pointer;
 }
 
@@ -263,8 +214,8 @@
 }
 
 .fit[aria-checked="true"] {
-  background: var(--aq-accent-soft);
-  border-color: var(--aq-accent);
+  background: var(--aq-you-soft);
+  border-color: var(--aq-you);
 }
 
 .fitPicture {
@@ -285,41 +236,13 @@
   color: var(--aq-text);
 }
 
-.fields > label:not(.check),
 .fields > span:not([class]) {
   color: var(--aq-text-muted);
   white-space: nowrap;
 }
 
-.fields select,
-.fields input:not([type="checkbox"]),
-.presetName {
-  min-width: 0;
-  width: 100%;
-  height: calc(26px * var(--aq-size-scale));
-  padding: 2px 6px;
-  color: var(--aq-text-strong);
-  font: inherit;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: 3px;
-}
-
-.fields select:focus-visible,
-.fields input:not([type="checkbox"]):focus-visible,
-.presetName:focus-visible {
-  border-color: var(--aq-accent);
-  outline: 1px solid var(--aq-accent);
-}
-
 .cards .presetName {
-  width: 140px;
-}
-
-.name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  flex: 0 1 140px;
 }
 
 .ending {
@@ -333,46 +256,17 @@
   gap: 8px;
 }
 
-.pair select {
+.list {
   flex: 1 1 0;
+  width: 100%;
 }
 
 .rate {
   display: flex;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   color: var(--aq-text-muted);
-}
-
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--aq-text);
-  cursor: pointer;
-}
-
-.check input {
-  margin: 0;
-  accent-color: var(--aq-accent);
-}
-
-.small {
-  flex: none;
-  height: calc(24px * var(--aq-size-scale));
-  padding: 0 10px;
-  color: var(--aq-text);
-  font: inherit;
-  font-size: var(--aq-font-12);
-  background: var(--aq-bg-input);
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.small:hover {
-  background: color-mix(in srgb, var(--aq-bg-input) 80%, var(--aq-text));
 }
 
 .cover {
@@ -386,14 +280,14 @@
 .coverFrame canvas {
   display: block;
   background: var(--aq-picture-backdrop);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .coverThumb {
   max-width: 72px;
   height: 40px;
   object-fit: contain;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .coverFrame {
@@ -404,46 +298,14 @@
   color: var(--aq-text-strong);
   font: inherit;
   font-variant-numeric: tabular-nums;
-  background: var(--aq-accent-soft);
+  background: var(--aq-you-soft);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
-}
-
-.icon {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  color: var(--aq-text-muted);
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.icon:hover {
-  color: var(--aq-text-strong);
-  background: var(--aq-bg-hover);
 }
 
 .moreButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin: 10px 0 0 -4px;
-  padding: 3px 6px 3px 2px;
-  color: var(--aq-text-muted);
-  font: inherit;
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.moreButton:hover {
-  color: var(--aq-text);
+  margin: 6px 0 0 -8px;
 }
 
 .moreButton[aria-expanded="true"] svg {
@@ -469,12 +331,12 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  margin: 12px 16px 0;
+  margin: 12px 20px 0;
   padding: 6px 8px 6px 10px;
   color: var(--aq-warning-text);
   background: var(--aq-warning-soft);
   border: 1px solid var(--aq-warning-line);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .issue svg {
@@ -489,8 +351,8 @@
 
 .issue[data-severity="error"] {
   color: var(--aq-danger-text);
-  background: color-mix(in srgb, var(--aq-danger) 12%, transparent);
-  border-color: color-mix(in srgb, var(--aq-danger) 45%, transparent);
+  background: var(--aq-danger-soft);
+  border-color: var(--aq-danger-line);
 }
 
 .foot {
@@ -499,8 +361,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px 16px;
-  padding: 14px 16px 16px;
+  gap: 8px;
+  padding: 14px 20px 16px;
 }
 
 .summary {

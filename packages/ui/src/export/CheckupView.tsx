@@ -2,6 +2,8 @@ import { Check, X } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { IconButton } from "../parts/Button.tsx";
+import { Progress } from "../parts/Progress.tsx";
 import { formatTimecode, frameAt } from "../timeline/frames.ts";
 import styles from "./CheckupView.module.css";
 import { IssueList } from "./IssueList.tsx";
@@ -17,13 +19,19 @@ export function CheckupView() {
     return (
       <section className={styles.checkup} aria-label={t("export.checkup.title")}>
         <div className={styles.running}>
-          <progress className={styles.bar} max={1} value={running.done} />
-          <span role="status">
-            {t("export.checkup.running", { percent: Math.floor(running.done * 100) })}
-          </span>
-          <button type="button" aria-label={t("dialog.cancel")} onClick={() => checkup.stop()}>
-            <X size={13} />
-          </button>
+          <Progress
+            className={styles.bar}
+            label={t("export.checkup.title")}
+            value={running.done}
+            amount={
+              <span role="status">
+                {t("export.checkup.running", { percent: Math.floor(running.done * 100) })}
+              </span>
+            }
+          />
+          <IconButton size="small" label={t("dialog.cancel")} onClick={() => checkup.stop()}>
+            <X size={13} aria-hidden />
+          </IconButton>
         </div>
       </section>
     );

@@ -1,8 +1,10 @@
 import { Check, TriangleAlert, Upload } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Bubble } from "../app/Bubble.tsx";
 import { useWorkbench } from "../app/context.ts";
+import { Bubble } from "../parts/Bubble.tsx";
+import { Button } from "../parts/Button.tsx";
+import { Progress } from "../parts/Progress.tsx";
 import { ExportResultView } from "./ExportResultView.tsx";
 import { percentOf, waitText } from "./job-text.ts";
 import type { QueueEntry } from "./queue.ts";
@@ -39,7 +41,7 @@ function Running({ onList }: { readonly onList: () => void }) {
   return (
     <div className={styles.running}>
       <p className={styles.file}>{name}</p>
-      <progress className={styles.bar} value={done} max={Math.max(total, 1)} />
+      <Progress label={name} value={total > 0 ? done / total : 0} />
       <p className={styles.status} role="status">
         {waitText(t, job) ??
           [
@@ -51,24 +53,18 @@ function Running({ onList }: { readonly onList: () => void }) {
       </p>
       <div className={styles.buttons}>
         {paused && !stopping && (
-          <button type="button" className={styles.primary} onClick={() => videos.resume()}>
+          <Button kind="primary" onClick={() => videos.resume()}>
             {t("export.window.resume")}
-          </button>
+          </Button>
         )}
         {!stopping && !writing && !pausing && !paused && (
-          <button type="button" onClick={() => videos.pause()}>
-            {t("export.queue.pause")}
-          </button>
+          <Button onClick={() => videos.pause()}>{t("export.queue.pause")}</Button>
         )}
-        {!stopping && (
-          <button type="button" onClick={() => videos.cancel()}>
-            {t("export.video.cancel")}
-          </button>
-        )}
+        {!stopping && <Button onClick={() => videos.cancel()}>{t("export.video.cancel")}</Button>}
         {more > 0 && (
-          <button type="button" className={styles.link} onClick={onList}>
+          <Button kind="bare" className={styles.link} onClick={onList}>
             {t("export.queue.more", { count: more })}
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -87,26 +83,24 @@ function Over({ entry, onDone }: { readonly entry: QueueEntry; readonly onDone: 
       {entry.status === "failed" && <p className={styles.status}>{entry.failure}</p>}
       <div className={styles.buttons}>
         {entry.status === "failed" && (
-          <button
-            type="button"
-            className={styles.primary}
+          <Button
+            kind="primary"
             onClick={() => {
               onDone();
               videos.retry(entry.id);
             }}
           >
             {t("export.queue.retry")}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
           onClick={() => {
             onDone();
             void workbench.exportVideo();
           }}
         >
           {t("export.done.another")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -147,8 +141,8 @@ export function ExportButton({ shortcut }: { readonly shortcut: string | undefin
   const isIdle = !job && !over;
   return (
     <>
-      <button
-        type="button"
+      <Button
+        kind={isIdle ? "primary" : "secondary"}
         className={styles.button}
         data-state={job ? "running" : (over?.status ?? "idle")}
         aria-label={label}
@@ -172,7 +166,7 @@ export function ExportButton({ shortcut }: { readonly shortcut: string | undefin
           <Upload size={14} />
         )}
         <span className={styles.word}>{job ? `${percent}%` : label}</span>
-      </button>
+      </Button>
       {anchor && (job || over) && (
         <Bubble anchor={anchor} title={label} onClose={close} className={styles.bubble}>
           {job ? (

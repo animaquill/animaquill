@@ -30,12 +30,10 @@
         },
         "from": {
           "type": "string",
-          "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$",
           "description": "Only clips that end after this moment. Seconds as a string, such as \"12.5\"."
         },
         "to": {
           "type": "string",
-          "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$",
           "description": "Only clips that start before this moment. Seconds as a string, such as \"12.5\"."
         },
         "tracks": {
@@ -562,7 +560,7 @@
                     "type": "string"
                   },
                   "withUses": {
-                    "description": "true also removes what uses it; without, it fails while used.",
+                    "description": "true also removes what uses it; else it fails while used.",
                     "type": "boolean"
                   }
                 },
@@ -580,7 +578,7 @@
                     "const": "scene.add"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "manifest": {
@@ -649,7 +647,7 @@
                     "type": "string"
                   },
                   "withUses": {
-                    "description": "true also removes what uses it; without, it fails while used.",
+                    "description": "true also removes what uses it; else it fails while used.",
                     "type": "boolean"
                   }
                 },
@@ -667,7 +665,7 @@
                     "const": "sound.add"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "manifest": {
@@ -737,7 +735,7 @@
                     "type": "string"
                   },
                   "withUses": {
-                    "description": "true also removes what uses it; without, it fails while used.",
+                    "description": "true also removes what uses it; else it fails while used.",
                     "type": "boolean"
                   }
                 },
@@ -829,7 +827,7 @@
                     "const": "timeline.rename"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "name": {
@@ -852,7 +850,7 @@
                     "const": "timeline.setBackground"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "background": {
@@ -878,7 +876,7 @@
                     "const": "timeline.setDefault"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   }
                 },
@@ -896,11 +894,11 @@
                     "const": "section.add"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "duration": {
@@ -930,7 +928,7 @@
                     "const": "section.update"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "section": {
@@ -972,7 +970,7 @@
                     "const": "section.split"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "at": {
@@ -980,7 +978,7 @@
                     "type": "string"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "name": {
@@ -1003,7 +1001,7 @@
                     "const": "section.moveBoundary"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "section": {
@@ -1031,7 +1029,7 @@
                     "const": "section.remove"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "section": {
@@ -1054,11 +1052,11 @@
                     "const": "track.add"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "kind": {
@@ -1094,11 +1092,11 @@
                     "const": "track.update"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "changes": {
@@ -1147,11 +1145,11 @@
                     "const": "track.move"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "before": {
@@ -1174,11 +1172,11 @@
                     "const": "track.remove"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   }
                 },
@@ -1197,11 +1195,11 @@
                     "const": "clip.add"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "name": {
@@ -1287,7 +1285,7 @@
                     }
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "overlap": {
@@ -1300,7 +1298,7 @@
                     ]
                   },
                   "rippleTracks": {
-                    "description": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+                    "description": "Track ids whose clips move; without, all tracks.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -1326,7 +1324,7 @@
                     "const": "clip.remove"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clips": {
@@ -1342,7 +1340,7 @@
                     "type": "boolean"
                   },
                   "rippleTracks": {
-                    "description": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+                    "description": "Track ids whose clips move; without, all tracks.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -1365,7 +1363,7 @@
                     "const": "timeline.closeGap"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "ranges": {
@@ -1389,7 +1387,7 @@
                     }
                   },
                   "rippleTracks": {
-                    "description": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+                    "description": "Track ids whose clips move; without, all tracks.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -1412,7 +1410,7 @@
                     "const": "timeline.openGap"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "at": {
@@ -1424,7 +1422,7 @@
                     "type": "string"
                   },
                   "rippleTracks": {
-                    "description": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+                    "description": "Track ids whose clips move; without, all tracks.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -1448,7 +1446,7 @@
                     "const": "timeline.removeRange"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "from": {
@@ -1488,11 +1486,11 @@
                     "const": "clip.update"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "changes": {
@@ -1554,11 +1552,11 @@
                     "const": "clip.setTransition"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "enter": {
@@ -1621,11 +1619,11 @@
                     }
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "from": {
@@ -1663,23 +1661,23 @@
                     "const": "effect.add"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "master": {
-                    "description": "true for the master of the timeline.",
+                    "description": "The master of the timeline.",
                     "const": true
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "type": {
@@ -1726,19 +1724,19 @@
                     "const": "effect.remove"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "master": {
-                    "description": "true for the master of the timeline.",
+                    "description": "The master of the timeline.",
                     "const": true
                   },
                   "effects": {
@@ -1765,19 +1763,19 @@
                     "const": "effect.move"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "master": {
-                    "description": "true for the master of the timeline.",
+                    "description": "The master of the timeline.",
                     "const": true
                   },
                   "effect": {
@@ -1806,19 +1804,19 @@
                     "const": "effect.update"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "track": {
-                    "description": "Track id (aq_timeline_read).",
+                    "description": "Track id.",
                     "type": "string"
                   },
                   "master": {
-                    "description": "true for the master of the timeline.",
+                    "description": "The master of the timeline.",
                     "const": true
                   },
                   "effect": {
@@ -1859,7 +1857,7 @@
                     "const": "join.update"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "join": {
@@ -1936,7 +1934,7 @@
                     "const": "join.remove"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "joins": {
@@ -1963,7 +1961,7 @@
                     "const": "clip.move"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clips": {
@@ -1998,7 +1996,7 @@
                     ]
                   },
                   "rippleTracks": {
-                    "description": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+                    "description": "Track ids whose clips move; without, all tracks.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -2021,11 +2019,11 @@
                     "const": "clip.trim"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "start": {
@@ -2049,7 +2047,7 @@
                     "type": "boolean"
                   },
                   "rippleTracks": {
-                    "description": "Track ids (aq_timeline_read) whose clips move; without, all tracks.",
+                    "description": "Track ids whose clips move; without, all tracks.",
                     "minItems": 1,
                     "type": "array",
                     "items": {
@@ -2072,7 +2070,7 @@
                     "const": "clip.slip"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clips": {
@@ -2105,7 +2103,7 @@
                     "const": "clip.slide"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clips": {
@@ -2138,7 +2136,7 @@
                     "const": "clip.roll"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "edges": {
@@ -2186,11 +2184,11 @@
                     "const": "clip.split"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clip": {
-                    "description": "Clip id (aq_timeline_read).",
+                    "description": "Clip id.",
                     "type": "string"
                   },
                   "at": {
@@ -2225,7 +2223,7 @@
                     "const": "clip.link"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clips": {
@@ -2252,7 +2250,7 @@
                     "const": "clip.unlink"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "clips": {
@@ -2279,7 +2277,7 @@
                     "const": "property.edit"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "edits": {
@@ -2306,7 +2304,7 @@
                     "const": "property.rename"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "renames": {
@@ -2333,11 +2331,11 @@
                     "const": "marker.add"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "id": {
-                    "description": "New id, to use later in the batch; optional.",
+                    "description": "New id; optional.",
                     "type": "string"
                   },
                   "time": {
@@ -2376,7 +2374,7 @@
                     "const": "marker.update"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "marker": {
@@ -2434,7 +2432,7 @@
                     "const": "marker.remove"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "marker": {
@@ -2457,7 +2455,7 @@
                     "const": "note.add"
                   },
                   "timeline": {
-                    "description": "Timeline id (aq_project_status).",
+                    "description": "Timeline id.",
                     "type": "string"
                   },
                   "time": {
@@ -3478,47 +3476,7 @@
                 "params": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "pattern": "^[^\\s.]+$"
-                      },
-                      "name": {
-                        "type": "string"
-                      },
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "text",
-                          "number",
-                          "color",
-                          "boolean",
-                          "choice",
-                          "asset"
-                        ]
-                      },
-                      "default": {
-                        "$ref": "#/properties/operations/$defs/Value"
-                      },
-                      "min": {
-                        "type": "number"
-                      },
-                      "max": {
-                        "type": "number"
-                      },
-                      "options": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "type"
-                    ]
+                    "$ref": "#/properties/operations/$defs/ScriptParam"
                   }
                 },
                 "tags": {
@@ -3534,6 +3492,50 @@
                 "runtime"
               ],
               "description": "What a scene is, as its scene.json says."
+            },
+            "ScriptParam": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[^\\s.]+$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "color",
+                    "boolean",
+                    "choice",
+                    "asset"
+                  ]
+                },
+                "default": {
+                  "$ref": "#/properties/operations/$defs/Value"
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "type"
+              ],
+              "description": "A parameter people can set."
             },
             "SoundManifest": {
               "type": "object",
@@ -3554,47 +3556,7 @@
                 "params": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "pattern": "^[^\\s.]+$"
-                      },
-                      "name": {
-                        "type": "string"
-                      },
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "text",
-                          "number",
-                          "color",
-                          "boolean",
-                          "choice",
-                          "asset"
-                        ]
-                      },
-                      "default": {
-                        "$ref": "#/properties/operations/$defs/Value"
-                      },
-                      "min": {
-                        "type": "number"
-                      },
-                      "max": {
-                        "type": "number"
-                      },
-                      "options": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "type"
-                    ]
+                    "$ref": "#/properties/operations/$defs/ScriptParam"
                   }
                 },
                 "tags": {
@@ -3906,13 +3868,11 @@
               },
               "from": {
                 "description": "Where it starts, seconds as a string such as \"4\".",
-                "type": "string",
-                "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+                "type": "string"
               },
               "to": {
                 "description": "Where it ends, seconds as a string.",
-                "type": "string",
-                "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+                "type": "string"
               }
             },
             "required": [
@@ -3923,8 +3883,7 @@
         },
         "length": {
           "description": "How long the result is, seconds as a string.",
-          "type": "string",
-          "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+          "type": "string"
         },
         "style": {
           "description": "The look and feel, in a few words.",
@@ -3946,7 +3905,7 @@
   {
     "name": "aq_render_frames",
     "title": "Render frames",
-    "description": "Renders frames of a timeline as the export renders them, running the code of the scenes on them: what a change did to the picture shows here, and what a scene looks like before it is changed. The pictures come first. The text after them says what is wrong: errors the code threw, with file and line, and what is measured in the picture: text that overlaps other text, is cut off, off the picture, near its edge, behind a canvas, too small or faint, or in a missing font. After that come the clips on each frame, back to front, with id, name, box in world units, share of the picture, opacity and how far each goes past the edges, and the text elements of HTML scenes with their box. What is not measured, such as text over a drawing or whether it looks good, only the picture shows. A frame that cannot be rendered whole, as when the file of an asset is not on this computer or a scene does not run, gives an error with the reason and no picture.\n\ntimes gives a picture of each moment. range with count is an overview: count frames evenly spread over the range, each over its time, up to 12 in a picture. motion is up to 2 seconds frame by frame in one picture, with where each moving element is at each frame and how much of the picture changed. region is a part of the picture rendered at the full size of a picture: scenes are laid out again at that resolution, so their text stays sharp, while videos and images are scaled up. annotate draws on the picture a box with the id and name of each clip (true) or of the clips given, red where one goes past an edge. compare gives, for each time, the frame before, the frame now and a picture where the changed pixels are red, with the share of pixels that changed: \"task_start\" is the project as this task started, and a revision is the project as an earlier result of this conversation started (its rev line). size small, medium or large is 512, 1024 or 1568 pixels on the longer side; a 1024×576 picture costs about 790 tokens; without size, the size the user set. A model that cannot see pictures gets the text only. Rendering waits while the user plays or exports and while the editor page is in the background; that wait is no failure.",
+    "description": "Renders frames of a timeline as the export renders them, running the code of the scenes: what a change did to the picture, or what a scene looks like before it is changed. The text after the pictures says what is wrong: errors the code threw, with file and line, and what is measured in the picture: text that overlaps other text, is cut off, off the picture, near its edge, behind a canvas, too small or faint, or in a missing font. After that come the clips on each frame, back to front, with id, name, box in world units, share of the picture, opacity and how far each goes past the edges, and the text elements of HTML scenes with their box. What is not measured, such as text over a drawing or whether it looks good, only the picture shows. A frame that cannot be rendered whole, as without the file of an asset, gives an error with the reason and no picture.\n\ntimes gives a picture of each moment. range with count is an overview: count frames evenly spread over the range, each over its time, up to 12 in a picture. motion is up to 2 seconds frame by frame in one picture, with where each moving element is at each frame and how much of the picture changed. region is a part of the picture at the full size of a picture: scenes are drawn sharp, videos and images scaled up. annotate draws on the picture a box with the id and name of each clip (true) or of the clips given, red where one goes past an edge. compare gives, for each time, the frame before, the frame now and a picture where the changed pixels are red, with the share of pixels that changed: \"task_start\" is the project as this task started, and a revision is the project as an earlier result of this conversation started (its rev line). size small, medium or large is 512, 1024 or 1568 pixels on the longer side; a 1024×576 picture costs about 790 tokens; without size, the size the user set. A model that cannot see pictures gets the text only. Rendering waits while the user plays or exports and while the editor page is in the background; that wait is no failure.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3956,8 +3915,7 @@
           "maxItems": 8,
           "type": "array",
           "items": {
-            "type": "string",
-            "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+            "type": "string"
           }
         },
         "range": {
@@ -3965,12 +3923,10 @@
           "type": "object",
           "properties": {
             "from": {
-              "type": "string",
-              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+              "type": "string"
             },
             "to": {
-              "type": "string",
-              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+              "type": "string"
             }
           },
           "required": [
@@ -3990,12 +3946,10 @@
           "type": "object",
           "properties": {
             "from": {
-              "type": "string",
-              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+              "type": "string"
             },
             "to": {
-              "type": "string",
-              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+              "type": "string"
             }
           },
           "required": [
@@ -4089,7 +4043,7 @@
   {
     "name": "aq_audio_analyze",
     "title": "Analyze audio",
-    "description": "Mixes a part of a timeline as the export mixes it and measures it: stereo at 48 kHz, with volumes and sound transitions as set; muted tracks are not heard, and only soloed tracks where a track is soloed. Nothing is played to the user. loudness gives the integrated loudness in LUFS and the loudest 3 seconds (short-term max), as ITU-R BS.1770-4 and EBU R128 measure them, the true peak in dBTP (between samples too) and the sample peak in dBFS. For orientation: online video and streaming aim at about -14 LUFS integrated with the true peak at or below -1 dBTP; broadcast (EBU R128) at -23 LUFS. silence gives each stretch below -50 dBFS for 0.3 s or longer. clipping gives each place where samples stay at full scale for 3 samples or more, or go over it (the export cuts those), with how many samples. envelope gives where the sound is loudest, its attack (from 10% to 90% of its peak) and its decay (from the peak to 40 dB below it): check a short sound made by code with it. clip measures that clip alone over its time on the timeline, as if nothing else sounded. Times in the result are seconds on the timeline. A part where the file of an asset is not on this computer, or the code of a sound did not make it, gives an error with the reason and no numbers.",
+    "description": "Mixes a part of a timeline as the export mixes it, mute and solo included, and measures it. Nothing is played to the user. loudness gives the integrated loudness in LUFS and the loudest 3 seconds (short-term max), as EBU R128 measures them, the true peak in dBTP (between samples too) and the sample peak in dBFS. For orientation: online video and streaming aim at about -14 LUFS integrated with the true peak at or below -1 dBTP; broadcast (EBU R128) at -23 LUFS. silence gives each stretch below -50 dBFS for 0.3 s or longer. clipping gives each place where samples stay at full scale for 3 samples or more, or go over it. envelope gives where the sound is loudest, its attack (from 10% to 90% of its peak) and its decay (from the peak to 40 dB below it): check a short sound made by code with it. clip measures that clip alone over its time on the timeline, as if nothing else sounded. Times in the result are seconds on the timeline. A part that cannot be mixed whole gives an error with the reason and no numbers.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -4098,12 +4052,10 @@
           "type": "object",
           "properties": {
             "from": {
-              "type": "string",
-              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+              "type": "string"
             },
             "to": {
-              "type": "string",
-              "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+              "type": "string"
             }
           },
           "required": [
@@ -4145,6 +4097,130 @@
     "annotations": {
       "title": "Analyze audio",
       "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "aq_export",
+    "title": "Export the video",
+    "description": "Exports the video to a new file, in the exports folder of the project or in the downloads; no file is written over. Without parameters: the whole first timeline as the project has it, MP4, the sound at -14 LUFS. An export goes on by itself: a call answers once it is done, or after wait seconds with how far it is. The result gives the file, its size, length and loudness, and what to look at, with times: black, frozen or silent stretches, clipped sound, text that runs off the picture, scenes whose code failed. aq_guide howto/export has what fits which platform.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "\"start\" (default); \"status\" waits for one that runs; \"cancel\" stops it; \"check\" looks the video over the same way without a file.",
+          "type": "string",
+          "enum": [
+            "start",
+            "status",
+            "cancel",
+            "check"
+          ]
+        },
+        "preset": {
+          "description": "\"project\" (default): as it is; \"720p\" to \"4k\": the same shape at that size; \"vertical\" 1080x1920 (Douyin, Shorts), \"portrait\" 1080x1440 (Xiaohongshu), \"landscape\" 1920x1080 (Bilibili), \"square\" 1080x1080.",
+          "type": "string",
+          "enum": [
+            "project",
+            "720p",
+            "1080p",
+            "1440p",
+            "4k",
+            "landscape",
+            "vertical",
+            "portrait",
+            "square"
+          ]
+        },
+        "width": {
+          "description": "Pixels, with height; in place of a preset.",
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "height": {
+          "description": "Pixels, with width.",
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "fit": {
+          "description": "For another shape than the project's: \"crop\" (default) cuts off the sides, \"bars\" adds black, \"blur\" the picture blurred.",
+          "type": "string",
+          "enum": [
+            "crop",
+            "bars",
+            "blur"
+          ]
+        },
+        "fps": {
+          "description": "Without it, as the project.",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "quality": {
+          "description": "\"standard\" by default.",
+          "type": "string",
+          "enum": [
+            "small",
+            "standard",
+            "high"
+          ]
+        },
+        "loudness": {
+          "description": "false keeps the loudness of the mix.",
+          "type": "boolean"
+        },
+        "range": {
+          "description": "Seconds as strings; without it, the whole timeline.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "name": {
+          "description": "Of the file, without its ending; a taken one gets a number.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "timeline": {
+          "description": "Timeline id; without it, the first.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Picture format id (aq_project_status).",
+          "type": "string"
+        },
+        "export": {
+          "description": "For status and cancel: the id an earlier call gave; without it, the last one.",
+          "type": "string"
+        },
+        "wait": {
+          "description": "Seconds to wait before it answers, 0 to 45; 25 by default.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Export the video",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
       "openWorldHint": false
     }
   },

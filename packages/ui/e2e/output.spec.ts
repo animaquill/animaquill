@@ -107,7 +107,7 @@ function projectFolder(
     written.set("scenes/title/index.html", more.scene);
   }
   written.set(path, JSON.stringify(timeline));
-  const asset = { name: "测试音", kind: "audio", path: "assets/tone.wav", storage: "git" };
+  const asset = { name: "测试音", kind: "audio", path: "assets/tone.wav" };
   written.set("assets.json", JSON.stringify({ assets: { tone: asset } }));
   const root = join(mkdtempSync(join(tmpdir(), "animaquill-output-")), "项目");
   for (const [name, text] of [...written, ["assets/tone.wav", tone(heard, 0.05)] as const]) {

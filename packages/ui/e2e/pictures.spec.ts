@@ -367,10 +367,7 @@ test.describe("images that move", () => {
         project([{ file: "moving.gif", start: "0", duration: "4", more: { loop: true } }]),
       );
       await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-      await page
-        .getByRole("menu")
-        .getByRole("menuitem", { name: "导出视频…", exact: true })
-        .click();
+      await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: "导出", exact: true }).click();
       const list = page.getByRole("list", { name: "导出列表" });

@@ -2,6 +2,7 @@ import { Check, Copy, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../app/copy-text.ts";
+import { Button } from "../parts/Button.tsx";
 import { lengthText, sizeText } from "./choice.ts";
 import { IssueList } from "./IssueList.tsx";
 import type { ExportResult } from "./request.ts";
@@ -60,15 +61,21 @@ export function ExportResultView({ result }: { readonly result: ExportResult }) 
       {kind === "file" && (
         <div className={styles.actions}>
           {read && !playing && (
-            <button type="button" onClick={() => setPlaying(true)}>
-              <Play size={12} />
+            <Button
+              size="small"
+              icon={<Play size={12} aria-hidden />}
+              onClick={() => setPlaying(true)}
+            >
               {t("export.done.play")}
-            </button>
+            </Button>
           )}
-          <button type="button" onClick={() => void copyText(path).then((went) => setCopied(went))}>
-            {copied ? <Check size={12} /> : <Copy size={12} />}
+          <Button
+            size="small"
+            icon={copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+            onClick={() => void copyText(path).then((went) => setCopied(went))}
+          >
             {t(copied ? "export.done.copied" : "export.done.copy")}
-          </button>
+          </Button>
         </div>
       )}
     </div>

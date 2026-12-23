@@ -527,7 +527,7 @@ test.describe("a video", () => {
       projectFolder(4, [movingSquare(1, "first"), { ...movingSquare(1, "second"), start: "2" }]),
     );
     await clickClip(page, 1);
-    await startExport(page, { 范围: "选中的片段，0:02/00 – 0:03/00" });
+    await startExport(page, { 范围: "选中的片段，0:02/00 – 0:03/00，长 0:01/00" });
     await exported(page);
     const facts = await factsOf((await savedFile(page)) as Buffer);
     expect(facts.frames).toBe(30);
@@ -549,7 +549,7 @@ test.describe("a video", () => {
     expect(await chosen()).toBe("整条时间轴");
     await expect(range.getByRole("option")).toHaveText([
       "整条时间轴",
-      "选中的片段，0:02/00 – 0:03/00",
+      "选中的片段，0:02/00 – 0:03/00，长 0:01/00",
     ]);
     await page.keyboard.press("Escape");
 
@@ -562,7 +562,7 @@ test.describe("a video", () => {
     await page.keyboard.press("KeyO");
     await openExport(page);
     await expect(range).toBeVisible();
-    expect(await chosen()).toBe("入点到出点，0:01/00 – 0:02/15");
+    expect(await chosen()).toBe("入点到出点，0:01/00 – 0:02/15，长 0:01/15");
     await goExport(page);
     await exported(page);
     const facts = await factsOf((await savedFile(page)) as Buffer);
@@ -975,7 +975,7 @@ test.describe("a video with a scene", () => {
     await expect(tab(page, "preview")).toBeVisible();
     // The timeline is longer than the clip, which is all there is to see.
     await clickClip(page, 0);
-    await startExport(page, { 范围: "选中的片段，0:00/00 – 0:02/00" });
+    await startExport(page, { 范围: "选中的片段，0:00/00 – 0:02/00，长 0:02/00" });
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const facts = await factsOf(file);
@@ -2019,7 +2019,7 @@ test.describe("a scene that keeps its own state, after a crash", () => {
     );
     await openAnyway(page);
     await clickClip(page, 0);
-    await startExport(page, { 范围: "选中的片段，0:00/00 – 0:20/00" });
+    await startExport(page, { 范围: "选中的片段，0:00/00 – 0:20/00，长 0:20/00" });
     await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(60);
     const address = page.url();
     const again = await page.context().newPage();
@@ -2093,7 +2093,7 @@ test.describe("cuts and encoders", () => {
     await showTab(page, "timeline");
     await clickClip(page, 0);
     await page.keyboard.press("Control+a");
-    await startExport(page, { 范围: "选中的片段，0:00/01 – 0:01/00" });
+    await startExport(page, { 范围: "选中的片段，0:00/01 – 0:01/00，长 0:00/29" });
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const facts = await factsOf(file);

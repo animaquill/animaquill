@@ -24,7 +24,7 @@ Changes properties of clips: values that can change over time with keyframes, su
 Shape: property.edit {timeline, edits:[PropertyEdit]}
 
 Parameters:
-- timeline (string, required): Timeline id (aq_project_status).
+- timeline (string, required): Timeline id.
 - edits (list of PropertyEdit, topic "types/PropertyEdit", required): Each {"owner":{"clip":id}, {"track":id} or {"master":true},"path",…,"op"}: "set" a value or keyframes, "clear", "write" at a time, or "setKey", "removeKey", "moveKey", "putKeys", "setInterp", "setExtend", "setNoise", "retimeKeys".
 
 Result: "changed:" has a line for each object it changed.
@@ -60,6 +60,7 @@ howto/frames — seeing the picture: aq_render_frames, what its list measures, r
 howto/notes — notes: what the user points at and asks for, answering one, and asking the user
 howto/mixing — mixing: the way sound goes, the effects of sound and their parameters, the master
 howto/sound — hearing the sound: aq_audio_analyze, what each measure means, a sound made by code
+howto/export — exporting: aq_export, which preset fits where, looking a video over before it goes out
 
 Operations of aq_edit (each page: what it does, parameters and the fields inside them, result, errors, examples):
 ops/project.rename — renames the project
@@ -129,7 +130,7 @@ types/PropertyValue (also types/Value, types/Animation, types/Key, types/Handle)
 types/PropertyEdit (also types/PropertyPath) — one edit of property.edit, by op; property paths
 types/PropertyOwner (also types/PropertyEdit) — whose property an edit of property.edit is about: a clip, a track of sound or the master
 types/PropertyRename — one rename of property.rename: a property, or all under a path
-types/SceneManifest (also types/SoundManifest) — the manifest of a scene (scene.json) or a sound (sound.json): entry, runtime, params
+types/SceneManifest (also types/SoundManifest, types/ScriptParam) — the manifest of a scene (scene.json) or a sound (sound.json): entry, runtime, params
 
 The project format (in Chinese; Chinese words find them too, such as 关键帧 for keyframe):
 format/目录结构 — folder layout (目录结构)

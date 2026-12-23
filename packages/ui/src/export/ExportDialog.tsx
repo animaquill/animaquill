@@ -3,7 +3,6 @@ import { ChevronRight, Plus, TriangleAlert, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,6 +12,13 @@ import {
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import host from "../app/DialogHost.module.css";
+import { Button, IconButton } from "../parts/Button.tsx";
+import { NumberField } from "../parts/NumberField.tsx";
+import { plainScale } from "../parts/number-entry.ts";
+import { Select } from "../parts/Select.tsx";
+import { Slider } from "../parts/Slider.tsx";
+import { Checkbox } from "../parts/Switch.tsx";
+import { TextField } from "../parts/TextField.tsx";
 import { formatTimecode } from "../timeline/frames.ts";
 import type { DialogRequest } from "../workbench/dialogs.ts";
 import {
@@ -38,6 +44,7 @@ const PLAIN = { interpolation: { escapeValue: false } };
 const STAGE: Size = { width: 376, height: 236 };
 const SHARP = 2;
 const COVER: Size = { width: 72, height: 40 };
+const MEGABITS = plainScale({ min: MIN_MEGABITS, max: MAX_MEGABITS, step: 0.5 });
 const FITS: readonly OutputFit[] = ["crop", "bars", "blur"];
 
 /** Where a video of a shape goes, as people know the places. */
@@ -177,38 +184,37 @@ function Cards({ setup }: { readonly setup: ExportSetup }) {
               <span className={styles.cardUse}>{t(`export.setup.use.${audienceOf(size)}`)}</span>
             </button>
             {remove && (
-              <button
-                type="button"
+              <IconButton
+                size="small"
                 className={styles.cardRemove}
-                aria-label={t("export.setup.removePreset", { name: label, ...PLAIN })}
+                label={t("export.setup.removePreset", { name: label, ...PLAIN })}
                 onClick={remove}
               >
-                <X size={11} />
-              </button>
+                <X size={11} aria-hidden />
+              </IconButton>
             )}
           </span>
         ))}
       </div>
       {canSave &&
         (naming === undefined ? (
-          <button
-            type="button"
-            className={styles.addPreset}
+          <Button
+            kind="bare"
+            icon={<Plus size={13} aria-hidden />}
             onClick={() => setNaming(`${choice.width}×${choice.height}`)}
           >
-            <Plus size={13} />
             {t("export.setup.addPreset")}
-          </button>
+          </Button>
         ) : (
-          <input
+          <TextField
             className={styles.presetName}
-            aria-label={t("export.setup.presetName")}
+            label={t("export.setup.presetName")}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- it takes the place of the button that was pressed
             autoFocus
             value={naming}
             maxLength={40}
             onFocus={(event) => event.target.select()}
-            onChange={(event) => setNaming(event.target.value)}
+            onChange={setNaming}
             onBlur={save}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -240,15 +246,15 @@ function Preview({ setup }: { readonly setup: ExportSetup }) {
         {!picture && <span className={styles.waiting} />}
       </div>
       <div className={styles.scrub}>
-        <input
-          type="range"
-          aria-label={t("export.setup.moment")}
-          aria-valuetext={time}
+        <Slider
+          label={t("export.setup.moment")}
+          text={time}
           min={Math.round(from * rate.fps)}
           max={Math.max(Math.round(to * rate.fps), Math.round(from * rate.fps))}
           step={1}
           value={Math.round(at * rate.fps)}
-          onChange={(event) => setup.seek(Number(event.target.value) / rate.fps)}
+          onPreview={(frame) => setup.seek(frame / rate.fps)}
+          onCommit={(frame) => setup.seek(frame / rate.fps)}
         />
         <span className={styles.time}>{time}</span>
       </div>
@@ -297,7 +303,6 @@ function CoverThumb({ image }: { readonly image: Blob }) {
 
 function Fields({ setup }: { readonly setup: ExportSetup }) {
   const { t } = useTranslation();
-  const id = useId();
   const snapshot = useSyncExternalStore(setup.subscribe, setup.getSnapshot);
   const { choice, name, place, folder, range, encoding, cover, coverFile } = snapshot;
   const { rate } = setup;
@@ -310,7 +315,6 @@ function Fields({ setup }: { readonly setup: ExportSetup }) {
     if (each === "folder" && folder) return folder.name;
     return t(`export.setup.place.${each}`);
   };
-  const isCustom = typeof choice.quality === "number";
   const megabits = (bits: number) => Number((bits / 1e6).toFixed(1));
   const standard = megabits(
     bitrateFor(
@@ -320,136 +324,115 @@ function Fields({ setup }: { readonly setup: ExportSetup }) {
   );
   return (
     <div className={styles.fields}>
-      <label htmlFor={`${id}-name`}>{t("export.setup.name")}</label>
-      <span className={styles.name}>
-        <input
-          id={`${id}-name`}
+      <span aria-hidden="true">{t("export.setup.name")}</span>
+      <span className={styles.pair}>
+        <TextField
+          label={t("export.setup.name")}
           value={name}
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(event) => setup.rename(event.target.value)}
+          onChange={(to) => setup.rename(to)}
         />
         <span className={styles.ending}>{ending}</span>
       </span>
 
-      <label htmlFor={`${id}-place`}>{t("export.setup.placeLabel")}</label>
+      <span aria-hidden="true">{t("export.setup.placeLabel")}</span>
       <span className={styles.pair}>
-        <select
-          id={`${id}-place`}
+        <Select
+          className={styles.list}
+          label={t("export.setup.placeLabel")}
           value={place}
-          onChange={(event) => void setup.choosePlace(event.target.value as PlaceId)}
-        >
-          {setup.places.map((each) => (
-            <option key={each} value={each}>
-              {placeLabel(each)}
-            </option>
-          ))}
-        </select>
+          options={setup.places.map((each) => ({ id: each, label: placeLabel(each) }))}
+          onChange={(each) => void setup.choosePlace(each)}
+        />
         {place === "folder" && (
-          <button type="button" className={styles.small} onClick={() => void setup.chooseFolder()}>
+          <Button onClick={() => void setup.chooseFolder()}>
             {t("export.setup.changeFolder")}
-          </button>
+          </Button>
         )}
       </span>
 
-      <label htmlFor={`${id}-size`}>{t("export.setup.resolution")}</label>
+      <span aria-hidden="true">{t("export.setup.resolution")}</span>
       <span className={styles.pair}>
-        <select
-          id={`${id}-size`}
+        <Select
+          className={styles.list}
+          label={t("export.setup.resolution")}
           value={`${choice.width}x${choice.height}`}
-          onChange={(event) => {
-            const [width = 0, height = 0] = event.target.value.split("x").map(Number);
+          options={setup.resolutions.map(({ width, height }) => ({
+            id: `${width}x${height}`,
+            label: `${width}×${height}`,
+          }))}
+          onChange={(size) => {
+            const [width = 0, height = 0] = size.split("x").map(Number);
             setup.choose({ width, height });
           }}
-        >
-          {setup.resolutions.map(({ width, height }) => (
-            <option key={`${width}x${height}`} value={`${width}x${height}`}>
-              {`${width}×${height}`}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={t("export.setup.rate")}
+        />
+        <Select
+          className={styles.list}
+          label={t("export.setup.rate")}
           value={choice.fps}
-          onChange={(event) =>
-            isRate(event.target.value) && setup.choose({ fps: event.target.value })
-          }
-        >
-          {ratesFor(setup.format.fps).map((fps) => (
-            <option key={fps} value={fps}>
-              {t("export.setup.fps", { fps: Number(rateOf(fps).toFixed(3)) })}
-            </option>
-          ))}
-        </select>
+          options={ratesFor(setup.format.fps).map((fps) => ({
+            id: fps,
+            label: t("export.setup.fps", { fps: Number(rateOf(fps).toFixed(3)) }),
+          }))}
+          onChange={(fps) => isRate(fps) && setup.choose({ fps })}
+        />
       </span>
 
-      <label htmlFor={`${id}-quality`}>{t("export.setup.quality")}</label>
+      <span aria-hidden="true">{t("export.setup.quality")}</span>
       <span className={styles.pair}>
-        <select
-          id={`${id}-quality`}
-          value={isCustom ? "custom" : choice.quality}
-          onChange={({ target: { value } }) =>
+        <Select
+          className={styles.list}
+          label={t("export.setup.quality")}
+          value={typeof choice.quality === "number" ? "custom" : choice.quality}
+          options={[...QUALITIES.toReversed(), "custom" as const].map((each) => ({
+            id: each,
+            label: t(`export.setup.qualities.${each}`),
+          }))}
+          onChange={(each) =>
             setup.choose({
               quality:
-                QUALITIES.find((each) => each === value) ??
-                Math.min(Math.max(standard, MIN_MEGABITS), MAX_MEGABITS),
+                each === "custom" ? Math.min(Math.max(standard, MIN_MEGABITS), MAX_MEGABITS) : each,
             })
           }
-        >
-          {QUALITIES.toReversed().map((each) => (
-            <option key={each} value={each}>
-              {t(`export.setup.qualities.${each}`)}
-            </option>
-          ))}
-          <option value="custom">{t("export.setup.qualities.custom")}</option>
-        </select>
-        {isCustom && (
+        />
+        {typeof choice.quality === "number" && (
           <span className={styles.rate}>
-            <input
-              type="number"
-              aria-label={t("export.setup.bitrate")}
-              min={MIN_MEGABITS}
-              max={MAX_MEGABITS}
-              step={0.5}
+            <NumberField
+              label={t("export.setup.bitrate")}
+              scale={MEGABITS}
               value={choice.quality}
-              onChange={(event) => {
-                const quality = event.target.valueAsNumber;
-                if (quality >= MIN_MEGABITS && quality <= MAX_MEGABITS) setup.choose({ quality });
-              }}
+              onCommit={(quality) => setup.choose({ quality })}
             />
             Mbps
           </span>
         )}
       </span>
 
-      <label htmlFor={`${id}-range`}>{t("export.setup.range")}</label>
-      <select
-        id={`${id}-range`}
+      <span aria-hidden="true">{t("export.setup.range")}</span>
+      <Select
+        className={styles.list}
+        label={t("export.setup.range")}
         value={range.id}
-        onChange={(event) => setup.chooseRange(event.target.value)}
-      >
-        {setup.ranges.map((each) => (
-          <option key={each.id} value={each.id}>
-            {t(`export.setup.ranges.${each.id}`, { from: time(each.from), to: time(each.to) })}
-          </option>
-        ))}
-      </select>
+        options={setup.ranges.map((each) => ({
+          id: each.id,
+          label: t(`export.setup.ranges.${each.id}`, {
+            from: time(each.from),
+            to: time(each.to),
+            length: time(each.to - each.from),
+          }),
+        }))}
+        onChange={(each) => setup.chooseRange(each)}
+      />
 
       {setup.audible && (
         <>
-          <span>{t("export.setup.sound")}</span>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={choice.loudness}
-              onChange={(event) => setup.choose({ loudness: event.target.checked })}
-            />
+          <span aria-hidden="true">{t("export.setup.sound")}</span>
+          <Checkbox checked={choice.loudness} onChange={(loudness) => setup.choose({ loudness })}>
             {t("export.setup.loudness")}
-          </label>
+          </Checkbox>
         </>
       )}
 
-      <span>{t("export.setup.cover")}</span>
+      <span aria-hidden="true">{t("export.setup.cover")}</span>
       <span className={styles.cover}>
         {cover?.kind === "image" && <CoverThumb image={cover.image} />}
         {cover?.kind === "frame" && (
@@ -465,36 +448,20 @@ function Fields({ setup }: { readonly setup: ExportSetup }) {
         )}
         {cover ? (
           <>
-            <button
-              type="button"
-              className={styles.icon}
-              aria-label={t("export.setup.dropCover")}
-              onClick={() => setup.dropCover()}
-            >
-              <X size={13} />
-            </button>
-            <label className={styles.check}>
-              <input
-                type="checkbox"
-                checked={coverFile}
-                onChange={(event) => setup.set({ coverFile: event.target.checked })}
-              />
+            <IconButton label={t("export.setup.dropCover")} onClick={() => setup.dropCover()}>
+              <X size={13} aria-hidden />
+            </IconButton>
+            <Checkbox checked={coverFile} onChange={(on) => setup.set({ coverFile: on })}>
               {t("export.setup.coverFile")}
-            </label>
+            </Checkbox>
           </>
         ) : (
           <>
-            <button type="button" className={styles.small} onClick={() => setup.coverFromFrame()}>
-              {t("export.setup.coverFrame")}
-            </button>
+            <Button onClick={() => setup.coverFromFrame()}>{t("export.setup.coverFrame")}</Button>
             {setup.canChooseImage && (
-              <button
-                type="button"
-                className={styles.small}
-                onClick={() => void setup.coverFromImage()}
-              >
+              <Button onClick={() => void setup.coverFromImage()}>
                 {t("export.setup.coverImage")}
-              </button>
+              </Button>
             )}
           </>
         )}
@@ -529,24 +496,14 @@ function More({ setup }: { readonly setup: ExportSetup }) {
         </p>
       )}
       {setup.windows && setup.waiting === 0 && (
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={ownWindow}
-            onChange={(event) => setup.set({ ownWindow: event.target.checked })}
-          />
+        <Checkbox checked={ownWindow} onChange={(on) => setup.set({ ownWindow: on })}>
           {t("export.setup.ownWindow")}
-        </label>
+        </Checkbox>
       )}
       {setup.cardFailed && (
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={retryCard}
-            onChange={(event) => setup.retryCard(event.target.checked)}
-          />
+        <Checkbox checked={retryCard} onChange={(on) => setup.retryCard(on)}>
           {t("export.setup.retryCard")}
-        </label>
+        </Checkbox>
       )}
     </div>
   );
@@ -601,6 +558,10 @@ export function ExportDialog({ request }: { readonly request: ExportRequestShown
         event.preventDefault();
         dismiss();
       }}
+      // An Escape the browser does not let the page stop closes it by itself: as any other.
+      onClose={(event) => {
+        if (event.currentTarget.isConnected && !event.currentTarget.open) dismiss();
+      }}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) dismiss();
       }}
@@ -621,16 +582,16 @@ export function ExportDialog({ request }: { readonly request: ExportRequestShown
             <Preview setup={setup} />
             <div className={styles.side}>
               <Fields setup={setup} />
-              <button
-                type="button"
+              <Button
+                kind="bare"
                 className={styles.moreButton}
+                icon={<ChevronRight size={13} aria-hidden />}
                 aria-expanded={open}
                 aria-controls="export-more"
                 onClick={() => setOpen(!open)}
               >
-                <ChevronRight size={13} />
                 {t("export.setup.more")}
-              </button>
+              </Button>
               {open && <More setup={setup} />}
             </div>
           </div>
@@ -643,34 +604,24 @@ export function ExportDialog({ request }: { readonly request: ExportRequestShown
               {moreIssues > 0 && ` ${t("export.setup.moreIssues", { count: moreIssues })}`}
             </span>
             {issue.go && (
-              <button
-                type="button"
-                className={styles.small}
+              <Button
+                size="small"
                 onClick={() => {
                   dismiss();
                   issue.go?.();
                 }}
               >
                 {t("export.setup.goThere")}
-              </button>
+              </Button>
             )}
           </div>
         )}
         <div className={styles.foot}>
           <output className={styles.summary}>{summary}</output>
-          <div className={host.buttons}>
-            <button type="button" onClick={dismiss}>
-              {t("dialog.cancel")}
-            </button>
-            <button
-              ref={confirm}
-              type="submit"
-              className={host.primary}
-              disabled={!checking && !encoding}
-            >
-              {t(setup.waiting > 0 ? "export.queue.add" : "export.video.start")}
-            </button>
-          </div>
+          <Button onClick={dismiss}>{t("dialog.cancel")}</Button>
+          <Button ref={confirm} submit kind="primary" disabled={!checking && !encoding}>
+            {t(setup.waiting > 0 ? "export.queue.add" : "export.video.start")}
+          </Button>
         </div>
       </form>
     </dialog>

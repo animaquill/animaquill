@@ -59,7 +59,7 @@ test("export asks how, and Escape gives the focus back", async ({ page }) => {
   const button = bar(page).getByTestId("title-export");
   await button.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "导出视频" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "导出" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(button).toBeFocused();
