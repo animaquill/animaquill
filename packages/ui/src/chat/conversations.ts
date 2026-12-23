@@ -1,7 +1,7 @@
 import type { ChatEntry } from "@animaquill/agent";
 import { plainOf } from "./refs.ts";
 import type { SavedChatSummary } from "@animaquill/host";
-import { summaryOf } from "./summary.ts";
+import { placesOf, summaryOf } from "./summary.ts";
 import { groupsOf } from "./turns.ts";
 
 /**
@@ -54,7 +54,7 @@ export function byDay<T extends Pick<SavedChatSummary, "updatedAt">>(
 
 /** How many places AI changed in a conversation: what the card of each turn says, added up. */
 export function changesIn(entries: readonly ChatEntry[]): number {
-  return groupsOf(entries).reduce((sum, turn) => sum + summaryOf(turn.entries).changes.length, 0);
+  return groupsOf(entries).reduce((sum, turn) => sum + placesOf(summaryOf(turn.entries)), 0);
 }
 
 /**

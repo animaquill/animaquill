@@ -12,6 +12,13 @@
 - 第一轮后用同一个模型起短标题（`askModel`，设置 `autoTitle`，用户改过名的不再改）。浏览器测试的 `addAnthropic` 会关掉它（`noAutoTitle`），因为它会给假服务多发一个请求。
 - 页面在后台时任务结束或 AI 提问，发浏览器通知、标题前加“●”（`Workbench.attention`）。
 
+## 改动卡和撤销
+
+- 一轮改了什么由工具说（`summary.ts` 的 `summaryOf`），`change-rows.ts` 的 `rowsOf` 把它并成行，再从撤销记录（`ProjectStore.partsOf`）补上每行、每个属性现在在不在、能不能单独退。切割算一处，只为腾地方变长的段落不算。
+- “改了 N 处”只有这一种数法（`tallyOf`，要改的数用 `placesOf`）：改动卡、状态栏、操作历史、提示、工作过程、回到这一轮都从 `Workbench.changes`（`AiChanges`）取，别另外数。
+- 字段名和值的说法在 `change-value.ts`，一行的字和读屏的一句话在 `change-line.ts`，界面是 `ChangeRows.tsx`（改动卡、要你允许的卡、操作历史共用）。
+- Ctrl+Z 走 `workbench/latest.ts`（`LatestSteps`）：自己的和这个窗口里 AI 的按先后一起退，文件夹来的和别的窗口的不算。退的是 AI 才提示。
+
 ## 输入框（`ChatInput.tsx`）
 
 - 是 `contenteditable="plaintext-only"`，值是文字加 Markdown 链接。插入的时间、选中的对象、代码行是不可拆的块，存和发给 AI 的写法是 `[标签](aq://…)`：地址的读写在 `@animaquill/tools` 的 `address.ts`，块和链接的互转在 `refs.ts`。

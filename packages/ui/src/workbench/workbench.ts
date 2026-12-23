@@ -1,30 +1,4 @@
-import {
-  clipOffset,
-  clipStart,
-  entryOf,
-  INSTRUCTIONS_FILE,
-  INSTRUCTIONS_START,
-  ProjectStore,
-  aiTask,
-  buildRenderPlan,
-  clipEnd,
-  sceneSourceOf,
-  startingFiles,
-  withId,
-  type ClipState,
-  type ObjectRef,
-  type OperationCall,
-  type Origin,
-  type ProjectState,
-  type UndoResult,
-  placeOfNote,
-  madeSoundsOf,
-  revisionOfFiles,
-  soundFilesOf,
-  type ProblemSet,
-  type ProjectProblem,
-  usesOf,
-} from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
   memoryChatImages,
@@ -149,7 +123,7 @@ import { SETTINGS_GROUPS, SettingsNav, type SettingsPlace } from "./settings-nav
 import { SwitchSetting } from "./switch-setting.ts";
 import { ToolActivity, toolName } from "./tool-activity.ts";
 import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
-import { keptByOf, tellTakenBack } from "./undo-text.ts";
+import { keptByOf, tellTakenBack, type KeptBy } from "./undo-text.ts";
 import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
 import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
@@ -168,6 +142,10 @@ import {
   type ImportReport as MediaReport,
 } from "../media/import-report.ts";
 import { LibraryState, placeOfResource } from "../resources/library-state.ts";
+import { operationText } from "../app/operation-text.ts";
+import { changeLine } from "../chat/change-line.ts";
+import { AiChanges } from "./ai-changes.ts";
+import { LatestSteps, type AiStep } from "./latest.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -201,6 +179,10 @@ export interface WorkbenchOptions {
 const MAX_REPORTED_CLIPS = 500;
 /** How long problems of properties wait for more changes, so that a burst of them is one look. */
 const PROPERTY_PROBLEMS_DELAY_MS = 150;
+/** What the origin of an AI task starts with, see `aiTask`. */
+const AI_PREFIX = "ai:";
+/** How much of what AI said of a step an undo names, in characters. */
+const MOST_SAID = 24;
 
 function saveReport(report: unknown, name: string): void {
   const url = URL.createObjectURL(new Blob([JSON.stringify(report, undefined, 2)]));
@@ -243,6 +225,19 @@ export class Workbench {
   readonly operations: OperationLog;
   /** Undo logs of AI tasks and batches of files, which last across reloads on this device. */
   readonly undo: UndoKeeper;
+  /** What AI tasks and batches changed, thing by thing, and where that is now. */
+  readonly changes: AiChanges;
+  /** What Ctrl+Z takes back next, of people here and of AI in this window. */
+  readonly latest: LatestSteps;
+  /** The notice about what was taken back of an origin, which goes once it is in the project again. */
+  readonly #undoNotices = new Map<Origin, number>();
+  /**
+   * What the notice about AI's work that undo took back stands for, while it is there: more of the
+   * same task joins it, and what brings it back gives all of that back.
+   */
+  #aiUndone:
+    | { readonly notice: number; readonly origin: Origin; readonly steps: readonly LatestChange[] }
+    | undefined;
   readonly properties: PropertyWriter;
   readonly keyframes: KeyframeEditor;
   /** What scenes say about where the objects of their code are, for the handles on the picture. */
@@ -710,6 +705,7 @@ export class Workbench {
       notifications: this.notifications,
       dialogs: this.dialogs,
       undo: (origin) => void this.takeBackOrigin(origin, "undo"),
+      tallyOf: (origin) => this.changes.tallyOf(origin),
       projectKey: () => this.session.getSnapshot().key,
     });
     // What the last turn of AI changed shows on the timeline until the next one, and what the
@@ -894,7 +890,23 @@ export class Workbench {
       session: this.session,
       describe: (origin) => this.#describeUndo(origin),
     });
+    this.changes = new AiChanges({
+      store: () => this.session.store,
+      entriesOf: (origin) =>
+        this.tools.batchOf(origin)
+          ? this.tools.entriesOf(origin)
+          : origin.startsWith(AI_PREFIX)
+            ? this.chat.entriesOf(origin.slice(AI_PREFIX.length))
+            : [],
+    });
     this.operations = new OperationLog(this.session, this.undo);
+    this.latest = new LatestSteps({
+      session: this.session,
+      trials: this.trials,
+      takeBack: (origins, direction) => this.undo.takeBackLatest(origins, direction),
+      toldOwn: (result) => this.tellUndo(result),
+      toldAi: (step) => this.#tellAiStep(step),
+    });
     this.properties = new PropertyWriter(
       this.session,
       this.timeline,
@@ -3614,12 +3626,6 @@ export class Workbench {
     });
   }
 
-  #stepThroughHistory(step: (store: ProjectStore) => UndoResult): void {
-    const { store } = this.session;
-    if (!store) return;
-    this.tellUndo(step(store));
-  }
-
   /** What taking back or doing again came to, when there is something to say about it. */
   tellUndo(result: UndoResult): void {
     const message = this.#undoMessage(result);
@@ -3635,24 +3641,29 @@ export class Workbench {
   }
 
   /**
-   * Takes back what people did here, one step after the other as undo does, up to and with
-   * `operation`. What is tried out goes back in between where it came in, as with undo. Stops at
-   * the first step that is kept from going back, and says why.
+   * Goes back to before `operation`, one step after the other as undo does: what people did here
+   * since then, what AI did in between, and what is tried out where it came in. Stops at the first
+   * step of their own that is kept from going back, and says why.
    */
-  undoTo(operation: Operation): string | undefined {
+  async undoTo(operation: Operation): Promise<string | undefined> {
     const { store } = this.session;
     if (!store || !this.operations.canUndoTo(operation)) return undefined;
-    // Each round takes one step, of the store or of what is tried out, and there are only so many.
+    // Each round takes one step, of the project or of what is tried out, and there are so many.
     for (let round = 0; round < 2000 && store.lastStep >= operation.step; round++) {
-      if (this.trials.undoesFirst) {
-        this.trials.undo();
+      const before = this.latest.next("undo");
+      if (!before) break;
+      if (before.kind !== "own") {
+        await this.latest.go("undo");
+        const after = this.latest.next("undo");
+        const isStuck =
+          before.kind === "ai" && after?.kind === "ai" && after.change.step === before.change.step;
+        if (this.session.store !== store || isStuck) break;
         continue;
       }
-      const before = store.lastStep;
-      const result = store.undo();
-      const message = this.#undoMessage(result);
+      const { lastStep } = store;
+      const message = this.#undoMessage(store.undo());
       if (message !== undefined) return message;
-      if (store.lastStep === before) break;
+      if (store.lastStep === lastStep) break;
     }
     return undefined;
   }
@@ -3690,57 +3701,186 @@ export class Workbench {
       const folder = this.projectFolders?.undoBatch(origin, this.undo.aboutOf(origin)?.files);
       if (folder) return folder;
     }
+    const isRest = this.changes.rowsOf(origin).some(({ place }) => place && place.state !== "in");
     const result = await this.undo.takeBack(origin, direction);
     if (!result) return undefined;
-    if (direction === "undo" && result.ok) this.tools.undone(origin);
-    this.#tellTakenBack(origin, direction, store, result);
+    this.#followUndo(origin);
+    if (!result.ok) {
+      this.tellUndo(result);
+      return result;
+    }
+    const paths = result.patches.map(({ path }) => path);
+    this.#tellTakenBack(origin, direction, store, result, { isRest }, () =>
+      // The rest comes back as the rest: what had gone before on its own stays gone.
+      isRest ? this.takeBackPart(origin, paths, "redo") : this.takeBackOrigin(origin, "redo"),
+    );
     return result;
   }
 
   /**
-   * What taking back all of an origin came to: how many places went back, and how many stayed
-   * because they were changed since, with the way to see which, and to do it again.
+   * Takes back one thing of an AI task or a batch, or does it again, as the row of its card says.
+   * That shows in the row itself: people only hear of what did not go.
+   */
+  async takeBackPart(
+    origin: Origin,
+    which: readonly Path[],
+    direction: "undo" | "redo",
+  ): Promise<void> {
+    const result = await this.undo.takeBackPart(origin, which, direction);
+    if (!result) return;
+    this.#followUndo(origin);
+    if (!result.ok) this.tellUndo(result);
+  }
+
+  /** The marks, notices and numbers of a task follow what was taken back of it, or came again. */
+  #followUndo(origin: Origin): void {
+    if (this.tools.batchOf(origin)) this.tools.followUndo(origin);
+    else if (origin.startsWith(AI_PREFIX)) {
+      this.chat.followUndo(origin.slice(AI_PREFIX.length));
+    }
+    const notice = this.#undoNotices.get(origin);
+    const isBack = this.changes.rowsOf(origin).every(({ place }) => place?.state === "in");
+    if (notice !== undefined && isBack) this.notifications.dismiss(notice);
+  }
+
+  /** What an AI step is called: "AI 的「标题上移」", in the words AI had for it. */
+  #aiStepText({ origin, changes }: LatestChange, direction: "undo" | "redo", more = 0): string {
+    const { t } = this;
+    const written = changes.map(({ patch, inverse }) => (direction === "undo" ? patch : inverse));
+    const state = this.session.store?.getState();
+    const [first, ...others] = this.changes.rowsAt(
+      origin,
+      written.map(({ path }) => path),
+    );
+    const row = this.changes.rowsOf(origin).find(({ key }) => key === first);
+    const said =
+      this.changes.saidOf(origin, written) ??
+      (row && changeLine(t, row.change, state, true, row.pieces.length));
+    const batch = this.tools.batchOf(origin);
+    const who = batch ? toolName(t, batch.client) : t("edit.ai");
+    if (said === undefined) return t("edit.aiSome", { who });
+    const letters = [...said.replace(/[。.]$/, "")];
+    const what =
+      letters.length > MOST_SAID
+        ? `${letters.slice(0, MOST_SAID - 1).join("")}…`
+        : letters.join("");
+    const isTold = this.changes.saidOf(origin, written) !== undefined;
+    const count = more > 0 ? more + 1 : isTold ? 1 : others.length + 1;
+    return t(more > 0 ? "edit.aiSteps" : count > 1 ? "edit.aiPlaces" : "edit.aiStep", {
+      who,
+      what,
+      count,
+      interpolation: { escapeValue: false },
+    });
+  }
+
+  /** What undo or redo is about now, for the menu, the buttons and the command palette. */
+  #nextStepText(direction: "undo" | "redo"): string | undefined {
+    const next = this.latest.next(direction);
+    if (!next) return undefined;
+    if (next.kind === "trial") return this.t("edit.trial");
+    if (next.kind === "ai") return this.#aiStepText(next.change, direction);
+    const operation = this.operations.ofStep(next.change.step);
+    return operation && operationText(this.t, operation);
+  }
+
+  /** Undo took back what AI did last, or redo did it again: people hear what that was. */
+  #tellAiStep({ direction, change, result }: AiStep): void {
+    const { store } = this.session;
+    if (!store) return;
+    const { origin } = change;
+    this.#followUndo(origin);
+    const said = this.#aiUndone;
+    const shown = said && this.notifications.has(said.notice) ? said : undefined;
+    if (direction === "redo") this.#aiUndone = undefined;
+    if (!result.ok) {
+      const { obstacle } = result.error;
+      if (!obstacle) this.tellUndo(result);
+      else {
+        this.notifications.push(
+          this.t(obstacle === "inUse" ? "notice.undoBlocked.aiInUse" : "notice.undoBlocked.ai", {
+            what: this.#aiStepText(change, direction),
+            interpolation: { escapeValue: false },
+          }),
+        );
+      }
+      return;
+    }
+    const before = direction === "undo" && shown?.origin === origin ? shown.steps : [];
+    const steps = [change, ...before];
+    const what = this.#aiStepText(change, direction, before.length);
+    const paths = steps.flatMap(({ changes }) => changes.map(({ patch }) => patch.path));
+    const notice = this.#tellTakenBack(origin, direction, store, result, { what }, () =>
+      this.takeBackPart(origin, paths, "redo"),
+    );
+    this.#aiUndone = notice === undefined ? undefined : { notice, origin, steps };
+  }
+
+  /**
+   * What taking back came to: what or how many places went back, and how many stayed because they
+   * were changed since, with the way to see which, and to do it again.
    */
   #tellTakenBack(
     origin: Origin,
     direction: "undo" | "redo",
     store: ProjectStore,
-    result: UndoResult,
-  ): void {
-    if (!result.ok) {
-      this.tellUndo(result);
-      return;
-    }
-    tellTakenBack(
+    result: UndoResult & { readonly ok: true },
+    { what: step, isRest }: { readonly what?: string; readonly isRest?: boolean },
+    again: () => Promise<unknown>,
+  ): number | undefined {
+    const rowsAt = (paths: readonly Path[]) => {
+      const rows = this.changes.rowsAt(origin, paths);
+      // A batch of files, or a task nobody told the changes of: its objects.
+      return rows.length > 0 ? rows : paths.map((path) => objectKey(objectOfPath(path)));
+    };
+    const kept = new Set(rowsAt(result.kept));
+    const went = new Set(rowsAt(result.patches.map(({ path }) => path)));
+    const said = this.#undoNotices.get(origin);
+    const goesOn = step !== undefined && said !== undefined && said === this.#aiUndone?.notice;
+    if (said !== undefined && !goesOn) this.notifications.dismiss(said);
+    this.#undoNotices.delete(origin);
+    const notice = tellTakenBack(
       this,
       store.getState(),
       {
         direction,
-        paths: result.patches.map(({ path }) => path),
+        ...(step !== undefined && { what: step }),
+        ...(isRest && { isRest }),
+        count: [...went].filter((key) => !kept.has(key)).length,
         kept: result.kept,
+        keptCount: kept.size,
         obstacle: result.obstacle,
-        keptBy: keptByOf(store.keptChanges(), origin, result.kept, (by) => {
-          if (!by.startsWith("ai:")) return undefined;
-          const batch = this.tools.batchOf(by);
-          if (batch) return toolName(this.t, batch.client);
-          const chat = this.chat.chatOfTask(by.slice("ai:".length));
-          return chat ? chat.title || this.t("chat.untitled") : undefined;
-        }),
+        keptBy: this.keptByOf(origin, result.kept),
       },
-      () => void this.takeBackOrigin(origin, "redo"),
+      () => void again(),
+      goesOn ? said : undefined,
     );
+    if (direction === "undo" && notice !== undefined) this.#undoNotices.set(origin, notice);
+    return notice;
+  }
+
+  /** Who changed places of an origin since, by their name where that is known, see `keptByOf`. */
+  keptByOf(origin: Origin, paths: readonly Path[]): KeptBy | undefined {
+    return keptByOf(this.session.store?.keptChanges() ?? [], origin, paths, (by) => {
+      if (!by.startsWith(AI_PREFIX)) return undefined;
+      const batch = this.tools.batchOf(by);
+      if (batch) return toolName(this.t, batch.client);
+      const chat = this.chat.chatOfTask(by.slice(AI_PREFIX.length));
+      return chat ? chat.title || this.t("chat.untitled") : undefined;
+    });
   }
 
   /** What lists show of an AI task or a batch, as far as this window knows it now. */
   #describeUndo(origin: Origin): Partial<UndoAbout> {
     const operation = this.operations?.getSnapshot().find((each) => each.origin === origin);
     const about: { -readonly [K in keyof UndoAbout]?: UndoAbout[K] } = {};
-    if (operation) about.count = operation.count;
+    const tally = this.changes.tallyOf(origin);
+    if (tally) about.count = tally.count;
+    else if (operation) about.count = operation.count;
     // A batch of an AI tool on this computer, see `BridgeExecutor`.
     const batch = this.tools.batchOf(origin);
     if (batch) {
       about.tool = toolName(this.t, batch.client);
-      about.count = batch.changes.length;
       about.from = batch.startedAt;
     } else if (origin.startsWith("ai:")) {
       const label = this.chat.labelOf(origin.slice("ai:".length));
@@ -3756,24 +3896,20 @@ export class Workbench {
     this.actions.register({
       id: "edit.undo",
       title: (t) => t("edit.undo"),
-      run: () => {
-        if (this.trials.undoesFirst) this.trials.undo();
-        else this.#stepThroughHistory((store) => store.undo());
-      },
+      detail: () => this.#nextStepText("undo"),
+      run: () => void this.latest.go("undo"),
       keys: ["mod+z"],
       menu: { name: "edit", group: "history" },
-      enabled: () => this.session.store?.canUndo === true || this.trials.canUndo,
+      enabled: () => this.latest.next("undo") !== undefined,
     });
     this.actions.register({
       id: "edit.redo",
       title: (t) => t("edit.redo"),
-      run: () => {
-        if (this.trials.redoesFirst) this.trials.redo();
-        else this.#stepThroughHistory((store) => store.redo());
-      },
+      detail: () => this.#nextStepText("redo"),
+      run: () => void this.latest.go("redo"),
       keys: ["mod+shift+z", "mod+y"],
       menu: { name: "edit", group: "history" },
-      enabled: () => this.session.store?.canRedo === true || this.trials.canRedo,
+      enabled: () => this.latest.next("redo") !== undefined,
     });
     this.actions.register({
       id: "trial.compare",

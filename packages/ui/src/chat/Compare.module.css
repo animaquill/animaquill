@@ -1,0 +1,122 @@
+/* The picture before and after in one frame, with a line between them that people drag. */
+
+.frame {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  overflow: hidden;
+  background: var(--aq-bg-stage);
+  border-radius: var(--aq-radius-control);
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.loading > * {
+  width: 40%;
+}
+
+.side {
+  position: absolute;
+  inset: 0;
+}
+
+.side[data-side="before"] {
+  clip-path: inset(0 calc(100% - var(--at)) 0 0);
+}
+
+.side[data-side="after"] {
+  clip-path: inset(0 0 0 var(--at));
+}
+
+.side img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.failed {
+  position: absolute;
+  inset: 0 50% 0 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  color: var(--aq-warning-text);
+  font-size: var(--aq-font-11);
+  line-height: 1.3;
+}
+
+.side[data-side="after"] .failed {
+  inset: 0 0 0 50%;
+}
+
+.failed svg {
+  flex: none;
+}
+
+.tag {
+  position: absolute;
+  bottom: 6px;
+  padding: 1px 6px;
+  color: var(--aq-on-picture);
+  font-size: var(--aq-font-11);
+  background: var(--aq-picture-label);
+  border-radius: var(--aq-radius-clip);
+  pointer-events: none;
+}
+
+.tag[data-side="before"] {
+  left: 6px;
+}
+
+.tag[data-side="after"] {
+  right: 6px;
+}
+
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--at);
+  width: 2px;
+  background: var(--aq-on-picture);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.edge::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 22px;
+  background: var(--aq-on-picture);
+  border-radius: var(--aq-radius-clip);
+  transform: translate(-50%, -50%);
+  content: "";
+}
+
+/* Over all of the frame: it is dragged anywhere, and only the line shows. */
+.frame .range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: pan-y;
+}
+
+.frame:has(.range:focus-visible) {
+  outline: 2px solid var(--aq-you);
+  outline-offset: 1px;
+}

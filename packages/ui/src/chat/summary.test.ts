@@ -1,6 +1,6 @@
 import type { ChatEntry } from "@animaquill/agent";
 import { describe, expect, it } from "vitest";
-import { checkWords, clipsOf, othersOfTurn, problemsOfTurn, summaryOf } from "./summary.ts";
+import { checkWords, clipsOf, othersOfTurn, problemsOfTurn, summaryOf, placesOf, saidOf } from "./summary.ts";
 
 let calls = 0;
 const edit = (data: Record<string, unknown>, name = "aq_edit", ok = true): ChatEntry => ({
@@ -54,6 +54,53 @@ describe("the summary of a turn", () => {
         fields: [{ path: "name", before: "标题", after: "B" }],
       },
     ]);
+  });
+
+  it("counts a cut as one place, and only the places among some paths", () => {
+    const clip = (id: string, change: string, more = {}) => ({
+      kind: "clip",
+      id,
+      timeline: "main",
+      change,
+      fields: [],
+      ...more,
+    });
+    const summary = summaryOf([
+      edit({
+        summary: "",
+        changes: [
+          clip("a", "changed", { fields: [{ path: "duration", before: "4", after: "2" }] }),
+          clip("a2", "added", { cutFrom: "a" }),
+          clip("b", "added"),
+        ],
+      }),
+    ]);
+    expect(placesOf(summary)).toBe(2);
+    expect(placesOf(summary, [["timelines", "main", "clips", "a2"]])).toBe(1);
+    expect(placesOf(summary, [["timelines", "main", "clips", "c"]])).toBe(0);
+    expect(placesOf(summaryOf([]), [["timelines", "main", "clips", "c"]])).toBe(1);
+  });
+
+  it("knows what AI said of the batch that left what is written", () => {
+    const named = (said: string, before: string, after: string) =>
+      edit({
+        summary: said,
+        changes: [
+          {
+            kind: "clip",
+            id: "a",
+            timeline: "main",
+            change: "changed",
+            fields: [{ path: "name", before, after }],
+          },
+        ],
+      });
+    const entries = [named("叫甲", "标题", "甲"), named("叫乙", "甲", "乙")];
+    const path = ["timelines", "main", "clips", "a", "name"];
+    expect(saidOf(entries, [{ op: "set", path, value: "甲" }])).toBe("叫甲");
+    expect(saidOf(entries, [{ op: "set", path, value: "乙" }])).toBe("叫乙");
+    const other = ["timelines", "main", "clips", "b", "name"];
+    expect(saidOf(entries, [{ op: "set", path: other, value: "乙" }])).toBeUndefined();
   });
 
   it("leaves out what the turn made and took away, what failed, and dry runs", () => {

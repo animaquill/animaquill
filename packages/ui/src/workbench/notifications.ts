@@ -80,6 +80,11 @@ export class Notifications {
     return id;
   }
 
+  /** Whether a notification is still there. */
+  has(id: number | undefined): boolean {
+    return this.#items.some((item) => item.id === id);
+  }
+
   /** Someone is reading it, with the pointer or the keyboard on it: it stays until they leave. */
   hold(id: number): void {
     // Only what goes by itself has an entry, and it has none while it is held.

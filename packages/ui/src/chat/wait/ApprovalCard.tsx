@@ -4,9 +4,10 @@ import { ShieldQuestion } from "lucide-react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
-import { ChangesView } from "../ChangeCard.tsx";
+import { rowsOf } from "../change-rows.ts";
+import { ChangeRows } from "../ChangeRows.tsx";
 import type { PendingApproval } from "../session.ts";
-import { placesOf, summaryOf } from "../summary.ts";
+import { summaryOf } from "../summary.ts";
 import { WaitCard } from "./WaitCard.tsx";
 import styles from "./wait.module.css";
 
@@ -42,6 +43,7 @@ function ApprovalCard({ pending }: { readonly pending: PendingApproval }) {
     };
     return summaryOf([told]);
   }, [id, request]);
+  const rows = useMemo(() => rowsOf(summary.changes), [summary]);
   const seen = useMemo(() => ({ before: request.before, after: request.after }), [request]);
   // Words written in the box meanwhile go as "not allowed": the card says so, and "允许" is no
   // longer the one button that stands out.
@@ -56,7 +58,7 @@ function ApprovalCard({ pending }: { readonly pending: PendingApproval }) {
     <WaitCard
       kind="approve"
       icon={<ShieldQuestion size={13} aria-hidden />}
-      title={t("chat.approve.title", { count: placesOf(summary) })}
+      title={t("chat.approve.title", { count: rows.length })}
       testId="chat-approve"
       foot={
         typing ? (
@@ -86,10 +88,9 @@ function ApprovalCard({ pending }: { readonly pending: PendingApproval }) {
         },
       ]}
     >
-      <ChangesView
-        task={task}
+      <ChangeRows
         said={summary.said}
-        changes={summary.changes}
+        rows={rows}
         seen={seen}
         origin={`${aiTask(task)}#ask#${id}`}
       />

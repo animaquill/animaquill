@@ -1,26 +1,26 @@
-import { projectFrameRate, type BeforeAfter, type Origin } from "@animaquill/core";
+import { type BeforeAfter, type Origin } from "@animaquill/core";
 import { formatAddress } from "@animaquill/tools";
-import { ToggleLeft, ToggleRight, TriangleAlert } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { LocateFixed } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
-import { Tip } from "../app/Tip.tsx";
 import { describeFailure } from "../export/words.ts";
-import { formatTimecode, frameAt, frameRate, type FrameRate } from "../timeline/frames.ts";
-import { fieldName } from "./change-line.ts";
-import { changePicturesOf, type ShownPicture, type ShownPictures } from "./change-pictures.ts";
+import { formatTimecode, frameAt } from "../timeline/frames.ts";
+import { changePicturesOf, type ShownPictures } from "./change-pictures.ts";
+import type { ChangeRow } from "./change-rows.ts";
+import { rateOf, valueWords, type About } from "./change-value.ts";
 import {
   detailOf,
   hasKeys,
   keysChart,
   keysOf,
-  shapeOf,
+  mayOpen,
+  valueOf,
   type ChangeDetail,
   type CodeDetail,
-  type FieldDetail,
   type PictureAt,
-  valueOf,
 } from "./change-detail.ts";
+import { Compare } from "./Compare.tsx";
 import { diffLines, hunksOf, type DiffHunk } from "./line-diff.ts";
 import type { TurnChange } from "./summary.ts";
 import styles from "./ChatPanel.module.css";
@@ -28,36 +28,74 @@ import styles from "./ChatPanel.module.css";
 /** How many lines of code the card shows before “all”. */
 const SHOWN_LINES = 40;
 /** The long side of the pictures before and after, in pixels. */
-const PICTURE_SIDE = 320;
+const PICTURE_SIDE = 480;
+
+/** What a row shows when it opens, and the project before and after to show it from. */
+export interface Detail {
+  readonly detail: ChangeDetail;
+  readonly seen: BeforeAfter;
+  /** There is something its line does not say already: keys, code or a picture. */
+  readonly hasMore: boolean;
+}
 
 /**
- * One line of the card of a task, opened: what it changed before and after, from the undo log of
- * the task on this device. The card asks `detailOf` first and only offers to open a line that has
- * something to show here.
+ * Works out what each row shows when it opens, by its key; nothing for one that has no more. From
+ * the undo log of the task, or from the project before and after a change that has not happened yet
+ * (`given`).
+ */
+export function useDetails(
+  origin: Origin,
+  rows: readonly ChangeRow[],
+  given?: BeforeAfter,
+): ReadonlyMap<string, Detail> {
+  const workbench = useWorkbench();
+  const { undo } = workbench;
+  const { store } = useSession();
+  // What it shows follows the project: the rest of it is as it is now. A few times a second is
+  // enough while something is dragged.
+  useSyncExternalStore(undo.subscribe, undo.getSnapshot);
+  const shown = workbench.timeline.model?.id;
+  const may = rows.some(({ change }) => mayOpen(change) !== "never");
+  const seen = given ?? (may ? store?.beforeAfterOf(origin) : undefined);
+  return useMemo(() => {
+    const found = new Map<string, Detail>();
+    if (!seen) return found;
+    for (const { key, change } of rows) {
+      if (mayOpen(change) === "never") continue;
+      const detail = detailOf(change, seen, shown);
+      if (!detail) continue;
+      const hasMore =
+        detail.code !== undefined || detail.picture !== undefined || detail.fields.some(hasKeys);
+      found.set(key, { detail, seen, hasMore });
+    }
+    return found;
+  }, [rows, seen, shown]);
+}
+
+/**
+ * A row of the card of a task, opened, under its fields: the lines of code that changed, and the
+ * picture before and after. From the undo log of the task on this device.
  */
 export function ChangeDetailView({
   origin,
   change,
   detail,
   seen,
+  isListed,
 }: {
   readonly origin: Origin;
   readonly change: TurnChange;
   readonly detail: ChangeDetail;
   readonly seen: BeforeAfter;
+  /** Its fields are listed above. Else the keys of the one it has go here. */
+  readonly isListed: boolean;
 }) {
-  const { store } = useSession();
-  const state = useProject(store);
-  const rate = useMemo(() => frameRate(state ? projectFrameRate(state.manifest) : "30"), [state]);
+  const [only] = detail.fields;
+  const keys = isListed || !only || !hasKeys(only) ? undefined : only;
+  if (!keys && !detail.code && !detail.picture) return null;
   return (
     <div className={styles.detail} data-testid="chat-change-detail">
-      {detail.fields.map((field) =>
-        hasKeys(field) ? (
-          <KeysRow key={field.path} field={field} detail={detail} rate={rate} />
-        ) : (
-          <FieldRow key={field.path} field={field} rate={rate} />
-        ),
-      )}
+      {keys && <KeysChart path={keys.path} name="" detail={detail} seen={seen} change={change} />}
       {detail.code && <CodeDiff origin={origin} code={detail.code} />}
       {detail.picture && (
         <Pictures origin={origin} change={change} at={detail.picture} seen={seen} />
@@ -67,150 +105,94 @@ export function ChangeDetailView({
 }
 
 /**
- * Works out what a line shows, or undefined: see `detailOf`. From the undo log of the task, or from
- * the project before and after a change that has not happened yet (`given`).
- */
-export function useDetail(
-  origin: Origin,
-  change: TurnChange,
-  wanted: boolean,
-  given?: BeforeAfter,
-): { readonly detail: ChangeDetail; readonly seen: BeforeAfter } | undefined {
-  const workbench = useWorkbench();
-  const { store } = useSession();
-  // What it shows follows the project: the rest of it is as it is now.
-  const state = useProject(wanted ? store : undefined);
-  const shown = workbench.timeline.model?.id;
-  return useMemo(() => {
-    if (!wanted || !store || !state) return undefined;
-    const seen = given ?? store.beforeAfterOf(origin);
-    const detail = seen && detailOf(change, seen, shown);
-    return seen && detail ? { detail, seen } : undefined;
-  }, [wanted, store, state, origin, change, shown, given]);
-}
-
-function timeText(seconds: number, rate: FrameRate): string {
-  return formatTimecode(frameAt(seconds, rate), rate);
-}
-
-/** A value as the properties panel shows it: a time, a color, a switch, a number or text. */
-function ValueView({ path, value, rate }: { path: string; value: unknown; rate: FrameRate }) {
-  const { t } = useTranslation();
-  const shape = shapeOf(path, value);
-  switch (shape.kind) {
-    case "none":
-      return <span className={styles.valueNone}>—</span>;
-    case "time":
-      return <span className={styles.value}>{timeText(shape.seconds, rate)}</span>;
-    case "color":
-      return (
-        <span className={styles.value} title={shape.color}>
-          <span className={styles.swatch} style={{ background: shape.color }} aria-hidden="true" />
-          {shape.color}
-        </span>
-      );
-    case "boolean":
-      return shape.on ? (
-        <ToggleRight size={16} className={styles.switchOn} aria-label={t("chat.beforeAfter.on")} />
-      ) : (
-        <ToggleLeft size={16} className={styles.switchOff} aria-label={t("chat.beforeAfter.off")} />
-      );
-    case "text":
-      return (
-        <span className={styles.value} title={shape.text}>
-          {shape.text}
-        </span>
-      );
-  }
-}
-
-function FieldRow({ field, rate }: { field: FieldDetail; rate: FrameRate }) {
-  const { t } = useTranslation();
-  return (
-    <div className={styles.baField} data-field={field.path}>
-      <span className={styles.fieldName}>{fieldName(t, field.path)}</span>
-      <span className={styles.fieldValues}>
-        <ValueView path={field.path} value={field.before} rate={rate} />
-        <span className={styles.arrow} aria-hidden="true">
-          →
-        </span>
-        <ValueView path={field.path} value={field.after} rate={rate} />
-      </span>
-    </div>
-  );
-}
-
-/**
  * Keys before and after: numbers as two curves over the clock of the clip, the one before grey and
- * dashed; anything else as its keys, before against after.
+ * dashed; anything else as its keys, before against after. Nothing for a field without keys.
  */
-function KeysRow({
-  field,
+export function KeysChart({
+  path,
+  name,
   detail,
-  rate,
+  seen,
+  change,
 }: {
-  field: FieldDetail;
-  detail: ChangeDetail;
-  rate: FrameRate;
+  readonly path: string;
+  readonly name: string;
+  readonly detail: ChangeDetail;
+  readonly seen: BeforeAfter;
+  readonly change: TurnChange;
 }) {
-  const { t } = useTranslation();
-  const name = fieldName(t, field.path);
+  const field = detail.fields.find((each) => each.path === path);
+  if (!field || !hasKeys(field)) return null;
   const chart = keysChart(field, detail.clock);
+  const lists = (
+    <div className={styles.keyLists}>
+      <KeyList path={path} value={field.before} about={{ change, state: seen.before }} />
+      <span className={styles.arrow} aria-hidden="true">
+        →
+      </span>
+      <KeyList path={path} value={field.after} about={{ change, state: seen.after }} />
+    </div>
+  );
+  if (!chart) return <div className={styles.keys}>{lists}</div>;
   return (
-    <div className={styles.keys} data-field={field.path}>
-      <span className={styles.fieldName}>{name}</span>
-      {chart ? (
-        <svg
-          className={styles.chart}
-          viewBox={`0 0 ${chart.width} ${chart.height}`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={name}
-        >
-          {chart.lines.map((line, index) => (
-            <polyline
-              key={index}
-              points={line.points}
-              className={line.side === "before" ? styles.curveBefore : styles.curveAfter}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-          {chart.dots.map((dot, index) => (
-            <circle
-              key={index}
-              cx={dot.x}
-              cy={dot.y}
-              r={2.5}
-              className={dot.side === "before" ? styles.dotBefore : styles.dotAfter}
-            />
-          ))}
-        </svg>
-      ) : (
-        <div className={styles.keyLists}>
-          <KeyList path={field.path} value={field.before} rate={rate} />
-          <span className={styles.arrow} aria-hidden="true">
-            →
-          </span>
-          <KeyList path={field.path} value={field.after} rate={rate} />
-        </div>
-      )}
+    <div className={styles.keys}>
+      <svg
+        className={styles.chart}
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        preserveAspectRatio="none"
+        {...(name === "" ? { "aria-hidden": true } : { role: "img", "aria-label": name })}
+      >
+        {chart.lines.map((line, index) => (
+          <polyline
+            key={index}
+            points={line.points}
+            className={line.side === "before" ? styles.curveBefore : styles.curveAfter}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        {chart.dots.map((dot, index) => (
+          <circle
+            key={index}
+            cx={dot.x}
+            cy={dot.y}
+            r={2.5}
+            className={dot.side === "before" ? styles.dotBefore : styles.dotAfter}
+          />
+        ))}
+      </svg>
     </div>
   );
 }
 
-function KeyList({ path, value, rate }: { path: string; value: unknown; rate: FrameRate }) {
+function KeyList({ path, value, about }: { path: string; value: unknown; about: About }) {
+  const { t } = useTranslation();
   const keys = keysOf(valueOf(path, value));
   if (keys.length === 0) return <span className={styles.valueNone}>—</span>;
+  const rate = rateOf(about.state);
   return (
     <ul className={styles.keyList}>
-      {keys.map((key, index) => (
-        <li key={index}>
-          {key.time !== undefined && (
-            <span className={styles.keyTime}>{timeText(key.time, rate)}</span>
-          )}
-          <ValueView path={path} value={key.value} rate={rate} />
-        </li>
-      ))}
+      {keys.map((key, index) => {
+        const words = valueWords(t, path, key.value, about);
+        return (
+          <li key={index}>
+            {key.time !== undefined && (
+              <span className={styles.keyTime}>
+                {formatTimecode(frameAt(key.time, rate), rate)}
+              </span>
+            )}
+            <span className={styles.value}>
+              {words?.color !== undefined && (
+                <span
+                  className={styles.swatch}
+                  style={{ background: words.color }}
+                  aria-hidden="true"
+                />
+              )}
+              {words?.text ?? "—"}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -278,8 +260,8 @@ function CodeDiff({ origin, code }: { origin: Origin; code: CodeDetail }) {
 
 /**
  * The picture before and after at one moment, rendered when the line opens, as it was then: the
- * project changing afterwards does not render them again until the line opens again. Each goes to
- * that moment on the timeline.
+ * project changing afterwards does not render them again until the line opens again. The time under
+ * them goes to that moment on the timeline.
  */
 function Pictures({
   origin,
@@ -312,10 +294,6 @@ function Pictures({
       live = false;
     };
   }, [workbench, key, request]);
-  const format = state?.manifest.formats[0];
-  const box: CSSProperties = {
-    aspectRatio: format ? `${format.width} / ${format.height}` : "16 / 9",
-  };
   const go = () =>
     workbench.goToRef(
       formatAddress({
@@ -324,46 +302,30 @@ function Pictures({
         t: String(Math.round(at.seconds * 1000) / 1000),
       }),
     );
-  const why = (picture: ShownPicture | undefined) =>
-    picture && !picture.ok && state
-      ? describeFailure(t, picture.failure, state, workbench.timeline)
-      : undefined;
+  const rate = rateOf(state);
+  const time = formatTimecode(frameAt(at.seconds, rate), rate);
   return (
-    <div className={styles.baPictures} data-testid="chat-change-pictures">
-      {(["before", "after"] as const).map((side) => {
-        const picture = shown?.[side];
-        const reason = why(picture);
-        const button = (
-          <button
-            type="button"
-            className={styles.baPicture}
-            style={box}
-            data-state={picture ? (picture.ok ? "ready" : "failed") : "rendering"}
-            aria-label={t(`chat.beforeAfter.${side}`)}
-            onClick={go}
-          >
-            {picture?.ok && <img src={picture.url} alt="" />}
-            {reason !== undefined && (
-              <span className={styles.baFailed}>
-                <TriangleAlert size={14} aria-hidden="true" />
-                <span>{reason}</span>
-              </span>
-            )}
-          </button>
-        );
-        return (
-          <figure key={side} className={styles.baPictureSide}>
-            {reason === undefined ? (
-              button
-            ) : (
-              <Tip name={reason} usage="">
-                {button}
-              </Tip>
-            )}
-            <figcaption>{t(`chat.beforeAfter.${side}`)}</figcaption>
-          </figure>
-        );
-      })}
+    <div className={styles.baPictures}>
+      <Compare
+        pictures={shown}
+        format={state?.manifest.formats[0]}
+        why={(side) => {
+          const picture = shown?.[side];
+          return picture && !picture.ok && state
+            ? describeFailure(t, picture.failure, state, workbench.timeline)
+            : undefined;
+        }}
+      />
+      <button
+        type="button"
+        className={styles.baTime}
+        aria-label={t("chat.beforeAfter.goTo", { time })}
+        title={t("chat.beforeAfter.goTo", { time })}
+        onClick={go}
+      >
+        <LocateFixed size={12} aria-hidden="true" />
+        {time}
+      </button>
     </div>
   );
 }

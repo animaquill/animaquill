@@ -1,6 +1,10 @@
+import { ProjectStore, type ProjectState } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
+import { loadFixture } from "../../../schema/scripts/fixture.ts";
 import { createI18n } from "../i18n/i18n.ts";
-import { changeLine, changeParts } from "./change-line.ts";
+import { changeLine, rowWords } from "./change-line.ts";
+import { rowsOf } from "./change-rows.ts";
+import { fieldName, valueWords } from "./change-value.ts";
 import type { TurnChange } from "./summary.ts";
 
 const change = (given: Partial<TurnChange>): TurnChange => ({
@@ -14,67 +18,72 @@ const change = (given: Partial<TurnChange>): TurnChange => ({
   ...given,
 });
 
+const { t } = await createI18n();
+
+/** The words of the row of a change, without what is for the interface only. */
+function words(given: TurnChange, pending = false, state?: ProjectState) {
+  const [row] = rowsOf([given]);
+  if (!row) throw new Error("no row");
+  const { object, what, before, after, fields } = rowWords(t, row, state, pending);
+  return {
+    said: [object, what].filter(Boolean).join(" "),
+    ...((before || after) && { values: [before?.text, after?.text] }),
+    ...(fields.length > 0 && {
+      fields: fields.map((field) => [field.name, field.before?.text, field.after?.text]),
+    }),
+  };
+}
+
 describe("a change in a row of the card, as its sentence says it", () => {
-  it("lays out the object, the field and its value before and after", async () => {
-    const { t } = await createI18n();
-    const moved = change({ fields: [{ path: "start", before: "0:04.10", after: "0:04.50" }] });
-    expect(changeParts(t, moved, undefined)).toEqual({
-      object: "片段「标题」",
-      what: "开头",
-      before: "0:04.10",
-      after: "0:04.50",
-    });
-    expect(changeLine(t, moved, undefined)).toBe("把片段「标题」的开头从 0:04.10 改成 0:04.50");
-    // More fields: the first told, how many in all.
-    const more = change({
-      fields: [
-        { path: "start", before: "1", after: "2" },
-        { path: "duration", before: "5", after: "6" },
-      ],
-    });
-    // Several fields: their names, the values left to the row opened.
-    expect(changeParts(t, more, undefined)).toEqual({ object: "片段「标题」", what: "开头、时长" });
-    const three = change({
-      fields: [...more.fields, { path: "note", before: "a", after: "b" }],
-    });
-    expect(changeParts(t, three, undefined)).toEqual({
-      object: "片段「标题」",
-      what: "开头、时长等 3 项",
-    });
-    expect(changeLine(t, more, undefined)).toBe("把片段「标题」的开头从 1 改成 2等 2 项");
+  it("lays out the object, the field and its value before and after", () => {
+    const moved = change({ fields: [{ path: "start", before: "4", after: "9/2" }] });
+    expect(words(moved)).toEqual({ said: "标题 开头", values: ["0:04/00", "0:04/15"] });
+    expect(changeLine(t, moved, undefined)).toBe("把片段「标题」的开头从 0:04/00 改成 0:04/15");
   });
 
-  it("says what became of an object, a field set or cleared, a rename and lines of code", async () => {
-    const { t } = await createI18n();
-    expect(changeParts(t, change({ change: "added" }), undefined)).toEqual({
-      object: "片段「标题」",
-      what: "新加了",
+  it("lists two fields, and only counts more", () => {
+    const start = { path: "start", before: "1", after: "2" };
+    const x = { path: "properties.transform.x", before: "none", after: "12.5" };
+    const width = { path: "properties.transform.width", before: "600", after: "900" };
+    expect(words(change({ fields: [start, x] }))).toEqual({
+      said: "标题",
+      fields: [
+        ["开头", "0:01/00", "0:02/00"],
+        ["位置 X", "0", "12.5"],
+      ],
     });
+    expect(words(change({ fields: [start, x, width] }))).toEqual({ said: "标题 3 处属性" });
+    expect(changeLine(t, change({ fields: [x, width] }), undefined)).toBe(
+      "把片段「标题」的位置 X 从 0 改成 12.5等 2 项",
+    );
+  });
+
+  it("says what became of an object, a field set or cleared, a rename and a cut", () => {
+    expect(words(change({ change: "added" }))).toEqual({ said: "标题 新加的片段" });
     // Not made yet, as people are asked about it.
-    expect(changeParts(t, change({ change: "removed" }), undefined, true).what).toBe("删掉");
-    expect(changeParts(t, change({ fields: [{ path: "note", after: "好" }] }), undefined)).toEqual({
-      object: "片段「标题」",
-      what: "备注",
-      after: "好",
+    expect(words(change({ change: "removed" }), true)).toEqual({ said: "标题 删掉片段" });
+    expect(words(change({ fields: [{ path: "note", after: "好" }] }))).toEqual({
+      said: "标题 备注",
+      values: [undefined, "好"],
     });
-    expect(
-      changeParts(
-        t,
-        change({ fields: [{ path: "note", before: "好", after: "none" }] }),
-        undefined,
-      ),
-    ).toEqual({ object: "片段「标题」", what: "备注", after: "去掉了" });
+    expect(words(change({ fields: [{ path: "note", before: "好", after: "none" }] }))).toEqual({
+      said: "标题 备注 去掉了",
+    });
     // An object goes by the name it had before.
     const renamed = change({
       name: "片名",
       fields: [{ path: "name", before: "标题", after: "片名" }],
     });
-    expect(changeParts(t, renamed, undefined)).toEqual({
-      object: "片段「标题」",
-      what: "名字",
-      before: "标题",
-      after: "片名",
-    });
+    expect(words(renamed)).toEqual({ said: "标题 改名为", values: [undefined, "片名"] });
+    const [cut] = rowsOf([
+      change({ fields: [{ path: "duration", before: "5", after: "2" }] }),
+      change({ id: "b", key: "clip\nmain\nb", change: "added", cutFrom: "clip_1" }),
+    ]);
+    expect(cut && rowWords(t, cut, undefined)).toMatchObject({ object: "标题", what: "切成 2 段" });
+    expect(cut && changeLine(t, cut.change, undefined, false, 1)).toBe("把片段「标题」切成 2 段");
+  });
+
+  it("says how many lines of code changed", () => {
     const code: TurnChange = {
       key: "file\ncode/a.js",
       kind: "file",
@@ -83,11 +92,39 @@ describe("a change in a row of the card, as its sentence says it", () => {
       fields: [],
       lines: { added: 6, removed: 2 },
     };
-    expect(changeParts(t, code, undefined)).toEqual({
-      object: "文件「code/a.js」",
-      what: "代码",
-      after: "+6 −2 行",
-    });
+    expect(words(code)).toEqual({ said: "a.js 代码", values: [undefined, "+6 −2 行"] });
     expect(changeLine(t, code, undefined)).toBe("改了文件「code/a.js」（+6 −2 行）");
+  });
+});
+
+describe("a value, as the editor shows it elsewhere", () => {
+  const { store } = ProjectStore.open(loadFixture("v1"));
+  const state = store?.getState();
+  const about = { change: change({ id: "clip_title" }), state };
+  const text = (path: string, value: unknown) => valueWords(t, path, value, about)?.text;
+
+  it("has its unit, its words, its default where nothing is set", () => {
+    expect(text("properties.opacity", 0.5)).toBe("50%");
+    expect(text("properties.opacity", undefined)).toBe("100%");
+    expect(text("duration", "2.5")).toBe("0:02/15");
+    expect(text("muted", true)).toBe("开");
+    expect(text("properties.opacity", { keys: [{ time: "0", value: 0 }] })).toBe("1 个关键帧");
+    expect(valueWords(t, "source", { kind: "color", color: "#ff8800" }, about)).toEqual({
+      text: "#ff8800",
+      color: "#ff8800",
+    });
+    expect(text("name", "<b>x</b>")).toBe("<b>x</b>");
+    expect(text("name", undefined)).toBeUndefined();
+    // What people cannot tell anything from is only said to have changed.
+    expect(text("link", "link_a")).toBeUndefined();
+  });
+
+  it("never says the name of a field as the project writes it", () => {
+    for (const path of ["effects", "link", "presets.x", "whatever", "enter.duration"]) {
+      expect(fieldName(t, path, about)).not.toMatch(/[a-z]{3}/i);
+    }
+    expect(fieldName(t, "properties.transform.y")).toBe("位置 Y");
+    expect(fieldName(t, "properties.transform.width")).toBe("大小 宽");
+    expect(fieldName(t, "properties.opacity")).toBe("不透明度");
   });
 });

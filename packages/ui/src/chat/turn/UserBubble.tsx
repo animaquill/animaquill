@@ -21,7 +21,7 @@ import { GoBack, type GoingBack } from "../GoBack.tsx";
 import { useBoxMenu } from "../input/menu.ts";
 import { RefText } from "../RefChip.tsx";
 import { plainOf } from "../refs.ts";
-import { placesOf, summaryOf } from "../summary.ts";
+import { usePlaces } from "../usePlaces.ts";
 import type { Turn } from "../turns.ts";
 import styles from "./turn.module.css";
 import { copyText } from "../../app/copy-text.ts";
@@ -300,8 +300,7 @@ function UserEditor(props: {
   const box = useRef<ChatInputHandle>(null);
   const { wrapRef: waysWrap, buttonRef: waysButton, ...ways } = useBoxMenu();
   // What a resend would take back first: the places the card of the turn counts, where they can go.
-  useSyncExternalStore(workbench.undo.subscribe, workbench.undo.getSnapshot);
-  const places = placesOf(summaryOf(turn.entries));
+  const places = usePlaces(turn);
   const changed = places > 0 && chat.undoState(turn.task) === "undo" ? places : 0;
   const now = chat.modelNow();
   const modelName =

@@ -112,6 +112,7 @@ function Dialog() {
           {entries.map((entry, index) => {
             const combo = keybindings.keysFor(entry.action.id)[0];
             const shortcut = combo && formatCombo(combo, keybindings.platform);
+            const detail = entry.action.detail?.(t);
             const startsOthers = showGroups && !entry.recent && entries[index - 1]?.recent;
             return (
               <div key={entry.action.id} role="presentation">
@@ -131,6 +132,7 @@ function Dialog() {
                   onClick={() => palette.run(entry.action)}
                 >
                   <Highlighted text={entry.title} positions={entry.positions} />
+                  {detail !== undefined && <span className={styles.detail}>{detail}</span>}
                   {shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
                 </div>
               </div>

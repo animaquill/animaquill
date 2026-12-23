@@ -129,6 +129,7 @@ export type ChatHold =
   /** The message has pictures, and the model of the conversation takes none. */
   | "noPictures";
 
+const NO_ENTRIES: readonly ChatEntry[] = [];
 /** What a message keeps of the editor where nothing shows: no timeline, nothing selected. */
 const NOTHING_SHOWN: SelectionFacts = { timeline: undefined, playhead: undefined, clips: [] };
 
@@ -664,6 +665,8 @@ export class ChatSession {
   readonly #watchers = new Map<string, Map<string, number>>();
   #askedCount = 0;
   #clock = 0;
+  /** The turns of what a conversation said, by their task, see `entriesOf`. */
+  readonly #turns = new WeakMap<readonly ChatEntry[], ReadonlyMap<string, readonly ChatEntry[]>>();
 
   constructor(options: ChatSessionOptions) {
     this.#options = options;
@@ -3309,6 +3312,18 @@ export class ChatSession {
     this.#set({ undoTick: this.#snapshot.undoTick + 1 });
   }
 
+  /** What was said and done in a task, where a conversation of the window has it. */
+  entriesOf(task: string): readonly ChatEntry[] {
+    const entries = this.#runOfTask(task)?.conversation.getSnapshot().entries;
+    if (!entries) return NO_ENTRIES;
+    let turns = this.#turns.get(entries);
+    if (!turns) {
+      turns = new Map(groupsOf(entries).map(({ user, entries: turn }) => [user.task, turn]));
+      this.#turns.set(entries, turns);
+    }
+    return turns.get(task) ?? NO_ENTRIES;
+  }
+
   /** What people asked for in a task of a conversation of the window, on one line. */
   labelOf(task: string): string | undefined {
     const entries = this.#runOfTask(task)?.conversation.getSnapshot().entries ?? [];
@@ -3334,20 +3349,23 @@ export class ChatSession {
   /** Takes back everything a task changed, in one step. What people changed since then stays. */
   async undoTask(task: string): Promise<void> {
     await this.#takeBack(task, "undo");
-    const run = this.#runOfTask(task);
-    if (run && task === this.#lastTask(run)) {
-      run.unmarked = task;
-      this.#mark(run, run.conversation.getSnapshot().entries);
-    }
   }
 
   async redoTask(task: string): Promise<void> {
     await this.#takeBack(task, "redo");
+  }
+
+  /**
+   * Something of a task was taken back or done again, from its card or elsewhere, as with Ctrl+Z:
+   * the clips of the last task of a conversation are marked as long as any of it can go back.
+   */
+  followUndo(task: string): void {
     const run = this.#runOfTask(task);
-    if (run && task === run.unmarked) {
-      run.unmarked = undefined;
+    if (run && task === this.#lastTask(run)) {
+      run.unmarked = this.undoState(task) === "redo" ? task : undefined;
       this.#mark(run, run.conversation.getSnapshot().entries);
     }
+    this.#set({ undoTick: this.#snapshot.undoTick + 1 });
   }
 
   async #takeBack(task: string, direction: "undo" | "redo"): Promise<void> {
@@ -3359,7 +3377,7 @@ export class ChatSession {
       undone(
         direction === "undo" ? store.undoOrigin(aiTask(task)) : store.redoOrigin(aiTask(task)),
       );
-    this.#set({ undoTick: this.#snapshot.undoTick + 1 });
+    this.followUndo(task);
   }
 }
 

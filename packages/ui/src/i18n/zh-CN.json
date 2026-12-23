@@ -23,7 +23,14 @@
   },
   "edit": {
     "undo": "撤销",
-    "redo": "重做"
+    "redo": "重做",
+    "next": "{{title}}：{{next}}",
+    "trial": "试改",
+    "aiStep": "{{who}} 的「{{what}}」",
+    "ai": "AI",
+    "aiSteps": "{{who}} 的「{{what}}」等 {{count}} 步",
+    "aiPlaces": "{{who}} 的「{{what}}」等 {{count}} 处",
+    "aiSome": "{{who}} 的改动"
   },
   "project": {
     "new": "新建项目",
@@ -431,7 +438,9 @@
     "commandFailed": "改动没有完成：{{message}}",
     "undoBlocked": {
       "changed": "这一步之后别人改过，已跳过。再按一次继续。",
-      "inUse": "这一步还被别的内容用着，或者用到的东西已经没了，已跳过。再按一次继续。"
+      "inUse": "这一步还被别的内容用着，或者用到的东西已经没了，已跳过。再按一次继续。",
+      "ai": "{{what}}后来都被改过了，已跳过。再按一次继续。",
+      "aiInUse": "{{what}}还被别的内容用着，已跳过。再按一次继续。"
     },
     "undoPartly": {
       "changed": "这一步有一部分之后别人改过，那部分没有变。",
@@ -476,7 +485,10 @@
       "keptTitle": "保留了 {{count}} 处",
       "keptList": "保留的地方",
       "redo": "重做",
-      "redonePartly": "重做了 {{count}} 处；{{kept}} 处后来又改过，没有重做。"
+      "redonePartly": "重做了 {{count}} 处；{{kept}} 处后来又改过，没有重做。",
+      "undoneRest": "撤销了剩下的 {{count}} 处",
+      "undoneStep": "撤销了 {{what}}",
+      "redoneStepPartly": "重做了 {{what}}；{{kept}} 处后来又改过，没有重做。"
     }
   },
   "failures": {
@@ -1718,7 +1730,9 @@
         "update": "改标记",
         "remove": "删除标记"
       }
-    }
+    },
+    "details": "看改了什么",
+    "lastUndone": "已撤销：{{text}}"
   },
   "input": {
     "label": "输入方式",
@@ -3951,19 +3965,47 @@
       "row": {
         "code": "代码",
         "lines": "+{{added}} −{{removed}} 行",
-        "fieldsMore": "{{fields}}等 {{count}} 项",
-        "added": "新加了",
-        "removed": "删了",
+        "fields": "{{count}} 处属性",
+        "added": "新加的{{kind}}",
+        "removed": "删了{{kind}}",
         "changed": "改了",
-        "cleared": "去掉了"
+        "cleared": "去掉了",
+        "renamed": "改名为",
+        "cut": "切成 {{count}} 段"
       },
       "rowPending": {
-        "added": "新加",
-        "removed": "删掉",
+        "added": "新加{{kind}}",
+        "removed": "删掉{{kind}}",
         "changed": "改",
-        "cleared": "去掉"
+        "cleared": "去掉",
+        "renamed": "改名为"
       },
       "undoTitle": "只撤 AI 这一轮的改动，你自己的改动不动",
+      "keys": "{{count}} 个关键帧",
+      "position": {
+        "top": "最上面",
+        "last": "最后",
+        "behind": "在「{{name}}」下面",
+        "before": "在「{{name}}」前面"
+      },
+      "stuck": {
+        "you": "你后来改了",
+        "ai": "AI 后来又改了",
+        "chat": "「{{title}}」后来改了",
+        "others": "后来又改了",
+        "inUse": "还在用"
+      },
+      "stuckUsage": {
+        "changed": "要用回 AI 的，先撤销后来的改动",
+        "inUse": "有别的内容用着它，撤了那边就坏了"
+      },
+      "undoRow": "撤销这一处",
+      "redoRow": "做回来",
+      "undoRowOf": "撤销这一处：{{line}}",
+      "redoRowOf": "做回来：{{line}}",
+      "along": "连同{{list}}一起",
+      "out": "已撤销：{{line}}",
+      "partly": "撤了 {{count}} 处",
       "whyNot": {
         "changed": "这一轮改的地方后来都被改过了",
         "inUse": "这一轮改的地方还被别的内容用着",
@@ -4130,12 +4172,18 @@
       "muted": "静音",
       "locked": "锁定",
       "solo": "独奏",
-      "background": "背景",
+      "background": "背景色",
       "link": "绑定",
       "effects": "效果",
+      "enabled": "启用",
+      "mix": "混音",
+      "values": "参数",
       "order": "先后",
+      "position": "先后",
       "align": "对齐",
       "curve": "曲线",
+      "easing": "缓动",
+      "kind": "类型",
       "fps": "帧率",
       "description": "说明",
       "languages": "语言",
@@ -4143,8 +4191,13 @@
       "timelines": "时间轴",
       "fonts": "字体",
       "tags": "标签",
-      "cover": "封面",
-      "credits": "署名"
+      "cover": "封面帧",
+      "credits": "署名",
+      "from": "前一段",
+      "to": "后一段",
+      "path": "文件",
+      "info": "素材信息",
+      "other": "别的设置"
     },
     "question": {
       "title": "AI 想问你"
@@ -4490,12 +4543,16 @@
       "list": "AI 收到的结果（英文原文）"
     },
     "beforeAfter": {
-      "before": "前",
-      "after": "后",
+      "before": "改之前",
+      "after": "现在",
       "all": "全部",
       "openCompare": "打开对比",
       "on": "开",
-      "off": "关"
+      "off": "关",
+      "loading": "正在画前后两张图",
+      "drag": "拖动对比",
+      "share": "改之前占 {{share}}%",
+      "goTo": "跳到 {{time}}"
     },
     "plan": {
       "accept": "按这个做",
@@ -5169,7 +5226,9 @@
       "set": "把{{kind}}{{name}}的{{field}}设为 {{after}}",
       "cleared": "去掉了{{kind}}{{name}}的{{field}}",
       "lines": "改了{{kind}}{{name}}（+{{added}} −{{removed}} 行）",
-      "fieldsMore": "{{line}}等 {{count}} 项"
+      "fieldsMore": "{{line}}等 {{count}} 项",
+      "cut": "把{{kind}}{{name}}切成 {{count}} 段",
+      "changedField": "改了{{kind}}{{name}}的{{field}}"
     },
     "changePending": {
       "added": "新加{{kind}}{{name}}",
@@ -5180,7 +5239,9 @@
       "set": "把{{kind}}{{name}}的{{field}}设为 {{after}}",
       "cleared": "去掉{{kind}}{{name}}的{{field}}",
       "lines": "改{{kind}}{{name}}（+{{added}} −{{removed}} 行）",
-      "fieldsMore": "{{line}}等 {{count}} 项"
+      "fieldsMore": "{{line}}等 {{count}} 项",
+      "cut": "把{{kind}}{{name}}切成 {{count}} 段",
+      "changedField": "改{{kind}}{{name}}的{{field}}"
     },
     "bridge": {
       "askTitle": "允许电脑上的 AI 工具连接这个编辑器吗？",

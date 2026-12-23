@@ -12,14 +12,24 @@ import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
 import styles from "./TitleBar.module.css";
 import type { MenuAction } from "../workbench/actions.ts";
 import { nestMenu } from "./nest-menu.ts";
+import type { TFunction } from "i18next";
 
 const MENUS = ["file", "edit", "view", "timeline", "help"] as const;
 
+/** A menu item with what it would do right now: "撤销：移动片段". */
+const withDetail = (t: TFunction, title: string, detail: string | undefined) =>
+  detail === undefined
+    ? title
+    : t("edit.next", { title, next: detail, interpolation: { escapeValue: false } });
+
 /** Undo and redo, which say what they are for and go grey when there is nothing to take back. */
 function History({ shortcutOf }: { readonly shortcutOf: (id: string) => string | undefined }) {
-  const { actions, trials } = useWorkbench();
+  const { actions, trials, operations, undo } = useWorkbench();
   const { t } = useTranslation();
   useSyncExternalStore(trials.subscribe, trials.getSnapshot);
+  // What comes next is named after the list of what happened, which is a moment behind the project.
+  useSyncExternalStore(operations.subscribe, operations.getSnapshot);
+  useSyncExternalStore(undo.subscribe, undo.getSnapshot);
   return [
     { id: "edit.undo", Icon: Undo2 },
     { id: "edit.redo", Icon: Redo2 },
@@ -30,6 +40,7 @@ function History({ shortcutOf }: { readonly shortcutOf: (id: string) => string |
       <IconButton
         key={id}
         label={action.title(t)}
+        usage={action.detail?.(t) ?? ""}
         shortcut={shortcutOf(id)}
         disabled={action.enabled?.() === false}
         onClick={() => actions.perform(action, "menu")}
@@ -72,7 +83,7 @@ export function TitleBar() {
     const shortcut = shortcutOf(action.id);
     return {
       id: action.id,
-      label: (action.menu.title ?? action.title)(t),
+      label: withDetail(t, (action.menu.title ?? action.title)(t), action.detail?.(t)),
       ...(action.ticked?.() && { ticked: t("menu.opened") }),
       run: () => workbench.actions.perform(action, "menu"),
       disabled: action.enabled?.() === false,

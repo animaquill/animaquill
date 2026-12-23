@@ -2,7 +2,8 @@ import type { OtherChange, UntoldChange } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
-import { busyLine, conflictLine, fieldWords, yoursRow } from "./yours.ts";
+import { fieldName } from "./change-value.ts";
+import { busyLine, conflictLine, yoursRow } from "./yours.ts";
 
 let t: TFunction;
 beforeAll(async () => {
@@ -41,7 +42,7 @@ describe("what people changed, as the tag over the input box lists it", () => {
         { name: "开头", before: "0:01.00", after: "0:02.00" },
       ],
     });
-    expect(fieldWords(t, "properties.opacity")).toBe("不透明度");
+    expect(fieldName(t, "properties.opacity")).toBe("不透明度");
   });
 
   it("says which conversation changed it on the way, but not that people did themselves", () => {

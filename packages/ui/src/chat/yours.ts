@@ -3,7 +3,7 @@ import { BUILT_IN_PROPERTIES } from "@animaquill/schema";
 import type { FieldValue, OtherChange, UntoldChange } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { textOf } from "../properties/names.ts";
-import { fieldName } from "./change-line.ts";
+import { fieldName, type About } from "./change-value.ts";
 import { changeName } from "./objectName.ts";
 
 /**
@@ -25,13 +25,6 @@ const groupOf = (field: string): string | undefined => {
 };
 
 const groupName = (t: TFunction, group: string) => textOf(t, `property.group.${group}`, group);
-
-/** A field as people say it by itself: "位置 Y", "时长". */
-export function fieldWords(t: TFunction, field: string): string {
-  const group = groupOf(field);
-  const name = fieldName(t, field);
-  return group === undefined ? name : `${groupName(t, group)} ${name}`;
-}
 
 /** What of an object changed, in a word or two: "位置", "位置和时长", "位置等 3 项". */
 function fieldsWords(t: TFunction, fields: readonly string[]): string {
@@ -109,6 +102,7 @@ export function yoursRow(
       : change.who === "undo" || change.who === "redo"
         ? t(`chat.yours.${change.who}${change.of ? "Ai" : ""}`)
         : undefined;
+  const about: About = { change, state };
   const known = new Map(change.values.map((value) => [value.path, value]));
   const covered = (field: string) =>
     [...known.keys()].some((path) => path === field || path.startsWith(`${field}.`)) ||
@@ -122,7 +116,7 @@ export function yoursRow(
             const from = keys === undefined ? shown(before) : undefined;
             const to = keys === undefined ? shown(after) : t("chat.yours.keys");
             return {
-              name: path === "position" ? t("chat.yours.order") : fieldWords(t, path),
+              name: path === "position" ? t("chat.yours.order") : fieldName(t, path, about),
               // Where a track or a section is among the others reads as words for AI only.
               ...(from !== undefined && path !== "position" && { before: from }),
               ...(to !== undefined && path !== "position" && { after: to }),
@@ -131,7 +125,7 @@ export function yoursRow(
           }),
           ...change.fields
             .filter((field) => !covered(field))
-            .map((field) => ({ name: fieldWords(t, field) })),
+            .map((field) => ({ name: fieldName(t, field, about) })),
           ...(change.lines ? [{ name: t("chat.card.row.lines", change.lines) }] : []),
         ];
   return {

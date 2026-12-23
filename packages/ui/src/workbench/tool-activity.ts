@@ -3,6 +3,7 @@ import type { ProjectStore } from "@animaquill/core";
 import { scoped } from "@animaquill/host";
 import type { BridgeSession } from "@animaquill/tools";
 import type { TFunction } from "i18next";
+import type { Tally } from "../chat/change-rows.ts";
 import { summaryOf, type TurnChange } from "../chat/summary.ts";
 import { changeLine } from "../chat/change-line.ts";
 import type { BridgeWrite } from "../local-ai/bridge/executor.ts";
@@ -45,11 +46,14 @@ export interface ToolActivityOptions {
   readonly dialogs: Dialogs;
   /** Takes a batch back as a whole. */
   readonly undo: (origin: string) => void;
+  /** How many places a batch changed that are in the project now, as every list says it. */
+  readonly tallyOf: (origin: string) => Tally | undefined;
   /** What this browser keeps the open project by, for who changed it lately. */
   readonly projectKey: () => string | undefined;
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
+const NO_ENTRIES: readonly ChatEntry[] = [];
 
 /** The name of an AI tool, for people. */
 export function toolName(t: TFunction, client: ToolClient | undefined): string {
@@ -67,7 +71,10 @@ export function toolName(t: TFunction, client: ToolClient | undefined): string {
 export class ToolActivity {
   readonly #options: ToolActivityOptions;
   readonly #emitter = new Emitter();
-  readonly #batches = new Map<string, { batch: ToolBatch; entries: ChatEntry[] }>();
+  readonly #batches = new Map<
+    string,
+    { readonly batch: ToolBatch; readonly entries: readonly ChatEntry[] }
+  >();
   readonly #notices = new Map<string, number>();
   #store: ProjectStore | undefined;
   #snapshot: ToolActivitySnapshot = { connections: [], uses: [], marked: NOTHING };
@@ -82,6 +89,11 @@ export class ToolActivity {
   /** The batch of an origin of the open project, while this window knows it. */
   batchOf(origin: string | undefined): ToolBatch | undefined {
     return origin === undefined ? undefined : this.#batches.get(origin)?.batch;
+  }
+
+  /** What the tools of a batch answered, in order. */
+  entriesOf(origin: string): readonly ChatEntry[] {
+    return this.#batches.get(origin)?.entries ?? NO_ENTRIES;
   }
 
   /** Who the relay says is connected to the project of this window. */
@@ -115,8 +127,7 @@ export class ToolActivity {
     this.#store = store;
     const known = this.#batches.get(origin);
     const now = Date.now();
-    const entries = known?.entries ?? [];
-    entries.push({
+    const entry = {
       role: "tool",
       at: now,
       task: origin,
@@ -124,7 +135,8 @@ export class ToolActivity {
       ok: !result.isError,
       text: result.text,
       ...(result.data && { data: result.data }),
-    } as unknown as ChatEntry);
+    } as unknown as ChatEntry;
+    const entries = [...(known?.entries ?? []), entry];
     const { changes } = summaryOf(entries);
     const batch: ToolBatch = {
       origin,
@@ -144,11 +156,18 @@ export class ToolActivity {
     this.#set({ marked });
   }
 
-  /** The batch was taken back: its clips are not marked any more, and its notice goes. */
-  undone(origin: string): void {
-    if (!this.#batches.has(origin)) return;
-    // What it says is not so any more.
+  /**
+   * Something of a batch was taken back or done again: its notice, while it is there, says how many
+   * places there are now. Once all of it is gone, so are its notice and the marks of its clips.
+   */
+  followUndo(origin: string): void {
+    const batch = this.#batches.get(origin)?.batch;
+    if (!batch) return;
     const notice = this.#notices.get(origin);
+    if (this.#options.tallyOf(origin)?.undone !== true) {
+      if (this.#options.notifications.has(notice)) this.#tell(batch);
+      return;
+    }
     if (notice !== undefined) this.#options.notifications.dismiss(notice);
     this.#notices.delete(origin);
     this.#set({ marked: NOTHING });
@@ -158,7 +177,7 @@ export class ToolActivity {
     const { t, notifications } = this.#options;
     const state = this.#store?.getState();
     const tool = toolName(t, batch.client);
-    const count = batch.changes.length;
+    const count = this.#options.tallyOf(batch.origin)?.count ?? batch.changes.length;
     const [first] = batch.changes;
     const firstText = first ? changeLine(t, first, state) : undefined;
     const message =
@@ -188,7 +207,7 @@ export class ToolActivity {
     await dialogs.confirm({
       title: t("localAi.notice.showTitle", {
         tool: toolName(t, batch.client),
-        count: batch.changes.length,
+        count: this.#options.tallyOf(origin)?.count ?? batch.changes.length,
       }),
       message: "",
       confirm: t("dialog.close"),

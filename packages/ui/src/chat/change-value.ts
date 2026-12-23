@@ -1,0 +1,284 @@
+import { entryOf, nameKeyOf, projectFrameRate, type ProjectState } from "@animaquill/core";
+import {
+  BUILT_IN_PROPERTIES,
+  COLOR_PATTERN,
+  ELEMENT_PROPERTIES,
+  TIME_PATTERN,
+  builtInEffect,
+  isAnimation,
+  mediaOfTrack,
+  parameterOf,
+  parseTime,
+  toSeconds,
+  type PropertySpec,
+  type PropertyValue,
+  type TransitionRef,
+} from "@animaquill/schema";
+import type { TFunction } from "i18next";
+import { groupOf, nameOf, textOf } from "../properties/names.ts";
+import { formatNumber } from "../properties/scrub.ts";
+import { effectName } from "../resources/effects.ts";
+import { formatTimecode, frameAt, frameRate, type FrameRate } from "../timeline/frames.ts";
+import { transitionName } from "../timeline/transition-names.ts";
+import { changeName } from "./objectName.ts";
+import type { TurnChange } from "./summary.ts";
+
+/**
+ * What the fields AI changed are called and what they hold, as people know them from the properties
+ * and the timeline: "位置 X", "不透明度" 50%, a time as the ruler has it. The same for a value of the
+ * project and for one the tools wrote down in short (`shortText` of `@animaquill/tools`), which is
+ * all there is once the undo log went.
+ */
+
+/** Text from a project is text, whatever it looks like. */
+const asText = { interpolation: { escapeValue: false } } as const;
+
+/** What a field is of: an object of the project, as it is now. */
+export interface About {
+  readonly change: Pick<TurnChange, "kind" | "id" | "timeline">;
+  readonly state: ProjectState | undefined;
+}
+
+export interface ValueWords {
+  readonly text: string;
+  /** A color to show next to it. */
+  readonly color?: string;
+}
+
+/** A value the tools wrote down as missing. */
+export const isNone = (value: string | undefined): boolean =>
+  value === undefined || value === "none";
+
+const clipOf = (about: About | undefined) =>
+  about?.change.kind === "clip"
+    ? entryOf(entryOf(about.state?.timelines, about.change.timeline ?? "")?.clips, about.change.id)
+    : undefined;
+
+/** The type of an effect of the clip, by its id: the id itself where the effect is gone. */
+const effectTypeOf = (about: About | undefined, id: string) =>
+  entryOf(clipOf(about)?.effects, id)?.type ?? id;
+
+/** The scene parameter a property sets, as the scene calls it. */
+function paramOf(about: About | undefined, id: string) {
+  const source = clipOf(about)?.source as { scene?: string; sound?: string } | undefined;
+  const manifest =
+    source?.scene !== undefined
+      ? entryOf(about?.state?.scenes, source.scene)
+      : source?.sound !== undefined
+        ? entryOf(about?.state?.sounds, source.sound)
+        : undefined;
+  return manifest?.params?.find((param) => param.id === id);
+}
+
+/** What is known of a property of a clip or a track, by its path without `properties.`. */
+function specOf(property: string, about: About | undefined): PropertySpec | undefined {
+  if (Object.hasOwn(BUILT_IN_PROPERTIES, property)) return BUILT_IN_PROPERTIES[property];
+  const [head, id = "", ...rest] = property.split(".");
+  const inner = rest.join(".");
+  if (head === "element") {
+    return [...ELEMENT_PROPERTIES.html, ...ELEMENT_PROPERTIES.svg].find(
+      ({ path }) => path === inner,
+    );
+  }
+  if (head === "effect") {
+    const effect = builtInEffect(effectTypeOf(about, id));
+    return effect && parameterOf(effect, inner);
+  }
+  return undefined;
+}
+
+/**
+ * What a field of an object is called. The X of a position says so, since a clip has two of them,
+ * and what an effect takes goes with the name of the effect.
+ */
+export function fieldName(t: TFunction, path: string, about?: About): string {
+  if (path.startsWith("properties.")) {
+    const property = path.slice("properties.".length);
+    const [head, id = ""] = property.split(".");
+    if (head === "param") return paramOf(about, id)?.name ?? id;
+    const spec = specOf(property, about);
+    const name = spec
+      ? nameOf(t, { ...spec, path: property })
+      : textOf(t, `property.name.${nameKeyOf(property)}`, property.split(".").at(-1) ?? property);
+    return [
+      head === "effect" && effectName(t, effectTypeOf(about, id)),
+      head === "element" && id,
+      spec?.group && groupOf(t, spec.group),
+      name,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  const [top = path, id, ...rest] = path.split(".");
+  if (top === "effects" && id !== undefined) {
+    const effect = `${t("chat.fields.effects")} ${effectName(t, effectTypeOf(about, id))}`;
+    const [field] = rest;
+    return field === undefined || field === "type"
+      ? effect
+      : `${effect} ${t(`chat.fields.${field}`, { defaultValue: t("chat.fields.other") })}`;
+  }
+  const name = t(`chat.fields.${top}`, { defaultValue: t("chat.fields.other") });
+  const inner = [id, ...rest].filter(Boolean).at(-1);
+  // What a clip shows: its color, its scene and so on say enough by themselves.
+  if (top === "source" && inner !== undefined) {
+    return t(`chat.fields.${inner}`, { defaultValue: name });
+  }
+  // Of a transition or the like, which of what it says: "入场转场 时长".
+  return inner === undefined || inner === "type"
+    ? name
+    : `${name} ${t(`chat.fields.${inner}`, { defaultValue: "" })}`.trim();
+}
+
+/** Fields that hold a time: where a clip starts, how long it or a transition takes. */
+export const isTimeField = (path: string) =>
+  !path.startsWith("properties.") && /(^|\.)(start|end|time|duration|offset)$/.test(path);
+
+/** What a value the tools wrote down in short was, as far as that says it. */
+export function fromTold(path: string, text: string | undefined): unknown {
+  if (text === undefined || text === "none") return undefined;
+  const keys = /^animated \((\d+) keys/.exec(text);
+  if (keys) return { keys: Array.from({ length: Number(keys[1]) }) };
+  if (/^(enter|exit)$/.test(path)) {
+    const [, type, duration] = /^(.+)\((.*)\)$/.exec(text) ?? [];
+    return type === undefined ? undefined : { type, duration };
+  }
+  if (!path.startsWith("properties.") && /^(true|false)$/.test(text)) return text === "true";
+  if (/^[[{"]/.test(text)) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      // Cut short: what it is of is in there all the same.
+      const [, kind, id] = /"(asset|scene|sound|color|type)":"([^"]+)"/.exec(text) ?? [];
+      return kind === undefined ? undefined : { [kind]: id };
+    }
+  }
+  if (path.startsWith("properties.")) {
+    if (/^(true|false)$/.test(text)) return text === "true";
+    if (/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(text)) return Number(text);
+  }
+  return text;
+}
+
+/** How times of the project read, as on the ruler. */
+export const rateOf = (state: ProjectState | undefined): FrameRate =>
+  frameRate(state ? projectFrameRate(state.manifest) : "30");
+
+/** As long as a value of something else gets in one line. */
+const MOST_CHARACTERS = 60;
+const short = (text: string) => {
+  const letters = [...text];
+  return letters.length > MOST_CHARACTERS
+    ? `${letters.slice(0, MOST_CHARACTERS - 1).join("")}…`
+    : text;
+};
+
+const plainNumber = (value: number) => String(Math.round(value * 100) / 100);
+
+/** Where a track or a section is among the others, as the tools say it (`positionText`). */
+function positionWords(t: TFunction, text: string, about: About | undefined): string | undefined {
+  const { timeline } = about?.change ?? {};
+  if (text === "in front of all") return t("chat.card.position.top");
+  if (text === "last") return t("chat.card.position.last");
+  const [, where, id = ""] = /^(behind|before) (.+)$/.exec(text) ?? [];
+  if (where === undefined) return undefined;
+  const kind = where === "behind" ? "track" : "section";
+  const name =
+    changeName(t, { kind, id, ...(timeline !== undefined && { timeline }) }, about?.state) ?? "";
+  return t(`chat.card.position.${where as "behind" | "before"}`, { name, ...asText });
+}
+
+/** What something names of the project: the asset a clip shows, the scene, or its color. */
+function sourceWords(
+  t: TFunction,
+  source: Record<string, unknown>,
+  state: ProjectState | undefined,
+): ValueWords | undefined {
+  if (typeof source.color === "string") return { text: source.color, color: source.color };
+  const media = source.media as { asset?: unknown } | undefined;
+  for (const [kind, id] of [
+    ["asset", source.asset ?? media?.asset],
+    ["scene", source.scene],
+    ["sound", source.sound],
+  ] as const) {
+    if (typeof id !== "string") continue;
+    const name = changeName(t, { kind, id }, state);
+    return name === undefined ? undefined : { text: name };
+  }
+  return undefined;
+}
+
+/**
+ * A value as the editor shows it elsewhere. Undefined where there is none to tell in one line, as
+ * for a list of formats: then only that it changed is said.
+ */
+export function valueWords(
+  t: TFunction,
+  path: string,
+  value: unknown,
+  about: About,
+): ValueWords | undefined {
+  const { state } = about;
+  const property = path.startsWith("properties.") ? path.slice("properties.".length) : undefined;
+  const spec = property === undefined ? undefined : specOf(property, about);
+  // A property nobody set has a value all the same, which is what the picture shows.
+  const given = value === undefined || value === null ? spec?.default : value;
+  if (given === undefined) return undefined;
+  if (property !== undefined && isAnimation(given as PropertyValue)) {
+    const { keys } = given as { keys: readonly unknown[] };
+    return { text: t("chat.card.keys", { count: keys.length }) };
+  }
+  if (typeof given === "boolean") {
+    return { text: t(given ? "chat.beforeAfter.on" : "chat.beforeAfter.off") };
+  }
+  if (typeof given === "number") {
+    return { text: spec ? formatNumber(given, spec) : plainNumber(given) };
+  }
+  if (typeof given === "string") {
+    if (path === "position") {
+      const text = positionWords(t, given, about);
+      return text === undefined ? undefined : { text };
+    }
+    if (isTimeField(path)) {
+      if (!TIME_PATTERN.test(given)) return { text: given };
+      const rate = rateOf(state);
+      return { text: formatTimecode(frameAt(toSeconds(parseTime(given)), rate), rate) };
+    }
+    if (COLOR_PATTERN.test(given)) return { text: given, color: given };
+    if (property !== undefined && spec?.type === "choice") {
+      return { text: textOf(t, `property.choice.${nameKeyOf(property)}.${given}`, given) };
+    }
+    if (path === "track") {
+      const { timeline } = about.change;
+      const track = { kind: "track", id: given, ...(timeline !== undefined && { timeline }) };
+      const name = changeName(t, track as TurnChange, state);
+      return name === undefined ? undefined : { text: name };
+    }
+    if (/^effects\.[^.]+\.type$/.test(path)) return { text: effectName(t, given) };
+    // An inner id says nothing to people.
+    if (path === "link" || path === "id" || path === "from" || path === "to") return undefined;
+    return { text: short(given) };
+  }
+  if (Array.isArray(given)) {
+    return given.every((item) => typeof item === "number")
+      ? { text: given.map(plainNumber).join(", ") }
+      : undefined;
+  }
+  const record = given as Record<string, unknown>;
+  if (path === "source") return sourceWords(t, record, state);
+  if ((path === "enter" || path === "exit") && typeof record.type === "string") {
+    const clip = clipOf(about);
+    const timeline = entryOf(state?.timelines, about.change.timeline ?? "");
+    const track = clip && entryOf(timeline?.tracks, clip.track);
+    const media = mediaOfTrack(track?.kind ?? "video");
+    return { text: transitionName(t, record as unknown as TransitionRef, path, media) };
+  }
+  return undefined;
+}
+
+/** A value the tools wrote down in short, in the words of the editor. */
+export const toldWords = (
+  t: TFunction,
+  path: string,
+  text: string | undefined,
+  about: About,
+): ValueWords | undefined => valueWords(t, path, fromTold(path, text), about);

@@ -7,7 +7,7 @@ import {
 } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../../../schema/scripts/fixture.ts";
-import { detailOf, hasKeys, keysChart, keysOf, mayOpen, shapeOf } from "./change-detail.ts";
+import { detailOf, hasKeys, keysChart, keysOf, mayOpen } from "./change-detail.ts";
 import type { TurnChange } from "./summary.ts";
 
 /**
@@ -198,23 +198,5 @@ describe("whether a line may open at all", () => {
     expect(mayOpen({ ...clipChange("t", "changed", ["name"]), kind: "track" })).toBe("surely");
     const store = open();
     expect(store.beforeAfterOf(AI)).toBeUndefined();
-  });
-});
-
-describe("values", () => {
-  it("show as the properties panel has them", () => {
-    expect(shapeOf("duration", "2.5")).toEqual({ kind: "time", seconds: 2.5 });
-    expect(shapeOf("enter.duration", "1/2")).toEqual({ kind: "time", seconds: 0.5 });
-    expect(shapeOf("properties.param.accent", "#ff8800")).toEqual({
-      kind: "color",
-      color: "#ff8800",
-    });
-    expect(shapeOf("loop", true)).toEqual({ kind: "boolean", on: true });
-    expect(shapeOf("properties.opacity", 0.33333)).toEqual({ kind: "text", text: "0.333" });
-    expect(shapeOf("properties.transform.scale", [1, 2])).toEqual({ kind: "text", text: "1, 2" });
-    expect(shapeOf("name", undefined)).toEqual({ kind: "none" });
-    // A built-in property that is not there has its default.
-    expect(shapeOf("properties.opacity", undefined)).toEqual({ kind: "text", text: "1" });
-    expect(shapeOf("name", "<b>x</b>")).toEqual({ kind: "text", text: "<b>x</b>" });
   });
 });

@@ -1,6 +1,14 @@
 import type { ChatEntry, ToolEntry } from "@animaquill/agent";
-import { objectKey, objectOfPath, type ObjectKind, type Path } from "@animaquill/core";
-import { WRITE_TOOLS, type OtherChange } from "@animaquill/tools";
+import {
+  objectKey,
+  objectOfPath,
+  pathOfObject,
+  type ObjectKind,
+  type Patch,
+  type Path,
+} from "@animaquill/core";
+import { WRITE_TOOLS, shortText, type OtherChange } from "@animaquill/tools";
+import { pathOfField, refOf, rowsOf } from "./change-rows.ts";
 
 /** What a turn did to one object, as the tools tell it (`ObjectChange` of `@animaquill/tools`). */
 export interface TurnChange {
@@ -16,6 +24,8 @@ export interface TurnChange {
     readonly after?: string;
   }[];
   readonly lines?: { readonly added: number; readonly removed: number };
+  /** For a new clip that is a piece of one that was there: that clip, which got cut. */
+  readonly cutFrom?: string;
 }
 
 /** What one task did: the changes of all its tools as one, and what AI said each batch does. */
@@ -41,6 +51,7 @@ interface Building {
   change: TurnChange["change"];
   fields: Map<string, { before?: string; after?: string }>;
   lines?: { added: number; removed: number };
+  cutFrom?: string;
   /** It was not there before the turn. */
   new: boolean;
 }
@@ -77,6 +88,7 @@ export function summaryOf(entries: readonly ChatEntry[]): TurnSummary {
       };
       objects.set(key, object);
       if (typeof raw.name === "string") object.name = raw.name;
+      if (typeof raw.cutFrom === "string") object.cutFrom = raw.cutFrom;
       // Made in this turn stays made, and what is there again after it went was only changed.
       if (known)
         object.change = change === "removed" ? "removed" : object.new ? "added" : "changed";
@@ -114,6 +126,7 @@ export function summaryOf(entries: readonly ChatEntry[]): TurnSummary {
       change: object.change,
       fields: [...object.fields].map(([path, values]) => ({ path, ...values })),
       ...(object.lines && { lines: object.lines }),
+      ...(object.cutFrom !== undefined && { cutFrom: object.cutFrom }),
     });
   }
   return { changes, said, told };
@@ -327,14 +340,54 @@ export function checkWords(check: CheckOfTurn):
 }
 
 /**
- * How many places a turn changed, as its card says "改了 N 处": one for each object. With `paths`,
- * only the places among them, as what taking it back writes, so that a list of what goes back and
- * the card count the same way. A turn whose tools said nothing of what they changed counts the
- * objects of the paths.
+ * The rows of the card of a turn that are about these places, by their key, see `rowsOf`: so that
+ * what goes back and the card count the same way.
+ */
+export function rowsAt(changes: readonly TurnChange[], paths: readonly Path[]): readonly string[] {
+  const objects = new Set(paths.map((path) => objectKey(objectOfPath(path))));
+  return rowsOf(changes)
+    .filter((row) => [row.change, ...row.pieces].some((change) => objects.has(objectKey(change))))
+    .map(({ key }) => key);
+}
+
+/**
+ * How many places a turn changed, as its card says "改了 N 处". With `paths`, only the places among
+ * them, as what taking it back writes. A turn whose tools said nothing of what they changed counts
+ * the objects of the paths.
  */
 export function placesOf(summary: TurnSummary, paths?: readonly Path[]): number {
-  if (!paths) return summary.changes.length;
-  const objects = new Set(paths.map((path) => objectKey(objectOfPath(path))));
-  if (!summary.told) return objects.size;
-  return summary.changes.filter((change) => objects.has(objectKey(change))).length;
+  if (!paths) return rowsOf(summary.changes).length;
+  if (summary.told) return rowsAt(summary.changes, paths).length;
+  return new Set(paths.map((path) => objectKey(objectOfPath(path)))).size;
+}
+
+/**
+ * What AI said of the batch of commands that wrote this, in its own words, for people to know which
+ * one an undo is about. Undefined where it said nothing. Several batches can have written the same
+ * places: it is the one that left what is written here, and of two alike the last.
+ */
+export function saidOf(
+  entries: readonly ChatEntry[],
+  written: readonly Patch[],
+): string | undefined {
+  const objects = new Set(written.map(({ path }) => objectKey(objectOfPath(path))));
+  const left = new Map(written.map((patch) => [patch.path.join("\n"), patch]));
+  let best: { readonly said: string | undefined; readonly score: number } | undefined;
+  for (const entry of entries) {
+    const { changes, said, told } = summaryOf([entry]);
+    if (!told || changes.length === 0) continue;
+    if (!changes.every((change) => objects.has(objectKey(change)))) continue;
+    let score = 0;
+    for (const change of changes) {
+      const at = pathOfObject(refOf(change));
+      for (const { path, after } of change.fields) {
+        const patch = left.get(pathOfField(at, path).join("\n"));
+        if (!patch) continue;
+        const value = patch.op === "delete" ? undefined : patch.value;
+        score += shortText(value, path) === (after ?? "none") ? 1 : -1;
+      }
+    }
+    if (!best || score >= best.score) best = { said: said[0], score };
+  }
+  return best?.said;
 }

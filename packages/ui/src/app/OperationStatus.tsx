@@ -1,6 +1,7 @@
-import { History } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { ChevronRight, History } from "lucide-react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { ChangeRows } from "../chat/ChangeRows.tsx";
 import type { Operation } from "../workbench/operations.ts";
 import { useWorkbench } from "./context.ts";
 import { Bubble } from "./Bubble.tsx";
@@ -16,7 +17,7 @@ const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-dig
 interface Choice {
   readonly label?: string;
   /** What it says at once comes in the list; what takes a moment says so itself. */
-  readonly run?: () => string | undefined | Promise<void>;
+  readonly run?: () => string | undefined | Promise<string | undefined>;
   readonly why?: string;
   /** It could be done before: the button is there, grey, and says why. */
   readonly off?: boolean;
@@ -26,7 +27,8 @@ interface Choice {
  * The last thing that changed the project, in a few words, and the way to what happened before:
  * a list of the latest operations, with who did them and when, where people take back what they
  * did here up to a step, an AI task or a batch of files as a whole, and do again what they took
- * back last. Each window lists what it can take back.
+ * back last. What AI changed opens to its places, each of which goes back on its own. Each window
+ * lists what it can take back.
  */
 export function OperationStatus() {
   const workbench = useWorkbench();
@@ -35,24 +37,49 @@ export function OperationStatus() {
   const list = useSyncExternalStore(operations.subscribe, operations.getSnapshot);
   const [anchor, setAnchor] = useState<DOMRect>();
   const [message, setMessage] = useState<string>();
+  const [open, setOpen] = useState<number>();
+  const openId = useId();
   const listElement = useRef<HTMLOListElement>(null);
   // Re-rendered as AI tools on this computer change the project, which names their operations.
   useSyncExternalStore(workbench.tools.subscribe, workbench.tools.getSnapshot);
   // And as what can be taken back changes, also in other windows.
   useSyncExternalStore(workbench.undo.subscribe, workbench.undo.getSnapshot);
+  // One number for what AI changed, wherever it is said, which follows what went back of it.
+  const countOf = ({ origin, count }: Operation) =>
+    (origin === undefined ? undefined : workbench.changes.tallyOf(origin)?.count) ?? count;
+  const isUndone = ({ origin, undone }: Operation) =>
+    (origin === undefined ? undefined : workbench.changes.tallyOf(origin)?.undone) ?? undone;
   const toolOf = (operation: Operation) => {
     const batch = operation.source === "ai" ? workbench.tools.batchOf(operation.origin) : undefined;
     if (batch) {
       const { startedAt: from, updatedAt: to } = batch;
-      return { from, to, name: toolName(t, batch.client), count: batch.changes.length };
+      return { from, to, name: toolName(t, batch.client), count: countOf(operation) };
     }
     // A batch from before the page was loaded, as it was kept.
-    const { tool, from = operation.time, time: to, count } = operation;
-    return tool === undefined ? undefined : { from, to, name: tool, count };
+    const { tool, from = operation.time, time: to } = operation;
+    return tool === undefined ? undefined : { from, to, name: tool, count: countOf(operation) };
   };
-  const nameOf = (operation: Operation) => operationText(t, operation, toolOf(operation));
+  const nameOf = (operation: Operation) =>
+    operationText(
+      t,
+      operation.source === "ai" ? { ...operation, count: countOf(operation) } : operation,
+      toolOf(operation),
+    );
+  const say = (said: string | undefined) => {
+    setMessage(said);
+    // Its button goes with what it did: the keys stay in the list, for Escape.
+    requestAnimationFrame(() => {
+      if (!listElement.current?.contains(document.activeElement)) {
+        listElement.current?.focus({ preventScroll: true });
+      }
+    });
+  };
   const [last] = list;
-  const text = last ? nameOf(last) : t("operations.none");
+  const text = !last
+    ? t("operations.none")
+    : isUndone(last)
+      ? t("operations.lastUndone", { text: nameOf(last), interpolation: { escapeValue: false } })
+      : nameOf(last);
   const redoable = operations.redoable;
 
   const choiceOf = (operation: Operation): Choice => {
@@ -65,7 +92,13 @@ export function OperationStatus() {
         const { direction, whyNot } = workbench.undo.stateOf(operation.origin);
         const label = direction === "redo" ? t("operations.redoThis") : t("operations.undoThis");
         if (whyNot) return { label, off: true, why: t(`operations.why.${whyNot}`) };
-        if (direction) return { label, run: () => workbench.undoOperation(operation, direction) };
+        if (direction) {
+          const run = async () => {
+            await workbench.undoOperation(operation, direction);
+            return undefined;
+          };
+          return { label, run };
+        }
         return { why: t("operations.why.originGone") };
       }
       case "you":
@@ -98,7 +131,12 @@ export function OperationStatus() {
         </button>
       </Tip>
       {anchor && (
-        <Bubble anchor={anchor} title={t("operations.title")} onClose={() => setAnchor(undefined)}>
+        <Bubble
+          anchor={anchor}
+          title={t("operations.title")}
+          className={styles.bubble}
+          onClose={() => setAnchor(undefined)}
+        >
           {list.length === 0 ? (
             <p className={styles.empty}>{t("operations.none")}</p>
           ) : (
@@ -112,14 +150,37 @@ export function OperationStatus() {
                 const choice = choiceOf(operation);
                 const name = nameOf(operation);
                 const tool = toolOf(operation);
+                const { origin } = operation;
+                const rows =
+                  operation.source === "ai" && origin !== undefined
+                    ? workbench.changes.rowsOf(origin)
+                    : [];
+                const isOpen = open === operation.id && rows.length > 0;
                 return (
                   <li
                     key={operation.id}
                     className={styles.item}
                     aria-label={name}
-                    data-undone={operation.undone || undefined}
+                    data-undone={isUndone(operation) || undefined}
                   >
-                    <span className={styles.name}>{name}</span>
+                    {rows.length > 0 ? (
+                      <button
+                        type="button"
+                        className={styles.opener}
+                        aria-expanded={isOpen}
+                        aria-controls={isOpen ? `${openId}-${operation.id}` : undefined}
+                        aria-label={`${t("operations.details")}：${name}`}
+                        title={name}
+                        onClick={() => setOpen(isOpen ? undefined : operation.id)}
+                      >
+                        <ChevronRight size={12} className={styles.twisty} aria-hidden />
+                        <span className={styles.name}>{name}</span>
+                      </button>
+                    ) : (
+                      <span className={styles.name} title={name}>
+                        {name}
+                      </span>
+                    )}
                     <span className={styles.about}>
                       <span className={styles.source} data-source={operation.source}>
                         {tool ? t("localAi.source") : t(`operations.source.${operation.source}`)}
@@ -135,7 +196,7 @@ export function OperationStatus() {
                           {when.format(operation.time)}
                         </time>
                       )}
-                      {operation.undone && <span>{t("operations.undone")}</span>}
+                      {isUndone(operation) && <span>{t("operations.undone")}</span>}
                     </span>
                     {choice.off ? (
                       <Tip name={choice.why ?? ""} usage="">
@@ -149,19 +210,19 @@ export function OperationStatus() {
                         className={styles.action}
                         onClick={() => {
                           const said = choice.run?.();
-                          setMessage(typeof said === "string" ? said : undefined);
-                          // Its button goes with what it did: the keys stay in the list, for Escape.
-                          requestAnimationFrame(() => {
-                            if (!listElement.current?.contains(document.activeElement)) {
-                              listElement.current?.focus({ preventScroll: true });
-                            }
-                          });
+                          if (said instanceof Promise) void said.then(say);
+                          else say(said);
                         }}
                       >
                         {choice.label}
                       </button>
                     ) : (
                       <span className={styles.why}>{choice.why}</span>
+                    )}
+                    {isOpen && origin !== undefined && (
+                      <div className={styles.details} id={`${openId}-${operation.id}`}>
+                        <ChangeRows origin={origin} rows={rows} />
+                      </div>
                     )}
                   </li>
                 );

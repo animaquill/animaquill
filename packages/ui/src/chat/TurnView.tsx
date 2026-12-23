@@ -1,7 +1,6 @@
 import type { Conversation, RunningTask, TaskOutcome } from "@animaquill/agent";
 import { failureOf } from "@animaquill/agent";
 import { ChevronRight, PenLine } from "lucide-react";
-import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { ChangeCard } from "./ChangeCard.tsx";
@@ -9,7 +8,7 @@ import styles from "./ChatPanel.module.css";
 import { useOpened } from "./expanded.ts";
 import { planOf, plansIn } from "./plan.ts";
 import { plainOf } from "./refs.ts";
-import { placesOf, summaryOf } from "./summary.ts";
+import { usePlaces } from "./usePlaces.ts";
 import type { Names } from "./toolSummary.ts";
 import type { Turn } from "./turns.ts";
 import { AnswerView, LiveAnswer } from "./turn/AnswerView.tsx";
@@ -74,8 +73,7 @@ function RewrittenLine(props: {
   const workbench = useWorkbench();
   const { chat } = workbench;
   const { t } = useTranslation();
-  useSyncExternalStore(workbench.undo.subscribe, workbench.undo.getSnapshot);
-  const places = placesOf(summaryOf(props.turn.entries));
+  const places = usePlaces(props.turn);
   const kept = places > 0 && chat.undoState(props.turn.task) === "undo";
   return (
     <button
@@ -113,6 +111,7 @@ function TurnBody({
   onForked,
   inner = false,
 }: Parameters<typeof TurnView>[0] & { readonly inner?: boolean }) {
+  const places = usePlaces(turn);
   const shown = outcome ?? (running ? undefined : keptOutcome(turn));
   const question = latest && !running ? questionOf(turn.entries) : undefined;
   const body = (
@@ -143,7 +142,7 @@ function TurnBody({
           outcome={{ ...shown, end: "failed" }}
           task={turn.task}
           latest={latest}
-          changed={placesOf(summaryOf(turn.entries))}
+          changed={places}
           pictures={(turn.user.images?.length ?? 0) > 0}
         />
       )}

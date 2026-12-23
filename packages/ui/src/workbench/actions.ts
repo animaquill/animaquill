@@ -32,6 +32,8 @@ export interface Action {
   readonly id: string;
   /** The full name, as the command palette and the list of shortcuts show it. */
   readonly title: (t: TFunction) => string;
+  /** What it would do right now, in a few words, such as the change that undo is about. */
+  readonly detail?: (t: TFunction) => string | undefined;
   readonly run: () => void;
   /** Default keys. People can change them, so ask KeybindingService for the current ones. */
   readonly keys?: readonly KeyCombo[];

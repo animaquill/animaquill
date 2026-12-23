@@ -1,6 +1,6 @@
 import { builtinPanels } from "../panels/builtin.tsx";
 import type { PanelDefinition } from "./panels.ts";
-import { ProjectStore, aiTask, orderedTracks } from "@animaquill/core";
+import { ProjectStore, aiTask, folderBatch, orderedTracks } from "@animaquill/core";
 import { memoryOrganizer } from "@animaquill/host";
 import type { FolderAccess, Host } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
@@ -232,7 +232,7 @@ describe("undo while trying things out", () => {
     const move = { timeline: "main", clips: [{ clip: "c", start: "2" }] };
     store.execute({ type: "clip.move", params: move });
     const moved = { timeline: "main", clips: [{ clip: "c", start: "3" }] };
-    store.execute({ type: "clip.move", params: moved }, { origin: aiTask("t") });
+    store.execute({ type: "clip.move", params: moved }, { origin: folderBatch("t") });
     const start = main()?.clips["c"]?.start;
 
     run(workbench, "edit.undo");
@@ -255,7 +255,7 @@ describe("undo while trying things out", () => {
     ];
     store.executeBatch(batch);
     const moved = { timeline: "main", clips: [{ clip: "c", start: "3" }] };
-    store.execute({ type: "clip.move", params: moved }, { origin: aiTask("t") });
+    store.execute({ type: "clip.move", params: moved }, { origin: folderBatch("t") });
     run(workbench, "edit.undo");
     expect(notices(workbench)).toContain("notice.undoPartly.changed");
     expect(store.getState().manifest.name).toBe("试改");
@@ -743,6 +743,165 @@ describe("changing project", () => {
   });
 });
 
+describe("undo, when AI changed the project too", () => {
+  const TASK = aiTask("t");
+  const rename = (store: ProjectStore, name: string, origin?: string) => {
+    const result = store.execute(
+      { type: "project.rename", params: { name } },
+      { ...(origin && { origin }) },
+    );
+    expect(result.ok).toBe(true);
+  };
+  const mark = (store: ProjectStore, id: string, origin?: string) => {
+    const params = { timeline: "main", id, time: "1", name: id };
+    const result = store.execute({ type: "marker.add", params }, { ...(origin && { origin }) });
+    expect(result.ok).toBe(true);
+  };
+  const press = async (workbench: Workbench, action: "edit.undo" | "edit.redo") => {
+    run(workbench, action);
+    await workbench.latest.settled();
+  };
+  async function opened() {
+    const context = setup();
+    await create(context.workbench, "一");
+    const store = context.workbench.session.store as ProjectStore;
+    const markers = () => Object.keys(store.getState().timelines["main"]?.markers ?? {});
+    return { ...context, store, markers };
+  }
+
+  it("takes back the last change, whoever made it, and says so only of AI", async () => {
+    const { workbench, store, markers } = await opened();
+    mark(store, "mine");
+    mark(store, "its", TASK);
+    mark(store, "itsToo", TASK);
+    expect(workbench.latest.next("undo")).toMatchObject({ kind: "ai", change: { origin: TASK } });
+    await press(workbench, "edit.undo");
+    expect(markers()).toEqual(["mine", "its"]);
+    expect(notices(workbench)).toEqual(["notice.takenBack.undoneStep"]);
+    await press(workbench, "edit.undo");
+    expect(markers()).toEqual(["mine"]);
+    // The same notice, which says both now.
+    expect(notices(workbench)).toEqual(["notice.takenBack.undoneStep"]);
+    await press(workbench, "edit.undo");
+    expect(markers()).toEqual([]);
+    expect(workbench.latest.next("undo")).toBeUndefined();
+
+    await press(workbench, "edit.redo");
+    await press(workbench, "edit.redo");
+    expect(markers()).toEqual(["mine", "its"]);
+    // What it said is not so any more.
+    expect(notices(workbench)).toEqual([]);
+    await press(workbench, "edit.redo");
+    expect(markers()).toEqual(["mine", "its", "itsToo"]);
+    expect(workbench.latest.next("redo")).toBeUndefined();
+  });
+
+  it("gives back both steps that its notice stands for", async () => {
+    const { workbench, store, markers } = await opened();
+    mark(store, "its", TASK);
+    mark(store, "itsToo", TASK);
+    await press(workbench, "edit.undo");
+    await press(workbench, "edit.undo");
+    const [notice] = workbench.notifications.getSnapshot();
+    notice?.actions?.[0]?.run();
+    await vi.waitFor(() => expect(markers().toSorted()).toEqual(["its", "itsToo"]));
+  });
+
+  it("takes several presses in a row in their order", async () => {
+    const { workbench, store, markers } = await opened();
+    mark(store, "first");
+    mark(store, "its", TASK);
+    mark(store, "last");
+    for (let time = 0; time < 3; time++) run(workbench, "edit.undo");
+    await workbench.latest.settled();
+    expect(markers()).toEqual([]);
+    for (let time = 0; time < 3; time++) run(workbench, "edit.redo");
+    await workbench.latest.settled();
+    expect(markers()).toEqual(["first", "its", "last"]);
+  });
+
+  it("leaves alone what came from the folder, and what another window did", async () => {
+    const { workbench, store, markers } = await opened();
+    mark(store, "mine");
+    mark(store, "folder", folderBatch("b"));
+    const { store: other } = ProjectStore.fromUpdates([store.encodeState()]);
+    const updates: Uint8Array[] = [];
+    other?.onLocalUpdate((update) => updates.push(update));
+    mark(other as ProjectStore, "elsewhere", aiTask("other"));
+    store.applyUpdates(updates);
+    await press(workbench, "edit.undo");
+    expect(markers()).toEqual(["folder", "elsewhere"]);
+    expect(workbench.latest.next("undo")).toBeUndefined();
+  });
+
+  it("says that AI's step was skipped where people changed all of it since", async () => {
+    const { workbench, store } = await opened();
+    mark(store, "mine");
+    rename(store, "二", TASK);
+    rename(store, "三");
+    store.undo();
+    rename(store, "三");
+    // Out of the way of the step of AI, so that it is the last: people's own goes first.
+    expect(workbench.latest.next("undo")?.kind).toBe("own");
+    await press(workbench, "edit.undo");
+    expect(nameOf(workbench)).toBe("二");
+    await press(workbench, "edit.undo");
+    expect(nameOf(workbench)).toBe("一");
+  });
+
+  it("goes on forward in the opposite order, with what was tried in between", async () => {
+    const { workbench, store, main } = await trying();
+    const moved = { timeline: "main", clips: [{ clip: "c", start: "3" }] };
+    store.execute({ type: "clip.move", params: moved }, { origin: TASK });
+    // What is tried goes first, as before.
+    expect(workbench.latest.next("undo")?.kind).toBe("trial");
+    await press(workbench, "edit.undo");
+    expect(countOf(workbench)).toBe(0);
+    expect(main()?.clips["c"]?.start).toBe("3");
+    await press(workbench, "edit.undo");
+    expect(main()?.clips["c"]?.start).toBe("0");
+    await press(workbench, "edit.redo");
+    expect(main()?.clips["c"]?.start).toBe("3");
+    expect(countOf(workbench)).toBe(0);
+    await press(workbench, "edit.redo");
+    expect(countOf(workbench)).toBe(1);
+  });
+
+  it("goes back to before a step of the list with what AI did since", async () => {
+    const { workbench, store, markers } = await opened();
+    mark(store, "first");
+    mark(store, "second");
+    mark(store, "its", TASK);
+    mark(store, "third");
+    await vi.waitFor(() => expect(workbench.operations.getSnapshot()).toHaveLength(4));
+    const second = workbench.operations.getSnapshot()[2];
+    expect(await workbench.undoTo(second!)).toBeUndefined();
+    expect(markers()).toEqual(["first"]);
+  });
+
+  it("takes back one thing of a task, which the numbers of all lists follow", async () => {
+    const { workbench, store, markers } = await opened();
+    for (const id of ["a", "b", "c"]) mark(store, id, TASK);
+    const { changes } = workbench;
+    expect(changes.tallyOf(TASK)).toEqual({ count: 3, undone: false });
+    const paths = changes.rowsOf(TASK)[1]?.place?.paths ?? [];
+    await workbench.takeBackPart(TASK, paths, "undo");
+    expect(markers()).toEqual(["a", "c"]);
+    expect(changes.tallyOf(TASK)).toEqual({ count: 2, undone: false });
+    expect(notices(workbench)).toEqual([]);
+    const listed = () => workbench.operations.getSnapshot()[0];
+    await vi.waitFor(() => expect(listed()?.undone).toBe(false));
+    // The rest, and it again: what had gone on its own stays gone.
+    await workbench.takeBackOrigin(TASK, "undo");
+    expect(markers()).toEqual([]);
+    expect(notices(workbench)).toEqual(["notice.takenBack.undoneRest"]);
+    await vi.waitFor(() => expect(listed()?.undone).toBe(true));
+    workbench.notifications.getSnapshot()[0]?.actions?.[0]?.run();
+    await vi.waitFor(() => expect(markers().toSorted()).toEqual(["a", "c"]));
+    expect(changes.tallyOf(TASK)).toEqual({ count: 2, undone: false });
+  });
+});
+
 describe("changes that do not go through", () => {
   const lock = (workbench: Workbench) =>
     workbench.session.store?.execute({
@@ -794,8 +953,9 @@ describe("changes that do not go through", () => {
     expect(notices(workbench)).toEqual(["notice.commandFailed"]);
   });
 
+  // The folder: what AI did in this window goes back first itself, see the tests of `edit.undo`.
   describe("when somebody else changed what undo is about", () => {
-    const AI = { origin: aiTask("task") };
+    const FOLDER = { origin: folderBatch("batch") };
     const rename = (store: ProjectStore | undefined, name: string, options = {}) =>
       store?.execute({ type: "project.rename", params: { name } }, options);
     const firstTrack = (store: ProjectStore | undefined) =>
@@ -811,7 +971,7 @@ describe("changes that do not go through", () => {
       const { store } = workbench.session;
       setTrack(store, "我的轨道");
       rename(store, "二");
-      rename(store, "三", AI);
+      rename(store, "三", FOLDER);
       const undo = workbench.actions.get("edit.undo");
       undo?.run();
       expect(notices(workbench)).toEqual(["notice.undoBlocked.changed"]);
@@ -828,7 +988,7 @@ describe("changes that do not go through", () => {
       const { store } = workbench.session;
       rename(store, "二");
       store?.undo();
-      rename(store, "三", AI);
+      rename(store, "三", FOLDER);
       workbench.actions.get("edit.redo")?.run();
       expect(notices(workbench)).toEqual(["notice.undoBlocked.changed"]);
       expect(nameOf(workbench)).toBe("三");
@@ -843,7 +1003,7 @@ describe("changes that do not go through", () => {
         { type: "project.rename", params: { name: "二" } },
         { type: "track.update", params: { timeline: "main", track, changes: { name: "轨道" } } },
       ]);
-      rename(store, "三", AI);
+      rename(store, "三", FOLDER);
       workbench.actions.get("edit.undo")?.run();
       expect(notices(workbench)).toEqual(["notice.undoPartly.changed"]);
       expect(nameOf(workbench)).toBe("三");
@@ -874,7 +1034,7 @@ describe("changes that do not go through", () => {
       await create(workbench, "一");
       const { store } = workbench.session;
       addAsset(store);
-      useAsset(store, AI);
+      useAsset(store, FOLDER);
       workbench.actions.get("edit.undo")?.run();
       expect(notices(workbench)).toEqual(["notice.undoBlocked.inUse"]);
     });
@@ -890,7 +1050,7 @@ describe("changes that do not go through", () => {
           params: { id: "a", asset: { kind: "image", path: "assets/a.png" } },
         },
       ]);
-      useAsset(store, AI);
+      useAsset(store, FOLDER);
       workbench.actions.get("edit.undo")?.run();
       expect(notices(workbench)).toEqual(["notice.undoPartly.inUse"]);
     });

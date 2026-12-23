@@ -1,5 +1,5 @@
-import { nameKeyOf } from "@animaquill/core";
 import type { TFunction } from "i18next";
+import { fieldName } from "../chat/change-value.ts";
 import { textOf } from "../properties/names.ts";
 import type { Operation } from "../workbench/operations.ts";
 
@@ -8,10 +8,6 @@ const PROPERTY_COMMANDS = new Set(["property.edit", "clip.setProperty", "clip.cl
 
 /** Commands that come along with what people asked for, and do not name it. */
 const ALONG = new Set(["track.add"]);
-
-/** What a property is called, by its path as the project keeps it. */
-const propertyName = (t: TFunction, path: string) =>
-  textOf(t, `property.name.${nameKeyOf(path)}`, path);
 
 /**
  * An operation in a few words: what people did here by its main command, or by the property it
@@ -37,7 +33,7 @@ export function operationText(
   if (commands.some((command) => PROPERTY_COMMANDS.has(command))) {
     const [only] = properties;
     if (properties.length === 1 && only !== undefined) {
-      return t("operations.property", { name: propertyName(t, only) });
+      return t("operations.property", { name: fieldName(t, `properties.${only}`) });
     }
     if (properties.length > 1) return t("operations.properties", { count: properties.length });
   }

@@ -164,6 +164,7 @@ export class OperationLog {
           ? this.#operations.find((known) => known.source === "you" && known.step === back)
           : this.#operations.findLast((known) => known.origin === origin);
       if (operation) this.#replace(operation, { ...operation, undone, step });
+      // Of a task, `#show` says it, once the store has it down: some of it can have stayed.
       this.#show();
       return;
     }
@@ -236,6 +237,13 @@ export class OperationLog {
     // One change can be heard several times over; the list changes once.
     queueMicrotask(() => {
       this.#pending = false;
+      const store = this.#store;
+      this.#operations = this.#operations.map((known) => {
+        const { origin } = known;
+        if (known.source === "you" || origin === undefined || !store) return known;
+        const undone = !store.canUndoOrigin(origin) && store.canRedoOrigin(origin);
+        return undone === known.undone ? known : { ...known, undone };
+      });
       this.#snapshot = this.#operations.toReversed().slice(0, OPERATIONS_SHOWN);
       this.#emitter.emit();
     });
@@ -249,6 +257,11 @@ export class OperationLog {
     const store = this.#store;
     if (!store || operation.source !== "you" || operation.undone) return false;
     return store.canUndo && operation.step <= store.lastStep;
+  }
+
+  /** What people did here in a step of the store, see `Operation.step`. */
+  ofStep(step: number): Operation | undefined {
+    return this.#operations.find((known) => known.source === "you" && known.step === step);
   }
 
   /** The step of people here that redo would do again: the one taken back last. */

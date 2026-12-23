@@ -15,8 +15,6 @@ import {
 } from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
-  COLOR_PATTERN,
-  TIME_PATTERN,
   isAnimation,
   parseTime,
   toSeconds,
@@ -24,6 +22,7 @@ import {
   type Value,
   type ValueType,
 } from "@animaquill/schema";
+import { pathOfField } from "./change-rows.ts";
 import type { TurnChange } from "./summary.ts";
 
 /**
@@ -74,19 +73,6 @@ const UNSEEN_FIELDS = new Set(["name", "link", "start", "duration", "offset"]);
 
 /** Tracks whose clips are in the picture. */
 const SEEN_TRACKS = new Set(["video", "caption"]);
-
-/** Where a field the tools named is in the object. Properties have dots in their names. */
-function pathOfField(at: readonly string[], field: string): readonly string[] {
-  if (field.startsWith("properties.")) return [...at, "properties", field.slice(11)];
-  if (field.startsWith("effects.")) {
-    const rest = field.slice(8);
-    const dot = rest.indexOf(".");
-    return dot < 0
-      ? [...at, "effects", rest]
-      : [...at, "effects", rest.slice(0, dot), rest.slice(dot + 1)];
-  }
-  return [...at, ...field.split(".")];
-}
 
 const clipsOf = (state: ProjectState, timeline: string) =>
   entryOf(state.timelines, timeline)?.clips ?? {};
@@ -231,22 +217,6 @@ export function detailOf(
   };
 }
 
-/** How a value shows, the way the properties panel shows it. */
-export type ValueShape =
-  | { readonly kind: "none" }
-  | { readonly kind: "time"; readonly seconds: number }
-  | { readonly kind: "color"; readonly color: string }
-  | { readonly kind: "boolean"; readonly on: boolean }
-  | { readonly kind: "text"; readonly text: string };
-
-/** Fields that hold a time: where a clip starts, how long it or a transition takes. */
-const isTimeField = (path: string) => /(^|\.)(start|duration|offset)$/.test(path);
-
-/** As long as a value of something else gets in one line. */
-const MOST_CHARACTERS = 60;
-
-const numberText = (value: number) => String(Math.round(value * 1000) / 1000);
-
 /**
  * A value as it counts: a built-in property that is not there has its default, as the properties
  * panel shows it.
@@ -257,28 +227,6 @@ export function valueOf(path: string, value: unknown): unknown {
   return Object.hasOwn(BUILT_IN_PROPERTIES, property)
     ? BUILT_IN_PROPERTIES[property]?.default
     : undefined;
-}
-
-export function shapeOf(path: string, given: unknown): ValueShape {
-  const value = valueOf(path, given);
-  if (value === undefined || value === null) return { kind: "none" };
-  if (typeof value === "boolean") return { kind: "boolean", on: value };
-  if (typeof value === "number") return { kind: "text", text: numberText(value) };
-  if (typeof value === "string") {
-    if (isTimeField(path) && TIME_PATTERN.test(value)) {
-      return { kind: "time", seconds: toSeconds(parseTime(value)) };
-    }
-    if (COLOR_PATTERN.test(value)) return { kind: "color", color: value };
-    return { kind: "text", text: value };
-  }
-  if (Array.isArray(value) && value.every((item) => typeof item === "number")) {
-    return { kind: "text", text: value.map(numberText).join(", ") };
-  }
-  const text = JSON.stringify(value);
-  return {
-    kind: "text",
-    text: text.length > MOST_CHARACTERS ? `${text.slice(0, MOST_CHARACTERS - 1)}…` : text,
-  };
 }
 
 /** Whether a field has keys on either side. */

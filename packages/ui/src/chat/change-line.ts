@@ -1,134 +1,186 @@
-import { nameKeyOf, type ProjectState } from "@animaquill/core";
+import { type ProjectState } from "@animaquill/core";
 import type { TFunction } from "i18next";
+import type { ChangeRow, FieldRow } from "./change-rows.ts";
+import { fieldName, isNone, toldWords, type About, type ValueWords } from "./change-value.ts";
 import { changeName } from "./objectName.ts";
 import type { TurnChange } from "./summary.ts";
-import { textOf } from "../properties/names.ts";
+
+export { fieldName } from "./change-value.ts";
 
 /** Text from a project is text, whatever it looks like. */
 const asText = { interpolation: { escapeValue: false } } as const;
 
-/** A value the tools wrote down as missing (`shortText` of `@animaquill/tools`). */
-const isNone = (value: string | undefined) => value === undefined || value === "none";
+type Field = Pick<FieldRow, "path" | "before" | "after">;
 
-/** What a field of an object is called: a property by its name, anything else as the chat has it. */
-export function fieldName(t: TFunction, path: string): string {
-  if (path.startsWith("properties.")) {
-    const property = path.slice("properties.".length);
-    return textOf(t, `property.name.${nameKeyOf(property)}`, property);
-  }
-  const [top = path] = path.split(".");
-  return t(`chat.fields.${top}`, { defaultValue: path });
-}
-
-/** How one change goes in words, see `changeLine` and `changeParts`. */
-type Said = "lines" | "added" | "removed" | "changed" | "renamed" | "cleared" | "set" | "from";
-
-interface Pieces {
-  readonly said: Said;
-  readonly kind: string;
-  /** "「标题」", or nothing where the object has no name to tell. */
+/** One field of an object: what it is called, and what it held before and holds now. */
+export interface FieldWords {
   readonly name: string;
-  readonly field?: string;
-  readonly before?: string;
-  readonly after?: string;
-  /** How many fields of the object changed, the first of them told. */
-  readonly fields: number;
+  readonly before?: ValueWords;
+  readonly after?: ValueWords;
+  /** Instead of values that nobody can tell in a line: "改了", "去掉了". */
+  readonly what?: string;
 }
 
-/** What `changeLine` and `changeParts` both say, so that they never say it differently. */
-function piecesOf(t: TFunction, change: TurnChange, state: ProjectState | undefined): Pieces {
-  const kind = t(`chat.kinds.${change.kind}`);
+/** What a row of the card says of a field. */
+export function fieldWords(t: TFunction, field: Field, about: About, pending = false): FieldWords {
+  const words = pending ? "chat.card.rowPending" : "chat.card.row";
+  const { path } = field;
+  const name = fieldName(t, path, about);
+  const before = toldWords(t, path, field.before, about);
+  const after = toldWords(t, path, field.after, about);
+  if (after === undefined) {
+    const isGone = isNone(field.after) && !isNone(field.before);
+    return { name, what: t(isGone ? `${words}.cleared` : `${words}.changed`) };
+  }
+  return { name, ...(before && { before }), after };
+}
+
+/** How one change goes in words, see `changeLine`. */
+type Said =
+  | "lines"
+  | "added"
+  | "removed"
+  | "changed"
+  | "changedField"
+  | "renamed"
+  | "cleared"
+  | "set"
+  | "from"
+  | "cut";
+
+/** A field that ends in a letter keeps a space before the words that follow it: "位置 X 从". */
+const spaced = (name: string) => (/[A-Za-z0-9]$/.test(name) ? `${name} ` : name);
+
+/** What an object was called before the change, which is what people know it by. */
+function nameBefore(
+  t: TFunction,
+  change: TurnChange,
+  state: ProjectState | undefined,
+): string | undefined {
   const renamed = change.fields.find(({ path }) => path === "name");
-  const was = renamed && !isNone(renamed.before) ? renamed.before : undefined;
-  const named = was ?? changeName(t, change, state);
-  const name = named === undefined ? "" : `「${named}」`;
-  const fields = change.fields.length;
-  if (change.lines) return { said: "lines", kind, name, fields };
-  if (change.change === "added" || change.change === "removed")
-    return { said: change.change, kind, name, fields };
-  const [first] = change.fields;
-  if (!first) return { said: "changed", kind, name, fields };
-  const { path, before, after } = first;
-  const field = fieldName(t, path);
-  if (path === "name" && !isNone(after) && was !== undefined)
-    return { said: "renamed", kind, name, field, before: was, after, fields };
-  if (isNone(after)) return { said: "cleared", kind, name, field, fields };
-  if (isNone(before)) return { said: "set", kind, name, field, after, fields };
-  return { said: "from", kind, name, field, before, after, fields };
+  return renamed && !isNone(renamed.before) ? renamed.before : changeName(t, change, state);
 }
 
 /**
  * One change of what an AI tool did, as a sentence people read at once: "把片段「标题」改名为
- * 「新标题」", "把片段「标题」的时长从 5 改成 6". An object goes by the name it had before, which is
- * what people know it by. More fields of one object end in "等 N 项".
+ * 「新标题」", "把片段「标题」的时长从 0:05/00 改成 0:06/00". An object goes by the name it had before,
+ * which is what people know it by. More fields of one object end in "等 N 项". `pieces` is how many
+ * clips a cut made of it.
  */
 export function changeLine(
   t: TFunction,
   change: TurnChange,
   state: ProjectState | undefined,
   pending = false,
+  pieces = 0,
 ): string {
   // A change people are asked about is not made yet: "新加标记", not "新加了标记".
   const words = pending ? "localAi.changePending" : "localAi.change";
-  const { said, kind, name, field, before, after, fields } = piecesOf(t, change, state);
-  if (said === "lines") return t(`${words}.lines`, { kind, name, ...change.lines, ...asText });
-  const line = t(`${words}.${said}`, { kind, name, field, before, after, ...asText });
-  return fields > 1 && said !== "added" && said !== "removed" && said !== "changed"
-    ? t(`${words}.fieldsMore`, { line, count: fields, ...asText })
-    : line;
+  const kind = t(`chat.kinds.${change.kind}`);
+  const was = nameBefore(t, change, state);
+  const name = was === undefined ? "" : `「${was}」`;
+  const say = (said: Said, values: Record<string, unknown> = {}) =>
+    t(`${words}.${said}`, { kind, name, ...values, ...asText });
+  if (change.lines) return say("lines", change.lines);
+  if (change.change === "added" || change.change === "removed") return say(change.change);
+  if (pieces > 0) return say("cut", { count: pieces + 1 });
+  const [first] = change.fields;
+  if (!first) return say("changed");
+  const about = { change, state };
+  const field = spaced(fieldName(t, first.path, about));
+  const told = fieldWords(t, first, about);
+  const line =
+    first.path === "name" && !isNone(first.after) && !isNone(first.before)
+      ? say("renamed", { before: first.before, after: first.after })
+      : told.after === undefined
+        ? isNone(first.after) && !isNone(first.before)
+          ? say("cleared", { field })
+          : say("changedField", { field })
+        : told.before === undefined
+          ? say("set", { field, after: told.after.text })
+          : say("from", { field, before: told.before.text, after: told.after.text });
+  const { length } = change.fields;
+  return length > 1 ? t(`${words}.fieldsMore`, { line, count: length, ...asText }) : line;
+}
+
+/** How a row of the card of a task reads, see `rowWords`. */
+export interface RowWords {
+  /** The object by its name, or by what it is where it has none: "标题", "片段 3", "项目". */
+  readonly object: string;
+  /** What became of it: a field ("位置 Y"), "新加的片段", "3 处属性". Empty over lines of fields. */
+  readonly what: string;
+  readonly before?: ValueWords;
+  readonly after?: ValueWords;
+  /** Its fields, each in a line under it, where they are few enough to see all of them. */
+  readonly fields: readonly (FieldWords & { readonly row: FieldRow })[];
+}
+
+/** More fields than this are only counted, until the row opens. */
+export const SHOWN_FIELDS = 2;
+
+/** The scene or sound a file of code is of, and its own name; or only that, for shared code. */
+function fileWords(t: TFunction, path: string, state: ProjectState | undefined) {
+  const [top, id = "", ...rest] = path.split("/");
+  const file = path.split("/").at(-1) ?? path;
+  const kind = top === "scenes" ? "scene" : top === "sounds" ? "sound" : undefined;
+  const owner = kind && rest.length > 0 ? changeName(t, { kind, id }, state) : undefined;
+  return owner === undefined
+    ? { object: file, what: t("chat.card.row.code") }
+    : { object: owner, what: file };
 }
 
 /**
- * One change as the card of a turn lays it out in a row: the object, what of it changed, and its
- * value before and after, which a narrow chat leaves to the row opened. Said as `changeLine` says
- * it.
+ * One row of the card of a task in words, short enough for the narrowest chat: the object, what of
+ * it changed, and before and after. `changeLine` says the same as a sentence, for who hears it.
  */
-export interface ChangeParts {
-  /** "片段「标题」". */
-  readonly object: string;
-  /** A field ("位置 Y", "时长等 3 项"), the code, or what became of the object ("新加了"). */
-  readonly what: string;
-  /** The value before, where there was one; with `after`, "820 → 780". */
-  readonly before?: string;
-  /** The value after; or what became of the field ("去掉了"), or of the lines ("+6 −2 行"). */
-  readonly after?: string;
-}
-
-export function changeParts(
+export function rowWords(
   t: TFunction,
-  change: TurnChange,
+  { change, pieces, fields }: Pick<ChangeRow, "change" | "pieces" | "fields">,
   state: ProjectState | undefined,
   pending = false,
-): ChangeParts {
+): RowWords {
   const words = pending ? "chat.card.rowPending" : "chat.card.row";
-  const { said, kind, name, field, before, after, fields } = piecesOf(t, change, state);
-  const object = `${kind}${name}`;
-  if (said === "lines")
+  const kind = t(`chat.kinds.${change.kind}`);
+  const about = { change, state };
+  if (change.kind === "file") {
+    const file = fileWords(t, change.id, state);
+    const { added = 0, removed = 0 } = change.lines ?? {};
     return {
-      object,
-      what: t("chat.card.row.code"),
-      after: t("chat.card.row.lines", { added: 0, removed: 0, ...change.lines }),
-    };
-  if (said === "added" || said === "removed" || said === "changed")
-    return { object, what: t(`${words}.${said}`) };
-  if (fields > 1) {
-    // Several fields: their names, the values in the row opened, never one field's for all.
-    const names = change.fields.slice(0, 2).map(({ path }) => fieldName(t, path));
-    const listed = names.join("、");
-    return {
-      object,
+      object: file.object,
       what:
-        fields > 2
-          ? t("chat.card.row.fieldsMore", { fields: listed, count: fields, ...asText })
-          : listed,
+        change.change === "changed"
+          ? file.what
+          : t(`${words}.${change.change}`, { kind, ...asText }),
+      ...(change.change === "changed" && {
+        after: { text: t("chat.card.row.lines", { added, removed }) },
+      }),
+      fields: [],
     };
   }
-  const what = field ?? "";
-  if (said === "cleared") return { object, what, after: t(`${words}.cleared`) };
+  const object = change.kind === "project" ? kind : (nameBefore(t, change, state) ?? kind);
+  if (change.change !== "changed") {
+    return { object, what: t(`${words}.${change.change}`, { kind, ...asText }), fields: [] };
+  }
+  const told = fields.map((row) => ({ ...fieldWords(t, row, about, pending), row }));
+  const listed = told.length <= SHOWN_FIELDS ? told : [];
+  if (pieces.length > 0) {
+    return { object, what: t("chat.card.row.cut", { count: pieces.length + 1 }), fields: listed };
+  }
+  const [only] = told;
+  if (!only) return { object, what: t(`${words}.changed`), fields: [] };
+  if (told.length > SHOWN_FIELDS) {
+    return { object, what: t("chat.card.row.fields", { count: told.length }), fields: [] };
+  }
+  if (told.length > 1) return { object, what: "", fields: listed };
+  // The name it had is what the row goes by already.
+  if (only.row.path === "name" && only.after && !isNone(only.row.before)) {
+    return { object, what: t(`${words}.renamed`), after: only.after, fields: [] };
+  }
   return {
     object,
-    what,
-    ...(said === "from" || said === "renamed" ? { before: before as string } : {}),
-    after: after as string,
+    what: only.what === undefined ? only.name : `${only.name} ${only.what}`,
+    ...(only.before && { before: only.before }),
+    ...(only.after && { after: only.after }),
+    fields: [],
   };
 }

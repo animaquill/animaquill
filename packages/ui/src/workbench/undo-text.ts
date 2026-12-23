@@ -1,10 +1,10 @@
 import {
   USER,
-  objectKey,
   objectOfPath,
   pathOfObject,
   type ChangeRecord,
   type Origin,
+  type Path,
   type ProjectState,
   type UndoObstacle,
 } from "@animaquill/core";
@@ -27,9 +27,9 @@ export function placeText(t: TFunction, state: ProjectState, path: readonly stri
   const at = inner.indexOf("properties");
   const field =
     at >= 0 && inner[at + 1] !== undefined
-      ? fieldName(t, `properties.${inner[at + 1]}`)
+      ? fieldName(t, `properties.${inner[at + 1]}`, { change: ref, state })
       : inner[0] !== undefined
-        ? fieldName(t, inner[0])
+        ? fieldName(t, inner[0], { change: ref, state })
         : undefined;
   return field === undefined ? what : `${what} ${field}`;
 }
@@ -93,21 +93,27 @@ export function keptByOf(
   return { kind: "others" };
 }
 
-/** Something taken back as a whole, or done again, as people hear of it, see `tellTakenBack`. */
+/** Something taken back, or done again, as people hear of it, see `tellTakenBack`. */
 export interface TakenBack {
   readonly direction: "undo" | "redo";
-  /** Where it wrote, and where it stayed as it was, as it was changed since (`obstacle`). */
-  readonly paths: readonly (readonly string[])[];
-  readonly kept: readonly (readonly string[])[];
+  /** What went, where that is one step of several: "AI 的「标题上移」". Else it says how many places. */
+  readonly what?: string;
+  /** How many places went, as the card of the task counts them. */
+  readonly count: number;
+  /** Some of it had gone before: this was the rest. */
+  readonly isRest?: boolean;
+  /** Where it stayed as it was, as it was changed since (`obstacle`), and how many places that is. */
+  readonly kept: readonly Path[];
+  readonly keptCount: number;
   readonly obstacle?: UndoObstacle | undefined;
   /** Who changed what stayed, where that is known, see `keptByOf`. */
   readonly keptBy?: KeptBy | undefined;
 }
 
 /**
- * What taking all of an AI task or a batch of files back came to, or doing it again: how many
- * places went back, and how many stayed because they were changed since, with the way to see which,
- * and to do it again (`again`).
+ * What taking back came to, or doing again: what went back, and how many places stayed because they
+ * were changed since, with the way to see which, and to do it again (`again`). It says so in place
+ * of `notice` where that is still there. Returns the id of what it said, if anything.
  */
 export function tellTakenBack(
   {
@@ -118,21 +124,24 @@ export function tellTakenBack(
   state: ProjectState | undefined,
   taken: TakenBack,
   again: (() => void) | undefined,
-): void {
-  const objects = (paths: readonly (readonly string[])[]) =>
-    new Set(paths.map((path) => objectKey(objectOfPath(path))));
-  const kept = objects(taken.kept);
-  const count = [...objects(taken.paths)].filter((key) => !kept.has(key)).length;
+  notice?: number,
+): number | undefined {
+  const { what, count, keptCount } = taken;
+  const asText = { interpolation: { escapeValue: false } };
   if (taken.direction === "redo") {
-    if (kept.size > 0)
-      notifications.push(t("notice.takenBack.redonePartly", { count, kept: kept.size }));
-    return;
+    if (keptCount === 0) return undefined;
+    return notifications.push(
+      what === undefined
+        ? t("notice.takenBack.redonePartly", { count, kept: keptCount })
+        : t("notice.takenBack.redoneStepPartly", { what, kept: keptCount, ...asText }),
+    );
   }
+  const message =
+    what === undefined
+      ? t(taken.isRest ? "notice.takenBack.undoneRest" : "notice.takenBack.undone", { count })
+      : t("notice.takenBack.undoneStep", { what, ...asText });
   const actions = again ? [{ label: t("notice.takenBack.redo"), run: again }] : [];
-  if (kept.size === 0) {
-    notifications.push(t("notice.takenBack.undone", { count }), { actions });
-    return;
-  }
+  if (keptCount === 0) return notifications.update(notice, message, { actions });
   const why =
     taken.obstacle === "inUse"
       ? "inUse"
@@ -141,21 +150,20 @@ export function tellTakenBack(
         : taken.keptBy?.kind === "others"
           ? "changedLater"
           : "changed";
-  const title =
-    taken.keptBy?.kind === "chat"
-      ? { title: taken.keptBy.title, interpolation: { escapeValue: false } }
-      : {};
+  const title = taken.keptBy?.kind === "chat" ? { title: taken.keptBy.title, ...asText } : {};
   const places = state ? taken.kept.map((path) => placeText(t, state, path)) : [];
-  notifications.push(t("notice.takenBack.undone", { count }), {
+  // One that stays until people close it is a new one: the one before goes by itself.
+  if (notice !== undefined) notifications.dismiss(notice);
+  return notifications.push(message, {
     stays: true,
     warning: {
-      text: t(`notice.takenBack.kept.${why}`, { count: kept.size, ...title }),
+      text: t(`notice.takenBack.kept.${why}`, { count: keptCount, ...title }),
       action: {
-        label: t("notice.takenBack.showKept", { count: kept.size }),
+        label: t("notice.takenBack.showKept", { count: keptCount }),
         run: () =>
           void dialogs.confirm({
-            title: t("notice.takenBack.keptTitle", { count: kept.size }),
-            message: t(`notice.takenBack.kept.${why}`, { count: kept.size, ...title }),
+            title: t("notice.takenBack.keptTitle", { count: keptCount }),
+            message: t(`notice.takenBack.kept.${why}`, { count: keptCount, ...title }),
             confirm: t("dialog.close"),
             noticeOnly: true,
             details: [{ title: t("notice.takenBack.keptList"), items: [...new Set(places)] }],

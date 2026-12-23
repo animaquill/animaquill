@@ -20,6 +20,7 @@ import { LookRow, LookThumbs } from "../LookRow.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { RefChip } from "../RefChip.tsx";
 import { placesOf, summaryOf } from "../summary.ts";
+import { usePlaces } from "../usePlaces.ts";
 import { useChatUi } from "../ui.ts";
 import { ToolRow } from "../ToolRow.tsx";
 import type { Names, Say } from "../toolSummary.ts";
@@ -62,6 +63,7 @@ export function WorkLine(props: {
 }) {
   const { turn, running } = props;
   const { ai } = useWorkbench();
+  const places = usePlaces(turn);
   // Where people want thinking in full, the steps of a turn that runs come open, to see it come.
   const expand = useSyncExternalStore(ai.subscribe, ai.getSnapshot).expandThinking;
   const [open, setOpen] = useOpened(`${turn.task}/process`, running !== undefined && expand);
@@ -79,7 +81,7 @@ export function WorkLine(props: {
           names={props.names}
           open={open}
           onToggle={() => setOpen(!open)}
-          changed={placesOf(summaryOf(turn.entries))}
+          changed={places}
         />
       ) : (
         <DoneHead
@@ -258,7 +260,7 @@ function DoneHead(props: {
   const { t } = useTranslation();
   const say = t as unknown as Say;
   const { turn } = props;
-  const places = placesOf(summaryOf(turn.entries));
+  const places = usePlaces(turn);
   const done = workDone(say, turn, places, props.stopped);
   const usage = usageOf(turn.entries);
   const names = turn.models.map(props.modelName);

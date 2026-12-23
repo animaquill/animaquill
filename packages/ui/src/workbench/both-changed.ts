@@ -106,6 +106,12 @@ function propertyName(t: TFunction, spec: PropertySpec | undefined, property: st
   return spec.group === undefined ? name : `${groupOf(t, spec.group)} ${name}`;
 }
 
+/** One step of a path: a field by what people call it, a thing in a list by its id. */
+const wordOf = (t: TFunction, step: string): string =>
+  t(`folder.both.field.${step}`, {
+    defaultValue: t(`chat.fields.${step}`, { defaultValue: step }),
+  });
+
 /** What a value is of: a property, or a field by its name. */
 type About = PropertySpec | string | undefined;
 
@@ -246,9 +252,7 @@ function detailOf(
   if (what === "order")
     return { label: t("folder.both.order"), ...sides((value) => valueText(t, value, undefined)) };
   // The field, and what of it where that is a thing in a list, such as a format.
-  const label = at
-    .map((each) => t(`folder.both.field.${each}`, { defaultValue: fieldName(t, each) }))
-    .join(" ");
+  const label = at.map((each) => wordOf(t, each)).join(" ");
   return { ...(label !== "" && { label }), ...sides((value) => valueText(t, value, about)) };
 }
 
@@ -279,7 +283,7 @@ function placeOf(t: TFunction, state: ProjectState, conflict: MergeConflict): st
       ? propertyName(t, specOf(state, path, property), property)
       : field === undefined
         ? undefined
-        : t(`folder.both.field.${field}`, { defaultValue: fieldName(t, field) });
+        : wordOf(t, field);
   const whole = t(`chat.kinds.${object.kind}`);
   if (object.kind === "project") return part ?? whole;
   const name = changeName(t, object as Named, state);

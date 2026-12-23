@@ -65,8 +65,18 @@
   font-size: var(--aq-font-11);
 }
 
-.option[aria-selected="true"] kbd {
+.option[aria-selected="true"] kbd,
+.option[aria-selected="true"] .detail {
   color: inherit;
+}
+
+.detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .title {
