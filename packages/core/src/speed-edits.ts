@@ -56,6 +56,7 @@ import {
   effectsOf,
   entryOf,
   type ClipState,
+  type TimelineState,
 } from "./model.ts";
 import { notesRetimed } from "./note-edits.ts";
 import { checkTracks, isRippling, oneFrame, type RippleTracks } from "./ripple-edits.ts";
@@ -425,6 +426,36 @@ function groupsOf(plans: readonly Plan[]): readonly (readonly Plan[])[] {
   return groups.map((group) => group.plans);
 }
 
+const NOTHING_ALONG: Warped = { moved: [], resized: [], short: [], placed: new Map() };
+
+/**
+ * What goes along with clips that change, on the tracks that take part: those of the clips, and
+ * without a list all that people did not lock. `whole` is whether the sections and markers do too.
+ */
+export function goesAlong(
+  draft: Draft,
+  target: TimelineState,
+  warp: Warp,
+  changed: ReadonlyMap<string, Span>,
+  grid: FrameGrid,
+  rippleTracks: RippleTracks,
+): Warped & { readonly whole: boolean } {
+  const own = new Set([...changed.keys()].map((id) => (target.clips[id] as ClipState).track));
+  const listed = isRippling(rippleTracks);
+  const takesPart = (clip: ClipState) =>
+    own.has(clip.track) ||
+    (rippleTracks === undefined
+      ? entryOf(target.tracks, clip.track)?.locked !== true
+      : listed(clip));
+  // As with other ripples: what sections and markers are about has to move as a whole.
+  const first = warp.from as Rational;
+  const whole = !Object.values(target.clips).some(
+    (clip) => !changed.has(clip.id) && !takesPart(clip) && compare(clipEnd(clip), first) > 0,
+  );
+  const newLength = whole ? warpedLength(target, warp) : undefined;
+  return { ...planWarp(draft, target, warp, { takesPart, changed, grid }, newLength), whole };
+}
+
 /**
  * Changes how fast clips go. The clips that are at the same time as each other, as a picture and
  * its sound are, change the timeline once: where the longest of them is, by how that one changes.
@@ -484,25 +515,9 @@ export function setSpeed(draft: Draft, timeline: string, change: SpeedChange): S
       if (!changed.has(plan.clip.id)) place(plan, warp.at(clipStart(plan.clip)));
     }
   }
-  let along: Warped = { moved: [], resized: [], short: [], placed: new Map() };
-  let wholeMoves = false;
-  if (ripple) {
-    const own = new Set(chosen.map(({ track }) => track));
-    const listed = isRippling(rippleTracks);
-    // Without a list all tracks that people did not lock go along.
-    const takesPart = (clip: ClipState) =>
-      own.has(clip.track) ||
-      (rippleTracks === undefined
-        ? entryOf(target.tracks, clip.track)?.locked !== true
-        : listed(clip));
-    // As with other ripples: what sections and markers are about has to move as a whole.
-    const first = warp.from as Rational;
-    wholeMoves = !Object.values(target.clips).some(
-      (clip) => !changed.has(clip.id) && !takesPart(clip) && compare(clipEnd(clip), first) > 0,
-    );
-    const newLength = wholeMoves ? warpedLength(target, warp) : undefined;
-    along = planWarp(draft, target, warp, { takesPart, changed, grid }, newLength);
-  }
+  const along = ripple
+    ? goesAlong(draft, target, warp, changed, grid, rippleTracks)
+    : { ...NOTHING_ALONG, whole: false };
   checkNoNewOverlap(target, new Map([...changed, ...along.placed]));
 
   const together = joinsTogether(target);
@@ -513,7 +528,7 @@ export function setSpeed(draft: Draft, timeline: string, change: SpeedChange): S
     applyPlan(draft, timeline, plan, span, keys === "keep", joined.get(id) ?? {});
   }
   if (ripple) applyWarp(draft, timeline, warp, along.placed);
-  if (wholeMoves) warpSections(draft, timeline, warp, frame);
+  if (along.whole) warpSections(draft, timeline, warp, frame);
   extendToFit(draft, timeline, contentEnd(timelineOf(draft, timeline)));
   const joinsRemoved = followJoins(draft, timeline, together);
 

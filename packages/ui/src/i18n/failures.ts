@@ -62,6 +62,7 @@ function invalidValue(t: Translate, params: Params): string {
         kind: t(`failures.kinds.${str(params.kind)}`),
       });
     case "speed-kind":
+    case "freeze-kind":
       return t(`failures.invalid-value.${rule}`, { name: params.name ?? params.clip });
     case "one-of":
       return t("failures.invalid-value.one-of", {

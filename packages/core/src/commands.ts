@@ -212,8 +212,9 @@ import { NEW_CAPTIONS, textStyleOf } from "./text/styles.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
 import type { Separable } from "./undo-units.ts";
 import { atItsSpeed } from "./transition-speed.ts";
-import { clockRange, isTimed, withoutUntil } from "./clip-time.ts";
+import { clockRange, isTimed, withoutUntil, isInContent, timeOf } from "./clip-time.ts";
 import { setSpeed } from "./speed-edits.ts";
+import { freezeClip } from "./freeze-edits.ts";
 
 /** A conflict of a merge, as `MergeConflict` says it, whose other side `conflict.take` takes. */
 const ConflictTake = z.strictObject({
@@ -815,6 +816,14 @@ function withEdits<T extends ClipState | TrackState>(item: T, edits: OwnedChange
   return { ...item, properties };
 }
 
+/** Keys inside of what a clip shows do nothing while it stands still: people should hear of it. */
+function checkFrozen(clip: ClipState, path: string, value: PropertyValue): void {
+  if (timeOf(clip)?.speed !== 0 || !isInContent(path) || !isAnimation(value)) return;
+  const saved = entryOf(clip.properties, path);
+  if (saved !== undefined && isAnimation(saved)) return;
+  fail("frozen-content", { clip: clip.id, ...nameOf(clip), path });
+}
+
 /** The clip or track an edit is about, with what the step did to it so far. */
 function ownedOf(
   draft: Draft,
@@ -840,6 +849,7 @@ function ownedOf(
         return editContextOf(draft.state, withEdits(clip, changes.get(id)), at, edited);
       },
       check: (at, value) => {
+        checkFrozen(clip, at, value);
         checkTextKeys(clip.source, at, value);
         checkEffectWrite(
           clip,
@@ -1054,7 +1064,12 @@ const MarkerChanges = Marker.omit({ id: true }).partial();
 const ClearableMarkerField = z.enum(["name", "note", "color", "duration"]);
 
 /** What writing properties can run into, whichever operation does it. */
-const PROPERTY_FAILURES: readonly FailureCode[] = ["not-found", "invalid-value", "not-animatable"];
+const PROPERTY_FAILURES: readonly FailureCode[] = [
+  "not-found",
+  "invalid-value",
+  "not-animatable",
+  "frozen-content",
+];
 /** What `property.edit` can fail with, which can also be about a track. */
 const PROPERTY_EDIT_FAILURES: readonly FailureCode[] = [...PROPERTY_FAILURES, "wrong-target"];
 
@@ -2260,6 +2275,62 @@ export const OPERATIONS = [
         ...JoinsRemoved,
       }),
       failures: ["not-found", "invalid-value", "would-vanish", "overlap"],
+    },
+  ),
+
+  /**
+   * Has a clip stand still at a moment, see freeze-edits.ts: for a while, and then it goes on, or
+   * from there up to its end.
+   */
+  define(
+    "clip.freeze",
+    "定格：片段在 at 那一刻停住 duration 秒再接着放（mode 为 rest 时停到片段结尾）；together 里的片段（比如它的声音）一起停下来等；后面的内容往后走，跨过去的字幕和背景延长，音乐接着放。",
+    z.strictObject({
+      timeline: Id,
+      clip: Id,
+      at: Time,
+      /** For `insert`: how long it stands still, 3 seconds without it. */
+      duration: Duration.optional(),
+      mode: z.enum(["insert", "rest"]).optional(),
+      /** Clips that wait along with it, such as its sound: for `insert`. */
+      together: DistinctClips.optional(),
+      /** What comes later makes room, for `insert`: so it is unless this is false. */
+      ripple: z.boolean().optional(),
+      rippleTracks: RippleTracks,
+      /** The id of the still. Without it the editor makes one. */
+      id: Id.optional(),
+    }),
+    (draft, { timeline, ...freeze }) => {
+      if (freeze.id !== undefined) assertIdFree(timelineOf(draft, timeline), freeze.id, "clip");
+      const { id, after, moved, resized, short, joinsRemoved } = freezeClip(
+        draft,
+        timeline,
+        freeze,
+      );
+      return {
+        id,
+        ...(after !== undefined && { after }),
+        ...(moved.length > 0 && { moved }),
+        ...(resized.length > 0 && { resized }),
+        ...(short.length > 0 && { short }),
+        ...apart(joinsRemoved),
+      };
+    },
+    {
+      group: "clip",
+      result: z.strictObject({
+        id: Id,
+        /** The clip that goes on after the still. */
+        after: Id.optional(),
+        moved: z.array(Id).readonly().optional(),
+        resized: z.array(Id).readonly().optional(),
+        short: z
+          .array(z.strictObject({ id: Id, by: Duration }))
+          .readonly()
+          .optional(),
+        ...JoinsRemoved,
+      }),
+      failures: ["not-found", "invalid-value", "id-taken", "overlap"],
     },
   ),
 

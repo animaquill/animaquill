@@ -167,9 +167,12 @@ export function loopLength(state: ProjectState, clip: ClipState): Rational | und
   return seconds === undefined ? undefined : fromSeconds(seconds);
 }
 
-/** Whether a clip starts over with `loop`, so that there is something to switch on. */
+/**
+ * Whether a clip starts over with `loop`, so that there is something to switch on: not one that
+ * stands still.
+ */
 export const canLoop = (state: ProjectState, clip: ClipState): boolean =>
-  loopLength(state, { ...clip, loop: true }) !== undefined;
+  timeOf(clip)?.speed !== 0 && loopLength(state, { ...clip, loop: true }) !== undefined;
 
 const looped = new WeakMap<TimeMap, TimeMap>();
 

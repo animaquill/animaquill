@@ -74,9 +74,12 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
         : `There is no property ${path} any more: cropping is an effect now (effect.add with type "crop").`,
   "speed-kind": ({ clip, kind }) =>
     `Clip ${clip} is ${an(kind)} clip and has no speed: only video, audio, scenes, sounds, timelines and images that move do. How long it shows is clip.trim.`,
+  "freeze-kind": ({ clip, kind }) =>
+    `Clip ${clip} is ${an(kind)} clip: only video, scenes, timelines and images that move can stand still. For a sound to wait, list it in together.`,
   "speed-range": ({ clip, speed, least, most }) =>
     `Clip ${clip} would go at ${speed}: a speed is between ${least} and ${most} (2 is twice as fast).`,
-  "speed-or-duration": () => "Give either speed or duration, not both and not neither.",
+  "speed-or-duration": () =>
+    "Give either speed or duration, not both; or only reverse. A frozen clip takes only reverse.",
   "speed-lengths": () =>
     "One duration only fits clips that are as long as each other: give speed, or change each clip on its own.",
   type: ({ path, expects, length }) =>
@@ -267,6 +270,8 @@ export const FAILURE_TEXTS: Texts = {
     track === undefined
       ? `${path} cannot have keys.`
       : `${path} of track ${track} cannot have keys: it is for all captions of the track. Keys go on a clip.`,
+  "frozen-content": ({ clip, path }) =>
+    `Clip ${clip} stands still, so keys on ${path} would do nothing: write one value, or use a clip that plays.`,
   "wrong-target": ({ path, target, track, kind, takes }) =>
     target === "master"
       ? `The master has no ${path}: it takes ${takes.join(", ")}.`

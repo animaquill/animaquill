@@ -1048,9 +1048,9 @@ export const OPERATION_TEXTS = {
   ],
 
   "ops.clip.setSpeed.summary":
-    "makes clips faster or slower; with ripple, captions, pictures and what follows go along",
+    "makes clips faster, slower or backwards; with ripple, captions, pictures and what follows go along",
   "ops.clip.setSpeed.description":
-    'Changes how fast clips of video, audio, moving images, scenes and sounds play: speed is how many times as fast as the media (2 is twice as fast, 0.5 half, 1 its own speed again), or duration is how long the clips take then; one of the two. A clip starts where it did and shows the same stretch of its media, so its length changes, to a whole frame. Keyframes, and the times of its effects, go along with what it shows. Clips change only when listed: list the picture and the sound of a video together. With ripple: true everything that is not on a locked track goes along: what is over the clips, such as captions with their words and pictures, stays with what the clips show there, and what comes after moves as much as they got shorter or longer; clips that run under it, such as music and backgrounds, are not cut. rippleTracks lists the tracks that go along instead. Without ripple nothing else changes, and clips that get longer fail with overlap where others are in the way. The result gives each clip with its new times, map (seconds of the media of the first clip against seconds of the timeline), moved, resized, and short: clips whose media ends before what they should cover, with the seconds missing. Pitch changes with the speed in this editor version. Topic "howto/speed" has more.',
+    'Changes how fast clips of video, audio, moving images, scenes and sounds play: speed is how many times as fast as the media (2 is twice as fast, 0.5 half, 1 its own speed again), or duration is how long the clips take then; one of the two. reverse plays them backwards, picture and sound, alone or with a speed. A clip starts where it did and shows the same stretch of its media, so its length changes, to a whole frame. Keyframes, and the times of its effects, go along with what it shows. Clips change only when listed: list the picture and the sound of a video together. With ripple: true everything that is not on a locked track goes along: what is over the clips, such as captions with their words and pictures, stays with what the clips show there, and what comes after moves as much as they got shorter or longer; clips that run under it, such as music and backgrounds, are not cut. rippleTracks lists the tracks that go along instead. Without ripple nothing else changes, and clips that get longer fail with overlap where others are in the way. The result gives each clip with its new times, map (seconds of the media of the first clip against seconds of the timeline), moved, resized, and short: clips whose media ends before what they should cover, with the seconds missing. Topic "howto/speed" has more.',
   "ops.clip.setSpeed.params.clips": "Clip ids (aq_timeline_read), each once; the linked clips too.",
   "ops.clip.setSpeed.params.speed":
     "How many times as fast as the media, 0.1 to 100; this or duration.",
@@ -1063,7 +1063,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.setSpeed.errors.not-found":
     "There is no timeline or clip with this id, or one of rippleTracks is not on it.",
   "ops.clip.setSpeed.errors.invalid-value":
-    "Neither or both of speed and duration, a speed outside 0.1 to 100, duration with clips that are not as long as each other, or a clip that has no speed (colors, still images, captions).",
+    "Both speed and duration, or neither without reverse, a speed outside 0.1 to 100, duration with clips that are not as long as each other, or a clip that has no speed (colors, still images, captions).",
   "ops.clip.setSpeed.errors.overlap":
     "A clip that gets longer would run into others on its track: ripple: true moves them along.",
   "ops.clip.setSpeed.errors.would-vanish":
@@ -1076,6 +1076,42 @@ export const OPERATION_TEXTS = {
     {
       title: "A video in exactly 6 seconds",
       params: { timeline: "main", clips: ["clip_interview"], duration: "6", ripple: true },
+    },
+    {
+      title: "A video backwards",
+      params: { timeline: "main", clips: ["clip_interview"], reverse: true },
+    },
+  ],
+
+  "ops.clip.freeze.summary":
+    "has a clip stand still on a frame: for some seconds, after which it goes on, or up to its end",
+  "ops.clip.freeze.description":
+    "Holds the frame that a clip shows at at, a moment of the timeline within it. mode insert (the default) cuts the clip there and puts a still in between, duration seconds long; the clip goes on after it. The still is a clip of its own, with every property as it is at that moment. together lists clips that wait too, such as its sound: they are cut at the same moment, with silence in between. What comes later moves back to make room; captions and pictures that go on over that moment last longer, and music and sounds that are not in together play on. mode rest turns the rest of the clip into the still and changes nothing else. The result gives the id of the still, after (the clip that goes on), moved, resized and short, as clip.setSpeed does.",
+  "ops.clip.freeze.params.duration": "Seconds as a string, 3 by default; for insert.",
+  "ops.clip.freeze.params.together": "Clip ids that wait too: list the sound of a video.",
+  "ops.clip.freeze.params.ripple":
+    "false moves and lengthens nothing else: the track has to have room.",
+  "ops.clip.freeze.params.id": "The id of the still.",
+  "ops.clip.freeze.errors.not-found":
+    "There is no timeline or clip with this id, or one of rippleTracks is not on it.",
+  "ops.clip.freeze.errors.invalid-value":
+    "at is not within the clip, or the clip has nothing that could stand still (sounds, colors, still images, captions).",
+  "ops.clip.freeze.errors.id-taken": "The timeline has something with this id already.",
+  "ops.clip.freeze.errors.overlap": "There is no room for the still: ripple: true makes some.",
+  "ops.clip.freeze.examples": [
+    {
+      title: "The picture stops for 4 seconds, and its sound waits",
+      params: {
+        timeline: "main",
+        clip: "clip_interview",
+        at: "10",
+        duration: "4",
+        together: ["clip_interview_sound"],
+      },
+    },
+    {
+      title: "The last frames stand still",
+      params: { timeline: "main", clip: "clip_interview", at: "14", mode: "rest" },
     },
   ],
 
@@ -1202,6 +1238,8 @@ export const OPERATION_TEXTS = {
     "A value does not fit the property (the error says why), the path is no property, two keyframes would be at one time, setExtend and setNoise do not fit the property, or retimeKeys maps from or onto a single moment or lands two keyframes on one frame (the error says why).",
   "ops.property.edit.errors.not-animatable":
     "A property that cannot have keyframes gets them, such as fit, or any of a track of captions.",
+  "ops.property.edit.errors.frozen-content":
+    "Keyframes inside of what a frozen clip shows (param., object., element.): it stands still.",
   "ops.property.edit.errors.wrong-target":
     "An edit of a track or the master is about a property it does not have (a track of sound: audio.volume, audio.pan, effect.*; a track of captions: text.*, transform.*, opacity; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track of video.",
   "ops.property.edit.examples": [

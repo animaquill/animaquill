@@ -125,6 +125,13 @@ export const InvalidValue = z.discriminatedUnion("rule", [
     name: z.string().optional(),
     kind: z.string(),
   }),
+  /** Only what is seen can stand still, and only what moves. */
+  z.strictObject({
+    rule: z.literal("freeze-kind"),
+    clip: z.string(),
+    name: z.string().optional(),
+    kind: z.string(),
+  }),
   /** Slower or faster than a clip can go, as asked for or as a length comes to. */
   z.strictObject({
     rule: z.literal("speed-range"),
@@ -319,6 +326,12 @@ export const FAILURES = {
   }),
   /** With `track`, on a track of captions: what it sets for all of them has no keys. */
   "not-animatable": z.strictObject({ path: z.string(), track: z.string().optional() }),
+  /** Keys inside of what a clip shows (`param.x`, `object.*`) that stands still: they do nothing. */
+  "frozen-content": z.strictObject({
+    clip: z.string(),
+    name: z.string().optional(),
+    path: z.string(),
+  }),
   /**
    * A property or an effect that this kind of owner does not have, such as `transform.x` on a track
    * or `blur` on the master: what it is on (`target`, a track by `track` and its `kind`), and what

@@ -688,6 +688,7 @@
       "plain": "{{path}} 不能打关键帧",
       "track": "整条字幕轨道的 {{path}} 不能打关键帧，要打在某一条字幕上"
     },
+    "frozen-content": "定格的片段停在一帧上，{{path}} 打了关键帧也不会动",
     "wrong-target": "这里没有 {{path}}",
     "not-applicable": "轨道和主输出上的效果一直生效，不能设生效时间",
     "join-taken": "这个剪切点已经有衔接转场了：{{join}}，要换成别的就改它",
@@ -750,8 +751,9 @@
       },
       "retired-speed": "速度不是属性，改片段的速度",
       "speed-kind": "这种片段没有快慢，不能变速：{{name}}",
+      "freeze-kind": "这种片段不能定格：{{name}}",
       "speed-range": "速度要在 {{least}} 到 {{most}} 倍之间，{{speed}} 倍不行",
-      "speed-or-duration": "变速要写速度或时长，写其中一个",
+      "speed-or-duration": "变速写速度或时长，不能两个都写；定格的片段只能改方向",
       "speed-lengths": "几个片段一样长才能一起改成同一个时长",
       "unknown-property": "转场 {{transition}} 没有这个属性：{{path}}",
       "no-keys": "转场的属性不能打关键帧：{{path}}",

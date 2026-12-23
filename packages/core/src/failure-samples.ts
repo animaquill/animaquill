@@ -36,6 +36,7 @@ const RULES: { readonly [R in InvalidValue["rule"]]: Extract<InvalidValue, { rul
   "retime-span": { rule: "retime-span", path: "transform.rotation" },
   "keys-collide": { rule: "keys-collide", path: "transform.rotation", time: "1" },
   "speed-kind": { rule: "speed-kind", clip: "c1", kind: "image" },
+  "freeze-kind": { rule: "freeze-kind", clip: "c1", kind: "audio" },
   "speed-range": { rule: "speed-range", clip: "c1", speed: 250, least: 0.1, most: 100 },
   "speed-or-duration": { rule: "speed-or-duration" },
   "speed-lengths": { rule: "speed-lengths", path: "duration" },
@@ -121,6 +122,7 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
     params: { why: "longest", longest: "0.4" },
   },
   "not-animatable": { code: "not-animatable", params: { path: "blend" } },
+  "frozen-content": { code: "frozen-content", params: { clip: "c1", path: "param.x" } },
   "wrong-target": {
     code: "wrong-target",
     params: {
