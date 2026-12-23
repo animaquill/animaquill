@@ -170,6 +170,7 @@ export {
   failureOf,
   kindOf,
   listModels,
+  needsKey,
   recommendedOf,
   type FailureKind,
   type ModelList,
@@ -179,6 +180,7 @@ export {
   type ServiceGroup,
   type ServiceKind,
 } from "./services.ts";
+export { plainFetch, withoutChatter } from "./requests.ts";
 
 /** The models pi knows of for a kind of service, loading the library on the way. */
 export async function knownModels(

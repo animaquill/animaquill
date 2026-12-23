@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
@@ -80,7 +80,8 @@ export interface BundledPackage {
   readonly texts: readonly { readonly file: string; readonly text: string }[];
 }
 
-const NOTICE_FILE = /^(licen[cs]e|copying|notice|third-?party-?(notices?|licen[cs]es?))([.-].*)?$/i;
+const NOTICE_FILE =
+  /^(licen[cs]e|copying|notice|third[-_]?party[-_]?(notices?|licen[cs]es?))([.-].*)?$/i;
 /** Next to the modules of a package, a file of such a name may be code: license.js. */
 const CODE_FILE = /\.([cm]?[jt]sx?|json|map)$/i;
 
@@ -189,8 +190,9 @@ function sourceOf(manifest: { name: string; version: string; repository?: unknow
 
 /** The LICENSE, NOTICE and the like in a folder, `prefix` before their names. */
 const noticesIn = (folder: string, prefix = "") =>
-  readdirSync(folder)
-    .filter((file) => NOTICE_FILE.test(file) && !CODE_FILE.test(file))
+  readdirSync(folder, { withFileTypes: true })
+    .filter((each) => each.isFile() && NOTICE_FILE.test(each.name) && !CODE_FILE.test(each.name))
+    .map(({ name }) => name)
     .toSorted()
     .map((file) => ({
       file: `${prefix}${file}`,
@@ -198,20 +200,21 @@ const noticesIn = (folder: string, prefix = "") =>
     }));
 
 /**
- * The notices of others' code that a package has a copy of: those in its folder LICENSES, and those
- * in the folders its modules are in. A package that is built often has the latter only next to its
+ * The notices of others' code that a package has a copy of: those in its folder of them (LICENSES,
+ * or THIRD_PARTY_NOTICES), and those in the folders its modules are in. A package that is built often has the latter only next to its
  * sources, in the same folder under src.
  */
 function noticesWithin(folder: string, modules: ReadonlySet<string>) {
-  const kept = join(folder, "LICENSES");
-  const listed = existsSync(kept)
-    ? readdirSync(kept)
-        .toSorted()
-        .map((file) => ({
-          file: `LICENSES/${file}`,
-          text: readFileSync(join(kept, file), "utf8").trim(),
-        }))
-    : [];
+  const listed = ["LICENSES", "THIRD_PARTY_NOTICES"].flatMap((name) => {
+    const kept = join(folder, name);
+    if (!existsSync(kept) || !statSync(kept).isDirectory()) return [];
+    return readdirSync(kept)
+      .toSorted()
+      .map((file) => ({
+        file: `${name}/${file}`,
+        text: readFileSync(join(kept, file), "utf8").trim(),
+      }));
+  });
   const inside = new Set<string>();
   for (const module of modules)
     for (let at = relative(folder, dirname(module)); at !== "" && at !== "."; at = dirname(at))

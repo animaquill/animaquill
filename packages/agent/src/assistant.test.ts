@@ -185,7 +185,7 @@ const OLD: readonly ChatEntry[] = [
     end: "tools",
     service: "anthropic",
     protocol: "anthropic-messages",
-    model: "claude-sonnet-4-5",
+    model: "claude-opus-4-5",
   },
   {
     role: "tool",
@@ -204,7 +204,7 @@ const OLD: readonly ChatEntry[] = [
     end: "done",
     service: "anthropic",
     protocol: "anthropic-messages",
-    model: "claude-sonnet-4-5",
+    model: "claude-opus-4-5",
   },
   { role: "user", text: "再读一下", at: 6, task: "b" },
   {
@@ -218,7 +218,7 @@ const OLD: readonly ChatEntry[] = [
     end: "tools",
     service: "anthropic",
     protocol: "anthropic-messages",
-    model: "claude-sonnet-4-5",
+    model: "claude-opus-4-5",
   },
   { role: "tool", call: "c3", name: "aq_timeline_read", ok: true, text: "timeline main", at: 8 },
   { role: "tool", call: "c4", name: "aq_project_status", ok: true, text: "project", at: 9 },
@@ -230,7 +230,7 @@ const OLD: readonly ChatEntry[] = [
     end: "done",
     service: "anthropic",
     protocol: "anthropic-messages",
-    model: "claude-sonnet-4-5",
+    model: "claude-opus-4-5",
   },
 ];
 
@@ -239,14 +239,14 @@ const ENDPOINTS: readonly Endpoint[] = [
     service: "anthropic",
     protocol: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
-    model: "claude-sonnet-4-5",
+    model: "claude-opus-4-5",
     catalog: "anthropic",
   },
   {
     service: "openai",
     protocol: "openai-responses",
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-5",
+    model: "gpt-5.1",
     catalog: "openai",
   },
 ];
@@ -349,7 +349,7 @@ describe("an earlier conversation, as it goes to services", () => {
     const limited = await requestOf(anthropic, [], { call: { maxOutputTokens: 32_000 } });
     expect(limited.max_tokens).toBe(32_000);
     expect(limited.thinking).toEqual({ type: "disabled" });
-    // A model that thinks as much as it needs, with a summary of its thinking back. pi 1.5.0 does
+    // A model that thinks as much as it needs, with a summary of its thinking back. pi 1.11.0 does
     // not pass on another display of thinking: the summary is what it always asks for.
     const thinking = await requestOf({ ...anthropic, model: "claude-fable-5" }, [], {
       call: { reasoning: "medium", anthropic: { thinkingDisplay: "omitted" } },

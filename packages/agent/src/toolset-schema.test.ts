@@ -7,7 +7,7 @@ import type { Protocol } from "./services.ts";
 
 /**
  * The tools of @animaquill/tools, as pi sends them to each kind of service: whatever pi keeps of a
- * schema, every reference in it still finds what it points at. pi 1.5.0 gives Anthropic only `type`,
+ * schema, every reference in it still finds what it points at. pi 1.11.0 gives Anthropic only `type`,
  * `properties` and `required` of the top of a schema, which is why the types that operations share
  * sit in `$defs` of `operations` itself.
  */
@@ -51,14 +51,14 @@ const ENDPOINTS: readonly Endpoint[] = [
     service: "anthropic",
     protocol: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
-    model: "claude-sonnet-4-5",
+    model: "claude-opus-4-5",
     catalog: "anthropic",
   },
   {
     service: "openai",
     protocol: "openai-responses",
     baseUrl: "https://api.openai.com/v1",
-    model: "gpt-5",
+    model: "gpt-5.1",
     catalog: "openai",
   },
   {

@@ -68,6 +68,7 @@ import {
 import type { ListedModel, ThinkingLevelMap } from "./model-discovery.ts";
 import { withoutKeys } from "./secrets.ts";
 import type { Protocol } from "./services.ts";
+import { plainFetch } from "./requests.ts";
 
 /** Who the requests are from. pi says "pi" unless it is told otherwise. */
 const IDENTITY: ClientIdentity = {
@@ -96,6 +97,11 @@ export interface Endpoint {
    * `protocol`; `headers` are the service's and the model's together.
    */
   readonly settings?: ModelValues | undefined;
+  /**
+   * How its requests go out, for a service that a page alone cannot reach; `plainFetch` without
+   * it. `baseUrl` is where the service is all the same: pi tells services apart by it.
+   */
+  readonly fetch?: typeof fetch | undefined;
 }
 
 /** The headers the libraries of the protocols put a key in. */
@@ -218,7 +224,7 @@ export interface ToolSpec {
 
 /**
  * How to call the model, as a model pack says: every field is what the host has by default when it
- * is left out. A closed list, so that nothing else reaches a request. pi 1.5.0 has no way to say
+ * is left out. A closed list, so that nothing else reaches a request. pi 1.11.0 has no way to say
  * `parallelToolCalls` for any protocol (only Codex sends it, always on), so it changes nothing yet,
  * and it does not pass the display of thinking on from its simple requests: Anthropic always gets
  * "summarized", which is what the browser wants.
@@ -1012,6 +1018,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
         ...streamOptions,
         ...settings,
         headers: { ...streamOptions?.headers, ...relay?.headers, ...keyHeaders },
+        ...(!isFake(endpoint) && { fetch: endpoint.fetch ?? plainFetch }),
         // Retrying is for people to decide: a failure shows right away.
         maxRetries: 0,
       });
@@ -1354,6 +1361,7 @@ export async function askModel(
         cacheRetention: "none",
         signal,
         headers: { ...relay?.headers, ...keylessHeaders(key, endpoint.settings?.headers, relay) },
+        fetch: endpoint.fetch ?? plainFetch,
       },
     );
     const ms = Date.now() - started;
@@ -1458,6 +1466,7 @@ export async function summarize(ask: SummaryAsk): Promise<SummaryAnswer> {
         signal,
         ...(!isFake(endpoint) && {
           headers: { ...relay?.headers, ...keylessHeaders(key, endpoint.settings?.headers, relay) },
+          fetch: endpoint.fetch ?? plainFetch,
         }),
       },
     );

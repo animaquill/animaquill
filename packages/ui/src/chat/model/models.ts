@@ -42,34 +42,52 @@ function wordsOf(name: string): { readonly words: readonly string[]; readonly jo
   return { words: trimmed.split(join === " " ? /\s+/ : "-").filter(Boolean), join };
 }
 
-/** A word that says little alone: a number, a version, two letters or less. */
-const little = (word: string) => word.length <= 2 || /^[\d.]+$/.test(word);
-
-/** The end of a name from a word on: from the last one that says something, or before it. */
-function endOf(name: string, back: number): string {
-  const { words, join } = wordsOf(name);
-  let from = words.length - 1;
-  while (from > 0 && little(words[from] as string)) from -= 1;
-  return words.slice(Math.max(0, from - back)).join(join);
-}
-
 const MOST = 14;
-const cut = (text: string) => (text.length > MOST ? `${text.slice(0, MOST)}…` : text);
+
+/** What the end of a name says that nobody tells models apart by: a date, "preview", "latest". */
+const idle = (word: string) => /^(?:\d{6,8}|preview|latest)$/i.test(word);
+
+/** Whether some words still tell which model it is: one of letters that is more than "pro". */
+const telling = (words: readonly string[]) =>
+  words.some((word) => /[a-z\u4e00-\u9fff]/i.test(word) && (/\d/.test(word) || word.length > 4)) ||
+  words.length > 1;
 
 /**
- * A name of a model short enough for a narrow chat: from its last word that says something on
- * ("GPT-6.1 Sol" is "Sol", "Claude Opus 5.5" is "Opus 5.5", "claude-sonnet-4-5" is "sonnet-4-5"),
- * with a word more where another model of `others` would read the same, at most 14 letters.
+ * A name of a model for a narrow chat: all of it where it has at most 14 letters, else without what
+ * it can do without, the date at its end and then the maker at its start ("Claude Sonnet 5.6" is
+ * "Sonnet 5.6", "DeepSeek V4 Pro" is "V4 Pro"), never down to what many models have ("Pro"); with a
+ * word more where another model of `others` would read the same.
  */
 export function shortName(name: string, others: readonly string[] = []): string {
   const rivals = others.filter((other) => other !== name);
-  const words = wordsOf(name).words.length;
-  for (let back = 0; back < words; back += 1) {
-    const short = endOf(name, back);
-    if (!rivals.some((other) => endOf(other, back) === short)) return cut(short);
+  const shortest = shorterOf(name);
+  const from = shortest.length - 1;
+  // From the shortest that will do back to the whole name.
+  for (let at = from; at >= 0; at -= 1) {
+    const short = shortest[at] as string;
+    if (!rivals.some((other) => shorterOf(other).at(-1) === short)) return cut(short);
   }
   return cut(name.trim());
 }
+
+/** A name, then each way to say it shorter, up to one that is short enough. */
+function shorterOf(name: string): readonly string[] {
+  const { words, join } = wordsOf(name);
+  const ways = [name.trim()];
+  let left = words;
+  const long = () => left.join(join).length > MOST;
+  while (long() && left.length > 1 && idle(left.at(-1) as string)) {
+    left = left.slice(0, -1);
+    ways.push(left.join(join));
+  }
+  while (long() && left.length > 1 && telling(left.slice(1))) {
+    left = left.slice(1);
+    ways.push(left.join(join));
+  }
+  return ways;
+}
+
+const cut = (text: string) => (text.length > MOST ? `${text.slice(0, MOST)}…` : text);
 
 /**
  * The next step of how hard a model reasons, as `Alt+R` goes: up through the steps it takes, then

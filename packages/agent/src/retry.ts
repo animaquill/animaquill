@@ -15,7 +15,8 @@ const MOST_WAIT_MS = 60_000;
 
 const PASSING =
   /\b429\b|rate[ _-]?limit|too many requests|\b5\d\d\b|overloaded|internal server error|bad gateway|service unavailable|temporarily unavailable/i;
-const LASTING = /insufficient[_ ](?:quota|balance)|billing|credit|quota exceeded|exceeded your/i;
+const LASTING =
+  /insufficient[_ ](?:quota|balance)|balance is insufficient|billing|credit|quota exceeded|exceeded your|余额|欠费/iu;
 
 /** Whether a failure is one that passes, see above. */
 export const passes = (message: string): boolean => PASSING.test(message) && !LASTING.test(message);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { knownModels } from "./pi.ts";
 import { withoutKeys } from "./secrets.ts";
 import {
   SERVICE_GROUPS,
@@ -7,6 +8,7 @@ import {
   failureOf,
   kindOf,
   listModels,
+  needsKey,
   recommendedOf,
 } from "./services.ts";
 
@@ -37,6 +39,17 @@ describe("failures", () => {
     expect(failureOf("404 model not found").kind).toBe("notFound");
     expect(failureOf("529 overloaded").kind).toBe("server");
     expect(failureOf("something else").kind).toBe("other");
+    // An account with nothing left is not a wrong key, whatever the status says.
+    for (const said of [
+      '403 {"code":30001,"message":"Sorry, your account balance is insufficient"}',
+      '402 {"error":{"message":"Insufficient Balance"}}',
+      '429 {"error":{"code":"1113","message":"余额不足或无可用资源包，请充值。"}}',
+      '429 {"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}',
+      "400 Your credit balance is too low to access the Anthropic API",
+    ])
+      expect(failureOf(said).kind, said).toBe("quota");
+    expect(failureOf("429 Quota exceeded for metric: requests per minute").kind).toBe("rate");
+    expect(failureOf("403 Token is invalid").kind).toBe("key");
     expect(failureOf(`401 ${KEY}`, [KEY]).message).not.toContain(KEY);
   });
 });
@@ -47,7 +60,14 @@ describe("services", () => {
     expect(ids.size).toBe(SERVICE_KINDS.length);
     for (const kind of SERVICE_KINDS) {
       if (kind.custom) expect(kind.baseUrl).toBe("");
-      else expect(kind.baseUrl).toMatch(/^https:\/\/[^/]+/);
+      else if (kind.local) expect(kind.baseUrl).toMatch(/^http:\/\/localhost:\d+\//);
+      else {
+        expect(kind.baseUrl).toMatch(/^https:\/\/[^/]+/);
+        // Every one of them says where its keys are made, and what it starts with.
+        expect(kind.keyUrl).toMatch(/^https:\/\//);
+        expect(kind.recommended?.length).toBeGreaterThan(0);
+      }
+      expect(needsKey(kind.id)).toBe(!kind.custom && !kind.local);
     }
   });
 
@@ -64,19 +84,45 @@ describe("services", () => {
     expect(SERVICE_KINDS.filter((kind) => kind.group === "own").every((kind) => kind.custom)).toBe(
       true,
     );
-    // Only kinds whose models pi knows recommend some.
-    for (const kind of SERVICE_KINDS) if (kind.recommended) expect(kind.catalog).toBeDefined();
   });
 
-  it("start new services with the recommended models they have, else the first three", () => {
-    const anthropic = kindOf("anthropic");
-    const dashscope = kindOf("dashscope");
-    if (!anthropic || !dashscope) throw new Error("kinds missing");
-    const models = ["claude-haiku-5-5", "claude-opus-5-5", "claude-x"].map((id) => ({ id }));
-    expect(recommendedOf(anthropic, models)).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
-    const listed = ["qwen-a", "qwen-b", "qwen-c", "qwen-d"].map((id) => ({ id }));
-    expect(recommendedOf(dashscope, listed)).toEqual(["qwen-a", "qwen-b", "qwen-c"]);
-    expect(recommendedOf(dashscope, [])).toEqual([]);
+  it("start new services with the recommended models they have, and none where they have none", () => {
+    const start = (kind: string, ids: readonly string[]) => {
+      const found = kindOf(kind);
+      if (!found) throw new Error("kind missing");
+      return recommendedOf(
+        found,
+        ids.map((id) => ({ id, ...(id.startsWith("embed") && { chat: false }) })),
+      );
+    };
+    expect(
+      start("anthropic", ["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6"]),
+    ).toEqual(["claude-sonnet-5-6", "claude-opus-5-6"]);
+    // Nothing recommended is there: people pick, rather than get the first ones of a long list.
+    expect(start("dashscope", ["qwen-a", "qwen-b"])).toEqual([]);
+    // Names with a date: the newest one.
+    expect(
+      start("volcengine", [
+        "doubao-seed-2-1-pro-260915",
+        "doubao-seed-2-1-pro-261201",
+        "doubao-seed-2-1-pro-preview",
+      ]),
+    ).toEqual(["doubao-seed-2-1-pro-261201"]);
+    // What is on people's own computer they put there: all that can talk.
+    expect(start("ollama", ["qwen3.8:27b", "embed-x", "gemma4"])).toEqual([
+      "qwen3.8:27b",
+      "gemma4",
+    ]);
+  });
+
+  it("recommend models pi knows, where pi knows the service, the first one seeing pictures", async () => {
+    for (const kind of SERVICE_KINDS) {
+      if (!kind.catalog) continue;
+      const known = await knownModels(kind.catalog, kind.protocol);
+      const found = recommendedOf(kind, known);
+      expect(found, kind.id).toEqual(kind.recommended);
+      expect(known.find((model) => model.id === found[0])?.image, kind.id).toBe(true);
+    }
   });
 
   it("list their models, and say why when they cannot", async () => {
