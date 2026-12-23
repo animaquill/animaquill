@@ -1,5 +1,8 @@
-import { isAnimation, type Animation } from "@animaquill/schema";
+import { compare, isAnimation, type Animation } from "@animaquill/schema";
 import {
+  clipEnd,
+  clipStart,
+  deepEqual,
   entryOf,
   objectKey,
   objectOfPath,
@@ -28,6 +31,8 @@ export interface ObjectChange {
   }[];
   /** For files. */
   readonly lines?: { readonly added: number; readonly removed: number };
+  /** For a new clip that is a piece of one that was there: that clip, which got cut. */
+  readonly cutFrom?: string;
 }
 
 const MAX_TEXT = 40;
@@ -105,6 +110,44 @@ function positionText(state: ProjectState, ref: ObjectRef): string {
   return next ? `before ${next.id}` : "last";
 }
 
+/**
+ * The clip that a new one is a piece of: it shows the same, where that clip was before and is not
+ * any more. One of `touched`, since a clip that got cut is shorter now. A piece that went somewhere
+ * else since is a clip like any other.
+ */
+function cutFrom(
+  before: ProjectState,
+  after: ProjectState,
+  ref: ObjectRef,
+  touched: Iterable<{ readonly ref: ObjectRef }>,
+): string | undefined {
+  const { timeline = "" } = ref;
+  const was = entryOf(before.timelines, timeline)?.clips;
+  const is = entryOf(after.timelines, timeline)?.clips;
+  const piece = entryOf(is, ref.id);
+  if (!was || !is || !piece) return undefined;
+  try {
+    for (const { ref: other } of touched) {
+      if (other.kind !== "clip" || other.timeline !== timeline || other.id === ref.id) continue;
+      const whole = entryOf(was, other.id);
+      const left = entryOf(is, other.id);
+      if (
+        whole &&
+        left &&
+        whole.track === piece.track &&
+        compare(clipStart(whole), clipStart(piece)) < 0 &&
+        compare(clipEnd(whole), clipEnd(piece)) >= 0 &&
+        compare(clipEnd(left), clipStart(piece)) <= 0 &&
+        deepEqual(whole.source, piece.source)
+      )
+        return other.id;
+    }
+  } catch {
+    // A time that is none, which a file can say: nobody can tell where it was.
+  }
+  return undefined;
+}
+
 /** What patches did to the objects they touched, before against after. */
 export function describeChanges(
   before: ProjectState,
@@ -139,7 +182,10 @@ export function describeChanges(
       const change = was === undefined ? "added" : is === undefined ? "removed" : "changed";
       return { ...base, change, lines };
     }
-    if (was === undefined && is !== undefined) return { ...base, change: "added" };
+    if (was === undefined && is !== undefined) {
+      const from = ref.kind === "clip" ? cutFrom(before, after, ref, touched.values()) : undefined;
+      return { ...base, change: "added", ...(from !== undefined && { cutFrom: from }) };
+    }
     if (is === undefined) return { ...base, change: "removed" };
     const changed = [...fields].toSorted().flatMap((field) => {
       const where =
