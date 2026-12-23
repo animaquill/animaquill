@@ -614,6 +614,37 @@ describe("the plan of the mix engine", () => {
     expect([...audibleTracks(buildMixPlan(store.getState(), "main").tracks)]).toEqual(["one"]);
   });
 
+  it("says how high a sound is only where that is not as in its file", () => {
+    const { store, addClip } = withTracks();
+    const source = { kind: "audio", media: { asset: "a" } };
+    const add = (id: string, start: string, more: object) =>
+      addClip(id, "one", { source, start, ...more });
+    const slow = { time: { speed: 0.5 } };
+    add("kept", "20", slow);
+    add("tape", "30", { ...slow, properties: { "audio.preservePitch": false } });
+    add("own", "40", { properties: { "audio.preservePitch": false, "audio.pitch": -3 } });
+    const state = store.getState();
+    const own = state.timelines["main"]?.clips["own"];
+    if (!own) throw new Error("no clip");
+    // As a file written by hand can have it: the first of its keys counts, up to two octaves.
+    const written = { "audio.pitch": { keys: [{ time: "0", value: 90 }] } };
+    const plan = (clip: typeof own) => {
+      const main = state.timelines["main"] as NonNullable<(typeof state.timelines)["main"]>;
+      const timeline = { ...main, clips: { ...main.clips, own: clip } };
+      const timelines = { ...state.timelines, main: timeline };
+      return Object.fromEntries(
+        buildMixPlan({ ...state, timelines }, "main").sounds.map(({ id, pitch, tape }) => [
+          id,
+          { ...(pitch !== undefined && { pitch }), ...(tape && { tape }) },
+        ]),
+      );
+    };
+    expect(plan(own)).toMatchObject({ first: {}, kept: {}, tape: { tape: true } });
+    expect(plan(own)["own"]).toEqual({ pitch: -3 });
+    expect(plan(own)["kept"]).toEqual({});
+    expect(plan({ ...own, properties: written } as typeof own)["own"]).toEqual({ pitch: 24 });
+  });
+
   it("has what people try out", () => {
     const { store } = withTracks();
     const mix = buildMixPlan(

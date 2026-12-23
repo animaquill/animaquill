@@ -1,7 +1,7 @@
+import { clockAt, mediaAt, rateAt, type TimeMap } from "@animaquill/core/time-map";
 import { MIX_RATE } from "../engine/resample.ts";
 import { MediaFeed } from "./media-feed.ts";
 import type { SoundReader } from "./reader.ts";
-import { clockAt, mediaAt, rateAt, type TimeMap } from "./time-map.ts";
 import {
   driftAt,
   findSeam,
@@ -202,6 +202,25 @@ export class StretchTable {
     return { start, own, over: Math.max(Math.min(OVERLAP, Math.floor(next / 3)), 2) };
   }
 
+  /**
+   * Where to go over from the places of `before` to those of `after`, two tables of this sound at
+   * this speed, somewhere within grains `from` up to `to`.
+   */
+  async seamBetween(
+    before: StretchTable,
+    after: StretchTable,
+    from: number,
+    to: number,
+  ): Promise<Seam> {
+    const { nominal } = this.shape;
+    const mono = await this.#mono(nominal(from), nominal(to));
+    const pathOf = async (table: StretchTable): Promise<GrainPath> => ({
+      first: from,
+      places: await table.places(from, to),
+    });
+    return findSeam(mono, await pathOf(before), await pathOf(after));
+  }
+
   /** What to search in, for grains whose places are about `low` up to `high`. */
   async #mono(low: number, high: number): Promise<MonoSamples> {
     const { from, to } = this.#reach(low, high);
@@ -313,6 +332,61 @@ export class StretchTable {
 }
 
 const glideIn = (own: number) => Math.min(GLIDE, Math.floor(own / 2));
+
+/** Where grains come from: a table, or one until another takes over. */
+export type Places = Pick<StretchTable, "places" | "shape">;
+
+/**
+ * The places of a sound that began to play before its table was there, once it is: those it had up
+ * to a grain, and from there on those of the table, going over where the two fit best. The first of
+ * the table start a little beside where they are, as at the seam of two blocks, so that nothing
+ * clicks. Backwards the grains that have played are the later ones.
+ */
+export class TakenOver implements Places {
+  readonly shape: StretchShape;
+  readonly #began: StretchTable;
+  readonly #table: StretchTable;
+  readonly #seam: Seam;
+  readonly #direction: 1 | -1;
+
+  private constructor(began: StretchTable, table: StretchTable, seam: Seam, direction: 1 | -1) {
+    this.shape = table.shape;
+    this.#began = began;
+    this.#table = table;
+    this.#seam = seam;
+    this.#direction = direction;
+  }
+
+  /** `from` up to `to` are grains that have not played, all of them in both tables. */
+  static async at(
+    began: StretchTable,
+    table: StretchTable,
+    [from, to]: readonly [number, number],
+    direction: 1 | -1,
+  ): Promise<TakenOver> {
+    const [before, after] = direction === 1 ? [began, table] : [table, began];
+    return new TakenOver(began, table, await table.seamBetween(before, after, from, to), direction);
+  }
+
+  async places(from: number, to: number): Promise<Int32Array> {
+    const { hop, shift } = this.#seam;
+    // The grain of the seam is the last one of what is before it in the sound.
+    const cut = Math.min(Math.max(hop + 1, from), to);
+    const forwards = this.#direction === 1;
+    const [low, high] = forwards ? [this.#began, this.#table] : [this.#table, this.#began];
+    const places = new Int32Array(Math.max(to - from, 0));
+    if (cut > from) places.set(await low.places(from, cut));
+    if (to > cut) places.set(await high.places(cut, to), cut - from);
+    // What takes over is the one that moves, whichever side of the seam it is on.
+    const [first, last] = forwards ? [cut, to] : [from, cut];
+    for (let at = first; at < last; at += 1) {
+      const passed = forwards ? at - hop - 1 : hop - at;
+      const by = shiftAfter(shift, passed, GLIDE);
+      places[at - from] = (places[at - from] as number) + (forwards ? by : -by);
+    }
+    return places;
+  }
+}
 
 /** Lets others have this thread: a block takes a while, and what plays now cannot wait for it. */
 const breathe = () => new Promise((resolve) => setTimeout(resolve));

@@ -1,6 +1,6 @@
+import { clockAt, type SpeedKnot, type TimeMap } from "@animaquill/core/time-map";
 import type { DecodedChunk } from "../engine/samples.ts";
 import type { SoundReader } from "./reader.ts";
-import type { TimeMap } from "./time-map.ts";
 
 /** Sounds made of numbers, for the tests of what changes the speed, in Node and in a browser. */
 
@@ -11,6 +11,23 @@ export interface Made {
 
 export const at = (speed: number, zero = 0): TimeMap => ({ speed, zero, direction: 1 });
 export const back = (speed: number, zero = 0): TimeMap => ({ speed, zero, direction: -1 });
+
+/** Knots from where the media changes speed, with the clock of each worked out. */
+export function knotsOf(
+  points: readonly { readonly media: number; readonly speed: number }[],
+): SpeedKnot[] {
+  const knots: SpeedKnot[] = [];
+  for (const { media, speed } of points) {
+    const last = knots.at(-1);
+    const clock = last ? last.clock + (2 * (media - last.media)) / (last.speed + speed) : 0;
+    knots.push({ media, clock, speed });
+  }
+  return knots;
+}
+
+/** Where a media time is on the clock of the knots: what `TimeMap.start` is for a `zero`. */
+export const startOf = (knots: readonly SpeedKnot[], zero: number): number =>
+  clockAt({ zero: 0, direction: 1, speed: 1, knots, start: 0 }, zero) as number;
 
 const made = (
   seconds: number,

@@ -292,8 +292,16 @@ const DESCRIBED: Readonly<Record<string, Described>> = {
   /** 0 leaves the sound as it is. */
   "audio.volume": { type: "number", unit: "db", default: 0, max: 24 },
   "audio.pan": { type: "number", default: 0, min: -1, max: 1 },
-  "audio.pitch": { type: "number", unit: "semitone", default: 0 },
-  "audio.preservePitch": { type: "boolean", default: false },
+  "audio.pitch": {
+    type: "number",
+    unit: "semitone",
+    default: 0,
+    min: -24,
+    max: 24,
+    animatable: false,
+  },
+  /** Whether a clip at another speed sounds as high as its file. Off, it does as a tape does. */
+  "audio.preservePitch": { type: "boolean", default: true, animatable: false },
   /**
    * The safe limiter at the very end of the master, after its volume: see the project format. Only
    * the master has these. Without `limit.on` it is on, in old projects too: this default

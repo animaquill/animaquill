@@ -350,10 +350,11 @@ test.describe("a video with its sound at another speed", () => {
       const onset = sound.samples.findIndex((value) => Math.abs(value) > 0.1) / sound.rate;
       const seen = numbers.findIndex((number) => number >= 30) / 30;
       expect(Math.abs(onset - seen)).toBeLessThanOrEqual(1 / 30);
-      expect(onset).toBeCloseTo(1 / speed, 2);
-      // It gets higher when faster, as a tape does.
+      // Out of silence, a sound that keeps its pitch can begin a grain early.
+      expect(Math.abs(onset - 1 / speed)).toBeLessThan(0.03);
+      // As high as at its own speed.
       const hz = pitchOf(sound, 2.1 / speed, 2.9 / speed);
-      expect(Math.abs(hz - 1000 * speed)).toBeLessThan(10 * speed);
+      expect(Math.abs(hz - 1000)).toBeLessThan(10);
     });
   }
 });

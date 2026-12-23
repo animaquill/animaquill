@@ -8,8 +8,9 @@ import { prerollSeconds } from "./engine/engine.ts";
 import { MIX_RATE } from "./engine/resample.ts";
 import type { MixerNode } from "./mixer.ts";
 import { semitonesFor, type PitchKeeper } from "./pitch.ts";
-import { fileReader, type SoundReader } from "./time/reader.ts";
-import { readerOf } from "./time/resample.ts";
+import { PreviewStretches } from "./time/preview.ts";
+import type { SoundReader } from "./time/reader.ts";
+import type { Stretcher } from "./time/stretch-port.ts";
 
 export {
   MixEngine,
@@ -57,7 +58,6 @@ export {
   type TakeBlock,
   type TakeClock,
 } from "./take.ts";
-export { backwards } from "./time/reverse-reader.ts";
 export {
   MOST_PLACES,
   SoundMeter,
@@ -145,6 +145,11 @@ export interface PlaybackAudioOptions {
    * it, or when it fails, such sound plays higher or lower: never silent.
    */
   readonly keepPitch?: (context: AudioContext) => Promise<PitchKeeper>;
+  /**
+   * Where clips at another speed keep their pitch, or change it, see `PreviewStretches`: the worker
+   * that does it, started when it is first needed. Without it that happens on the page.
+   */
+  readonly stretcher?: () => Stretcher;
 }
 
 interface Run {
@@ -200,7 +205,7 @@ export class PlaybackAudio {
   readonly #fileOf: (file: string) => Promise<Blob | undefined>;
   readonly #onProblem: (file: string) => void;
   readonly #onNoMixer: NonNullable<PlaybackAudioOptions["onNoMixer"]>;
-  readonly #read: SampleReader;
+  readonly #stretches: PreviewStretches;
   readonly #createContext: () => AudioContext;
   readonly #wallClock: () => number;
   readonly #note: NonNullable<PlaybackAudioOptions["onNote"]>;
@@ -225,7 +230,11 @@ export class PlaybackAudio {
     this.#fileOf = options.fileOf;
     this.#onProblem = options.onProblem;
     this.#onNoMixer = options.onNoMixer ?? (() => {});
-    this.#read = options.read ?? readSamples;
+    this.#stretches = new PreviewStretches({
+      fileOf: options.fileOf,
+      read: options.read ?? readSamples,
+      stretcher: options.stretcher,
+    });
     this.#createContext = options.createContext ?? mixContext;
     this.#wallClock = options.wallClock ?? (() => performance.now());
     this.#lastWall = this.#wallClock();
@@ -331,6 +340,14 @@ export class PlaybackAudio {
   }
 
   /**
+   * Gets what sounds at other speeds need ready, playing or not, from a place on the timeline on.
+   * It waits until this is not asked for again, so ask whenever the plan is another one.
+   */
+  prepare(plan: MixPlan, seconds: number): void {
+    this.#stretches.prepare(plan, seconds);
+  }
+
+  /**
    * Starting over for this would be a gap in the sound with every step of a slider: the mixer takes
    * it from its next quantum on.
    */
@@ -345,6 +362,7 @@ export class PlaybackAudio {
 
   dispose(): void {
     this.stop();
+    this.#stretches.stop();
     void this.#context?.close().catch(() => {});
     this.#context = undefined;
   }
@@ -500,9 +518,14 @@ export class PlaybackAudio {
     const mixer = await run.ready;
     if (!mixer || run.stopped) return;
     mixer.send({ kind: "open", run: run.id, id: sound.id });
-    const reader = readerOf(sound, fileReader(sound.file, file, this.#read));
-    if (run.rate < 0) await this.#feedBackwards(run, context, mixer, sound, reader, since);
-    else await this.#feedForwards(run, context, mixer, sound, reader, since);
+    // Backwards it gets read in pieces, which have to fit together: they wait for their places.
+    const { reader, close } = this.#stretches.open(sound, file, run.rate < 0 ? "wait" : "start");
+    try {
+      if (run.rate < 0) await this.#feedBackwards(run, context, mixer, sound, reader, since);
+      else await this.#feedForwards(run, context, mixer, sound, reader, since);
+    } finally {
+      close();
+    }
   }
 
   async #feedForwards(

@@ -1,13 +1,19 @@
+import type { TimeMap } from "@animaquill/core/time-map";
 import { kernelFor, MIX_RATE, resample } from "../engine/resample.ts";
 import type { DecodedChunk } from "../engine/samples.ts";
 import { MediaFeed } from "./media-feed.ts";
+import { looped } from "./loop.ts";
 import type { SoundReader } from "./reader.ts";
-import { gridFrom, shapeOf, StretchTable, type TableCache } from "./table.ts";
-import type { TimeMap } from "./time-map.ts";
+import { FASTEST_HEARD, type Stretch } from "./resample.ts";
+import {
+  gridFrom,
+  shapeOf,
+  StretchTable,
+  TakenOver,
+  type Places,
+  type TableCache,
+} from "./table.ts";
 import { HOP, renderHop, type MediaSamples } from "./wsola.ts";
-
-/** Faster than this a sound is but noise, and takes as much more to decode: it is silent. */
-export const MOST_SOUNDING_SPEED = 16;
 
 /** Samples in a chunk going forwards, and at most backwards, where each one is read forwards. */
 const CHUNK = 9600;
@@ -16,9 +22,9 @@ const BACKWARDS_CHUNK = 96_000;
 const BACKWARDS_MEDIA = 8;
 /** Grains in a block of places that are wanted right away. */
 const AT_ONCE = 200;
-
-/** How many times as high a sound is that is this many semitones higher. */
-export const pitchOf = (semitones: number): number => 2 ** (semitones / 12);
+/** Within so many grains it goes over to a table that is there now, and not for fewer. */
+const TAKE_OVER = 200;
+const LEAST_TO_TAKE_OVER = 20;
 
 /** The sample along a sound at this speed where the clock of the clip reads 0. */
 function zeroOf(map: TimeMap): number {
@@ -38,8 +44,8 @@ export interface StretchOptions {
   readonly cache?: TableCache;
   /**
    * What to do where the places are not worked out yet: wait for them, for an export, or start from
-   * where the reading starts, for a preview. That sounds the same, in another phase. It goes for
-   * all of a read: changing over halfway would be heard, and waiting there would be a gap.
+   * where the reading starts, for a preview. That sounds the same, in another phase. Once the places
+   * for the rest of the read are there, it goes over to them where the two fit best.
    */
   readonly missing?: "wait" | "start";
 }
@@ -116,10 +122,10 @@ export class StretchReader implements SoundReader {
     const { direction, speed, knots } = this.#map;
     if (last <= first) return;
     const slowest = knots ? Math.min(...knots.map((knot) => knot.speed)) : speed;
-    if (speed <= 0 || slowest > MOST_SOUNDING_SPEED) return;
+    if (speed <= 0 || slowest > FASTEST_HEARD) return;
     const fastest = Math.min(
       knots ? Math.max(...knots.map((knot) => knot.speed)) : speed,
-      MOST_SOUNDING_SPEED,
+      FASTEST_HEARD,
     );
     const most =
       direction === 1
@@ -129,18 +135,33 @@ export class StretchReader implements SoundReader {
     const { shape } = this.table;
     const along = this.#along(first, last);
     const [low, high] = this.#grains(...along);
-    let table = this.table;
-    if (this.#missing === "start" && !table.has(low, high + 1)) {
+    let places: Places = this.table;
+    let began: StretchTable | undefined;
+    if (this.#missing === "start" && !this.table.has(low, high + 1)) {
       const grid = direction === 1 ? gridFrom(low, AT_ONCE, 0) : gridFrom(high + 1, AT_ONCE);
-      table = new StretchTable(this.#source, shape, { grid });
+      began = new StretchTable(this.#source, shape, { grid });
+      places = began;
     }
+    /** The grains that have not played yet, from one up to another. */
+    let left: readonly [number, number] = [low, high + 1];
 
     const limit = (shape.nominal(high) + this.#beside) / MIX_RATE;
     const feed = new MediaFeed(this.#source, direction === 1 ? limit : Number.POSITIVE_INFINITY);
     try {
       for (let start = first; start < last; start += most) {
         const [begin, end] = this.#along(start, Math.min(start + most, last));
-        const channels = await this.#render(feed, table, begin, end);
+        if (began && left[1] - left[0] < LEAST_TO_TAKE_OVER) began = undefined;
+        if (began && this.table.has(...left)) {
+          const near: readonly [number, number] =
+            direction === 1
+              ? [left[0], Math.min(left[0] + TAKE_OVER, left[1])]
+              : [Math.max(left[1] - TAKE_OVER, left[0]), left[1]];
+          places = await TakenOver.at(began, this.table, near, direction);
+          began = undefined;
+        }
+        const channels = await this.#render(feed, places, begin, end);
+        const [first0, last0] = this.#grains(begin, end);
+        left = direction === 1 ? [last0 + 1, left[1]] : [left[0], first0];
         if (channels) {
           if (direction === -1) for (const channel of channels) channel.reverse();
           yield { start, rate: MIX_RATE, channels };
@@ -165,17 +186,14 @@ export class StretchReader implements SoundReader {
    */
   async #render(
     feed: MediaFeed,
-    table: StretchTable,
+    table: Places,
     from: number,
     to: number,
   ): Promise<Float32Array<ArrayBuffer>[] | undefined> {
     const [low, high] = this.#grains(from, to);
     const { rate, nominal } = table.shape;
     const count = high + 1 - low;
-    const sounds = Array.from(
-      { length: count },
-      (_, index) => rate(low + index) <= MOST_SOUNDING_SPEED,
-    );
+    const sounds = Array.from({ length: count }, (_, index) => rate(low + index) <= FASTEST_HEARD);
     if (!sounds.includes(true)) return undefined;
     if (nominal(low) > feed.end + this.#beside) return undefined;
     if (!this.endless && nominal(high) < -this.#beside) return undefined;
@@ -223,6 +241,25 @@ export class StretchReader implements SoundReader {
     );
     return out.slice(0, number).map((channel) => Float32Array.from(channel));
   }
+}
+
+/**
+ * Stretches a sound right here, for `readerOf`. `tables` has those of the other sounds: many clips
+ * of one recording have one table.
+ */
+export function stretchHere(
+  sound: SoundReader,
+  missing: "wait" | "start",
+  tables: Map<string, StretchTable>,
+): (wanted: Parameters<Stretch>[0]) => StretchReader {
+  return ({ loop, map, pitch }) => {
+    const source = loop ? looped(sound, loop.length, loop.beforeStart) : sound;
+    const shape = shapeOf(map, pitch);
+    const key = `${source.key}/${shape.key}`;
+    const table = tables.get(key) ?? new StretchTable(source, shape);
+    tables.set(key, table);
+    return new StretchReader(source, map, { pitch, missing, table });
+  };
 }
 
 /** One hop, faded where the speed gets too fast to sound, or slow enough again. */

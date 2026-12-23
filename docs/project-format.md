@@ -239,7 +239,7 @@ assets/                            素材文件
 
 - 视频和会动的图片取素材时间那一帧，所以慢放会重复，快放会跳过。
 - 场景在素材时间那一刻求值，可以落在两帧之间，见[场景运行时](scene-runtime.md#片段变速时)。场景的 `param.*`、`object.*`、`element.*` 的关键帧仍然在片段时钟上。
-- 声音跟着变高变低，像磁带一样，速度超过 16 倍的地方是静音。
+- 声音的音高不变（`audio.preservePitch` 是 `false` 时跟着变高变低，像磁带一样），速度超过 16 倍的地方是静音。
 
 会动的图片不循环时，放完停在最后一帧，片段拉多长都行。
 
@@ -590,7 +590,8 @@ assets/                            素材文件
 | `blend` | 混合模式，片段的画面怎么合到下面的轨道上：`normal`（默认）、`darken` 变暗、`multiply` 正片叠底、`colorBurn` 颜色加深、`lighten` 变亮、`screen` 滤色、`colorDodge` 颜色减淡、`add` 相加（颜色和覆盖度都相加）、`overlay` 叠加、`softLight` 柔光、`hardLight` 强光、`difference` 差值、`exclusion` 排除、`hue` 色相、`saturation` 饱和度、`color` 颜色、`luminosity` 明度。和 Canvas 2D 的同名合成方式相同。在入、出转场之后算；衔接转场的结果两边的混合模式相同时用那一种，否则按 `normal` |
 | `audio.volume` | 音量，分贝，0 是原音量，最大 24，没有下限。−96 dB 及以下是静音（增益 0），否则增益是 10^(分贝/20)。关键帧在分贝上插值（0 到 −20 的正中是 −10 dB），缓动、前后延伸和抖动都照下面的求值，再换成增益；见[声音的音量和声像](#声音的音量和声像) |
 | `audio.pan` | 声像，−1 最左，1 最右，0 居中。单声道等功率、居中两边各 0 dB，双声道是平衡；见[声音的音量和声像](#声音的音量和声像) |
-| `audio.pitch`、`audio.preservePitch` | 移调（半音）、变速时保持音高（这一版还不生效） |
+| `audio.pitch` | 移调，半音，−24 到 24，默认 0，长短不变。只在片段上，不能打关键帧，手写的文件里有关键帧时只用第一个的值 |
+| `audio.preservePitch` | 变速时保持音高，默认 `true`。`false` 像磁带一样，快了声音变高、慢了变低。只在片段上，不能打关键帧，同上 |
 
 文字片段有这些属性，长度都是世界单位。它的 `transform.width` 不写时框跟着内容，最宽是画面的 0.9，有安全区时是安全区的宽；写了就在这个宽度里折行，不能打关键帧。没有 `transform.height` 和 `fit`：高度总是由内容决定。
 
@@ -952,12 +953,12 @@ k = 1080 / min(format.width, format.height)
 
 读不出来的文件不会被写回，所以不会用空内容覆盖还能修的文件。
 
-格式里有、这一版做不到的，编辑器列进问题，会让成片和项目不一样的，导出前停下来列出这些地方（每处可以定位），可以取消，也可以仍然导出，比如还不能显示的转场和效果。下面这些现在还做不到，括号里是问题的代码；只在确实会有影响时才列，比如默认值的 `audio.pitch` 不列：
+格式里有、这一版做不到的，编辑器列进问题，会让成片和项目不一样的，导出前停下来列出这些地方（每处可以定位），可以取消，也可以仍然导出，比如还不能显示的转场和效果。下面这些现在还做不到，括号里是问题的代码；只在确实会有影响时才列，比如轨道上默认值的 `audio.pitch` 不列：
 
 - `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
 - 文字和字幕预览里不显示，导出的视频里也没有（`unsupported-caption-display`，一条轨道一条）。
-- `audio.pitch`、`audio.preservePitch` 不生效（`unsupported-audio-property`）。
-- 片段的 `time` 里倒放、定格和速度点还没有验收（`unsupported-time`）。恒定速度的声音会变高变低，只提醒一条，不算做不到（`speed-changes-pitch`）。
+- 轨道上的 `audio.pitch`、`audio.preservePitch` 不生效（`unsupported-audio-property`），要写在片段上。
+- 片段的 `time` 里倒放、定格和速度点还没有验收（`unsupported-time`）。
 - `loop` 的素材不知道多长（`unsupported-loop`），就不会从头再放；`draft` 的片段照常显示和导出（`unsupported-draft`）。
 
 关键帧里写了用不上的东西时也列入问题，项目照常打开：`preset` 的名字不在表里，或者预设、弹簧的参数不合格，那一段按线性算（`unknown-ease-preset`、`ease-params-invalid`，导出前的确认里和别的做不到的列在一起，可以仍然导出）；`noise` 加在颜色、开关这类不能抖动的值上，不起作用（`noise-not-applicable`）。

@@ -1520,11 +1520,11 @@ test.describe("a video of what this editor does not do yet", () => {
   test("stops first and says where, and goes on only when people say so", async ({ page }) => {
     const pitched = {
       id: "tone",
-      name: "升调的音",
+      name: "加效果的音",
       start: "0",
       duration: "2",
       source: { kind: "audio", media: { asset: "tone" } },
-      properties: { "audio.pitch": 2 },
+      effects: [{ id: "fx", type: "someone.space" }],
     };
     await open(
       page,
@@ -1541,15 +1541,15 @@ test.describe("a video of what this editor does not do yet", () => {
     // The innermost line: the group of the problems without a file holds it too.
     const listed = content(page, "problems")
       .getByRole("listitem")
-      .filter({ hasText: "移调" })
+      .filter({ hasText: "声音效果" })
       .last();
-    await expect(listed).toContainText("移调（audio.pitch）这一版还不生效");
+    await expect(listed).toContainText("片段上有 1 个声音效果这一版的编辑器认不出");
     await expect(listed).toContainText("成片会不同");
-    await expect(listed).toContainText("升调的音");
+    await expect(listed).toContainText("加效果的音");
 
     // The dialog has it in a line, which goes to where it is.
     await openExport(page);
-    await expect(dialog(page)).toContainText("升调的音：移调（audio.pitch）这一版还不生效");
+    await expect(dialog(page)).toContainText("加效果的音：片段上有 1 个声音效果这一版的编辑器认不出");
     await dialog(page).getByRole("button", { name: "去看看" }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(exportStatus(page)).toBeHidden();
@@ -1562,7 +1562,7 @@ test.describe("a video of what this editor does not do yet", () => {
     expect((await factsOf(file)).frames).toBe(60);
     const selected = content(page, "timeline").getByRole("option", { selected: true });
     await expect(selected).toHaveCount(1);
-    await expect(selected).toHaveAttribute("aria-label", /^升调的音，/);
+    await expect(selected).toHaveAttribute("aria-label", /^加效果的音，/);
   });
 
   test("goes as before where the project has nothing of that", async ({ page }) => {

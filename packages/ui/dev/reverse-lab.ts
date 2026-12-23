@@ -1,6 +1,6 @@
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type InputVideoTrack } from "mediabunny";
 import type { VideoSample } from "mediabunny";
-import { backwards, readSamples, type DecodedChunk } from "@animaquill/audio";
+import { MIX_RATE, readSamples, retimed, type DecodedChunk } from "@animaquill/audio";
 import {
   EXPORT_FRAMES_BYTES,
   FrameBudget,
@@ -220,7 +220,8 @@ async function samplesOf(chunks: AsyncIterable<DecodedChunk>, count: number) {
 }
 
 /**
- * A sound read backwards, against the same one read in one go and turned around. `middle` is how far
+ * A sound read backwards, against the same one read in one go and turned around, both at the rate of
+ * the mix. `middle` is how far
  * the samples of reads that start somewhere in it are off.
  */
 export async function compareSound(file: Blob, rate: number, seconds: number) {
@@ -230,11 +231,17 @@ export async function compareSound(file: Blob, rate: number, seconds: number) {
     read: (from: number, to: number) => readSamples(file, from, to),
   };
   const straight = await samplesOf(reader.read(0, seconds), count);
-  const turned = await samplesOf(backwards(reader, seconds).read(0, seconds), count);
+  const mixed = Math.round(seconds * MIX_RATE);
+  const along = async (zero: number, direction: 1 | -1) =>
+    samplesOf(retimed(reader, { zero, direction, speed: 1 }).read(0, seconds), mixed);
+  // Backwards a moment has the sample before it.
+  const forwards = await along(-1 / rate, 1);
+  const turned = await along(seconds, -1);
   let largest = 0;
   let peak = 0;
-  for (const [index, value] of straight.samples.entries()) {
-    largest = Math.max(largest, Math.abs(value - (turned.samples[count - 1 - index] ?? 0)));
+  for (let index = 1; index < mixed; index += 1) {
+    const value = forwards.samples[index] as number;
+    largest = Math.max(largest, Math.abs(value - (turned.samples[mixed - index] ?? 0)));
     peak = Math.max(peak, Math.abs(value));
   }
   let middle = 0;
@@ -248,5 +255,5 @@ export async function compareSound(file: Blob, rate: number, seconds: number) {
       }
     }
   }
-  return { largest, middle, peak, given: turned.given, count };
+  return { largest, middle, peak, given: turned.given, count: mixed };
 }

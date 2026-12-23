@@ -1,4 +1,4 @@
-import { pitchOf, StretchReader, type TimeMap } from "../../audio/src/time/index.ts";
+import { StretchReader, type TimeMap } from "../../audio/src/time/index.ts";
 import { at, back, chord, MadeReader, readAll, voice } from "../../audio/src/time/test-support.ts";
 import { devPageOnly, expect, test } from "./support.ts";
 
@@ -21,7 +21,7 @@ const CASES: { name: string; sound: "voice" | "chord"; map: TimeMap; pitch?: num
   { name: "speech at half the speed", sound: "voice", map: at(0.5) },
   { name: "a chord in stereo from 44.1 kHz", sound: "chord", map: at(1.5) },
   { name: "speech backwards", sound: "voice", map: back(1.5, 40) },
-  { name: "a chord, higher", sound: "chord", map: at(0.8), pitch: pitchOf(3) },
+  { name: "a chord, higher", sound: "chord", map: at(0.8), pitch: 2 ** (3 / 12) },
 ];
 
 test("a browser changes the speed of a sound as Node does", async ({ page }) => {

@@ -8,6 +8,16 @@ const KEPT_SECONDS = 20;
 /** Read around what is needed, in seconds. */
 const MARGIN_SECONDS = 0.01;
 
+/** How a source starts over, see `looped`. */
+export interface SoundLoop {
+  readonly length: number;
+  readonly beforeStart: boolean;
+}
+
+/** What a source that starts over is known by. */
+export const loopedKey = (key: string, { length, beforeStart }: SoundLoop): string =>
+  `${key} loop ${length} ${beforeStart}`;
+
 /** The last samples of the media, from its end backwards. */
 interface Tail {
   readonly channels: readonly Float32Array[];
@@ -103,5 +113,6 @@ export function looped(source: SoundReader, length: number, beforeStart = false)
       }
     }
   }
-  return { key: `${source.key} loop ${length} ${beforeStart}`, endless: true, read };
+  const key = loopedKey(source.key, { length, beforeStart });
+  return { key, endless: true, read };
 }

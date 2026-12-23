@@ -1,21 +1,24 @@
+import { mediaAt, type TimeMap } from "@animaquill/core/time-map";
 import { describe, expect, it, vi } from "vitest";
-import { MOST_SOUNDING_SPEED, pitchOf, StretchReader } from "./stretch-reader.ts";
+import { FASTEST_HEARD } from "./resample.ts";
+import { StretchReader } from "./stretch-reader.ts";
 import { shapeOf, soundGrid, StretchTable, type TableCache } from "./table.ts";
 import {
   at,
   back,
   chord,
   claps,
+  knotsOf,
   LoopedReader,
   MadeReader,
   noise,
   readAll,
   same,
+  startOf,
   tone,
   voice,
   type Made,
 } from "./test-support.ts";
-import { knotsOf, mediaAt, startOf, type TimeMap } from "./time-map.ts";
 import { WSOLA_VERSION } from "./wsola.ts";
 
 // These go through a minute of sound and more.
@@ -62,6 +65,7 @@ function clapAt(samples: Float32Array, near: number): number {
   return Number.NaN;
 }
 
+const pitchOf = (semitones: number) => 2 ** (semitones / 12);
 const lengthOf = (sound: Made) => (sound.channels[0]?.length ?? 0) / sound.rate;
 
 const RAMP = knotsOf([
@@ -340,7 +344,7 @@ describe("where two blocks meet", () => {
 
 describe("what is silent", () => {
   it("is faster than a sound can be made out", async () => {
-    const reader = new StretchReader(new MadeReader(tone(1000, 40)), at(MOST_SOUNDING_SPEED + 1));
+    const reader = new StretchReader(new MadeReader(tone(1000, 40)), at(FASTEST_HEARD + 1));
     const chunks = [];
     for await (const chunk of reader.read(0, 2)) chunks.push(chunk);
     expect(chunks).toEqual([]);
@@ -545,6 +549,53 @@ describe("a preview before the table is there", () => {
     await reader.prepare(17, 30);
     const exported = await readAll(new StretchReader(new MadeReader(tone(1000, 50)), map), 17, 30);
     expect(same(await readAll(reader, 17, 30), exported)).toBe(true);
+  });
+
+  it.each([
+    ["forwards", at(1.25)],
+    ["backwards", back(1.25, 50)],
+  ])("goes over to the table once it is there, and nobody hears it: %s", async (_, map) => {
+    for (const [sound, isTone] of [
+      [tone(1037, 60), true],
+      [voice(60), false],
+    ] as const) {
+      const reader = new StretchReader(new MadeReader(sound), map, { missing: "start" });
+      const heard = new Float32Array(25 * RATE);
+      let chunks = 0;
+      let ready = Number.POSITIVE_INFINITY;
+      for await (const chunk of reader.read(10, 35)) {
+        heard.set(
+          (chunk.channels[0] as Float32Array).subarray(0, heard.length - (chunk.start - 10 * RATE)),
+          chunk.start - 10 * RATE,
+        );
+        chunks += 1;
+        if (chunks !== 3) continue;
+        // It has begun to play by the time this is done.
+        await reader.prepare(10, 35);
+        ready = (chunk.start + (chunk.channels[0]?.length ?? 0)) / RATE - 10;
+      }
+      expect(ready).toBeLessThan(8);
+      const [exported] = await readAll(new StretchReader(new MadeReader(sound), map), 10, 35);
+      const apart = (from: number, to: number) => {
+        let most = 0;
+        for (let index = from * RATE; index < to * RATE; index += 1) {
+          const by = Math.abs((heard[index] as number) - ((exported as Float32Array)[index] ?? 0));
+          most = Math.max(most, by);
+        }
+        return most;
+      };
+      // Where it began it is in another phase, and after a while it is the same as in an export.
+      expect(apart(0, 1)).toBeGreaterThan(0.01);
+      expect(apart(16, 25)).toBe(0);
+      if (!isTone) continue;
+      let steepest = 0;
+      for (let index = 1; index < heard.length; index += 1) {
+        const by = Math.abs((heard[index] as number) - (heard[index - 1] as number));
+        steepest = Math.max(steepest, by);
+      }
+      expect(steepest).toBeLessThan(0.5 * 2 * Math.sin((Math.PI * 1037) / RATE) * 1.05);
+      expect(Math.abs(frequencyOf(heard) / 1037 - 1)).toBeLessThan(0.002);
+    }
   });
 
   it("does not stop for places that are not there further on", async () => {

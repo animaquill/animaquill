@@ -228,6 +228,10 @@ export interface SoundLayer {
   readonly offset: number;
   /** How the file goes along its clock, see time-map.ts. Without it both are the same. */
   readonly time?: TimeMap;
+  /** How much higher it sounds, in semitones. Without, as high as its file. */
+  readonly pitch?: number;
+  /** Its speed changes its pitch too, as a tape does. Without, the pitch stays as it is. */
+  readonly tape?: true;
   /** 1 is the original volume. */
   readonly gain: number;
   /** Its transitions, which change its gain over their time, see `fadesGainAt`. Without, none. */
@@ -896,6 +900,8 @@ function clipSounds(
       if (fade) fades.push(fade);
     }
     const time = mediaMapOf(state, clip);
+    const pitch = pitchOf(properties);
+    const kept = firstValue(entryOf(properties, "audio.preservePitch")) !== false;
     sounds.push({
       clip,
       track,
@@ -908,6 +914,8 @@ function clipSounds(
         // Its own clock, which reads less before the clip.
         offset: toSeconds(subtract(clipOffset(clip), subtract(clipStart(clip), start))),
         ...(time && { time }),
+        ...(pitch !== 0 && { pitch }),
+        ...(time && !kept && changesPitch(time) && { tape: true as const }),
         ...(fades.length > 0 && { fades }),
         ...(clip.source.kind === "sound" && { made: true as const }),
       },
@@ -915,6 +923,18 @@ function clipSounds(
   }
   return sounds;
 }
+
+/** Two octaves, either way. */
+const MOST_PITCH = 24;
+
+/** How many semitones higher a clip is to sound. */
+function pitchOf(properties: Properties): number {
+  const value = firstValue(entryOf(properties, "audio.pitch"));
+  return typeof value === "number" ? Math.min(Math.max(value, -MOST_PITCH), MOST_PITCH) : 0;
+}
+
+/** Whether a sound gets higher or lower at this speed, where nothing keeps its pitch. */
+const changesPitch = ({ knots, speed }: TimeMap) => knots !== undefined || speed !== 1;
 
 const audioTracksOf = (timeline: TimelineState) =>
   orderedTracks(timeline).filter((track): track is AudioTrackState => track.kind === "audio");

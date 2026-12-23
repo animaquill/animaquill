@@ -5,6 +5,8 @@ import { MIX_RATE } from "./engine/resample.ts";
 import { SampleStore, type DecodedChunk, firstFrameOf } from "./engine/samples.ts";
 import { fileReader } from "./time/reader.ts";
 import { readerOf } from "./time/resample.ts";
+import { stretchHere } from "./time/stretch-reader.ts";
+import type { StretchTable } from "./time/table.ts";
 
 /** What a mix is rendered at. Every encoder takes it, and video works with it. */
 export const MIX_SAMPLE_RATE = MIX_RATE;
@@ -86,6 +88,8 @@ export class SoundMixer {
   readonly #plan: MixPlan;
   readonly #engine: MixEngine;
   readonly #streams = new Map<string, Stream>();
+  /** Of the sounds at another speed or in another pitch. */
+  readonly #tables = new Map<string, StretchTable>();
 
   constructor(plan: MixPlan, options: MixerOptions) {
     this.#plan = plan;
@@ -141,7 +145,8 @@ export class SoundMixer {
     const file = own ?? (await this.#options.fileOf(sound.file).catch(() => undefined));
     if (!file) throw new SoundFailed(sound, "missing-file");
     const read = this.#options.read ?? readSamples;
-    const reader = readerOf(sound, fileReader(sound.file, file, read));
+    const source = fileReader(sound.file, file, read);
+    const reader = readerOf(sound, source, stretchHere(source, "wait", this.#tables));
     // Before the file begins there is nothing to read: it is silent there.
     const first = firstFrameOf(sound);
     const begin = Math.max(from - MARGIN_SECONDS, first);

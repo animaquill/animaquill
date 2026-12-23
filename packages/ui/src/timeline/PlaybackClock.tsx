@@ -6,6 +6,7 @@ import { useSession, useWorkbench } from "../app/context.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import { triedApart } from "../mixer/track-clip.ts";
 import { microphoneOf } from "../voice/microphone.ts";
+import { StretchWorker } from "./stretcher.ts";
 
 /** Plays the sound and keeps time by it, whichever panels are open. */
 export function PlaybackClock() {
@@ -15,9 +16,10 @@ export function PlaybackClock() {
   const { store } = useSession();
   const { playing } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
 
-  const audio = useMemo(() => {
+  const { audio, stretching } = useMemo(() => {
     const warned = new Set<string>();
-    return new PlaybackAudio({
+    const worker = new StretchWorker();
+    const playback = new PlaybackAudio({
       fileOf: async (file) => {
         return store ? projects.media(projectKeyOf(store)).get(file) : undefined;
       },
@@ -40,10 +42,36 @@ export function PlaybackClock() {
         const { default: url } = await import("@animaquill/audio/stretch-worklet?worker&url");
         return createPitchKeeper(context, url);
       },
+      ...(typeof Worker !== "undefined" && { stretcher: () => worker.get() }),
     });
+    return { audio: playback, stretching: worker };
   }, [diagnostics, notifications, projects, store, t]);
 
-  useEffect(() => () => audio.dispose(), [audio]);
+  useEffect(
+    () => () => {
+      audio.dispose();
+      stretching.stop();
+    },
+    [audio, stretching],
+  );
+
+  // What clips at another speed need gets ready while people edit, for when they play.
+  useEffect(() => {
+    if (!store) return;
+    let state: unknown;
+    let id: string | undefined;
+    const prepare = () => {
+      const now = store.getState();
+      const { model } = timeline;
+      if (!model || (now === state && model.id === id)) return;
+      state = now;
+      id = model.id;
+      audio.prepare(buildMixPlan(now, model.id), timeline.frame / model.rate.fps);
+    };
+    prepare();
+    const stops = [store.subscribe(prepare), timeline.subscribe(prepare)];
+    return () => stops.forEach((stop) => stop());
+  }, [audio, store, timeline]);
 
   // Voices are recorded on the clock they are heard next to.
   useEffect(() => (store ? voice.attach(microphoneOf(audio)) : undefined), [audio, store, voice]);

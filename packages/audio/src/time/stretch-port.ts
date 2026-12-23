@@ -1,11 +1,12 @@
+import type { TimeMap } from "@animaquill/core/time-map";
 import { readSamples } from "../engine/decode.ts";
 import type { DecodedChunk } from "../engine/samples.ts";
 import type { MixPort } from "../mix-port.ts";
 import { offerReader, RemoteReader } from "./reader-port.ts";
+import { looped, loopedKey, type SoundLoop } from "./loop.ts";
 import { fileReader, type SoundReader } from "./reader.ts";
 import { StretchReader, stretchKey } from "./stretch-reader.ts";
 import { shapeOf, StretchTable, type TableCache } from "./table.ts";
-import type { TimeMap } from "./time-map.ts";
 
 /*
  * Changing the speed of sounds in a worker, away from the page and from the audio thread. The page
@@ -13,9 +14,12 @@ import type { TimeMap } from "./time-map.ts";
  * sound and the speed: many clips of one recording have one table.
  */
 
-/** What to change the speed of: a file, which the worker reads itself, or a reader on the page. */
+/**
+ * What to change the speed of: a file, which the worker reads itself and has start over where it
+ * loops, or a reader on the page.
+ */
 export type StretchSource =
-  | { readonly key: string; readonly file: Blob }
+  | { readonly key: string; readonly file: Blob; readonly loop?: SoundLoop }
   | { readonly key: string; readonly reader: SoundReader };
 
 export interface StretchRequest {
@@ -32,6 +36,7 @@ type ToStretcher =
       readonly id: number;
       readonly key: string;
       readonly file?: Blob;
+      readonly loop?: SoundLoop;
       /** Where the page offers the reader, where it is no file. */
       readonly from?: MessagePort;
       readonly endless: boolean;
@@ -64,6 +69,37 @@ interface SharedTable {
   readonly sources: Map<number, SoundReader>;
 }
 
+/** The key of what gets stretched. */
+const keyOf = (source: StretchSource): string =>
+  "file" in source && source.loop ? loopedKey(source.key, source.loop) : source.key;
+
+/**
+ * Keeps what was worked out for as long as the worker is there: 8 KB for 20 seconds of a sound at
+ * its own speed. Those not needed for longest go first.
+ */
+export function memoryCache(most = 4096): TableCache {
+  const kept = new Map<string, Int32Array>();
+  return {
+    get(key) {
+      const table = kept.get(key);
+      if (table) {
+        kept.delete(key);
+        kept.set(key, table);
+      }
+      return Promise.resolve(table);
+    },
+    set(key, table) {
+      kept.delete(key);
+      kept.set(key, table);
+      for (const old of kept.keys()) {
+        if (kept.size <= most) break;
+        kept.delete(old);
+      }
+      return Promise.resolve();
+    },
+  };
+}
+
 /** Tables that nobody has open are kept for a moment, this many: a sound gets opened again soon. */
 const UNUSED_TABLES = 8;
 
@@ -92,12 +128,13 @@ export function serveStretch(port: MixPort, cache?: TableCache): void {
 
   port.addEventListener("message", ({ data }: MessageEvent<ToStretcher>) => {
     if (data.kind === "open") {
-      const { key, file, from, endless, to, map, pitch, missing } = data;
+      const { key, file, loop, from, endless, to, map, pitch, missing } = data;
       const remote = from && new RemoteReader(from, key, endless);
-      const source = file ? fileReader(key, file, readSamples) : remote;
+      const own = file && fileReader(key, file, readSamples);
+      const source = own && loop ? looped(own, loop.length, loop.beforeStart) : (own ?? remote);
       if (!source) return;
       const shape = shapeOf(map, pitch);
-      const id = `${key}/${shape.key}`;
+      const id = `${source.key}/${shape.key}`;
       let shared = tables.get(id);
       if (!shared) {
         shared = {
@@ -204,12 +241,12 @@ export class Stretcher {
       stop?.();
     };
     this.#open.set(id, { fail });
-    const endless = "reader" in source && source.reader.endless === true;
+    const endless = "reader" in source ? source.reader.endless === true : source.loop !== undefined;
     const message: ToStretcher = {
       kind: "open",
       id,
       key: source.key,
-      ...("file" in source && { file: source.file }),
+      ...("file" in source && { file: source.file, ...(source.loop && { loop: source.loop }) }),
       ...(from && { from: from.port2 }),
       endless,
       to: outcome.port2,
@@ -219,7 +256,7 @@ export class Stretcher {
     };
     this.#port.postMessage(message, transfer);
     return {
-      key: stretchKey(source.key, map, pitch),
+      key: stretchKey(keyOf(source), map, pitch),
       endless,
       read: (start: number, end: number): AsyncIterable<DecodedChunk> => remote.read(start, end),
       prepare: (start, end, first = start, signal) => this.#prepare(id, start, end, first, signal),

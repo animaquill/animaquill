@@ -1,8 +1,8 @@
 import type { SoundLayer } from "@animaquill/core";
-import { mediaAt, rateAt, takesBefore, type TimeMap } from "@animaquill/core/time-map";
+import { mediaAt, OWN_SPEED, rateAt, takesBefore, type TimeMap } from "@animaquill/core/time-map";
 import { MIX_RATE, WHOLE } from "../engine/resample.ts";
 import { SampleStore, type DecodedChunk } from "../engine/samples.ts";
-import { looped } from "./loop.ts";
+import { looped, type SoundLoop } from "./loop.ts";
 import type { SoundReader } from "./reader.ts";
 
 /*
@@ -10,8 +10,9 @@ import type { SoundReader } from "./reader.ts";
  * the rate of the mix, before the engine gets them. The engine then plays it like any other sound,
  * with volume, effects and transitions on that clock. Preview and export both read it through here.
  *
- * It gets higher when faster, as a tape does. Every sample follows from its own moment of the clock
- * alone, so where reading starts, and how a clip is cut, changes nothing.
+ * It gets higher when faster, as a tape does: `StretchReader` is what keeps the pitch. Every sample
+ * follows from its own moment of the clock alone, so where reading starts, and how a clip is cut,
+ * changes nothing.
  */
 
 /** Faster than this it is only noise, and reading it would cost as many times as much: silent. */
@@ -281,19 +282,57 @@ export function retimed(source: SoundReader, map: TimeMap): SoundReader {
   return { key: `${source.key} ${JSON.stringify(map)}`, read };
 }
 
-/**
- * A sound on the clock of its clip: its file as it is, or at the speed the clip has, and starting
- * over at its end where the clip loops.
- */
-export function readerOf(
-  { time, start, end, offset }: Pick<SoundLayer, "time" | "start" | "end" | "offset">,
-  source: SoundReader,
-): SoundReader {
-  if (!time) return source;
-  if (time.loop === undefined) return retimed(source, time);
-  const { loop, ...once } = time;
+/** Another speed in the same pitch, or another pitch, see `StretchReader`. */
+export interface StretchWanted {
+  /** The source starts over before anything else happens to it. */
+  readonly loop?: SoundLoop;
+  readonly map: TimeMap;
+  /** How many times as high it gets, against the source. */
+  readonly pitch: number;
+}
+
+export type Stretch = (wanted: StretchWanted) => SoundReader;
+
+/** What a sound is made from: its speed, its pitch, and where it is on the clock of its clip. */
+export type SoundShape = Pick<SoundLayer, "time" | "pitch" | "tape" | "start" | "end" | "offset">;
+
+const isOwn = ({ knots, speed }: TimeMap) => !knots && speed === 1;
+
+function loopOf({ time, start, end, offset }: SoundShape): SoundLoop | undefined {
+  if (time?.loop === undefined) return undefined;
+  const { loop: length, ...once } = time;
   const ends = [mediaAt(once, offset), mediaAt(once, offset + end - start)];
-  const again = looped(source, loop, Math.min(...ends) < -SEAM_TOLERANCE);
-  const isOwn = !once.knots && once.direction === 1 && once.speed === 1 && once.zero === 0;
-  return isOwn ? again : retimed(again, once);
+  return { length, beforeStart: Math.min(...ends) < -SEAM_TOLERANCE };
+}
+
+/**
+ * How a sound gets stretched, or nothing where it plays as it is, or faster and higher as a tape
+ * does. A tape in another pitch is stretched first and sped up after, see `readerOf`.
+ */
+export function stretchOf(sound: SoundShape): StretchWanted | undefined {
+  const { time = OWN_SPEED, pitch = 0, tape } = sound;
+  const still = !time.knots && time.speed === 0;
+  if (still || (pitch === 0 && (tape || isOwn(time)))) return undefined;
+  const loop = loopOf(sound);
+  const { loop: _loop, ...map } = time;
+  return { ...(loop && { loop }), map: tape ? OWN_SPEED : map, pitch: 2 ** (pitch / 12) };
+}
+
+/**
+ * A sound on the clock of its clip: its file as it is, or at the speed and in the pitch that the
+ * clip has, and starting over at its end where the clip loops. `stretch` makes what keeps or
+ * changes the pitch, of the same source.
+ */
+export function readerOf(sound: SoundShape, source: SoundReader, stretch: Stretch): SoundReader {
+  const { time } = sound;
+  const wanted = stretchOf(sound);
+  if (wanted && !(sound.tape && time)) return stretch(wanted);
+  if (!time) return source;
+  const { loop: _loop, ...once } = time;
+  // What it is stretched from has started over already.
+  if (wanted) return retimed(stretch(wanted), once);
+  const loop = loopOf(sound);
+  const again = loop ? looped(source, loop.length, loop.beforeStart) : source;
+  const isPlain = isOwn(once) && once.direction === 1 && once.zero === 0;
+  return isPlain ? again : retimed(again, once);
 }

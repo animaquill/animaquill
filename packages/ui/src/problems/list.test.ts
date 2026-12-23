@@ -288,7 +288,6 @@ describe("the words of a problem", () => {
       "unsupported-audio-effect": { where: "clip", count: 1 },
       "unsupported-audio-property": { property: "audio.pan" },
       "unsupported-time": { what: "reverse" },
-      "speed-changes-pitch": { count: 1 },
       "property-mismatch": { path: "x", type: "number" },
     };
     for (const code of [...REFERENCE_CODES, ...UNSUPPORTED_CODES, ...PROPERTY_CODES]) {
@@ -312,7 +311,7 @@ describe("the words of a problem", () => {
 
   it("say what it is about with the names of the project", () => {
     expect(about("unsupported-audio-property", { property: "audio.pan" })).toBe(
-      "声像（audio.pan）这一版还不生效，预览和导出里都是没有它的样子",
+      "声像（audio.pan）写在轨道上不生效，要写在片段上",
     );
     expect(about("unsupported-timeline-clip", { timeline: "<线>" })).toContain("“<线>”");
   });

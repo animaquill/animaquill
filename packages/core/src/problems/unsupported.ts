@@ -7,7 +7,7 @@ import {
   type TrackState,
 } from "../model.ts";
 import { withId, type OutputPart, type ProblemSubject, type ProjectProblem } from "./model.ts";
-import { timeMapOf, timeOf, loopLength } from "../clip-time.ts";
+import { timeOf, loopLength } from "../clip-time.ts";
 
 /**
  * What the format has and this editor does not do yet. Each is a problem as soon as a project uses
@@ -21,7 +21,6 @@ export const UNSUPPORTED_CODES = [
   "unsupported-audio-effect",
   "unsupported-audio-property",
   "unsupported-time",
-  "speed-changes-pitch",
   "unsupported-loop",
   "unsupported-draft",
   "unsupported-override",
@@ -29,10 +28,10 @@ export const UNSUPPORTED_CODES = [
 
 export type UnsupportedCode = (typeof UNSUPPORTED_CODES)[number];
 
-/** Properties of sound that are not applied, with what they come to when nothing applies them. */
-const AUDIO_PROPERTIES: Readonly<Record<string, number | boolean>> = {
+/** Properties that clips of sound have and tracks do not, with what they come to there: nothing. */
+const CLIP_ONLY: Readonly<Record<string, number | boolean>> = {
   "audio.pitch": 0,
-  "audio.preservePitch": false,
+  "audio.preservePitch": true,
 };
 
 /**
@@ -48,9 +47,6 @@ const unknownSoundEffects = (
       effect.enabled !== false &&
       findEffect(effect.type, "sound").kind !== "built-in",
   ).length;
-
-/** Kinds of clips that make sound here: the others are a problem of their own, or silent. */
-const SOUNDING = new Set(["audio", "sound"]);
 
 /** Whether a value is something else than the default at some moment. */
 function differs(value: PropertyValue | undefined, fallback: number | boolean): boolean {
@@ -135,14 +131,11 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
     const whole: ProblemSubject = { kind: "timeline", id: timelineId };
 
     const texts = new Map<string, ClipState[]>();
-    /** How many clips of each track sound higher or lower for their speed. */
-    const shifted = new Map<string, number>();
     for (const clip of Object.values(timeline.clips)) {
       const subject = clipOf(clip);
       const part = partOf(clip);
       const kind = clip.source.kind;
       const track = timeline.tracks[clip.track];
-      const sounding = track?.kind === "audio" && SOUNDING.has(kind);
       if (track?.kind === "audio") {
         const unknown = unknownSoundEffects(Object.values(clip.effects ?? {}));
         if (unknown > 0) {
@@ -159,28 +152,8 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         if (list) list.push(clip);
         else texts.set(track.id, [clip]);
       }
-      const properties = clip.properties ?? {};
-      const speed = timeMapOf(clip) !== undefined;
       const missing = timeNotDone(clip);
       if (missing) report("unsupported-time", subject, { what: missing }, part);
-      if (sounding && speed && !missing && !clip.hidden) {
-        const kept = differs(properties["audio.preservePitch"], false);
-        if (!kept) shifted.set(clip.track, (shifted.get(clip.track) ?? 0) + 1);
-      }
-      if (sounding) {
-        for (const [path, fallback] of Object.entries(AUDIO_PROPERTIES)) {
-          if (!differs(properties[path], fallback)) continue;
-          // Keeping the pitch only does something when the speed changes.
-          const matters = path !== "audio.preservePitch" || speed;
-          report(
-            "unsupported-audio-property",
-            subject,
-            { property: path },
-            matters ? part : undefined,
-            path,
-          );
-        }
-      }
       if (loopsNowhere(state, clip)) report("unsupported-loop", subject, {}, part);
       if (clip.draft === true) report("unsupported-draft", subject, {}, part);
     }
@@ -196,9 +169,6 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
           shown ? "picture" : undefined,
         );
       }
-      const count = shifted.get(track.id);
-      // This is what their clips say, as keeping the pitch is off: no export stops for it.
-      if (count) report("speed-changes-pitch", trackOf(track), { count }, undefined);
       if (track.kind !== "audio") continue;
       const part = heard(track) ? "sound" : undefined;
       const unknown = unknownSoundEffects(track.effects ?? []);
@@ -211,7 +181,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         );
       }
       const properties = track.properties ?? {};
-      for (const [path, fallback] of Object.entries(AUDIO_PROPERTIES)) {
+      for (const [path, fallback] of Object.entries(CLIP_ONLY)) {
         if (!differs(properties[path], fallback)) continue;
         const matters = path !== "audio.preservePitch";
         report(
