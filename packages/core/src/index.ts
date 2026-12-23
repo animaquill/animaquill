@@ -64,6 +64,17 @@ export {
   type Handles,
 } from "./curve.ts";
 export { inherited, type Inherited } from "./text/inherit.ts";
+export {
+  layoutText,
+  widestText,
+  type Measure,
+  type TextContent,
+  type TextFont,
+  type TextGlyph,
+  type TextLayout,
+  type TextLayoutOptions,
+  type TextLine,
+} from "./text/layout.ts";
 export { isVisibleColor, layoutStyleOf, textValue, type TextLayoutStyle } from "./text/style.ts";
 export { TEXT_STYLES, textStyleOf, type TextStyle, type TextStyleName } from "./text/styles.ts";
 export { AUTO_REACH, hasAutoTangents, withAutoTangents } from "./tangents.ts";
