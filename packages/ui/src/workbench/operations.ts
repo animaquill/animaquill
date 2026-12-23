@@ -1,9 +1,18 @@
-import { USER, folderBatch, type Origin, type ProjectStore } from "@animaquill/core";
+import {
+  USER,
+  folderBatch,
+  type Origin,
+  type ProjectState,
+  type ProjectStore,
+} from "@animaquill/core";
 import { Emitter } from "./emitter.ts";
 import type { RestoredUndo } from "./undo-keeper.ts";
 
 /** Who an operation comes from, as this window sees it. */
 export type OperationSource = "you" | "ai" | "folder" | "other";
+
+/** What of texts something changed, where it changed nothing else. */
+export type TextPart = "words" | "enter" | "exit" | "motion";
 
 /** One thing that changed the project, as the list of what happened shows it. */
 export interface Operation {
@@ -16,6 +25,8 @@ export interface Operation {
   readonly commands: readonly string[];
   /** The properties it changed, by path, as the project keeps them. */
   readonly properties: readonly string[];
+  /** Only texts changed, and only this of them: it says more than the command does. */
+  readonly text?: TextPart;
   /** How many changes an AI task made, or how many files a batch from the folder brought. */
   readonly count: number;
   /** When it happened, or last happened for an AI task, in milliseconds since 1970. */
@@ -67,6 +78,32 @@ function propertiesOf(paths: readonly (readonly string[])[]): readonly string[] 
     if (property !== undefined) found.add(property);
   }
   return [...found];
+}
+
+/** What of texts and tracks of captions some changes are about, where they are about nothing else. */
+function textPartOf(
+  state: ProjectState,
+  paths: readonly (readonly string[])[],
+): TextPart | undefined {
+  const parts = new Set<TextPart>();
+  let hasLook = false;
+  for (const [top, timeline = "", list, id = "", field, property = ""] of paths) {
+    const target = top === "timelines" ? state.timelines[timeline] : undefined;
+    const isText =
+      (list === "clips" && target?.clips[id]?.source.kind === "text") ||
+      (list === "tracks" && target?.tracks[id]?.kind === "caption");
+    if (!isText) return undefined;
+    if (field === "source") parts.add("words");
+    else if (field === "enter" || field === "exit") parts.add(field);
+    else if (field === "properties" && /^text\.(?:enter|exit)$/u.test(property))
+      parts.add(property === "text.enter" ? "enter" : "exit");
+    // Its colors go along with words that stand out.
+    else if (field === "properties" && property.startsWith("text.")) hasLook = true;
+    else return undefined;
+  }
+  const [only] = parts;
+  if (parts.size === 1) return hasLook && only !== "words" ? undefined : only;
+  return parts.size > 1 && !parts.has("words") && !hasLook ? "motion" : undefined;
 }
 
 const sourceOf = (origin: Origin): OperationSource =>
@@ -182,7 +219,8 @@ export class OperationLog {
       const paths = entry?.patches.map(({ path }) => path) ?? [];
       const properties = propertiesOf(paths);
       if (source === "you") {
-        this.#add({ source, origin, commands, properties, count: 1, step });
+        const text = textPartOf(store.getState(), paths);
+        this.#add({ source, origin, commands, properties, count: 1, step, ...(text && { text }) });
         return;
       }
       const known = this.#operations.findLast((operation) => operation.origin === origin);

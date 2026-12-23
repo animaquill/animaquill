@@ -2001,6 +2001,12 @@
     "property": "改了{{name}}",
     "properties": "改了 {{count}} 个属性",
     "unknown": "改动",
+    "text": {
+      "words": "改文字",
+      "enter": "文字入场动画",
+      "exit": "文字出场动画",
+      "motion": "文字动画"
+    },
     "undoTo": "撤销到这里",
     "undoThis": "撤销这次",
     "redo": "重做",

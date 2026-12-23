@@ -85,6 +85,36 @@ describe("the list of what changed the project", () => {
     expect(list.map(({ source }) => source)).toEqual(["you", "you"]);
   });
 
+  it("says what of a text changed, and not only that a clip did", async () => {
+    const { store, log, add, run } = setup();
+    const timeline = store.getState().timelines["main"];
+    const track = timeline && orderedTracks(timeline).find(({ kind }) => kind === "video")?.id;
+    const text = (said: string) => ({ kind: "text", text: said });
+    const place = { timeline: "main", track, start: "20", duration: "4" };
+    run([{ type: "clip.add", params: { ...place, id: "t", source: text("一") } }]);
+    add("a");
+    const t = await words();
+    const nameOf = async (type: string, params: object) => {
+      run([{ type, params: { timeline: "main", ...params } }]);
+      await settled();
+      return operationText(t, log.getSnapshot()[0] as Operation);
+    };
+    const enter = { type: "text-fade", duration: "0.4" };
+    const exit = { type: "text-fade", duration: "0.4" };
+    expect(await nameOf("clip.update", { clip: "t", changes: { source: text("二") } })).toBe(
+      "改文字",
+    );
+    expect(await nameOf("clip.setTransition", { clip: "t", enter })).toBe("文字入场动画");
+    expect(await nameOf("clip.setTransition", { clip: "t", exit })).toBe("文字出场动画");
+    expect(await nameOf("clip.setTransition", { clip: "t", enter: null, exit: null })).toBe(
+      "文字动画",
+    );
+    // Of other clips, and other things of a text, the commands say it.
+    const fade = { type: "fade", duration: "0.4" };
+    expect(await nameOf("clip.setTransition", { clip: "a", enter: fade })).toBe("设置转场");
+    expect(await nameOf("clip.update", { clip: "t", changes: { hidden: true } })).toBe("改片段");
+  });
+
   it("names a new scene, and not the font that came with it", async () => {
     const { log, run } = setup();
     const manifest = { name: "标题", entry: "index.html", runtime: 1 };

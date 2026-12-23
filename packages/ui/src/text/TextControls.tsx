@@ -185,18 +185,16 @@ export function TextProperties({ rows, clips, track, readOnly }: TextPropertiesP
     <>
       {only !== undefined && <WordsGroup key={only} clip={only} readOnly={readOnly} />}
       {captions && <ScopeRow clips={clips} count={clips.length} readOnly={readOnly} />}
-      {only === undefined && (
-        <Group id="text:styles" title={t("text.look")}>
-          <StyleGrid
-            label={t("text.look")}
-            items={ALL_STYLES}
-            small
-            current={current}
-            disabled={readOnly}
-            onChoose={(style) => void text.restyle(style, target)}
-          />
-        </Group>
-      )}
+      <Group id="text:styles" title={t("text.look")}>
+        <StyleGrid
+          label={t("text.look")}
+          items={ALL_STYLES}
+          small
+          current={current}
+          disabled={readOnly}
+          onChoose={(style) => void text.restyle(style, target)}
+        />
+      </Group>
       {section("text:font", t("property.name.text.font"), parts.font)}
       {SWITCHED.map((one, index) => (
         <SwitchedGroup

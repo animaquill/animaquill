@@ -9,6 +9,9 @@ const PROPERTY_COMMANDS = new Set(["property.edit", "clip.setProperty", "clip.cl
 /** Commands that come along with what people asked for, as a font or what was typed before a cut does, and do not name it. */
 const ALONG = new Set(["track.add", "asset.add", "caption.update"]);
 
+/** Commands for clips of any kind, which say less than what of a text they changed. */
+const ANY_CLIP = new Set(["clip.update", "clip.setTransition", "track.update"]);
+
 /** Commands for code, which go after the fonts it uses: `asset.add` is not what people did then. */
 const CODE_COMMANDS = new Set(["scene.add", "scene.update", "file.write"]);
 
@@ -21,7 +24,7 @@ export function operationText(
   operation: Operation,
   tool?: { readonly name: string; readonly count: number },
 ): string {
-  const { source, commands, properties, count } = operation;
+  const { source, commands, properties, count, text } = operation;
   if (tool) return t("localAi.operation", { tool: tool.name, count: tool.count });
   if (source === "ai" && operation.label !== undefined) {
     return t("operations.aiLabel", {
@@ -33,6 +36,8 @@ export function operationText(
   if (source === "ai") return t("operations.ai", { count });
   if (source === "folder") return t("operations.folder", { count });
   if (source === "other") return t("operations.other");
+  if (text !== undefined && commands.some((command) => ANY_CLIP.has(command)))
+    return t(`operations.text.${text}`);
   if (commands.some((command) => PROPERTY_COMMANDS.has(command))) {
     const [only] = properties;
     if (properties.length === 1 && only !== undefined) {
