@@ -476,7 +476,7 @@ test("a project saved before files existed still opens, and takes files", async 
   await expect(items(page)).toHaveCount(1);
 });
 
-/** The colours just inside the border of a clip, and between its top and its middle. */
+/** The colours just inside the lower border of a clip, and in the middle of what is under its name. */
 async function waveformProbe(page: Page) {
   const { x, y, width, height } = await boxOf(clips(page).first());
   const canvas = timeline(page).locator("canvas");
@@ -487,7 +487,7 @@ async function waveformProbe(page: Page) {
       const context = element.getContext("2d");
       const colour = (at: number) =>
         [...(context?.getImageData(left * ratio, at * ratio, 1, 1).data ?? [])].join();
-      return [colour(top + 5), colour(top + inner / 3)];
+      return [colour(top + inner - 8), colour(top + inner * 0.7)];
     },
     { left: x - area.x + width / 2, top: y - area.y, inner: height },
   );

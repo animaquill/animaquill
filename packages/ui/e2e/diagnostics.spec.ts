@@ -26,7 +26,6 @@ async function finishAndRead(page: Page) {
 test("records nothing until asked, and shows while it does", async ({ page }) => {
   await openPanel(page);
   await expect(status(page)).toHaveCount(0);
-  await expect(panel(page)).toContainText("不包含项目名、文件名和内容");
   await press(page, "开始记录");
   await expect(status(page)).toBeVisible();
   await press(page, "放弃");
@@ -46,6 +45,7 @@ test("the whole report can be read before anything leaves", async ({ page }) => 
   await openPanel(page);
   await press(page, "开始记录");
   await press(page, "结束记录");
+  await expect(panel(page)).toContainText("没有项目名、文件名和内容");
   await panel(page).getByText("查看报告全部内容").click();
   await expect(panel(page).locator("pre")).toContainText('"format": 1');
   await expect(status(page)).toHaveCount(0);
