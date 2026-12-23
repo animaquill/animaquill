@@ -893,7 +893,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "Examples:",
       '- a vertical video of the first 30 seconds, all of the picture showing: {"preset": "vertical", "fit": "blur", "range": {"from": "0", "to": "30"}, "name": "teaser"}',
-      '- one that still runs: {"action": "status", "export": "<the id from the result>"}',
+      '- one that still runs: {"action": "status", "export": "<the id from the result>"} waits for it. It goes on without that and is in the list of exports of the user, so asking again and again only costs',
       '- what is wrong before it goes out: {"action": "check"}',
     ),
   },

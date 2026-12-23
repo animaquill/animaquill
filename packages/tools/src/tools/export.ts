@@ -164,7 +164,7 @@ export function reportLines(state: ProjectState, report: ExportReport): string[]
   const left = remaining === undefined ? "" : `, about ${Math.ceil(remaining)} s left`;
   return [
     `${about}: ${Math.floor(done * 100)}%${left}${doing === undefined ? "" : `; ${DOING[doing]}`}`,
-    `it goes on by itself; {"action":"status","export":${JSON.stringify(id)}} waits for it and gives what came of it`,
+    `it goes on by itself, and the user sees it in the list of exports: tell the user so, there is no need to wait. Only where its result is needed: {"action":"status","export":${JSON.stringify(id)}} waits for it`,
   ];
 }
 
