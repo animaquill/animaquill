@@ -573,6 +573,22 @@ describe("exporting a video", () => {
     expect(context.videos.getSnapshot()).toBeUndefined();
   });
 
+  it("says how much of the file is written, up to all of it, while it writes it", async () => {
+    const context = setup();
+    const shown: (number | undefined)[] = [];
+    context.videos.subscribe(() => {
+      const job = context.videos.getSnapshot();
+      if (job?.writing) shown.push(job.written);
+    });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    const written = shown.flatMap((each) => each ?? []);
+    expect(written.length).toBeGreaterThan(50);
+    expect(written).toEqual(written.toSorted((a, b) => a - b));
+    expect(written.at(-1)).toBe(1);
+  });
+
   it("says that the code of a scene failed, from the frame it did, though every frame came", async () => {
     const onDone = vi.fn<NonNullable<VideoExportOptions["onDone"]>>();
     const onAsked = vi.fn();

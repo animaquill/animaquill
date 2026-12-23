@@ -91,14 +91,9 @@ export interface TrackSink {
 
 /**
  * Puts what was kept into a file: picture and sound in turns, by time, which is what lets a player
- * read the file front to back. Says how many packets are done as it goes.
+ * read the file front to back.
  */
-export async function writeTracks(
-  store: ExportStore,
-  id: string,
-  sink: TrackSink,
-  onPacket: () => void = () => {},
-): Promise<void> {
+export async function writeTracks(store: ExportStore, id: string, sink: TrackSink): Promise<void> {
   const video = packetsOf(store, id, "video");
   const sound = packetsOf(store, id, "sound");
   let picture = await video.next();
@@ -113,6 +108,5 @@ export async function writeTracks(
       await sink.add(picture.value);
       picture = await video.next();
     }
-    onPacket();
   }
 }
