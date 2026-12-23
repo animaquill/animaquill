@@ -152,6 +152,19 @@ describe("running", () => {
     expect(plain.run).not.toHaveBeenCalled();
   });
 
+  it("leaves undo to a text box once people typed in it, and not before", async () => {
+    const { service, plain } = await setup();
+    service.assign("plain", "mod+z");
+    const box = { tagName: "TEXTAREA", dataset: {} } as unknown as EventTarget;
+    service.handle(keyDown("KeyZ", { ctrlKey: true, target: box }));
+    expect(plain.run).not.toHaveBeenCalled();
+    const untouched = { tagName: "TEXTAREA", dataset: { untouched: "" } } as unknown as EventTarget;
+    service.handle(keyDown("KeyC", { target: untouched }));
+    expect(plain.run).not.toHaveBeenCalled();
+    service.handle(keyDown("KeyZ", { ctrlKey: true, target: untouched }));
+    expect(plain.run).toHaveBeenCalledOnce();
+  });
+
   it("still runs shortcuts with modifiers from a text box", async () => {
     const { service, open } = await setup();
     const input = { tagName: "INPUT" } as unknown as EventTarget;

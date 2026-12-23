@@ -3,7 +3,7 @@ import { JOIN_ALIGNS } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import type { MenuItem } from "../parts/Menu.tsx";
 import type { TimelineAction } from "./actions.ts";
-import type { TimelineEditor } from "./editor.ts";
+import type { DropPlace, TimelineEditor } from "./editor.ts";
 import { frameAt } from "./frames.ts";
 import type { MarkerBox } from "./markers.ts";
 import type { ClipBox, Edge, JoinBox, Row } from "./model.ts";
@@ -34,6 +34,8 @@ export interface MenuSite {
   /** Whether code could not make the sound of a clip, and trying again. */
   readonly soundFailed: (clip: ClipState) => boolean;
   retrySound(clip: ClipState): void;
+  /** Opens the panel to pick a new scene from, which goes where people pointed. */
+  newScene(place: DropPlace): void;
   /** Opens the color of clips that are only a color, where people pointed. */
   pickColor(clips: readonly string[]): void;
 }
@@ -362,7 +364,7 @@ export function emptyMenu(site: MenuSite, place: EmptyPlace): MenuGroups {
       kind === "video" && {
         id: "addScene",
         label: t("timeline.menu.newScene"),
-        run: () => editor.createScene({ lane, seconds }),
+        run: () => site.newScene({ lane, seconds }),
       },
       kind === "video" &&
         row && {

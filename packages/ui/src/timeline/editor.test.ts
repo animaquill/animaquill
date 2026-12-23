@@ -25,7 +25,7 @@ import { frameAt } from "./frames.ts";
 import { builtInPick, greysOut, type TransitionPick } from "./transition-place.ts";
 import type { Pointer } from "./gestures.ts";
 import { fixLength } from "./length-support.ts";
-import { sceneTemplate } from "./scene-template.ts";
+import { blankScene } from "./scene-template.ts";
 
 const WIDTH = 1000;
 const HEIGHT = 400;
@@ -1714,7 +1714,7 @@ describe("transitions at the edges of clips", () => {
       cutSelected: () => {},
       paste: () => {},
     };
-    registerTimelineActions(actions, editor, noKeys);
+    registerTimelineActions(actions, editor, noKeys, () => {});
     const enabled = (id: string) => actions.get(`timeline.${id}`)?.enabled?.() !== false;
     editor.selectTransition("a", "enter");
     expect(editor.canChangeSelection).toBe(true);
@@ -3707,11 +3707,43 @@ describe("changing the project from the keyboard and menus", () => {
         expect(clips()).toHaveLength(1);
       });
 
-      it("a new one still goes after what is there", async () => {
-        const { editor, clips, addClip } = await withScenes();
+      const blank = blankScene("Scene 1", { param: "Title", title: "Hello" });
+
+      it("a new one goes to the playhead too, as long as it says", async () => {
+        const { editor, clips, addClip, video } = await withScenes();
         addClip("x", 0, 2);
-        editor.createScene();
-        expect(clips().find(({ id }) => id !== "x")?.start).toBe("2");
+        editor.seek(30);
+        editor.addNewScene({ ...blank, duration: 3 });
+        const made = clips().find(({ id }) => id !== "x");
+        expect(made).toMatchObject({ start: "1", duration: "3" });
+        expect(made?.track).not.toBe(video);
+      });
+
+      it("a new one after a clip goes on its track, once there is room", async () => {
+        const { editor, clips, addClip, video } = await withScenes();
+        addClip("x", 0, 2);
+        addClip("y", 3, 2);
+        editor.addNewScene({ ...blank, duration: 3 }, { after: "x" });
+        expect(clips().find(({ name }) => name === "Scene 1")).toMatchObject({
+          track: video,
+          start: "5",
+        });
+      });
+
+      it("a new one that shows what is under it goes above all that is there", async () => {
+        const { editor, clips, addClip, store } = await withScenes();
+        for (const id of ["two", "three"])
+          store.execute({ type: "track.add", params: { timeline: "main", id, kind: "video" } });
+        addClip("x", 0, 2, "two");
+        editor.addNewScene({ ...blank, over: true });
+        const made = clips().find(({ name }) => name === "Scene 1");
+        expect(made).toMatchObject({ track: "three", start: "0" });
+        store.undo();
+        addClip("top", 0, 2, "three");
+        editor.addNewScene({ ...blank, over: true });
+        const track = clips().find(({ name }) => name === "Scene 1")?.track as string;
+        expect(["two", "three"]).not.toContain(track);
+        expect(editor.model?.rows[0]?.id).toBe(track);
       });
 
       it("goes to the track it was dropped on", async () => {
@@ -3749,14 +3781,13 @@ describe("changing the project from the keyboard and menus", () => {
       it("a new one comes with its files and a clip, in one step", async () => {
         const { editor, clips, store, selection } = await withAssets();
         const before = store.getState().files;
-        editor.createScene();
+        editor.addNewScene(blank);
         const clip = clips()[0] as ClipState;
         const id = clip.source["scene" as never] as string;
         expect(clip.name).toBe("Scene 1");
         const { scenes, files } = store.getState();
         expect(scenes[id]).toMatchObject({ name: "Scene 1", entry: "index.html", runtime: 1 });
-        expect(files[`scenes/${id}/index.html`]).toContain("<h1>Scene 1</h1>");
-        expect(files[`scenes/${id}/style.css`]).toContain("@keyframes");
+        expect(files[`scenes/${id}/index.html`]).toContain('data-param="title"');
         expect(selection()).toEqual([clip.id]);
         store.undo();
         expect(clips()).toEqual([]);
@@ -3764,31 +3795,9 @@ describe("changing the project from the keyboard and menus", () => {
         expect(store.getState().files).toEqual(before);
       });
 
-      it("a new one gets the next number, in the words of the editor", async () => {
-        const context = await withScenes();
-        const { store, clips, main } = context;
-        const words = { commandFailed: () => {}, sceneName: (n: number) => `场景 ${n}` };
-        const session = { store, subscribe: () => () => {} } as never;
-        const memory = { read: () => undefined, write: () => {} } as never;
-        const settings = {
-          load: async () => undefined,
-          save: async () => {},
-          listen: () => () => {},
-        };
-        const editor = new TimelineEditor(session, memory, settings as never, words);
-        editor.createScene();
-        expect(clips()[0]?.name).toBe("场景 2");
-        expect(Object.keys(main().clips)).toHaveLength(1);
-      });
-
-      it("a name with something HTML means something by stays what it says", () => {
-        const { files } = sceneTemplate("A & <B>");
-        expect(files["index.html"]).toContain("<h1>A &amp; &lt;B></h1>");
-      });
-
       it("the template is what commands take", async () => {
         const { store } = await withAssets();
-        const params = { id: "t", ...sceneTemplate("模板") };
+        const params = { id: "t", ...blank };
         expect(store.execute({ type: "scene.add", params }).ok).toBe(true);
       });
     });
@@ -4821,7 +4830,7 @@ describe("markers", () => {
       cutSelected: () => {},
       paste: () => {},
     };
-    registerTimelineActions(actions, editor, noKeys);
+    registerTimelineActions(actions, editor, noKeys, () => {});
     const enabled = (id: string) => actions.get(`timeline.${id}`)?.enabled?.() !== false;
     expect(actions.get("timeline.addMarker")?.keys).toEqual(["m"]);
     expect(actions.get("timeline.nextMarker")?.keys).toEqual(["shift+m"]);
@@ -4965,7 +4974,7 @@ describe("sections", () => {
       cutSelected: () => {},
       paste: () => {},
     };
-    registerTimelineActions(actions, editor, noKeys);
+    registerTimelineActions(actions, editor, noKeys, () => {});
     const split = actions.get("timeline.splitSection");
     expect(split?.keys).toBeUndefined();
     editor.seek(150);
@@ -4994,16 +5003,21 @@ describe("linked clips taken apart and put together again", () => {
     addClip("v", 2, 4, video, { link: "pair", source: { kind: "video", media } });
     addClip("s", 2, 4, audio, { link: "pair", source: { kind: "audio", media } });
     const actions = new ActionRegistry();
-    registerTimelineActions(actions, context.editor, {
-      hasSelection: false,
-      canChangeSelection: false,
-      hasClipboard: false,
-      nudge: () => {},
-      deleteSelected: () => {},
-      copySelected: () => {},
-      cutSelected: () => {},
-      paste: () => {},
-    });
+    registerTimelineActions(
+      actions,
+      context.editor,
+      {
+        hasSelection: false,
+        canChangeSelection: false,
+        hasClipboard: false,
+        nudge: () => {},
+        deleteSelected: () => {},
+        copySelected: () => {},
+        cutSelected: () => {},
+        paste: () => {},
+      },
+      () => {},
+    );
     const action = actions.get("timeline.toggleLink");
     const press = (pointer: Pointer) => {
       context.editor.press(pointer);
@@ -5299,7 +5313,7 @@ describe("ripple edits", () => {
       cutSelected: () => {},
       paste: () => {},
     };
-    registerTimelineActions(actions, editor, noKeys);
+    registerTimelineActions(actions, editor, noKeys, () => {});
     return {
       run: (id: string) => actions.get(`timeline.${id}`)?.run(),
       enabled: (id: string) => actions.get(`timeline.${id}`)?.enabled?.() !== false,
@@ -5496,7 +5510,7 @@ describe("inserting and ripple trims", () => {
       cutSelected: () => {},
       paste: () => {},
     };
-    registerTimelineActions(actions, editor, noKeys);
+    registerTimelineActions(actions, editor, noKeys, () => {});
     return {
       run: (id: string) => actions.get(`timeline.${id}`)?.run(),
       enabled: (id: string) => actions.get(`timeline.${id}`)?.enabled?.() !== false,
@@ -5805,17 +5819,22 @@ describe("nudging, slipping, sliding and rolling", () => {
     keys: Partial<Parameters<typeof registerTimelineActions>[2]> = {},
   ) {
     const actions = new ActionRegistry();
-    registerTimelineActions(actions, editor, {
-      hasSelection: false,
-      canChangeSelection: false,
-      hasClipboard: false,
-      nudge: () => {},
-      deleteSelected: () => {},
-      copySelected: () => {},
-      cutSelected: () => {},
-      paste: () => {},
-      ...keys,
-    });
+    registerTimelineActions(
+      actions,
+      editor,
+      {
+        hasSelection: false,
+        canChangeSelection: false,
+        hasClipboard: false,
+        nudge: () => {},
+        deleteSelected: () => {},
+        copySelected: () => {},
+        cutSelected: () => {},
+        paste: () => {},
+        ...keys,
+      },
+      () => {},
+    );
     return {
       run: (id: string) => actions.get(`timeline.${id}`)?.run(),
       enabled: (id: string) => actions.get(`timeline.${id}`)?.enabled?.() !== false,
@@ -6326,16 +6345,21 @@ describe("following the playhead", () => {
   it("has commands that say which way it follows", async () => {
     const { editor } = await setup();
     const actions = new ActionRegistry();
-    registerTimelineActions(actions, editor, {
-      hasSelection: false,
-      canChangeSelection: false,
-      hasClipboard: false,
-      nudge: () => {},
-      deleteSelected: () => {},
-      copySelected: () => {},
-      cutSelected: () => {},
-      paste: () => {},
-    });
+    registerTimelineActions(
+      actions,
+      editor,
+      {
+        hasSelection: false,
+        canChangeSelection: false,
+        hasClipboard: false,
+        nudge: () => {},
+        deleteSelected: () => {},
+        copySelected: () => {},
+        cutSelected: () => {},
+        paste: () => {},
+      },
+      () => {},
+    );
     const selected = (id: string) => actions.get(`timeline.${id}`)?.selected?.();
     expect([selected("toggleFollow"), selected("followPage"), selected("followCenter")]).toEqual([
       true,

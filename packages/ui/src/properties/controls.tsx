@@ -1,5 +1,5 @@
 import { componentSpecOf, componentsOf, withComponent, isCubeName } from "@animaquill/core";
-import type { Value, ValueType } from "@animaquill/schema";
+import type { PropertySpec, Value, ValueType } from "@animaquill/schema";
 import { useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
@@ -305,12 +305,17 @@ export function ColorTableControl({ row, label, readOnly, onCommit }: ControlPro
   );
 }
 
+/** Whether a text is a list, a line each, such as the data of a chart: it takes all of the width. */
+export const isList = ({ type, default: start }: PropertySpec, value?: unknown): boolean =>
+  type === "text" && [start, value].some((text) => typeof text === "string" && text.includes("\n"));
+
 /**
- * Words, which become one step when people are done with them: Enter, or leaving the field. Escape
- * goes back to what was there. Words from the string tables only show here.
+ * Words, as high as they are long. The picture follows while people type, and it becomes one step
+ * when they are done: Enter, or leaving the field. In a list Enter is the next line, and with Ctrl or
+ * ⌘ it is done. Escape goes back to what was there. Words from the string tables only show here.
  */
 function TextControl(props: ControlProps) {
-  const { row, label, readOnly, onCommit, mixed } = props;
+  const { row, label, readOnly, onPreview, onCommit, onCancel, mixed } = props;
   const { t } = useTranslation();
   const [typed, setTyped] = useState<string | undefined>(undefined);
   // What is typed right now, for the moment the field is left: state only has it after a render.
@@ -321,30 +326,50 @@ function TextControl(props: ControlProps) {
     typing.current = text;
     setTyped(text);
   };
+  const shown = typed ?? value ?? "";
+  const list = isList(row.spec, value);
   return (
-    <input
-      type="text"
-      className={styles.text}
-      aria-label={label}
-      readOnly={readOnly}
-      data-tried={row.tried || undefined}
-      {...(mixed && { placeholder: t("property.mixed") })}
-      value={typed ?? value ?? ""}
-      onChange={(event) => type(event.target.value)}
-      onBlur={() => {
-        const text = typing.current;
-        type(undefined);
-        if (text !== undefined && text !== (value ?? "")) onCommit(text);
-      }}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Escape") {
-          event.stopPropagation();
+    <span className={styles.words} data-text={shown} data-list={list || undefined}>
+      <textarea
+        rows={1}
+        className={styles.text}
+        aria-label={label}
+        readOnly={readOnly}
+        spellCheck={false}
+        data-tried={row.tried || undefined}
+        // Undo in it means the project until people type, see `KeybindingService`.
+        data-untouched={typed === undefined ? "" : undefined}
+        {...(mixed && { placeholder: t("property.mixed") })}
+        value={shown}
+        onChange={(event) => {
+          const text = event.target.value;
+          type(text);
+          // The letters on the way to a Chinese word are not what people mean.
+          if (!(event.nativeEvent as InputEvent).isComposing) onPreview(text);
+        }}
+        onCompositionEnd={(event) => onPreview(event.currentTarget.value)}
+        onBlur={() => {
+          const text = typing.current;
           type(undefined);
-        } else if (event.key !== "Enter") return;
-        event.currentTarget.blur();
-      }}
-    />
+          if (text === undefined) return;
+          if (text === (value ?? "")) onCancel();
+          else onCommit(text);
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            if (typing.current !== undefined) onCancel();
+            type(undefined);
+          } else {
+            const isDone = list ? event.ctrlKey || event.metaKey : !event.shiftKey;
+            if (event.key !== "Enter" || !isDone) return;
+            event.preventDefault();
+          }
+          event.currentTarget.blur();
+        }}
+      />
+    </span>
   );
 }
 

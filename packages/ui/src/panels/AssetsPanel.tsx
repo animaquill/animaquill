@@ -20,7 +20,7 @@ import { PROJECT_TYPES, type ProjectItem } from "../resources/project-resources.
 import { resourceTypeName } from "../resources/type-names.ts";
 import { type Resource, SORTINGS } from "../resources/resources.ts";
 import { useNotice } from "../resources/notice.ts";
-import { formatTimecode, type FrameRate } from "../timeline/frames.ts";
+import { addedText } from "../resources/added-text.ts";
 import { mediaDrag } from "../timeline/media-drag.ts";
 import styles from "./AssetsPanel.module.css";
 import { PlayButton } from "../audition/AuditionControls.tsx";
@@ -74,13 +74,6 @@ const DRAG_TYPES: Readonly<Record<ProjectItem["kind"], string>> = {
   scene: SCENE_DRAG_TYPE,
   sound: SOUND_DRAG_TYPE,
 };
-
-/** A moment as people read it, without the frame when it is on a whole second: 0:12. */
-function shortTimecode(frame: number, rate: FrameRate | undefined): string {
-  if (!rate) return "";
-  const full = formatTimecode(frame, rate);
-  return frame % rate.nominal === 0 ? full.replace(/\/\d+$/, "") : full;
-}
 
 const noSubscription = () => () => {};
 const noProgress = () => NO_PROGRESS;
@@ -206,12 +199,7 @@ function ProjectLibraryView() {
       say(first.id, t("assetPanel.failed"), undefined, true);
       return;
     }
-    const where = t("assetPanel.added", {
-      tracks: added.tracks
-        .map(({ kind, number, name }) => name ?? t(`timeline.track.${kind}`, { number }))
-        .join("、"),
-      start: shortTimecode(added.frame, timeline.model?.rate),
-    });
+    const where = addedText(t, added, timeline.model?.rate);
     const what = more ? t("assetPanel.several", { count: resources.length }) : first.name;
     say(first.id, `${what}${where}`, `✓ ${where}`);
   };
@@ -471,7 +459,7 @@ function aboutOf({ data, length }: Resource<ResourceItem>): string | undefined {
 
 /** Bringing files in, and what can be made here from nothing. */
 function ImportTools({ onImport }: { readonly onImport: () => void }) {
-  const { timeline } = useWorkbench();
+  const { timeline, sceneTemplates } = useWorkbench();
   const { t } = useTranslation();
   const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>();
   const button = useRef<HTMLButtonElement>(null);
@@ -507,7 +495,8 @@ function ImportTools({ onImport }: { readonly onImport: () => void }) {
               {
                 id: "scene",
                 label: t("assets.newItem.scene"),
-                run: () => timeline.createScene(),
+                run: () => sceneTemplates.open(),
+                disabled: timeline.model === undefined,
               },
               {
                 id: "color",

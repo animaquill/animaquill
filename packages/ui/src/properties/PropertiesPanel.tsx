@@ -52,6 +52,8 @@ import { AiGroupDot } from "../app/AiDot.tsx";
 import { ClipColorField } from "../color/ClipColor.tsx";
 import { effectName } from "../resources/effects.ts";
 import { ClipNameField } from "../timeline/ClipNameField.tsx";
+import { TemplateRow } from "../templates/TemplateRow.tsx";
+import { templateOfClip } from "../templates/templates.ts";
 import { LineRow } from "./LineRow.tsx";
 import { commonSections, linesOf, partsOf, type CommonSection, type LinePart } from "./lines.ts";
 
@@ -331,10 +333,17 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   const { store } = useSession();
   const { box, objects } = selected;
   const blocked = useBlocked(rows, [box.id]);
+  const state = useProject(store);
   const byId = new Map(objects.map((object) => [object.id, object]));
   const { kind } = box.clip.source;
   const kindName = kindNameOf(t, box.clip);
-  const sections = useMemo(() => sectionsOf(objects), [objects]);
+  const template = templateOfClip(state, box.clip.source);
+  // What a scene says and how it looks comes before where it is and how fast it plays.
+  const [params, sections] = useMemo(() => {
+    const all = sectionsOf(objects);
+    const isParams = ({ object }: PropertySection) => object.type === SCENE_OBJECT_TYPES.params;
+    return [all.filter(isParams), all.filter((one) => !isParams(one))];
+  }, [objects]);
   const sound = selected.sound;
   const soundSections = useMemo(
     () => sectionsOf(sound?.objects.filter((object) => object.type === "clip.sound") ?? []),
@@ -343,12 +352,24 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   const effectRows = effectRowsOf(rows, box.id, objects);
   const ids = useMemo(
     () => [
+      ...params.map(({ id }) => id),
       SPEED_SECTION,
       ...sections.map(({ id }) => id),
       ...effectsOf(box.clip).map(({ type }) => effectSectionId(type)),
       ...soundSections.map(({ id }) => id),
     ],
-    [sections, soundSections, box.clip],
+    [params, sections, soundSections, box.clip],
+  );
+  const show = (section: PropertySection, eager: boolean) => (
+    // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
+    <Section
+      key={`${box.id} ${section.id}`}
+      rows={rows}
+      parts={partsOf(box.id, section.object)}
+      name={sectionName(t, section, byId)}
+      fold={section.id}
+      eager={eager}
+    />
   );
   return (
     <SectionsScope kind={kind} ids={ids}>
@@ -356,6 +377,9 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
         title={<ClipTitle key={box.id} clip={box.clip} locked={blocked === "locked"} />}
         kind={clipName(t, store?.getState(), box.clip) === kindName ? undefined : kindName}
       />
+      {template && (
+        <TemplateRow clip={box.id} template={template} readOnly={blocked !== undefined} />
+      )}
       {kind === "sound" && <SoundStatus clip={box.clip} />}
       {blocked && <BlockedHint blocked={blocked} />}
       <div
@@ -363,6 +387,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
         data-readonly={blocked !== undefined || undefined}
         {...holdsProperties(box.id)}
       >
+        {params.map((section) => show(section, true))}
         {kind === "color" && <ColorRow clips={[box.id]} readOnly={blocked !== undefined} />}
         <LoopRow clip={box.clip} sound={sound?.box.clip} readOnly={blocked !== undefined} />
         <SpeedControls
@@ -370,17 +395,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
           clips={sound ? [box.id, sound.box.id] : [box.id]}
           readOnly={blocked !== undefined}
         />
-        {sections.map((section, index) => (
-          // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
-          <Section
-            key={`${box.id} ${section.id}`}
-            rows={rows}
-            parts={partsOf(box.id, section.object)}
-            name={sectionName(t, section, byId)}
-            fold={section.id}
-            eager={index < EAGER_SECTIONS}
-          />
-        ))}
+        {sections.map((section, index) => show(section, params.length + index < EAGER_SECTIONS))}
         <EffectsSection
           clip={box.clip}
           objects={objects}

@@ -1,0 +1,131 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 44px;
+}
+
+/* The timeline under it takes what is dragged there. */
+.overlay[data-hidden] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100vh - 88px);
+  overflow: hidden;
+  background: var(--aq-bg-menu);
+  border-radius: var(--aq-radius-dialog);
+  box-shadow: var(--aq-shadow);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 14px;
+}
+
+.search {
+  display: flex;
+  flex: 1 1 200px;
+  gap: 8px;
+  align-items: center;
+  height: calc(26px * var(--aq-size-scale));
+  color: var(--aq-text-muted);
+}
+
+.search svg {
+  flex: none;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-14);
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.groups {
+  display: contents;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 4px;
+  padding: 0 8px 10px;
+  overflow-y: auto;
+}
+
+.grid[data-tall] {
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: var(--aq-radius-card);
+  cursor: pointer;
+}
+
+.option[aria-selected="true"] {
+  background: var(--aq-bg-pressed);
+}
+
+.option[aria-selected="true"] .name {
+  color: var(--aq-text-strong);
+}
+
+.picture {
+  overflow: hidden;
+  background: var(--aq-bg-stage);
+  border-radius: var(--aq-radius-control);
+  aspect-ratio: 16 / 9;
+}
+
+.grid[data-tall] .picture {
+  aspect-ratio: 9 / 16;
+}
+
+.blank {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--aq-text-strong);
+  font-size: var(--aq-font-20);
+  font-weight: 700;
+}
+
+.name {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow: hidden;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.none {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 24px 6px;
+  color: var(--aq-text-muted);
+  text-align: center;
+}

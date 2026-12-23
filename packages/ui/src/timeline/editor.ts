@@ -9,6 +9,7 @@ import {
   subtract,
   toSeconds,
   type Rational,
+  type SceneManifest,
   type SoundManifest,
   type Transition,
   type TransitionUse,
@@ -76,7 +77,6 @@ import {
   startingValues,
   type EffectContext,
 } from "./effect-place.ts";
-import { sceneTemplate } from "./scene-template.ts";
 import { effectDrag } from "./effect-drag.ts";
 import { MASTER_CLIP, effectTargetOf, trackClipId, trackOfClip } from "../mixer/track-clip.ts";
 import { joinTroubleKey } from "./transition-names.ts";
@@ -262,12 +262,25 @@ type DropMode = "avoid" | "overwrite" | "insert";
 
 /** Something of the project that people put on the timeline, by what it is. */
 export interface MediaPick {
-  readonly kind: "asset" | "scene" | "sound";
+  /** A template is no part of the project before it is dropped, so it brings what it `makes`. */
+  readonly kind: "asset" | "scene" | "sound" | "template";
   readonly id: string;
+  /** What the clip is called and how long it is, in seconds. */
+  readonly makes?: { readonly name: string; readonly duration: number };
   /** Only the picture or only the sound of a video with sound, which then is one clip, unlinked. */
   readonly only?: "video" | "audio";
   /** Only this much of a file, in its own seconds, as marked where its details are. */
   readonly range?: { readonly from: number; readonly to: number };
+}
+
+/** A scene that is not in the project yet, and how its clip is. */
+export interface NewScene {
+  readonly manifest: SceneManifest;
+  readonly files: Readonly<Record<string, string>>;
+  /** In seconds. Without it, it is as long as every new clip. */
+  readonly duration?: number;
+  /** What is under it shows through: without a place it goes over what is at the playhead. */
+  readonly over?: boolean;
 }
 
 /** Where something went on the timeline, for saying so. */
@@ -308,14 +321,21 @@ interface MediaWhat {
 }
 
 /**
- * At a place it was dropped, right at the playhead where it is free, at the playhead on the first
- * track of its kind, or exactly at a moment for at most so long (as with in and out) on that track.
+ * At a place it was dropped, right at the playhead where it is free, there over everything else, at
+ * the playhead on the first track of its kind, or exactly at a moment for at most so long (as with
+ * in and out) on that track or on `row`.
  */
 type MediaWhere =
   | DropPlace
   | "free"
+  | "over"
   | "playhead"
-  | { readonly at: Rational; readonly most?: Rational; readonly mode: DropMode };
+  | {
+      readonly at: Rational;
+      readonly most?: Rational;
+      readonly mode: DropMode;
+      readonly row?: Row;
+    };
 
 /** Where it would land, see `TimelineEditor.#planMedia`. */
 interface MediaPlan {
@@ -601,8 +621,6 @@ export interface TimelineMessages {
    * `commandFailed`, with a way to do it again on only the tracks of what was removed.
    */
   rippleBlocked?(failure: CommandFailure, onlyThese: () => void): void;
-  /** What a new scene is called. */
-  sceneName?(number: number): string;
   /** What a new sound is called, and the words for what it has to be told. */
   soundName?(number: number): string;
   soundWords?(): { readonly duration: string; readonly seed: string };
@@ -3373,17 +3391,36 @@ export class TimelineEditor implements TouchTarget {
     return added;
   }
 
-  /** A new scene from the template, on the timeline right away, to see it move and to change it. */
-  createScene(place?: DropPlace): MediaAdded | undefined {
+  /**
+   * A new scene with its clip, in one step: at a place, after a clip, or right at the playhead. After
+   * a clip it goes on the same track, as soon as there is room.
+   */
+  addNewScene(
+    { manifest, files, duration, over }: NewScene,
+    place?: DropPlace | { readonly after: string },
+  ): MediaAdded | undefined {
     const { model } = this;
-    const state = this.#store?.getState();
-    if (!model || !state) return undefined;
-    const number = Object.keys(state.scenes).length + 1;
-    const name = this.#messages.sceneName?.(number) ?? `Scene ${number}`;
+    if (!model) return undefined;
     const scene = newId("scene");
-    const before = [{ type: "scene.add", params: { id: scene, ...sceneTemplate(name) } }];
-    const what = this.#codeMedia(model, { kind: "scene", scene }, name, before);
-    return this.#putMedia(model, what, place ?? "playhead");
+    const before = [{ type: "scene.add", params: { id: scene, manifest, files } }];
+    const made = this.#codeMedia(model, { kind: "scene", scene }, manifest.name, before);
+    const what = { ...made, duration: this.#lengthOf(model, duration) };
+    const dropped = place && "seconds" in place ? place : undefined;
+    const after = place && "after" in place ? this.#afterClip(model, place.after) : undefined;
+    return this.#putMedia(model, what, dropped ?? after ?? (over ? "over" : "free"));
+  }
+
+  /** So many seconds in whole frames, or as long as every new clip. */
+  #lengthOf(model: TimelineModel, seconds: number | undefined): Rational {
+    if (seconds === undefined) return this.#newClipDuration(model);
+    return frameTime(Math.max(frameAt(seconds, model.rate), 1), model.rate);
+  }
+
+  #afterClip(model: TimelineModel, id: string): MediaWhere | undefined {
+    const box = model.boxes.get(id);
+    const row = model.rowOfClip.get(id);
+    if (!box || !row || row.gone || row.track.locked) return undefined;
+    return { at: clipEnd(box.clip), mode: "avoid", row };
   }
 
   /** A new sound from the template, on the timeline right away, to hear it and to change it. */
@@ -3427,6 +3464,13 @@ export class TimelineEditor implements TouchTarget {
   ): MediaWhat | undefined {
     const state = this.#store?.getState();
     if (!state) return undefined;
+    if (pick.kind === "template") {
+      const { makes } = pick;
+      if (!makes) return undefined;
+      const source = { kind: "scene" as const, scene: pick.id };
+      const duration = this.#lengthOf(model, makes.duration);
+      return { ...this.#codeMedia(model, source, makes.name, before), duration };
+    }
     if (pick.kind === "scene") {
       const known = state.scenes[pick.id];
       return known && this.#codeMedia(model, { kind: "scene", scene: pick.id }, known.name, before);
@@ -3520,23 +3564,24 @@ export class TimelineEditor implements TouchTarget {
   /**
    * Where something would land. At a place: on the track there or else the first one of its kind
    * that can take it, snapped to what is near, and after what is there unless people overwrite or
-   * insert. "free" is right at the playhead, see `#freeRow`, unless people insert, and "playhead"
-   * there on the first track. Without a track that can take a part, it goes on a new one.
+   * insert. "free" is right at the playhead, see `#freeRow`, unless people insert, "over" the same
+   * above what is there, and "playhead" there on the first track. Without a track that can take a part, it goes on a new one.
    */
   #planMedia(model: TimelineModel, what: MediaWhat, where: MediaWhere): MediaPlan {
     const { rate } = model;
     const exact = typeof where === "object" && "mode" in where ? where : undefined;
     const dropped = typeof where === "object" && !("mode" in where) ? where : undefined;
     const { inserting, overwriting } = this.#snapshot;
+    const onFree = where === "free" || where === "over";
     const mode: DropMode =
       exact?.mode ??
       (dropped?.insert === true || inserting
         ? "insert"
-        : overwriting && where !== "free"
+        : overwriting && !onFree
           ? "overwrite"
           : "avoid");
     // Right at the playhead the rows are free where it goes, unless what is there moves on anyway.
-    const free = where === "free" && mode === "avoid";
+    const free = onFree && mode === "avoid";
     const seconds = Math.max(dropped?.seconds ?? frameSeconds(this.#frame, rate), 0);
     let start = exact?.at ?? frameTime(frameAt(seconds, rate), rate);
     const duration =
@@ -3562,8 +3607,8 @@ export class TimelineEditor implements TouchTarget {
     const rows = what.parts.map((part) => ({
       ...part,
       row: free
-        ? this.#freeRow(model, part.kind, start, end)
-        : this.#rowForNew(model, part.kind, dropped?.lane),
+        ? this.#freeRow(model, part.kind, start, end, where === "over")
+        : (exact?.row ?? this.#rowForNew(model, part.kind, dropped?.lane)),
     }));
     const side = mode === "avoid" && dropped ? this.#dropSide(model, rows, dropped) : undefined;
     const from = toSeconds(start);
@@ -3762,10 +3807,16 @@ export class TimelineEditor implements TouchTarget {
   /**
    * Where something goes that people add with a click, right at the playhead: the track of a
    * selected clip of the same kind, else the first track of the kind, as long as nothing is in the
-   * way there. Undefined when none is free, for a new track. Locked tracks are left alone.
+   * way there. Undefined when none is free, for a new track. Locked tracks are left alone. With
+   * `over`, only tracks above everything of the kind that is there.
    */
-  #freeRow(model: TimelineModel, kind: string, start: Rational, end: Rational): Row | undefined {
-    const usable = (row: Row) => row.track.kind === kind && !row.track.locked && !row.gone;
+  #freeRow(
+    model: TimelineModel,
+    kind: string,
+    start: Rational,
+    end: Rational,
+    over = false,
+  ): Row | undefined {
     const from = toSeconds(start);
     const to = toSeconds(end);
     // Floats find what may be in the way, the exact times say whether it is.
@@ -3776,6 +3827,12 @@ export class TimelineEditor implements TouchTarget {
       });
       return !clash;
     };
+    const covered = over
+      ? model.rows.filter((row) => row.track.kind === kind && !free(row)).map((row) => row.number)
+      : [];
+    const lowest = Math.max(0, ...covered);
+    const usable = (row: Row) =>
+      row.track.kind === kind && !row.track.locked && !row.gone && row.number > lowest;
     const tracks = new Set<string>();
     for (const id of this.#snapshot.selection) {
       const track = model.boxes.get(id)?.clip.track;

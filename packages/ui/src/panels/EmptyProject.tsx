@@ -11,7 +11,7 @@ import styles from "./EmptyProject.module.css";
  */
 export function EmptyProject() {
   const workbench = useWorkbench();
-  const { timeline } = workbench;
+  const { timeline, sceneTemplates } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const state = useProject(store);
@@ -50,7 +50,7 @@ export function EmptyProject() {
       <Button
         size="large"
         icon={<SquarePlus size={16} aria-hidden="true" />}
-        onClick={() => timeline.createScene()}
+        onClick={() => sceneTemplates.open()}
       >
         {t("preview.empty.scene")}
       </Button>

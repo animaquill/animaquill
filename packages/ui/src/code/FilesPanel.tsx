@@ -25,7 +25,7 @@ function isSceneFile(node: TreeNode) {
 
 export function FilesPanel() {
   const workbench = useWorkbench();
-  const { files, timeline, keybindings } = workbench;
+  const { files, keybindings } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   // The tree comes from the project, so every change of the project can change it.
@@ -122,7 +122,7 @@ export function FilesPanel() {
           <FilePlus size={14} />
           {t("files.newFile")}
         </button>
-        <button type="button" onClick={() => timeline.createScene()}>
+        <button type="button" onClick={() => workbench.sceneTemplates.open()}>
           <Plus size={14} />
           {t("files.newScene")}
         </button>

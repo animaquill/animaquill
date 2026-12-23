@@ -8,6 +8,8 @@ import type { BuiltInCategory } from "../resources/library-state.ts";
 import { builtInTransitions } from "../resources/transitions.ts";
 import styles from "./AssetsPanel.module.css";
 import { EffectsBrowser } from "./EffectsPanel.tsx";
+import { SCENE_TEMPLATES } from "../templates/templates.ts";
+import { TemplatesBrowser } from "../templates/TemplatesBrowser.tsx";
 import { TransitionBrowser } from "./TransitionsPanel.tsx";
 
 /** A kind of things that come with the editor: how many there are, and the list of them. */
@@ -43,6 +45,11 @@ const CATEGORIES: readonly CategoryDefinition[] = [
     count: (t) => builtInTransitions(t, "sound").length,
     List: ({ chosen }) => <TransitionBrowser media="sound" chosen={chosen} />,
   },
+  {
+    id: "templates",
+    count: () => SCENE_TEMPLATES.length,
+    List: ({ chosen }) => <TemplatesBrowser chosen={chosen} />,
+  },
 ];
 
 /** The side of the assets tab with what comes with the editor: a kind of it at a time. */
@@ -62,7 +69,8 @@ export function BuiltInLibrary() {
     revealed,
     onPick: (_ids, { id }, by) => {
       library.select(id);
-      if (by !== "pointer") library.inspect(id);
+      // A template has no more to it than its card shows.
+      if (by !== "pointer" && current.id !== "templates") library.inspect(id);
     },
   };
   return (

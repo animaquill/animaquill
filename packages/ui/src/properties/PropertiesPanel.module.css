@@ -337,6 +337,63 @@
   content: "";
 }
 
+/* What a scene calls its parameters can take two lines: cut off, nobody knows what they are. */
+.name[data-own] {
+  display: -webkit-box;
+  line-height: 1.3;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A list has all of the width, under its name. */
+.row[data-wide] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-bottom: 4px;
+}
+
+.row[data-wide] > .cell {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+.format {
+  margin-left: 6px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+/* Themes, each as it looks: what stands out in the corner of what is behind it. */
+.themes {
+  display: grid;
+  grid-auto-columns: minmax(12px, 22px);
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.theme {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  aspect-ratio: 1;
+  color: var(--theme-fg);
+  background: linear-gradient(135deg, var(--theme-bg) 64%, var(--theme-accent) 64%);
+  border: 1px solid var(--aq-border-strong);
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.theme[aria-checked="true"] {
+  border-color: var(--aq-you);
+  box-shadow: 0 0 0 1px var(--aq-you);
+}
+
+.theme:disabled {
+  cursor: default;
+}
+
 .name {
   overflow: hidden;
   white-space: nowrap;
@@ -548,13 +605,40 @@
   cursor: pointer;
 }
 
+/* What it says is laid out once more behind it, which makes the field as high as its words. */
+.words {
+  display: grid;
+  min-width: 0;
+  max-height: 14em;
+}
+
+.words::after,
 .text {
+  grid-area: 1 / 1;
   width: 100%;
   min-width: 0;
-  height: calc(22px * var(--aq-size-scale));
-  padding: 0 6px;
-  color: var(--aq-text);
+  min-height: calc(22px * var(--aq-size-scale));
+  padding: calc(2px * var(--aq-size-scale)) 6px;
   font: inherit;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.words::after {
+  border: 1px solid transparent;
+  /* The line people are about to write on has its place too. */
+  content: attr(data-text) " ";
+  visibility: hidden;
+  overflow: hidden;
+}
+
+.text {
+  height: 100%;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  color: var(--aq-text);
+  resize: none;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
   border-radius: var(--aq-radius-clip);
@@ -591,18 +675,22 @@
   cursor: pointer;
 }
 
+/* As the switches elsewhere, see parts/Switch: the knob goes over to the other side. */
 .switch::before {
   flex: none;
-  width: 10px;
-  height: 10px;
-  border: 1px solid var(--aq-text-muted);
-  border-radius: var(--aq-radius-clip);
+  width: 24px;
+  height: 14px;
+  background: radial-gradient(circle, var(--aq-switch-knob) 0 4px, transparent 4.5px) 0 0 / 14px
+    14px no-repeat var(--aq-off);
+  border-radius: var(--aq-radius-control);
+  box-shadow: inset 0 0 0 1px var(--aq-border-strong);
   content: "";
 }
 
 .switch[aria-checked="true"]::before {
-  background: var(--aq-on);
-  border-color: var(--aq-on);
+  background: radial-gradient(circle, var(--aq-on-knob) 0 4px, transparent 4.5px) 100% 0 / 14px 14px
+    no-repeat var(--aq-on);
+  box-shadow: none;
 }
 
 .switch:hover {

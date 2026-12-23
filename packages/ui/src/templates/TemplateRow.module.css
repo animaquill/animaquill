@@ -1,0 +1,32 @@
+.row {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--aq-border);
+}
+
+.picture {
+  flex: none;
+  width: 56px;
+  overflow: hidden;
+  background: var(--aq-bg-stage);
+  border-radius: var(--aq-radius-clip);
+  aspect-ratio: 16 / 9;
+}
+
+.picture[data-tall] {
+  width: 27px;
+  aspect-ratio: 9 / 16;
+}
+
+.name {
+  flex: 1 0 4em;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aq-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

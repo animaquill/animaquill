@@ -73,6 +73,8 @@ export function registerTimelineActions(
   actions: ActionRegistry,
   editor: TimelineEditor,
   keys: LaneKeys,
+  /** Opens the panel to pick a new scene from. */
+  newScene: () => void,
 ): void {
   const hasTimeline = () => editor.model !== undefined;
   const hasKeys = () => keys.hasSelection;
@@ -174,7 +176,7 @@ export function registerTimelineActions(
   });
 
   add("addColor", () => editor.addColorClip(), { group: "add" });
-  add("addScene", () => editor.createScene(), { group: "add" });
+  add("addScene", newScene, { group: "add" });
   add("addSound", () => editor.createSound(), { group: "add" });
   add("addVideoTrack", () => editor.addTrack("video"), { group: "tracks" });
   add("addAudioTrack", () => editor.addTrack("audio"), { group: "tracks" });

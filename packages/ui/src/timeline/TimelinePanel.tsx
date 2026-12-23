@@ -58,6 +58,7 @@ import { mediaDrag } from "./media-drag.ts";
 import { EFFECT_DRAG_TYPE, effectDrag } from "./effect-drag.ts";
 import { mediaOfEffect } from "./effect-place.ts";
 import { TRANSITION_DRAG_TYPE, transitionDrag } from "./transition-drag.ts";
+import { TEMPLATE_DRAG_TYPE } from "../templates/template-drag.ts";
 import { transitionName } from "./transition-names.ts";
 import { pointerOf, useStage } from "./stage.ts";
 import { ToolButton } from "./ToolButton.tsx";
@@ -1002,6 +1003,7 @@ function Surface({
     event.dataTransfer.types.includes(ASSET_DRAG_TYPE) ||
     event.dataTransfer.types.includes(SCENE_DRAG_TYPE) ||
     event.dataTransfer.types.includes(SOUND_DRAG_TYPE) ||
+    event.dataTransfer.types.includes(TEMPLATE_DRAG_TYPE) ||
     event.dataTransfer.types.includes("Files");
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -1042,6 +1044,12 @@ function Surface({
     editor.showDrop(undefined);
     const picks = mediaDrag.current();
     mediaDrag.end();
+    // From another window it only says what it is, as everything else.
+    const template = event.dataTransfer.getData(TEMPLATE_DRAG_TYPE);
+    if (template) {
+      void workbench.sceneTemplates.drop(template, place);
+      return;
+    }
     if (picks.length > 0) {
       editor.addSeveral(picks, place);
       return;
@@ -1100,6 +1108,7 @@ function Surface({
     isInAssets: (clip) => workbench.resourceOfClip(clip) !== undefined,
     showInAssets: (clip) => workbench.showClipInAssets(clip),
     openProperties: () => workbench.layout.openPanel("properties"),
+    newScene: (place) => workbench.sceneTemplates.open({ place }),
     pickColor: (clips) => {
       const { x, y } = menuPlace.current;
       setColorAt({ anchor: new DOMRect(x, y, 0, 0), clips });

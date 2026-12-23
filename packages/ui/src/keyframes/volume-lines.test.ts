@@ -136,7 +136,7 @@ async function setup(properties: Record<string, PropertyValue> = {}) {
   const volume = () => main()?.clips["c"]?.properties?.["audio.volume"];
   const keysOf = () => (volume() as Animation | undefined)?.keys ?? [];
   const actions = new ActionRegistry();
-  registerTimelineActions(actions, timeline, keyframes.inTimeline);
+  registerTimelineActions(actions, timeline, keyframes.inTimeline, () => {});
   registerKeyframeActions(actions, keyframes, timeline, writer);
   const act = (id: string) => {
     const action = actions.get(id);

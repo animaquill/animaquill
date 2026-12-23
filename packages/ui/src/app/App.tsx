@@ -7,6 +7,7 @@ import { Button } from "../parts/Button.tsx";
 import { PlaybackClock } from "../timeline/PlaybackClock.tsx";
 import type { Workbench } from "../workbench/workbench.ts";
 import { CommandPaletteView } from "./CommandPaletteView.tsx";
+import { ScenePickerHost } from "../templates/ScenePickerHost.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { SettingsHost } from "../settings/SettingsDialog.tsx";
 import { ProjectPropertiesHost } from "../project/ProjectDialog.tsx";
@@ -97,6 +98,7 @@ export function App({ workbench, i18n }: AppProps) {
             <InlineAsk />
             <NotificationList />
             <CommandPaletteView />
+            <ScenePickerHost />
             <SettingsHost />
             <ProjectPropertiesHost />
             <LocalAiGuideHost />

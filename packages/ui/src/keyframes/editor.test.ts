@@ -2768,7 +2768,7 @@ describe("what the keys of the timeline are about", () => {
       timeline.release(pointer);
     };
     const actions = new ActionRegistry();
-    registerTimelineActions(actions, timeline, inTimeline);
+    registerTimelineActions(actions, timeline, inTimeline, () => {});
     registerKeyframeActions(actions, keyframes, timeline, writer);
     /** What a key does: nothing at all while what it does cannot be done. */
     const press = (id: string) => {

@@ -1441,6 +1441,16 @@
       }
     },
     "choice": {
+      "param": {
+        "theme": {
+          "ink": "夜空",
+          "paper": "纸张",
+          "mono": "黑白",
+          "mint": "薄荷",
+          "candy": "糖果",
+          "blueprint": "蓝图"
+        }
+      },
       "fit": {
         "contain": "完整显示",
         "cover": "铺满",
@@ -2059,8 +2069,36 @@
       "too-new": "“{{name}}”是用更新的编辑器写的，要先更新 AnimaQuill。"
     }
   },
+  "scenePicker": {
+    "title": "新建场景",
+    "restyle": "换样子",
+    "search": "搜索场景模板",
+    "groups": "用途",
+    "all": "全部",
+    "group": {
+      "title": "标题",
+      "list": "步骤",
+      "compare": "对比",
+      "text": "文字",
+      "data": "数据",
+      "ending": "片尾"
+    },
+    "blank": "空白",
+    "none": "没有找到",
+    "failed": "场景模板没有读出来，检查网络后再试一次",
+    "added": "已放到时间轴",
+    "changed": {
+      "title": "换掉改过的代码？",
+      "message": "这个场景的代码改过。换样子会用新模板的代码替换它，填的文字、数据和颜色留着。换了以后可以撤销。",
+      "confirm": "换样子"
+    }
+  },
   "scene": {
     "newName": "场景 {{number}}",
+    "blank": {
+      "param": "标题",
+      "title": "标题"
+    },
     "problem": "“{{name}}”：{{text}}",
     "problems": {
       "error": "代码出错：{{message}}",
@@ -3516,7 +3554,7 @@
       "effects": "效果",
       "soundEffects": "声音效果",
       "fades": "声音淡化",
-      "templates": "场景和模板",
+      "templates": "场景模板",
       "textStyles": "文字样式"
     },
     "search": "搜索素材",

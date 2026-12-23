@@ -498,4 +498,20 @@ export async function setLength(page: Page, length = "0:10/00") {
 export async function newAsset(page: Page, item: "场景" | "纯色片段" | "代码生成的声音") {
   await content(page, "assets").getByRole("button", { name: "新建", exact: true }).click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
+  if (item !== "场景") return;
+  await pickScene(page, "空白");
+  // Out of its words, which people type next, and back where it was asked for.
+  await expect(page.locator(":focus")).toHaveAccessibleName("标题");
+  await page.keyboard.press("Escape");
+  await showTab(page, "assets");
+}
+
+/** The panel that every "new scene" opens. */
+export const scenePicker = (page: Page) =>
+  page.getByRole("dialog", { name: /^(新建场景|换样子)$/ });
+
+/** Picks what a new scene looks like: one of the templates, or the blank one. */
+export async function pickScene(page: Page, name: string) {
+  await scenePicker(page).getByRole("option", { name, exact: true }).click();
+  await expect(scenePicker(page)).toHaveCount(0);
 }

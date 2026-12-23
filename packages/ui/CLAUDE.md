@@ -70,6 +70,14 @@
 - 抓画面中间拖是移动：锚点平时让开指针，按住 Alt 或键盘焦点在锚点那一行时才抓得到（`overlay/pick.ts` 的 `anchors`）。
 - AI 改过的小点按行给（`app/AiDot.tsx` 的 `AiChangeDot` 收一行的 `cells`）：两个数一行时一个点，气泡里两个都写、一起撤。别给每个数各放一个，会叠在一起。
 
+## 场景模板（`src/templates`）
+
+- 凡是“新建场景”都走 `SceneTemplates.open(place)`，不要另做一个入口；放进去、选中、把光标送到第一个文字参数也都在 `SceneTemplates`。素材面板里点和拖的留在原地，不抢焦点。
+- 换样子（`restyle.ts`）把一个场景的文件和参数一批换掉，同名参数留着，一步撤销；场景还有别的片段在用时另建一个场景。文件和模板原样不同就先问。
+- 场景来自哪个模板只看 `scene.json` 的 `template`，不凭名字或代码猜。
+- 模板的分组来自 `template.json`，在 `templates.ts` 排先后、在 `scenePicker.group` 起中文名；没见过的分组排在最后，要补名字。
+- 送光标到某个属性走 `FieldFocus`（`properties/field-focus.ts`）：格子还没画出来也行，画出来时才接。那一格还没打过字时标着 `data-untouched`，撤销键归项目。
+
 ## 手里拿着的（`workbench/hands.ts`）
 
 - `Hands` 说人现在拖着、拧着、打着字的是哪些对象，AI 要改它们就等松手。画布上的拖动由各编辑器的 `heldObjects` 说；面板里的控件靠外面一层元素的 `holds`、`holdsProperties`（`data-holds`）说。新做的能改项目的面板和手势都要接上，否则 AI 会在人手底下改，松手时又被盖掉。

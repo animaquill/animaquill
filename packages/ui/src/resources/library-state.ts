@@ -36,6 +36,9 @@ export interface LibrarySnapshot {
   readonly inspected: string | undefined;
 }
 
+/** What the ids of templates of scenes start with in the lists. */
+export const TEMPLATE_RESOURCE = "template:built-in:";
+
 /** Where a resource is listed, by its id. */
 export function placeOfResource(
   id: string,
@@ -48,6 +51,7 @@ export function placeOfResource(
     const category = spec?.media.includes("sound") ? "soundEffects" : "effects";
     return { side: "built-in", category };
   }
+  if (id.startsWith(TEMPLATE_RESOURCE)) return { side: "built-in", category: "templates" };
   return parseProjectResourceId(id) ? { side: "project" } : undefined;
 }
 

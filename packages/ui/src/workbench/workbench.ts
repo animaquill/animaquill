@@ -155,6 +155,8 @@ import { KeepReminders } from "../start/keep-reminders.ts";
 import { StartOrganizer } from "../start/organize.ts";
 import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
 import { StartList } from "../start/start-list.ts";
+import { SceneTemplates } from "../templates/scene-templates.ts";
+import { FieldFocus } from "../properties/field-focus.ts";
 import { registerTimelineActions } from "../timeline/actions.ts";
 import { TimelineEditor } from "../timeline/editor.ts";
 import { formatTimecode, frameAt, frameSeconds, frameTime } from "../timeline/frames.ts";
@@ -352,6 +354,10 @@ export class Workbench {
   readonly dialogs = new Dialogs();
   readonly session: ProjectSession;
   readonly timeline: TimelineEditor;
+  /** New scenes from templates, and the panel to pick one from. */
+  readonly sceneTemplates: SceneTemplates;
+  /** The field of the properties the keyboard goes to next, for what was just made. */
+  readonly fieldFocus = new FieldFocus();
   readonly trials: TrialSession;
   /** What changed the project lately, for the status bar, and taking it back from there. */
   readonly operations: OperationLog;
@@ -814,9 +820,18 @@ export class Workbench {
         this.notifications.push(this.#timelineFailed(failure), {
           actions: [{ label: t("timeline.rippleOnlyThese"), run: onlyThese }],
         }),
-      sceneName: (number) => t("scene.newName", { number }),
       soundName: (number) => t("sound.newName", { number }),
       soundWords: () => ({ duration: t("sound.param.duration"), seed: t("sound.param.seed") }),
+    });
+    this.sceneTemplates = new SceneTemplates({
+      session: this.session,
+      timeline: this.timeline,
+      layout: this.layout,
+      sections: this.propertySections,
+      fields: this.fieldFocus,
+      dialogs: this.dialogs,
+      notifications: this.notifications,
+      t,
     });
     this.voicePreferences = new VoicePreferences(host.settings);
     this.voiceScript = new VoiceScript(host.windowMemory, this.session);
@@ -1309,7 +1324,9 @@ export class Workbench {
     this.#registerEditActions();
     this.#registerViewActions();
     this.#registerHelpActions();
-    registerTimelineActions(this.actions, this.timeline, this.keyframes.inTimeline);
+    registerTimelineActions(this.actions, this.timeline, this.keyframes.inTimeline, () =>
+      this.sceneTemplates.open(),
+    );
     if (this.voice.isAvailable)
       registerVoiceActions(this.actions, this.voice, this.timeline, this.layout);
     // The box for a speed of their own is in the properties.

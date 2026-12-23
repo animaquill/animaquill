@@ -83,6 +83,7 @@ async function setup() {
     soundFailed: vi.fn<(clip: ClipState) => boolean>(() => false),
     retrySound: vi.fn(),
     pickColor: vi.fn(),
+    newScene: vi.fn(),
   } satisfies MenuSite;
   const row = (id = video) => editor.model!.rows.find((each) => each.id === id)!;
   const box = (id: string) => editor.model!.boxes.get(id)!;
@@ -416,11 +417,10 @@ describe("the menus of places", () => {
     expect(ids(emptyMenu(site, { ...place, row: row() }))).toEqual([["addMarker"]]);
   });
 
-  it("makes a scene on the track people pointed at", async () => {
-    const { site, row, main, store } = await setup();
+  it("opens the panel for a scene on the track people pointed at", async () => {
+    const { site, row } = await setup();
     choose(emptyMenu(site, { row: row(), seconds: 2, frame: 60, gap: false }), "addScene");
-    expect(Object.keys(store.getState().scenes)).toHaveLength(1);
-    expect(Object.values(main().clips)[0]).toMatchObject({ start: "2", track: row().id });
+    expect(site.newScene).toHaveBeenCalledWith({ lane: row().top + 1, seconds: 2 });
   });
 });
 

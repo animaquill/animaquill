@@ -51,6 +51,12 @@ function isTextEntry(target: EventTarget | null): boolean {
   return element.isContentEditable === true || /^(TEXTAREA|SELECT)$/.test(element.tagName);
 }
 
+/** A field of the project that nobody typed in yet: undo there means the project, as beside it. */
+const isUntouched = (target: EventTarget | null) =>
+  (target as Partial<HTMLElement> | null)?.dataset?.["untouched"] !== undefined;
+
+const STEPS = new Set<KeyCombo>(["mod+z", "mod+shift+z", "mod+y"]);
+
 /** The keys a slider moves with. Everything else is free for shortcuts. */
 const SLIDER_KEYS = new Set(["left", "right", "up", "down", "home", "end", "pageup", "pagedown"]);
 
@@ -197,7 +203,9 @@ export class KeybindingService {
     }
     const action = this.#actionFor(combo, this.#scopeOf(event.target));
     if (!action || (only && !only.has(action.id))) return;
-    if (isTextEntry(event.target) && !worksWhileTyping(combo)) return;
+    if (isTextEntry(event.target) && !worksWhileTyping(combo)) {
+      if (!STEPS.has(combo) || !isUntouched(event.target)) return;
+    }
     if (isSlider(event.target) && SLIDER_KEYS.has(combo)) return;
     // Also for a key that is held down, or the browser would get it the second time around.
     event.preventDefault();

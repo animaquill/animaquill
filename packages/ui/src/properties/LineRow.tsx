@@ -1,12 +1,19 @@
 import { ChevronLeft, ChevronRight, Diamond, RotateCcw } from "lucide-react";
-import { memo, useMemo, useSyncExternalStore } from "react";
+import { memo, useMemo, useSyncExternalStore, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AiChangeDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { asksProperties } from "../workbench/ai-menu.ts";
 import { usePropertyMenu } from "../keyframes/PropertyMenu.tsx";
 import { effectOfPath, effectPath, type PropertySpec } from "@animaquill/schema";
-import { ColorTableControl, CONTROLS, PlainValue, RowButton, SliderControl } from "./controls.tsx";
+import {
+  ColorTableControl,
+  CONTROLS,
+  PlainValue,
+  RowButton,
+  SliderControl,
+  isList,
+} from "./controls.tsx";
 import { areOnKeys, keyEdits } from "./inspect.ts";
 import { useRowOf } from "./in-hand.ts";
 import { lineEdits, merged, type Cell, type Line, type LinePart, type Merged } from "./lines.ts";
@@ -15,11 +22,13 @@ import styles from "./PropertiesPanel.module.css";
 import type { PropertyRows } from "./rows.ts";
 import type { PropertyWriter } from "./writer.ts";
 import { PanControl, VolumeControl } from "./SoundControls.tsx";
+import { ThemeControl, picksTheme } from "./ThemeControl.tsx";
 
 /** The volume and the pan of sound have controls of their own; the rest go by the type of value. */
 function controlOf({ spec }: LinePart, alone: boolean) {
   if (spec.path === "audio.volume") return VolumeControl;
   if (spec.path === "audio.pan") return PanControl;
+  if (picksTheme(spec)) return ThemeControl;
   if (alone && (spec.type === "number" || spec.type === "angle")) return SliderControl;
   if (spec.type === "asset" && effectOfPath(spec.path)) return ColorTableControl;
   return CONTROLS[spec.type] ?? PlainValue;
@@ -67,9 +76,10 @@ const changeable = (rows: PropertyRows, cells: readonly Cell[]) =>
  * here with every frame, and most rows stay the same.
  */
 export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRows; line: Line }) {
-  const { properties } = useWorkbench();
+  const { properties, fieldFocus } = useWorkbench();
   const { t } = useTranslation();
   const { parts, startsGroup } = line;
+  const element = useRef<HTMLDivElement>(null);
   const cells = useMemo(() => parts.flatMap((part) => part.cells), [parts]);
   useSyncExternalStore(rows.subscribeFor(cells.length), () =>
     cells.map(({ clip, spec }) => rows.signatureOf(clip, spec)).join("\n"),
@@ -96,6 +106,19 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
     );
   }, [cells, t]);
 
+  // Something was just made whose words people type next, see `FieldFocus`.
+  const [first] = parts[0].cells;
+  const asked = useSyncExternalStore(fieldFocus.subscribe, () =>
+    fieldFocus.isAsked(first.clip, first.spec.path),
+  );
+  useEffect(() => {
+    const field = element.current?.querySelector<HTMLTextAreaElement>("textarea, input");
+    if (!asked || !field) return;
+    field.focus();
+    field.select();
+    fieldFocus.done();
+  }, [asked, fieldFocus]);
+
   const shown = parts.flatMap((part) => {
     const all = mergedOf(rows, part);
     return all ? [{ part, all }] : [];
@@ -110,6 +133,11 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
   const blocked = shown.every(({ all }) => all.blocked !== undefined);
   const each = shown.map(({ all }) => all.row);
   const tried = each.some((row) => row.tried);
+  const list = alone && isList(spec, each[0]?.value);
+  // What scenes say in brackets behind a name is how to write it. A list has the room to show that,
+  // and elsewhere the name does not get cut off for it.
+  const named = alone && spec.name !== undefined;
+  const [, bare = name, more = ""] = named ? (/^(.+?)[（(](.+)[）)]$/.exec(name) ?? []) : [];
   const stops = (pick: "previousKey" | "nextKey") =>
     each.flatMap((row) => (row.animated ? (row[pick] ?? []) : []));
   const [before, after] = [stops("previousKey"), stops("nextKey")];
@@ -122,8 +150,10 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
         </p>
       )}
       <div
+        ref={element}
         className={styles.row}
         role="group"
+        data-wide={list || undefined}
         aria-label={label}
         data-tried={tried || undefined}
         data-readonly={blocked || undefined}
@@ -135,8 +165,9 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
         }}
       >
         <AiChangeDot cells={cells} name={label} beside />
-        <span className={styles.name} title={name}>
-          {name}
+        <span className={styles.name} data-own={named || undefined} title={name}>
+          {bare}
+          {list && more && <span className={styles.format}>{more}</span>}
         </span>
         <div className={styles.cell} data-parts={parts.length}>
           {shown.map(({ part, all }) => {

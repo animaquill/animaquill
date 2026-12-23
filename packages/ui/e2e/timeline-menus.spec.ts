@@ -9,6 +9,7 @@ import {
   showTab,
   tab,
   test,
+  pickScene,
 } from "./support.ts";
 
 const VIDEO = new URL("./fixtures/clip.mp4", import.meta.url);
@@ -347,6 +348,7 @@ test.describe("the menus of places", () => {
     await page.keyboard.press("Control+z");
     await openAt(6);
     await item(page, "新建场景").click();
+    await pickScene(page, "空白");
     await expect(clips(page)).toHaveCount(2);
     await page.keyboard.press("Control+z");
     await openAt(6);
@@ -579,6 +581,7 @@ test("the menu bar has the timeline on one screen, with the rest in menus by wha
   await expect(page.getByRole("menu")).toHaveCount(0);
   const add = await openTimelineMenu(page, "添加");
   await add.getByRole("menuitem", { name: "新建场景" }).click();
+  await pickScene(page, "空白");
   await expect(clips(page)).toHaveCount(2);
 });
 
