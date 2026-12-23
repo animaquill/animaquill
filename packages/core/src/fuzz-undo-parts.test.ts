@@ -2,7 +2,7 @@
  * Going back in time through what people, AI and the folder did (`undoLatest`), and taking back
  * AI tasks one part at a time (`undoOriginPart`), at random.
  */
-import { compare } from "@animaquill/schema";
+import { ZERO, add, compare, parseTime } from "@animaquill/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   FUZZ,
@@ -183,6 +183,31 @@ const broken = (state: ProjectState): ReadonlySet<string> =>
     ]),
   ]);
 
+/** Clips that are there, but not all of them: a field that came back without its clip. */
+const partialClips = (state: ProjectState) =>
+  Object.entries(state.timelines).flatMap(([name, { clips }]) =>
+    Object.entries(clips)
+      .filter(([, clip]) => !clip.id || !clip.source || !clip.track || !clip.duration)
+      .map(([id]) => `${name} ${id}`),
+  );
+
+/** Clips whose transitions take more than there is of them, of those that were there before. */
+const overfull = (state: ProjectState, before: ProjectState): ReadonlySet<string> =>
+  new Set(
+    Object.entries(state.timelines).flatMap(([name, { clips }]) =>
+      Object.values(clips)
+        .filter(({ id }) => before.timelines[name]?.clips[id])
+        .filter(({ enter, exit, duration }) => {
+          const taken = [enter, exit].reduce(
+            (sum, edge) => (edge ? add(sum, parseTime(edge.duration)) : sum),
+            ZERO,
+          );
+          return compare(taken, parseTime(duration)) > 0;
+        })
+        .map(({ id }) => `${name} ${id}`),
+    ),
+  );
+
 const noneMore = (after: ReadonlySet<string>, before: ReadonlySet<string>) =>
   [...after].filter((each) => !before.has(each));
 
@@ -197,7 +222,7 @@ const summary = (parts: readonly UndoPart[]) =>
     )
     .toSorted();
 
-describe.each(seeds(16))("one part at a time, seed %i", FUZZ, (seed) => {
+describe.each(seeds(18))("one part at a time, seed %i", FUZZ, (seed) => {
   it("does what the list of parts says, leaves nothing broken, and comes back", () => {
     seedIds(seed);
     const random = randomFrom(seed);
@@ -205,6 +230,7 @@ describe.each(seeds(16))("one part at a time, seed %i", FUZZ, (seed) => {
     if (random.chance(0.5)) store.setTidying({ emptyTracks: true });
     for (let step = 0; step < 140; step++) {
       const where = `seed ${seed} step ${step}`;
+      expect(partialClips(store.getState()), where).toEqual([]);
       const roll = random.int(100);
       if (roll < 50) {
         work(store, random, roll < 12 ? USER : roll < 32 ? A : B);
@@ -271,6 +297,8 @@ describe.each(seeds(16))("one part at a time, seed %i", FUZZ, (seed) => {
       counts.taken += 1;
       if (result.along.length > 0) counts.along += 1;
       expect(noneMore(overlapsIn(store.getState()), overlapsIn(before)), about).toEqual([]);
+      const long = noneMore(overfull(store.getState(), before), overfull(before, before));
+      expect(long, about).toEqual([]);
       expect(noneMore(broken(store.getState()), broken(before)), about).toEqual([]);
       if (result.kept.length > 0 || random.chance(0.4)) continue;
       const back = isUndo ? store.redoLatest([origin]) : store.undoLatest([origin]);

@@ -55,7 +55,7 @@
 - 关键帧没有 ID，按时刻、内容和次序认是哪一个（`merge-keys.ts`）。值有重复、说不准是哪一个而另一边又动过它时，一定记一条冲突，不能悄悄落到别的关键帧上。改这里要跑 `fuzz-merge-keys.test.ts`。
 - 一批文件是一次改动、一个来源（`folderBatch`，不算用户本人），用 `undoOrigin` 整批撤销，只留最近 `MAX_BATCHES` 批。
 - 不管是谁做的、按时间一步步退用 `undoLatest`、`redoLatest`，来源由调用方给。用户做了新改动、那个任务继续写了或别的任务开始写以后，先前撤掉的 AI 改动不再由 `redoLatest` 做回来，只能指名重做（`redoOrigin`、`redoOriginPart`）。
-- AI 做的单独退一处用 `partsOf`、`undoOriginPart`。一条命令写的默认同进退；各处互不相干的命令在登记时写 `separable`。只为给片段腾地方而加长时间轴用 `Draft.follow`，没有片段需要了它自己跟着退。改这里要跑 `fuzz-undo*.test.ts`。
+- AI 做的单独退一处用 `partsOf`、`undoOriginPart`。一条命令写的默认同进退；各处互不相干的命令在登记时写 `separable`。只为给片段腾地方而加长时间轴用 `Draft.follow`，没有片段需要了它自己跟着退。单独一个字段退不回已经不在的片段、轨道、段落或时间轴上（`Draft.takeBack`、`wholesAbove`），留着算没撤，否则会存下空片段，项目导不出。改这里要跑 `fuzz-undo*.test.ts`。
 - 不是用户本人时，文件里对标签的改动不并入，列在 `kept`。
 - 外面删掉、项目还在用的东西留着。整份文件被删时，这个文件挡住等用户决定。
 - 格式不对的文件挡住；它是时间轴时，连带挡住它的版本文件和登记它的清单，其余照常并入。

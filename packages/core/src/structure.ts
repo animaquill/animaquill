@@ -265,6 +265,24 @@ export const isStanding = (path: Path): boolean => {
  */
 export const writePathOf = (path: Path): Path => (isStanding(path) ? [...path, ""] : path);
 
+/**
+ * The things a place is a part of that have a map of their own: the timeline and the clip of a
+ * field of a clip. Unlike a version or a join, which are there with whatever is written in them,
+ * these come as a whole, and a field alone does not make one.
+ */
+export function wholesAbove(path: Path): readonly Path[] {
+  const found: Path[] = [];
+  let level: Tree | undefined = CONTAINERS;
+  for (let index = 0; index < path.length - 1; index++) {
+    const key = path[index] as string;
+    const isNamed: boolean = !Object.hasOwn(level, key);
+    level = isNamed ? level[ANY] : level[key];
+    if (!level || FLAT.has(level)) break;
+    if (isNamed) found.push(path.slice(0, index + 1));
+  }
+  return found;
+}
+
 const SEPARATOR = "/";
 
 /** The key of a value of flat levels in the nearest map above them: its path from there. */

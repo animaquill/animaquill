@@ -1199,7 +1199,11 @@ export class ProjectStore {
     return this.#takeBack(entries, log.undone, origin, "undo");
   }
 
-  /** Does again what undoOrigin() took back. */
+  /**
+   * Does again what undoOrigin() took back: the last of what is taken back of this origin, no more.
+   * What went before that, by undoOriginPart() or undoLatest(), went on its own, and is asked for
+   * once more or by its parts.
+   */
   redoOrigin(origin: Origin): UndoResult {
     if (origin === USER) return { ok: false, error: ONE_BY_ONE };
     return this.#stepBack(origin, "undone", "done");
@@ -1321,8 +1325,9 @@ export class ProjectStore {
   /**
    * What an AI task did, as parts that can go back on their own and be done again: what is done
    * first, then what was taken back. A part is no smaller than what makes sense: both sides of a cut,
-   * all that a ripple moved. The list is as of now, and is worked out again after a change. Empty
-   * for the person, whose changes go one at a time, and where this store has no log.
+   * all that a ripple moved. The list is as of now, and is worked out again after a change, so it
+   * is for a task that people look at the parts of: 2000 of them take some 100 ms the first time,
+   * and up to 20 ms after each change. Empty for the person, whose changes go one at a time, and where this store has no log.
    */
   partsOf(origin: Origin): readonly UndoPart[] {
     return this.#knownParts(origin)?.list ?? [];

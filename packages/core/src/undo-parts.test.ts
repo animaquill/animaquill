@@ -363,6 +363,19 @@ describe("what other things need", () => {
     expect(main(store).clips["x"]?.track).toBe("n");
   });
 
+  it("a clip cannot come back to a track that the task made and removed again", () => {
+    const store = open();
+    run(store, AI, track);
+    run(store, USER, add("x", "0", "4", "n"));
+    run(store, AI, remove(["x"]));
+    run(store, AI, { type: "track.remove", params: { timeline: "main", track: "n" } });
+    expect(lines(store.partsOf(AI))).toEqual(["track n: done", "clip x: inUse"]);
+    expect(store.undoOriginPart(AI, clip("x"))).toMatchObject({
+      ok: false,
+      error: { obstacle: "inUse" },
+    });
+  });
+
   it("what an effect takes goes with the effect", () => {
     const store = open();
     const before = store.getState();
@@ -409,6 +422,150 @@ describe("a timeline that got longer", () => {
     const result = store.undoOriginPart(AI, section?.paths[0] as PartSelection);
     expect(result).toMatchObject({ ok: false, error: { obstacle: "inUse" } });
     expect(length(store)).toBe(110);
+  });
+
+  const shorten = (store: ProjectStore, duration: string) => {
+    const [section = ""] = Object.keys(main(store).sections);
+    const params = { timeline: "main", section, duration };
+    run(store, USER, { type: "section.update", params });
+  };
+
+  it("does not do a clip again past the end that people gave it since", () => {
+    const store = open();
+    run(store, AI, add("x", "100", "10"));
+    went(store.undoOriginPart(AI, clip("x")));
+    shorten(store, "31");
+    expect(lines(store.partsOf(AI))).toEqual(["clip x: inUse"]);
+    expect(store.redoOriginPart(AI, clip("x"))).toMatchObject({
+      ok: false,
+      error: { code: "undo-blocked", obstacle: "inUse" },
+    });
+    expect([main(store).clips["x"], length(store)]).toEqual([undefined, 31]);
+    // Long enough, it can.
+    shorten(store, "200");
+    expect(lines(store.partsOf(AI))).toEqual(["clip x: undone"]);
+    went(store.redoOriginPart(AI, clip("x")));
+    expect([main(store).clips["x"]?.start, length(store)]).toEqual(["100", 200]);
+  });
+
+  it("gives back a clip that was past the end already when the task removed it", () => {
+    const store = open();
+    shorten(store, "15");
+    run(store, AI, remove(["e"]), remove(["d"]));
+    expect(lines(store.partsOf(AI))).toEqual(["clip e: done", "clip d: done"]);
+    went(store.undoOriginPart(AI, clip("e")));
+    expect([main(store).clips["e"]?.start, length(store)]).toEqual(["20", 15]);
+  });
+});
+
+describe("transitions at both ends of a clip", () => {
+  const fade = (duration: string) => ({ type: "fade", duration });
+  const set = (edges: Record<string, unknown>): CommandCall => ({
+    type: "clip.setTransition",
+    params: { timeline: "main", clip: "c", ...edges },
+  });
+  const edges = (store: ProjectStore) =>
+    ["enter", "exit"].map((edge) => {
+      const { duration } = (main(store).clips["c"]?.[edge as "enter" | "exit"] ?? {}) as Partial<
+        ReturnType<typeof fade>
+      >;
+      return duration;
+    });
+
+  it.each([
+    ["one command", [set({ enter: fade("1"), exit: fade("6") })]],
+    ["two commands", [set({ enter: fade("1") }), set({ exit: fade("6") })]],
+  ])("go together where the clip has no room for what would be left: %s", (_, calls) => {
+    const store = open();
+    run(store, USER, set({ enter: fade("6") }));
+    const before = store.getState();
+    run(store, AI, ...calls);
+    const enter = store
+      .partsOf(AI)
+      .find(({ paths }) => paths.some((path) => path.at(-1) === "enter"));
+    expect(enter?.along).toHaveLength(1);
+    expect(went(store.undoOriginPart(AI, at("clips", "c", "enter"))).along).toEqual([
+      at("clips", "c", "exit"),
+    ]);
+    expect(store.getState()).toEqual(before);
+  });
+
+  it("come apart where there is room", () => {
+    const store = open();
+    run(store, AI, set({ enter: fade("1"), exit: fade("6") }));
+    went(store.undoOriginPart(AI, at("clips", "c", "enter")));
+    expect(edges(store)).toEqual([undefined, "6"]);
+  });
+
+  it("stay where the other one is of a person", () => {
+    const store = open();
+    run(store, USER, set({ enter: fade("6") }));
+    run(store, AI, set({ enter: fade("1") }));
+    run(store, USER, set({ exit: fade("6") }));
+    expect(lines(store.partsOf(AI))).toEqual(["clip c: inUse"]);
+    expect(store.undoOriginPart(AI, clip("c"))).toMatchObject({
+      ok: false,
+      error: { obstacle: "inUse" },
+    });
+    expect(edges(store)).toEqual(["1", "6"]);
+    store.undo();
+    went(store.undoOriginPart(AI, clip("c")));
+    expect(edges(store)).toEqual(["6", undefined]);
+  });
+});
+
+describe("a clip that was changed and then removed, and has no track to come back to", () => {
+  const changes: Record<string, CommandCall> = {
+    transition: {
+      type: "clip.setTransition",
+      params: { timeline: "main", clip: "x", enter: { type: "fade", duration: "1" } },
+    },
+    trim: {
+      type: "clip.trim",
+      params: { timeline: "main", clip: "x", end: "2" },
+    },
+  };
+  const ways: Record<string, (store: ProjectStore) => { readonly ok: boolean }> = {
+    undoOrigin: (store) => store.undoOrigin(AI),
+    undoLatest: (store) => store.undoLatest([AI]),
+    undoOriginPart: (store) => store.undoOriginPart(AI, clip("x")),
+  };
+  const cases = Object.keys(changes).flatMap((change) =>
+    Object.keys(ways).flatMap((way) => [
+      [change, way, "one batch"] as const,
+      [change, way, "two batches"] as const,
+    ]),
+  );
+
+  it.each(cases)("does not come back in part: %s, %s, %s", (change, way, batches) => {
+    const store = open();
+    run(
+      store,
+      "setup",
+      { type: "track.add", params: { timeline: "main", id: "n", kind: "video" } },
+      add("x", "0", "4", "n"),
+    );
+    const all = [changes[change]!, remove(["x"])];
+    if (batches === "one batch") run(store, AI, ...all);
+    else for (const call of all) run(store, AI, call);
+    run(store, USER, { type: "track.remove", params: { timeline: "main", track: "n" } });
+    const before = store.getState();
+    const parts = store.partsOf(AI);
+    expect(store.undoOutlook(AI)).toEqual({ direction: "undo", blocked: "inUse" });
+    expect(ways[way]!(store)).toMatchObject({
+      ok: false,
+      error: { code: "undo-blocked", obstacle: "inUse" },
+    });
+    expect(store.getState()).toBe(before);
+    expect(store.partsOf(AI)).toEqual(parts);
+    const again = reopened(store);
+    expect(Object.keys(main(again).clips)).toEqual(["c", "d", "e"]);
+    expect(again.exportFiles().problems).toEqual([]);
+    // Nothing is forgotten: once the track is there again, so can the clip be, as it was.
+    store.undo();
+    went(store.undoOriginPart(AI, clip("x")));
+    expect(main(store).clips["x"]).toMatchObject({ track: "n", duration: "4" });
+    expect(main(store).clips["x"]?.enter).toBeUndefined();
   });
 });
 

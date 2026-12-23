@@ -10,7 +10,7 @@ import {
 import { mergeKeys } from "./merge-keys.ts";
 import type { ProjectState } from "./model.ts";
 import { Mutator, deepEqual, diff, getIn, settled, settledPatch, type Patch } from "./patch.ts";
-import { isFlat, isStanding, writePathOf, type Path } from "./structure.ts";
+import { isFlat, isStanding, writePathOf, type Path, wholesAbove } from "./structure.ts";
 import { UNWRITTEN, WriteTree, sameWrites, type WriteId, type Written } from "./write-tree.ts";
 
 export { CommandError, fail } from "./failures.ts";
@@ -159,10 +159,14 @@ export class Draft {
 
   /**
    * Takes back a step of an earlier change. Only the write that the document holds now can go, also
-   * when something else left the same value. Returns whether it went. See `Written`. With `byKey`
-   * what it did to keyframes also goes from under what was done to other ones of the property since.
+   * when something else left the same value. Nor can a field of something that is not there: a task
+   * that changed a clip and then removed it cannot bring back the field when the clip has to stay
+   * away, or there would be a clip with nothing but that field. Returns whether it went. See
+   * `Written`. With `byKey` what it did to keyframes also goes from under what was done to other
+   * ones of the property since.
    */
   takeBack({ patch, inverse, replaced, left }: Step, byKey = false): boolean {
+    if (wholesAbove(patch.path).some((path) => getIn(this.state, path) === undefined)) return false;
     if (sameWrites(this.#writes.at(writePathOf(patch.path)), left)) {
       this.#record(inverse, replaced);
       return true;

@@ -69,7 +69,7 @@ const ROUNDS: Readonly<Record<string, CommandCall>> = {
 };
 
 describe("a task that did 2000 things", { timeout: 60_000 }, () => {
-  it.each(Object.keys(ROUNDS))("lists its parts within 20 ms: %s", (name) => {
+  it.each(Object.keys(ROUNDS))("lists its parts again within 20 ms after a change: %s", (name) => {
     const store = open();
     expect(store.executeBatch([ROUNDS[name] as CommandCall], { origin: AI }).ok).toBe(true);
     // Another clip of the same timeline, which is what people change meanwhile.
@@ -82,6 +82,20 @@ describe("a task that did 2000 things", { timeout: 60_000 }, () => {
     // Moving the last clip also made room for it at the end, which is a part of its own.
     expect(store.partsOf(AI).filter(({ follows }) => !follows)).toHaveLength(COUNT);
     expect(took).toBeLessThan(20);
+  });
+
+  it.each(Object.keys(ROUNDS))("lists its parts the first time without a pause: %s", (name) => {
+    const store = open();
+    expect(store.executeBatch([ROUNDS[name] as CommandCall], { origin: AI }).ok).toBe(true);
+    // What each step says by itself is only worked out now, so this takes several times as long:
+    // 30 to 170 ms on a busy server.
+    expect(
+      fastest(
+        1,
+        () => {},
+        () => store.partsOf(AI),
+      ),
+    ).toBeLessThan(400);
   });
 
   it("says what came last at once, however much that was", () => {
