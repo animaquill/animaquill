@@ -27,10 +27,19 @@ import {
 } from "./model.ts";
 import { isSceneOwned } from "./registration.ts";
 import { reversedEases, swappedEnds } from "./retime.ts";
-import { clockAt, mapOfTime, mediaAt, type TimeMap, OWN_SPEED, seamsOf } from "./time-map.ts";
+import {
+  clockAt,
+  lastMediaIn,
+  mapOfTime,
+  mediaAt,
+  type TimeMap,
+  OWN_SPEED,
+  seamsOf,
+} from "./time-map.ts";
 
 export {
   clockAt,
+  lastMediaIn,
   loopedMedia,
   mapOfTime,
   mediaAt,
@@ -211,6 +220,38 @@ export function loopSeams(
   const seams = seamsOf(map, Math.max(from, start) - later, Math.min(to, end) - later);
   return seams.map((clock) => clock + later);
 }
+
+/** The last second of its media that a clip gets to by itself, see `lastMediaIn`. */
+function ownEndOf(state: ProjectState, clip: ClipState): Rational {
+  const from = clip.offset === undefined ? ZERO : parseTime(clip.offset);
+  const to = add(from, parseTime(clip.duration));
+  const map = mediaMapOf(state, clip);
+  return map ? micros(lastMediaIn(map, toSeconds(from), toSeconds(to))) : to;
+}
+
+const isStill = (clip: ClipState) => timeOf(clip)?.speed === 0;
+
+/**
+ * Which second of its media the code of a scene or a sound takes the clip to end at: the last one
+ * the whole clip got to before it was cut, or else the last one it gets to itself. A still goes by
+ * the clip it is a still of, however long it is, or it would not show the same frame.
+ */
+export function sourceEndOf(state: ProjectState, clip: ClipState): Rational {
+  const end = ownEndOf(state, clip);
+  if (clip.sourceEnd === undefined) return end;
+  const stated = parseTime(clip.sourceEnd);
+  return isStill(clip) || compare(stated, end) > 0 ? stated : end;
+}
+
+/**
+ * Whether an edit gave a clip another end, which is then where its code takes it to end as well.
+ * Trimming its start does not, unless it goes backwards, and neither does slipping what it shows,
+ * nor any edge of a still.
+ */
+export const isEndMoved = (state: ProjectState, was: ClipState, now: ClipState): boolean =>
+  !(isStill(was) && isStill(now)) &&
+  compare(parseTime(was.duration), parseTime(now.duration)) !== 0 &&
+  compare(ownEndOf(state, was), ownEndOf(state, now)) !== 0;
 
 /** A stretch of a clock: from `from` up to `to`, without an end where one is left out. */
 export interface ClockRange {

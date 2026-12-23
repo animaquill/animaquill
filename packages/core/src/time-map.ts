@@ -213,6 +213,20 @@ export function stretchesOf(
 }
 
 /**
+ * The last second of its media that a clip gets to between two readings of its clock, which is
+ * where a scene is told it ends: with a speed the latest it shows, and the end of the media where it
+ * starts over. One that stands still on a moment has the rest of its clip after it, or it would
+ * show what a scene does at its very end.
+ */
+export function lastMediaIn(map: TimeMap | undefined, from: number, to: number): number {
+  if (!map) return to;
+  const stretches = stretchesOf(map, from, to);
+  const first = Math.min(...stretches.map(([low]) => low));
+  const last = Math.max(...stretches.map(([, high]) => high));
+  return first === last ? first + to - from : last;
+}
+
+/**
  * Where on its clock the media of a clip starts over, between two readings of it but not on them,
  * in order. For what gets drawn, ask for the part that is on the screen: a short sound can start
  * over very often.

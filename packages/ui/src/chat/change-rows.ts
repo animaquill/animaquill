@@ -82,7 +82,7 @@ export function pathOfField(at: Path, field: string): Path {
 }
 
 /** What a cut does to the clip it cuts, which the row of the cut says already. */
-const CUT_FIELDS: ReadonlySet<string> = new Set(["duration", "exit", "link"]);
+const CUT_FIELDS: ReadonlySet<string> = new Set(["duration", "sourceEnd", "exit", "link"]);
 const isOfCut = (path: string) => CUT_FIELDS.has(path) || path.startsWith("exit.");
 
 /** Whether a transition only went over to the piece that a cut left at its side. */

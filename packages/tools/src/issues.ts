@@ -100,7 +100,17 @@ export function englishRule(message: string): string {
 }
 
 /** Parameters that are times, which have to be strings. */
-const TIMES = new Set(["start", "end", "at", "duration", "time", "offset", "from", "to"]);
+const TIMES = new Set([
+  "start",
+  "end",
+  "at",
+  "duration",
+  "time",
+  "offset",
+  "sourceEnd",
+  "from",
+  "to",
+]);
 
 /** The schema at a place of parameters, where one can be told, for the names that fit there. */
 function schemaAt(schema: z.ZodType, path: readonly PropertyKey[]): z.ZodType | undefined {

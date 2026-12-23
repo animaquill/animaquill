@@ -537,6 +537,15 @@ describe("following the time", () => {
     expect(hosts[0]?.durations.at(-1)).toBe(3);
   });
 
+  it("goes by where the whole clip ended, for the part before a cut", () => {
+    const { scenes, hosts } = setup();
+    scenes.follow(planOf(layer("a", { offset: 2 })), 12);
+    scenes.handle(CONTENT);
+    scenes.follow(planOf(layer("a", { offset: 2, end: 14, sourceEnd: 12 })), 12);
+    expect(hosts[0]?.durations.at(-1)).toBe(12);
+    expect(hosts).toHaveLength(1);
+  });
+
   it("goes back like it goes forward", () => {
     const { scenes, hosts, plan } = showing();
     scenes.follow(plan, 15);

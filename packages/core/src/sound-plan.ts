@@ -1,23 +1,6 @@
-import {
-  ZERO,
-  add,
-  compare,
-  fromSeconds,
-  parseTime,
-  toSeconds,
-  type Rational,
-  type SoundManifest,
-  type Value,
-} from "@animaquill/schema";
-import { mediaMoment, timeOf } from "./clip-time.ts";
-import {
-  clipOffset,
-  entryOf,
-  paramOf,
-  statedLength,
-  type ClipState,
-  type ProjectState,
-} from "./model.ts";
+import { parseTime, toSeconds, type SoundManifest, type Value } from "@animaquill/schema";
+import { sourceEndOf } from "./clip-time.ts";
+import { entryOf, paramOf, statedLength, type ClipState, type ProjectState } from "./model.ts";
 import { hashOfText, revisionOfFiles, soundFilesOf } from "./scene-plan.ts";
 
 /** All sounds made by code have this rate, so that nothing depends on the computer they ran on. */
@@ -73,20 +56,11 @@ const seedOf = (value: Value | undefined, sound: string) =>
 
 /**
  * How long it is when nothing says: as far as the clip reaches into it. It comes about at its own
- * speed, and only then goes at that of the clip. Cutting such a clip makes the
- * first half another sound, which is why the editor writes the length down when it places one.
+ * speed, and only then goes at that of the clip. Trimming the end of such a clip makes another
+ * sound, which is why the editor writes the length down when it places one.
  */
 const lengthOf = (state: ProjectState, clip: ClipState) =>
-  statedLength(state, clip) ?? toSeconds(reachOf(clip));
-
-/** The latest second of its media that a clip gets to. */
-function reachOf(clip: ClipState): Rational {
-  const time = timeOf(clip);
-  const start = mediaMoment(time, clipOffset(clip));
-  const end = mediaMoment(time, add(clipOffset(clip), parseTime(clip.duration)));
-  const last = compare(start, end) > 0 ? start : end;
-  return compare(last, ZERO) > 0 ? last : fromSeconds(1 / SOUND_SAMPLE_RATE);
-}
+  statedLength(state, clip) ?? Math.max(toSeconds(sourceEndOf(state, clip)), 1 / SOUND_SAMPLE_RATE);
 
 /** What the files of a sound come to, once for each state of the files. */
 const revisions = new WeakMap<ProjectState["files"], Map<string, string>>();

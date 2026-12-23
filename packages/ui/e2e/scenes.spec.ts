@@ -63,6 +63,44 @@ test.describe("a scene from the start", () => {
       expect(await squareIsAt(page, 0)).toBe(false);
     });
 
+    test("shows on every frame what it did when it is cut, also right before the cuts", async ({
+      page,
+    }) => {
+      // How far it is and how far it still has to go, as colors: an exit goes by the second.
+      await openScene(
+        page,
+        `<!doctype html><script>
+          aq.frame((seconds) => {
+            const left = aq.duration - seconds;
+            document.body.style.background = "rgb(" + seconds * 20 + "," + left * 20 + ",0)";
+          });
+        </script>`,
+        { duration: "10" },
+      );
+      const isWhole = (seconds: number) =>
+        expect
+          .poll(async () =>
+            distance(await colorAt(page, 960, 540), [seconds * 20, (10 - seconds) * 20, 0]),
+          )
+          .toBeLessThan(8);
+      await isWhole(0);
+      const cuts = [2, 5, 7];
+      for (const cut of cuts) {
+        await goTo(page, `0:0${cut}/00`);
+        await isWhole(cut);
+        await page.keyboard.press("Control+k");
+      }
+      await expect(clips(page)).toHaveCount(4);
+      for (const cut of cuts) {
+        await goTo(page, `0:0${cut - 1}/29`);
+        await isWhole(cut - 1 / 30);
+        await goTo(page, `0:0${cut}/00`);
+        await isWhole(cut);
+      }
+      await goTo(page, "0:09/00");
+      await isWhole(9);
+    });
+
     test("goes backwards just like forwards", async ({ page }) => {
       await openScene(page, SLIDE);
       await goTo(page, "0:08/00");

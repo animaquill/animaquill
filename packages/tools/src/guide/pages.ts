@@ -616,7 +616,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "Where it runs: a page in a sandbox, with no network and no storage. Its viewport is the clip box, 1 world unit to a CSS pixel; the clip's move, scale, rotation and opacity happen outside it.",
       "",
-      "Time: the scene's time follows the timeline frame by frame, not a real clock. aq.frame((seconds) => …) runs for each frame it draws. CSS animations, timers, requestAnimationFrame, Date and Math.random follow that time too, so the same frame draws the same. aq.duration is where the clip ends on that clock, in seconds: it follows the length of the clip, so an exit timed from it stays at the end. A clip that is split ends its first part at the cut, and the exit plays there too; a boolean param that turns the exit off, set on the first part, leaves it out.",
+      "Time: the scene's time follows the timeline frame by frame, not a real clock. aq.frame((seconds) => …) runs for each frame it draws. CSS animations, timers, requestAnimationFrame, Date and Math.random follow that time too, so the same frame draws the same. aq.duration is where the clip ends on that clock, in seconds: it follows the length of the clip, so an exit timed from it stays at the end. The parts of a clip that is split still read the end the whole had (sourceEnd of the clip), so every frame stays as it was and the exit plays only in the last part; trimming the end of a part, or clearing its sourceEnd with clip.update, makes it end there.",
       "",
       `Libraries that modules import by name, with nothing to download: ${LIBRARY_IMPORTS}. Parts of three are under "three/addons/…". Other packages work as ES module files in code/. Topic "scene-runtime/…" has the list.`,
       "",

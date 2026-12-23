@@ -213,7 +213,7 @@ import { NEW_CAPTIONS, textStyleOf } from "./text/styles.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
 import type { Separable } from "./undo-units.ts";
 import { atItsSpeed } from "./transition-speed.ts";
-import { clockRange, isTimed, withoutUntil, isInContent, timeOf } from "./clip-time.ts";
+import { clockRange, isTimed, withoutUntil, isInContent, timeOf, isEndMoved } from "./clip-time.ts";
 import { setSpeed } from "./speed-edits.ts";
 import { freezeClip } from "./freeze-edits.ts";
 
@@ -1043,7 +1043,16 @@ const ClipFields = Clip.omit({ id: true });
 const ClipInput = ClipFields.extend({ id: Id.optional() });
 /** Fields of a clip that say nothing about each other, or about where it is and what it shows. */
 const OWN_FIELDS: ReadonlySet<string> = new Set(["name", "hidden", "draft"]);
-const ClearableField = z.enum(["name", "offset", "loop", "hidden", "draft", "link", "sectionFit"]);
+const ClearableField = z.enum([
+  "name",
+  "offset",
+  "sourceEnd",
+  "loop",
+  "hidden",
+  "draft",
+  "link",
+  "sectionFit",
+]);
 
 const TrackChanges = z
   .strictObject({
@@ -1835,6 +1844,14 @@ export const OPERATIONS = [
         else delete next.time;
       }
       checkClip(next as ClipState);
+      // Another end, or something else to show, is no longer the part before a cut.
+      const isAnother = !deepEqual(current.source, next["source"]);
+      if (
+        changes.sourceEnd === undefined &&
+        (isAnother || isEndMoved(draft.state, current, next as ClipState))
+      ) {
+        delete next["sourceEnd"];
+      }
       checkTime(next as ClipState);
       const home = entryOf(target.tracks, current.track);
       if (home) checkFits(home, next as ClipState);

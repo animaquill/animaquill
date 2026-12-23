@@ -261,6 +261,13 @@ export const Clip = z.strictObject({
   offset: Time.optional(),
   /** How the clock goes along the media, when that is not at its own speed. */
   time: ClipTime.optional(),
+  /**
+   * Which second of the media the code of a scene or a sound takes the clip to end at, when that is
+   * later than the last one it gets to: a cut leaves it here on a part that does not get there any
+   * more, so that this part goes on as if nothing had been cut. Without it, or when it is earlier,
+   * the last one the clip gets to.
+   */
+  sourceEnd: Time.optional(),
   loop: z.boolean().optional(),
   /** From nothing to the clip, from its start on. */
   enter: Transition.optional(),

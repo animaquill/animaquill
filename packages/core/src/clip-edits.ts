@@ -28,14 +28,17 @@ import {
   timelineLength,
   type ClipState,
   type TimelineState,
+  statedLength,
 } from "./model.ts";
 import { notesAtCut, notesLater, notesOffClips } from "./note-edits.ts";
 import {
   clockRange,
+  isEndMoved,
   isTimeless,
   mediaMoment,
   movedKeys,
   settledTime,
+  sourceEndOf,
   timeOf,
   withoutUntil,
 } from "./clip-time.ts";
@@ -481,9 +484,12 @@ export function trimClip(
   const length = subtract(span.to, span.from);
   const duration = formatTime(length);
   if (duration !== clip.duration) draft.set([...path, "duration"], duration);
-  if (!endStays && clip.time?.until !== undefined) {
-    const now = entryOf(timelineOf(draft, timeline).clips, clip.id) as ClipState;
-    if (now.time) setTime(draft, timeline, now, withoutUntil(now.time));
+  const now = () => entryOf(timelineOf(draft, timeline).clips, clip.id) as ClipState;
+  const { time } = now();
+  if (!endStays && time?.until !== undefined) setTime(draft, timeline, now(), withoutUntil(time));
+  // A new end is where its code takes it to end as well, see `keepSourceEnd` for cuts.
+  if (clip.sourceEnd !== undefined && isEndMoved(draft.state, clip, now())) {
+    draft.delete([...path, "sourceEnd"]);
   }
   fitTransitions(draft, timeline, clip, length, startStays ? "end" : "start", joined);
   fitEffects(draft, timeline, clip.id, moved, length);
@@ -624,6 +630,23 @@ export function followJoins(
 }
 
 /**
+ * After a cut of `was` that left the part `id`: its code goes on taking the clip to end where it
+ * did, so that every frame that is left shows what it did, also what comes before an exit. That is
+ * the part before the cut, the one after it when the clip goes backwards, and either of one that
+ * starts over.
+ */
+function keepSourceEnd(draft: Draft, timeline: string, was: ClipState, id: string): void {
+  const { state } = draft;
+  const { kind } = was.source;
+  const makesItself = kind === "sound" && statedLength(state, was) === undefined;
+  if (kind !== "scene" && !makesItself) return;
+  const { sourceEnd: _had, ...part } = entryOf(timelineOf(draft, timeline).clips, id) as ClipState;
+  const end = sourceEndOf(state, was);
+  if (compare(end, sourceEndOf(state, part)) <= 0) return;
+  draft.set([...clipPath(timeline, id), "sourceEnd"], formatTime(end));
+}
+
+/**
  * Cuts one clip in two, and returns the id of the part after the cut. Both parts keep all keys: on
  * the clock of the clip they are in the same place as before, so nothing has to be calculated. The
  * part before keeps the transition at the start and the part after the one at the end, each as long
@@ -712,6 +735,8 @@ function cutInTwo(
   const leftLength = subtract(at, clipStart(clip));
   draft.set([...path, "duration"], formatTime(leftLength));
   if (clip.time?.until !== undefined) setTime(draft, timeline, clip, withoutUntil(clip.time));
+  keepSourceEnd(draft, timeline, clip, clip.id);
+  keepSourceEnd(draft, timeline, clip, rightId);
   if (clip.exit !== undefined) draft.delete([...path, "exit"]);
   const { exit: _exit, ...left } = clip;
   fitTransitions(draft, timeline, left, leftLength, "end", enter && { enter });
@@ -811,10 +836,15 @@ export function cutOut(
     splitClip(draft, timeline, clip, span.to, piece, links.linkFor(clip.link, span.to));
     const left = entryOf(timelineOf(draft, timeline).clips, id) as ClipState;
     trimClip(draft, timeline, left, { from, to: span.from });
+    keepSourceEnd(draft, timeline, clip, id);
     return { kind: "split", piece };
-  } else if (before) trimClip(draft, timeline, clip, { from, to: span.from });
-  else if (after) trimClip(draft, timeline, clip, { from: span.to, to });
-  else {
+  } else if (before) {
+    trimClip(draft, timeline, clip, { from, to: span.from });
+    keepSourceEnd(draft, timeline, clip, id);
+  } else if (after) {
+    trimClip(draft, timeline, clip, { from: span.to, to });
+    keepSourceEnd(draft, timeline, clip, id);
+  } else {
     removeClips(draft, timeline, [id]);
     return { kind: "removed" };
   }

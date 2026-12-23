@@ -246,6 +246,7 @@
           "required": ["speed"],
           "additionalProperties": false
         },
+        "sourceEnd": { "$ref": "#/$defs/__schema10" },
         "loop": { "type": "boolean" },
         "enter": { "$ref": "#/$defs/__schema22" },
         "exit": { "$ref": "#/$defs/__schema22" },

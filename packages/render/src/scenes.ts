@@ -1,5 +1,5 @@
 import type { RenderLayer, RenderPlan, SceneSource } from "@animaquill/core";
-import { rateAt, stretchesOf } from "@animaquill/core/time-map";
+import { lastMediaIn, rateAt } from "@animaquill/core/time-map";
 import {
   MAX_SCENE_FRAME,
   clockOf,
@@ -305,22 +305,12 @@ export function viewOf(layer: RenderLayer, plan: RenderPlan, full: FullPicture =
 }
 
 /**
-/**
- * What the clock of a scene reads where its clip ends, also where a join shows it for longer. With
- * a speed that is the last moment of the scene the clip gets to, and the end of the scene where it
- * starts over. One that stands still on a moment has the rest of its clip after it, or it would
- * show what the scene does at its very end.
+ * What a scene is told of where its clip ends, also where a join shows it for longer: see
+ * `lastMediaIn`, or where the whole clip ended for a part of one that was cut.
  */
-function endOnClock(layer: RenderLayer): number {
-  const { time, start, end } = layer;
-  if (!time) return clockOf(layer, end);
-  const stretches = stretchesOf(time, clockOf(layer, start), clockOf(layer, end));
-  const [first, last] = [
-    Math.min(...stretches.map(([from]) => from)),
-    Math.max(...stretches.map(([, to]) => to)),
-  ];
-  return first === last ? first + end - start : last;
-}
+const endOnClock = (layer: RenderLayer): number =>
+  layer.sourceEnd ??
+  lastMediaIn(layer.time, clockOf(layer, layer.start), clockOf(layer, layer.end));
 
 /**
  * The frame a scene should be on and the one it shows. With a speed these are counted in frames of

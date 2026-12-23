@@ -4722,6 +4722,7 @@
       "track": "轨道",
       "source": "来源",
       "offset": "起点",
+      "sourceEnd": "切开前的结尾",
       "enter": "入场转场",
       "exit": "出场转场",
       "hidden": "隐藏",

@@ -63,7 +63,7 @@ import {
 import type { SoundFade } from "./sound-fades.ts";
 import { madeSoundOf } from "./sound-plan.ts";
 import { stageOf, type Size, type TextArea } from "./view.ts";
-import { type TimeMap, mediaMapOf } from "./clip-time.ts";
+import { type TimeMap, mediaMapOf, isEndMoved, sourceEndOf } from "./clip-time.ts";
 import { deepEqual } from "./patch.ts";
 import { inherited } from "./text/inherit.ts";
 import {
@@ -199,6 +199,11 @@ export interface RenderLayer {
   readonly offset: number;
   /** How its media goes along its clock, see time-map.ts. Without it both are the same. */
   readonly time?: TimeMap;
+  /**
+   * Where the code of a scene takes the clip to end, on the clock of the clip, when that is not
+   * where it does: the part before a cut goes on as if nothing had been cut, see `sourceEndOf`.
+   */
+  readonly sourceEnd?: number;
   readonly source: LayerSource;
   /** How the clip box comes about and how the media goes in it. See boxOf. */
   readonly fit: "contain" | "cover" | "stretch" | "fixed";
@@ -663,12 +668,14 @@ function layerOf(
   const shows = joins.from !== undefined || joins.to !== undefined;
   const effects = plannedEffects(clip, state);
   const time = mediaMapOf(state, clip);
+  const goesOn = scene !== undefined && clip.sourceEnd !== undefined;
   const layer: RenderLayer | undefined = source && {
     id: clip.id,
     start,
     end,
     offset: toSeconds(clipOffset(clip)),
     ...(time && { time }),
+    ...(goesOn && { sourceEnd: toSeconds(sourceEndOf(state, clip)) }),
     source,
     // A scene is laid out for its box, and a text makes it, so there is nothing to keep in proportion.
     fit: scene || text ? "fixed" : fitOf(properties),
@@ -747,20 +754,24 @@ export interface HeldClip {
 }
 
 /** A timeline with some of its clips where a drag holds them, see `HeldClip`. */
-function withHeld(timeline: TimelineState, held: ReadonlyMap<string, HeldClip>): TimelineState {
+function withHeld(state: ProjectState, timeline: TimelineState, held: ReadonlyMap<string, HeldClip>): TimelineState {
   const clips = { ...timeline.clips };
   for (const [id, { start, duration, offset, time }] of held) {
     const clip = entryOf(timeline.clips, id);
     if (!clip) continue;
-    const { offset: _offset, time: was, ...rest } = clip;
+    const { offset: _offset, time: was, sourceEnd, ...rest } = clip;
     const now = time === undefined ? was : (time ?? undefined);
-    clips[id] = {
+    const next: ClipState = {
       ...rest,
       start,
       duration,
       ...(offset !== undefined && { offset }),
       ...(now && { time: now }),
     };
+    // Another speed takes what it shows along, and with it where that ends.
+    const goesOn =
+      sourceEnd !== undefined && (time !== undefined || !isEndMoved(state, clip, next));
+    clips[id] = goesOn ? { ...next, sourceEnd } : next;
   }
   return { ...timeline, clips };
 }
@@ -785,7 +796,7 @@ export function buildRenderPlan(
   { captions = true }: PlanOptions = {},
 ): RenderPlan | undefined {
   const stored = entryOf(state.timelines, timelineId);
-  const timeline = stored && held && held.size > 0 ? withHeld(stored, held) : stored;
+  const timeline = stored && held && held.size > 0 ? withHeld(state, stored, held) : stored;
   const format = formatOf(state, version);
   if (!timeline || !format) return undefined;
   const { n, d } = parseTime(format.fps);

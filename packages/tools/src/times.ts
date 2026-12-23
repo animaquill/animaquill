@@ -48,6 +48,7 @@ export const TIME_KEYS: ReadonlySet<string> = new Set([
   "end",
   "duration",
   "offset",
+  "sourceEnd",
   "time",
   "times",
   "from",

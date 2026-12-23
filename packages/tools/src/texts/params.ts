@@ -34,6 +34,8 @@ export const PARAM_TEXTS = {
   "params.end": 'Seconds as a string: "12.5".',
   "params.source": "What it shows or plays.",
   "params.offset": "Where in its media it starts: the clip's clock at its first frame, seconds.",
+  "params.sourceEnd":
+    "Which second of the scene or sound its code takes the clip to end at; a split sets it on the parts that do not get there any more.",
   "params.loop": "true plays it again from the start when it ends.",
   "params.enter": "Transition at its start; null takes it away.",
   "params.exit": "Transition at its end; null takes it away.",

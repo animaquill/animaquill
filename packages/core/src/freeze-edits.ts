@@ -34,7 +34,7 @@ import {
   timelinePath,
   type Span,
 } from "./clip-edits.ts";
-import { isTimed, loopLength, mediaMoment, timeOf } from "./clip-time.ts";
+import { isTimed, loopLength, mediaMoment, sourceEndOf, timeOf } from "./clip-time.ts";
 import { accepts, compileChannel, sample } from "./curve.ts";
 import type { Draft } from "./draft.ts";
 import { fail, nameOf } from "./failures.ts";
@@ -203,6 +203,8 @@ function writeStill(
     ...still,
     ...(compare(clock, ZERO) !== 0 && { offset: formatTime(clock) }),
     time,
+    // Its code draws the frame as it was, also in the middle of an exit.
+    ...(clip.source.kind === "scene" && { sourceEnd: formatTime(sourceEndOf(state, clip)) }),
     ...(held && { properties: held }),
     ...(kept.length > 0 && { effects: Object.fromEntries(kept) }),
   });

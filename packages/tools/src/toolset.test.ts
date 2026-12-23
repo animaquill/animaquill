@@ -55,10 +55,10 @@ import type { Tool } from "./types.ts";
  * has it say how the timeline played, found assets by their tags, gave scene.add template and params,
  * made titles and captions one kind of clip with eight operations of their own, says when tools are
  * of use, how times are given, and that AGENTS.md holds the notes of the project, added aq_export,
- * which exports the video and looks it over, and has twelve templates for scenes. It took 86 297
- * (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
+ * which exports the video and looks it over, has twelve templates for scenes, and gave clips
+ * sourceEnd. It took 86 455 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 86_300;
+const MOST_CHARACTERS = 86_500;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

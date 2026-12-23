@@ -73,7 +73,14 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const cut = (text: string) => (text.length > MOST_TEXT ? `${text.slice(0, MOST_TEXT - 1)}…` : text);
 
 /** Fields that hold a time, which reads as one. */
-const TIMES: ReadonlySet<string> = new Set(["start", "duration", "offset", "end", "time"]);
+const TIMES: ReadonlySet<string> = new Set([
+  "start",
+  "duration",
+  "offset",
+  "sourceEnd",
+  "end",
+  "time",
+]);
 
 /** The path of the property a conflict is about, if it is one. */
 const propertyOf = (path: readonly string[]) => {
