@@ -34,17 +34,9 @@ import { SceneLayers } from "./scenes.ts";
 import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
 import { failureOf, FileArrivals, stillPictures, StillFailed } from "./still.ts";
-import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize } from "./look.ts";
-import type {
-  ColdClip,
-  FrameTiming,
-  FrameToEncode,
-  FromCompositor,
-  FullPicture,
-  LookLayerTexts,
-  LookMarkSpec,
-  ToCompositor,
-} from "./index.ts";
+import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize, SHEET_BAR } from "./look.ts";
+import type { ColdClip, FrameTiming, FrameToEncode, FromCompositor, FullPicture, LookLayerTexts, LookMarkSpec, ToCompositor, LookCheck, LookedCell } from "./index.ts";
+import { inkShows, isFlat, layersOfIssues, markMoving, measuredContrast, pictureIssues, placeTexts, type PageText, type PlacedText } from "@animaquill/core/look";
 
 /**
  * The compositor. It runs in a sandbox on a site of its own, where it can decode, draw and later
@@ -739,21 +731,160 @@ function drawMarks(
   painter.restore();
 }
 
-/** Where the text of the pages of the scenes on the picture is, right after it was painted. */
-async function textsOn(shown: RenderPlan, seconds: number): Promise<LookLayerTexts[]> {
+/** What the pages of the scenes on the picture say of their text, right after it was painted. */
+async function textsOn(
+  shown: RenderPlan,
+  seconds: number,
+  boxes = false,
+): Promise<LookLayerTexts[]> {
   const found: LookLayerTexts[] = [];
   for (const layer of shown.layers) {
     if (layer.source.kind !== "scene" || !showsAt(layer, seconds)) continue;
-    const texts = await scenes.textsOf(layer.id);
-    if (texts && texts.texts.length > 0) found.push({ layer: layer.id, ...texts });
+    const texts = await scenes.textsOf(layer.id, boxes);
+    if (texts && (texts.texts.length > 0 || texts.boxes)) found.push({ layer: layer.id, ...texts });
   }
   return found;
 }
 
+/** Whether a layer of its own lies over a part of the picture of another one. */
+function isUnderAnother(shown: RenderPlan, id: string, seconds: number): boolean {
+  const at = shown.layers.findIndex((layer) => layer.id === id);
+  return shown.layers.slice(at + 1).some((layer) => showsAt(layer, seconds));
+}
+
+/** The pixels of one moment of a look. */
+interface CellPixels {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The text of the scenes of a moment with how it stands out from what is behind it. */
+function withContrast(
+  shown: RenderPlan,
+  seconds: number,
+  found: readonly LookLayerTexts[],
+  { data, width, height }: CellPixels,
+): LookLayerTexts[] {
+  const view = viewMatrix(shown, seconds);
+  const placed = placeTexts(shown, seconds, found);
+  return found.map((each) => {
+    if (isUnderAnother(shown, each.layer, seconds)) return each;
+    const texts = each.texts.map((text, index): PageText => {
+      const place = placed.find((one) => one.layer === each.layer && one.index === index);
+      if (!place || place.unsure) return text;
+      const boxes = place.lines.map((line) => markRect(view, line));
+      const left = Math.max(0, Math.floor(Math.min(...boxes.map((box) => box.x))));
+      const top = Math.max(0, Math.floor(Math.min(...boxes.map((box) => box.y))));
+      const right = Math.min(width, Math.ceil(Math.max(...boxes.map((box) => box.x + box.width))));
+      const bottom = Math.min(
+        height,
+        Math.ceil(Math.max(...boxes.map((box) => box.y + box.height))),
+      );
+      if (right - left < 4 || bottom - top < 4) return text;
+      const part = new Uint8ClampedArray((right - left) * (bottom - top) * 4);
+      for (let y = top; y < bottom; y += 1) {
+        const from = (y * width + left) * 4;
+        part.set(data.subarray(from, from + (right - left) * 4), (y - top) * (right - left) * 4);
+      }
+      const contrast = measuredContrast(part, text.color, place.opacity);
+      return contrast === undefined ? text : { ...text, contrast };
+    });
+    return { ...each, texts };
+  });
+}
+
+/** Two texts on each other, of which one does not show, as under a card, are nothing wrong. */
+function withHidden(
+  shown: RenderPlan,
+  seconds: number,
+  found: readonly LookLayerTexts[],
+  { data, width, height }: CellPixels,
+): LookLayerTexts[] {
+  const view = viewMatrix(shown, seconds);
+  const hidden = new Set<string>();
+  const key = ({ layer, index }: PlacedText) => `${index}\n${layer}`;
+  const inPixels = (text: PlacedText) => ({
+    lines: text.lines.map((line) => markRect(view, line)),
+    color: text.said.color,
+  });
+  for (const issue of pictureIssues(placeTexts(shown, seconds, found), shown.stage)) {
+    if (issue.kind !== "overlap") continue;
+    const { text, other } = issue;
+    const one = inPixels(text);
+    const two = inPixels(other);
+    const shows = inkShows(data, width, height, one, two.lines);
+    const otherShows = inkShows(data, width, height, two, one.lines);
+    // The one behind, in another clip, has to be seen: the one before it can cover all of it.
+    if (shows === false || (text.layer !== other.layer && shows !== true)) hidden.add(key(text));
+    if (otherShows === false) hidden.add(key(other));
+    if (shows === undefined && otherShows === undefined) hidden.add(key(text));
+  }
+  if (hidden.size === 0) return [...found];
+  return found.map((each) => ({
+    ...each,
+    texts: each.texts.map((text, index) =>
+      hidden.has(`${index}\n${each.layer}`) ? { ...text, covered: true } : text,
+    ),
+  }));
+}
+
+/** How much later a look sees whether a text that looks wrong stays that way, in seconds. */
+const LATER = 0.2;
+/** Of the moments of one look, so many get looked at again. */
+const MOST_AGAIN = 4;
+
+/**
+ * Looks again, a moment later, at the scenes with something wrong with their text: what is on its
+ * way in or out says so by being elsewhere then. Only what stays is worth a word.
+ */
+async function lookAgain(
+  shown: RenderPlan,
+  moments: readonly { readonly seconds: number }[],
+  cells: LookedCell[],
+  check: LookCheck,
+): Promise<void> {
+  let again = 0;
+  for (const [index, { seconds }] of moments.entries()) {
+    const { texts } = cells[index] as LookedCell;
+    if (texts.length === 0) continue;
+    const layers = layersOfIssues(
+      pictureIssues(placeTexts(shown, seconds, texts), shown.stage, check),
+    );
+    if (layers.size === 0) continue;
+    again += 1;
+    const wanted = shown.layers.filter(({ id }) => layers.has(id));
+    const later = Math.min(...wanted.map(({ end }) => end)) - TIME_TOLERANCE * 2;
+    const at = seconds + LATER < later ? seconds + LATER : Math.max(0, seconds - LATER);
+    const after = new Map<string, readonly PageText[]>();
+    if (again <= MOST_AGAIN) {
+      loop.wanted = at;
+      scenes.follow(settledPlan, at, shown);
+      for (const { id } of wanted) {
+        try {
+          (await scenes.exactPicture(id)).release();
+          const said = await scenes.textsOf(id);
+          if (said) after.set(id, said.texts);
+        } catch {
+          // It does not say, so nothing is sure of it.
+        }
+      }
+    }
+    cells[index] = {
+      ...(cells[index] as LookedCell),
+      texts: texts.map((each) =>
+        layers.has(each.layer)
+          ? { ...each, texts: markMoving(each.texts, after.get(each.layer)) }
+          : each,
+      ),
+    };
+  }
+}
+
 /**
  * A picture for AI, see `LookSpec`: every moment painted as a still is, side by side, compared with
- * the picture before where there is one, the boxes and times drawn on it, and encoded. A moment
- * without a picture fails all of it.
+ * the picture before where there is one, the boxes drawn on it and the times under it, and encoded.
+ * A moment without a picture fails all of it.
  */
 async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promise<void> {
   const { request } = data;
@@ -763,7 +894,8 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
     if (!shown) throw new StillFailed({ reason: "failed", message: "No plan" });
     const size = { width: shown.width, height: shown.height };
     const across = Math.max(1, Math.min(data.columns, data.cells.length));
-    const sheet = sheetSize(data.cells.length, across, size);
+    const bar = data.cells.some(({ label }) => label !== undefined) ? SHEET_BAR : 0;
+    const sheet = sheetSize(data.cells.length, across, size, bar);
     const out = new OffscreenCanvas(sheet.width, sheet.height);
     const painter = out.getContext("2d", { willReadFrequently: true });
     if (!painter) throw new StillFailed({ reason: "failed", message: "No 2D context" });
@@ -771,17 +903,36 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
     painter.fillRect(0, 0, sheet.width, sheet.height);
     const places = data.cells.map((_, index) => ({
       x: (index % across) * (size.width + SHEET_GAP),
-      y: Math.floor(index / across) * (size.height + SHEET_GAP),
+      y: Math.floor(index / across) * (size.height + bar + SHEET_GAP),
       ...size,
     }));
-    const texts: LookLayerTexts[] = [];
-    for (const [index, each] of data.cells.entries()) {
+    const { check, motion = false } = data;
+    const cells: LookedCell[] = [];
+    let last: Uint8ClampedArray | undefined;
+    for (const [index, { seconds }] of data.cells.entries()) {
       cell = index;
-      await paintStill(each.seconds);
+      await paintStill(seconds);
       const place = places[index] as (typeof places)[number];
       painter.drawImage(canvas, place.x, place.y, place.width, place.height);
-      if (data.texts) texts.push(...(await textsOn(shown, each.seconds)));
+      let texts = data.texts || motion ? await textsOn(shown, seconds, motion) : [];
+      if (!check && !motion) {
+        cells.push({ texts });
+        continue;
+      }
+      const pixels = painter.getImageData(place.x, place.y, size.width, size.height);
+      if (check && texts.length > 0) {
+        texts = withContrast(shown, seconds, texts, pixels);
+        texts = withHidden(shown, seconds, texts, pixels);
+      }
+      const changed = last && diffPixels(last, pixels.data, size.width, size.height).ratio;
+      last = pixels.data;
+      cells.push({
+        texts,
+        ...(check && isFlat(pixels.data, size.width, size.height) && { flat: true }),
+        ...(changed !== undefined && { changed }),
+      });
     }
+    if (check) await lookAgain(shown, data.cells, cells, check);
     cell = 0;
     const clean = data.clean ? await encodeLook(out) : undefined;
     const lossless = data.lossless ? await out.convertToBlob({ type: "image/png" }) : undefined;
@@ -814,15 +965,10 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
       const place = places[index] as (typeof places)[number];
       drawMarks(painter, each.marks, viewMatrix(shown, each.seconds), place);
       if (each.label !== undefined) {
-        const tag = Math.max(12, Math.round(place.height * 0.07));
-        drawTag(
-          painter,
-          each.label,
-          place.x + tag / 2,
-          place.y + place.height - tag * 2,
-          tag,
-          "rgba(0,0,0,0.65)",
-        );
+        painter.fillStyle = "#fff";
+        painter.font = "600 15px system-ui, sans-serif";
+        painter.textBaseline = "middle";
+        painter.fillText(each.label, place.x + 6, place.y + place.height + bar / 2);
       }
     }
     const image = await encodeLook(out);
@@ -835,7 +981,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
       ...(clean && { clean }),
       ...(lossless && { lossless }),
       ...(diff && { diff }),
-      texts,
+      cells,
     });
   } catch (error) {
     console.warn("No look", error);

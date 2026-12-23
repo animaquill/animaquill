@@ -34,17 +34,21 @@ export function markRect(
 /** Room between the cells of an overview, in pixels. */
 export const SHEET_GAP = 4;
 
-/** How large an overview of `count` cells of a size is, `columns` wide. */
+/** How high the bar under each cell is that its time is printed on, in pixels: not on the picture. */
+export const SHEET_BAR = 22;
+
+/** How large an overview of `count` cells of a size is, `columns` wide, each over a bar. */
 export function sheetSize(
   count: number,
   columns: number,
   cell: { readonly width: number; readonly height: number },
+  bar = 0,
 ): { readonly width: number; readonly height: number; readonly rows: number } {
   const across = Math.max(1, Math.min(columns, count));
   const rows = Math.max(1, Math.ceil(count / across));
   return {
     width: across * cell.width + (across - 1) * SHEET_GAP,
-    height: rows * cell.height + (rows - 1) * SHEET_GAP,
+    height: rows * (cell.height + bar) + (rows - 1) * SHEET_GAP,
     rows,
   };
 }

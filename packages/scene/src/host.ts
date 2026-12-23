@@ -18,7 +18,7 @@ import {
   type SceneLoad,
   type ScenePicture,
   type SceneProblem,
-  type SceneText,
+  type SceneLook,
   type TimeBase,
   type ToScene,
 } from "./protocol.ts";
@@ -192,10 +192,7 @@ export class SceneHost {
   #handles = false;
   readonly #pending: PendingSeek[] = [];
   /** Who waits for the text of the page, by request. */
-  readonly #texts = new Map<
-    number,
-    (texts: { readonly texts: readonly SceneText[]; readonly more: boolean } | undefined) => void
-  >();
+  readonly #texts = new Map<number, (look: SceneLook | undefined) => void>();
   #textRequest = 0;
   readonly #problems = new Set<string>();
   #replays: TokenBucket;
@@ -343,25 +340,23 @@ export class SceneHost {
   }
 
   /**
-   * Where the text of the page in use is, on the frame it is on, see `SceneText`; nothing where it
-   * has no page or does not answer within `TEXTS_WAIT_MS`.
+   * What text the page in use shows, on the frame it is on, see `SceneText`, and with `boxes` where
+   * its elements are; nothing where it has no page or does not answer within `TEXTS_WAIT_MS`.
    */
-  texts(): Promise<{ readonly texts: readonly SceneText[]; readonly more: boolean } | undefined> {
+  texts(boxes = false): Promise<SceneLook | undefined> {
     const frame = this.#current;
     if (!frame) return Promise.resolve(undefined);
     this.#textRequest += 1;
     const request = this.#textRequest;
     return new Promise((done) => {
       const timer = setTimeout(() => finish(undefined), TEXTS_WAIT_MS);
-      const finish = (
-        texts: { readonly texts: readonly SceneText[]; readonly more: boolean } | undefined,
-      ) => {
+      const finish = (look: SceneLook | undefined) => {
         clearTimeout(timer);
         this.#texts.delete(request);
-        done(texts);
+        done(look);
       };
       this.#texts.set(request, finish);
-      this.#send(frame, { type: "texts", request });
+      this.#send(frame, { type: "texts", request, ...(boxes && { boxes }) });
     });
   }
 
@@ -547,7 +542,8 @@ export class SceneHost {
         break;
       case "texts":
         if (frame === this.#current) {
-          this.#texts.get(message.request)?.({ texts: message.texts, more: message.more });
+          const { texts, more, boxes } = message;
+          this.#texts.get(message.request)?.({ texts, more, ...(boxes && { boxes }) });
         }
         break;
       case "pong":

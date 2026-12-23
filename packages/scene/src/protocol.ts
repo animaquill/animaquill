@@ -211,27 +211,76 @@ export type ToScene =
    * while the scene stands still, or stop doing that. Answered by `handles`.
    */
   | { readonly type: "handles"; readonly on: boolean }
-  /** Say where the text of the page is, on the frame it is on now. Answered by `texts`. */
-  | { readonly type: "texts"; readonly request: number }
   /**
    * Its pictures have this many pixels for a unit of the world from now on, see `SceneLoad.capture`.
    * The frame it is on is captured again. None of the project's code runs for that, and nothing is
    * laid out again. Answered by a `frame` of that size.
    */
   | { readonly type: "resolution"; readonly capture: number }
+  /**
+   * Say what text the page shows, on the frame it is on now, and with `boxes` where its elements
+   * are, too. Answered by `texts`.
+   */
+  | { readonly type: "texts"; readonly request: number; readonly boxes?: boolean }
   | { readonly type: "ping"; readonly nonce: number };
 
-/** A piece of text the page of a scene shows: its words, and its box in CSS pixels of the page. */
-export interface SceneText {
-  readonly text: string;
+/** A box in CSS pixels of the page of a scene. */
+export interface SceneRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
+/**
+ * A block of text the page of a scene shows: its words, with those of the elements in its lines, the
+ * box of them, and what is needed to tell what is wrong with it. What a scene does not say of a text
+ * is not known.
+ */
+export interface SceneText extends SceneRect {
+  readonly text: string;
+  /** What to look for in its code: `#title`, `.caption` or the tag. */
+  readonly name?: string;
+  /** How large its letters are drawn, in CSS pixels, with what scales them. */
+  readonly size?: number;
+  /** With that of everything it is in, 0 to 1. */
+  readonly opacity?: number;
+  /** Red, green and blue to 255, alpha to 1, as its style has it. */
+  readonly color?: readonly [red: number, green: number, blue: number, alpha: number];
+  /** About where the letters of its first lines are, without the room above and below them. */
+  readonly lines?: readonly SceneRect[];
+  /** The share of a line that does not show, and which element cuts it off: the page, without one. */
+  readonly cut?: { readonly share: number; readonly by?: string };
+  /** Where it is or how it looks says little: letters are still coming in, it is turned, masked, or decoration. */
+  readonly loose?: boolean;
+  /** Something with a surface of its own lies over it. */
+  readonly covered?: boolean;
+  /** The fonts it names, where the browser has not one of them. */
+  readonly fonts?: readonly string[];
+}
+
+/** Where an element of the page of a scene is, for telling how it moves. */
+export interface SceneBox extends SceneRect {
+  readonly name: string;
+  readonly opacity: number;
+  /** Which of the boxes before it the element is in. */
+  readonly within?: number;
+  /** It has no size of its own. */
+  readonly empty?: boolean;
+}
+
+/** What a scene says of the frame it is on, see `texts`. */
+export interface SceneLook {
+  readonly texts: readonly SceneText[];
+  /** It had more than `TEXT_LIMITS.count`. */
+  readonly more: boolean;
+  readonly boxes?: readonly SceneBox[];
+}
+
 /** How much a scene tells of its text: a few elements with their first words. */
-export const TEXT_LIMITS = { count: 30, characters: 120 } as const;
+export const TEXT_LIMITS = { count: 30, characters: 120, lines: 4 } as const;
+/** Of how many elements a scene says where they are. */
+export const BOX_LIMIT = 50;
 
 /** Something a scene wants people to know about, with what it knows of the place. */
 export interface SceneProblem {
@@ -309,14 +358,8 @@ export type FromScene =
    * data, which the editor reads with `readHandles`.
    */
   | { readonly type: "handles"; readonly frame: number; readonly handles: unknown }
-  /** Where the text of the page is, see `texts`. Only ever data, checked by `readFromScene`. */
-  | {
-      readonly type: "texts";
-      readonly request: number;
-      readonly texts: readonly SceneText[];
-      /** It had more than `TEXT_LIMITS.count`. */
-      readonly more: boolean;
-    }
+  /** What text the page shows, see `texts`. Only ever data, checked by `readFromScene`. */
+  | ({ readonly type: "texts"; readonly request: number } & SceneLook)
   | { readonly type: "pong"; readonly nonce: number };
 
 /** Whether a message is about what a scene registered, which is the one that can be large. */
@@ -374,6 +417,88 @@ export function readPicture(data: unknown): ScenePicture | "malformed" | undefin
   const isPicture = typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap;
   if (keys.length !== 3 || position === undefined || !isPicture) return "malformed";
   return { frame: position, image };
+}
+
+const recordOf = (value: unknown) =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+
+function readRect(item: Record<string, unknown>): SceneRect | undefined {
+  const x = number(item.x);
+  const y = number(item.y);
+  const width = number(item.width);
+  const height = number(item.height);
+  if (x === undefined || y === undefined) return undefined;
+  if (width === undefined || height === undefined || width < 0 || height < 0) return undefined;
+  return { x, y, width, height };
+}
+
+const shareOf = (value: unknown) => {
+  const share = number(value);
+  return share === undefined ? undefined : Math.min(Math.max(share, 0), 1);
+};
+
+function readColor(value: unknown): SceneText["color"] {
+  if (!Array.isArray(value) || value.length !== 4) return undefined;
+  const parts = value.map(number);
+  if (parts.some((part) => part === undefined || part < 0 || part > 255)) return undefined;
+  return parts as unknown as SceneText["color"];
+}
+
+/** A text as a scene says it: without words and a place it is none, anything else may be missing. */
+function readText(value: unknown): SceneText[] {
+  const item = recordOf(value);
+  const words = item && text(item.text, TEXT_LIMITS.characters);
+  const rect = item && readRect(item);
+  if (!item || !words || !rect) return [];
+  const size = number(item.size);
+  const opacity = shareOf(item.opacity);
+  const name = text(item.name, 60);
+  const color = readColor(item.color);
+  const cut = recordOf(item.cut);
+  const cutShare = shareOf(cut?.share);
+  const cutBy = text(cut?.by, 60);
+  const lines = Array.isArray(item.lines)
+    ? item.lines.slice(0, TEXT_LIMITS.lines).flatMap((line: unknown) => {
+        const found = recordOf(line);
+        const box = found && readRect(found);
+        return box ? [box] : [];
+      })
+    : undefined;
+  const fonts = Array.isArray(item.fonts)
+    ? item.fonts.slice(0, 4).flatMap((font: unknown) => text(font, 60) ?? [])
+    : undefined;
+  return [
+    {
+      text: words,
+      ...rect,
+      ...(name && { name }),
+      ...(size !== undefined && size >= 0 && { size }),
+      ...(opacity !== undefined && { opacity }),
+      ...(color && { color }),
+      ...(lines && { lines }),
+      ...(cutShare !== undefined && { cut: { share: cutShare, ...(cutBy && { by: cutBy }) } }),
+      ...(item.loose === true && { loose: true }),
+      ...(item.covered === true && { covered: true }),
+      ...(fonts && fonts.length > 0 && { fonts }),
+    },
+  ];
+}
+
+function readBox(value: unknown, index: number): SceneBox[] {
+  const item = recordOf(value);
+  const rect = item && readRect(item);
+  const name = item && text(item.name, 70);
+  if (!item || !rect || !name) return [];
+  const within = count(item.within);
+  return [
+    {
+      ...rect,
+      name,
+      opacity: shareOf(item.opacity) ?? 1,
+      ...(within !== undefined && within < index && { within }),
+      ...(item.empty === true && { empty: true }),
+    },
+  ];
 }
 
 /**
@@ -441,23 +566,16 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
     case "texts": {
       const request = count(message.request);
       if (request === undefined || !Array.isArray(message.texts)) return undefined;
-      const texts = message.texts.slice(0, TEXT_LIMITS.count).flatMap((value: unknown) => {
-        if (typeof value !== "object" || value === null) return [];
-        const item = value as Record<string, unknown>;
-        const words = text(item.text, TEXT_LIMITS.characters);
-        const x = number(item.x);
-        const y = number(item.y);
-        const width = number(item.width);
-        const height = number(item.height);
-        if (!words || x === undefined || y === undefined) return [];
-        if (width === undefined || height === undefined || width < 0 || height < 0) return [];
-        return [{ text: words, x, y, width, height }];
-      });
+      const texts = message.texts.slice(0, TEXT_LIMITS.count).flatMap(readText);
+      const given = Array.isArray(message.boxes) ? message.boxes.slice(0, BOX_LIMIT) : undefined;
+      const boxes = given?.flatMap(readBox);
       return {
         type: "texts",
         request,
         texts,
         more: message.more === true || message.texts.length > TEXT_LIMITS.count,
+        // Boxes say which of the ones before them they are in: one that is none makes that wrong.
+        ...(boxes && boxes.length === given?.length && { boxes }),
       };
     }
     case "pong": {

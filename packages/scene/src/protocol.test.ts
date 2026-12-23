@@ -194,4 +194,35 @@ describe("the text a scene says it shows", () => {
     expect((cut as unknown as { texts: unknown[] }).texts).toHaveLength(TEXT_LIMITS.count);
     expect(readFromScene({ type: "texts", request: -1, texts: [] })).toBeUndefined();
   });
+
+  it("keeps how a text looks, and drops what no page measures", () => {
+    const text = { text: "字", x: 0, y: 0, width: 10, height: 10 };
+    const read = readFromScene({
+      type: "texts",
+      request: 1,
+      texts: [
+        {
+          ...text,
+          name: "h1#title",
+          size: 14,
+          opacity: 0.5,
+          color: [1, 2, 3, 1],
+          lines: [{ x: 0, y: 0, width: 5, height: 5 }],
+          cut: { share: 0.4, by: "div.card" },
+          fonts: ["Nope"],
+        },
+        { ...text, size: Number.POSITIVE_INFINITY, color: "red", lines: "x", cut: 3, fonts: 4 },
+      ],
+      more: false,
+    }) as unknown as { texts: object[] };
+    expect(read.texts[0]).toMatchObject({
+      name: "h1#title",
+      size: 14,
+      opacity: 0.5,
+      color: [1, 2, 3, 1],
+      cut: { share: 0.4, by: "div.card" },
+      fonts: ["Nope"],
+    });
+    expect(read.texts[1]).toEqual(text);
+  });
 });

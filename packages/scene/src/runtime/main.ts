@@ -4,13 +4,7 @@ import { MESSAGE_RULES, weightOf } from "../budget.ts";
 import { startCapture, type Capture } from "./capture.ts";
 import { loadProject, type LoadedProject } from "../loader/project.ts";
 import { pathOfVirtual } from "../loader/paths.ts";
-import {
-  pixelSizeOf,
-  RUNTIME_VERSION,
-  type FromScene,
-  type SceneLoad,
-  type ToScene,
-} from "../protocol.ts";
+import { pixelSizeOf, RUNTIME_VERSION, type FromScene, type SceneLoad, type ToScene, type SceneLook } from "../protocol.ts";
 import { AnimationClock } from "./animations.ts";
 import { ClipValues, CodeObjects, SceneParams } from "./content.ts";
 import { ObjectPlaces } from "./places.ts";
@@ -29,7 +23,7 @@ import {
   stageStyle,
   warnAboutTopLayer,
 } from "./stage.ts";
-import { measureTexts } from "./texts.ts";
+import { measureTexts, measureBoxes } from "./texts.ts";
 import { installTime, realTime } from "./time.ts";
 import { Transport } from "./transport.ts";
 
@@ -393,12 +387,16 @@ function onMessage(event: MessageEvent<ToScene>): void {
       break;
     case "texts": {
       // What the page laid out for the frame it is on: nothing of it runs for this.
-      let measured: ReturnType<typeof measureTexts> = { texts: [], more: false };
+      let measured: SceneLook = { texts: [], more: false };
       try {
         measured = measureTexts();
+        if (data.boxes) measured = { ...measured, boxes: measureBoxes() };
       } catch (error) {
         reportError(error);
       }
+      // One message that weighs too much would stop the scene.
+      if (weightOf(measured, HANDLES_BYTES) > HANDLES_BYTES)
+        measured = { texts: measured.texts.slice(0, 8), more: true };
       send({ type: "texts", request: data.request, ...measured });
       break;
     }

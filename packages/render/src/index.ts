@@ -1,5 +1,7 @@
 import type { Channel, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
+import type { Channel, Insets, PageText, RenderLayer, RenderPlan } from "@animaquill/core";
 import type {
+  SceneBox,
   SceneFailure,
   ScenePhase,
   SceneProblem,
@@ -12,6 +14,15 @@ export { comesUpAfter, showsAt } from "./cursor.ts";
 export { layerWith, type LayerChanges } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
 export { DIFF_THRESHOLD, SHEET_GAP, diffPixels, diffPicture, markRect, sheetSize } from "./look.ts";
+export {
+  DIFF_THRESHOLD,
+  diffPixels,
+  diffPicture,
+  markRect,
+  sheetSize,
+  SHEET_BAR,
+  SHEET_GAP,
+} from "./look.ts";
 
 /**
  * How many pixels of a corner of the compositor scenes share. A scene that has no pixel of its own on
@@ -138,8 +149,17 @@ export interface LookMarkSpec {
 /** One moment of a look, with what to draw on it and, in an overview, the time to print. */
 export interface LookCell {
   readonly seconds: number;
+  /** Printed on a bar under the cell. */
   readonly label?: string;
   readonly marks: readonly LookMarkSpec[];
+}
+
+/** What a look watches out for on each moment, see `pictureIssues` of the core. */
+export interface LookCheck {
+  /** How far text has to stay from the edges, in world units; nothing where it may go anywhere. */
+  readonly safe?: Insets;
+  /** The insets count as they are, not only text that is almost at the edge. */
+  readonly strict?: boolean;
 }
 
 /**
@@ -149,8 +169,15 @@ export interface LookCell {
 export interface LookSpec {
   readonly cells: readonly LookCell[];
   readonly columns: number;
-  /** Measure the text of the scenes on the picture, of one moment. */
+  /** Measure the text of the scenes on the picture, of each moment. */
   readonly texts: boolean;
+  /**
+   * Work out what tells whether something is wrong with it: how the text stands out from what is
+   * behind it, whether what looks wrong is only on its way, whether there is anything on it at all.
+   */
+  readonly check?: LookCheck;
+  /** How things move: where the elements of the pages are, and how much of each moment differs. */
+  readonly motion?: boolean;
   /** The picture as it was, as PNG of the same size: what differs comes back, with a picture of it. */
   readonly base?: Blob;
   /** Also the picture without its boxes. */
@@ -159,17 +186,22 @@ export interface LookSpec {
   readonly lossless?: boolean;
 }
 
-/** The text of the page of a scene on a picture of a look, see `SceneText` of the scenes. */
+/** The text of the page of a scene on a moment of a look, see `SceneText` of the scenes. */
 export interface LookLayerTexts {
   readonly layer: string;
-  readonly texts: readonly {
-    readonly text: string;
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  }[];
+  readonly texts: readonly PageText[];
   readonly more: boolean;
+  /** Where its elements are, where the look asked for how things move. */
+  readonly boxes?: readonly SceneBox[];
+}
+
+/** What a look came to for one of its moments. */
+export interface LookedCell {
+  readonly texts: readonly LookLayerTexts[];
+  /** It is one color or a smooth gradient, with nothing on it. */
+  readonly flat?: boolean;
+  /** The share of its pixels that differ from the moment before it in the look. */
+  readonly changed?: number;
 }
 
 /** What a look came to. */
@@ -191,7 +223,8 @@ export interface LookResult {
       readonly height: number;
     };
   };
-  readonly texts: readonly LookLayerTexts[];
+  /** One for each of its moments. */
+  readonly cells: readonly LookedCell[];
 }
 
 /**

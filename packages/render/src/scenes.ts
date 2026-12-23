@@ -16,7 +16,7 @@ import {
   type SceneHostOptions,
   type SceneHostState,
   type SceneProblem,
-  type SceneText,
+  type SceneLook,
   type SceneView,
   type TimeBase,
 } from "@animaquill/scene";
@@ -440,11 +440,9 @@ export class SceneLayers {
    * Where the text of the page of a layer is, on the frame it is on: right after `exactPicture`, the
    * frame of the picture. Nothing where it has no page or does not say.
    */
-  textsOf(
-    layer: string,
-  ): Promise<{ readonly texts: readonly SceneText[]; readonly more: boolean } | undefined> {
+  textsOf(layer: string, boxes = false): Promise<SceneLook | undefined> {
     const host = this.#entries.get(layer)?.current?.host;
-    return host?.texts ? host.texts() : Promise.resolve(undefined);
+    return host?.texts ? host.texts(boxes) : Promise.resolve(undefined);
   }
 
   /** Whether a layer has no picture and is not going to get one for now. */
