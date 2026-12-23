@@ -1307,6 +1307,9 @@ export class Workbench {
           }),
       },
     });
+    const showTyped = () => this.typing.showTyped(this.captions.typed);
+    this.captions.subscribeTyped(showTyped);
+    this.captions.subscribe(showTyped);
     this.hands = new Hands(
       [
         () => this.typing.heldObjects,
@@ -3921,6 +3924,7 @@ export class Workbench {
 
   async save(): Promise<void> {
     if (!(await this.typing.settle())) return;
+    this.captions.commit({ leaving: false });
     // A number that is still being typed is part of what people mean to save.
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
       if (document.activeElement.matches('[role="spinbutton"]')) document.activeElement.blur();

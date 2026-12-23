@@ -458,4 +458,18 @@ describe("nothing typed goes away", () => {
     expect(after.getSnapshot()).toMatchObject({ text: "一二", clash: "三" });
     expect(sourceOf("t")?.["text"]).toBe("三");
   });
+
+  it("shows what people type into a text somewhere else, and writes nothing of it", async () => {
+    const { add, typing, store } = await setup();
+    add("one", { text: "原来的", emphasis: ["来"] });
+    const before = store.getState();
+    typing.showTyped({ clip: "one", text: "改来改去", second: "" });
+    expect(typing.getTyped().get("one")?.content).toEqual({ text: "改来改去", emphasis: ["来"] });
+    expect(typing.getSnapshot()).toBeUndefined();
+    typing.showTyped({ clip: "gone", text: "没有这条", second: "" });
+    expect(typing.getTyped().size).toBe(0);
+    typing.showTyped(undefined);
+    expect(typing.getTyped().size).toBe(0);
+    expect(store.getState()).toBe(before);
+  });
 });

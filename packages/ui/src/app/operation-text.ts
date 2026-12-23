@@ -6,8 +6,8 @@ import type { Operation } from "../workbench/operations.ts";
 /** Commands that change properties, which an operation is named after the property for. */
 const PROPERTY_COMMANDS = new Set(["property.edit", "clip.setProperty", "clip.clearProperty"]);
 
-/** Commands that come along with what people asked for, as a font does, and do not name it. */
-const ALONG = new Set(["track.add", "asset.add"]);
+/** Commands that come along with what people asked for, as a font or what was typed before a cut does, and do not name it. */
+const ALONG = new Set(["track.add", "asset.add", "caption.update"]);
 
 /** Commands for code, which go after the fonts it uses: `asset.add` is not what people did then. */
 const CODE_COMMANDS = new Set(["scene.add", "scene.update", "file.write"]);

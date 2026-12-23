@@ -185,6 +185,14 @@ export class CaptionEditor {
   /** Hears of every character, which the list as a whole does not have to. */
   subscribeTyped = this.#typed.subscribe;
 
+  /** What people are typing into a caption of the project, to show it before it is written. */
+  get typed():
+    { readonly clip: string; readonly text: string; readonly second: string } | undefined {
+    const draft = this.#draft;
+    if (!draft || this.#fresh.some(({ id }) => id === draft.id)) return undefined;
+    return { clip: draft.id, text: draft.text, second: draft.second };
+  }
+
   /** What a row says, with what people are typing in it. */
   textsOf = (row: CaptionRow): CaptionTexts => (this.#draft?.id === row.id ? this.#draft : row);
 
@@ -630,6 +638,10 @@ export class CaptionEditor {
         : this.#session.store?.getState().timelines[timeline]?.clips[id];
     if (clip) this.#track = clip.track;
     this.#active = id;
+    this.#refresh();
+    const row = this.#rowOf(id);
+    // What people are about to change is what they want to see.
+    if (row && !this.#timeline.getSnapshot().playing) this.#show(row);
     this.#go(id, this.#snapshot.locked ? undefined : "text", caret);
   }
 

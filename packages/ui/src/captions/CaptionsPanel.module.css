@@ -75,6 +75,19 @@
   min-width: 0;
 }
 
+/* What belongs together stands together, and only the way out is at the end. */
+.shift .pair {
+  flex: 0 1 auto;
+}
+
+.shift .pair:last-child {
+  flex: 1 1 auto;
+}
+
+.shift button:last-child {
+  margin-left: auto;
+}
+
 .found {
   flex: none;
   min-width: 44px;
@@ -145,7 +158,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  left: 3px;
   width: 2px;
   content: "";
   background: var(--aq-now);

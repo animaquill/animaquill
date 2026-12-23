@@ -40,7 +40,7 @@ export function ShiftBar({
   };
   return (
     <div
-      className={styles.bar}
+      className={`${styles.bar} ${styles.shift}`}
       role="group"
       aria-label={t("captions.shift.title")}
       onKeyDown={onKeyDown}

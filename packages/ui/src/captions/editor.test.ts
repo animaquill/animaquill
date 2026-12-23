@@ -395,4 +395,37 @@ describe("following the timeline", () => {
     expect(captions.getSnapshot()).toMatchObject({ track, active: ids[0], goal: { id: ids[0] } });
     expect(store.getState().timelines["main"]?.tracks[track]).toBeDefined();
   });
+
+  it("says what is being typed for as long as it is not written", async () => {
+    const { add, captions, row, type, settle } = world;
+    add(["0", "1", "一"], ["1", "2", "二"]);
+    const heard: (string | undefined)[] = [];
+    const hear = () => {
+      const now = captions.typed?.text;
+      if (now !== heard.at(-1)) heard.push(now);
+    };
+    captions.subscribe(hear);
+    captions.subscribeTyped(hear);
+    captions.enter(row(0), false);
+    type("一条");
+    captions.commit();
+    await settle();
+    // Typed and taken back: there is nothing to write, and nothing left to show.
+    type("一");
+    captions.commit();
+    expect(heard).toEqual(["一条", undefined, "一", undefined]);
+  });
+
+  it("goes to the caption that is opened from the timeline, and shows it", () => {
+    const { add, captions, timeline, row } = world;
+    add(["0", "1", "一"], ["1", "2", "二"], ["2", "3", "三"]);
+    captions.open(row(2));
+    expect(captions.getSnapshot()).toMatchObject({ active: row(2), goal: { field: "text" } });
+    expect(captions.current).toBe(row(2));
+    // Already in sight, the playhead stays where it is.
+    timeline.goTo(timeline.frame + 5);
+    const { frame } = timeline;
+    captions.open(row(2));
+    expect(timeline.frame).toBe(frame);
+  });
 });

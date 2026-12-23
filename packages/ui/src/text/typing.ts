@@ -41,6 +41,9 @@ export interface Words {
   readonly emphasis: readonly string[];
 }
 
+/** A clip and what people have it say meanwhile. */
+export type ElsewhereTyped = Pick<Words, "text" | "second"> & { readonly clip: string };
+
 /** One of the two texts of a clip. */
 type Field = "text" | "second";
 
@@ -227,6 +230,8 @@ export class TextTyping {
   #trying: { readonly emphasis: readonly string[]; readonly values: Values } | undefined;
   /** Texts on their way into the project, which go on showing as typed until they are there. */
   readonly #going = new Map<string, Typed>();
+  /** What people type into a text somewhere else, see `showTyped`. */
+  #elsewhere: ElsewhereTyped | undefined;
   #waiting: Promise<unknown> = Promise.resolve();
   #typed: TypedTexts = NOTHING_TYPED;
   #store: ProjectStore | undefined;
@@ -255,6 +260,16 @@ export class TextTyping {
 
   /** What shows in place of the texts of the project, see `withTyped`. */
   getTyped = (): TypedTexts => this.#typed;
+
+  /**
+   * What people type into a text somewhere else, as in the list of captions, shows on the picture
+   * and the timeline the same way. Who has it writes it. Nothing once they are done.
+   */
+  showTyped(typed: ElsewhereTyped | undefined): void {
+    if (deepEqual(typed, this.#elsewhere)) return;
+    this.#elsewhere = typed;
+    this.#changed();
+  }
 
   /** AI waits until people are done with a text. */
   get heldObjects(): readonly ObjectRef[] {
@@ -847,6 +862,16 @@ export class TextTyping {
     const now = this.#now;
     this.#remember();
     const typed = new Map(this.#going);
+    const other = this.#elsewhere;
+    const theirs = other && textOf(this.#sources.timeline.model?.boxes.get(other.clip)?.clip);
+    if (other && theirs && now?.state.clip !== other.clip) {
+      const source = theirs.source as TextSource;
+      const { text, second } = other;
+      const content = contentOf({ text, second, emphasis: source.emphasis ?? [] }, source);
+      const before = this.#typed.get(other.clip);
+      const same = before && deepEqual(before.content, content);
+      typed.set(other.clip, same ? before : { content, values: NO_VALUES });
+    }
     if (now) {
       const values = this.#trying?.values ?? now.values;
       const emphasis = this.#trying?.emphasis ?? now.state.emphasis;
