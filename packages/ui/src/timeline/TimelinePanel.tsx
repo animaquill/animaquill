@@ -990,7 +990,13 @@ function Surface({
     // Where the preview showed it, snapped as it was.
     const place = editor.dropPlaceAt(pointerOf(event, event.currentTarget));
     editor.showDrop(undefined);
+    const picks = mediaDrag.current();
     mediaDrag.end();
+    if (picks.length > 0) {
+      editor.addSeveral(picks, place);
+      return;
+    }
+    // From another window, which only says what it is.
     const dragged = event.dataTransfer.getData(ASSET_DRAG_TYPE);
     if (dragged) {
       const part = event.dataTransfer.getData(ASSET_PART_DRAG_TYPE);
@@ -1009,7 +1015,10 @@ function Surface({
       return;
     }
     void workbench.importDropped(event.dataTransfer).then((ids) => {
-      for (const id of ids) editor.addAsset(id, place);
+      editor.addSeveral(
+        ids.map((id) => ({ kind: "asset", id })),
+        place,
+      );
     });
   };
 

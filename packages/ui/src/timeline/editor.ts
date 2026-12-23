@@ -261,6 +261,8 @@ export interface MediaPick {
   readonly id: string;
   /** Only the picture or only the sound of a video with sound, which then is one clip, unlinked. */
   readonly only?: "video" | "audio";
+  /** Only this much of a file, in its own seconds, as marked where its details are. */
+  readonly range?: { readonly from: number; readonly to: number };
 }
 
 /** Where something went on the timeline, for saying so. */
@@ -289,8 +291,15 @@ interface MediaWhat {
   readonly duration: Rational;
   readonly name?: string;
   readonly properties?: Readonly<Record<string, number>>;
+  /** Where in its file it starts, when it is not at the beginning. */
+  readonly offset?: Rational;
   /** Commands that go first in the same step, such as adding the scene it shows. */
   readonly before: readonly CommandCall[];
+  /**
+   * Several things as one block, one after the other: then `parts` are only the kinds of tracks it
+   * takes and `duration` is that of all of them.
+   */
+  readonly pieces?: readonly MediaWhat[];
 }
 
 /**
@@ -2896,6 +2905,30 @@ export class TimelineEditor implements TouchTarget {
     return this.#putMedia(model, what, place ?? "free");
   }
 
+  /**
+   * Puts several things on the timeline one after the other, in one step, as `addMedia` does with
+   * one: they go to the same place together, in the order given.
+   */
+  addSeveral(picks: readonly MediaPick[], place?: DropPlace): MediaAdded | undefined {
+    const { model } = this;
+    const what = model && this.#severalOf(model, picks);
+    if (!model || !what) return undefined;
+    return this.#putMedia(model, what, place ?? "free");
+  }
+
+  #severalOf(model: TimelineModel, picks: readonly MediaPick[]): MediaWhat | undefined {
+    const pieces = picks.flatMap((pick) => this.#mediaOf(model, pick, []) ?? []);
+    const [first, second] = pieces;
+    if (!first || !second) return first;
+    const kinds = new Map(pieces.flatMap(({ parts }) => parts.map((part) => [part.kind, part])));
+    return {
+      parts: [...kinds.values()],
+      duration: pieces.map(({ duration }) => duration).reduce(add),
+      before: [],
+      pieces,
+    };
+  }
+
   /** What is chosen in the assets tab, which `,` and `.` put on the timeline. */
   #chosenMedia: MediaPick | undefined;
 
@@ -2982,7 +3015,11 @@ export class TimelineEditor implements TouchTarget {
   }
 
   /** What putting something on the timeline makes: its clips, how long, and what comes first. */
-  #mediaOf(model: TimelineModel, pick: MediaPick, before: readonly CommandCall[]) {
+  #mediaOf(
+    model: TimelineModel,
+    pick: MediaPick,
+    before: readonly CommandCall[],
+  ): MediaWhat | undefined {
     const state = this.#store?.getState();
     if (!state) return undefined;
     if (pick.kind === "scene") {
@@ -2997,7 +3034,15 @@ export class TimelineEditor implements TouchTarget {
     if (!asset) return undefined;
     const known = asset.info?.duration;
     const frames = known ? Math.floor(toSeconds(parseTime(known)) * model.rate.fps) : 0;
-    const duration = frames > 0 ? frameTime(frames, model.rate) : this.#newClipDuration(model);
+    // What is marked of it, on whole frames and at least one of them.
+    const { range } = pick;
+    const from =
+      range && frames > 0 ? Math.min(Math.max(frameAt(range.from, model.rate), 0), frames - 1) : 0;
+    const to =
+      range && frames > 0
+        ? Math.min(Math.max(frameAt(range.to, model.rate), from + 1), frames)
+        : frames;
+    const duration = frames > 0 ? frameTime(to - from, model.rate) : this.#newClipDuration(model);
     const media = { asset: pick.id };
     const all: MediaPart[] = [
       ...(asset.kind === "audio"
@@ -3016,7 +3061,13 @@ export class TimelineEditor implements TouchTarget {
     ];
     const only = all.filter(({ kind }) => kind === pick.only);
     const parts = only.length > 0 ? only : all;
-    return { parts, duration, before, ...(asset.name === undefined ? {} : { name: asset.name }) };
+    return {
+      parts,
+      duration,
+      before,
+      ...(from > 0 && { offset: frameTime(from, model.rate) }),
+      ...(asset.name === undefined ? {} : { name: asset.name }),
+    };
   }
 
   #codeMedia(
@@ -3162,11 +3213,12 @@ export class TimelineEditor implements TouchTarget {
   /** Puts it where `#planMedia` says, in one step, selects what it made and says where it went. */
   #putMedia(model: TimelineModel, what: MediaWhat, where: MediaWhere): MediaAdded | undefined {
     const plan = this.#planMedia(model, what, where);
-    const link = plan.parts.length > 1 ? { link: newId("link") } : {};
     const trackCalls: CommandCall[] = [];
     const ids: string[] = [];
     const tracks: MediaAdded["tracks"][number][] = [];
-    const calls = plan.parts.map(({ kind, source, loop, row, beside }): CommandCall => {
+    /** The track each part goes on, by its kind. */
+    const trackOf = new Map<MediaPart["kind"], string>();
+    for (const { kind, row, beside } of plan.parts) {
       let track = beside ? undefined : row?.id;
       if (!track) {
         track = newId("track");
@@ -3181,24 +3233,35 @@ export class TimelineEditor implements TouchTarget {
       } else if (row) {
         tracks.push({ kind, number: row.number, ...nameOf(row) });
       }
-      const id = newId("clip");
-      ids.push(id);
-      return {
-        type: "clip.add",
-        params: {
-          timeline: model.id,
-          track,
-          id,
-          ...(what.name === undefined ? {} : { name: what.name }),
-          start: formatTime(plan.at),
-          duration: formatTime(plan.duration),
-          source,
-          ...(loop && { loop }),
-          ...(what.properties && { properties: what.properties }),
-          ...link,
-          ...(plan.mode === "overwrite" ? { overlap: "overwrite" } : {}),
-        },
-      };
+      trackOf.set(kind, track);
+    }
+    let start = plan.at;
+    const calls = (what.pieces ?? [what]).flatMap((piece): CommandCall[] => {
+      const link = piece.parts.length > 1 ? { link: newId("link") } : {};
+      const duration = what.pieces ? piece.duration : plan.duration;
+      const at = start;
+      start = add(start, duration);
+      return piece.parts.map(({ kind, source, loop }) => {
+        const id = newId("clip");
+        ids.push(id);
+        return {
+          type: "clip.add",
+          params: {
+            timeline: model.id,
+            track: trackOf.get(kind) as string,
+            id,
+            ...(piece.name === undefined ? {} : { name: piece.name }),
+            start: formatTime(at),
+            duration: formatTime(duration),
+            ...(piece.offset && { offset: formatTime(piece.offset) }),
+            source,
+            ...(loop && { loop }),
+            ...(piece.properties && { properties: piece.properties }),
+            ...link,
+            ...(plan.mode === "overwrite" ? { overlap: "overwrite" } : {}),
+          },
+        };
+      });
     });
     // Going in, the picture and the sound make room once, together.
     const end = add(plan.at, plan.duration);
@@ -3218,10 +3281,10 @@ export class TimelineEditor implements TouchTarget {
    * is, the clips it would make show where they would land: on which track or a new one, as long as
    * they are, snapped, with what they would overwrite. Files from the computer show the moment.
    */
-  showDrop(pointer: Pointer | undefined, pick?: MediaPick): void {
+  showDrop(pointer: Pointer | undefined, picks: readonly MediaPick[] = []): void {
     const { model } = this;
     if (!model) return;
-    const what = pointer && pick ? this.#mediaOf(model, pick, []) : undefined;
+    const what = pointer && this.#severalOf(model, picks);
     if (pointer && what) {
       const plan = this.#planMedia(model, what, this.dropPlaceAt(pointer));
       const from = toSeconds(plan.at);
@@ -3229,8 +3292,8 @@ export class TimelineEditor implements TouchTarget {
       const covered: CoveredSpan[] = [];
       const rows = new Set(this.#rippleTracks(model));
       const besides: BesideTrack[] = [];
+      const label = what.name ?? (what.pieces ?? []).flatMap(({ name }) => name ?? []).join("、");
       const adding = plan.parts.map(({ kind, row, beside }) => {
-        const label = what.name ?? "";
         if (row && beside) {
           besides.push({ key: row.id, row: row.id, side: beside, kind });
           return { kind, row: undefined, start: from, end: to, label, beside: row.id };

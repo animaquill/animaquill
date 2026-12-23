@@ -1437,7 +1437,7 @@ describe("onto another clip, with neither overwriting nor inserting", () => {
       const { editor, addClip, at, video, audio, main } = context;
       addClip("a", 0, 4);
       const pointer = half(editor, at(1), video, "above");
-      editor.showDrop(pointer, { kind: "asset", id: "film" });
+      editor.showDrop(pointer, [{ kind: "asset", id: "film" }]);
       const { preview } = editor;
       expect(preview?.besides).toEqual([{ key: video, row: video, side: "above", kind: "video" }]);
       expect(
@@ -1479,7 +1479,7 @@ describe("onto another clip, with neither overwriting nor inserting", () => {
       addClip("a", 0, 4);
       addClip("b", 5, 4);
       const pointer = half(editor, at(4.5), video, "above");
-      editor.showDrop(pointer, { kind: "asset", id: "film", only: "video" });
+      editor.showDrop(pointer, [{ kind: "asset", id: "film", only: "video" }]);
       expect(editor.preview?.besides).toBeUndefined();
       const added = editor.addMedia(
         { kind: "asset", id: "film", only: "video" },
@@ -3340,7 +3340,7 @@ describe("changing the project from the keyboard and menus", () => {
       expect(reach).toBeGreaterThan(0);
       // A little after the end of x: the start snaps to it.
       const near = at(4 + reach / 2);
-      editor.showDrop(near, { kind: "asset", id: "film" });
+      editor.showDrop(near, [{ kind: "asset", id: "film" }]);
       const shown = editor.preview?.adding ?? [];
       expect(shown.map(({ kind, row, start, end }) => [kind, row, start, end])).toEqual([
         ["video", video, 4, 6],
@@ -3365,18 +3365,18 @@ describe("changing the project from the keyboard and menus", () => {
       addClip("x", 4, 2);
       // A clip of two seconds ending a little before x: its end goes to the start of x.
       const reach = editor.dropPlaceAt(at(1)).snap ?? 0;
-      editor.showDrop(at(2 - reach / 2), { kind: "asset", id: "mute" });
+      editor.showDrop(at(2 - reach / 2), [{ kind: "asset", id: "mute" }]);
       expect(editor.preview?.adding?.[0]).toMatchObject({ row: video, start: 2, end: 4 });
-      editor.showDrop(at(2 - reach / 2, video, { alt: true }), { kind: "asset", id: "mute" });
+      editor.showDrop(at(2 - reach / 2, video, { alt: true }), [{ kind: "asset", id: "mute" }]);
       expect(editor.preview?.adding?.[0]?.start).toBeLessThan(2);
       // Overwriting, it stays where it is, over what it would cover.
       if (!editor.getSnapshot().overwriting) editor.toggleOverwriting();
-      editor.showDrop(at(5), { kind: "asset", id: "mute" });
+      editor.showDrop(at(5), [{ kind: "asset", id: "mute" }]);
       expect(editor.preview?.adding?.[0]).toMatchObject({ row: video, start: 5, end: 7 });
       expect(editor.preview?.covered?.map(({ from, to }) => [from, to])).toEqual([[5, 6]]);
       // Without one of its kind that can take it, a new track.
       editor.updateTrack(video, { locked: true });
-      editor.showDrop(at(8), { kind: "asset", id: "mute" });
+      editor.showDrop(at(8), [{ kind: "asset", id: "mute" }]);
       expect(editor.preview?.adding?.[0]).toMatchObject({ kind: "video", row: undefined });
     });
 
