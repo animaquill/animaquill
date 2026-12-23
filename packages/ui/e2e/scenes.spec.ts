@@ -101,6 +101,32 @@ test.describe("a scene from the start", () => {
       await isWhole(9);
     });
 
+    test("leaves nothing of itself beside the picture", async ({ page }) => {
+      // Room under the picture, in the corner where scenes keep pixels of their own on the screen.
+      await page.setViewportSize({ width: 1280, height: 1300 });
+      await openScene(
+        page,
+        `<!doctype html><style>
+          html, body { height: 100%; margin: 0; background: #fff }
+          canvas { position: absolute; inset: 0; width: 100vw; height: 100vh; background: #fff }
+        </style><canvas></canvas>`,
+      );
+      await expect.poll(async () => distance(await colorAt(page, 960, 540), WHITE)).toBeLessThan(8);
+      const box = await content(page, "preview").locator("iframe").first().boundingBox();
+      if (!box) throw new Error("no preview");
+      const [x, y] = [box.x + box.width - 16, box.y + box.height - 16];
+      const shot = await page.screenshot({ clip: { x, y, width: 16, height: 16 } });
+      const brightest = await page.evaluate(async (data) => {
+        const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes]));
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+        context?.drawImage(image, 0, 0);
+        const { data: pixels } = context?.getImageData(0, 0, image.width, image.height) ?? {};
+        return Math.max(...(pixels ?? [255]).filter((_, at) => at % 4 !== 3));
+      }, shot.toString("base64"));
+      expect(brightest).toBeLessThan(40);
+    });
+
     test("goes backwards just like forwards", async ({ page }) => {
       await openScene(page, SLIDE);
       await goTo(page, "0:08/00");

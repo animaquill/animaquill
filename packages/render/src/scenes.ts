@@ -944,6 +944,9 @@ export class SceneLayers {
       width: `${width}px`,
       height: `${height}px`,
       border: "0",
+      // The pixels it keeps there are over the picture or beside it, where nobody should see them.
+      // Of nothing at all the browser would not draw it; the picture is taken inside, without this.
+      opacity: "0.01",
     });
   }
 

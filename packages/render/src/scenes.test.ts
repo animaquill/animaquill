@@ -541,6 +541,7 @@ describe("what a scene gets", () => {
     expect(placed[1]?.left).toBe("calc(100vw - 2px)");
     expect(placed[0]?.top).toBe("calc(100vh - 16px)");
     expect(placed[1]?.top).toBe("calc(100vh - 15px)");
+    expect(placed.map(({ opacity }) => opacity)).toEqual(placed.map(() => "0.01"));
   });
 });
 
