@@ -593,6 +593,22 @@ describe("what comes in from outside", () => {
     expect(listed.some(({ text }) => text.includes("folder.keptIn"))).toBe(true);
   });
 
+  it("says in which place of a file something is wrong, for people and AI to find", async () => {
+    const browser = browserOf();
+    const workbench = windowOf(browser);
+    putProject(browser.disk, fixture(), "文档/原子");
+    await openAt(browser, workbench, "文档/原子");
+    await written(workbench);
+    editOnDisk(browser.disk, "notes.json", (document) => {
+      document.notes[0].text = 5;
+    });
+    await vi.waitFor(() =>
+      expect(workbench.problems.getSnapshot().problems).toContainEqual(
+        expect.objectContaining({ file: "notes.json", place: "notes.0.text" }),
+      ),
+    );
+  });
+
   it("taken back keeps what the folder had first, and can come back", async () => {
     const browser = browserOf();
     const workbench = windowOf(browser);

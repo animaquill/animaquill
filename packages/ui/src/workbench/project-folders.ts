@@ -2062,6 +2062,8 @@ export class ProjectFolders {
           ? problems.map(({ message }) => message).join(t("folder.listSeparator"))
           : t("folder.waits"),
       file: path,
+      // Which field of the file the first of them is about, for AI to find.
+      ...(problems[0]?.path && { place: problems[0].path }),
       origin: t("folder.origin"),
       action: {
         // Where the editor has no such file, its content is that there is none.
