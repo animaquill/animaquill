@@ -6,11 +6,17 @@ import { directionOf, numberOf, share, shaded, smoothstep, swell } from "./code.
  * goes, as a camera does it. A smear takes two steps, a long one and a short one over its result,
  * which fills what the long one left out: as smooth as both numbers of samples multiplied. The long
  * one is the one that takes the two sides, as only they go on past the edges of the picture:
- * mirrored, so that no edge shows while they turn or are smaller than the picture.
+ * mirrored where they reach it, so that no edge shows while they are smaller than the picture, and
+ * nothing where they end before it, so that there is one of a cut-out and no more.
  */
 
 const MIRROR = `
 vec2 mirrored(vec2 at) { at = mod(at, 2.0); return 1.0 - abs(1.0 - at); }
+vec4 endless(sampler2D side, vec2 at) {
+  vec4 c = texture(side, mirrored(at));
+  vec2 edge = clamp(at, 0.0, 1.0);
+  return edge == at ? c : c * texture(side, edge).a;
+}
 `;
 
 /** Turned and scaled around the middle: by an angle, and by a scale that is given as a logarithm. */
@@ -32,8 +38,8 @@ void main() {
   color = vec4(0.0);
   for (int at = 0; at < 12; at += 1) {
     vec2 here = turned(uv, smear * ((float(at) + 0.5) / 12.0 - 0.5));
-    if (shift < 1.0) color += (1.0 - shift) * texture(from, mirrored(turned(here, before)));
-    if (shift > 0.0) color += shift * texture(to, mirrored(turned(here, after)));
+    if (shift < 1.0) color += (1.0 - shift) * endless(from, turned(here, before));
+    if (shift > 0.0) color += shift * endless(to, turned(here, after));
   }
   color /= 12.0;
 }`;
@@ -85,22 +91,39 @@ export const zoom = shaded((run, from, to, { progress, values, width, height }) 
   );
 });
 
+/** The samples of both steps of a smear together reach this much further than the first alone. */
+const REACH = 13 / 12;
+
 /**
- * 旋转缩放: both sides turn all the time at one pace, and come closer in the middle, where one goes
- * over into the other.
+ * How much larger a picture has to be that turned by up to this angle, either way, for its corners
+ * to stay outside. It is most at the angle of the diagonal, and does not go back after that, so
+ * that a picture that turns far does not come and go.
+ */
+export function coverScale(angle: number, width: number, height: number): number {
+  const wide = Math.max(width / height, height / width);
+  const at = Math.min(Math.abs(angle), Math.atan(wide));
+  return Math.cos(at) + wide * Math.sin(at);
+}
+
+/**
+ * 旋转缩放: both sides turn all the time at one pace, one goes over into the other in the middle, and
+ * they come as close as it takes for no corner of them to show.
  */
 export const spin = shaded((run, from, to, { progress, values, width, height }) => {
   const p = share(progress);
   const way = values["turn"] === "left" ? -1 : 1;
   const angle = (numberOf(values, "angle", 90) * Math.PI * way) / 180;
-  const closer = 0.45 * swell(p);
-  const smear: Move = [angle * 0.35 * swell(p), 0.12 * swell(p)];
+  const smear: Move = [angle * 0.5 * swell(p), 0.12 * swell(p)];
+  const turnedBy = (by: number): Move => {
+    const most = Math.abs(by) + (Math.abs(smear[0]) / 2) * REACH;
+    return [by, Math.log(coverScale(most, width, height)) + (smear[1] / 2) * REACH];
+  };
   turn(
     run,
     from,
     to,
     [width, height],
-    { before: [angle * p, closer], after: [angle * (p - 1), closer], smear },
+    { before: turnedBy(angle * p), after: turnedBy(angle * (p - 1)), smear },
     smoothstep(0.35, 0.65, p),
   );
 });
@@ -110,7 +133,8 @@ const PICTURES = 3;
 
 /**
  * A strip of pictures: the side before, mirrored, the side after mirrored, and the side after.
- * `along` goes the other way than the pictures move.
+ * `along` goes the other way than the pictures move. The mirrored ones are there where the side
+ * reaches the edge that they start at.
  */
 const STRIP = `
 uniform sampler2D from, to;
@@ -122,8 +146,12 @@ vec4 strip(float shift) {
   float tile = floor(place);
   float in_tile = place - tile;
   if (mod(tile, 2.0) > 0.5) in_tile = 1.0 - in_tile;
-  if (tile < 1.5) return texture(from, uv + along * (in_tile - here));
-  return texture(to, uv + along * (1.0 - in_tile - here));
+  if (tile < 1.5) {
+    vec4 c = texture(from, uv + along * (in_tile - here));
+    return tile < 0.5 ? c : c * texture(from, uv + along * (1.0 - here)).a;
+  }
+  vec4 c = texture(to, uv + along * (1.0 - in_tile - here));
+  return tile > 2.5 ? c : c * texture(to, uv - along * here).a;
 }
 void main() {
   color = vec4(0.0);

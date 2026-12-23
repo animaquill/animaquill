@@ -1,4 +1,4 @@
-import { numberOf, share, shaded, smoothstep, swell } from "./code.ts";
+import { numberOf, regionOnPicture, share, shaded, smoothstep, swell } from "./code.ts";
 
 /** Transitions that make something of the picture itself: 像素化, 故障, 漏光. */
 
@@ -38,7 +38,8 @@ export const pixelate = shaded((run, from, to, { progress, use, values, width, h
 const GLITCH = `
 uniform sampler2D from, to;
 uniform vec2 size;
-uniform float progress, amount, tick;
+uniform float progress, amount, tick, edge, shown;
+uniform vec4 box;
 float hash(vec2 at) {
   vec3 p = fract(vec3(at.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yzx + 33.33);
@@ -48,21 +49,26 @@ vec4 side(vec2 at, float after) {
   return after > 0.5 ? texture(to, at) : texture(from, at);
 }
 void main() {
+  // Bands and blocks are shares of what this works across, and jump as far as it is large.
+  vec2 here = (uv - box.xy) / box.zw;
   // Wide bands and thin ones within them, each off to a side for one tick.
-  float wide = floor(uv.y * 9.0 + 3.0 * hash(vec2(tick, 1.7)));
-  float thin = floor(uv.y * 54.0);
+  float wide = floor(here.y * 9.0 + 3.0 * hash(vec2(tick, 1.7)));
+  float thin = floor(here.y * 54.0);
   float off = 0.0;
   if (hash(vec2(wide, tick)) > 0.45) off += (hash(vec2(wide, tick + 41.0)) - 0.5) * 0.24;
   if (hash(vec2(thin, tick + 7.0)) > 0.72) off += (hash(vec2(thin, tick + 73.0)) - 0.5) * 0.12;
   // A few blocks from somewhere else on the picture.
-  vec2 block = floor(uv * vec2(8.0, 14.0));
+  vec2 block = floor(here * vec2(8.0, 14.0));
   vec2 jump = vec2(0.0);
   if (hash(block + tick * 3.1) > 0.94)
     jump = (vec2(hash(block + tick), hash(block.yx + tick)) - 0.5) * 0.3;
-  vec2 at = fract(uv + (vec2(off, 0.0) + jump) * amount);
+  vec2 at = fract(uv + (vec2(off, 0.0) + jump) * box.zw * amount);
   // Bands go over to the side after one by one.
   float after = step(0.5, clamp((progress - 0.5) * 1.8 + 0.5, 0.0, 1.0)
     + (hash(vec2(wide * 3.0 + floor(thin / 4.0), tick + 11.0)) - 0.5) * amount * 0.9);
+  // A clip on its own shows from the start, more bands of it with every tick, and goes the same way.
+  if (edge > 0.0) after = 1.0 - step(shown, hash(vec2(floor(thin / 3.0), tick + 23.0)));
+  if (edge > 1.0) after = 1.0 - after;
   float split = (0.004 + 0.016 * hash(vec2(tick, 5.0))) * amount;
   vec4 mid = side(at, after);
   vec4 left = side(at - vec2(split, 0.0), after);
@@ -78,13 +84,26 @@ const TICKS = 14;
 
 /**
  * 故障: bands and blocks jump aside and colors come apart, while one band after the other shows the
- * side after. It changes a few times a second, whatever the frames are, and always the same way.
+ * side after. A clip that comes in or goes out shows in more and more bands of it, until half way,
+ * and is itself from then on, less and less off. It changes a few times a second, whatever the
+ * frames are, and always the same way.
  */
-export const glitch = shaded((run, from, to, { progress, time, use, values }) => {
+export const glitch = shaded((run, from, to, frame) => {
+  const { progress, time, use, values, width, height } = frame;
+  const box = regionOnPicture(frame);
   const p = share(progress);
   const much = use === "join" ? swell(p) ** 0.6 : use === "enter" ? 1 - p : p;
   const amount = numberOf(values, "amount", 0.6) * 1.6 * much;
-  run.finish(GLITCH, { from, to, progress: p, amount, tick: Math.floor(time * TICKS + 1e-6) + 1 });
+  run.finish(GLITCH, {
+    from,
+    to,
+    progress: p,
+    amount,
+    tick: Math.floor(time * TICKS + 1e-6) + 1,
+    edge: use === "join" ? 0 : use === "enter" ? 1 : 2,
+    shown: share(2 * (use === "exit" ? 1 - p : p)) ** 0.7,
+    box: [box.x / width, box.y / height, box.width / width, box.height / height],
+  });
 });
 
 const LEAK = `

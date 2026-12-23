@@ -483,3 +483,25 @@ export async function differenceOf(
     { one: one.toString("base64"), other: other.toString("base64"), columns, cell },
   );
 }
+
+/** The colors of a picture at places of it, as shares of its width and height. */
+export async function colorsOf(
+  page: Page,
+  png: Buffer,
+  places: readonly (readonly [number, number])[],
+): Promise<readonly (readonly number[])[]> {
+  return page.evaluate(
+    async (given) => {
+      const bytes = Uint8Array.from(atob(given.png), (char) => char.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context?.drawImage(image, 0, 0);
+      return given.places.map(([x, y]) => [
+        ...(context
+          ?.getImageData(Math.floor(x * image.width), Math.floor(y * image.height), 1, 1)
+          .data.slice(0, 3) ?? []),
+      ]);
+    },
+    { png: png.toString("base64"), places },
+  );
+}

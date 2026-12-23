@@ -10,6 +10,7 @@ const SHAPES: Readonly<Record<string, number>> = { circle: 0, heart: 1, star: 2,
 const FRAGMENT = `
 uniform sampler2D from, to;
 uniform vec2 size, center;
+uniform vec4 box;
 uniform float shape, radius, soft, inverse;
 float dot2(vec2 v) { return dot(v, v); }
 float heart(vec2 p) {
@@ -38,7 +39,9 @@ float distanceTo(vec2 off) {
   return (abs(off.x) + abs(off.y)) / sqrt(2.0) - radius;
 }
 void main() {
-  float inside = clamp(0.5 - distanceTo(uv * size - center) / soft, 0.0, 1.0);
+  // What a clip paints outside its box, such as a shadow, goes with the edge of the box next to it.
+  vec2 at = clamp(uv * size, box.xy, box.zw);
+  float inside = clamp(0.5 - distanceTo(at - center) / soft, 0.0, 1.0);
   if (radius <= 0.0) inside = 0.0;
   float after = inverse > 0.5 ? 1.0 - inside : inside;
   color = mix(texture(from, uv), texture(to, uv), after);
@@ -64,6 +67,7 @@ const shape = shaded((run, from, to, frame) => {
     from,
     to,
     center,
+    box: [box.x, box.y, box.x + box.width, box.y + box.height],
     shape: SHAPES[String(values["shape"])] ?? 0,
     radius: p <= 0 ? 0 : p * (Math.hypot(left, high) + soft) - soft / 2,
     soft,

@@ -154,11 +154,17 @@ void main() {
       chroma += chromaOf(plain(texture(picture, uv + vec2(x, y) / size)));
   chroma /= 9.0;
   vec2 wanted = chromaOf(key);
-  float off = distance(chroma, wanted);
+  vec2 way = wanted / max(length(wanted), 0.0001);
+  // How far it is from the screen, as a share of how far gray is: that is always 1, however pale the
+  // screen, so gray, white and black are never part of one. More of the same color, as where more
+  // light falls on the screen, is no further away.
+  float reach = max(length(wanted), 0.05);
+  vec2 apart = chroma - wanted;
+  float beyond = max(dot(apart, way), 0.0);
+  float off = length(apart - way * beyond) / (reach + beyond);
   float left = smoothstep(tolerance, tolerance + softness, off);
   // What light of the screen fell on the rest goes: the part of its color that is the color of the
   // screen, more than it has across from it.
-  vec2 way = wanted / max(length(wanted), 0.0001);
   vec2 own = chromaOf(here);
   float along = dot(own, way);
   float across = abs(own.x * way.y - own.y * way.x);
@@ -166,6 +172,18 @@ void main() {
   here += vec3(-1.402 * gone.y, 0.344136 * gone.x + 0.714136 * gone.y, -1.772 * gone.x);
   color = vec4(clamp(here, 0.0, 1.0) * c.a * left, c.a * left);
 }`;
+
+/**
+ * From how far off the color of the screen something starts to show, and over how much further it
+ * comes to be there, in shares of how far gray is. A shaded or creased part of a screen is up to
+ * about 0.45 off what people picked on it, which a tolerance of 0.35 takes along. Gray is always
+ * there, whatever people set.
+ */
+export function keyRange(tolerance: number, softness: number) {
+  const gone = 0.9 * (1 - (1 - Math.min(Math.max(tolerance, 0), 1)) ** 1.75);
+  const soft = Math.sqrt(Math.min(Math.max(softness, 0), 1));
+  return { tolerance: gone, softness: Math.max((1 - gone) * soft, 0.01) };
+}
 
 /**
  * 抠绿幕: what is near a color goes, whatever its brightness, so that folds and shade of the screen go
@@ -181,8 +199,7 @@ export const chromaKey = shadedEffect((run, picture, { values }) => {
   run.finish(KEY, {
     picture,
     key: colorOf(values, "color", [0, 0.69, 0.25]),
-    tolerance: tolerance * 0.5,
-    softness: Math.max(numberOf(values, "softness", 0.2) * 0.4, 0.004),
+    ...keyRange(tolerance, numberOf(values, "softness", 0.2)),
     spill: numberOf(values, "spill", 0.6),
   });
 });

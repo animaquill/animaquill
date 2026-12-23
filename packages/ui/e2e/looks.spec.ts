@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { RenderLayer } from "@animaquill/core";
 import { BUILT_IN_EFFECTS, BUILT_IN_TRANSITIONS } from "@animaquill/schema";
 import {
   EFFECT_ROWS,
+  colorsOf,
   differenceOf,
   effectSheet,
   planOf,
@@ -91,6 +93,140 @@ test("transitions begin with the side before and end with the side after, whole"
     const end = await whole(page, [{ plan, seconds: 3 - 1e-6 }]);
     expect((await differenceOf(page, start, from, 1, 480))[0], `${type} at 0`).toBeLessThan(0.6);
     expect((await differenceOf(page, end, to, 1, 480))[0], `${type} at 1`).toBeLessThan(0.6);
+  }
+});
+
+/** What a transition at the edge of a clip shows next to nothing of the clip, and all of it. */
+async function aroundEdge(
+  page: Parameters<typeof sheetOf>[0],
+  type: string,
+  use: "enter" | "exit",
+) {
+  const base = transitionPlan(type, use, { size: [960, 540] });
+  const [behind, clip] = base.layers as [RenderLayer, RenderLayer];
+  const dressed = withEffects(clip, [
+    { type: "shadow", values: { opacity: 0.8, distance: 60, angle: 150, blur: 0 } },
+  ]);
+  const { enter: _enter, exit: _exit, ...whenThere } = dressed;
+  const at = (layers: readonly RenderLayer[], progress: number) =>
+    whole(page, [{ plan: { ...base, layers: [...layers] }, seconds: 1 + 2 * progress }]);
+  const apart = async (one: Buffer, other: Buffer) =>
+    (await differenceOf(page, one, other, 1, 480))[0] ?? 255;
+  const without = await at([behind], 0.5);
+  const full = await at([behind, whenThere], 0.5);
+  const all = await apart(full, without);
+  return {
+    /** How much of the clip shows, as a share of all of it. */
+    shows: async (progress: number) =>
+      (await apart(await at([behind, dressed], progress), without)) / all,
+    /** How far it is from all of the clip, on the same scale. */
+    lacks: async (progress: number) =>
+      (await apart(await at([behind, dressed], progress), full)) / all,
+  };
+}
+
+test("a small clip shows for most of the time it comes in and goes out, with its shadow", async ({
+  page,
+}) => {
+  // A push goes in from outside of the picture, and a dip has its color all over it.
+  const types = transitions.filter(
+    (type) =>
+      BUILT_IN_TRANSITIONS.picture[type]?.uses.includes("enter") && !["push", "dip"].includes(type),
+  );
+  for (const type of types) {
+    const enter = await aroundEdge(page, type, "enter");
+    expect.soft(await enter.shows(0), `${type} in at 0`).toBeLessThan(0.01);
+    expect.soft(await enter.shows(0.3), `${type} in at 0.3`).toBeGreaterThan(0.08);
+    expect.soft(await enter.lacks(0.99999), `${type} in at 1`).toBeLessThan(0.02);
+    const exit = await aroundEdge(page, type, "exit");
+    expect.soft(await exit.lacks(0), `${type} out at 0`).toBeLessThan(0.02);
+    expect.soft(await exit.shows(0.7), `${type} out at 0.7`).toBeGreaterThan(0.08);
+    expect.soft(await exit.shows(0.99999), `${type} out at 1`).toBeLessThan(0.01);
+  }
+});
+
+test("a cut-out that moves is there once, with nothing at the edges of the picture", async ({
+  page,
+}) => {
+  const channels = { "transform.width": still(500), "transform.height": still(500) };
+  const [behind] = transitionPlan("fade", "enter").layers as [RenderLayer];
+  const paper = await whole(page, [{ plan: planOf([behind], [], [960, 540]), seconds: 2 }]);
+  const edges = [0.004, 0.03, 0.97, 0.995].flatMap((x) =>
+    [0.3, 0.45, 0.6, 0.75].map((y) => [x, y] as const),
+  );
+  const wanted = await colorsOf(page, paper, edges);
+  for (const [type, values, points] of [
+    ["zoom", { way: "in" }, [0.55, 0.7, 0.9]],
+    ["zoom", { way: "out" }, [0.1, 0.3, 0.45]],
+    ["spin", {}, [0.1, 0.5, 0.9]],
+    ["whip", {}, [0.5]],
+  ] as const) {
+    const base = transitionPlan(type, "join", { values, size: [960, 540] });
+    const cats = base.layers.map((layer) => ({
+      ...sampleLayer(layer.id, "sticker", layer.start, layer.end, { shows: layer.shows! }),
+      channels: channels as unknown as RenderLayer["channels"],
+    }));
+    const plan = { ...base, layers: [behind, ...cats] };
+    for (const point of points) {
+      const made = await whole(page, [{ plan, seconds: 1 + 2 * point }]);
+      const found = await colorsOf(page, made, edges);
+      const most = Math.max(
+        ...found.flatMap((color, at) =>
+          color.map((part, index) => Math.abs(part - (wanted[at]?.[index] ?? 255))),
+        ),
+      );
+      expect.soft(most, `${type} ${JSON.stringify(values)} at ${point}`).toBeLessThan(6);
+    }
+  }
+});
+
+test("a green screen goes with its shade, and gray, white, black and skin stay", async ({
+  page,
+}) => {
+  const behind = "#ff00ff";
+  const keyed = (color: string, values: Readonly<Record<string, unknown>>): Moment => ({
+    plan: planOf(
+      [
+        withEffects(sampleLayer("c", "landscape", 0, 5, { source: { kind: "color", color } }), [
+          { type: "chroma-key", values },
+        ]),
+      ],
+      [],
+      [96, 54],
+      behind,
+    ),
+    seconds: 1,
+  });
+  const partsOf = (color: string) =>
+    [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16));
+  // Screens as people film them, pale and dark, and a pure one.
+  for (const [screen, shades] of [
+    ["#4bae5a", ["#4bae5a", "#2f6b3d", "#276438", "#61c56d"]],
+    ["#2f6fb0", ["#2f6fb0", "#1f4c7a", "#3b86d2"]],
+    ["#00b140", ["#00b140", "#007a2c", "#12d152"]],
+  ] as const) {
+    const values = { color: screen, tolerance: 0.35 };
+    const kept = ["#c7c7cc", "#ffffff", "#000000", "#38302c", "#808080", "#e6ae8d"];
+    const colors = [...shades, ...kept];
+    const made = await sheetOf(
+      page,
+      colors.map((color) => keyed(color, values)),
+      1,
+      96,
+    );
+    const found = await colorsOf(
+      page,
+      made,
+      colors.map((_, index) => [0.5, (index + 0.5) / colors.length] as const),
+    );
+    colors.forEach((color, index) => {
+      const goes = (shades as readonly string[]).includes(color);
+      const wanted = partsOf(goes ? behind : color);
+      const apart = Math.max(
+        ...wanted.map((part, at) => Math.abs(part - (found[index]?.[at] ?? 999))),
+      );
+      expect.soft(apart, `${color} on ${screen}`).toBeLessThan(goes ? 8 : 4);
+    });
   }
 });
 

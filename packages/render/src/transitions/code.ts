@@ -156,6 +156,20 @@ export function regionOf({ use, boxes, width, height }: TransitionFrame): Region
   };
 }
 
+/**
+ * As much of that as is on the picture, for what goes from one side of it to the other: a clip far
+ * larger than the picture has nothing to show while an edge crosses the parts outside.
+ */
+export function regionOnPicture(frame: TransitionFrame): Region {
+  const { x, y, width, height } = regionOf(frame);
+  const [left, top] = [Math.max(x, 0), Math.max(y, 0)];
+  const [right, bottom] = [Math.min(x + width, frame.width), Math.min(y + height, frame.height)];
+  if (right - left < 1 || bottom - top < 1) {
+    return { x: 0, y: 0, width: frame.width, height: frame.height };
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 /** How much is going on at a point of a transition between two clips: nothing at its two ends. */
 export const swell = (progress: number): number => Math.sin(Math.PI * share(progress));
 
