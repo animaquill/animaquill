@@ -178,3 +178,21 @@ test("the line around what has the focus is whole in the settings", async ({ pag
   }
   expect([...new Set(cut)]).toEqual([]);
 });
+
+test.describe("in a narrow window", () => {
+  test.use({ viewport: { width: 900, height: 700 } });
+  test("the tools of the timeline keep clear of its zoom", async ({ page }) => {
+    await layouts(page).getByRole("radio", { name: "AI" }).click();
+    await expect(layoutMenu(page, "AI")).toBeVisible();
+    const toolbar = content(page, "timeline").getByRole("toolbar", { name: "时间轴工具" });
+    const last = toolbar.getByRole("group", { name: "操作" });
+    const zoom = toolbar.getByRole("group", { name: "缩放" });
+    await expect
+      .poll(async () => {
+        const [before, after] = [await last.boundingBox(), await zoom.boundingBox()];
+        return before && after && before.x + before.width <= after.x + 0.5;
+      })
+      .toBe(true);
+    await expect(zoom.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  });
+});

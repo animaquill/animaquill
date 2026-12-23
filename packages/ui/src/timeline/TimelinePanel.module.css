@@ -21,19 +21,21 @@
   border-bottom: 1px solid var(--aq-border);
 }
 
+/* The first to give way where it is narrow: buttons are for use, this only says what is under it. */
 .axes {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   padding-left: 8px;
   overflow: hidden;
   color: var(--aq-text-muted);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .middle {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   align-items: center;
-  min-width: 0;
 }
 
 /* The timeline can sit in a narrow group, and then words give way before buttons do. */
@@ -61,6 +63,7 @@
 
 .zoneEnd {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
@@ -142,7 +145,7 @@
   }
 }
 
-@container (max-width: 460px) {
+@container (max-width: 580px) {
   .zoom {
     display: none;
   }
