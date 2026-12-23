@@ -4,13 +4,17 @@ import {
   expect,
   expectAllWell,
   expectGone,
+  letFramesRun,
   openLab,
   openScene,
   pageScene,
   type TestScene,
 } from "./support.ts";
 
-test.beforeEach(({ page }) => openLab(page));
+test.beforeEach(async ({ page }) => {
+  await letFramesRun(page);
+  await openLab(page);
+});
 
 /** Keeps sending, a burst at a time, and goes back to the event loop in between, so it stays alive. */
 const FLOOD = (target: string, message: string, burst: number) => `<!doctype html><script>

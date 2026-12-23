@@ -35,7 +35,7 @@ AI 为主、人工为辅的视频编辑器。没有后端、没有账号：项�
 改哪个目录，先读那里的 `CLAUDE.md`：
 
 - 命令、撤销、合并、问题：`packages/core`；项目格式：`packages/schema`、`docs/project-format.md`
-- 画面和转场：`packages/render`；混音：`packages/audio`；场景：`docs/scene-runtime.md`
+- 画面和转场：`packages/render`；混音：`packages/audio`；场景：`packages/scene`、`docs/scene-runtime.md`
 - 宿主接口和存储：`packages/host`
 - 界面：`packages/ui`，另有 `src/chat`、`src/folder`、`src/timeline`、`src/local-ai/bridge`
 - AI 的工具集和适配包：`packages/tools`、`docs/model-packs.md`；AI 助手：`packages/agent`

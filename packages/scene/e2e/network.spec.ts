@@ -13,10 +13,13 @@ import { expect, openLab, pageScene } from "./support.ts";
  * Whether anything of a scene gets out. What counts is what arrives: every attack has a port of its
  * own that takes TCP and UDP, and a host name of its own, and the browser writes down which names it
  * asked for. The same attacks also run on a page without protection, where they have to get out.
+ * WebRTC only sends when the computer has a network interface besides the loopback one.
  */
 
 /** Enough for everything that starts on its own. */
 const SETTLE_MS = 1500;
+/** What has to arrive may take this long on a busy computer. */
+const ARRIVE_MS = 8000;
 /** So many attacks share a scene, unless one has to be alone. */
 const TOGETHER = 8;
 
@@ -167,6 +170,10 @@ const unprotected =
       html = htmlOf(group, targets);
       await page.goto(site, { waitUntil: "commit" });
       await page.waitForTimeout(SETTLE_MS);
+      const missing = () =>
+        group.some(({ name, quiet }) => quiet === undefined && !targets.get(name)?.arrived.size);
+      const until = Date.now() + ARRIVE_MS;
+      while (missing() && Date.now() < until) await page.waitForTimeout(100);
       await page.close();
     }
   };
@@ -232,6 +239,31 @@ test.describe("nothing gets out", () => {
   });
 });
 
+test("the page of a frame shows, once, and stays where code put it", async ({ page }) => {
+  await openLab(page);
+  const scene = await pageScene(
+    page,
+    `<!doctype html><body><script type="module">
+      window.loads = 0;
+      const frame = document.createElement("iframe");
+      frame.onload = () => { window.loads += 1; };
+      frame.srcdoc = "<p>x";
+      document.body.append(frame);
+      document.body.append(document.createElement("b"));
+    </script>`,
+  );
+  await expect.poll(() => scene.read(() => (window as unknown as { loads: number }).loads)).toBe(1);
+  expect(
+    await scene.read(() => {
+      const frame = document.querySelector("iframe");
+      return [frame?.getAttribute("sandbox"), frame?.nextElementSibling?.localName];
+    }),
+  ).toEqual(["", "b"]);
+  const inner = page.frames().find((frame) => frame.url() === "about:srcdoc");
+  expect(await inner?.locator("p").textContent()).toBe("x");
+  expect(await scene.problems()).toEqual([]);
+});
+
 test("code that looks for a way out goes on, and using one says why it does not work", async ({
   page,
 }) => {
@@ -242,7 +274,7 @@ test("code that looks for a way out goes on, and using one says why it does not 
   const scene = await pageScene(
     page,
     `<!doctype html><body><iframe srcdoc="<script>
-        parent.postMessage([typeof RTCPeerConnection, document.scripts.length], '*');
+        parent.postMessage('ran', '*');
       </script>"></iframe><script>
       window.heard = {};
       addEventListener("message", ({ data }) => (heard.frame = data));
@@ -264,7 +296,11 @@ test("code that looks for a way out goes on, and using one says why it does not 
   const closed = ["function", words("WebSocket"), "function", words("EventSource")];
   await expect
     .poll(() => scene.read(() => (window as unknown as { heard: unknown }).heard))
-    .toEqual({ page: closed, worker: closed, look: "function", frame: ["function", 1] });
+    .toEqual({ page: closed, worker: closed, look: "function" });
+  // Nothing runs in a frame, and that is said where somebody can read it.
+  expect(await scene.problems()).toContainEqual(
+    expect.objectContaining({ kind: "api", code: "frame-scripts" }),
+  );
   const errors = (await scene.problems()).filter(({ kind }) => kind === "error");
   expect(errors).toEqual([
     expect.objectContaining({

@@ -6,6 +6,7 @@ import {
   expect,
   findCompositor,
   importFolder,
+  letFramesRun,
   needsPlainStage,
   openForScenes,
   projectFolder,
@@ -18,6 +19,7 @@ import { newAsset } from "./support.ts";
 // the test up along with it. What runs here does not care for traces anyway.
 test.use({ withProject: false, trace: "off" });
 needsPlainStage();
+test.beforeEach(({ page }) => letFramesRun(page));
 
 /**
  * A scene written to do harm, in the real editor with the real compositor. In a browser that cannot

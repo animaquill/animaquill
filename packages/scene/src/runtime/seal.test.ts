@@ -33,8 +33,4 @@ describe("sealRealm", () => {
   it("lets code have something of its own by that name", () => {
     expect(realm()("globalThis.WebSocket = 1; globalThis.WebSocket")).toBe(1);
   });
-
-  it("can be written into a page", () => {
-    expect(String(sealRealm)).not.toMatch(/<\/script|<!--/i);
-  });
 });

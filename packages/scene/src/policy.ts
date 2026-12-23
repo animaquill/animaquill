@@ -40,7 +40,8 @@ export const scenePolicyHeader = (policy: Readonly<Record<string, string>> = SCE
  * The policy above does not know WebRTC, and the browser gets a connection ready for a page to go to
  * before the policy around it says no. Asking for a name is enough to say something. So
  * `Connection-Allowlist` closes the network of the page as a whole, also of the frames and workers
- * it makes. A browser that does not know it is left with the policy and with `sealRealm`.
+ * it makes. Only that is a promise. A browser that does not know it is left with the policy, which
+ * stops requests, and with `sealRealm` and `sealFrames`, which do what they can about the rest.
  */
 export const sceneHeaders = (): Readonly<Record<string, string>> => ({
   "Content-Security-Policy": scenePolicyHeader(),

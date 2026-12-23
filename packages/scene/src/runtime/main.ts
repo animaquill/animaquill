@@ -19,6 +19,7 @@ import { PageElements } from "./elements.ts";
 import { RegistrationSender } from "./registering.ts";
 import { SceneClock } from "./clock.ts";
 import { installFileAccess } from "./files.ts";
+import { sealFrames } from "./frames.ts";
 import { ProblemLog } from "./problems.ts";
 import { installRandom } from "./random.ts";
 import { sealRealm } from "./seal.ts";
@@ -534,7 +535,8 @@ async function waitForSize(): Promise<void> {
 
 async function main(): Promise<void> {
   listen();
-  sealRealm(() => problems.report({ kind: "api", code: "javascript-frame" }));
+  sealRealm();
+  sealFrames(() => problems.report({ kind: "api", code: "frame-scripts" }));
   installTime(clock);
   keepHistory();
   keepDrawings();

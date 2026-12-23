@@ -152,3 +152,23 @@ export const previewButton = (page: Page, name: string) =>
   content(page, "preview").getByRole("button", { name, exact: true });
 
 export { content, expect, tab, test };
+
+/**
+ * Lets the frames of a scene run code. The runtime keeps them from it, but only the headers of the
+ * page are a promise, so what is around a scene has to cope with a frame that does run some.
+ */
+export async function letFramesRun(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { observe } = MutationObserver.prototype;
+    MutationObserver.prototype.observe = function (target, options) {
+      if (!options?.attributeFilter?.includes("sandbox")) observe.call(this, target, options);
+    };
+    const { write } = Document.prototype;
+    Document.prototype.write = function (...texts) {
+      write.apply(
+        this,
+        texts.map((text) => String(text).replaceAll(" sandbox=on", "")),
+      );
+    };
+  });
+}
