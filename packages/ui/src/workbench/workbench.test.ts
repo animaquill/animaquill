@@ -900,6 +900,39 @@ describe("undo, when AI changed the project too", () => {
     await vi.waitFor(() => expect(markers().toSorted()).toEqual(["a", "c"]));
     expect(changes.tallyOf(TASK)).toEqual({ count: 2, undone: false });
   });
+
+  it("does the same with what an AI tool on this computer did", async () => {
+    const { workbench, store, markers } = await opened();
+    const BATCH = aiTask("tool");
+    mark(store, "mine");
+    for (const id of ["a", "b"]) mark(store, id, BATCH);
+    const changed = ["a", "b"].map((id) => ({
+      kind: "marker",
+      id,
+      timeline: "main",
+      name: id,
+      change: "added",
+      fields: [],
+    }));
+    workbench.tools.wrote({
+      origin: BATCH,
+      client: { name: "claude-code" },
+      store,
+      tool: "aq_edit",
+      result: { text: "", data: { summary: "加两个标记", changes: changed } },
+    } as unknown as Parameters<typeof workbench.tools.wrote>[0]);
+    const { changes } = workbench;
+    expect(changes.tallyOf(BATCH)).toEqual({ count: 2, undone: false });
+    const [first] = changes.rowsOf(BATCH);
+    await workbench.takeBackPart(BATCH, first?.place?.paths ?? [], "undo");
+    expect(markers()).toEqual(["mine", "b"]);
+    expect(changes.tallyOf(BATCH)).toEqual({ count: 1, undone: false });
+    await press(workbench, "edit.undo");
+    expect(markers()).toEqual(["mine"]);
+    expect(changes.tallyOf(BATCH)).toMatchObject({ undone: true });
+    await workbench.takeBackOrigin(BATCH, "redo");
+    expect(markers()).toContain("b");
+  });
 });
 
 describe("changes that do not go through", () => {
