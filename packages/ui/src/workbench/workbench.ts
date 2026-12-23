@@ -36,6 +36,7 @@ import {
   type ShortClip,
   type CommandFailure,
   fontPath,
+  fontsBefore,
   type BringFonts,
   type Size,
   type StaticInputs,
@@ -3991,6 +3992,19 @@ export class Workbench {
     if (clip !== undefined) this.typing.start(clip, { select: "all" });
   }
 
+  /**
+   * Saves what is being tried, with the fonts it starts to use. Without the network those stay out,
+   * which changes no picture: what people tried is not held up. Says whether it is in the project.
+   */
+  async #saveTrial(): Promise<boolean> {
+    const { store } = this.session;
+    const call = this.trials.toSave;
+    if (!store || !call) return this.trials.save();
+    const fonts = await fontsBefore(store, [call], this.#bringFontsSaying());
+    if (this.session.store !== store) return false;
+    return this.trials.save(fonts.ok ? fonts.calls : []);
+  }
+
   /** Writes what keys moved on the picture, unless this is a key that moves it further. */
   finishNudge(event: Event): void {
     const moves =
@@ -4006,7 +4020,7 @@ export class Workbench {
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
       if (document.activeElement.matches('[role="spinbutton"]')) document.activeElement.blur();
     }
-    if (this.trials.getSnapshot().count > 0) this.trials.save();
+    if (this.trials.getSnapshot().count > 0) await this.#saveTrial();
     else await this.session.trySave();
     // What is saved goes into the project folder right away, not once people stop.
     await this.projectFolders?.flush();
@@ -4027,7 +4041,7 @@ export class Workbench {
         { id: "save", label: t("trial.exportWithTrial"), kind: "primary" },
       ],
     });
-    return answer !== undefined && (answer !== "save" || this.trials.save());
+    return answer !== undefined && (answer !== "save" || (await this.#saveTrial()));
   }
 
   async exportProject(): Promise<void> {
@@ -4772,7 +4786,7 @@ export class Workbench {
       ],
     });
     if (answer === undefined) return false;
-    if (answer === "save") return this.trials.save();
+    if (answer === "save") return this.#saveTrial();
     if (answer === "discard") {
       this.trials.discard();
       return true;

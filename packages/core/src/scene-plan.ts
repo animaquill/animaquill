@@ -361,7 +361,8 @@ function factsOfKit(
     const files = indexOf(state.files);
     const texts = [
       ...paths.map((path) => files.factsOf(path).text),
-      factsOfManifest(manifest).text,
+      // A parameter for the theme lists all there are: only what it starts with is in use.
+      JSON.stringify(paramsOf(manifest).map((param) => param.default)),
       // Values come without quotes, which a theme is told by.
       ...given.split("\n").map((text) => JSON.stringify(text)),
     ];

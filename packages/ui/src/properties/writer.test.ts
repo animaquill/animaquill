@@ -736,3 +736,54 @@ describe("with the playhead away from the clip", () => {
     expect(store.canUndo).toBe(true);
   });
 });
+
+describe("values that bring a font", () => {
+  it("run with the fonts only where a scene starts to use one", async () => {
+    const { store, session, timeline, trials, track } = await setup();
+    const runFonts = vi.fn();
+    const writer = new PropertyWriter(session, timeline, trials, {
+      commandFailed: vi.fn(),
+      comparing: vi.fn(),
+      runFonts,
+    });
+    const text = '<script type="module">import "aq/kit"</script>';
+    const manifest = {
+      name: "s",
+      entry: "index.html",
+      runtime: 1,
+      params: [
+        {
+          id: "theme",
+          name: "主题",
+          type: "choice",
+          options: ["ink", "mint", "paper"],
+          default: "ink",
+        },
+        { id: "title", name: "标题", type: "text", default: "标题" },
+      ],
+    };
+    const source = { kind: "scene", scene: "s" };
+    const clip = { timeline: "main", track, id: "s", start: "5", duration: "2", source };
+    const made = store.executeBatch([
+      { type: "scene.add", params: { id: "s", manifest, files: { "index.html": text } } },
+      { type: "clip.add", params: clip },
+    ]);
+    if (!made.ok) throw new Error(made.error.code);
+    const edit = (path: string, value: string): ClipPropertyEdit => ({
+      owner: { clip: "s" },
+      path,
+      op: "set",
+      value,
+    });
+    writer.commit([edit("param.title", "新的标题")]);
+    writer.commit([edit("param.theme", "mint")]);
+    expect(runFonts).not.toHaveBeenCalled();
+    const themeNow = () => store.getState().timelines["main"]?.clips["s"]?.properties;
+    expect(themeNow()).toMatchObject({ "param.title": "新的标题", "param.theme": "mint" });
+    const serif = edit("param.theme", "paper");
+    writer.commit([serif]);
+    expect(runFonts).toHaveBeenCalledWith([
+      { type: "property.edit", params: { timeline: "main", edits: [serif] } },
+    ]);
+  });
+});

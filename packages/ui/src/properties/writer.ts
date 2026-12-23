@@ -6,6 +6,7 @@ import {
   editContextOf,
   effectiveProperties,
   entryOf,
+  fontsMissing,
   hasAutoTangents,
   objectsOf,
   valueWithout,
@@ -16,6 +17,7 @@ import {
   type CommandCall,
   type CommandFailure,
   type ObjectRef,
+  type ProjectStore,
 } from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
@@ -51,6 +53,21 @@ export interface PropertyWriterMessages {
 const NOTHING: PreviewedValues = new Map();
 
 const isFontPath = (path: string) => FONT_PROPERTIES.some((one) => one === path);
+
+/**
+ * Whether edits can have a scene start to use another font, by its name or by the theme that has
+ * it: those of its parameters, apart from numbers.
+ */
+const canBringFonts = (edits: readonly ClipPropertyEdit[]) =>
+  edits.some(
+    (edit) =>
+      edit.path.startsWith("param.") && !("value" in edit && typeof edit.value === "number"),
+  );
+
+function startsFont(store: ProjectStore, calls: readonly CommandCall[]): boolean {
+  const tried = store.executeBatch(calls, { dryRun: true });
+  return tried.ok && fontsMissing(store.getState(), tried.state).length > 0;
+}
 
 /**
  * Whether keys on a property do something in this version. The pitch of sound takes only one value
@@ -477,12 +494,18 @@ export class PropertyWriter {
     if (!store || timeline === undefined || edits.length === 0) return false;
     const owned = edits.map((edit) => ({ ...edit, owner: ownerOf(edit.owner.clip) }));
     const call = { type: "property.edit", params: { timeline, edits: owned } } as const;
-    if (this.#messages.runFonts && edits.some(({ path }) => isFontPath(path))) {
-      this.#messages.runFonts([call]);
+    const more = this.#follow?.(timeline, edits) ?? [];
+    const calls = [call, ...more];
+    const { runFonts } = this.#messages;
+    const asksFont =
+      runFonts !== undefined &&
+      (edits.some(({ path }) => isFontPath(path)) ||
+        (canBringFonts(edits) && startsFont(store, calls)));
+    if (asksFont) {
+      runFonts(calls);
       return true;
     }
-    const more = this.#follow?.(timeline, edits) ?? [];
-    const result = more.length > 0 ? store.executeBatch([call, ...more]) : store.execute(call);
+    const result = more.length > 0 ? store.executeBatch(calls) : store.execute(call);
     if (!result.ok) this.#messages.commandFailed(result.error);
     return result.ok;
   }

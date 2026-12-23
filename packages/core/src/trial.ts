@@ -37,7 +37,7 @@ import { deepEqual } from "./patch.ts";
 import { PropertyEdit, applyEdit, editContextOf, isClipEdit } from "./property-edit.ts";
 import { convertedValue, type Conversion } from "./rename.ts";
 import { effectiveProperties } from "./render-plan.ts";
-import { USER, type CommandFailure, type ProjectStore } from "./store.ts";
+import { USER, type CommandCall, type CommandFailure, type ProjectStore } from "./store.ts";
 
 /** Plenty for going back through an afternoon of trying. A step only holds what it changed. */
 const MAX_STEPS = 200;
@@ -809,26 +809,34 @@ export class Trial {
     }
   }
 
-  /**
-   * Writes everything as one command, which is one step to undo. What people tried wins over what
-   * somebody else wrote in the meantime: they looked at it and said it is what they want. What is
-   * set aside stays out of it, and stays.
-   */
-  save(): TrialSaved {
-    const saved = this.count;
-    if (saved === 0) return { ok: true, saved: 0, overwritten: 0 };
-    const overwritten = this.conflicts;
-    const tried = this.#changes;
+  /** The command that writes everything that is being tried, if there is anything. */
+  get toSave(): CommandCall | undefined {
+    if (this.count === 0) return undefined;
     const values = new Map(
-      [...tried].map(([clip, changes]) => [
+      [...this.#changes].map(([clip, changes]) => [
         clip,
         new Map([...changes].map(([path, { value }]) => [path, value])),
       ]),
     );
-    const result = this.#store.execute({
+    return {
       type: "property.edit",
       params: { timeline: this.#timeline, edits: editsFor(values) },
-    });
+    };
+  }
+
+  /**
+   * Writes everything as one command, which is one step to undo. What people tried wins over what
+   * somebody else wrote in the meantime: they looked at it and said it is what they want. What is
+   * set aside stays out of it, and stays. `first` goes before it in the same step, such as the fonts
+   * it uses.
+   */
+  save(first: readonly CommandCall[] = []): TrialSaved {
+    const saved = this.count;
+    const call = this.toSave;
+    if (!call) return { ok: true, saved: 0, overwritten: 0 };
+    const overwritten = this.conflicts;
+    const tried = this.#changes;
+    const result = this.#store.executeBatch([...first, call]);
     if (!result.ok) return result;
     const next: Entries = new Map(this.#entries);
     for (const [clip, changes] of tried) {

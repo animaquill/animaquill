@@ -1,5 +1,6 @@
 import {
   Trial,
+  type CommandCall,
   type ProjectStore,
   type ClipPropertyEdit,
   type TrialChanges,
@@ -169,15 +170,20 @@ export class TrialSession {
     return result?.ok === true;
   }
 
+  /** What `save` writes, for what has to come first, such as the fonts it starts to use. */
+  get toSave(): CommandCall | undefined {
+    return this.#trial?.toSave;
+  }
+
   /**
    * Says whether everything is in the project now. It stays on the device until the project is, so
    * that a crash or a full disk in between does not cost anything: what comes back then and turns
-   * out to be in the project after all gets written off.
+   * out to be in the project after all gets written off. `first` goes before it in the same step.
    */
-  save(): boolean {
+  save(first: readonly CommandCall[] = []): boolean {
     const keeper = this.#keeper;
     keeper?.pause();
-    const result = this.#trial?.save();
+    const result = this.#trial?.save(first);
     if (result?.ok === false) this.#messages.commandFailed(result.error);
     if (result?.ok && result.overwritten > 0) this.#messages.overwrote(result.overwritten);
     if (result?.ok !== true || !this.#session.hasUnsavedChanges) keeper?.resume();

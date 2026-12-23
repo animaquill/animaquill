@@ -11,8 +11,9 @@ const DISPLAY: Readonly<Record<string, string>> = {
 /**
  * The fonts that a scene which imports `aq/kit` gets from its styles, by their names: the project
  * never sees those styles, so its code does not name them. `texts` are its files and whatever else
- * says the theme, such as the values of its parameters. A theme counts wherever its name stands in
- * quotes, which at most brings a font too many.
+ * says the theme, which are the values its parameters have, not all they can have: each of these
+ * fonts is megabytes in the project. A theme counts wherever its name stands in quotes, which at
+ * most brings a font too many.
  */
 export function fontsOfKit(texts: readonly string[]): readonly string[] {
   const themes = Object.entries(DISPLAY).filter(([theme]) => {

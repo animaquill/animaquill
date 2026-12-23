@@ -5,6 +5,7 @@ import {
   builtInFont,
   type CatalogFont,
 } from "@animaquill/fonts";
+import { TEMPLATES, sceneOfTemplate } from "@animaquill/scene-kit";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import type { ProjectState } from "../model.ts";
@@ -288,6 +289,86 @@ describe("executeWithFonts", () => {
     expect(call?.params).toMatchObject({ id: "font-smiley-sans-v2" });
     ok(store.executeBatch(fontCalls(store.getState(), [SMILEY])));
     expect(fontCalls(store.getState(), [SMILEY, WENKAI])).toHaveLength(1);
+  });
+});
+
+describe("the fonts of a scene with themes", () => {
+  const kit = (param: object): CommandCall => ({
+    type: "scene.add",
+    params: {
+      id: "s",
+      manifest: {
+        name: "s",
+        entry: "index.html",
+        runtime: 1,
+        params: [
+          {
+            id: "theme",
+            name: "主题",
+            type: "choice",
+            options: ["ink", "paper", "candy"],
+            ...param,
+          },
+        ],
+      },
+      files: {
+        "index.html":
+          '<script type="module">import "aq/kit"; document.documentElement.dataset.theme = aq.param("theme")</script>',
+      },
+    },
+  });
+
+  it("are those of the theme it starts with, and of those its clips have", () => {
+    const store = open();
+    const missing = (call: CommandCall) => {
+      const before = store.getState();
+      ok(store.execute(call));
+      return labels(fontsMissing(before, store.getState()));
+    };
+    expect(missing(kit({ default: "ink" }))).toEqual([DEFAULT_FONT.label]);
+    const [timeline] = Object.keys(store.getState().timelines) as [string];
+    const [track] = Object.keys(store.getState().timelines[timeline]?.tracks ?? {}) as [string];
+    const source = { kind: "scene", scene: "s" };
+    const clip = { timeline, track, id: "c", start: "0", duration: "2", source };
+    expect(missing({ type: "clip.add", params: clip })).toEqual([]);
+    const themed = (value: unknown): CommandCall => ({
+      type: "property.edit",
+      params: {
+        timeline,
+        edits: [{ owner: { clip: "c" }, path: "param.theme", op: "set", value }],
+      },
+    });
+    expect(missing(themed("paper"))).toEqual(["思源宋体"]);
+    expect(missing(themed("candy"))).toEqual(["站酷快乐体"]);
+  });
+
+  it("are those of the first theme without one to start with", () => {
+    const store = open();
+    const before = store.getState();
+    ok(store.execute(kit({ options: ["paper", "ink"] })));
+    const fonts = labels(fontsMissing(before, store.getState()));
+    expect(new Set(fonts)).toEqual(new Set([DEFAULT_FONT.label, "思源宋体"]));
+  });
+
+  it("come one theme at a time with the templates of the editor", async () => {
+    const OWN: Readonly<Record<string, string>> = {
+      paper: "思源宋体",
+      candy: "站酷快乐体",
+      blueprint: "得意黑",
+    };
+    for (const template of TEMPLATES) {
+      const made = await sceneOfTemplate(template);
+      if (!made.ok) throw new Error(template.id);
+      const store = open();
+      const before = store.getState();
+      const { manifest, files } = made;
+      ok(store.execute({ type: "scene.add", params: { id: "s", manifest, files } }));
+      const start = template.manifest.params.find(({ id }) => id === "theme")?.default;
+      const own = OWN[String(start)];
+      const fonts = labels(fontsMissing(before, store.getState()));
+      const wanted = [DEFAULT_FONT.label, ...(own ? [own] : [])];
+      expect(new Set(fonts), template.id).toEqual(new Set(wanted));
+    }
   });
 });
 

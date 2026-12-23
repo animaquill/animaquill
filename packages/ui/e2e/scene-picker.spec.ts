@@ -109,6 +109,54 @@ test("the next scene goes after the one at the playhead", async ({ page }) => {
   await expect(clips(page).nth(1)).toHaveAccessibleName(/大数字.*0:05\/00/);
 });
 
+test("a template brings only the font of its theme, and another theme brings its own", async ({
+  page,
+  problems: errors,
+}) => {
+  test.setTimeout(120_000);
+  const fonts = () =>
+    page.evaluate(() => {
+      const { assets } = (window as unknown as { aqState(): { assets?: object } }).aqState();
+      return Object.keys(assets ?? {}).toSorted();
+    });
+  await open(page);
+  await pickScene(page, "标题开场");
+  await expect(words(page, "标题")).toBeFocused();
+  expect(await fonts()).toEqual(["font-noto-sans-sc"]);
+  const theme = (name: string) => properties(page).getByRole("radio", { name });
+  await theme("纸张").click();
+  await expect(theme("纸张")).toBeChecked({ timeout: 60_000 });
+  expect(await fonts()).toEqual(["font-noto-sans-sc", "font-noto-serif-sc"]);
+  const family = () =>
+    Promise.all(
+      sceneFrames(page).map((frame) =>
+        frame
+          .evaluate(async () => {
+            await document.fonts.ready;
+            const loaded = [...document.fonts].filter(({ status }) => status === "loaded");
+            return `${document.documentElement.dataset["theme"]} ${loaded.map((one) => one.family).join()}`;
+          })
+          .catch(() => ""),
+      ),
+    );
+  await expect
+    .poll(async () => (await family()).some((one) => /^paper .*Noto Serif SC/.test(one)), {
+      timeout: 60_000,
+    })
+    .toBe(true);
+  // The font and the theme are one step.
+  await page.keyboard.press("Control+z");
+  await expect(theme("纸张")).not.toBeChecked();
+  expect(await fonts()).toEqual(["font-noto-sans-sc"]);
+
+  // Without the network it says so, and the theme stays what it was.
+  await page.route(/\/fonts\/zcool-kuaile@/, (route) => route.abort());
+  await theme("糖果").click();
+  await expect(page.getByText(/站酷快乐体/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(theme("糖果")).not.toBeChecked();
+  expect(errors.splice(0).filter((text) => !text.includes("ERR_FAILED"))).toEqual([]);
+});
+
 async function chooseFromTimeline(page: Page) {
   const add = await openTimelineMenu(page, "添加");
   await add.getByRole("menuitem", { name: "新建场景" }).click();
