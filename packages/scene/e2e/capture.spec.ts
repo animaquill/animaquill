@@ -179,7 +179,10 @@ test.describe("capture", () => {
     const { pictures, failures } = await scene.info();
     expect(failures).toEqual([]);
     // It heard of the size that is wanted by now without having made the other one.
-    expect(pictures.map(({ width }) => width)).toEqual([1280, 640]);
+    // The newest may come twice, as each that gave up asks again once the page shows.
+    const [first, ...since] = pictures.map(({ width }) => width);
+    expect(first).toBe(1280);
+    expect(new Set(since)).toEqual(new Set([640]));
   });
 
   test("a page that takes over after going back has the new pixels", async ({ page }) => {
