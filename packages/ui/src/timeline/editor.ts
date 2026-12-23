@@ -13,7 +13,26 @@ import {
   type Transition,
   type TransitionUse,
 } from "@animaquill/schema";
-import { clipEnd, clipStart, effectsOf, longestJoin, projectFrameRate, timelineLength, trackKindFor, type ClipState, type CommandCall, type ObjectRef, type ProjectStore, type WholeJoin, type CommandFailure, placedSections, clockRange, mediaMapOf, type TimeMap, type TrackState } from "@animaquill/core";
+import {
+  clipEnd,
+  clipStart,
+  effectsOf,
+  longestJoin,
+  projectFrameRate,
+  timelineLength,
+  trackKindFor,
+  type ClipState,
+  type CommandCall,
+  type ObjectRef,
+  type ProjectStore,
+  type WholeJoin,
+  type CommandFailure,
+  placedSections,
+  clockRange,
+  mediaMapOf,
+  type TimeMap,
+  type TrackState,
+} from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
@@ -561,6 +580,8 @@ export interface TimelineMessages {
   commandFailed(failure: CommandFailure): void;
   /** Joins went because their clips are no longer next to each other: undo brings them back. */
   joinsRemoved?(count: number): void;
+  /** Captions went with the time that a ripple edit took out: undo brings them back. */
+  captionsRemoved?(count: number): void;
   /** Linked partners on locked tracks stayed where they are while the rest went. */
   lockedLeft?(count: number): void;
   /** There is nothing to cut at the playhead, and why. */
@@ -1491,7 +1512,8 @@ export class TimelineEditor implements TouchTarget {
 
   /**
    * Runs commands as one change. Failing is rare, because the interface checks first. Joins that
-   * went because their clips got taken apart are something people should hear about.
+   * went because their clips got taken apart are something people should hear about, and so are
+   * captions that went with the time that others left.
    */
   #run(
     calls: readonly CommandCall[],
@@ -1510,6 +1532,12 @@ export class TimelineEditor implements TouchTarget {
       return joins ?? [];
     });
     if (removed.length > 0) this.#messages.joinsRemoved?.(removed.length);
+    const captions = result.results.reduce<number>((count, outcome) => {
+      const gone = (outcome as { readonly captionsRemoved?: readonly string[] } | undefined)
+        ?.captionsRemoved;
+      return count + (gone?.length ?? 0);
+    }, 0);
+    if (captions > 0) this.#messages.captionsRemoved?.(captions);
     return true;
   }
 

@@ -329,6 +329,8 @@ export interface ChatSessionOptions {
   readonly checkedNow?: ToolHost["checkedNow"];
   readonly found?: ToolHost["found"];
   readonly playback?: ToolHost["playback"];
+  /** Reads a file in the folder of the project, where it has one on this computer, see `ToolHost`. */
+  readonly readFile?: ToolHost["readFile"] | undefined;
   /** What taking back or doing again came to, for people. */
   readonly undone: (result: UndoResult) => void;
   /**
@@ -1302,6 +1304,7 @@ export class ChatSession {
     }
     run.approvals = approvals;
     const sees = () => this.#seesPictures(run) !== false;
+    const options = this.#options;
     const tools = createToolset(
       {
         store: () =>
@@ -1336,6 +1339,10 @@ export class ChatSession {
         ...(found && { found }),
         ...(runCode && { run: (request: RunRequest) => runCode(request, signal) }),
         ...(playback && { playback }),
+        // Read at each call: the folder is there only while a project of this computer is open.
+        get readFile() {
+          return options.readFile;
+        },
         ...(look && {
           look: (request: LookRequest) => look(request, sees(), signal),
         }),

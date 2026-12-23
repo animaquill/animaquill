@@ -42,6 +42,7 @@ import {
   type ChatStore,
   type CoverStore,
   type Host,
+  type LocalFolder,
   type ProjectLibrary,
   type ProjectSummary,
   type SettingsStore,
@@ -735,6 +736,7 @@ export class Workbench {
     this.timeline = new TimelineEditor(this.session, host.windowMemory, host.settings, {
       commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
       joinsRemoved: (count) => this.notifications.push(t("timeline.joinsRemoved", { count })),
+      captionsRemoved: (count) => this.notifications.push(t("timeline.captionsRemoved", { count })),
       lockedLeft: (count) => this.notifications.push(t("timeline.lockedLeft", { count })),
       cannotSplit: (why) => this.notifications.push(t(`timeline.cannotSplit.${why}`)),
       rippleBlocked: (failure, onlyThese) =>
@@ -779,7 +781,11 @@ export class Workbench {
     });
     this.chatStore = host.chats;
     this.chatImages = host.chatImages;
+    const readFile = () => this.#readFile();
     this.chat = new ChatSession({
+      get readFile() {
+        return readFile();
+      },
       chats: host.chats,
       ai: this.ai,
       packs: this.packs,
@@ -2211,6 +2217,28 @@ export class Workbench {
     await this.#askToOpen();
   }
 
+  /** Reads files in the folder of the open project for AI, while it has one on this computer. */
+  #readFile(): ((path: string) => Promise<Uint8Array | undefined>) | undefined {
+    const { key } = this.session.getSnapshot();
+    const folder = key === undefined ? undefined : this.#folderOf(key);
+    if (!folder) return undefined;
+    return async (path) => {
+      try {
+        return await folder.read(path);
+      } catch (error) {
+        if (error instanceof Error && "reason" in error && error.reason === "missing") return;
+        throw error;
+      }
+    };
+  }
+
+  /** The folder of the open project, where it is one and its folder is there. */
+  #folderOf(key: string): LocalFolder | undefined {
+    const folders = this.projectFolders;
+    const open = folders?.getSnapshot().open;
+    return open?.record.id === key ? (folders?.session?.folder ?? open.record.folder) : undefined;
+  }
+
   /**
    * "新建项目": in this browser, or in a folder people choose, see `NewProjectDraft`. The dialog stays
    * until the project is there: where people chose no folder after all, or it cannot go there, what
@@ -2551,6 +2579,7 @@ export class Workbench {
     // Pictures of looks go to the AI tool, and nowhere in this browser.
     const pictures = memoryChatImages();
     const looks = this.#frameLooks(pictures);
+    const readFile = () => this.#readFile();
     return new BridgeExecutor({
       store: () => this.session.getSnapshot().store,
       project: () => {
@@ -2570,6 +2599,9 @@ export class Workbench {
           };
         },
         problems: () => this.#problemsNow(),
+        get readFile() {
+          return readFile();
+        },
         describe: (clip) => this.keyframes.describe(clip),
         trying: () => this.trials.getTried(),
         ranNow: (object, state) => this.#ranNow(object, state),

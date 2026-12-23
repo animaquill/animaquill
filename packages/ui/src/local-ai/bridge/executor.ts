@@ -60,6 +60,7 @@ export type EditorToolParts = Pick<
   | "found"
   | "whoIs"
   | "held"
+  | "readFile"
 > & {
   readonly look?: (request: LookRequest, signal: AbortSignal) => Promise<LookAnswer>;
   readonly run?: (request: RunRequest, signal: AbortSignal) => Promise<readonly RanObject[]>;
@@ -323,6 +324,10 @@ export class BridgeExecutor {
       ...(parts.scenesOff && { scenesOff: parts.scenesOff }),
       ...(parts.checkedNow && { checkedNow: parts.checkedNow }),
       ...(parts.found && { found: parts.found }),
+      // Read at each call: the folder is there only while a project of this computer is open.
+      get readFile() {
+        return parts.readFile;
+      },
       // Another AI tool, or a conversation of the chat, by its name.
       whoIs: (origin) => this.whoIs(origin) ?? parts.whoIs?.(origin),
       ...(parts.held && { held: parts.held }),

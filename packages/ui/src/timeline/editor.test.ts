@@ -85,6 +85,7 @@ async function setup(
     },
   };
   const joinsRemoved = vi.fn<(count: number) => void>();
+  const captionsRemoved = vi.fn<(count: number) => void>();
   const lockedLeft = vi.fn<(count: number) => void>();
   const cannotSplit = vi.fn<(why: SplitTrouble) => void>();
   const rippleBlocked = vi.fn<(failure: CommandFailure, onlyThese: () => void) => void>();
@@ -92,7 +93,7 @@ async function setup(
     session,
     memory,
     settings,
-    { commandFailed, joinsRemoved, lockedLeft, rippleBlocked, cannotSplit },
+    { commandFailed, joinsRemoved, captionsRemoved, lockedLeft, rippleBlocked, cannotSplit },
     clock,
   );
   await editor.load();
@@ -168,6 +169,7 @@ async function setup(
     audio,
     commandFailed,
     joinsRemoved,
+    captionsRemoved,
     lockedLeft,
     rippleBlocked,
     cannotSplit,
@@ -5383,6 +5385,33 @@ describe("ripple edits", () => {
     onlyThese();
     expect([clip("c").start, clip("s").start]).toEqual(["2", "1"]);
     expect(video).toBeDefined();
+  });
+
+  it("takes captions along, which are never in the way, and says how many went", async () => {
+    const { editor, addClip, clip, store, main, captionsRemoved, rippleBlocked } = await setup();
+    addClip("a", 0, 2);
+    addClip("b", 2, 4);
+    addClip("c", 6, 2);
+    store.execute({
+      type: "track.add",
+      params: { timeline: "main", id: "captions", kind: "caption" },
+    });
+    const says = (text: string) => ({ source: { kind: "text", text } });
+    addClip("one", 0, 3, "captions", says("第一句"));
+    addClip("two", 3, 2, "captions", says("第二句"));
+    addClip("three", 5, 3, "captions", says("第三句"));
+    editor.selectOnly("b");
+    editor.rippleDelete();
+    expect(rippleBlocked).not.toHaveBeenCalled();
+    expect(captionsRemoved).toHaveBeenCalledWith(1);
+    expect(main().clips["two"]).toBeUndefined();
+    expect([clip("one"), clip("three")].map(({ start, duration }) => [start, duration])).toEqual([
+      ["0", "2"],
+      ["2", "2"],
+    ]);
+    expect(clip("c").start).toBe("2");
+    store.undo();
+    expect(clip("two").start).toBe("3");
   });
 
   it("leaves a locked track where it is, and says when a partner stays behind there", async () => {
