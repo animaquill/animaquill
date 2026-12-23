@@ -1,7 +1,8 @@
+import { TEXT_STYLE } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { CRAFT_PAGES } from "./guide/craft.ts";
 import { HOWTO_PAGES, TYPE_PAGES } from "./guide/pages.ts";
-import { HAS_CHINESE } from "./issues.ts";
+import { HAS_CHINESE, englishRule } from "./issues.ts";
 import { AI_OPERATIONS, fieldsOf, operationsParameter } from "./schema.ts";
 import { ADVICE, COMMAND, DIRECTIVE_PHRASES, toolsOn } from "./test-support.ts";
 
@@ -68,6 +69,24 @@ describe("the manual", () => {
         expect(text, `${name}.${field}`).toMatch(new RegExp(`\\b${field}\\b`));
       }
     }
+  });
+
+  it("names every property of texts, with its default or what it goes by without one", async () => {
+    const text = (await page("types/TextProperties")).split("\n");
+    for (const { path } of TEXT_STYLE.properties) {
+      const line = text.find((each) => each.startsWith(`- ${path}: `));
+      expect(line, path).toMatch(/, default /);
+    }
+  });
+
+  it("is where a property of texts that is not there leads", () => {
+    const wrong = "没有这个属性：text.shadowBlur。场景参数写成 param.名称";
+    expect(englishRule(wrong)).toBe(
+      'text.shadowBlur is no property; did you mean text.shadow.blur? (topic "types/TextProperties" lists those of texts)',
+    );
+    expect(englishRule(wrong.replace("text.shadowBlur", "nonsense"))).toBe(
+      "nonsense is no property",
+    );
   });
 
   it("says what is so, in English, in the pages it has of its own", async () => {

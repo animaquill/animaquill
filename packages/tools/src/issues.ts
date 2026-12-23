@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { didYouMean } from "./similar.ts";
+import { BUILT_IN_PROPERTIES } from "@animaquill/schema";
 
 /**
  * What zod finds wrong with parameters, in English that says how to write them: the place, what it
@@ -52,6 +53,17 @@ const PATTERNS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string]
   [/^不能用 __proto__ 作为名字$/, () => "__proto__ cannot be a name"],
   [/^没有这条时间轴：(.+)$/, ([, id]) => `there is no timeline ${id}`],
   [/^代码文件不能超过 8 MiB$/, () => "a code file cannot be larger than 8 MiB"],
+  [
+    /^没有这个属性：(.+?)。场景参数写成 param\.名称$/,
+    ([, path = ""]) => {
+      const meant = didYouMean(path, Object.keys(BUILT_IN_PROPERTIES));
+      return (
+        `${path} is no property` +
+        (meant ? `; did you mean ${meant}?` : "") +
+        (path.startsWith("text.") ? ' (topic "types/TextProperties" lists those of texts)' : "")
+      );
+    },
+  ],
   [/^(.+) 要写成数字$/, ([, path]) => `${path} has to be a number`],
   [/^(.+) 不能小于 (.+)$/, ([, path, min]) => `${path} cannot be less than ${min}`],
   [/^(.+) 不能大于 (.+)$/, ([, path, max]) => `${path} cannot be more than ${max}`],

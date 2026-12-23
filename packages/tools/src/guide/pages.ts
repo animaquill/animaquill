@@ -7,6 +7,7 @@
  */
 
 import { LIBRARIES } from "@animaquill/scene-kit";
+import { TEXT_STYLE, type PropertySpec } from "@animaquill/schema";
 
 export interface ManualPage {
   readonly topic: string;
@@ -24,6 +25,46 @@ const LIBRARY_IMPORTS = LIBRARIES.filter(({ pinned }) => !pinned)
   .map(({ example, about }) => `${example} (${about})`)
   .join("; ");
 
+/** What the properties of texts do, and what stands in for a default where there is none. */
+const TEXT_NOTES: Readonly<Record<string, string>> = {
+  "text.font": "the name of a font",
+  "text.size": "transform.scale is what makes a text grow over time",
+  "text.lineHeight": "a multiple of the size",
+  "text.spacing": "between characters, a multiple of the size",
+  "text.stroke.width": "default 0.12 of text.size",
+  "text.background.shape": "one behind all of the text, or one behind each line",
+  "text.emphasis.color": "the words that emphasis of the source names",
+  "text.emphasis.scale": "a multiple of the size",
+  "text.second.font": "default text.font",
+  "text.second.size": "default 0.6 of text.size",
+  "text.second.color": "default text.color",
+  "text.second.gap": "above the second text",
+  "text.spoken.color": "the words of the source whose moment has come",
+  "text.place":
+    "the part of the picture the text sticks to; transform.x and transform.y move it from there",
+  "text.enter": "none leaves out the enter of its caption track",
+  "text.exit": "none leaves out the exit of its caption track",
+};
+
+function textProperty(spec: PropertySpec): string {
+  const { path, type, unit, min, max, options, animatable } = spec;
+  const range =
+    min !== undefined && max !== undefined
+      ? `${min} to ${max}`
+      : min !== undefined
+        ? `${min} or more`
+        : undefined;
+  const parts = [
+    options ? options.map((option) => JSON.stringify(option)).join(" | ") : type,
+    unit === "world" && "world units",
+    range,
+    spec.default !== undefined && `default ${JSON.stringify(spec.default)}`,
+    animatable === false && "no keyframes",
+    TEXT_NOTES[path],
+  ];
+  return `- ${path}: ${parts.filter(Boolean).join(", ")}`;
+}
+
 export const TYPE_PAGES: readonly ManualPage[] = [
   {
     topic: "types/ClipSource",
@@ -40,7 +81,7 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       '- "scene": scene, the id of a scene of the project.',
       '- "sound": sound, the id of a sound of the project; output, one of the outputs of the sound\'s manifest, for a program that makes several sounds.',
       '- "color": color, "#rrggbb" or "#rrggbbaa". It fills the clip box.',
-      '- "text": text, a string (a new line in it is a new line on the picture); second, the same in another language, below it; emphasis, the words to make stand out; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, to color each word as it is said. A title on a video track, a caption on a caption track. How it looks is properties: text.font, text.size, text.color, text.stroke.color, text.place and others, as aq_object_read lists them; there is no transform.height, and transform.width is where lines break. This editor does not show texts in the preview yet.',
+      '- "text": text, a string (a new line in it is a new line on the picture); second, the same in another language, below it; emphasis, the words to make stand out; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, to color each word as it is said. A title on a video track, a caption on a caption track. How it looks is properties: text.font, text.size, text.color, text.stroke.color, text.place and others, all in topic "types/TextProperties"; there is no transform.height, and transform.width is where lines break. This editor does not show texts in the preview yet.',
       '- "timeline": timeline, the id of another timeline of the project, nested in this one; this editor does not show it yet.',
       "",
       'MediaRef is a file: {"asset":"<asset id>"} for an asset of assets.json (aq_project_status lists them).',
@@ -165,6 +206,7 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       "- param.<id>: a parameter of the clip's scene or sound, as its manifest declares it.",
       "- element.<id>.<property>: an HTML or SVG element with that id in the scene: x, y (world units, from where it is), scale, rotation (degrees), opacity; HTML also blur, color, background; SVG also fill, stroke.",
       "- object.<object>.<property>: what scene code registers with aq.object; aq_object_read lists them once the editor has run the code.",
+      '- text.<property>: how a text looks, for text clips and tracks of captions: topic "types/TextProperties".',
       "- effect.<effect id>.<parameter>: a parameter of an effect of the clip.",
       "",
       "Examples (illustrative; their ids come from a sample project):",
@@ -176,6 +218,22 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       '[{"op":"property.edit","timeline":"main","edits":[{"owner":{"clip":"clip_title"},"path":"transform.x","op":"set","value":{"keys":[{"time":"0","value":-400},{"time":"0.5","value":-100},{"time":"1","value":0}]}},{"owner":{"clip":"clip_title"},"path":"transform.x","op":"retimeKeys","times":["0","0.5","1"],"from":["0","1"],"to":["0","2"],"frames":true},{"owner":{"clip":"clip_title"},"path":"transform.x","op":"retimeKeys","times":["0","1","2"],"from":["0","2"],"to":["2","0"]}]}]',
       "A logo that keeps turning after its last key, and a title that wiggles by 12 world units twice a second:",
       '[{"op":"property.edit","timeline":"main","edits":[{"owner":{"clip":"clip_logo"},"path":"transform.rotation","op":"set","value":{"keys":[{"time":"0","value":0},{"time":"2","value":360}]}},{"owner":{"clip":"clip_logo"},"path":"transform.rotation","op":"setExtend","after":"loop"},{"owner":{"clip":"clip_title"},"path":"transform.y","op":"setNoise","noise":{"amount":12,"frequency":2}}]}]',
+    ),
+  },
+  {
+    topic: "types/TextProperties",
+    title: "how titles and captions look: every text.* property, with its type and default",
+    text: lines(
+      "# Text properties",
+      "",
+      "What a text clip takes besides transform.*, opacity and blend, and what a track of captions takes for all of its captions, there without keyframes. A caption without a value goes by its track, and then by the default given here.",
+      "A stroke, a shadow, a background and spoken words are there when their color shows: #00000000, their default, is none.",
+      "",
+      ...TEXT_STYLE.properties.map(textProperty),
+      "",
+      "Examples (illustrative; their ids come from a sample project):",
+      "All captions of a track in yellow with a black stroke, and one of them larger:",
+      '[{"op":"property.edit","timeline":"main","edits":[{"owner":{"track":"track_captions"},"path":"text.color","op":"set","value":"#ffd84d"},{"owner":{"track":"track_captions"},"path":"text.stroke.color","op":"set","value":"#000000"},{"owner":{"clip":"clip_line"},"path":"text.size","op":"set","value":72}]}]',
     ),
   },
   {
@@ -367,7 +425,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       'Times of keys are on the clip\'s clock (topic "howto/times"). Easing: interp "bezier" with out on a key and in on the next, as CSS cubic-bezier(): ease out is out [0, 0] … in [0.58, 1]; ease in and out is out [0.42, 0] … in [0.58, 1].',
       "",
-      "Properties without keyframes: fit, the edge of blur, and the values of transitions; keys for them fail with not-animatable. clip.add takes properties too, from the start.",
+      'Properties without keyframes: fit, the edge of blur, the values of transitions, transform.width of a text, and those of text.* that topic "types/TextProperties" marks; keys for them fail with not-animatable. clip.add takes properties too, from the start.',
       "",
       "Examples (illustrative; their ids come from a sample project):",
       "A fade in of opacity over the first second with an ease out, and a move of 200 world units to the right, on one clip in one step:",
