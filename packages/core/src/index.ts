@@ -66,7 +66,7 @@ export {
 export { subtitlesOf } from "./caption-edits.ts";
 export { isCaption } from "./caption-time.ts";
 export {
-  LOOK_PATHS,
+  sameLook,
   TEXT_LENGTH,
   styledText,
   trackForText,

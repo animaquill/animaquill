@@ -271,7 +271,7 @@ export function addText(
 }
 
 /** What a look is made of: how a text looks, not where it is, nor how it comes and goes. */
-export const LOOK_PATHS: readonly string[] = TEXT_STYLE.properties.flatMap(({ path }) =>
+const LOOK_PATHS: readonly string[] = TEXT_STYLE.properties.flatMap(({ path }) =>
   ["text.place", "text.enter", "text.exit"].includes(path) ? [] : [path],
 );
 
@@ -281,6 +281,16 @@ const onlyLook = (properties: Properties): Properties =>
       const value = entryOf(properties, path);
       return value === undefined ? [] : [[path, value] as const];
     }),
+  );
+
+/** What a look comes to where it leaves something out. */
+const unsaid = (look: Properties, path: string) =>
+  BUILT_IN_PROPERTIES[path]?.default ?? textValue(path, (of) => firstValue(entryOf(look, of)));
+
+/** Whether two looks come to the same, whatever each of them leaves out. */
+export const sameLook = (one: Properties, other: Properties): boolean =>
+  LOOK_PATHS.every((path) =>
+    deepEqual(entryOf(one, path) ?? unsaid(one, path), entryOf(other, path) ?? unsaid(other, path)),
   );
 
 /**
@@ -298,11 +308,7 @@ function dress(
   for (const path of LOOK_PATHS) {
     const below = under && entryOf(under, path);
     let wanted = entryOf(look, path);
-    if (wanted === undefined && below !== undefined) {
-      wanted =
-        BUILT_IN_PROPERTIES[path]?.default ??
-        textValue(path, (of) => firstValue(entryOf(look, of)));
-    }
+    if (wanted === undefined && below !== undefined) wanted = unsaid(look, path);
     // What the track says already, it goes on saying.
     if (deepEqual(wanted, below)) wanted = undefined;
     const has = now && entryOf(now, path);

@@ -1,10 +1,10 @@
 import {
-  LOOK_PATHS,
   TEXT_LENGTH,
   entryOf,
   formatOf,
   inherited,
   isCaption,
+  sameLook,
   textAreaOf,
   textContentOf,
   textMotionFor,
@@ -27,6 +27,7 @@ import {
   newId,
   parseTime,
   subtract,
+  type Properties,
   type Transition,
 } from "@animaquill/schema";
 import type { MotionEdge } from "./MotionGrid.tsx";
@@ -108,13 +109,11 @@ export function styleOf(
       const clip = now.clips[id];
       return clip ? [inherited(clip, now.tracks[clip.track]).properties] : [];
     }),
-  ] as readonly Readonly<Record<string, unknown>>[];
+  ] as readonly Properties[];
   if (looks.length === 0) return undefined;
   return TEXT_STYLE_NAMES.find((name) => {
     const style = textStyleOf(state, name);
-    return looks.every((look) =>
-      LOOK_PATHS.every((path) => entryOf(look, path) === entryOf(style, path)),
-    );
+    return looks.every((look) => sameLook(look, style));
   });
 }
 
