@@ -19,6 +19,7 @@ import {
   type Rational,
 } from "@animaquill/schema";
 import type { FrameRate } from "../timeline/frames.ts";
+import { hasOwnLook } from "../text/actions.ts";
 
 /** What people can type in a caption: what it says, and the same in a second language. */
 export type Field = "text" | "second";
@@ -70,10 +71,6 @@ const known = new WeakMap<ClipState, Known>();
 export const isTooFast = (text: string, { from, to }: Span): boolean =>
   text.trim() !== "" && readingSeconds(text) > toSeconds(subtract(to, from)) + 1e-6;
 
-/** What a caption says of its look itself, by path. */
-export const ownLookOf = (clip: ClipState | undefined): readonly string[] =>
-  Object.keys(clip?.properties ?? {}).filter((path) => path.startsWith("text."));
-
 function readClip(clip: ClipState): Known {
   const before = known.get(clip);
   if (before) return before;
@@ -88,7 +85,7 @@ function readClip(clip: ClipState): Known {
     second: typeof second === "string" ? second : "",
     linked: typeof text !== "string" || (second !== undefined && typeof second !== "string"),
     fast: isTooFast(said, { from: start, to: end }),
-    styled: ownLookOf(clip).length > 0,
+    styled: hasOwnLook(clip),
   };
   known.set(clip, row);
   return row;

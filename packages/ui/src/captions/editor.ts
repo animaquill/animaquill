@@ -23,7 +23,6 @@ import {
   captionTracksOf,
   firstFrameOf,
   matchesOf,
-  ownLookOf,
   placeFor,
   rowAt,
   rowsOf,
@@ -835,24 +834,6 @@ export class CaptionEditor {
     if (next) {
       this.#go(next.id, "row");
     }
-  }
-
-  /** Whether any of the selected ones has a look of its own. */
-  get canClearStyle(): boolean {
-    return !this.#snapshot.locked && this.#selected.some(({ styled }) => styled);
-  }
-
-  /** Has the selected ones look as their track does. */
-  clearStyle(): void {
-    const { locked } = this.#snapshot;
-    const id = this.#timelineId;
-    const clips = id === undefined ? {} : this.#session.store?.getState().timelines[id]?.clips;
-    if (locked || !clips) return;
-    const edits = this.#selected.flatMap((row) =>
-      ownLookOf(clips[row.id]).map((path) => ({ owner: { clip: row.id }, path, op: "clear" })),
-    );
-    if (edits.length === 0) return;
-    void this.#run(() => [{ type: "property.edit", params: { timeline: id, edits } }]);
   }
 
   /** Moves captions in time, by so much. */

@@ -7,6 +7,7 @@ import {
   Languages,
   Lock,
   MoveHorizontal,
+  Paintbrush,
   Plus,
   Search,
   X,
@@ -38,11 +39,17 @@ import type { CaptionEditor } from "./editor.ts";
 import type { CaptionRow } from "./rows.ts";
 import { ScriptDialog } from "./ScriptDialog.tsx";
 import { ShiftBar } from "./ShiftBar.tsx";
+import { StyleBubble } from "./StyleBubble.tsx";
 
 interface MenuPlace {
   readonly x: number;
   readonly y: number;
   readonly groups: readonly (readonly MenuItem[])[];
+}
+
+interface LooksPlace {
+  readonly anchor: DOMRect;
+  readonly scope: "track" | "selected";
 }
 
 const FIND = "mod+f";
@@ -53,7 +60,7 @@ const inText = (target: EventTarget): boolean =>
 /** All captions of a track in a list, to go through, change and bring in and out. */
 export function CaptionsPanel() {
   const workbench = useWorkbench();
-  const { captions: editor, captionFiles: files, timeline } = workbench;
+  const { captions: editor, captionFiles: files, text, timeline } = workbench;
   const { t } = useTranslation();
   const { tracks, track, locked, rows, bilingual, selection, finding } = useSyncExternalStore(
     editor.subscribe,
@@ -63,6 +70,7 @@ export function CaptionsPanel() {
   const [shifting, setShifting] = useState(false);
   const script = useSyncExternalStore(files.subscribe, files.getPasting);
   const [menu, setMenu] = useState<MenuPlace>();
+  const [looks, setLooks] = useState<LooksPlace>();
   const panel = useRef<HTMLDivElement>(null);
 
   // What people typed is written when the list goes away, as behind another tab.
@@ -73,6 +81,13 @@ export function CaptionsPanel() {
 
   const undo = (direction: "undo" | "redo") =>
     void workbench.actions.get(`edit.${direction}`)?.run();
+
+  /** The selected ones that do not look as the others of the track do. */
+  const ownLooks = () => {
+    const { rows: now, selection: chosen } = editor.getSnapshot();
+    return now.flatMap(({ id, styled }) => (styled && chosen.has(id) ? [id] : []));
+  };
+  const clearLooks = () => void text.clearOwnLook(ownLooks());
 
   const importFiles = () => void workbench.pickSubtitles();
   const importMenu = (): readonly (readonly MenuItem[])[] => [
@@ -117,6 +132,18 @@ export function CaptionsPanel() {
     if (!selection.has(row.id)) editor.select(row.id, "only");
     const several = editor.getSnapshot().selection.size > 1;
     const isOff = { disabled: locked };
+    const at = new DOMRect(event.clientX, event.clientY, 0, 0);
+    const styling: readonly MenuItem[] = [
+      {
+        id: "style",
+        label: t("captions.style.change"),
+        run: () => setLooks({ anchor: at, scope: "selected" }),
+        ...isOff,
+      },
+      ...(ownLooks().length > 0
+        ? [{ id: "clearStyle", label: t("text.scope.follow"), run: clearLooks, ...isOff }]
+        : []),
+    ];
     const own: readonly (readonly MenuItem[])[] = several
       ? [
           [
@@ -126,12 +153,7 @@ export function CaptionsPanel() {
               run: () => editor.mergeSelected(),
               disabled: !editor.canMerge,
             },
-            {
-              id: "clearStyle",
-              label: t("captions.clearStyle"),
-              run: () => editor.clearStyle(),
-              disabled: !editor.canClearStyle,
-            },
+            ...styling,
           ],
         ]
       : [
@@ -154,12 +176,7 @@ export function CaptionsPanel() {
               run: () => editor.mergeWith(row.id, 1),
               disabled: locked || row.number === rows.length,
             },
-            {
-              id: "clearStyle",
-              label: t("captions.clearStyle"),
-              run: () => editor.clearStyle(),
-              disabled: !editor.canClearStyle,
-            },
+            ...styling,
           ],
         ];
     const groups = withAi(workbench, { kind: "clips", ids: [...editor.getSnapshot().selection] }, [
@@ -200,13 +217,13 @@ export function CaptionsPanel() {
   /** What people paste onto the list, and not into a text, becomes captions. */
   const onPaste = (event: ClipboardEvent) => {
     if (inText(event.target) || locked) return;
-    const text = event.clipboardData.getData("text/plain");
-    if (event.clipboardData.files.length > 0 || text.trim() === "") return;
+    const pasted = event.clipboardData.getData("text/plain");
+    if (event.clipboardData.files.length > 0 || pasted.trim() === "") return;
     event.preventDefault();
-    if (/\d\s*-->\s*\d/.test(text)) {
-      const bytes = async () => new TextEncoder().encode(text);
+    if (/\d\s*-->\s*\d/.test(pasted)) {
+      const bytes = async () => new TextEncoder().encode(pasted);
       void files.import([{ name: t("captions.import.pasted"), bytes }]);
-    } else files.paste(text);
+    } else files.paste(pasted);
   };
 
   const onDragOver = (event: DragEvent) => {
@@ -271,6 +288,17 @@ export function CaptionsPanel() {
             />
           </Tip>
           <i className={styles.divider} aria-hidden />
+          <IconButton
+            label={t("captions.style.track")}
+            usage={t("captions.style.help")}
+            pressed={looks?.scope === "track"}
+            disabled={locked}
+            onClick={(event) =>
+              setLooks({ anchor: event.currentTarget.getBoundingClientRect(), scope: "track" })
+            }
+          >
+            <Paintbrush size={15} />
+          </IconButton>
           <IconButton
             label={t("captions.bilingual")}
             usage={t("captions.bilingualHelp")}
@@ -362,9 +390,18 @@ export function CaptionsPanel() {
           >
             {t("captions.shift.title")}
           </Button>
-          {editor.canClearStyle && (
-            <Button size="small" kind="bare" onClick={() => editor.clearStyle()}>
-              {t("captions.clearStyle")}
+          <Button
+            size="small"
+            kind="bare"
+            onClick={(event) =>
+              setLooks({ anchor: event.currentTarget.getBoundingClientRect(), scope: "selected" })
+            }
+          >
+            {t("captions.style.title")}
+          </Button>
+          {ownLooks().length > 0 && (
+            <Button size="small" kind="bare" onClick={clearLooks}>
+              {t("text.scope.follow")}
             </Button>
           )}
           <Button size="small" kind="bare" onClick={() => editor.removeSelected()}>
@@ -388,6 +425,7 @@ export function CaptionsPanel() {
           onClose={() => files.paste(undefined)}
         />
       )}
+      {looks && <StyleBubble {...looks} onClose={() => setLooks(undefined)} />}
       {menu && (
         <PopupMenu
           label={t("captions.menu")}

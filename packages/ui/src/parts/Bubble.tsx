@@ -14,6 +14,8 @@ interface BubbleProps {
   readonly className?: string | undefined;
   /** It came by pointing at something and goes with that: the focus stays where it is. */
   readonly passing?: boolean;
+  /** It goes below where there is room, so as not to be on what is above. */
+  readonly below?: boolean;
   readonly onPointerEnter?: () => void;
   readonly onPointerLeave?: () => void;
   readonly children: ReactNode;
@@ -29,6 +31,7 @@ export function Bubble({
   onClose,
   className,
   passing = false,
+  below = false,
   onPointerEnter,
   onPointerLeave,
   children,
@@ -51,12 +54,13 @@ export function Bubble({
     const left = Math.min(Math.max(middle - width / 2, MARGIN), innerWidth - width - MARGIN);
     element.style.left = `${left}px`;
     // Above what it belongs to, unless the window ends there.
-    const fitsAbove = anchor.top - GAP - height >= MARGIN;
+    const fitsBelow = anchor.bottom + GAP + height <= innerHeight - MARGIN;
+    const fitsAbove = anchor.top - GAP - height >= MARGIN && !(below && fitsBelow);
     element.style.bottom = fitsAbove ? `${innerHeight - anchor.top + GAP}px` : "auto";
     element.style.top = fitsAbove ? "auto" : `${anchor.bottom + GAP}px`;
     element.dataset["side"] = fitsAbove ? "above" : "below";
     element.style.setProperty("--arrow", `${middle - left}px`);
-  }, [anchor]);
+  }, [anchor, below]);
 
   useEffect(() => {
     const opener = passing ? undefined : document.activeElement;

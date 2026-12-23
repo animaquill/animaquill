@@ -268,6 +268,73 @@ test("a script becomes captions over a stretch, and one step takes it back", asy
   await expect.poll(() => textsOf(page)).toEqual([]);
 });
 
+test("the captions of a track change their style together, or only the chosen ones, a step each", async ({
+  page,
+}) => {
+  await showTab(page, "assets");
+  await drop(assets(page), [{ name: "a.srt", text: srt(6, (index) => [`第 ${index + 1} 句`]) }]);
+  await expect(rows(page)).toHaveCount(6);
+  /** The look of the track, and how many captions have one of their own. */
+  const looks = () =>
+    page.evaluate(() => {
+      type Main = {
+        readonly tracks: Record<string, { readonly kind: string }>;
+        readonly clips: Record<string, { readonly properties?: object }>;
+      };
+      const { aqState } = window as unknown as {
+        aqState(): { readonly timelines: { readonly main: Main } };
+      };
+      const { tracks, clips } = aqState().timelines.main;
+      return {
+        track: JSON.stringify(Object.values(tracks).find(({ kind }) => kind === "caption")),
+        own: Object.values(clips).filter(
+          ({ properties }) => Object.keys(properties ?? {}).length > 0,
+        ).length,
+      };
+    });
+  const plain = await looks();
+  const tools = panel(page).getByRole("toolbar", { name: "字幕", exact: true });
+  await tools.getByRole("button", { name: "整轨的样式" }).click();
+  const styles = page.getByRole("dialog", { name: "整轨的样式" });
+  await styles.getByRole("button", { name: "黄字字幕" }).click();
+  await expect(styles.getByRole("button", { name: "黄字字幕" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const yellow = await looks();
+  expect(yellow.track).not.toBe(plain.track);
+  expect(yellow.own).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(styles).toBeHidden();
+
+  await said(rows(page).nth(1)).click();
+  await rows(page)
+    .nth(3)
+    .locator('[class*="_number_"]')
+    .click({ modifiers: ["Shift"] });
+  const chosen = panel(page).getByRole("toolbar", { name: "选中的字幕" });
+  await chosen.getByRole("button", { name: "样式", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "3 条字幕的样式" })
+    .getByRole("button", { name: "底条字幕" })
+    .click();
+  await expect.poll(looks).toEqual({ track: yellow.track, own: 3 });
+  await page.keyboard.press("Escape");
+
+  // Those that have a look of their own can follow the others again.
+  await tools.getByRole("button", { name: "整轨的样式" }).click();
+  await styles.getByRole("button", { name: "3 条有自己的样式，也一起换" }).click();
+  await expect.poll(looks).toEqual(yellow);
+  await page.keyboard.press("Escape");
+  await page.locator("header").getByRole("button", { name: "撤销", exact: true }).click();
+  await expect.poll(async () => (await looks()).own).toBe(3);
+  await page.locator("header").getByRole("button", { name: "撤销", exact: true }).click();
+  await expect.poll(looks).toEqual(yellow);
+  await page.locator("header").getByRole("button", { name: "撤销", exact: true }).click();
+  await expect.poll(looks).toEqual(plain);
+  await expect(rows(page)).toHaveCount(6);
+});
+
 /** How many pixels of a video are bright, half a second in: the words, on black. */
 const brightIn = (page: Page, video: Buffer): Promise<number> =>
   page.evaluate(async (base64) => {

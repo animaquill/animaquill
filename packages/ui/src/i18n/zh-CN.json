@@ -6108,7 +6108,14 @@
     "mergeAfter": "和下一条合并",
     "merge": "合并",
     "delete": "删除",
-    "clearStyle": "去掉单独的样式",
+    "style": {
+      "title": "样式",
+      "change": "换样式…",
+      "track": "整轨的样式",
+      "selected": "{{count}} 条字幕的样式",
+      "help": "这条轨道的字幕一起换。",
+      "apart": "{{count}} 条有自己的样式，也一起换"
+    },
     "chosen": "选中 {{count}} 条",
     "chosenTools": "选中的字幕",
     "clearSelection": "取消选择",

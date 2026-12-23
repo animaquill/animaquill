@@ -363,3 +363,8 @@
     display: none;
   }
 }
+
+/* The styles of captions, large enough to read what they look like. */
+.looks {
+  width: 292px;
+}
