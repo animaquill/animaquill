@@ -316,7 +316,8 @@ test.describe("AI tools on this computer", () => {
       const disk = projectOnDisk();
       await openDropped(page, disk);
       const id = JSON.parse(readFileSync(join(disk, "animaquill.json"), "utf8")).id as string;
-      const claude = await startTool(tools, "claude-code", disk);
+      // Claude Code would wait for the editor for longer: `openWaitOf`.
+      const cursor = await startTool(tools, "cursor-vscode", disk);
       // Connected once: the relay knows which site the editor is on.
       await connectEditor(page, tools);
       // And no editor any more.
@@ -327,7 +328,7 @@ test.describe("AI tools on this computer", () => {
         name: "aq_file_write",
         arguments: { path: "code/ai.js", text: "export const a = 1;\n" },
       };
-      const waited = await claude.callTool(change, {
+      const waited = await cursor.callTool(change, {
         onprogress: (progress) => said.push(progress.message ?? ""),
         timeout: 60_000,
       });
@@ -340,20 +341,20 @@ test.describe("AI tools on this computer", () => {
       expect(address).toBe(expected.href);
       expect(textOf(waited)).toContain(expected.href);
       // Once a session.
-      await claude.callTool(change, { timeout: 60_000 });
+      await cursor.callTool(change, { timeout: 60_000 });
       expect(openedIn(tools)).toHaveLength(1);
       // The browser opens it: the folder opens, and the address forgets what it was for.
       await page.goto(address ?? "");
       await expect(footer(page).getByText("原子是什么")).toBeVisible({ timeout: 15_000 });
       expect(new URL(page.url()).searchParams.has("open")).toBe(false);
       // Allowed before, so it connects by itself.
-      await expect(page.getByTestId("status-local-ai")).toContainText("Claude Code", {
+      await expect(page.getByTestId("status-local-ai")).toContainText("Cursor", {
         timeout: 15_000,
       });
-      const ran = await claude.callTool({ name: "aq_project_status", arguments: {} });
+      const ran = await cursor.callTool({ name: "aq_project_status", arguments: {} });
       expect(ran.isError, textOf(ran)).toBeFalsy();
       expect(textOf(ran)).not.toContain("from the files on the disk");
-      const written = await claude.callTool(change);
+      const written = await cursor.callTool(change);
       expect(written.isError, textOf(written)).toBeFalsy();
     } finally {
       await Promise.all(tools.clients.map((client) => client.close()));

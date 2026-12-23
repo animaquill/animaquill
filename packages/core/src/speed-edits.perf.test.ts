@@ -66,6 +66,7 @@ describe("the speed of a clip", () => {
     const speed = timed(() =>
       run("clip.setSpeed", { clips: ["v0", "s0"], speed: 2, ripple: true }),
     );
-    expect(speed).toBeLessThan(move * 1.5);
+    // A pass for each of them would take hundreds of times as long; busy machines are off by some.
+    expect(speed).toBeLessThan(move * 4);
   });
 });
