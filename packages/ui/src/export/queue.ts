@@ -1,4 +1,5 @@
 import { Emitter } from "../workbench/emitter.ts";
+import type { ExportResult } from "./request.ts";
 
 /**
  * Where an export is, as people see it in the list of exports:
@@ -32,6 +33,8 @@ export interface QueueEntry {
   readonly restored?: boolean;
   /** Paused because the browser wants a press of a button for the file, not because people said so. */
   readonly needsPress?: boolean;
+  /** What came of it, once it is done. */
+  readonly result?: ExportResult;
 }
 
 /** Statuses that a record keeps for after a reload. A running one is interrupted by then. */

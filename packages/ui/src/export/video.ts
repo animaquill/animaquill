@@ -1,12 +1,25 @@
-import { SoundFailed, SoundMixer, type SoundSource } from "@animaquill/audio";
+import {
+  MIX_CHANNELS,
+  MIX_SAMPLE_RATE,
+  SoundFailed,
+  SoundMixer,
+  type MeterOptions,
+  type SoundSource,
+} from "@animaquill/audio";
 import {
   buildAudioPlan,
   buildMixPlan,
   buildRenderPlan,
+  GLIMPSE_SECONDS,
+  louderMix,
+  outputIssues,
+  outputSize,
   showsAt,
   timelineLength,
   transitionsNotDone,
+  type Glimpse,
   type MixPlan,
+  type OutputQuery,
   type ProjectState,
   type ProjectStore,
   type RenderPlan,
@@ -16,6 +29,8 @@ import type {
   FileKind,
   FolderAccess,
   GrowingFile,
+  LocalFolder,
+  LocalFolders,
   SavedExport,
   SettingsStore,
 } from "@animaquill/host";
@@ -24,16 +39,18 @@ import {
   VideoFileWriter,
   type VideoCodecName,
   type ByteSink,
+  type CoverPicture,
   type EncodedFrame,
   type VideoFileOptions,
 } from "@animaquill/media";
 import { failureOf, StillFailed, type EncodedChunk, type FrameToEncode } from "@animaquill/render";
 import { toSeconds } from "@animaquill/schema";
 import type { TFunction } from "i18next";
+import { workerMeter, type MeterPort } from "../look/listens.ts";
 import type { OutputCheck } from "../problems/output.ts";
-import { formatTimecode } from "../timeline/frames.ts";
+import { formatTimecode, frameSeconds } from "../timeline/frames.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
-import type { Dialogs, FormField } from "../workbench/dialogs.ts";
+import type { Dialogs } from "../workbench/dialogs.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { Notifications } from "../workbench/notifications.ts";
 import type { MadeSounds } from "../media/sounds.ts";
@@ -43,12 +60,21 @@ import {
   browserSupport,
   chooseEncoding,
   inSoftware,
-  QUALITIES,
-  bitrateFor,
-  type Quality,
   type SupportCheck,
   type VideoEncoding,
 } from "./codecs.ts";
+import {
+  bitrateOf,
+  firstChoice,
+  formatOfChoice,
+  planOfOutput,
+  shapeOf,
+  type CoverChoice,
+  type ExportChoice,
+  type OutputChoice,
+  type PlaceId,
+  type QualityChoice,
+} from "./choice.ts";
 import {
   ExportCompositor,
   exportCompositorOptions,
@@ -72,6 +98,10 @@ import {
   type SoundEncoding,
   type SoundSupportCheck,
 } from "./sound.ts";
+import { coverPicture } from "./cover-picture.ts";
+import { LOUDNESS_CEILING, loudnessGain, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
+import { FRAME_TOLERANCE, framesOf } from "./frames.ts";
+import { missingIn } from "./issues.ts";
 import { PieceWriter, writeTracks } from "./pieces.ts";
 import {
   ExportQueue,
@@ -82,8 +112,19 @@ import {
   type SavedQueue,
   type SavedStatus,
 } from "./queue.ts";
+import {
+  EXPORTS_FOLDER,
+  rangesOf,
+  type ExportRange,
+  type ExportRequest,
+  type ExportResult,
+} from "./request.ts";
+import { ExportSettings } from "./settings.ts";
+import { ExportSetup, type SetupIssue } from "./setup.ts";
 import { workerMixer } from "./worker-mixer.ts";
-import { describeFailure, notDoneFailure, type ExportFailure } from "./words.ts";
+import { soundOf } from "./checkup.ts";
+import { savePicture } from "./picture-file.ts";
+import { describeFailure, failureOfAny, notDoneFailure, type ExportFailure } from "./words.ts";
 
 /** An export that nobody went on with for this long is not going to be. */
 const KEEP_UNFINISHED_MS = 30 * 24 * 60 * 60 * 1000;
@@ -98,30 +139,20 @@ const ROOM_MARGIN = 1.2;
 const MAX_BYTES_FACTOR = 4;
 const MAX_BYTES_EXTRA = 256 * 1024 * 1024;
 
-/** A key frame every this many seconds, which is what seeking in a player costs at most. */
-const KEY_FRAME_SECONDS = 2;
-/**
- * What an export keeps of where it got, every ten seconds of the video. A crash costs at most that,
- * and each time the encoder has to empty itself, which costs a moment.
- */
-const KEY_FRAMES_PER_SEGMENT = 5;
 /** Frames out of the encoder that may wait for the file. More means the disk does not keep up. */
 const MAX_UNWRITTEN = 30;
 /** People decide by this, so it should not jump around with every frame. */
 const ESTIMATE_AFTER_FRAMES = 10;
-const SETTINGS_KEY = "export.video";
 /** Codecs the graphics card of this browser failed at, by when. */
 const HARDWARE_KEY = "export.hardwareFailed";
 /** A driver gets updated now and then: after this the graphics card gets another chance. */
 const HARDWARE_MEMORY_MS = 30 * 24 * 60 * 60 * 1000;
-/** Seconds are floats, frames are not. */
-const FRAME_TOLERANCE = 1e-6;
 /** A file that takes longer than this to be read gets said, so that a wait does not look like a hang. */
 const READING_SAID_AFTER_MS = 400;
 
 export type VideoCompositor = Pick<
   ExportCompositor,
-  "startEncoding" | "encodeFrame" | "flushEncoding" | "finishEncoding" | "dispose"
+  "startEncoding" | "encodeFrame" | "flushEncoding" | "finishEncoding" | "still" | "dispose"
 >;
 
 export interface VideoWriter {
@@ -158,6 +189,23 @@ export interface VideoExportOptions extends ExportSite {
    * people start one, also into the line; one that goes on after a reload was asked already.
    */
   readonly differences?: OutputCheck;
+  /**
+   * What is wrong with a part of the project that an export of it would show, the worst first: for
+   * the line of the dialog that goes there.
+   */
+  readonly issues?: (state: ProjectState, query: OutputQuery) => readonly SetupIssue[];
+  /** The folder of the open project, where it is one of this computer. */
+  readonly projectFolder?: () => LocalFolder | undefined;
+  /** Folders of this computer, where the browser lets people choose one for their exports. */
+  readonly localFolders?: Pick<LocalFolders, "choose" | "keep" | "fromKept">;
+  /** An image people choose for the cover. Resolves to undefined when they changed their minds. */
+  readonly chooseImage?: () => Promise<Blob | undefined>;
+  /** Measures the sound; without it, in a worker of its own. */
+  readonly meter?: (options: MeterOptions) => MeterPort;
+  /** Makes the picture of the cover, see `coverPicture`. For tests. */
+  readonly cover?: (picture: ImageBitmap | Blob) => Promise<CoverPicture>;
+  /** An export came to its end while people may be looking elsewhere. */
+  readonly onDone?: (result: ExportResult) => void;
 }
 
 /**
@@ -170,12 +218,20 @@ export interface SavedPlan {
   readonly snapshot: string;
   readonly timeline: string;
   readonly format: string;
-  readonly range: Range;
-  readonly quality: Quality;
+  /** Its size, its rate and its fit. The format as it is, in what was kept before there were any. */
+  readonly output?: OutputChoice;
+  readonly range: ExportRange;
+  readonly quality: QualityChoice;
   readonly kind: FileKind;
   readonly encoding: VideoEncoding;
   /** Nothing when there is no sound to hear, or none that can be encoded. */
   readonly sound: SoundEncoding | undefined;
+  /** Its sound goes to the loudness players expect, see `loudness.ts`. */
+  readonly loudness?: boolean;
+  readonly cover?: CoverChoice;
+  readonly coverFile?: boolean;
+  /** The folder it is in, for people. */
+  readonly folder?: string;
 }
 
 /** How far it got, as far as is on the disk. */
@@ -192,6 +248,8 @@ export interface SavedProgress {
   readonly acceleration?: VideoEncoding["acceleration"];
   /** How many frames there are, for people, also where the project is not open. */
   readonly total?: number;
+  /** By how much the sound gets louder, in decibels, once it was measured. */
+  readonly gain?: number;
 }
 
 export interface SavedState {
@@ -245,6 +303,10 @@ export interface VideoJob {
   readonly paused: boolean;
   /** All frames are encoded, and the file gets written. */
   readonly writing?: boolean;
+  /** How much of that is done, 0 to 1. */
+  readonly written?: number;
+  /** The sound is measured before it starts, this much of the way. */
+  readonly measuring?: number;
   /** The sound catches up, after a reload, this much of the way. */
   readonly catchingUp?: number;
   /** Code makes a sound that comes next, and the picture waits for it. */
@@ -276,6 +338,12 @@ interface Held {
   preparing?: AbortController | undefined;
   /** People just pressed for it to go, and it goes right away: the browser may ask questions. */
   pressed?: boolean | undefined;
+  /** Whether it goes in a window of its own; asked where nobody said, as after a reload. */
+  ownWindow?: boolean | undefined;
+  /** Where a picture of the cover goes, next to the video, while this page has the folder. */
+  folder?: LocalFolder | undefined;
+  /** What the picture looked like so far, for the check of it once it is done. */
+  readonly glimpses: Glimpse[];
 }
 
 /** People paused the export, and it got to a place to go on from. */
@@ -367,6 +435,9 @@ export function sizeOf(bytes: number): string {
   return gigabytes >= 1 ? `${gigabytes.toFixed(1)} GB` : `${Math.ceil(bytes / 1024 ** 2)} MB`;
 }
 
+/** The disk of the file people chose is full, which is not the storage of the browser. */
+class DiskFull extends Error {}
+
 /** The file did not take what was written. */
 class WriteFailed extends Error {
   constructor(cause: unknown) {
@@ -374,43 +445,8 @@ class WriteFailed extends Error {
   }
 }
 
-interface Range {
-  readonly id: "all" | "marks" | "selection";
-  readonly from: number;
-  readonly to: number;
-}
-
-/** The frames of a range, at the rate of the format. Times of the file start at zero. */
-export function framesOf(
-  { from, to }: { readonly from: number; readonly to: number },
-  { num, den }: RenderPlan["scenes"]["fps"],
-): {
-  readonly total: number;
-  /** Frames from one place to go on from to the next. Each of them is a key frame. */
-  readonly segment: number;
-  at(index: number): FrameToEncode;
-} {
-  const total = Math.max(Math.ceil(((to - from) * num) / den - FRAME_TOLERANCE), 0);
-  const keyEvery = Math.max(Math.round((KEY_FRAME_SECONDS * num) / den), 1);
-  const micros = (index: number) => Math.round((index * 1e6 * den) / num);
-  return {
-    total,
-    segment: keyEvery * KEY_FRAMES_PER_SEGMENT,
-    at: (index) => ({
-      index,
-      seconds: from + (index * den) / num,
-      timestamp: micros(index),
-      duration: micros(index + 1) - micros(index),
-      keyFrame: index % keyEvery === 0,
-    }),
-  };
-}
-
-const isQuality = (value: unknown): value is Quality =>
-  typeof value === "string" && (QUALITIES as readonly string[]).includes(value);
-
 /**
- * Exports a timeline as a video file without sound, frame by frame, each one drawn the way a still
+ * Exports a timeline as a video file, frame by frame, each one drawn the way a still
  * is: with everything in it, or not at all. It takes the project as it is when it starts. Editing
  * goes on meanwhile and changes nothing about it, and the preview goes on working too.
  */
@@ -493,7 +529,7 @@ export class VideoExport {
   getSnapshot = (): VideoJob | undefined => this.#job;
 
   /** The exports of this window, as people see them in the list. */
-  get queue(): Pick<ExportQueue, "subscribe" | "getSnapshot" | "ahead" | "waiting"> {
+  get queue(): Pick<ExportQueue, "subscribe" | "getSnapshot" | "get" | "ahead" | "waiting"> {
     return this.#queue;
   }
 
@@ -735,7 +771,7 @@ export class VideoExport {
       return false;
     }
     const { progress, queue, plan } = saved.state as SavedState;
-    this.#held.set(saved.id, { release, target: saved.target, kind: plan.kind });
+    this.#held.set(saved.id, { release, target: saved.target, kind: plan.kind, glimpses: [] });
     this.#queue.put({
       id: saved.id,
       project: saved.project,
@@ -887,7 +923,7 @@ export class VideoExport {
   }
 
   #totalOf(state: ProjectState, plan: SavedPlan): number {
-    const render = buildRenderPlan(state, plan.timeline, { format: plan.format });
+    const render = planOf(state, plan);
     return render ? framesOf(plan.range, render.scenes.fps).total : 0;
   }
 
@@ -1116,7 +1152,7 @@ export class VideoExport {
           if (store.getState() !== now) return;
         }
       }
-      const place = await this.#placeHere();
+      const place = await this.#placeHere(held.ownWindow);
       if (stopped.aborted || !place) return;
       // From now on this page knows what it is of, also when the project changes or closes.
       held.state = now;
@@ -1158,11 +1194,10 @@ export class VideoExport {
 
   /** An encoding for the format of a plan, the way the plan wanted it, in this browser. */
   async #encodingFor(state: ProjectState, plan: SavedPlan): Promise<VideoEncoding | undefined> {
-    const format = state.manifest.formats.find(({ id }) => id === plan.format);
-    if (!format) return undefined;
-    const shape = { width: format.width, height: format.height, fps: fpsOf(format.fps) };
+    const choice = choiceOf(state, plan);
+    if (!choice) return undefined;
     const support = this.#options.support ?? browserSupport;
-    return chooseEncoding(shape, plan.quality, support, await this.#noHardware());
+    return chooseEncoding(shapeOf(choice), bitrateOf(choice), support, await this.#noHardware());
   }
 
   /**
@@ -1244,7 +1279,7 @@ export class VideoExport {
    * export is in line.
    */
   async start(): Promise<void> {
-    const { session, notifications, t } = this.#options;
+    const { session, notifications, dialogs, t } = this.#options;
     await this.#restored;
     if (this.#busy) {
       notifications.push(t("export.video.busy"));
@@ -1263,8 +1298,17 @@ export class VideoExport {
     this.#busy = true;
     let prepared: Prepared | undefined;
     try {
-      // A window only when this one goes right away: one in line goes in the window of the line.
-      prepared = await this.#prepare(store, !this.#isRunning());
+      const setup = await this.#setup(store);
+      if (typeof setup === "string") {
+        await this.#notice(t("export.video.failed"), t(REFUSALS[setup]));
+      } else {
+        const request = await dialogs.export({ setup }).finally(() => setup.dispose());
+        if (request) {
+          void setup.keep(request);
+          // A window only when this one goes right away: one in line goes in the window of the line.
+          prepared = await this.#prepareAsked(store, request, setup.asked);
+        }
+      }
     } finally {
       this.#busy = false;
     }
@@ -1275,14 +1319,81 @@ export class VideoExport {
       }
       return;
     }
-    const { job, release, total, place } = prepared;
-    const fresh = job;
+    const { job } = prepared;
+    if (await this.#enter(prepared, replacing)) {
+      await this.#pump();
+      return;
+    }
+    notifications.push(
+      t("export.queue.added", {
+        file: job.file.name,
+        ahead: this.#queue.ahead(job.id),
+        interpolation: { escapeValue: false },
+      }),
+    );
+  }
+
+  /** As `#prepare`, for people: what stands in the way is said, and they may go on without room. */
+  async #prepareAsked(
+    store: ProjectStore,
+    request: ExportRequest,
+    asked: ProjectState,
+  ): Promise<Prepared | undefined> {
+    const { t } = this.#options;
+    const { timeline, choice, range } = request;
+    // Without the loudness of players the sound goes out as it is, and it can clip there.
+    const { differences } = this.#options;
+    if (!choice.loudness && differences) {
+      const query = { timeline, format: choice.format, part: "both", ...stretchOf(range) } as const;
+      if (!(await differences.confirm(asked, query, "sound"))) return undefined;
+    }
+    const prepared = await this.#prepare(store, request, {
+      asked,
+      withPlace: !this.#isRunning(),
+      roomFor: (bytes, free) => this.#askRoom(bytes, free),
+    });
+    if (typeof prepared !== "string") return prepared;
+    // Without room they were asked, and said no.
+    if (prepared !== "no-room") {
+      await this.#notice(t("export.video.failed"), t(REFUSALS[prepared]));
+    }
+    return undefined;
+  }
+
+  /**
+   * Starts an export that nobody is asked about, as AI does, or puts it in line. Resolves to its id
+   * in `queue`, or to why it does not go.
+   */
+  async add(request: ExportRequest): Promise<{ readonly id: string } | ExportRefusal> {
+    await this.#restored;
+    const { store } = this.#options.session;
+    if (!store) return "gone";
+    const prepared = await this.#prepare(store, request, {
+      asked: store.getState(),
+      withPlace: false,
+      roomFor: () => Promise.resolve(false),
+    });
+    if (prepared === undefined) return "no-file";
+    if (typeof prepared === "string") return prepared;
+    // Nobody pressed anything, so there is no window to open and nobody to ask for one.
+    if (await this.#enter(prepared, undefined)) void this.#pump();
+    return { id: prepared.job.id };
+  }
+
+  /** Puts an export in line. Resolves to whether nothing else goes, so that the line has to start. */
+  async #enter(
+    { job, release, total, place, ownWindow, folder }: Prepared,
+    replacing: Replacing | undefined,
+  ): Promise<boolean> {
     this.#held.set(job.id, {
       release,
       state: job.state,
-      fresh,
+      fresh: job,
       target: job.file.target,
       kind: job.plan.kind,
+      ownWindow,
+      folder,
+      glimpses: [],
       ...(replacing && { replaces: replacing }),
     });
     const order = this.#queue.nextOrder();
@@ -1296,10 +1407,7 @@ export class VideoExport {
       total,
     });
     if (place) this.#usePlace(place);
-    if (!this.#isRunning()) {
-      await this.#pump();
-      return;
-    }
+    if (!this.#isRunning()) return true;
     // It waits for its turn: what it is asked to do is kept now, so that a reload does not lose it.
     await this.#keep(
       job.id,
@@ -1312,13 +1420,7 @@ export class VideoExport {
         queue: { status: "waiting", order },
       },
     ).catch((error: unknown) => console.warn("An export in line is not kept", error));
-    notifications.push(
-      t("export.queue.added", {
-        file: job.file.name,
-        ahead: this.#queue.ahead(job.id),
-        interpolation: { escapeValue: false },
-      }),
-    );
+    return false;
   }
 
   /** The exports in line go, one after the other, until none can go. */
@@ -1374,7 +1476,7 @@ export class VideoExport {
       const { fresh } = held;
       if (fresh) {
         held.fresh = undefined;
-        const place = await this.#placeHere();
+        const place = await this.#placeHere(held.ownWindow);
         if (preparing.signal.aborted) return;
         if (!place) {
           // People did not want it to go now. It waits for them, with what it was asked to do.
@@ -1403,10 +1505,10 @@ export class VideoExport {
   }
 
   /** Where the export whose turn it is goes: where the one before went, while that is there. */
-  async #placeHere(): Promise<ExportWindow | undefined> {
+  async #placeHere(ownWindow?: boolean): Promise<ExportWindow | undefined> {
     if (this.#place && !this.#placeGone) return this.#place;
     this.#place = undefined;
-    const place = await this.#placeFor();
+    const place = await this.#placeFor(ownWindow);
     if (place) this.#usePlace(place);
     return place;
   }
@@ -1426,174 +1528,262 @@ export class VideoExport {
     this.#place = undefined;
   }
 
-  async #prepare(store: ProjectStore, withPlace: boolean): Promise<Prepared | undefined> {
-    const { timeline, dialogs, t, exports } = this.#options;
+  /** What the dialog of an export of the open timeline starts from, or why there is none. */
+  async #setup(store: ProjectStore): Promise<ExportSetup | ExportRefusal> {
+    const { timeline, t } = this.#options;
     const { model } = timeline;
-    if (!model) return undefined;
+    if (!model) return "gone";
+    const ranges = rangesOf(timeline);
+    if (ranges.length === 0) return "empty-timeline";
     const asked = store.getState();
-    const { formats } = asked.manifest;
-    const quality = await this.#savedQuality();
     const support = this.#options.support ?? browserSupport;
     const noHardware = await this.#noHardware();
-    const encodingsWith = async (avoid: ReadonlySet<VideoCodecName>) => {
-      const found = new Map<string, VideoEncoding | undefined>();
-      await Promise.all(
-        formats.flatMap((format) =>
-          QUALITIES.map(async (each) => {
-            const shape = { width: format.width, height: format.height, fps: fpsOf(format.fps) };
-            found.set(`${format.id}/${each}`, await chooseEncoding(shape, each, support, avoid));
-          }),
-        ),
-      );
-      return found;
-    };
-    const encodings = await encodingsWith(noHardware);
-    // The graphics card failed here before: people can see that, and give it another try.
-    const remembered = noHardware.size > 0 ? await encodingsWith(new Set()) : undefined;
-    if (![...encodings.values()].some(Boolean)) {
-      await this.#notice(t("export.video.failed"), t("export.video.cannotEncode"));
-      return undefined;
-    }
-    const ranges = this.#ranges();
-    if (ranges.length === 0) {
-      await this.#notice(t("export.video.failed"), t("export.emptyTimeline"));
-      return undefined;
-    }
-    const first = formats[0];
-    const firstEncoding = first && encodings.get(`${first.id}/${quality}`);
-    const soundSupport = this.#options.soundSupport ?? browserSoundSupport;
-    const sounds = {
-      mp4: await chooseSoundEncoding("mp4", soundSupport),
-      webm: await chooseSoundEncoding("webm", soundSupport),
-    };
-    const audible = !new SoundMixer(buildMixPlan(asked, model.id), {
-      fileOf: async () => undefined,
-    }).silent;
-    const firstSound = firstEncoding && sounds[containerOf(firstEncoding.codec)];
-    // Where unfinished exports of this project go, so that a new one does not suggest the same.
     const project = projectKeyOf(store);
-    const kept = await exports.list(project).catch(() => []);
-    const taken = new Set(kept.map(({ target }) => nameOfTarget(target)));
-    for (const entry of this.#queue.getSnapshot()) {
-      if (entry.project === project && entry.status !== "done") taken.add(entry.name);
+    const settings = new ExportSettings(this.#options.settings);
+    const choice = await settings.choiceFor(project, asked.manifest.formats);
+    const first = firstChoice(asked.manifest.formats);
+    if (!choice || !first) return "gone";
+    const encodes = (each: ExportChoice) =>
+      chooseEncoding(shapeOf(each), bitrateOf(each), support, noHardware);
+    // Some size too large for it is said in the dialog. Not even the project as it is: nothing is.
+    if (!(await encodes(choice)) && !(await encodes({ ...first, quality: "small" }))) {
+      return "cannot-encode";
     }
-    const answer = await dialogs.form({
-      title: t("export.video.title"),
-      fields: this.#fields(asked, ranges, quality, remembered !== undefined),
-      notes: this.#notes(asked, firstEncoding, audible, firstSound, !withPlace),
-      confirm: t(withPlace ? "export.video.start" : "export.queue.add"),
+    const taken = await this.takenNames(store);
+    const folderKept = await this.#options.folders.exportFolder?.load();
+    const missing = await missingIn(asked, model.id, this.#options.projects.media(project));
+    return ExportSetup.start({
+      state: asked,
+      timeline: model.id,
+      seconds: Math.min(frameSeconds(timeline.shownFrame, model.rate), model.duration),
+      rate: model.rate,
+      editor: timeline,
+      ranges,
+      choice,
+      taken,
+      audible: isAudible(asked, model.id),
+      cardFailed: noHardware.size > 0,
+      waiting: this.#isRunning() ? this.#queue.waiting() + 1 : 0,
+      windows: this.#windows.supported,
+      project,
+      settings,
+      presets: await settings.presets(),
+      encodingOf: (each, retryCard) =>
+        chooseEncoding(shapeOf(each), bitrateOf(each), support, retryCard ? new Set() : noHardware),
+      soundOf: (container) =>
+        chooseSoundEncoding(container, this.#options.soundSupport ?? browserSoundSupport),
+      compositor: (plan, use) => {
+        const base = exportCompositorOptions(this.#options, asked, project, plan);
+        return new ExportCompositor({ ...base, unseen: use });
+      },
+      projectFolder: this.#options.projectFolder?.(),
+      folder: folderKept ? this.#options.localFolders?.fromKept(folderKept) : undefined,
+      places: this.places(),
+      chooseFolder: () => this.#chooseFolder(),
+      chooseImage: this.#options.chooseImage,
+      issues: (range, format) => [
+        ...missing
+          .filter(({ start, end }) => start < range.to && end > range.from)
+          .map(({ layer, start, failure }): SetupIssue => ({
+            severity: "error",
+            text: describeFailure(t, failure, asked, timeline),
+            go: () => {
+              timeline.goTo(Math.round(Math.max(start, range.from) * model.rate.fps));
+              timeline.selectOnly(layer);
+            },
+          })),
+        ...(this.#options.issues?.(asked, {
+          timeline: model.id,
+          format,
+          part: "both",
+          ...stretchOf(range),
+        }) ?? []),
+      ],
+      goTo: (seconds) => timeline.goTo(Math.round(seconds * model.rate.fps)),
+      t,
     });
-    if (!answer) return undefined;
-    const format = formats.find(({ id }) => id === answer["format"]) ?? first;
-    const range = ranges.find(({ id }) => id === answer["range"]) ?? ranges[0];
-    const chosen = isQuality(answer["quality"]) ? answer["quality"] : quality;
-    const retry = remembered !== undefined && answer["card"] === "retry";
-    if (retry) await this.#forgetHardwareFailed();
-    const encoding = format && (retry ? remembered : encodings).get(`${format.id}/${chosen}`);
-    if (!format || !range) return undefined;
-    if (!encoding) {
-      await this.#notice(t("export.video.failed"), t("export.video.cannotEncodeFormat"));
-      return undefined;
+  }
+
+  /** Names that other exports of a project have, so that a new one does not suggest the same. */
+  async takenNames(store: ProjectStore): Promise<ReadonlySet<string>> {
+    const project = projectKeyOf(store);
+    const kept = await this.#options.exports.list(project).catch(() => []);
+    const taken = new Set(kept.map(({ target }) => stemOf(nameOfTarget(target))));
+    for (const entry of this.#queue.getSnapshot()) {
+      if (entry.project === project) taken.add(stemOf(entry.name));
     }
-    const { from, to } = range;
-    const query = { timeline: model.id, format: format.id, part: "both", from, to } as const;
-    if (
-      this.#options.differences &&
-      !(await this.#options.differences.confirm(store.getState(), query))
-    ) {
+    return taken;
+  }
+
+  /** The folder of the open project, where it is one. */
+  folderOfProject(): LocalFolder | undefined {
+    return this.#options.projectFolder?.();
+  }
+
+  /** Where an export can go here, the one that goes without a question first. */
+  places(): readonly PlaceId[] {
+    const { folders, projectFolder, localFolders } = this.#options;
+    const inFolders = folders.fileIn !== undefined;
+    return [
+      ...(inFolders && projectFolder?.() ? (["project"] as const) : []),
+      ...(inFolders && localFolders ? (["folder"] as const) : []),
+      // Before "ask": the button exports, without another dialog of the browser after it.
+      ...(folders.downloadFile || folders.savesInBrowser ? (["download"] as const) : []),
+      ...(folders.savesInBrowser ? [] : (["ask"] as const)),
+    ];
+  }
+
+  /** People choose a folder for their exports, which is there again the next time. */
+  async #chooseFolder(): Promise<LocalFolder | undefined> {
+    const { localFolders, folders } = this.#options;
+    const chosen = await localFolders?.choose().catch((error: unknown) => {
+      if (!(error instanceof Error && error.name === "AbortError")) console.warn(error);
       return undefined;
-    }
-    const plan = buildRenderPlan(asked, model.id, { format: format.id });
-    if (!plan) return undefined;
-    const total = framesOf(range, plan.scenes.fps).total;
-    if (total === 0) {
-      await this.#notice(t("export.video.failed"), t("export.video.empty"));
-      return undefined;
-    }
+    });
+    const kept = chosen && localFolders?.keep(chosen);
+    if (kept !== undefined) await folders.exportFolder?.save(kept);
+    return chosen;
+  }
+
+  /**
+   * Gets ready what somebody decided on: how it is encoded, the file it goes to, and what it is of.
+   * Resolves to a refusal where it cannot go, and to undefined when people changed their minds.
+   */
+  async #prepare(
+    store: ProjectStore,
+    request: ExportRequest,
+    how: {
+      /** The project as it was when somebody decided. */
+      readonly asked: ProjectState;
+      readonly withPlace: boolean;
+      /** The room looks short: whether to go on. */
+      readonly roomFor: (bytes: number, free: number) => Promise<boolean>;
+    },
+  ): Promise<Prepared | ExportRefusal | undefined> {
+    const { t, exports } = this.#options;
+    const { choice, range, timeline, place: where } = request;
+    const { asked } = how;
+    const format = formatOfChoice(asked.manifest.formats, choice);
+    const base = format && buildRenderPlan(asked, timeline, { format: format.id });
+    if (!base) return "gone";
+    const { fps } = planOfOutput(base, choice).scenes;
+    const { total } = framesOf(range, fps);
+    if (total === 0) return "empty";
+    if (request.retryCard) await this.#forgetHardwareFailed();
+    const support = this.#options.support ?? browserSupport;
+    const encoding = await chooseEncoding(
+      shapeOf(choice),
+      bitrateOf(choice),
+      support,
+      await this.#noHardware(),
+    );
+    if (!encoding) return "cannot-encode-size";
     const container = containerOf(encoding.codec);
-    const soundEncoding = audible ? sounds[container] : undefined;
-    const seconds = range.to - range.from;
+    const sound = isAudible(asked, timeline)
+      ? await chooseSoundEncoding(container, this.#options.soundSupport ?? browserSoundSupport)
+      : undefined;
     const bytes =
-      ((encoding.config.bitrate ?? 0) + (soundEncoding?.config.bitrate ?? 0)) * (seconds / 8);
-    if (!(await this.#roomFor(bytes))) return undefined;
+      ((encoding.config.bitrate ?? 0) + (sound?.config.bitrate ?? 0)) *
+      ((range.to - range.from) / 8);
+    const short = await this.#shortOf(bytes, where);
+    if (short && !(await how.roomFor(short.needed, short.free))) return "no-room";
     const kind: FileKind = {
       description: t(`export.video.kind.${container}`),
       mime: `video/${container}`,
       extension: container,
     };
-    const nameWith = (number: number) =>
-      t(number === 1 ? "export.video.file" : "export.video.fileNumbered", {
-        name: asked.manifest.name,
-        format: format.name,
-        extension: container,
-        number,
-        interpolation: { escapeValue: false },
-      });
-    let number = 1;
-    while (taken.has(nameWith(number))) number += 1;
-    const name = nameWith(number);
-    // This has to come right after people pressed the button: the browser asks where it goes.
+    // This has to come right after people pressed the button: the browser may ask where it goes.
     let file: GrowingFile | undefined;
     try {
-      file = await this.#options.folders.chooseFile(name, kind);
+      file = await this.#fileFor(request, `${request.name}.${container}`, kind);
     } catch (error) {
       console.warn("No file to export to", error);
-      await this.#notice(t("export.video.failed"), t("export.video.noFile"));
-      return undefined;
+      return "no-file";
     }
     if (!file) return undefined;
     let place: ExportWindow | undefined;
-    if (withPlace) {
-      place = await this.#placeHere();
+    if (how.withPlace) {
+      place = await this.#placeHere(request.ownWindow);
       if (!place) {
         await this.#abandon(file, "");
         return undefined;
       }
     }
-    void this.#saveQuality(chosen);
     // What the video is drawn from and what it is known by, at one moment: people may have changed
     // the project while they chose.
     const state = store.getState();
     const snapshot = await snapshotOfFiles(store.exportFiles().files);
-    const saved: SavedPlan = {
+    const { format: _, width, height, fps: rate, fit } = choice;
+    const plan: SavedPlan = {
       version: 1,
       snapshot,
-      timeline: model.id,
+      timeline,
       format: format.id,
+      output: { format: format.id, width, height, fps: rate, fit },
       range,
-      quality: chosen,
+      quality: choice.quality,
       kind,
       encoding,
-      sound: soundEncoding,
+      sound,
+      loudness: choice.loudness,
+      ...(request.cover && { cover: request.cover }),
+      ...(request.cover && request.coverFile && { coverFile: true }),
+      ...(file.kind === "file" &&
+        request.folder && { folder: folderName(where, request.folder.name) }),
     };
     const id = `export-${crypto.randomUUID()}`;
     const release = await exports.claim(id);
     if (!release) {
+      await this.#abandon(file, "");
       if (place && !this.#isRunning()) this.#closePlace();
-      return undefined;
+      return "no-file";
     }
     return {
-      job: { id, plan: saved, progress: undefined, state, project: projectKeyOf(store), file },
+      job: { id, plan, progress: undefined, state, project: projectKeyOf(store), file },
       place,
       release,
       total,
+      ownWindow: request.ownWindow,
+      folder: request.folder,
     };
   }
 
+  /** The file an export goes to, which people may be asked for. Undefined when they changed their minds. */
+  async #fileFor(
+    { place, folder }: Pick<ExportRequest, "place" | "folder">,
+    name: string,
+    kind: FileKind,
+  ): Promise<GrowingFile | undefined> {
+    const { folders } = this.#options;
+    if (folder && folders.fileIn && (place === "project" || place === "folder")) {
+      // Right after people pressed the button, the browser asks about a folder of an earlier visit.
+      if ((await folder.requestAccess()) !== "granted") throw new Error("The folder is closed");
+      return folders.fileIn(folder, place === "project" ? [EXPORTS_FOLDER] : [], name, kind);
+    }
+    if (place === "download" && folders.downloadFile) return folders.downloadFile(name, kind);
+    return folders.chooseFile(name, kind);
+  }
+
   /**
-   * Whether this device has room for what the export keeps while it runs, which is about as much
-   * as the video itself, and twice that for a download. Asks when it looks short, because the
-   * estimate of a browser is only that.
+   * What an export keeps while it runs is about as large as the video itself, and twice that for a
+   * download: how much it needs and how much this device has, where that looks short. The estimate
+   * of a browser is only that.
    */
-  async #roomFor(bytes: number): Promise<boolean> {
-    const { dialogs, t } = this.#options;
+  async #shortOf(
+    bytes: number,
+    place: PlaceId,
+  ): Promise<{ readonly needed: number; readonly free: number } | undefined> {
     const estimate = await (this.#options.storage ?? browserStorage)().catch(() => undefined);
-    if (!estimate?.quota) return true;
+    if (!estimate?.quota) return undefined;
     const free = estimate.quota - (estimate.usage ?? 0);
     // A download is put together in the storage of the browser too, next to what the export keeps.
-    const copies = this.#options.folders.savesInBrowser ? 2 : 1;
+    const copies = this.#options.folders.savesInBrowser || place === "download" ? 2 : 1;
     const needed = bytes * copies * ROOM_MARGIN;
-    if (free >= needed) return true;
+    return free >= needed ? undefined : { needed, free };
+  }
+
+  async #askRoom(needed: number, free: number): Promise<boolean> {
+    const { dialogs, t } = this.#options;
     const answer = await dialogs.choose({
       title: t("export.storage.title"),
       message: t("export.storage.short", { needed: sizeOf(needed), free: sizeOf(free) }),
@@ -1608,7 +1798,7 @@ export class VideoExport {
     const { id, state, project, file, plan: saved } = job;
     let place = job.place;
     const timelineId = saved.timeline;
-    const plan = buildRenderPlan(state, timelineId, { format: saved.format });
+    const plan = planOf(state, saved);
     if (!plan) return;
     const { range } = saved;
     const frames = framesOf(range, plan.scenes.fps);
@@ -1687,6 +1877,10 @@ export class VideoExport {
     let index = resumed?.frame ?? 0;
     let videoChunks = index;
     let bytes = resumed?.bytes ?? 0;
+    /** By how much the sound gets louder, once it was measured. */
+    let gain = resumed?.gain;
+    /** Measures the sound as it goes into the file. */
+    let meter: MeterPort | undefined;
     let decoding = resumed?.decoderConfig;
     let soundDecoding: AudioDecoderConfig | undefined;
     let changed = false;
@@ -1705,6 +1899,16 @@ export class VideoExport {
      */
     let replacing = false;
     const fps = plan.scenes.fps.num / plan.scenes.fps.den;
+    /** Every so many frames the picture gets looked at, for what is wrong with it once it is done. */
+    const glimpseEvery = Math.max(Math.round(GLIMPSE_SECONDS * fps), 1);
+    const { glimpses } = held;
+    /** The picture goes on from an earlier frame: what it looked like after that comes again. */
+    const forgetGlimpses = (from: number) => {
+      const { seconds } = frames.at(from);
+      const kept = glimpses.filter((each) => each.seconds < seconds - FRAME_TOLERANCE);
+      glimpses.splice(0, glimpses.length, ...kept);
+    };
+    forgetGlimpses(index);
     const video = new PieceWriter(exports, id, "video", resumed?.videoPieces ?? 0);
     const sound = new PieceWriter(exports, id, "sound");
     const keep = (work: () => Promise<void>) => {
@@ -1771,6 +1975,7 @@ export class VideoExport {
         ...(decoding && { decoderConfig: decoding }),
         acceleration: used.acceleration,
         total,
+        ...(gain !== undefined && { gain }),
       };
       await keepState({ status: "running", order }, progress);
       // Only what is on the disk counts as kept: a place that did not get there is not one.
@@ -1825,8 +2030,17 @@ export class VideoExport {
       const onWrong = (what: string) => {
         if (!replacing) wrong ??= what;
       };
+      /** Why the sound of the project is not there, as where on the timeline that is. */
+      const soundFailed = (error: unknown): unknown => {
+        if (!(error instanceof SoundFailed || error instanceof SoundNotMade)) return error;
+        const failed = error.sound;
+        const at = Math.max(failed.start, range.from);
+        const where = Math.floor((at - range.from) * fps + FRAME_TOLERANCE);
+        return new FrameFailed(where, at, failureOfAny(error));
+      };
       if (saved.sound) {
         const mixPlan = buildMixPlan(state, timelineId);
+        const encoding = saved.sound;
         const media = this.#options.projects.media(project);
         const source = madeSoundSource({
           state,
@@ -1837,13 +2051,52 @@ export class VideoExport {
           signal,
           making: (busy) => this.#flag(run, "makingSound", busy),
         });
-        const mixer =
-          this.#options.mixer?.(mixPlan, source) ??
-          workerMixer(mixPlan, { fileOf: (hash) => media.get(hash), source });
+        const mixerOf = (of: MixPlan) =>
+          this.#options.mixer?.(of, source) ??
+          workerMixer(of, { fileOf: (hash) => media.get(hash), source });
+        const meterOf = () =>
+          (this.#options.meter ?? workerMeter)({
+            rate: MIX_SAMPLE_RATE,
+            channels: MIX_CHANNELS,
+            seconds: range.to - range.from,
+          });
+        if (saved.loudness && gain === undefined) {
+          const measuring = mixerOf(mixPlan);
+          const first = meterOf();
+          try {
+            const measured = await untilAborted(
+              measureMix(measuring, first, range, signal, (done) => this.#measuring(run, done)),
+              signal,
+            ).catch((error: unknown) => {
+              throw soundFailed(error);
+            });
+            gain = loudnessGain(measured);
+          } finally {
+            measuring.close?.();
+            first.close();
+            this.#measuring(run, undefined);
+          }
+        }
+        const mixer = mixerOf(gain ? louderMix(mixPlan, gain, LOUDNESS_CEILING) : mixPlan);
+        const hears = (meter = meterOf());
+        const metered: PieceMixer = {
+          mix: async (from, length) => {
+            const piece = await mixer.mix(from, length);
+            hears.push(
+              Array.from({ length: MIX_CHANNELS }, (_, channel) =>
+                piece
+                  .getChannelData(Math.min(channel, piece.numberOfChannels - 1))
+                  .subarray(0, length),
+              ),
+            );
+            return piece;
+          },
+          close: () => mixer.close?.(),
+        };
         soundTrack = new SoundTrackEncoder(
-          mixer,
+          metered,
           range,
-          saved.sound,
+          encoding,
           (frame, decoderConfig) => {
             soundDecoding ??= decoderConfig;
             bytes += frame.data.byteLength;
@@ -1866,15 +2119,7 @@ export class VideoExport {
           await untilAborted(track.until(goal), signal);
           this.#catchingUp(run, undefined, 0);
         } catch (error) {
-          if (!(error instanceof SoundFailed || error instanceof SoundNotMade)) throw error;
-          const failed = error.sound;
-          const at = Math.max(failed.start, range.from);
-          const where = Math.floor((at - range.from) * fps + FRAME_TOLERANCE);
-          const failure: ExportFailure =
-            error instanceof SoundNotMade
-              ? { reason: "sound-not-made", layer: failed.id, why: error.why }
-              : { reason: error.reason, layer: failed.id, file: failed.file };
-          throw new FrameFailed(where, at, failure);
+          throw soundFailed(error);
         }
       };
       const segment = frames.segment;
@@ -1915,17 +2160,25 @@ export class VideoExport {
               if (this.#pauseAsked) throw new PausedHere();
             }
             const planned = frames.at(index);
-            const frame = index === restartAt ? { ...planned, keyFrame: true } : planned;
+            const frame: FrameToEncode = {
+              ...planned,
+              ...(index === restartAt && { keyFrame: true }),
+              // The last one too, which is what people see when it is over.
+              ...((index % glimpseEvery === 0 || index === total - 1) && { glimpse: true }),
+            };
             const otherwise = notDone.find((span) => showsAt(span, frame.seconds));
             if (otherwise) throw new FrameFailed(index, frame.seconds, notDoneFailure(otherwise));
             await hear(frame.timestamp / 1e6 + SOUND_LEAD_SECONDS);
             asked.add(frame.timestamp);
-            await untilAborted(current.encodeFrame(frame), signal).catch((error: unknown) => {
-              if (error instanceof StillFailed) {
-                throw new FrameFailed(index, frame.seconds, error.failure);
-              }
-              throw error;
-            });
+            const seen = await untilAborted(current.encodeFrame(frame), signal).catch(
+              (error: unknown) => {
+                if (error instanceof StillFailed) {
+                  throw new FrameFailed(index, frame.seconds, error.failure);
+                }
+                throw error;
+              },
+            );
+            if (seen) glimpses.push({ seconds: frame.seconds, ...seen });
             while (behind()) await untilAborted(written, signal);
             this.#progress(index + 1, total);
           }
@@ -1954,6 +2207,7 @@ export class VideoExport {
             bytes = 0;
             videoBytes = 0;
             startedOverWith = used.acceleration;
+            forgetGlimpses(0);
             await checkpoint(0);
             this.#pace.restart(performance.now(), 0);
             next = "encoder";
@@ -1978,6 +2232,7 @@ export class VideoExport {
             ({ videoBytes, decoding } = kept);
             index = kept.frame;
             videoChunks = kept.frame;
+            forgetGlimpses(index);
             this.#pace.restart(performance.now(), index);
             next = "encoder";
             continue;
@@ -1987,6 +2242,7 @@ export class VideoExport {
           compositor?.dispose();
           await untilAborted(written, signal);
           index = videoChunks;
+          forgetGlimpses(index);
           unwatch();
           place = await this.#pause(signal, index, total);
           this.#usePlace(place);
@@ -2003,23 +2259,53 @@ export class VideoExport {
       if (writeFailed) throw writeFailed;
       await checkpoint(total);
       await dropReplaced();
+      const measured = await meter?.result(false).catch(() => undefined);
+      const cover = await untilAborted(this.#coverOf(saved, compositor), signal);
       compositor?.dispose();
-      await this.#writeFile(id, file, saved, fps, decoding, soundDecoding, signal);
+      const fileBytes = await this.#writeFile(file, {
+        id,
+        saved,
+        fps,
+        total,
+        title: state.manifest.name,
+        cover: cover?.picture,
+        decoding,
+        soundDecoding,
+        signal,
+      });
       await this.#removeKept(id);
-      this.#queue.update(id, { status: "done", done: total, total });
+      const size = outputSize(plan);
+      const seconds = total / fps;
+      const result: ExportResult = {
+        file: file.name,
+        path: saved.folder ? `${saved.folder}/${file.name}` : file.name,
+        kind: file.kind,
+        bytes: fileBytes,
+        ...size,
+        fps,
+        seconds,
+        from: range.from,
+        timeline: timelineId,
+        codec: used.codec,
+        ...(saved.sound && { soundCodec: saved.sound.codec }),
+        ...(measured?.integrated !== undefined && { loudness: measured.integrated }),
+        ...(measured && Number.isFinite(measured.truePeak) && { truePeak: measured.truePeak }),
+        issues: outputIssues({
+          range,
+          glimpses,
+          ...(measured && { sound: soundOf(measured) }),
+          target: TARGET_LOUDNESS,
+        }),
+        ...(file.read && { read: file.read }),
+      };
+      if (cover && saved.coverFile)
+        await this.#saveCover(cover.picture, file.name, held.folder, saved);
+      this.#queue.update(id, { status: "done", done: total, total, result });
       this.#held.get(id)?.release();
       this.#held.delete(id);
+      this.#options.onDone?.(result);
       const done = file.kind === "download" ? "export.video.doneDownload" : "export.video.done";
-      const picture = t(`export.video.encoded.${used.acceleration}`, {
-        codec: t(`export.video.codecName.${used.codec}`),
-      });
-      const how = saved.sound
-        ? t("export.video.encodedWithSound", {
-            picture,
-            sound: t(`export.video.codecName.${saved.sound.codec}`),
-          })
-        : picture;
-      notifications.push(t(done, { file: file.name, how, interpolation: { escapeValue: false } }));
+      notifications.push(t(done, { file: file.name, interpolation: { escapeValue: false } }));
     } catch (error) {
       compositor?.dispose();
       soundTrack?.close();
@@ -2098,6 +2384,7 @@ export class VideoExport {
       }
     } finally {
       compositor?.dispose();
+      meter?.close();
       clearTimeout(readingSaid);
       unwatch();
       this.#resume = undefined;
@@ -2121,6 +2408,54 @@ export class VideoExport {
       const { [name]: _, ...rest } = job;
       this.#set(rest);
     }
+  }
+
+  /** The sound gets measured, and nothing is encoded meanwhile, so that does not count. */
+  #measuring(run: object, done: number | undefined): void {
+    if (this.#runNow !== run) return;
+    this.#pace?.wait("measuring", done !== undefined, performance.now());
+    const job = this.#job;
+    if (!job) return;
+    const { measuring: _, ...rest } = job;
+    this.#set(done === undefined ? rest : { ...rest, measuring: done });
+  }
+
+  /**
+   * The picture that stands for the video, if people want one. A moment that cannot be drawn is no
+   * reason to lose the video: it goes without, and that is said.
+   */
+  async #coverOf(
+    { cover }: SavedPlan,
+    compositor: VideoCompositor | undefined,
+  ): Promise<{ readonly picture: CoverPicture } | undefined> {
+    if (!cover) return undefined;
+    const make = this.#options.cover ?? coverPicture;
+    try {
+      if (cover.kind === "image") return { picture: await make(cover.image) };
+      const image = await compositor?.still(cover.seconds);
+      return image && { picture: await make(image) };
+    } catch (error) {
+      console.warn("No cover", error);
+      this.#options.notifications.push(this.#options.t("export.cover.failed"));
+      return undefined;
+    }
+  }
+
+  /** The cover as a picture of its own: next to the video, or in the downloads. */
+  async #saveCover(
+    { data, mimeType }: CoverPicture,
+    video: string,
+    folder: LocalFolder | undefined,
+    { folder: path }: SavedPlan,
+  ): Promise<void> {
+    const { folders, t } = this.#options;
+    const extension = mimeType === "image/png" ? "png" : "jpg";
+    const name = `${stemOf(video)}.${extension}`;
+    const kind: FileKind = { description: t("export.cover.kind"), mime: mimeType, extension };
+    const picture = new Blob([new Uint8Array(data)], { type: mimeType });
+    const within = path?.endsWith(`/${EXPORTS_FOLDER}`) ? [EXPORTS_FOLDER] : [];
+    const place = { folders, folder: path === undefined ? undefined : folder, path: within };
+    await savePicture(place, picture, name, kind);
   }
 
   #catchingUp(run: object, done: number | undefined, total: number): void {
@@ -2167,35 +2502,74 @@ export class VideoExport {
     });
   }
 
-  /** Puts what was kept into the file people chose, which is where it first gets written. */
+  /**
+   * Puts what was kept into the file people chose, which is where it first gets written. Resolves to
+   * how large it got.
+   */
   async #writeFile(
-    id: string,
     file: GrowingFile,
-    saved: SavedPlan,
-    fps: number,
-    decoding: VideoDecoderConfig | undefined,
-    soundDecoding: AudioDecoderConfig | undefined,
-    signal: AbortSignal,
-  ): Promise<void> {
+    of: {
+      readonly id: string;
+      readonly saved: SavedPlan;
+      readonly fps: number;
+      readonly total: number;
+      readonly title: string;
+      readonly cover: CoverPicture | undefined;
+      readonly decoding: VideoDecoderConfig | undefined;
+      readonly soundDecoding: AudioDecoderConfig | undefined;
+      readonly signal: AbortSignal;
+    },
+  ): Promise<number> {
+    const { id, saved, fps, total, title, cover, decoding, soundDecoding, signal } = of;
     const job = this.#job;
     if (job) this.#set({ ...job, writing: true });
     const makeWriter = this.#options.writer ?? ((sink, o) => VideoFileWriter.start(sink, o));
+    const { sound, range } = saved;
     const options: VideoFileOptions = {
       codec: saved.encoding.codec,
       frameRate: fps,
-      ...(saved.sound && { sound: saved.sound.codec }),
+      title,
+      ...(cover && { cover }),
+      ...(sound && { sound: sound.codec }),
+      most: { frames: total, sounds: sound ? packetsOf(range.to - range.from, sound.codec) : 0 },
     };
-    const writer = await makeWriter(file, options).catch((error: unknown) => {
+    let bytes = 0;
+    let isFull = false;
+    /** Browsers say it with the same error as for their own storage, where a download waits. */
+    const toDisk = async (work: () => Promise<void>) => {
+      try {
+        await work();
+      } catch (error) {
+        isFull ||= file.kind === "file" && isQuotaError(error);
+        throw error;
+      }
+    };
+    const sink: ByteSink = {
+      write: async (data, position) => {
+        await toDisk(() => file.write(data, position));
+        bytes = Math.max(bytes, position + data.byteLength);
+      },
+    };
+    const writer = await makeWriter(sink, options).catch((error: unknown) => {
       throw new WriteFailed(error);
     });
     let firstPicture = true;
     let firstSound = true;
+    let written = 0;
+    let shown = 0;
     try {
       await writeTracks(this.#options.exports, id, {
         add: (frame) => {
           const config = firstPicture ? decoding : undefined;
           firstPicture = false;
           signal.throwIfAborted();
+          written += 1;
+          // A long video takes a while to write: each percent of it shows.
+          const percent = Math.floor((written / total) * 100);
+          if (percent > shown && this.#job?.writing) {
+            shown = percent;
+            this.#set({ ...this.#job, written: percent / 100 });
+          }
           return writer.add(frame, config);
         },
         addSound: (frame) => {
@@ -2206,23 +2580,28 @@ export class VideoExport {
         },
       });
       await writer.finish();
-      await file.finish();
+      await toDisk(() => file.finish());
+      return bytes;
     } catch (error) {
       await writer.cancel().catch(() => {});
       if (signal.aborted) throw error;
-      throw new WriteFailed(error);
+      throw isFull ? new DiskFull() : new WriteFailed(error);
     }
   }
 
-  /** Where it goes: a window of its own where there can be one, which takes people pressing. */
-  async #placeFor(): Promise<ExportWindow | undefined> {
+  /**
+   * Where it goes: a window of its own where there can be one, which takes people pressing. Where
+   * somebody decided about that already, nothing is asked again: without a window it goes here.
+   */
+  async #placeFor(ownWindow: boolean | undefined): Promise<ExportWindow | undefined> {
     const { dialogs, t } = this.#options;
     const windows = this.#windows;
-    if (!windows.supported) return thisPage();
+    if (!windows.supported || ownWindow === false) return thisPage();
     if (windows.canOpenNow()) {
       const opened = await windows.open();
       if (opened) return opened;
     }
+    if (ownWindow === true) return thisPage();
     const answer = await dialogs.choose({
       title: t("export.window.askTitle"),
       message: t("export.window.ask"),
@@ -2319,7 +2698,7 @@ export class VideoExport {
     cleaned: boolean,
     file: GrowingFile,
     of: Pick<Job, "state" | "project">,
-    range: Range,
+    range: ExportRange,
     kept = false,
   ): Promise<void> {
     const { t, notifications } = this.#options;
@@ -2354,11 +2733,12 @@ export class VideoExport {
     error: unknown,
     file: GrowingFile,
     of: Pick<Job, "state" | "project">,
-    range: Range,
+    range: ExportRange,
   ): string {
     const { state } = of;
     const { t, timeline } = this.#options;
     const plain = { interpolation: { escapeValue: false } };
+    if (error instanceof DiskFull) return t("export.video.diskFull", { file: file.name, ...plain });
     // Wherever the storage of the browser said so: a piece, a place to go on from, the start.
     if (isQuotaError(error)) {
       console.warn("Export stopped", error);
@@ -2393,7 +2773,7 @@ export class VideoExport {
   }
 
   /** Takes people to where it went wrong: the playhead goes there, and the clip gets selected. */
-  #locate({ seconds, failure }: FrameFailed, range: Range, project: string): string {
+  #locate({ seconds, failure }: FrameFailed, range: ExportRange, project: string): string {
     const { timeline } = this.#options;
     const { model } = timeline;
     // An export of another project than the one that is open has nowhere to take people.
@@ -2402,134 +2782,6 @@ export class VideoExport {
     timeline.goTo(frame);
     if ("layer" in failure && model.boxes.has(failure.layer)) timeline.selectOnly(failure.layer);
     return formatTimecode(frame, model.rate);
-  }
-
-  /**
-   * What can be exported of the timeline, the one suggested first: in to out where people marked
-   * them, and otherwise all of it. The selected clips are only there to choose: whatever was added
-   * or clicked last is selected. Nothing for an empty timeline.
-   */
-  #ranges(): readonly Range[] {
-    const { timeline } = this.#options;
-    const { model, selection } = timeline.getSnapshot();
-    if (!model || model.duration === 0) return [];
-    const marked = timeline.hasMarks ? timeline.markedRange : undefined;
-    const marks = marked && {
-      id: "marks" as const,
-      from: toSeconds(marked.from),
-      to: toSeconds(marked.to),
-    };
-    const all: Range = { id: "all", from: 0, to: model.duration };
-    const boxes = [...selection].flatMap((id) => {
-      const box = model.boxes.get(id);
-      return box ? [box] : [];
-    });
-    const first = marks ? [marks, all] : [all];
-    const from = Math.min(...boxes.map(({ start }) => start));
-    // A timeline of a fixed length can end before its last clip does.
-    const to = Math.min(Math.max(...boxes.map(({ end }) => end)), model.duration);
-    return from < to ? [...first, { id: "selection", from, to }] : first;
-  }
-
-  #fields(
-    state: ProjectState,
-    ranges: readonly Range[],
-    quality: Quality,
-    cardFailed: boolean,
-  ): FormField[] {
-    const { t, timeline } = this.#options;
-    const rate = timeline.model?.rate;
-    const at = (seconds: number) =>
-      rate ? formatTimecode(Math.round(seconds * rate.fps), rate) : String(seconds);
-    const { formats } = state.manifest;
-    return [
-      {
-        id: "format",
-        label: t("export.video.format"),
-        value: formats[0]?.id ?? "",
-        options: formats.map(({ id, name, width, height, fps }) => ({
-          id,
-          label: t("export.video.formatOption", { name, width, height, fps, ...PLAIN }),
-        })),
-      },
-      {
-        id: "range",
-        label: t("export.video.range"),
-        value: ranges[0]?.id ?? "all",
-        options: ranges.map(({ id, from, to }) => ({
-          id,
-          label: t(`export.video.ranges.${id}`, {
-            from: at(from),
-            to: at(to),
-            length: at(to - from),
-          }),
-        })),
-      },
-      {
-        id: "quality",
-        label: t("export.video.quality"),
-        value: quality,
-        options: QUALITIES.map((id) => ({ id, label: t(`export.video.qualities.${id}`) })),
-      },
-      ...(cardFailed
-        ? [
-            {
-              id: "card",
-              label: t("export.video.card"),
-              value: "processor",
-              options: [
-                { id: "processor", label: t("export.video.cardFailed") },
-                { id: "retry", label: t("export.video.cardRetry") },
-              ],
-            },
-          ]
-        : []),
-    ];
-  }
-
-  #notes(
-    state: ProjectState,
-    encoding: VideoEncoding | undefined,
-    audible: boolean,
-    sound: SoundEncoding | undefined,
-    inLine: boolean,
-  ): string[] {
-    const { t, timeline } = this.#options;
-    const notes: string[] = [];
-    const first = state.manifest.formats[0];
-    if (first) {
-      const shape = { width: first.width, height: first.height, fps: fpsOf(first.fps) };
-      const mbps = (each: Quality) => (bitrateFor(shape, each) / 1e6).toFixed(1);
-      notes.push(
-        t("export.video.bitrates", {
-          width: first.width,
-          height: first.height,
-          fps: shape.fps,
-          small: mbps("small"),
-          standard: mbps("standard"),
-          high: mbps("high"),
-        }),
-      );
-    }
-    if (encoding) {
-      notes.push(t(`export.video.codec.${encoding.codec}`));
-      notes.push(t(`export.video.acceleration.${encoding.acceleration}`));
-    }
-    if (!audible) notes.push(t("export.video.sound.none"));
-    else if (!sound) notes.push(t("export.video.sound.cannot"));
-    else if (sound.codec === "aac") notes.push(t("export.video.sound.aac"));
-    else if (encoding && containerOf(encoding.codec) === "mp4") {
-      notes.push(t("export.video.sound.opusInMp4"));
-    } else notes.push(t("export.video.sound.opus"));
-    const tracks = Object.values(state.timelines[timeline.model?.id ?? ""]?.tracks ?? {});
-    const clips = Object.values(state.timelines[timeline.model?.id ?? ""]?.clips ?? {});
-    const captions = new Set(tracks.filter(({ kind }) => kind === "caption").map(({ id }) => id));
-    if (clips.some(({ track }) => captions.has(track))) notes.push(t("export.video.noCaptions"));
-    notes.push(t(this.#windows.supported ? "export.window.inWindow" : "export.window.noWindow"));
-    notes.push(t("export.video.snapshot"));
-    // Last, where it is seen right above the button that says so.
-    if (inLine) notes.push(t("export.queue.inLine", { count: this.#queue.waiting() + 1 }));
-    return notes;
   }
 
   async #notice(title: string, message: string): Promise<void> {
@@ -2552,16 +2804,6 @@ export class VideoExport {
   /** The graphics card is tried again at every codec with the next export. */
   retryHardware(): Promise<void> {
     return this.#forgetHardwareFailed();
-  }
-
-  async #savedQuality(): Promise<Quality> {
-    const saved = await this.#options.settings.load(SETTINGS_KEY).catch(() => undefined);
-    const quality = (saved as { quality?: unknown } | undefined)?.quality;
-    return isQuality(quality) ? quality : "standard";
-  }
-
-  async #saveQuality(quality: Quality): Promise<void> {
-    await this.#options.settings.save(SETTINGS_KEY, { quality }).catch(() => {});
   }
 
   /** When the graphics card failed at each codec, as far as that is recent. */
@@ -2598,12 +2840,61 @@ export class VideoExport {
 
 const VIDEO_CODECS: ReadonlySet<string> = new Set<VideoCodecName>(["avc", "vp9", "av1"]);
 
-const PLAIN = { interpolation: { escapeValue: false } };
-
 /** An export that stopped, which people chose to do again with a new one. */
 interface Replacing {
   readonly saved: SavedExport;
 }
+
+/** Why an export does not go, before it started. */
+export type ExportRefusal =
+  /** The timeline or the format is not there any more. */
+  | "gone"
+  | "empty-timeline"
+  /** The range has no frame. */
+  | "empty"
+  /** This browser encodes no video at all, or none of this size. */
+  | "cannot-encode"
+  | "cannot-encode-size"
+  /** The storage of the browser has no room for what it keeps while it runs. */
+  | "no-room"
+  | "no-file";
+
+/** What people are told of a refusal. */
+const REFUSALS = {
+  gone: "export.resume.planGone",
+  "empty-timeline": "export.emptyTimeline",
+  empty: "export.video.empty",
+  "cannot-encode": "export.video.cannotEncode",
+  "cannot-encode-size": "export.video.cannotEncodeFormat",
+  "no-room": "export.storage.full",
+  "no-file": "export.video.noFile",
+} as const satisfies Record<ExportRefusal, string>;
+
+/** The output of a plan: what was chosen, or the format as it is in what was kept before. */
+function choiceOf(state: ProjectState, plan: SavedPlan): ExportChoice | undefined {
+  const format = state.manifest.formats.find(({ id }) => id === plan.format);
+  if (!format) return undefined;
+  const { quality, loudness = false, output } = plan;
+  const { width, height, fps } = format;
+  return { fit: "crop", width, height, fps, ...output, format: format.id, quality, loudness };
+}
+
+/** The plan an export is drawn from, wherever it is worked out: at the start, or going on. */
+function planOf(state: ProjectState, saved: SavedPlan): RenderPlan | undefined {
+  const plan = buildRenderPlan(state, saved.timeline, { format: saved.format });
+  return plan && saved.output ? planOfOutput(plan, saved.output) : plan;
+}
+
+const isAudible = (state: ProjectState, timeline: string): boolean =>
+  !new SoundMixer(buildMixPlan(state, timeline), { fileOf: async () => undefined }).silent;
+
+const stretchOf = ({ from, to }: ExportRange) => ({ from, to });
+
+/** The name of a file without its ending. */
+const stemOf = (name: string): string => name.replace(/\.[^.]*$/u, "");
+
+const folderName = (place: PlaceId, folder: string): string =>
+  place === "project" ? `${folder}/${EXPORTS_FOLDER}` : folder;
 
 /** What people chose for an export, before it is in line. */
 interface Prepared {
@@ -2613,7 +2904,13 @@ interface Prepared {
   /** The claim on it, which this window keeps while it is in the list. */
   readonly release: () => void;
   readonly total: number;
+  readonly ownWindow: boolean;
+  readonly folder: LocalFolder | undefined;
 }
+
+/** The most pieces the sound of so many seconds comes in: 1024 samples each, or 20 ms. */
+const packetsOf = (seconds: number, codec: SoundEncoding["codec"]): number =>
+  Math.ceil((seconds * MIX_SAMPLE_RATE) / (codec === "aac" ? 1024 : 960)) + 16;
 
 /** Its place in line. What was kept before there was a line goes by when it was kept. */
 const orderOf = ({ savedAt, state }: SavedExport): number =>
@@ -2645,10 +2942,4 @@ export async function snapshotOfFiles(files: ReadonlyMap<string, string>): Promi
     .join("\u0000");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/** A rate as the project writes it, such as "30" or "30000/1001". */
-function fpsOf(rate: string): number {
-  const [num = "30", den = "1"] = rate.split("/");
-  return Number(num) / Number(den);
 }

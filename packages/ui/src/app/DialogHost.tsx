@@ -15,6 +15,7 @@ import { BothChangedDialog } from "./BothChangedDialog.tsx";
 import { useWorkbench } from "./context.ts";
 import { NewProjectDialog } from "./NewProjectDialog.tsx";
 import styles from "./DialogHost.module.css";
+import { ExportDialog } from "../export/ExportDialog.tsx";
 
 /** Something that takes a while. It stays until that is over; only Escape and its button stop it. */
 function Waiting({ request }: { request: ProgressRequest }) {
@@ -44,6 +45,7 @@ type QuestionRequest = Exclude<
   | FormRequest
   | Extract<DialogRequest, { kind: "newProject" }>
   | Extract<DialogRequest, { kind: "bothChanged" }>
+  | Extract<DialogRequest, { kind: "export" }>
 >;
 
 /** Choices before something starts. A list each, because there are few options and no typing. */
@@ -256,5 +258,6 @@ export function DialogHost() {
     return <BothChangedDialog key={request.id} request={request} />;
   if (request.kind === "form") return <Form key={request.id} request={request} />;
   if (request.kind === "newProject") return <NewProjectDialog key={request.id} request={request} />;
+  if (request.kind === "export") return <ExportDialog key={request.id} request={request} />;
   return <Question key={request.id} request={request} />;
 }

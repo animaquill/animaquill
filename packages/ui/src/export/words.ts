@@ -1,10 +1,12 @@
 import { type ClipState, type ProjectState, type TransitionNotDone } from "@animaquill/core";
-import type { StillFailure } from "@animaquill/render";
+import { type StillFailure, failureOf } from "@animaquill/render";
 import type { TFunction } from "i18next";
 import type { SoundFailure } from "../media/sounds.ts";
 import { describeStatus } from "../preview/problems.ts";
 import { clipName } from "../properties/names.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
+import { SoundNotMade } from "./made-sounds.ts";
+import { SoundFailed } from "@animaquill/audio";
 
 /**
  * Why a moment did not make it into the file: a picture, a sound that code did not make, or a
@@ -25,6 +27,17 @@ export const notDoneFailure = ({ clip, use, media }: TransitionNotDone): ExportF
   use,
   media,
 });
+
+/** What stopped a picture or a sound, whichever of the two it was. */
+export function failureOfAny(error: unknown): ExportFailure {
+  if (error instanceof SoundNotMade) {
+    return { reason: "sound-not-made", layer: error.sound.id, why: error.why };
+  }
+  if (error instanceof SoundFailed) {
+    return { reason: error.reason, layer: error.sound.id, file: error.sound.file };
+  }
+  return failureOf(error);
+}
 
 /** What people call what a failure is about. */
 function nameOf(

@@ -113,8 +113,6 @@
       "title": "AnimaQuill 导出",
       "note": "可以切到别的标签页，导出会接着走。关掉这个小窗会暂停导出。",
       "frames": "第 {{done}} / {{total}} 帧",
-      "inWindow": "导出会放进一个小窗，切到别的标签页也会接着走。",
-      "noWindow": "这个浏览器不能开小窗。导出期间请让这个页面留在前台：切到别的标签页时导出会停下，切回来接着走。",
       "askTitle": "在小窗里导出？",
       "ask": "放进小窗以后，切到别的标签页导出也会接着走。留在这个页面的话，导出期间请让它留在前台。",
       "open": "开小窗导出",
@@ -127,39 +125,9 @@
       "after": "后面还有 {{count}} 个导出"
     },
     "video": {
-      "action": "导出视频…",
+      "action": "导出…",
       "short": "导出",
-      "title": "导出视频",
       "start": "导出",
-      "format": "画幅",
-      "formatOption": "{{name}}（{{width}}×{{height}}，{{fps}} 帧）",
-      "range": "范围",
-      "ranges": {
-        "all": "整条时间轴，{{from}} 到 {{to}}，长 {{length}}",
-        "marks": "入点到出点，{{from}} 到 {{to}}，长 {{length}}",
-        "selection": "选中的片段，{{from}} 到 {{to}}，长 {{length}}"
-      },
-      "quality": "码率",
-      "qualities": {
-        "small": "较小",
-        "standard": "标准",
-        "high": "较高"
-      },
-      "bitrates": "码率按画幅大小和帧率算。{{width}}×{{height}}、{{fps}} 帧时，较小约 {{small}} Mbps，标准约 {{standard}} Mbps，较高约 {{high}} Mbps。",
-      "codec": {
-        "avc": "用 H.264 编码，存成 MP4。",
-        "vp9": "这个浏览器不能用 H.264 编码，改用 VP9，存成 WebM。有的播放器和网站不认 WebM。",
-        "av1": "这个浏览器不能用 H.264 和 VP9 编码，改用 AV1，存成 WebM。有的播放器和网站不认 WebM。"
-      },
-      "acceleration": {
-        "hardware": "用显卡编码。",
-        "software": "这个浏览器不能用显卡编码，改用处理器，会慢一些。"
-      },
-      "encoded": {
-        "hardware": "{{codec}}，显卡编码",
-        "software": "{{codec}}，处理器编码"
-      },
-      "encodedWithSound": "{{picture}}，声音 {{sound}}",
       "codecName": {
         "aac": "AAC",
         "opus": "Opus",
@@ -167,55 +135,44 @@
         "vp9": "VP9",
         "av1": "AV1"
       },
-      "sound": {
-        "none": "时间轴上没有能听到的声音，视频不带音轨。",
-        "cannot": "这个浏览器不能编码声音，视频不带音轨。",
-        "aac": "声音用 AAC 编码。",
-        "opusInMp4": "这个浏览器不能编码 AAC，声音改用 Opus，仍然存成 MP4。有的播放器和剪辑软件（比如老版本的 QuickTime）放不出这种声音。",
-        "opus": "声音用 Opus 编码。"
-      },
-      "noCaptions": "字幕不会烧进视频。",
-      "snapshot": "导出用的是现在的内容。导出期间可以继续预览和编辑，改动不会进这次导出。",
       "kind": {
         "mp4": "MP4 视频",
         "webm": "WebM 视频"
       },
-      "file": "{{name}}-{{format}}.{{extension}}",
-      "fileNumbered": "{{name}}-{{format}}-{{number}}.{{extension}}",
       "busy": "另一个导出的设置还没选完，选完以后再开始新的。",
       "running": "正在导出视频 {{percent}}%",
       "remaining": "约剩 {{time}}",
       "runningAbout": "正在导出“{{file}}”：第 {{done}} / {{total}} 帧。",
       "stopping": "正在停下来",
-      "writing": "正在把视频写进文件",
+      "writing": "正在把视频写进文件 {{percent}}%",
       "makingSound": "正在生成要用到的声音",
-      "card": "显卡",
-      "cardFailed": "先用处理器：这台电脑的显卡上次编码失败了",
-      "cardRetry": "重新试显卡",
       "cancel": "取消导出",
-      "done": "已导出“{{file}}”（{{how}}）。",
-      "doneDownload": "已导出“{{file}}”（{{how}}），在浏览器的下载里。",
+      "done": "已导出“{{file}}”。",
+      "doneDownload": "已导出“{{file}}”，在浏览器的下载里。",
       "cancelled": "视频导出已取消，没有留下文件。",
       "failed": "视频没有导出",
       "failedAt": "第 {{frame}} 帧（{{at}}）出了问题，已经跳到这一帧。{{reason}}",
       "writeFailed": "“{{file}}”写不进去：{{error}}",
+      "diskFull": "放“{{file}}”的磁盘空间不够了。腾出空间再试。",
       "cannotEncode": "这个浏览器不能编码视频。请用 Chrome 或 Edge 的新版本。",
-      "cannotEncodeFormat": "这个浏览器不能按这个画幅和码率编码，可以换一档码率再试。",
+      "cannotEncodeFormat": "这个浏览器编不了这么大的画面，换小一点的分辨率或画质再试。",
       "empty": "这个范围里没有可以导出的帧。",
       "noFile": "没能新建文件。",
       "notKept": "这个导出存下的进度在导出时被清掉了，导出停下了，没有留下什么。",
       "kept": "已经导好的部分留着。修好以后在“导出”选项卡里点“重试”，从最后一个完整的段接着导出。",
       "wrongOutput": "出图的页面交回来的编码数据不对，导出停下了。",
       "retry": "修好以后在“导出”选项卡里点“重试”，设置和保存的位置都不用重新选。",
+      "measuring": "正在量声音的响度 {{percent}}%",
       "leftBehind": "“{{file}}”没能删掉，里面的内容不完整，请手动删除。"
     },
-    "frameAction": "导出当前帧",
-    "frameRunning": "正在导出当前帧",
+    "frameAction": "导出当前画面（PNG）",
+    "frameActionJpg": "导出当前画面（JPG）",
+    "frameRunning": "正在导出当前画面",
     "frameStopping": "正在停下来。",
-    "frameFile": "{{name}}-第{{frame}}帧.png",
+    "frameFile": "{{name}}-第{{frame}}帧.{{extension}}",
     "frameDone": "已导出“{{file}}”。",
     "frameCancelled": "导出已取消。",
-    "frameFailed": "当前帧没有导出",
+    "frameFailed": "当前画面没有导出",
     "emptyTimeline": "时间轴是空的，先放一个片段再导出。",
     "failure": {
       "missingFile": "“{{name}}”的素材文件不在这台设备上。",
@@ -237,7 +194,6 @@
     },
     "queue": {
       "add": "加入队列",
-      "inLine": "现在有导出在进行，这个排在第 {{count}} 个，轮到时在同一个小窗里接着导出。",
       "added": "“{{file}}”已加入导出队列，前面还有 {{ahead}} 个。",
       "removed": "已从导出列表里移除。",
       "needsPress": "浏览器要你点一下才让接着写“{{file}}”，它先暂停了。在“导出”选项卡里点“继续”。",
@@ -249,7 +205,7 @@
       "remove": "移除",
       "goOnWithAll": "全部继续",
       "clearDone": "清除已完成",
-      "empty": "还没有导出。用“文件 > 导出视频…”开始一个；可以连着排好几个，它们一个接一个导出。",
+      "empty": "还没有导出。可以连着排好几个，它们一个接一个导出。",
       "listLabel": "导出列表",
       "more": "后面还有 {{count}} 个",
       "idle": "导出：{{count}} 个没完成",
@@ -279,6 +235,130 @@
       "replaceTitle": "还要换掉之前那个导出吗？",
       "replaceChanged": "开始这次导出时说好换掉“{{file}}”，但它后来又导到了第 {{frame}} 帧。换掉的话，它导好的部分会删掉。取消就两个都留着。",
       "replace": "换掉"
+    },
+    "title": "导出",
+    "button": {
+      "idle": "导出",
+      "running": "正在导出 {{percent}}%",
+      "done": "导出完成",
+      "failed": "没有导出"
+    },
+    "preset": {
+      "project": "和项目一样",
+      "720p": "720p",
+      "1080p": "1080p",
+      "1440p": "2K",
+      "4k": "4K",
+      "landscape": "横屏",
+      "vertical": "竖屏",
+      "portrait": "竖版 3:4",
+      "square": "方形"
+    },
+    "setup": {
+      "presets": "预设",
+      "addPreset": "存为预设",
+      "presetName": "预设的名字",
+      "removePreset": "删掉预设“{{name}}”",
+      "use": {
+        "wide": "B 站、YouTube",
+        "tall": "抖音、视频号",
+        "portrait": "小红书",
+        "square": "朋友圈"
+      },
+      "moment": "预览的时刻",
+      "fit": "比例不同时",
+      "fits": {
+        "crop": "裁满",
+        "bars": "留黑边",
+        "blur": "模糊背景"
+      },
+      "name": "文件名",
+      "placeLabel": "存到",
+      "place": {
+        "project": "{{name}}/exports",
+        "folder": "选一个文件夹…",
+        "ask": "每次选位置",
+        "download": "浏览器的下载"
+      },
+      "changeFolder": "更改…",
+      "resolution": "分辨率",
+      "rate": "帧率",
+      "fps": "{{fps}} 帧",
+      "quality": "画质",
+      "qualities": {
+        "small": "文件小",
+        "standard": "标准",
+        "high": "高",
+        "custom": "自定义码率"
+      },
+      "bitrate": "码率，Mbps",
+      "range": "范围",
+      "ranges": {
+        "all": "整条时间轴",
+        "marks": "入点到出点，{{from}} – {{to}}",
+        "selection": "选中的片段，{{from}} – {{to}}",
+        "custom": "{{from}} – {{to}}"
+      },
+      "sound": "声音",
+      "loudness": "调到平台的响度（−14 LUFS）",
+      "cover": "封面",
+      "coverFrame": "用当前画面",
+      "coverImage": "选图片…",
+      "dropCover": "不要封面",
+      "showCover": "看这一帧",
+      "coverFile": "另存一张图片",
+      "more": "更多",
+      "encoder": {
+        "hardware": "显卡编码",
+        "software": "处理器编码"
+      },
+      "most": "最高 {{megabits}} Mbps",
+      "soundRate": "{{codec}} {{kilobits}} kbps",
+      "ownWindow": "在小窗里导出，切走标签页也不停",
+      "retryCard": "重新试显卡（上次编码失败了）",
+      "about": "约 {{size}}",
+      "atMost": "最多 {{size}}",
+      "moreIssues": "还有 {{count}} 处。",
+      "goThere": "去看看",
+      "cannotEncode": "这个浏览器编不了这么大的画面，换小一点的分辨率。",
+      "noAvc": "这个浏览器编不了 H.264，改用 {{codec}}，有的播放器和网站不认。",
+      "noAac": "这个浏览器编不了 AAC，声音改用 Opus，老一点的播放器可能没声音。",
+      "noSound": "这个浏览器不能编码声音，视频会没有声音。",
+      "noCaptions": "字幕不会出现在视频里。",
+      "broken": "{{at}} 的画面导不出来：{{reason}}"
+    },
+    "done": {
+      "notice": "“{{file}}”导出好了",
+      "loudness": "{{lufs}} LUFS",
+      "inDownloads": "在浏览器的下载里",
+      "issues": "要看一眼的地方",
+      "fine": "检查过画面和声音，没有发现问题",
+      "play": "播放",
+      "copy": "复制位置",
+      "copied": "已复制",
+      "another": "再导出一个…",
+      "gone": "这个文件读不到了，可能已经移走。"
+    },
+    "checkup": {
+      "title": "成片检查",
+      "action": "检查成片",
+      "usage": "看一遍画面和声音：黑屏、画面不动、没有声音、爆音、缺素材、字超出画面。",
+      "running": "正在检查 {{percent}}%",
+      "old": "检查以后改过",
+      "fine": "没有发现问题",
+      "failed": "没有检查完：{{reason}}"
+    },
+    "check": {
+      "black": "黑屏 {{seconds}} 秒",
+      "frozen": "画面 {{seconds}} 秒没有变化",
+      "silent": "{{seconds}} 秒没有声音",
+      "clipping": "声音爆了",
+      "loudness": "整段响度 {{lufs}} LUFS，和平台的标准差得多",
+      "text-cut": "“{{text}}”超出了画面"
+    },
+    "cover": {
+      "kind": "图片",
+      "failed": "封面没有做出来，视频里没有写封面。"
     }
   },
   "transfer": {
@@ -5120,7 +5200,11 @@
       "connect": "连接 AI",
       "again": "重新选“{{name}}”",
       "try": "试试",
-      "tries": ["解释复利，竖屏 45 秒", "把这段口播配上动画", "勾股定理的图形证明"],
+      "tries": [
+        "解释复利，竖屏 45 秒",
+        "把这段口播配上动画",
+        "勾股定理的图形证明"
+      ],
       "script": "照这份稿子，配上画面",
       "voice": "给这段配音配上画面",
       "unreadable": "稿子读不出来，请再选一次。",
@@ -5585,6 +5669,10 @@
     "loudness": "短时响度",
     "truePeak": "最大真峰值",
     "loudnessTip": "短时响度（LUFS）",
+    "wholeLoudness": "整段响度",
+    "wholeLoudnessShort": "量整段响度",
+    "wholeLoudnessTip": "整段响度（LUFS），按平台的量法",
+    "whole": "LUFS 整段",
     "truePeakTip": "最大真峰值，点一下归零",
     "clipTip": "削波，点一下熄灭",
     "effects": "{{name}} 效果",

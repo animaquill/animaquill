@@ -13,8 +13,11 @@ import { describeProjectProblem, originOf } from "./words.ts";
 
 /** Before an export: what of it would be otherwise than the project says, and whether to go on. */
 export interface OutputCheck {
-  /** Resolves to whether to export. Without such problems it is true right away, and asks nothing. */
-  confirm(state: ProjectState, query: OutputQuery): Promise<boolean>;
+  /**
+   * Resolves to whether to export. Without such problems it is true right away, and asks nothing.
+   * With `only` it is about the sound that would clip, where the rest was said already.
+   */
+  confirm(state: ProjectState, query: OutputQuery, only?: "sound"): Promise<boolean>;
 }
 
 /** More than a dialog should show: the rest is a line that says how many. */
@@ -57,10 +60,10 @@ export class OutputDifferences implements OutputCheck {
     this.#seek = options.seek ?? (() => {});
   }
 
-  async confirm(state: ProjectState, query: OutputQuery): Promise<boolean> {
+  async confirm(state: ProjectState, query: OutputQuery, only?: "sound"): Promise<boolean> {
     // Worked out now: the list of problems waits for a burst of changes to end.
     const problems = [...unsupportedProblems(state), ...curveProblems(state)];
-    const found = outputProblems(state, problems, query);
+    const found = only ? [] : outputProblems(state, problems, query);
     const clips = this.#asksClips(state, query) ? await this.#clips(state, query) : [];
     if (found.length === 0 && clips.length === 0) return true;
     const t = this.#t;

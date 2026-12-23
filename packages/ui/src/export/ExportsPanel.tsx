@@ -14,6 +14,9 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { ProjectSummary } from "@animaquill/host";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { CheckupView } from "./CheckupView.tsx";
+import { ExportResultView } from "./ExportResultView.tsx";
+import { percentOf, waitText } from "./job-text.ts";
 import type { QueueEntry } from "./queue.ts";
 import type { VideoJob } from "./video.ts";
 import { duration } from "./window.ts";
@@ -36,24 +39,8 @@ export function describeEntry(
     case "running": {
       if (!job) return t("export.queue.status.running", { percent: 0 });
       const { done, total, remainingMs } = job;
-      const percent = total > 0 ? Math.floor((done / total) * 100) : 0;
-      const what = job.stopping
-        ? t("export.video.stopping")
-        : job.writing
-          ? t("export.video.writing")
-          : job.pausing
-            ? t("export.queue.status.pausing")
-            : job.paused
-              ? t("export.queue.status.windowClosed")
-              : job.makingSound
-                ? t("export.video.makingSound")
-                : job.catchingUp !== undefined
-                  ? t("export.resume.catchingUp", { percent: Math.floor(job.catchingUp * 100) })
-                  : job.readingMedia
-                    ? t("export.queue.status.readingMedia")
-                    : job.hidden
-                      ? t("export.queue.status.hidden")
-                      : t("export.queue.status.running", { percent });
+      const what =
+        waitText(t, job) ?? t("export.queue.status.running", { percent: percentOf(job) });
       const left =
         remainingMs === undefined || job.paused
           ? ""
@@ -143,9 +130,13 @@ function Row({
         {entry.status !== "done" && (
           <progress className={styles.bar} value={done} max={Math.max(total, 1)} aria-hidden />
         )}
-        <div className={styles.status} role="status">
-          {text}
-        </div>
+        {entry.result ? (
+          <ExportResultView result={entry.result} />
+        ) : (
+          <div className={styles.status} role="status">
+            {text}
+          </div>
+        )}
       </div>
       <div className={styles.actions}>
         {entry.status === "running" &&
@@ -181,17 +172,15 @@ function Row({
  */
 export function ExportsPanel() {
   const workbench = useWorkbench();
-  const { videos } = workbench;
+  const { videos, timeline } = workbench;
   const { t } = useTranslation();
+  useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const entries = useSyncExternalStore(videos.queue.subscribe, videos.queue.getSnapshot);
   const [projects, setProjects] = useState<readonly ProjectSummary[]>();
   useEffect(() => {
     workbench.session.list().then(setProjects, () => setProjects([]));
   }, [workbench]);
 
-  if (entries.length === 0) {
-    return <div className={styles.none}>{t("export.queue.empty")}</div>;
-  }
   const canGoOn = entries.some(
     ({ status, restored }) =>
       status === "paused" || status === "interrupted" || (status === "waiting" && restored),
@@ -199,25 +188,38 @@ export function ExportsPanel() {
   const anyDone = entries.some(({ status }) => status === "done");
   return (
     <div className={styles.panel}>
-      {(canGoOn || anyDone) && (
-        <div className={styles.toolbar}>
-          {canGoOn && (
-            <button type="button" onClick={() => videos.goOnWithAll()}>
-              {t("export.queue.goOnWithAll")}
-            </button>
-          )}
-          {anyDone && (
-            <button type="button" onClick={() => videos.clearDone()}>
-              {t("export.queue.clearDone")}
-            </button>
-          )}
-        </div>
-      )}
-      <ul className={styles.list} aria-label={t("export.queue.listLabel")}>
-        {entries.map((entry) => (
-          <Row key={entry.id} entry={entry} projects={projects} />
-        ))}
-      </ul>
+      <div className={styles.toolbar}>
+        <button
+          type="button"
+          disabled={timeline.model === undefined}
+          title={t("export.checkup.usage")}
+          onClick={() => void workbench.checkOutput()}
+        >
+          {t("export.checkup.action")}
+        </button>
+        {canGoOn && (
+          <button type="button" onClick={() => videos.goOnWithAll()}>
+            {t("export.queue.goOnWithAll")}
+          </button>
+        )}
+        {anyDone && (
+          <button type="button" onClick={() => videos.clearDone()}>
+            {t("export.queue.clearDone")}
+          </button>
+        )}
+      </div>
+      <div className={styles.scroll}>
+        <CheckupView />
+        {entries.length === 0 ? (
+          <div className={styles.none}>{t("export.queue.empty")}</div>
+        ) : (
+          <ul className={styles.list} aria-label={t("export.queue.listLabel")}>
+            {entries.map((entry) => (
+              <Row key={entry.id} entry={entry} projects={projects} />
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

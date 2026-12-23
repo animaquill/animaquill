@@ -653,7 +653,54 @@ function MasterReadout({ painter }: { painter: MeterPainter }) {
         <span ref={peak} className={styles.readingValue} data-testid="mixer-true-peak" />
         <span className={styles.readingUnit}>dBTP</span>
       </button>
+      <WholeLoudness />
     </div>
+  );
+}
+
+/**
+ * How loud all of it is, as platforms measure it: a press measures, and a number of the project as it
+ * was by now is faint until it is measured again.
+ */
+function WholeLoudness() {
+  const { checkup, timeline } = useWorkbench();
+  const { store } = useSession();
+  const { t } = useTranslation();
+  const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  const { running, sound } = useSyncExternalStore(checkup.subscribe, checkup.getSnapshot);
+  if (!model || model.duration === 0) return null;
+  const known = sound?.timeline === model.id ? sound : undefined;
+  const measuring = running?.only === "sound" ? running : undefined;
+  return (
+    <button
+      type="button"
+      className={styles.reading}
+      title={t("mixer.wholeLoudnessTip")}
+      aria-label={t("mixer.wholeLoudness")}
+      data-old={(known && store?.getState() !== known.state) || undefined}
+      data-testid="mixer-whole-loudness"
+      disabled={running !== undefined && !measuring}
+      onClick={() => {
+        if (measuring) checkup.stop();
+        else if (store) {
+          void checkup.start({
+            state: store.getState(),
+            timeline: model.id,
+            range: { from: 0, to: model.duration },
+            only: "sound",
+          });
+        }
+      }}
+    >
+      <span className={styles.readingValue}>
+        {measuring
+          ? `${Math.floor(measuring.done * 100)}%`
+          : known
+            ? levelText(known.loudness ?? Number.NEGATIVE_INFINITY)
+            : t("mixer.wholeLoudnessShort")}
+      </span>
+      {known && !measuring && <span className={styles.readingUnit}>{t("mixer.whole")}</span>}
+    </button>
   );
 }
 

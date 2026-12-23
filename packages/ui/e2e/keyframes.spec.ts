@@ -801,7 +801,7 @@ test.describe("with changes written right away", () => {
       await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
       await page
         .getByRole("menu")
-        .getByRole("menuitem", { name: "导出当前帧", exact: true })
+        .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
         .click();
       const stream = await (await download).createReadStream();
       const chunks: Buffer[] = [];

@@ -1,7 +1,7 @@
 import { ChevronDown, Menu as MenuIcon, Redo2, Search, Settings, Undo2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, IconButton } from "../parts/Button.tsx";
+import { IconButton } from "../parts/Button.tsx";
 import { Logo } from "../parts/Logo.tsx";
 import { Menu, PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Segmented } from "../parts/Segmented.tsx";
@@ -14,6 +14,8 @@ import styles from "./TitleBar.module.css";
 import type { MenuAction } from "../workbench/actions.ts";
 import { nestMenu } from "./nest-menu.ts";
 import type { TFunction } from "i18next";
+import { ExportButton } from "../export/ExportButton.tsx";
+import { percentOf } from "../export/job-text.ts";
 
 const MENUS = ["file", "edit", "view", "timeline", "help"] as const;
 
@@ -72,10 +74,14 @@ export function TitleBar() {
     workbench.attention.getSnapshot,
   );
   const isAiAtWork = useSyncExternalStore(chat.subscribe, () => chat.runningCount > 0);
+  // How far an export is, which people see in the tab while they work in another one.
+  const job = useSyncExternalStore(workbench.videos.subscribe, workbench.videos.getSnapshot);
+  const percent = job && percentOf(job);
   useEffect(() => {
     const title = name ? `${name} - AnimaQuill` : "AnimaQuill";
-    document.title = attention ? `● ${title}` : title;
-  }, [name, attention]);
+    const progress = percent === undefined ? "" : `${percent}% · `;
+    document.title = `${attention ? "● " : ""}${progress}${title}`;
+  }, [name, attention, percent]);
 
   const shortcutOf = (id: string) => {
     const combo = keybindings.keysFor(id)[0];
@@ -102,7 +108,6 @@ export function TitleBar() {
   const settingsShortcut = shortcutOf("settings.open");
   const layoutName = layouts.find((choice) => choice.id === layout)?.title(t) ?? "";
   const isPreset = presets.some(({ id }) => id === layout);
-  const exportVideo = workbench.actions.get("project.exportVideo");
 
   return (
     <header className={styles.bar}>
@@ -201,16 +206,7 @@ export function TitleBar() {
         >
           <Settings size={16} aria-hidden />
         </IconButton>
-        {store && exportVideo && (
-          <Button
-            kind="primary"
-            className={styles.export}
-            data-testid="title-export"
-            onClick={() => workbench.actions.perform(exportVideo, "menu")}
-          >
-            {t("export.video.short")}
-          </Button>
-        )}
+        {store && <ExportButton shortcut={shortcutOf("project.exportVideo")} />}
       </div>
     </header>
   );

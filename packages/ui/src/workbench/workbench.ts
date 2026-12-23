@@ -1,37 +1,4 @@
-import {
-  clipOffset,
-  clipStart,
-  entryOf,
-  INSTRUCTIONS_FILE,
-  INSTRUCTIONS_START,
-  ProjectStore,
-  aiTask,
-  buildRenderPlan,
-  clipEnd,
-  sceneSourceOf,
-  startingFiles,
-  withId,
-  type ClipState,
-  type ObjectRef,
-  type OperationCall,
-  type Origin,
-  type ProjectState,
-  type UndoResult,
-  placeOfNote,
-  madeSoundsOf,
-  revisionOfFiles,
-  soundFilesOf,
-  type ProblemSet,
-  type ProjectProblem,
-  usesOf,
-  objectKey,
-  objectOfPath,
-  type LatestChange,
-  type Path,
-  isFileBatch,
-  type UndoPart,
-  withProjectNotes,
-} from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes, type MixPlan } from "@animaquill/core";
 import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
   aiRelayOf,
@@ -87,7 +54,7 @@ import {
 import { ExportCompositor, exportCompositorOptions } from "../export/compositor.ts";
 import { CoverMaker, canvasEncoder, type CoverShot } from "../export/cover.ts";
 import { madeSoundSource } from "../export/made-sounds.ts";
-import { StillExport } from "../export/still.ts";
+import { StillExport, type StillFormat } from "../export/still.ts";
 import { VideoExport } from "../export/video.ts";
 import { workerMixer } from "../export/worker-mixer.ts";
 import type { FolderTiming } from "../folder/session.ts";
@@ -214,6 +181,11 @@ import { VoiceScript } from "../voice/script.ts";
 import { VoicePreferences } from "../voice/settings.ts";
 import { clipLabelOf } from "../chat/find.ts";
 import { Readiness } from "../preview/readiness.ts";
+import { Checkup } from "../export/checkup.ts";
+import { problemsIn } from "../export/issues.ts";
+import { rangesOf, type ExportResult } from "../export/request.ts";
+import type { PieceMixer } from "../export/sound.ts";
+import { describeFailure, failureOfAny } from "../export/words.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -406,6 +378,8 @@ export class Workbench {
   readonly looks: FrameLooks;
   /** The sound AI hears: mixed as the export mixes it, and measured. */
   readonly listens: SoundListens;
+  /** Looks a video over before it is exported, see `Checkup`. */
+  readonly checkup: Checkup;
   /** What the meters of the mixer show, as the preview plays. */
   readonly levels = new MixLevels();
   /** What AI tools on this computer do to the open project, through `animaquill mcp`. */
@@ -873,7 +847,7 @@ export class Workbench {
         const from = query.from ?? 0;
         const to = query.to ?? this.timeline.model?.duration ?? from;
         const controller = new AbortController();
-        const answer = await this.#soundListens().listen(
+        const answer = await this.listens.listen(
           { state, timeline: query.timeline, from, to, envelope: false, buckets: 1 },
           controller.signal,
         );
@@ -889,6 +863,7 @@ export class Workbench {
       timeline: this.timeline,
       projects: exporting,
       folders: host.folders,
+      projectFolder: () => this.projectFolders?.folderOpen,
       preview: this.preview,
       dialogs: this.dialogs,
       notifications: this.notifications,
@@ -898,6 +873,7 @@ export class Workbench {
       sceneStage: this.sceneStage,
       differences,
     });
+    const { localFolders } = host;
     this.videos = new VideoExport({
       session: this.session,
       timeline: this.timeline,
@@ -914,13 +890,37 @@ export class Workbench {
       sceneOrigins: this.sceneOrigins,
       sceneStage: this.sceneStage,
       differences,
+      issues: (state, query) => {
+        const listed = new Map(
+          this.problems
+            .getSnapshot()
+            .problems.flatMap((each) => (each.problem ? [[each.problem, each] as const] : [])),
+        );
+        return problemsIn(state, [...listed.keys()], query).flatMap((problem) => {
+          const { severity, origin, text } = listed.get(problem) as ListedProblem;
+          return {
+            severity,
+            text: t("problems.export.line", {
+              origin,
+              text,
+              interpolation: { escapeValue: false },
+            }),
+            go: () => this.goToProblem({ problem }),
+          };
+        });
+      },
+      projectFolder: () => this.projectFolders?.folderOpen,
+      ...(localFolders && { localFolders }),
+      chooseImage: () => this.media.chooseFile("image"),
+      onDone: (result) => this.#exported(result),
     });
     // What nobody went on with for long goes, whichever project it is of.
     void this.videos.cleanUp();
     this.looks = this.#frameLooks(host.chatImages);
     this.clipPictures = this.#clipPictures();
     this.currentPictures = this.#currentPictures();
-    this.listens = this.#soundListens();
+    this.listens = new SoundListens({ mixer: this.#mixerOf });
+    this.checkup = this.#outputCheckup(exporting);
     this.bridge = this.#toolBridge();
     this.projectFolders = host.localFolders
       ? new ProjectFolders({
@@ -2883,24 +2883,71 @@ export class Workbench {
    * The sound AI hears, mixed as the export mixes it: from the files of the project as the tool
    * read it, with the sounds made by code, which it waits for as the export does.
    */
-  #soundListens(): SoundListens {
-    return new SoundListens({
-      mixer: (plan, state, timeline, signal) => {
-        const project = this.session.getSnapshot().key ?? "";
-        const media =
-          this.projectFolders?.mediaFor(project, undefined, () => state.assets) ??
-          this.projects.media(project);
-        const source = madeSoundSource({
-          state,
-          timeline,
-          project,
-          media,
-          sounds: this.sounds,
-          signal,
-        });
-        return workerMixer(plan, { fileOf: (hash) => media.get(hash), source });
-      },
+  readonly #mixerOf = (
+    plan: MixPlan,
+    state: ProjectState,
+    timeline: string,
+    signal: AbortSignal,
+  ): PieceMixer => {
+    const project = this.session.getSnapshot().key ?? "";
+    const media =
+      this.projectFolders?.mediaFor(project, undefined, () => state.assets) ??
+      this.projects.media(project);
+    const source = madeSoundSource({
+      state,
+      timeline,
+      project,
+      media,
+      sounds: this.sounds,
+      signal,
     });
+    return workerMixer(plan, { fileOf: (hash) => media.get(hash), source });
+  };
+
+  /** Looks the video over before it is exported, through what the export draws and mixes with. */
+  #outputCheckup(projects: ProjectLibrary): Checkup {
+    const { t } = this;
+    const site = {
+      projects,
+      preview: this.preview,
+      compositorUrl: this.compositorUrl,
+      sceneOrigins: this.sceneOrigins,
+      sceneStage: this.sceneStage,
+    };
+    const checkup = new Checkup({
+      compositor: (state, plan) => {
+        const { store } = this.session;
+        const options = exportCompositorOptions(
+          site,
+          state,
+          store ? projectKeyOf(store) : "",
+          plan,
+        );
+        return new ExportCompositor({ ...options, unseen: "checkup" });
+      },
+      mixer: this.#mixerOf,
+      words: (error, state) => describeFailure(t, failureOfAny(error), state, this.timeline),
+    });
+    let { store } = this.session;
+    this.session.subscribe(() => {
+      if (this.session.store !== store) checkup.clear();
+      store = this.session.store;
+    });
+    return checkup;
+  }
+
+  /** Looks over what the button for exporting would export, and shows what there is to look at. */
+  async checkOutput(): Promise<void> {
+    const { store } = this.session;
+    const { model } = this.timeline;
+    const [range] = rangesOf(this.timeline);
+    if (!store || !model) return;
+    this.layout.openPanel("exports");
+    if (!range) {
+      this.notifications.push(this.t("export.emptyTimeline"));
+      return;
+    }
+    await this.checkup.start({ state: store.getState(), timeline: model.id, range });
   }
 
   /** Whether people can choose the covers of projects here: this browser keeps covers. */
@@ -4035,8 +4082,36 @@ export class Workbench {
     }
   }
 
-  async exportFrame(): Promise<void> {
-    if (await this.#readyToExport()) await this.stills.run();
+  /**
+   * An export is done: people may be in another program by then, so the browser says it, where they
+   * let it. In front of them the button of the title bar does.
+   */
+  #exported({ file, path }: ExportResult): void {
+    if (typeof Notification === "undefined" || Notification.permission === "denied") return;
+    if (document.visibilityState === "visible" && document.hasFocus()) return;
+    if (Notification.permission === "default") {
+      // Asked the first time there is something to tell, as for the chat.
+      if (this.#askedToNotify) return;
+      this.#askedToNotify = true;
+      void Notification.requestPermission().catch(() => {});
+      return;
+    }
+    try {
+      const notice = new Notification(
+        this.t("export.done.notice", { file, interpolation: { escapeValue: false } }),
+        { body: path, tag: "animaquill-export" },
+      );
+      notice.addEventListener("click", () => {
+        window.focus();
+        notice.close();
+      });
+    } catch {
+      // Some browsers only make notices from a service worker: the button says it still.
+    }
+  }
+
+  async exportFrame(format?: StillFormat): Promise<void> {
+    if (await this.#readyToExport()) await this.stills.run(format);
   }
 
   async exportVideo(): Promise<void> {
@@ -4209,14 +4284,30 @@ export class Workbench {
     this.actions.register({
       id: "project.exportVideo",
       title: (t) => t("export.video.action"),
+      // As in Premiere; on a Mac that puts the window away, and Final Cut has this one.
+      keys: [this.keybindings.platform === "mac" ? "mod+e" : "mod+m"],
       run: () => void this.exportVideo(),
+      menu: { name: "file", group: "export" },
+      enabled: isOpen,
+    });
+    this.actions.register({
+      id: "project.checkOutput",
+      title: (t) => t("export.checkup.action"),
+      run: () => void this.checkOutput(),
       menu: { name: "file", group: "export" },
       enabled: isOpen,
     });
     this.actions.register({
       id: "project.exportFrame",
       title: (t) => t("export.frameAction"),
-      run: () => void this.exportFrame(),
+      run: () => void this.exportFrame("png"),
+      menu: { name: "file", group: "export" },
+      enabled: isOpen,
+    });
+    this.actions.register({
+      id: "project.exportFrameJpg",
+      title: (t) => t("export.frameActionJpg"),
+      run: () => void this.exportFrame("jpg"),
       menu: { name: "file", group: "export" },
       enabled: isOpen,
     });

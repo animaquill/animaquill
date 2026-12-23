@@ -69,10 +69,9 @@ async function exportProject(page: Page, folder: string): Promise<Buffer> {
   await chooseFolder(page, folder);
   await expect(tab(page, "preview")).toBeVisible();
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "导出视频…", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("存到").selectOption("ask");
   await page.getByRole("dialog").getByRole("button", { name: "导出", exact: true }).click();
-  const answer = page.getByRole("dialog").getByRole("button", { name: "留在这个页面" });
-  if (await answer.isVisible({ timeout: 3000 }).catch(() => false)) await answer.click();
   await expect(page.getByRole("status").getByText("已导出“")).toBeVisible({ timeout: 60_000 });
   return savedFile(page);
 }

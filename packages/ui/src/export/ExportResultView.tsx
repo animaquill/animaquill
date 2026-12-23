@@ -1,0 +1,76 @@
+import { Check, Copy, Play } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { copyText } from "../app/copy-text.ts";
+import { lengthText, sizeText } from "./choice.ts";
+import { IssueList } from "./IssueList.tsx";
+import type { ExportResult } from "./request.ts";
+import styles from "./ExportResultView.module.css";
+
+/** Plays the finished file right here: a page cannot open the folder it is in. */
+function Player({ read }: { readonly read: () => Promise<Blob> }) {
+  const [url, setUrl] = useState<string>();
+  const { t } = useTranslation();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let made: string | undefined;
+    let isOver = false;
+    read().then(
+      (file) => {
+        if (isOver) return;
+        made = URL.createObjectURL(file);
+        setUrl(made);
+      },
+      () => setFailed(true),
+    );
+    return () => {
+      isOver = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [read]);
+  if (failed) return <p className={styles.gone}>{t("export.done.gone")}</p>;
+  // oxlint-disable-next-line jsx-a11y/media-has-caption -- people's own video, as it is
+  return url ? <video className={styles.player} src={url} controls autoPlay /> : null;
+}
+
+/** What came of an export: the file, what is in it, and what to look at, each a press away. */
+export function ExportResultView({ result }: { readonly result: ExportResult }) {
+  const { t } = useTranslation();
+  const [playing, setPlaying] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { path, kind, bytes, seconds, width, height, loudness, issues, read } = result;
+  const facts = [
+    `${width}×${height}`,
+    lengthText(seconds),
+    sizeText(bytes),
+    ...(loudness === undefined ? [] : [t("export.done.loudness", { lufs: loudness.toFixed(1) })]),
+  ];
+  return (
+    <div className={styles.result}>
+      <p className={styles.facts}>{facts.join(" · ")}</p>
+      <p className={styles.path}>{kind === "download" ? t("export.done.inDownloads") : path}</p>
+      {issues.length > 0 && <IssueList issues={issues} timeline={result.timeline} />}
+      {issues.length === 0 && (
+        <p className={styles.fine}>
+          <Check size={12} />
+          {t("export.done.fine")}
+        </p>
+      )}
+      {playing && read && <Player read={read} />}
+      {kind === "file" && (
+        <div className={styles.actions}>
+          {read && !playing && (
+            <button type="button" onClick={() => setPlaying(true)}>
+              <Play size={12} />
+              {t("export.done.play")}
+            </button>
+          )}
+          <button type="button" onClick={() => void copyText(path).then((went) => setCopied(went))}>
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {t(copied ? "export.done.copied" : "export.done.copy")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,13 @@
-import type { Channel, Insets, PageText, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
+import type {
+  Channel,
+  Glimpse,
+  Insets,
+  PageText,
+  Rect,
+  RenderLayer,
+  RenderPlan,
+} from "@animaquill/core";
 import type { LayerChanges } from "./plan.ts";
-import type { Channel, Glimpse, RenderLayer, RenderPlan } from "@animaquill/core";
 import type {
   SceneBox,
   SceneFailure,

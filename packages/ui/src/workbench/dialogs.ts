@@ -1,6 +1,8 @@
 import type { MergeConflict, ProjectState, ProjectStore } from "@animaquill/core";
 import { Emitter } from "./emitter.ts";
 import type { NewProjectDraft } from "./new-project.ts";
+import type { ExportRequest } from "../export/request.ts";
+import type { ExportSetup } from "../export/setup.ts";
 
 export interface PromptOptions {
   readonly title: string;
@@ -155,6 +157,11 @@ export interface BothChangedOptions {
   readonly conflicts: readonly MergeConflict[];
 }
 
+/** What people decide about an export, see `ExportSetup`. */
+export interface ExportDialogOptions {
+  readonly setup: ExportSetup;
+}
+
 export type DialogRequest =
   | ({ readonly kind: "bothChanged"; readonly id: number } & BothChangedOptions)
   | ({ readonly kind: "prompt"; readonly id: number } & PromptOptions)
@@ -162,9 +169,10 @@ export type DialogRequest =
   | ({ readonly kind: "choice"; readonly id: number } & ChoiceOptions)
   | ({ readonly kind: "form"; readonly id: number } & FormOptions)
   | ({ readonly kind: "newProject"; readonly id: number } & NewProjectDialogOptions)
+  | ({ readonly kind: "export"; readonly id: number } & ExportDialogOptions)
   | ProgressRequest;
 
-type DialogValue = string | boolean | FormAnswer | undefined;
+type DialogValue = ExportRequest | string | boolean | FormAnswer | undefined;
 
 /** How long after a dialog went its opener is watched for going away, see `focusBack`. */
 const FOCUS_WATCH_MS = 5000;
@@ -227,6 +235,14 @@ export class Dialogs {
   /** Stays until people go on or close it, or another dialog takes its place. */
   async newProject(options: NewProjectDialogOptions): Promise<void> {
     await this.#ask({ kind: "newProject", id: this.#nextId++, ...options });
+  }
+
+  /** Resolves to what people decided about an export, or undefined where they closed it. */
+  async export(options: ExportDialogOptions): Promise<ExportRequest | undefined> {
+    const answer = await this.#ask({ kind: "export", id: this.#nextId++, ...options });
+    return typeof answer === "object" && "choice" in answer && typeof answer.choice === "object"
+      ? (answer as ExportRequest)
+      : undefined;
   }
 
   /** Stays until `close`. Like every dialog it takes the place of the one before. */

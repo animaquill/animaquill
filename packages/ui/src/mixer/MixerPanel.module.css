@@ -387,6 +387,14 @@ button.reading:hover {
   background: var(--aq-bg-hover);
 }
 
+.reading[data-old] {
+  opacity: 0.55;
+}
+
+.reading:disabled {
+  cursor: default;
+}
+
 .readingValue {
   font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;

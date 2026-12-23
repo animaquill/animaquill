@@ -1,18 +1,6 @@
-import { filesOfLayer, type ProjectState, type RenderPlan } from "@animaquill/core";
+import { filesOfLayer, type ProjectState, type RenderPlan, GLIMPSE_SIZE, type GlimpsedText } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
-import {
-  SCENE_CORNER,
-  StillFailed,
-  type EncodedChunk,
-  type FrameToEncode,
-  type FullPicture,
-  type FromCompositor,
-  type LookResult,
-  type LookSpec,
-  type SceneSetup,
-  type SceneStatus,
-  type ToCompositor,
-} from "@animaquill/render";
+import { SCENE_CORNER, StillFailed, type EncodedChunk, type FrameToEncode, type FullPicture, type FromCompositor, type LookResult, type LookSpec, type SceneSetup, type SceneStatus, type ToCompositor, type GlimpseAnswer } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { sceneContent } from "../preview/content.ts";
 import { ForeignMessages } from "../preview/foreign.ts";
@@ -52,13 +40,14 @@ export interface SceneEars {
 }
 
 interface Pending {
-  readonly done: (answer: ImageBitmap | undefined) => void;
+  readonly done: (answer: ImageBitmap | GlimpseAnswer | undefined) => void;
   readonly failed: (reason: unknown) => void;
 }
 
 /** What gets asked and answered by request. */
 type Request =
   | { readonly type: "still"; readonly seconds: number }
+  | { readonly type: "glimpse"; readonly seconds: number }
   | { readonly type: "encode-start"; readonly config: VideoEncoderConfig }
   | ({ readonly type: "encode-frame" } & FrameToEncode)
   | { readonly type: "encode-end" }
@@ -129,6 +118,28 @@ export function ownChunk(raw: unknown): EncodedChunk | string {
     duration: duration as number,
     ...(config && { decoderConfig: config }),
   };
+}
+
+/** So many texts of a glimpse are taken. */
+const MOST_TEXTS = 200;
+
+/** A glimpse as it came in a message, checked like a chunk is, or nothing for what is not one. */
+export function ownGlimpse(raw: unknown): GlimpseAnswer | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { gray, texts } = raw as Record<string, unknown>;
+  const cells = bytesOf(gray, GLIMPSE_SIZE.width * GLIMPSE_SIZE.height);
+  if (!cells) return undefined;
+  const taken = (Array.isArray(texts) ? texts.slice(0, MOST_TEXTS) : []).flatMap(
+    (each: unknown): GlimpsedText[] => {
+      if (typeof each !== "object" || each === null) return [];
+      const { layer, text, x, y, width, height } = each as Record<string, unknown>;
+      const isNumber = (value: unknown): value is number => Number.isFinite(value);
+      if (typeof layer !== "string" || typeof text !== "string") return [];
+      if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) return [];
+      return [{ layer, text: text.slice(0, 100), x, y, width, height }];
+    },
+  );
+  return { gray: new Uint8Array(cells), ...(taken.length > 0 && { texts: taken }) };
 }
 
 /**
@@ -255,9 +266,17 @@ export class ExportCompositor {
     await this.#ask({ type: "encode-start", config });
   }
 
-  /** Over once the frame is in the encoder. Rejects like `still` when there is no picture. */
-  async encodeFrame(frame: FrameToEncode): Promise<void> {
-    await this.#ask({ type: "encode-frame", ...frame });
+  /** What a moment looks like, small, see `Glimpse` of the core. Rejects like `still`. */
+  async glimpse(seconds: number): Promise<GlimpseAnswer | undefined> {
+    return (await this.#ask({ type: "glimpse", seconds })) as GlimpseAnswer | undefined;
+  }
+
+  /**
+   * Over once the frame is in the encoder, with what it looks like where that was asked for.
+   * Rejects like `still` when there is no picture.
+   */
+  async encodeFrame(frame: FrameToEncode): Promise<GlimpseAnswer | undefined | void> {
+    return (await this.#ask({ type: "encode-frame", ...frame })) as GlimpseAnswer | undefined;
   }
 
   async finishEncoding(): Promise<void> {
@@ -269,7 +288,7 @@ export class ExportCompositor {
     await this.#ask({ type: "encode-flush" });
   }
 
-  async #ask(question: Request): Promise<ImageBitmap | undefined> {
+  async #ask(question: Request): Promise<ImageBitmap | GlimpseAnswer | undefined> {
     await this.#ready.promise;
     if (this.#stopped !== undefined) throw this.#stopped;
     this.#nextRequest += 1;
@@ -350,11 +369,15 @@ export class ExportCompositor {
     }
   };
 
-  #answerEncoding({ request, failure }: Extract<FromCompositor, { type: "encode-answer" }>) {
+  #answerEncoding({
+    request,
+    failure,
+    glimpse,
+  }: Extract<FromCompositor, { type: "encode-answer" }>) {
     const pending = this.#pending.get(request);
     this.#pending.delete(request);
     if (failure) pending?.failed(new StillFailed(failure));
-    else pending?.done(undefined);
+    else pending?.done(ownGlimpse(glimpse));
   }
 
   /** A page that loads for a second time knows nothing, and an export cannot start over by itself. */

@@ -1,4 +1,4 @@
-import type { ProjectState, RenderPlan } from "@animaquill/core";
+import { GLIMPSE_SIZE, type ProjectState, type RenderPlan } from "@animaquill/core";
 import {
   SCENE_CORNER,
   StillFailed,
@@ -6,7 +6,13 @@ import {
   type ToCompositor,
 } from "@animaquill/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ExportCompositor, MAX_DESCRIPTION_BYTES, ownChunk, WindowClosed } from "./compositor.ts";
+import {
+  ExportCompositor,
+  MAX_DESCRIPTION_BYTES,
+  ownChunk,
+  ownGlimpse,
+  WindowClosed,
+} from "./compositor.ts";
 
 type Listener = (event: unknown) => void;
 
@@ -516,5 +522,26 @@ describe("what an encoder of the sandbox gives back", () => {
     const odd = { codec: "avc1.64001e", description: { length: 3 } };
     expect(ownChunk({ ...chunk, data, decoderConfig: odd })).toBe("description");
     expect(ownChunk({ ...chunk, data, decoderConfig: { codec: 7 } })).toBe("codec");
+  });
+});
+
+describe("a glimpse of a frame", () => {
+  const cells = GLIMPSE_SIZE.width * GLIMPSE_SIZE.height;
+  const text = { layer: "a", text: "标题", x: 0.1, y: 0.2, width: 0.3, height: 0.1 };
+
+  it("is taken as a picture of its size, with the texts that are some", () => {
+    const own = ownGlimpse({
+      gray: new Uint8Array(cells).fill(7),
+      texts: [text, { ...text, x: Number.NaN }, "no", { layer: "b" }],
+    });
+    expect(own?.gray).toHaveLength(cells);
+    expect(own?.gray[0]).toBe(7);
+    expect(own?.texts).toEqual([text]);
+  });
+
+  it("is nothing where it is not one", () => {
+    expect(ownGlimpse(undefined)).toBeUndefined();
+    expect(ownGlimpse({ gray: "no" })).toBeUndefined();
+    expect(ownGlimpse({ gray: new Uint8Array(cells * 100) })).toBeUndefined();
   });
 });

@@ -35,7 +35,10 @@ async function placeVideo(page: Page) {
 
 const chooseExport = async (page: Page) => {
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+    .click();
 };
 
 const bytesOf = async (download: Download) => {
@@ -261,7 +264,7 @@ test.describe("a frame with pictures", () => {
     const download = page.waitForEvent("download");
     await chooseExport(page);
     await expect.poll(() => heldFiles(page)).toBe(1);
-    await expect(dialog(page)).toContainText("正在导出当前帧");
+    await expect(dialog(page)).toContainText("正在导出当前画面");
     expect(await sizeInExport(page)).toEqual({ width: 300, height: 150 });
     await letFilesGo(page);
     const png = await bytesOf(await download);
@@ -274,7 +277,7 @@ test.describe("a frame with pictures", () => {
     await replaceMedia(page, undefined);
     const downloads = noDownload(page);
     await chooseExport(page);
-    await expect(dialog(page)).toContainText("当前帧没有导出");
+    await expect(dialog(page)).toContainText("当前画面没有导出");
     await expect(dialog(page)).toContainText("“红色.png”的素材文件不在这台设备上");
     expect(downloads).toHaveLength(0);
   });
@@ -411,7 +414,7 @@ test.describe("a frame with a scene", () => {
       await dialog(page).getByRole("button").click();
       const downloads = noDownload(page);
       await chooseExport(page);
-      await expect(dialog(page)).toContainText("当前帧没有导出");
+      await expect(dialog(page)).toContainText("当前画面没有导出");
       await expect(dialog(page)).toContainText("入口文件不在");
       expect(downloads).toHaveLength(0);
       problems.splice(0);

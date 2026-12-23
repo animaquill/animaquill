@@ -138,11 +138,12 @@ export function inSoftware(encoding: VideoEncoding): VideoEncoding {
  */
 export async function chooseEncoding(
   shape: VideoShape,
-  quality: Quality,
+  /** Or the bits per second to make of it. */
+  quality: Quality | number,
   supported: SupportCheck = browserSupport,
   noHardware: ReadonlySet<VideoCodecName> = new Set(),
 ): Promise<VideoEncoding | undefined> {
-  const bitrate = bitrateFor(shape, quality);
+  const bitrate = typeof quality === "number" ? quality : bitrateFor(shape, quality);
   for (const codec of CODECS) {
     for (const [acceleration, hardwareAcceleration] of ACCELERATIONS) {
       if (acceleration === "hardware" && noHardware.has(codec)) continue;

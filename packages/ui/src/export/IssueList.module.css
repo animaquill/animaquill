@@ -1,0 +1,48 @@
+.issues {
+  display: grid;
+  max-height: 132px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.issues button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 4px;
+  color: var(--aq-text);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.issues button:hover:not(:disabled),
+.issues button:focus-visible {
+  background: var(--aq-bg-hover);
+}
+
+.issues button:disabled {
+  cursor: default;
+}
+
+.issues svg {
+  flex: none;
+  color: var(--aq-warning-text);
+}
+
+.at {
+  flex: none;
+  color: var(--aq-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.what {
+  overflow-wrap: anywhere;
+}

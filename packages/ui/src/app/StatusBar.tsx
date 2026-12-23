@@ -8,6 +8,7 @@ import type { InputChoice } from "../workbench/input-mode.ts";
 import { NO_PROXIES } from "../proxy/proxies.ts";
 import { PreviewStatus } from "../preview/Quality.tsx";
 import { FrameRateStatus, TimeStatus } from "../timeline/StatusItems.tsx";
+import { percentOf, waitText } from "../export/job-text.ts";
 import { duration } from "../export/window.ts";
 import { useProject, useSession, useWorkbench } from "./context.ts";
 import { Bubble } from "./Bubble.tsx";
@@ -95,9 +96,8 @@ function VideoExportStatus() {
       </Tip>
     );
   }
-  const { name, done, total, remainingMs, stopping, paused, catchingUp, writing, makingSound } =
-    job;
-  const percent = total > 0 ? Math.floor((done / total) * 100) : 0;
+  const { name, done, total, remainingMs, stopping, paused, writing } = job;
+  const percent = percentOf(job);
   const more = videos.queue.waiting();
   const about = t("export.video.runningAbout", {
     file: name,
@@ -110,26 +110,13 @@ function VideoExportStatus() {
     <span className={styles.export} role="status" aria-label={about}>
       <progress className={styles.exportBar} value={done} max={Math.max(total, 1)} />
       <button type="button" className={styles.exportText} onClick={openList}>
-        {stopping
-          ? t("export.video.stopping")
-          : writing
-            ? t("export.video.writing")
-            : job.pausing
-              ? t("export.queue.status.pausing")
-              : makingSound
-                ? t("export.video.makingSound")
-                : catchingUp !== undefined
-                  ? t("export.resume.catchingUp", { percent: Math.floor(catchingUp * 100) })
-                  : paused
-                    ? t("export.window.pausedStatus", { percent })
-                    : job.readingMedia
-                      ? t("export.queue.status.readingMedia")
-                      : job.hidden
-                        ? t("export.queue.status.hidden")
-                        : t("export.video.running", { percent }) +
-                          (remainingMs === undefined
-                            ? ""
-                            : ` · ${t("export.video.remaining", { time: duration(remainingMs) })}`)}
+        {paused && !stopping
+          ? t("export.window.pausedStatus", { percent })
+          : (waitText(t, job) ??
+            t("export.video.running", { percent }) +
+              (remainingMs === undefined
+                ? ""
+                : ` · ${t("export.video.remaining", { time: duration(remainingMs) })}`))}
         {more > 0 && ` · ${t("export.queue.more", { count: more })}`}
       </button>
       {paused && !stopping && (

@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { percentOf, waitText, type ShownJob } from "./job-text.ts";
 
 /** Where the compositor of an export runs: a window of its own, or this page. */
 export interface ExportWindow {
@@ -81,17 +82,9 @@ export function pictureInPictureWindows(fill: FillWindow): ExportWindows {
 }
 
 /** What the window shows of an export. */
-export interface WindowView {
+export interface WindowView extends Omit<ShownJob, "hidden" | "paused"> {
   readonly name: string;
-  readonly done: number;
-  readonly total: number;
   readonly remainingMs?: number;
-  readonly stopping: boolean;
-  readonly catchingUp?: number;
-  readonly writing?: boolean;
-  readonly makingSound?: boolean;
-  readonly readingMedia?: boolean;
-  readonly pausing?: boolean;
   /** Exports in line behind this one, which go on in this window. */
   readonly after?: number;
 }
@@ -202,21 +195,10 @@ export function fillExportWindow(
   const show = () => {
     const job = watch.getSnapshot();
     if (!job) return;
-    const { name, done, total, remainingMs, stopping, catchingUp, writing, makingSound } = job;
-    const percent = total > 0 ? Math.floor((done / total) * 100) : 0;
-    heading.textContent = stopping
-      ? t("export.video.stopping")
-      : writing
-        ? t("export.video.writing")
-        : job.pausing
-          ? t("export.queue.status.pausing")
-          : makingSound
-            ? t("export.video.makingSound")
-            : catchingUp !== undefined
-              ? t("export.resume.catchingUp", { percent: Math.floor(catchingUp * 100) })
-              : job.readingMedia
-                ? t("export.queue.status.readingMedia")
-                : t("export.video.running", { percent });
+    const { name, done, total, remainingMs, stopping } = job;
+    heading.textContent =
+      waitText(t, { ...job, paused: false }) ??
+      t("export.video.running", { percent: percentOf(job) });
     file.textContent = name;
     bar.max = Math.max(total, 1);
     bar.value = done;

@@ -1,0 +1,65 @@
+.result {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.result p {
+  margin: 0;
+}
+
+.facts {
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.path,
+.gone {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  overflow-wrap: anywhere;
+}
+
+.fine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.fine svg {
+  color: var(--aq-success);
+}
+
+.player {
+  width: 100%;
+  max-height: 220px;
+  background: var(--aq-picture-backdrop);
+  border-radius: 4px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  color: var(--aq-text);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  background: var(--aq-bg-input);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.actions button:hover {
+  background: color-mix(in srgb, var(--aq-bg-input) 80%, var(--aq-text));
+}

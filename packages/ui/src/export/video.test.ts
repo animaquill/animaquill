@@ -1,18 +1,18 @@
 import { ProjectStore, USER, orderedTracks } from "@animaquill/core";
 import type { FolderAccess, GrowingFile, ProjectLibrary, SettingsStore } from "@animaquill/host";
-import type { EncodedFrame, VideoFileOptions } from "@animaquill/media";
+import type { EncodedFrame, VideoFileOptions, ByteSink } from "@animaquill/media";
 import {
   StillFailed,
   type EncodedChunk,
   type FrameToEncode,
   type StillFailure,
 } from "@animaquill/render";
-import { SoundFailed } from "@animaquill/audio";
+import { SoundFailed, type Measured } from "@animaquill/audio";
 import { createProject, parseTime, type Rational } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PreviewStatus } from "../preview/status.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
-import { Dialogs, type FormAnswer } from "../workbench/dialogs.ts";
+import { Dialogs, type DialogRequest } from "../workbench/dialogs.ts";
 import { Notifications } from "../workbench/notifications.ts";
 import { MemoryExports } from "../workbench/memory-library.ts";
 import type { ProjectSession } from "../workbench/session.ts";
@@ -20,13 +20,10 @@ import { WindowClosed, type ExportCompositorOptions } from "./compositor.ts";
 import type { ExportWindow, ExportWindows } from "./window.ts";
 import { bitrateFor } from "./codecs.ts";
 import type { MakeAudioEncoder } from "./sound.ts";
-import {
-  framesOf,
-  VideoExport,
-  type SavedState,
-  type VideoExportOptions,
-  type VideoWriter,
-} from "./video.ts";
+import { VideoExport, type SavedState, type VideoExportOptions, type VideoWriter } from "./video.ts";
+import type { ExportChoice } from "./choice.ts";
+import { framesOf } from "./frames.ts";
+import type { ExportSetup } from "./setup.ts";
 
 const t = ((key: string, options?: Record<string, unknown>) => {
   const { interpolation: _, ...fields } = options ?? {};
@@ -162,6 +159,11 @@ class FakeCompositor {
     this.#arrive();
     this.finished = true;
   }
+  readonly stills: number[] = [];
+  async still(seconds: number) {
+    this.stills.push(seconds);
+    return { width: 640, height: 360, close: () => {} } as ImageBitmap;
+  }
   dispose() {
     this.disposed = true;
   }
@@ -176,6 +178,8 @@ class FakeWriter implements VideoWriter {
   finished = false;
   cancelled = false;
   failAt: number | undefined;
+  /** Where it would write, which only some tests go through. */
+  sink: ByteSink | undefined;
   async add(frame: EncodedFrame, decoderConfig?: VideoDecoderConfig) {
     if (this.frames.length === this.failAt) throw new Error("disk full");
     this.frames.push(frame);
@@ -339,7 +343,9 @@ function setup(
   const videos = new VideoExport({
     session: { store, subscribe: () => () => {} } as unknown as ProjectSession,
     timeline: timeline as unknown as TimelineEditor,
-    projects: { media: () => ({ get: async () => undefined }) } as unknown as ProjectLibrary,
+    projects: {
+      media: () => ({ get: async () => new Blob(["file"]) }),
+    } as unknown as ProjectLibrary,
     folders: folders as unknown as FolderAccess,
     settings,
     preview,
@@ -354,7 +360,8 @@ function setup(
       opened.push(options);
       return compositor;
     },
-    writer: async (_, options) => {
+    writer: async (sink, options) => {
+      writer.sink = sink;
       writerOptions.push(options);
       return writer;
     },
@@ -363,16 +370,21 @@ function setup(
     windows,
     exports,
     sounds: { whenMade: async () => ({ state: "ready" }) },
-    mixer: () => ({
-      mix: async (from: number, frames: number) => {
-        mixed.push({ from, frames });
-        return {
-          length: frames,
-          numberOfChannels: 2,
-          getChannelData: () => new Float32Array(frames),
-        } as unknown as AudioBuffer;
-      },
-    }),
+    mixer: () => {
+      // The sound is mixed once to measure it, and then for the file: the last one counts.
+      mixed.length = 0;
+      return {
+        mix: async (from: number, frames: number) => {
+          mixed.push({ from, frames });
+          return {
+            length: frames,
+            numberOfChannels: 2,
+            getChannelData: () => new Float32Array(frames),
+          } as unknown as AudioBuffer;
+        },
+      };
+    },
+    meter: () => ({ push: () => {}, result: async () => QUIET, close: () => {} }),
     ...changes,
   });
   const said = () => notifications.getSnapshot().map(({ message }) => message);
@@ -401,16 +413,48 @@ function setup(
 
 type Context = ReturnType<typeof setup>;
 
+/** What a meter says of a mix that needs nothing done to it. */
+const QUIET: Measured = {
+  seconds: 60,
+  integrated: -14,
+  shortTermMax: -13,
+  momentaryMax: -12,
+  truePeak: -3,
+  samplePeak: -3,
+  clipping: { places: 0, samples: 0 },
+  clips: [],
+  silences: [],
+  silent: false,
+  envelope: undefined,
+  wave: [],
+};
+
+/** What to choose in the dialog, other than what it starts with. */
+interface Choices extends Partial<ExportChoice> {
+  readonly range?: string;
+}
+
+const setupShown = async ({ dialogs }: Pick<Context, "dialogs">): Promise<ExportSetup> => {
+  await vi.waitFor(() => expect(dialogs.getSnapshot()?.kind).toBe("export"));
+  return (dialogs.getSnapshot() as Extract<DialogRequest, { kind: "export" }>).setup;
+};
+
 /** Answers the dialog of the export, with its first choices unless told otherwise. */
-async function answer(context: Context, changes: FormAnswer | null = {}) {
-  await vi.waitFor(() => expect(context.dialogs.getSnapshot()?.kind).toBe("form"));
-  const form = context.dialogs.getSnapshot() as Extract<
-    ReturnType<Dialogs["getSnapshot"]>,
-    { kind: "form" }
-  >;
-  const values = Object.fromEntries(form.fields.map(({ id, value }) => [id, value]));
-  context.dialogs.answer(changes === null ? undefined : { ...values, ...changes });
-  return form;
+async function answer(context: Pick<Context, "dialogs">, changes: Choices | null = {}) {
+  const form = await setupShown(context);
+  const first = form.getSnapshot();
+  const shown = { ...first, ranges: form.ranges, waiting: form.waiting, windows: form.windows };
+  if (changes === null) context.dialogs.answer(undefined);
+  else {
+    const { range, ...choice } = changes;
+    if (range !== undefined) form.chooseRange(range);
+    if (Object.keys(choice).length > 0) {
+      form.choose(choice);
+      await vi.waitFor(() => expect(form.getSnapshot().checking).toBe(false));
+    }
+    context.dialogs.answer(form.request());
+  }
+  return shown;
 }
 
 const notice = async ({ dialogs }: Context) => {
@@ -462,21 +506,48 @@ describe("exporting a video", () => {
     const running = context.videos.start();
     const form = await answer(context, null);
     await running;
-    expect(form.fields.map(({ id }) => id)).toEqual(["format", "range", "quality"]);
-    expect(form.fields[2]?.value).toBe("standard");
+    // The project as it is, which is what the button exports when nobody touches anything.
+    expect(form.choice).toMatchObject({ width: 640, height: 360, fps: "30", quality: "standard" });
+    expect(form.name).toBe("片子");
     expect(context.chooseFile).not.toHaveBeenCalled();
     expect(context.opened).toEqual([]);
   });
 
-  it("says what it does: codec, no sound, and that it takes the project as it is now", async () => {
+  it("knows how it gets encoded and how large it gets at most, and has nothing to warn of", async () => {
     const context = setup();
     const running = context.videos.start();
     const form = await answer(context, null);
     await running;
-    expect(form.notes?.join("\n")).toContain("export.video.codec.avc");
-    expect(form.notes).toContain("export.video.sound.none");
-    expect(form.notes).toContain("export.video.snapshot");
-    expect(form.notes).not.toContain("export.video.noCaptions");
+    expect(form.encoding?.codec).toBe("avc");
+    expect(form.sound).toBeUndefined();
+    expect(form.size?.sampled).toBe(false);
+    expect(form.size?.bytes).toBeGreaterThan(0);
+    expect(form.issue).toBeUndefined();
+  });
+
+  it("renders what people chose: larger, faster, and another shape cut out of the picture", async () => {
+    const context = setup();
+    const running = context.videos.start();
+    await answer(context, { width: 1080, height: 1920, fps: "60", fit: "crop" });
+    await running;
+    expect(context.compositor.frames).toHaveLength(120);
+    expect(context.compositor.config).toMatchObject({ width: 1080, height: 1920, framerate: 60 });
+    expect(context.opened[0]?.plan).toMatchObject({ width: 1080, height: 1920 });
+    expect(context.videos.queue.getSnapshot()[0]?.result).toMatchObject({
+      width: 1080,
+      height: 1920,
+      fps: 60,
+      seconds: 2,
+    });
+  });
+
+  it("puts black around the picture where people want all of it", async () => {
+    const context = setup();
+    const running = context.videos.start();
+    await answer(context, { width: 1080, height: 1920, fit: "bars" });
+    await running;
+    expect(context.opened[0]?.plan.onto).toEqual({ width: 1080, height: 1920, around: "black" });
+    expect(context.compositor.config).toMatchObject({ width: 1080, height: 1920 });
   });
 
   it("encodes every frame of the timeline, and finishes the file", async () => {
@@ -497,14 +568,13 @@ describe("exporting a video", () => {
     expect(context.videos.getSnapshot()).toBeUndefined();
   });
 
-  it("takes the graphics card first, and says which it used", async () => {
+  it("takes the graphics card first, and says so", async () => {
     const context = setup();
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes).toContain("export.video.acceleration.hardware");
+    expect(form.encoding?.acceleration).toBe("hardware");
     expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-hardware");
-    expect(context.said()[0]).toContain("export.video.encoded.hardware");
   });
 
   it("goes over to the processor when the graphics card does not start", async () => {
@@ -515,17 +585,15 @@ describe("exporting a video", () => {
     await running;
     expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-software");
     expect(context.compositor.frames).toHaveLength(60);
-    expect(context.said()[0]).toContain("export.video.encoded.software");
   });
 
-  it("asks for an MP4 by the name of the project and the format", async () => {
+  it("asks for an MP4 by the name of the project", async () => {
     const context = setup();
     const running = context.videos.start();
     await answer(context);
     await running;
     const [name, kind] = context.chooseFile.mock.calls[0] as [string, { extension: string }];
-    expect(name).toContain("片子");
-    expect(name).toContain("小屏");
+    expect(name).toBe("片子.mp4");
     expect(kind.extension).toBe("mp4");
   });
 
@@ -534,7 +602,8 @@ describe("exporting a video", () => {
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes?.join("\n")).toContain("export.video.codec.vp9");
+    expect(form.issue).toMatchObject({ severity: "warning" });
+    expect(form.issue?.text).toContain("export.setup.noAvc");
     expect(context.chooseFile.mock.calls[0]?.[1].extension).toBe("webm");
   });
 
@@ -552,9 +621,9 @@ describe("exporting a video", () => {
     const running = context.videos.start();
     const form = await answer(context, { range: "selection" });
     await running;
-    expect(form.fields[1]?.options.map(({ id }) => id)).toEqual(["all", "selection"]);
+    expect(form.ranges.map(({ id }) => id)).toEqual(["all", "selection"]);
     // What happens to be selected is never what is exported unasked.
-    expect(form.fields[1]?.value).toBe("all");
+    expect(form.range.id).toBe("all");
     expect(context.compositor.frames).toHaveLength(120);
   });
 
@@ -566,11 +635,8 @@ describe("exporting a video", () => {
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.fields[1]?.options.map(({ id }) => id)).toEqual(["marks", "all", "selection"]);
-    expect(form.fields[1]?.value).toBe("marks");
-    expect(form.fields[1]?.options[0]?.label).toContain(
-      '"from":"0:01/00","to":"0:02/15","length":"0:01/15"',
-    );
+    expect(form.ranges.map(({ id }) => id)).toEqual(["marks", "all", "selection"]);
+    expect(form.range).toEqual({ id: "marks", from: 1, to: 2.5 });
     expect(context.compositor.frames).toHaveLength(45);
   });
 
@@ -605,11 +671,10 @@ describe("exporting a video", () => {
     await answer(context, { quality: "high" });
     await running;
     expect(context.compositor.config?.bitrate).toBeGreaterThan(2_000_000);
-    expect(context.values.get("export.video")).toEqual({ quality: "high" });
     running = context.videos.start();
     const form = await answer(context, null);
     await running;
-    expect(form.fields[2]?.value).toBe("high");
+    expect(form.choice.quality).toBe("high");
   });
 
   it("says how far it is, and how long it takes", async () => {
@@ -651,18 +716,20 @@ describe("exporting a video", () => {
     expect(context.writer.frames).toHaveLength(60);
   });
 
-  it("asks first where it would be otherwise than the project, and goes on only when people say", async () => {
+  it("asks first where its sound would clip, and goes on only when people say", async () => {
     const asked: unknown[] = [];
     let go = false;
     const differences = {
-      confirm: vi.fn(async (_state: unknown, query: unknown) => {
+      // What else is otherwise than the project is a line in the dialog by then.
+      confirm: vi.fn(async (_state: unknown, query: unknown, only?: string) => {
+        expect(only).toBe("sound");
         asked.push(query);
         return go;
       }),
     };
     const context = setup({ differences });
     const stopped = context.videos.start();
-    await answer(context);
+    await answer(context, { loudness: false });
     await stopped;
     expect(asked).toEqual([{ timeline: "main", format: "small", part: "both", from: 0, to: 2 }]);
     expect(context.chooseFile).not.toHaveBeenCalled();
@@ -670,7 +737,7 @@ describe("exporting a video", () => {
     expect(context.videos.queue.getSnapshot()).toEqual([]);
     go = true;
     const running = context.videos.start();
-    await answer(context);
+    await answer(context, { loudness: false });
     await running;
     expect(context.writer.frames).toHaveLength(60);
   });
@@ -678,7 +745,7 @@ describe("exporting a video", () => {
   it("asks for one at a time", async () => {
     const context = setup();
     const running = context.videos.start();
-    await vi.waitFor(() => expect(context.dialogs.getSnapshot()?.kind).toBe("form"));
+    await setupShown(context);
     await context.videos.start();
     expect(context.said()).toContain("export.video.busy");
     await answer(context);
@@ -696,14 +763,14 @@ describe("the sound of a video", () => {
     expect(context.mixed).toEqual([]);
   });
 
-  it("is AAC where it can be, and the dialog says so", async () => {
+  it("is AAC where it can be", async () => {
     const context = setup({}, 2, true);
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes).toContain("export.video.sound.aac");
+    expect(form.sound?.codec).toBe("aac");
+    expect(form.issue).toBeUndefined();
     expect(context.writerOptions[0]?.sound).toBe("aac");
-    expect(context.said()[0]).toContain("export.video.encodedWithSound");
     expect(context.mixed).toEqual([{ from: 0, frames: 96_000 }]);
     expect(context.writer.sounds).toHaveLength(1);
     expect(context.writer.sounds[0]?.duration).toBeCloseTo(2, 5);
@@ -714,7 +781,7 @@ describe("the sound of a video", () => {
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes).toContain("export.video.sound.opusInMp4");
+    expect(form.issue?.text).toBe("export.setup.noAac");
     expect(context.writerOptions[0]).toMatchObject({ codec: "avc", sound: "opus" });
   });
 
@@ -723,7 +790,7 @@ describe("the sound of a video", () => {
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes).toContain("export.video.sound.opus");
+    expect(form.sound?.codec).toBe("opus");
     expect(context.writerOptions[0]).toMatchObject({ codec: "vp9", sound: "opus" });
   });
 
@@ -732,7 +799,7 @@ describe("the sound of a video", () => {
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes).toContain("export.video.sound.cannot");
+    expect(form.issue?.text).toBe("export.setup.noSound");
     expect(context.writerOptions[0]?.sound).toBeUndefined();
   });
 
@@ -757,9 +824,11 @@ describe("the sound of a video", () => {
     const running = context.videos.start();
     await answer(context);
     await running;
+    // All of it is mixed once before, to measure it.
+    const pieces = framesAtMix.slice(-3);
     // The second piece of sound starts at 10 seconds, and comes once the picture is nearly there.
-    expect(framesAtMix[1]).toBeGreaterThanOrEqual(9 * 30 - 1);
-    expect(framesAtMix[1]).toBeLessThanOrEqual(10 * 30);
+    expect(pieces[1]).toBeGreaterThanOrEqual(9 * 30 - 1);
+    expect(pieces[1]).toBeLessThanOrEqual(10 * 30);
     expect(context.writer.sounds).toHaveLength(3);
     // In the file both come in turns, by time.
     const { order } = context.writer;
@@ -1005,6 +1074,37 @@ describe("an export that does not finish", () => {
     expect(context.exports.saved.size).toBe(1);
   });
 
+  it("says that the disk is full halfway into the file, and then only writes it again", async () => {
+    const context = setup({}, 20);
+    let room = 4;
+    context.writer.add = async (frame) => {
+      await context.writer.sink?.write(frame.data as Uint8Array<ArrayBuffer>, 0);
+      context.writer.frames.push(frame);
+    };
+    context.file.write = async () => {
+      room -= 1;
+      if (room === 0) throw new DOMException("full", "QuotaExceededError");
+    };
+    const running = context.videos.start();
+    await answer(context);
+    const shown = await notice(context);
+    await running;
+    // Not the storage of the browser, which has another way out.
+    expect(shown.message).toContain("export.video.diskFull");
+    expect(shown.message).toContain("export.video.kept");
+    const [entry] = context.videos.queue.getSnapshot();
+    expect(entry?.status).toBe("failed");
+    const drawn = context.compositor.frames.length;
+    context.writer.frames.length = 0;
+    context.videos.retry(entry?.id ?? "");
+    await vi.waitFor(() =>
+      expect(context.videos.queue.getSnapshot()).toMatchObject([{ status: "done" }]),
+    );
+    expect(context.writer.frames).toHaveLength(600);
+    // What was done up to the last place to go on from is not done again.
+    expect(context.compositor.frames.length - drawn).toBeLessThan(600);
+  });
+
   it("stops when this device has no room to keep what it does", async () => {
     const context = setup();
     context.compositor.chunkBytes = 1024 * 1024;
@@ -1129,7 +1229,7 @@ describe("an export that does not finish", () => {
     context.dialogs.answer(undefined);
     const form = await answer(context);
     await again;
-    expect(form.notes).toContain("export.video.acceleration.hardware");
+    expect(form.encoding?.acceleration).toBe("hardware");
   });
 
   it("stops and says so when what it keeps is cleared while it runs", async () => {
@@ -1185,60 +1285,45 @@ describe("the window of an export", () => {
     const form = await answer(context);
     await running;
     expect(places).toContain("window");
-    expect(form.notes).toContain("export.window.inWindow");
+    expect(form.ownWindow).toBe(true);
     const [opened] = context.windows.opened;
     expect(context.opened[0]?.document).toBe(opened?.document);
     expect(context.compositor.frames).toHaveLength(60);
     expect(opened?.closes).toBeGreaterThan(0);
   });
 
-  it("takes a press of a button when the browser wants one", async () => {
-    const context = withWindows();
-    context.windows.activation = false;
-    const running = context.videos.start();
-    await answer(context);
-    await vi.waitFor(() => expect(context.dialogs.getSnapshot()?.kind).toBe("choice"));
-    expect(context.windows.opened).toHaveLength(0);
-    context.dialogs.answer("window");
-    await running;
-    expect(context.windows.opened).toHaveLength(1);
-    expect(context.opened[0]?.document).toBe(context.windows.opened[0]?.document);
-  });
-
-  it("stays on this page when people say so, or when the browser does not open one", async () => {
-    for (const how of ["page", "refused"] as const) {
+  // It used to ask once more. The dialog has the choice by now, and two presses are enough.
+  it("stays on this page where the browser opens none, without another question", async () => {
+    for (const how of ["no-press", "refused"] as const) {
       const context = withWindows();
-      context.windows.activation = false;
+      context.windows.activation = how === "refused";
       context.windows.refuse = how === "refused";
       const running = context.videos.start();
       await answer(context);
-      await vi.waitFor(() => expect(context.dialogs.getSnapshot()?.kind).toBe("choice"));
-      context.dialogs.answer(how === "page" ? "page" : "window");
       await running;
       expect(context.opened[0]?.document).toBe(document);
       expect(context.compositor.frames).toHaveLength(60);
     }
   });
 
-  it("is not there in a browser without one, which says to stay in front", async () => {
+  it("stays on this page when people say so in the dialog", async () => {
+    const context = withWindows();
+    const running = context.videos.start();
+    (await setupShown(context)).set({ ownWindow: false });
+    await answer(context);
+    await running;
+    expect(context.windows.opened).toEqual([]);
+    expect(context.opened[0]?.document).toBe(document);
+  });
+
+  it("is not offered in a browser without one", async () => {
     const context = setup();
     const running = context.videos.start();
     const form = await answer(context);
     await running;
-    expect(form.notes).toContain("export.window.noWindow");
+    expect(form.windows).toBe(false);
+    expect(form.ownWindow).toBe(false);
     expect(context.opened[0]?.document).toBe(document);
-  });
-
-  it("leaves no file when people go back instead of choosing", async () => {
-    const context = withWindows();
-    context.windows.activation = false;
-    const running = context.videos.start();
-    await answer(context);
-    await vi.waitFor(() => expect(context.dialogs.getSnapshot()?.kind).toBe("choice"));
-    context.dialogs.answer(undefined);
-    await running;
-    expect(context.file.abandoned).toBe(true);
-    expect(context.opened).toEqual([]);
   });
 
   describe("closed while the export goes on", () => {
@@ -1541,7 +1626,7 @@ describe("an export that stopped halfway", () => {
     await offering;
     expect(configs[0]).toBe("prefer-software");
     expect(next.said()).not.toContain("export.resume.encoderChanged");
-    expect(next.said().join()).toContain("export.video.encoded.software");
+    expect(next.compositor.config?.hardwareAcceleration).toBe("prefer-software");
     const times = next.writer.frames.map(({ timestamp }) => Math.round(timestamp * 30));
     expect(times).toEqual(Array.from({ length: 900 }, (_, index) => index));
   });
@@ -1580,7 +1665,7 @@ describe("an export that stopped halfway", () => {
     await vi.waitFor(() => expect(next.dialogs.getSnapshot()?.kind).toBe("choice"));
     next.dialogs.answer("continue");
     await offering;
-    expect(next.said().join()).toContain("export.video.encoded.software");
+    expect(next.compositor.config?.hardwareAcceleration).toBe("prefer-software");
     const times = next.writer.frames.map(({ timestamp }) => Math.round(timestamp * 30));
     expect(times).toEqual(Array.from({ length: 600 }, (_, index) => index));
   });
@@ -1596,16 +1681,12 @@ describe("an export that stopped halfway", () => {
     });
     context.compositor.noHardware = false;
     const retry = context.videos.start();
-    await vi.waitFor(() => expect(context.dialogs.getSnapshot()?.kind).toBe("form"));
-    const form = context.dialogs.getSnapshot() as Extract<
-      ReturnType<Dialogs["getSnapshot"]>,
-      { kind: "form" }
-    >;
-    expect(form.fields.map(({ id }) => id)).toContain("card");
-    context.dialogs.answer({
-      ...Object.fromEntries(form.fields.map(({ id, value }) => [id, value])),
-      card: "retry",
-    });
+    const form = await setupShown(context);
+    expect(form.cardFailed).toBe(true);
+    expect(form.getSnapshot().encoding?.acceleration).toBe("software");
+    form.retryCard(true);
+    await vi.waitFor(() => expect(form.getSnapshot().encoding?.acceleration).toBe("hardware"));
+    await answer(context);
     await retry;
     expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-hardware");
     expect(context.values.get("export.hardwareFailed")).toMatchObject({ failed: {} });
@@ -1718,7 +1799,7 @@ describe("an export and the windows around it", () => {
     await vi.waitFor(() => expect(next.dialogs.getSnapshot()?.kind).toBe("choice"));
     // People leave the old one for later, and go on to a new export.
     next.dialogs.answer(undefined);
-    await vi.waitFor(() => expect(next.dialogs.getSnapshot()?.kind).toBe("form"));
+    await setupShown(next);
     const asking = next.videos.offerResume();
     let asked = 0;
     next.dialogs.subscribe(() => {
@@ -1735,7 +1816,7 @@ describe("an export and the windows around it", () => {
     const first = setup({}, 20);
     first.compositor.crashAt = 360;
     void first.videos.start();
-    await vi.waitFor(() => expect(first.dialogs.getSnapshot()?.kind).toBe("form"));
+    await setupShown(first);
     // Another window renames the project while people choose how to export.
     first.store.execute({ type: "project.rename", params: { name: "改了" } });
     await answer(first);
@@ -1850,7 +1931,7 @@ describe("an export and the windows around it", () => {
     await running;
     expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-software");
     expect(context.writer.frames).toHaveLength(60);
-    expect(context.said()[0]).toContain("export.video.encoded.software");
+    expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-software");
   });
 
   it("goes over to the processor with every frame when the graphics card took a few first", async () => {
@@ -1859,7 +1940,7 @@ describe("an export and the windows around it", () => {
     const running = context.videos.start();
     await answer(context);
     await running;
-    expect(context.said()[0]).toContain("export.video.encoded.software");
+    expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-software");
     const times = context.writer.frames.map(({ timestamp }) => Math.round(timestamp * 30));
     expect(times).toEqual(Array.from({ length: 60 }, (_, index) => index));
   });
@@ -1870,7 +1951,7 @@ describe("an export and the windows around it", () => {
     const running = context.videos.start();
     await answer(context);
     await running;
-    expect(context.said()[0]).toContain("export.video.encoded.software");
+    expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-software");
     // The processor starts where the last ten seconds were kept, on a key frame.
     const software = context.compositor.frames.slice(450);
     expect(software[0]).toMatchObject({ index: 300, keyFrame: true });
@@ -1887,7 +1968,7 @@ describe("an export and the windows around it", () => {
     const again = context.videos.start();
     const form = await answer(context);
     await again;
-    expect(form.notes).toContain("export.video.acceleration.software");
+    expect(form.encoding?.acceleration).toBe("software");
     expect(context.compositor.starts).toBe(3);
   });
 
@@ -2142,7 +2223,7 @@ describe("what unfinished exports leave", () => {
     await again(context, undefined, 400);
     const names = context.chooseFile.mock.calls.map(([name]) => name);
     expect(names[1]).not.toBe(names[0]);
-    expect(names[1]).toContain("export.video.fileNumbered");
+    expect(names[1]).toBe("片子 2.mp4");
   });
 });
 
@@ -2192,8 +2273,7 @@ describe("the line of exports", () => {
     const second = context.videos.start();
     const form = await answer(context, { quality: "high" });
     await second;
-    expect(form.confirm).toBe("export.queue.add");
-    expect(form.notes?.at(-1)).toContain("export.queue.inLine");
+    expect(form.waiting).toBe(1);
     expect(statuses(context)).toEqual(["running", "waiting"]);
     expect(context.said().at(-1)).toContain("export.queue.added");
     expect(context.said().at(-1)).toContain('"ahead":1');
@@ -2355,6 +2435,7 @@ describe("the line of exports", () => {
     context.videos.pause();
     expect(context.videos.getSnapshot()?.pausing).toBeUndefined();
     writing.resolve();
+    await vi.waitFor(() => expect(context.videos.getSnapshot()?.written).toBeGreaterThan(0));
     await running;
     expect(statuses(context)).toEqual(["done"]);
   });

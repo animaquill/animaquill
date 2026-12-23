@@ -1,5 +1,5 @@
 import { Camera, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { Suspense, lazy, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useSyncExternalStore, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";
@@ -16,6 +16,7 @@ import { NO_PROGRESS } from "../folder/assets.ts";
 import { offerProxy } from "../proxy/offer.ts";
 import { EmptyProject } from "./EmptyProject.tsx";
 import { VoiceButton, VoiceCountdown } from "../voice/VoiceButton.tsx";
+import { PopupMenu } from "../parts/Menu.tsx";
 
 /** Only for whoever records: the page opens without it. */
 const VoiceBar = lazy(() => import("../voice/VoiceBar.tsx"));
@@ -170,10 +171,19 @@ export function PreviewPanel() {
   const onLink = useCallback((current: PreviewLink | undefined) => {
     link.current = current;
   }, []);
+  const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>();
 
   return (
     <div className={styles.panel}>
-      <div className={styles.stage}>
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- all of it is in the menus of the window too */}
+      <div
+        className={styles.stage}
+        onContextMenu={(event) => {
+          if (!model || event.defaultPrevented) return;
+          event.preventDefault();
+          setMenu({ x: event.clientX, y: event.clientY });
+        }}
+      >
         {/* One that hangs goes on taking a whole core, for as long as its frame is there. */}
         {compositor !== "stopped" && compositor !== "unreachable" && (
           <>
@@ -197,6 +207,28 @@ export function PreviewPanel() {
         <Suspense>
           <VoiceBar />
         </Suspense>
+      )}
+      {menu && (
+        <PopupMenu
+          label={t("panel.preview.title")}
+          x={menu.x}
+          y={menu.y}
+          groups={[
+            [
+              {
+                id: "png",
+                label: t("export.frameAction"),
+                run: () => void workbench.exportFrame("png"),
+              },
+              {
+                id: "jpg",
+                label: t("export.frameActionJpg"),
+                run: () => void workbench.exportFrame("jpg"),
+              },
+            ],
+          ]}
+          onClose={() => setMenu(undefined)}
+        />
       )}
       <div className={styles.transport} role="toolbar" aria-label={t("timeline.transport")}>
         <div className={styles.buttons}>

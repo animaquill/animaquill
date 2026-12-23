@@ -196,7 +196,8 @@ test.describe("the proxy of a large video", () => {
     await goTo(page, "0:01/15");
     await expect.poll(async () => (await shown(page)).green).toBe(true);
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-    await page.getByRole("menu").getByRole("menuitem", { name: "导出视频…", exact: true }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
+    await dialog(page).getByLabel("存到").selectOption("ask");
     await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
     await expect(page.getByRole("status").getByText("已导出“")).toBeVisible({ timeout: 60_000 });
     const exported = await page.evaluate(async () => {

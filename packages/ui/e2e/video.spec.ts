@@ -201,14 +201,33 @@ const chooseFrom = async (page: Page, item: string) => {
   await page.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click();
 };
 
+/** The dialog of an export, through the menu. */
+async function openExport(page: Page): Promise<void> {
+  await chooseFrom(page, "导出…");
+  await expect(dialog(page).getByRole("heading", { name: "导出", exact: true })).toBeVisible();
+}
+
+/**
+ * Goes with what the dialog has. The file goes to the dialog for saving, which these tests stand in
+ * for, and the sound stays as loud as the project has it, which is what they measure.
+ */
+async function goExport(page: Page): Promise<void> {
+  const places = dialog(page).getByLabel("存到");
+  if ((await places.getByRole("option", { name: "每次选位置" }).count()) > 0) {
+    await places.selectOption("ask");
+  }
+  const loudness = dialog(page).getByRole("checkbox", { name: /响度/u });
+  if (await loudness.isVisible()) await loudness.uncheck();
+  await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+}
+
 /** Starts an export through the menu, with what the dialog offers first unless told otherwise. */
 async function startExport(page: Page, choices: Record<string, string> = {}): Promise<void> {
-  await chooseFrom(page, "导出视频…");
-  await expect(dialog(page)).toContainText("导出视频");
+  await openExport(page);
   for (const [label, option] of Object.entries(choices)) {
     await dialog(page).getByLabel(label).selectOption({ label: option });
   }
-  await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+  await goExport(page);
 }
 
 const exported = (page: Page, timeout = 60_000) =>
@@ -365,7 +384,7 @@ async function compare(
 async function stillAt(page: Page, time: string): Promise<Buffer> {
   await goTo(page, time);
   const download = page.waitForEvent("download");
-  await chooseFrom(page, "导出当前帧");
+  await chooseFrom(page, "导出当前画面（PNG）");
   const stream = await (await download).createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);
@@ -432,7 +451,7 @@ test.describe("a new project", () => {
     await page.reload();
     await newProject(page, "第一条");
     // Nothing on it yet: there is nothing to export, and it says so.
-    await chooseFrom(page, "导出视频…");
+    await chooseFrom(page, "导出…");
     await expect(dialog(page)).toContainText("时间轴是空的");
     await dialog(page).getByRole("button", { name: "关闭" }).click();
 
@@ -479,7 +498,7 @@ test.describe("a video", () => {
     // One every two seconds.
     expect(facts.keys).toBe(1);
     expect(await page.evaluate(() => (window as unknown as { savedName: string }).savedName)).toBe(
-      "视频项目-小屏.mp4",
+      "视频项目.mp4",
     );
   });
 
@@ -508,7 +527,7 @@ test.describe("a video", () => {
       projectFolder(4, [movingSquare(1, "first"), { ...movingSquare(1, "second"), start: "2" }]),
     );
     await clickClip(page, 1);
-    await startExport(page, { 范围: "选中的片段，0:02/00 到 0:03/00，长 0:01/00" });
+    await startExport(page, { 范围: "选中的片段，0:02/00 – 0:03/00" });
     await exported(page);
     const facts = await factsOf((await savedFile(page)) as Buffer);
     expect(facts.frames).toBe(30);
@@ -525,12 +544,12 @@ test.describe("a video", () => {
     const range = dialog(page).getByLabel("范围");
     const chosen = () =>
       range.evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.textContent);
-    await chooseFrom(page, "导出视频…");
+    await openExport(page);
     await expect(range).toBeVisible();
-    expect(await chosen()).toBe("整条时间轴，0:00/00 到 0:04/00，长 0:04/00");
+    expect(await chosen()).toBe("整条时间轴");
     await expect(range.getByRole("option")).toHaveText([
-      "整条时间轴，0:00/00 到 0:04/00，长 0:04/00",
-      "选中的片段，0:02/00 到 0:03/00，长 0:01/00",
+      "整条时间轴",
+      "选中的片段，0:02/00 – 0:03/00",
     ]);
     await page.keyboard.press("Escape");
 
@@ -541,10 +560,10 @@ test.describe("a video", () => {
     await goTo(page, "0:02/14");
     await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
     await page.keyboard.press("KeyO");
-    await chooseFrom(page, "导出视频…");
+    await openExport(page);
     await expect(range).toBeVisible();
-    expect(await chosen()).toBe("入点到出点，0:01/00 到 0:02/15，长 0:01/15");
-    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    expect(await chosen()).toBe("入点到出点，0:01/00 – 0:02/15");
+    await goExport(page);
     await exported(page);
     const facts = await factsOf((await savedFile(page)) as Buffer);
     expect(facts.frames).toBe(45);
@@ -595,9 +614,9 @@ test.describe("a video", () => {
           : isConfigSupported.call(VideoEncoder, config);
     });
     await open(page, projectFolder(1, [movingSquare(1)]));
-    await chooseFrom(page, "导出视频…");
-    await expect(dialog(page)).toContainText("改用 VP9，存成 WebM");
-    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    await openExport(page);
+    await expect(dialog(page)).toContainText("改用 VP9");
+    await goExport(page);
     await exported(page);
     const facts = await factsOf((await savedFile(page)) as Buffer);
     expect(facts.codec).toBe("vp9");
@@ -675,7 +694,10 @@ test.describe("an export under way", () => {
       await new Promise((resolve) => transaction.addEventListener("complete", resolve));
       database.close();
     });
-    await startExport(page);
+    // The dialog has it before anything is exported, and they go on all the same.
+    await openExport(page);
+    await expect(dialog(page)).toContainText("“蓝色”的素材文件不在这台设备上");
+    await goExport(page);
     await expect(dialog(page)).toContainText("视频没有导出", { timeout: 60_000 });
     await expect(dialog(page)).toContainText("第 31 帧（0:01/00）");
     await expect(dialog(page)).toContainText("“蓝色”的素材文件不在这台设备上");
@@ -871,7 +893,7 @@ test.describe("a long export", () => {
           .catch(() => "")) ?? "";
       return Number(/(\d+)%/u.exec(text)?.[1] ?? -1);
     };
-    await startExport(page, { 码率: "较高" });
+    await startExport(page, { 画质: "高" });
     await expect(exportStatus(page)).toBeVisible();
     const shown = await (
       await content(page, "preview").locator("iframe").elementHandle()
@@ -953,7 +975,7 @@ test.describe("a video with a scene", () => {
     await expect(tab(page, "preview")).toBeVisible();
     // The timeline is longer than the clip, which is all there is to see.
     await clickClip(page, 0);
-    await startExport(page, { 范围: "选中的片段，0:00/00 到 0:02/00，长 0:02/00" });
+    await startExport(page, { 范围: "选中的片段，0:00/00 – 0:02/00" });
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const facts = await factsOf(file);
@@ -1155,11 +1177,11 @@ test.describe("the sound of a video", () => {
         [{ clips: [wanted] }, { muted: true, clips: [muted] }],
       ),
     );
-    await chooseFrom(page, "导出视频…");
+    await openExport(page);
     const notes = (await dialog(page).textContent()) ?? "";
-    const opus = notes.includes("声音改用 Opus，仍然存成 MP4");
-    expect(opus || notes.includes("声音用 AAC 编码")).toBe(true);
-    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    const opus = notes.includes("H.264 + Opus");
+    expect(opus || notes.includes("H.264 + AAC")).toBe(true);
+    await goExport(page);
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const video = await factsOf(file);
@@ -1398,10 +1420,9 @@ test.describe("the volume and the pan of a clip in the sound of a video", () => 
       await root.removeEntry("chosen-video");
     });
     // The pan is tried out first, which the export saves, as people choose there.
-    await chooseFrom(page, "导出视频…");
+    await chooseFrom(page, "导出…");
     await dialog(page).getByRole("button", { name: "保存后导出" }).click();
-    await expect(dialog(page)).toContainText("导出视频");
-    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    await goExport(page);
     // The file is written again: it is the new one.
     await fileWritten(page);
     const left = await levels();
@@ -1454,8 +1475,8 @@ test.describe("the sound of a video with transitions", () => {
         [{ clips, joins }],
       ),
     );
-    await chooseFrom(page, "导出视频…");
-    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    await openExport(page);
+    await goExport(page);
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const sound = await soundOf(page, file);
@@ -1528,22 +1549,16 @@ test.describe("a video of what this editor does not do yet", () => {
     await expect(listed).toContainText("成片会不同");
     await expect(listed).toContainText("升调的音");
 
-    await startExport(page);
-    const asked = dialog(page);
-    await expect(asked).toContainText("导出的视频会和项目不一样");
-    await expect(asked).toContainText("升调的音：移调（audio.pitch）这一版还不生效");
-    // Enter does not export what people did not mean to.
-    await expect(asked.getByRole("button", { name: "取消" })).toBeFocused();
-    await asked.getByRole("button", { name: "取消" }).click();
-    await expect(asked).toBeHidden();
+    // The dialog has it in a line, which goes to where it is.
+    await openExport(page);
+    await expect(dialog(page)).toContainText("升调的音：移调（audio.pitch）这一版还不生效");
+    await dialog(page).getByRole("button", { name: "去看看" }).click();
+    await expect(dialog(page)).toBeHidden();
     await expect(exportStatus(page)).toBeHidden();
     expect(await savedFile(page)).toBeUndefined();
 
+    // It is no reason to ask again.
     await startExport(page);
-    // A line goes to where it is, and the dialog stays.
-    await asked.getByRole("button", { name: /升调的音/ }).click();
-    await expect(asked).toContainText("导出的视频会和项目不一样");
-    await asked.getByRole("button", { name: "仍然导出" }).click();
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     expect((await factsOf(file)).frames).toBe(60);
@@ -1565,7 +1580,7 @@ test.describe("the sound of a video with a sound that code makes", () => {
     test.setTimeout(120_000);
     // It takes a while, so that the export gets there first and has to wait.
     const sine = `aq.sound(async ({ frames, sampleRate }) => {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await new Promise((resolve) => setTimeout(resolve, 12000));
       const samples = new Float32Array(frames);
       for (let at = 0; at < frames; at += 1) {
         samples[at] = 0.5 * Math.sin((2 * Math.PI * 440 * at) / sampleRate);
@@ -1729,7 +1744,10 @@ test.describe("the window of an export", () => {
     expect(await savedFile(page)).toBeUndefined();
   });
 
-  test("takes another press when the dialog for saving took the first", async ({ page }) => {
+  // It asked for another press before: one more question for something people had not asked for.
+  test("is left out when the dialog for saving took the press, and the page goes on", async ({
+    page,
+  }) => {
     await open(page, projectFolder(2, [movingSquare(2)]));
     // A real dialog for saving takes the press that opened it, and a window needs one too. The
     // dialog here is no real one, so the press is taken away for it.
@@ -1740,25 +1758,21 @@ test.describe("the window of an export", () => {
       });
     });
     await startExport(page);
-    await expect(dialog(page)).toContainText("在小窗里导出？");
-    expect(await windowText(page)).toBeNull();
-    await dialog(page).getByRole("button", { name: "开小窗导出" }).click();
-    await expect.poll(() => windowText(page)).toContain("第 ");
     await exported(page);
+    expect(await windowText(page)).toBeNull();
     expect((await factsOf((await savedFile(page)) as Buffer)).frames).toBe(60);
   });
 
-  test("is not there without the browser having them, which says to stay in front", async ({
-    page,
-  }) => {
+  test("is not there without the browser having them", async ({ page }) => {
     await page.addInitScript(() => {
       delete (window as { documentPictureInPicture?: unknown }).documentPictureInPicture;
     });
     await open(page, projectFolder(10, [movingSquare(10)]));
-    await chooseFrom(page, "导出视频…");
-    await expect(dialog(page)).toContainText("这个浏览器不能开小窗");
+    await openExport(page);
+    await dialog(page).getByRole("button", { name: "更多" }).click();
+    await expect(dialog(page).getByRole("checkbox", { name: /小窗/u })).toHaveCount(0);
     const started = Date.now();
-    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    await goExport(page);
     await expect(exportStatus(page)).toBeVisible();
     await expect.poll(() => compositorsHere(page)).toBe(2);
     await exported(page);
@@ -2005,7 +2019,7 @@ test.describe("a scene that keeps its own state, after a crash", () => {
     );
     await openAnyway(page);
     await clickClip(page, 0);
-    await startExport(page, { 范围: "选中的片段，0:00/00 到 0:20/00，长 0:20/00" });
+    await startExport(page, { 范围: "选中的片段，0:00/00 – 0:20/00" });
     await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(60);
     const address = page.url();
     const again = await page.context().newPage();
@@ -2079,7 +2093,7 @@ test.describe("cuts and encoders", () => {
     await showTab(page, "timeline");
     await clickClip(page, 0);
     await page.keyboard.press("Control+a");
-    await startExport(page, { 范围: "选中的片段，0:00/01 到 0:01/00，长 0:00/29" });
+    await startExport(page, { 范围: "选中的片段，0:00/01 – 0:01/00" });
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const facts = await factsOf(file);
@@ -2126,14 +2140,10 @@ test("goes over to the processor when the graphics card says yes and then does n
     globalThis.VideoEncoder = Flaky;
   })()`);
   await open(page, projectFolder(2, [movingSquare(2)]));
-  await chooseFrom(page, "导出视频…");
-  console.log(
-    "dialog says:",
-    ((await dialog(page).textContent()) ?? "").includes("用显卡编码")
-      ? "graphics card"
-      : "processor",
-  );
-  await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+  await openExport(page);
+  await dialog(page).getByRole("button", { name: "更多" }).click();
+  await expect(dialog(page)).toContainText("显卡编码");
+  await goExport(page);
   const done = page.getByRole("status").getByText("已导出“");
   const failed = dialog(page).filter({ hasText: "视频没有导出" });
   await expect(done.or(failed)).toBeVisible({ timeout: 60_000 });
@@ -2186,13 +2196,18 @@ test("goes over to the processor with every frame when the graphics card took a 
     globalThis.VideoEncoder = Flaky;
   })()`);
   await open(page, projectFolder(2, [movingSquare(2)]));
-  await chooseFrom(page, "导出视频…");
-  await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+  await openExport(page);
+  await goExport(page);
   const done = page.getByRole("status").getByText("已导出“");
   const failed = dialog(page).filter({ hasText: "视频没有导出" });
   await expect(done.or(failed)).toBeVisible({ timeout: 60_000 });
-  await expect(done).toContainText("处理器编码");
+  await expect(done).toBeVisible();
   expect((await factsOf((await savedFile(page)) as Buffer)).frames).toBe(60);
+  // The next one goes over the processor from the start, unless people want the card tried again.
+  await openExport(page);
+  await dialog(page).getByRole("button", { name: "更多" }).click();
+  await expect(dialog(page)).toContainText("处理器编码");
+  await expect(dialog(page).getByRole("checkbox", { name: /重新试显卡/u })).toBeVisible();
 });
 
 test("exporting again when people say so replaces the old export, and leaves the file the new one makes", async ({
@@ -2209,10 +2224,9 @@ test("exporting again when people say so replaces the old export, and leaves the
   await offer(page).getByRole("button", { name: "取消" }).click();
   await expect(offer(page)).toHaveCount(0);
   // Exporting again asks about the old one first, and people say they want a new one.
-  await chooseFrom(page, "导出视频…");
+  await chooseFrom(page, "导出…");
   await offer(page).getByRole("button", { name: "重新导出" }).click();
-  await expect(dialog(page)).toContainText("导出视频");
-  await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+  await goExport(page);
   // Once the new one has a place to go on from of its own, ten seconds in, the old one goes, and
   // the empty file they share stays for the new one.
   await expect(page.getByRole("status").getByText("已经换成这一次的")).toBeVisible({
@@ -2276,11 +2290,10 @@ test("a new export that stops early leaves the file of the one left for later, w
     database.close();
   });
   // Another quality, to the same file.
-  await chooseFrom(again, "导出视频…");
+  await chooseFrom(again, "导出…");
   await offer(again).getByRole("button", { name: "取消" }).click();
-  await expect(dialog(again)).toContainText("导出视频");
-  await dialog(again).getByLabel("码率").selectOption({ label: "较高" });
-  await dialog(again).getByRole("button", { name: "导出", exact: true }).click();
+  await dialog(again).getByLabel("画质").selectOption({ label: "高" });
+  await goExport(again);
   await expect(dialog(again)).toContainText("视频没有导出", { timeout: 60_000 });
   await dialog(again).getByRole("button", { name: "关闭" }).click();
   const left = await keptExports(again);

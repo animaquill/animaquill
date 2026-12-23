@@ -141,11 +141,16 @@ const keptExports = (page: Page) =>
 /** Starts an export through the menu, or puts one in line when another runs. */
 async function startExport(page: Page, choices: Record<string, string> = {}): Promise<void> {
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "导出视频…", exact: true }).click();
-  await expect(dialog(page)).toContainText("导出视频");
+  await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
+  await expect(dialog(page).getByRole("heading", { name: "导出", exact: true })).toBeVisible();
   for (const [label, option] of Object.entries(choices)) {
-    await dialog(page).getByLabel(label).selectOption({ label: option });
+    if (label === "预设") {
+      await dialog(page)
+        .getByRole("radio", { name: new RegExp(`^${option}`, "u") })
+        .click();
+    } else await dialog(page).getByLabel(label).selectOption({ label: option });
   }
+  await dialog(page).getByLabel("存到").selectOption("ask");
   await dialog(page)
     .getByRole("button", { name: /^(导出|加入队列)$/u })
     .click();
@@ -221,15 +226,17 @@ test.describe("the line of exports", () => {
     await open(page, projectFolder(8));
     await startExport(page);
     await expect.poll(() => percentOf(page)).toBeGreaterThanOrEqual(0);
-    await startExport(page, { 画幅: "竖屏（360×640，30 帧）", 码率: "较高" });
+    await startExport(page, { 预设: "竖屏", 画质: "高" });
     await expect(page.getByRole("status").getByText("已加入导出队列")).toBeVisible();
     await expect(footer(page)).toContainText("后面还有 1 个");
     await openList(page);
     await expect(row(page, "队列项目-小屏.mp4")).toContainText("正在导出");
     await expect(row(page, "队列项目-竖屏.mp4")).toContainText("排队中，下一个就是它");
     await shot(page, "queue-running");
-    await expect(row(page, "队列项目-竖屏.mp4")).toContainText("已完成", { timeout: 90_000 });
-    await expect(row(page, "队列项目-小屏.mp4")).toContainText("已完成");
+    await expect(row(page, "队列项目-竖屏.mp4")).toHaveAttribute("data-status", "done", {
+      timeout: 90_000,
+    });
+    await expect(row(page, "队列项目-小屏.mp4")).toHaveAttribute("data-status", "done");
     const wide = await factsOf(await savedFile(page, "队列项目-小屏.mp4"));
     const tall = await factsOf(await savedFile(page, "队列项目-竖屏.mp4"));
     expect(wide).toMatchObject({ width: 640, height: 360, frames: 240 });
@@ -267,7 +274,7 @@ test.describe("the line of exports", () => {
     await expect(paused).toContainText("已暂停 · 第 300 / 900 帧");
     await shot(page, "queue-paused");
     await paused.getByRole("button", { name: /^继续/u }).click();
-    await expect(paused).toContainText("已完成", { timeout: 90_000 });
+    await expect(paused).toHaveAttribute("data-status", "done", { timeout: 90_000 });
     const facts = await factsOf(await savedFile(page, "队列项目-小屏.mp4"));
     expect(facts.frames).toBe(900);
     expect(facts.duration).toBeCloseTo(30, 2);
@@ -302,7 +309,7 @@ test.describe("the line of exports", () => {
     expect(await keptExports(page)).toEqual(kept);
     // Put right now: the disk has room again.
     await failed.getByRole("button", { name: /^重试/u }).click();
-    await expect(failed).toContainText("已完成", { timeout: 60_000 });
+    await expect(failed).toHaveAttribute("data-status", "done", { timeout: 60_000 });
     const facts = await factsOf(await savedFile(page, "队列项目-小屏.mp4"));
     expect(facts.frames).toBe(360);
     expect(facts.times).toEqual(Array.from({ length: 360 }, (_, index) => index));
@@ -317,7 +324,7 @@ test.describe("the line of exports", () => {
     await holdAt(page, 400);
     await startExport(page);
     await expect.poll(() => percentOf(page)).toBeGreaterThanOrEqual(0);
-    await startExport(page, { 画幅: "竖屏（360×640，30 帧）" });
+    await startExport(page, { 预设: "竖屏" });
     await expect(footer(page)).toContainText("后面还有 1 个");
     // The one in line is kept for after a reload a moment after it shows in line.
     await expect.poll(() => keptExports(page)).toMatchObject({ exports: 2 });
@@ -331,10 +338,15 @@ test.describe("the line of exports", () => {
     expect(await keptExports(page)).toMatchObject({ exports: 2 });
     await offer.getByRole("button", { name: "继续导出" }).click();
     await openList(page);
-    await expect(row(page, "队列项目-竖屏.mp4")).toContainText(/排队中|正在导出|已完成/u);
+    await expect(row(page, "队列项目-竖屏.mp4")).toHaveAttribute(
+      "data-status",
+      /waiting|running|done/u,
+    );
     await shot(page, "queue-after-reload");
-    await expect(row(page, "队列项目-竖屏.mp4")).toContainText("已完成", { timeout: 150_000 });
-    await expect(row(page, "队列项目-小屏.mp4")).toContainText("已完成");
+    await expect(row(page, "队列项目-竖屏.mp4")).toHaveAttribute("data-status", "done", {
+      timeout: 150_000,
+    });
+    await expect(row(page, "队列项目-小屏.mp4")).toHaveAttribute("data-status", "done");
     const wide = await factsOf(await savedFile(page, "队列项目-小屏.mp4"));
     const tall = await factsOf(await savedFile(page, "队列项目-竖屏.mp4"));
     expect(wide.times).toEqual(Array.from({ length: 600 }, (_, index) => index));

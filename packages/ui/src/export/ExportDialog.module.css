@@ -1,0 +1,491 @@
+.dialog {
+  width: min(840px, calc(100vw - 32px));
+  margin-top: 56px;
+  max-height: calc(100dvh - 72px);
+}
+
+@media (max-height: 640px) {
+  .dialog {
+    margin-top: 12px;
+    max-height: calc(100dvh - 24px);
+  }
+}
+
+.content {
+  padding: 16px;
+}
+
+.content h2 {
+  margin: 0 0 12px;
+  color: var(--aq-text-strong);
+  font-size: var(--aq-font-14);
+  font-weight: 600;
+}
+
+/* The outputs with a name, one press each. */
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.cardList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cardSlot {
+  position: relative;
+}
+
+.card {
+  display: grid;
+  justify-items: center;
+  width: 108px;
+  padding: 8px 6px 7px;
+  color: var(--aq-text);
+  font: inherit;
+  background: var(--aq-bg-input);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.card:hover {
+  background: color-mix(in srgb, var(--aq-bg-input) 85%, var(--aq-text));
+}
+
+.card[aria-checked="true"] {
+  background: var(--aq-accent-soft);
+  border-color: var(--aq-accent);
+}
+
+.card:focus-visible,
+.fit:focus-visible,
+.small:focus-visible,
+.icon:focus-visible,
+.moreButton:focus-visible,
+.addPreset:focus-visible,
+.coverFrame:focus-visible {
+  outline: 2px solid var(--aq-accent);
+  outline-offset: 1px;
+}
+
+.shapeBox {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  margin-bottom: 5px;
+}
+
+.shape {
+  border: 1.5px solid var(--aq-text-muted);
+  border-radius: 2px;
+}
+
+.card[aria-checked="true"] .shape {
+  background: var(--aq-accent-soft);
+  border-color: var(--aq-link);
+}
+
+.cardName,
+.cardSize,
+.cardUse {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cardName {
+  color: var(--aq-text-strong);
+}
+
+.cardSize,
+.cardUse {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+}
+
+.cardRemove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--aq-text-muted);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.cardSlot:hover .cardRemove,
+.cardRemove:focus-visible {
+  opacity: 1;
+}
+
+.cardRemove:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.addPreset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--aq-link);
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.addPreset:hover {
+  background: var(--aq-bg-hover);
+}
+
+/* The picture on the left, what there is to choose on the right. */
+.body {
+  display: grid;
+  grid-template-columns: 376px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 236px;
+  background: var(--aq-bg-chrome);
+  border-radius: 4px;
+}
+
+.picture {
+  background: var(--aq-picture-backdrop);
+  box-shadow: 0 0 0 1px var(--aq-border);
+}
+
+.waiting {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--aq-picture-track);
+  border-top-color: var(--aq-on-picture);
+  border-radius: 50%;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
+}
+
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.scrub input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--aq-accent);
+}
+
+.time {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What becomes of another shape, as it will look. */
+.fits {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fit {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 7px 4px 5px;
+  color: var(--aq-text);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  background: none;
+  border: 1px solid var(--aq-border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.fit:hover {
+  background: var(--aq-bg-hover);
+}
+
+.fit[aria-checked="true"] {
+  background: var(--aq-accent-soft);
+  border-color: var(--aq-accent);
+}
+
+.fitPicture {
+  display: grid;
+  place-items: center;
+  height: 72px;
+}
+
+.fitPicture canvas {
+  background: var(--aq-picture-backdrop);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--aq-text);
+}
+
+.fields > label:not(.check),
+.fields > span:not([class]) {
+  color: var(--aq-text-muted);
+  white-space: nowrap;
+}
+
+.fields select,
+.fields input:not([type="checkbox"]),
+.presetName {
+  min-width: 0;
+  width: 100%;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 2px 6px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-border);
+  border-radius: 3px;
+}
+
+.fields select:focus-visible,
+.fields input:not([type="checkbox"]):focus-visible,
+.presetName:focus-visible {
+  border-color: var(--aq-accent);
+  outline: 1px solid var(--aq-accent);
+}
+
+.cards .presetName {
+  width: 140px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ending {
+  min-width: 34px;
+  color: var(--aq-text-muted);
+}
+
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pair select {
+  flex: 1 1 0;
+}
+
+.rate {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--aq-text-muted);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--aq-text);
+  cursor: pointer;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--aq-accent);
+}
+
+.small {
+  flex: none;
+  height: calc(24px * var(--aq-size-scale));
+  padding: 0 10px;
+  color: var(--aq-text);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  background: var(--aq-bg-input);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.small:hover {
+  background: color-mix(in srgb, var(--aq-bg-input) 80%, var(--aq-text));
+}
+
+.cover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: calc(26px * var(--aq-size-scale));
+}
+
+.coverThumb {
+  height: 26px;
+  border-radius: 2px;
+}
+
+.coverFrame {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: var(--aq-accent-soft);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--aq-text-muted);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.icon:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.moreButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 10px 0 0 -4px;
+  padding: 3px 6px 3px 2px;
+  color: var(--aq-text-muted);
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.moreButton:hover {
+  color: var(--aq-text);
+}
+
+.moreButton[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.more {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.more p {
+  margin: 0;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+/* One line, and only when something is in the way. */
+.issue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 6px 8px 6px 10px;
+  color: var(--aq-warning-text);
+  background: var(--aq-warning-soft);
+  border: 1px solid var(--aq-warning-line);
+  border-radius: 4px;
+}
+
+.issue svg {
+  flex: none;
+}
+
+.issue span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue[data-severity="error"] {
+  color: var(--aq-danger-text);
+  background: color-mix(in srgb, var(--aq-danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aq-danger) 45%, transparent);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+
+.summary {
+  flex: 1 1 320px;
+  color: var(--aq-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview {
+    max-width: 376px;
+  }
+}

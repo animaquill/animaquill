@@ -828,7 +828,10 @@ test("an exported frame is the same as the preview, with effects, their keys and
     await page.keyboard.press("Enter");
     const download = page.waitForEvent("download");
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-    await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+      .click();
     const png = await bytesOf(await download);
     const difference = await frame.evaluate(async (base64) => {
       const pixelsOf = async (source: CanvasImageSource) => {

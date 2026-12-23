@@ -1,5 +1,5 @@
 import { ProjectStore, USER, orderedTracks, type RenderPlan } from "@animaquill/core";
-import type { FolderAccess, ProjectLibrary } from "@animaquill/host";
+import type { FolderAccess, LocalFolder, ProjectLibrary } from "@animaquill/host";
 import { StillFailed, type StillFailure } from "@animaquill/render";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -216,6 +216,48 @@ describe("exporting the frame at the playhead", () => {
     await context.stills.run();
     expect(context.opened).toEqual([]);
     expect(context.dialogs.getSnapshot()).toBeUndefined();
+  });
+});
+
+describe("where a frame goes", () => {
+  const picture = { width: 1, height: 1, close: () => {} } as ImageBitmap;
+
+  it("is the folder of exports of the project, where that is a folder", async () => {
+    const written: string[] = [];
+    const fileIn = vi.fn(async (_: unknown, path: readonly string[], name: string) => ({
+      name,
+      write: async () => void written.push([...path, name].join("/")),
+      finish: async () => {},
+    }));
+    const saveFile = vi.fn();
+    const encode = vi.fn(async () => new Blob(["jpg"]));
+    const context = setup({
+      folders: { saveFile, fileIn } as unknown as FolderAccess,
+      projectFolder: () =>
+        ({ name: "剪辑", requestAccess: async () => "granted" }) as unknown as LocalFolder,
+      encode,
+    });
+    const running = context.stills.run("jpg");
+    context.answer.resolve(picture);
+    await running;
+    expect(encode).toHaveBeenCalledWith(picture, "jpg");
+    expect(written).toEqual([expect.stringMatching(/^exports\/export\.frameFile .*"jpg"/u)]);
+    expect(saveFile).not.toHaveBeenCalled();
+    expect(context.said()[0]).toContain("exports/");
+  });
+
+  it("is the downloads where that folder is closed, rather than nowhere", async () => {
+    const saveFile = vi.fn();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const context = setup({
+      folders: { saveFile, fileIn: vi.fn() } as unknown as FolderAccess,
+      projectFolder: () =>
+        ({ name: "剪辑", requestAccess: async () => "denied" }) as unknown as LocalFolder,
+    });
+    const running = context.stills.run();
+    context.answer.resolve(picture);
+    await running;
+    expect(saveFile).toHaveBeenCalledWith(context.png, expect.stringContaining('"png"'));
   });
 });
 
