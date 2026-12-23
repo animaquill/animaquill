@@ -10,7 +10,6 @@ import {
   HardDrive,
   Lock,
   Monitor,
-  Music,
   Type,
   X,
 } from "lucide-react";
@@ -37,7 +36,6 @@ import {
   GeneralGroup,
   LanguagesGroup,
   PictureGroup,
-  SoundGroup,
   TimelinesGroup,
 } from "./ProjectGroups.tsx";
 import { StorageGroup } from "./StorageGroup.tsx";
@@ -47,7 +45,6 @@ import styles from "./Project.module.css";
 const ICONS: Readonly<Record<ProjectGroup, ComponentType<{ size?: number }>>> = {
   general: FileText,
   picture: Monitor,
-  sound: Music,
   timelines: Clapperboard,
   languages: Globe,
   cover: BookImage,
@@ -233,8 +230,6 @@ function GroupPage(props: {
       return <GeneralGroup store={props.store} locked={props.locked} />;
     case "picture":
       return <PictureGroup store={props.store} locked={props.locked} />;
-    case "sound":
-      return <SoundGroup store={props.store} />;
     case "timelines":
       return <TimelinesGroup store={props.store} locked={props.locked} />;
     case "languages":

@@ -6,7 +6,6 @@ import { Flag } from "./flag.ts";
 export const PROJECT_GROUPS = [
   "general",
   "picture",
-  "sound",
   "timelines",
   "languages",
   "cover",

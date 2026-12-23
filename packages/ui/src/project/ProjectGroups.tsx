@@ -701,25 +701,6 @@ function SafeAreaRow({
   );
 }
 
-// ---- 声音
-
-export function SoundGroup({ store }: { readonly store: ProjectStore }) {
-  const { t } = useTranslation();
-  const state = useProject(store);
-  if (!state) return null;
-  return (
-    <Group title={t("projectProps.groups.sound")}>
-      <Row
-        id="sampleRate"
-        name={t("projectProps.sound.sampleRate")}
-        help={t("projectProps.sound.sampleRateHelp")}
-      >
-        <span className={settings.value}>{t("projectProps.sound.sampleRateValue")}</span>
-      </Row>
-    </Group>
-  );
-}
-
 // ---- 时间轴
 
 export function TimelinesGroup({ store, locked: disabled }: GroupProps) {

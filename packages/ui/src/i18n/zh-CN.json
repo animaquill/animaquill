@@ -4341,7 +4341,6 @@
     "groups": {
       "general": "常规",
       "picture": "画面和帧率",
-      "sound": "声音",
       "timelines": "时间轴",
       "languages": "语言",
       "cover": "封面",
@@ -4472,11 +4471,6 @@
       "right": "右",
       "bottom": "下",
       "left": "左"
-    },
-    "sound": {
-      "sampleRate": "采样率",
-      "sampleRateHelp": "编辑器固定用 48 kHz 混音和导出，不是项目的设置。",
-      "sampleRateValue": "48 kHz（固定）"
     },
     "timelines": {
       "intro": "每条时间轴一项：名字能改，选哪条默认打开，单条的背景色。时长在时间轴上改。",

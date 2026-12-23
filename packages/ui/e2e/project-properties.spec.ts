@@ -52,7 +52,6 @@ async function example(page: Page): Promise<string> {
 const GROUPS = [
   "常规",
   "画面和帧率",
-  "声音",
   "时间轴",
   "语言",
   "封面",
