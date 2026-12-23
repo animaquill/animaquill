@@ -26,7 +26,7 @@
       "expect": {
         "error": "ripple-blocked",
         "lines": [
-          "Clips clip_title, clip_voice, clip_interview, clip_hit, clip_line are in the time that would be taken out, on tracks track_video, track_voice, track_music, track_captions, which move with it: nothing moved.",
+          "Clips clip_title, clip_voice, clip_interview, clip_hit are in the time that would be taken out, on tracks track_video, track_voice, track_music, which move with it: nothing moved.",
           "nothing was written"
         ]
       }

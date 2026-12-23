@@ -164,6 +164,11 @@ export interface ToolHost {
    * before at a moment of `seen` and is not among them is over: somebody looked again.
    */
   found?(problems: readonly FoundProblem[], seen?: readonly SeenMoment[]): void;
+  /**
+   * The bytes of a file in the folder of the project, by its path from there, and nothing where it
+   * is not there. Not every place that runs tools has that folder.
+   */
+  readonly readFile?: ((path: string) => Promise<Uint8Array | undefined>) | undefined;
   /** The project as it was when the task started, to compare with. */
   taskStart?(): ProjectState | undefined;
   /**

@@ -20,7 +20,7 @@
   {
     "name": "aq_timeline_read",
     "title": "Read a timeline",
-    "description": "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit.",
+    "description": "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated; then the captions, by track, as id start..end and the text in quotes. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit. as gives the captions as the text of a subtitle file instead, SRT or WebVTT.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -42,6 +42,23 @@
           "items": {
             "type": "string"
           }
+        },
+        "as": {
+          "description": "\"srt\" or \"vtt\": the captions as such a file, with from as its zero.",
+          "type": "string",
+          "enum": [
+            "srt",
+            "vtt"
+          ]
+        },
+        "which": {
+          "description": "With as: \"text\", \"second\" or, by default, \"both\".",
+          "type": "string",
+          "enum": [
+            "text",
+            "second",
+            "both"
+          ]
         },
         "limit": {
           "description": "How many clips at most, 1 to 500; 200 by default.",
@@ -258,7 +275,7 @@
   {
     "name": "aq_edit",
     "title": "Change the project",
-    "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, notes, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools; an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nnote: note.add, note.answer\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
+    "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, notes, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools; an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nnote: note.add, note.answer\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1097,7 +1114,7 @@
               },
               {
                 "type": "object",
-                "description": "Changes the name, hidden, muted, solo, locked or role of a track.",
+                "description": "Changes the name, hidden, muted, solo, locked or role of a track, or how its captions come and go.",
                 "properties": {
                   "op": {
                     "const": "track.update"
@@ -1135,6 +1152,26 @@
                           "voice",
                           "music",
                           "effects"
+                        ]
+                      },
+                      "enter": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/properties/operations/$defs/Transition"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "exit": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/properties/operations/$defs/Transition"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       }
                     }
@@ -1200,7 +1237,7 @@
               },
               {
                 "type": "object",
-                "description": "Puts a clip on a track: an asset, a scene, a sound, a color or a caption.",
+                "description": "Puts a clip on a track: an asset, a scene, a sound, a color or a text.",
                 "properties": {
                   "op": {
                     "const": "clip.add"
@@ -2338,7 +2375,7 @@
               },
               {
                 "type": "object",
-                "description": "Sets properties of clips, of tracks of sound and of the master, and their keyframes, in one step.",
+                "description": "Sets properties of clips, of tracks of sound or captions and of the master, and their keyframes, in one step.",
                 "properties": {
                   "op": {
                     "const": "property.edit"
@@ -2387,6 +2424,327 @@
                   "op",
                   "timeline",
                   "renames"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Adds captions to a track of captions, or to a new one.",
+                "properties": {
+                  "op": {
+                    "const": "caption.add"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "items": {
+                    "description": "Each {\"start\",\"end\"?,\"text\",\"second\"?}; end: the next start by default; second: another language, below.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "type": "string"
+                        },
+                        "end": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "second": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "text"
+                      ]
+                    }
+                  },
+                  "track": {
+                    "description": "A track of captions; default: the first, or a new one.",
+                    "type": "string"
+                  },
+                  "replace": {
+                    "description": "true removes the captions there first.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Changes texts and times of captions, many at once.",
+                "properties": {
+                  "op": {
+                    "const": "caption.update"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "items": {
+                    "description": "Each {\"id\",\"text\"?,\"second\"?,\"start\"?,\"end\"?}; second \"\" takes it away.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "second": {
+                          "type": "string"
+                        },
+                        "start": {
+                          "type": "string"
+                        },
+                        "end": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Cuts a caption in two, dividing its text.",
+                "properties": {
+                  "op": {
+                    "const": "caption.split"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "clip": {
+                    "description": "Clip id.",
+                    "type": "string"
+                  },
+                  "at": {
+                    "description": "Moment of the timeline; or after.",
+                    "type": "string"
+                  },
+                  "after": {
+                    "description": "Last characters before the cut; or at.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "clip"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Puts neighboring captions together as one.",
+                "properties": {
+                  "op": {
+                    "const": "caption.merge"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "clips": {
+                    "description": "Caption ids, with none between them.",
+                    "minItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "clips"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Moves the captions of a track earlier or later.",
+                "properties": {
+                  "op": {
+                    "const": "caption.shift"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "track": {
+                    "description": "A track of captions.",
+                    "type": "string"
+                  },
+                  "by": {
+                    "description": "Seconds; \"-0.5\" is earlier.",
+                    "type": "string",
+                    "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+                  },
+                  "from": {
+                    "description": "Only captions starting from here on.",
+                    "type": "string"
+                  },
+                  "to": {
+                    "description": "Only captions starting before this.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "track",
+                  "by"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Replaces a text in captions, wherever it is.",
+                "properties": {
+                  "op": {
+                    "const": "caption.replace"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "find": {
+                    "description": "Exactly as written.",
+                    "type": "string"
+                  },
+                  "with": {
+                    "description": "May be empty.",
+                    "type": "string"
+                  },
+                  "track": {
+                    "description": "Default: all tracks of captions.",
+                    "type": "string"
+                  },
+                  "in": {
+                    "description": "\"text\" or \"second\"; default: both.",
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "second"
+                    ]
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "find",
+                  "with"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Adds the subtitles of an SRT or WebVTT file as captions.",
+                "properties": {
+                  "op": {
+                    "const": "caption.import"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "What the file says; or file.",
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "Its path in the project folder; or text.",
+                    "type": "string"
+                  },
+                  "track": {
+                    "description": "A track of captions; default: one that is free.",
+                    "type": "string"
+                  },
+                  "start": {
+                    "description": "Where 0 of the file goes; default 0.",
+                    "type": "string"
+                  },
+                  "bilingual": {
+                    "description": "Whether second lines are another language; default: as the file looks.",
+                    "type": "boolean"
+                  },
+                  "encoding": {
+                    "description": "Of file, such as \"big5\"; default: UTF-8 or GB18030.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Cuts a script into captions over a stretch of time.",
+                "properties": {
+                  "op": {
+                    "const": "caption.fromScript"
+                  },
+                  "timeline": {
+                    "description": "Timeline id.",
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "The script.",
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "start": {
+                    "description": "Start of the first caption.",
+                    "type": "string"
+                  },
+                  "end": {
+                    "description": "End of the last caption.",
+                    "type": "string"
+                  },
+                  "track": {
+                    "description": "A track of captions; default: the first, or a new one.",
+                    "type": "string"
+                  },
+                  "maxChars": {
+                    "description": "Longest caption, in Chinese characters (a letter is half of one); default 18, 14 for a high picture.",
+                    "type": "integer",
+                    "minimum": 4,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "op",
+                  "timeline",
+                  "text",
+                  "start",
+                  "end"
                 ],
                 "additionalProperties": false
               },
@@ -2680,6 +3038,7 @@
               "description": "Keyframes: {\"keys\":[…]}."
             },
             "ClipSource": {
+              "description": "What a clip shows or plays.",
               "anyOf": [
                 {
                   "oneOf": [
@@ -2795,10 +3154,19 @@
                       "type": "object",
                       "properties": {
                         "kind": {
-                          "const": "caption"
+                          "const": "text"
                         },
                         "text": {
                           "type": "string"
+                        },
+                        "second": {
+                          "type": "string"
+                        },
+                        "emphasis": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         },
                         "words": {
                           "type": "array",
@@ -2839,8 +3207,7 @@
                   ],
                   "additionalProperties": {}
                 }
-              ],
-              "description": "What a clip shows or plays."
+              ]
             },
             "Handle": {
               "type": "array",

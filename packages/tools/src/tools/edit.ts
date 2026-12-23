@@ -9,6 +9,7 @@ import {
   type ObjectRef,
   type ProjectState,
   type Revision,
+  decodeSubtitles,
 } from "@animaquill/core";
 import { BUILT_IN_EFFECTS } from "@animaquill/schema";
 import { z } from "zod";
@@ -23,6 +24,7 @@ import {
   objectText,
   type Call,
   type OtherChange,
+  quoted,
 } from "../context.ts";
 import { failureWords, operationFailureText } from "../failures-en.ts";
 import { pathsMeet } from "../hands.ts";
@@ -607,6 +609,7 @@ export const GROUPS: readonly string[] = [
   "timeline",
   "track",
   "clip",
+  "text",
   "transition",
   "effect",
   "property",
@@ -671,7 +674,8 @@ export const edit: ToolDefinition<EditArgs> = {
     const { store, host } = call;
     const templates = await fromTemplates(given.operations);
     if ("error" in templates) return templates.error;
-    const args = { ...given, operations: templates.operations };
+    const args = await withFiles(call, { ...given, operations: templates.operations });
+    if ("isError" in args) return args;
     const before = store.getState();
     const calls = args.operations.map(({ op, ...params }) => ({ type: String(op), params }));
     const missing = missingAsset(call, args, before);
@@ -699,12 +703,18 @@ export const edit: ToolDefinition<EditArgs> = {
     });
     // Keys that gave way where retimeKeys put others: nothing else would say that they are gone.
     const removed = result.results.flatMap((value, index) => {
-      const gone = (value as { readonly removed?: readonly RemovedKeys[] } | undefined)?.removed;
-      return (gone ?? []).map(
+      const gone = (value as { readonly removed?: readonly (RemovedKeys | string)[] } | undefined)
+        ?.removed;
+      // Of timeline.removeRange, clips by id, which are among the changes below.
+      const keys = (gone ?? []).filter((each) => typeof each !== "string");
+      return keys.map(
         ({ clip, track, path, times }) =>
           `${clip ?? `track ${track}`} ${path} at ${times.map(seconds).join(", ")} (operations[${index}])`,
       );
     });
+    const captions = result.results.flatMap((value, index) =>
+      captionLines(value, calls[index]?.type ?? "", index),
+    );
     // Where the media went by a new speed, and what had too little of it to go along: `clip.setSpeed`.
     const speeds = result.results.flatMap((value, index) => {
       const { clips = [], map = [], short = [] } = (value ?? {}) as Partial<Speeds>;
@@ -752,6 +762,7 @@ export const edit: ToolDefinition<EditArgs> = {
       [
         first,
         ...(created.length > 0 ? [`created: ${created.join(" | ")}`] : []),
+        ...captions,
         ...templates.used.map((used) => templateLine(used, result.results[used.index])),
         ...(removed.length > 0 ? [`keys that gave way: ${removed.join(" | ")}`] : []),
         ...speeds,
@@ -773,6 +784,122 @@ export const edit: ToolDefinition<EditArgs> = {
     );
   },
 };
+
+/** How large a file of subtitles can be: a film of three hours takes a few hundred kilobytes. */
+const MAX_SUBTITLES = 8 * 1024 ** 2;
+
+/** The operations of a batch with what the files they name say in place of the names. */
+async function withFiles(call: Call, args: EditArgs): Promise<EditArgs | ToolResult> {
+  const operations: Record<string, unknown>[] = [];
+  let read = false;
+  for (const [index, operation] of args.operations.entries()) {
+    const { file, encoding, ...rest } = operation;
+    if (operation.op !== "caption.import" || typeof file !== "string") {
+      operations.push(operation);
+      continue;
+    }
+    const where = `operations[${index}] (caption.import)`;
+    const refused = (code: string, words: string) =>
+      failed(`error ${code} in ${where}: ${words}\nnothing was written`);
+    if (rest.text !== undefined) {
+      return refused("invalid-value", "Exactly one of text and file says what to do.");
+    }
+    if (!call.host.readFile) {
+      return refused(
+        "no-folder",
+        "this project has no folder on this computer to read files from; text takes what the file says.",
+      );
+    }
+    const name = file.replace(/^\.\//, "");
+    if (/^[/\\]|^[a-z]:|(?:^|[/\\])\.\.(?:[/\\]|$)/i.test(name)) {
+      return refused("not-allowed", `${quoted(file)} is not a path in the project folder.`);
+    }
+    const bytes = await call.host.readFile(name);
+    if (!bytes) {
+      return refused("not-found", `there is no file ${quoted(file)} in the project folder.`);
+    }
+    if (bytes.length > MAX_SUBTITLES) {
+      return refused("not-subtitles", `${quoted(file)} is too large to be a file of subtitles.`);
+    }
+    const text = decodeSubtitles(bytes, typeof encoding === "string" ? encoding : undefined);
+    if (text === undefined || text === "") {
+      const why =
+        encoding === undefined
+          ? "is neither UTF-8 nor GB18030; encoding says which one it is"
+          : `is not in the encoding ${JSON.stringify(encoding)}`;
+      return refused(
+        "not-subtitles",
+        text === "" ? `${quoted(file)} is empty.` : `${quoted(file)} ${why}.`,
+      );
+    }
+    operations.push({ ...rest, text });
+    read = true;
+  }
+  if (!read) return args;
+  // The project closed, or people stopped the task, while its file was read.
+  if (call.host.stopped?.() === true || call.host.store() === undefined) {
+    return failed("error stopped: the task stopped before anything was written.");
+  }
+  return { ...args, operations };
+}
+
+/** How many ids of captions one line of a result has. */
+const MOST_IDS = 10;
+/** How many entries of a file that were left out a result names. */
+const MOST_SKIPPED = 5;
+
+const someOf = (ids: readonly string[]): string =>
+  ids.length > MOST_IDS
+    ? `${ids.slice(0, MOST_IDS).join(", ")} and ${ids.length - MOST_IDS} more`
+    : ids.join(", ");
+
+const captionsWord = (count: number) => `${count} caption${count === 1 ? "" : "s"}`;
+
+const WHY_SKIPPED: Readonly<Record<string, string>> = {
+  time: "its times cannot be read",
+  empty: "it has no text",
+  backwards: "it ends before it starts",
+};
+
+/**
+ * What an operation says of captions, in a few words: how many it made and where, and which went
+ * along with an edit of other clips. Never an id for each of hundreds.
+ */
+function captionLines(value: unknown, name: string, index: number): readonly string[] {
+  const { track, ids, tracks, count, skipped, captionsRemoved, moved, changed } = (value ??
+    {}) as Readonly<Record<string, unknown>>;
+  const where = ` (operations[${index}])`;
+  const lines: string[] = [];
+  if (name === "caption.add" && Array.isArray(ids)) {
+    lines.push(`added ${captionsWord(ids.length)} on ${String(track)}: ${someOf(ids)}${where}`);
+  }
+  if (name === "caption.fromScript") {
+    lines.push(`added ${captionsWord(Number(count))} on ${String(track)}${where}`);
+  }
+  if (name === "caption.import" && Array.isArray(tracks)) {
+    lines.push(`added ${captionsWord(Number(count))} on ${tracks.join(", ")}${where}`);
+    const left = (skipped ?? []) as readonly { readonly line: number; readonly why: string }[];
+    if (left.length > 0) {
+      const named = left
+        .slice(0, MOST_SKIPPED)
+        .map(({ line, why }) => `line ${line}: ${WHY_SKIPPED[why] ?? why}`);
+      const more = left.length > MOST_SKIPPED ? `; and ${left.length - MOST_SKIPPED} more` : "";
+      lines.push(`left out ${left.length} of the file: ${named.join("; ")}${more}${where}`);
+    }
+  }
+  if (name === "caption.shift" && Array.isArray(moved)) {
+    lines.push(`moved ${captionsWord(moved.length)}${where}`);
+  }
+  if (name === "caption.replace" && Array.isArray(changed)) {
+    lines.push(`changed ${captionsWord(changed.length)}: ${someOf(changed as string[])}${where}`);
+  }
+  if (Array.isArray(captionsRemoved)) {
+    const gone = captionsRemoved as readonly string[];
+    const why = name === "caption.add" ? "that were there" : "with the time taken out";
+    lines.push(`removed ${captionsWord(gone.length)} ${why}: ${someOf(gone)}${where}`);
+  }
+  return lines;
+}
 
 /** What `clip.setSpeed` answers of the media, see `speed-edits.ts` in the core. */
 interface Speeds {

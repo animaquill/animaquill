@@ -607,7 +607,7 @@ export const OPERATION_TEXTS = {
 
   "ops.clip.remove.summary": "removes clips; with ripple, what follows moves back into their place",
   "ops.clip.remove.description":
-    "Takes clips away, as one step, with the joins at their edges. Without ripple nothing else moves. With ripple: true the time they took is taken out as timeline.closeGap does, on rippleTracks or all tracks; another clip in that time on those tracks, such as the sound of a picture removed alone, makes it fail with ripple-blocked.",
+    "Takes clips away, as one step, with the joins at their edges. Without ripple nothing else moves. With ripple: true the time they took is taken out as timeline.closeGap does, on rippleTracks or all tracks; another clip in that time on those tracks, such as the sound of a picture removed alone, makes it fail with ripple-blocked. Captions are no reason for that: they lose the time that they have there, and one that was all in it goes (captionsRemoved lists it).",
   "ops.clip.remove.params.ripple":
     "true takes the time of the clips out, so that what follows moves back into it.",
   "ops.clip.remove.errors.not-found":
@@ -630,7 +630,7 @@ export const OPERATION_TEXTS = {
   "ops.timeline.closeGap.summary":
     "takes empty stretches out of a timeline; what follows moves back",
   "ops.timeline.closeGap.description":
-    "Takes stretches of time out of the timeline: on rippleTracks (all tracks without it), every clip from the end of a stretch on moves back by its length and those of the stretches before it. Sections and markers move back too: a section all inside a stretch goes (the result lists it), markers inside go to its start. The timeline gets shorter by as much, unless clips on other tracks reach further. On the tracks that move, the stretches have to be empty, or it fails with ripple-blocked and writes nothing. Overlapping stretches count once.",
+    "Takes stretches of time out of the timeline: on rippleTracks (all tracks without it), every clip from the end of a stretch on moves back by its length and those of the stretches before it. Sections and markers move back too: a section all inside a stretch goes (the result lists it), markers inside go to its start. The timeline gets shorter by as much, unless clips on other tracks reach further. On the tracks that move, the stretches have to be empty, or it fails with ripple-blocked and writes nothing; captions can be in them, and go along with time: across an edge of a stretch they get shorter by what is in it, all inside they go (captionsRemoved lists them). Overlapping stretches count once.",
   "ops.timeline.closeGap.params.ranges":
     'Each {"from","to"}: seconds of the timeline, from before to; at least one.',
   "ops.timeline.closeGap.errors.not-found":
@@ -652,7 +652,7 @@ export const OPERATION_TEXTS = {
 
   "ops.timeline.openGap.summary": "puts empty time into a timeline; what follows moves on",
   "ops.timeline.openGap.description":
-    "Puts duration seconds of empty time into the timeline at at: on rippleTracks (all tracks without it), every clip from at on moves on by duration, and a clip across at is cut there, its part after the cut moving on with them (split lists both ids; linked parts after the cut get a new link). The section that at is in gets longer, on a boundary the one after it, and markers from at on move on; but sections and markers stay when a track that does not move has something after at. The timeline ends no earlier than its last clip. For several clips that go in at once, as with pasting, followed by clip.add.",
+    "Puts duration seconds of empty time into the timeline at at: on rippleTracks (all tracks without it), every clip from at on moves on by duration, and a clip across at is cut there, its part after the cut moving on with them (split lists both ids; linked parts after the cut get a new link); a caption across at is not cut, and stays whole on the side where more of it is. The section that at is in gets longer, on a boundary the one after it, and markers from at on move on; but sections and markers stay when a track that does not move has something after at. The timeline ends no earlier than its last clip. For several clips that go in at once, as with pasting, followed by clip.add.",
   "ops.timeline.openGap.params.at": "Moment of the timeline, seconds; at its end at the latest.",
   "ops.timeline.openGap.params.duration": "How much time to put in, seconds, more than 0.",
   "ops.timeline.openGap.errors.not-found":
@@ -668,7 +668,7 @@ export const OPERATION_TEXTS = {
   "ops.timeline.removeRange.summary":
     "takes away what is on tracks between two moments; with ripple, closes that time too",
   "ops.timeline.removeRange.description":
-    "Takes away what is on tracks from from to to, as lift and extract do between in and out: clips inside go, clips across from or to lose the part inside, and a clip across both becomes two, the part after to a new clip (split lists both ids; linked parts after the cut get a new link). Without ripple the time stays, empty; with ripple: true it is taken out on the same tracks, as timeline.closeGap does.",
+    "Takes away what is on tracks from from to to, as lift and extract do between in and out: clips inside go, clips across from or to lose the part inside, and a clip across both becomes two, the part after to a new clip (split lists both ids; linked parts after the cut get a new link); a caption across both is not cut, and stays whole on the side where more of it is, or with ripple loses just that time. Without ripple the time stays, empty; with ripple: true it is taken out on the same tracks, as timeline.closeGap does.",
   "ops.timeline.removeRange.params.from": "Start of the stretch, seconds of the timeline.",
   "ops.timeline.removeRange.params.to": "End of the stretch, after from, at the end at the latest.",
   "ops.timeline.removeRange.params.tracks": "Track ids (aq_timeline_read); without, all tracks.",
@@ -1150,7 +1150,7 @@ export const OPERATION_TEXTS = {
 
   "ops.clip.split.summary": "cuts a clip in two at a moment of the timeline",
   "ops.clip.split.description":
-    "Cuts a clip in two at at, a moment of the timeline inside it. The first part keeps the id; the part after the cut is a new clip, with the id piece if given. Both parts keep all keyframes; the first keeps the enter transition and the second the exit one. Clips linked to it (same link) are cut at the same moment too, except those in keep, and the parts after the cut get a new link of their own.",
+    "Cuts a clip in two at at, a moment of the timeline inside it. The first part keeps the id; the part after the cut is a new clip, with the id piece if given. Both parts keep all keyframes; the first keeps the enter transition and the second the exit one. What a caption says is divided between the two parts, as caption.split does; a title keeps all of its text in both. Clips linked to it (same link) are cut at the same moment too, except those in keep, and the parts after the cut get a new link of their own.",
   "ops.clip.split.fields.keep": "Linked clip ids that stay whole and keep their link.",
   "ops.clip.split.errors.not-found": "There is no timeline or clip with this id.",
   "ops.clip.split.errors.invalid-value": "at is not inside the clip.",
@@ -1282,6 +1282,190 @@ export const OPERATION_TEXTS = {
       params: {
         timeline: "main",
         renames: [{ owner: { clip: "clip_title" }, from: "param.size", to: "param.fontSize" }],
+      },
+    },
+  ],
+
+  "ops.caption.add.summary": "adds captions to a track of captions, or to a new one",
+  "ops.caption.add.description":
+    "Adds captions as one step: clips with text on a track of captions, which has how they look. An item without end goes on to the start of the next one, and the last one as long as reading it takes. Without track they go on the first track of captions, or on a new one where the timeline has none; the result gives the track and the ids, in the order of items. Captions of one track cannot overlap: caption-overlap lists all that would, with how far; up to 0.05 seconds is taken as rounding and lined up. replace: true first takes away what is on the track from the first start to the last end. Up to 1000 items.",
+  "ops.caption.add.params.items":
+    'Each {"start","end"?,"text","second"?}; end: the next start by default; second: another language, below.',
+  "ops.caption.add.params.track": "A track of captions; default: the first, or a new one.",
+  "ops.caption.add.params.replace": "true removes the captions there first.",
+  "ops.caption.add.fields.items.start": 'Start on the timeline, seconds as a string: "12.5".',
+  "ops.caption.add.fields.items.end":
+    "End on the timeline; without it, the start of the next one, and for the last one as long as reading it takes.",
+  "ops.caption.add.fields.items.text": "What it says; a new line in it is a new line.",
+  "ops.caption.add.fields.items.second": "The same in another language, shown below it.",
+  "ops.caption.add.errors.not-found": "There is no timeline or track with this id.",
+  "ops.caption.add.errors.invalid-value": "The end of an item is not after its start.",
+  "ops.caption.add.errors.wrong-track": "The track is not one of captions.",
+  "ops.caption.add.errors.caption-overlap":
+    "Items would overlap each other, or captions that are on the track already.",
+  "ops.caption.add.examples": [
+    {
+      title: "Three captions, each up to the next one",
+      params: {
+        timeline: "main",
+        items: [
+          { start: "10", text: "Atoms are very small" },
+          { start: "12.4", text: "and mostly empty" },
+          {
+            start: "14",
+            end: "16",
+            text: "But they hold together",
+            second: "Mais ils tiennent bon",
+          },
+        ],
+      },
+    },
+  ],
+
+  "ops.caption.update.summary": "changes texts and times of captions, many at once",
+  "ops.caption.update.description":
+    "Changes captions by their ids, as one step. What an item leaves out stays: with only start, the end stays where it is. Times are checked once all are in place, so that two captions can change places in one call. Words with moments of their own (words, topic types/ClipSource) stay for what is still in the text.",
+  "ops.caption.update.params.items":
+    'Each {"id","text"?,"second"?,"start"?,"end"?}; second "" takes it away.',
+  "ops.caption.update.fields.items.id": "Clip id of the caption, each once.",
+  "ops.caption.update.fields.items.text": "What it says from now on.",
+  "ops.caption.update.fields.items.second": "The same in another language; empty takes it away.",
+  "ops.caption.update.fields.items.start": "New start on the timeline, seconds.",
+  "ops.caption.update.fields.items.end": "New end on the timeline, seconds.",
+  "ops.caption.update.errors.not-found": "There is no timeline or clip with this id.",
+  "ops.caption.update.errors.invalid-value": "The end of a caption would not be after its start.",
+  "ops.caption.update.errors.wrong-track":
+    "A clip is no caption: it is not on a track of captions.",
+  "ops.caption.update.errors.caption-overlap": "Captions of one track would overlap.",
+  "ops.caption.update.examples": [
+    {
+      title: "Another text, and a later end",
+      params: {
+        timeline: "main",
+        items: [{ id: "clip_line", text: "Everything is made of atoms", end: "8.5" }],
+      },
+    },
+  ],
+
+  "ops.caption.split.summary": "cuts a caption in two, dividing its text",
+  "ops.caption.split.description":
+    "Cuts a caption in two and divides its text between them: nothing is lost or there twice. With at the text is cut by the moments of its words where it has them, and by the share of time otherwise, at the nearest mark or space, and not inside a word; with after it is cut right after those characters, and the moment follows from that. second is divided by the same share. A text that is one word stays whole in both. The first keeps the id.",
+  "ops.caption.split.params.at": "Moment of the timeline; or after.",
+  "ops.caption.split.params.after": "Last characters before the cut; or at.",
+  "ops.caption.split.errors.not-found": "There is no timeline or clip with this id.",
+  "ops.caption.split.errors.invalid-value":
+    "Both of at and after are given or none, at is not inside the caption, or after leaves nothing for one of the two.",
+  "ops.caption.split.errors.wrong-track": "The clip is no caption.",
+  "ops.caption.split.errors.text-not-found": "The text of the caption does not have after in it.",
+  "ops.caption.split.examples": [
+    { title: "By time", params: { timeline: "main", clip: "clip_line", at: "6.5" } },
+    {
+      title: "By what it says",
+      params: { timeline: "main", clip: "caption_small", after: "very small" },
+    },
+  ],
+
+  "ops.caption.merge.summary": "puts neighboring captions together as one",
+  "ops.caption.merge.description":
+    "Puts captions of one track that follow each other together: the first one keeps its id and goes on to the end of the last one, with all of their texts. Chinese texts go together as they are, and words that spaces go around get one between them. second and words go along.",
+  "ops.caption.merge.params.clips": "Caption ids, with none between them.",
+  "ops.caption.merge.errors.not-found": "There is no timeline or clip with this id.",
+  "ops.caption.merge.errors.invalid-value":
+    "One of them has no text that can be put together with another.",
+  "ops.caption.merge.errors.wrong-track": "One of the clips is no caption.",
+  "ops.caption.merge.errors.not-adjacent":
+    "The captions are on different tracks, or another one is between them.",
+  "ops.caption.merge.examples": [
+    {
+      title: "Two captions as one",
+      params: { timeline: "main", clips: ["caption_small", "caption_empty"] },
+    },
+  ],
+
+  "ops.caption.shift.summary": "moves the captions of a track earlier or later",
+  "ops.caption.shift.description":
+    "Moves the captions of a track by by seconds, less than 0 for earlier. from and to limit it to captions that start from from on and before to; those that stay cannot be in the way.",
+  "ops.caption.shift.params.track": "A track of captions.",
+  "ops.caption.shift.params.by": 'Seconds; "-0.5" is earlier.',
+  "ops.caption.shift.params.from": "Only captions starting from here on.",
+  "ops.caption.shift.params.to": "Only captions starting before this.",
+  "ops.caption.shift.errors.not-found": "There is no timeline or track with this id.",
+  "ops.caption.shift.errors.invalid-value": "A caption would start before the timeline does.",
+  "ops.caption.shift.errors.wrong-track": "The track is not one of captions.",
+  "ops.caption.shift.errors.caption-overlap": "Captions that move would run into some that stay.",
+  "ops.caption.shift.examples": [
+    {
+      title: "All captions of a track 0.3 seconds earlier",
+      params: { timeline: "main", track: "track_captions", by: "-0.3" },
+    },
+  ],
+
+  "ops.caption.replace.summary": "replaces a text in captions, wherever it is",
+  "ops.caption.replace.description":
+    "Puts with in place of find in what captions say, everywhere it is, exactly as written: case counts. The result gives the captions that changed. An empty with takes it away.",
+  "ops.caption.replace.params.find": "Exactly as written.",
+  "ops.caption.replace.params.with": "May be empty.",
+  "ops.caption.replace.params.track": "Default: all tracks of captions.",
+  "ops.caption.replace.params.in": '"text" or "second"; default: both.',
+  "ops.caption.replace.errors.not-found": "There is no timeline or track with this id.",
+  "ops.caption.replace.errors.wrong-track": "The track is not one of captions.",
+  "ops.caption.replace.errors.text-not-found": "No caption has find in it.",
+  "ops.caption.replace.examples": [
+    {
+      title: "A word in all captions",
+      params: { timeline: "main", find: "small", with: "tiny" },
+    },
+  ],
+
+  "ops.caption.import.summary": "adds the subtitles of an SRT or WebVTT file as captions",
+  "ops.caption.import.description":
+    "Reads an SRT or WebVTT file and adds its subtitles as captions: text is what the file says, or file its path in the project folder. Subtitles that overlap others go on another track of captions. A file with Chinese and another language in each subtitle gets the second one as second; bilingual says so or not. Entries that cannot be read are left out, and the result lists them by line. Without track they go on a track of captions with nothing in the way, or a new one.",
+  "ops.caption.import.params.text": "What the file says; or file.",
+  "ops.caption.import.params.file": "Its path in the project folder; or text.",
+  "ops.caption.import.params.track": "A track of captions; default: one that is free.",
+  "ops.caption.import.params.start": "Where 0 of the file goes; default 0.",
+  "ops.caption.import.params.bilingual":
+    "Whether second lines are another language; default: as the file looks.",
+  "ops.caption.import.params.encoding": 'Of file, such as "big5"; default: UTF-8 or GB18030.',
+  "ops.caption.import.errors.not-found": "There is no timeline or track with this id.",
+  "ops.caption.import.errors.invalid-value": "Both of text and file are given, or none.",
+  "ops.caption.import.errors.wrong-track": "The track is not one of captions.",
+  "ops.caption.import.errors.caption-overlap":
+    "Captions on the given track are in the way; without track they go on another one.",
+  "ops.caption.import.errors.not-subtitles": "There is no subtitle in there that can be read.",
+  "ops.caption.import.examples": [
+    {
+      title: "Two subtitles, 10 seconds into the timeline",
+      params: {
+        timeline: "main",
+        text: "1\n00:00:00,000 --> 00:00:02,000\nAtoms are very small\n\n2\n00:00:02,000 --> 00:00:04,500\nand mostly empty\n",
+        start: "10",
+      },
+    },
+  ],
+
+  "ops.caption.fromScript.summary": "cuts a script into captions over a stretch of time",
+  "ops.caption.fromScript.description":
+    "Cuts a script into captions, at new lines, at the end of sentences, and at commas or between words where it would get longer than maxChars, and lays them over the time from start to end, each as long as there is of it to say. Nothing of the script is lost. The times are estimates: where the voice says something else, caption.update puts them right.",
+  "ops.caption.fromScript.params.text": "The script.",
+  "ops.caption.fromScript.params.start": "Start of the first caption.",
+  "ops.caption.fromScript.params.end": "End of the last caption.",
+  "ops.caption.fromScript.params.track": "A track of captions; default: the first, or a new one.",
+  "ops.caption.fromScript.params.maxChars":
+    "Longest caption, in Chinese characters (a letter is half of one); default 18, 14 for a high picture.",
+  "ops.caption.fromScript.errors.not-found": "There is no timeline or track with this id.",
+  "ops.caption.fromScript.errors.invalid-value": "end is not after start.",
+  "ops.caption.fromScript.errors.wrong-track": "The track is not one of captions.",
+  "ops.caption.fromScript.errors.caption-overlap":
+    "Captions that are on the track already are in that time.",
+  "ops.caption.fromScript.examples": [
+    {
+      title: "A script over 10 seconds",
+      params: {
+        timeline: "main",
+        text: "Atoms are very small. If one were as big as an apple, an apple would be as big as the Earth.",
+        start: "10",
+        end: "20",
       },
     },
   ],

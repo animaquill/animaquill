@@ -53,11 +53,12 @@ import type { Tool } from "./types.ts";
  * yet, such as versions of clips, added clip.setSpeed, note.add and note.answer, gave aq_render_frames
  * motion and safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and
  * has it say how the timeline played, found assets by their tags, gave scene.add template and params,
- * says when tools are of use, how times are given, and that AGENTS.md holds the notes of the project,
- * and added aq_export, which exports the video and looks it over. It took 80 565 (2026-12-23). It is a
+ * made titles and captions one kind of clip with eight operations of their own, says when tools are
+ * of use, how times are given, and that AGENTS.md holds the notes of the project, and added
+ * aq_export, which exports the video and looks it over. It took 86 258 (2026-12-23). It is a
  * ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 80_600;
+const MOST_CHARACTERS = 86_300;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
@@ -296,6 +297,22 @@ describe("the toolset", () => {
         .map((line) => JSON.parse(line) as Record<string, unknown>[]),
     );
     expect(written.length).toBeGreaterThanOrEqual(HOWTO_PAGES.length + TYPE_PAGES.length);
+    // The sample has one caption, from the string tables: the examples of captions have these too.
+    const captions = [
+      { id: "caption_small", start: "21", text: "Atoms are very small, too small to see" },
+      { id: "caption_empty", start: "23", text: "and mostly empty" },
+    ];
+    for (const { id, start, text } of captions) {
+      const params = {
+        timeline: "main",
+        track: "track_captions",
+        id,
+        start,
+        duration: "2",
+        source: { kind: "text", text },
+      };
+      expect(store.execute({ type: "clip.add", params }).ok).toBe(true);
+    }
     const batches = [
       ...AI_OPERATIONS.flatMap(({ name: op }) =>
         operationExamples(DEFAULT_TEXTS, op).map(({ params }) => [{ op, ...params }]),

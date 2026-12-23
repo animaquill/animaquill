@@ -20,6 +20,9 @@ import {
   MAX_PROJECT_NOTES,
   projectNotes,
   clipNameOf,
+  isCaption,
+  subtitlesOf,
+  writeSubtitles,
 } from "@animaquill/core";
 import { Time, compare, parseTime } from "@animaquill/schema";
 import { z } from "zod";
@@ -32,6 +35,7 @@ import {
   sectionsLine,
   sourceText,
   transitionText,
+  captionLine,
 } from "../lines.ts";
 import { tailLines } from "../look-report.ts";
 import { offsetOf, paged } from "../page.ts";
@@ -215,6 +219,8 @@ const TimelineParams = z.strictObject({
   from: Time.describe(PARAM).optional(),
   to: Time.describe(PARAM).optional(),
   tracks: z.array(z.string()).optional().describe(PARAM),
+  as: z.enum(["srt", "vtt"]).optional().describe(PARAM),
+  which: z.enum(["text", "second", "both"]).optional().describe(PARAM),
   limit: z.number().int().min(1).max(500).optional().describe(PARAM),
   cursor: z.string().optional().describe(PARAM),
 });
@@ -239,6 +245,46 @@ function tracksLine(timeline: TimelineState): string {
   return `tracks (back of the picture first): ${tracks.join(" | ")}`;
 }
 
+/** How many captions come in one result without `limit`. */
+const MOST_CAPTIONS = 100;
+
+/** The captions of a timeline as the text of a file, one entry after another. */
+function readAsFile(
+  call: Call,
+  args: z.output<typeof TimelineParams> & { readonly as: "srt" | "vtt" },
+  [id, timeline]: readonly [string, TimelineState],
+  offset: number,
+): ToolResult {
+  const unknown = args.tracks?.filter((track) => entryOf(timeline.tracks, track) === undefined);
+  if (unknown && unknown.length > 0) {
+    return failed(`error not-found: no track ${unknown.join(", ")} on timeline ${id}`);
+  }
+  const from = args.from === undefined ? undefined : parseTime(args.from);
+  const to = args.to === undefined ? undefined : parseTime(args.to);
+  const file = writeSubtitles(subtitlesOf(call.store.getState(), timeline, args.tracks), {
+    format: args.as,
+    ...(args.which && { which: args.which }),
+    ...(from && { from }),
+    ...(to && { to }),
+  });
+  // An empty line is only ever between two entries.
+  const entries = file.trimEnd().split("\n\n");
+  const [first] = entries;
+  if (args.as === "vtt") entries.splice(0, 2, entries.slice(0, 2).join("\n\n"));
+  const count = entries.filter((entry) => entry.includes(" --> ")).length;
+  const zero = from ? `, with ${seconds(from)} of the timeline as its zero` : "";
+  return paged(call, "aq_timeline_read", args, {
+    head: [`${args.as} of timeline ${named(id, timeline.name)}: ${count} subtitles${zero}`],
+    items: count === 0 || !first ? [] : entries.map((entry) => `${entry}\n`),
+    offset,
+    limit: args.limit ?? entries.length,
+    title: (start, end, total) =>
+      start === 1 && end === total
+        ? "the file, from the next line on:"
+        : `subtitles ${start}-${end} of ${total}, from the next line on:`,
+  });
+}
+
 export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
   name: "aq_timeline_read",
   title: "Read a timeline",
@@ -250,15 +296,25 @@ export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
     const [id, timeline] = found;
     const offset = offsetOf(call, "aq_timeline_read", args);
     if (typeof offset !== "number") return offset;
+    if (args.as) return readAsFile(call, { ...args, as: args.as }, found, offset);
     const from = args.from === undefined ? undefined : parseTime(args.from);
     const to = args.to === undefined ? undefined : parseTime(args.to);
     const tracks = args.tracks && new Set(args.tracks);
-    const clips = Object.values(timeline.clips)
+    const all = Object.values(timeline.clips)
       .filter((clip) => !tracks || tracks.has(clip.track))
       .filter((clip) => from === undefined || compare(safeEnd(clip), from) > 0)
       .filter((clip) => to === undefined || compare(clipStart(clip), to) < 0)
       .toSorted((a, b) => compare(clipStart(a), clipStart(b)) || a.id.localeCompare(b.id));
-    const limit = args.limit ?? call.limits.timeline;
+    // Captions after the rest, by track: there are many, and they read as a text.
+    const others = all.filter((clip) => !isCaption(timeline, clip));
+    const captions = orderedTracks(timeline).flatMap(({ id: track }) =>
+      all.filter((clip) => clip.track === track && isCaption(timeline, clip)),
+    );
+    const clips = [...others, ...captions];
+    const withTrack = new Set(captions.map(({ track }) => track)).size > 1;
+    const limit =
+      args.limit ??
+      Math.min(call.limits.timeline, Math.max(0, others.length - offset) + MOST_CAPTIONS);
     const joins = Object.entries(timeline.joins ?? {});
     const markers = Object.values(timeline.markers).toSorted((a, b) =>
       compare(parseTime(a.time), parseTime(b.time)),
@@ -299,10 +355,19 @@ export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
         tracksLine(timeline),
         ...triedLines(call, (tried) => tried.timeline === id),
       ],
-      items: clips.map((clip) => clipLine(state, clip)),
+      items: [
+        ...others.map((clip) => clipLine(state, clip)),
+        ...captions.map((clip) => captionLine(clip, withTrack)),
+      ],
       offset,
       limit,
-      title: (first, last, total) => `clips ${first}-${last} of ${total}, by start:`,
+      title: (first, last, total) => {
+        if (captions.length === 0) return `clips ${first}-${last} of ${total}, by start:`;
+        const on = withTrack ? "by track and start" : `on ${captions[0]?.track ?? ""}, by start`;
+        return others.length === 0
+          ? `captions ${first}-${last} of ${total} ${on}:`
+          : `clips ${first}-${last} of ${total}, by start, and then ${captions.length} caption${captions.length === 1 ? "" : "s"} ${on}:`;
+      },
       tail: [
         ...(clips.length === 0 ? ["clips: none here"] : []),
         ...(joins.length > 0 ? [`joins: ${joinsLine}${listed(joins.length, "join")}`] : []),

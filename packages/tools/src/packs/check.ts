@@ -170,10 +170,10 @@ export const MAX_PACK_BYTES = 256 * 1024;
 export const MAX_SYSTEM = 12_000;
 /**
  * How long the list of tools may be with a pack, in characters of JSON: names, descriptions and
- * schemas. The default one takes about 79 300 (toolset 2026.23); this leaves a pack room for about
- * 400 tokens more.
+ * schemas. The default one takes about 86 300 (toolset 2026.23); this leaves a pack room for about
+ * 800 tokens more.
  */
-export const MAX_LIST = 81_000;
+export const MAX_LIST = 89_500;
 /** How long one tool's description may be: what Claude Code loads of one. */
 export const MAX_DESCRIPTION = 4_000;
 /** How many examples one group may have, and how long one may be as JSON. */

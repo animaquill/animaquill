@@ -17,9 +17,9 @@ exports[`results > of aq_guide read as they did 1`] = `
 topic ops/property.edit
 # property.edit
 
-Sets properties of clips, of tracks of sound and of the master, and their keyframes, in one step.
+Sets properties of clips, of tracks of sound or captions and of the master, and their keyframes, in one step.
 
-Changes properties of clips: values that can change over time with keyframes, such as opacity, transform.x, param.<scene param> or effect.<effect id>.<parameter> (topic "howto/keyframes"). edits run in order as one step, each on what the ones before made, and can be about several clips of the timeline. Each edit names the clip (owner), the property (path) and what to do (op): "set" the whole property to a value or keyframes, "clear" it, "write" a value at a time (a keyframe there when it has keyframes, else the value), "setKey" a keyframe, "removeKey", "moveKey", "putKeys" (whole keyframes in place of what is at those times), "setInterp" (how keyframes go on to the next), "setExtend" (what it does before the first keyframe and after the last: hold, loop, pingpong, continue), "setNoise" (shaking on top, or null to stop it) or "retimeKeys" (stretch, squeeze, move or reverse keyframes in time, keeping their values; the result lists in removed the keyframes that gave way where one landed), as topic "types/PropertyEdit" has it. Keyframe times are on the clip's clock (topic "howto/times"). An owner {"track": id} is a track of sound: only audio.volume, audio.pan and effect.<effect id>.<parameter>, keyframe times on the timeline. An owner {"master": true} is the master of the timeline: audio.volume, limit.on, limit.ceiling and effect.<effect id>.<parameter>, keyframe times on the timeline (topic "howto/mixing"). aq_object_read gives the properties a clip has and those its scene describes.
+Changes properties of clips: values that can change over time with keyframes, such as opacity, transform.x, param.<scene param> or effect.<effect id>.<parameter> (topic "howto/keyframes"). edits run in order as one step, each on what the ones before made, and can be about several clips of the timeline. Each edit names the clip (owner), the property (path) and what to do (op): "set" the whole property to a value or keyframes, "clear" it, "write" a value at a time (a keyframe there when it has keyframes, else the value), "setKey" a keyframe, "removeKey", "moveKey", "putKeys" (whole keyframes in place of what is at those times), "setInterp" (how keyframes go on to the next), "setExtend" (what it does before the first keyframe and after the last: hold, loop, pingpong, continue), "setNoise" (shaking on top, or null to stop it) or "retimeKeys" (stretch, squeeze, move or reverse keyframes in time, keeping their values; the result lists in removed the keyframes that gave way where one landed), as topic "types/PropertyEdit" has it. Keyframe times are on the clip's clock (topic "howto/times"). An owner {"track": id} is a track of sound: only audio.volume, audio.pan and effect.<effect id>.<parameter>, keyframe times on the timeline; or a track of captions: text.*, transform.* and opacity for all of its captions, without keyframes. An owner {"master": true} is the master of the timeline: audio.volume, limit.on, limit.ceiling and effect.<effect id>.<parameter>, keyframe times on the timeline (topic "howto/mixing"). aq_object_read gives the properties a clip has and those its scene describes.
 
 Shape: property.edit {timeline, edits:[PropertyEdit]}
 
@@ -32,8 +32,8 @@ Result: "changed:" has a line for each object it changed.
 Errors of its own:
 - not-found: There is no timeline or clip with this id, or an edit is about a keyframe at a time where there is none (the error gives the time).
 - invalid-value: A value does not fit the property (the error says why), the path is no property, two keyframes would be at one time, setExtend and setNoise do not fit the property, or retimeKeys maps from or onto a single moment or lands two keyframes on one frame (the error says why).
-- not-animatable: A property that cannot have keyframes gets them, such as fit.
-- wrong-target: An edit of a track or the master is about a property it does not have (a track: audio.volume, audio.pan, effect.*; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track that is not of sound.
+- not-animatable: A property that cannot have keyframes gets them, such as fit, or any of a track of captions.
+- wrong-target: An edit of a track or the master is about a property it does not have (a track of sound: audio.volume, audio.pan, effect.*; a track of captions: text.*, transform.*, opacity; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track of video.
 Errors that any batch can give, such as conflict, not-read and invalid-params: topic "howto/batches".
 
 Examples (illustrative; their ids come from a sample project, not from the open one):
@@ -63,6 +63,7 @@ howto/loop — media that starts over: a clip longer than its file, scene or sou
 howto/keyframes — keyframes: which properties a clip has, and how property.edit sets values and keys
 howto/transitions — transitions: at the edges of a clip, and joins between two clips that touch
 howto/choose-transition — which transition when: hard cuts first, then dissolves, and the others only for a reason
+howto/captions — captions: writing many, timing, SRT and WebVTT files, how they look, and other edits
 howto/effects — effects: the list of a clip, the built-in effects, and their parameters as properties
 howto/assets — assets: finding them, their names and tags, swapping one for another, taking them out
 howto/scene-code — scene and sound code: files and folders, what the code reaches, and how it meets the editor
@@ -93,11 +94,11 @@ ops/timeline.closeGap — takes empty stretches out of a timeline; what follows 
 ops/timeline.openGap — puts empty time into a timeline; what follows moves on
 ops/timeline.removeRange — takes away what is on tracks between two moments; with ripple, closes that time too
 ops/track.add — adds a video, audio or caption track
-ops/track.update — changes the name, hidden, muted, solo, locked or role of a track
+ops/track.update — changes the name, hidden, muted, solo, locked or role of a track, or how its captions come and go
 ops/track.move — moves a track behind another one, or in front of all
 ops/track.remove — removes a track with all its clips
 ops/source.replace — makes every clip that uses an asset, scene or sound use another one of the same kind
-ops/clip.add — puts a clip on a track: an asset, a scene, a sound, a color or a caption
+ops/clip.add — puts a clip on a track: an asset, a scene, a sound, a color or a text
 ops/clip.remove — removes clips; with ripple, what follows moves back into their place
 ops/clip.update — changes the name, source, offset, loop, hidden, draft or link of a clip
 ops/clip.move — moves clips to other starts or tracks, in one step
@@ -109,6 +110,14 @@ ops/clip.roll — moves the cut between two clips: one gets longer and the other
 ops/clip.split — cuts a clip in two at a moment of the timeline
 ops/clip.link — links clips into a group of their own, like the picture and sound of a video
 ops/clip.unlink — takes clips out of their linked groups
+ops/caption.add — adds captions to a track of captions, or to a new one
+ops/caption.update — changes texts and times of captions, many at once
+ops/caption.split — cuts a caption in two, dividing its text
+ops/caption.merge — puts neighboring captions together as one
+ops/caption.shift — moves the captions of a track earlier or later
+ops/caption.replace — replaces a text in captions, wherever it is
+ops/caption.import — adds the subtitles of an SRT or WebVTT file as captions
+ops/caption.fromScript — cuts a script into captions over a stretch of time
 ops/clip.setTransition — puts a transition at the start (enter) or end (exit) of a clip, or takes it away with null
 ops/join.add — puts a transition on the cut between two clips that touch
 ops/join.update — changes the type, duration, align, curve or values of a join
@@ -117,7 +126,7 @@ ops/effect.add — puts an effect on a clip, an audio track or the master, with 
 ops/effect.remove — takes effects off a clip, an audio track or the master
 ops/effect.move — moves an effect in the list of its clip, track or master, which changes what it works on
 ops/effect.update — turns an effect on or off, or changes when it works
-ops/property.edit — sets properties of clips, of tracks of sound and of the master, and their keyframes, in one step
+ops/property.edit — sets properties of clips, of tracks of sound or captions and of the master, and their keyframes, in one step
 ops/property.rename — gives properties of a clip another path, with their keyframes, after code renamed what they are about
 ops/marker.add — adds a marker to a timeline
 ops/marker.update — changes the time, name, note, color or duration of a marker
@@ -140,6 +149,7 @@ types/ClipSource (also types/MediaRef) — what a clip shows or plays, by kind, 
 types/Transition (also types/SpeedCurve, types/TypeName) — a transition: built-in types with their properties, duration, speed curve; TypeName
 types/PropertyValue (also types/Value, types/Animation, types/Key, types/Handle) — a value of a property, or keyframes: Value, Animation, Key, Handle
 types/PropertyEdit (also types/PropertyPath) — one edit of property.edit, by op; property paths
+types/TextProperties — how titles and captions look: every text.* property, with its type and default
 types/PropertyOwner (also types/PropertyEdit) — whose property an edit of property.edit is about: a clip, a track of sound or the master
 types/PropertyRename — one rename of property.rename: a property, or all under a path
 types/SceneManifest (also types/SoundManifest, types/ScriptParam) — the manifest of a scene (scene.json) or a sound (sound.json): entry, runtime, params
@@ -212,18 +222,18 @@ exports[`results > of aq_timeline_read read as they did 1`] = `
 timeline main "主线" 0..30.005
 sections: section_intro "片头" 0..5 | section_body "讲解" 5..25 | section_end "结尾" 25..30.005
 tracks (back of the picture first): track_video "画面" video | track_overlay "叠加" video locked | track_voice "配音" audio role=voice | track_music "音乐" audio role=music | track_captions "字幕" caption
-clips 1-11 of 11, by start:
+clips 1-11 of 11, by start, and then 1 caption on track_captions, by start:
 clip_title "标题" track=track_video 0..5 scene=title enter=fade(0.5) props=5 animated=2
 clip_voice "zh.flac" track=track_voice 0..20 audio asset=narration-zh effects=fx_clean:eq props=5
 clip_hit "打击音效" track=track_music 5..6 sound=impacts
 clip_interview "采访" track=track_video 5..17.5 video asset=interview offset=1.5 speed=curve(1.5@1,7.5@0.5) media=1.5..9.75 link=link_interview effects=fx_crop:crop,fx_blur:blur,fx_grade:plugin.film-grade props=4 animated=1
-clip_line track=track_captions 5..8 caption props=1
 clip_bed "loop.wav" track=track_music 6..30 audio asset=studio-loop loop props=1 animated=1
 clip_lottie track=track_overlay 6..10 kind=plugin.lottie loop
 clip_idea "样片：换个开场" track=track_overlay 10..12 color=#000000 hidden draft
 clip_logo "logo.svg" track=track_video 17.5..25 image asset=logo props=4
 clip_interview_audio "loop.wav" track=track_voice 20..25 audio asset=studio-loop link=link_interview enter=fade(0.2) exit=fade-linear(0.2) props=3
 clip_card "标题卡" track=track_video 25..30.005 scene=title exit=fade(0.333)
+clip_line 5..8 string=subtitle.one second="All matter" words=2 props=1
 joins: join_1 clip_title>clip_interview fade(1) | join_2 clip_logo>clip_card wipe(0.8)
 markers: marker_hook "钩子" 0.342 | marker_turn "转折" 5"
 `;

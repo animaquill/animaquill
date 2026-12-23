@@ -147,6 +147,38 @@ export function clipLine(state: ProjectState, clip: ClipState): string {
   return parts.join(" ");
 }
 
+/** How much of the text of a caption its line has, in characters: nearly always all of it. */
+const MAX_SAID = 300;
+
+const said = (text: unknown): string => {
+  if (typeof text !== "string") {
+    const key = (text as { readonly string?: unknown } | undefined)?.string;
+    return `string=${String(key)}`;
+  }
+  return JSON.stringify(text.length > MAX_SAID ? `${text.slice(0, MAX_SAID)}…` : text);
+};
+
+/** A caption, short, as there are many: `id start..end "text"`, and its track where that is open. */
+export function captionLine(clip: ClipState, withTrack: boolean): string {
+  const { text, second, words } = clip.source as Readonly<Record<string, unknown>>;
+  const properties = Object.keys(clip.properties ?? {}).length;
+  const parts = [
+    named(clip.id, clip.name),
+    ...(withTrack ? [`track=${clip.track}`] : []),
+    `${seconds(clip.start)}..${end(clip)}`,
+    said(text),
+    ...(second !== undefined ? [`second=${said(second)}`] : []),
+    ...(Array.isArray(words) ? [`words=${words.length}`] : []),
+    ...(clip.hidden ? ["hidden"] : []),
+    ...(clip.draft ? ["draft"] : []),
+    ...(clip.link !== undefined ? [`link=${clip.link}`] : []),
+    ...(clip.enter ? [`enter=${transitionText(clip.enter)}`] : []),
+    ...(clip.exit ? [`exit=${transitionText(clip.exit)}`] : []),
+    ...(properties > 0 ? [`props=${properties}`] : []),
+  ];
+  return parts.join(" ");
+}
+
 /** The sections of a timeline, end to end, in one line. */
 export function sectionsLine(timeline: TimelineState): string {
   const parts = placedSections(timeline).map((section) => {

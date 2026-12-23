@@ -5,7 +5,7 @@ export const TOOL_TEXTS = {
   "tools.aq_project_status.description":
     "Overview of the open AnimaQuill project: its name, frame rate, picture formats and languages; each timeline with its length and its numbers of tracks and clips; its scenes, sounds, assets (with audio=yes or no, tags, and uses, how many clips use each) and shared code files (up to {listed} of each; aq_search finds the rest); the notes of the project from its AGENTS.md, which say how this project looks and is made; whether it can be changed; and how many problems it has. Clips and keyframes are in aq_timeline_read and aq_object_read. Like every result, it starts with the project revision; the tools keep track of it, so no call needs it back.",
   "tools.aq_timeline_read.description":
-    "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit.",
+    "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated; then the captions, by track, as id start..end and the text in quotes. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit. as gives the captions as the text of a subtitle file instead, SRT or WebVTT.",
   "tools.aq_timeline_read.params.timeline":
     "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
   "tools.aq_timeline_read.params.from":
@@ -13,6 +13,9 @@ export const TOOL_TEXTS = {
   "tools.aq_timeline_read.params.to":
     'Only clips that start before this moment. Seconds as a string, such as "12.5".',
   "tools.aq_timeline_read.params.tracks": "Only clips on these tracks, by track id.",
+  "tools.aq_timeline_read.params.as":
+    '"srt" or "vtt": the captions as such a file, with from as its zero.',
+  "tools.aq_timeline_read.params.which": 'With as: "text", "second" or, by default, "both".',
   "tools.aq_timeline_read.params.limit":
     "How many clips at most, 1 to {max}; {default} by default.",
   "tools.aq_timeline_read.params.cursor":
