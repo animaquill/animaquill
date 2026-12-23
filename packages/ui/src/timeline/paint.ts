@@ -1,5 +1,5 @@
 import { PEAKS_PER_SECOND } from "@animaquill/audio";
-import { bezierProgress, type ClipState, mediaAt, stretchesOf } from "@animaquill/core";
+import { bezierProgress, type ClipState, mediaAt, seamsOf, stretchesOf } from "@animaquill/core";
 import {
   parseTime,
   toSeconds,
@@ -39,6 +39,7 @@ import { StagePainter, type Theme } from "./stage-painter.ts";
 import type { ClipStrip } from "../media/clip-pictures.ts";
 import { GLYPH_BOX, glyphOf } from "./clip-glyphs.ts";
 import { clipKindOf } from "./clip-kinds.ts";
+import { isFrozen, speedMark } from "./speed.ts";
 import { formatOffset, formatTimecode } from "./frames.ts";
 import type { AiMark } from "../workbench/ai-presence.ts";
 
@@ -48,6 +49,9 @@ const NAME_BAND_MIN_CLIP = 40;
 const NAME_REACH = 9;
 /** The corners of what is behind the pictures, which has the band with the name on top of it. */
 const BED_CORNERS = [0, 0, CLIP_RADIUS, CLIP_RADIUS];
+/** How close the places where a clip starts over can be and still show, and the notch of each. */
+const SEAM_LEAST = 5;
+const SEAM_NOTCH = 3;
 const PICTURES_MIN_WIDTH = 16;
 /** The small mark of what kind of clip it is, before its name. */
 const GLYPH_MIN_WIDTH = 56;
@@ -320,7 +324,7 @@ export class TimelinePainter extends StagePainter {
   }
 
   protected paint(): void {
-    const { model, width, height, pixelsPerSecond } = this.#editor;
+    const { shownModel: model, width, height, pixelsPerSecond } = this.#editor;
     // Behind another tab there is nothing to paint on, and no scale to work out positions with.
     if (width === 0 || height === 0 || pixelsPerSecond === 0 || !this.canvas.isConnected) return;
     const { context, ratio } = this;
@@ -904,7 +908,7 @@ export class TimelinePainter extends StagePainter {
     const editor = this.#editor;
     const { context } = this;
     const { left, right, top, height, width } = area;
-    const { model } = editor;
+    const { shownModel: model } = editor;
     const chosen = editor.getSnapshot().transition;
     context.save();
     context.beginPath();
@@ -1113,7 +1117,7 @@ export class TimelinePainter extends StagePainter {
     if (!editor.showsTransitionHandles(look.row) || right - left < TRANSITION_HANDLE * 2) return;
     const { context } = this;
     const at = { enter: look.start + edges.enter, exit: look.end - edges.exit };
-    const joined = editor.model?.joined;
+    const joined = editor.shownModel?.joined;
     for (const edge of EDGES) {
       // Only an edge with a transition has a handle, and where a join is, it has its own.
       if (edges[edge] <= 0 || joined?.has(`${box.id} ${edge}`) === true) continue;
@@ -1140,6 +1144,7 @@ export class TimelinePainter extends StagePainter {
     const { kind } = box.clip.source;
     if (kind === "audio" || kind === "sound") {
       this.#paintWaveform(box, look, area, fill);
+      this.#paintSeams(box, look, area, readableOn(fill));
       return;
     }
     if (!hasPictures(kind) || area.width < CLIP_RADIUS * 3) return;
@@ -1155,12 +1160,54 @@ export class TimelinePainter extends StagePainter {
     }
     // A few pixels wide it shows nothing anybody could tell, and thousands may be on screen.
     const strip = area.width >= PICTURES_MIN_WIDTH ? this.#sources.stripOf(box.clip) : undefined;
-    if (!strip || strip.duration <= 0) return;
+    if (strip && strip.duration > 0) {
+      context.save();
+      context.beginPath();
+      context.roundRect(area.left, area.top, area.width, area.height, CLIP_RADIUS);
+      context.clip();
+      this.#paintFilmstrip(box, look, under, strip);
+      context.restore();
+    }
+    this.#paintSeams(box, look, under, ON_CLIP);
+  }
+
+  /**
+   * Where what a clip shows starts over: a line with a notch at its top, also where an edge that is
+   * dragged takes it to. None where they would be so close that they are no lines any more.
+   */
+  #paintSeams(
+    box: ClipBox,
+    look: { readonly start: number; readonly end: number },
+    area: Area,
+    color: string,
+  ): void {
+    if (box.clip.loop !== true) return;
+    const editor = this.#editor;
+    const map = editor.mediaMapOf(box.clip);
+    if (map?.loop === undefined || (!map.knots && map.speed === 0)) return;
+    if (!map.knots && (map.loop / map.speed) * editor.pixelsPerSecond < SEAM_LEAST) return;
+    // Its clock on the timeline, which a clip that moves takes along and an edge does not.
+    const moved = look.end - look.start === box.end - box.start ? look.start - box.start : 0;
+    const zero = box.start + moved - box.offset;
+    const from = Math.max(look.start, editor.timeAt(0)) - zero;
+    const to = Math.min(look.end, editor.timeAt(editor.width)) - zero;
+    if (to <= from) return;
+    const { context } = this;
     context.save();
-    context.beginPath();
-    context.roundRect(area.left, area.top, area.width, area.height, CLIP_RADIUS);
-    context.clip();
-    this.#paintFilmstrip(box, look, under, strip);
+    context.fillStyle = color;
+    const alpha = context.globalAlpha;
+    for (const clock of seamsOf(map, from, to)) {
+      const x = this.sharp(editor.xAt(zero + clock));
+      context.globalAlpha = alpha * 0.55;
+      context.fillRect(x, area.top, 1, area.height);
+      context.globalAlpha = alpha;
+      context.beginPath();
+      context.moveTo(x - SEAM_NOTCH, area.top);
+      context.lineTo(x + 1 + SEAM_NOTCH, area.top);
+      context.lineTo(x + 0.5, area.top + SEAM_NOTCH + 1);
+      context.closePath();
+      context.fill();
+    }
     context.restore();
   }
 
@@ -1406,17 +1453,21 @@ export class TimelinePainter extends StagePainter {
     const syncFont = `600 ${10 * scale}px ${this.theme.font}`;
     // Out of step with its partner: how many frames, in red, right after the name, which gives way
     // where both do not fit, so that a short clip still shows it.
-    const { model } = this.#editor;
+    const { shownModel: model } = this.#editor;
     const sync = model?.outOfSync.get(box.id);
     const syncText = sync ? signedFrames(sync) : "";
     context.font = syncFont;
     const plate = sync ? context.measureText(syncText).width + SYNC_PADDING * 2 : 0;
     context.font = font;
-    const glyph = glyphOf(box.clip.hidden === true ? "off" : kind);
+    // How fast it goes, after its name, which gives way to it the same.
+    const pace = speedMark(box.clip);
+    const paceWidth = pace === undefined ? 0 : context.measureText(pace).width;
+    const after = (sync ? plate + SYNC_GAP : 0) + (pace === undefined ? 0 : paceWidth + SYNC_GAP);
+    const glyph = glyphOf(box.clip.hidden === true ? "off" : isFrozen(box.clip) ? "frozen" : kind);
     const size = Math.round(12 * scale);
     const named = (glyphRoom: number) => {
       const start = Math.max(left, 0) + LABEL_PADDING + room + glyphRoom;
-      const free = left + width - start - LABEL_EDGE - (sync ? plate + SYNC_GAP : 0);
+      const free = left + width - start - LABEL_EDGE - after;
       return { start, ...fitName((text) => context.measureText(text).width, full, free) };
     };
     let glyphRoom = glyph && width >= GLYPH_MIN_WIDTH ? size + GLYPH_GAP : 0;
@@ -1427,13 +1478,17 @@ export class TimelinePainter extends StagePainter {
       name = { ...name, start: name.start + glyphRoom };
     }
     const { start: x, text: label, width: length } = name;
-    const syncAt = x + (length > 0 ? length + SYNC_GAP : 0);
+    const paceAt = x + (length > 0 ? length + SYNC_GAP : 0);
+    const showsPace = pace !== undefined && paceAt + paceWidth <= left + width - 2;
+    // Where the words end, which what is behind them over pictures goes by.
+    const wordsEnd = showsPace ? paceAt + paceWidth : x + length;
+    const syncAt = showsPace ? paceAt + paceWidth + SYNC_GAP : paceAt;
     // Over pictures no single colour stays readable.
     const onPicture = hasPictures(kind) && band === 0;
-    if (onPicture && length > 0) {
+    if (onPicture && wordsEnd > x) {
       const from = x - glyphRoom - LABEL_PLATE_PADDING;
       context.fillStyle = BLOCK_FILL;
-      context.fillRect(from, y - 8, x + length + LABEL_PLATE_PADDING - from, 16);
+      context.fillRect(from, y - 8, wordsEnd + LABEL_PLATE_PADDING - from, 16);
     }
     // What is turned off is faint, and its name stays readable on whatever shows through.
     const off = box.clip.hidden === true;
@@ -1452,6 +1507,7 @@ export class TimelinePainter extends StagePainter {
     }
     context.fillStyle = color;
     context.fillText(label, x, y);
+    if (showsPace) context.fillText(pace, paceAt, y);
     if (length > 0) this.#names.set(box.id, { from: x - glyphRoom, to: x + length, y });
     // Linked clips have their names underlined, as in Premiere.
     const link = box.clip.link;

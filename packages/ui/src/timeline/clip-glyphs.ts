@@ -18,6 +18,9 @@ const SHAPES: Readonly<Record<string, string>> = {
   // A note: sound that code makes.
   sound: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   caption: "M5 6h14M12 6v13",
+  // A snowflake: it stands still, whatever it is.
+  frozen:
+    "M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1.7L7.3 5M20 13l-4 1.7.7 4.3M20 11l-4-1.7.7-4.3M4 13l4 1.7L7.3 19",
   // An eye with a line through it: turned off, whatever it is.
   off: "M4 4l16 16M9.5 5.5C16 4 20 8.5 22 12a17 17 0 0 1-3 4M6 7.5A17 17 0 0 0 2 12c2 4 6 7 10 7a10 10 0 0 0 4-1",
 };
