@@ -1846,6 +1846,7 @@
       "nextFrame": "前进一帧，按住连续前进。",
       "time": "点击修改当前时间和总时长。格式：(小时):分:秒/帧。",
       "trimTools": "选别的修剪工具，也可以按住左边的按钮。",
+      "moreTools": "这里窄，放不下的工具在这个菜单里。",
       "goToTime": "点一下输入时间，按 Enter 跳过去。"
     },
     "scrollX": "时间轴横向滚动条",
@@ -1971,6 +1972,7 @@
     "pickColor": "颜色…",
     "disabled": "已停用",
     "trimTools": "修剪工具",
+    "moreTools": "更多工具",
     "goToTime": "跳到时间",
     "delta": {
       "start": "开头 {{time}}",

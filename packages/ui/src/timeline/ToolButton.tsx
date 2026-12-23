@@ -20,6 +20,11 @@ interface ToolButtonProps {
   readonly unavailable?: boolean;
   /** What a click does while it is not available, such as saying why. Nothing without this. */
   readonly onUnavailable?: () => void;
+  /**
+   * Where the toolbar is too narrow it goes into "更多", those with the lowest number first: see
+   * `MoreTools`.
+   */
+  readonly fold?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   /** It opens a menu, which is open or not. */
   readonly menu?: boolean;
   readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -27,7 +32,7 @@ interface ToolButtonProps {
 
 export function ToolButton(props: ToolButtonProps) {
   const { name, usage, action, icon: Icon, text, pressed, isSwitch, unavailable, onClick } = props;
-  const { onUnavailable, menu } = props;
+  const { onUnavailable, menu, fold } = props;
   const { keybindings } = useWorkbench();
   const combo = action && keybindings.keysFor(`timeline.${action}`)[0];
   return (
@@ -41,6 +46,7 @@ export function ToolButton(props: ToolButtonProps) {
         className={isSwitch ? styles.switch : styles.button}
         aria-label={name}
         aria-description={usage}
+        {...(fold === undefined ? {} : { "data-fold": fold, "data-action": action })}
         // Not `disabled`: a disabled button gets no mouse events, and it still has to explain itself.
         {...(unavailable ? { "aria-disabled": true } : {})}
         {...(pressed === undefined ? {} : { "aria-pressed": pressed })}

@@ -65,6 +65,7 @@ export function SpeedTools({ editor }: { editor: TimelineEditor }) {
         name={t("timeline.menu.reverse")}
         usage={t("timeline.help.reverse")}
         action="reverse"
+        fold={3}
         icon={Rewind}
         pressed={reversed === "true"}
         isSwitch
@@ -75,6 +76,7 @@ export function SpeedTools({ editor }: { editor: TimelineEditor }) {
           name={t("timeline.menu.freeze")}
           usage={t("timeline.help.freeze")}
           action="freeze"
+          fold={2}
           icon={Snowflake}
           onClick={() => speed.freeze("insert")}
         />

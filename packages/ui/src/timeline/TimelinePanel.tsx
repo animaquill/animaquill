@@ -92,6 +92,7 @@ import { paintVoice } from "../voice/paint.ts";
 import { takeTime } from "../voice/time.ts";
 import { ReadinessBar } from "./ReadinessBar.tsx";
 import { stretchAt } from "./readiness-place.ts";
+import { MoreTools } from "./MoreTools.tsx";
 import { SpeedTools } from "./SpeedTools.tsx";
 import { formatSpeed, isFrozen, isReversed, speedMark, speedOf } from "./speed.ts";
 import { typesOnEnter } from "../text/enter.ts";
@@ -187,6 +188,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               name={t("timeline.overwriting")}
               usage={t("timeline.help.overwriting")}
               action="toggleOverwriting"
+              fold={5}
               icon={Replace}
               pressed={overwriting}
               isSwitch
@@ -196,6 +198,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               name={t("timeline.inserting")}
               usage={t("timeline.help.inserting")}
               action="toggleInserting"
+              fold={4}
               icon={BetweenVerticalStart}
               pressed={inserting}
               isSwitch
@@ -205,6 +208,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               name={t("timeline.multiSelecting")}
               usage={t("timeline.help.multiSelecting")}
               action="toggleMultiSelecting"
+              fold={1}
               icon={ListChecks}
               pressed={multiSelecting}
               isSwitch
@@ -225,12 +229,14 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               name={t(linkAction ? `timeline.${linkAction}` : "timeline.action.toggleLink")}
               usage=""
               action="toggleLink"
+              fold={6}
               icon={apart ? Unlink : Link}
               unavailable={linkAction === undefined}
               onClick={() => editor.toggleLink()}
             />
           </div>
           <SpeedTools editor={editor} />
+          <MoreTools editor={editor} />
         </div>
         <div className={styles.zoneEnd} role="group" aria-label={t("timeline.zone.zoom")}>
           <FollowControl timeline={editor} />
@@ -238,6 +244,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
             name={t("timeline.action.zoomOut")}
             usage={t("timeline.help.zoomOut")}
             action="zoomOut"
+            fold={7}
             icon={ZoomOut}
             onClick={() => editor.zoomOut()}
           />
@@ -259,6 +266,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
             name={t("timeline.action.zoomIn")}
             usage={t("timeline.help.zoomIn")}
             action="zoomIn"
+            fold={7}
             icon={ZoomIn}
             onClick={() => editor.zoomIn()}
           />

@@ -98,8 +98,13 @@
   align-items: center;
 }
 
-/* The timeline can sit in a narrow group, and then words give way before buttons do. */
-@container (max-width: 760px) {
+/*
+ * The timeline can sit in a narrow group. How wide it is decides what gives way, with room for what a
+ * selected clip brings, so that no button is cut off and none moves as clips are chosen: words first,
+ * then the slider, the room between buttons and the time, and in the end the tools used least, into
+ * a menu, see `MoreTools`. The numbers are what the rest needs: `toolbar-width.spec.ts` measures it.
+ */
+@container (max-width: 780px) {
   .buttonLabel {
     display: none;
   }
@@ -205,12 +210,14 @@
   }
 }
 
-@container (max-width: 580px) {
+@container (max-width: 735px) {
   .zoom {
     display: none;
   }
+}
 
-  /* All of the buttons are there, closer together. */
+/* All of the buttons are there, closer together. */
+@container (max-width: 680px) {
   .zone {
     padding: 0 4px;
   }
@@ -222,8 +229,52 @@
 }
 
 /* Then the time goes, which the bar under the preview has too. */
-@container (max-width: 500px) {
+@container (max-width: 590px) {
   .cornerTime {
+    display: none;
+  }
+}
+
+.moreTools {
+  display: none;
+}
+
+@container (max-width: 482px) {
+  .moreTools {
+    display: inline-flex;
+  }
+
+  .toolbar :is([data-fold="1"], [data-fold="2"]) {
+    display: none;
+  }
+}
+
+@container (max-width: 455px) {
+  .toolbar [data-fold="3"] {
+    display: none;
+  }
+}
+
+@container (max-width: 430px) {
+  .toolbar [data-fold="4"] {
+    display: none;
+  }
+}
+
+@container (max-width: 405px) {
+  .toolbar [data-fold="5"] {
+    display: none;
+  }
+}
+
+@container (max-width: 380px) {
+  .toolbar [data-fold="6"] {
+    display: none;
+  }
+}
+
+@container (max-width: 355px) {
+  .toolbar [data-fold="7"] {
     display: none;
   }
 }
