@@ -1545,6 +1545,24 @@ export class ProjectFolders {
 
   async #adoptAndOpen(look: Extract<FolderLook, { kind: "project" }>): Promise<void> {
     const { dialogs, t } = this.#options;
+    const { lost } = look.reading;
+    if (lost.length > 0) {
+      // Without them the project looks empty, and people have to know that it is not.
+      const problems = lost.flatMap((part) => part.problems);
+      const go = await dialogs.confirm({
+        title: t("folder.broken.title", { count: lost.length }),
+        message: t("folder.broken.message", { folder: look.folder.name, ...AS_TEXT }),
+        confirm: t("folder.broken.confirm"),
+        details: [
+          listOf(
+            t,
+            t("folder.broken.list"),
+            problems.map((problem) => problemText(t, problem)),
+          ),
+        ],
+      });
+      if (!go) return;
+    }
     if (look.replacing) {
       // This folder was the folder of another project: that one goes, as one folder has one record.
       const only = await this.projects.hasUnwritten(look.replacing);

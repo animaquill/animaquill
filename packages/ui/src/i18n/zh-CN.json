@@ -3216,6 +3216,12 @@
     "saveElsewhere": "存到新位置…",
     "notMerged": "外面改了文件，没有并入，见问题列表。",
     "mergedPartly": "外面改了 {{count}} 个文件，部分没有并入，见问题列表。",
+    "broken": {
+      "title": "有 {{count}} 个文件读不了",
+      "message": "“{{folder}}”里有文件写坏了。先打开的话，它们的内容暂时是空的，文件会原样留着，改好以后自动接上。",
+      "list": "哪里坏了",
+      "confirm": "先打开"
+    },
     "keptIn": "。外面那一版存在“{{folder}}”里。",
     "redoMerge": "重做",
     "removeLikeEditor": "按编辑器删掉它（先备份）",

@@ -243,6 +243,40 @@ describe("a project folder people open", () => {
     expect(manifestOn(browser.disk, "文档/空的").name).toBe("空的里的");
   });
 
+  it("with a timeline that cannot be read says so first, and leaves that file as it is", async () => {
+    const browser = browserOf();
+    putProject(browser.disk, fixture(), "文档/原子");
+    const path = "文档/原子/timelines/main/timeline.json";
+    const good = browser.disk.text(path);
+    const broken = good.replace(/\}\s*$/, ",}");
+    browser.disk.write(path, broken);
+    const workbench = windowOf(browser);
+    browser.disk.chooseNext("文档/原子");
+    const leaving = workbench.openFolder();
+    expect(await answer(workbench, false)).toMatchObject({
+      title: expect.stringContaining("folder.broken.title"),
+    });
+    await leaving;
+    expect(workbench.session.store).toBeUndefined();
+
+    browser.disk.chooseNext("文档/原子");
+    const opening = workbench.openFolder();
+    await answer(workbench, true);
+    expect(await answer(workbench, true)).toMatchObject({ title: "transfer.codeTitle" });
+    await opening;
+    const store = workbench.session.store;
+    store?.execute({ type: "project.rename", params: { name: "先改着" } });
+    await vi.waitFor(() => expect(manifestOn(browser.disk, "文档/原子").name).toBe("先改着"));
+    expect(browser.disk.text(path)).toBe(broken);
+    // Put right, it comes in.
+    browser.disk.write(path, good);
+    await vi.waitFor(() =>
+      expect(Object.keys(store?.getState().timelines["main"]?.clips ?? {}).length).toBeGreaterThan(
+        3,
+      ),
+    );
+  });
+
   it("that is no project is said to be none, and nothing opens", async () => {
     const browser = browserOf();
     browser.disk.write("文档/别的/笔记.txt", "笔记");
