@@ -26,6 +26,7 @@ import {
   trackKindFor,
   type ClipState,
   type CommandCall,
+  type ObjectRef,
   type ProjectStore,
   type WholeJoin,
   type CommandFailure,
@@ -4067,6 +4068,39 @@ export class TimelineEditor implements TouchTarget {
     if (this.#preview?.copying) return "copy";
     const { tool } = this.#snapshot;
     return (this.#gesture && tool !== "select" && tool !== "razor" && TOOL_CURSORS[tool]) || "";
+  }
+
+  /**
+   * The objects a drag holds, which AI waits for people to let go of: those whose place or length
+   * it shows elsewhere than the project has it. A copy, a selection or the playhead hold nothing.
+   */
+  get heldObjects(): readonly ObjectRef[] {
+    const { model } = this;
+    const preview = this.#preview;
+    if (!preview || !model || !this.#gesture) return [];
+    const clips = new Set<string>(preview.copying ? [] : preview.clips?.keys());
+    for (const clip of preview.held?.clips.keys() ?? []) clips.add(clip);
+    if (preview.transition) clips.add(preview.transition.clip);
+    if (preview.shift) {
+      const { at, rows, aside } = preview.shift;
+      for (const [id, box] of model.boxes) {
+        const row = model.rowOfClip.get(id);
+        if (row && rows.has(row.id) && !aside.has(id) && box.end > at) clips.add(id);
+      }
+    }
+    const sections = model.sections.map(({ id }) => id);
+    const at = sections.indexOf(preview.boundary?.section ?? "");
+    const resized = [
+      ...(at < 0 ? [] : sections.slice(at, at + 2)),
+      ...(preview.end === undefined ? [] : sections.slice(-1)),
+    ];
+    const timeline = model.id;
+    return [
+      ...[...clips].map((id) => ({ kind: "clip" as const, id, timeline })),
+      ...resized.map((id) => ({ kind: "section" as const, id, timeline })),
+      ...(preview.join ? [{ kind: "join" as const, id: preview.join.id, timeline }] : []),
+      ...(preview.marker ? [{ kind: "marker" as const, id: preview.marker.id, timeline }] : []),
+    ];
   }
 
   /** Clips as a drag holds them, which the preview shows before anything is written. */

@@ -1,5 +1,6 @@
 import type { ToolCallEntry, ToolEntry } from "@animaquill/agent";
 import { Check, ChevronDown, ChevronRight, LoaderCircle, Minus, X } from "lucide-react";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./ChatPanel.module.css";
@@ -15,6 +16,7 @@ import {
   type Say,
 } from "./toolSummary.ts";
 import { durationText } from "./turns.ts";
+import { busyLine, conflictLine } from "./yours.ts";
 
 /** How many lines of a result show before "show all". */
 const RESULT_LINES = 12;
@@ -27,6 +29,8 @@ const HELD_TEXT = {
   declined: "chat.toolText.heldDeclined",
   afterDeclined: "chat.toolText.heldAfterDeclined",
   stopped: "chat.toolText.heldStopped",
+  conflict: "chat.toolText.heldConflict",
+  busy: "chat.toolText.heldBusy",
 } as const;
 
 /** A command by its type, as people know it from the command system: the tools before these. */
@@ -41,12 +45,15 @@ export function ToolRow({
   call,
   result,
   running,
+  waits = false,
   names,
 }: {
   readonly call: ToolCallEntry;
   readonly result: ToolEntry | undefined;
   /** When it began, while it runs. */
   readonly running: number | undefined;
+  /** It waits for people to let go of what it changes. */
+  readonly waits?: boolean;
   readonly names: Names;
 }) {
   const { t } = useTranslation();
@@ -71,9 +78,11 @@ export function ToolRow({
   // did not; that it did not work.
   const label =
     result === undefined
-      ? doing
+      ? waits
+        ? t("chat.phase.hands")
+        : doing
       : why
-        ? say(`chat.heldStep.${why}`)
+        ? heldLine(t, why, result)
         : result.ok
           ? to !== undefined
             ? say(`chat.agents.done.${sentHow(call.name, result)}`, { name: to })
@@ -216,6 +225,13 @@ function ToolBody({
       )}
     </div>
   );
+}
+
+/** What the line of a change that did not happen says, see `heldWhy`. */
+function heldLine(t: TFunction, why: NonNullable<ReturnType<typeof heldWhy>>, result: ToolEntry) {
+  if (why === "conflict") return conflictLine(t, result.data?.conflict);
+  if (why === "busy") return busyLine(t, result.data?.busy);
+  return t(`chat.heldStep.${why}`);
 }
 
 /** The name of another conversation a call was to, as its result says it, else as AI wrote it. */

@@ -15,6 +15,8 @@ export interface ShownChat {
   readonly running: boolean;
   readonly queued: ChatSnapshot["queued"];
   readonly planFirst: boolean;
+  readonly since: ChatSnapshot["since"];
+  readonly sinceBare: boolean;
   readonly hold: ChatSnapshot["hold"];
   /** It is open in another tab of this browser, which has it: here it is only to read. */
   readonly elsewhere: boolean;
@@ -39,6 +41,8 @@ export function useShownChat(): ShownChat {
     running: talk.running !== undefined,
     queued: snapshot.queued,
     planFirst: snapshot.planFirst,
+    since: snapshot.since,
+    sinceBare: snapshot.sinceBare,
     hold: snapshot.hold,
     elsewhere: snapshot.elsewhere,
   };

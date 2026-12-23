@@ -1,4 +1,4 @@
-import { ProblemSet, type ProjectStore } from "@animaquill/core";
+import { ProblemSet, USER, type ObjectRef, type ProjectStore } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
 import {
   openUnlocked,
@@ -26,6 +26,7 @@ function executorOn(
     hidden?: boolean;
     now?: () => number;
     project?: () => { key: string; name: string } | undefined;
+    held?: () => readonly ObjectRef[];
   } = {},
 ) {
   const problems = new ProblemSet();
@@ -37,6 +38,7 @@ function executorOn(
         problems.update(store.getState());
         return problems;
       },
+      ...(options.held && { held: options.held }),
     },
     hidden: () => options.hidden === true,
     picture: async () => undefined,
@@ -364,5 +366,92 @@ describe("messages of the conversations of the chat for AI tools", () => {
       expect(executor.deliver("mcp:a", mail(`第 ${at} 条`))).toMatchObject({ sent: "waits" });
     }
     expect(executor.deliver("mcp:a", mail("第 51 条"))).toEqual({ refused: "full" });
+  });
+});
+
+describe("what an AI tool on this computer hears of others, which has no next message", () => {
+  const moveTo = (y: number) => ({
+    operations: [
+      {
+        op: "property.edit",
+        timeline: "main",
+        edits: [{ owner: { clip: "clip_title" }, path: "transform.y", op: "set", value: y }],
+      },
+    ],
+  });
+  const userMoves = (store: ProjectStore, y: number) => {
+    const [operation] = moveTo(y).operations;
+    const { op, ...params } = operation as { op: string };
+    const done = store.execute({ type: op, params } as never, { origin: USER });
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+  };
+  const read = { timeline: "main", ids: ["clip_title"] };
+
+  it("is in the result of its next call, with the values, and only there", async () => {
+    const store = openUnlocked();
+    const { executor } = executorOn(store);
+    await executor.run(callOf("a", "aq_object_read", read));
+    const moved = await executor.run(callOf("a", "aq_edit", moveTo(-300)));
+    expect(moved.isError, moved.text).toBe(false);
+    userMoves(store, -180);
+    const next = await executor.run(callOf("a", "aq_project_status", {}));
+    expect(next.text).toContain("the user changed clip_title");
+    expect(next.text).toContain("-300→-180");
+    const after = await executor.run(callOf("a", "aq_project_status", {}));
+    expect(after.text).not.toContain("others:");
+    store.destroy();
+  });
+
+  it("names the other tool that made a change", async () => {
+    const store = openUnlocked();
+    const { executor } = executorOn(store);
+    await executor.run(callOf("a", "aq_project_status", {}));
+    await executor.run(callOf("b", "aq_object_read", read));
+    await executor.run(callOf("b", "aq_edit", moveTo(-300)));
+    const next = await executor.run(callOf("a", "aq_project_status", {}));
+    expect(next.text).toMatch(/others: .*the AI tool "codex" changed clip_title/);
+    store.destroy();
+  });
+
+  it("waits for what people hold, and the calls of another tool go on meanwhile", async () => {
+    const store = openUnlocked();
+    let holding: readonly ObjectRef[] = [];
+    const { executor } = executorOn(store, { held: () => holding });
+    await executor.run(callOf("a", "aq_object_read", read));
+    await executor.run(callOf("b", "aq_project_status", {}));
+    holding = [{ kind: "clip", id: "clip_title", timeline: "main" }];
+    let done = false;
+    const waits = executor.run(callOf("a", "aq_edit", moveTo(-300))).then((result) => {
+      done = true;
+      return result;
+    });
+    // The next call of the same tool goes after it, as it was sent.
+    let later = false;
+    const after = executor.run(callOf("a", "aq_project_status", {})).then(() => (later = true));
+    const other = await executor.run(callOf("b", "aq_edit", addClip("clip_b1", 60)));
+    expect(other.isError, other.text).toBe(false);
+    expect([done, later]).toEqual([false, false]);
+    userMoves(store, -180);
+    holding = [];
+    expect((await waits).text).toContain("error conflict: the user changed clip_title");
+    await after;
+    store.destroy();
+  });
+
+  it("stops waiting as the call is cancelled", async () => {
+    const store = openUnlocked();
+    const { executor } = executorOn(store, {
+      held: () => [{ kind: "clip", id: "clip_title", timeline: "main" }],
+    });
+    await executor.run(callOf("a", "aq_object_read", read));
+    const call = callOf("a", "aq_edit", moveTo(-300));
+    const waits = executor.run(call);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    executor.cancel(call.call);
+    expect((await waits).isError).toBe(true);
+    expect(store.getState().timelines.main?.clips.clip_title?.properties?.["transform.y"]).not.toBe(
+      -300,
+    );
+    store.destroy();
   });
 });

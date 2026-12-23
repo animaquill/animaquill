@@ -45,6 +45,7 @@ import { joinTroubleKey, transitionName } from "../timeline/transition-names.ts"
 import { CONTROLS } from "./controls.tsx";
 import type { PropertyRow } from "./inspect.ts";
 import { textOf } from "./names.ts";
+import { holds } from "../workbench/hands.ts";
 import styles from "./PropertiesPanel.module.css";
 import {
   SPEED_PRESET_IDS,
@@ -471,7 +472,7 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
     return written ? { ...rest, curve: written } : rest;
   };
   return (
-    <section className={styles.transition} aria-label={name}>
+    <section className={styles.transition} aria-label={name} {...holds("clip", box.id)}>
       <header className={styles.header}>
         <span className={styles.title}>{name}</span>
         <span className={styles.kind}>
@@ -552,7 +553,7 @@ function JoinProperties({ join: id }: { readonly join: string }) {
   const update = (changes: Readonly<Record<string, unknown>>) => timeline.updateJoin(id, changes);
   const sides = { from: clipNameOf(t, join.from), to: clipNameOf(t, join.to) };
   return (
-    <section className={styles.transition} aria-label={name}>
+    <section className={styles.transition} aria-label={name} {...holds("join", id)}>
       <header className={styles.header}>
         <span className={styles.title}>{name}</span>
         <span className={styles.kind}>{t("transition.between", sides)}</span>

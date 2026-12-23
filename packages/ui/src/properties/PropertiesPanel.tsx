@@ -35,6 +35,7 @@ import { effectSectionId, isEffectObject, sectionsOf, type PropertySection } fro
 import { TransitionProperties } from "./TransitionProperties.tsx";
 import { MASTER_CLIP, trackClipId, withTrackClip } from "../mixer/track-clip.ts";
 import { useTrackName } from "../mixer/names.ts";
+import { holdsProperties } from "../workbench/hands.ts";
 
 type ClipSelected = Extract<Selected, { kind: "clip" }>;
 
@@ -457,7 +458,11 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
       </header>
       {kind === "sound" && <SoundStatus clip={box.clip} />}
       {blocked && <BlockedHint blocked={blocked} firstFrame={firstFrame} />}
-      <div className={styles.rows} data-readonly={blocked !== undefined || undefined}>
+      <div
+        className={styles.rows}
+        data-readonly={blocked !== undefined || undefined}
+        {...holdsProperties(box.id)}
+      >
         {state && isMovingImage(state, box.clip) && <LoopRow clip={box.clip} readOnly={readOnly} />}
         {sections.map((section, index) => (
           // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
@@ -547,7 +552,11 @@ function StandInProperties({ track, rows }: { track: string; rows: PropertyRows 
         </span>
       </header>
       {blocked && <BlockedHint blocked={blocked} firstFrame={firstFrame} />}
-      <div className={styles.rows} data-readonly={blocked !== undefined || undefined}>
+      <div
+        className={styles.rows}
+        data-readonly={blocked !== undefined || undefined}
+        {...holdsProperties(clip)}
+      >
         <Section
           key={clip}
           rows={rows}

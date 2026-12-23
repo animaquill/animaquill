@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { holds } from "../workbench/hands.ts";
 import settings from "../settings/Settings.module.css";
 import styles from "./Project.module.css";
 
@@ -42,7 +43,7 @@ export function Row(props: {
 /** A group of rows, under its title. */
 export function Group(props: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <div className={settings.scroll}>
+    <div className={settings.scroll} {...holds("project", "project")}>
       <h2 className={settings.groupTitle}>{props.title}</h2>
       <div className={settings.rows}>{props.children}</div>
     </div>

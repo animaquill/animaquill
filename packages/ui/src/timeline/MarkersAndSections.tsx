@@ -16,6 +16,7 @@ import { MARKER_HALF, MARKER_TOP, RULER_HEIGHT, type TimelineEditor } from "./ed
 import { formatTimecode, frameAt, frameTime, parseTimecode } from "./frames.ts";
 import { MARKER_COLORS, markerColorOf, showsSections, type MarkerBox } from "./markers.ts";
 import { pointerOf } from "./stage.ts";
+import { holds } from "../workbench/hands.ts";
 import styles from "./TimelinePanel.module.css";
 
 function useView<T>(editor: TimelineEditor, read: () => T): T {
@@ -209,7 +210,7 @@ function MarkerFields({ editor, box }: { editor: TimelineEditor; box: MarkerBox 
   const current = markerColorOf(marker);
 
   return (
-    <div className={styles.markerFields}>
+    <div className={styles.markerFields} {...holds("marker", box.id)}>
       <label className={styles.markerLabel}>
         {t("timeline.marker.name")}
         <input
@@ -441,6 +442,7 @@ export function SectionBand({
                 : t("timeline.section.unnamed", { number: index + 1, ...words })
             }
             data-section={section.id}
+            {...holds("section", section.id)}
             onPointerDown={(event) => {
               if (event.button !== 0 || !band.current || renaming === section.id) return;
               const { x } = pointerOf(event, band.current);

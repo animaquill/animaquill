@@ -73,6 +73,7 @@ import {
   markerMenu,
   useShowsSections,
 } from "./MarkersAndSections.tsx";
+import { holds } from "../workbench/hands.ts";
 import styles from "./TimelinePanel.module.css";
 import { ZoomBar } from "./ZoomBar.tsx";
 
@@ -460,6 +461,7 @@ function TrackHeader({
     <div
       className={styles.header}
       style={{ height: row.height }}
+      {...holds("track", row.id)}
       data-selected={(sound && selectedTrack === row.id) || undefined}
       data-effect-drop={effectOver || undefined}
       onDragEnter={onEffectOver}

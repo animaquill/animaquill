@@ -23,6 +23,7 @@ import { groupsOf } from "../turns.ts";
 import { questionOf } from "../wait/question.ts";
 import { useShownChat } from "../shown.ts";
 import { CarryLine } from "./CarryLine.tsx";
+import { SinceTag } from "./SinceTag.tsx";
 import { Completion } from "./Completion.tsx";
 import { HoldStrip } from "./HoldStrip.tsx";
 import styles from "./input.module.css";
@@ -422,7 +423,12 @@ export const InputArea = forwardRef<
         onDrop={(index) => chat.unqueue(index)}
       />
       <div className={styles.card} data-testid="chat-compose" ref={card}>
-        {project !== undefined && <CarryLine on={carrying} onToggle={toggleCarry} />}
+        {project !== undefined && (
+          <div className={styles.carries}>
+            <CarryLine on={carrying} onToggle={toggleCarry} />
+            <SinceTag />
+          </div>
+        )}
         {project !== undefined && id !== undefined && pictures.length > 0 && (
           <Attachments
             project={project}

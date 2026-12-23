@@ -6251,3 +6251,43 @@ describe("following the playhead", () => {
     });
   });
 });
+
+describe("what a drag holds, which AI waits for", () => {
+  const held = (editor: TimelineEditor) =>
+    editor.heldObjects.map(({ kind, id }) => `${kind} ${id}`);
+
+  it("is the clips it moves, from the first move until people let go or press Escape", async () => {
+    const { editor, addClip, at } = await setup();
+    addClip("a", 1, 2);
+    addClip("b", 5, 2);
+    editor.press(at(2));
+    expect(held(editor)).toEqual([]);
+    editor.drag(at(2.5));
+    editor.drag(at(3));
+    expect(held(editor)).toEqual(["clip a"]);
+    expect(editor.heldObjects[0]).toMatchObject({ timeline: "main" });
+    editor.release(at(3));
+    expect(held(editor)).toEqual([]);
+    editor.press(at(6));
+    editor.drag(at(6.5));
+    editor.drag(at(7));
+    expect(held(editor)).toEqual(["clip b"]);
+    editor.cancelDrag();
+    expect(held(editor)).toEqual([]);
+  });
+
+  it("is nothing while a box is drawn or the playhead moves", async () => {
+    const { editor, addClip, at } = await setup();
+    addClip("a", 1, 2);
+    editor.press(at(4));
+    editor.drag(at(3));
+    editor.drag(at(2));
+    expect(editor.preview?.marquee).toBeDefined();
+    expect(held(editor)).toEqual([]);
+    editor.release(at(2));
+    editor.press({ ...at(2), y: RULER_HEIGHT / 2 });
+    editor.drag({ ...at(3), y: RULER_HEIGHT / 2 });
+    expect(held(editor)).toEqual([]);
+    editor.release({ ...at(3), y: RULER_HEIGHT / 2 });
+  });
+});

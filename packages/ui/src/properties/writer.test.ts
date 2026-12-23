@@ -617,3 +617,18 @@ describe("automatic keys", () => {
     expect(value("transform.x")).toBeUndefined();
   });
 });
+
+describe("what is being turned, which AI waits for", () => {
+  it("is the clip, until it is written or taken back", async () => {
+    const { writer, value } = await setup();
+    expect(writer.heldObjects).toEqual([]);
+    writer.preview([write(10)]);
+    expect(writer.heldObjects).toEqual([{ kind: "clip", id: "c", timeline: "main" }]);
+    writer.cancel();
+    expect(writer.heldObjects).toEqual([]);
+    writer.preview([write(10)]);
+    writer.commit([write(20)]);
+    expect(writer.heldObjects).toEqual([]);
+    expect(value("transform.x")).toBe(20);
+  });
+});

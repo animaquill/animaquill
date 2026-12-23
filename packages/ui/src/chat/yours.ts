@@ -1,0 +1,165 @@
+import type { ProjectState } from "@animaquill/core";
+import { BUILT_IN_PROPERTIES } from "@animaquill/schema";
+import type { OtherChange, UntoldChange } from "@animaquill/tools";
+import type { TFunction } from "i18next";
+import { textOf } from "../properties/names.ts";
+import { fieldName } from "./change-line.ts";
+import { changeName } from "./objectName.ts";
+
+/**
+ * What people changed themselves, in the words of the chat: for the tag over the input box that
+ * goes with their next message, and for a change of AI that came upon one of theirs.
+ */
+
+/** Text from a project is text, whatever it looks like. */
+const asText = { interpolation: { escapeValue: false } } as const;
+
+const PROPERTY = "properties.";
+/** Groups whose parts are only letters, such as X and Y: those say nothing without the group. */
+const NAMED_BY_GROUP: ReadonlySet<string> = new Set(["position", "anchor"]);
+
+const groupOf = (field: string): string | undefined => {
+  if (!field.startsWith(PROPERTY)) return undefined;
+  const group = BUILT_IN_PROPERTIES[field.slice(PROPERTY.length)]?.group;
+  return group !== undefined && NAMED_BY_GROUP.has(group) ? group : undefined;
+};
+
+const groupName = (t: TFunction, group: string) => textOf(t, `property.group.${group}`, group);
+
+/** A field as people say it by itself: "位置 Y", "时长". */
+export function fieldWords(t: TFunction, field: string): string {
+  const group = groupOf(field);
+  const name = fieldName(t, field);
+  return group === undefined ? name : `${groupName(t, group)} ${name}`;
+}
+
+/** What of an object changed, in a word or two: "位置", "位置和时长", "位置等 3 项". */
+function fieldsWords(t: TFunction, fields: readonly string[]): string {
+  const names = [
+    ...new Set(
+      fields.map((field) => {
+        const group = groupOf(field);
+        return group === undefined ? fieldName(t, field) : groupName(t, group);
+      }),
+    ),
+  ];
+  const [first = "", second] = names;
+  if (second === undefined) return first;
+  return names.length === 2
+    ? t("chat.yours.two", { first, second, ...asText })
+    : t("chat.yours.more", { first, count: names.length, ...asText });
+}
+
+/** "片段「标题」", or the kind alone where the object has no name to tell. */
+function objectWords(
+  t: TFunction,
+  change: Pick<OtherChange, "kind" | "id" | "timeline" | "name">,
+  state: ProjectState | undefined,
+): string {
+  const name = changeName(t, change, state);
+  return `${t(`chat.kinds.${change.kind}`)}${name === undefined ? "" : `「${name}」`}`;
+}
+
+/** A number as people read it: with a minus sign, not a hyphen. */
+const shown = (value: string | undefined) =>
+  value === undefined || value === "none" ? undefined : value.replace(/^-(?=[\d.])/, "−");
+
+export interface YoursRow {
+  readonly key: string;
+  /** "片段「标题」". */
+  readonly object: string;
+  /** What became of it, or of its fields: "删了", "撤销了 AI 改的". */
+  readonly did?: string;
+  readonly fields: readonly {
+    readonly name: string;
+    readonly before?: string;
+    readonly after?: string;
+  }[];
+}
+
+/** One object people changed, as the list of the tag has it. */
+export function yoursRow(
+  t: TFunction,
+  change: UntoldChange,
+  state: ProjectState | undefined,
+): YoursRow {
+  const did = change.removed
+    ? t("chat.card.row.removed")
+    : change.added
+      ? t("chat.card.row.added")
+      : change.who === "undo" || change.who === "redo"
+        ? t(`chat.yours.${change.who}${change.of ? "Ai" : ""}`)
+        : undefined;
+  const known = new Map(change.values.map((value) => [value.path, value]));
+  const covered = (field: string) =>
+    [...known.keys()].some((path) => path === field || path.startsWith(`${field}.`)) ||
+    (field === "order" && known.has("position"));
+  const fields =
+    change.removed || change.added
+      ? []
+      : [
+          ...change.values.map(({ path, before, after, keys }) => {
+            const from = keys === undefined ? shown(before) : undefined;
+            const to = keys === undefined ? shown(after) : t("chat.yours.keys");
+            return {
+              name: path === "position" ? t("chat.yours.order") : fieldWords(t, path),
+              // Where a track or a section is among the others reads as words for AI only.
+              ...(from !== undefined && path !== "position" && { before: from }),
+              ...(to !== undefined && path !== "position" && { after: to }),
+            };
+          }),
+          ...change.fields
+            .filter((field) => !covered(field))
+            .map((field) => ({ name: fieldWords(t, field) })),
+          ...(change.lines ? [{ name: t("chat.card.row.lines", change.lines) }] : []),
+        ];
+  return {
+    key: `${change.who}\n${change.kind}\n${change.timeline ?? ""}\n${change.id}`,
+    object: objectWords(t, change, state),
+    ...(did !== undefined && { did }),
+    fields,
+  };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The objects a result says in its data, such as those of a conflict: what cannot be read is left out. */
+export function objectsIn(data: unknown): readonly Partial<OtherChange>[] {
+  return Array.isArray(data)
+    ? data.filter((each) => isRecord(each) && typeof each.id === "string" && "kind" in each)
+    : [];
+}
+
+/**
+ * Whose change one of AI came upon, and of what, as the line of the step says: "你刚改了「标题」的
+ * 位置，AI 重新看了一眼". Another conversation, the files of the folder and another window by what
+ * they are.
+ */
+export function conflictLine(t: TFunction, data: unknown): string {
+  const changes = objectsIn(data) as readonly OtherChange[];
+  const [first] = changes;
+  if (!first) return t("chat.yours.conflict");
+  const who = ["user", "undo", "redo"].includes(first.who)
+    ? t("chat.yours.you")
+    : first.who === "ai" && first.by
+      ? `「${first.by.name}」`
+      : t(`chat.yours.who.${first.who}`, { defaultValue: t("chat.yours.who.window") });
+  const object = first.name ? `「${first.name}」` : t(`chat.kinds.${first.kind}`);
+  const values = { who, object, count: changes.length, ...asText };
+  if (changes.length > 1) return t("chat.yours.conflictMany", values);
+  if (first.removed) return t("chat.yours.conflictRemoved", values);
+  const fields = Array.isArray(first.fields) ? first.fields : [];
+  return fields.length === 0
+    ? t("chat.yours.conflictObject", values)
+    : t("chat.yours.conflictField", { ...values, field: fieldsWords(t, fields) });
+}
+
+/** What people held for so long that AI went on without it: "你还拿着「标题」，AI 先没改". */
+export function busyLine(t: TFunction, data: unknown): string {
+  const [first] = objectsIn(data);
+  const object = first?.name
+    ? `「${first.name}」`
+    : t(`chat.kinds.${first?.kind ?? "clip"}`, { defaultValue: "" });
+  return t("chat.yours.busy", { object, ...asText });
+}

@@ -389,6 +389,7 @@ export const StepView = memo(function StepView({
           call={step.call}
           result={step.result}
           running={runningSince(step.call.id)}
+          waits={running?.tool?.id === step.call.id && running.tool.waits !== undefined}
           names={names}
         />
       );

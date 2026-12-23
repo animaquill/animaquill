@@ -1,5 +1,11 @@
 import type { FakeEndpoint } from "@animaquill/agent";
-import { ProblemSet, ProjectStore, withId, type UndoResult } from "@animaquill/core";
+import {
+  ProblemSet,
+  ProjectStore,
+  withId,
+  type ObjectRef,
+  type UndoResult,
+} from "@animaquill/core";
 import {
   memoryChatImages,
   memoryChats,
@@ -39,6 +45,7 @@ function setup(
     ask?: ChatSessionOptions["ask"];
     images?: ChatImageStore;
     tools?: ChatSessionOptions["tools"];
+    held?: ChatSessionOptions["held"];
   } = {},
 ) {
   const values = new Map<string, unknown>();
@@ -76,6 +83,7 @@ function setup(
     ...(where.memory && { memory: where.memory }),
     ...(where.images && { images: where.images }),
     ...(where.tools && { tools: where.tools }),
+    ...(where.held && { held: where.held }),
     // No title from a model unless a test asks for one: it would be one more request.
     ask: where.ask ?? (async () => ({ ok: false })),
   });
@@ -2238,5 +2246,136 @@ describe("messages between conversations, held to what people want (the security
       ]),
     );
     expect(entriesOf(chat, a ?? "").at(-1)).toMatchObject({ text: "等" });
+  });
+});
+
+describe("what people changed since AI last looked", () => {
+  const status = { name: "aq_project_status", args: {} };
+  const said = (entries: readonly { readonly role: string }[] | undefined) =>
+    (entries ?? []).flatMap((entry) =>
+      entry.role === "user" ? [(entry as { since?: string }).since] : [],
+    );
+  const entries = (chat: ChatSession) => chat.getSnapshot().conversation?.getSnapshot().entries;
+  const people = (store: ProjectStore, name: string, origin = "user") =>
+    store.execute({ type: "project.rename", params: { name } }, { origin });
+
+  it("shows over the input box, goes with the next message once, and stays with it", async () => {
+    const { chat, fake, first } = setup();
+    fake({ fake: [{ calls: [status] }, { calls: [rename("甲")] }, { text: "好" }] });
+    await chat.send("改名");
+    expect(chat.getSnapshot().since).toEqual([]);
+    people(first, "乙");
+    people(first, "丙");
+    await vi.waitFor(() => expect(chat.getSnapshot().since).toHaveLength(1));
+    expect(chat.getSnapshot().since[0]).toMatchObject({
+      who: "user",
+      kind: "project",
+      values: [{ path: "name", before: "甲", after: "丙" }],
+    });
+    fake({ fake: [{ text: "好" }] });
+    await chat.send("再来");
+    expect(chat.getSnapshot().since).toEqual([]);
+    const [none, since] = said(entries(chat));
+    expect(none).toBeUndefined();
+    expect(since).toMatch(/^\[From the editor, not the user's words: .*\]\n- the user changed/);
+    expect(since).toContain("name 甲→丙");
+    fake({ fake: [{ text: "好" }] });
+    await chat.send("还有");
+    expect(said(entries(chat))).toEqual([undefined, since, undefined]);
+  });
+
+  it("goes away where people change it back", async () => {
+    const { chat, fake, first } = setup();
+    fake({ fake: [{ calls: [status] }, { calls: [rename("甲")] }, { text: "好" }] });
+    await chat.send("改名");
+    people(first, "乙");
+    await vi.waitFor(() => expect(chat.getSnapshot().since).toHaveLength(1));
+    people(first, "甲");
+    await vi.waitFor(() => expect(chat.getSnapshot().since).toEqual([]));
+    fake({ fake: [{ text: "好" }] });
+    await chat.send("再来");
+    expect(said(entries(chat))).toEqual([undefined, undefined]);
+  });
+
+  it("goes without the values where people took them off, for that message only", async () => {
+    const { chat, fake, first } = setup();
+    fake({ fake: [{ calls: [status] }, { text: "好" }] });
+    await chat.send("看看");
+    people(first, "乙");
+    await vi.waitFor(() => expect(chat.getSnapshot().since).toHaveLength(1));
+    chat.setSinceBare(true);
+    expect(chat.getSnapshot().sinceBare).toBe(true);
+    fake({ fake: [{ text: "好" }] });
+    await chat.send("再来");
+    expect(chat.getSnapshot().sinceBare).toBe(false);
+    const [, since] = said(entries(chat));
+    expect(since).toContain("name");
+    expect(since).not.toContain("→");
+  });
+
+  it("still goes with its values after a reload, when the project counts its changes anew", async () => {
+    const chats = memoryChats();
+    const memory = windowMemory();
+    const { chat, fake, first } = setup({ chats, memory });
+    fake({ fake: [{ calls: [status] }, { calls: [rename("甲")] }, { text: "好" }] });
+    await chat.send("改名");
+    const id = chat.getSnapshot().id as string;
+    people(first, "乙");
+    // The window goes at once, before the chat looked.
+    await chat.flush();
+    const again = setup({ chats, memory });
+    const reopened = ProjectStore.fromUpdates([first.encodeState()]).store as ProjectStore;
+    again.open({ store: reopened, key: "p1" });
+    again.ai.add("deepseek", "DeepSeek");
+    await again.chat.open(id);
+    expect(again.chat.getSnapshot().since).toHaveLength(1);
+    people(reopened, "丙");
+    await vi.waitFor(() =>
+      expect(again.chat.getSnapshot().since[0]?.values).toEqual([
+        { path: "name", before: "甲", after: "丙" },
+      ]),
+    );
+    again.fake({ fake: [{ text: "好" }] });
+    await again.chat.send("再来");
+    expect(said(entries(again.chat)).at(-1)).toContain("name 甲→丙");
+  });
+
+  it("tells each conversation what the others did, by name, and only people's own over the box", async () => {
+    const { chat, fake, first } = setup({ ask: async () => ({ ok: true, text: "剪开场" }) });
+    fake({ fake: [{ calls: [status] }, { text: "好" }] });
+    const opening = (await chat.send("剪开场"))?.task as string;
+    const a = chat.getSnapshot().id;
+    await vi.waitFor(() =>
+      expect(chat.getSnapshot().runs.find((run) => run.id === a)?.title).toBe("剪开场"),
+    );
+    chat.newConversation();
+    fake({ fake: [{ calls: [status] }, { text: "好" }] });
+    await chat.send("配乐");
+    people(first, "乙", `ai:${opening}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(chat.getSnapshot().since).toEqual([]);
+    fake({ fake: [{ text: "好" }] });
+    await chat.send("接着");
+    expect(said(entries(chat)).at(-1)).toContain('- the conversation "剪开场" changed');
+  });
+
+  it("a change waits for what people hold, and says so; stopping the task ends it", async () => {
+    let holding: readonly ObjectRef[] = [{ kind: "project", id: "project" }];
+    const { chat, fake, first } = setup({ held: () => holding });
+    fake({ fake: [{ calls: [status] }, { calls: [rename("甲")] }, { text: "好" }] });
+    const sent = chat.send("改名");
+    const waits = () => chat.getSnapshot().conversation?.getSnapshot().running?.tool?.waits;
+    await vi.waitFor(() => expect(waits()).toMatchObject({ id: "project" }));
+    expect(first.getState().manifest.name).toBe("第一个");
+    holding = [];
+    await sent;
+    expect(first.getState().manifest.name).toBe("甲");
+    holding = [{ kind: "project", id: "project" }];
+    fake({ fake: [{ calls: [rename("乙")] }, { text: "好" }] });
+    const stopped = chat.send("再改");
+    await vi.waitFor(() => expect(waits()).toBeDefined());
+    chat.stop();
+    expect((await stopped)?.end).toBe("stopped");
+    expect(first.getState().manifest.name).toBe("甲");
   });
 });

@@ -49,6 +49,17 @@ describe("what a running turn says of itself (all the states RunState had)", () 
     expect(phaseOf(say, input({ live: "writing" })).text).toBe("正在写回答…");
   });
 
+  it("a tool that waits for people to let go of what it changes, by that object", () => {
+    const waits = (id: string) =>
+      phaseOf(say, input({ running: running({ tool: { ...tool("aq_edit"), waits: { id } } }) }));
+    expect(waits("clip_1")).toMatchObject({
+      kind: "hands",
+      text: "等你放手，再改「标题」",
+      tone: "accent",
+    });
+    expect(waits("clip_nameless").text).toBe("等你放手");
+  });
+
   it("a tool, by what it does now; a change by the object it changes, where it is named", () => {
     expect(phaseOf(say, input({ running: running({ tool: tool("aq_timeline_read") }) })).text).toBe(
       "正在读时间轴…",

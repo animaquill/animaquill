@@ -234,13 +234,18 @@ export const toolErrorCode = (result: ToolEntry): string | undefined =>
 /**
  * Why a change did not happen that is no failure, as people chose it: they asked for a plan first
  * (`plan-first`), they did not allow it, or one before it in the same answer, or the task stopped
- * while it waited for them. It shows as any other call, not red.
+ * while it waited for them; or it came upon what people or others had just changed, or people held
+ * what it changes, and AI looks again and goes on. It shows as any other call, not red.
  */
 export function heldWhy(
   result: ToolEntry | undefined,
-): "plan" | "declined" | "afterDeclined" | "stopped" | undefined {
+): "plan" | "declined" | "afterDeclined" | "stopped" | "conflict" | "busy" | undefined {
   if (result === undefined || result.ok) return undefined;
   const code = toolErrorCode(result);
+  // People see why where they were asked about it: the change they allowed did not happen.
+  if (result.data?.changedWhileAsked === true) return undefined;
+  if (code === "conflict" || result.data?.conflict !== undefined) return "conflict";
+  if (result.data?.busy !== undefined) return "busy";
   if (code === "plan-first") return "plan";
   if (result.data?.declined === true) return "declined";
   if (result.data?.afterDeclined === true) return "afterDeclined";

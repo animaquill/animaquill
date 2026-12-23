@@ -22,6 +22,7 @@ import {
 import type { KeyframeEditor, SelectedTuning } from "./editor.ts";
 import type { TangentMode } from "./handles.ts";
 import type { Shaking } from "./shaking.ts";
+import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./KeyPopups.module.css";
 
 const TANGENTS: readonly TangentMode[] = ["auto", "aligned", "broken"];
@@ -312,7 +313,7 @@ export function NoiseBubble({ keyframes, clip, spec, anchor, onClose }: NoiseBub
       className={styles.bubble}
     >
       {/* The focus starts here, not in a number: one Escape closes it, as it does the menu. */}
-      <div className={styles.noise} tabIndex={-1} data-autofocus>
+      <div className={styles.noise} tabIndex={-1} data-autofocus {...holdsProperties(clip)}>
         {field("amount", amountSpec)}
         {field("frequency", FREQUENCY_SPEC)}
         <Tip name={reroll} usage="">

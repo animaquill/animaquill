@@ -13,6 +13,7 @@ import {
   type ClipState,
   type ClipPropertyEdit,
   type CommandFailure,
+  type ObjectRef,
 } from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
@@ -319,6 +320,21 @@ export class PropertyWriter {
     const spec =
       specIn(this.#describe?.(clip)?.objects ?? objectsOf(clip), path) ?? BUILT_IN_PROPERTIES[path];
     return spec && valueWithout(state, clip, spec, toSeconds(clipStart(clip)));
+  }
+
+  /**
+   * What a drag shows values of that are not written yet, which AI waits for people to let go of:
+   * clips, tracks of sound and, for the master, the timeline.
+   */
+  get heldObjects(): readonly ObjectRef[] {
+    const timeline = this.#timeline.model?.id;
+    if (this.#dragged.size === 0 || timeline === undefined) return [];
+    return [...this.#dragged.keys()].map((id) => {
+      const owner = ownerOf(id);
+      if ("clip" in owner) return { kind: "clip", id: owner.clip, timeline };
+      if ("track" in owner) return { kind: "track", id: owner.track, timeline };
+      return { kind: "timeline", id: timeline };
+    });
   }
 
   /** Goes back to showing what was there before the drag. */

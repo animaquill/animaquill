@@ -17,6 +17,7 @@ import { PropertyRows } from "../properties/rows.ts";
 import { formatPan, formatVolume, parseVolume } from "../properties/sound-scale.ts";
 import type { Row } from "../timeline/model.ts";
 import { MASTER_LEFT, MASTER_RIGHT, type MixLevels } from "./levels.ts";
+import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./MixerPanel.module.css";
 import { useTrackName } from "./names.ts";
 import {
@@ -540,6 +541,7 @@ function Strip({ row, rows, painter, selected }: StripProps) {
       className={styles.strip}
       role="group"
       aria-label={name}
+      {...holdsProperties(clip)}
       data-selected={selected || undefined}
       {...drop}
     >
@@ -751,6 +753,7 @@ function MasterStrip({
       className={styles.master}
       role="group"
       aria-label={name}
+      {...holdsProperties(MASTER_CLIP)}
       data-selected={selected || undefined}
       {...drop}
     >

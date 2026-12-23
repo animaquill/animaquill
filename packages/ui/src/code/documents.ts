@@ -1,4 +1,4 @@
-import { entryOf, type ProjectStore, type CommandFailure } from "@animaquill/core";
+import { entryOf, type CommandFailure, type ObjectRef, type ProjectStore } from "@animaquill/core";
 import { Emitter } from "../workbench/emitter.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 
@@ -53,6 +53,9 @@ export interface CodeQuestions {
   overwrite(path: string): Promise<"overwrite" | "theirs" | undefined>;
 }
 
+/** How long after a key people count as typing, see `CodeDocuments.heldObjects`. */
+const TYPING_MS = 2000;
+
 const NOTHING_OPEN: CodeSnapshot = { documents: [], active: undefined, reveal: undefined };
 
 /** What can be aimed at. A project can say anything, also in what it reports about itself. */
@@ -75,6 +78,8 @@ export class CodeDocuments {
   #snapshot = NOTHING_OPEN;
   #request = 0;
   #moving = false;
+  /** Where people typed last, and when. */
+  #typed: { readonly path: string; readonly at: number } | undefined;
   #lines: SelectedLines | undefined;
   #pointed: SelectedLines | undefined;
   readonly #linesEmitter = new Emitter();
@@ -211,10 +216,23 @@ export class CodeDocuments {
     if (this.#find(path) && this.#snapshot.active !== path) this.#set({ active: path });
   }
 
+  /**
+   * The file people type in right now, which AI waits a moment for: a draft can wait for hours to
+   * be saved, and what AI changes meanwhile comes up as a conflict of the tab.
+   */
+  get heldObjects(): readonly ObjectRef[] {
+    const typed = this.#typed;
+    if (!typed || Date.now() - typed.at > TYPING_MS) return [];
+    const document = this.#find(typed.path);
+    if (!document || document.text === this.#fileOf(typed.path)) return [];
+    return [{ kind: "file", id: typed.path }];
+  }
+
   /** People typed. This comes from the editor, which has the text already. */
   edit(path: string, text: string): void {
     const document = this.#find(path);
     if (!document || document.text === text) return;
+    this.#typed = { path, at: Date.now() };
     this.#replace(path, (current) => ({ ...current, text }));
     // People can type their way out of a conflict, or undo all the way back.
     if (document.conflict) this.#followProject();

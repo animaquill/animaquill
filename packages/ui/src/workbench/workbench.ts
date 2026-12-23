@@ -34,14 +34,7 @@ import { isSameHash } from "@animaquill/media";
 import type { SceneStatus } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
-import {
-  TOOLSET_VERSION,
-  createToolset,
-  mcpListHash,
-  parseAddress,
-  type BridgeWaiting,
-  type ToolHost,
-} from "@animaquill/tools";
+import { TOOLSET_VERSION, createToolset, mcpListHash, parseAddress, type BridgeWaiting, type ToolHost, type AiName } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import type { FrameShot } from "../chat/attachments.ts";
 import { proposedIn } from "../chat/conversations.ts";
@@ -146,6 +139,7 @@ import { keptByOf, tellTakenBack } from "./undo-text.ts";
 import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
 import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
+import { Hands } from "./hands.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -221,6 +215,8 @@ export class Workbench {
   readonly sceneHandles: SceneHandles;
   /** The handles on the picture of the preview. */
   readonly overlay: OverlayEditor;
+  /** What people hold right now, which AI waits for. */
+  readonly hands: Hands;
   readonly input: InputMode;
   readonly media: MediaLibrary;
   readonly sounds: MadeSounds;
@@ -462,6 +458,11 @@ export class Workbench {
       {
         beforeOpen: (key) => this.#beforeOpen(key),
         startingFiles: () => this.startingFiles(),
+        // For the other windows, which know neither the conversations nor the AI tools of this one.
+        authorOf: (origin) => {
+          const by = this.#aiNamed(origin);
+          return by && { name: by.name, ...(by.kind && { kind: by.kind }) };
+        },
       },
     );
     this.registrations = new SceneRegistrations(host.caches);
@@ -643,10 +644,8 @@ export class Workbench {
       // The other tabs of this browser that have the project open.
       ...(host.agentPost && { post: host.agentPost }),
       // An AI tool on this computer, by its name, for what others changed.
-      whoIs: (origin) => {
-        const batch = this.tools.batchOf(origin);
-        return batch && { id: origin, name: toolName(this.t, batch.client) };
-      },
+      whoIs: (origin) => this.#aiNamed(origin),
+      held: () => this.hands.held(),
       memory: host.windowMemory,
       images: host.chatImages,
       shoot: (signal) => this.#shootFrame(signal),
@@ -883,6 +882,14 @@ export class Workbench {
           frame: 0,
         }),
     });
+    this.hands = new Hands(
+      [
+        () => this.timeline.heldObjects,
+        () => this.properties.heldObjects,
+        () => this.code.heldObjects,
+      ],
+      () => this.timeline.model?.id,
+    );
     this.overlay = new OverlayEditor({
       session: this.session,
       timeline: this.timeline,
@@ -1818,10 +1825,8 @@ export class Workbench {
           registered: (revision) => this.registrations.problemsOf(revision),
         }),
         // A conversation of the chat by its name, for what others changed.
-        whoIs: (origin) => {
-          const chat = origin.startsWith("ai:") ? this.chat.chatOfTask(origin.slice(3)) : undefined;
-          return chat && { id: chat.id, name: chat.title };
-        },
+        whoIs: (origin) => this.#aiNamed(origin),
+        held: () => this.hands.held(),
         look: (request, signal) => looks.look(request, true, signal),
         listen: (request, signal) => this.listens.listen(request, signal),
       },
@@ -2787,6 +2792,18 @@ export class Workbench {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.attention.set(false);
     });
+  }
+
+  /** The conversation of the chat, or the AI tool on this computer, that an origin of AI is of. */
+  #aiNamed(origin: string): AiName | undefined {
+    if (!origin.startsWith("ai:")) return undefined;
+    const chat = this.chat.chatOfTask(origin.slice("ai:".length));
+    if (chat) return chat.title ? { id: chat.id, name: chat.title, kind: "chat" } : undefined;
+    const tool = this.#toolSessions?.whoIs(origin);
+    if (tool) return tool;
+    // One of before a reload, as the record of its changes has it.
+    const batch = this.tools.batchOf(origin);
+    return batch && { id: origin, name: toolName(this.t, batch.client), kind: "tool" };
   }
 
   /** What a task of a conversation does now, as the line of its work says it. */

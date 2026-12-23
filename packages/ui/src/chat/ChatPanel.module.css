@@ -151,6 +151,11 @@
   text-overflow: ellipsis;
 }
 
+/* Why a change did not happen is a sentence: read whole, also in a narrow chat. */
+.tool[data-state="held"] .toolName {
+  white-space: normal;
+}
+
 .toolArgs {
   flex: 1 1 0;
   min-width: 0;

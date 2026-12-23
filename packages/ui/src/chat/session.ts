@@ -34,6 +34,7 @@ import {
   type ProjectState,
   type ProjectStore,
   type ManyUndoResult,
+  type ObjectRef,
   type StaticInputs,
   type UndoResult,
 } from "@animaquill/core";
@@ -46,6 +47,8 @@ import {
   builtinPacks,
   choosePack,
   createToolset,
+  tellSince,
+  untoldOf,
   usePack,
   type ListenAnswer,
   type ListenRequest,
@@ -57,6 +60,8 @@ import {
   type ApproveRequest,
   type SelectionFacts,
   type ToolHost,
+  type UntoldChange,
+  type UntoldSource,
   type AgentCard,
   type AgentDirectory,
   type SendOutcome,
@@ -193,6 +198,13 @@ export interface ChatSnapshot {
    * `UserEntry.plan`. Each conversation has its own; a new one starts without.
    */
   readonly planFirst: boolean;
+  /**
+   * What people changed since AI was last told, in the conversation shown: it goes with the next
+   * message, see `tellSince`. Empty where AI knows of no project yet.
+   */
+  readonly since: readonly UntoldChange[];
+  /** Its next message says only what they changed, without the values. */
+  readonly sinceBare: boolean;
   /**
    * Changes AI wants to make in the conversation shown that wait for people to allow them ("AI
    * 改项目前先问我"), oldest first: the first of a task is the card under it. Never kept: after a
@@ -331,6 +343,8 @@ export interface ChatSessionOptions {
     cards(): readonly AgentCard[];
     deliver(id: string, mail: Mail): SendOutcome;
   };
+  /** What people hold in the editor right now, which a change of AI waits for. */
+  readonly held?: () => readonly ObjectRef[];
   /** What a conversation does now, in the words of the chat, while a task of it runs. */
   readonly doing?: (conversation: Conversation) => string | undefined;
   /**
@@ -384,6 +398,35 @@ const TITLE_TIMEOUT_MS = 20_000;
 /** Where the window keeps which conversation of a project it had open. */
 const openKey = (project: string) => `chat.open\n${project}`;
 
+/** Where the window keeps what people changed that a conversation was not told yet, see `#noteSince`. */
+const sinceKey = (project: string, chat: string) => `chat.since\n${project}\n${chat}`;
+/** How long the project rests before the chat looks what people changed. */
+const SINCE_DELAY_MS = 200;
+/** What people did themselves, of what others changed. */
+const YOURS: ReadonlySet<string> = new Set(["user", "undo", "redo"]);
+
+/** What `#noteSince` kept, as far as it can be read. */
+function sinceFrom(
+  kept: string | undefined,
+): { readonly at: string; readonly changes: readonly UntoldChange[] } | undefined {
+  if (!kept) return undefined;
+  try {
+    const { at, changes } = JSON.parse(kept) as Record<string, unknown>;
+    if (typeof at !== "string" || !Array.isArray(changes)) return undefined;
+    const fits = changes.every(
+      (each: Partial<UntoldChange> | null) =>
+        typeof each?.who === "string" &&
+        typeof each.kind === "string" &&
+        typeof each.id === "string" &&
+        Array.isArray(each.fields) &&
+        Array.isArray(each.values),
+    );
+    return fits ? { at, changes: changes as UntoldChange[] } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the model is asked for the title of a conversation: words to the AI, in English. */
 export const titlePrompt = (text: string): string =>
   "Write a title of at most 8 words for a conversation that begins with the message below, in the " +
@@ -425,6 +468,8 @@ interface RunFields {
   readonly repick: readonly string[];
   readonly queued: readonly Queued[];
   readonly planFirst: boolean;
+  readonly since: readonly UntoldChange[];
+  readonly sinceBare: boolean;
   readonly hold: ChatHold | undefined;
   readonly marked: ReadonlySet<string>;
   readonly mail: readonly Mail[];
@@ -506,6 +551,8 @@ const NO_FIELDS: RunFields = {
   repick: [],
   queued: [],
   planFirst: false,
+  since: [],
+  sinceBare: false,
   hold: undefined,
   marked: new Set(),
   mail: [],
@@ -628,6 +675,76 @@ export class ChatSession {
   /** A conversation of the window, by its id; the one shown without one. */
   #runOf(chat?: string): Run | undefined {
     return chat === undefined ? this.#shown : this.#runs.get(chat);
+  }
+
+  #stopSince = () => {};
+  #sinceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** What `untoldOf` needs for a conversation, on the project it is of while that is open. */
+  #sourceOf(run: Run): UntoldSource | undefined {
+    const project = this.#project;
+    if (!project || project.key !== run.project) return undefined;
+    const { caller } = run;
+    return {
+      store: project.store,
+      caller,
+      own: (origin) => caller.own.has(origin),
+      whoIs: this.#whoIs(run),
+    };
+  }
+
+  /** Another conversation of the window by its name, or an AI tool on this computer. */
+  #whoIs(run: Run): NonNullable<ToolHost["whoIs"]> {
+    return (origin) => {
+      const chat = origin.startsWith("ai:") ? this.chatOfTask(origin.slice(3)) : undefined;
+      if (chat) {
+        return chat.id === run.id ? undefined : { id: chat.id, name: chat.title, kind: "chat" };
+      }
+      return this.#options.whoIs?.(origin);
+    };
+  }
+
+  /** Looks what people changed once the project rests, for all conversations of the window. */
+  #lookSoon(): void {
+    clearTimeout(this.#sinceTimer);
+    this.#sinceTimer = setTimeout(() => {
+      for (const run of this.#runs.values()) this.#noteSince(run);
+    }, SINCE_DELAY_MS);
+  }
+
+  /**
+   * What others changed since a conversation was told last: shown over the input box as far as
+   * people did it, and kept with the window, so that after a reload, when the revisions of the
+   * project are new, the next message still says it with its values.
+   */
+  #noteSince(run: Run): void {
+    const source = this.#sourceOf(run);
+    if (!source || (run.caller.lastCall === undefined && run.caller.toldAt === undefined)) return;
+    const { changes } = untoldOf(source);
+    this.#options.memory?.write(
+      sinceKey(run.project as string, run.id),
+      changes.length > 0 ? JSON.stringify({ at: source.store.revisionId, changes }) : "",
+    );
+    const yours = changes.filter(({ who }) => YOURS.has(who));
+    if (JSON.stringify(yours) === JSON.stringify(run.fields.since)) return;
+    this.#update(run, { since: yours });
+  }
+
+  /** What goes with a message sent now of what others changed: said once, see `tellSince`. */
+  #tellSince(run: Run): string | undefined {
+    const source = this.#sourceOf(run);
+    const text = source && tellSince(source, run.fields.sinceBare);
+    if (run.fields.sinceBare || run.fields.since.length > 0) {
+      this.#update(run, { since: [], sinceBare: false });
+    }
+    this.#lookSoon();
+    return text;
+  }
+
+  /** Whether the next message of the conversation shown says the values of what people changed. */
+  setSinceBare(bare: boolean): void {
+    const run = this.#shown;
+    if (run && run.fields.sinceBare !== bare) this.#update(run, { sinceBare: bare });
   }
 
   /** The conversation of the window a task is of; the one shown where none of them has it. */
@@ -754,6 +871,8 @@ export class ChatSession {
     }
     this.#shown = undefined;
     this.#project = project;
+    this.#stopSince();
+    if (project) this.#stopSince = project.store.subscribe(() => this.#lookSoon());
     if (project && this.#options.post) this.#enter(this.#options.post, project.key);
     // A new conversation this window had open, with words in its input box, is that one again.
     const kept = project && this.#options.memory?.read(openKey(project.key));
@@ -831,6 +950,14 @@ export class ChatSession {
     show = true,
   ): Run {
     const tools = caller === undefined ? new CallerState() : CallerState.from(caller);
+    if (this.#project && id !== undefined && tools.lastCall !== undefined) {
+      const { store, key } = this.#project;
+      const told = sinceFrom(this.#options.memory?.read(sinceKey(key, id)));
+      const known = (revision: string) => store.revisionOf(revision) !== undefined;
+      // Opened again: its revisions say nothing of before, what the window kept does.
+      if (told) tools.carry(store, told.changes, known(told.at) ? told.at : undefined);
+      else if (!known(tools.lastCall)) tools.carry(store, []);
+    }
     const conversation = new Conversation({
       entries,
       // Each answer of the model is one: a change that fails holds back the rest of it.
@@ -872,6 +999,7 @@ export class ChatSession {
           else void this.#room?.done(read).catch(() => {});
         });
         if (run !== this.#shown && this.#runs.get(run.id) === run) run.unseen = true;
+        this.#lookSoon();
       }
       if (this.#runs.get(run.id) === run) this.#refresh();
     });
@@ -932,6 +1060,7 @@ export class ChatSession {
     run.fields = { ...run.fields, paused: this.#pausedOf(run) };
     if (show) this.#show(run);
     else this.#refresh();
+    this.#noteSince(run);
     return run;
   }
 
@@ -1073,12 +1202,10 @@ export class ChatSession {
         taskStart: () => this.#started.get(task),
         ...(listen && { listen: (request: ListenRequest) => listen(request, signal) }),
         agents: this.#agentsOf(run),
-        // Another conversation of the window by its name, or an AI tool on this computer.
-        whoIs: (origin) => {
-          const chat = origin.startsWith("ai:") ? this.chatOfTask(origin.slice(3)) : undefined;
-          if (chat) return chat.id === run.id ? undefined : { id: chat.id, name: chat.title };
-          return this.#options.whoIs?.(origin);
-        },
+        whoIs: this.#whoIs(run),
+        ...(this.#options.held && { held: this.#options.held }),
+        // The line of its work says that it waits for people to let go.
+        waiting: (objects) => conversation.setWaits(objects?.[0]),
       },
       caller,
       use.texts,
@@ -1217,6 +1344,7 @@ export class ChatSession {
 
   /** Writes what any conversation of the window waits to write. */
   async flush(): Promise<void> {
+    for (const run of this.#runs.values()) this.#noteSince(run);
     await Promise.all([...this.#runs.values()].map((run) => this.#flushRun(run)));
   }
 
@@ -1847,7 +1975,12 @@ export class ChatSession {
       const now = this.#modelOf(run);
       if (now) this.#update(run, { model: now.ref });
     }
-    const outcome = await conversation.send(text, target, images, shown, marked);
+    // Worked out as it goes, a queued one too: what people changed while the task before it ran.
+    const since = conversation.running ? undefined : this.#tellSince(run);
+    const outcome = await conversation.send(text, target, images, shown, {
+      ...marked,
+      ...(since !== undefined && { since }),
+    });
     // It did not start, as another task started first: words of another wait again.
     if (outcome === undefined && marked.from) putBack();
     if (outcome?.end === "failed" && project !== undefined) {

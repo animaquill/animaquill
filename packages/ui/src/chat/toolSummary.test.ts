@@ -136,7 +136,15 @@ describe("the line of a call of a tool", () => {
     );
     expect(heldWhy(result({}, false, "error stopped: x"))).toBe("stopped");
     expect(heldWhy(result({}, false, "error plan-first: x"))).toBe("plan");
-    expect(heldWhy(result({}, false, "error conflict: x"))).toBeUndefined();
+    // Somebody changed or held what AI was about to change: it looks again, and nothing failed.
+    expect(heldWhy(result({}, false, "error conflict: x"))).toBe("conflict");
+    expect(heldWhy(result({ busy: [] }, false, "error busy: x"))).toBe("busy");
+    // A conversation that is busy is something else.
+    expect(heldWhy(result({}, false, "error busy: x"))).toBeUndefined();
+    // People allowed it and it did not happen: that they are told as it is.
+    expect(
+      heldWhy(result({ changedWhileAsked: true }, false, "error conflict: x")),
+    ).toBeUndefined();
     expect(heldWhy(result({ declined: true }, true, "done"))).toBeUndefined();
   });
 });

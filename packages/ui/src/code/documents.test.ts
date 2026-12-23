@@ -396,4 +396,22 @@ describe("open files", () => {
     expect(code.getSnapshot().documents).toEqual([]);
     expect(closedRemoved).not.toHaveBeenCalled();
   });
+
+  it("hold a file while people type in it, which AI waits for, and not once they rest or saved", async () => {
+    vi.useFakeTimers();
+    try {
+      code.open(PATH);
+      expect(code.heldObjects).toEqual([]);
+      code.edit(PATH, "mine");
+      expect(code.heldObjects).toEqual([{ kind: "file", id: PATH }]);
+      vi.advanceTimersByTime(3000);
+      expect(code.heldObjects).toEqual([]);
+      code.edit(PATH, "mine too");
+      expect(code.heldObjects).toHaveLength(1);
+      expect(await code.saveAll()).toBe(true);
+      expect(code.heldObjects).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

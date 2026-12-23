@@ -31,6 +31,7 @@ import type { KeyedObject } from "./editor.ts";
 import { NoiseBubble } from "./KeyPopups.tsx";
 import { firstLaneBelow, type Lane } from "./lanes.ts";
 import { extendMenuGroup } from "./shaking.ts";
+import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./LaneRows.module.css";
 
 /** Where a value comes from, which is not the same as what it is. */
@@ -445,6 +446,7 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
       style={{ top: lane.top, height: lane.height }}
       {...(isProperty && box
         ? {
+            ...holdsProperties(box.id),
             onFocusCapture: () => properties.noteProperty(box.id, node.spec),
             onPointerDownCapture: () => properties.noteProperty(box.id, node.spec),
           }

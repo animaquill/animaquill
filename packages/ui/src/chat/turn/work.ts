@@ -26,6 +26,7 @@ export interface Phase {
     | "compacting"
     | "retry"
     | "approve"
+    | "hands"
     | "look"
     | "lookWaits"
     | "tool"
@@ -82,9 +83,10 @@ function editedName(args: Readonly<Record<string, unknown>>, names: Names): stri
 
 /**
  * What a running turn does now, in one line: summing up the earlier conversation, waiting to try
- * again after a busy service, waiting for people to allow a change, looking at frames (or waiting
- * for people to stop playing, to export, to come back), running a tool, or the model waited on,
- * thinking, writing; quiet for a minute where nothing comes and no tool runs.
+ * again after a busy service, waiting for people to allow a change or to let go of what it changes,
+ * looking at frames (or waiting for people to stop playing, to export, to come back), running a
+ * tool, or the model waited on, thinking, writing; quiet for a minute where nothing comes and no
+ * tool runs.
  */
 export function phaseOf(say: Say, input: PhaseInput): Phase {
   const { running, look, now } = input;
@@ -111,6 +113,11 @@ export function phaseOf(say: Say, input: PhaseInput): Phase {
   if (input.approving !== undefined) {
     const text = say("chat.phase.approve", { count: input.approving });
     return { kind: "approve", text, said: text, tone: "accent" };
+  }
+  if (tool?.waits) {
+    const name = input.names.object(tool.waits.id, tool.waits.timeline);
+    const text = name ? say("chat.phase.handsNamed", { name }) : say("chat.phase.hands");
+    return { kind: "hands", text, said: text, tone: "accent" };
   }
   if (tool?.name === LOOK_TOOL) {
     if (look.kind === "rendering") {

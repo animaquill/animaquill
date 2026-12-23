@@ -102,21 +102,33 @@ const withAlphaOf = (rgb: string, alpha: string) => `${rgb}${alpha}`;
  * through not at all, so how much a color shows through stays as it was. Picking shows right away,
  * and becomes one step when the picker says it is done.
  */
-function ColorControl({ row, label, readOnly, onPreview, onCommit }: ControlProps) {
+function ColorControl({ row, label, readOnly, onPreview, onCommit, onCancel }: ControlProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const value = typeof row.value === "string" ? row.value.toLowerCase() : undefined;
   const alpha = value?.length === 9 ? value.slice(7) : "";
   const commit = useRef(onCommit);
+  const cancel = useRef(onCancel);
+  /** The picker shows a color that is not written yet. */
+  const picking = useRef(false);
   useLayoutEffect(() => {
     commit.current = onCommit;
+    cancel.current = onCancel;
   });
   useEffect(() => {
     const element = input.current;
     if (!element) return;
-    const done = () => commit.current(withAlphaOf(element.value, element.dataset.alpha ?? ""));
+    const done = () => {
+      picking.current = false;
+      commit.current(withAlphaOf(element.value, element.dataset.alpha ?? ""));
+    };
     element.addEventListener("change", done);
-    return () => element.removeEventListener("change", done);
+    return () => {
+      element.removeEventListener("change", done);
+      // Gone while it was open, as when another clip was selected: what it showed goes too.
+      if (picking.current) cancel.current();
+      picking.current = false;
+    };
   }, []);
   return (
     <span className={styles.color} data-tried={row.tried || undefined}>
@@ -129,7 +141,10 @@ function ColorControl({ row, label, readOnly, onPreview, onCommit }: ControlProp
         data-alpha={alpha}
         value={value?.slice(0, 7) ?? "#000000"}
         // React calls every move of the picker a change. The real one comes from `useEffect`.
-        onChange={(event) => onPreview(withAlphaOf(event.target.value, alpha))}
+        onChange={(event) => {
+          picking.current = true;
+          onPreview(withAlphaOf(event.target.value, alpha));
+        }}
       />
       <span className={styles.colorText} title={value}>
         {value ?? t("property.automatic")}

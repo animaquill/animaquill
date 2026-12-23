@@ -17,6 +17,7 @@ import {
   type AgentCard,
   type AgentDirectory,
   type SendOutcome,
+  type AiName,
 } from "@animaquill/tools";
 
 /**
@@ -26,7 +27,8 @@ import {
  * keeps changing, a new one after ten minutes without, each an origin of its own that people take
  * back as a whole: `ai:mcp-` with the session, this start of the page and the batch, so that a
  * batch after a reload, or after the relay changed, is never one of before. Calls go one after the
- * other, as the editor has one compositor, and only on the project they are for. A change that
+ * other, as the editor has one compositor, and only on the project they are for; one that waits for
+ * people to let go of something lets those of the other sessions by. A change that
  * comes again under the same id, as after the relay changed, gets the answer it got and is not made
  * twice; one this page has no record of is not made at all, as it may have been made by a page that
  * is gone.
@@ -42,7 +44,14 @@ const KEPT_BYTES = 4 * 1024 * 1024;
 /** What the tools need of the editor, as the assistant in the browser has it too. */
 export type EditorToolParts = Pick<
   ToolHost,
-  "selection" | "problems" | "describe" | "problemInputs" | "ranNow" | "scenesOff" | "whoIs"
+  | "selection"
+  | "problems"
+  | "describe"
+  | "problemInputs"
+  | "ranNow"
+  | "scenesOff"
+  | "whoIs"
+  | "held"
 > & {
   readonly look?: (request: LookRequest, signal: AbortSignal) => Promise<LookAnswer>;
   readonly listen?: (request: ListenRequest, signal: AbortSignal) => Promise<ListenAnswer>;
@@ -109,6 +118,8 @@ interface SessionState {
   answer: string;
   /** What stops the call that runs. */
   signal: AbortSignal | undefined;
+  /** Lets the calls of the other sessions run beside the one that runs, which only waits. */
+  letOn: (() => void) | undefined;
 }
 
 const failed = (text: string): BridgeResult => ({ text, isError: true });
@@ -133,6 +144,8 @@ export class BridgeExecutor {
   /** This start of the page, in the origins of its batches. */
   readonly #start: string;
   #queue: Promise<unknown> = Promise.resolve();
+  /** The last call of each session, which its next one waits for whatever the queue does. */
+  readonly #lastOf = new Map<string, Promise<unknown>>();
 
   constructor(options: BridgeExecutorOptions) {
     this.#options = options;
@@ -151,6 +164,15 @@ export class BridgeExecutor {
     return state && this.#originOf(session, state.batch);
   }
 
+  /** The AI tool that changes the project as an origin, where one on this page does or did. */
+  whoIs(origin: Origin): AiName | undefined {
+    for (const [session, { client }] of this.#sessions) {
+      if (!origin.startsWith(aiTask(`mcp-${session}-${this.#start}-`))) continue;
+      return { id: `mcp:${session}`, name: nameOf(client), kind: "tool" };
+    }
+    return undefined;
+  }
+
   /** Runs a call, or gives what it gave before. */
   run(call: BridgeCall): Promise<BridgeResult> {
     const running = this.#running.get(call.call);
@@ -158,18 +180,32 @@ export class BridgeExecutor {
     const kept = this.#answers.get(call.call);
     if (kept) return Promise.resolve(kept.result);
     const controller = new AbortController();
-    const result = this.#queue
-      .then(() => this.#run(call, controller.signal))
-      .catch((error: unknown) =>
-        failed(`error failed: the editor could not run the call: ${(error as Error).message}`),
-      )
+    let letOn = () => {};
+    const waits = new Promise<void>((resolve) => {
+      letOn = resolve;
+    });
+    /** Its turn among all calls, which comes once the one before it of the same session is done. */
+    const turn = () => {
+      const ran = this.#queue
+        .then(() => this.#run(call, controller.signal, letOn))
+        .catch((error: unknown) =>
+          failed(`error failed: the editor could not run the call: ${(error as Error).message}`),
+        );
+      this.#queue = Promise.race([ran, waits]);
+      return ran;
+    };
+    const before = this.#lastOf.get(call.session);
+    const result = (before ? before.then(turn) : turn())
       .then((done) => {
         if (WRITE_TOOLS.has(call.tool)) this.#keep(call.call, done);
         return done;
       })
-      .finally(() => this.#running.delete(call.call));
+      .finally(() => {
+        this.#running.delete(call.call);
+        if (this.#lastOf.get(call.session) === result) this.#lastOf.delete(call.session);
+      });
     this.#running.set(call.call, { controller, result });
-    this.#queue = result;
+    this.#lastOf.set(call.session, result);
     return result;
   }
 
@@ -219,6 +255,7 @@ export class BridgeExecutor {
       start: undefined,
       answer: call.answer,
       signal: undefined,
+      letOn: undefined,
       tools: [],
     };
     const host: ToolHost = {
@@ -232,7 +269,13 @@ export class BridgeExecutor {
       ...(parts.problemInputs && { problemInputs: parts.problemInputs }),
       ...(parts.ranNow && { ranNow: parts.ranNow }),
       ...(parts.scenesOff && { scenesOff: parts.scenesOff }),
-      ...(parts.whoIs && { whoIs: parts.whoIs }),
+      // Another AI tool, or a conversation of the chat, by its name.
+      whoIs: (origin) => this.whoIs(origin) ?? parts.whoIs?.(origin),
+      ...(parts.held && { held: parts.held }),
+      // While people hold what it changes, the calls of the other sessions go on.
+      waiting: (objects) => {
+        if (objects) state.letOn?.();
+      },
       ...(this.#options.agents && {
         agents: this.#options.agents(`mcp:${call.session}`, () => nameOf(state.client)),
       }),
@@ -259,7 +302,7 @@ export class BridgeExecutor {
     return state;
   }
 
-  async #run(call: BridgeCall, signal: AbortSignal): Promise<BridgeResult> {
+  async #run(call: BridgeCall, signal: AbortSignal, letOn: () => void): Promise<BridgeResult> {
     const store = this.#options.store();
     if (!store || signal.aborted) {
       return failed(
@@ -297,11 +340,13 @@ export class BridgeExecutor {
       }
     }
     session.signal = signal;
+    session.letOn = letOn;
     let result: ToolResult;
     try {
       result = await tool.run(call.args);
     } finally {
       session.signal = undefined;
+      session.letOn = undefined;
     }
     if (writes && !result.isError) {
       session.lastWrite = now;
