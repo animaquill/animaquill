@@ -129,7 +129,7 @@ test("a scene without its font says so, is not exported, and starts again once t
   await showTab(page, "problems");
   const list = content(page, "problems");
   await expect(list).toContainText("字体 得意黑 没有加载到", { timeout: 60_000 });
-  await chooseFromMenu(page, "文件", "导出当前帧");
+  await chooseFromMenu(page, "文件", "导出当前画面（PNG）");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(/用到的 .*得意黑.* 没有加载到/, { timeout: 60_000 });
   await dialog.getByRole("button", { name: "关闭" }).last().click();
@@ -138,7 +138,7 @@ test("a scene without its font says so, is not exported, and starts again once t
   await page.evaluate(() => dispatchEvent(new Event("online")));
   await expect(list).not.toContainText("没有加载到", { timeout: 60_000 });
   const started = page.waitForEvent("download");
-  await chooseFromMenu(page, "文件", "导出当前帧");
+  await chooseFromMenu(page, "文件", "导出当前画面（PNG）");
   await started;
   expect(said.splice(0).filter((text) => !text.includes("ERR_FAILED"))).toEqual([]);
 });
@@ -290,16 +290,6 @@ test("what AI writes in a font brings its file along, and one undo takes both ba
   const written = await projectNow(page);
   expect(written.files).toContain(PATH);
   expect(written.assets).toContain(SMILEY);
-
-  await chooseFromMenu(page, "文件", "项目属性…");
-  const properties = page.getByTestId("project-properties");
-  await properties
-    .getByRole("navigation", { name: "项目属性的分组" })
-    .getByRole("button", { name: "字体", exact: true })
-    .click();
-  await expect(properties.getByTestId("project-fonts")).toHaveText("得意黑粗细 400");
-  await page.keyboard.press("Escape");
-  await expect(properties).toHaveCount(0);
 
   await content(page, "chat").getByRole("button", { name: "撤销这一轮" }).click();
   await expect

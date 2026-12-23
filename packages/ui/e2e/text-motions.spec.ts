@@ -123,7 +123,7 @@ const seenAt = async (page: Page, second: number, frame: number): Promise<Seen> 
 
 async function still(page: Page): Promise<Buffer> {
   const download = page.waitForEvent("download");
-  await chooseFromMenu(page, "文件", "导出当前帧");
+  await chooseFromMenu(page, "文件", "导出当前画面（PNG）");
   return readFile(await (await download).path());
 }
 

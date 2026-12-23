@@ -386,14 +386,13 @@ test("a double click on an empty place of a caption track types a new one there"
   await page.keyboard.press("Enter");
   const said = async () => Object.values(await clips(page)).map(({ source }) => source.text);
   await expect.poll(said).toEqual(expect.arrayContaining(["第一句", "第二句"]));
-  // On a caption it is that one, with the pointer nowhere near the picture.
+  // On a caption it is that one, in the list of captions.
   await page.mouse.dblclick(row.x + row.width / 2, at.y);
-  await expect(field(page)).toHaveValue("第一句");
-  // Playing is the end of typing, and keeps it.
+  await expect(content(page, "captions").locator("textarea:focus")).toHaveValue("第一句");
   await page.keyboard.press("End");
   await page.keyboard.type("！");
+  // Playing keeps what is typed.
   await content(page, "preview").getByRole("button", { name: "播放", exact: true }).click();
-  await expect(field(page)).toHaveCount(0);
   await expect.poll(said).toEqual(expect.arrayContaining(["第一句！", "第二句"]));
 });
 

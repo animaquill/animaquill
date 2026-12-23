@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { chromium, type Download, type Frame, type Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, Input } from "mediabunny";
@@ -69,7 +70,7 @@ const bytesOf = async (download: Download): Promise<Buffer> => readFile(await do
 
 async function exportFrame(page: Page): Promise<Buffer> {
   const download = page.waitForEvent("download");
-  await chooseFromMenu(page, "文件", "导出当前帧");
+  await chooseFromMenu(page, "文件", "导出当前画面（PNG）");
   return bytesOf(await download);
 }
 
@@ -436,14 +437,14 @@ test("a text without its font is in the default one, no still is made, and it co
   ]);
   await goTo(page, "0:01/00");
   const byDefault = await settled(page);
-  await chooseFromMenu(page, "文件", "导出当前帧");
+  await chooseFromMenu(page, "文件", "导出当前画面（PNG）");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("用的字体“得意黑”没有取到", { timeout: 60_000 });
   await dialog.getByRole("button", { name: "关闭" }).last().click();
 
   await page.unroute(/\/fonts\/smiley-sans@/);
   const started = page.waitForEvent("download");
-  await chooseFromMenu(page, "文件", "导出当前帧");
+  await chooseFromMenu(page, "文件", "导出当前画面（PNG）");
   await started;
   // The preview asks again a while after it failed, with the next picture it draws.
   await expect
@@ -473,12 +474,6 @@ test("nothing shows, and nothing breaks, while there is no font at all", async (
 });
 
 test("a title and captions are in a video as they are in the preview", async ({ page }) => {
-  // The dialog of the browser for where to save cannot be answered here.
-  await page.addInitScript(() => {
-    const pick = async () =>
-      (await navigator.storage.getDirectory()).getFileHandle("chosen-video", { create: true });
-    Object.assign(window, { showSaveFilePicker: pick });
-  });
   await page.reload();
   await expect(tab(page, "preview")).toBeVisible();
   await addTrack(page, "words", "video");
@@ -509,23 +504,12 @@ test("a title and captions are in a video as they are in the preview", async ({ 
   const png = await exportFrame(page);
   expect((await look(page, png)).difference).toBeLessThanOrEqual(2);
 
-  await chooseFromMenu(page, "文件", "导出视频…");
+  await chooseFromMenu(page, "文件", "导出…");
   const dialog = page.getByRole("dialog");
   await expect(dialog).not.toContainText("字幕不会出现在视频里");
+  const download = page.waitForEvent("download", { timeout: 120_000 });
   await dialog.getByRole("button", { name: "导出", exact: true }).click();
-  await expect(page.getByRole("status").getByText("已导出“chosen-video”")).toBeVisible({
-    timeout: 120_000,
-  });
-  const saved = await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const written = await (await root.getFileHandle("chosen-video")).getFile();
-    return new Promise<string>((done) => {
-      const reader = new FileReader();
-      reader.addEventListener("load", () => done(String(reader.result).split(",")[1] ?? ""));
-      reader.readAsDataURL(written);
-    });
-  });
-  const file = Buffer.from(saved, "base64");
+  const file = readFileSync(await (await download).path());
   const input = new Input({ source: new BufferSource(file), formats: ALL_FORMATS });
   const { fps } = await page.evaluate(
     () =>
