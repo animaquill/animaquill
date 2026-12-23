@@ -65,11 +65,9 @@ test("howto/scene-code: the files of a scene work together as they stand there",
   const scene = await openKit(page, files["index.html"] ?? "", {
     params: HEADLINE?.manifest?.params ?? [],
     values: { "param.text": "Chapter 2" },
-    files: {
-      "scenes/test/main.js": files["main.js"] ?? "",
-      // The sample project has this one already.
-      "code/animate.js": "export const ease = (t) => t * t * (3 - 2 * t);",
-    },
+    files: Object.fromEntries(
+      Object.entries(files).map(([name, text]) => [`scenes/test/${name}`, text]),
+    ),
   });
   const line = () =>
     scene.read(() => {
@@ -79,6 +77,6 @@ test("howto/scene-code: the files of a scene work together as they stand there",
   await scene.seek(45);
   expect(await line()).toBe("Chapter 2 1");
   await scene.seek(15);
-  expect(await line()).toBe("Chapter 2 0.5");
+  expect(await line()).toBe("Chapter 2 0.9");
   expect(await problemsOf(scene)).toEqual([]);
 });
