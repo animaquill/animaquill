@@ -37,11 +37,7 @@
               {
                 "type": "object",
                 "properties": {
-                  "asset": {
-                    "type": "string",
-                    "maxLength": 64,
-                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
-                  }
+                  "asset": { "$ref": "#/$defs/__schema0" }
                 },
                 "required": ["asset"],
                 "additionalProperties": false
@@ -62,12 +58,14 @@
     "tags": {
       "maxItems": 30,
       "type": "array",
-      "items": { "$ref": "#/$defs/__schema0" }
-    }
+      "items": { "$ref": "#/$defs/__schema1" }
+    },
+    "template": { "$ref": "#/$defs/__schema0" }
   },
   "required": ["name", "entry", "runtime"],
   "additionalProperties": false,
   "$defs": {
-    "__schema0": { "type": "string", "minLength": 1, "maxLength": 40 }
+    "__schema0": { "type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+    "__schema1": { "type": "string", "minLength": 1, "maxLength": 40 }
   }
 }

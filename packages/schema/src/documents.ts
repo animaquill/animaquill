@@ -257,7 +257,14 @@ const scriptManifest = {
 };
 
 /** scenes/<id>/scene.json */
-export const SceneManifest = z.strictObject(scriptManifest);
+export const SceneManifest = z.strictObject({
+  ...scriptManifest,
+  /**
+   * The template of the editor it was made from, by its id: the editor then offers to give it the
+   * look of another. Nothing it shows depends on this.
+   */
+  template: Id.optional(),
+});
 
 /** sounds/<id>/sound.json: code that makes sound, the way a scene makes pictures. */
 export const SoundManifest = z.strictObject({

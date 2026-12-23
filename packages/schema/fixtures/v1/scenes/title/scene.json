@@ -14,5 +14,6 @@
       "default": "plain",
       "options": ["plain", "outlined"]
     }
-  ]
+  ],
+  "template": "title-hero"
 }

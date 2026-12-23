@@ -233,6 +233,8 @@ function operationsSchema(texts: TextTable): Node {
     return branchOf(op, { ...(rehome(branch) as Node), additionalProperties: false }, texts);
   });
   const defs = rehome(generated.$defs ?? {}) as Record<string, Node>;
+  // Which template it is from: scene.add with `template` says so by itself.
+  if (defs.SceneManifest) withoutParam(defs.SceneManifest, ["template"]);
   return {
     type: "array",
     description: textOf(texts, "tools.aq_edit.params.operations"),
