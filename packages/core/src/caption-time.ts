@@ -101,6 +101,35 @@ export function aroundRoom(clip: ClipState, at: Rational, length: Rational): Mom
   return isAfter ? (moment) => add(beside(moment), length) : beside;
 }
 
+/** Whether an edit left too little of a caption to keep: one that was that short already stays. */
+export function isCaptionGone(was: Rational, length: Rational, least: Rational): boolean {
+  return compare(length, was) < 0 && (compare(length, ZERO) <= 0 || compare(length, least) < 0);
+}
+
+/**
+ * Where a caption goes when a stretch of `length` is put into the timeline at `at`, as `openRoom`
+ * does it: for showing it before it is written.
+ */
+export function captionWithRoom(clip: ClipState, at: Rational, length: Rational): WarpedCaption {
+  if (compare(clipEnd(clip), at) <= 0) return warpCaption(clip, (moment) => moment);
+  if (compare(clipStart(clip), at) >= 0) return warpCaption(clip, (moment) => add(moment, length));
+  return warpCaption(clip, aroundRoom(clip, at, length));
+}
+
+/**
+ * Where a caption goes when a stretch is taken out of the timeline, as `closeRoom` does it, or
+ * nothing when less than `least`, a frame, is left of it: for showing it before it is written.
+ */
+export function captionWithoutSpan(
+  clip: ClipState,
+  gap: Span,
+  least: Rational,
+): WarpedCaption | undefined {
+  const warped = warpCaption(clip, takingOut([gap]));
+  const { from, to } = warped.span;
+  return isCaptionGone(parseTime(clip.duration), subtract(to, from), least) ? undefined : warped;
+}
+
 /**
  * Where the moments of a caption across a stretch go that it cannot be in: all of it goes to the
  * side that it is on for longer, or before it when both are as long.

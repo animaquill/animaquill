@@ -119,6 +119,7 @@ import {
   cutAt,
   freeShift,
   openGapCall,
+  shiftedCaptions,
   splitCall,
   transitionCall,
   type ClipCopy,
@@ -3960,8 +3961,10 @@ export class TimelineEditor implements TouchTarget {
         return { kind, row: row?.id, start: from, end: to, label };
       });
       const aside = new Set<string>();
-      const shift =
-        plan.mode === "insert" ? { shift: { at: from, by: to - from, rows, aside } } : {};
+      const opened = { at: from, by: to - from, rows, aside };
+      const room = { from: plan.at, to: add(plan.at, plan.duration) };
+      const captions = () => shiftedCaptions(model, opened, room, "opens");
+      const shift = plan.mode === "insert" ? { shift: { ...opened, captions: captions() } } : {};
       this.#preview = {
         adding,
         covered,
@@ -5175,7 +5178,8 @@ export class TimelineEditor implements TouchTarget {
     for (const clip of preview.held?.clips.keys() ?? []) clips.add(clip);
     if (preview.transition) clips.add(preview.transition.clip);
     if (preview.shift) {
-      const { at, rows, aside } = preview.shift;
+      const { at, rows, aside, captions } = preview.shift;
+      for (const clip of captions.keys()) clips.add(clip);
       for (const [id, box] of model.boxes) {
         const row = model.rowOfClip.get(id);
         if (row && rows.has(row.id) && !aside.has(id) && box.end > at) clips.add(id);

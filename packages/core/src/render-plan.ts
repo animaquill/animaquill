@@ -751,6 +751,10 @@ export interface HeldClip {
   readonly offset?: string;
   /** Its speed while that changes, null for its own. Without it, the one it has. */
   readonly time?: ClipTime | null;
+  /** What it says while that changes, as a caption whose words move. Without it, its own. */
+  readonly source?: ClipState["source"];
+  /** It would be gone: nothing of it shows. */
+  readonly gone?: boolean;
 }
 
 /** A timeline with some of its clips where a drag holds them, see `HeldClip`. */
@@ -760,7 +764,7 @@ function withHeld(
   held: ReadonlyMap<string, HeldClip>,
 ): TimelineState {
   const clips = { ...timeline.clips };
-  for (const [id, { start, duration, offset, time }] of held) {
+  for (const [id, { start, duration, offset, time, source, gone }] of held) {
     const clip = entryOf(timeline.clips, id);
     if (!clip) continue;
     const { offset: _offset, time: was, sourceEnd, ...rest } = clip;
@@ -771,6 +775,8 @@ function withHeld(
       duration,
       ...(offset !== undefined && { offset }),
       ...(now && { time: now }),
+      ...(source && { source }),
+      ...(gone && { hidden: true }),
     };
     // Another speed takes what it shows along, and with it where that ends.
     const goesOn =

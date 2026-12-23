@@ -1,6 +1,7 @@
 import {
   ProjectStore,
   clipEnd,
+  clipStart,
   effectsOf,
   orderedTracks,
   type ClipState,
@@ -5754,6 +5755,126 @@ describe("inserting and ripple trims", () => {
     expect(editor.preview?.clips?.get("b")).toMatchObject({ start: 6, end: 7 });
     editor.release(edge(at(7), 2));
     expect([clip("b").start, clip("b").duration, clip("b").offset]).toEqual(["6", "1", "1"]);
+  });
+
+  describe("captions while it is dragged", () => {
+    /** Captions of 2, 2, 1/2 and 3 seconds from 1 on, with words, over clips from 0 to 4 and 4 to 8. */
+    const withCaptions = async () => {
+      const context = await setup();
+      const { store, addClip, main, editor } = context;
+      const run = (type: string, params: object) => {
+        const result = store.execute({ type, params: { timeline: "main", ...params } });
+        if (!result.ok) throw new Error(result.error.code);
+      };
+      run("track.add", { id: "words", kind: "caption" });
+      addClip("a", 0, 4);
+      addClip("b", 4, 4);
+      const lines = { one: ["1", "2"], two: ["3", "2"], three: ["5", "0.5"], four: ["5.5", "3"] };
+      for (const [id, [start, duration]] of Object.entries(lines)) {
+        const words = [
+          { text: "天", time: "0" },
+          { text: "空", time: "0.25" },
+        ];
+        const source = { kind: "text", text: "天空", words };
+        run("clip.add", { id, track: "words", start, duration, source });
+      }
+      editor.toggleSnapping();
+      const written = () =>
+        Object.fromEntries(
+          Object.keys(lines).flatMap((id) => {
+            const found = main().clips[id];
+            if (!found) return [];
+            return [[id, [toSeconds(clipStart(found)), toSeconds(clipEnd(found))]]];
+          }),
+        );
+      /** Where the timeline shows them, as its painter places them. */
+      const shown = () => {
+        const shift = editor.preview?.shift;
+        if (!shift) throw new Error("nothing moves");
+        return Object.fromEntries(
+          Object.entries(written()).flatMap(([id, [start = 0, end = 0]]) => {
+            if (shift.captions.has(id)) {
+              const caption = shift.captions.get(id);
+              return caption ? [[id, [caption.start, caption.end]]] : [];
+            }
+            const by = start >= shift.at - 1e-9 ? shift.by : 0;
+            return [[id, [start + by, end + by]]];
+          }),
+        );
+      };
+      return { ...context, written, shown };
+    };
+
+    /** The place of each, to a frame of rounding that no eye sees. */
+    const rounded = (places: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(places).map(([id, place]) => [
+          id,
+          (place as number[]).map((seconds) => Math.round(seconds * 1e6) / 1e6),
+        ]),
+      );
+
+    it.each([
+      ["the end, shorter", 4, -2, 2.5],
+      ["the end, longer", 4, -2, 6],
+      ["the end, longer than the clip there", 4, -2, 9],
+      ["the start, later, over all of a caption", 4, 2, 5.6],
+    ])("shows them where a ripple trim puts them: %s", async (_, from, by, to) => {
+      const { editor, at, shown, written, main } = await withCaptions();
+      const before = written();
+      editor.setTool("ripple");
+      editor.press(edge(at(from), by));
+      editor.drag(edge(at((from + to) / 2), by));
+      editor.drag(edge(at(to), by));
+      const preview = rounded(shown());
+      const held = new Map(editor.preview?.held?.clips);
+      editor.release(edge(at(to), by));
+      expect(written()).not.toEqual(before);
+      expect(preview).toEqual(rounded(written()));
+      // And so does the picture, down to the words.
+      for (const [id, { gone, start, duration, source }] of held) {
+        const now = main().clips[id];
+        expect(gone === true).toBe(now === undefined);
+        if (now)
+          expect({ start, duration }).toMatchObject({ start: now.start, duration: now.duration });
+        if (now && source) expect(source).toEqual(now.source);
+      }
+    });
+
+    it("keeps one whole where something goes in, on the side it is on for longer", async () => {
+      const { editor, at, shown, written, addClip, store } = await withCaptions();
+      addClip("c", 9, 1);
+      for (const to of [3.4, 4.6]) {
+        const before = written();
+        editor.press(at(9.5));
+        editor.drag({ ...at(to), shift: true });
+        editor.drag({ ...at(to + 0.5), shift: true });
+        const preview = rounded(shown());
+        // Those that go are held, for AI to wait.
+        expect(editor.heldObjects.map(({ id }) => id)).toEqual(
+          expect.arrayContaining(["two", "three", "four"]),
+        );
+        editor.release({ ...at(to + 0.5), shift: true });
+        expect(written()).not.toEqual(before);
+        expect(preview).toEqual(rounded(written()));
+        store.undo();
+      }
+    });
+
+    it("shows the same for a file that is dropped in", async () => {
+      const { editor, at, shown, written, store } = await withCaptions();
+      const info = { duration: "2", hasAudio: false };
+      const asset = { path: "assets/film", name: "影片", kind: "video", info };
+      store.execute({ type: "asset.add", params: { id: "film", asset } });
+      editor.toggleInserting();
+      const pick = { kind: "asset", id: "film" } as const;
+      editor.showDrop(at(3.5), [pick]);
+      const preview = rounded(shown());
+      editor.showDrop(undefined);
+      editor.addMedia(pick, editor.dropPlaceAt(at(3.5)));
+      expect(preview).toEqual(rounded(written()));
+      expect(preview).toMatchObject({ one: [1, 3], two: [5.5, 7] });
+    });
   });
 
   it("snaps with the tool, and back where it came from is no change", async () => {

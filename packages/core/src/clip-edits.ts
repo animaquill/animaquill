@@ -42,7 +42,13 @@ import {
   timeOf,
   withoutUntil,
 } from "./clip-time.ts";
-import { besideSpan, isCaption, type MomentMap, warpCaption } from "./caption-time.ts";
+import {
+  besideSpan,
+  isCaption,
+  isCaptionGone,
+  type MomentMap,
+  warpCaption,
+} from "./caption-time.ts";
 import { deepEqual } from "./patch.ts";
 import { divideText, type Said, type TextCut } from "./text/divide.ts";
 
@@ -512,7 +518,7 @@ export function moveCaption(
   const length = subtract(span.to, span.from);
   const was = parseTime(clip.duration);
   const resized = compare(length, was) !== 0;
-  if (compare(length, was) < 0 && (compare(length, ZERO) <= 0 || compare(length, least) < 0)) {
+  if (isCaptionGone(was, length, least)) {
     removeClips(draft, timeline, [clip.id]);
     return "removed";
   }

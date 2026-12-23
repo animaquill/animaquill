@@ -64,7 +64,12 @@ export {
   type Handles,
 } from "./curve.ts";
 export { subtitlesOf } from "./caption-edits.ts";
-export { isCaption } from "./caption-time.ts";
+export {
+  captionWithoutSpan,
+  captionWithRoom,
+  isCaption,
+  type WarpedCaption,
+} from "./caption-time.ts";
 export {
   sameLook,
   TEXT_LENGTH,

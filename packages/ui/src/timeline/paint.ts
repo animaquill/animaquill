@@ -458,7 +458,8 @@ export class TimelinePainter extends StagePainter {
 
   /**
    * Where a clip would be while an insert or a ripple trim is dragged: later or earlier from the
-   * moment on, in two parts when time goes in across it. Undefined when it stays.
+   * moment on, in two parts when time goes in across it, or as a caption goes, which can be
+   * nowhere. Undefined when it stays.
    */
   #shiftedParts(
     box: ClipBox,
@@ -466,7 +467,11 @@ export class TimelinePainter extends StagePainter {
   ): readonly { readonly start: number; readonly end: number }[] | undefined {
     const shift = this.#editor.preview?.shift;
     if (!shift || !shift.rows.has(row.id) || shift.aside.has(box.id)) return undefined;
-    const { at, by } = shift;
+    const { at, by, captions } = shift;
+    if (captions.has(box.id)) {
+      const caption = captions.get(box.id);
+      return caption ? [caption] : [];
+    }
     if (box.start >= at - TOUCHING) return [{ start: box.start + by, end: box.end + by }];
     if (by > 0 && box.end > at + TOUCHING) {
       return [

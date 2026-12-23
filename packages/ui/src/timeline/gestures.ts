@@ -1,14 +1,18 @@
 import {
+  captionWithoutSpan,
+  captionWithRoom,
   clipEnd,
   clipFileOf,
   clipOffset,
   clipStart,
+  isCaption,
   longestJoin,
   takenAt,
   timelineLength,
   type ClipState,
   type CommandCall,
   type HeldClip,
+  type WarpedCaption,
   type WholeJoin,
   type ProjectState,
   type ClockRange,
@@ -86,17 +90,26 @@ export interface CoveredSpan {
   readonly to: number;
 }
 
+/** Where an edit that is dragged would take a caption, in seconds and exactly. */
+export interface ShiftedCaption {
+  readonly start: number;
+  readonly end: number;
+  readonly warped: WarpedCaption;
+}
+
 /**
  * Time that an edit puts in or takes out while it is dragged: on the rows that take part, clips from
  * `at` on show `by` seconds later (earlier for less than zero), apart from those `aside`, which the
  * edit puts somewhere itself. Putting time in cuts what is across `at`, which shows as two parts,
- * with a line at `at` across the rows.
+ * with a line at `at` across the rows. Captions are never cut: those the edit reaches into are in
+ * `captions`, with where they go, or undefined for one that goes away.
  */
 export interface PreviewShift {
   readonly at: number;
   readonly by: number;
   readonly rows: ReadonlySet<string>;
   readonly aside: ReadonlySet<string>;
+  readonly captions: ReadonlyMap<string, ShiftedCaption | undefined>;
 }
 
 /** An area of the timeline: seconds across, pixels from the top of the first row down. */
@@ -273,6 +286,41 @@ export function openGapCall(
     rippleTracks,
   };
   return [{ type: "timeline.openGap", params }];
+}
+
+/**
+ * Where captions go that time is put into or taken out of, for `PreviewShift`: by the same rules as
+ * when it is written. Those before and after it are not in there, as they go as other clips do.
+ */
+export function shiftedCaptions(
+  model: TimelineModel,
+  { rows, aside }: Pick<PreviewShift, "rows" | "aside">,
+  { from, to }: { readonly from: Rational; readonly to: Rational },
+  edit: "opens" | "closes",
+): PreviewShift["captions"] {
+  const captions = new Map<string, ShiftedCaption | undefined>();
+  const length = subtract(to, from);
+  if (compare(length, ZERO) <= 0) return captions;
+  const start = toSeconds(from);
+  const end = edit === "opens" ? start : toSeconds(to);
+  const least = frameTime(1, model.rate);
+  for (const row of model.rows) {
+    if (row.track.kind !== "caption" || !rows.has(row.id)) continue;
+    forEachBetween(row, start, end + TOUCHING, ({ id, clip }) => {
+      if (aside.has(id) || !isCaption(model.state, clip)) return;
+      const warped =
+        edit === "opens"
+          ? captionWithRoom(clip, from, length)
+          : captionWithoutSpan(clip, { from, to }, least);
+      const shown = warped && {
+        start: toSeconds(warped.span.from),
+        end: toSeconds(warped.span.to),
+        warped,
+      };
+      captions.set(id, shown);
+    });
+  }
+  return captions;
 }
 
 /** A press is a click until the pointer has moved this far, so that a click never moves a clip. */
@@ -558,13 +606,24 @@ export class MoveGesture implements Gesture {
     }
   }
 
-  /** Room for copies that go in, from the first of them to the end of the last. */
-  #roomFor(delta: Rational): CommandCall[] {
+  /** From where the first of the clips lands to where the last ends, exactly. */
+  #landed(delta: Rational): { readonly from: Rational; readonly to: Rational } {
     const starts = this.#moving.map(({ box }) => add(clipStart(box.clip), delta));
     const ends = this.#moving.map(({ box }) => add(clipEnd(box.clip), delta));
     const from = starts.reduce((a, b) => (compare(a, b) <= 0 ? a : b));
     const to = ends.reduce((a, b) => (compare(a, b) >= 0 ? a : b));
+    return { from, to };
+  }
+
+  /** Room for copies that go in, from the first of them to the end of the last. */
+  #roomFor(delta: Rational): CommandCall[] {
+    const { from, to } = this.#landed(delta);
     return openGapCall(this.#host.model, from, to, this.#host.rippleTracks());
+  }
+
+  #shiftFrom(landing: Landing, shift: Omit<PreviewShift, "captions">): PreviewShift {
+    const span = this.#landed(subtract(landing.exact(), clipStart(this.#grabbed.clip)));
+    return { ...shift, captions: shiftedCaptions(this.#host.model, shift, span, "opens") };
   }
 
   cancel(): void {
@@ -691,7 +750,9 @@ export class MoveGesture implements Gesture {
     }
     const copying = this.#copying ? { copying: true } : {};
     const aside = this.#copying ? new Set<string>() : this.#ids;
-    const shift = this.#inserting ? { shift: { at: first, by: last - first, rows, aside } } : {};
+    const shift = this.#inserting
+      ? { shift: this.#shiftFrom(landing, { at: first, by: last - first, rows, aside }) }
+      : {};
     const beside = besides.size > 0 ? { besides: [...besides.values()] } : {};
     const { rate } = this.#host.model;
     const start = framesIn(clipStart(this.#grabbed.clip), rate);
@@ -852,14 +913,15 @@ export class TrimGesture implements Gesture {
       clips.set(box.id, { row, ...this.#trimmed(box, by) });
     }
     const exactBy = subtract(this.#landing.exact(), this.#exactEdge());
+    const shift = this.#ripple ? this.#shiftAfter(seconds, exactBy) : undefined;
     const { model } = this.#host;
     const before = subtract(clipEnd(this.#box.clip), clipStart(this.#box.clip));
     const length = this.#edge === "end" ? add(before, exactBy) : subtract(before, exactBy);
     this.#host.setPreview({
       clips,
-      ...this.#shiftAfter(seconds),
+      ...(shift && { shift }),
       ...lineOf(this.#landing),
-      ...(this.#ripple && { held: this.#held(exactBy) }),
+      ...(shift && { held: this.#held(exactBy, shift) }),
       delta: {
         // How much longer it gets, at either edge.
         frames: framesIn(subtract(length, before), model.rate),
@@ -876,7 +938,7 @@ export class TrimGesture implements Gesture {
    * along with them where it shows at the edit or did, at the last frame of a clip whose end is
    * trimmed, or the first of one whose start is.
    */
-  #held(by: Rational): HeldPreview {
+  #held(by: Rational, { captions }: PreviewShift): HeldPreview {
     const { model } = this.#host;
     const trimmed = [{ box: this.#box, row: this.#row }, ...this.#partners];
     const clips = new Map<string, HeldClip>();
@@ -901,6 +963,14 @@ export class TrimGesture implements Gesture {
     // What follows goes along by as much as the clips get longer, and at the start that is less
     // for more.
     const along = this.#edge === "end" ? by : subtract(ZERO, by);
+    for (const [id, caption] of captions) {
+      const { clip } = model.boxes.get(id) as ClipBox;
+      const { from, to } = caption?.warped.span ?? { from: clipStart(clip), to: clipEnd(clip) };
+      clips.set(id, {
+        ...timing(from, to, clipOffset(clip)),
+        ...(caption ? { source: caption.warped.source(clip.source) } : { gone: true }),
+      });
+    }
     const rows = new Set([...rippleRows(this.#host), ...trimmed.map(({ row }) => row.id)]);
     const at = this.#exactEdge();
     const shift = toSeconds(along);
@@ -928,15 +998,24 @@ export class TrimGesture implements Gesture {
     return { start: box.start + by, end: box.end };
   }
 
-  /** What follows the edge in a ripple trim, moving along with it. */
-  #shiftAfter(seconds: number): Pick<Preview, "shift"> {
-    if (!this.#ripple) return {};
+  /** What follows the edge in a ripple trim, moving along with it: `exactly` as far as the edge. */
+  #shiftAfter(seconds: number, exactly: Rational): PreviewShift {
     const edge = this.#box[this.#edge];
     const by = this.#edge === "end" ? seconds - edge : edge - seconds;
     const trimmed = [{ box: this.#box, row: this.#row }, ...this.#partners];
     const rows = new Set([...rippleRows(this.#host), ...trimmed.map(({ row }) => row.id)]);
     const aside = new Set(trimmed.map(({ box }) => box.id));
-    return { shift: { at: edge, by, rows, aside } };
+    const shift = { at: edge, by, rows, aside };
+    // Longer puts time in at the edge. Shorter takes it out: before the end, or after the start.
+    const at = this.#exactEdge();
+    const longer = this.#edge === "end" ? exactly : subtract(ZERO, exactly);
+    const opens = compare(longer, ZERO) >= 0;
+    const span =
+      this.#edge === "end" && !opens
+        ? { from: add(at, longer), to: at }
+        : { from: at, to: opens ? add(at, longer) : subtract(at, longer) };
+    const { model } = this.#host;
+    return { ...shift, captions: shiftedCaptions(model, shift, span, opens ? "opens" : "closes") };
   }
 
   end(pointer: Pointer): void {
