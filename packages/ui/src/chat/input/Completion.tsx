@@ -11,8 +11,6 @@ export interface CompletionOption {
   readonly label: string;
   /** What it does, after its name, quieter: a command's words, how many more. */
   readonly note?: string | undefined;
-  /** Why it cannot be chosen now, which it says instead of its note. */
-  readonly why?: string | undefined;
 }
 
 export interface CompletionGroup {
@@ -129,7 +127,6 @@ export function Completion(props: {
                     id={optionId(props.id, index)}
                     role="option"
                     aria-selected={index === props.active}
-                    aria-disabled={option.why !== undefined || undefined}
                     className={styles.completeOption}
                     data-testid="chat-complete-option"
                     data-kind={option.kind}
@@ -144,9 +141,7 @@ export function Completion(props: {
                       <span className={styles.completeIcon} aria-hidden />
                     )}
                     <span className={styles.completeLabel}>{option.label}</span>
-                    {(option.why ?? option.note) && (
-                      <span className={styles.completeNote}>{option.why ?? option.note}</span>
-                    )}
+                    {option.note && <span className={styles.completeNote}>{option.note}</span>}
                   </div>
                 );
               })}

@@ -36,6 +36,7 @@ import {
   type ModelApi,
   type ModelConfig,
   type ModelField,
+  type ModelList,
   type ModelRef,
   type ModelValues,
   type AiSettingsReading,
@@ -46,7 +47,6 @@ import {
   type ServiceKind,
   type ServiceSecret,
   type SendWith,
-  type ShotSide,
 } from "@animaquill/agent";
 import {
   MODEL_CATALOG_MAX_AGE_MS,
@@ -58,10 +58,12 @@ import {
   type CatalogEntry,
   type KeyStore,
   type ModelCatalog,
+  type ServiceReach,
   type SettingsStore,
   type WorkCache,
 } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
+import { blocksBrowsers, fetchOf } from "./reach.ts";
 
 const SETTINGS_KEY = "ai";
 /**
@@ -190,16 +192,29 @@ export interface CatalogOptions {
   /** This device's copy of the open catalog of models. */
   readonly cache?: WorkCache | undefined;
   readonly fetch?: typeof fetch | undefined;
+  /** Another way to services than from the page, see `ServiceReach`. */
+  readonly reach?: ServiceReach | undefined;
 }
 
 /** Where this device keeps its copy of the open catalog of models, see `WorkCache`. */
 const CATALOG_CACHE_KEY = "ai.model-catalog";
+
+/**
+ * What connecting a service came to, see `AiSettingsStore.connect`: it is set up; its key works and
+ * people pick its models from these, as none it starts with is there; or why not.
+ */
+export type Connected =
+  | { readonly state: "ok"; readonly id: string }
+  | { readonly state: "choose"; readonly models: readonly ListedModel[] }
+  | { readonly state: "failed"; readonly failure: ServiceFailure };
 
 /** Where the test of one model of a service is kept, see `AiSettingsSnapshot.tests`. */
 export const testKey = (service: string, model: string) => `${service}\n${model}`;
 
 const newServiceId = () =>
   `service-${[...crypto.getRandomValues(new Uint32Array(2))].map((n) => n.toString(36)).join("")}`;
+
+const idOnly = (id: string): ListedModel => ({ id });
 
 const byName = (a: ListedModel, b: ListedModel) =>
   (a.name ?? a.id).localeCompare(b.name ?? b.id, undefined, { numeric: true, sensitivity: "base" });
@@ -508,6 +523,7 @@ export class AiSettingsStore {
       id: model,
     };
     const settings: ModelValues = { ...values, ...(headers && { headers }) };
+    const send = fetchOf(this.#reach, { kind: service.kind, baseUrl });
     return {
       service: service.kind,
       protocol: config?.api ?? protocolOf(service) ?? kind.protocol,
@@ -515,7 +531,22 @@ export class AiSettingsStore {
       model,
       catalog: kind.catalog,
       ...(Object.keys(settings).length > 0 && { settings }),
+      ...(send && { fetch: send }),
     };
+  }
+
+  /** Whether the editor has another way to services than from the page: it runs on this computer. */
+  get reaches(): boolean {
+    return this.#reach !== undefined;
+  }
+
+  /** Whether nothing of a service can be had here: it answers no page, and there is no other way. */
+  isBlocked(service: Pick<ServiceConfig, "kind" | "baseUrl">): boolean {
+    return this.#reach === undefined && blocksBrowsers(service);
+  }
+
+  get #reach(): ServiceReach | undefined {
+    return this.#catalogOptions?.reach;
   }
 
   serviceOf(id: string | undefined): ServiceConfig | undefined {
@@ -532,7 +563,6 @@ export class AiSettingsStore {
   #adopt(settings: AiSettings): void {
     // What the settings leave out is off: a field that went away takes its value with it.
     const {
-      showHiddenPacks: _shown,
       favorites: _favorites,
       packFor: _chosen,
       reasoningFor: _reasoning,
@@ -569,7 +599,6 @@ export class AiSettingsStore {
       favorites,
       reasoningFor,
       packFor,
-      showHiddenPacks,
       maxToolCalls,
       autoTitle,
       expandThinking,
@@ -589,7 +618,6 @@ export class AiSettingsStore {
       ...(favorites && favorites.length > 0 && { favorites }),
       ...(reasoningFor && { reasoningFor }),
       ...(packFor && { packFor }),
-      ...(showHiddenPacks && { showHiddenPacks }),
       maxToolCalls,
       autoTitle,
       expandThinking,
@@ -718,6 +746,8 @@ export class AiSettingsStore {
     kind: string,
     name: string,
     options: {
+      /** The id it gets, where what is secret of it is kept already. */
+      readonly id?: string;
       readonly baseUrl?: string;
       readonly enabled?: readonly string[];
       readonly api?: ModelApi | undefined;
@@ -728,7 +758,7 @@ export class AiSettingsStore {
   ): string | undefined {
     const found = kindOf(kind);
     if (!found || this.#snapshot.held) return undefined;
-    const id = newServiceId();
+    const id = options.id ?? newServiceId();
     const enabled = [...new Set(options.enabled ?? [])];
     const known = new Set((this.#snapshot.known.get(kind) ?? []).map((model) => model.id));
     // The models it starts with that the service listed and pi does not know get a record, which
@@ -1250,10 +1280,17 @@ export class AiSettingsStore {
     this.#save({ ...this.#settingsNow(), expandThinking: on });
   }
 
-  /** How large the frames AI renders are where it does not say. */
-  setLookSize(size: "small" | "medium" | "large"): void {
-    const { lookSize: _was, ...now } = this.#settingsNow();
-    this.#save({ ...now, ...(size !== "medium" && { lookSize: size }) });
+  /**
+   * How large the pictures of the project are that AI gets: the frames it looks at itself, and those
+   * people put into a message with the button for it.
+   */
+  setPictures(size: "small" | "medium" | "large"): void {
+    const { lookSize: _look, shotSize: _shot, ...now } = this.#settingsNow();
+    this.#save({
+      ...now,
+      ...(size === "small" && { lookSize: size, shotSize: 1024 as const }),
+      ...(size === "large" && { lookSize: size, shotSize: "original" as const }),
+    });
   }
 
   /** Whether the earlier conversation is summed up by itself once the context is 80 % full. */
@@ -1280,12 +1317,6 @@ export class AiSettingsStore {
     this.#save({ ...now, ...(!waits && { lookWhilePlaying: true as const }) });
   }
 
-  /** How large a frame for the chat is at most, see `ShotSide`. */
-  setShotSize(size: ShotSide): void {
-    const { shotSize: _was, ...now } = this.#settingsNow();
-    this.#save({ ...now, ...(size !== 1568 && { shotSize: size }) });
-  }
-
   /**
    * Whether a message to AI goes with what the editor shows, see `AiSettings.carrySelection`. False
    * where the settings cannot be saved (`held`): nothing changed.
@@ -1299,12 +1330,6 @@ export class AiSettingsStore {
   setSendWith(key: SendWith): void {
     const { sendWith: _was, ...now } = this.#settingsNow();
     this.#save({ ...now, ...(key === "modEnter" && { sendWith: key }) });
-  }
-
-  /** Whether the settings list the model packs that are hidden, see `AiSettings`. */
-  setShowHiddenPacks(on: boolean): void {
-    const { showHiddenPacks: _was, ...now } = this.#settingsNow();
-    this.#save({ ...now, ...(on && { showHiddenPacks: true }) });
   }
 
   async keyOf(id: string): Promise<string | undefined> {
@@ -1376,9 +1401,7 @@ export class AiSettingsStore {
     if (!service || !kind) return;
     this.#setListing(id, { state: "loading" });
     const key = (await this.keyOf(id)) ?? "";
-    const listed = await listModels(protocolOf(service) ?? kind.protocol, service.baseUrl, key, {
-      headers: { ...service.headers },
-    });
+    const listed = await this.#listOf(service, kind, key);
     // Changed meanwhile: what it listed is of what it was, so it is asked again.
     if (this.serviceOf(id) !== service) {
       this.#forgetListing(id);
@@ -1483,32 +1506,137 @@ export class AiSettingsStore {
     return this.modelsFor(id).find((each) => each.id === model);
   }
 
-  /**
-   * Tests a service before it is added: a word from the cheapest of the models it would start with,
-   * or its list of models where pi knows none of its models. Says which models it would start with.
-   */
-  async tryService(
-    draft: ServiceDraft,
+  /** Asks a service for its models, on the way there is to it. */
+  #listOf(
+    service: Pick<ServiceDraft, "kind" | "baseUrl" | "api" | "headers">,
+    kind: ServiceKind,
     key: string,
-  ): Promise<{
-    readonly test: ConnectionTest;
-    readonly recommended: readonly string[];
-    /** What the service listed, where that was the test. */
-    readonly listed?: readonly ListedModel[];
-  }> {
+    signal?: AbortSignal,
+  ): Promise<ModelList> {
+    const send = fetchOf(this.#reach, service);
+    return listModels(service.api ?? kind.protocol, service.baseUrl, key, {
+      headers: { ...service.headers },
+      ...(signal && { signal }),
+      ...(send && { fetch: send }),
+    });
+  }
+
+  /**
+   * Connects a service, in one go: asks it for its models, which shows that the address and the key
+   * are right (or a word from a model, where the list says nothing of the key), turns on those it
+   * starts with (`recommendedOf`), or those of `models` that people picked, and only then keeps the
+   * service and its key. Nothing is kept of one that does not work. `service` is one that is set up
+   * already and has no key that works, or no model on. Undefined where `signal` stopped it.
+   */
+  async connect(
+    draft: ServiceDraft & { readonly service?: string; readonly name: string },
+    typed: string,
+    options: { readonly models?: readonly string[]; readonly signal?: AbortSignal } = {},
+  ): Promise<Connected | undefined> {
+    const { signal } = options;
     const kind = kindOf(draft.kind);
-    if (!kind) return { test: { state: "held", hold: "badUrl" }, recommended: [] };
-    const catalog = await this.loadKnown(draft.kind);
-    const recommended = recommendedOf(kind, catalog);
-    const ids = new Set(recommended);
-    const model = cheapestOf(catalog.filter((each) => ids.has(each.id)))?.id;
-    if (model !== undefined) return { test: await this.#test(draft, key, model), recommended };
-    const listed = await this.#list(draft, kind, key);
-    return {
-      test: listed.test,
-      recommended: listed.models ? recommendedOf(kind, listed.models) : [],
-      ...(listed.models && { listed: listed.models }),
+    const key = typed.trim();
+    if (!kind || !draft.baseUrl) return undefined;
+    const started = Date.now();
+    const known = await this.loadKnown(draft.kind);
+    // A list no page can read is not asked for, unless there is another way.
+    const listed =
+      kind.list === "closed" && !this.reaches
+        ? undefined
+        : await this.#listOf(draft, kind, key, signal);
+    if (signal?.aborted) return undefined;
+    // A service without a list says so in many ways; whatever is about the key or the way is final.
+    if (listed?.ok === false && !["notFound", "other", "server"].includes(listed.failure.kind))
+      return { state: "failed", failure: listed.failure };
+    const models = listed?.ok ? listed.models : undefined;
+    const before = draft.service === undefined ? undefined : this.serviceOf(draft.service);
+    const picked =
+      options.models ??
+      (before && before.enabled.length > 0
+        ? before.enabled
+        : recommendedOf(
+            kind,
+            models ?? (known.length > 0 ? known : (kind.tried ?? []).map(idOnly)),
+          ));
+    if (picked.length === 0 && listed?.ok === false && listed.failure.kind === "server")
+      return { state: "failed", failure: listed.failure };
+    if (picked.length === 0)
+      return { state: "choose", models: (models ?? []).filter((model) => model.chat !== false) };
+    let test: ConnectionTest = {
+      state: "ok",
+      ms: Date.now() - started,
+      ...(models && { models: models.length }),
     };
+    if (!models || kind.list === "open") {
+      const ids = new Set(picked);
+      const asked = cheapestOf(known.filter((model) => ids.has(model.id)))?.id ?? picked[0]!;
+      test = await this.#test(draft, key, asked, signal);
+      if (signal?.aborted) return undefined;
+      if (test.state === "failed") return { state: "failed", failure: test.failure };
+    }
+    const id = before?.id ?? newServiceId();
+    if (key) await this.#keepKeyOf(id, key);
+    if (!before) {
+      const added = this.add(draft.kind, draft.name, {
+        id,
+        baseUrl: draft.baseUrl,
+        enabled: picked,
+        api: draft.api,
+        headers: draft.headers,
+        listed: models,
+      });
+      if (added === undefined) return undefined;
+    } else {
+      if (key) this.#secretChanged(id);
+      this.#forgetTests(id);
+      if (models) this.#setListing(id, { state: "ok", models });
+      this.addModels(
+        id,
+        picked.map((model) => ({ id: model, added: "service" as const })),
+      );
+    }
+    this.#setTest(id, test);
+    return { state: "ok", id };
+  }
+
+  /** Keeps a key of a service that is only just set up, and shows it as there at once. */
+  async #keepKeyOf(id: string, key: string): Promise<void> {
+    this.#know(id, key);
+    try {
+      await this.#writeKey(id, key);
+    } catch (error) {
+      console.warn("A key could not be kept", error);
+      this.#messages.keyFailed();
+      return;
+    }
+    this.#snapshot = {
+      ...this.#snapshot,
+      keyed: new Set([...this.#snapshot.keyed, id]),
+      hints: new Map(this.#snapshot.hints).set(id, key.slice(-HINT_LENGTH)),
+    };
+  }
+
+  /**
+   * What a service in the settings starts with once it has a key: the models recommended, where
+   * none is on yet. Then it is tested, so that people see at once whether it works.
+   */
+  async settle(id: string): Promise<void> {
+    const service = this.serviceOf(id);
+    const kind = service && kindOf(service.kind);
+    if (!service || !kind) return;
+    if (!kind.custom && service.enabled.length === 0 && !service.paused?.length) {
+      const known = await this.loadKnown(service.kind);
+      if (known.length === 0) await this.fetchModels(id);
+      const listing = this.#snapshot.listings.get(id);
+      const from = known.length > 0 ? known : listing?.state === "ok" ? listing.models : [];
+      const models = recommendedOf(kind, from);
+      if (models.length > 0)
+        this.addModels(
+          id,
+          models.map((model) => ({ id: model, added: "service" as const })),
+        );
+    }
+    await this.test(id);
   }
 
   /**
@@ -1556,16 +1684,15 @@ export class AiSettingsStore {
     this.#emitter.emit();
   }
 
-  /** Keeps what a test came to, and what the service listed, for a service added after it was tried. */
-  keepTest(id: string, test: ConnectionTest, listed?: readonly ListedModel[]): void {
-    if (listed) this.#setListing(id, { state: "ok", models: listed });
-    this.#setTest(id, test);
-  }
-
-  async #test(draft: ServiceDraft, key: string, model: string): Promise<ConnectionTest> {
+  async #test(
+    draft: ServiceDraft,
+    key: string,
+    model: string,
+    signal?: AbortSignal,
+  ): Promise<ConnectionTest> {
     const endpoint = this.endpointOf(draft, model);
     if (endpoint === undefined || endpoint === "badUrl") return { state: "held", hold: "badUrl" };
-    const tested = await testModel(endpoint, key);
+    const tested = await testModel(endpoint, key, { ...(signal && { signal }) });
     if (tested.ok) return { state: "ok", ms: tested.ms, text: tested.text };
     return { state: "failed", ms: tested.ms, failure: failureOf(tested.error, [key]) };
   }
@@ -1577,9 +1704,7 @@ export class AiSettingsStore {
   ): Promise<{ readonly test: ConnectionTest; readonly models?: readonly ListedModel[] }> {
     if (!draft.baseUrl) return { test: { state: "held", hold: "badUrl" } };
     const started = Date.now();
-    const listed = await listModels(draft.api ?? kind.protocol, draft.baseUrl, key, {
-      headers: { ...draft.headers },
-    });
+    const listed = await this.#listOf(draft, kind, key);
     const ms = Date.now() - started;
     if (!listed.ok) return { test: { state: "failed", ms, failure: listed.failure } };
     return { test: { state: "ok", ms, models: listed.models.length }, models: listed.models };

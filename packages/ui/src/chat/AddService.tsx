@@ -1,19 +1,19 @@
-import { SERVICE_KINDS, recommendedOf, type ServiceKind } from "@animaquill/agent";
-import { Plus, Search } from "lucide-react";
+import { SERVICE_GROUPS, SERVICE_KINDS, recommendedOf, type ServiceKind } from "@animaquill/agent";
+import { Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { Copyable } from "../local-ai/Copyable.tsx";
 import { ServiceAvatar } from "./aiParts.tsx";
+import { RUN_HERE } from "./setup/own-computer.ts";
 import styles from "./AiSettings.module.css";
 
-/** What the card of a server of one's own adds: one that talks OpenAI's way until people change it. */
-const OWN_KIND = "openai-compatible";
-
 /**
- * Adding a service, as pi-web's picker of providers: over the page, a search on top, a card for a
- * server of one's own, then a card for each service of the catalog, with how many models it has;
- * those already added greyed. A card picked adds the service at once, with the models recommended
- * for it on, and opens it to fill in the rest (the key, the address).
+ * Adding a service in the settings: over the page, a search on top, then a card for each kind of
+ * service, in groups that say what people choose by (in China or not, on this computer, their own),
+ * each with a few words on what it is; those already added greyed. A card picked adds the service
+ * at once, with the models recommended for it on, and opens it to fill in the rest (the key, the
+ * address); one that works from no page alone says what does it instead. The chat has a way of its own, which keeps nothing before it works: see `Setup`.
  */
 export function AddServicePicker(props: {
   /** A kind asked for from elsewhere, such as the chat: added right away. */
@@ -32,12 +32,14 @@ export function AddServicePicker(props: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const adding = useRef(false);
+  /** One that does not work from here, which says so in place of being added. */
+  const [told, setTold] = useState<ServiceKind>();
 
   useLayoutEffect(() => {
     const element = dialog.current;
     if (element && !element.open && !props.inline) element.showModal();
   }, [props.inline]);
-  // How many models each kind has, and the models to search by.
+  // The models of each kind, to search by.
   useEffect(() => {
     for (const kind of SERVICE_KINDS) void ai.loadKnown(kind.id);
   }, [ai]);
@@ -75,19 +77,23 @@ export function AddServicePicker(props: {
     !needle ||
     kind.name.toLowerCase().includes(needle) ||
     kind.id.includes(needle) ||
+    t(`ai.about.${kind.id}` as "ai.about.deepseek")
+      .toLowerCase()
+      .includes(needle) ||
     (snapshot.known.get(kind.id) ?? []).some(
       (model) =>
         model.id.toLowerCase().includes(needle) ||
         (model.name ?? "").toLowerCase().includes(needle),
     );
-  const own = SERVICE_KINDS.find((kind) => kind.id === OWN_KIND);
-  const ownShown =
-    own !== undefined &&
-    (!needle ||
-      [t("ai.add.own"), own.name, "openai", "anthropic", "custom"].some((word) =>
-        word.toLowerCase().includes(needle),
-      ));
-  const kinds = SERVICE_KINDS.filter((kind) => !kind.custom && matches(kind));
+  const found = SERVICE_KINDS.filter(matches);
+  const away = (kind: ServiceKind) => ai.isBlocked({ kind: kind.id, baseUrl: kind.baseUrl });
+  const groups = [
+    ...SERVICE_GROUPS.map((group) => ({
+      group,
+      kinds: found.filter((kind) => kind.group === group && !away(kind)),
+    })),
+    { group: "away" as const, kinds: found.filter(away) },
+  ].filter(({ kinds }) => kinds.length > 0);
 
   const body = (
     <>
@@ -103,34 +109,14 @@ export function AddServicePicker(props: {
         />
       </label>
       <div className={styles.pickerBody}>
-        {own && ownShown && (
-          <section aria-label={t("ai.add.groups.own")}>
-            <h3 className={styles.kicker}>{t("ai.add.groups.own")}</h3>
-            <div className={styles.cards}>
-              <button
-                type="button"
-                className={styles.card}
-                data-testid="ai-kind"
-                data-kind={own.id}
-                onClick={() => void add(own)}
-              >
-                <span className={styles.cardText}>
-                  <span>{t("ai.add.own")}</span>
-                </span>
-                <span className={styles.cardIcon}>
-                  <Plus size={14} aria-hidden />
-                </span>
-              </button>
-            </div>
-          </section>
-        )}
-        {kinds.length > 0 && (
-          <section aria-label={t("ai.add.groups.catalog")}>
-            <h3 className={styles.kicker}>{t("ai.add.groups.catalog")}</h3>
+        {groups.map(({ group, kinds }) => (
+          <section key={group} aria-label={t(`ai.group.${group}`)}>
+            <h3 className={styles.kicker}>{t(`ai.group.${group}`)}</h3>
             <div className={styles.cards}>
               {kinds.map((kind) => {
-                const added = snapshot.services.some((service) => service.kind === kind.id);
-                const count = snapshot.known.get(kind.id)?.length ?? 0;
+                // One of a kind is enough, but for servers of one's own.
+                const added =
+                  !kind.custom && snapshot.services.some((service) => service.kind === kind.id);
                 return (
                   <button
                     key={kind.id}
@@ -139,28 +125,31 @@ export function AddServicePicker(props: {
                     data-testid="ai-kind"
                     data-kind={kind.id}
                     disabled={added}
-                    onClick={() => void add(kind)}
+                    aria-expanded={group === "away" ? told === kind : undefined}
+                    onClick={() => (group === "away" ? setTold(kind) : void add(kind))}
                   >
                     <span className={styles.cardText}>
                       <span>{kind.name}</span>
-                      {(added || kind.blocksBrowsers || count > 0) && (
-                        <span className={styles.cardSub}>
-                          {added
-                            ? t("ai.add.added")
-                            : kind.blocksBrowsers
-                              ? t("ai.add.blocksBrowsers")
-                              : t("ai.add.models", { count })}
-                        </span>
-                      )}
+                      <span className={styles.cardSub}>
+                        {added
+                          ? t("ai.add.added")
+                          : t(`ai.about.${kind.id}` as "ai.about.deepseek")}
+                      </span>
                     </span>
                     <ServiceAvatar kind={kind.id} name={kind.name} large />
                   </button>
                 );
               })}
             </div>
+            {group === "away" && told && kinds.includes(told) && (
+              <div className={styles.awayNote} role="status" data-testid="ai-away">
+                <span>{t("ai.setup.away", { service: told.name })}</span>
+                <Copyable text={RUN_HERE} />
+              </div>
+            )}
           </section>
-        )}
-        {kinds.length === 0 && !ownShown && <p className={styles.muted}>{t("ai.add.none")}</p>}
+        ))}
+        {groups.length === 0 && <p className={styles.muted}>{t("ai.add.none")}</p>}
       </div>
     </>
   );

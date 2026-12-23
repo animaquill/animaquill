@@ -134,16 +134,12 @@ test("/ at the start: the commands, found by name, pinyin or English; 、 as Chi
   await box(page).click();
   await box(page).pressSequentially("/");
   await expect(menu(page)).toBeVisible();
-  // Nothing to sum up and no name yet in a new conversation: those two say so, greyed.
+  // Nothing to sum up and no name yet in a new conversation: those two are not there.
   await expect(options(page)).toHaveText([
     /\/方案\s*打开先出方案/,
     /\/新对话\s*开一个新对话/,
-    /\/压缩\s*还没有可以压缩的对话/,
     /\/画面\s*截取当前画面/,
-    /\/重命名\s*先发一条消息/,
   ]);
-  await expect(options(page).nth(2)).toHaveAttribute("aria-disabled", "true");
-  await expect(options(page).nth(4)).toHaveAttribute("aria-disabled", "true");
   // The focus stays in the box, which says which one is chosen.
   await expect(box(page)).toBeFocused();
   await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
@@ -162,13 +158,13 @@ test("/ at the start: the commands, found by name, pinyin or English; 、 as Chi
   await expect(box(page)).toHaveText("/");
   await expect(chat(page).getByTestId("chat-mode-plan")).toBeHidden();
   await expect(menu(page)).toBeVisible();
-  // One that cannot be used now: Enter does not send it either, and its line says why.
-  await box(page).pressSequentially("压");
-  await expect(options(page)).toHaveText([/\/压缩\s*还没有可以压缩的对话/]);
+  // One that cannot be used now, written out all the same: it is not sent, and says why.
+  await box(page).pressSequentially("压缩");
+  await expect(menu(page)).toBeHidden();
   await page.keyboard.press("Enter");
-  await expect(box(page)).toHaveText("/压");
+  await expect(page.getByText("还没有可以压缩的对话")).toBeVisible();
   expect(sent).toHaveLength(0);
-  await box(page).press("Backspace");
+  await box(page).fill("/");
 
   // The first letters of the pinyin: Enter does it, and takes the command out of the box.
   await box(page).pressSequentially("fa");
@@ -190,7 +186,7 @@ test("/ at the start: the commands, found by name, pinyin or English; 、 as Chi
   await typeAsInput(page, "、");
   const ime = await page.context().newCDPSession(page);
   await ime.send("Input.imeSetComposition", { text: "hua", selectionStart: 3, selectionEnd: 3 });
-  await expect(options(page)).toHaveCount(5);
+  await expect(options(page)).toHaveCount(3);
   // Its keys are its own: Enter picks its word, never a command.
   await box(page).evaluate((element) => {
     for (const key of ["ArrowDown", "Enter", "Tab"]) {

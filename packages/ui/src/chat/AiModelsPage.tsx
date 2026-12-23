@@ -1,5 +1,5 @@
 import { kindOf, type ServiceConfig } from "@animaquill/agent";
-import { Cpu, Plus } from "lucide-react";
+import { ChevronRight, Cpu, Library, Plus } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
@@ -7,7 +7,7 @@ import { AddServicePicker } from "./AddService.tsx";
 import { ServiceAvatar, isServiceOn, stateOf } from "./aiParts.tsx";
 import styles from "./AiSettings.module.css";
 import { CapabilityIcon, capabilityOf } from "./CapabilityIcon.tsx";
-import { failureText } from "./failure.ts";
+import { failureText, reasonOf } from "./failure.ts";
 import { ModelDetail, NewModel } from "./ModelDetail.tsx";
 import { StarButton, dropIndex } from "./modelParts.tsx";
 import { ServiceDetail } from "./ServiceDetail.tsx";
@@ -108,10 +108,11 @@ export function AiModelsPage() {
               <div data-setting="models.default">
                 <AddServicePicker
                   inline
-                  picked={undefined}
+                  picked={typeof place.adding === "string" ? place.adding : undefined}
                   onClose={() => {}}
                   onAdded={(id) => settingsNav.go({ group: "models", depth: 2, service: id })}
                 />
+                <ToPacks />
               </div>
             )
           ) : drafting ? (
@@ -123,7 +124,8 @@ export function AiModelsPage() {
           )}
         </div>
       </div>
-      {picking && (
+      {/* The page is the picker already while there is no service: never one over the other. */}
+      {picking && !empty && (
         <AddServicePicker
           picked={typeof place.adding === "string" ? place.adding : undefined}
           onClose={() => settingsNav.go(here)}
@@ -133,7 +135,6 @@ export function AiModelsPage() {
               group: "models",
               depth: 2,
               service: id,
-              ...(place.back !== undefined && { back: place.back }),
             });
           }}
         />
@@ -255,7 +256,7 @@ function Tree(props: {
               aria-label={t(`ai.status.${state}`)}
               title={
                 state === "failed" && failure
-                  ? `${t("ai.status.failed")} · ${t(`ai.testFailed.${failure.kind}`)}\n${
+                  ? `${t("ai.status.failed")} · ${t(`ai.testFailed.${reasonOf(failure, service)}`)}\n${
                       failureText(t, failure, service).advice
                     }`
                   : t(`ai.status.${state}`)
@@ -295,7 +296,29 @@ function Tree(props: {
       >
         <Plus size={14} aria-hidden /> {t("ai.addService")}
       </button>
+      <ToPacks />
     </nav>
+  );
+}
+
+/** The way to the model packs, for those who tune how a model works: the last thing of the page. */
+function ToPacks() {
+  const { settingsNav } = useWorkbench();
+  const { t } = useTranslation();
+  return (
+    <section className={styles.advanced} aria-label={t("ai.advanced")}>
+      <span className={styles.kicker}>{t("ai.advanced")}</span>
+      <button
+        type="button"
+        className={styles.treeRow}
+        data-testid="ai-to-packs"
+        onClick={() => settingsNav.go({ group: "packs", depth: 2 })}
+      >
+        <Library size={14} className={styles.treeIcon} aria-hidden />
+        <span className={styles.treeName}>{t("ai.packs.title")}</span>
+        <ChevronRight size={14} className={styles.treeIcon} aria-hidden />
+      </button>
+    </section>
   );
 }
 

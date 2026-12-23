@@ -3320,6 +3320,63 @@
     },
     "title": "AI 模型",
     "addService": "添加服务",
+    "group": {
+      "common": "常用",
+      "china": "国内",
+      "abroad": "国外",
+      "local": "电脑上的模型",
+      "own": "自建",
+      "away": "要在电脑上运行 AnimaQuill"
+    },
+    "about": {
+      "deepseek": "国内直连 · 便宜",
+      "dashscope": "国内直连 · 阿里云百炼的 key",
+      "anthropic": "做动画和写代码最好 · 要能访问国外",
+      "openai": "GPT · 要能访问国外",
+      "google": "Gemini · 要能访问国外",
+      "moonshot": "国内直连 · 月之暗面",
+      "volcengine": "国内直连 · 看图强",
+      "siliconflow": "国内直连 · 一个 key 用多家模型",
+      "qianfan": "国内直连 · 一个 key 用多家模型",
+      "zhipu": "国内直连 · 看图、写代码都行",
+      "minimax": "国内直连",
+      "openrouter": "一个 key 用各家模型",
+      "xai": "Grok",
+      "zai": "智谱的国际站",
+      "groq": "开源模型 · 特别快",
+      "mistral": "欧洲的模型",
+      "together": "开源模型",
+      "huggingface": "开源模型",
+      "cerebras": "开源模型 · 特别快",
+      "fireworks": "开源模型",
+      "nvidia": "开源模型 · 有免费额度",
+      "ollama": "不用 key，模型在自己电脑上跑",
+      "lmstudio": "不用 key，模型在自己电脑上跑",
+      "openai-compatible": "填地址就能用：中转站、自己的服务器",
+      "anthropic-compatible": "填地址就能用"
+    },
+    "setup": {
+      "title": "选一个 AI，马上开始",
+      "more": "更多",
+      "getKey": "获取 key",
+      "paste": "粘贴 key",
+      "optional": "没有就空着",
+      "keyIfAny": "API key",
+      "keyStays": "key 只存在这个浏览器里",
+      "trying": "正在连接…",
+      "connect": "连接",
+      "again": "再试一次",
+      "browserAsks": "浏览器会问要不要访问这台电脑上的服务，选“允许”。",
+      "ollamaAgain": "运行后重新打开 Ollama。",
+      "away": "{{service}} 不让网页直接连。在电脑上运行 AnimaQuill 就能用，先装好 Node.js：",
+      "choose": "连上了，选要用的模型",
+      "noList": "这个地址没有列出模型。地址一般以 /v1 结尾；没错的话，填一个模型的名字。",
+      "noModels": "连上了，但它没有列出模型。填一个模型的名字。",
+      "modelName": "模型的名字",
+      "use": "用它",
+      "useCount": "用这 {{count}} 个",
+      "back": "返回"
+    },
     "status": {
       "noKey": "缺 key",
       "failed": "上次失败"
@@ -3368,17 +3425,10 @@
     },
     "add": {
       "search": "搜服务",
-      "groups": {
-        "own": "自建",
-        "catalog": "服务商"
-      },
-      "models": "{{count}} 个模型",
-      "own": "OpenAI / Anthropic 兼容",
       "none": "没有符合的服务。",
       "urlRequired": "先填服务的地址。",
       "ownName": "自建服务",
-      "added": "已添加",
-      "blocksBrowsers": "不能从浏览器直接连"
+      "added": "已添加"
     },
     "baseUrlInvalid": "地址要以 https:// 开头（自己电脑或局域网里的服务可以用 http://）。",
     "times": "次",
@@ -3817,7 +3867,7 @@
     "keyShow": "显示",
     "keyHide": "隐藏",
     "filterCount": "筛选 {{count}} 个模型",
-    "blocksBrowsers": "这家服务不让网页直接连它。要用它，请填一个能从浏览器连的地址，比如自己搭的网关。"
+    "blocksBrowsers": "这家服务不让网页直接连。在电脑上运行 AnimaQuill 就能用，也可以把地址换成自己的网关。"
   },
   "chat": {
     "newConversation": "新对话",
@@ -4128,14 +4178,15 @@
     "detail": "服务的原话：{{message}}",
     "hold": {
       "noProject": "先打开一个项目",
-      "noService": "还没有 AI 服务",
+      "noService": "先连上一个 AI 服务",
       "noModel": "还没有启用的模型",
       "badUrl": "服务的地址不对",
       "modelGone": "这个对话的模型所在的服务删了",
       "modelOff": "这个对话的模型停用了",
       "noPictures": "这个模型看不了图",
       "toSettings": "去设置",
-      "otherModel": "换一个模型"
+      "otherModel": "换一个模型",
+      "toSetup": "去连接"
     },
     "tool": {
       "aq_project_status": "读项目概况",
@@ -4399,25 +4450,14 @@
       "donePartly": "撤掉了 {{count}} 处，第 {{turn}} 轮没撤成",
       "redo": "重做"
     },
-    "onboard": {
-      "title": "用你自己的 AI 服务",
-      "text": "key 不经过我们：从这个浏览器直接发给服务商。",
-      "about": {
-        "anthropic": "Claude",
-        "openai": "GPT",
-        "deepseek": "国内可直连"
-      },
-      "models": "{{count}} 个模型",
-      "more": "更多服务（含国内和自建）…",
-      "noSubscription": "不支持 Claude 订阅登录，请用 API key。"
-    },
     "missing": {
       "noModel": "还没有启用的模型。",
       "enable": "去启用",
       "off": "这个对话用的 {{model}} 已经停用了。",
       "noKey": "{{service}} 还没有填 key。",
-      "fillKey": "去填 key",
-      "otherModel": "换个模型"
+      "otherModel": "换个模型",
+      "blind": "{{model}} 看不了图，AI 看不到画面。",
+      "seeing": "换一个看得见的"
     },
     "placeholderWith": "给 AI 发消息，{{send}} 发送，Enter 换行",
     "refs": {

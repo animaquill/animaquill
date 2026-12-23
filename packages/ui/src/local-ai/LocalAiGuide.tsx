@@ -1,6 +1,6 @@
 import { scoped } from "@animaquill/host";
 import { Check, ExternalLink, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { DialogFrame, useNarrow } from "../settings/shell.tsx";
@@ -29,8 +29,8 @@ import {
   type GuideTool,
 } from "./guide.ts";
 import { canConnectHere, whenText, useToolActivity } from "./LocalAiSettings.tsx";
+import { Copyable } from "./Copyable.tsx";
 import styles from "./LocalAi.module.css";
-import { copyText } from "../app/copy-text.ts";
 
 /** Edge says the same as Chrome in other words. */
 const isEdge = () => typeof navigator !== "undefined" && /\bEdg\//.test(navigator.userAgent);
@@ -68,34 +68,6 @@ export function LocalAiGuideHost() {
   const { localAiGuide } = useWorkbench();
   const shown = useSyncExternalStore(localAiGuide.subscribe, localAiGuide.getSnapshot);
   return shown ? <LocalAiGuide /> : null;
-}
-
-/** Something to copy: a command or a piece of a configuration, with its button. */
-function Copyable({ text, label }: { readonly text: string; readonly label?: string }) {
-  const { t } = useTranslation();
-  const [said, setSaid] = useState<string>();
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async () => {
-    const done = await copyText(text);
-    setSaid(done ? t("localAi.guide.copied") : t("localAi.guide.copyFailed"));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSaid(undefined), 1500);
-  };
-  const isBlock = text.includes("\n");
-  return (
-    <div className={styles.code} data-testid="local-ai-copyable">
-      {isBlock ? <pre>{text}</pre> : <code>{text}</code>}
-      <button
-        type="button"
-        className={styles.copy}
-        aria-label={`${t("localAi.guide.copy")} ${label ?? text}`}
-        onClick={() => void copy()}
-      >
-        {said ?? t("localAi.guide.copy")}
-      </button>
-    </div>
-  );
 }
 
 function Step(props: {

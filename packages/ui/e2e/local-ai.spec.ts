@@ -24,7 +24,7 @@ test.describe("a project only in the browser", () => {
       .first()
       .click()
       .catch(() => {});
-    await content(page, "chat").getByTestId("chat-onboard-local-ai").click();
+    await content(page, "chat").getByTestId("ai-setup-local").getByRole("button").click();
     await expect(guide(page).getByTestId("local-ai-project")).toHaveText(
       "这个项目在这个浏览器里，AI 工具在哪个文件夹里启动都行，会连到这里开着的项目",
     );

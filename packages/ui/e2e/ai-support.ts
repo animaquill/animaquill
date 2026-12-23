@@ -20,7 +20,16 @@ export async function goToSettingsGroup(page: Page, name: string) {
   const groups = settings.getByRole("navigation", { name: "设置分组" });
   for (let up = 0; up < 3 && !(await groups.isVisible()); up += 1)
     await settings.getByTestId("settings-back").click();
-  await groups.getByRole("button", { name, exact: true }).click();
+  // The model packs are a level in from the AI models.
+  const packs = name === "模型适配包";
+  await groups.getByRole("button", { name: packs ? "AI 模型" : name, exact: true }).click();
+  if (packs) await settings.getByTestId("ai-to-packs").click();
+}
+
+/** Unfolds what few people need of the group open, where it is not already. */
+export async function openAdvanced(page: Page) {
+  const fold = settingsOf(page).getByTestId("settings-advanced");
+  if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
 }
 
 /** Opens the settings from the title bar, and a group of them by its name in the list. */
@@ -173,7 +182,7 @@ export async function addAnthropic(page: Page, key: string, model?: string) {
   await service.getByTestId("ai-key").fill(key);
   await service.getByTestId("ai-key").press("Enter");
   await expect(service.getByTestId("ai-key")).toHaveValue(`••••••••••••${key.slice(-4)}`);
-  await service.getByRole("button", { name: "测试", exact: true }).click();
+  // Tested by itself, as soon as the key is there.
   await expect(service.getByTestId("ai-test")).toHaveAttribute("data-state", "ok");
   await page.unroute(ANTHROPIC, answerTests);
   if (model !== undefined) await onlyModel(page, model);

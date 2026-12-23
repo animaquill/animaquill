@@ -716,40 +716,6 @@
 }
 
 /* Before anything is said: what is missing, or what to try. */
-.onboard {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 420px;
-  margin: 0 auto;
-  padding: 16px;
-  overflow: auto;
-}
-
-.onboard h3 {
-  margin: 0;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-14);
-}
-
-.panel .serviceButton {
-  gap: 10px;
-  padding: 8px 10px;
-  text-align: left;
-  border: 1px solid var(--aq-border);
-  border-radius: var(--aq-radius-card);
-}
-
-.serviceButtonText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
-.onboard .link {
-  align-self: flex-start;
-}
-
 .missing {
   display: flex;
   flex-direction: column;
@@ -778,6 +744,15 @@
   gap: 6px;
   align-items: flex-start;
   padding-bottom: 4px;
+}
+
+.blind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--aq-text-muted);
 }
 
 .panel .suggestion {
@@ -831,12 +806,6 @@
   border: 2px dashed var(--aq-you);
   border-radius: var(--aq-radius-card);
   pointer-events: none;
-}
-
-.localAiIcon {
-  flex: none;
-  width: 28px;
-  color: var(--aq-text-muted);
 }
 
 /* What AI looked at: a row of small pictures under its call, open to one large. */

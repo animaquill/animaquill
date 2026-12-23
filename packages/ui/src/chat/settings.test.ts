@@ -1,6 +1,5 @@
-import { favoritesOf, readAiSettings } from "@animaquill/agent";
+import { favoritesOf, kindOf, readAiSettings } from "@animaquill/agent";
 import { memoryKeys, type KeyStore, type SettingsStore } from "@animaquill/host";
-import { COMPARISON_PACK_ID } from "@animaquill/tools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiSettingsStore, testKey } from "./settings.ts";
 
@@ -150,17 +149,6 @@ describe("AI settings of before", () => {
       expect.objectContaining({ id: "b", enabled: [], model: "" }),
     ]);
     expect((await keys.read("a"))?.key).toBe("sk-ant-0123456789abcd");
-  });
-
-  it("with the words to compare with on keep them for the models that were on", async () => {
-    const { open } = browser({
-      services: [v1Service("a", "anthropic", "claude-opus-5-5")],
-      current: "a",
-      comparisonTexts: true,
-    });
-    const ai = await open();
-    expect(ai.getSnapshot().showHiddenPacks).toBe(true);
-    expect(ai.getSnapshot().packFor).toEqual({ "claude-opus-5-5": COMPARISON_PACK_ID });
   });
 
   it("keep services this editor cannot read, and write them back", async () => {
@@ -475,7 +463,7 @@ describe("a page of before, while two of version 2 are open", () => {
 describe("tests of a connection", () => {
   const KEY = "sk-ant-0123456789SECRET";
 
-  it("ask the cheapest recommended model for a word, and say what kind of failure", async () => {
+  it("ask the first model that is on for a word, and say what kind of failure", async () => {
     const sent: { url: string; body: Record<string, unknown> }[] = [];
     let answer: () => Response = () =>
       new Response(anthropicSaid("OK"), { headers: { "content-type": "text/event-stream" } });
@@ -485,13 +473,12 @@ describe("tests of a connection", () => {
     });
     const { open } = browser();
     const ai = await open();
-    const draft = {
-      kind: "anthropic",
-      baseUrl: "https://api.anthropic.com",
-    } as const;
-    const tried = await ai.tryService(draft, KEY);
-    expect(tried.test).toMatchObject({ state: "ok", text: "OK" });
-    expect(tried.recommended).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+    const tested = ai.add("anthropic", "Anthropic", {
+      enabled: ["claude-haiku-5-5", "claude-opus-5-5"],
+    }) as string;
+    await ai.setKey(tested, KEY);
+    await ai.loadKnown("anthropic");
+    expect(await ai.test(tested)).toMatchObject({ state: "ok", text: "OK" });
     expect(sent[0]).toMatchObject({
       url: expect.stringMatching(/^https:\/\/api\.anthropic\.com\/v1\/messages\b/),
       body: { model: "claude-haiku-5-5", max_tokens: 16 },
@@ -502,14 +489,14 @@ describe("tests of a connection", () => {
         { type: "error", error: { type: "authentication_error", message: `bad ${KEY}` } },
         { status: 401 },
       );
-    const refused = await ai.tryService(draft, KEY);
-    expect(refused.test).toMatchObject({ state: "failed", failure: { kind: "key" } });
+    const refused = await ai.test(tested);
+    expect(refused).toMatchObject({ state: "failed", failure: { kind: "key" } });
     expect(JSON.stringify(refused)).not.toContain("SECRET");
 
     answer = () => {
       throw new TypeError("Failed to fetch");
     };
-    expect((await ai.tryService(draft, KEY)).test).toMatchObject({
+    expect(await ai.test(tested)).toMatchObject({
       state: "failed",
       failure: { kind: "network" },
     });
@@ -526,36 +513,174 @@ describe("tests of a connection", () => {
     expect(sent.at(-1)?.body).toMatchObject({ model: "claude-x" });
     // Another key: what the tests said of the one before no longer counts.
     await ai.setKey(id, "sk-ant-another-0123456789");
-    expect(ai.getSnapshot().tests.size).toBe(0);
-  });
-
-  it("list the models of a service pi does not know, which is the test there", async () => {
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-      expect(String(input)).toBe("https://dashscope.aliyuncs.com/compatible-mode/v1/models");
-      return Response.json({
-        data: ["qwen-max", "qwen-plus", "qwen-turbo", "qwen-long"].map((id) => ({ id })),
-      });
-    });
-    const { open } = browser();
-    const ai = await open();
-    const tried = await ai.tryService(
-      {
-        kind: "dashscope",
-        baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      },
-      "sk-0123456789",
-    );
-    expect(tried.test).toMatchObject({ state: "ok", models: 4 });
-    expect(tried.recommended).toEqual(["qwen-long", "qwen-max", "qwen-plus"]);
+    expect(ai.getSnapshot().tests.get(testKey(id, "claude-x"))).toBeUndefined();
   });
 
   it("say why where there is no way to the service", async () => {
     const { open } = browser();
     const ai = await open();
-    expect((await ai.tryService({ kind: "openai-compatible", baseUrl: "" }, "")).test).toEqual({
-      state: "held",
-      hold: "badUrl",
+    const id = ai.add("openai-compatible", "网关", { baseUrl: "https://gw.example/v1" }) as string;
+    ai.update(id, { baseUrl: "" });
+    expect(await ai.test(id)).toEqual({ state: "held", hold: "badUrl" });
+  });
+});
+
+describe("connecting a service", () => {
+  const KEY = "sk-0123456789SECRET";
+  const DEEPSEEK = { kind: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com" };
+  /** The first two models a kind of service starts with. */
+  const startsWith = (kind: string) => {
+    const [first = "", second = ""] = kindOf(kind)?.recommended ?? [];
+    return [first, second] as const;
+  };
+
+  /** A pretend service: what it lists, and how it answers a word to a model. */
+  function service(options: {
+    readonly list?: () => Response;
+    readonly say?: (model: string) => Response;
+  }) {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      asked.push(body ? `say ${body.model}` : `list ${String(input)}`);
+      if (body) {
+        if (!options.say) throw new Error("No word expected");
+        return options.say(body.model);
+      }
+      if (!options.list) throw new Error("No list expected");
+      return options.list();
     });
+    return asked;
+  }
+  const listOf = (...ids: string[]) => Response.json({ data: ids.map((id) => ({ id })) });
+  /** What a service with OpenAI's way of talking streams for one word. */
+  const said = () =>
+    new Response(
+      `data: ${JSON.stringify({
+        id: "c",
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, delta: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+      })}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } },
+    );
+
+  it("asks for the models, turns on those to start with, and keeps it all in one go", async () => {
+    const [first, second] = startsWith("deepseek");
+    const asked = service({ list: () => listOf("deepseek-old", second, first) });
+    const { open, keys, values } = browser();
+    const ai = await open();
+    const seen: number[] = [];
+    ai.subscribe(() => {
+      const { services, keyed } = ai.getSnapshot();
+      // Never there without its key: the chat would say for a moment that it has none.
+      for (const { id } of services) expect(keyed.has(id)).toBe(true);
+      seen.push(services.length);
+    });
+    const came = await ai.connect(DEEPSEEK, ` ${KEY} `);
+    expect(came).toMatchObject({ state: "ok" });
+    const id = came?.state === "ok" ? came.id : "";
+    expect(asked).toEqual([expect.stringMatching(/^list .*\/models$/)]);
+    expect(ai.serviceOf(id)?.enabled).toEqual([first, second]);
+    expect(ai.getSnapshot().default).toEqual({ service: id, model: first });
+    expect((await keys.read(id))?.key).toBe(KEY);
+    expect(ai.getSnapshot().tests.get(id)).toMatchObject({ state: "ok", models: 3 });
+    expect(JSON.stringify([...values])).not.toContain("SECRET");
+    expect(seen.at(-1)).toBe(1);
+  });
+
+  it("keeps nothing of a service that does not work", async () => {
+    service({
+      list: () => Response.json({ error: { message: `bad key ${KEY}` } }, { status: 401 }),
+    });
+    const { open } = browser();
+    const ai = await open();
+    const came = await ai.connect(DEEPSEEK, KEY);
+    expect(came).toMatchObject({ state: "failed", failure: { kind: "key" } });
+    expect(JSON.stringify(came)).not.toContain("SECRET");
+    expect(ai.getSnapshot().services).toEqual([]);
+    expect(ai.getSnapshot().keyed.size).toBe(0);
+
+    service({
+      list: () => Response.json({ error: { message: "balance is insufficient" } }, { status: 403 }),
+    });
+    expect(await ai.connect(DEEPSEEK, KEY)).toMatchObject({ failure: { kind: "quota" } });
+    expect(ai.getSnapshot().services).toEqual([]);
+  });
+
+  it("keeps nothing where people went away meanwhile", async () => {
+    const { open } = browser();
+    const ai = await open();
+    const stop = new AbortController();
+    service({
+      list: () => {
+        stop.abort();
+        return listOf(...(kindOf("deepseek")?.recommended ?? []));
+      },
+    });
+    expect(await ai.connect(DEEPSEEK, KEY, { signal: stop.signal })).toBeUndefined();
+    expect(ai.getSnapshot().services).toEqual([]);
+  });
+
+  it("asks a model for a word where the list says nothing of the key, or no page can read it", async () => {
+    const { open } = browser();
+    const ai = await open();
+    const router = kindOf("openrouter");
+    const [first] = startsWith("openrouter");
+    let asked = service({ list: () => listOf(first, "x/y"), say: said });
+    const draft = { kind: "openrouter", name: "OpenRouter", baseUrl: router?.baseUrl ?? "" };
+    expect(await ai.connect(draft, KEY)).toMatchObject({ state: "ok" });
+    expect(asked.map((each) => each.split(" ")[0])).toEqual(["list", "say"]);
+
+    const volcengine = kindOf("volcengine");
+    asked = service({ say: said });
+    const closed = { kind: "volcengine", name: "豆包", baseUrl: volcengine?.baseUrl ?? "" };
+    const came = await ai.connect(closed, KEY);
+    expect(came).toMatchObject({ state: "ok" });
+    expect(asked).toEqual([`say ${volcengine?.tried?.[0]}`]);
+    expect(ai.serviceOf(came?.state === "ok" ? came.id : "")?.enabled[0]).toBe(
+      volcengine?.tried?.[0],
+    );
+  });
+
+  it("has people pick where none it starts with is there, and then takes those", async () => {
+    service({ list: () => listOf("glm-5", "qwen-max") });
+    const { open } = browser();
+    const ai = await open();
+    const own = { kind: "openai-compatible", name: "网关", baseUrl: "https://gw.example/v1" };
+    const came = await ai.connect(own, KEY);
+    expect(came).toMatchObject({ state: "choose", models: [{ id: "glm-5" }, { id: "qwen-max" }] });
+    expect(ai.getSnapshot().services).toEqual([]);
+    const done = await ai.connect(own, KEY, { models: ["qwen-max"] });
+    expect(ai.serviceOf(done?.state === "ok" ? done.id : "")?.enabled).toEqual(["qwen-max"]);
+
+    // None at all: people name one, which then has to answer.
+    service({ list: () => new Response("", { status: 404 }), say: said });
+    expect(await ai.connect(own, KEY)).toEqual({ state: "choose", models: [] });
+  });
+
+  it("turns on all there is of a program on this computer, with no key", async () => {
+    service({ list: () => listOf("qwen3-vl:8b", "gemma4:12b") });
+    const { open } = browser();
+    const ai = await open();
+    const ollama = kindOf("ollama");
+    const draft = { kind: "ollama", name: "Ollama", baseUrl: ollama?.baseUrl ?? "" };
+    const came = await ai.connect(draft, "");
+    const id = came?.state === "ok" ? came.id : "";
+    expect(ai.serviceOf(id)?.enabled).toHaveLength(2);
+    expect(ai.getSnapshot().keyed.has(id)).toBe(false);
+  });
+
+  it("gives a service that is set up the key it lacks, and leaves its models", async () => {
+    const [first, second] = startsWith("deepseek");
+    service({ list: () => listOf(first, second) });
+    const { open } = browser();
+    const ai = await open();
+    const id = ai.add("deepseek", "我的", { enabled: [second] }) as string;
+    const came = await ai.connect({ ...DEEPSEEK, service: id, name: "我的" }, KEY);
+    expect(came).toEqual({ state: "ok", id });
+    expect(ai.getSnapshot().services).toHaveLength(1);
+    expect(ai.serviceOf(id)).toMatchObject({ name: "我的", enabled: [second] });
+    expect(ai.getSnapshot().keyed.has(id)).toBe(true);
   });
 });
 
@@ -783,9 +908,18 @@ describe("the details of models", () => {
     expect(ai.getSnapshot().failing.has(a)).toBe(false);
     ai.noteRequest(a, { kind: "key", message: "401" });
     expect(ai.getSnapshot().failing.get(a)).toMatchObject({ kind: "key" });
-    ai.keepTest(a, { state: "ok", ms: 12 });
+    await ai.setKey(a, "sk-ant-0123456789");
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(anthropicSaid("OK"), { headers: { "content-type": "text/event-stream" } }),
+    );
+    await ai.test(a);
     expect(ai.getSnapshot().failing.has(a)).toBe(false);
-    ai.keepTest(a, { state: "failed", failure: { kind: "network", message: "x" } });
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await ai.test(a);
     expect(ai.getSnapshot().failing.get(a)).toMatchObject({ kind: "network" });
     ai.noteRequest(a, undefined);
     expect(ai.getSnapshot().failing.has(a)).toBe(false);

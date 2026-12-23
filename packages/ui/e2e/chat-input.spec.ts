@@ -392,35 +392,6 @@ test("the list: rename, search, delete; a new conversation from a turn; quoting 
   await expect(chat(page).getByTestId("chat-title")).toHaveText("开场的节奏");
 });
 
-test("before any service: where the key goes, and one click to adding Anthropic, then back", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 2000, height: 1000 });
-  await page.route(ANTHROPIC, (route) => answer(route, "OK"));
-  await showTab(page, "chat");
-  const start = chat(page).getByTestId("chat-onboarding");
-  await expect(start).toContainText("key 不经过我们");
-  await expect(start.getByTestId("chat-onboard-service")).toHaveCount(3);
-  await shoot(page, "onboarding", chat(page).locator('[data-testid="chat-onboarding"]'));
-
-  await start.locator('[data-testid="chat-onboard-service"][data-kind="anthropic"]').click();
-  // Added at once, open at its key: given, back in the chat.
-  const key = settingsOf(page).getByTestId("ai-service").getByTestId("ai-key");
-  await expect(key).toBeVisible();
-  await key.fill(KEY);
-  await key.press("Enter");
-  // Back in the chat, ready: the settings closed, the model, and things to try saying.
-  await expect(settingsOf(page)).toBeHidden({ timeout: 15_000 });
-  await expect(chat(page).getByTestId("chat-model")).toBeVisible({ timeout: 15_000 });
-  // What to say, by how the project is: an empty timeline, nothing to cut, a playhead.
-  const suggestions = chat(page).getByTestId("chat-suggestions");
-  await expect(suggestions).toBeVisible();
-  await suggestions.locator('[data-key="titleScene"]').click();
-  await expect.poll(() => draft(page)).toBe("做一个 5 秒的片名场景");
-  await shoot(page, "empty");
-});
-
 test("sends with Ctrl+Enter where people chose that, and Enter is a new line then", async ({
   page,
 }) => {

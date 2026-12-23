@@ -431,7 +431,7 @@ export class Workbench {
         keyFailed: () => this.notifications.push(t("ai.keyFailed")),
         headersLeftOut: () => this.notifications.push(t("ai.headersLeftOut")),
       },
-      { cache: host.caches },
+      { cache: host.caches, reach: host.reach },
     );
     this.packs = new ModelPacks(
       host.settings,
@@ -3765,7 +3765,7 @@ export class Workbench {
       this.actions.register({
         id: `settings.open.${group}`,
         title: (t) => t("settings.openGroup", { group: t(`settings.groups.${group}`) }),
-        run: () => this.openSettings({ group, depth: 1 }),
+        run: () => this.openSettings({ group, depth: group === "packs" ? 2 : 1 }),
         ...(group === "keys" && {
           menu: {
             name: "view",

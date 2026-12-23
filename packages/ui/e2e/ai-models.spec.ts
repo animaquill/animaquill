@@ -222,17 +222,15 @@ test("a server of one's own: the picker, its settings one under another, models 
   const picker = settings.getByTestId("ai-add");
   await expect(picker).toBeVisible();
   await expect(picker.getByRole("region", { name: "自建" })).toBeVisible();
-  await expect(picker.getByRole("region", { name: "服务商" })).toContainText(/\d+ 个模型/);
+  await expect(picker.getByRole("region", { name: "国内" })).toContainText("国内直连");
   const search = picker.getByRole("searchbox", { name: "搜服务" });
   await search.fill("opus");
   await expect(picker.locator('[data-testid="ai-kind"][data-kind="anthropic"]')).toBeVisible();
   await expect(picker.locator('[data-testid="ai-kind"][data-kind="deepseek"]')).toHaveCount(0);
   await search.fill("");
-  // The picker is the page: no empty tree beside it; cards say a number, or nothing.
+  // The picker is the page: no empty tree beside it; cards say a few words.
   await expect(settings.getByTestId("ai-add-service")).toBeHidden();
-  await expect(picker.locator('[data-kind="openai-compatible"]')).toHaveText(
-    "OpenAI / Anthropic 兼容",
-  );
+  await expect(picker.locator('[data-kind="openai-compatible"]')).toContainText("填地址就能用");
   await expect(picker.getByText("API key", { exact: true })).toHaveCount(0);
   await page.screenshot(shot("M6-picker.png"));
 
@@ -244,6 +242,7 @@ test("a server of one's own: the picker, its settings one under another, models 
   // One column, in pi-web's order; no sentences, only labels.
   const tops: number[] = [];
   const lefts: number[] = [];
+  await service.getByTestId("ai-advanced").locator("summary").click();
   for (const label of ["名称", "地址", "API key", "接口类型", "请求头"]) {
     const box = await service.getByText(label, { exact: true }).first().boundingBox();
     tops.push(box!.y);
@@ -260,8 +259,7 @@ test("a server of one's own: the picker, its settings one under another, models 
   expect(plain).not.toContain(KEY);
   expect(plain).not.toContain(new URL(GATEWAY).host);
 
-  // Tested: with no model yet, its list of models.
-  await service.getByRole("button", { name: "测试", exact: true }).click();
+  // Tested by itself once the key was there: with no model yet, its list of models.
   await expect(service.getByTestId("ai-test")).toHaveAttribute("data-state", "ok");
   await expect(service.getByTestId("ai-test")).toHaveText(/\d+ 毫秒|\d+\.\d+ 秒/);
 
@@ -467,11 +465,13 @@ test("a service of the catalog: its models as switches on the right, a dot only 
   await expect(dot).toHaveAttribute("title", "缺 key");
   // Its models are not in the tree: on the right, a switch each, with the recommended ones on.
   await expect(tree(page).getByTestId("ai-model")).toHaveCount(0);
-  await expect(service.getByTestId("ai-models-count")).toHaveText(/^3 \/ \d+ 启用$/);
+  await expect(service.getByTestId("ai-models-count")).toHaveText(/^2 \/ \d+ 启用$/);
   await expect(
-    service.locator('[data-testid="ai-model"][data-model="claude-opus-5-5"]').getByRole("button", {
-      name: "默认模型",
-    }),
+    service
+      .locator('[data-testid="ai-model"][data-model="claude-sonnet-5-6"]')
+      .getByRole("button", {
+        name: "默认模型",
+      }),
   ).toBeVisible();
   // The address of the catalog's light in its place; the interface fixed.
   await expect(service.getByLabel("地址")).toHaveValue("");
@@ -486,8 +486,7 @@ test("a service of the catalog: its models as switches on the right, a dot only 
   // A key the service refuses: red, and why on hovering.
   await service.getByTestId("ai-key").fill(`sk-ant-wrong-${KEY}`);
   await service.getByTestId("ai-key").press("Enter");
-  await expect(item.getByTestId("ai-service-dot")).toHaveCount(0);
-  await service.getByRole("button", { name: "测试", exact: true }).click();
+  // Tested by itself.
   await expect(service.getByTestId("ai-test")).toHaveText("key 不对");
   await expect(dot).toHaveAttribute("data-state", "failed");
   await expect(dot).toHaveAttribute("title", /key 不对/);
@@ -506,10 +505,9 @@ test("a service of the catalog: its models as switches on the right, a dot only 
   const row = (model: string) => service.locator(`[data-testid="ai-model"][data-model="${model}"]`);
   // All off would leave no model on anywhere: not offered.
   await expect(service.getByRole("button", { name: "全部停用" })).toBeDisabled();
-  await row("claude-sonnet-5-5").getByRole("switch").uncheck();
-  await row("claude-haiku-5-5").getByRole("switch").uncheck();
-  await expect(row("claude-opus-5-5").getByRole("switch")).toBeDisabled();
-  await expect(row("claude-opus-5-5").getByRole("switch")).toHaveAttribute(
+  await row("claude-opus-5-6").getByRole("switch").uncheck();
+  await expect(row("claude-sonnet-5-6").getByRole("switch")).toBeDisabled();
+  await expect(row("claude-sonnet-5-6").getByRole("switch")).toHaveAttribute(
     "title",
     "至少要留一个启用的模型。",
   );
@@ -517,9 +515,9 @@ test("a service of the catalog: its models as switches on the right, a dot only 
   await service.getByRole("button", { name: "全部启用" }).click();
   await expect(service.getByTestId("ai-models-count")).toHaveText(/^(\d+) \/ \1 启用$/);
   // A model's name opens it; it is turned off there too.
-  await row("claude-sonnet-5-5").getByTestId("ai-model-open").click();
+  await row("claude-opus-5-6").getByTestId("ai-model-open").click();
   const detail = settings.getByTestId("ai-model-detail");
-  await expect(detail.getByTestId("ai-model-id")).toHaveValue("claude-sonnet-5-5");
+  await expect(detail.getByTestId("ai-model-id")).toHaveValue("claude-opus-5-6");
   await expect(detail.getByTestId("ai-model-id")).toHaveAttribute("readonly", "");
   await expect(detail.getByRole("switch")).toBeChecked();
   problems.splice(
@@ -538,6 +536,7 @@ test("headers go with every request, a model that cannot see is said, the order 
   const settings = settingsOf(page);
 
   // A header of the gateway's: sent with every request. One that cannot be sent is marked.
+  await service.getByTestId("ai-advanced").locator("summary").click();
   const headers = service.getByTestId("ai-headers");
   await headers.getByRole("button", { name: "添加请求头" }).click();
   await headers.getByRole("textbox", { name: "名字" }).fill("x-team");
@@ -692,6 +691,7 @@ test("a gateway that takes its key in a header of its own, as Azure's does: a he
   const service = await addGateway(page);
   await service.getByTestId("ai-key").fill("");
   await service.getByTestId("ai-key").press("Enter");
+  await service.getByTestId("ai-advanced").locator("summary").click();
   const headers = service.getByTestId("ai-headers");
   await headers.getByRole("button", { name: "添加请求头" }).click();
   await headers.getByRole("textbox", { name: "名字" }).fill("api-key");

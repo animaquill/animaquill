@@ -666,10 +666,6 @@
   background: var(--aq-bg-selected);
 }
 
-.completeOption[aria-disabled="true"] {
-  color: var(--aq-text-muted);
-}
-
 .completeOption[data-kind="more"] {
   color: var(--aq-text-muted);
 }
@@ -689,16 +685,12 @@
   text-overflow: ellipsis;
 }
 
-/* What it does, or why not now: on the same line where it fits, under the name where not. */
+/* What it does: on the same line where it fits, under the name where not. */
 .completeNote {
   margin-left: auto;
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
   text-align: right;
-}
-
-.completeOption[aria-disabled="true"] .completeNote {
-  color: var(--aq-warning-text);
 }
 
 .completeEmpty {

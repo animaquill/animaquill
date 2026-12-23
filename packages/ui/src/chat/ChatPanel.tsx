@@ -22,7 +22,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import styles from "./ChatPanel.module.css";
-import { EmptyStart, Onboarding } from "./ChatStart.tsx";
+import { EmptyStart } from "./ChatStart.tsx";
 import { AllConversations } from "./header/AllConversations.tsx";
 import { PanelHeader, type Renaming } from "./header/PanelHeader.tsx";
 import { InputArea, type InputAreaHandle } from "./input/InputArea.tsx";
@@ -34,6 +34,7 @@ import { OpenPackView, PackViewer, type PackViewRequest } from "./PackViews.tsx"
 import { noteLabel, packLabel } from "./packText.ts";
 import { followsAfterScroll, showsToLatest } from "./scroll.ts";
 import { namesIn } from "./names.ts";
+import { Setup } from "./setup/Setup.tsx";
 import { groupsOf, turnOf } from "./turns.ts";
 import { TurnView } from "./TurnView.tsx";
 import { AgentWaits } from "./wait/MailCard.tsx";
@@ -69,6 +70,11 @@ export function ChatPanel() {
   const ui = useMemo<ChatUi>(
     () => ({
       focusInput,
+      openSetup: () => {
+        const setup = panelRef.current?.querySelector<HTMLElement>('[data-testid="ai-setup"]');
+        setup?.scrollIntoView({ block: "nearest" });
+        setup?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+      },
       openModels: (request) => inputRef.current?.openModels(request?.pictures),
       scrollToWait: (task) => {
         const turn = panelRef.current?.querySelector<HTMLElement>(
@@ -136,12 +142,14 @@ export function ChatPanel() {
   const following = useRef(true);
   const lastTop = useRef(0);
   const [toLatest, setToLatest] = useState(false);
+  // Before anything was said, and while AI is set up, people read from the top.
+  const settingUp = talk.entries.length === 0 || settings.services.length === 0;
   const toBottom = useCallback(() => {
     const list = listRef.current;
-    if (!list) return;
+    if (!list || settingUp) return;
     list.scrollTop = list.scrollHeight;
     lastTop.current = list.scrollTop;
-  }, []);
+  }, [settingUp]);
   useLayoutEffect(() => {
     if (following.current) toBottom();
   });
@@ -200,14 +208,6 @@ export function ChatPanel() {
     }
     focusInput();
   };
-
-  if (settings.services.length === 0) {
-    return (
-      <div className={styles.panel} data-testid="chat">
-        <Onboarding />
-      </div>
-    );
-  }
 
   const switches = packSwitches(t, talk.entries, packs.getSnapshot());
   const title =
@@ -305,6 +305,9 @@ export function ChatPanel() {
                         </Fragment>
                       );
                     })}
+                  {turns.length > 0 && settings.services.length === 0 && (
+                    <Setup onDone={focusInput} />
+                  )}
                   <AgentWaits />
                 </div>
               </div>
@@ -317,7 +320,7 @@ export function ChatPanel() {
                   focusInput();
                 }}
               />
-              {toLatest && (
+              {toLatest && !settingUp && (
                 <button
                   type="button"
                   className={styles.toLatest}

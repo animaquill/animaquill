@@ -1860,15 +1860,11 @@ export class ChatSession {
       chosen: now.by === "chosen",
       recommended,
       current: now.pack,
-      packs: packs
-        .filter(
-          (pack) => !pack.hidden || settings.showHiddenPacks === true || pack.id === now.pack.id,
-        )
-        .map((pack) => ({
-          pack,
-          recommended: pack.id === recommended.id,
-          current: pack.id === now.pack.id,
-        })),
+      packs: packs.map((pack) => ({
+        pack,
+        recommended: pack.id === recommended.id,
+        current: pack.id === now.pack.id,
+      })),
     };
   }
 

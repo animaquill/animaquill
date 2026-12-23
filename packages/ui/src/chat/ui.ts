@@ -8,6 +8,8 @@ import { createContext, useContext } from "react";
 export interface ChatUi {
   /** Puts the cursor in the box people write new messages in. */
   focusInput(): void;
+  /** Goes to the services to connect, which the chat shows while there is none. */
+  openSetup(): void;
   /** Opens the bubble of the model, on the models that see pictures where asked. */
   openModels(request?: { readonly pictures?: boolean }): void;
   /** Shows a turn, at what waits for people in it ("等你允许改 3 处 ↓"), which gets the focus. */
@@ -18,6 +20,7 @@ export interface ChatUi {
 
 const NOTHING: ChatUi = {
   focusInput: () => {},
+  openSetup: () => {},
   openModels: () => {},
   scrollToWait: () => {},
   rename: () => {},

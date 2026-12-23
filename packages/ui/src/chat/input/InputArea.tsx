@@ -348,7 +348,7 @@ export const InputArea = forwardRef<
   // `/` and `@`: a menu where the caret is.
   const savedHere = saved.some((each) => each.id === id);
   const compactable = shown.conversation?.compactable === true;
-  /** Why a command cannot be used now, which the menu says at it. */
+  /** Why a command cannot be used now: the menu leaves it out, sending it says why. */
   function whyNot(which: SlashId): string | undefined {
     if (which === "frame" && !timelineView.model) return noTimeline;
     if (which === "compact" && !compactable) return t("chat.complete.cannotCompact");

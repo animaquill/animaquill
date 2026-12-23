@@ -35,7 +35,7 @@ import { commandsFor, type SlashId } from "./slash.ts";
 /** What the commands of `/` do in the box, and why one cannot be used now. */
 export interface SlashCommands {
   readonly planFirst: boolean;
-  /** Why a command cannot be used now, which the menu says at it; undefined where it can. */
+  /** Why a command cannot be used now: the menu leaves it out, sending it says why. */
   readonly whyNot: (which: SlashId) => string | undefined;
   /** Does it, with what is left in the box after it. */
   readonly run: (which: SlashId, rest: string) => void;
@@ -166,14 +166,17 @@ export function useCompletion(
     const picks: (() => void)[] = [];
     const keys: string[] = [];
     const option = (each: CompletionOption, pick: () => void) => {
-      picks.push(each.why === undefined ? pick : () => {});
+      picks.push(pick);
       // The same option, whatever else was found: by what it is; "还有 N 个" by its place.
       keys.push(each.key === "more" ? `more/${groups.length}` : `${each.kind}/${each.key}`);
       return each;
     };
     const putIn = (refs: readonly ChatRef[]) => () => box.current?.complete(refs);
     if (open && trigger.kind === "slash") {
-      const options = commandsFor(trigger.query).map((command) =>
+      const usable = commandsFor(trigger.query).filter(
+        ({ id }) => commands.whyNot(id) === undefined,
+      );
+      const options = usable.map((command) =>
         option(
           {
             key: command.id,
@@ -184,7 +187,6 @@ export function useCompletion(
               command.id === "plan"
                 ? t(commands.planFirst ? "chat.complete.planOff" : "chat.complete.planOn")
                 : t(`chat.complete.${command.id}`),
-            why: commands.whyNot(command.id),
           },
           () => {
             box.current?.complete([]);

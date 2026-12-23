@@ -1068,14 +1068,6 @@ describe("AI services", () => {
     expect(ai.getSnapshot().services).toEqual([]);
   });
 
-  it("show the hidden model packs and hide them again", () => {
-    const { ai } = setup();
-    ai.setShowHiddenPacks(true);
-    expect(ai.getSnapshot().showHiddenPacks).toBe(true);
-    ai.setShowHiddenPacks(false);
-    expect(ai.getSnapshot().showHiddenPacks).toBeUndefined();
-  });
-
   it("start with what their kind has, and the first model on is the default", () => {
     const { ai } = setup();
     const id = ai.add("google", "Gemini") as string;
@@ -1199,25 +1191,26 @@ describe("the model pack of a conversation", () => {
     });
   });
 
-  it("is the words to compare with only for a model people chose them for, to the end", async () => {
-    const { chat, fake, ai } = setup();
+  it("is another pack only for a model people chose it for, to the end", async () => {
+    const { chat, fake, ai, packs } = setup();
+    packs.install(packFiles(), { kind: "file", name: "pack.json" });
     fake({ model: "claude-opus-5-5", fake: [{ text: "好" }] });
     await chat.send("你好");
     expect(answers(chat).at(-1)?.texts?.id).toBe("animaquill/claude-5");
     chat.newConversation();
-    chat.choosePack("claude-opus-5-5", "animaquill/eval-directive");
+    chat.choosePack("claude-opus-5-5", "someone/deepseek");
     fake({ model: "claude-opus-5-5", fake: [{ text: "好" }] });
     await chat.send("你好");
     expect(answers(chat).at(-1)).toMatchObject({
-      texts: { id: "animaquill/eval-directive", version: "2026.1" },
-      pack: { by: "chosen", builtin: true },
+      texts: { id: "someone/deepseek" },
+      pack: { by: "chosen" },
     });
-    // Back to the one recommended: the conversation keeps them; a new one does not.
+    // Back to the one recommended: the conversation keeps it; a new one does not.
     chat.choosePack("claude-opus-5-5", undefined);
     expect(ai.getSnapshot().packFor).toBeUndefined();
     fake({ model: "claude-opus-5-5", fake: [{ text: "再" }] });
     await chat.send("再");
-    expect(answers(chat).at(-1)?.texts?.id).toBe("animaquill/eval-directive");
+    expect(answers(chat).at(-1)?.texts?.id).toBe("someone/deepseek");
     chat.newConversation();
     fake({ model: "claude-opus-5-5", fake: [{ text: "新" }] });
     await chat.send("新");
@@ -1290,7 +1283,7 @@ describe("the model pack of a conversation", () => {
   });
 
   it("gives where models are picked the packs for a model: recommended, current, chosen", () => {
-    const { chat, ai, packs } = setup();
+    const { chat, packs } = setup();
     const ids = (model: string) =>
       chat
         .packOptions(model)
@@ -1304,7 +1297,6 @@ describe("the model pack of a conversation", () => {
       recommended: { id: "animaquill/claude-5" },
       current: { id: "animaquill/claude-5" },
     });
-    // The hidden one is not there until the settings show it.
     expect(ids("claude-opus-5-5")).toEqual([
       "animaquill/default",
       "animaquill/claude-5 recommended current",
@@ -1326,12 +1318,10 @@ describe("the model pack of a conversation", () => {
       chosen: false,
       current: { id: "someone/deepseek" },
     });
-    ai.setShowHiddenPacks(true);
-    expect(ids("claude-opus-5-5")).toContain("animaquill/eval-directive");
-    ai.setShowHiddenPacks(false);
+    // The words to compare with while developing do not come with the editor: chosen once, in an
+    // earlier version, the model has the one recommended.
     chat.choosePack("claude-opus-5-5", "animaquill/eval-directive");
-    // Chosen, it stays in the list while hidden.
-    expect(ids("claude-opus-5-5")).toContain("animaquill/eval-directive current");
+    expect(ids("claude-opus-5-5")).toContain("animaquill/claude-5 recommended current");
     chat.choosePack("claude-opus-5-5", undefined);
     expect(chat.packOptions("claude-opus-5-5")).toMatchObject({
       chosen: false,
@@ -1360,7 +1350,6 @@ describe("model packs in this browser", () => {
     expect(other.getSnapshot().packs.map(({ id }) => id)).toEqual([
       "animaquill/default",
       "animaquill/claude-5",
-      "animaquill/eval-directive",
       "someone/deepseek",
     ]);
     // What was changed where it is kept does not pass, and is not used.

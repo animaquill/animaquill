@@ -8,18 +8,28 @@ import {
   filterModels,
   isLastEnabled,
   kindOf,
+  needsKey,
   type ListedModel,
   type ModelApi,
   type ServiceConfig,
 } from "@animaquill/agent";
-import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ExternalLink, Eye, EyeOff } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { TestPill, isServiceOn, useDraft } from "./aiParts.tsx";
 import styles from "./AiSettings.module.css";
 import { CapabilityIcon, capabilityOf } from "./CapabilityIcon.tsx";
-import { blocksBrowsers, failureText } from "./failure.ts";
+import { failureText, reasonOf } from "./failure.ts";
+import { Copyable } from "../local-ai/Copyable.tsx";
+import { RUN_HERE } from "./setup/own-computer.ts";
 import { HeadersEditor, StarButton, dropIndex } from "./modelParts.tsx";
 import { contextLabel, priceLabel } from "./modelText.ts";
 import { protocolOf, type ServiceModel } from "./settings.ts";
@@ -32,15 +42,21 @@ const MOST_SHOWN = 300;
 const maskOf = (hint: string | undefined) => `••••••••••••${hint ?? ""}`;
 
 /**
- * One service, as pi-web shows a provider: a test, a switch and deleting on top; then one column
- * down, name, address, API key, how it is talked to (for one's own), headers. For a service of the
+ * One service: a test, a switch and deleting on top; then what it needs, which is the key alone for
+ * a service of the catalog, and the name, the address, the key and how it is talked to for one's
+ * own; the rest folded ("高级"). For a service of the
  * catalog, its models to turn on below; for every one, getting its models at the bottom. Every
  * change takes at once.
  */
 export function ServiceDetail({ service }: { readonly service: ServiceConfig }) {
   const custom = kindOf(service.kind)?.custom === true;
+  const wall = useRef<HTMLDivElement>(null);
+  // From its top, wherever the page before it was scrolled to.
+  useLayoutEffect(() => {
+    wall.current?.scrollIntoView({ block: "start" });
+  }, []);
   return (
-    <div className={styles.wall} data-testid="ai-service">
+    <div className={styles.wall} data-testid="ai-service" ref={wall}>
       <Header service={service} />
       <ServiceFields service={service} />
       {!custom && (
@@ -143,41 +159,49 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
     if (next !== undefined && next !== service.baseUrl) ai.update(service.id, { baseUrl: next });
   };
 
+  const blocked = ai.isBlocked(service);
+  const nameField = (
+    <label className={styles.field}>
+      <span>{t("ai.name")}</span>
+      <input
+        className={styles.input}
+        value={name}
+        disabled={held}
+        onChange={(event) => setName(event.target.value)}
+        onBlur={rename}
+        onKeyDown={(event) => event.key === "Enter" && rename()}
+      />
+    </label>
+  );
+  const urlField = (
+    <label className={styles.field} data-testid="ai-base-url">
+      <span>{t("ai.baseUrl")}</span>
+      <input
+        className={`${styles.input} ${styles.mono}`}
+        value={url}
+        placeholder={custom ? "https://" : official}
+        spellCheck={false}
+        disabled={held}
+        aria-invalid={urlProblem !== undefined}
+        title={urlProblem}
+        onChange={(event) => setUrl(event.target.value)}
+        onBlur={saveUrl}
+        onKeyDown={(event) => event.key === "Enter" && saveUrl()}
+      />
+    </label>
+  );
   return (
     <div className={styles.column}>
-      <label className={styles.field}>
-        <span>{t("ai.name")}</span>
-        <input
-          className={styles.input}
-          value={name}
-          disabled={held}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={rename}
-          onKeyDown={(event) => event.key === "Enter" && rename()}
-        />
-      </label>
-      <label className={styles.field} data-testid="ai-base-url">
-        <span>{t("ai.baseUrl")}</span>
-        <input
-          className={`${styles.input} ${styles.mono}`}
-          value={url}
-          placeholder={custom ? "https://" : official}
-          spellCheck={false}
-          disabled={held}
-          aria-invalid={urlProblem !== undefined}
-          title={urlProblem}
-          onChange={(event) => setUrl(event.target.value)}
-          onBlur={saveUrl}
-          onKeyDown={(event) => event.key === "Enter" && saveUrl()}
-        />
-        {blocksBrowsers(service) && (
-          <span className={styles.warning} data-testid="ai-blocks-browsers">
-            {t("ai.blocksBrowsers")}
-          </span>
-        )}
-      </label>
-      <KeyField service={service} />
-      {/* A service of the catalog is talked to as it is: nothing to choose. */}
+      {/* One's own server is its address; of a service of the catalog people give the key alone. */}
+      {custom && nameField}
+      {custom && urlField}
+      {blocked && (
+        <div className={styles.field} data-testid="ai-blocks-browsers">
+          <span className={styles.warning}>{t("ai.blocksBrowsers")}</span>
+          <Copyable text={RUN_HERE} />
+        </div>
+      )}
+      {!kind?.local && <KeyField service={service} />}
       {custom && (
         <label className={styles.field}>
           <span>{t("ai.api")}</span>
@@ -196,16 +220,49 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
           </select>
         </label>
       )}
-      {/* `data-setting`: what searching the settings goes to, see settings/registry.ts. */}
-      <div className={styles.field} data-setting="models.headers" data-testid="ai-headers">
-        <span>{t("ai.headers.title")}</span>
-        <HeadersEditor
-          headers={service.headers}
-          disabled={held}
-          onChange={(next) => ai.update(service.id, { headers: next })}
-        />
-      </div>
+      <Advanced
+        // Open where something in it is what people come for, or is not as it comes.
+        open={
+          blocked ||
+          (!custom && (urlProblem !== undefined || service.baseUrl !== official)) ||
+          Object.keys(service.headers ?? {}).length > 0
+        }
+      >
+        {!custom && urlField}
+        {!custom && nameField}
+        {/* `data-setting`: what searching the settings goes to, see settings/registry.ts. */}
+        <div className={styles.field} data-setting="models.headers" data-testid="ai-headers">
+          <span>{t("ai.headers.title")}</span>
+          <HeadersEditor
+            headers={service.headers}
+            disabled={held}
+            onChange={(next) => ai.update(service.id, { headers: next })}
+          />
+        </div>
+      </Advanced>
     </div>
+  );
+}
+
+/** What few people need of a service, folded; searching the settings for it opens it. */
+function Advanced(props: { readonly open: boolean; readonly children: ReactNode }) {
+  const { settingsNav } = useWorkbench();
+  const { t } = useTranslation();
+  const { item } = useSyncExternalStore(settingsNav.subscribe, settingsNav.getSnapshot);
+  const sought = item === "models.headers";
+  const [open, setOpen] = useState(props.open || sought);
+  // Before it is scrolled to, see `SettingsDialog`.
+  if (sought && !open) setOpen(true);
+  return (
+    <details
+      className={styles.fold}
+      open={open}
+      data-testid="ai-advanced"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{t("ai.advanced")}</summary>
+      <div className={styles.column}>{props.children}</div>
+    </details>
   );
 }
 
@@ -215,8 +272,7 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
  * being typed. React never renders a key, which would put it in the page as an attribute.
  */
 function KeyField({ service }: { readonly service: ServiceConfig }) {
-  const workbench = useWorkbench();
-  const { ai, settingsNav } = workbench;
+  const { ai } = useWorkbench();
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
   const keyed = snapshot.keyed.has(service.id);
@@ -228,6 +284,17 @@ function KeyField({ service }: { readonly service: ServiceConfig }) {
     const element = field.current;
     if (element && document.activeElement !== element) element.value = mask;
   }, [mask]);
+
+  // A service without the key it needs is here for that: just added, or sent here from the chat;
+  // so is one that would not take its key.
+  const failing = snapshot.failing.get(service.id);
+  const refused = failing !== undefined && ["key", "unseen"].includes(reasonOf(failing, service));
+  const lacks = refused || (!keyed && needsKey(service.kind) && !ai.isBlocked(service));
+  useEffect(() => {
+    if (lacks) field.current?.focus();
+    // As the service opens, not as its key goes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const commit = async () => {
     const element = field.current;
@@ -242,16 +309,22 @@ function KeyField({ service }: { readonly service: ServiceConfig }) {
     element.value = maskOf(typed.slice(-4));
     setShown(false);
     await ai.setKey(service.id, typed);
-    // Sent here from the chat to set a service up: back to it, ready to use.
-    if (settingsNav.getSnapshot().back === "chat") {
-      settingsNav.close();
-      workbench.layout.openPanel("chat");
-    }
+    // Whether it works shows at once, and what it starts with is on.
+    await ai.settle(service.id);
   };
 
+  const keyUrl = kindOf(service.kind)?.keyUrl;
   return (
     <label className={styles.field}>
-      <span>{t("ai.key")}</span>
+      <span className={styles.keyLabel}>
+        {t("ai.key")}
+        {keyUrl && (
+          <a className={styles.getKey} href={keyUrl} target="_blank" rel="noreferrer">
+            {t("ai.setup.getKey")}
+            <ExternalLink size={11} aria-hidden />
+          </a>
+        )}
+      </span>
       <span className={styles.secret}>
         <input
           ref={field}
@@ -576,7 +649,7 @@ function FetchModels({ service }: { readonly service: ServiceConfig }) {
       </p>
     );
   if (listing.state !== "ok") {
-    const { advice, detail } = failureText(t, listing.failure, service);
+    const { advice, detail, reason } = failureText(t, listing.failure, service);
     return (
       <div className={styles.row} data-testid="ai-fetch">
         <span
@@ -585,7 +658,7 @@ function FetchModels({ service }: { readonly service: ServiceConfig }) {
           data-testid="ai-fetch-failed"
           title={[advice, detail].filter(Boolean).join("\n")}
         >
-          {t(`ai.testFailed.${listing.failure.kind}`)}
+          {t(`ai.testFailed.${reason}`)}
         </span>
         <button type="button" className={styles.button} onClick={fetch}>
           {t("ai.fetch.open")}

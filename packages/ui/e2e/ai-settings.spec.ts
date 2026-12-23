@@ -6,6 +6,7 @@ import {
   anthropicSays,
   leaveSettings,
   noAutoTitle,
+  openAdvanced,
   openSettingsPage,
   settingsOf,
 } from "./ai-support.ts";
@@ -62,46 +63,43 @@ test("adds a service from the picker: its recommended models on, the first the d
   await expect(picker.getByTestId("ai-kind")).toHaveCount(1);
   await search.fill("");
   const card = picker.locator('[data-testid="ai-kind"][data-kind="anthropic"]');
-  await expect(card).toContainText(/\d+ 个模型/);
+  // A few words on what it is, as people choose by.
+  await expect(card).toContainText("做动画和写代码最好");
   await card.click();
 
   // Added at once and open: the models it starts with, the first the default; then its key.
   const service = settings.getByTestId("ai-service");
-  await expect(service.getByTestId("ai-models-count")).toHaveText(/^3 \/ \d+ 启用$/);
-  await expect(isDefault(page, "claude-opus-5-5")).toBeVisible();
+  await expect(service.getByTestId("ai-models-count")).toHaveText(/^2 \/ \d+ 启用$/);
+  await expect(isDefault(page, "claude-sonnet-5-6")).toBeVisible();
   await service.getByTestId("ai-key").fill(KEY);
   await service.getByTestId("ai-key").press("Enter");
   // The key shows by its end only.
   await expect(service.getByTestId("ai-key")).toHaveValue("••••••••••••CRET");
   await expect(service.getByTestId("ai-key")).toHaveAttribute("type", "password");
-  await service.getByRole("button", { name: "测试", exact: true }).click();
+  // Tested by itself, as soon as the key is there.
   await expect(service.getByTestId("ai-test")).toHaveAttribute("data-state", "ok");
   await expect(service.getByTestId("ai-test")).toHaveAttribute("title", /回答“OK”/);
   await expect(settings.getByTestId("ai-service-item")).toHaveCount(1);
   await expect(settings.getByTestId("ai-service-dot")).toHaveCount(0);
-  // The test asked the first model on for a word.
+  // The test asked the cheapest model on for a word.
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ model: "claude-opus-5-5", max_tokens: 16 });
+  expect(sent[0]).toMatchObject({ model: "claude-sonnet-5-6", max_tokens: 16 });
   expect(await page.content()).not.toContain("SECRET");
   const kept = await saved(page);
   expect(kept?.version).toBe(4);
-  expect(kept?.services[0]?.enabled).toEqual([
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
-    "claude-haiku-5-5",
-  ]);
+  expect(kept?.services[0]?.enabled).toEqual(["claude-sonnet-5-6", "claude-opus-5-6"]);
   expect(JSON.stringify(kept)).not.toContain("SECRET");
   await settings.screenshot(shot("wide-detail.png"));
   // The chat sends to the default model, and its bubble there goes to the settings.
   await noAutoTitle(page);
   await leaveSettings(page);
   await showTab(page, "chat");
-  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("Claude Opus 5.5");
+  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("Claude Sonnet 5.6");
   const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
   await box.fill("你好");
   await box.press("Enter");
   await expect(chat(page).getByText("OK", { exact: true })).toBeVisible();
-  expect(sent.at(-1)).toMatchObject({ model: "claude-opus-5-5" });
+  expect(sent.at(-1)).toMatchObject({ model: "claude-sonnet-5-6" });
   await chat(page).getByTestId("chat-model").click();
   await chat(page).getByTestId("chat-picker-manage").click();
   await expect(settings.getByTestId("ai-service")).toBeVisible();
@@ -137,15 +135,14 @@ test("models: on and off, the default, at least one stays on, one got from the s
   const row = (model: string) => rowOf(page, model);
 
   // Another default: it is the one the chat uses.
-  await row("claude-sonnet-5-5").getByRole("button", { name: "设为默认模型" }).click();
-  await expect(isDefault(page, "claude-sonnet-5-5")).toBeVisible();
+  await row("claude-opus-5-6").getByRole("button", { name: "设为默认模型" }).click();
+  await expect(isDefault(page, "claude-opus-5-6")).toBeVisible();
   // Off, the default goes to one that is on.
-  await row("claude-sonnet-5-5").getByRole("switch").uncheck();
-  await expect(isDefault(page, "claude-opus-5-5")).toBeVisible();
-  await row("claude-haiku-5-5").getByRole("switch").uncheck();
+  await row("claude-opus-5-6").getByRole("switch").uncheck();
+  await expect(isDefault(page, "claude-sonnet-5-6")).toBeVisible();
   // The last one on cannot go off, and says why.
-  await expect(row("claude-opus-5-5").getByRole("switch")).toBeDisabled();
-  await expect(row("claude-opus-5-5").getByRole("switch")).toHaveAttribute(
+  await expect(row("claude-sonnet-5-6").getByRole("switch")).toBeDisabled();
+  await expect(row("claude-sonnet-5-6").getByRole("switch")).toHaveAttribute(
     "title",
     "至少要留一个启用的模型。",
   );
@@ -164,7 +161,7 @@ test("models: on and off, the default, at least one stays on, one got from the s
   await expect(row("claude-next-6")).toContainText("400k");
 
   // A model that is not there: its test says so.
-  await row("claude-sonnet-5-5").getByTestId("ai-model-open").click();
+  await row("claude-opus-5-6").getByTestId("ai-model-open").click();
   missing = true;
   await detail.getByTestId("ai-model-test-button").click();
   await expect(detail.getByTestId("ai-test")).toHaveText("找不到");
@@ -173,26 +170,26 @@ test("models: on and off, the default, at least one stays on, one got from the s
 
   // How hard the default reasons, unless the conversation says otherwise: in its details.
   await settings.locator('[data-testid="ai-service-item"]').click();
-  await row("claude-opus-5-5").getByTestId("ai-model-open").click();
+  await row("claude-sonnet-5-6").getByTestId("ai-model-open").click();
   const reasoning = detail.getByRole("combobox", { name: "默认推理强度" });
   await expect(reasoning.locator("option:checked")).toHaveText("自动：中");
   await reasoning.selectOption({ label: "高" });
   await expect
     .poll(async () => (await saved(page))?.reasoningFor)
-    .toEqual({ "claude-opus-5-5": "high" });
+    .toEqual({ "claude-sonnet-5-6": "high" });
   await settings.locator('[data-testid="ai-service-item"]').click();
   await settings.screenshot(shot("wide-models.png"));
 
   await noAutoTitle(page);
   await leaveSettings(page);
   await showTab(page, "chat");
-  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("Claude Opus 5.5");
+  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("Claude Sonnet 5.6");
   const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
   await box.fill("你好");
   await box.press("Enter");
   await expect(chat(page).getByText("好的")).toBeVisible();
   const asked = JSON.stringify(sent.at(-1));
-  expect(asked).toContain('"model":"claude-opus-5-5"');
+  expect(asked).toContain('"model":"claude-sonnet-5-6"');
   // Its pack says medium; people said high.
   expect(asked).toContain('"effort":"high"');
   expect(asked).not.toContain('"effort":"medium"');
@@ -221,16 +218,17 @@ test("two windows follow each other, also in what is typed in the settings", asy
     "placeholder",
     "https://api.anthropic.com",
   );
+  await here.getByTestId("ai-advanced").locator("summary").click();
   await here.getByLabel("地址").fill("https://gateway.example/anthropic");
   await here.getByLabel("地址").press("Enter");
   await expect(there.getByLabel("地址")).toHaveValue("https://gateway.example/anthropic");
 
   // A default chosen there is the default here.
   await there
-    .locator('[data-testid="ai-model"][data-model="claude-haiku-5-5"]')
+    .locator('[data-testid="ai-model"][data-model="claude-opus-5-6"]')
     .getByRole("button", { name: "设为默认模型" })
     .click();
-  await expect(isDefault(page, "claude-haiku-5-5")).toBeVisible();
+  await expect(isDefault(page, "claude-opus-5-6")).toBeVisible();
   await other.close();
 });
 
@@ -343,6 +341,7 @@ test("settings of before come up with their services, models, choices and keys",
     service.locator('[data-testid="ai-model"][data-model="claude-test"]').getByRole("switch"),
   ).toBeChecked();
   await openSettingsPage(page, "AI 聊天");
+  await openAdvanced(page);
   await expect(settings.getByRole("textbox", { name: "一次任务最多调用工具" })).toHaveValue("77");
   await leaveSettings(page);
   await showTab(page, "chat");
@@ -384,6 +383,7 @@ test("settings a newer editor wrote are left alone, and said so", async ({ page 
   await expect(settings.getByTestId("ai-add-service")).toBeDisabled();
   await settings.screenshot(shot("wide-held.png"));
   await openSettingsPage(page, "AI 聊天");
+  await openAdvanced(page);
   await expect(settings.getByRole("textbox", { name: "一次任务最多调用工具" })).toBeDisabled();
   expect(await page.evaluate(() => localStorage.getItem("aq-offline-animaquill.ai"))).toBe(newer);
 });

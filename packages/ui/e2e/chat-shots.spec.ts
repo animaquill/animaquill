@@ -544,6 +544,10 @@ test("the card of changes, a message and its menu, editing it, a failure of each
   await expect(lastUser().getByTestId("chat-sent-picture")).toHaveCount(0);
 
   // Failures, each kind its own sentence and way out.
+  // The computer of the tests may have no network of its own, which would be said instead.
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true }),
+  );
   for (const [fail, name] of [
     ["network", "8-failure-network"],
     ["key", "9-failure-key"],
@@ -754,7 +758,7 @@ test("the head: the switcher, the page of all conversations, ⋯, an empty one, 
   await page.setViewportSize({ width: 1600, height: 1000 });
   await showTab(page, "chat");
   // Before any service: where the key goes, the services to start with.
-  await expect(chat(page).getByTestId("chat-onboarding")).toBeVisible();
+  await expect(chat(page).getByTestId("ai-setup")).toBeVisible();
   await sceneBothThemes(page, "1-onboarding", "5");
 
   const waiting: Route[] = [];

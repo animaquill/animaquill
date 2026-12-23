@@ -337,6 +337,7 @@
 }
 
 .wall {
+  scroll-margin-top: 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -514,6 +515,11 @@
   font-size: var(--aq-font-11);
   font-weight: 600;
   border-radius: var(--aq-radius-control);
+}
+
+/* One's own server has no colour, only the grey of a cell. */
+.avatar[data-own] {
+  color: var(--aq-text);
 }
 
 .avatarLarge {
@@ -1020,3 +1026,82 @@ button.markBar:hover {
 }
 
 /* The line that the packs cannot change now, over the page of a pack, see `ModelPacksSettings`. */
+
+/* Names of products in it stay as they are written. */
+.pickerBody .kicker {
+  text-transform: none;
+}
+
+.awayNote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* The page of the service where people make a key, beside the word for the key. */
+.keyLabel {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.getKey {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--aq-link);
+  text-decoration: none;
+}
+
+.getKey:hover {
+  text-decoration: underline;
+}
+
+/* What few people need, last on its page. */
+.advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px;
+  border-top: 1px solid var(--aq-border);
+}
+
+.advanced .kicker {
+  padding: 0 8px;
+}
+
+.treeBack {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 10px 12px;
+  color: var(--aq-text-muted);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--aq-border);
+  cursor: pointer;
+}
+
+.treeBack:hover {
+  color: var(--aq-text);
+  background: var(--aq-bg-hover);
+}
+
+/* The address, the name and the headers of a service: folded until people need them. */
+.fold > summary {
+  width: fit-content;
+  color: var(--aq-text-muted);
+  cursor: pointer;
+}
+
+.fold > summary:hover {
+  color: var(--aq-text);
+}
+
+.fold[open] > summary {
+  margin-bottom: 12px;
+}

@@ -1,22 +1,26 @@
-import { kindOf } from "@animaquill/agent";
+import { kindOf, needsKey, type ServiceConfig } from "@animaquill/agent";
 import {
-  ChevronRight,
   Clapperboard,
-  Laptop,
+  EyeOff,
   ListChecks,
   MapPin,
   MoveRight,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { Copyable } from "../local-ai/Copyable.tsx";
 import { ServiceAvatar } from "./aiParts.tsx";
 import styles from "./ChatPanel.module.css";
 import { RefIcon } from "./RefChip.tsx";
 import { kindOfRef, linkOf, piecesOf } from "./refs.ts";
 import { suggestionsOf, type Suggestion } from "./suggestions.ts";
+import { Connect } from "./setup/Connect.tsx";
+import { RUN_HERE } from "./setup/own-computer.ts";
+import { Setup } from "./setup/Setup.tsx";
+import setupStyles from "./setup/setup.module.css";
 import { useChatUi } from "./ui.ts";
 
 /** What each suggestion looks like before its words. */
@@ -29,77 +33,44 @@ const ICONS: Readonly<Record<Suggestion["key"], typeof Sparkles>> = {
   marker: MapPin,
 };
 
-/** The services people start with most, which the chat offers before any is set up. */
-const FIRST_KINDS = ["anthropic", "openai", "deepseek"] as const;
-
-/**
- * The chat before any service is set up: where the key goes (from this browser to the service, not
- * through us), the three services people start with most, and all the others. Each goes straight
- * to adding that service, and back to the chat after.
- */
-export function Onboarding() {
-  const workbench = useWorkbench();
-  const { ai } = workbench;
+/** What a service that is set up lacks, right in the chat: its key, or a computer to run on. */
+function MissingKey(props: { readonly service: ServiceConfig }) {
+  const { service } = props;
+  const ui = useChatUi();
   const { t } = useTranslation();
-  const settings = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
-  useEffect(() => {
-    for (const kind of FIRST_KINDS) void ai.loadKnown(kind);
-  }, [ai]);
-  const add = (kind: true | string) =>
-    workbench.openSettings({ group: "models", depth: 2, adding: kind, back: "chat" });
+  const { ai } = useWorkbench();
+  const kind = kindOf(service.kind);
+  if (!kind) return null;
+  const away = ai.isBlocked(service);
   return (
-    <div className={styles.onboard} data-testid="chat-onboarding">
-      <h3>{t("chat.onboard.title")}</h3>
-      <p className={styles.muted}>{t("chat.onboard.text")}</p>
-      {FIRST_KINDS.map((id) => {
-        const kind = kindOf(id);
-        if (!kind) return null;
-        const count = settings.known.get(id)?.length;
-        return (
-          <button
-            key={id}
-            type="button"
-            className={styles.serviceButton}
-            data-testid="chat-onboard-service"
-            data-kind={id}
-            onClick={() => add(id)}
-          >
-            <ServiceAvatar kind={id} name={kind.name} />
-            <span className={styles.serviceButtonText}>
-              <strong>{kind.name}</strong>
-              <span className={styles.muted}>
-                {t(`chat.onboard.about.${id}`)}
-                {count ? ` · ${t("chat.onboard.models", { count })}` : ""}
-              </span>
+    <div className={setupStyles.setup} data-testid="chat-missing">
+      <div className={setupStyles.card} data-open="">
+        <div className={setupStyles.head}>
+          <ServiceAvatar kind={service.kind} name={service.name} />
+          <span className={setupStyles.words}>
+            <span className={setupStyles.name}>
+              {away ? service.name : t("chat.missing.noKey", { service: service.name })}
             </span>
-            <ChevronRight size={14} aria-hidden />
-          </button>
-        );
-      })}
-      <button
-        type="button"
-        className={styles.serviceButton}
-        data-testid="chat-onboard-local-ai"
-        onClick={() => workbench.openLocalAiGuide()}
-      >
-        <Laptop size={20} aria-hidden className={styles.localAiIcon} />
-        <span className={styles.serviceButtonText}>
-          <strong>{t("localAi.entry.card")}</strong>
-          <span className={styles.muted}>{t("localAi.entry.cardAbout")}</span>
-        </span>
-        <ChevronRight size={14} aria-hidden />
-      </button>
-      <button type="button" className={styles.link} onClick={() => add(true)}>
-        {t("chat.onboard.more")}
-      </button>
-      <p className={styles.muted}>{t("chat.onboard.noSubscription")}</p>
+          </span>
+        </div>
+        <div className={setupStyles.body}>
+          {away ? (
+            <>
+              <p className={setupStyles.note}>{t("ai.setup.away", { service: service.name })}</p>
+              <Copyable text={RUN_HERE} />
+            </>
+          ) : (
+            <Connect kind={kind} name={service.name} service={service} onDone={ui.focusInput} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
 /**
- * A conversation with nothing said yet: what is missing before AI can answer (a model that is on,
- * a key), with a button to that very place; else, at the foot of it, next to the box, a few things
+ * A conversation with nothing said yet: a service to connect, or what is missing before AI can
+ * answer (a key, a model that is on), right here where it can be; else, at the foot of it, next to the box, a few things
  * to say, picked by how the project is right now (`suggestionsOf`), which go to the box, not out.
  */
 export function EmptyStart(props: { readonly onExample: (text: string) => void }) {
@@ -124,6 +95,13 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
       </button>
     </div>
   );
+  if (settings.services.length === 0) return <Setup onDone={ui.focusInput} />;
+  const lacksKey = (service: ServiceConfig) =>
+    needsKey(service.kind) && !settings.keyed.has(service.id);
+  if (!now) {
+    const keyless = settings.services.find(lacksKey);
+    if (keyless) return <MissingKey service={keyless} />;
+  }
   if (!now) return missing(t("chat.missing.noModel"), t("chat.missing.enable"), () => go());
   const name = ai.modelOf(now.ref.service, now.ref.model)?.name ?? now.ref.model;
   if (now.state === "gone")
@@ -134,13 +112,8 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
     );
   }
   const service = now.service;
-  if (service && !settings.keyed.has(service.id) && !kindOf(service.kind)?.custom) {
-    return missing(
-      t("chat.missing.noKey", { service: service.name }),
-      t("chat.missing.fillKey"),
-      () => go(service.id),
-    );
-  }
+  if (service && lacksKey(service)) return <MissingKey service={service} />;
+  const blind = ai.modelOf(now.ref.service, now.ref.model)?.image === false;
   const timeline = view.model ? state?.timelines[view.model.id] : undefined;
   const playhead = view.model ? pointing.timeRef() : undefined;
   const suggestions = suggestionsOf({
@@ -153,6 +126,21 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
   const say = t as unknown as (key: string, values: object) => string;
   return (
     <div className={styles.suggestions} data-testid="chat-suggestions">
+      {blind && (
+        <p className={styles.blind} data-testid="chat-blind">
+          <EyeOff size={13} aria-hidden />
+          <span>
+            {t("chat.missing.blind", { model: name, interpolation: { escapeValue: false } })}
+          </span>
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => ui.openModels({ pictures: true })}
+          >
+            {t("chat.missing.seeing")}
+          </button>
+        </p>
+      )}
       {suggestions.map(({ key, values }) => {
         const text = say(`chat.suggest.${key}`, {
           ...values,

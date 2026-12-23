@@ -1,4 +1,4 @@
-import { kindOf, type ServiceConfig } from "@animaquill/agent";
+import { kindOf, needsKey, type ServiceConfig } from "@animaquill/agent";
 import { Check, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
@@ -17,6 +17,7 @@ export function ServiceAvatar(props: {
   return (
     <span
       className={`${styles.avatar} ${props.large ? styles.avatarLarge : ""}`}
+      data-own={kindOf(props.kind)?.custom || undefined}
       style={{ background: colorOf(kindOf(props.kind)) }}
       aria-hidden
     >
@@ -29,8 +30,7 @@ export function ServiceAvatar(props: {
 export type ServiceState = "ok" | "failed" | "noKey";
 
 export function stateOf(snapshot: AiSettingsSnapshot, service: ServiceConfig): ServiceState {
-  // Servers of one's own may need no key.
-  if (!snapshot.keyed.has(service.id) && !kindOf(service.kind)?.custom) return "noKey";
+  if (needsKey(service.kind) && !snapshot.keyed.has(service.id)) return "noKey";
   if (snapshot.failing.has(service.id)) return "failed";
   return "ok";
 }
@@ -87,7 +87,7 @@ export function TestPill(props: {
       </span>
     );
   }
-  const { advice, detail } = failureText(t, test.failure, props.service);
+  const { advice, detail, reason } = failureText(t, test.failure, props.service);
   return (
     <span
       className={styles.pill}
@@ -95,7 +95,7 @@ export function TestPill(props: {
       data-testid={testId}
       title={[advice, detail].filter(Boolean).join("\n")}
     >
-      <X size={11} aria-hidden /> {t(`ai.testFailed.${test.failure.kind}`)}
+      <X size={11} aria-hidden /> {t(`ai.testFailed.${reason}`)}
     </span>
   );
 }
