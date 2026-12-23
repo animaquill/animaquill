@@ -132,24 +132,22 @@ test("allowed: the card shows what would change and opens to before and after; t
   await expect(asking(page)).toContainText("片头标记挪到 2 秒，再加一个");
   const lines = asking(page).getByTestId("chat-change");
   // A row: the object, what of it, before and after; the whole sentence is what it is called.
-  await expect(lines).toHaveText([/^标记「片头」时间1 → 2$/, /^标记「m1」新加$/]);
+  await expect(lines).toHaveText([/^片头时间0:01\/000:02\/00$/, /^m1新加标记$/]);
   const said = (line: number) => lines.nth(line).locator("[aria-label]").first();
-  await expect(said(0)).toHaveAttribute("aria-label", "把标记「片头」的时间从 1 改成 2");
+  await expect(said(0)).toHaveAttribute(
+    "aria-label",
+    "把标记「片头」的时间从 0:01/00 改成 0:02/00",
+  );
   await expect(said(1)).toHaveAttribute("aria-label", "新加标记「m1」");
-  await expect(asking(page)).not.toContainText("新加了");
+  await expect(asking(page)).not.toContainText("新加的");
   expect(await markers(page)).toEqual({ m0: "片头@1" });
   await shoot(page, "2-card");
   await chat(page)
     .getByTestId("chat")
     .screenshot({ path: test.info().outputPath("sd4-2-card-chat-330.png") });
 
-  // A line opens to before and after, as on the card of changes.
-  const moved = lines.filter({ hasText: "片头" });
-  await moved.locator("button[aria-expanded]").click();
-  const time = moved.getByTestId("chat-change-detail").locator('[data-field="time"]');
-  await expect(time).toContainText("时间");
-  await expect(time).toContainText(/1\s*→\s*2/);
-  await shoot(page, "3-card-open");
+  // Nothing of it is made yet: there is nothing to take back.
+  await expect(lines.getByRole("button", { name: /撤销|做回来/ })).toHaveCount(0);
 
   // Written as it was shown; the next change is asked again, and nothing of it is written yet.
   await asking(page).getByTestId("chat-approve-once").click();
@@ -159,7 +157,7 @@ test("allowed: the card shows what would change and opens to before and after; t
   await expect(chat(page).getByText("好了。")).toBeVisible({ timeout: 15_000 });
   expect(await markers(page)).toEqual({ m0: "片头@2", m1: "m1@4", m2: "m2@6" });
   // Written, the card of the task says it as done.
-  await expect(chat(page).getByTestId("chat-card")).toContainText("标记「m1」新加了");
+  await expect(chat(page).getByTestId("chat-card")).toContainText("m1新加的标记");
 });
 
 test("not allowed: nothing is written, nor the rest of the answer, and AI asks what instead", async ({

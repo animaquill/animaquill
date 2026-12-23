@@ -293,11 +293,11 @@ test("AI changes the timeline, and the whole task goes back in one step", async 
   const changes = chat(page).getByTestId("chat-changes");
   const rows = changes.getByTestId("chat-change");
   await expect(rows).toHaveCount(2);
-  const added = rows.filter({ hasText: /^片段「.+」新加了$/ });
+  const added = rows.filter({ hasText: /新加的片段$/ });
   await expect(added).toHaveCount(1);
   // A clip without a name has what people call it elsewhere, never its inner id.
   await expect(added).not.toContainText("clip_");
-  await expect(rows.filter({ hasText: "标记「AI」新加了" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: /^AI新加的标记$/ })).toHaveCount(1);
   await added.getByRole("button", { name: "定位" }).click();
 
   // Straight to the service, with the key, the tools of AnimaQuill and the system prompt in parts.

@@ -10,9 +10,9 @@ import {
 import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 
 /**
- * The card of a task opens each line to what it changed, before and after: a property as two
- * values, keys as two curves, code line by line and side by side in the code editor, and the
- * picture before and after. From the undo log of the task, so also after a reload and once it was
+ * The card of a task says what each thing it changed was and is now, and opens to more where there
+ * is more: keys as two curves, code line by line and side by side in the code editor, and the
+ * picture before and after in one frame. From the undo log of the task, so also after a reload and once it was
  * taken back; not where this device has no log of it.
  */
 
@@ -170,12 +170,19 @@ async function openLine(line: Locator): Promise<Locator> {
   return detail;
 }
 
-async function checkLogo(page: Page): Promise<Locator> {
-  const detail = await openLine(row(page, "Logo"));
-  const duration = detail.locator('[data-field="duration"]');
-  await expect(duration).toContainText("时长");
-  await expect(duration).toContainText(/0:05\/00\s*→\s*0:03\/00/);
-  return detail;
+/** The logo has one field, which its row says as the properties panel writes it. */
+async function checkLogo(page: Page) {
+  const logo = row(page, "Logo");
+  await expect(logo).toContainText("时长");
+  await expect(logo.getByTestId("chat-change-value")).toHaveText("0:05/000:03/00");
+}
+
+/** The title opens to the keys it got. */
+async function checkTitle(page: Page) {
+  await openLine(row(page, "标题"));
+  const keys = row(page, "标题").locator('[data-field="properties.opacity"]');
+  await expect(keys.locator("svg polyline")).toHaveCount(2);
+  await opener(row(page, "标题")).click();
 }
 
 test("each line opens to before and after: a value, keys, code, the picture", async ({ page }) => {
@@ -184,35 +191,39 @@ test("each line opens to before and after: a value, keys, code, the picture", as
   await prepare(page);
   await aiChanges(page);
 
-  // A value: the time as the properties panel writes it.
-  const logo = await checkLogo(page);
-  // Only how long it is: the middle of it looks the same before and after, so no pictures.
-  await expect(logo.getByTestId("chat-change-pictures")).toHaveCount(0);
-  await logo.scrollIntoViewIfNeeded();
+  // Only how long it is: the middle of it looks the same before and after, so no pictures, and
+  // nothing to open.
+  await checkLogo(page);
+  await expect(opener(row(page, "Logo"))).toHaveCount(0);
   await shoot(page, "properties");
-  await opener(row(page, "Logo")).click();
-  await expect(logo).toBeHidden();
 
   // Keys: two curves over the clock of the clip, the one before dashed, each key a dot; and the
   // other property of the same clip as a value.
-  const title = await openLine(row(page, "标题"));
+  const detail = await openLine(row(page, "标题"));
+  const title = row(page, "标题");
   const keys = title.locator('[data-field="properties.opacity"]');
   await expect(keys.locator("svg polyline")).toHaveCount(2);
   await expect(keys.locator("svg circle")).toHaveCount(2);
-  await expect(title.locator('[data-field="properties.transform.x"]')).toContainText(
-    /0\s*→\s*-300/,
-  );
+  const x = title.locator('[data-field="properties.transform.x"]');
+  await expect(x).toContainText("位置 X");
+  await expect(x.getByTestId("chat-change-value")).toHaveText("0-300");
 
   // The picture before and after, rendered now, at the middle of the clip.
   const pictures = title.getByTestId("chat-change-pictures");
-  await expect(pictures.locator('button[data-state="ready"]')).toHaveCount(2, { timeout: 30_000 });
-  await expect(pictures.locator("figcaption")).toHaveText(["前", "后"]);
+  await expect(pictures).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(pictures).toContainText("改之前");
+  await expect(pictures).toContainText("现在");
   await expect(pictures.locator("img").first()).not.toHaveJSProperty("naturalWidth", 0);
   await keys.scrollIntoViewIfNeeded();
   await shoot(page, "keys");
   await pictures.scrollIntoViewIfNeeded();
   await shoot(page, "pictures");
-  await pictures.getByRole("button", { name: "后" }).click();
+  // The line between them moves with the arrow keys as well.
+  const line = pictures.getByRole("slider", { name: "拖动对比" });
+  await line.focus();
+  await line.press("End");
+  await expect(line).toHaveValue("100");
+  await detail.getByRole("button", { name: "跳到 0:02/15" }).click();
   await expect(
     page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" }),
   ).toContainText("0:02/15");
@@ -220,8 +231,8 @@ test("each line opens to before and after: a value, keys, code, the picture", as
   // Code: the lines that changed with two around each, red and green; side by side in the editor.
   await showTab(page, "chat");
   await opener(row(page, "标题")).click();
-  await expect(title).toBeHidden();
-  const file = await openLine(row(page, "文件「code/helper.js」代码"));
+  await expect(detail).toBeHidden();
+  const file = await openLine(row(page, "helper.js"));
   const lines = file.getByTestId("chat-change-code").locator("[data-kind]");
   await expect(file.getByTestId("chat-change-code").locator('[data-kind="removed"]')).toHaveText([
     "10export const n10 = 10;",
@@ -234,7 +245,6 @@ test("each line opens to before and after: a value, keys, code, the picture", as
   await expect(lines).toHaveCount(2 * (2 + 2 + 2));
   // Between the two pieces, a line that says lines were left out. The line says which file it is.
   await expect(file.getByTestId("chat-change-code")).toContainText("⋯");
-  await expect(file.getByTitle("code/helper.js")).toHaveCount(0);
   await file.scrollIntoViewIfNeeded();
   await shoot(page, "code");
   await file.getByRole("button", { name: "打开对比" }).click();
@@ -252,7 +262,7 @@ test("each line opens to before and after: a value, keys, code, the picture", as
   // The width of a phone.
   await page.setViewportSize({ width: 390, height: 844 });
   await showTab(page, "chat");
-  await opener(row(page, "文件「code/helper.js」代码")).click();
+  await opener(row(page, "helper.js")).click();
   await opener(row(page, "标题")).click();
   await row(page, "标题").getByTestId("chat-change-pictures").scrollIntoViewIfNeeded();
   await shoot(page, "390");
@@ -267,14 +277,16 @@ test("after a reload, once the task was taken back, and in a conversation opened
   await reload(page);
   await expect(card(page).getByRole("button", { name: "撤销这一轮" })).toBeVisible();
   await checkLogo(page);
+  await checkTitle(page);
 
   await card(page).getByRole("button", { name: "撤销这一轮" }).click();
   await expect(card(page).getByRole("button", { name: "重做这一轮" })).toBeVisible();
   // Taken back, the line shows what the task did, as before.
-  await opener(row(page, "Logo")).click();
   await checkLogo(page);
+  await checkTitle(page);
   await reload(page);
   await checkLogo(page);
+  await checkTitle(page);
 
   // Another conversation, then this one again from the list.
   await chat(page).getByTestId("chat-new").click();
@@ -285,13 +297,14 @@ test("after a reload, once the task was taken back, and in a conversation opened
     .filter({ hasText: /^把标题挪进来/ })
     .click();
   await checkLogo(page);
+  await checkTitle(page);
 });
 
 test("without the undo log of a task, as once it was cleared, nothing opens", async ({ page }) => {
   test.setTimeout(150_000);
   await prepare(page);
   await aiChanges(page);
-  await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(3);
+  await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(2);
 
   await page.evaluate(() =>
     (window as unknown as { aqUndoCleared: () => Promise<unknown> }).aqUndoCleared(),
@@ -307,7 +320,7 @@ test("past the newest 50 tasks and batches, the oldest does not open any more", 
   test.setTimeout(150_000);
   await prepare(page);
   await aiChanges(page);
-  await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(3);
+  await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(2);
   for (let index = 0; index < 50; index++) {
     expect(
       await execute(

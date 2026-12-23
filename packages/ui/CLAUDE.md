@@ -25,6 +25,7 @@
 
 - 保存的逻辑在 `workbench/session.ts`。切换项目走 `Workbench`，它会先处理没保存的改动。
 - 打开项目的先后在 `workbench/opening.ts`（`ProjectOpening`）：读日志和撤销记录（`UndoKeeper`，文件夹并入前要读回）→ 文件夹对账 → 实时（`isLive`，`ToolActivity` 这时第一次看）。离开项目时先 `giveUp`：在确认之后、各部分关闭之前。改这些要跑 `workbench/opening*.test.ts`。
+- 撤销重做的动作走 `workbench/latest.ts`（`LatestSteps`）：没保存的试改在前，然后自己的和这个窗口里 AI 的按先后退；改了几处、下一步叫什么问 `Workbench.changes`（`AiChanges`），见 `src/chat/CLAUDE.md`“改动卡和撤销”。
 - 项目属性在 `src/project`，和设置共用弹窗外壳（`settings/shell.tsx`）。改项目的项只走命令（`ProjectEdits`，一项一步、能撤销）；会改画面的（剪辑帧率、母版的尺寸和比例、删画幅和语言、锁定）先出确认框说清后果。
 - 项目只读或锁定时，属性的每一格只读，只有标签能改：那是解锁的办法。
 - 项目进出文件夹的界面在 `src/transfer`，怎么读写文件夹由宿主定（`Host.folders`）。导出时 `animaquill.json` 最后写，中途停下的文件夹就不会被当成项目。

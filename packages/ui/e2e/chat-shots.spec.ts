@@ -460,12 +460,9 @@ test("the card of changes, a message and its menu, editing it, a failure of each
   await expect(card.getByTestId("chat-card-said")).toHaveText("片头标记往后挪半秒，片尾的改个名字");
   await expect(card.getByTestId("chat-change-value")).toHaveCount(2);
   await sceneBothThemes(page, "1-card", "3b");
-  const compare = card.getByTestId("chat-card-compare");
-  await sceneBothThemes(page, "2-card-compare", "3b", async () => {
-    if ((await compare.getAttribute("aria-pressed")) !== "true") await compare.click();
-    await expect(card.getByTestId("chat-change-detail")).toHaveCount(2);
-  });
-  await compare.click();
+  // Both rows say all there is of them: nothing to compare, and nothing that opens.
+  await expect(card.getByTestId("chat-card-compare")).toHaveCount(0);
+  await expect(card.locator("button[aria-expanded]")).toHaveCount(0);
 
   // A message: on hovering, copying, editing, "⋯"; in it, what AI got.
   await sceneBothThemes(page, "3-user-menu", "3b", async () => {

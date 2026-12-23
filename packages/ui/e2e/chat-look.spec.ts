@@ -371,7 +371,7 @@ test("a comparison shows before, after and what differs; an overview its one pic
 
   // The card of what AI changed says it in words, without the paths of fields inside.
   const card = chat(page).getByTestId("chat-changes");
-  await expect(card).toContainText("片段「标题」");
+  await expect(card).toContainText("标题");
   await expect(card).not.toContainText("properties.");
   await shoot(page, "change-card", chat(page).getByTestId("chat-card"));
 });

@@ -161,15 +161,17 @@ test.describe("with a project", () => {
     await expect(statusName(page, "第二个名字")).toBeVisible();
   });
 
-  test("undoes from the menu, which knows when there is nothing to undo", async ({ page }) => {
+  test("undoes from the menu, which says what, and knows when there is nothing", async ({
+    page,
+  }) => {
     const edit = page.locator("header").getByRole("button", { name: "编辑", exact: true });
     await edit.click();
     await expect(page.getByRole("menuitem", { name: "撤销" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await renameTo(page, "第二个名字");
-    await chooseFrom(page, "编辑", "撤销");
+    await chooseFrom(page, "编辑", "撤销：改项目名");
     await expect(statusName(page, "测试项目")).toBeVisible();
-    await chooseFrom(page, "编辑", "重做");
+    await chooseFrom(page, "编辑", "重做：改项目名");
     await expect(statusName(page, "第二个名字")).toBeVisible();
   });
 
