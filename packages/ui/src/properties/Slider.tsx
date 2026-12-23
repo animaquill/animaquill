@@ -35,6 +35,13 @@ interface SliderProps {
   readonly mixed?: boolean | undefined;
   /** Where the mark is, as a share: the middle of the pan, 0 dB of the volume. A drag sticks to it. */
   readonly mark?: number | undefined;
+  /** More than one of them, instead. */
+  readonly marks?: readonly number[] | undefined;
+  /**
+   * The knob is where `at` says while it is dragged too, not under the pointer: for what can only
+   * go so far.
+   */
+  readonly follows?: boolean;
   /** The keyboard goes past it, because a field next to it does all it does with keys. */
   readonly pointerOnly?: boolean;
   /** Where people drag it to and where from, as shares, which a control turns into a value. */
@@ -51,13 +58,13 @@ interface SliderProps {
  */
 export function Slider(props: SliderProps) {
   const { label, at, text, readOnly, animated, tried, mixed, onMove, onLetGo, onCancel } = props;
-  const mark = mixed ? undefined : props.mark;
+  const { marks = props.mark === undefined ? [] : [props.mark] } = props;
   const track = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<number>();
   /** A click that writes once it is not the first of a double click. */
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; share: number }>(undefined);
   const press = useRef<{ x: number; from: number; moved: boolean }>(undefined);
-  const shown = held ?? at;
+  const shown = props.follows ? at : (held ?? at);
   const letGoRef = useRef(onLetGo);
   useEffect(() => {
     letGoRef.current = onLetGo;
@@ -96,8 +103,8 @@ export function Slider(props: SliderProps) {
     const box = track.current?.getBoundingClientRect();
     if (!box || box.width <= 0) return shown;
     const share = Math.min(Math.max((clientX - box.left) / box.width, 0), 1);
-    const sticks = mark !== undefined && Math.abs(share - mark) * box.width <= MARK_REACH;
-    return sticks ? mark : share;
+    if (mixed) return share;
+    return marks.find((mark) => Math.abs(share - mark) * box.width <= MARK_REACH) ?? share;
   };
 
   /** Writes a click that waited, now: something else is about to happen. */
@@ -204,9 +211,10 @@ export function Slider(props: SliderProps) {
       }}
     >
       <div className={styles.sliderTrack} />
-      {mark !== undefined && (
-        <div className={styles.sliderMark} style={{ left: `${mark * 100}%` }} />
-      )}
+      {!mixed &&
+        marks.map((mark) => (
+          <div key={mark} className={styles.sliderMark} style={{ left: `${mark * 100}%` }} />
+        ))}
       {!mixed && <div className={styles.sliderKnob} style={{ left: `${shown * 100}%` }} />}
     </div>
   );

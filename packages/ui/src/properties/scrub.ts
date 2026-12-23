@@ -1,4 +1,5 @@
 import type { PropertySpec } from "@animaquill/schema";
+import { formatSpeed } from "../timeline/speed.ts";
 import { formatPan, formatVolume, parsePan, parseVolume } from "./sound-scale.ts";
 
 /** How many digits people get to see. What is saved keeps what they typed. */
@@ -17,6 +18,7 @@ const STEPS: Readonly<Record<string, number>> = {
   ms: 0.5,
   x: 0.05,
   q: 0.01,
+  speed: 0.01,
 };
 const DEFAULT_STEP = 0.01;
 /** What one press of an arrow key is worth, by unit, where that is more than a pixel of dragging. */
@@ -27,6 +29,7 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
   ms: 1,
   semitone: 1,
   q: 0.1,
+  speed: 0.05,
 };
 
 export interface ScrubKeys {
@@ -86,6 +89,7 @@ export function formatNumber(value: number, spec: PropertySpec): string {
   if (spec.unit === "hz") return `${fixed(value, SHOWN_DIGITS)} Hz`;
   if (spec.unit === "ms") return `${fixed(value, SHOWN_DIGITS)} ms`;
   if (spec.unit === "dbtp") return `${value.toFixed(1).replace("-", "\u2212")} dBTP`;
+  if (spec.unit === "speed") return formatSpeed(value);
   if (spec.unit === "x") return `${fixed(value, 1)}:1`;
   return String(fixed(value, SHOWN_DIGITS));
 }
@@ -112,6 +116,8 @@ const UNIT_SUFFIXES: Readonly<Record<string, RegExp>> = {
   db: /db\s*$/iu,
   dbtp: /dbtp\s*$/iu,
   x: /(?::\s*1)?\s*$/u,
+  // The sign for times has become a star by then, which sums are written with.
+  speed: /(?:\*|x|倍)\s*$/iu,
 };
 
 /**

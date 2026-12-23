@@ -188,6 +188,62 @@
   border-color: transparent;
 }
 
+/* Switches with their names on them, side by side as far as there is room. */
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px 0 2px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0 7px;
+  color: var(--aq-text);
+  font: inherit;
+  white-space: nowrap;
+  background: var(--aq-bg-control);
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  border-color: var(--aq-border-strong);
+}
+
+.toggle[aria-pressed="true"] {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
+}
+
+.toggle[aria-pressed="mixed"] {
+  border-style: dashed;
+  border-color: var(--aq-border-strong);
+}
+
+.toggle:disabled {
+  color: var(--aq-text-muted);
+  cursor: default;
+}
+
+.toggle:disabled:hover {
+  border-color: transparent;
+}
+
+.length::placeholder {
+  color: var(--aq-text);
+}
+
+.length {
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .curveRow {
   padding: 4px 0 0 var(--after-name);
 }
@@ -315,6 +371,11 @@
   min-width: 0;
 }
 
+/* With no key next to it there is room for both in a narrow panel too. */
+.roomy {
+  grid-template-columns: minmax(28px, 1fr) minmax(52px, 72px);
+}
+
 /* What a number is within its row, in the field of it. */
 .marked {
   position: relative;
@@ -368,11 +429,11 @@
 }
 
 @container properties (max-width: 285px) {
-  .withSlider {
+  .withSlider:not(.roomy) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .withSlider .slider {
+  .withSlider:not(.roomy) .slider {
     display: none;
   }
 }
@@ -807,6 +868,8 @@
   min-width: 24px;
   height: calc(22px * var(--aq-size-scale));
   cursor: pointer;
+  /* A drag would select what is around it, and the next one would drag that. */
+  user-select: none;
   touch-action: none;
   outline: none;
 }

@@ -72,7 +72,14 @@ function sectionsOfObject(object: ObjectDescriptor): readonly PropertySection[] 
       });
     }
   } else if (object.type === "clip.sound") {
-    sections.push({ id: "sound", kind: "sound", object });
+    // Whether it keeps its pitch is about its speed, and shows there, see SpeedControls.tsx.
+    const properties = object.properties.filter(({ path }) => path !== "audio.preservePitch");
+    const same = properties.length === object.properties.length;
+    sections.push({
+      id: "sound",
+      kind: "sound",
+      object: same ? object : { ...object, properties },
+    });
   } else if (object.type === "mix.master") {
     sections.push({ id: "master", kind: "master", object });
   } else {

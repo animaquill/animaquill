@@ -39,6 +39,7 @@ import { clipName, kindNameOf } from "./names.ts";
 import styles from "./PropertiesPanel.module.css";
 import { PropertyRows } from "./rows.ts";
 import { LoopRow } from "./LoopRow.tsx";
+import { SPEED_SECTION, SpeedControls } from "./SpeedControls.tsx";
 import { EffectsSection } from "./EffectsSection.tsx";
 import { SectionHeading, SectionsScope, useFolded } from "./SectionHeading.tsx";
 import { effectSectionId, isEffectObject, sectionsOf, type PropertySection } from "./sections.ts";
@@ -342,6 +343,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   const effectRows = effectRowsOf(rows, box.id, objects);
   const ids = useMemo(
     () => [
+      SPEED_SECTION,
       ...sections.map(({ id }) => id),
       ...effectsOf(box.clip).map(({ type }) => effectSectionId(type)),
       ...soundSections.map(({ id }) => id),
@@ -363,6 +365,11 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
       >
         {kind === "color" && <ColorRow clips={[box.id]} readOnly={blocked !== undefined} />}
         <LoopRow clip={box.clip} sound={sound?.box.clip} readOnly={blocked !== undefined} />
+        <SpeedControls
+          key={box.id}
+          clips={sound ? [box.id, sound.box.id] : [box.id]}
+          readOnly={blocked !== undefined}
+        />
         {sections.map((section, index) => (
           // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
           <Section
@@ -439,7 +446,7 @@ function SeveralProperties({ several, rows }: { several: Several; rows: Property
   const ofSound = useMemo(() => commonSections(sounds), [sounds]);
   const colored = clips.length > 0 && clips.every(({ kind }) => kind === "color");
   const ids = useMemo(
-    () => [...sections, ...ofSound].map(({ section }) => section.id),
+    () => [SPEED_SECTION, ...[...sections, ...ofSound].map(({ section }) => section.id)],
     [sections, ofSound],
   );
   const key = all.join(" ");
@@ -464,6 +471,7 @@ function SeveralProperties({ several, rows }: { several: Several; rows: Property
           {colored && (
             <ColorRow clips={clips.map(({ clip }) => clip)} readOnly={blocked !== undefined} />
           )}
+          <SpeedControls key={key} clips={all} readOnly={blocked !== undefined} />
           {groups.map(({ one, objects }, index) => (
             <Section
               key={`${key} ${one.section.id}`}
