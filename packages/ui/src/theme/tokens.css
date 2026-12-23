@@ -223,6 +223,8 @@
    * to darken with, behind a picture, and the plates under words on a picture, from faint to dark.
    */
   --aq-on-picture: #ffffff;
+  /* Every hue once around, to pick one from. */
+  --aq-picture-hues: red, yellow, lime, aqua, blue, magenta, red;
   --aq-on-picture-muted: #9d9d9d;
   --aq-shade: #000000;
   --aq-picture-backdrop: #000000;

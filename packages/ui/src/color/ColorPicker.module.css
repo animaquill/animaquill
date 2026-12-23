@@ -1,0 +1,203 @@
+.picker {
+  display: grid;
+  gap: 10px;
+  width: calc(224px * var(--aq-size-scale));
+}
+
+/* From gray to the hue, and from bright to black. */
+.area {
+  position: relative;
+  height: calc(140px * var(--aq-size-scale));
+  background:
+    linear-gradient(to top, var(--aq-shade), transparent),
+    linear-gradient(to right, var(--aq-on-picture), var(--hue));
+  border-radius: var(--aq-radius-control);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sliders {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.slider {
+  position: relative;
+  height: calc(12px * var(--aq-size-scale));
+  border-radius: var(--aq-radius-round);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.slider[data-kind="hue"] {
+  background: linear-gradient(to right, var(--aq-picture-hues));
+}
+
+.slider[data-kind="alpha"] {
+  background:
+    linear-gradient(to right, transparent, var(--picked)),
+    repeating-conic-gradient(var(--aq-on-picture-muted) 0% 25%, var(--aq-on-picture) 0% 50%) 0 0 /
+      8px 8px;
+}
+
+.area:focus-visible,
+.slider:focus-visible,
+.chip:focus-visible,
+.swatch:focus-visible,
+.dropper:focus-visible {
+  outline: 2px solid var(--aq-you);
+  outline-offset: 1px;
+}
+
+/* A ring that shows on any color. */
+.knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--aq-on-picture);
+  border-radius: var(--aq-radius-round);
+  box-shadow:
+    0 0 0 1px var(--aq-picture-badge),
+    inset 0 0 0 1px var(--aq-picture-badge);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.dropper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(26px * var(--aq-size-scale));
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0;
+  color: var(--aq-text);
+  background: none;
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.dropper:hover:not(:disabled) {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.digits {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.hex,
+.fieldHex {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0 6px;
+  color: var(--aq-text);
+  font: inherit;
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+  background: var(--aq-bg-input);
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-clip);
+}
+
+.hex:hover,
+.hex:focus,
+.fieldHex:hover:not(:read-only),
+.fieldHex:focus:not(:read-only) {
+  border-color: var(--aq-timeline-tick);
+  outline: none;
+}
+
+.hex:focus,
+.fieldHex:focus:not(:read-only) {
+  border-color: var(--aq-you);
+}
+
+.hex[aria-invalid],
+.fieldHex[aria-invalid] {
+  border-color: var(--aq-danger);
+}
+
+.fieldHex:read-only {
+  color: var(--aq-text-muted);
+  background: transparent;
+}
+
+.percent {
+  flex: none;
+  min-width: 4ch;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.recent {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+}
+
+/* A color over squares, which show how much of it does. */
+.chip,
+.swatch {
+  padding: 0;
+  background:
+    linear-gradient(var(--chip), var(--chip)),
+    repeating-conic-gradient(var(--aq-on-picture-muted) 0% 25%, var(--aq-on-picture) 0% 50%) 0 0 /
+      8px 8px;
+  border: 1px solid var(--aq-timeline-tick);
+  border-radius: var(--aq-radius-clip);
+  cursor: pointer;
+}
+
+.chip {
+  height: calc(20px * var(--aq-size-scale));
+}
+
+.field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.swatch {
+  flex: none;
+  width: calc(24px * var(--aq-size-scale));
+  height: calc(20px * var(--aq-size-scale));
+}
+
+/* No color of its own, or several that differ. */
+.swatch[data-none] {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--aq-bg-input) 0 4px,
+    var(--aq-timeline-tick) 4px 5px
+  );
+}
+
+.swatch:disabled,
+.chip:disabled,
+.dropper:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.field[data-tried] .fieldHex {
+  color: var(--aq-trial);
+}

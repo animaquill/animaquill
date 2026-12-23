@@ -189,7 +189,16 @@ test.describe("the project properties of a project folder", () => {
     const disk = await example(page);
     await statusName(page, "原子是什么").click();
     await goTo(page, "画面和帧率");
-    await props(page).locator('input[type="color"][aria-label="背景色"]').fill("#112233");
+    await props(page).getByRole("button", { name: "背景色" }).click();
+    const digits = page.getByRole("textbox", { name: "十六进制颜色" });
+    await digits.click();
+    // The keyboard stays in the picker, which is over the dialog and not in it.
+    await expect(digits).toBeFocused();
+    await page.keyboard.type("#112233");
+    await page.keyboard.press("Enter");
+    // Escape closes the picker first, and then what is under it.
+    await page.keyboard.press("Escape");
+    await expect(props(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(props(page)).toBeHidden();
     await expect

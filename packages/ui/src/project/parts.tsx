@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { holds } from "../workbench/hands.ts";
 import settings from "../settings/Settings.module.css";
 import styles from "./Project.module.css";
+import { ColorField } from "../color/ColorPicker.tsx";
 
 /**
  * One item of the project properties: its name and what changing it does on the left, how it is
@@ -124,35 +125,25 @@ export function CommitText(props: {
   );
 }
 
-/** A colour, which takes as soon as it is picked. */
+/** A colour, which goes in with each time people let go of it. */
 export function ColorPick(props: {
   readonly label: string;
   readonly value: string;
   readonly onPick: (color: string) => void;
   readonly disabled?: boolean;
 }) {
-  const [shown, setShown] = useState(props.value);
-  const [was, setWas] = useState(props.value);
-  if (was !== props.value) {
-    setWas(props.value);
-    setShown(props.value);
-  }
   return (
-    <input
-      type="color"
-      className={styles.color}
-      aria-label={props.label}
-      value={shown.slice(0, 7)}
-      disabled={props.disabled}
-      // While the picker is open each move is only shown; what it closes on goes in, as one step.
-      onInput={(event) => setShown(event.currentTarget.value)}
-      onChange={() => {}}
-      ref={(element) => {
-        if (!element) return;
-        const take = () => element.value !== props.value.slice(0, 7) && props.onPick(element.value);
-        element.addEventListener("change", take);
-        return () => element.removeEventListener("change", take);
+    <ColorField
+      label={props.label}
+      value={props.value.slice(0, 7)}
+      alpha={false}
+      compact
+      readOnly={props.disabled}
+      onPreview={() => {}}
+      onCommit={(color) => {
+        if (color !== props.value.slice(0, 7).toLowerCase()) props.onPick(color);
       }}
+      onCancel={() => {}}
     />
   );
 }

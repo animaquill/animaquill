@@ -160,7 +160,7 @@ export function DialogFrame(props: {
   }, []);
 
   // The focus stays in the dialog, as in any dialog that is in the way of what is behind it: what
-  // leaves it for the editor comes back. Dialogs over it, and the notifications, are not that.
+  // leaves it for the editor comes back. Dialogs and bubbles over it, and the notifications, are not that.
   // From the moment it goes in, not after the browser has drawn it: effects that run then, such
   // as those of what goes away in the same commit, would otherwise take the focus out for good.
   useLayoutEffect(() => {
@@ -168,7 +168,7 @@ export function DialogFrame(props: {
       const element = dialog.current;
       const target = event.target as Element | null;
       if (leaving.current || !element || !target || element.contains(target)) return;
-      if (target.closest("dialog, [data-notifications]")) return;
+      if (target.closest("dialog, [data-bubble], [data-notifications]")) return;
       element.focus();
     };
     document.addEventListener("focusin", keepFocus);

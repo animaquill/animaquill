@@ -80,10 +80,15 @@ export function Bubble({ anchor, title, onClose, className, children }: BubblePr
       ref={root}
       className={className ? `${styles.bubble} ${className}` : styles.bubble}
       role="dialog"
+      data-bubble=""
       aria-label={title}
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (event.key === "Escape") closing.current();
+        if (event.key !== "Escape") return;
+        // Only this closes: what opened it, as a dialog, gets the events of it too.
+        event.preventDefault();
+        event.stopPropagation();
+        closing.current();
       }}
     >
       <h3 className={styles.title}>{title}</h3>
