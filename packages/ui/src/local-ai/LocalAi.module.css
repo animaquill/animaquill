@@ -98,6 +98,10 @@
   align-items: center;
 }
 
+.needs {
+  margin-top: 8px;
+}
+
 .add {
   display: inline-flex;
   align-items: center;

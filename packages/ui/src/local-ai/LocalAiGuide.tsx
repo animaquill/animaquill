@@ -106,6 +106,20 @@ function More(props: {
 }
 
 /** How one of the three is: there, looked for or in the way, or not there yet. */
+/** What everything here runs on, which people without a terminal most likely do not have yet. */
+function NeedsNode() {
+  const { t } = useTranslation();
+  return (
+    <>
+      {t("localAi.guide.node")}{" "}
+      <a className={settings.link} href={NODE_DOWNLOAD} target="_blank" rel="noreferrer">
+        {t("localAi.guide.nodeDownload")}
+        <ExternalLink size={11} aria-hidden />
+      </a>
+    </>
+  );
+}
+
 type LampState = "on" | "busy" | "trouble" | "off";
 
 function Lamp(props: {
@@ -316,25 +330,35 @@ function LocalAiGuide() {
       return {
         title: t("localAi.guide.desktopTitle"),
         body: <Say text={desktopConfig()} kind={kind} onCopied={onCopied} />,
-        note: t("localAi.guide.desktopNote", {
-          file: DESKTOP_CONFIG[systemHere()],
-          interpolation: { escapeValue: false },
-        }),
+        note: (
+          <>
+            {t("localAi.guide.desktopNote", {
+              file: DESKTOP_CONFIG[systemHere()],
+              interpolation: { escapeValue: false },
+            })}
+            <NeedsNode />
+          </>
+        ),
       };
     if (tool === "other")
       return {
         title: t("localAi.guide.otherTitle"),
         body: <Say text={COMMANDS.other} kind={kind} onCopied={onCopied} />,
         note: (
-          <span className={styles.adds}>
-            {t("localAi.guide.otherNote")}
-            <a className={styles.add} href={cursorLink()} data-testid="local-ai-add-cursor">
-              Cursor
-            </a>
-            <a className={styles.add} href={vscodeLink()} data-testid="local-ai-add-vscode">
-              VS Code
-            </a>
-          </span>
+          <>
+            <span className={styles.adds}>
+              {t("localAi.guide.otherNote")}
+              <a className={styles.add} href={cursorLink()} data-testid="local-ai-add-cursor">
+                Cursor
+              </a>
+              <a className={styles.add} href={vscodeLink()} data-testid="local-ai-add-vscode">
+                VS Code
+              </a>
+            </span>
+            <div className={styles.needs}>
+              <NeedsNode />
+            </div>
+          </>
         ),
       };
     const command =
@@ -426,11 +450,7 @@ function LocalAiGuide() {
             )}
             <More summary={t("localAi.guide.byHand")} testId="local-ai-by-hand">
               <span className={styles.line}>
-                {t("localAi.guide.node")}
-                <a className={settings.link} href={NODE_DOWNLOAD} target="_blank" rel="noreferrer">
-                  {t("localAi.guide.nodeDownload")}
-                  <ExternalLink size={11} aria-hidden />
-                </a>
+                <NeedsNode />
               </span>
               <Copyable text={COMMANDS.nodeVersion} />
               {tool === "claudeCode" && (
