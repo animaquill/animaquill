@@ -23,7 +23,7 @@ import {
 import { Emitter } from "../workbench/emitter.ts";
 import type { FollowClock } from "./follow.ts";
 import { frameTime } from "./frames.ts";
-import { isInsideClip, type ClipBox, type TimelineModel } from "./model.ts";
+import { isInsideClip, type ClipBox, type Row, type TimelineModel } from "./model.ts";
 
 /*
  * How fast clips go, as people change it: what a drag shows before anything is written, what a click
@@ -55,6 +55,9 @@ export const isFrozen = (clip: Pick<ClipState, "source" | "time">): boolean => s
 /** "1.5×": as many places as it takes to tell speeds apart, and none that say nothing. */
 export const formatSpeed = (speed: number): string =>
   `${Number(speed.toFixed(speed < 1 ? 3 : 2))}×`;
+
+/** "×1.5": what clips that differ all go by, apart from "1.5×", which is how fast one goes. */
+export const formatTimes = (by: number): string => `×${Number(by.toFixed(by < 1 ? 3 : 2))}`;
 
 /** "1.5×", and "◀ 1.5×" backwards. */
 export const formatPace = (speed: number, reverse = false): string =>
@@ -242,6 +245,12 @@ export interface SpeedHost {
     failed?: (failure: CommandFailure) => boolean,
   ): readonly unknown[] | undefined;
   tellLockedLeft(clips: ReadonlySet<string>): void;
+  /** Tracks that stayed as they are because they are locked, while the rest went along. */
+  tellLockedTracks(rows: readonly Row[]): void;
+  /** Slower takes longer than there is room for, and nothing goes along: `goAlong` lets it. */
+  tellNoRoom(failure: CommandFailure, goAlong: () => void): void;
+  /** From now on what else is on the timeline goes along. */
+  letRipple(): void;
   tellShort(clips: readonly ShortClip[]): void;
   select(clip: string): void;
 }
@@ -274,10 +283,14 @@ export class SpeedEdits {
 
   /** The selected clips whose speed can change, without those on locked tracks. */
   get targets(): readonly ClipBox[] {
-    const { store, model, selection } = this.#host;
+    return this.#targetsOf(this.#host.selection);
+  }
+
+  #targetsOf(ids: Iterable<string>): readonly ClipBox[] {
+    const { store, model } = this.#host;
     if (!store || !model) return [];
     const state = store.getState();
-    return this.#host.changeable(selection).flatMap((id) => {
+    return this.#host.changeable(ids).flatMap((id) => {
       const box = model.boxes.get(id);
       return box && hasSpeed(state, box.clip) ? [box] : [];
     });
@@ -288,10 +301,10 @@ export class SpeedEdits {
     return this.#callsFor(change).length > 0;
   }
 
-  #callsFor(change: SpeedChange): readonly CommandCall[] {
+  #callsFor(change: SpeedChange, targets = this.targets): readonly CommandCall[] {
     const { model, ripple } = this.#host;
     if (!model) return [];
-    const clips = this.targets.map(({ clip }) => clip);
+    const clips = targets.map(({ clip }) => clip);
     return speedCalls(model.id, clips, change, {
       ripple,
       rippleTracks: this.#host.rippleTracks(),
@@ -400,14 +413,72 @@ export class SpeedEdits {
 
   /** Writes a change that people chose or typed, in one step. */
   apply(change: SpeedChange): boolean {
-    const calls = this.#callsFor(change);
-    if (calls.length === 0) return false;
-    const going = new Set(this.targets.map(({ id }) => id));
-    const results = this.#host.run(calls);
+    return this.#write(change, this.targets);
+  }
+
+  #write(change: SpeedChange, targets: readonly ClipBox[]): boolean {
+    const { model, ripple } = this.#host;
+    const calls = this.#callsFor(change, targets);
+    if (!model || calls.length === 0) return false;
+    const going = new Set(targets.map(({ id }) => id));
+    const tellLeft = this.#leftBehind(calls, going);
+    const results = this.#host.run(calls, (failure) => {
+      if (ripple || failure.code !== "overlap") return false;
+      this.#host.tellNoRoom(failure, () => {
+        if (this.#host.model?.id !== model.id) return;
+        this.#host.letRipple();
+        // The clips it was about, also where people selected something else since.
+        this.#write(change, this.#targetsOf(going));
+      });
+      return true;
+    });
     if (!results) return false;
-    this.#host.tellLockedLeft(going);
+    tellLeft();
     this.#tellShort(results);
     return true;
+  }
+
+  /**
+   * What locked tracks have that would have gone along, worked out before it is written: says it
+   * once it is. Partners of the clips are told of by themselves where they are all there is.
+   */
+  #leftBehind(calls: readonly CommandCall[], going: ReadonlySet<string>): () => void {
+    const { store, model } = this.#host;
+    const partnersOnly = () => this.#host.tellLockedLeft(going);
+    if (!store || !model) return partnersOnly;
+    const locked = model.rows.filter(({ track, clips }) => track.locked && clips.length > 0);
+    const rippling = calls.some(({ params }) => (params as { ripple?: boolean }).ripple === true);
+    if (locked.length === 0 || !rippling) return partnersOnly;
+    const alongOn = (rows: readonly Row[]): readonly string[] => {
+      const outcome = store.executeBatch(
+        calls.map(({ type, params }) => {
+          const { rippleTracks = [] } = params as { rippleTracks?: readonly string[] };
+          const all = [...rippleTracks, ...rows.map(({ id }) => id)];
+          return { type, params: { ...(params as object), rippleTracks: all } };
+        }),
+        { dryRun: true, sketch: true },
+      );
+      if (outcome.ok) {
+        return (outcome.results as readonly SpeedResult[]).flatMap(
+          ({ moved = [], resized = [] }) => [...moved, ...resized],
+        );
+      }
+      if (rows.length > 1) return rows.flatMap((row) => alongOn([row]));
+      // Some would have got too short, which is no going along either.
+      const { clips = [] } = outcome.error.params as { clips?: readonly { readonly id: string }[] };
+      return clips.map(({ id }) => id);
+    };
+    const along = new Set(alongOn(locked));
+    const links = new Set([...going].map((id) => model.boxes.get(id)?.clip.link));
+    links.delete(undefined);
+    const isPartner = ({ clip }: ClipBox) => links.has(clip.link);
+    const left = locked.filter(({ clips }) =>
+      clips.some((box) => along.has(box.id) || isPartner(box)),
+    );
+    const others = left.some(({ clips }) =>
+      clips.some((box) => along.has(box.id) && !isPartner(box)),
+    );
+    return others ? () => this.#host.tellLockedTracks(left) : partnersOnly;
   }
 
   #tellShort(results: readonly unknown[]): void {
@@ -527,7 +598,7 @@ export class SpeedEdits {
       const clip = model.boxes.get(id)?.clip;
       return id !== box.id && clip !== undefined && isInsideClip(clip, at);
     });
-    const results = this.#host.run([
+    const calls = [
       {
         type: "clip.freeze",
         params: {
@@ -543,9 +614,11 @@ export class SpeedEdits {
           }),
         },
       },
-    ]);
+    ];
+    const tellLeft = this.#leftBehind(calls, new Set([box.id, ...together]));
+    const results = this.#host.run(calls);
     if (!results) return false;
-    this.#host.tellLockedLeft(new Set([box.id, ...together]));
+    tellLeft();
     this.#tellShort(results);
     const { id } = (results[0] ?? {}) as { readonly id?: string };
     if (id !== undefined) this.#host.select(id);

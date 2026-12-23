@@ -1,7 +1,7 @@
 import type { CommandFailure } from "@animaquill/core";
 import { FAILURE_SAMPLES, INVALID_VALUE_SAMPLES } from "@animaquill/core/failure-samples";
 import { describe, expect, it } from "vitest";
-import { failureMessage, plainTranslate, translateWith } from "./failures.ts";
+import { failureMessage, plainTranslate, translateWith, withClipNames } from "./failures.ts";
 import { createI18n } from "./i18n.ts";
 
 const of = (code: string, params: Readonly<Record<string, unknown>>, rest = {}) =>
@@ -99,6 +99,19 @@ describe("what failures say to people", () => {
     [of("missing-updates", {}), "别的窗口的改动还没有收全，等一下再试。一直这样的话，刷新页面"],
   ])("says %s as before", (text, before) => {
     expect(text).toBe(before);
+  });
+
+  it("calls clips what people see, where nobody gave them a name", () => {
+    const nameOf = (id: string) => (id === "clip_1" ? "旁白.wav" : undefined);
+    const said = (code: string, params: object) =>
+      failureMessage(withClipNames({ code, params } as CommandFailure, nameOf));
+    expect(said("would-vanish", { clips: [{ id: "clip_1" }, { id: "b", name: "片头" }] })).toBe(
+      "速度太快，跟着变短的片段会不到一帧：旁白.wav、片头",
+    );
+    expect(said("ripple-blocked", { clips: [{ id: "clip_1" }], tracks: ["t"] })).toMatch(
+      /：旁白\.wav$/,
+    );
+    expect(said("source-end", { clip: "clip_1" })).toBe("已经到内容的结尾了：旁白.wav");
   });
 
   it("fills in texts without i18next the way it does", () => {

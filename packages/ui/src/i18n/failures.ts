@@ -93,6 +93,26 @@ const namesOf = (params: Params) =>
     (clip) => clip.name ?? clip.id,
   );
 
+/**
+ * A failure with the names that people see for its clips. Commands only know a name that somebody
+ * gave a clip, and most are called what their file or their words are.
+ */
+export function withClipNames(
+  failure: CommandFailure,
+  nameOf: (clip: string) => string | undefined,
+): CommandFailure {
+  const params: Params = failure.params;
+  const named = <T extends { readonly name?: unknown }>(one: T, id: unknown): T => {
+    const name = one.name === undefined && typeof id === "string" ? nameOf(id) : undefined;
+    return name === undefined ? one : { ...one, name };
+  };
+  const { clips } = params;
+  const all = Array.isArray(clips)
+    ? { clips: clips.map((one) => (typeof one === "object" ? named(one, one.id) : one)) }
+    : {};
+  return { ...failure, params: { ...named(params, params.clip), ...all } } as CommandFailure;
+}
+
 /** What a failure says, without the code. */
 export function failureMessage(failure: CommandFailure, t: Translate = plainTranslate): string {
   const { code, params } = failure;

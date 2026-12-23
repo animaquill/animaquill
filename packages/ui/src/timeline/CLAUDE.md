@@ -4,7 +4,7 @@
 - 播放头停在结尾时画面是最后一帧（`TimelineEditor.shownFrame`）。预览、导出当前帧、封面、发给 AI 的截图，还有属性、混音器、关键帧的读写都用它，否则播放完是空画面、属性全灰。`frame` 只用来画播放头、显示时间码、吸附和放新片段。
 - 时间轴再短也能缩小到看得见 10 秒（`zoomRange`），后面要有地方放片段。
 - 手势只改预览，松手才执行命令，一次拖动是一步撤销。手势和规则写在不碰 DOM 的 `TimelineEditor`（`editor.ts`）里，用单元测试盯住。
-- 拖速度时（`speed.ts` 的 `SpeedEdits`）整个项目按试算的样子显示：画出来的、播放头、标记和关键帧面板用 `shownModel`，预览用 `triedState`；改片段的操作只看 `model`。
+- 拖速度时（`speed.ts` 的 `SpeedEdits`）整个项目按试算的样子显示：画出来的、播放头、标记和关键帧面板用 `shownModel`，预览用 `triedState`；改片段的操作只看 `model`。没写成要说人话：放不下时给“让后面的跟着走”，锁着没跟着动的轨道点名，提示里的片段用界面上的名字（`withClipNames`），不露 ID。
 - 轨道锁定只在界面这层，方便人操作：命令、AI、文件导入和合并都不看锁定。锁定轨道的片段可以点选（看属性、复制），框选和全选不选它。
 - 选中不等于能改：改片段的操作要走 `TimelineEditor` 的 `#changeable`，不要直接用选中集合。连带改到锁定轨道上的东西（切割时链接的片段）也由界面挡住，比如 `clip.split` 的 `keep`。
 - 音量线在 `volume-line.ts`（不碰 DOM）和 `../keyframes/volume-lines.ts`（`ClipExtras`），加关键帧的修饰键只在 `ADD_KEY_MODIFIER` 一处。

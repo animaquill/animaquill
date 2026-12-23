@@ -1785,6 +1785,10 @@
       "short": "「{{name}}」短了 {{seconds}} 秒",
       "shortMore": "「{{name}}」短了 {{seconds}} 秒，一共 {{count}} 个片段不够长",
       "locate": "定位",
+      "noRoom": "后面紧挨着别的片段，放不下",
+      "goAlong": "让后面的跟着走",
+      "locked": "「{{name}}」锁着，没跟着动",
+      "lockedMore": "「{{name}}」等 {{count}} 条轨道锁着，没跟着动",
       "frozen": "定格",
       "backwards": "倒放"
     },

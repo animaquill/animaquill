@@ -1,39 +1,4 @@
-import {
-  clipOffset,
-  clipStart,
-  entryOf,
-  INSTRUCTIONS_FILE,
-  INSTRUCTIONS_START,
-  ProjectStore,
-  aiTask,
-  buildRenderPlan,
-  clipEnd,
-  sceneSourceOf,
-  startingFiles,
-  withId,
-  type ClipState,
-  type ObjectRef,
-  type OperationCall,
-  type Origin,
-  type ProjectState,
-  type UndoResult,
-  placeOfNote,
-  madeSoundsOf,
-  revisionOfFiles,
-  soundFilesOf,
-  type ProblemSet,
-  type ProjectProblem,
-  usesOf,
-  objectKey,
-  objectOfPath,
-  type LatestChange,
-  type Path,
-  isFileBatch,
-  type UndoPart,
-  withProjectNotes,
-  type MixPlan,
-  type ShortClip,
-} from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes, type MixPlan, type ShortClip, type CommandFailure } from "@animaquill/core";
 import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
   aiRelayOf,
@@ -94,7 +59,7 @@ import { StillExport, type StillFormat } from "../export/still.ts";
 import { VideoExport } from "../export/video.ts";
 import { workerMixer } from "../export/worker-mixer.ts";
 import type { FolderTiming } from "../folder/session.ts";
-import { commandFailedText } from "../i18n/failures.ts";
+import { commandFailedText, withClipNames } from "../i18n/failures.ts";
 import { registerKeyframeActions } from "../keyframes/actions.ts";
 import { connectionsFor, type Connection } from "../keyframes/connect.ts";
 import { KeyframeEditor } from "../keyframes/editor.ts";
@@ -226,6 +191,7 @@ import { AiExports } from "../export/ai-exports.ts";
 import { earsFor } from "../export/scene-troubles.ts";
 import { ToolPresence } from "../local-ai/presence.ts";
 import { clipName } from "../properties/names.ts";
+import { nameOfTrack } from "../mixer/names.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -736,14 +702,30 @@ export class Workbench {
       t,
     });
     this.timeline = new TimelineEditor(this.session, host.windowMemory, host.settings, {
-      commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
+      commandFailed: (failure) => this.notifications.push(this.#timelineFailed(failure)),
       joinsRemoved: (count) => this.notifications.push(t("timeline.joinsRemoved", { count })),
       captionsRemoved: (count) => this.notifications.push(t("timeline.captionsRemoved", { count })),
       lockedLeft: (count) => this.notifications.push(t("timeline.lockedLeft", { count })),
       cannotSplit: (why) => this.notifications.push(t(`timeline.cannotSplit.${why}`)),
+      lockedTracks: (rows) => {
+        const [first] = rows;
+        if (!first) return;
+        const said = {
+          name: nameOfTrack(t, first),
+          count: rows.length,
+          interpolation: { escapeValue: false },
+        };
+        this.notifications.push(
+          t(rows.length > 1 ? "timeline.speed.lockedMore" : "timeline.speed.locked", said),
+        );
+      },
+      noRoom: (_, goAlong) =>
+        this.notifications.push(t("timeline.speed.noRoom"), {
+          actions: [{ label: t("timeline.speed.goAlong"), run: goAlong }],
+        }),
       clipsShort: (clips) => this.#sayShort(clips),
       rippleBlocked: (failure, onlyThese) =>
-        this.notifications.push(commandFailedText(t, failure), {
+        this.notifications.push(this.#timelineFailed(failure), {
           actions: [{ label: t("timeline.rippleOnlyThese"), run: onlyThese }],
         }),
       sceneName: (number) => t("scene.newName", { number }),
@@ -1407,6 +1389,16 @@ export class Workbench {
   }
 
   /** Media that ends before it has to now: which, by how much, and a way to where it ends. */
+  /** Clips have the names there that people see on the timeline, and never their ids. */
+  #timelineFailed(failure: CommandFailure): string {
+    const { t, session, timeline } = this;
+    const nameOf = (id: string) => {
+      const box = timeline.model?.boxes.get(id);
+      return box && clipName(t, session.store?.getState(), box.clip);
+    };
+    return commandFailedText(t, withClipNames(failure, nameOf));
+  }
+
   #sayShort(clips: readonly ShortClip[]): void {
     const { t, timeline } = this;
     const [first] = clips.toSorted((a, b) => compare(parseTime(b.by), parseTime(a.by)));

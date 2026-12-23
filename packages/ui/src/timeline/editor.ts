@@ -591,6 +591,10 @@ export interface TimelineMessages {
   lockedLeft?(count: number): void;
   /** There is nothing to cut at the playhead, and why. */
   cannotSplit?(why: SplitTrouble): void;
+  /** Locked tracks that would have gone along with a change of speed. */
+  lockedTracks?(rows: readonly Row[]): void;
+  /** Slower did not fit, and `goAlong` does it again with what follows moving on. */
+  noRoom?(failure: CommandFailure, goAlong: () => void): void;
   /** Clips whose media does not go on as long as it would have to after a change of speed. */
   clipsShort?(clips: readonly ShortClip[]): void;
   /**
@@ -1615,6 +1619,12 @@ export class TimelineEditor implements TouchTarget {
       },
       run: (calls, failed) => this.#results(calls, failed),
       tellLockedLeft: (clips) => this.#tellLockedLeft(clips),
+      tellLockedTracks: (rows) => this.#messages.lockedTracks?.(rows),
+      tellNoRoom: (failure, goAlong) => {
+        if (this.#messages.noRoom) this.#messages.noRoom(failure, goAlong);
+        else this.#messages.commandFailed(failure);
+      },
+      letRipple: () => this.setSpeedRipple(true),
       tellShort: (clips) => this.#messages.clipsShort?.(clips),
       select: (clip) => this.#select(new Set([clip])),
     };

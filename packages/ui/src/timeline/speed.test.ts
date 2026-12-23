@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress, memoryWindow } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import { TimelineEditor } from "./editor.ts";
-import { formatSpeed, isFrozen, speedMark } from "./speed.ts";
+import type { Row } from "./model.ts";
+import { formatSpeed, formatTimes, isFrozen, speedMark } from "./speed.ts";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -33,6 +34,8 @@ async function setup() {
   const commandFailed = vi.fn<(failure: CommandFailure) => void>();
   const lockedLeft = vi.fn<(count: number) => void>();
   const clipsShort = vi.fn<(clips: readonly ShortClip[]) => void>();
+  const lockedTracks = vi.fn<(rows: readonly Row[]) => void>();
+  const noRoom = vi.fn<(failure: CommandFailure, goAlong: () => void) => void>();
   const frames: (() => void)[] = [];
   const saved = new Map<string, unknown>();
   const settings = {
@@ -44,7 +47,7 @@ async function setup() {
     session,
     memoryWindow(),
     settings,
-    { commandFailed, lockedLeft, clipsShort },
+    { commandFailed, lockedLeft, clipsShort, lockedTracks, noRoom },
     {
       now: () => 0,
       nextFrame(run) {
@@ -96,6 +99,8 @@ async function setup() {
     commandFailed,
     lockedLeft,
     clipsShort,
+    lockedTracks,
+    noRoom,
     saved,
     settings,
     /** One picture of the screen goes by. */
@@ -187,7 +192,7 @@ describe("trying a speed", () => {
   });
 
   it("stops where the next clip is while nothing goes along", async () => {
-    const { editor, span, shown, draw, commandFailed } = await setup().then((all) => {
+    const { editor, span, shown, draw, commandFailed, noRoom } = await setup().then((all) => {
       all.add("a", all.audio, 0, 4, AUDIO);
       all.add("b", all.audio, 6, 2, AUDIO);
       all.editor.setSpeedRipple(false);
@@ -205,7 +210,26 @@ describe("trying a speed", () => {
     expect(commandFailed).not.toHaveBeenCalled();
     // Typed, it is not something else than people typed.
     expect(editor.speed.apply({ speed: 0.2 })).toBe(false);
-    expect(commandFailed.mock.lastCall?.[0].code).toBe("overlap");
+    expect(noRoom.mock.lastCall?.[0].code).toBe("overlap");
+    expect(commandFailed).not.toHaveBeenCalled();
+  });
+
+  it("offers to let what follows go along where a speed that was typed does not fit", async () => {
+    const { editor, store, span, noRoom } = await voice();
+    editor.setSpeedRipple(false);
+    const before = store.getState();
+    expect(editor.speed.apply({ speed: 0.5 })).toBe(false);
+    expect(store.getState()).toBe(before);
+    expect(noRoom).toHaveBeenCalledOnce();
+    // Also once people selected something else.
+    editor.selectOnly("next");
+    noRoom.mock.lastCall?.[1]();
+    expect(editor.getSnapshot().speedRipple).toBe(true);
+    expect(span("voice")).toEqual(["0", "20"]);
+    expect(span("words")).toEqual(["8", "4"]);
+    expect(span("next")).toEqual(["20", "5"]);
+    store.undo();
+    expect(store.getState().timelines).toEqual(before.timelines);
   });
 
   it("stays at the last one that fits when a clip would vanish", async () => {
@@ -290,6 +314,39 @@ describe("what a change of speed says", () => {
     expect(span("picture")).toEqual(["0", "2"]);
     expect(span("sound")).toEqual(["0", "4"]);
     expect(lockedLeft).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("says which locked tracks did not go along", async () => {
+    const { editor, run, caption, video, span, lockedTracks, lockedLeft, store } = await voice();
+    run("track.update", { track: caption, changes: { locked: true } });
+    editor.speed.preview({ speed: 0.5 });
+    expect(lockedTracks).not.toHaveBeenCalled();
+    editor.speed.letGo({ speed: 0.5 });
+    expect(span("words")).toEqual(["4", "2"]);
+    expect(span("drawing")).toEqual(["12", "4"]);
+    expect(lockedTracks).toHaveBeenCalledOnce();
+    expect(lockedTracks.mock.lastCall?.[0].map(({ id }) => id)).toEqual([caption]);
+    expect(lockedLeft).not.toHaveBeenCalled();
+    store.undo();
+    run("track.update", { track: video, changes: { locked: true } });
+    // So fast that the caption would be gone if it went along.
+    editor.speed.apply({ speed: 100 });
+    expect(lockedTracks.mock.lastCall?.[0].map(({ id }) => id).toSorted()).toEqual(
+      [caption, video].toSorted(),
+    );
+  });
+
+  it("says nothing of locked tracks that would have stayed anyway", async () => {
+    const { editor, run, add, caption, audio, lockedTracks } = await setup();
+    add("before", caption, 0, 2, { kind: "caption", text: "字" });
+    add("voice", audio, 2, 4, AUDIO);
+    run("track.update", { track: caption, changes: { locked: true } });
+    editor.selectOnly("voice");
+    editor.speed.apply({ speed: 2 });
+    editor.setSpeedRipple(false);
+    add("after", caption, 5, 2, { kind: "caption", text: "字" });
+    editor.speed.apply({ speed: 4 });
+    expect(lockedTracks).not.toHaveBeenCalled();
   });
 
   it("tells of music that ends too early once, after people let go", async () => {
@@ -416,6 +473,7 @@ describe("what a clip says about its speed", () => {
     expect(speedMark({ source, time: { speed: 1, reverse: true } })).toBe("◀ 1×");
     expect(speedMark({ source, time: { speed: 0, zero: "1" } })).toBeUndefined();
     expect(isFrozen({ source, time: { speed: 0, zero: "1" } })).toBe(true);
+    expect([0.333333, 1, 1.5].map(formatTimes)).toEqual(["×0.333", "×1", "×1.5"]);
     expect(formatSpeed(1.333333)).toBe("1.33×");
     expect(formatSpeed(0.333333)).toBe("0.333×");
   });
