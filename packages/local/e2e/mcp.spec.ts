@@ -367,7 +367,9 @@ test.describe("AI tools on this computer", () => {
       await chooseFromMenu(page, "帮助", "连接电脑上的 AI 工具");
       const lamp = (id: string) => guide(page).getByTestId(`local-ai-lamp-${id}`);
       await guide(page).getByTestId("local-ai-connect-button").click();
-      await expect(lamp("tool")).toContainText("没在运行");
+      await expect(lamp("tool")).toContainText("没找到它");
+      // The page is of this computer itself: the browser asks nothing, so nothing says to allow it.
+      await expect(lamp("editor")).toContainText("它一打开就连上");
       // Started somewhere else, it works on the project that is open, and connects by itself.
       const claude = await startTool(
         tools,

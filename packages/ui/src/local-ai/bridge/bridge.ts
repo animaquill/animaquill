@@ -15,6 +15,7 @@ import {
   type PageProject,
   type ToPage,
 } from "@animaquill/tools";
+import { isThisComputer } from "../../chat/setup/own-computer.ts";
 import { Emitter } from "../../workbench/emitter.ts";
 import type { BridgeExecutor } from "./executor.ts";
 
@@ -148,7 +149,10 @@ export interface ToolBridgeOptions {
   readonly version?: string;
   readonly browser: string;
   readonly origin: string;
-  /** What the browser says of letting the page at this computer, where it says. */
+  /**
+   * What the browser says of letting the page at this computer, where it says. Not asked for a page
+   * of this computer itself: browsers let that one without a question, whatever they say here.
+   */
   readonly permission?: () => Promise<PermissionState | undefined>;
   readonly locks?: () => LockManager | undefined;
   readonly WebSocket?: typeof WebSocket;
@@ -357,10 +361,17 @@ export class ToolBridge {
 
   /** Whether it connects without people pressing 连接, see the top. */
   async connectsItself(): Promise<boolean> {
-    const { trust, autoConnect, permission } = this.#options;
+    const { trust, autoConnect } = this.#options;
     const auto = autoConnect();
     if (auto !== undefined) return auto;
-    return trust.any && (await permission?.()) === "granted";
+    return trust.any && (await this.#permission()) === "granted";
+  }
+
+  /** Whether the browser lets this page at this computer, see `ToolBridgeOptions.permission`. */
+  async #permission(): Promise<PermissionState | undefined> {
+    const { origin, permission } = this.#options;
+    if (URL.canParse(origin) && isThisComputer(new URL(origin).hostname)) return "granted";
+    return permission?.();
   }
 
   /** People asked to connect (连接): the relay there is the one they allow. */
@@ -400,7 +411,7 @@ export class ToolBridge {
 
   async #look(asked: boolean): Promise<void> {
     clearTimeout(this.#again);
-    const asking = (await this.#options.permission?.()) === "prompt";
+    const asking = (await this.#permission()) === "prompt";
     if (asking !== this.#snapshot.asking) this.#set({ asking });
     const { first, count } = this.#options.ports ?? portsMoved() ?? RELAY_PORTS;
     const strangers: Hello[] = [];
@@ -461,7 +472,7 @@ export class ToolBridge {
    * site (it says so at `/ping`, which proves nothing and is only for telling people), or none runs.
    */
   async #whyNone(first: number, count: number, asked: boolean): Promise<BridgeStatus> {
-    if ((await this.#options.permission?.()) === "denied") return "denied";
+    if ((await this.#permission()) === "denied") return "denied";
     // Only while people wait for it, in the minute after they clicked: each port asked is a line
     // in the console of the browser where nothing listens.
     if (!asked) return this.#snapshot.status === "not-allowed" ? "not-allowed" : "no-relay";

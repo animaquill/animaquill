@@ -5584,7 +5584,7 @@
       "lamp": {
         "unknown": "还不知道开没开",
         "looking": "正在找…",
-        "notRunning": "没在运行",
+        "notRunning": "没找到它",
         "runs": "在运行",
         "old": "在运行，版本旧了",
         "editor": "编辑器",

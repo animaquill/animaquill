@@ -79,7 +79,7 @@ test.describe("with a project folder", () => {
     await shown.getByTestId("local-ai-connect-button").click();
     // Why, as far as the browser tells: none runs, or (the test browser, which asks nobody) it does
     // not let the page at this computer, with where to change that.
-    await expect(shown).toContainText(/没在运行|浏览器没让这个页面访问你的电脑/);
+    await expect(shown).toContainText(/没找到它|浏览器没让这个页面访问你的电脑/);
     await shot(page, "guide-folder");
     // AGENTS.md: the project has one, which opens in the code tab.
     await shown.getByTestId("local-ai-more").locator("summary").click();

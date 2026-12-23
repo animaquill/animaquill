@@ -150,6 +150,7 @@ function bridgeOf(options: {
   readonly locks?: LockManager;
   readonly page?: BridgePage;
   readonly permission?: PermissionState;
+  readonly origin?: string;
   readonly fetch?: typeof fetch;
 }) {
   const store = openUnlocked();
@@ -178,7 +179,7 @@ function bridgeOf(options: {
     toolset: "t",
     list: "l",
     browser: "Test",
-    origin: ORIGIN,
+    origin: options.origin ?? ORIGIN,
     permission: async () => options.permission ?? (options.granted ? "granted" : "prompt"),
     fetch: options.fetch ?? ((() => Promise.reject(new Error("nothing there"))) as typeof fetch),
     ...(options.locks && { locks: () => options.locks }),
@@ -226,6 +227,24 @@ describe("the editor and the AI tools on this computer", () => {
     const { bridge } = bridgeOf({ Socket, trust: trustOf([relay.key]), granted: true });
     await bridge.start();
     await until(() => bridge.getSnapshot().status === "connected");
+  });
+
+  it("says that the browser asks only for a page of the web, not for one of this computer", async () => {
+    const { Socket } = socketsTo([]);
+    const web = bridgeOf({ Socket, trust: trustOf(), origin: "https://editor.example" });
+    web.bridge.connect();
+    await until(() => web.bridge.getSnapshot().status === "no-relay");
+    expect(web.bridge.getSnapshot().asking).toBe(true);
+    web.bridge.dispose();
+    for (const host of ["animaquill.localhost:7659", "localhost:7659", "127.0.0.1", "[::1]:7659"]) {
+      const { bridge } = bridgeOf({ Socket, trust: trustOf(), origin: `http://${host}` });
+      const asking: boolean[] = [];
+      bridge.subscribe(() => asking.push(bridge.getSnapshot().asking));
+      bridge.connect();
+      await until(() => bridge.getSnapshot().status === "no-relay");
+      expect(asking, host).not.toContain(true);
+      bridge.dispose();
+    }
   });
 
   it("asks people about a relay they did not allow, met without their asking", async () => {
