@@ -545,7 +545,8 @@ test("a frame of the playhead goes as a JPEG 1568 wide, with the line that says 
   }, png.toString("base64"));
   await expect(picture).toHaveCount(4);
   await expect(chat(page).getByTestId("chat-picture-info").nth(1)).toHaveText(/^红\.png · 16×16/);
-  // They stay with the draft through a reload.
+  // They stay with the draft through a reload, once each is read and kept.
+  await expect(picture.and(page.locator('[data-state="ready"]'))).toHaveCount(4);
   await page.reload();
   await showTab(page, "chat");
   await expect(picture).toHaveCount(4);
