@@ -37,15 +37,19 @@
   content: "·";
 }
 
-/* The way out stays; where it is now is in the icon and the hint. */
-@media (max-width: 1240px) {
-  .where {
+/* That it is only here stays in sight; a click does what the way out says, and so does the hint. */
+@media (max-width: 820px) {
+  .where::after {
+    content: none;
+  }
+
+  .way {
     display: none;
   }
 }
 
-@media (max-width: 940px) {
-  .way {
+@media (max-width: 660px) {
+  .where {
     display: none;
   }
 }

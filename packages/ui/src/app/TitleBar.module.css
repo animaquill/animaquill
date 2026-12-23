@@ -134,6 +134,18 @@
   }
 }
 
+/* What says that the project is only in this browser has to stay: the row of layouts goes first. */
+@media (max-width: 1000px) {
+  .bar:has([data-keep]) .layouts {
+    display: none;
+  }
+
+  .bar:has([data-keep]) .layoutName {
+    display: inline;
+    color: var(--aq-text-strong);
+  }
+}
+
 @media (max-width: 860px) {
   .layouts {
     display: none;

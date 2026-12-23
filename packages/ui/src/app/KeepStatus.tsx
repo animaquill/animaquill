@@ -30,6 +30,7 @@ export function KeepStatus() {
         type="button"
         className={styles.keep}
         data-testid="keep-status"
+        data-keep=""
         aria-label={t("keep.label", { way })}
         // Right in the click: the browser asks for a folder only then.
         onClick={() => void workbench.keepOpenProject()}

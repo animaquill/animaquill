@@ -87,6 +87,24 @@ test("the title bar: nothing over anything else at any width, every menu within 
   }
 });
 
+test("that the project is only in this browser stays in sight, and the row of layouts gives way first", async ({
+  page,
+}) => {
+  const where = page.getByTestId("keep-status").getByText("只在浏览器里");
+  const layouts = page.locator("header").getByRole("radiogroup");
+  for (const [width, hasLayouts] of [
+    [1440, true],
+    [1100, true],
+    [1000, false],
+    [900, false],
+    [700, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(where, `at ${width}`).toBeVisible();
+    await expect(layouts, `at ${width}`).toBeVisible({ visible: hasLayouts });
+  }
+});
+
 const all = (page: Page) => page.locator("header").getByRole("button", { name: "菜单" });
 const inAll = (page: Page, name: string) =>
   page.getByRole("menu", { name: "菜单" }).getByRole("menuitem", { name, exact: true });
