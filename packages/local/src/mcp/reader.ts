@@ -6,6 +6,7 @@ import {
   type FolderReading,
   type ProjectProblem,
 } from "@animaquill/core";
+import { rangesOf } from "@animaquill/fonts/characters";
 import { createProject, type Problem } from "@animaquill/schema";
 import {
   CallerState,
@@ -57,7 +58,7 @@ export function readingTools(
   store: ProjectStore,
   found: readonly ProjectProblem[] = [],
 ): readonly Tool[] {
-  const problems = new ProblemSet();
+  const problems = new ProblemSet({ characters: rangesOf });
   problems.report("folder", "folder", found);
   return createToolset(
     {

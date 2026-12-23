@@ -254,10 +254,8 @@ export const FAILURE_TEXTS: Texts = {
     const missing = why as unknown as Record<string, string>;
     return MISSING_TRANSITION[missing.reason ?? ""]?.(missing) ?? "There is no such transition.";
   },
-  "transition-unsupported": ({ type, media, use, caption }) =>
-    caption
-      ? "Transitions of captions cannot be shown yet."
-      : `This editor cannot do ${type} as ${use} on ${media} yet.`,
+  "transition-unsupported": ({ type, media, use }) =>
+    `This editor cannot do ${type} as ${use} on ${media} yet.`,
   "transition-too-long": ({ why, longest }) =>
     why === "edges"
       ? "The enter and exit transitions together would be longer than the clip."

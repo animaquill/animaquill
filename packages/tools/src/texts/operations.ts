@@ -732,7 +732,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.setTransition.errors.transition-missing":
     "There is no such transition, or it does not work on this kind of clip (wipe on sound).",
   "ops.clip.setTransition.errors.transition-unsupported":
-    "This editor cannot do this transition at this edge yet, such as transitions of captions.",
+    "This editor cannot do this transition at this edge yet.",
   "ops.clip.setTransition.errors.invalid-value":
     "values has a property the transition does not have, or a value out of its range.",
   "ops.clip.setTransition.errors.transition-too-long":

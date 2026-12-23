@@ -1,5 +1,23 @@
 import type { AgentDirectory } from "./agents.ts";
-import type { OutputFit, OutputIssue, ProjectState, ClipDescription, Insets, PageText, Rect, ClipState, ObjectRef, Origin, ProblemSet, ProjectProblem, ProjectStore, StaticInputs, BringFonts } from "@animaquill/core";
+import type {
+  OutputFit,
+  OutputIssue,
+  ProjectState,
+  ClipDescription,
+  Insets,
+  PageText,
+  Rect,
+  ClipState,
+  ObjectRef,
+  Origin,
+  ProblemSet,
+  ProjectProblem,
+  ProjectStore,
+  StaticInputs,
+  BringFonts,
+  RenderPlan,
+  Size,
+} from "@animaquill/core";
 import type { TriedValue } from "./trying.ts";
 import type { Approval, ApproveRequest } from "./approve.ts";
 import type { AiName } from "./context.ts";
@@ -154,6 +172,11 @@ export interface ToolHost {
    * is not there. Not every place that runs tools has that folder.
    */
   readonly readFile?: ((path: string) => Promise<Uint8Array | undefined>) | undefined;
+  /**
+   * How large the boxes of the texts of a plan are, by clip, in world units, as they are drawn:
+   * laying them out takes a browser and the fonts. Without it nobody knows until they are drawn.
+   */
+  textSizes?(plan: RenderPlan): Promise<ReadonlyMap<string, Size>>;
   /** The project as it was when the task started, to compare with. */
   taskStart?(): ProjectState | undefined;
   /**
@@ -282,7 +305,7 @@ export interface LookRequest {
   readonly size: LookSize | undefined;
   /** Only this part of the picture, in world units, rendered at the size asked for. */
   readonly region?: Rect;
-  /** Whether to measure the text of scenes, see `LookTexts`. */
+  /** Whether to measure the text on it, see `LookTexts`. */
   readonly texts: boolean;
   /**
    * What to watch out for, see `pictureIssues` of the core: how far text stays from the edges, in
@@ -302,7 +325,10 @@ export interface LookBox extends Rect {
   readonly empty?: boolean;
 }
 
-/** The text that the scene of a clip shows on a frame, as its page lays it out, see `PageText`. */
+/**
+ * The text that a clip shows on a frame: of the page of its scene, see `PageText`, or the lines of a
+ * text of the timeline, in units of its box.
+ */
 export interface LookTexts {
   /** The clip, by id. */
   readonly layer: string;
@@ -347,6 +373,8 @@ export type LookFailure =
       readonly skipped?: true;
     }
   | { readonly reason: "transition"; readonly layer: string }
+  /** The file of a font of a text could not be had: `font` is its name. */
+  | { readonly reason: "font"; readonly layer: string; readonly font: string }
   | {
       readonly reason: "scene-frame";
       readonly layer: string;

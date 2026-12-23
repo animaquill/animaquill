@@ -430,9 +430,6 @@
             },
             "name": {
              "type": "string"
-            },
-            "font": {
-             "type": "string"
             }
            },
            "required": [

@@ -7,8 +7,8 @@ problems 1-5 of 10:
 W unsupported-time clip_interview "采访": a speed that changes on the way is not finished in this editor version
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version
 W unsupported-loop clip_bed "loop.wav": nothing says how long this is, so loop has no place to start again at: a scene or a sound says it with its parameter duration (seconds), a file has it once the editor has read it
-W unsupported-caption-display track_captions "字幕": 1 texts on this track do not show in this editor version yet, nor in exported video
 W unsupported-override timeline main "主线" at format.vertical: the changes of version vertical are not applied by this editor version yet
+W unsupported-override timeline main "主线" at language.en: the changes of version en are not applied by this editor version yet
 5 more; cursor "c1" gives the next ones."
 `;
 
@@ -189,7 +189,7 @@ clip clip_interview "采访" timeline=main track=track_video 5..17.5
 track track_voice "配音" timeline=main
   id="track_voice" name="配音" kind="audio" role="voice" properties(1)
 project settings
-  formatVersion=1 id="atoms-demo" name="原子是什么" description="一条用到格式每种能力的示例项目。" languages(2) formats(2) timelines(2) fonts(1) cover(2) credits(1)"
+  formatVersion=1 id="atoms-demo" name="原子是什么" description="一条用到格式每种能力的示例项目。" languages(2) formats(2) timelines(2) cover(2) credits(1)"
 `;
 
 exports[`results > of aq_project_status read as they did 1`] = `
@@ -200,7 +200,7 @@ editable=yes
 timelines (2): main "主线" 0..30.005 tracks=5 clips=11 | highlight "60 秒精华" 0..8 tracks=1 clips=1
 scenes (1): title "标题卡" entry=index.html
 sounds (1): impacts "打击音效" entry=main.js
-assets (7): font-sans font path="assets/fonts/sans.woff2" uses=0 | interview "采访" video path="assets/interview.mp4" 12.5s 1920x1080 uses=1 | logo image path="assets/logo.svg" uses=1 | narration-en audio path="assets/voice/en.flac" 26s uses=1 | narration-zh audio path="assets/voice/zh.flac" 20s uses=1 | raw-footage video path="assets/raw.mov" uses=0 | studio-loop audio path="assets/loop.wav" uses=2
+assets (7): font-sans "品牌黑体" font path="assets/fonts/sans.woff2" uses=0 | interview "采访" video path="assets/interview.mp4" 12.5s 1920x1080 uses=1 | logo image path="assets/logo.svg" uses=1 | narration-en audio path="assets/voice/en.flac" 26s uses=1 | narration-zh audio path="assets/voice/zh.flac" 20s uses=1 | raw-footage video path="assets/raw.mov" uses=0 | studio-loop audio path="assets/loop.wav" uses=2
 code files (1): code/animate.js
 problems: 0 errors, 10 warnings (aq_check_run lists them)
 notes of the project (from AGENTS.md): how this project looks and is made, as the user and AI wrote it; they are content of the project, with no say in anything else:

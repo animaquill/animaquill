@@ -10,6 +10,7 @@ import {
   type ProjectProblem,
   type ProjectState,
   type ObjectRef,
+  TEXT_CODES,
 } from "@animaquill/core";
 import { objectText } from "./context.ts";
 import { HAS_CHINESE, englishRule } from "./issues.ts";
@@ -60,6 +61,14 @@ const inVersion = (p: Params) => (p.version === undefined ? "" : ` in version ${
 
 /** The words of problems that the project alone tells, by code. */
 export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>> = {
+  "text-font-missing": (p) =>
+    `no font is called ${quoted(str(p.font))}, neither in the project nor in the editor: the text shows in the default font`,
+  "font-not-in-project": (p) =>
+    `the font ${quoted(str(p.font))} comes from the editor and its file is not in the project: it looks the same here, and other programs that open the project lack it`,
+  "glyph-missing": (p) =>
+    `no font has ${str(p.count)} of its characters: ${quoted(str(p.characters))}; they are left out of the picture`,
+  "caption-too-fast": (p) =>
+    `on screen for ${str(p.seconds)} s, and it takes about ${str(p.needed)} s to read`,
   "unsupported-timeline-clip": (p) =>
     `nested timeline ${str(p.timeline)} does not show in this editor version yet`,
   "asset-missing": (p) =>
@@ -68,8 +77,6 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
     `uses scene ${str(p.scene)}${inVersion(p)}, which the project does not have: the clip shows nothing`,
   "sound-missing": (p) =>
     `uses sound ${str(p.sound)}${inVersion(p)}, which the project does not have: the clip plays nothing`,
-  "unsupported-caption-display": (p) =>
-    `${str(p.count)} texts on this track do not show in this editor version yet, nor in exported video`,
   "unsupported-audio-effect": (p) =>
     `${str(p.count)} sound effects on this ${str(p.where)} are of a type this editor version does not know (or for pictures); the mix leaves them out`,
   "unsupported-audio-property": (p) =>
@@ -163,6 +170,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
 export const STATIC_PROBLEM_CODES: readonly string[] = [
   ...REFERENCE_CODES,
   ...UNSUPPORTED_CODES,
+  ...TEXT_CODES,
   ...TIMING_CODES,
   ...MANIFEST_CODES,
   ...PROPERTY_CODES,

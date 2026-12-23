@@ -10,6 +10,7 @@ import {
   refusalText,
   withoutRevision,
 } from "./reader.ts";
+import { rangesOf } from "@animaquill/fonts/characters";
 
 /**
  * The commands of the command line on a project folder, which read and write nothing but what they
@@ -75,7 +76,7 @@ export async function check(place: ProjectPlace, json: boolean, output: Output):
   if (!project) return 2;
   try {
     const { reading, store } = project;
-    const problems = new ProblemSet();
+    const problems = new ProblemSet({ characters: rangesOf });
     problems.update(store.getState());
     problems.report("folder", "folder", problemsOfReading(reading));
     const state = store.getState();

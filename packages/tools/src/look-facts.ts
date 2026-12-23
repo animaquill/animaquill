@@ -17,6 +17,7 @@ import {
   type RenderPlan,
   type Size,
 } from "@animaquill/core";
+import { quoted } from "./context.ts";
 import type { LookTexts } from "./types.ts";
 
 /**
@@ -51,7 +52,7 @@ export interface TextFact {
 export interface ClipFact {
   readonly id: string;
   readonly name: string | undefined;
-  /** What it shows, as the timeline lines say it: `asset=…`, `scene=…`, `color=…`. */
+  /** What it shows, as the timeline lines say it: `asset=…`, `scene=…`, `color=…`, `text=…`. */
   readonly source: string;
   /** From the back, 1 first. */
   readonly depth: number;
@@ -147,24 +148,29 @@ function sourceOf(layer: RenderLayer, state: ProjectState, timeline: string): st
   const { source } = layer;
   if (source.kind === "color") return `color=${source.color}`;
   if (source.kind === "scene") return `scene=${source.scene}`;
+  if (source.kind === "text") return `text=${quoted(source.text)}`;
   const clip = entryOf(entryOf(state.timelines, timeline)?.clips ?? {}, layer.id);
   const media = (clip?.source as { readonly media?: { readonly asset?: string } } | undefined)
     ?.media;
   return media?.asset === undefined ? source.kind : `asset=${media.asset}`;
 }
 
-/** Where the text of a scene is in the world, from where its page laid it out. */
+/** Where text is in the world, from where the page of a scene, or a text, laid it out. */
 function textsOf(
   layer: RenderLayer,
   seconds: number,
   stage: Size,
   found: LookTexts | undefined,
   picture: Rect,
+  /** The box of a text. */
+  size: Size | undefined,
 ): TextFact[] {
-  if (!found || layer.source.kind !== "scene") return [];
-  const view = sceneViewOf(layer, stage);
-  const box = boxOf(layer, seconds, undefined, stage);
+  const { kind } = layer.source;
+  if (!found || (kind !== "scene" && kind !== "text")) return [];
+  const box = boxOf(layer, seconds, size, stage);
   const matrix = layerMatrix(layer, seconds, box);
+  // A text says it in units of its box already.
+  const view = kind === "scene" ? sceneViewOf(layer, stage) : box;
   const sx = box.width / view.width;
   const sy = box.height / view.height;
   return found.texts.flatMap((text) => {
@@ -176,14 +182,21 @@ function textsOf(
     ].map((point) => transformPoint(matrix, { x: point.x * sx, y: point.y * sy }));
     const world = boundsOf(corners);
     return Number.isFinite(world.x)
-      ? [{ text: text.text, box: world, past: pastOf(world, picture) }]
+      ? [
+          {
+            text: text.text,
+            box: world,
+            // Its box says it already where that goes past an edge.
+            past: kind === "text" ? {} : pastOf(world, picture),
+          },
+        ]
       : [];
   });
 }
 
 /**
  * What shows at a moment of a plan, back to front. `texts` are what scenes said of their text on
- * this frame, by clip.
+ * this frame, and the lines of texts, by clip; `sizes` are the boxes of texts.
  */
 export function frameFacts(
   state: ProjectState,
@@ -191,6 +204,7 @@ export function frameFacts(
   plan: RenderPlan,
   seconds: number,
   texts: readonly LookTexts[] = [],
+  sizes?: ReadonlyMap<string, Size>,
 ): FrameFacts {
   const picture = pictureRect(plan.stage);
   const clips: Omit<ClipFact, "overlaps">[] = [];
@@ -202,7 +216,8 @@ export function frameFacts(
     if (!isShownAt(layer, seconds)) continue;
     const opacity = shownAt(layer, seconds);
     const clip = entryOf(clipsOfTimeline, layer.id);
-    const natural = clip ? naturalSizeOf(state, clip) : undefined;
+    const isText = layer.source.kind === "text";
+    const natural = isText ? sizes?.get(layer.id) : clip && naturalSizeOf(state, clip);
     const placement = placementOf(layer, seconds, natural, plan.stage);
     if (opacity <= 0 || !(placement.box.width > 0) || !(placement.box.height > 0)) {
       unseen += 1;
@@ -228,6 +243,7 @@ export function frameFacts(
       plan.stage,
       texts.find((each) => each.layer === layer.id),
       picture,
+      isText ? natural : undefined,
     );
     const room = Math.max(0, MOST_TEXTS - told);
     told += Math.min(room, all.length);

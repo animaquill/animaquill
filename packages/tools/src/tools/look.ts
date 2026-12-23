@@ -379,6 +379,11 @@ function failureWords(
     }
     case "transition":
       return { text: `${clipWords} has a transition this editor cannot draw yet`, ...names };
+    case "font":
+      return {
+        text: `${clipWords} is in the font ${quoted(failure.font)}, whose file the editor could not get: the font is not in the project, and the editor is offline and did not use it on this computer before`,
+        ...names,
+      };
     case "scene-frame":
       return {
         text: `the scene of ${clipWords} did not give its frame ${failure.wanted}`,
@@ -589,7 +594,10 @@ export const renderFrames: ToolDefinition<Params> = {
     const sheet =
       stretch && sheetOf(args.size, plan.stage, times.length, args.motion !== undefined);
     const check = checkOf(format, plan.stage, args.safe);
-    const planned = times.map((t) => frameFacts(state, timeline, plan, toSeconds(parseTime(t))));
+    const sizes = await host.textSizes?.(plan);
+    const planned = times.map((t) =>
+      frameFacts(state, timeline, plan, toSeconds(parseTime(t)), [], sizes),
+    );
     const shots: LookShot[] = times.map((t, index) => ({
       seconds: toSeconds(parseTime(t)),
       label: shortTime(t),
@@ -671,6 +679,7 @@ export const renderFrames: ToolDefinition<Params> = {
             plan,
             toSeconds(parseTime(t)),
             looked.moments[index]?.texts ?? [],
+            sizes,
           ),
     );
     const moments = times.map((t, index) => ({
