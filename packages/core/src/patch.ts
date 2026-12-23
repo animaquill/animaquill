@@ -172,6 +172,12 @@ export class Mutator<T extends object> {
     for (const inner of Object.values(value)) this.#share(inner);
   }
 
+  /** Every new entry counts, or a level that still has some looks empty and goes with all of them. */
+  #countNew(node: Plain): void {
+    const left = this.#entries.get(node);
+    if (left !== undefined) this.#entries.set(node, left + 1);
+  }
+
   /** The owned object at the parent of a path, creating what is missing on the way. */
   #parent(path: Path): Plain {
     const root = this.#own(this.#root as unknown as Plain);
@@ -180,6 +186,7 @@ export class Mutator<T extends object> {
     for (const key of path.slice(0, -1)) {
       const child = node[key];
       const owned = this.#own(isPlainObject(child) ? child : {});
+      if (!Object.hasOwn(node, key)) this.#countNew(node);
       node[key] = owned;
       node = owned;
     }
@@ -190,8 +197,7 @@ export class Mutator<T extends object> {
     const key = path.at(-1);
     if (key === undefined) return;
     const parent = this.#parent(path);
-    const left = this.#entries.get(parent);
-    if (left !== undefined && !Object.hasOwn(parent, key)) this.#entries.set(parent, left + 1);
+    if (!Object.hasOwn(parent, key)) this.#countNew(parent);
     this.#share(value);
     parent[key] = value;
   }

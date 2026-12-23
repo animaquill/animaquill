@@ -1948,6 +1948,38 @@ describe("fields of one value", () => {
   });
 });
 
+describe("what a version changes, written anew", () => {
+  const changed = (value: unknown) => ({ value });
+
+  it.each([
+    ["something else about a clip it had", { clip_logo: { hidden: changed(false) } }],
+    [
+      "about another clip too",
+      { clip_bed: { hidden: changed(true) }, clip_logo: { hidden: changed(false) } },
+    ],
+    ["only about another clip", { clip_bed: { hidden: changed(true) } }],
+  ])("comes in when nothing of the old is left: %s", (_, clips) => {
+    const store = open();
+    const before = store.getState();
+    const batch = changesOf(written(store), (files) =>
+      editJson(files, VERTICAL, (document) => {
+        document.clips = clips;
+      }),
+    );
+    const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
+    expect(result.conflicts).toEqual([]);
+    expect(main(store).overrides["format.vertical"]).toEqual({
+      scope: { format: "vertical" },
+      clips,
+    });
+    // Another window reads the same from the document.
+    const { store: other } = ProjectStore.fromUpdates([store.encodeState()]);
+    expect(other?.getState()).toEqual(store.getState());
+    expect(store.undoOrigin(FOLDER)).toMatchObject({ ok: true, kept: [] });
+    expect(store.getState()).toEqual(before);
+  });
+});
+
 describe("more that has to stay", () => {
   it("reads documents that start with a byte order mark", () => {
     const store = open();

@@ -171,6 +171,21 @@ describe("what not everything has", () => {
     expect(mutator.root).toEqual({});
   });
 
+  it("counts an entry that is made on the way to something in it", () => {
+    const level = ["timelines", "main", "overrides", "format.vertical", "clips"];
+    const mutator = new Mutator({
+      timelines: {
+        main: {
+          overrides: { "format.vertical": { clips: { a: { hidden: 1 }, b: { hidden: 1 } } } },
+        },
+      },
+    });
+    mutator.delete([...level, "a", "hidden"]);
+    mutator.set([...level, "c", "hidden"], 2);
+    mutator.delete([...level, "b", "hidden"]);
+    expect(getIn(mutator.root, level)).toEqual({ c: { hidden: 2 } });
+  });
+
   it("settles on what the document will hold", () => {
     expect(settled(clip, { start: "1", name: undefined, properties: {} })).toEqual({ start: "1" });
     expect(settled([...clip, "properties"], {})).toBeUndefined();
