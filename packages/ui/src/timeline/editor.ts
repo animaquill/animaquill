@@ -3708,9 +3708,12 @@ export class TimelineEditor implements TouchTarget {
    */
   flash(targets: FlashTargets): void {
     clearTimeout(this.#flashTimer);
-    const began = Date.now();
+    // From when the page gets to show it: what lights up often just came, and the first clip of a
+    // project can keep a slow computer busy for longer than this lasts.
+    let began: number | undefined;
     this.#flash = { targets, share: 1 };
     const step = () => {
+      began ??= Date.now();
       const share = 1 - (Date.now() - began) / FLASH_MS;
       this.#flash = share > 0 ? { targets, share } : undefined;
       this.#viewEmitter.emit();
