@@ -239,7 +239,7 @@ The new scene opens beside the old one, goes to the moment and takes over once i
 ## Limits
 
 - A scene gets no mouse and no keys. `focus()` does nothing.
-- One whose code got stuck does not open again by itself, only when the user retries it or its code changes. One that another scene may have held up, or that got stuck before its code ran, does, three times at most.
+- One whose code got stuck does not open again by itself, only when the user retries it or its code changes. One that another scene may have held up, or that got stuck before its code ran, does, and so does any in an export: three times at most.
 - One that writes messages to the page around it in a flood, or takes the focus over and over, is taken away.
 - A `<script>` that is never closed does not run.
 - `showModal`, popovers and full screen are not in the picture.

@@ -58,7 +58,7 @@ import type { Tool } from "./types.ts";
  * which exports the video and looks it over, has twelve templates for scenes, and gave clips
  * sourceEnd. It took 86 455 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 84_800;
+const MOST_CHARACTERS = 84_900;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

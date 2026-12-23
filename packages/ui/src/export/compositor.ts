@@ -507,6 +507,7 @@ export function exportCompositorOptions(
     run: runScenes,
     // What took the page down would do so here as well, where nobody sees it.
     skip,
+    startsOver: true,
     ...(sceneStage && { stage: sceneStage }),
   };
   return {
@@ -523,12 +524,13 @@ export function exportCompositorOptions(
 
 /**
  * The same for pictures that nobody started: scenes that hung in this page do not run again for
- * them. An export runs them, since people asked for it and what held a scene up may be over.
+ * them, and one that hangs now does not start over. An export runs them, and starts them over, since
+ * people asked for it and what held a scene up may be over.
  */
 export const withoutHung = (
   preview: PreviewStatus,
   options: ExportCompositorOptions,
 ): ExportCompositorOptions => ({
   ...options,
-  setup: { ...options.setup, hung: preview.hungScenes },
+  setup: { ...options.setup, hung: preview.hungScenes, startsOver: false },
 });

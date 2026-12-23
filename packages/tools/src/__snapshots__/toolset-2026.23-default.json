@@ -66,7 +66,7 @@
  },
  {
   "name": "aq_object_read",
-  "description": "Objects of the project by id, with every field as the project format writes it: clips with their source, transitions, effects, properties and keyframes; tracks, sections, joins, markers, notes, scenes, sounds, assets, timelines, or \"project\" for the project settings. The JSON has the same shape that aq_edit operations take. fields (dotted paths such as \"properties.transform.x\" or \"effects\") limits the result to those fields. For a clip that shows a scene, it also lists the properties the scene describes, with their type, unit, range and default; these are the paths property.edit takes. Clip ids are unique only within a timeline; timeline picks one when several timelines have the same id. Up to 20 objects per call; response_format \"concise\" gives one line per object and a summary of its top-level fields instead of the full JSON. It is what to read before a change that depends on the values or keyframes an object has now; aq_timeline_read only counts them.",
+  "description": "Objects of the project by id, with every field as the project format writes it: clips with their source, transitions, effects, properties and keyframes; tracks, sections, joins, markers, scenes, sounds, assets, timelines, or \"project\" for the project settings. The JSON has the same shape that aq_edit operations take. fields (dotted paths such as \"properties.transform.x\" or \"effects\") limits the result to those fields. For a clip that shows a scene, it also lists the properties the scene describes, with their type, unit, range and default; these are the paths property.edit takes. Clip ids are unique only within a timeline; timeline picks one when several timelines have the same id. Up to 20 objects per call; response_format \"concise\" gives one line per object and a summary of its top-level fields instead of the full JSON. It is what to read before a change that depends on the values or keyframes an object has now; aq_timeline_read only counts them.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -77,7 +77,7 @@
      "items": {
       "type": "string"
      },
-     "description": "Ids of clips, tracks, sections, joins, markers, notes, scenes, sounds, assets or timelines, or \"project\", 1 to 20."
+     "description": "Ids of clips, tracks, sections, joins, markers, scenes, sounds, assets or timelines, or \"project\", 1 to 20."
     },
     "timeline": {
      "description": "Timeline id, for ids that several timelines have.",
@@ -107,7 +107,7 @@
  },
  {
   "name": "aq_search",
-  "description": "Finds objects in the project by id, name, kind or text: clips that show a given asset or scene, tracks, markers, notes (the unfinished ones; a query finds finished ones too), scenes, sounds, assets, files by path, and text inside the code of scenes and sounds (kind \"text\" answers with path:line and the line). Matching ignores case and finds the query anywhere in the id, name, path, tags or source. Without query it lists everything of the given kinds. Results are compact lines with ids that the other tools take.",
+  "description": "Finds objects in the project by id, name, kind or text: clips that show a given asset or scene, tracks, markers, scenes, sounds, assets, files by path, and text inside the code of scenes and sounds (kind \"text\" answers with path:line and the line). Matching ignores case and finds the query anywhere in the id, name, path, tags or source. Without query it lists everything of the given kinds. Results are compact lines with ids that the other tools take.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -126,7 +126,6 @@
        "section",
        "marker",
        "join",
-       "note",
        "scene",
        "sound",
        "asset",
@@ -229,7 +228,7 @@
  },
  {
   "name": "aq_edit",
-  "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, notes, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools (timelines: aq_project_status); an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.freeze, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nnote: note.add, note.answer\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
+  "description": "Changes the open project with a batch of operations on timelines, sections, tracks, clips, transitions, joins, effects, properties and keyframes, markers, scenes, sounds and assets. It does not change the text of code files; aq_file_edit and aq_file_write do. scene.add and sound.add take the first files of a new scene or sound.\n\nAll operations of one call succeed together or nothing is written, and the batch is one step the user can undo. By default a track that the batch leaves without clips is removed in the same step, unless it has its own settings (a name, lock, hidden, mute, solo or mixer settings) or is the last track of its timeline; to keep an empty track, give it a name. Operations run in order, so a later one can refer to an object that an earlier one created with an id given in the batch, such as \"clip_title2\". Times are strings in seconds, such as \"12.5\"; one of three decimals from a result, such as \"8.733\", means the exact moment it stands for; positions and sizes are in world units, with the origin at the center of the picture. Ids of existing objects come from the reading tools (timelines: aq_project_status); an id that does not exist fails with not-found. Clips with one link, such as the picture and sound of a video, go together in the editor; an operation changes only the clips it lists.\n\nChanges are checked against what you have read: a change to an object that the user changed after you last read it fails with conflict, and a change to an existing object before anything was read in this conversation fails with not-read; in both cases nothing is written. dry_run: true checks the batch and reports everything it would change or remove, including what uses those objects, without writing. A failed call says which operation failed, why, the correct shape and an example.\n\nThe result lists the objects that changed, the ids of new objects, and the problems this batch introduced or resolved.\n\nOperations, by what they change. Each operation's parameters are in the schema; aq_guide topic \"ops/<operation>\" has its full page with examples.\nproject: project.rename, project.setFrameRate, project.setDescription, project.setCredits, project.setFormats, project.setLanguages, project.setCover\ntimeline: timeline.rename, timeline.setBackground, timeline.setDefault, section.add, section.update, section.split, section.moveBoundary, section.remove, timeline.closeGap, timeline.openGap, timeline.removeRange\ntrack: track.add, track.update, track.move, track.remove\nclip: source.replace, clip.add, clip.remove, clip.update, clip.move, clip.trim, clip.setSpeed, clip.freeze, clip.slip, clip.slide, clip.roll, clip.split, clip.link, clip.unlink\ntext: caption.add, caption.update, caption.split, caption.merge, caption.shift, caption.replace, caption.import, caption.fromScript\ntransition: clip.setTransition, join.add, join.update, join.remove\neffect: effect.add, effect.remove, effect.move, effect.update\nproperty: property.edit, property.rename\nmarker: marker.add, marker.update, marker.remove\nscene: scene.add, scene.update, scene.remove\nsound: sound.add, sound.update, sound.remove\nasset: asset.update, asset.remove\nfile: file.remove, file.rename\n\nExamples of operations (illustrative; their ids come from a sample project, not from the open one):\n[{\"op\":\"clip.add\",\"timeline\":\"main\",\"track\":\"track_video\",\"id\":\"clip_title2\",\"start\":\"31\",\"duration\":\"4\",\"source\":{\"kind\":\"scene\",\"scene\":\"title\"}},{\"op\":\"property.edit\",\"timeline\":\"main\",\"edits\":[{\"owner\":{\"clip\":\"clip_title2\"},\"path\":\"transform.y\",\"op\":\"set\",\"value\":{\"keys\":[{\"time\":\"0\",\"value\":-200},{\"time\":\"0.6\",\"value\":0}]}}]}]\n[{\"op\":\"clip.move\",\"timeline\":\"main\",\"clips\":[{\"clip\":\"clip_lottie\",\"start\":\"7\"},{\"clip\":\"clip_idea\",\"start\":\"12\"}]}]",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1231,6 +1230,10 @@
           "description": "Where in its media it starts: the clip's clock at its first frame, seconds.",
           "type": "string"
          },
+         "sourceEnd": {
+          "description": "Which second of the scene or sound its code takes the clip to end at; a split sets it on the parts that do not get there any more.",
+          "type": "string"
+         },
          "loop": {
           "description": "true plays it again from the start when it ends.",
           "type": "boolean"
@@ -1515,6 +1518,9 @@
            "offset": {
             "type": "string"
            },
+           "sourceEnd": {
+            "type": "string"
+           },
            "loop": {
             "type": "boolean"
            },
@@ -1537,6 +1543,7 @@
            "enum": [
             "name",
             "offset",
+            "sourceEnd",
             "loop",
             "hidden",
             "draft",
@@ -2897,108 +2904,6 @@
          "op",
          "timeline",
          "marker"
-        ],
-        "additionalProperties": false
-       },
-       {
-        "type": "object",
-        "description": "Writes a note for the user, at a moment of the timeline.",
-        "properties": {
-         "op": {
-          "const": "note.add"
-         },
-         "timeline": {
-          "description": "Timeline id.",
-          "type": "string"
-         },
-         "time": {
-          "description": "Moment of the timeline, seconds.",
-          "type": "string"
-         },
-         "end": {
-          "description": "End of the stretch it is about, seconds of the timeline.",
-          "type": "string"
-         },
-         "text": {
-          "description": "What it says, up to 2000 characters.",
-          "type": "string"
-         },
-         "targets": {
-          "description": "What it is about, up to 8: clips, or objects of clips (\"element.title\").",
-          "type": "array",
-          "items": {
-           "type": "object",
-           "properties": {
-            "clip": {
-             "type": "string"
-            },
-            "object": {
-             "$ref": "#/properties/operations/$defs/PropertyPath"
-            }
-           },
-           "required": [
-            "clip"
-           ]
-          }
-         },
-         "area": {
-          "description": "Part of the picture it is about, world units: x, y (top left corner), width, height.",
-          "type": "object",
-          "properties": {
-           "x": {
-            "type": "number"
-           },
-           "y": {
-            "type": "number"
-           },
-           "width": {
-            "type": "number",
-            "exclusiveMinimum": 0
-           },
-           "height": {
-            "type": "number",
-            "exclusiveMinimum": 0
-           }
-          },
-          "required": [
-           "x",
-           "y",
-           "width",
-           "height"
-          ]
-         },
-         "format": {
-          "description": "Picture format of area; the first one by default.",
-          "type": "string"
-         }
-        },
-        "required": [
-         "op",
-         "timeline",
-         "time",
-         "text"
-        ],
-        "additionalProperties": false
-       },
-       {
-        "type": "object",
-        "description": "Says that a note is taken care of, for the user to look at.",
-        "properties": {
-         "op": {
-          "const": "note.answer"
-         },
-         "note": {
-          "description": "Note id (aq_search, kinds [\"note\"]).",
-          "type": "string"
-         },
-         "reply": {
-          "description": "What was done, in a sentence, up to 500 characters.",
-          "type": "string"
-         }
-        },
-        "required": [
-         "op",
-         "note"
         ],
         "additionalProperties": false
        }

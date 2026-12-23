@@ -959,7 +959,7 @@ export class SceneLayers {
       },
       ...(stage && { stage }),
       ...(avoid !== undefined && { avoid }),
-      onlyOnce: true,
+      onlyOnce: this.#setup?.startsOver !== true,
       place: (frame) => this.#place(frame, view),
       onState: (state) => run && this.#onState(entry, run, state),
       onProblem: (problem) => run && this.#onProblem(entry, run, source.revision, problem),

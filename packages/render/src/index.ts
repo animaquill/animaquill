@@ -110,6 +110,12 @@ export interface SceneSetup {
    * themselves, and count as stopped the way they did.
    */
   readonly hung?: ReadonlyMap<string, SceneStatus>;
+  /**
+   * Starts a scene over by itself after it hung, a few times. For what people asked for and would
+   * have to start from the beginning, such as an export: a busy machine can hold up any scene once.
+   * Elsewhere a scene that hung is left alone, or it would take one origin after the other with it.
+   */
+  readonly startsOver?: boolean;
 }
 
 /** A scene as far as its code can tell, which hangs again if it did: with other code or parameters it may not. */

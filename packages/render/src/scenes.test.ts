@@ -256,6 +256,11 @@ describe("a scene that hung", () => {
     expect(hosts[0]?.options.onlyOnce).toBe(true);
   });
 
+  it("starts over by itself where people wait for all of it, as in an export", () => {
+    const { hosts } = showing({ startsOver: true });
+    expect(hosts[0]?.options.onlyOnce).toBe(false);
+  });
+
   it("does not start for another clip of it, until somebody retries", () => {
     const { scenes, hosts, lastStatus } = showing();
     hosts[0]?.fail(HUNG);

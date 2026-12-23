@@ -70,7 +70,6 @@ howto/assets — assets: finding them, their names and tags, swapping one for an
 howto/scene-code — scene and sound code: files and folders, what the code reaches, and how it meets the editor
 howto/scene-performance — scenes that are too slow for the preview: what aq_check_run says of playback, what costs time in a scene, and how to draw less
 howto/frames — seeing the picture: aq_render_frames, what its list measures, regions and comparisons
-howto/notes — notes: what the user points at and asks for, answering one, and asking the user
 howto/mixing — mixing: the way sound goes, the effects of sound and their parameters, the master
 howto/sound — hearing the sound: aq_audio_analyze, what each measure means, a sound made by code
 howto/export — exporting: aq_export, which preset fits where, looking a video over before it goes out
@@ -133,8 +132,6 @@ ops/property.rename — gives properties of a clip another path, with their keyf
 ops/marker.add — adds a marker to a timeline
 ops/marker.update — changes the time, name, note, color or duration of a marker
 ops/marker.remove — removes a marker
-ops/note.add — writes a note for the user, at a moment of the timeline
-ops/note.answer — says that a note is taken care of, for the user to look at
 ops/scene.add — creates a scene (HTML, CSS and JavaScript that draw a picture) with its files
 ops/scene.update — changes the manifest of a scene: name, entry, params
 ops/scene.remove — removes a scene and its files, and with withUses the clips that use it
@@ -164,7 +161,6 @@ format/时间轴 — timelines: sections, tracks, clips, transitions, joins, eff
 format/场景和声音 — scenes and sounds (场景和声音)
 format/agents.md — AGENTS.md: the instructions for AI that a project keeps (AGENTS.md)
 format/素材 — assets (素材)
-format/批注 — notes (批注)
 format/校验和问题 — checks and problems (校验和问题)
 format/导出和导入 — export and import (导出和导入)
 
