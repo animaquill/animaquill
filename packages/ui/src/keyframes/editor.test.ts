@@ -1075,9 +1075,9 @@ describe("what else can be done to keys", () => {
       const { keyframes, trials } = setting;
       expect(keyframes.extendOf("a", X)).toEqual({ before: "hold", after: "hold" });
       expect(keyframes.extendOf("a", R)).toBeUndefined();
-      keyframes.setExtend("a", X, "after", "loop");
+      keyframes.setExtend([{ clip: "a", path: X }], "after", "loop");
       expect(keyframes.extendOf("a", X)).toEqual({ before: "hold", after: "loop" });
-      keyframes.setExtend("a", X, "before", "continue");
+      keyframes.setExtend([{ clip: "a", path: X }], "before", "continue");
       expect(shownOf(setting, X)).toMatchObject({
         before: "continue",
         after: "loop",
@@ -1085,7 +1085,7 @@ describe("what else can be done to keys", () => {
       trials.undo();
       expect(keyframes.extendOf("a", X)).toEqual({ before: "hold", after: "loop" });
       // Without keys there are no ends.
-      keyframes.setExtend("a", R, "after", "loop");
+      keyframes.setExtend([{ clip: "a", path: R }], "after", "loop");
       expect(shownOf(setting, R)).toBeUndefined();
     });
 
@@ -1094,7 +1094,7 @@ describe("what else can be done to keys", () => {
       const { keyframes, trials } = setting;
       expect(keyframes.shakingOf("a", R)).toBeUndefined();
       expect(keyframes.canStartShaking("a", R)).toBe(true);
-      keyframes.shake("a", R);
+      keyframes.shake([{ clip: "a", path: R }]);
       const shaking = shownOf(setting, R) as Animation;
       expect(shaking.keys).toEqual([{ time: "0", value: 0 }]);
       expect(shaking.modifiers).toEqual([
@@ -1109,28 +1109,54 @@ describe("what else can be done to keys", () => {
 
     it("new dice change only the seed, a number previews before it is one step, and it stops", async () => {
       const { keyframes, writer, trials } = await keyed();
-      keyframes.shake("a", X);
+      keyframes.shake([{ clip: "a", path: X }]);
       const first = keyframes.shakingOf("a", X);
       if (!first) throw new Error("no shaking");
       expect(first).toMatchObject({ amount: 20, frequency: 2 });
-      keyframes.rollShaking("a", X, () => 0.5);
+      keyframes.rollShaking([{ clip: "a", path: X }], () => 0.5);
       const rolled = keyframes.shakingOf("a", X);
       expect(rolled?.seed).not.toBe(first.seed);
       expect(rolled).toMatchObject({ amount: 20, frequency: 2 });
 
-      keyframes.tuneShaking("a", X, { amount: 40 }, "preview");
+      keyframes.tuneShaking([{ clip: "a", path: X }], { amount: 40 }, "preview");
       const previewed = writer.getPreviewed().get("a")?.get(X) as Animation;
       expect(previewed.modifiers?.[0]).toMatchObject({ amount: 40, seed: rolled?.seed });
       keyframes.cancelEdits();
       expect(keyframes.shakingOf("a", X)?.amount).toBe(20);
-      keyframes.tuneShaking("a", X, { amount: 40 }, "commit");
+      keyframes.tuneShaking([{ clip: "a", path: X }], { amount: 40 }, "commit");
       expect(keyframes.shakingOf("a", X)).toEqual({ ...rolled, amount: 40 });
 
-      keyframes.stopShaking("a", X);
+      keyframes.stopShaking([{ clip: "a", path: X }]);
       expect(keyframes.shakingOf("a", X)).toBeUndefined();
       expect(keyframes.extendOf("a", X)).toBeDefined();
       trials.undo();
       expect(keyframes.shakingOf("a", X)?.amount).toBe(40);
+    });
+
+    it("stops being animated where it is at the playhead, keys, ends and shaking, in one step", async () => {
+      const setting = await keyed();
+      const { keyframes, trials } = setting;
+      keyframes.shake([{ clip: "a", path: R }]);
+      const before = shownOf(setting, X);
+      keyframes.clearAnimation([
+        { clip: "a", path: X },
+        { clip: "a", path: R },
+      ]);
+      expect(typeof shownOf(setting, X)).toBe("number");
+      expect(typeof shownOf(setting, R)).toBe("number");
+      expect(keyframes.isAnimated("a", X)).toBe(false);
+      trials.undo();
+      expect(shownOf(setting, X)).toEqual(before);
+      expect(keyframes.isAnimated("a", R)).toBe(true);
+    });
+
+    it("shows its curve with all it is in opened up, and again without folding it", async () => {
+      const { keyframes } = await keyed();
+      expect(keyframes.isTall("a", X, undefined)).toBe(false);
+      keyframes.showCurves([{ clip: "a", path: X }]);
+      expect(keyframes.isTall("a", X, undefined)).toBe(true);
+      keyframes.showCurves([{ clip: "a", path: X }]);
+      expect(keyframes.isTall("a", X, undefined)).toBe(true);
     });
   });
 
@@ -2731,8 +2757,11 @@ describe("what the keys of the timeline are about", () => {
     expect(shownTimes("a", X)).toEqual(["2", "3", "4"]);
     press("keyframes.toggleKey");
     expect(shownTimes("a", X)).toEqual(["2", "3"]);
-    // Where the clip is not, there is nothing to key.
+    // Where the clip is not, it keys the nearest frame of it, and the playhead goes there.
     timeline.seek(0);
+    press("keyframes.toggleKey");
+    expect(shownTimes("a", X)).toEqual(["0", "2", "3"]);
+    expect(timeline.frame).toBeGreaterThan(0);
     press("keyframes.toggleKey");
     expect(shownTimes("a", X)).toEqual(["2", "3"]);
     // Another selection forgets the row, also when the clip is selected again.
@@ -3380,7 +3409,7 @@ describe("the diamond of an object", () => {
     expect(keyed()).toEqual([]);
   });
 
-  it("does nothing on a locked track, or where the clip is not", async () => {
+  it("does nothing on a locked track, and is about the nearest frame where the clip is not", async () => {
     const { keyframes, visual, keyed, video, timeline } = await onObject();
     timeline.updateTrack(video, { locked: true });
     expect(keyframes.objectKeyEdits("c", visual())).toBeUndefined();
@@ -3388,7 +3417,10 @@ describe("the diamond of an object", () => {
     expect(keyed()).toEqual([]);
     timeline.updateTrack(video, { locked: false });
     timeline.seek(0);
-    expect(keyframes.objectKeyEdits("c", visual())).toBeUndefined();
+    expect(keyframes.objectKeyEdits("c", visual())).toMatchObject({ away: 30, all: false });
+    keyframes.toggleObjectKeys("c", visual());
+    expect(timeline.frame).toBe(30);
+    expect(keyed()).toContain("opacity 0");
   });
 });
 

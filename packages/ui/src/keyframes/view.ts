@@ -364,6 +364,7 @@ export class KeyframesView extends KeyArea implements StageEditor {
     if (showing) this.relist();
     if (this.#pixelsPerSecond === 0 && width > 0) this.#pixelsPerSecond = this.#fitScale();
     this.#clampScroll();
+    if (this.#toShow !== undefined) this.showLane(this.#toShow);
     this.#follower.resized();
     this.keyframes.redrawTab();
   }
@@ -462,6 +463,22 @@ export class KeyframesView extends KeyArea implements StageEditor {
     const after = lane && this.#lanes.find(({ id }) => id === lane.id);
     const target = after ? after.top + share * after.height : (inLanes * scale) / before;
     this.#scrollY = target - (Math.max(y, top) - top);
+    this.#clampScroll();
+    this.#viewChanged();
+  }
+
+  #toShow: string | undefined;
+
+  /** Scrolls as little as it takes to have the row of something in sight, once there is one. */
+  showLane(id: string): void {
+    // Behind another tab there is no height to go by yet: it does once it shows.
+    this.#toShow = this.#width === 0 ? id : undefined;
+    this.relist();
+    const lane = this.#lanes.find((one) => one.id === id || one.node.id === id);
+    if (!lane) return;
+    const room = this.#height - this.lanesTop;
+    const last = Math.max(lane.top + lane.height - room, 0);
+    this.#scrollY = Math.min(Math.max(this.#scrollY, last), lane.top);
     this.#clampScroll();
     this.#viewChanged();
   }

@@ -1,45 +1,22 @@
-import {
-  componentOf,
-  componentSpecOf,
-  withComponent,
-  type PropertyNode,
-  type TreeNode,
-} from "@animaquill/core";
+import { componentOf, componentSpecOf, withComponent, type PropertyNode, type TreeNode, canMix } from "@animaquill/core";
 import type { Value } from "@animaquill/schema";
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Diamond,
-  FoldVertical,
-  Pin,
-  PinOff,
-  TriangleAlert,
-  UnfoldVertical,
-  Waves,
-} from "lucide-react";
-import { memo, useCallback, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Diamond, FoldVertical, Pin, PinOff, TriangleAlert, UnfoldVertical, Waves, Spline } from "lucide-react";
+import { memo, useRef, useSyncExternalStore, type MouseEvent, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { CONTROLS, PlainValue, RowButton } from "../properties/controls.tsx";
 import { formatNumber } from "../properties/scrub.ts";
-import {
-  keyEdit,
-  writeEdit,
-  type InspectedProperty,
-  type PropertyRow,
-} from "../properties/inspect.ts";
+import { writeEdit, type InspectedProperty, type PropertyRow, isOnKey, keyEdits } from "../properties/inspect.ts";
 import type { ClipBox } from "../timeline/model.ts";
 import type { KeyArea } from "./area.ts";
 import type { KeyedObject } from "./editor.ts";
-import { NoiseBubble } from "./KeyPopups.tsx";
 import { firstLaneBelow, type Lane } from "./lanes.ts";
-import { extendMenuGroup } from "./shaking.ts";
 import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./LaneRows.module.css";
 import { AiChangeDot, AiGroupDot } from "../app/AiDot.tsx";
+import { useRowOf } from "../properties/in-hand.ts";
+import { usePropertyMenu } from "./PropertyMenu.tsx";
 
 /** Where a value comes from, which is not the same as what it is. */
 export type ValueSource = "trial" | "override" | "keys" | "value" | "default";
@@ -157,10 +134,11 @@ function ValueControl(props: ValueControlProps) {
         row={shown}
         label={label}
         readOnly={readOnly}
+        compact
         // As it reads on its band.
         format={(value) => area.keyframes.labelOfValue(node.spec, value)}
         onPreview={(number) => properties.preview([edit(number)])}
-        // The playhead can leave the clip while a value is still in somebody's hands.
+        // The track can get locked while a value is still in somebody's hands.
         onCommit={(number) => {
           if (area.keyframes.inspect(box, node.spec)?.blocked) properties.cancel();
           else properties.commit([edit(number)]);
@@ -212,7 +190,8 @@ function KeyButtons(props: PropertyControlsProps) {
   const { area, box, node } = props;
   const { properties, timeline } = useWorkbench();
   const { t } = useTranslation();
-  const inspected = useInspected(props, ({ row, blocked }) => [
+  const inspected = useInspected(props, ({ row, blocked, away }) => [
+    away,
     row.keyTime,
     row.previousKey,
     row.nextKey,
@@ -222,24 +201,29 @@ function KeyButtons(props: PropertyControlsProps) {
   ]);
   if (!inspected) return null;
   const { row, blocked } = inspected;
-  const { animated, keyTime, previousKey, nextKey } = row;
-  const onKey = keyTime !== undefined;
+  const { animated, previousKey, nextKey } = row;
+  const onKey = isOnKey(inspected);
   const canKey = blocked === undefined && row.value !== undefined;
   const toggleKey = () => {
     const now = area.keyframes.inspect(box, node.spec);
-    const key = now && keyEdit(box.id, now.row, now.time);
-    if (key) properties.commit([key]);
+    if (!now) return;
+    const { away, edits } = keyEdits([{ clip: box.id, inspected: now }], timeline.frame);
+    properties.commitAt(away, edits);
   };
   return (
     <div className={styles.buttons}>
-      <RowButton
-        name={t("property.previousKey")}
-        usage={t("property.help.previousKey")}
-        unavailable={previousKey === undefined}
-        onClick={() => timeline.seek(previousKey as number)}
-      >
-        <ChevronLeft size={13} />
-      </RowButton>
+      {animated ? (
+        <RowButton
+          name={t("property.previousKey")}
+          usage={t("property.help.previousKey")}
+          unavailable={previousKey === undefined}
+          onClick={() => timeline.seek(previousKey as number)}
+        >
+          <ChevronLeft size={13} />
+        </RowButton>
+      ) : (
+        <span className={styles.buttonSlot} />
+      )}
       <RowButton
         name={onKey ? t("property.removeKey") : t("property.addKey")}
         usage={animated ? t("property.help.key") : t("property.help.firstKey")}
@@ -253,14 +237,18 @@ function KeyButtons(props: PropertyControlsProps) {
           {...(onKey ? { fill: "currentColor" } : {})}
         />
       </RowButton>
-      <RowButton
-        name={t("property.nextKey")}
-        usage={t("property.help.nextKey")}
-        unavailable={nextKey === undefined}
-        onClick={() => timeline.seek(nextKey as number)}
-      >
-        <ChevronRight size={13} />
-      </RowButton>
+      {animated ? (
+        <RowButton
+          name={t("property.nextKey")}
+          usage={t("property.help.nextKey")}
+          unavailable={nextKey === undefined}
+          onClick={() => timeline.seek(nextKey as number)}
+        >
+          <ChevronRight size={13} />
+        </RowButton>
+      ) : (
+        <span className={styles.buttonSlot} />
+      )}
     </div>
   );
 }
@@ -387,7 +375,11 @@ function TallButton({ area, box, node, label, component }: PropertyControlsProps
   const tall = useSyncExternalStore(keyframes.subscribeView, () =>
     keyframes.isTall(box.id, path, component),
   );
-  const name = t(tall ? "keyframes.untall" : "keyframes.tall", { name: label });
+  // What changes gradually has a curve, which is what a taller row is for.
+  const curves = canMix(node.spec.type) && node.spec.type !== "color";
+  const name = t(tall ? "keyframes.untall" : curves ? "keyframes.editCurve" : "keyframes.tall", {
+    name: label,
+  });
   return (
     <Tip name={name} usage={t("keyframes.tallHelp")}>
       <button
@@ -398,7 +390,13 @@ function TallButton({ area, box, node, label, component }: PropertyControlsProps
         data-tall={tall || undefined}
         onClick={() => keyframes.toggleTall(box.id, path, component)}
       >
-        {tall ? <FoldVertical size={12} /> : <UnfoldVertical size={12} />}
+        {tall ? (
+          <FoldVertical size={12} />
+        ) : curves ? (
+          <Spline size={12} />
+        ) : (
+          <UnfoldVertical size={12} />
+        )}
       </button>
     </Tip>
   );
@@ -415,10 +413,7 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
   const { keyframes } = area;
   const { t } = useTranslation();
   const workbench = useWorkbench();
-  const { trials, properties } = workbench;
-  const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>();
-  // Where the bubble of shaking points, while it is open.
-  const [shakingAt, setShakingAt] = useState<DOMRect>();
+  const { properties } = workbench;
   const { node, open, canOpen, box } = lane;
   const isProperty = node.kind === "property";
   const shakes = useSyncExternalStore(
@@ -438,7 +433,34 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
   const orphan = isProperty && node.orphan === true && box !== undefined;
   const changeable = box !== undefined && keyframes.canMove(box.id);
 
-  const closeShaking = useCallback(() => setShakingAt(undefined), []);
+  const spec = isProperty ? node.spec : undefined;
+  const clip = box?.id;
+  const cells = useMemo(
+    () => (spec !== undefined && clip !== undefined ? [{ clip, spec }] : []),
+    [clip, spec],
+  );
+  const inRow = useRowOf(cells);
+  const menu = usePropertyMenu(label, cells, () =>
+    orphan
+      ? [
+          [
+            {
+              id: "connect",
+              label: t("keyframes.connect.action"),
+              disabled: !changeable,
+              run: () => void workbench.connectProperty(box.id, node.spec.path),
+            },
+            {
+              id: "remove",
+              label: t("keyframes.connect.remove"),
+              disabled: !changeable,
+              run: () =>
+                properties.commit([{ owner: { clip: box.id }, path: node.spec.path, op: "clear" }]),
+            },
+          ],
+        ]
+      : [],
+  );
 
   const selectKeys = (event: MouseEvent) => {
     area.selectLane(lane, event.shiftKey || event.ctrlKey || event.metaKey);
@@ -455,17 +477,12 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
       data-tried={tried || undefined}
       data-tall={lane.tall || undefined}
       style={{ top: lane.top, height: lane.height }}
-      {...(isProperty && box
-        ? {
-            ...holdsProperties(box.id),
-            onFocusCapture: () => properties.noteProperty(box.id, node.spec),
-            onPointerDownCapture: () => properties.noteProperty(box.id, node.spec),
-          }
-        : {})}
+      {...(isProperty && box ? holdsProperties(box.id) : {})}
+      {...(cells.length > 0 ? inRow : {})}
       onContextMenu={(event) => {
         if (!isProperty || !box) return;
         event.preventDefault();
-        setMenu({ x: event.clientX, y: event.clientY });
+        menu.open(event);
       }}
     >
       <div
@@ -510,7 +527,7 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
                 className={styles.shakes}
                 aria-label={t("keyframes.noise.mark", { name: label })}
                 aria-haspopup="dialog"
-                onClick={(event) => setShakingAt(event.currentTarget.getBoundingClientRect())}
+                onClick={(event) => menu.openShaking(event.currentTarget.getBoundingClientRect())}
               >
                 <Waves size={11} />
               </button>
@@ -548,69 +565,7 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
           height={lane.height}
         />
       )}
-      {menu && box && node.kind === "property" && (
-        <PopupMenu
-          label={label}
-          x={menu.x}
-          y={menu.y}
-          groups={[
-            extendMenuGroup(t, {
-              type: node.spec.type,
-              extend: keyframes.extendOf(box.id, node.spec.path),
-              shaking: keyframes.shakingOf(box.id, node.spec.path) !== undefined,
-              changeable,
-              hasValue: keyframes.canStartShaking(box.id, node.spec.path),
-              setExtend: (side, mode) => keyframes.setExtend(box.id, node.spec.path, side, mode),
-              shake: () => {
-                keyframes.shake(box.id, node.spec.path);
-                setShakingAt(new DOMRect(menu.x, menu.y, 0, 0));
-              },
-            }),
-            ...(orphan
-              ? [
-                  [
-                    {
-                      id: "connect",
-                      label: t("keyframes.connect.action"),
-                      disabled: !changeable,
-                      run: () => void workbench.connectProperty(box.id, node.spec.path),
-                    },
-                    {
-                      id: "remove",
-                      label: t("keyframes.connect.remove"),
-                      disabled: !changeable,
-                      run: () =>
-                        properties.commit([
-                          { owner: { clip: box.id }, path: node.spec.path, op: "clear" },
-                        ]),
-                    },
-                  ],
-                ]
-              : []),
-            ...(tried
-              ? [
-                  [
-                    {
-                      id: "discard",
-                      label: t("trial.discardProperty"),
-                      run: () => trials.discardProperty(box.id, node.spec.path),
-                    },
-                  ],
-                ]
-              : []),
-          ]}
-          onClose={() => setMenu(undefined)}
-        />
-      )}
-      {shakingAt && box && node.kind === "property" && (
-        <NoiseBubble
-          keyframes={keyframes}
-          clip={box.id}
-          spec={node.spec}
-          anchor={shakingAt}
-          onClose={closeShaking}
-        />
-      )}
+      {isProperty && menu.element}
     </div>
   );
 });

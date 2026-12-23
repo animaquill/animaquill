@@ -3,6 +3,7 @@ import {
   SCENE_OBJECT_TYPES,
   canMix,
   channelOf,
+  clipNameOf,
   clipNodeOf,
   clipOffset,
   clipStart,
@@ -48,7 +49,7 @@ import {
 } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import { inspectProperty, keyEdit, type InspectedProperty } from "../properties/inspect.ts";
-import { groupOf, nameOf, partNameOf, textOf } from "../properties/names.ts";
+import { clipName, groupOf, nameOf, optionNameOf, partNameOf } from "../properties/names.ts";
 import { effectName } from "../resources/effects.ts";
 import { ClipDescriptions, SceneRegistrations } from "../properties/registrations.ts";
 import type { TrialSession } from "../properties/trial.ts";
@@ -269,12 +270,20 @@ const clampWidth = (width: number) =>
 /** What has a diamond for all of its properties: an object, or a clip for its own. */
 export type KeyedObject = ObjectNode | ClipNode;
 
+/** A property of a clip, for what is done to several of them as one step. */
+export interface PropertyAt {
+  readonly clip: string;
+  readonly path: string;
+}
+
 /** What the diamond of an object does: whether all of it has keys at the playhead, and the edits. */
 export interface ObjectKeys {
   readonly all: boolean;
   /** How many properties it is about. */
   readonly count: number;
   readonly edits: readonly ClipPropertyEdit[];
+  /** Where the playhead has to go for them, when it is not on the clip. */
+  readonly away: number | undefined;
 }
 
 /**
@@ -735,8 +744,7 @@ export class KeyframeEditor {
   labelOfValue: ValueLabel = (spec, value) => {
     const t = this.#t;
     if (typeof value === "boolean") return t(value ? "keyframes.on" : "keyframes.off");
-    const text = typeof value === "string" ? value : JSON.stringify(value);
-    return textOf(t, `property.choice.${spec.path}.${text}`, text);
+    return typeof value === "string" ? optionNameOf(t, spec, value) : JSON.stringify(value);
   };
 
   /** What a node is called, which is what people search for. */
@@ -748,8 +756,7 @@ export class KeyframeEditor {
       case "clip": {
         if (trackOfClip(node.clip) !== undefined) return t("mixer.trackItself");
         const clip = this.model?.boxes.get(node.clip)?.clip;
-        const kind = clip?.source.kind ?? "";
-        return clip?.name ?? textOf(t, `timeline.kind.${kind}`, kind);
+        return clip ? clipName(t, this.state, clip) : "";
       }
       case "object": {
         if (node.orphans) return t("keyframes.orphans");
@@ -1032,7 +1039,8 @@ export class KeyframeEditor {
     if (node.kind === "group") return `group ${node.group}`;
     if (node.kind === "property" && node.spec.name === undefined) return `path ${node.spec.path}`;
     const clip = node.kind === "clip" ? this.model?.boxes.get(node.clip)?.clip : undefined;
-    return clip && clip.name === undefined ? `kind ${clip.source.kind}` : undefined;
+    const named = clip === undefined || clipNameOf(this.state, clip) !== undefined;
+    return named ? undefined : `kind ${clip.source.kind}`;
   }
 
   /** Thousands of clips have the same few names, and looking for one goes through all of them. */
@@ -1363,9 +1371,90 @@ export class KeyframeEditor {
     return animation && extendOf(animation);
   }
 
-  setExtend(clip: string, path: string, side: ExtendSide, mode: ExtendMode): void {
-    if (!this.canMove(clip) || !this.#animationOf(clip, path)) return;
-    this.#writer.commit([{ owner: { clip }, path, op: "setExtend", [side]: mode }]);
+  /** Changes what properties do at one of their ends, all in one step. */
+  setExtend(properties: readonly PropertyAt[], side: ExtendSide, mode: ExtendMode): void {
+    this.#commitFor(properties, ({ clip, path }) =>
+      this.#animationOf(clip, path)
+        ? [{ owner: { clip }, path, op: "setExtend", [side]: mode }]
+        : [],
+    );
+  }
+
+  /** What some edits for each of these properties come to, as one step, where clips can change. */
+  #commitFor(
+    properties: readonly PropertyAt[],
+    editsOf: (property: PropertyAt) => readonly ClipPropertyEdit[],
+  ): void {
+    const edits = properties.flatMap((one) => (this.canMove(one.clip) ? editsOf(one) : []));
+    if (edits.length > 0) this.#writer.commit(edits);
+  }
+
+  /** Whether a property has keys, as people see it. */
+  isAnimated(clip: string, path: string): boolean {
+    return this.#animationOf(clip, path) !== undefined;
+  }
+
+  /** Takes the keys of properties away: they stay as they are at the playhead, in one step. */
+  clearAnimation(properties: readonly PropertyAt[]): void {
+    this.#commitFor(properties, ({ clip, path }) => {
+      const box = this.model?.boxes.get(clip);
+      const spec = this.specOf(clip, path);
+      if (!box || !this.#animationOf(clip, path)) return [];
+      const value = spec && this.inspect(box, spec)?.row.value;
+      const target = { owner: { clip }, path };
+      return [value === undefined ? { ...target, op: "clear" } : { ...target, op: "set", value }];
+    });
+  }
+
+  /** Selects every key of some properties, which is what the ways of going on are about. */
+  selectKeysOf(properties: readonly PropertyAt[]): void {
+    this.select(
+      KeySelection.of(
+        properties.flatMap(({ clip, path }) =>
+          (this.#animationOf(clip, path)?.keys ?? []).map(({ time }) => ({ clip, path, time })),
+        ),
+      ),
+    );
+  }
+
+  /** Shows the curves of some properties in the tab of keyframes: all they are in opens, and their rows get taller. */
+  showCurves(properties: readonly PropertyAt[]): void {
+    let shown: string | undefined;
+    for (const { clip, path } of properties) {
+      const box = this.model?.boxes.get(clip);
+      if (!box) continue;
+      const find = (nodes: readonly TreeNode[]): readonly TreeNode[] | undefined => {
+        for (const node of nodes) {
+          if (node.kind === "property") {
+            if (node.spec.path === path) return [node];
+            continue;
+          }
+          const below = find(node.children);
+          if (below) return [node, ...below];
+        }
+        return undefined;
+      };
+      const root = this.nodeOf(this.shown(box.clip));
+      const way = [root, ...(find(root.children) ?? [])];
+      const property = way.at(-1);
+      if (property?.kind !== "property") continue;
+      const parts = property.rows.some(({ component }) => component)
+        ? property.rows.length
+        : undefined;
+      for (const node of way) {
+        // A property opens only to show its parts, which are what has curves then.
+        if ((node.kind !== "property" || parts !== undefined) && !this.isOpen(node))
+          this.#toggled[this.#toggled.has(node.id) ? "delete" : "add"](node.id);
+      }
+      for (let part = 0; part < (parts ?? 1); part += 1) {
+        const component = parts === undefined ? undefined : part;
+        if (!this.isTall(clip, path, component)) this.toggleTall(clip, path, component);
+      }
+      shown ??= property.id;
+    }
+    this.#relist();
+    this.#rememberSoon();
+    if (shown !== undefined) this.panel.showLane(shown);
   }
 
   /** How a property shakes, undefined when it does not. */
@@ -1381,26 +1470,28 @@ export class KeyframeEditor {
   }
 
   /**
-   * Starts shaking a property, as far as its unit makes it show, twice a second. A property without
+   * Starts shaking properties, as far as their units make it show, twice a second. A property without
    * keys gets one at the first frame of its clip with the value it has, in the same step: the format
    * has shaking on keys, and from then on a change writes a key at the playhead, as with any keys.
    */
-  shake(clip: string, path: string): void {
-    const box = this.model?.boxes.get(clip);
-    const spec = this.specOf(clip, path);
-    if (!box || !spec || !this.canMove(clip) || this.shakingOf(clip, path)) return;
-    const value = this.shownValue(box.clip, path);
-    const owner = { clip };
-    const edits: ClipPropertyEdit[] = [];
-    if (!animationIn(value)) {
-      const start = value ?? spec.default;
-      if (start === undefined) return;
-      const time = box.clip.offset ?? "0";
-      edits.push({ owner, path, op: "setKey", time, value: start as Value });
-    }
-    const amount = defaultAmountOf(componentSpecOf(spec));
-    edits.push({ owner, path, op: "setNoise", noise: { amount, frequency: DEFAULT_FREQUENCY } });
-    this.#writer.commit(edits);
+  shake(properties: readonly PropertyAt[]): void {
+    this.#commitFor(properties, ({ clip, path }) => {
+      const box = this.model?.boxes.get(clip);
+      const spec = this.specOf(clip, path);
+      if (!box || !spec || this.shakingOf(clip, path)) return [];
+      const value = this.shownValue(box.clip, path);
+      const owner = { clip };
+      const edits: ClipPropertyEdit[] = [];
+      if (!animationIn(value)) {
+        const start = value ?? spec.default;
+        if (start === undefined) return [];
+        const time = box.clip.offset ?? "0";
+        edits.push({ owner, path, op: "setKey", time, value: start as Value });
+      }
+      const amount = defaultAmountOf(componentSpecOf(spec));
+      edits.push({ owner, path, op: "setNoise", noise: { amount, frequency: DEFAULT_FREQUENCY } });
+      return edits;
+    });
   }
 
   /**
@@ -1415,6 +1506,7 @@ export class KeyframeEditor {
     if (!box || (object.kind === "object" && object.orphans) || !this.canMove(clip))
       return undefined;
     const rows: { readonly row: InspectedProperty["row"]; readonly time: string }[] = [];
+    let away: number | undefined;
     const visit = (child: ClipChild) => {
       if (child.kind === "object") {
         if (object.kind === "object" && !child.orphans) child.children.forEach(visit);
@@ -1433,21 +1525,23 @@ export class KeyframeEditor {
         return;
       // What follows the stage or its media, like a box without a size, would stop following it.
       if (inspected.row.automatic) return;
+      away = inspected.away;
       rows.push({ row: inspected.row, time: inspected.time });
     };
     object.children.forEach(visit);
     if (rows.length === 0) return undefined;
-    const all = rows.every(({ row }) => row.keyTime !== undefined);
+    // Keys that people cannot see from where the playhead is stay.
+    const all = away === undefined && rows.every(({ row }) => row.keyTime !== undefined);
     const edits = rows
       .filter(({ row }) => all || row.keyTime === undefined)
       .flatMap(({ row, time }) => keyEdit(clip, row, time) ?? []);
-    return { all, count: rows.length, edits };
+    return { all, count: rows.length, edits, away };
   }
 
   /** Keys every property of an object at the playhead, or takes them all away, in one step. */
   toggleObjectKeys(clip: string, object: KeyedObject): void {
     const keys = this.objectKeyEdits(clip, object);
-    if (keys && keys.edits.length > 0) this.#writer.commit(keys.edits);
+    if (keys) this.#writer.commitAt(keys.away, keys.edits);
   }
 
   /**
@@ -1473,37 +1567,37 @@ export class KeyframeEditor {
   }
 
   /**
-   * Changes some of how a property shakes and keeps the rest: new dice keep the amount and the
+   * Changes some of how properties shake and keeps the rest: new dice keep the amount and the
    * frequency. `preview` only shows it, as dragging a number does.
    */
   tuneShaking(
-    clip: string,
-    path: string,
-    change: Partial<Shaking>,
+    properties: readonly PropertyAt[],
+    change: Partial<Shaking> | ((now: Shaking) => Partial<Shaking>),
     mode: "preview" | "commit",
   ): void {
-    const now = this.shakingOf(clip, path);
-    if (!now || !this.canMove(clip)) return;
-    const edit: ClipPropertyEdit = {
-      owner: { clip },
-      path,
-      op: "setNoise",
-      noise: { ...now, ...change },
+    const editsOf = ({ clip, path }: PropertyAt): readonly ClipPropertyEdit[] => {
+      const now = this.shakingOf(clip, path);
+      if (!now) return [];
+      const noise = { ...now, ...(typeof change === "function" ? change(now) : change) };
+      return [{ owner: { clip }, path, op: "setNoise", noise }];
     };
-    if (mode === "preview") this.#writer.preview([edit]);
-    else this.#writer.commit([edit]);
+    if (mode === "commit") this.#commitFor(properties, editsOf);
+    else {
+      const edits = properties.filter(({ clip }) => this.canMove(clip)).flatMap(editsOf);
+      if (edits.length > 0) this.#writer.preview(edits);
+    }
   }
 
   /** Shakes another way, as much and as often. */
-  rollShaking(clip: string, path: string, random?: () => number): void {
-    const now = this.shakingOf(clip, path);
-    if (now) this.tuneShaking(clip, path, { seed: anotherSeed(now.seed, random) }, "commit");
+  rollShaking(properties: readonly PropertyAt[], random?: () => number): void {
+    this.tuneShaking(properties, ({ seed }) => ({ seed: anotherSeed(seed, random) }), "commit");
   }
 
   /** No more shaking. The keys stay, also the one that shaking put in. */
-  stopShaking(clip: string, path: string): void {
-    if (!this.canMove(clip) || !this.shakingOf(clip, path)) return;
-    this.#writer.commit([{ owner: { clip }, path, op: "setNoise", noise: null }]);
+  stopShaking(properties: readonly PropertyAt[]): void {
+    this.#commitFor(properties, ({ clip, path }) =>
+      this.shakingOf(clip, path) ? [{ owner: { clip }, path, op: "setNoise", noise: null }] : [],
+    );
   }
 
   /** The keys of a property of a clip as people see them, with where the selected ones are. */

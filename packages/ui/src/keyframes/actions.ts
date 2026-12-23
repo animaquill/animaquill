@@ -1,6 +1,6 @@
 import { standsFor } from "../mixer/track-clip.ts";
 import type zhCN from "../i18n/zh-CN.json";
-import { keyEdit } from "../properties/inspect.ts";
+import { keyEdits } from "../properties/inspect.ts";
 import type { PropertyWriter } from "../properties/writer.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import type { Action, ActionRegistry } from "../workbench/actions.ts";
@@ -70,23 +70,24 @@ export function registerKeyframeActions(
   // they are. Alt+K as in Final Cut Pro: Premiere has no key for it, and its letters are all taken,
   // K by J, K and L.
   const keyNow = () => {
-    const last = properties.lastProperty;
     const { selection, track } = timeline.getSnapshot();
-    // A selected track of sound is a clip of its own here, see `withTrackClip`.
-    const ofTrack = last && standsFor(last.clip);
-    const selected =
-      last !== undefined && (ofTrack === undefined ? selection.has(last.clip) : ofTrack === track);
-    const box = selected ? keyframes.model?.boxes.get(last.clip) : undefined;
-    const now = box && last && keyframes.inspect(box, last.spec);
-    if (!last || !now || now.blocked !== undefined || last.spec.animatable === false) return;
-    return keyEdit(last.clip, now.row, now.time);
+    const inspected = properties.lastProperties.flatMap(({ clip, spec }) => {
+      // A selected track of sound is a clip of its own here, see `withTrackClip`.
+      const ofTrack = standsFor(clip);
+      const selected = ofTrack === undefined ? selection.has(clip) : ofTrack === track;
+      const box = selected ? keyframes.model?.boxes.get(clip) : undefined;
+      const now = box && keyframes.inspect(box, spec);
+      if (!now || now.blocked !== undefined || spec.animatable === false) return [];
+      return [{ clip, inspected: now }];
+    });
+    return inspected.length > 0 ? keyEdits(inspected, timeline.frame) : undefined;
   };
   actions.register({
     id: "keyframes.toggleKey",
     title: (t) => t("keyframes.command", { action: t("keyframes.action.toggleKey") }),
     run: () => {
-      const edit = keyNow();
-      if (edit) properties.commit([edit]);
+      const keys = keyNow();
+      if (keys) properties.commitAt(keys.away, keys.edits);
     },
     keys: ["alt+k"],
     enabled: () => keyNow() !== undefined,
@@ -99,14 +100,14 @@ export function registerKeyframeActions(
     if (!last || !timeline.getSnapshot().selection.has(last.clip)) return;
     const object = keyframes.objectAround(last.clip, last.spec.path);
     const keys = object && keyframes.objectKeyEdits(last.clip, object);
-    return keys && keys.edits.length > 0 ? keys.edits : undefined;
+    return keys && (keys.edits.length > 0 || keys.away !== undefined) ? keys : undefined;
   };
   actions.register({
     id: "keyframes.toggleObjectKeys",
     title: (t) => t("keyframes.command", { action: t("keyframes.action.toggleObjectKeys") }),
     run: () => {
-      const edits = objectKeys();
-      if (edits) properties.commit(edits);
+      const keys = objectKeys();
+      if (keys) properties.commitAt(keys.away, keys.edits);
     },
     keys: ["alt+shift+k"],
     enabled: () => objectKeys() !== undefined,

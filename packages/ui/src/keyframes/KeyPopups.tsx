@@ -1,13 +1,15 @@
 import { componentSpecOf, type KeyEase } from "@animaquill/core";
 import type { PropertySpec } from "@animaquill/schema";
 import { Dice5 } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Bubble } from "../app/Bubble.tsx";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
+import { useWorkbench } from "../app/context.ts";
 import { NumberField } from "../properties/NumberField.tsx";
 import type { Pointer } from "../timeline/gestures.ts";
+import { animationGroups, type MenuProperty } from "./animation-menu.ts";
 import type { KeyArea, KeySpot } from "./area.ts";
 import {
   EASE_CHOICES,
@@ -24,6 +26,7 @@ import type { TangentMode } from "./handles.ts";
 import type { Shaking } from "./shaking.ts";
 import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./KeyPopups.module.css";
+import { withAi } from "../workbench/ai-menu.ts";
 
 const TANGENTS: readonly TangentMode[] = ["auto", "aligned", "broken"];
 
@@ -247,9 +250,8 @@ const FREQUENCY_SPEC: PropertySpec = {
 
 interface NoiseBubbleProps {
   readonly keyframes: KeyframeEditor;
-  readonly clip: string;
-  /** The property that shakes: how far it shakes is in its unit. */
-  readonly spec: PropertySpec;
+  /** What shakes, how far in the unit of the first: two numbers of one thing do it together. */
+  readonly properties: readonly { readonly clip: string; readonly spec: PropertySpec }[];
   readonly anchor: DOMRect;
   readonly onClose: () => void;
 }
@@ -258,21 +260,23 @@ interface NoiseBubbleProps {
  * How a property shakes: how far, how often, new dice for another way of shaking, and no more
  * shaking. Dragging a number only shows, letting go writes it. Gone with the shaking, as after undo.
  */
-export function NoiseBubble({ keyframes, clip, spec, anchor, onClose }: NoiseBubbleProps) {
+export function NoiseBubble({ keyframes, properties, anchor, onClose }: NoiseBubbleProps) {
   const { t } = useTranslation();
-  const { path } = spec;
-  const signature = useSyncExternalStore(keyframes.subscribeView, () =>
-    JSON.stringify(keyframes.shakingOf(clip, path) ?? null),
-  );
+  const places = properties.map(({ clip, spec }) => ({ clip, path: spec.path }));
+  const signature = useSyncExternalStore(keyframes.subscribeView, () => {
+    const [shakes] = places.flatMap(({ clip, path }) => keyframes.shakingOf(clip, path) ?? []);
+    return JSON.stringify(shakes ?? null);
+  });
   const shaking = JSON.parse(signature) as Shaking | null;
   const [dragged, setDragged] = useState<Partial<Shaking>>();
   const gone = shaking === null;
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);
-  if (!shaking) return null;
+  const spec = properties[0]?.spec;
+  if (!shaking || !spec) return null;
   const shown = { ...shaking, ...dragged };
-  const readOnly = !keyframes.canMove(clip);
+  const readOnly = !places.some(({ clip }) => keyframes.canMove(clip));
   const amountSpec: PropertySpec = { ...componentSpecOf(spec), path: "amount", min: 0 };
   const field = (name: "amount" | "frequency", fieldSpec: PropertySpec) => {
     const label = t(`keyframes.noise.${name}`);
@@ -290,11 +294,11 @@ export function NoiseBubble({ keyframes, clip, spec, anchor, onClose }: NoiseBub
           readOnly={readOnly}
           onPreview={(value) => {
             setDragged({ [name]: value });
-            keyframes.tuneShaking(clip, path, { [name]: value }, "preview");
+            keyframes.tuneShaking(places, { [name]: value }, "preview");
           }}
           onCommit={(value) => {
             setDragged(undefined);
-            keyframes.tuneShaking(clip, path, { [name]: value }, "commit");
+            keyframes.tuneShaking(places, { [name]: value }, "commit");
           }}
           onCancel={() => {
             setDragged(undefined);
@@ -313,7 +317,12 @@ export function NoiseBubble({ keyframes, clip, spec, anchor, onClose }: NoiseBub
       className={styles.bubble}
     >
       {/* The focus starts here, not in a number: one Escape closes it, as it does the menu. */}
-      <div className={styles.noise} tabIndex={-1} data-autofocus {...holdsProperties(clip)}>
+      <div
+        className={styles.noise}
+        tabIndex={-1}
+        data-autofocus
+        {...holdsProperties(places.map((place) => place.clip))}
+      >
         {field("amount", amountSpec)}
         {field("frequency", FREQUENCY_SPEC)}
         <Tip name={reroll} usage="">
@@ -322,7 +331,7 @@ export function NoiseBubble({ keyframes, clip, spec, anchor, onClose }: NoiseBub
             className={styles.dice}
             aria-label={reroll}
             disabled={readOnly}
-            onClick={() => keyframes.rollShaking(clip, path)}
+            onClick={() => keyframes.rollShaking(places)}
           >
             <Dice5 size={16} />
           </button>
@@ -334,7 +343,7 @@ export function NoiseBubble({ keyframes, clip, spec, anchor, onClose }: NoiseBub
           className={styles.remove}
           disabled={readOnly}
           onClick={() => {
-            keyframes.stopShaking(clip, path);
+            keyframes.stopShaking(places);
             onClose();
           }}
         >
@@ -361,9 +370,12 @@ export interface KeyPopups {
 /** The right mouse button and the double click, the same on all lanes. */
 export function useKeyPopups(area: KeyArea): KeyPopups {
   const { keyframes } = area;
+  const workbench = useWorkbench();
   const { t } = useTranslation();
   const [menu, setMenu] = useState<PopupState>();
   const [anchor, setAnchor] = useState<DOMRect>();
+  const [shaking, setShaking] = useState<{ at: DOMRect; property: MenuProperty }>();
+  const closeShaking = useCallback(() => setShaking(undefined), []);
 
   const openOnKey = (spot: KeySpot, x: number, y: number) => {
     if (!keyframes.selection.includes(spot.keys)) area.selectSpot(spot);
@@ -372,65 +384,83 @@ export function useKeyPopups(area: KeyArea): KeyPopups {
     const canEase = canMove && keyframes.canEase;
     const part = spot.lane.component?.index;
     const tangent = canEase ? keyframes.selectedTangent(part) : undefined;
+    // What the row of the key offers comes here too, about that property.
+    const { node, box } = spot.lane;
+    const property =
+      node.kind === "property" && box ? { clip: box.id, spec: node.spec } : undefined;
+    const at = new DOMRect(x, y, 0, 0);
+    const ofRow = property
+      ? animationGroups(t, keyframes, [property], {
+          interp: () => setAnchor(at),
+          curves: () => {
+            workbench.layout.openPanel("keyframes");
+            keyframes.showCurves([{ clip: property.clip, path: property.spec.path }]);
+          },
+          shaking: () => setShaking({ at, property }),
+        }).map((group) => group.filter(({ id }) => id !== "interp"))
+      : [];
     setMenu({
       x,
       y,
-      groups: [
+      groups: (
         [
-          {
-            id: "interp",
-            label: t("keyframes.interpMore"),
+          [
+            {
+              id: "interp",
+              label: t("keyframes.interpMore"),
+              disabled: !canEase,
+              run: () => setAnchor(at),
+            },
+          ],
+          TANGENTS.map((mode) => ({
+            id: `tangent-${mode}`,
+            label: t(`keyframes.tangent.${mode}`),
             disabled: !canEase,
-            run: () => setAnchor(new DOMRect(x, y, 0, 0)),
-          },
-        ],
-        TANGENTS.map((mode) => ({
-          id: `tangent-${mode}`,
-          label: t(`keyframes.tangent.${mode}`),
-          disabled: !canEase,
-          selected: tangent === mode,
-          run: () => keyframes.setTangent(mode, part),
-        })),
-        [
-          {
-            id: "copy",
-            label: t("keyframes.action.copy"),
-            run: () => keyframes.copySelected(area.shownClips),
-          },
-          {
-            id: "paste",
-            label: t("keyframes.action.paste"),
-            disabled: !keyframes.getSnapshot().hasClipboard,
-            run: () => keyframes.paste(),
-          },
-          {
-            id: "delete",
-            label: t("keyframes.action.delete"),
-            disabled: !canMove,
-            run: () => keyframes.deleteSelected(area.shownClips),
-          },
-        ],
-        [
-          {
-            id: "reverse",
-            label: t("keyframes.action.reverse"),
-            disabled: !canMove || !keyframes.canReverse(area.shownClips),
-            run: () => keyframes.reverseSelected(area.shownClips),
-          },
-        ],
-        [
-          {
-            id: "row",
-            label: t("keyframes.selectRow"),
-            run: () => area.selectLane(spot.lane, false),
-          },
-          {
-            id: "column",
-            label: t("keyframes.selectColumn"),
-            run: () => area.selectColumn(spot, false),
-          },
-        ],
-      ],
+            selected: tangent === mode,
+            run: () => keyframes.setTangent(mode, part),
+          })),
+          ...ofRow,
+          [
+            {
+              id: "copy",
+              label: t("keyframes.action.copy"),
+              run: () => keyframes.copySelected(area.shownClips),
+            },
+            {
+              id: "paste",
+              label: t("keyframes.action.paste"),
+              disabled: !keyframes.getSnapshot().hasClipboard,
+              run: () => keyframes.paste(),
+            },
+            {
+              id: "delete",
+              label: t("keyframes.action.delete"),
+              disabled: !canMove,
+              run: () => keyframes.deleteSelected(area.shownClips),
+            },
+          ],
+          [
+            {
+              id: "reverse",
+              label: t("keyframes.action.reverse"),
+              disabled: !canMove || !keyframes.canReverse(area.shownClips),
+              run: () => keyframes.reverseSelected(area.shownClips),
+            },
+          ],
+          [
+            {
+              id: "row",
+              label: t("keyframes.selectRow"),
+              run: () => area.selectLane(spot.lane, false),
+            },
+            {
+              id: "column",
+              label: t("keyframes.selectColumn"),
+              run: () => area.selectColumn(spot, false),
+            },
+          ],
+        ] as readonly (readonly MenuItem[])[]
+      ).filter((group) => group.length > 0),
     });
   };
 
@@ -455,7 +485,11 @@ export function useKeyPopups(area: KeyArea): KeyPopups {
             label={t("keyframes.keys")}
             x={menu.x}
             y={menu.y}
-            groups={menu.groups}
+            groups={withAi(
+              workbench,
+              { kind: "keys", keys: [...keyframes.selection] },
+              menu.groups,
+            )}
             onClose={() => setMenu(undefined)}
           />
         )}
@@ -464,6 +498,14 @@ export function useKeyPopups(area: KeyArea): KeyPopups {
             keyframes={keyframes}
             anchor={anchor}
             onClose={() => setAnchor(undefined)}
+          />
+        )}
+        {shaking && (
+          <NoiseBubble
+            keyframes={keyframes}
+            properties={[shaking.property]}
+            anchor={shaking.at}
+            onClose={closeShaking}
           />
         )}
       </>

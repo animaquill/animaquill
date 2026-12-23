@@ -16,7 +16,7 @@ const LONGEST_TASK_MS = 300;
 /** Pasting is one command, which may take a moment, but not seconds. */
 const LONGEST_PASTE_MS = 1500;
 
-test.use({ withProject: false });
+test.use({ withProject: false, trying: true });
 test.setTimeout(240_000);
 
 const panel = (page: Page) => content(page, "keyframes");

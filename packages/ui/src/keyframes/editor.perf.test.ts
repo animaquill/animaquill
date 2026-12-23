@@ -79,6 +79,7 @@ async function big() {
     keepRecovered: vi.fn(),
   });
   await trials.settle();
+  trials.setEnabled(true);
   const writer = new PropertyWriter(session, timeline, trials, {
     commandFailed: vi.fn(),
     comparing: vi.fn(),

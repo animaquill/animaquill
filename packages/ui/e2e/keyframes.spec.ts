@@ -125,8 +125,11 @@ const showAll = async (page: Page) => {
   await settled(() => keyPlaces(page));
 };
 
+/** What makes a row taller: for a number, that is where its curve is. */
 const tallButton = (page: Page, name: string) =>
-  panel(page).getByRole("button", { name: `加高 ${name} 这一行`, exact: true });
+  panel(page).getByRole("button", {
+    name: new RegExp(`^(编辑 ${name} 的曲线|加高 ${name} 这一行)$`),
+  });
 
 /** Makes a row taller, and waits for the keys to be where they go then. */
 const makeTall = async (page: Page, name: string) => {
@@ -284,8 +287,6 @@ test("a pinned clip stays, wherever the playhead goes", async ({ page }) => {
 });
 
 test.describe("with changes written right away", () => {
-  test.use({ trying: false });
-
   test("the diamond writes a key at the playhead, and the value writes the next one", async ({
     page,
   }) => {
@@ -527,8 +528,7 @@ test.describe("with changes written right away", () => {
 
   test("dragging a summary takes what is below along", async ({ page }) => {
     await addColor(page);
-    await keyButton(page, "位置 X").click();
-    await keyButton(page, "位置 Y").click();
+    await keyButton(page, "位置").click();
     await keyButton(page, "不透明度").click();
     await goTo(page, "0:03/00");
     await keyButton(page, "位置 X").click();
@@ -538,7 +538,7 @@ test.describe("with changes written right away", () => {
     await open(page, "位置");
     await expect(keys(page, "位置")).toHaveCount(2);
     await expect(keys(page, "位置 X")).toHaveCount(2);
-    await expect(keys(page, "位置 Y")).toHaveCount(1);
+    await expect(keys(page, "位置 Y")).toHaveCount(2);
 
     // Not as far as the next key of X, whatever the size of the tab.
     const one = await centerOf(keys(page, "位置 X").first());
@@ -1228,8 +1228,7 @@ test.describe("with changes written right away", () => {
 
   test("a double click selects all keys of a moment", async ({ page }) => {
     await addColor(page);
-    await keyButton(page, "位置 X").click();
-    await keyButton(page, "位置 Y").click();
+    await keyButton(page, "位置").click();
     await animate(page);
     await showAll(page);
     await open(page, "纯色");
@@ -1265,8 +1264,6 @@ const hidingTimeline = {
 
 for (const [how, hide] of Object.entries(hidingTimeline)) {
   test.describe(`with the timeline ${how}`, () => {
-    test.use({ trying: false });
-
     const playheadHere = (page: Page) =>
       stage(page).getByRole("slider", { name: "播放头", exact: true });
     /** Where the playhead line is on screen. */
@@ -1366,7 +1363,7 @@ async function dismissNotices(page: Page) {
 }
 
 test.describe("a project written by hand", () => {
-  test.use({ withProject: false, trying: false });
+  test.use({ withProject: false });
 
   test("keys that nothing describes stay in sight, one value at a time", async ({ page }) => {
     const stepped = (first: string | boolean, second: string | boolean) => ({
@@ -1482,6 +1479,8 @@ test.describe("a project written by hand", () => {
 });
 
 test.describe("while trying things out", () => {
+  test.use({ trying: true });
+
   test("keys and rows that are not saved look like it, and saving is one step", async ({
     page,
   }) => {
@@ -1564,7 +1563,7 @@ test.describe("while trying things out", () => {
 });
 
 test.describe("the row of sound", () => {
-  test.use({ withProject: false, trying: false });
+  test.use({ withProject: false });
 
   const soundHeader = (page: Page) => panel(page).getByTestId("keyframes-sound");
 
