@@ -229,17 +229,22 @@ test("the picture while typing is the one it stays, and does not flicker as it e
   expect(seen).toBe(1);
 });
 
-test("a text that comes and goes shows all of it while people type", async ({ page }) => {
-  const fade = { type: "fade", duration: "1" };
-  await addText(page, { text: "淡入" }, { enter: fade });
-  await goTo(page, "0:00/00");
-  await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
-  await page.keyboard.press("Control+a");
-  await page.keyboard.press("Enter");
-  await expect(field(page)).toBeFocused();
-  // It would be all black at its first frame.
-  expect(await pixels(page)).not.toBe(0);
-});
+for (const type of ["fade", "text.typewriter"]) {
+  test(`a text that comes with ${type} shows all of it while people type`, async ({ page }) => {
+    await addText(page, { text: "淡入" }, { enter: { type, duration: "1" } });
+    // Nothing of it is there yet at its first frame.
+    await goTo(page, "0:00/00");
+    await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Enter");
+    await expect(field(page)).toBeFocused();
+    const typing = await pixels(page);
+    await page.keyboard.press("Escape");
+    await expect(field(page)).toHaveCount(0);
+    await goTo(page, "0:02/00");
+    expect(await pixels(page)).toBe(typing);
+  });
+}
 
 test("words stand out and get a color with what is typed, in one step", async ({ page }) => {
   await addText(page, { text: "今天 hello 爬山" });
@@ -338,6 +343,58 @@ test("T and Shift+T add a text and type into it, from anywhere", async ({ page }
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Escape");
   await expect.poll(async () => Object.keys(await clips(page)).length).toBe(2);
+});
+
+test("the keyboard alone reaches what is over the chosen words, and comes back", async ({
+  page,
+}) => {
+  await addText(page, { text: "你好世界" });
+  await goTo(page, "0:01/00");
+  await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Shift+ArrowLeft");
+  const bar = page.getByRole("toolbar", { name: "选中的字" });
+  const standOut = bar.getByRole("button", { name: "突出" });
+  await expect(standOut).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(standOut).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(standOut).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("Control+Enter");
+  await expect
+    .poll(async () => (await clips(page))["t"]?.source)
+    .toMatchObject({ text: "你好世界", emphasis: ["世界"] });
+});
+
+test("a double click on an empty place of a caption track types a new one there", async ({
+  page,
+}) => {
+  await addText(page, { text: "第一句" }, { track: "said", kind: "caption", duration: "2" });
+  await goTo(page, "0:01/00");
+  const timeline = content(page, "timeline");
+  const row = await timeline.getByRole("option").first().boundingBox();
+  if (!row) throw new Error("no caption");
+  const at = { x: row.x + row.width * 2, y: row.y + row.height / 2 };
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(field(page)).toHaveValue("字幕");
+  await page.keyboard.type("第二句");
+  await page.keyboard.press("Enter");
+  const said = async () => Object.values(await clips(page)).map(({ source }) => source.text);
+  await expect.poll(said).toEqual(expect.arrayContaining(["第一句", "第二句"]));
+  // On a caption it is that one, with the pointer nowhere near the picture.
+  await page.mouse.dblclick(row.x + row.width / 2, at.y);
+  await expect(field(page)).toHaveValue("第一句");
+  // Playing is the end of typing, and keeps it.
+  await page.keyboard.press("End");
+  await page.keyboard.type("！");
+  await content(page, "preview").getByRole("button", { name: "播放", exact: true }).click();
+  await expect(field(page)).toHaveCount(0);
+  await expect.poll(said).toEqual(expect.arrayContaining(["第一句！", "第二句"]));
 });
 
 test("a text on a locked track is not typed into", async ({ page }) => {
