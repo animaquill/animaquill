@@ -124,7 +124,7 @@ const NOT_THERE: readonly { words: string; line: string }[] = [
   {
     words:
       "语音识别, 语音转文字, 语音转字幕, 自动字幕, 识别字幕, 转写, 听写, 自动识别, transcribe, transcription, transcript, speech, speech to text, speech-to-text, speech recognition, stt, asr, whisper, auto captions, auto caption, auto subtitles, automatic subtitles, listen to what is said",
-    line: 'not there: speech recognition. Nothing here hears words. What is said comes from the user, as a script (caption.fromScript spreads it over the time, caption.add takes times) or as an SRT or WebVTT file, which most speech tools write (caption.import): topic "howto/captions".',
+    line: 'not there: speech recognition. Nothing here hears words. What is said comes from the user, as a script (caption.fromScript spreads it over the time, caption.add takes times) or as an SRT or WebVTT file, which most speech tools write (caption.import): topic "howto/captions". The rest of the work does not wait for it: pauses (aq_audio_analyze) and the picture show where to cut, and words to be replaced hold the place.',
   },
   {
     words:

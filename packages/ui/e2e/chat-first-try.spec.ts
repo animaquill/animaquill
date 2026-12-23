@@ -134,9 +134,7 @@ test("a style people settle goes into AGENTS.md, and the next conversation start
     timeout: 20_000,
   });
   // What makes AI read them is in the prompt of every conversation.
-  expect(bodyOf(requests[3])).toContain(
-    "Before your first change in a conversation, call aq_project_status",
-  );
+  expect(bodyOf(requests[3])).toContain("Before your first change, call aq_project_status");
   const status = bodyOf(requests[4]);
   expect(status).toContain("notes of the project (from AGENTS.md)");
   expect(status).toContain("  | - 深蓝底，标题用暖黄色");

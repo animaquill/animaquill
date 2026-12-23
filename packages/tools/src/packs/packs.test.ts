@@ -131,7 +131,7 @@ describe("a model pack", () => {
     const prompt = systemPromptOf({ entry: "browser", texts: use.texts });
     expect(prompt).toContain("Send at most 10 operations to aq_edit in one call");
     expect(prompt).toContain(
-      "the same call fails the same way.\n- If a call fails twice the same way, stop",
+      "the same call fails again.\n- If a call fails twice the same way, stop",
     );
     // What it leaves alone is the default.
     expect(use.texts["system.guard"]).toBe(DEFAULT_TEXTS["system.guard"]);

@@ -11,6 +11,7 @@ interface Clip {
   readonly start: number;
   readonly duration: number;
   readonly source: unknown;
+  readonly enter?: unknown;
 }
 const color = { kind: "color", color: "#000000" };
 const scene = (id: string) => ({ kind: "scene", scene: id });
@@ -46,9 +47,9 @@ function project(
           },
         },
         clips: Object.fromEntries(
-          Object.entries(clips).map(([clip, { start, duration, source }]) => [
+          Object.entries(clips).map(([clip, { start, duration, ...rest }]) => [
             clip,
-            { id: clip, start: String(start), duration: String(duration), source },
+            { id: clip, start: String(start), duration: String(duration), ...rest },
           ]),
         ),
         joins: Object.fromEntries(Array.from({ length: more.joins ?? 0 }, (_, n) => [`j${n}`, {}])),
@@ -170,6 +171,26 @@ describe("the task of three parts with words", () => {
       words: [["开场", "过程", "收尾"][Math.floor(t / 0.6 + 1e-9)] ?? ""],
     }));
     expect(wrong("cut", { before: empty, after, seen })).toEqual([]);
+  });
+
+  it("is done by texts of the timeline, and by short clips that fade in over the cuts", () => {
+    const over = (cut: number) => ({
+      ...part(0),
+      start: cut - 0.1,
+      duration: 0.1,
+      enter: { type: "fade", duration: "0.1" },
+    });
+    const texts = Object.fromEntries(
+      ["开场", "过程", "收尾"].map((text, n) => [
+        `t${n}`,
+        { start: n * 0.6, duration: 0.5, source: { kind: "text", text } },
+      ]),
+    );
+    const byHand = project(1.8, { ...parts, ...texts, o1: over(0.6), o2: over(1.2) });
+    const seen = seenAs(1.8, 24, () => ({ picture: boxAt(40) }));
+    expect(wrong("cut", { before: empty, after: byHand, seen })).toEqual([]);
+    const hard = project(1.8, { ...parts, ...texts });
+    expect(wrong("cut", { before: empty, after: hard, seen })).toEqual(["两处转场"]);
   });
 });
 

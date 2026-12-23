@@ -197,6 +197,14 @@ export function moving(state: ProjectState, shown: readonly Shown[]): number {
   return pairs === 0 ? 0 : moved / pairs;
 }
 
+/** The words of texts and captions on the timeline at some time between two: no scene draws them. */
+const textsAt = (state: ProjectState, from: number, to: number): readonly string[] =>
+  picturesOf(state).flatMap(({ source, start, duration }) => {
+    const begin = toNumber(start);
+    const there = begin < to && begin + toNumber(duration) > from;
+    return there && source.kind === "text" ? [String(source.text)] : [];
+  });
+
 const allWords = (seen: readonly Moment[]) => [...new Set(seen.flatMap(({ words }) => words))];
 const quote = (words: readonly string[]) =>
   words.length === 0 ? "没有字" : words.slice(0, 4).join(" / ");
@@ -268,22 +276,38 @@ export const TASKS: readonly Task[] = [
     checks: (outcome) => {
       const { after, seen } = outcome;
       const pictures = picturesOf(after);
-      const parts = pictures.filter(({ source }) => source.kind === "video");
-      const joins = Object.values(main(after).joins ?? {});
+      const videos = pictures.filter(({ source }) => source.kind === "video");
+      // A short one over a cut is how a transition is made by hand, not a part.
+      const longest = Math.max(0, ...videos.map(({ duration }) => toNumber(duration)));
+      const parts = videos.filter(({ duration }) => toNumber(duration) >= longest / 4);
+      const cuts = parts.slice(1).map(({ start }) => toNumber(start));
+      const byHand = cuts.filter((cut) =>
+        pictures.some((clip) => {
+          const start = toNumber(clip.start);
+          const end = start + toNumber(clip.duration);
+          const fadesIn = clip.enter !== undefined && start >= cut - 1.5 && start <= cut + 0.1;
+          const fadesOut = clip.exit !== undefined && end >= cut - 0.1 && end <= cut + 1.5;
+          return clip.source.kind === "video" && (fadesIn || fadesOut);
+        }),
+      );
+      const joins = Math.max(Object.values(main(after).joins ?? {}).length, byHand.length);
       const end = round(pictureEnd(after));
       return [
         check(
           "视频剪成三段",
-          parts.length === 3 && parts.every(({ duration }) => toNumber(duration) >= 0.2),
-          parts.map(({ duration }) => `${round(toNumber(duration))} 秒`).join("、"),
+          parts.length === 3,
+          videos.map(({ duration }) => `${round(toNumber(duration))} 秒`).join("、"),
         ),
-        check("两处转场", joins.length >= 2, `${joins.length} 处`),
+        check("两处转场", joins >= 2, `${joins} 处`),
         measured("每段都有自己的字幕", seen, (moments) => {
           const said = parts.map(({ start, duration }) => {
             // Away from its edges, where the one beside it can still show through a transition.
             const from = toNumber(start) + toNumber(duration) * 0.25;
             const to = toNumber(start) + toNumber(duration) * 0.75;
-            return allWords(moments.filter(({ at }) => at >= from && at <= to)).join(" ");
+            return [
+              ...allWords(moments.filter(({ at }) => at >= from && at <= to)),
+              ...textsAt(after, from, to),
+            ].join(" ");
           });
           return [
             said.every((words) => words.trim() !== "") && new Set(said).size === parts.length,
