@@ -13,7 +13,7 @@ import { clipAt, type ClipBox, type Row, type TimelineModel } from "./model.ts";
  * Why a clip cannot take effects: its track is locked, or it is not what the effect is for: sound
  * for one of pictures, a picture for one of sound.
  */
-export type EffectBlocked = "locked" | "sound" | "picture" | "caption";
+export type EffectBlocked = "locked" | "sound" | "picture";
 
 /** What an effect works on: pictures, or sound (nothing goes on both). */
 export const mediaOfEffect = (type: string): EffectMedia =>
@@ -48,7 +48,6 @@ export const startingValues = (type: string) => {
 /** Why the clips of a row cannot take effects for this, or nothing when they can. */
 export function blockedRow(row: Row, media: EffectMedia = "picture"): EffectBlocked | undefined {
   if (row.track.locked === true) return "locked";
-  if (row.track.kind === "caption") return "caption";
   if (media === "picture" && row.track.kind === "audio") return "sound";
   if (media === "sound" && row.track.kind !== "audio") return "picture";
   return row.gone ? "locked" : undefined;

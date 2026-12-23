@@ -1,4 +1,4 @@
-import type { ProjectStore, ClipPropertyEdit } from "@animaquill/core";
+import { type ProjectStore, type ClipPropertyEdit } from "@animaquill/core";
 import { Emitter } from "../workbench/emitter.ts";
 import type { Gesture, OverlayPointer } from "./gestures.ts";
 import { pickAt, type Hit } from "./pick.ts";
@@ -68,7 +68,7 @@ export class OverlayEditor {
     this.#maker = new OverlaySceneMaker(sources);
     const changed = () => this.#changed();
     const { session, timeline, properties, trials, quality, handles, registrations } = sources;
-    const { ai, elements } = sources;
+    const { ai, elements, textSizes } = sources;
     let store: ProjectStore | undefined;
     let stopStore: (() => void) | undefined;
     const follow = () => {
@@ -96,6 +96,7 @@ export class OverlayEditor {
       registrations.subscribe(changed),
       ...(ai ? [ai.subscribe(changed)] : []),
       ...(elements ? [elements.subscribe(changed)] : []),
+      ...(textSizes ? [textSizes.subscribe(changed)] : []),
     ];
     follow();
     this.#stop = () => {
@@ -305,7 +306,7 @@ export class OverlayEditor {
   /* What there is to see. */
 
   #update(): void {
-    const { session, timeline, properties, trials, quality, handles, registrations } =
+    const { session, timeline, properties, trials, quality, handles, registrations, textSizes } =
       this.#sources;
     const { ai, elements } = this.#sources;
     const { model } = timeline;
@@ -324,6 +325,7 @@ export class OverlayEditor {
       this.#touch,
       handles.getVersion(),
       registrations.getVersion(),
+      textSizes?.getVersion(),
       this.#pointed,
       ai?.getSnapshot().marks,
       ai?.getSnapshot().quiet,

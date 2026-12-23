@@ -11,6 +11,9 @@ import {
   type RenderPlan,
   type Size,
   filesOfLayer,
+  entryOf,
+  plannedFonts,
+  type PlannedFont,
 } from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
@@ -46,6 +49,7 @@ import type { PreviewStatus } from "./status.ts";
 import { CompositorWatch } from "./watch.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import type { ReadinessReports } from "./readiness.ts";
+import { fontFileOf, usesFont } from "./scene-fonts.ts";
 
 /** What is around the picture in the frame of the compositor. */
 const OUTSIDE = "#000";
@@ -97,10 +101,10 @@ function channelFor(layer: RenderLayer, path: string, value: PropertyValue | und
 
 /** What a layer needs to hear to go from showing one thing on top of its plan to another. */
 function changesOf(
+  state: Pick<ProjectState, "assets">,
   layer: RenderLayer,
   was: ShownValues,
   now: ShownValues,
-  assets: ProjectState["assets"],
 ): LayerChanges | undefined {
   const channels: Record<string, ChannelChanges[string]> = {};
   const content: Record<string, ContentChanges[string]> = {};
@@ -124,17 +128,37 @@ function changesOf(
       const settled = layer.effects?.find(({ id }) => id === before?.effect)?.files;
       files[path] =
         (shown
-          ? asset !== undefined && assets?.[asset]?.hash
+          ? asset !== undefined && entryOf(state.assets, asset)?.hash
           : before && settled?.[before.parameter]) || null;
     } else channels[path] = shown ? channelFor(layer, path, value) : (layer.channels[path] ?? null);
   }
   if (!changed) return undefined;
+  const fonts = fontsWith(state, layer, channels, now);
   return {
     channels,
     ...(fit === undefined ? {} : { fit }),
     ...(forScene && { content }),
     ...(Object.keys(files).length > 0 && { files }),
+    ...(fonts && { fonts }),
   };
+}
+
+/** What a text is drawn with once the name of its font is another, of its own or the second one's. */
+function fontsWith(
+  state: Pick<ProjectState, "assets">,
+  { source, channels: had }: RenderLayer,
+  changed: Readonly<Record<string, ChannelChanges[string]>>,
+  now: ShownValues,
+): readonly PlannedFont[] | undefined {
+  const paths = ["text.font", "text.second.font"];
+  if (source.kind !== "text" || !paths.some((path) => path in changed)) return undefined;
+  const names = paths.flatMap((path) => {
+    const channel = had[path];
+    const own = channel?.kind === "still" ? channel.value : undefined;
+    const value = now?.has(path) === true ? now.get(path) : own;
+    return value === undefined ? [] : [[path, value] as const];
+  });
+  return plannedFonts(state, Object.fromEntries(names), source);
 }
 
 /** Whether two drags hold the same clips at the same places, so that the plan stays as it is. */
@@ -169,13 +193,13 @@ function inColor(plan: RenderPlan, shown: TimelineEditor["shownColor"]): RenderP
 
 /** A plan with something on top of it, for the compositor to start from. */
 export function withShown(
+  state: Pick<ProjectState, "assets">,
   plan: RenderPlan,
   shown: PreviewedValues,
-  assets: ProjectState["assets"],
 ): RenderPlan {
   if (shown.size === 0) return plan;
   const layers = plan.layers.map((layer) => {
-    const changes = changesOf(layer, undefined, shown.get(layer.id), assets);
+    const changes = changesOf(state, layer, undefined, shown.get(layer.id));
     return changes ? layerWith(layer, changes) : layer;
   });
   return { ...plan, layers };
@@ -460,7 +484,7 @@ export class PreviewLink {
       this.#status.noteRetired(data.origin);
     } else if (data.type === "frames") {
       for (const frame of data.frames) {
-        const { ms, seconds, cold, behindMs, decodeMs, gettingReady, abandoned } = frame;
+        const { ms, seconds, cold, behindMs, decodeMs, textMs, gettingReady, abandoned } = frame;
         const slow = ms > SLOW_FRAME_MS || cold > 0;
         const coldClips = describeCold(frame.coldClips);
         const facts = {
@@ -468,6 +492,7 @@ export class PreviewLink {
           cold,
           behindMs: Math.round(behindMs),
           decodeMs: Math.round(decodeMs),
+          ...(textMs !== undefined && { textMs: Math.round(textMs) }),
           gettingReady,
           abandoned,
           ...(coldClips && { coldClips }),
@@ -607,7 +632,7 @@ export class PreviewLink {
     // A new plan replaces everything. What is shown on top of it goes along, because the compositor
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
     this.#shown = this.#properties.getPreviewed();
-    const shown = withShown(plan, this.#shown, state.assets);
+    const shown = withShown(state, plan, this.#shown);
     const scaled = drawnAt(plan, drawn);
     // Before the plan, so that the first picture is in its place already.
     this.#sendView({ shown: drawn, full });
@@ -631,10 +656,11 @@ export class PreviewLink {
     const before = this.#shown;
     // What the compositor asks for is of what shows, see `#sendFile`.
     this.#shown = previewed;
-    const { assets } = this.#store.getState();
     for (const id of new Set([...before.keys(), ...previewed.keys()])) {
       const layer = this.#layers.get(id);
-      const changes = layer && changesOf(layer, before.get(id), previewed.get(id), assets);
+      const planned = this.#planned;
+      const changes =
+        layer && planned && changesOf(planned, layer, before.get(id), previewed.get(id));
       if (changes) this.#send({ type: "channels", layer: id, ...changes });
     }
   };
@@ -756,15 +782,29 @@ export class PreviewLink {
     }
   };
 
+  /** Whether a text is drawn with a font file, also in a font that people only try out. */
+  #usesFont(id: string): boolean {
+    const plan = this.#plan;
+    const state = this.#planned;
+    if (!plan || !state) return false;
+    const shown = withShown(state, plan, this.#properties.getPreviewed());
+    return usesFont(plan, id) || usesFont(shown, id);
+  }
+
   /**
    * The sandbox runs code from projects, so it only gets what the plan uses. `again` is for a file
    * that changed since: one that is not there any more is taken back, and asked for again later.
    * A video can get a smaller copy that stands in for it, see `StandIns`.
    */
   async #sendFile(id: string, again = false): Promise<void> {
-    const layers = this.#plan
-      ? withShown(this.#plan, this.#shown, this.#store.getState().assets).layers
-      : [];
+    const planned = this.#planned;
+    const layers = this.#plan && planned ? withShown(planned, this.#plan, this.#shown).layers : [];
+    if (this.#usesFont(id)) {
+      const media = this.#projects.media(projectKeyOf(this.#store));
+      const font = await fontFileOf(id, (hash) => media.get(hash));
+      this.#send(font ? { type: "file", id, file: font } : { type: "no-file", id });
+      return;
+    }
     const used = layers.some((layer) => filesOfLayer(layer).includes(id));
     if (!used) return;
     const turn = (this.#sending.get(id) ?? 0) + 1;

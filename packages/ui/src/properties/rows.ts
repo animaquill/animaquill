@@ -7,6 +7,7 @@ import {
   type Blocked,
   type InspectedProperty,
   type TrialLook,
+  type SizeOfText,
 } from "./inspect.ts";
 
 /** What rows go by, as far as they need it. */
@@ -25,6 +26,11 @@ export interface RowSources {
     subscribe(listener: () => void): () => void;
   };
   readonly state: () => ProjectState | undefined;
+  readonly textSizes?: {
+    readonly of: SizeOfText;
+    getVersion(): number;
+    subscribe(listener: () => void): () => void;
+  };
 }
 
 /**
@@ -50,11 +56,12 @@ export class PropertyRows {
 
   /** Anything that changes what rows show: the playhead, the project, what is being tried. */
   subscribe = (listener: () => void): (() => void) => {
-    const { timeline, trials } = this.#sources;
+    const { timeline, trials, textSizes } = this.#sources;
     const stops = [
       timeline.subscribeView(listener),
       timeline.subscribe(listener),
       trials.subscribe(listener),
+      ...(textSizes ? [textSizes.subscribe(listener)] : []),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -70,11 +77,12 @@ export class PropertyRows {
     count > MANY ? this.#subscribeResting : this.subscribe;
 
   #subscribeResting = (listener: () => void): (() => void) => {
-    const { timeline, trials } = this.#sources;
+    const { timeline, trials, textSizes } = this.#sources;
     const stops = [
       this.#resting.subscribe(listener),
       timeline.subscribe(listener),
       trials.subscribe(listener),
+      ...(textSizes ? [textSizes.subscribe(listener)] : []),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -88,7 +96,8 @@ export class PropertyRows {
   #now(): Moment | undefined {
     const state = this.#sources.state();
     const { model, frame } = this.#sources.timeline;
-    const { trials } = this.#sources;
+    const { trials, textSizes } = this.#sources;
+    const sizes = textSizes?.getVersion();
     const tried = trials.getSnapshot();
     const { look } = trials;
     const last = this.#moment;
@@ -98,9 +107,10 @@ export class PropertyRows {
       last.model === model &&
       last.frame === frame &&
       last.tried === tried &&
-      last.look === look;
+      last.look === look &&
+      last.sizes === sizes;
     if (!same) {
-      this.#moment = { state, model, frame, tried, look };
+      this.#moment = { state, model, frame, tried, look, sizes };
       this.#looked.clear();
       this.#inspectors.clear();
     }
@@ -130,7 +140,9 @@ export class PropertyRows {
     const { state, model, frame, look, tried } = now;
     let inspector = this.#inspectors.get(clip);
     if (!inspector) {
-      inspector = inspectorOf(state, model, box, frame, { look, comparing: tried.comparing });
+      const sizeOfText = this.#sources.textSizes?.of;
+      const view = { look, comparing: tried.comparing, sizeOfText };
+      inspector = inspectorOf(state, model, box, frame, view);
       this.#inspectors.set(clip, inspector);
     }
     const inspected = inspector(spec);
@@ -233,6 +245,8 @@ interface Moment {
   /** What is being tried changes with this, also where `look` stays the same object. */
   readonly tried: { readonly comparing: boolean };
   readonly look: TrialLook | undefined;
+  /** The version of the sizes of texts. */
+  readonly sizes?: number | undefined;
 }
 
 interface Looked {

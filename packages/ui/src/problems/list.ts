@@ -10,6 +10,7 @@ import {
   type ProjectProblem,
   type ProjectState,
   type RegistrationProblem,
+  type StaticInputs,
 } from "@animaquill/core";
 import type { SceneProblem } from "@animaquill/scene";
 import type { FoundProblem, SeenMoment } from "@animaquill/tools";
@@ -68,6 +69,8 @@ export interface ProblemListOptions {
   readonly state: () => ProjectState | undefined;
   readonly describe?: (clip: ClipState) => ClipDescription | undefined;
   readonly registered?: (revision: string) => readonly RegistrationProblem[];
+  /** The characters of the fonts of the editor, see `StaticInputs.characters`. */
+  readonly characters?: () => StaticInputs["characters"];
   /** Runs what fixes a problem, as one step. */
   readonly fix?: (call: OperationCall) => void;
 }
@@ -192,6 +195,9 @@ export class ProblemList {
     this.set = new ProblemSet({
       describe: (clip) => options.describe?.(clip),
       registered: (revision) => options.registered?.(revision) ?? [],
+      get characters() {
+        return options.characters?.();
+      },
       reports: ["runtime", "picture", "editor", "folder", "import"],
     });
     this.set.subscribe(() => this.#refresh());

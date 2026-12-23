@@ -191,7 +191,6 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
     case "transition-missing":
       return describeMissing(params.why as TransitionMissing);
     case "transition-unsupported":
-      if (params.caption) return t(`${key}.caption`);
       return describeUnsupported(
         str(params.type),
         params.media as TransitionMedia,

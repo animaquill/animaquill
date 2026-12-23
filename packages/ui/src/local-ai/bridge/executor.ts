@@ -59,6 +59,7 @@ export type EditorToolParts = Pick<
   | "checkedNow"
   | "found"
   | "bringFonts"
+  | "textSizes"
   | "whoIs"
   | "held"
   | "readFile"
@@ -330,6 +331,7 @@ export class BridgeExecutor {
         return parts.readFile;
       },
       ...(parts.bringFonts && { bringFonts: parts.bringFonts }),
+      ...(parts.textSizes && { textSizes: parts.textSizes }),
       // Another AI tool, or a conversation of the chat, by its name.
       whoIs: (origin) => this.whoIs(origin) ?? parts.whoIs?.(origin),
       ...(parts.held && { held: parts.held }),

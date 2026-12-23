@@ -33,6 +33,7 @@ import type { TimelineEditor } from "../timeline/editor.ts";
 import { clampedFrame } from "./inspect.ts";
 import type { PreviewedValues, TrialSession } from "./trial.ts";
 import { objectOfClip, ownerOf, standsFor, withTrackClips } from "../mixer/track-clip.ts";
+import { sizeFor, type SizeOfText } from "./inspect.ts";
 
 export type { PreviewedValues } from "./trial.ts";
 
@@ -104,6 +105,7 @@ export class PropertyWriter {
   readonly #trials: TrialSession;
   readonly #messages: PropertyWriterMessages;
   readonly #describe: ((clip: ClipState) => ClipDescription | undefined) | undefined;
+  readonly #sizeOfText: SizeOfText | undefined;
   readonly #emitter = new Emitter();
   readonly #recordingEmitter = new Emitter();
   #recording = false;
@@ -119,12 +121,14 @@ export class PropertyWriter {
     messages: PropertyWriterMessages,
     /** What clips offer beyond what the editor knows by itself, for the value a property starts from. */
     describe?: (clip: ClipState) => ClipDescription | undefined,
+    sizeOfText?: SizeOfText,
   ) {
     this.#session = session;
     this.#timeline = timeline;
     this.#trials = trials;
     this.#messages = messages;
     this.#describe = describe;
+    this.#sizeOfText = sizeOfText;
     // Another project starts without recording, as a new window does: nobody meant keys there yet.
     let store = session.store;
     session.subscribe(() => {
@@ -388,7 +392,8 @@ export class PropertyWriter {
       specIn(this.#describe?.(clip)?.objects ?? objectsOf(clip), path) ?? BUILT_IN_PROPERTIES[path];
     const track = this.#timeline.model?.rowOfClip.get(clip.id)?.track;
     const start = toSeconds(clipStart(clip));
-    return spec && valueWithout(state, clip, spec, start, undefined, track);
+    const size = spec && sizeFor(clip, spec, this.#sizeOfText);
+    return spec && valueWithout(state, clip, spec, start, undefined, track, size);
   }
 
   /**

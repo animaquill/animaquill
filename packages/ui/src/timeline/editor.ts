@@ -142,7 +142,6 @@ import {
   EDGES,
   NO_ROOM_BELOW,
   buildModel,
-  canHaveTransitions,
   clipAt,
   edgesOf,
   firstEndingAfter,
@@ -4138,7 +4137,6 @@ export class TimelineEditor implements TouchTarget {
    * the trim edges, which still have the rest of the height.
    */
   #handleAt(box: ClipBox, row: Row, x: number): Edge | undefined {
-    if (!canHaveTransitions(row.track)) return undefined;
     const edges = edgesOf(box.clip);
     const reach = this.#edgeReach;
     // Only an edge with a transition has one. Where a join is, its own edges are what change it.
@@ -4181,7 +4179,7 @@ export class TimelineEditor implements TouchTarget {
   /** Whether clips of a row show the handles of their transitions: only where they can be dragged. */
   showsTransitionHandles(row: Row): boolean {
     const { track } = row;
-    return canHaveTransitions(track) && track.locked !== true && this.#snapshot.tool === "select";
+    return track.locked !== true && this.#snapshot.tool === "select";
   }
 
   /**

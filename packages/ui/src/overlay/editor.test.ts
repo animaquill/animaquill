@@ -42,6 +42,8 @@ async function setup({
   shown = HD as Size,
   /** Stands in for what describes clips, for what it would get wrong. */
   describing = undefined as ((clip: ClipState) => ClipDescription | undefined) | undefined,
+  /** The box of every text. */
+  textSize = undefined as Size | undefined,
 } = {}) {
   const session = new ProjectSession(new MemoryLibrary(), memoryAddress(), {
     createFailed: vi.fn(),
@@ -139,6 +141,11 @@ async function setup({
     elements,
     registrations,
     describe: describing ?? ((clip) => describeClip(store.getState(), clip, registrations)),
+    textSizes: {
+      sizeOf: ({ source }) => (source.kind === "text" ? textSize : undefined),
+      subscribe: () => () => {},
+      getVersion: () => 0,
+    },
     messages: { gone },
   });
   overlay.setViewport(viewport.width, viewport.height);
@@ -344,6 +351,65 @@ describe("the safe area", () => {
     });
     run("project.setFormats", { formats: [master] });
     expect(safe()).toBeUndefined();
+  });
+});
+
+describe("a text", () => {
+  /** At the bottom of the picture: 6% of its height from there, half as large on the screen. */
+  const BOTTOM = 507.6;
+
+  async function caption() {
+    const context = await setup({ textSize: { width: 400, height: 100 } });
+    const source = { kind: "text", text: "字幕" };
+    context.addClip("t", { properties: { "text.place": "bottom" } }, source);
+    return context;
+  }
+
+  it("has its handles around its box, where its place puts it", async () => {
+    const { grip } = await caption();
+    expectAt(grip("t scale s").at, 480, BOTTOM);
+    expectAt(grip("t scale nw").at, 380, BOTTOM - 50);
+    expectAt(grip("t anchor").at, 480, BOTTOM);
+  });
+
+  it("moves from its place, and grows away from there", async () => {
+    const { drag, pointer, property, grip } = await caption();
+    drag(pointer(480, BOTTOM - 25), pointer(530, BOTTOM - 45));
+    expect(property("t", "transform.x")).toBe(100);
+    expect(property("t", "transform.y")).toBe(-40);
+    drag(
+      pointer(grip("t scale n").at.x, grip("t scale n").at.y),
+      pointer(grip("t scale n").at.x, grip("t scale n").at.y - 50),
+    );
+    expect(property("t", "transform.scale")).toBeCloseTo(2);
+    expectAt(grip("t scale s").at, 530, BOTTOM - 20);
+  });
+
+  it("stays where it is while its anchor goes somewhere else", async () => {
+    const { inAnchorRow, drag, pointer, property, grip } = await caption();
+    inAnchorRow();
+    drag(pointer(480, BOTTOM), pointer(480, BOTTOM - 50));
+    expect(property("t", "transform.anchorY")).toBe(0);
+    expect(property("t", "transform.y")).toBeCloseTo(-100);
+    expectAt(grip("t scale s").at, 480, BOTTOM);
+    expectAt(grip("t scale nw").at, 380, BOTTOM - 50);
+  });
+
+  it("has its keys on the path it takes", async () => {
+    const { set, edit, grip } = await caption();
+    set("t", { "transform.y": -100 });
+    edit(
+      { owner: { clip: "t" }, path: "transform.x", op: "setKey", time: "0", value: 0 },
+      { owner: { clip: "t" }, path: "transform.x", op: "setKey", time: "2", value: 200 },
+    );
+    expectAt(grip("t key 0").at, 480, BOTTOM - 50);
+    expectAt(grip("t key 2").at, 580, BOTTOM - 50);
+  });
+
+  it("has no handles while nobody knows its size", async () => {
+    const { addClip, grips } = await setup();
+    addClip("t", {}, { kind: "text", text: "字幕" });
+    expect(grips()).toEqual([]);
   });
 });
 

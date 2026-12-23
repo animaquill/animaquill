@@ -6,6 +6,8 @@ import {
   type OutputQuery,
   type ProjectProblem,
   type ProjectState,
+  textProblems,
+  type StaticInputs,
 } from "@animaquill/core";
 import type { TFunction } from "i18next";
 import type { Dialogs } from "../workbench/dialogs.ts";
@@ -43,6 +45,7 @@ export class OutputDifferences implements OutputCheck {
   readonly #goTo: (problem: ProjectProblem) => void;
   readonly #clipsOf: ClipsOf | undefined;
   readonly #seek: (timeline: string, seconds: number) => void;
+  readonly #characters: () => StaticInputs["characters"];
 
   constructor(options: {
     readonly dialogs: Dialogs;
@@ -52,17 +55,25 @@ export class OutputDifferences implements OutputCheck {
     readonly clipsOf?: ClipsOf;
     /** Puts the playhead of a timeline somewhere, for a place where the sound clips. */
     readonly seek?: (timeline: string, seconds: number) => void;
+    /** Which characters the fonts have, once that is here: see `StaticInputs`. */
+    readonly characters?: () => StaticInputs["characters"];
   }) {
     this.#dialogs = options.dialogs;
     this.#t = options.t;
     this.#goTo = options.goTo;
     this.#clipsOf = options.clipsOf;
     this.#seek = options.seek ?? (() => {});
+    this.#characters = options.characters ?? (() => undefined);
   }
 
   async confirm(state: ProjectState, query: OutputQuery, only?: "sound"): Promise<boolean> {
     // Worked out now: the list of problems waits for a burst of changes to end.
-    const problems = [...unsupportedProblems(state), ...curveProblems(state)];
+    const characters = this.#characters();
+    const problems = [
+      ...unsupportedProblems(state),
+      ...textProblems(state, characters && { characters }),
+      ...curveProblems(state),
+    ];
     const found = only ? [] : outputProblems(state, problems, query);
     const clips = this.#asksClips(state, query) ? await this.#clips(state, query) : [];
     if (found.length === 0 && clips.length === 0) return true;

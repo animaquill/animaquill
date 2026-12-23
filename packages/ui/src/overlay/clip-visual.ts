@@ -1,5 +1,6 @@
 import {
   anchorStops,
+  baseOf,
   clockOf,
   entryOf,
   motionPath,
@@ -50,8 +51,10 @@ const pointOf = ({ x, y }: Point): HandlePoint => [x, y];
 
 /** The handles that change the transform, which only work on the picture as it is. */
 function transformHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHandle[] {
-  const { placement, toScreen, fits } = target;
+  const { placement, toScreen, fits, layer } = target;
   const { picture, matrix, transform } = placement;
+  // What the properties go from, which is not the middle of the picture for a text.
+  const base = baseOf(layer);
   const boxToScreen = multiply(toScreen, matrix);
   const [a, b, c, d] = boxToScreen;
   const angle = Math.atan2(b, a);
@@ -118,8 +121,8 @@ function transformHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHand
     angle,
     cursor: "crosshair",
     solve: (bind, pointer) => {
-      const x = bind("transform.x", transform.x);
-      const y = bind("transform.y", transform.y);
+      const x = bind("transform.x", transform.x - base.x);
+      const y = bind("transform.y", transform.y - base.y);
       const anchorX = bind("transform.anchorX", transform.anchorX);
       const anchorY = bind("transform.anchorY", transform.anchorY);
       if (!x || !y || !anchorX || !anchorY) return undefined;
@@ -200,15 +203,16 @@ function nearKeys(keys: readonly PathKey[], clock: number, shows: (key: PathKey)
  */
 function pathHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHandle[] {
   const { layer, placement, properties, toScreen, toWorld, fps, clip, fits } = target;
+  const base = baseOf(layer);
   const path = motionPath(
     entryOf(properties, "transform.x"),
     entryOf(properties, "transform.y"),
     { from: clockOf(layer, layer.start), to: clockOf(layer, layer.end) },
     fps,
-    { x: placement.transform.x, y: placement.transform.y },
+    { x: placement.transform.x - base.x, y: placement.transform.y - base.y },
   );
   if (!path) return [];
-  const onScreen = (point: Point) => transformPoint(toScreen, point);
+  const onScreen = ({ x, y }: Point) => transformPoint(toScreen, { x: base.x + x, y: base.y + y });
   marks.push({
     kind: "path",
     points: path.points.map(onScreen),
@@ -223,7 +227,7 @@ function pathHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHandle[] 
   return nearKeys(path.keys, target.clock, shows)
     .toSorted((a, b) => a.clock - b.clock)
     .map((key) => {
-      const world = path.at(key.clock);
+      const spotAt = path.at(key.clock);
       const at = placed.get(key) as Point;
       return {
         id: `key ${key.time}`,
@@ -234,9 +238,9 @@ function pathHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHandle[] 
         angle: 0,
         cursor: "move",
         solve: (bind, pointer) => {
-          const x = bind("transform.x", world.x);
-          const y = bind("transform.y", world.y);
-          const spot = { ...key, ...world };
+          const x = bind("transform.x", spotAt.x);
+          const y = bind("transform.y", spotAt.y);
+          const spot = { ...key, ...spotAt };
           return x && y ? pathKeyGesture(clip, spot, toWorld, { x, y }, pointer) : undefined;
         },
       };

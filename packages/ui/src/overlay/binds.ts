@@ -1,4 +1,12 @@
-import { channelOf, entryOf, sample, type GrabHandle } from "@animaquill/core";
+import {
+  channelOf,
+  effectiveProperties,
+  entryOf,
+  numberAt,
+  sample,
+  type GrabHandle,
+  type RenderLayer,
+} from "@animaquill/core";
 import type { ObjectDescriptor, PropertySpec, PropertyValue } from "@animaquill/schema";
 import { inspectProperty, writeEdit } from "../properties/inspect.ts";
 import type { ClipBox } from "../timeline/model.ts";
@@ -13,6 +21,8 @@ export interface BindPlace {
   readonly frame: number;
   /** What the clock of the clip reads then, in seconds. */
   readonly clock: number;
+  /** Of a text: all that it goes by, of which it can have some from its track. */
+  readonly channels?: RenderLayer["channels"];
 }
 
 /** The parts of the workbench that writing goes by. */
@@ -55,7 +65,12 @@ export class PropertyBinds {
   binder(place: BindPlace, object: ObjectDescriptor): Binder {
     const specs = specsOf(object);
     return (path, start) => {
-      const spec = specs(path);
+      const known = specs(path);
+      // What a text has without a value of its own depends on it, such as its anchor on its place.
+      const spec =
+        known && place.channels && entryOf(effectiveProperties(place.box.clip), path) === undefined
+          ? { ...known, default: start }
+          : known;
       return spec && this.#bound(place, spec, start);
     };
   }
@@ -73,7 +88,10 @@ export class PropertyBinds {
     const binds = new Map<string, Bound>();
     for (const name of bindsOf(handle)) {
       const spec = specOf(name);
-      const start = spec && numberIn(properties, spec, place.clock);
+      const own = place.channels?.[name];
+      const start = own
+        ? numberAt(own, place.clock, 0)
+        : spec && numberIn(properties, spec, place.clock);
       const bound = spec && start !== undefined && this.#bound(place, spec, start);
       if (!bound) return undefined;
       binds.set(name, bound);

@@ -50,6 +50,7 @@ import type { PropertyWriter } from "../properties/writer.ts";
 import type { TrialSession } from "../properties/trial.ts";
 import type { QualitySnapshot } from "../preview/quality.ts";
 import { withShown } from "../preview/link.ts";
+import type { TextSizes } from "../text/sizes.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { frameTime, type FrameRate } from "../timeline/frames.ts";
 import type { ClipBox, TimelineModel } from "../timeline/model.ts";
@@ -148,6 +149,8 @@ export interface OverlaySources {
   };
   /** What a clip offers beyond what the editor knows by itself, as the properties tab has it. */
   readonly describe: (clip: ClipState) => ClipDescription | undefined;
+  /** The boxes of texts. */
+  readonly textSizes?: Pick<TextSizes, "sizeOf" | "subscribe" | "getVersion">;
   readonly messages: OverlayMessages;
 }
 
@@ -321,7 +324,7 @@ export class OverlaySceneMaker {
       model,
       frame,
       seconds,
-      plan: withShown(settledPlan, properties.getPreviewed(), state.assets),
+      plan: withShown(state, settledPlan, properties.getPreviewed()),
       settled: new Map(settledPlan.layers.map((layer) => [layer.id, layer])),
       toScreen,
       toWorld,
@@ -331,7 +334,9 @@ export class OverlaySceneMaker {
   #placed(frame: Frame, layer: RenderLayer): Placed | undefined {
     const box = frame.model.boxes.get(layer.id);
     if (!box) return undefined;
-    const natural = naturalSizeOf(frame.state, box.clip);
+    const natural = naturalSizeOf(frame.state, box.clip) ?? this.#sources.textSizes?.sizeOf(layer);
+    // Until a text can be laid out, there is nothing of it to put handles around.
+    if (layer.source.kind === "text" && !natural) return undefined;
     const placement = placementOf(layer, frame.seconds, natural, frame.plan.stage);
     const boxToScreen = multiply(frame.toScreen, placement.matrix);
     return {
@@ -652,6 +657,7 @@ const placeOf = (frame: Frame, { layer, box }: Placed): BindPlace => ({
   box,
   frame: frame.frame,
   clock: clockOf(layer, frame.seconds),
+  ...(layer.source.kind === "text" && { channels: layer.channels }),
 });
 
 /** The paths of everything a scene registered, by what it registered. */

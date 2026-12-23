@@ -26,6 +26,7 @@ import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
 import type { PreviewStatus } from "../preview/status.ts";
 import { CompositorWatch } from "../preview/watch.ts";
+import { fontFileOf, usesFont } from "../preview/scene-fonts.ts";
 
 export interface ExportCompositorOptions {
   readonly url: string;
@@ -453,7 +454,11 @@ export class ExportCompositor {
   async #sendFile(id: string): Promise<void> {
     const { plan, media } = this.#options;
     const used = plan.layers.some((layer) => filesOfLayer(layer).includes(id));
-    const file = used ? await media(id).catch(() => undefined) : undefined;
+    const file = used
+      ? await media(id).catch(() => undefined)
+      : usesFont(plan, id)
+        ? await fontFileOf(id, media)
+        : undefined;
     this.#send(file ? { type: "file", id, file } : { type: "no-file", id });
   }
 

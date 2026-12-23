@@ -54,6 +54,23 @@ describe("asking before an export", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
+  it("stops for a text in a font that nobody has, or with a character that no font has", async () => {
+    const dialogs = new Dialogs();
+    const none = () => [] as const;
+    const check = new OutputDifferences({ dialogs, t, goTo: () => {}, characters: () => none });
+    const text = (properties: object) =>
+      stateWith([red("标题", { source: { kind: "text", text: "字" }, properties })]);
+    const linesOf = async (state: ProjectState) => {
+      const asking = check.confirm(state, query);
+      const dialog = dialogs.getSnapshot();
+      dialogs.answer(false);
+      expect(await asking).toBe(false);
+      return dialog?.kind === "confirm" ? dialog.details?.[0]?.items?.length : undefined;
+    };
+    expect(await linesOf(text({}))).toBe(1);
+    expect(await linesOf(text({ "text.font": "没有的字体" }))).toBeGreaterThan(0);
+  });
+
   it("lists what would be otherwise, each line going there, and exports only when people say", async () => {
     const { dialogs, check, shown } = setup();
     const state = stateWith([red("想法", { draft: true })]);

@@ -67,7 +67,6 @@ const leave = (element: HTMLElement) =>
 function whyNot(model: TimelineModel, box: ClipBox, edge: Edge) {
   if (edgeWorks(model, box, edge)) return undefined;
   const kind = model.rowOfClip.get(box.id)?.track.kind;
-  if (kind === "caption") return "caption" as const;
   if (model.joined.has(`${box.id} ${edge}`)) return "joined" as const;
   return kind === "audio" ? ("unsupportedSound" as const) : ("unsupported" as const);
 }

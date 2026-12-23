@@ -19,7 +19,6 @@ import {
 import { frameAt, frameTime } from "./frames.ts";
 import { longestTransition } from "./gestures.ts";
 import {
-  canHaveTransitions,
   clipAt,
   edgesOf,
   joinAt,
@@ -149,8 +148,7 @@ export function canTakeEdge(model: TimelineModel, box: ClipBox, edge: Edge): boo
 }
 
 /** Whether people can put transitions on the clips of a row. */
-const takesTransitions = (row: Row): boolean =>
-  !row.gone && row.track.locked !== true && canHaveTransitions(row.track);
+const takesTransitions = (row: Row): boolean => !row.gone && row.track.locked !== true;
 
 /** Whether a pick goes on the clips of a row: one for pictures on a video track, and so on. */
 const fitsRow = (pick: TransitionPick, row: Row): boolean => worksOn(pick, mediaOf(row));
@@ -438,9 +436,6 @@ export function dropCalls(
   return call && { calls: [call], chosen: { clip: drop.box.id, edge: drop.edge } };
 }
 
-/** Why the clips selected cannot take transitions at all. */
-export type Blocked = "locked" | "caption";
-
 /** Two clips that touch, with the track they are on. */
 type Pair = readonly [Row, ClipBox, ClipBox];
 
@@ -470,7 +465,8 @@ export type AttachContext =
       /** Without any: the cut that one clip by itself has with the one after it, or before it. */
       readonly beside: readonly Pair[];
       /** Why none of them can, when none can. */
-      readonly blocked: Blocked | undefined;
+      /** They are all on locked tracks. */
+      readonly blocked: "locked" | undefined;
     };
 
 /**
@@ -531,7 +527,6 @@ export function attachContext(
   if (selection.size === 0) return { kind: "nothing" };
   // By row, in time order: the order of clips in a row, found in one go over each of those rows.
   const byRow = new Map<Row, Set<string>>();
-  let blocked: Blocked | undefined;
   for (const id of selection) {
     const row = model.rowOfClip.get(id);
     if (!row) continue;
@@ -539,8 +534,6 @@ export function attachContext(
       const ids = byRow.get(row) ?? new Set();
       ids.add(id);
       byRow.set(row, ids);
-    } else {
-      blocked ??= row.track.locked !== true && row.track.kind === "caption" ? "caption" : "locked";
     }
   }
   const boxes: ClipBox[] = [];
@@ -562,7 +555,7 @@ export function attachContext(
     boxes,
     pairs,
     beside: pairs.length === 0 ? cutsBeside(model, boxes) : [],
-    blocked: boxes.length > 0 ? undefined : (blocked ?? "locked"),
+    blocked: boxes.length > 0 ? undefined : "locked",
   };
 }
 
@@ -579,7 +572,6 @@ export function attachProblem(
 ):
   | "nothing"
   | "locked"
-  | "caption"
   | "pictureOnly"
   | "soundOnly"
   | "chosenEnter"

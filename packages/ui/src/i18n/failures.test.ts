@@ -61,10 +61,6 @@ describe("what failures say to people", () => {
       "这一版的编辑器还不能播放声音的入转场",
     ],
     [
-      of("transition-unsupported", { type: "fade", media: "picture", use: "enter", caption: true }),
-      "这一版的编辑器还不能显示字幕的转场",
-    ],
-    [
       of("transition-too-long", { why: "longest", longest: "0.4" }),
       "衔接转场太长，这里最长 0.4 秒",
     ],

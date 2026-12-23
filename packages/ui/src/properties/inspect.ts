@@ -14,6 +14,7 @@ import {
   type ClipState,
   type ProjectState,
   type ClipPropertyEdit,
+  type Size,
 } from "@animaquill/core";
 import {
   add,
@@ -272,7 +273,12 @@ function arrowsOf(place: Place, previousKey: number | undefined, nextKey: number
   };
 }
 
-function rowOf(spec: PropertySpec, place: Place, look: TrialLook | undefined): PropertyRow {
+function rowOf(
+  spec: PropertySpec,
+  place: Place,
+  look: TrialLook | undefined,
+  sizeOf?: SizeOfText,
+): PropertyRow {
   const { state, model, clip, moment, clock, from, to } = place;
   const properties = effectiveProperties(clip);
   const { path } = spec;
@@ -292,7 +298,15 @@ function rowOf(spec: PropertySpec, place: Place, look: TrialLook | undefined): P
   else {
     // A caption without a value of its own shows that of its track.
     const track = model.rowOfClip.get(clip.id)?.track;
-    value = valueWithout(state, clip, spec, toSeconds(moment), undefined, track);
+    value = valueWithout(
+      state,
+      clip,
+      spec,
+      toSeconds(moment),
+      undefined,
+      track,
+      sizeFor(clip, spec, sizeOf),
+    );
   }
   return {
     spec,
@@ -358,13 +372,13 @@ export function inspectorOf(
   model: TimelineModel,
   box: ClipBox,
   frame: number,
-  { look, comparing }: TrialView = {},
+  { look, comparing, sizeOfText }: TrialView = {},
 ): (spec: PropertySpec) => InspectedProperty {
   const clip = look?.apply(box.clip) ?? box.clip;
   const place = placeOf(state, model, clip, frame);
   const blocked = blockedAt(model, clip, comparing);
   const time = formatTime(place.clock);
-  return (spec) => ({ row: rowOf(spec, place, look), blocked, time, away: place.away });
+  return (spec) => ({ row: rowOf(spec, place, look, sizeOfText), blocked, time, away: place.away });
 }
 
 export const inspectProperty = (
@@ -384,7 +398,20 @@ export interface TrialView {
   readonly comparing?: boolean;
   /** What clips offer beyond what the editor knows by itself: see `describeClip`. */
   readonly describe?: (clip: ClipState) => ClipDescription | undefined;
+  /** The size of the box of a text, see `TextSizes`. */
+  readonly sizeOfText?: SizeOfText | undefined;
 }
+
+/** How large the box of a text is by its clip, once somebody can tell. */
+export type SizeOfText = (clip: string) => Size | undefined;
+
+/** What `valueWithout` gets as the size, where a property of a text goes by it. */
+export const sizeFor = (
+  clip: ClipState,
+  { path }: PropertySpec,
+  sizeOf: SizeOfText | undefined,
+): Size | undefined =>
+  clip.source.kind === "text" && path === "transform.width" ? sizeOf?.(clip.id) : undefined;
 
 /** What the properties tab is about, whatever the moment: which clip, and what it offers. */
 export type Selected =

@@ -552,7 +552,7 @@ function Message({ text }: { text: string }) {
 }
 
 export function PropertiesPanel() {
-  const { timeline, trials, keyframes, registrations, library } = useWorkbench();
+  const { timeline, trials, keyframes, registrations, library, textBoxes } = useWorkbench();
   const { t } = useTranslation();
   const { store } = useSession();
   const { inspected } = useSyncExternalStore(library.subscribe, library.getSnapshot);
@@ -578,8 +578,13 @@ export function PropertiesPanel() {
       subscribe: timeline.subscribe,
       subscribeView: timeline.subscribeView,
     };
-    return new PropertyRows({ timeline: shown, trials, state: () => store?.getState() });
-  }, [timeline, trials, store]);
+    return new PropertyRows({
+      timeline: shown,
+      trials,
+      state: () => store?.getState(),
+      textSizes: textBoxes,
+    });
+  }, [timeline, trials, store, textBoxes]);
   const { describe } = keyframes;
   const view = { look: trials.look, comparing, describe };
   const selected: Selected = model ? inspectSelection(model, selection, view) : { kind: "nothing" };

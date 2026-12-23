@@ -1,4 +1,4 @@
-import type { SceneFont } from "@animaquill/core";
+import type { RenderPlan, SceneFont } from "@animaquill/core";
 import { CATALOG, DEFAULT_FONT, fontFacesCss, sameName } from "@animaquill/fonts";
 import { isSameHash } from "@animaquill/schema";
 import { PAGE_STYLES, builtInPath } from "@animaquill/scene-kit";
@@ -15,16 +15,24 @@ export interface SceneFontFiles {
 }
 
 /** The file of a font by its hash: the one the project has first, then the editor's own. */
-async function fileOf(
+export async function fontFileOf(
   hash: string,
   mediaOf: (hash: string) => Promise<Blob | undefined>,
-  shelf: FontShelf,
+  shelf: FontShelf = editorFonts,
 ): Promise<Blob | undefined> {
   const own = await mediaOf(hash).catch(() => undefined);
   if (own) return own;
   const builtIn = CATALOG.find((font) => isSameHash(font.hash, hash));
   return builtIn && shelf.file(builtIn).catch(() => undefined);
 }
+
+/** Whether a text of a plan is drawn with a file. */
+export const usesFont = ({ layers }: RenderPlan, file: string): boolean =>
+  layers.some(
+    ({ source }) =>
+      source.kind === "text" &&
+      source.fonts.some(({ files }) => files.some((each) => each.file === file)),
+  );
 
 const isDefault = ({ names }: SceneFont) =>
   names.some((name) => sameName(name) === sameName(DEFAULT_FONT.family));
@@ -41,7 +49,7 @@ export async function sceneFontFiles(
 ): Promise<SceneFontFiles> {
   if (fonts.length === 0) return { files: new Map(), missing: [] };
   const hashes = [...new Set(fonts.flatMap(({ files }) => files.map(({ hash }) => hash)))];
-  const found = await Promise.all(hashes.map((hash) => fileOf(hash, mediaOf, shelf)));
+  const found = await Promise.all(hashes.map((hash) => fontFileOf(hash, mediaOf, shelf)));
   const files = new Map<string, Blob>();
   /** The name of a file in the folder, which is no part of what it is. */
   const names = new Map<string, string>();

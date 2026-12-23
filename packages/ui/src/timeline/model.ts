@@ -47,13 +47,6 @@ export type Edge = "enter" | "exit";
 
 export const EDGES: readonly Edge[] = ["enter", "exit"];
 
-/**
- * Whether people can put transitions on the clips of a track: pictures and sound. Captions get
- * theirs later. What a file gave them still shows, and can be taken away.
- */
-export const canHaveTransitions = (track: TrackState): boolean =>
-  track.kind === "video" || track.kind === "audio";
-
 /** How long a transition is in seconds, as it shows: never longer than its clip. */
 function secondsOfEdge(transition: Transition | undefined, clip: ClipState): number {
   if (transition === undefined) return 0;
@@ -81,7 +74,7 @@ export const edgesOf = (clip: ClipState): Readonly<Record<Edge, number>> => ({
 export function edgeWorks(model: TimelineModel, box: ClipBox, edge: Edge): boolean {
   const transition = box.clip[edge];
   const track = model.rowOfClip.get(box.id)?.track;
-  if (!transition || !track || track.kind === "caption") return false;
+  if (!transition || !track) return false;
   if (model.joined.has(`${box.id} ${edge}`)) return false;
   const media = mediaOfTrack(track.kind);
   return isSupported(findTransition(transition, media, edge), media, edge);

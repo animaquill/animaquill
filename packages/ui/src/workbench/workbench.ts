@@ -1,4 +1,4 @@
-import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes, type MixPlan, type ShortClip, type CommandFailure, fontPath, type BringFonts } from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes, type MixPlan, type ShortClip, type CommandFailure, fontPath, type BringFonts, type Size, type StaticInputs } from "@animaquill/core";
 import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
   aiRelayOf,
@@ -196,6 +196,9 @@ import type { WriteResult } from "../folder/assets.ts";
 import { bringFontsTo, editorFonts, type FontShelf } from "../text/font-shelf.ts";
 import { runWithFonts } from "../text/with-fonts.ts";
 import { DEFAULT_FONT, type CatalogFont } from "@animaquill/fonts";
+import { withShown } from "../preview/link.ts";
+import { fontFileOf } from "../preview/scene-fonts.ts";
+import { TextSizes } from "../text/sizes.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -273,6 +276,31 @@ export class Workbench {
   readonly audition: Audition;
   /** The files of the fonts that come with the editor. */
   readonly fonts: FontShelf = editorFonts;
+  /** How large the boxes of texts are, for handles, the properties tab and AI. */
+  readonly textSizes = new TextSizes((hash) =>
+    fontFileOf(
+      hash,
+      async (own) => this.projects.media(this.session.getSnapshot().key ?? "").get(own),
+      this.fonts,
+    ),
+  );
+  /** The same by clip of the open timeline, with what is being tried or dragged on top. */
+  readonly textBoxes = {
+    of: (clip: string): Size | undefined => {
+      const state = this.session.store?.getState();
+      const { model } = this.timeline;
+      const plan = state && model && buildRenderPlan(state, model.id);
+      if (!plan) return undefined;
+      const { layers } = withShown(state, plan, this.properties.getPreviewed());
+      const layer = layers.find(({ id }) => id === clip);
+      return layer && this.textSizes.sizeOf(layer);
+    },
+    subscribe: this.textSizes.subscribe,
+    getVersion: this.textSizes.getVersion,
+  };
+  /** Which characters the fonts have, once a project with texts asked for it. */
+  #characters: StaticInputs["characters"];
+  #charactersComing = false;
   /** They go where the files of the open project go, for a change that starts to use them. */
   readonly #bringFonts: BringFonts = bringFontsTo(this.fonts, {
     project: () => this.session.store,
@@ -519,6 +547,7 @@ export class Workbench {
       state: () => this.session.store?.getState(),
       describe: (clip) => this.keyframes.describe(clip),
       registered: (revision) => this.registrations.problemsOf(revision),
+      characters: () => this.#characters,
       fix: (call) => this.#fix(call),
     });
     this.preview = new PreviewStatus(
@@ -815,10 +844,8 @@ export class Workbench {
       found: (problems, seen) => this.problems.noteFound(problems, seen),
       playback: () => this.readiness.facts(),
       bringFonts: this.#bringFonts,
-      problemInputs: () => ({
-        describe: (clip) => this.keyframes.describe(clip),
-        registered: (revision) => this.registrations.problemsOf(revision),
-      }),
+      textSizes: ({ layers }) => this.textSizes.ready(layers),
+      problemInputs: () => this.#problemInputs(),
       undone: (result) => this.tellUndo(result),
       takeBack: (task, direction) => this.takeBackOrigin(aiTask(task), direction),
       takeBackMany: (tasks, direction, expected) =>
@@ -895,6 +922,7 @@ export class Workbench {
       dialogs: this.dialogs,
       t,
       goTo: (problem) => this.goToProblem({ problem }),
+      characters: () => this.#characters,
       clipsOf: async (state, query) => {
         const from = query.from ?? 0;
         const to = query.to ?? this.timeline.model?.duration ?? from;
@@ -1126,6 +1154,7 @@ export class Workbench {
         comparing: () => this.notifications.push(t("notice.comparing")),
       },
       (clip) => this.keyframes.describe(clip),
+      (clip) => this.textBoxes.of(clip),
     );
     this.keyframes = new KeyframeEditor(
       this.session,
@@ -1164,6 +1193,7 @@ export class Workbench {
       () => this.timeline.model?.id,
     );
     this.overlay = new OverlayEditor({
+      textSizes: this.textSizes,
       session: this.session,
       timeline: this.timeline,
       properties: this.properties,
@@ -1365,6 +1395,7 @@ export class Workbench {
       timer = undefined;
       this.problems.update();
       drawings.update();
+      this.#getCharacters();
     };
     const soon = () => {
       timer ??= setTimeout(note, PROPERTY_PROBLEMS_DELAY_MS);
@@ -1385,12 +1416,49 @@ export class Workbench {
     this.timeline.subscribe(soon);
   }
 
-  /** Runs what fixes a problem, as one step, which undo takes back. */
+  /** What the problems of the project alone go by here, for tools that work them out. */
+  #problemInputs(): StaticInputs {
+    return {
+      describe: (clip) => this.keyframes.describe(clip),
+      registered: (revision) => this.registrations.problemsOf(revision),
+      ...(this.#characters && { characters: this.#characters }),
+    };
+  }
+
+  /** Which characters the fonts have is large: it loads once the project has texts, on its own. */
+  #getCharacters(): void {
+    const state = this.session.store?.getState();
+    if (this.#characters || this.#charactersComing || !state) return;
+    const hasTexts = Object.values(state.timelines).some(({ clips }) =>
+      Object.values(clips).some(({ source }) => source.kind === "text"),
+    );
+    if (!hasTexts) return;
+    this.#charactersComing = true;
+    import("@animaquill/fonts/characters")
+      .then((coverage) => {
+        this.#characters = coverage.rangesOf;
+        this.problems.update();
+      })
+      // Without a network it comes with another change, later.
+      .catch(() => {})
+      .finally(() => {
+        this.#charactersComing = false;
+      });
+  }
+
+  /**
+   * Runs what fixes a problem, as one step, which undo takes back. The file of a font that it puts
+   * into the project comes along first.
+   */
   #fix(call: OperationCall): void {
-    const result = this.session.store?.execute(call);
-    if (result && !result.ok) {
-      this.notifications.push(commandFailedText(this.t, result.error));
-    }
+    const { store } = this.session;
+    if (!store) return;
+    const run = runWithFonts(this.#bringFontsSaying(), (open) => this.session.store === open);
+    void run(store, [call]).then((result) => {
+      if (result && !result.ok) {
+        this.notifications.push(commandFailedText(this.t, result.error));
+      }
+    });
   }
 
   /**
@@ -2660,10 +2728,8 @@ export class Workbench {
         found: (problems, seen) => this.problems.noteFound(problems, seen),
         playback: () => this.readiness.facts(),
         bringFonts: this.#bringFonts,
-        problemInputs: () => ({
-          describe: (clip) => this.keyframes.describe(clip),
-          registered: (revision) => this.registrations.problemsOf(revision),
-        }),
+        textSizes: ({ layers }) => this.textSizes.ready(layers),
+        problemInputs: () => this.#problemInputs(),
         // A conversation of the chat by its name, for what others changed.
         whoIs: (origin) => this.#aiNamed(origin),
         held: () => this.hands.held(),
