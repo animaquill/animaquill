@@ -14,8 +14,8 @@ function project() {
       onLocalUpdate: changes.subscribe,
     } as unknown as ProjectStore,
     change: () => changes.emit(),
-    addAsset: (id: string) => {
-      assets[id] = {};
+    addAsset: (id: string, kind = "video") => {
+      assets[id] = { kind };
       changes.emit();
     },
   };
@@ -109,6 +109,16 @@ describe("reminders that a project is only in this browser", () => {
     reminders.note("time");
     open(undefined);
     expect(dismiss).toHaveBeenCalledTimes(2);
+  });
+
+  it("do not count fonts, which come by themselves with what uses them", async () => {
+    const { open, remind } = await setup();
+    const film = project();
+    open("film", film.store);
+    film.addAsset("sans", "font");
+    expect(remind).not.toHaveBeenCalled();
+    film.addAsset("a");
+    expect(remind.mock.calls).toEqual([["asset"]]);
   });
 
   it("do not count the assets a project comes with as its first", async () => {

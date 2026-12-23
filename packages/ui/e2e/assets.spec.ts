@@ -92,13 +92,15 @@ test("brings in files, and they survive a reload", async ({ page }) => {
 test("groups by type, finds by name, and shows the frame under the pointer", async ({ page }) => {
   await importFiles(page, files.image, files.loud, files.changing);
   await newAsset(page, "场景");
-  await expect(items(page)).toHaveCount(4);
+  // With the font of its title, which comes into the project with it.
+  await expect(items(page)).toHaveCount(5);
   const groups = assets(page).locator('[role="group"]:not([data-group="recent"])');
-  await expect(groups).toHaveCount(4);
+  await expect(groups).toHaveCount(5);
   await expect(groups.nth(0)).toHaveAccessibleName("视频");
   await expect(groups.nth(1)).toHaveAccessibleName("图片");
   await expect(groups.nth(2)).toHaveAccessibleName("声音");
   await expect(groups.nth(3)).toHaveAccessibleName("场景");
+  await expect(groups.nth(4)).toHaveAccessibleName("字体");
 
   // A sound shows its waveform, and a video the frame of where on it the pointer is: red in its
   // first half, blue in its second.
@@ -567,7 +569,8 @@ test("makes what is new from one menu next to the import, and the timeline has n
   await expect(clips(page).first()).toHaveAccessibleName(/视频 1，0:00/);
   await newAsset(page, "场景");
   await newAsset(page, "代码生成的声音");
-  await expect(items(page)).toHaveCount(2);
+  // The scene, its font and the sound.
+  await expect(items(page)).toHaveCount(3);
   // The commands are still there for the palette and the keys.
   await page.keyboard.press("Control+Shift+P");
   await page.keyboard.type("添加纯色片段");

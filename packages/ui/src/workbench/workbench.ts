@@ -831,6 +831,7 @@ export class Workbench {
       fields: this.fieldFocus,
       dialogs: this.dialogs,
       notifications: this.notifications,
+      bringFonts: this.#bringFontsSaying(),
       t,
     });
     this.voicePreferences = new VoicePreferences(host.settings);

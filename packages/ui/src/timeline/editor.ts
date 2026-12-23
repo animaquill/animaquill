@@ -281,6 +281,8 @@ export interface NewScene {
   readonly duration?: number;
   /** What is under it shows through: without a place it goes over what is at the playhead. */
   readonly over?: boolean;
+  /** Commands that go first in the same step: the fonts it uses. */
+  readonly before?: readonly CommandCall[];
 }
 
 /** Where something went on the timeline, for saying so. */
@@ -3396,13 +3398,13 @@ export class TimelineEditor implements TouchTarget {
    * a clip it goes on the same track, as soon as there is room.
    */
   addNewScene(
-    { manifest, files, duration, over }: NewScene,
+    { manifest, files, duration, over, before: first = [] }: NewScene,
     place?: DropPlace | { readonly after: string },
   ): MediaAdded | undefined {
     const { model } = this;
     if (!model) return undefined;
     const scene = newId("scene");
-    const before = [{ type: "scene.add", params: { id: scene, manifest, files } }];
+    const before = [...first, { type: "scene.add", params: { id: scene, manifest, files } }];
     const made = this.#codeMedia(model, { kind: "scene", scene }, manifest.name, before);
     const what = { ...made, duration: this.#lengthOf(model, duration) };
     const dropped = place && "seconds" in place ? place : undefined;

@@ -381,6 +381,7 @@ export {
 } from "./text/families.ts";
 export {
   executeWithFonts,
+  fontsBefore,
   type BringFonts,
   type FontTrouble,
   type LackingFont,

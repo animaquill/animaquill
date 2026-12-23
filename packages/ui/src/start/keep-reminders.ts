@@ -84,11 +84,14 @@ export class KeepReminders {
       this.#stop = () => {};
       return;
     }
-    let assets = Object.keys(store.getState().assets ?? {}).length;
+    // Not fonts: those come by themselves with what uses them, and anybody can have them again.
+    const own = () =>
+      Object.values(store.getState().assets ?? {}).filter(({ kind }) => kind !== "font").length;
+    let assets = own();
     let since: number | undefined;
     // Changes made here: those another window made are for that one to speak up about.
     this.#stop = store.onLocalUpdate(() => {
-      const count = Object.keys(store.getState().assets ?? {}).length;
+      const count = own();
       const isFirst = assets === 0 && count > 0;
       assets = count;
       since ??= this.#now();

@@ -1,5 +1,5 @@
-import type { ClipState } from "@animaquill/core";
-import type { SceneManifest } from "@animaquill/schema";
+import { fontsBefore, type BringFonts, type ClipState } from "@animaquill/core";
+import { newId, type SceneManifest } from "@animaquill/schema";
 import { sceneOfTemplate, templateOf, type SceneTemplate } from "@animaquill/scene-kit";
 import type { TFunction } from "i18next";
 import { commandFailedText } from "../i18n/failures.ts";
@@ -8,6 +8,7 @@ import type { PropertySections } from "../properties/collapsed.ts";
 import type { DropPlace, MediaAdded, NewScene, TimelineEditor } from "../timeline/editor.ts";
 import { frameAt } from "../timeline/frames.ts";
 import { blankScene } from "../timeline/scene-template.ts";
+import { runWithFonts } from "../text/with-fonts.ts";
 import type { Dialogs } from "../workbench/dialogs.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { LayoutController } from "../workbench/layout.ts";
@@ -43,6 +44,8 @@ interface SceneTemplatesOptions {
   readonly fields: FieldFocus;
   readonly dialogs: Pick<Dialogs, "confirm">;
   readonly notifications: Pick<Notifications, "push">;
+  /** Templates use fonts of the editor, which come into the project with them. */
+  readonly bringFonts: BringFonts;
   readonly t: TFunction;
 }
 
@@ -123,12 +126,22 @@ export class SceneTemplates {
    * another. What shows what is under it goes over that.
    */
   async add(id: string, place?: DropPlace): Promise<MediaAdded | undefined> {
-    const { session, timeline } = this.#with;
+    const { session, timeline, notifications, bringFonts, t } = this.#with;
     const { store } = session;
     const scene = await this.#sceneOf(id);
-    if (!scene || session.store !== store) return undefined;
+    if (!scene || !store || session.store !== store) return undefined;
+    const { manifest, files } = scene;
+    const use = { type: "scene.add", params: { id: newId("scene"), manifest, files } };
+    const fonts = await fontsBefore(store, [use], bringFonts);
+    // Where it goes is looked at after that: people can have moved on.
+    if (session.store !== store) return undefined;
+    if (!fonts.ok) {
+      notifications.push(commandFailedText(t, fonts.error));
+      return undefined;
+    }
     const after = place || scene.over ? undefined : this.#sceneAtPlayhead();
-    return timeline.addNewScene(scene, place ?? (after === undefined ? undefined : { after }));
+    const made = { ...scene, before: fonts.calls };
+    return timeline.addNewScene(made, place ?? (after === undefined ? undefined : { after }));
   }
 
   /** The same, and people type its first words right away, with all of it in the picture. */
@@ -152,7 +165,7 @@ export class SceneTemplates {
 
   /** Gives a clip another look. What people put in stays, see `restyled`. */
   async restyle(clip: string, id: string): Promise<void> {
-    const { session, timeline, dialogs, notifications, t } = this.#with;
+    const { session, timeline, dialogs, notifications, bringFonts, t } = this.#with;
     const { store } = session;
     const to = templateOf(id);
     const start = this.#restylable(clip);
@@ -183,7 +196,9 @@ export class SceneTemplates {
       kept: this.#kept.get(clip),
     });
     if (!change) return;
-    const result = store.executeBatch(change.calls);
+    const run = runWithFonts(bringFonts, (open) => session.store === open);
+    const result = await run(store, change.calls);
+    if (!result) return;
     if (result.ok) this.#kept.set(clip, change.kept);
     else notifications.push(commandFailedText(t, result.error));
   }

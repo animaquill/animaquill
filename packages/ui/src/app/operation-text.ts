@@ -9,6 +9,9 @@ const PROPERTY_COMMANDS = new Set(["property.edit", "clip.setProperty", "clip.cl
 /** Commands that come along with what people asked for, and do not name it. */
 const ALONG = new Set(["track.add"]);
 
+/** Commands for code, which go after the fonts it uses: `asset.add` is not what people did then. */
+const CODE_COMMANDS = new Set(["scene.add", "scene.update", "file.write"]);
+
 /**
  * An operation in a few words: what people did here by its main command, or by the property it
  * changed; an AI task and a batch of files by how much they changed.
@@ -37,7 +40,9 @@ export function operationText(
     }
     if (properties.length > 1) return t("operations.properties", { count: properties.length });
   }
-  const main = commands.find((command) => !ALONG.has(command)) ?? commands[0];
+  const named = commands.filter((command) => !ALONG.has(command));
+  const code = named.find((command) => command !== "asset.add");
+  const main = code !== undefined && CODE_COMMANDS.has(code) ? code : (named[0] ?? commands[0]);
   return main === undefined
     ? t("operations.unknown")
     : textOf(t, `operations.command.${main}`, t("operations.unknown"));

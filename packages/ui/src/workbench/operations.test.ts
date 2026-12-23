@@ -85,6 +85,20 @@ describe("the list of what changed the project", () => {
     expect(list.map(({ source }) => source)).toEqual(["you", "you"]);
   });
 
+  it("names a new scene, and not the font that came with it", async () => {
+    const { log, run } = setup();
+    const manifest = { name: "标题", entry: "index.html", runtime: 1 };
+    const files = { "index.html": "<!doctype html>" };
+    const asset = { kind: "font", path: "assets/fonts/a.woff2" };
+    run([
+      { type: "asset.add", params: { id: "font-a", asset } },
+      { type: "scene.add", params: { id: "title", manifest, files } },
+    ]);
+    await settled();
+    const t = await words();
+    expect(log.getSnapshot().map((operation) => operationText(t, operation))).toEqual(["新建场景"]);
+  });
+
   it("takes back up to a step from there, and does the last one again", async () => {
     const { log, store, add } = setup();
     add("a");

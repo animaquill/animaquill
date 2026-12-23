@@ -14,7 +14,7 @@ import { replica, sync } from "../fuzz-support.ts";
 import { usesOf } from "../uses.ts";
 import { fontFamilyOf } from "./families.ts";
 import { fontAsset, fontCalls, fontsMissing, usesOfFont } from "./fonts.ts";
-import { executeWithFonts } from "./with-fonts.ts";
+import { executeWithFonts, fontsBefore } from "./with-fonts.ts";
 
 const font = (name: string) => builtInFont(name) as CatalogFont;
 const SMILEY = font("得意黑");
@@ -288,6 +288,40 @@ describe("executeWithFonts", () => {
     expect(call?.params).toMatchObject({ id: "font-smiley-sans-v2" });
     ok(store.executeBatch(fontCalls(store.getState(), [SMILEY])));
     expect(fontCalls(store.getState(), [SMILEY, WENKAI])).toHaveLength(1);
+  });
+});
+
+describe("fontsBefore", () => {
+  it("gets the fonts first, and says what goes before a change that is worked out after", async () => {
+    const store = open();
+    const asked: string[] = [];
+    const scene = sceneWith("one", "得意黑");
+    const got = await fontsBefore(store, [scene], async (fonts) => {
+      asked.push(...fonts.map(({ id }) => id));
+      return [];
+    });
+    expect(asked).toEqual([SMILEY.id]);
+    expect(store.getState().scenes).toEqual({});
+    if (!got.ok) throw new Error(got.error.code);
+    ok(store.executeBatch([...got.calls, scene]));
+    expect(Object.values(store.getState().assets ?? {}).map(({ path }) => path)).toEqual([
+      `assets/fonts/${SMILEY.file}`,
+    ]);
+    // It is there now, so another scene needs nothing.
+    expect(await fontsBefore(store, [sceneWith("two", "得意黑")], none)).toEqual({
+      ok: true,
+      calls: [],
+    });
+  });
+
+  it("says why nothing may be written", async () => {
+    const got = await fontsBefore(open(), [sceneWith("one", "得意黑")], async ([one]) =>
+      one ? [{ font: one, reason: "download" }] : [],
+    );
+    expect(got).toMatchObject({
+      ok: false,
+      error: { code: "font-unavailable", params: { reason: "download", fonts: [SMILEY.label] } },
+    });
   });
 });
 
