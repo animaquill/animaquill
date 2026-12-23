@@ -5,10 +5,12 @@ import { content, devPageOnly, expect, test } from "./support.ts";
  * What texts cost the preview while it plays, at 1080p: ten captions and two titles, standing and
  * moving, and with all of their characters coming in one after another: faded, and blurred, which is
  * the dearest. And in 4K, a title of 22 characters with an outline and a shadow. The compositor
- * times itself laying them out and drawing them (`FrameTiming.textMs`). It is the work of the processor, which hands the drawing to a graphics card where there is one; without
+ * times itself laying them out and drawing them (`FrameTiming.textMs`). It is
+ * the work of the processor, which hands the drawing to a graphics card where there is one; without
  * one, as on a server, the canvas draws in software and the numbers say little. With
  * `AQ_PERF_GPU=1`, on a computer with a graphics card, they have to be within 2 ms, and within a
- * frame while characters come in, as none of what is drawn then can be kept.
+ * frame while characters come in, as none of what is drawn then can be kept. The ones in 4K only
+ * run there: in software a single picture can take longer than all there is time for.
  */
 
 devPageOnly("window.aqExecute");
@@ -133,6 +135,7 @@ for (const [name, { moves = false, enter }] of [
 
 for (const type of ["text-fade", "text-pop", "text-blur"]) {
   test(`a title of 22 characters in 4K, ${type}`, async ({ page }) => {
+    test.skip(!process.env["AQ_PERF_GPU"], "needs a graphics card: AQ_PERF_GPU=1");
     await page.evaluate(() => {
       const { aqExecute, aqState } = window as unknown as {
         aqExecute(sent: unknown): { ok: boolean; error?: unknown };

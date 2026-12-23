@@ -131,8 +131,17 @@ test.describe("in and out", () => {
 
 test.describe("J, K and L", () => {
   test("L twice plays at twice the speed, says so, and K stops", async ({ page }) => {
-    // What keeps the pitch at other speeds comes from the editor's own address, and starts.
-    const worklet = page.waitForRequest(/stretch-worklet/);
+    // What keeps the pitch at other speeds comes from the editor's own address, and starts. The
+    // editor fetches it ahead, so a request for it can be over before this test looks.
+    await page.evaluate(() => {
+      const modules: string[] = [];
+      Object.assign(window, { aqModules: modules });
+      const { addModule } = AudioWorklet.prototype;
+      AudioWorklet.prototype.addModule = async function (url, options) {
+        await addModule.call(this, url, options);
+        modules.push(new URL(url, location.href).href);
+      };
+    });
     const problems: string[] = [];
     page.on("console", (message) => {
       if (message.text().includes("keeps no pitch")) problems.push(message.text());
@@ -160,7 +169,10 @@ test.describe("J, K and L", () => {
     await shoot(page, "rate-dark.png", "transport");
     await page.keyboard.press("KeyK");
     await expect(rate(page)).toHaveCount(0);
-    await worklet;
+    const { origin } = new URL(page.url());
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { aqModules: string[] }).aqModules))
+      .toContainEqual(expect.stringMatching(new RegExp(`^${origin}/.*stretch-worklet`)));
     await page.waitForTimeout(500);
     expect(problems).toEqual([]);
   });
