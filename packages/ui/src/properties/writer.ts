@@ -113,6 +113,8 @@ export class PropertyWriter {
   readonly #messages: PropertyWriterMessages;
   readonly #describe: ((clip: ClipState) => ClipDescription | undefined) | undefined;
   readonly #sizeOfText: SizeOfText | undefined;
+  readonly #follow:
+    ((timeline: string, edits: readonly ClipPropertyEdit[]) => readonly CommandCall[]) | undefined;
   readonly #emitter = new Emitter();
   readonly #recordingEmitter = new Emitter();
   #recording = false;
@@ -129,6 +131,8 @@ export class PropertyWriter {
     /** What clips offer beyond what the editor knows by itself, for the value a property starts from. */
     describe?: (clip: ClipState) => ClipDescription | undefined,
     sizeOfText?: SizeOfText,
+    /** What else changes in the same step, such as the name of a clip that shows another thing. */
+    follow?: (timeline: string, edits: readonly ClipPropertyEdit[]) => readonly CommandCall[],
   ) {
     this.#session = session;
     this.#timeline = timeline;
@@ -136,6 +140,7 @@ export class PropertyWriter {
     this.#messages = messages;
     this.#describe = describe;
     this.#sizeOfText = sizeOfText;
+    this.#follow = follow;
     // Another project starts without recording, as a new window does: nobody meant keys there yet.
     let store = session.store;
     session.subscribe(() => {
@@ -476,7 +481,8 @@ export class PropertyWriter {
       this.#messages.runFonts([call]);
       return true;
     }
-    const result = store.execute(call);
+    const more = this.#follow?.(timeline, edits) ?? [];
+    const result = more.length > 0 ? store.executeBatch([call, ...more]) : store.execute(call);
     if (!result.ok) this.#messages.commandFailed(result.error);
     return result.ok;
   }

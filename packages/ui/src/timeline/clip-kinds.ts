@@ -20,19 +20,21 @@ interface OnTrack {
   readonly role?: unknown;
 }
 
-/** What people call the tracks they put sounds on. */
+/** What people call the tracks they put sounds on, and those sounds. */
 const NAMES: readonly (readonly [RegExp, ClipKind])[] = [
   [/配音|旁白|人声|解说|对白|voice|narrat|dialog/i, "voice"],
   [/音效|效果音|\bsfx\b|effect/i, "sfx"],
   [/音乐|配乐|bgm|music/i, "music"],
 ];
 
+const kindByName = (name: string) => NAMES.find(([words]) => words.test(name))?.[1];
+
 /**
  * The kind of a clip, by what it shows and, for a sound, by what its track is for: as the project
  * says, or as the name of the track tells. What nothing tells is music, and sound that code makes
- * an effect.
+ * an effect, unless its own name says that it is music.
  */
-export function clipKindOf(clip: Pick<ClipState, "source">, track: OnTrack): ClipKind {
+export function clipKindOf(clip: Pick<ClipState, "source" | "name">, track: OnTrack): ClipKind {
   switch (clip.source.kind) {
     case "scene":
       return "scene";
@@ -43,11 +45,9 @@ export function clipKindOf(clip: Pick<ClipState, "source">, track: OnTrack): Cli
     case "audio":
     case "sound": {
       const { name = "", role } = track;
-      return (
-        ROLES.get(role) ??
-        NAMES.find(([words]) => words.test(name))?.[1] ??
-        (clip.source.kind === "sound" ? "sfx" : "music")
-      );
+      const said = ROLES.get(role) ?? kindByName(name);
+      if (said || clip.source.kind === "audio") return said ?? "music";
+      return kindByName(clip.name ?? "") ?? "sfx";
     }
     default:
       return "video";

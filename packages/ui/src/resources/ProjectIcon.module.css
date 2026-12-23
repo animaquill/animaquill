@@ -26,6 +26,16 @@ canvas.image {
   height: 100%;
 }
 
+.wave[data-kind="music"] {
+  --wave: var(--aq-clip-music-ink);
+  background: var(--aq-clip-music-bed);
+}
+
+.wave[data-kind="sfx"] {
+  --wave: var(--aq-clip-sfx-ink);
+  background: var(--aq-clip-sfx-bed);
+}
+
 .length {
   position: absolute;
   right: 3px;

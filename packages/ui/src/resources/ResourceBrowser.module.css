@@ -312,6 +312,14 @@
   --kind: var(--aq-clip-voice-ink);
 }
 
+.name[data-kind="music"] {
+  --kind: var(--aq-clip-music-ink);
+}
+
+.name[data-kind="sfx"] {
+  --kind: var(--aq-clip-sfx-ink);
+}
+
 .name[data-kind="scene"] {
   --kind: var(--aq-clip-scene-ink);
 }

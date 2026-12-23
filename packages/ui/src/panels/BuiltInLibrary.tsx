@@ -10,6 +10,8 @@ import styles from "./AssetsPanel.module.css";
 import { EffectsBrowser } from "./EffectsPanel.tsx";
 import { SCENE_TEMPLATES } from "../templates/templates.ts";
 import { TemplatesBrowser } from "../templates/TemplatesBrowser.tsx";
+import { SOUND_CHOICES } from "../templates/sound-templates.ts";
+import { SoundsBrowser } from "../templates/SoundsBrowser.tsx";
 import { TransitionBrowser } from "./TransitionsPanel.tsx";
 
 /** A kind of things that come with the editor: how many there are, and the list of them. */
@@ -25,6 +27,16 @@ interface CategoryDefinition {
  * without anything in it does not show.
  */
 const CATEGORIES: readonly CategoryDefinition[] = [
+  {
+    id: "templates",
+    count: () => SCENE_TEMPLATES.length,
+    List: ({ chosen }) => <TemplatesBrowser chosen={chosen} />,
+  },
+  {
+    id: "sounds",
+    count: () => SOUND_CHOICES.length,
+    List: ({ chosen }) => <SoundsBrowser chosen={chosen} />,
+  },
   {
     id: "transitions",
     count: (t) => builtInTransitions(t, "picture").length,
@@ -44,11 +56,6 @@ const CATEGORIES: readonly CategoryDefinition[] = [
     id: "fades",
     count: (t) => builtInTransitions(t, "sound").length,
     List: ({ chosen }) => <TransitionBrowser media="sound" chosen={chosen} />,
-  },
-  {
-    id: "templates",
-    count: () => SCENE_TEMPLATES.length,
-    List: ({ chosen }) => <TemplatesBrowser chosen={chosen} />,
   },
 ];
 
@@ -70,7 +77,7 @@ export function BuiltInLibrary() {
     onPick: (_ids, { id }, by) => {
       library.select(id);
       // A template has no more to it than its card shows.
-      if (by !== "pointer" && current.id !== "templates") library.inspect(id);
+      if (by !== "pointer" && !["templates", "sounds"].includes(current.id)) library.inspect(id);
     },
   };
   return (

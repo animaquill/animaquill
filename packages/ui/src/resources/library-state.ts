@@ -16,7 +16,7 @@ export type LibrarySide = "project" | "built-in";
  * `BUILT_IN_CATEGORIES` in the panel: a kind without anything in it does not show.
  */
 export type BuiltInCategory =
-  "transitions" | "effects" | "soundEffects" | "fades" | "templates" | "textStyles";
+  "transitions" | "effects" | "soundEffects" | "fades" | "templates" | "sounds" | "textStyles";
 
 export interface LibrarySnapshot {
   readonly side: LibrarySide;
@@ -39,6 +39,9 @@ export interface LibrarySnapshot {
 /** What the ids of templates of scenes start with in the lists. */
 export const TEMPLATE_RESOURCE = "template:built-in:";
 
+/** What the ids of music and sound effects start with, before the template and the one of its sounds. */
+export const SOUND_TEMPLATE_RESOURCE = "sound-template:built-in:";
+
 /** Where a resource is listed, by its id. */
 export function placeOfResource(
   id: string,
@@ -52,6 +55,7 @@ export function placeOfResource(
     return { side: "built-in", category };
   }
   if (id.startsWith(TEMPLATE_RESOURCE)) return { side: "built-in", category: "templates" };
+  if (id.startsWith(SOUND_TEMPLATE_RESOURCE)) return { side: "built-in", category: "sounds" };
   return parseProjectResourceId(id) ? { side: "project" } : undefined;
 }
 

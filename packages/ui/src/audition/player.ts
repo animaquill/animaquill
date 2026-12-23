@@ -228,9 +228,15 @@ export class Audition {
     return this.#current;
   }
 
-  /** Nothing for what cannot play, such as a font. It is up to whoever asks to dispose of it. */
-  open(target: AuditionTarget, { loop = false } = {}): AuditionPlayer | undefined {
-    const state = this.#options.state();
+  /**
+   * Nothing for what cannot play, such as a font. It is up to whoever asks to dispose of it. `state`
+   * is for something that the project does not have yet: the project as it would be with it.
+   */
+  open(
+    target: AuditionTarget,
+    { loop = false, ...of }: { readonly loop?: boolean; readonly state?: ProjectState } = {},
+  ): AuditionPlayer | undefined {
+    const state = of.state ?? this.#options.state();
     const plan = state && auditionPlan(state, target);
     if (!plan) return undefined;
     return new Player({

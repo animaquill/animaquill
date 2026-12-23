@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditionTarget } from "../audition/plan.ts";
 import type { AuditionPlayer } from "../audition/player.ts";
-import { CardAuditions, REST_MS } from "./card-audition.ts";
+import { CardAuditions, REST_MS, projectCards } from "./card-audition.ts";
 import type { ResourceItem } from "./catalog.ts";
 import type { Resource } from "./resources.ts";
 
@@ -35,7 +35,7 @@ describe("playing the cards of the assets tab", () => {
         getSnapshot: () => ({ playing, waiting: false, failed: false }),
       } as unknown as AuditionPlayer;
     };
-    cards = new CardAuditions({ open } as never);
+    cards = new CardAuditions(projectCards({ open } as never));
   });
   afterEach(() => vi.useRealTimers());
 

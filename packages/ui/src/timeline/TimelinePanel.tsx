@@ -58,7 +58,7 @@ import { mediaDrag } from "./media-drag.ts";
 import { EFFECT_DRAG_TYPE, effectDrag } from "./effect-drag.ts";
 import { mediaOfEffect } from "./effect-place.ts";
 import { TRANSITION_DRAG_TYPE, transitionDrag } from "./transition-drag.ts";
-import { TEMPLATE_DRAG_TYPE } from "../templates/template-drag.ts";
+import { TEMPLATE_DRAG_TYPE, SOUND_TEMPLATE_DRAG_TYPE } from "../templates/template-drag.ts";
 import { transitionName } from "./transition-names.ts";
 import { pointerOf, useStage } from "./stage.ts";
 import { ToolButton } from "./ToolButton.tsx";
@@ -1022,6 +1022,7 @@ function Surface({
     event.dataTransfer.types.includes(SOUND_DRAG_TYPE) ||
     event.dataTransfer.types.includes(TEMPLATE_DRAG_TYPE) ||
     event.dataTransfer.types.includes(TEXT_DRAG_TYPE) ||
+    event.dataTransfer.types.includes(SOUND_TEMPLATE_DRAG_TYPE) ||
     event.dataTransfer.types.includes("Files");
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -1068,6 +1069,11 @@ function Surface({
     const template = event.dataTransfer.getData(TEMPLATE_DRAG_TYPE);
     if (template) {
       void workbench.sceneTemplates.drop(template, place);
+      return;
+    }
+    const ready = event.dataTransfer.getData(SOUND_TEMPLATE_DRAG_TYPE);
+    if (ready) {
+      void workbench.soundTemplates.add(ready, place);
       return;
     }
     if (picks.length > 0) {

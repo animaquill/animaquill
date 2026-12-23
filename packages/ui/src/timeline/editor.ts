@@ -39,6 +39,8 @@ import {
   TEXT_LENGTH,
   TEXT_STYLE_NAMES,
   styledText,
+  MAX_SOUND_SECONDS,
+  keepsEmptyTrack,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -267,12 +269,20 @@ type DropMode = "avoid" | "overwrite" | "insert";
 
 /** Something of the project that people put on the timeline, by what it is. */
 export interface MediaPick {
-  /** A template is no part of the project before it is dropped, so it brings what it `makes`. */
-  readonly kind: "asset" | "scene" | "sound" | "template" | "text";
+  /**
+   * A scene template and a sound that is ready are no part of the project before they are dropped,
+   * so they bring what they `makes`.
+   */
+  readonly kind: "asset" | "scene" | "sound" | "template" | "ready-sound" | "text";
   /** Of a text, the name of its style. */
   readonly id: string;
-  /** What the clip is called and how long it is, in seconds. */
-  readonly makes?: { readonly name: string; readonly duration: number };
+  /** What the clip is called and how long it is, in seconds: music without it is as the film. */
+  readonly makes?: {
+    readonly name: string;
+    readonly duration?: number | undefined;
+    /** The template of a sound, which stays on tracks of its own. */
+    readonly template?: string;
+  };
   /** What a new text says. */
   readonly text?: string;
   /** Only the picture or only the sound of a video with sound, which then is one clip, unlinked. */
@@ -292,6 +302,21 @@ export interface NewScene {
   /** Commands that go first in the same step: the fonts it uses. */
   readonly before?: readonly CommandCall[];
 }
+
+/** Music or an effect that comes with the editor, and how its clip is. */
+export interface ReadySound {
+  readonly template: string;
+  /** The sound of the project, which `before` adds where it has none yet. */
+  readonly sound: string;
+  readonly before: readonly CommandCall[];
+  readonly name: string;
+  readonly properties: Readonly<Record<string, number | string>>;
+  /** In seconds. Without it, it goes on to the end of the film. */
+  readonly duration?: number | undefined;
+}
+
+/** How long music is on a timeline with nothing that says how long the film is, in seconds. */
+const MUSIC_SECONDS = 30;
 
 /** Where something went on the timeline, for saying so. */
 export interface MediaAdded {
@@ -321,6 +346,10 @@ interface MediaWhat {
   readonly properties?: Properties;
   /** How it comes in, for a text whose style says so. */
   readonly enter?: Transition;
+  /** It goes on to the end of the film, and `duration` is for where there is none left. */
+  readonly fills?: true;
+  /** The template of a sound that is ready: it goes on a track with others of it, or an empty one. */
+  readonly template?: string;
   /** Where in its file it starts, when it is not at the beginning. */
   readonly offset?: Rational;
   /** Commands that go first in the same step, such as adding the scene it shows. */
@@ -772,6 +801,23 @@ function stillAGap(model: TimelineModel, gap: GapChoice): GapChoice | undefined 
     if (compare(clipStart(clip), to) < 0 && compare(clipEnd(clip), from) > 0) return undefined;
   }
   return gap;
+}
+
+/** Code makes no more than so many seconds at once: music for a longer film comes round again. */
+function longMusic(properties: MediaWhat["properties"], seconds: number): object {
+  if (seconds <= MAX_SOUND_SECONDS) return {};
+  const length = seconds / Math.ceil(seconds / MAX_SOUND_SECONDS);
+  return { loop: true, properties: { ...properties, "param.duration": length } };
+}
+
+/** Whether nothing on a row is in the way of a span. */
+function isFree(row: Row, start: Rational, end: Rational): boolean {
+  let clash = false;
+  // Floats find what may be in the way, the exact times say whether it is.
+  forEachBetween(row, toSeconds(start) - 1e-6, toSeconds(end) + 1e-6, ({ clip }) => {
+    if (compare(clipStart(clip), end) < 0 && compare(clipEnd(clip), start) > 0) clash = true;
+  });
+  return !clash;
 }
 
 /**
@@ -3449,6 +3495,66 @@ export class TimelineEditor implements TouchTarget {
     return this.#putMedia(model, what, dropped ?? after ?? (over ? "over" : "free"));
   }
 
+  /**
+   * Music or an effect that comes with the editor, in one step: at a place, or right at the
+   * playhead. Nothing makes room for it: it goes on a track of its own where there is none free.
+   */
+  addReadySound(ready: ReadySound, place?: DropPlace): MediaAdded | undefined {
+    const { model } = this;
+    if (!model) return undefined;
+    const what = this.#readySound(model, ready);
+    // Playing has just ended there, or people are done with the picture: music is for all of it.
+    const over = what.fills && this.#frame >= this.#lastFrame(model);
+    return this.#putMedia(model, what, place ?? (over ? { at: ZERO, mode: "avoid" } : "free"));
+  }
+
+  #readySound(
+    model: TimelineModel,
+    { template, sound, before, name, properties, duration }: ReadySound,
+  ): MediaWhat {
+    return {
+      parts: [{ kind: "audio", source: { kind: "sound", sound } }],
+      duration: this.#lengthOf(model, duration ?? MUSIC_SECONDS),
+      ...(duration === undefined && { fills: true as const }),
+      name,
+      before,
+      properties,
+      template,
+    };
+  }
+
+  /** The frame that the picture ends on. */
+  #lastFrame(model: TimelineModel): number {
+    return frameAt(toSeconds(timelineLength(model.state)), model.rate) - 1;
+  }
+
+  /**
+   * The track for a sound that is ready: the one it was dropped on, one with more of the same
+   * template, or one with nothing on it that nobody set anything on. Music and effects stay apart
+   * from each other and from voices, so that each can be turned down on its own.
+   */
+  #rowForReady(
+    model: TimelineModel,
+    template: string,
+    start: Rational,
+    end: Rational,
+    lane: number | undefined,
+  ): Row | undefined {
+    const sounds = this.#store?.getState().sounds ?? {};
+    const alike = ({ clip }: ClipBox) =>
+      clip.source.kind === "sound" && sounds[String(clip.source.sound)]?.template === template;
+    const rows = model.rows
+      .filter(({ track, gone }) => track.kind === "audio" && !track.locked && !gone)
+      .filter((row) => isFree(row, start, end))
+      .toSorted((a, b) => a.number - b.number);
+    const pointed = lane === undefined ? undefined : rowAt(model, lane);
+    return (
+      rows.find((row) => row === pointed) ??
+      rows.find((row) => row.clips.some(alike)) ??
+      rows.find((row) => row.clips.length === 0 && !keepsEmptyTrack(row.track))
+    );
+  }
+
   /** So many seconds in whole frames, or as long as every new clip. */
   #lengthOf(model: TimelineModel, seconds: number | undefined): Rational {
     if (seconds === undefined) return this.#newClipDuration(model);
@@ -3522,6 +3628,19 @@ export class TimelineEditor implements TouchTarget {
       const source = { kind: "scene" as const, scene: pick.id };
       const duration = this.#lengthOf(model, makes.duration);
       return { ...this.#codeMedia(model, source, makes.name, before), duration };
+    }
+    if (pick.kind === "ready-sound") {
+      const { makes } = pick;
+      if (!makes?.template) return undefined;
+      const { name, duration, template } = makes;
+      return this.#readySound(model, {
+        template,
+        name,
+        duration,
+        sound: pick.id,
+        before,
+        properties: {},
+      });
     }
     if (pick.kind === "scene") {
       const known = state.scenes[pick.id];
@@ -3636,18 +3755,21 @@ export class TimelineEditor implements TouchTarget {
     const dropped = typeof where === "object" && !("mode" in where) ? where : undefined;
     const { inserting, overwriting } = this.#snapshot;
     const onFree = where === "free" || where === "over";
+    const { template } = what;
     const mode: DropMode =
       exact?.mode ??
-      (dropped?.insert === true || inserting
-        ? "insert"
-        : overwriting && !onFree
-          ? "overwrite"
-          : "avoid");
+      (template !== undefined
+        ? "avoid"
+        : dropped?.insert === true || inserting
+          ? "insert"
+          : overwriting && !onFree
+            ? "overwrite"
+            : "avoid");
     // Right at the playhead the rows are free where it goes, unless what is there moves on anyway.
-    const free = onFree && mode === "avoid";
+    const free = (onFree || template !== undefined) && mode === "avoid";
     const seconds = Math.max(dropped?.seconds ?? frameSeconds(this.#frame, rate), 0);
     let start = exact?.at ?? frameTime(frameAt(seconds, rate), rate);
-    const duration =
+    let duration =
       exact?.most && compare(exact.most, what.duration) < 0 ? exact.most : what.duration;
     let line: number | undefined;
     const within = dropped?.snap ?? 0;
@@ -3655,7 +3777,7 @@ export class TimelineEditor implements TouchTarget {
       const points = snapPointsOf(model, this.#frame, new Set());
       const length = toSeconds(duration);
       const byStart = points.nearest(seconds, within);
-      const byEnd = points.nearest(seconds + length, within);
+      const byEnd = what.fills ? undefined : points.nearest(seconds + length, within);
       const startGap = byStart ? Math.abs(byStart.seconds - seconds) : Number.POSITIVE_INFINITY;
       const endGap = byEnd ? Math.abs(byEnd.seconds - seconds - length) : Number.POSITIVE_INFINITY;
       if (byEnd && endGap < startGap && compare(byEnd.exact(), duration) >= 0) {
@@ -3666,12 +3788,19 @@ export class TimelineEditor implements TouchTarget {
         line = byStart.seconds;
       }
     }
+    if (what.fills) {
+      const rest = subtract(timelineLength(model.state), start);
+      if (compare(rest, ZERO) > 0) duration = rest;
+    }
     const end = add(start, duration);
     const rows = what.parts.map((part) => ({
       ...part,
-      row: free
-        ? this.#freeRow(model, part.kind, start, end, where === "over")
-        : (exact?.row ?? this.#rowForNew(model, part.kind, dropped?.lane)),
+      row:
+        template !== undefined
+          ? this.#rowForReady(model, template, start, end, dropped?.lane)
+          : free
+            ? this.#freeRow(model, part.kind, start, end, where === "over")
+            : (exact?.row ?? this.#rowForNew(model, part.kind, dropped?.lane)),
     }));
     const side = mode === "avoid" && dropped ? this.#dropSide(model, rows, dropped) : undefined;
     const from = toSeconds(start);
@@ -3771,6 +3900,7 @@ export class TimelineEditor implements TouchTarget {
             ...(loop && { loop }),
             ...(piece.properties && { properties: piece.properties }),
             ...(piece.enter && { enter: piece.enter }),
+            ...(piece.fills && longMusic(piece.properties, toSeconds(duration))),
             ...link,
             ...(plan.mode === "overwrite" ? { overlap: "overwrite" } : {}),
           },
@@ -3888,16 +4018,7 @@ export class TimelineEditor implements TouchTarget {
     end: Rational,
     over = false,
   ): Row | undefined {
-    const from = toSeconds(start);
-    const to = toSeconds(end);
-    // Floats find what may be in the way, the exact times say whether it is.
-    const free = (row: Row) => {
-      let clash = false;
-      forEachBetween(row, from - 1e-6, to + 1e-6, ({ clip }) => {
-        if (compare(clipStart(clip), end) < 0 && compare(clipEnd(clip), start) > 0) clash = true;
-      });
-      return !clash;
-    };
+    const free = (row: Row) => isFree(row, start, end);
     const covered = over
       ? model.rows.filter((row) => row.track.kind === kind && !free(row)).map((row) => row.number)
       : [];

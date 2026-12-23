@@ -116,9 +116,12 @@ function Frames({ strip, follows = true }: { strip: FilmStrip; follows?: boolean
 export function Waveform({
   peaks,
   progress,
+  kind,
 }: {
   peaks: Uint8Array;
   progress?: Progress | undefined;
+  /** For the colour it has on the timeline too, where it is not a voice. */
+  kind?: "music" | "sfx";
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -167,7 +170,16 @@ export function Waveform({
     };
   }, [peaks, progress]);
 
-  return <canvas ref={canvas} className={styles.wave} width={192} height={108} aria-hidden />;
+  return (
+    <canvas
+      ref={canvas}
+      className={styles.wave}
+      data-kind={kind}
+      width={192}
+      height={108}
+      aria-hidden
+    />
+  );
 }
 
 const noProxies = () => NO_PROXIES;

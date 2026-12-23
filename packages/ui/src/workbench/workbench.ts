@@ -265,6 +265,7 @@ import { TextTyping } from "../text/typing.ts";
 import type { Row } from "../timeline/model.ts";
 import { TextActions, registerTextActions } from "../text/actions.ts";
 import { RecentFonts } from "../text/recent-fonts.ts";
+import { SoundTemplates, soundFollows } from "../templates/sound-templates.ts";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
@@ -389,6 +390,8 @@ export class Workbench {
   readonly timeline: TimelineEditor;
   /** New scenes from templates, and the panel to pick one from. */
   readonly sceneTemplates: SceneTemplates;
+  /** Music and sound effects that come with the editor. */
+  readonly soundTemplates: SoundTemplates;
   /** The field of the properties the keyboard goes to next, for what was just made. */
   readonly fieldFocus = new FieldFocus();
   readonly captions: CaptionEditor;
@@ -902,6 +905,13 @@ export class Workbench {
       saveFile: (file, name) => host.folders.saveFile(file, name),
       show: () => this.openCaptions(),
     });
+    this.soundTemplates = new SoundTemplates({
+      session: this.session,
+      timeline: this.timeline,
+      audition: this.audition,
+      notifications: this.notifications,
+      t,
+    });
     this.voicePreferences = new VoicePreferences(host.settings);
     this.voiceScript = new VoiceScript(host.windowMemory, this.session);
     this.voice = new VoiceRecorder({
@@ -1282,6 +1292,7 @@ export class Workbench {
       },
       (clip) => this.keyframes.describe(clip),
       (clip) => this.textBoxes.of(clip),
+      (timeline, edits) => soundFollows(this.session.store?.getState(), timeline, edits),
     );
     this.keyframes = new KeyframeEditor(
       this.session,

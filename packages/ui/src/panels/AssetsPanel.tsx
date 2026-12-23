@@ -30,7 +30,7 @@ import type { ClipKind } from "../parts/Chip.tsx";
 import { Progress } from "../parts/Progress.tsx";
 import { Tabs } from "../parts/Tabs.tsx";
 import { CardAudition, CardPicture } from "../resources/CardPicture.tsx";
-import { CardAuditions, plays } from "../resources/card-audition.ts";
+import { CardAuditions, plays, projectCards } from "../resources/card-audition.ts";
 import { type ResourceItem, useResourceCatalog } from "../resources/catalog.ts";
 import type { LibrarySide } from "../resources/library-state.ts";
 import { placeable, usePlacing } from "../resources/placing.ts";
@@ -163,7 +163,7 @@ function ProjectLibraryView() {
   const [notice, say] = useNotice();
   const actions = useResourceActions();
   const { picks, place } = usePlacing();
-  const [card] = useState(() => new CardAuditions(workbench.audition));
+  const [card] = useState(() => new CardAuditions(projectCards(workbench.audition)));
   useEffect(() => () => card.stop(), [card]);
   // What `,` and `.` put on the timeline goes with the tab: closed, it is no longer chosen, unless
   // its details still show in the properties.
@@ -189,8 +189,8 @@ function ProjectLibraryView() {
 
   /** A click on a font writes the selected texts in it. */
   const useFont = async (resource: Resource<ResourceItem>, family: string) => {
-    if (!hasTarget(text.target)) say(resource.id, t("assetPanel.why.font"), undefined, true);
-    else if (await text.setFont(family)) say(resource.id, t("assetPanel.fontUsed"), "✓");
+    if (!hasTarget(text.target)) say(resource.id, t("assetPanel.why.font"), true);
+    else if (await text.setFont(family)) say(resource.id, t("assetPanel.fontUsed"));
   };
 
   /** A click puts it at the playhead, and says where it went, or why it did not. */

@@ -2197,6 +2197,14 @@
       "confirm": "换样子"
     }
   },
+  "soundTemplates": {
+    "search": "搜索配乐和音效",
+    "group": {
+      "music": "配乐",
+      "effects": "音效"
+    },
+    "failed": "声音没有读出来，检查网络后再试一次"
+  },
   "scene": {
     "newName": "场景 {{number}}",
     "blank": {
@@ -3687,6 +3695,7 @@
       "soundEffects": "声音效果",
       "fades": "声音淡化",
       "templates": "场景模板",
+      "sounds": "声音",
       "textStyles": "文字样式"
     },
     "search": "搜索素材",

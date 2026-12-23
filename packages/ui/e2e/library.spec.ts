@@ -183,7 +183,7 @@ test("has what the project has and what comes with the editor, one side at a tim
   await side(page, "内置");
   const kinds = panel(page).getByRole("radiogroup", { name: "内置的种类" }).locator("label");
   // Kinds that nothing comes with yet are not there.
-  await expect(kinds).toHaveText(["转场", "效果", "声音效果", "声音淡化", "场景模板"]);
+  await expect(kinds).toHaveText(["场景模板", "声音", "转场", "效果", "声音效果", "声音淡化"]);
   await expect(item(page, "淡入")).toBeVisible();
   await builtIn(page, "效果");
   await expect(item(page, "模糊")).toBeVisible();

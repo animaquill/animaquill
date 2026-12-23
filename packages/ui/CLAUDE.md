@@ -81,6 +81,7 @@
 - 换样子（`restyle.ts`）把一个场景的文件和参数一批换掉，同名参数留着，一步撤销；场景还有别的片段在用时另建一个场景。文件和模板原样不同就先问。
 - 场景来自哪个模板只看 `scene.json` 的 `template`，不凭名字或代码猜。
 - 模板的分组来自 `template.json`，在 `templates.ts` 排先后、在 `scenePicker.group` 起中文名；没见过的分组排在最后，要补名字。
+- 自带的配乐和音效（素材面板“内置 › 声音”）在 `src/templates/sound-templates.ts`：项目里已有同一个没改过的模板声音就共用它，每一种只是片段上的 `param.mood`、`param.kind`；配乐和音效各占各的轨道。在属性里换一种时，片段名和长度在同一步里跟着换，长度被人改过就不动。
 - 送光标到某个属性走 `FieldFocus`（`properties/field-focus.ts`）：格子还没画出来也行，画出来时才接。那一格还没打过字时标着 `data-untouched`，撤销键归项目。
 
 ## 手里拿着的（`workbench/hands.ts`）

@@ -11,7 +11,7 @@ interface Playing {
   readonly by: StartedBy;
 }
 
-/** How long the pointer rests on a scene before it moves: passing over it, nothing starts. */
+/** How long the pointer rests on a card before it plays: passing over it, nothing starts. */
 export const REST_MS = 250;
 
 const reducedMotion = () =>
@@ -22,15 +22,39 @@ export const plays = ({ data }: Resource<ResourceItem>): boolean =>
   data.kind === "project" &&
   (data.item.kind !== "asset" || ["video", "audio"].includes(data.item.asset.kind));
 
+/** What the cards of a list play. */
+export interface CardsThatPlay<T> {
+  plays(resource: Resource<T>): boolean;
+  /** Nothing where it cannot play now, `aside` where it goes on and on by itself. */
+  open(resource: Resource<T>, aside: boolean): AuditionPlayer | undefined;
+  /**
+   * Whether it starts by itself once the pointer rests on it: "aside", without stopping what people
+   * play, such as the timeline, which only what has no sound can, or "heard".
+   */
+  rests(resource: Resource<T>): "aside" | "heard" | undefined;
+}
+
+/** What is in the project: a scene moves under the pointer, and the rest plays when people say so. */
+export const projectCards = (audition: Pick<Audition, "open">): CardsThatPlay<ResourceItem> => ({
+  plays,
+  open: ({ data }, aside) => {
+    if (data.kind !== "project") return undefined;
+    const { kind, id } = data.item;
+    return audition.open({ kind, id }, { loop: aside });
+  },
+  rests: ({ data }) =>
+    data.kind === "project" && data.item.kind === "scene" && !reducedMotion() ? "aside" : undefined,
+});
+
 /** Playing one card of the panel at a time, until the pointer or the keyboard goes elsewhere. */
-export class CardAuditions {
-  readonly #audition: Pick<Audition, "open">;
+export class CardAuditions<T = ResourceItem> {
+  readonly #cards: CardsThatPlay<T>;
   readonly #emitter = new Emitter();
   #playing: Playing | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(audition: Pick<Audition, "open">) {
-    this.#audition = audition;
+  constructor(cards: CardsThatPlay<T>) {
+    this.#cards = cards;
   }
 
   subscribe = this.#emitter.subscribe;
@@ -41,8 +65,8 @@ export class CardAuditions {
     return this.#playing?.resource === resource ? this.#playing.player : undefined;
   }
 
-  toggle(resource: Resource<ResourceItem>, by: StartedBy): void {
-    if (!plays(resource)) return;
+  toggle(resource: Resource<T>, by: StartedBy): void {
+    if (!this.#cards.plays(resource)) return;
     const player = this.playerOf(resource.id);
     if (!player) this.#start(resource, by, false);
     else if (!player.getSnapshot().playing) player.play();
@@ -51,14 +75,14 @@ export class CardAuditions {
   }
 
   /**
-   * The pointer is on a card, or on none, and what it started stops. A scene moves by itself then,
-   * without stopping what people play, such as the timeline.
+   * The pointer is on a card, or on none, and what it started stops. Some play by themselves then,
+   * see `CardsThatPlay.rests`.
    */
-  hover(resource: Resource<ResourceItem> | undefined): void {
+  hover(resource: Resource<T> | undefined): void {
     this.stop("pointer");
-    if (resource?.data.kind !== "project" || resource.data.item.kind !== "scene") return;
-    if (reducedMotion() || this.#playing) return;
-    this.#timer = setTimeout(() => this.#start(resource, "pointer", true), REST_MS);
+    const rests = resource && this.#cards.rests(resource);
+    if (!rests || this.#playing) return;
+    this.#timer = setTimeout(() => this.#start(resource, "pointer", rests === "aside"), REST_MS);
   }
 
   /** Stops it, or only what the pointer or the keys started. */
@@ -79,11 +103,9 @@ export class CardAuditions {
     if (this.#playing?.player === player) this.stop();
   }
 
-  #start(resource: Resource<ResourceItem>, by: StartedBy, aside: boolean): void {
+  #start(resource: Resource<T>, by: StartedBy, aside: boolean): void {
     this.stop();
-    if (resource.data.kind !== "project") return;
-    const { kind, id } = resource.data.item;
-    const player = this.#audition.open({ kind, id }, { loop: aside });
+    const player = this.#cards.open(resource, aside);
     if (!player) return;
     this.#playing = { resource: resource.id, player, by };
     this.#emitter.emit();
