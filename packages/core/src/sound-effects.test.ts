@@ -5,7 +5,7 @@ import { buildMixPlan, masterLimited } from "./render-plan.ts";
 import { ProjectStore, type CommandCall } from "./store.ts";
 
 /**
- * Effects of sound and the master (audio-mixing.md 2.4, 2.5, 2.8, 3): the commands on clips of
+ * Effects of sound and the master: the commands on clips of
  * sound, tracks and the master, `property.edit` of the master, what the files and the mix plan
  * have of them, and what a check says.
  */

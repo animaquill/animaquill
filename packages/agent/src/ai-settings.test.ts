@@ -392,7 +392,7 @@ describe("a page of version 1 that wrote over version 2", () => {
   });
 });
 
-describe("review of CM1: what a page of version 1 never saw, and names of secrets", () => {
+describe("what a page of version 1 never saw, and names of secrets", () => {
   const base = {
     version: 2,
     services: [

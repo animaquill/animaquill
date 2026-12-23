@@ -1,5 +1,5 @@
 {
-  "about": "The mistakes with parameters of operations that the review of the hand-written tasks found (6.5b ③): times of keyframes as numbers, an op of property.edit that is not one, a clip without its source, an operation that is not one. With aq_edit naming its operations (toolset 2026.3), each error says where and what fits, the manual has the page it points to, and the corrected batch runs.",
+  "about": "The mistakes with parameters of operations that models make: times of keyframes as numbers, an op of property.edit that is not one, a clip without its source, an operation that is not one. With aq_edit naming its operations (toolset 2026.3), each error says where and what fits, the manual has the page it points to, and the corrected batch runs.",
   "steps": [
     {
       "tool": "aq_timeline_read",

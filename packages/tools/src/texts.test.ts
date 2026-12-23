@@ -113,7 +113,7 @@ describe("the table of texts", () => {
 });
 
 /**
- * The system prompt of the browser as the plan of the tools has it (6.5b, section 6), before its
+ * The system prompt of the browser as it was first written, before its
  * ways of working were said as facts: what the comparison table gives.
  */
 const BROWSER_PROMPT =

@@ -1,7 +1,7 @@
 import { staticCurve } from "@animaquill/audio";
 
 /**
- * The picture of a compressor (audio-mixing.md 1.6): what comes out for what goes in, from −60 to
+ * The picture of a compressor: what comes out for what goes in, from −60 to
  * 0 dB each way, with its knee at the threshold, rounded as wide as the knee is; and what dragging
  * the knee or the line after it changes. Nothing here touches the DOM or the project.
  */

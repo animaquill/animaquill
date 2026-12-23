@@ -1,5 +1,5 @@
 {
-  "about": "Ripple edits (pro-editing P3a): closing a stretch that clips on other tracks are in moves nothing and says which clips and tracks; with rippleTracks only those tracks move, and sections and markers stay, since other tracks still have something after it. Extracting takes what is in a stretch away on all tracks and closes it.",
+  "about": "Ripple edits: closing a stretch that clips on other tracks are in moves nothing and says which clips and tracks; with rippleTracks only those tracks move, and sections and markers stay, since other tracks still have something after it. Extracting takes what is in a stretch away on all tracks and closes it.",
   "steps": [
     {
       "tool": "aq_timeline_read",

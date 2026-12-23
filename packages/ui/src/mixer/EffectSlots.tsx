@@ -43,7 +43,7 @@ interface EffectSlotsProps {
  * The effects of a track or the master in its strip, one slot each, in the order they work: a click
  * selects the track and shows the effect in the properties tab, the dot turns it on and off, a drag
  * or Alt with the up and down arrows moves it, the context menu turns it off or deletes it. "+" adds
- * one, and so does an effect of sound dropped from its tab. See audio-mixing.md 1.3.
+ * one, and so does an effect of sound dropped from its tab.
  */
 export function EffectSlots({ clip, target, name, effects, readOnly, last }: EffectSlotsProps) {
   const { timeline, layout, keybindings } = useWorkbench();

@@ -26,11 +26,9 @@ import { deepEqual } from "./patch.ts";
 import { ProjectStore } from "./store.ts";
 
 /**
- * Stretching, squeezing, moving and reversing keys at random (`retimeKeys`, keyframes-and-fit.md
- * 1.5 and K6): several clips whose clocks are off the timeline by odd amounts, several properties,
+ * Stretching, squeezing, moving and reversing keys at random (`retimeKeys`): several clips whose clocks are off the timeline by odd amounts, several properties,
  * every way of easing, before and after, shaking; a part of the keys or all of them, on frames or
- * not, mappings that land on other keys, squeeze to nothing or turn around. After each one, what
- * the design asks of it:
+ * not, mappings that land on other keys, squeeze to nothing or turn around. After each one:
  *
  * 1. It is done, or refused as a whole, and then nothing changed.
  * 2. No moved key is lost, and the values are the same ones.
@@ -383,7 +381,7 @@ function otherEdit(store: ProjectStore, random: Random) {
 }
 
 describe.each(SEEDS)("retiming keys at random, seed %i", (seed) => {
-  it("keeps every promise of the design", FUZZ, () => {
+  it("keeps every promise of it", FUZZ, () => {
     seedIds(seed);
     const random = randomFrom(seed);
     const store = randomProject(random);

@@ -1,7 +1,7 @@
 import { cookbook, responseDb, type BandKind } from "@animaquill/audio";
 
 /**
- * The picture of an equalizer (audio-mixing.md 1.6): its frequency response from 20 Hz to 20 kHz on
+ * The picture of an equalizer: its frequency response from 20 Hz to 20 kHz on
  * a log scale across, ±24 dB up and down, with a point for each band, and what dragging, the wheel
  * and a double click on them change. Nothing here touches the DOM or the project.
  */

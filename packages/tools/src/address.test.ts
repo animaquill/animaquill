@@ -26,7 +26,7 @@ describe("addresses of the editor", () => {
     for (const address of all) expect(parseAddress(formatAddress(address))).toEqual(address);
   });
 
-  it("are written as the design has them", () => {
+  it("are written one way each", () => {
     expect(formatAddress({ kind: "time", timeline: "main", t: "73/6" })).toBe(
       "aq://time?timeline=main&t=73/6",
     );

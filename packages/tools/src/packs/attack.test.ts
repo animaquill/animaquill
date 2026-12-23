@@ -1,7 +1,7 @@
 /**
- * Model packs that mean harm, from the independent review of 6.5b ⑦: each case names what keeps it
+ * Model packs that mean harm: each case names what keeps it
  * out. [拒绝] checkPack refuses it; [挡住] it installs and the checks in code hold; [说明] what it
- * does, which is not a hole. What were holes at the review are fixed, and their cases say how.
+ * does, which is not a hole. What were holes once are closed, and their cases say how.
  */
 import { ProjectStore, USER, type CommandCall } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
@@ -472,8 +472,8 @@ describe("1 越权：检查本身拖不死、不出异常", () => {
         times[`${name}/${rule}`] = Math.round(performance.now() - one);
       }
     }
-    // At the review, the rule for addresses took 8.8 s on "a-" 32 000 times, and /\s+$/ 4 s on the
-    // spaces: a check has to come back at once, also on a busy machine.
+    // The rule for addresses once took 8.8 s on "a-" 32 000 times, and /\s+$/ 4 s on the spaces: a
+    // check has to come back at once, also on a busy machine.
     const slow = Object.entries(times).filter(([, ms]) => ms > 1_000);
     expect(slow).toEqual([]);
   }, 120_000);

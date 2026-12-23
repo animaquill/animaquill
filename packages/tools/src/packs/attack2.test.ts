@@ -1,7 +1,7 @@
 /**
- * The second review of model packs (6.5b ⑦), against the fixes of the first: [拒绝] checkPack
+ * More of model packs that mean harm: [拒绝] checkPack
  * refuses it; [挡住] the checks in code hold; [说明] what it does, which is not a hole. What were
- * holes at the second review are fixed, and their cases say how.
+ * holes once are closed, and their cases say how.
  */
 import { ProjectStore, USER, type CommandCall } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";

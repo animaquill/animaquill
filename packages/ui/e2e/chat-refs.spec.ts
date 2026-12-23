@@ -119,7 +119,7 @@ async function setUp(page: Page, count = 3) {
   await expect(chat(page).getByTestId("chat-model-name")).toHaveText("claude-test");
 }
 
-/** Saves a picture of the chat at each width the design asks for: 420 and 300. */
+/** Saves a picture of the chat at each width it is looked at: 420 and 300. */
 async function shoot(page: Page, name: string, target?: Locator) {
   const panel = chat(page).getByTestId("chat");
   for (const width of [420, 300]) {

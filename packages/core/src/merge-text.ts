@@ -51,10 +51,10 @@ const MOST_EDITS = 20_000;
  * How many steps telling two texts apart may take: some hundreds of milliseconds. Steps rather than
  * time, so that the same texts always come out the same, on any machine.
  */
-const MOST_WORK = 20_000_000;
+export const MOST_WORK = 20_000_000;
 
 /** What is left of `MOST_WORK` for one look at two texts. */
-interface Work {
+export interface Work {
   left: number;
 }
 
@@ -176,9 +176,14 @@ function matchRange(
  *
  * A line that only one of the two has can never stay, so those are left out before looking, as GNU
  * diff does: what a formatter changed all over a file is mostly such lines, and what is left then is
- * close to the same on both sides, which is quick to go through.
+ * close to the same on both sides, which is quick to go through. `work` is what looking may take, and
+ * then has what was left of it.
  */
-export function matchLines(a: readonly number[], b: readonly number[]): Int32Array {
+export function matchLines(
+  a: readonly number[],
+  b: readonly number[],
+  work: Work = { left: MOST_WORK },
+): Int32Array {
   const match = new Int32Array(a.length).fill(-1);
   const inA = new Set(a);
   const inB = new Set(b);
@@ -193,7 +198,7 @@ export function matchLines(a: readonly number[], b: readonly number[]): Int32Arr
     0,
     keptB.length,
     shorter,
-    { left: MOST_WORK },
+    work,
   );
   shorter.forEach((at, index) => {
     if (at >= 0) match[keptA[index] as number] = keptB[at] as number;

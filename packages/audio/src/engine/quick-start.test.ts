@@ -7,7 +7,7 @@ import { chunksOf, planOf, sound, storeOf, track } from "./test-support.ts";
 
 /**
  * Playing from the middle of a project where only the safe limiter of the master remembers
- * anything (audio-mixing.md 4.2): sound at once, with a cold limiter, and the limiter that the
+ * anything: sound at once, with a cold limiter, and the limiter that the
  * export has there takes over once it is worked out on the side.
  */
 

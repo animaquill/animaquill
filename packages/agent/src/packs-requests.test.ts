@@ -1,5 +1,5 @@
 /**
- * What goes out against what the settings show of it, from the second review of model packs: the
+ * What goes out against what the settings show of it: the
  * full text of a pack and the requests, word for word; the ids of calls replayed to another
  * service; reasoning "off". Fetch is stubbed: no service is called.
  */

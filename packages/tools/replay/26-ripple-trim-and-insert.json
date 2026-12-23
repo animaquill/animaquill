@@ -1,5 +1,5 @@
 {
-  "about": "Ripple trims and inserting (pro-editing P3b): a ripple trim that would take time out where clips on other tracks are moves nothing and names them; with rippleTracks only those tracks move. Inserting a clip pushes everything after it on all tracks, cuts what is across the moment, and makes the section there longer.",
+  "about": "Ripple trims and inserting: a ripple trim that would take time out where clips on other tracks are moves nothing and names them; with rippleTracks only those tracks move. Inserting a clip pushes everything after it on all tracks, cuts what is across the moment, and makes the section there longer.",
   "steps": [
     {
       "tool": "aq_timeline_read",

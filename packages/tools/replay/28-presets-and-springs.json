@@ -1,5 +1,5 @@
 {
-  "about": "Easing presets and springs (keyframes K3): setInterp writes a preset and a spring as the format has them; a name that is not a preset and steps without steps fail and write nothing.",
+  "about": "Easing presets and springs: setInterp writes a preset and a spring as the format has them; a name that is not a preset and steps without steps fail and write nothing.",
   "steps": [
     {
       "tool": "aq_timeline_read",

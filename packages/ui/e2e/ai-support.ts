@@ -252,7 +252,7 @@ export async function noAutoTitle(page: Page) {
 }
 
 /**
- * Opens the work of every turn in the chat that is folded (chat-panel.md 5.2), to see its steps:
+ * Opens the work of every turn in the chat that is folded, to see its steps:
  * each turn's line, as people click it.
  */
 export async function openWork(chat: Locator): Promise<void> {

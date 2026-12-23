@@ -25,7 +25,7 @@ import { setup } from "./test-support.ts";
 import { MASTER_CLIP, withTrackClips } from "./track-clip.ts";
 
 /**
- * Effects of sound in the interface (audio-mixing.md 1.3, 1.6): put on tracks and the master from
+ * Effects of sound in the interface: put on tracks and the master from
  * the tab and the mixer, moved and turned off there, their parameters written as the graphs write
  * them, each in one step.
  */

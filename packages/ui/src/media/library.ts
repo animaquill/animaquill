@@ -140,7 +140,7 @@ const failureOf = (error: unknown): CopyFailure => {
 
 /**
  * From this size on, people are asked before a file gets copied into a project folder: it takes as
- * much room again, which putting it into the folder first would not. See the design, 5.
+ * much room again, which putting it into the folder first would not.
  */
 export const ASK_BEFORE_COPYING_BYTES = 1024 ** 3;
 

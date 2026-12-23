@@ -1,5 +1,5 @@
 {
-  "about": "Before, after and shaking (keyframes K4): setExtend makes a turn go on after its last key, setNoise shakes a property without keys from a key at the first frame of the clip and the change line gives the seed; continue on what is no number, and shaking a choice, fail and write nothing.",
+  "about": "Before, after and shaking: setExtend makes a turn go on after its last key, setNoise shakes a property without keys from a key at the first frame of the clip and the change line gives the seed; continue on what is no number, and shaking a choice, fail and write nothing.",
   "steps": [
     {
       "tool": "aq_timeline_read",

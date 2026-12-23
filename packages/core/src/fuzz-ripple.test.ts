@@ -40,8 +40,7 @@ import { ProjectStore, USER, type CommandCall } from "./store.ts";
 /**
  * Ripple edits at random on timelines of every sort: several tracks of pictures and sounds,
  * linked groups, joins, transitions, keyframes, sections and markers, sounds that already overlap,
- * and tracks that take no part. After each edit, what the design asks of them (pro-editing.md,
- * P3a): it is all or nothing; no new overlaps; no clip gets lost, and each part shows what it did;
+ * and tracks that take no part. After each edit: it is all or nothing; no new overlaps; no clip gets lost, and each part shows what it did;
  * linked clips stay in step; tracks that take no part stay as they were, to the letter; clips keep
  * their order; sections and markers move by what was taken out; notes stay with what they are about; joins either still join or are
  * said to be gone; properties and keyframes stay; undo and redo give back exactly what was there.
@@ -742,7 +741,7 @@ function checkTexts(before: TimelineState, after: TimelineState): void {
   for (const text of now) expect(was.has(text), text).toBe(true);
 }
 
-/** Checks one ripple edit that went through against what the design asks of it. */
+/** Checks one ripple edit that went through against what is asked of all of them. */
 function checkEdit(step: Step, before: TimelineState, after: TimelineState, result: any): void {
   const params = step.call.params as any;
   const tracks: readonly string[] | undefined =

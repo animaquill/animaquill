@@ -7,7 +7,7 @@ import { importFolder } from "./scene-support.ts";
 import { chooseLayout, content, expect, test, showTab } from "./support.ts";
 
 /**
- * Effects of sound in the interface (audio-mixing.md 1.3, 1.6): the tab of sound effects, the
+ * Effects of sound in the interface: the tab of sound effects, the
  * slots of the mixer, the graphs of the equalizer and the compressor and the rooms of the reverb in
  * the properties tab, each change one step that undo takes back.
  */

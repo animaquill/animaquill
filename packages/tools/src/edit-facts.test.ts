@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toolsOn } from "./test-support.ts";
 
 /**
- * What aq_edit refuses and says where a model goes wrong without an error otherwise: from the
- * review of 6.5b ⑥ (M1, M2, S2–S7).
+ * What aq_edit refuses and says where a model goes wrong without an error otherwise.
  */
 
 describe("aq_edit", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { randomFrom, type Random } from "./fuzz-support.ts";
-import { linesOf, matchLines, mergeText, type MergedText } from "./merge-text.ts";
+import { linesOf, matchLines, MOST_WORK, mergeText, type MergedText } from "./merge-text.ts";
 
 const text = (...lines: string[]) => lines.map((line) => `${line}\n`).join("");
 
@@ -89,9 +89,11 @@ describe("matching lines", () => {
     const random = randomFrom(3);
     const a = Array.from({ length: 60_000 }, (_, index) => index);
     const b = a.toSorted(() => random.int(3) - 1);
-    const started = performance.now();
-    const match = matchLines(a, b);
-    expect(performance.now() - started).toBeLessThan(5000);
+    // Counted in steps, which come out the same on any machine, however busy.
+    const work = { left: MOST_WORK };
+    const match = matchLines(a, b, work);
+    expect(work.left).toBeLessThan(0);
+    expect(work.left).toBeGreaterThan(-MOST_WORK / 100);
     expect(match.filter((j) => j >= 0).length).toBeLessThan(a.length / 2);
   });
 });

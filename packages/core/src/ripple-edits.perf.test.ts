@@ -42,7 +42,7 @@ function longTimeline(): ProjectStore {
 
 /**
  * A ripple edit near the start, or inserting there, moves nearly every clip of the timeline, which is what moving all
- * of them with `clip.move` takes: it has to stay in that league (pro-editing.md, rule 10), and not
+ * of them with `clip.move` takes: it has to stay in that league, and not
  * look at every clip again for each one.
  */
 describe("ripple edits", () => {

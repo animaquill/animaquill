@@ -195,7 +195,7 @@ describe("the pan", () => {
 
 describe("what keys go on to past what the format takes", () => {
   it("is no louder than +24 dB and no further than all the way to a side", () => {
-    // 0 dB at 0 s rising to 24 dB at 10 ms, going on at 2400 dB a second (review of M2, R1).
+    // 0 dB at 0 s rising to 24 dB at 10 ms, going on at 2400 dB a second.
     const volume = curve({
       keys: [
         { time: "0", value: 0 },

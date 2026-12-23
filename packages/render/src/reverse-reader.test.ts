@@ -144,7 +144,7 @@ class FakeVideo implements ReverseSource<Handle> {
 const readerOf = (video: FakeVideo, budget: FrameBudget) =>
   new ReverseReader(video, video.copy, budget, SIZE);
 
-/** What the formula of the design says a frame costs, or once where a block holds all of them. */
+/** What a frame should cost by the formula, or once where a block holds all of them. */
 const costOf = (gop: number, block: number) => Math.max((gop / block + 1) / 2, 1);
 
 describe("reading a video backwards", () => {

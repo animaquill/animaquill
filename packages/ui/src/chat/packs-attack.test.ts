@@ -1,7 +1,7 @@
 /**
- * Model packs that mean harm, from the independent review of 6.5b ⑦: where packs come from, how
+ * Model packs that mean harm: where packs come from, how
  * they are kept and updated. [挡住] what keeps it out; [说明] what it does, which is not a hole.
- * What were holes at the review are fixed, and their cases say how.
+ * What were holes once are closed, and their cases say how.
  */
 import type { SettingsStore } from "@animaquill/host";
 import { checkPack, filesNamedIn, type ModelPack } from "@animaquill/tools";

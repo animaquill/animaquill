@@ -464,7 +464,7 @@ test("a pack's details, all a model gets with it, and two packs side by side", a
   await viewer.screenshot(shot("viewer-compare.png"));
 });
 
-const CM4 = (name: string) => ({ path: test.info().outputPath(`cm4-${name}.png`) });
+const picture = (name: string) => ({ path: test.info().outputPath(`${name}.png`) });
 
 /** The chat this wide, for what shows there as people with a narrow chat see it. */
 async function chatWidth(page: Page, width: number) {
@@ -622,7 +622,7 @@ test("in the bubble only models; a model's packs are chosen in the information o
   await expect(compare.getByTestId("pack-compare-call")).toContainText(
     "单次回答最多输出（token）：128000 → 16000",
   );
-  await viewer.screenshot(CM4("compare-narrow-420"));
+  await viewer.screenshot(picture("compare-narrow-420"));
   await viewer.getByTestId("pack-viewer-back").click();
   await expect(viewer).toHaveCount(0);
 

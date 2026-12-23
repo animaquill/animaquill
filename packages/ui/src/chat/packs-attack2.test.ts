@@ -1,6 +1,5 @@
 /**
- * The second review of model packs (6.5b ⑦): marks for blank in the install dialog, labels (since
- * 2026-11-15 "名字(来源)"), the hidden pack to compare with. What were holes at the second review are fixed, and their cases say
+ * More of model packs that mean harm: marks for blank in the install dialog, labels ("名字(来源)"), the hidden pack to compare with. What were holes once are closed, and their cases say
  * how.
  */
 import { builtinPacks, checkPack, type ModelPack } from "@animaquill/tools";

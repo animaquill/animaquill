@@ -62,7 +62,7 @@ export function ToolRow({
   const held = why !== undefined;
   const code = result && !result.ok && !held ? toolErrorCode(result) : undefined;
   const changedWhileAsked = result?.data?.changedWhileAsked === true;
-  // Not open by itself where it failed: AI mostly reads again and goes on (chat-panel.md 5.3).
+  // Not open by itself where it failed: AI mostly reads again and goes on.
   const [open, setOpen] = useOpened(call.id, false);
   const now = useNow(running !== undefined);
   // To another conversation: by its name, as the result says it, else as AI wrote it.

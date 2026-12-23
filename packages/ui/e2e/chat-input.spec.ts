@@ -66,7 +66,7 @@ async function send(page: Page, text: string) {
   await box(page).press("Enter");
 }
 
-/** Saves a picture of the chat at each width the design asks for. */
+/** Saves a picture of the chat at each width it is looked at. */
 async function shoot(page: Page, name: string, target = chat(page).getByTestId("chat")) {
   const panel = chat(page).getByTestId("chat");
   for (const width of WIDTHS) {

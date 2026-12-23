@@ -1,5 +1,5 @@
 {
-  "about": "The order of tracks, as aq_edit says it (review of 6.5b ⑥, M1): before puts a track right behind another, which covers it; without before it goes in front of all. The timeline reads the order back from the back of the picture forward.",
+  "about": "The order of tracks, as aq_edit says it: before puts a track right behind another, which covers it; without before it goes in front of all. The timeline reads the order back from the back of the picture forward.",
   "steps": [
     {
       "tool": "aq_timeline_read",

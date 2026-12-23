@@ -1,5 +1,5 @@
 {
-  "about": "Stretching and reversing keys (keyframes K6): retimeKeys stretches three keys to twice as long on frames and the key where the last one lands gives way, which the result says; reversing them in place plays the bounce backwards; a stretch from one moment and two keys on one frame fail and write nothing.",
+  "about": "Stretching and reversing keys: retimeKeys stretches three keys to twice as long on frames and the key where the last one lands gives way, which the result says; reversing them in place plays the bounce backwards; a stretch from one moment and two keys on one frame fail and write nothing.",
   "steps": [
     {
       "tool": "aq_timeline_read",

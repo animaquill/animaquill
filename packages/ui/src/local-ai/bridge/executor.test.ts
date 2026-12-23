@@ -240,7 +240,7 @@ describe("the calls of AI tools in the editor", () => {
   });
 });
 
-describe("what review O5a found", () => {
+describe("batches and windows that could be taken for one another", () => {
   it("never makes a later batch one of before: after the relay changed, or a reload", async () => {
     const store = openUnlocked();
     const first = executorOn(store);

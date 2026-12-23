@@ -2740,7 +2740,7 @@ export const OPERATIONS = [
   }),
 ] as const satisfies readonly Operation[];
 
-/** Every operation, by the name it had first. Kept until the tools of 6.5b are all in. */
+/** Every operation, by the name it had first. */
 export const COMMANDS: readonly Operation[] = OPERATIONS;
 
 export type OperationName = (typeof OPERATIONS)[number]["name"];

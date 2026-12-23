@@ -7,7 +7,7 @@ import { MIX_RATE } from "./resample.ts";
 import type { SampleStore } from "./samples.ts";
 import { chunksOf, planOf, sound, storeOf, track } from "./test-support.ts";
 
-/** The effects of sound and the master in the engine (audio-mixing.md 2.1, 2.4, 2.5 and 4.2). */
+/** The effects of sound and the master in the engine. */
 
 type Stores = Record<string, SampleStore>;
 

@@ -24,7 +24,7 @@ const column = (...children: (readonly [number, LayoutNode])[]): LayoutNode => (
   children,
 });
 
-/** "soon" is in the design of the first layout, but not ready yet. */
+/** "soon" is in the first layout, but there is no such panel, as where a host left its own out. */
 const PRESETS: LayoutPreset[] = [
   { id: "edit", title: () => "edit", layout: tabs("timeline", "soon") },
   { id: "animate", title: () => "animate", layout: tabs("keyframes") },

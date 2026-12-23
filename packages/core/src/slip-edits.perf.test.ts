@@ -44,7 +44,7 @@ function longTimeline(): ProjectStore {
 /**
  * Slip, slide and roll look at the clips of the tracks they change once, with what is next to
  * them by the moment: of one clip or of every other one, they stay in the league of moving
- * clips with `clip.move` (pro-editing.md, rule 10).
+ * clips with `clip.move`.
  */
 describe("slip, slide and roll", () => {
   it("on 5000 clips take about as long as moving them", { timeout: 60_000 }, () => {

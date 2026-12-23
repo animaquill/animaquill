@@ -6,10 +6,9 @@ import { MIX_RATE } from "./resample.ts";
 import { chunksOf, sound, storeOf, track } from "./test-support.ts";
 
 /**
- * How fast the engine runs with effects (audio-mixing.md 4.5). The design aims at a big project's
- * second of sound in 150 ms and the preroll of a typical one in 40 ms on the test machine, which
- * plain TypeScript does not get to yet (about 190 ms and 180 ms there, 2026-11-18): the hot loops
- * go into WebAssembly for that, as 4.5 says. Until then these hold what effects cost against the
+ * How fast the engine runs with effects. The aim is a big project's second of sound in 150 ms and
+ * the preroll of a typical one in 40 ms on the test machine, which plain TypeScript does not get to
+ * (about 190 ms and 180 ms there, 2026-11-18): that takes the hot loops in WebAssembly. These hold what effects cost against the
  * same tracks without them, on whatever machine, so that it gets no slower unnoticed.
  */
 

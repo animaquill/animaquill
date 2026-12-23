@@ -2100,7 +2100,7 @@ describe("messages between conversations", () => {
   });
 });
 
-describe("messages between conversations, held to what people want (the security review of ⑥b)", () => {
+describe("messages between conversations, held to what people want", () => {
   const entriesOf = (chat: ChatSession, id: string) =>
     chat.conversationOf(id)?.getSnapshot().entries ?? [];
   const mcp = (chat: ChatSession) => chat.agentsFor("mcp:s1", () => "Claude Code");

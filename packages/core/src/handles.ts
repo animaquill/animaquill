@@ -144,7 +144,7 @@ function pointOf(value: unknown, reach: number): HandlePoint | undefined {
 const isRadius = (value: unknown, reach: number): value is number =>
   isPlace(value, reach) && value > 0;
 
-/** Kinds that are part of the design but do not work yet. They are said to be missing, not wrong. */
+/** Kinds that are kept for later: what uses them hears that they do not work, not that they are wrong. */
 const LATER = new Set(["custom", "move3d", "rotate3d"]);
 
 type Report = (code: HandleProblemCode, target?: string) => void;

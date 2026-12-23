@@ -30,8 +30,7 @@ import { ProjectStore, type CommandCall } from "./store.ts";
 /**
  * Slip, slide and roll at random on timelines of every sort: several tracks of pictures and sounds
  * of media that ends, colours, linked groups with sounds longer or shorter than their pictures,
- * joins, transitions, keyframes, sounds that already overlap. After each edit, what the design
- * asks of them (pro-editing.md, P5): it is all or nothing; no clip shares more time with another
+ * joins, transitions, keyframes, sounds that already overlap. After each edit: it is all or nothing; no clip shares more time with another
  * than it did; no clip gets lost; what the edit is not about stays as it was, to the letter; a
  * slip keeps where clips are and how long, and moves what they show; a slide moves clips as they
  * are, and their neighbours cover what they did together; a roll keeps the two sides as long
