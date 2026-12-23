@@ -93,6 +93,18 @@ describe("a sound backwards", () => {
     for (const { from, to } of reads) expect(to - from).toBeLessThanOrEqual(2);
   });
 
+  it("ends at the start of the sound, however far somebody reads", async () => {
+    const { reader, reads } = counting(10);
+    let frames = 0;
+    for await (const { channels } of backwards(reader, 5).read(0, Number.POSITIVE_INFINITY)) {
+      frames += channels[0]?.length ?? 0;
+    }
+    expect(frames).toBe(5 * RATE);
+    expect(reads.map(({ from }) => from)).toEqual([4, 2, 0]);
+    for await (const chunk of backwards(reader, 5).read(6, 900)) expect(chunk).toBeUndefined();
+    expect(reads).toHaveLength(3);
+  });
+
   it("has a key of its own", () => {
     const { reader } = counting(1);
     const keys = [reader, backwards(reader), backwards(reader, 2), backwards(backwards(reader))];

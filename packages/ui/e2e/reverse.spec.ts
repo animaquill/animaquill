@@ -156,6 +156,12 @@ for (const [name, rate] of [
   ["sweep-aac.m4a", 48_000],
   ["sweep-opus.ogg", 48_000],
   ["sweep.flac", 44_100],
+  // These count from where the decoder starts, or in milliseconds, or both: see `engine/place.ts`.
+  ["sweep-vorbis.ogg", 44_100],
+  ["sweep-vorbis.webm", 48_000],
+  ["sweep-opus.webm", 48_000],
+  ["sweep-aac.mkv", 48_000],
+  ["sweep-flac.mkv", 44_100],
 ] as const) {
   test(`gives the samples of ${name} backwards`, async ({ page }) => {
     await open(page, name, new URL("./fixtures/", import.meta.url));
@@ -170,5 +176,7 @@ for (const [name, rate] of [
     expect(compared.given).toBeGreaterThan(compared.count * 0.98);
     // Where a block starts in the file, the decoder starts: that must not be heard.
     expect(compared.largest).toBeLessThan(1e-4);
+    // Some values of AAC depend on more than the packet before. Out of place it is a hundred times as much.
+    expect(compared.middle).toBeLessThan(1e-3);
   });
 }

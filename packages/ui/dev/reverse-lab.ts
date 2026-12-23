@@ -219,7 +219,10 @@ async function samplesOf(chunks: AsyncIterable<DecodedChunk>, count: number) {
   return { samples, given };
 }
 
-/** A sound read backwards, against the same one read in one go and turned around. */
+/**
+ * A sound read backwards, against the same one read in one go and turned around. `middle` is how far
+ * the samples of reads that start somewhere in it are off.
+ */
 export async function compareSound(file: Blob, rate: number, seconds: number) {
   const count = Math.round(seconds * rate);
   const reader = {
@@ -234,5 +237,16 @@ export async function compareSound(file: Blob, rate: number, seconds: number) {
     largest = Math.max(largest, Math.abs(value - (turned.samples[count - 1 - index] ?? 0)));
     peak = Math.max(peak, Math.abs(value));
   }
-  return { largest, peak, given: turned.given, count };
+  let middle = 0;
+  for (const from of [0.05, 0.4, 1.23, 2, 3.7, 5.01]) {
+    const first = Math.round(from * rate);
+    for await (const { start, channels } of reader.read(from, from + 0.5)) {
+      for (const [index, value] of (channels[0] as Float32Array).entries()) {
+        const at = start + index;
+        if (at < first || at >= Math.min(first + rate / 2, count)) continue;
+        middle = Math.max(middle, Math.abs(value - (straight.samples[at] ?? 0)));
+      }
+    }
+  }
+  return { largest, middle, peak, given: turned.given, count };
 }

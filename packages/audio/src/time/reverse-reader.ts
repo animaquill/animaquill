@@ -28,6 +28,8 @@ function turned(chunk: DecodedChunk, from: number, to: number, pivot: number): D
  *
  * Decoders only go forwards, so it reads blocks from the end, and hands each out turned around. The
  * blocks lie on whole seconds of the sound itself: where a read starts changes none of its samples.
+ * For that, the reader has to have each sample at the same place however it gets there, see
+ * `engine/place.ts` for files.
  */
 export function backwards(source: SoundReader, moment = 0): SoundReader {
   return {
@@ -39,7 +41,8 @@ export function backwards(source: SoundReader, moment = 0): SoundReader {
       for (let block = Math.ceil(top / BLOCK_SECONDS) - 1; ; block -= 1) {
         const begin = block * BLOCK_SECONDS;
         const end = begin + BLOCK_SECONDS;
-        if (end <= bottom) return;
+        // Before its start the sound has nothing, however far somebody reads.
+        if (end <= Math.max(bottom, 0)) return;
         const parts: DecodedChunk[] = [];
         for await (const chunk of source.read(Math.max(begin, bottom), Math.min(end, top))) {
           const { start, rate, channels } = chunk;
