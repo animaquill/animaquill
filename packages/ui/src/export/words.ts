@@ -1,13 +1,9 @@
-import {
-  entryOf,
-  type ClipState,
-  type ProjectState,
-  type TransitionNotDone,
-} from "@animaquill/core";
+import { type ClipState, type ProjectState, type TransitionNotDone } from "@animaquill/core";
 import type { StillFailure } from "@animaquill/render";
 import type { TFunction } from "i18next";
 import type { SoundFailure } from "../media/sounds.ts";
-import { describeStatus, sceneClipName } from "../preview/problems.ts";
+import { describeStatus } from "../preview/problems.ts";
+import { clipName } from "../properties/names.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 
 /**
@@ -39,11 +35,7 @@ function nameOf(
 ): string {
   const assets = file === undefined ? [] : Object.values(state.assets ?? {});
   const asset = assets.find(({ hash }) => hash === file);
-  if (clip?.source.kind === "sound") {
-    const sound = entryOf(state.sounds, clip.source.sound as string);
-    return clip.name ?? sound?.name ?? t("timeline.kind.sound");
-  }
-  return clip?.name ?? asset?.name ?? sceneClipName(clip, state, t);
+  return clip ? clipName(t, state, clip) : (asset?.name ?? t("timeline.kind.scene"));
 }
 
 /** What people get told about why there is no picture. */

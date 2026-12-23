@@ -70,8 +70,8 @@
       "expect": {
         "ok": true,
         "lines": [
-          "clip_logo: duration 7.5→2.5",
-          "clip_card: start 25→23",
+          "clip_logo \"logo.svg\": duration 7.5→2.5",
+          "clip_card \"标题卡\": start 25→23",
           "section_body \"讲解\": duration 20→18"
         ]
       }

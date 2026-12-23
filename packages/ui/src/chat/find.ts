@@ -1,8 +1,7 @@
-import { entryOf, sourceResourceOf, type ClipState, type ProjectState } from "@animaquill/core";
+import { entryOf, type ProjectState } from "@animaquill/core";
 import { formatAddress } from "@animaquill/tools";
 import type { TFunction } from "i18next";
-import { textOf } from "../properties/names.ts";
-import { changeName } from "./objectName.ts";
+import { clipName } from "../properties/names.ts";
 import { shortName, type ChatRef } from "./refs.ts";
 
 /**
@@ -72,33 +71,8 @@ export function clipLabelOf(
     });
   }
   // Its name, else the name of what it shows, else what kind it is: never a number of its own.
-  const kind = clip?.source.kind ?? "";
-  const shows =
-    clip && sourceResourceOf(clip.source)
-      ? changeName(t, { kind: "clip", id, timeline }, state)
-      : undefined;
-  const name = clip?.name || shows || textOf(t, `timeline.kind.${kind}`, kind || id);
+  const name = clip ? clipName(t, state, clip) : id;
   return t("chat.refs.clip", { name: shortName(name), interpolation: { escapeValue: false } });
-}
-
-/**
- * The name `@` finds a clip by: its own, the words of a caption, the name of what it shows, else
- * what kind it is. Cheap, for every clip of a big project: the label of a block is only made for
- * those that show.
- */
-function clipName(t: TFunction, state: ProjectState, clip: ClipState): string {
-  if (clip.name) return clip.name;
-  if (clip.source.kind === "caption") return String(clip.source.text ?? "");
-  const source = sourceResourceOf(clip.source);
-  const resource =
-    source?.kind === "asset"
-      ? entryOf(state.assets, source.id)
-      : source?.kind === "scene"
-        ? entryOf(state.scenes, source.id)
-        : source?.kind === "sound"
-          ? entryOf(state.sounds, source.id)
-          : undefined;
-  return resource?.name || textOf(t, `timeline.kind.${clip.source.kind}`, clip.source.kind);
 }
 
 export interface FindOptions {

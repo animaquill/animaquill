@@ -262,7 +262,7 @@ export function changeLine(state: ProjectState, change: ObjectChange): string {
   if (change.change === "added" && change.kind === "clip") {
     const timeline = entryOf(state.timelines, change.timeline ?? "");
     const clip = timeline && entryOf(timeline.clips, change.id);
-    if (clip) return `${who}: added, ${clipLine(clip).slice(clip.id.length).trim()}`;
+    if (clip) return `${who}: added, ${clipLine(state, clip).slice(clip.id.length).trim()}`;
   }
   if (change.change !== "changed") return `${who}: ${change.change}`;
   const fields = (change.fields ?? []).map(({ path, before, after }) =>

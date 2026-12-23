@@ -56,6 +56,7 @@ export {
   type ToolsetOptions,
 } from "./toolset.ts";
 export { fileProblemLine, problemLines } from "./problems-en.ts";
+export type { TriedValue } from "./trying.ts";
 export * from "./packs/index.ts";
 export {
   LOOK_SIDES,

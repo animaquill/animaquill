@@ -476,6 +476,7 @@ export { emptiedTracks, keepsEmptyTrack, type Tidying, type TrackOf } from "./ti
 export type { PartSelection, UndoPart } from "./undo-parts.ts";
 export { pointingAt, type PointingAt } from "./references.ts";
 export type { Separable } from "./undo-units.ts";
+export { clipNameOf } from "./clip-name.ts";
 export { UNDO_FORMAT, isUndoRecord, type UndoRecord } from "./undo-record.ts";
 export type { Path } from "./structure.ts";
 export {

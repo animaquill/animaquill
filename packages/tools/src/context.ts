@@ -4,6 +4,8 @@ import {
   type ObjectRef,
   type ProjectState,
   type ProjectStore,
+  clipNameOf,
+  type ClipState,
 } from "@animaquill/core";
 import type { CallerState } from "./caller.ts";
 import type { DetailLimits } from "./packs/detail.ts";
@@ -28,12 +30,16 @@ export function quoted(name: string, max = MAX_NAME): string {
 export const named = (id: string, name: string | undefined): string =>
   name === undefined || name === "" ? id : `${id} ${quoted(name)}`;
 
+/** What a clip is called, as people see it: see `clipNameOf`. */
+const clipName = (state: ProjectState, clip: ClipState | undefined) =>
+  clip && clipNameOf(state, clip);
+
 /** The name of an object in the project, where it has one. */
 export function nameOf(state: ProjectState, ref: ObjectRef): string | undefined {
   const timeline = ref.timeline === undefined ? undefined : entryOf(state.timelines, ref.timeline);
   switch (ref.kind) {
     case "clip":
-      return timeline && entryOf(timeline.clips, ref.id)?.name;
+      return clipName(state, timeline && entryOf(timeline.clips, ref.id));
     case "track":
       return timeline && entryOf(timeline.tracks, ref.id)?.name;
     case "section":

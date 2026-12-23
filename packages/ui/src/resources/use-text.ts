@@ -6,7 +6,7 @@ import {
 } from "@animaquill/core";
 import { parseTime, toSeconds } from "@animaquill/schema";
 import type { TFunction } from "i18next";
-import { textOf } from "../properties/names.ts";
+import { clipName } from "../properties/names.ts";
 
 /** What a track of the timeline is called, as its header says: its name, or "音频 2". */
 function trackNameOf(t: TFunction, timeline: TimelineState, id: string): string | undefined {
@@ -39,8 +39,7 @@ export function labelOfUse(t: TFunction, state: ProjectState, use: ResourceUse):
   if (mix !== undefined) return mix;
   const clip = use.clip === undefined ? undefined : timeline?.clips[use.clip];
   if (!clip) return t("library.uses.gone");
-  const kind = clip.source.kind;
-  const name = clip.name ?? textOf(t, `timeline.kind.${kind}`, kind);
+  const name = clipName(t, state, clip);
   let seconds = 0;
   try {
     seconds = toSeconds(parseTime(clip.start));

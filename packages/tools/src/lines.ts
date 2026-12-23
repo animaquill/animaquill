@@ -1,8 +1,10 @@
 import {
   clipEnd,
+  clipNameOf,
   effectsOf,
   placedSections,
   type ClipState,
+  type ProjectState,
   type TimelineState,
 } from "@animaquill/core";
 import { isAnimation, type Asset, type Transition } from "@animaquill/schema";
@@ -44,13 +46,14 @@ export function transitionText(transition: Partial<Transition> | undefined): str
   return `${String(transition.type)}(${transition.duration === undefined ? "?" : seconds(String(transition.duration))})`;
 }
 
-/** One clip, as timeline lists show it. */
-export function clipLine(clip: ClipState): string {
+/** One clip, as timeline lists show it, called what people see it called. Its words come later. */
+export function clipLine(state: ProjectState, clip: ClipState): string {
+  const words = typeof (clip.source as { readonly text?: unknown }).text === "string";
   const properties = Object.entries(clip.properties ?? {});
   const animated = properties.filter(([, value]) => isAnimation(value)).length;
   const effects = effectsOf(clip).map(({ id, type }) => (id === type ? type : `${id}:${type}`));
   const parts = [
-    named(clip.id, clip.name),
+    named(clip.id, clip.name || (words ? undefined : clipNameOf(state, clip))),
     `track=${clip.track}`,
     `${seconds(clip.start)}..${end(clip)}`,
     sourceText(clip.source),

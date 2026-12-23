@@ -485,7 +485,7 @@ describe("each message as a task of its own", () => {
     caller.beginAnswer();
     const next = await call("aq_project_status");
     expect(next.text).toMatch(
-      /others: since your last call the user undid your earlier changes of clip_logo "AI 改的" \(name AI 改的→none\)/,
+      /others: since your last call the user undid your earlier changes of clip_logo "logo.svg" \(name AI 改的→none\)/,
     );
     const again = await call("aq_edit", rename("clip_logo", "AI again"));
     expect(again.text).toContain(

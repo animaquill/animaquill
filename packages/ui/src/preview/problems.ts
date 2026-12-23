@@ -1,19 +1,18 @@
-import { entryOf, type ClipState, type ProjectState } from "@animaquill/core";
+import type { ClipState, ProjectState } from "@animaquill/core";
 import { LIBRARIES, THREE_ADDONS, builtInInstead, isMissingAddon } from "@animaquill/scene-kit";
 import type { SceneStatus } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import type { TFunction } from "i18next";
 import type zhCN from "../i18n/zh-CN.json";
+import { clipName } from "../properties/names.ts";
 
-/** What people call a clip with a scene: what they named it, or else what the scene is called. */
+/** What people call a clip with a scene, see `clipName`, also one that is gone. */
 export function sceneClipName(
   clip: ClipState | undefined,
   state: ProjectState | undefined,
   t: TFunction,
 ): string {
-  const scene = clip?.source.kind === "scene" ? (clip.source.scene as string) : undefined;
-  const known = scene === undefined ? undefined : entryOf(state?.scenes, scene);
-  return clip?.name ?? known?.name ?? t("timeline.kind.scene");
+  return clip ? clipName(t, state, clip) : t("timeline.kind.scene");
 }
 
 const fieldsOf = ({ message = "", file = "", line, target = "", code = "" }: SceneProblem) => ({

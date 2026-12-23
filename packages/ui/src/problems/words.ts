@@ -1,7 +1,8 @@
 import { entryOf, orderedTracks, type ProjectProblem, type ProjectState } from "@animaquill/core";
 import type { SceneProblem } from "@animaquill/scene";
 import type { TFunction } from "i18next";
-import { describeProblem, describeStatus, sceneClipName } from "../preview/problems.ts";
+import { describeProblem, describeStatus } from "../preview/problems.ts";
+import { clipName } from "../properties/names.ts";
 
 /** Text from a project is text, whatever it looks like. */
 const asText = { interpolation: { escapeValue: false } } as const;
@@ -25,9 +26,7 @@ export function originOf(
   if (subject.kind === "clip") {
     const clip = entryOf(timeline?.clips, subject.id);
     if (!clip) return subject.id;
-    if (clip.source.kind === "scene") return sceneClipName(clip, state, t);
-    const kind = clip.source.kind;
-    return clip.name ?? textOf(t, `timeline.kind.${kind}`, kind);
+    return clipName(t, state, clip);
   }
   if (subject.kind === "track") {
     const track = entryOf(timeline?.tracks, subject.id);

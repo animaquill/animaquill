@@ -122,7 +122,9 @@ describe("what goes with the next message", () => {
     expect(text).toContain(
       '- the conversation "字幕" changed clip_title "标题": properties.transform.y -300→-100',
     );
-    expect(text).toContain("- the user changed clip_logo: properties.transform.y -432→5");
+    expect(text).toContain(
+      '- the user changed clip_logo "logo.svg": properties.transform.y -432→5',
+    );
     expect(text).toContain("- another window changed clip_card");
   });
 

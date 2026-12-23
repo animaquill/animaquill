@@ -19,6 +19,7 @@ import {
   INSTRUCTIONS_FILE,
   MAX_PROJECT_NOTES,
   projectNotes,
+  clipNameOf,
 } from "@animaquill/core";
 import { Time, compare, parseTime } from "@animaquill/schema";
 import { z } from "zod";
@@ -38,6 +39,7 @@ import { PARAM } from "../texts/index.ts";
 import type { ToolDefinition } from "../tool.ts";
 import type { SelectionFacts, ToolResult } from "../types.ts";
 import { seconds, shownTimes } from "../times.ts";
+import { triedLines } from "../trying.ts";
 
 /** A hash of a text, to tell later whether a file changed since it was read. */
 export function textHash(text: string): string {
@@ -202,6 +204,7 @@ export const projectStatus: ToolDefinition<z.output<typeof StatusParams>> = {
       listLine("code files", code, call.limits.listed),
       `problems: ${errors} errors, ${warnings} warnings (aq_check_run lists them)`,
       ...notesLines(state),
+      ...triedLines(call, () => true),
     ]);
   },
 };
@@ -293,8 +296,9 @@ export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
         ...tailLines(state, id),
         sectionsLine(timeline),
         tracksLine(timeline),
+        ...triedLines(call, (tried) => tried.timeline === id),
       ],
-      items: clips.map(clipLine),
+      items: clips.map((clip) => clipLine(state, clip)),
       offset,
       limit,
       title: (first, last, total) => `clips ${first}-${last} of ${total}, by start:`,
@@ -408,7 +412,7 @@ function findAll(call: Call, id: string, only: string | undefined): readonly Fou
     const on = `timeline=${key}`;
     const clip = entryOf(each.clips, id);
     if (clip) {
-      const head = `clip ${named(id, clip.name)} ${on} track=${clip.track} ${seconds(clip.start)}..${seconds(safeEnd(clip))}`;
+      const head = `clip ${named(id, clipNameOf(state, clip))} ${on} track=${clip.track} ${seconds(clip.start)}..${seconds(safeEnd(clip))}`;
       found.push({ ref: { kind: "clip", id, timeline: key }, head, value: shownClip(clip), clip });
     }
     const track = entryOf(each.tracks, id);
@@ -625,6 +629,12 @@ export const objectRead: ToolDefinition<z.output<typeof ObjectParams>> = {
         if (each.clip?.source.kind === "scene" && args.fields === undefined) {
           lines.push(sceneProperties(call, state, each.clip));
         }
+        if (each.ref.kind === "clip") {
+          const { id: clip, timeline } = each.ref;
+          lines.push(
+            ...triedLines(call, (tried) => tried.clip === clip && tried.timeline === timeline),
+          );
+        }
         blocks.push({ ref: each.ref, lines, whole: shownWhole });
       }
     }
@@ -710,8 +720,8 @@ export const search: ToolDefinition<z.output<typeof SearchParams>> = {
         for (const clip of Object.values(timeline.clips).toSorted((a, b) =>
           compare(clipStart(a), clipStart(b)),
         )) {
-          if (!fits(clip.id, clip.name, sourceText(clip.source))) continue;
-          items.push(`clip ${on} ${clipLine(clip)}`);
+          if (!fits(clip.id, clipNameOf(state, clip), sourceText(clip.source))) continue;
+          items.push(`clip ${on} ${clipLine(state, clip)}`);
           refs[items.length - 1] = { kind: "clip", id: clip.id, timeline: id };
         }
       }
@@ -912,7 +922,7 @@ function selectionLines(call: Call, facts: SelectionFacts): string[] {
       continue;
     }
     if (room < 0) continue;
-    const line = clipLine(clip);
+    const line = clipLine(state, clip);
     room -= line.length + 3;
     if (room < 0) continue;
     clips.push(line);

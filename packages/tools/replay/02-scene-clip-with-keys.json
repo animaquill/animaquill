@@ -52,7 +52,7 @@
       },
       "expect": {
         "ok": true,
-        "lines": ["created: clip_card2 (operations[0])", "clip_card2: added"]
+        "lines": ["created: clip_card2 (operations[0])", "clip_card2 \"标题卡\": added"]
       }
     }
   ],

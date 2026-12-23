@@ -12,7 +12,7 @@
       "args": {
         "operations": [{ "op": "clip.slip", "timeline": "main", "clips": ["clip_bed"], "by": "2" }]
       },
-      "expect": { "ok": true, "lines": ["clip_bed: offset none→2"] }
+      "expect": { "ok": true, "lines": ["clip_bed \"loop.wav\": offset none→2"] }
     },
     {
       "tool": "aq_edit",

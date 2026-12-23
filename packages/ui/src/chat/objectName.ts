@@ -1,4 +1,4 @@
-import { entryOf, orderedTracks, sourceResourceOf, type ProjectState } from "@animaquill/core";
+import { clipNameOf, entryOf, orderedTracks, type ProjectState } from "@animaquill/core";
 import type { TFunction } from "i18next";
 import type { TurnChange } from "./summary.ts";
 
@@ -7,8 +7,8 @@ const asText = { interpolation: { escapeValue: false } } as const;
 
 /**
  * What people call an object a turn changed, as the editor calls it elsewhere: its name; for a clip
- * without one, the name of what it shows (the asset, scene or sound), else "片段" and its number on
- * its timeline; for a track without one, its kind and number. Never the inner id. Nothing where the
+ * without one, what `clipNameOf` calls it (its scene, file, sound or words), else "片段" and its
+ * number on its timeline; for a track without one, its kind and number. Never the inner id. Nothing where the
  * object is gone and the tool did not say its name. A file goes by its path in the project.
  */
 export function changeName(
@@ -26,17 +26,8 @@ export function changeName(
       const timeline = entryOf(state.timelines, id);
       const clip = entryOf(timeline?.clips, change.id);
       if (!timeline || !clip) continue;
-      if (clip.name) return clip.name;
-      const source = sourceResourceOf(clip.source);
-      const resource =
-        source?.kind === "asset"
-          ? entryOf(state.assets, source.id)
-          : source?.kind === "scene"
-            ? entryOf(state.scenes, source.id)
-            : source?.kind === "sound"
-              ? entryOf(state.sounds, source.id)
-              : undefined;
-      if (resource?.name) return resource.name;
+      const name = clipNameOf(state, clip);
+      if (name !== undefined) return name;
       const number = Object.keys(timeline.clips).indexOf(change.id) + 1;
       return `${t("chat.kinds.clip")} ${number}`;
     }
