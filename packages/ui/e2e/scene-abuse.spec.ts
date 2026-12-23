@@ -411,7 +411,8 @@ test.describe("a scene that hangs", () => {
     await expect.poll(() => sceneFrames(page).length, { timeout: 60000 }).toBe(0);
     await content(page, "preview").getByRole("button", { name: "重试" }).click();
     await expect(notice(page, "卡死了")).toHaveCount(0);
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    // It hangs again: by then the browser can still have the try before this one.
+    await expect.poll(frames).toBe(1);
     problems.splice(0);
   });
 });

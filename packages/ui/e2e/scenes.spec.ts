@@ -127,10 +127,15 @@ test.describe("a scene from the start", () => {
       await previewButton(page, "播放").click();
       await page.waitForTimeout(300);
       await goTo(page, "0:02/00");
-      await expect
-        .poll(async () => (await squareIsAt(page, 2)) || (await squareIsAt(page, 2.2)))
-        .toBe(true);
       await previewButton(page, "暂停").click();
+      // It played on from there for as long as that took: the square is where the time says.
+      const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+      const [, rest = ""] = (await time.innerText()).split("|")[0]?.trim().split(":") ?? [];
+      const [seconds = "0", frames = "0"] = rest.split("/");
+      const moment = Number(seconds) + Number(frames) / 30;
+      expect(moment).toBeGreaterThanOrEqual(2);
+      expect(moment).toBeLessThan(6);
+      await expect.poll(() => squareIsAt(page, moment)).toBe(true);
     });
 
     test("comes from another moment after a cut, on the clock of the clip", async ({ page }) => {

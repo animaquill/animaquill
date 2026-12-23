@@ -201,8 +201,9 @@ async function timelineColor(page: Page, x: number, y: number): Promise<readonly
   );
 }
 
-const violet = (color: readonly number[]) =>
-  color.length === 3 && (color[2] ?? 0) > 180 && (color[0] ?? 0) > 110 && (color[1] ?? 255) < 140;
+/** The colour of effects, `--aq-timeline-effect`: a violet, whose strength is up to the theme. */
+const violet = ([red = 0, green = 0, blue = 0]: readonly number[]) =>
+  blue - red > 12 && red - green > 6 && blue - green > 25;
 
 test("show on the clip as a band where they work, with their names, dimmed when off", async ({
   page,

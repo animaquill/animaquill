@@ -133,6 +133,7 @@ test.describe("the start page", () => {
       "移到分组…",
       "设置封面…",
       "另存一份…",
+      "不运行场景打开",
       "删除…",
     ]);
     await shot(page, "05-menu");

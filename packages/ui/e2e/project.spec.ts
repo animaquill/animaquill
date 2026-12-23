@@ -471,8 +471,8 @@ test.describe("when saving fails", () => {
     await renameWithoutSaving(page);
     const seen = new Promise<string>((resolve) => {
       page.once("dialog", (dialog) => {
-        resolve(dialog.type());
-        void dialog.dismiss();
+        // Answered before the test ends: the browser cannot close with it open.
+        void dialog.dismiss().then(() => resolve(dialog.type()));
       });
     });
     await page.close({ runBeforeUnload: true });
