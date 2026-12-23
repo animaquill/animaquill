@@ -52,10 +52,10 @@ import type { Tool } from "./types.ts";
  * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
  * yet, such as versions of clips, added note.add and note.answer, gave aq_render_frames motion and
  * safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and has it say
- * how the timeline played, found assets by their tags, says when tools are of use, how times are
- * given, and that AGENTS.md holds the notes of the project, and added aq_export, which exports the
- * video and looks it over. It took 79 330 (2026-12-23). It is a ceiling, so that the list does not
- * grow unnoticed.
+ * how the timeline played, found assets by their tags, gave scene.add template and params, says when
+ * tools are of use, how times are given, and that AGENTS.md holds the notes of the project, and added
+ * aq_export, which exports the video and looks it over. It took 79 322 (2026-12-23). It is a ceiling,
+ * so that the list does not grow unnoticed.
  */
 const MOST_CHARACTERS = 79_450;
 

@@ -194,7 +194,7 @@
  },
  {
   "name": "aq_guide",
-  "description": "The AnimaQuill manual: short pages on how the editor does things (topics \"howto/…\", such as \"howto/keyframes\", \"howto/times\" and \"howto/transitions\"), a reference page for every operation of aq_edit (topic \"ops/<operation>\", such as \"ops/property.edit\": parameters and the fields inside them, what it returns, its errors and examples), the types that operations share (topics \"types/…\", such as \"types/ClipSource\"), the project format (topics \"format/…\"), and how scene code talks to the editor (topics \"scene-runtime/…\"); the format and scene runtime pages are in Chinese. The pages are for the first time a task or an operation comes up in a conversation: a howto page shows the usual way of the task with examples that work, an ops page every field and error of the operation. Without arguments it gives the table of contents; topic gives one page; query searches the titles and text by keywords.",
+  "description": "The AnimaQuill manual: short pages on making a video (\"howto/start\", \"howto/scene-kit\", \"howto/templates\") and on how the editor does things (\"howto/keyframes\", \"howto/times\" and more), a reference page for every operation of aq_edit (\"ops/<operation>\": parameters, result, errors and examples), the types that operations share (\"types/…\"), the project format (\"format/…\", in Chinese), and how scene code talks to the editor (\"scene-runtime/…\"). The pages are for the first time a task or an operation comes up in a conversation: a howto page shows the usual way of the task with examples that work. Without arguments it gives the table of contents.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -545,12 +545,23 @@
           "additionalProperties": {
            "type": "string"
           }
+         },
+         "template": {
+          "description": "A ready scene, in place of manifest and files; see topic \"templates\".",
+          "type": "string",
+          "enum": [
+           "stat",
+           "title-hero"
+          ]
+         },
+         "params": {
+          "description": "Its words and colors, by id.",
+          "type": "object",
+          "additionalProperties": {}
          }
         },
         "required": [
-         "op",
-         "manifest",
-         "files"
+         "op"
         ],
         "additionalProperties": false
        },

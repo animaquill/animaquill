@@ -46,6 +46,15 @@ exports[`results > of aq_guide read as they did 2`] = `
 "rev <epoch>:0
 The manual of AnimaQuill. A topic is one page; topic "<topic>:2" is the next part of a long one; query searches titles and pages.
 
+Making a video and its scenes, from the first step to what makes it good:
+howto/start — start here: a video from nothing, a change, a cut of footage, another format, step by step
+howto/look — how to make it look good: hierarchy, color, space, one idea a scene, what people read
+howto/motion — how to make it move well: when things come, how long, eases, springs, holds, ways out
+howto/scene-kit (also aq/kit, howto/kit) — aq/kit: what a scene is written with: attributes for motion, calls, themes, layout, charts
+howto/templates (also templates) — scenes that are ready, with their params: stat, title-hero
+howto/cut-video — cutting footage: finding the cuts, closing gaps, cross-fades, a name over it, the end
+howto/portrait — upright and wide: 9:16 for phones, safe areas, what to change when the format changes
+
 How the editor does things (short pages):
 howto/batches — batches of aq_edit: ids of new objects, dry runs, what was read, and the errors any batch can give
 howto/times — times and frames: how times are written, and which clock each time is on
@@ -144,17 +153,17 @@ format/批注 — notes (批注)
 format/校验和问题 — checks and problems (校验和问题)
 format/导出和导入 — export and import (导出和导入)
 
-The scene runtime: what scene and sound code can use (in Chinese):
-scene-runtime/场景在哪里跑 — where scenes run (场景在哪里跑)
-scene-runtime/aq — the aq object of scene code (\`aq\`)
-scene-runtime/自带的库 — libraries that scenes import by name, and parts of three (自带的库)
-scene-runtime/canvas — canvases behind and in front of the page (canvas)
-scene-runtime/可以打关键帧的对象 — objects whose properties have keyframes: registering them (可以打关键帧的对象)
-scene-runtime/时间 — time in scene code (时间)
-scene-runtime/做不到确定的事 — what cannot be the same every time (做不到确定的事)
-scene-runtime/改了代码之后 — after code changes (改了代码之后)
-scene-runtime/限制 — limits (限制)
-scene-runtime/声音 — sound code (声音)"
+The scene runtime: what scene and sound code can use:
+scene-runtime/where-scenes-run — Where scenes run
+scene-runtime/aq — the aq object of scene code: frame, param, duration, asset, view
+scene-runtime/built-in-libraries — libraries that scenes import by name, and parts of three
+scene-runtime/canvas — canvases behind and in front of the page
+scene-runtime/objects-with-keyframes — params, elements and objects of code that have keyframes, and handles on the picture
+scene-runtime/time — which clocks follow the timeline, and going back
+scene-runtime/what-is-not-the-same-every-time — What is not the same every time
+scene-runtime/after-code-changes — After code changes
+scene-runtime/limits — Limits
+scene-runtime/sound — sound code"
 `;
 
 exports[`results > of aq_object_read read as they did 1`] = `
