@@ -130,6 +130,34 @@ test("a scene that runs goes on, and shows the same frame with fewer pixels", as
   expect(await scenesIn(page)).toEqual([{ ratio: 1, marked: true }]);
 });
 
+test("the picture stays in the middle before the editor has said where it goes", async ({
+  page,
+}) => {
+  await open(page);
+  await settledPicture(page, 1920);
+  const frame = await compositor(page);
+  const placeOf = () =>
+    frame.evaluate(() => {
+      const box = (document.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+      const left = box.x + box.width / 2 - innerWidth / 2;
+      const top = box.y + box.height / 2 - innerHeight / 2;
+      return { inner: innerWidth, width: box.width, off: Math.max(Math.abs(left), Math.abs(top)) };
+    });
+  const before = await placeOf();
+  expect(before.off).toBeLessThan(0.1);
+  // As while the edge of the panel moves: the frame has its new size, and the editor has not noticed.
+  await page.locator('iframe[data-compositor="preview"]').evaluate((element) => {
+    for (const name of ["clientWidth", "clientHeight"] as const) {
+      Object.defineProperty(element, name, { value: element[name] });
+    }
+  });
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await expect.poll(async () => (await placeOf()).inner).toBeLessThan(before.inner);
+  const { width, off } = await placeOf();
+  expect(width).toBeCloseTo(before.width);
+  expect(off).toBeLessThan(0.1);
+});
+
 test("code that loads again sees the size of the export at every quality", async ({ page }) => {
   await open(page);
   // The layout for code has the code next to the preview.

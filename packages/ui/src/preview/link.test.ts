@@ -361,8 +361,9 @@ describe("the quality of the preview", () => {
     expect(ofType("view")).toHaveLength(1);
     const { picture, outside } = ofType("view")[0] ?? {};
     expect(outside).toBe("#000");
-    expect(picture?.x).toBeCloseTo(0);
-    expect(picture?.y).toBeCloseTo(68.75);
+    // From the middle of the frame.
+    expect(picture?.x).toBeCloseTo(-500);
+    expect(picture?.y).toBeCloseTo(-281.25);
     expect(picture?.width).toBeCloseTo(1000);
     expect(picture?.height).toBeCloseTo(562.5);
     quality.choose("half");

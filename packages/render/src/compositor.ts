@@ -130,11 +130,15 @@ Object.assign(canvas.style, {
   display: "block",
 });
 
+/**
+ * From the middle of the frame, which the browser keeps up with by itself: while people drag the edge
+ * of the preview, the picture stays in the middle until the editor has said how large it is now.
+ */
 function placeCanvas({ picture, outside }: Extract<ToCompositor, { type: "view" }>): void {
   document.documentElement.style.background = outside;
   Object.assign(canvas.style, {
-    left: `${picture.x}px`,
-    top: `${picture.y}px`,
+    left: `calc(50% + ${picture.x}px)`,
+    top: `calc(50% + ${picture.y}px)`,
     width: `${picture.width}px`,
     height: `${picture.height}px`,
   });

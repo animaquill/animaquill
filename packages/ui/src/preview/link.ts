@@ -490,12 +490,13 @@ export class PreviewLink {
   /** Where the picture goes, for the compositor to put it there: see `placePicture`. */
   #sendView(sizes: PictureSizes | undefined): void {
     if (!this.#ready || !this.#viewport || !sizes) return;
-    const picture = placePicture(this.#viewport, sizes);
-    const { x, y, width, height } = picture;
+    const { width, height, ...at } = placePicture(this.#viewport, sizes);
+    const x = at.x - this.#viewport.width / 2;
+    const y = at.y - this.#viewport.height / 2;
     const placed = `${x} ${y} ${width} ${height}`;
     if (placed === this.#placed) return;
     this.#placed = placed;
-    this.#send({ type: "view", picture, outside: OUTSIDE });
+    this.#send({ type: "view", picture: { x, y, width, height }, outside: OUTSIDE });
   }
 
   #sendRecording = (): void => {

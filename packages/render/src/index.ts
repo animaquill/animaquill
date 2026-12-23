@@ -251,7 +251,8 @@ export type ToCompositor =
     }
   /**
    * Where the picture goes in the frame of the compositor, in CSS pixels, however many pixels it is
-   * drawn with: the editor works that out, see `placePicture`, and this only puts it there.
+   * drawn with: the editor works that out, see `placePicture`, and this only puts it there. Its `x`
+   * and `y` count from the middle of the frame, so that it stays there while the frame is resized.
    * `outside` is the color around it. Without this the picture fills the frame.
    */
   | { readonly type: "view"; readonly picture: Rect; readonly outside: string }
