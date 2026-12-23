@@ -1,0 +1,100 @@
+[
+  {
+    "calls": [
+      {
+        "name": "aq_project_status",
+        "args": {}
+      },
+      {
+        "name": "aq_timeline_read",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_object_read",
+        "args": {
+          "ids": ["clip_scatter"]
+        }
+      },
+      {
+        "name": "aq_file_read",
+        "args": {
+          "path": "scenes/intro/index.html"
+        }
+      },
+      {
+        "name": "aq_file_read",
+        "args": {
+          "path": "scenes/scatter/index.html"
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_edit",
+        "args": {
+          "operations": [
+            {
+              "op": "clip.trim",
+              "timeline": "main",
+              "clip": "clip_scatter",
+              "end": "8.5",
+              "ripple": true
+            }
+          ],
+          "summary": "第二段缩到 5 秒"
+        }
+      },
+      {
+        "name": "aq_file_edit",
+        "args": {
+          "path": "scenes/scatter/index.html",
+          "edits": [
+            {
+              "old_text": "aq.frame((t)=>{",
+              "new_text": "aq.frame((time)=>{\n  const t=time*1.5;"
+            }
+          ]
+        }
+      },
+      {
+        "name": "aq_file_edit",
+        "args": {
+          "path": "scenes/intro/index.html",
+          "edits": [
+            {
+              "old_text": "h1{font-size:150px;font-weight:800;letter-spacing:4px}",
+              "new_text": "h1{font-size:190px;font-weight:900;letter-spacing:2px;text-shadow:0 0 60px #4aa8ff88}"
+            }
+          ]
+        }
+      },
+      {
+        "name": "aq_render_frames",
+        "args": {
+          "range": {
+            "from": "0",
+            "to": "12.5"
+          },
+          "count": 10
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_check_run",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "text": "第二段从 7.5 秒缩到 5 秒，动画快了 1.5 倍；片头标题加大加粗并加了蓝色光晕。总长变成 12.5 秒。"
+  }
+]

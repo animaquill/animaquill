@@ -1,0 +1,151 @@
+[
+  {
+    "text": "我先看一下项目。",
+    "calls": [
+      {
+        "name": "aq_project_status",
+        "args": {}
+      },
+      {
+        "name": "aq_timeline_read",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "text": "",
+    "calls": [
+      {
+        "name": "aq_file_write",
+        "args": {
+          "path": "code/theme.css",
+          "text": ":root{--bg:#071a33;--bg2:#0f3d73;--ink:#f4f8ff;--sub:#a9c6ea;--blue:#4aa8ff;--warm:#ffc55c}\n*{box-sizing:border-box;margin:0}\nhtml,body{width:100%;height:100%;overflow:hidden}\nbody{background:radial-gradient(120% 120% at 70% 15%,var(--bg2),var(--bg) 70%);color:var(--ink);font-family:\"PingFang SC\",\"Microsoft YaHei\",\"Noto Sans CJK SC\",sans-serif}\n@keyframes up{from{opacity:0;translate:0 40px}to{opacity:1;translate:0 0}}\n.up{animation:up .7s cubic-bezier(.2,.8,.2,1) both}\n"
+        }
+      },
+      {
+        "name": "aq_edit",
+        "args": {
+          "operations": [
+            {
+              "op": "scene.add",
+              "id": "intro",
+              "manifest": {
+                "name": "片头",
+                "entry": "index.html",
+                "runtime": 1
+              },
+              "files": {
+                "index.html": "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"../../code/theme.css\"><style>\nmain{position:absolute;left:160px;top:380px}\nh1{font-size:150px;font-weight:800;letter-spacing:4px}\nh1 em{font-style:normal;color:var(--blue)}\np{font-size:48px;color:var(--sub);margin-top:32px}\n.sun{position:absolute;right:220px;top:180px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,#fff6d8,var(--warm) 60%);box-shadow:0 0 140px 40px #ffc55c66;animation:sun 1.4s cubic-bezier(.2,.8,.2,1) both}\n@keyframes sun{from{translate:0 300px;scale:.6;opacity:0}to{translate:0 0;scale:1;opacity:1}}\n</style></head><body><div class=\"sun\"></div><main><h1 class=\"up\" id=\"title\">天为什么是<em>蓝</em>的？</h1><p class=\"up\" id=\"sub\" style=\"animation-delay:.35s\">一束阳光，穿过大气层的故事</p></main></body></html>"
+              }
+            },
+            {
+              "op": "scene.add",
+              "id": "scatter",
+              "manifest": {
+                "name": "散射",
+                "entry": "index.html",
+                "runtime": 1
+              },
+              "files": {
+                "index.html": "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"../../code/theme.css\"><style>\ncanvas{position:absolute;inset:0}\nh2{position:absolute;left:160px;top:110px;font-size:76px}\n.cap{position:absolute;left:160px;bottom:110px;font-size:46px;color:var(--sub)}\n.cap b{color:var(--blue)}\n</style></head><body><canvas id=\"c\" width=\"1920\" height=\"1080\"></canvas><h2 class=\"up\" id=\"head\">蓝光更容易被散射</h2><p class=\"cap up\" id=\"cap\" style=\"animation-delay:.5s\">空气分子会把波长短的<b>蓝光</b>弹向四面八方，红光则直直穿过</p>\n<script>\nconst c=document.getElementById(\"c\"),g=c.getContext(\"2d\");\nconst mols=[...Array(26)].map((_,i)=>({x:520+((i*397)%1240),y:290+((i*211)%520)}));\naq.frame((t)=>{\n  g.clearRect(0,0,1920,1080);\n  const head=Math.min(1,t/1.2)*1920;\n  const cols=[\"#ff6b5e\",\"#ffb14a\",\"#ffe36e\",\"#6fe08a\",\"#4aa8ff\"];\n  cols.forEach((col,i)=>{g.strokeStyle=col;g.lineWidth=10;g.globalAlpha=.85;g.beginPath();g.moveTo(0,460+i*36);g.lineTo(i===4?Math.min(head,900):head,460+i*36);g.stroke();});\n  g.globalAlpha=1;\n  for(const m of mols){g.fillStyle=\"#a9c6ea55\";g.beginPath();g.arc(m.x,m.y,16,0,7);g.fill();}\n  mols.forEach((m,i)=>{const s=t-1.2-i*.12;if(s<0)return;const p=(s%1.6)/1.6;g.strokeStyle=\"#4aa8ff\";g.globalAlpha=1-p;g.lineWidth=6;for(let k=0;k<6;k++){const a=k*Math.PI/3+i;g.beginPath();g.moveTo(m.x+Math.cos(a)*(20+p*90),m.y+Math.sin(a)*(20+p*90));g.lineTo(m.x+Math.cos(a)*(40+p*120),m.y+Math.sin(a)*(40+p*120));g.stroke();}});\n  g.globalAlpha=1;\n});\n</script></body></html>"
+              }
+            },
+            {
+              "op": "scene.add",
+              "id": "ending",
+              "manifest": {
+                "name": "结尾",
+                "entry": "index.html",
+                "runtime": 1
+              },
+              "files": {
+                "index.html": "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"../../code/theme.css\"><style>\nbody{background:linear-gradient(#1c6fd0,#8cc8ff)}\nmain{position:absolute;inset:0;display:grid;place-content:center;text-align:center}\nh2{font-size:104px;font-weight:800}\np{font-size:48px;margin-top:36px}\n</style></head><body><main><h2 class=\"up\" id=\"end\">所以，天空是蓝色的</h2><p class=\"up\" id=\"endsub\" style=\"animation-delay:.4s\">被散射的蓝光从四面八方进入眼睛</p></main></body></html>"
+              }
+            },
+            {
+              "op": "clip.add",
+              "id": "clip_intro",
+              "timeline": "main",
+              "track": "track_video",
+              "start": "0",
+              "duration": "3.5",
+              "name": "片头",
+              "source": {
+                "kind": "scene",
+                "scene": "intro"
+              }
+            },
+            {
+              "op": "clip.add",
+              "id": "clip_scatter",
+              "timeline": "main",
+              "track": "track_video",
+              "start": "3.5",
+              "duration": "7.5",
+              "name": "散射原理",
+              "source": {
+                "kind": "scene",
+                "scene": "scatter"
+              }
+            },
+            {
+              "op": "clip.add",
+              "id": "clip_ending",
+              "timeline": "main",
+              "track": "track_video",
+              "start": "11",
+              "duration": "4",
+              "name": "结论",
+              "source": {
+                "kind": "scene",
+                "scene": "ending"
+              }
+            },
+            {
+              "op": "join.add",
+              "timeline": "main",
+              "from": "clip_intro",
+              "to": "clip_scatter",
+              "type": "fade",
+              "duration": "0.6"
+            },
+            {
+              "op": "join.add",
+              "timeline": "main",
+              "from": "clip_scatter",
+              "to": "clip_ending",
+              "type": "fade",
+              "duration": "0.6"
+            }
+          ],
+          "summary": "做三段科普动画：片头、散射、结论"
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_render_frames",
+        "args": {
+          "range": {
+            "from": "0",
+            "to": "15"
+          },
+          "count": 12
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_check_run",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "text": "做好了 15 秒的动画：片头（0–3.5 秒）、散射原理（3.5–11 秒）、结论（11–15 秒），段与段之间有叠化。"
+  }
+]

@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../code/theme.css"><style>
+canvas{position:absolute;inset:0}
+h2{position:absolute;left:160px;top:110px;font-size:76px}
+.cap{position:absolute;left:160px;bottom:110px;font-size:46px;color:var(--sub)}
+.cap b{color:var(--blue)}
+</style></head><body><canvas id="c" width="1920" height="1080"></canvas><h2 class="up" id="head">蓝光更容易被散射</h2><p class="cap up" id="cap" style="animation-delay:.5s">空气分子会把波长短的<b>蓝光</b>弹向四面八方，红光则直直穿过</p>
+<script>
+const c=document.getElementById("c"),g=c.getContext("2d");
+const mols=[...Array(26)].map((_,i)=>({x:520+((i*397)%1240),y:290+((i*211)%520)}));
+aq.frame((t)=>{
+  g.clearRect(0,0,1920,1080);
+  const head=Math.min(1,t/1.2)*1920;
+  const cols=["#ff6b5e","#ffb14a","#ffe36e","#6fe08a","#4aa8ff"];
+  cols.forEach((col,i)=>{g.strokeStyle=col;g.lineWidth=10;g.globalAlpha=.85;g.beginPath();g.moveTo(0,460+i*36);g.lineTo(i===4?Math.min(head,900):head,460+i*36);g.stroke();});
+  g.globalAlpha=1;
+  for(const m of mols){g.fillStyle="#a9c6ea55";g.beginPath();g.arc(m.x,m.y,16,0,7);g.fill();}
+  mols.forEach((m,i)=>{const s=t-1.2-i*.12;if(s<0)return;const p=(s%1.6)/1.6;g.strokeStyle="#4aa8ff";g.globalAlpha=1-p;g.lineWidth=6;for(let k=0;k<6;k++){const a=k*Math.PI/3+i;g.beginPath();g.moveTo(m.x+Math.cos(a)*(20+p*90),m.y+Math.sin(a)*(20+p*90));g.lineTo(m.x+Math.cos(a)*(40+p*120),m.y+Math.sin(a)*(40+p*120));g.stroke();}});
+  g.globalAlpha=1;
+});
+</script></body></html>

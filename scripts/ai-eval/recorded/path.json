@@ -1,0 +1,74 @@
+[
+  {
+    "calls": [
+      {
+        "name": "aq_timeline_read",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_edit",
+        "args": {
+          "operations": [
+            {
+              "op": "scene.add",
+              "id": "path",
+              "manifest": {
+                "name": "路径",
+                "entry": "index.html",
+                "runtime": 1
+              },
+              "files": {
+                "index.html": "<!doctype html><html><head><meta charset=\"utf-8\"><style>\nhtml,body{margin:0;height:100%;overflow:hidden;background:#0f1530}\n</style></head><body><svg id=\"s\" viewBox=\"0 0 1920 1080\" width=\"100%\" height=\"100%\"><path id=\"p\" d=\"M200 760 C 600 100, 1000 1050, 1660 420\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\".22\" stroke-width=\"6\" stroke-dasharray=\"4 18\" stroke-linecap=\"round\"/><rect id=\"box\" x=\"-60\" y=\"-60\" width=\"120\" height=\"120\" rx=\"28\" fill=\"#ffc55c\"/></svg>\n<script>const p=document.getElementById(\"p\"),b=document.getElementById(\"box\"),L=p.getTotalLength();\naq.frame((t)=>{const k=Math.min(1,t/3),e=k<.5?4*k**3:1-(-2*k+2)**3/2;let q=p.getPointAtLength(e*L),x=q.x,y=q.y;\nif(t>3){const d=t-3,w=Math.sin(d*14)*Math.exp(-d*4)*60;x+=w;y-=w*.7}b.setAttribute(\"transform\",`translate(${x} ${y})`)});</script></body></html>"
+              }
+            },
+            {
+              "op": "clip.add",
+              "id": "clip_path",
+              "timeline": "main",
+              "track": "track_video",
+              "start": "0",
+              "duration": "5",
+              "name": "路径动画",
+              "source": {
+                "kind": "scene",
+                "scene": "path"
+              }
+            },
+            {
+              "op": "section.update",
+              "timeline": "main",
+              "section": "section_main",
+              "duration": "5"
+            }
+          ],
+          "summary": "方块沿路径运动"
+        }
+      },
+      {
+        "name": "aq_render_frames",
+        "args": {
+          "range": {
+            "from": "2",
+            "to": "5"
+          },
+          "count": 12
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_check_run",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "text": "做好了：圆角方块沿弯曲的路线从左到右，3 秒到终点，弹两下停住，路线用淡淡的虚线画出来。"
+  }
+]

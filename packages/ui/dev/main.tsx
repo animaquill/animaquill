@@ -92,6 +92,24 @@ if (root)
           workbench.session.store?.execute(call, options),
         // What the open project holds now, for tests that look at more than the screen shows.
         aqState: () => workbench.session.store?.getState(),
+        // The conversation shown, as it is kept, and a tool of AI on the open project, for running
+        // the assistant through whole tasks (`e2e/ai-eval.spec.ts`).
+        aqChat: () => workbench.chat.getSnapshot().conversation?.getSnapshot(),
+        aqTool: async (name: string, args: unknown) => {
+          const { CallerState, createToolset } = await import("@animaquill/tools");
+          const tools = createToolset(
+            {
+              store: () => workbench.session.store,
+              origin: () => "eval",
+              problems: () => workbench.problems.set,
+              describe: (clip) => workbench.keyframes.describe(clip),
+              look: (request) => workbench.looks.look(request, true),
+            },
+            new CallerState(),
+          );
+          const result = await tools.find((tool) => tool.name === name)?.run(args);
+          return result && { text: result.text, isError: result.isError };
+        },
         // A notification with buttons that do nothing, for looking at how one is laid out.
         aqNotify: (message: string, labels: readonly string[] = []) =>
           workbench.notifications.push(message, {

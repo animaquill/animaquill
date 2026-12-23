@@ -9,7 +9,7 @@ export const PERF = "packages/*/src/**/*.perf.test.{ts,tsx}";
 
 export default defineConfig({
   test: {
-    include: ["packages/*/src/**/*.test.{ts,tsx}"],
+    include: ["packages/*/src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     exclude: [...configDefaults.exclude, PERF],
     // For what hangs. Going through the whole manual, or a project with thousands of clips, takes
     // seconds of its own on a busy machine; how fast things are is for the tests of `PERF`.

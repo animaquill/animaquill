@@ -1,0 +1,141 @@
+[
+  {
+    "calls": [
+      {
+        "name": "aq_project_status",
+        "args": {}
+      },
+      {
+        "name": "aq_file_read",
+        "args": {
+          "path": "scenes/intro/index.html"
+        }
+      },
+      {
+        "name": "aq_file_read",
+        "args": {
+          "path": "scenes/scatter/index.html"
+        }
+      },
+      {
+        "name": "aq_file_read",
+        "args": {
+          "path": "scenes/ending/index.html"
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_edit",
+        "args": {
+          "operations": [
+            {
+              "op": "project.setFormats",
+              "formats": [
+                {
+                  "id": "portrait",
+                  "name": "竖屏",
+                  "width": 1080,
+                  "height": 1920,
+                  "fps": "30"
+                }
+              ]
+            }
+          ],
+          "summary": "改成竖屏"
+        }
+      },
+      {
+        "name": "aq_file_edit",
+        "args": {
+          "path": "scenes/intro/index.html",
+          "edits": [
+            {
+              "old_text": "main{position:absolute;left:160px;top:380px}",
+              "new_text": "main{position:absolute;left:100px;right:100px;top:820px}"
+            },
+            {
+              "old_text": ".sun{position:absolute;right:220px;top:180px;width:300px;height:300px",
+              "new_text": ".sun{position:absolute;right:320px;top:300px;width:440px;height:440px"
+            }
+          ]
+        }
+      },
+      {
+        "name": "aq_file_edit",
+        "args": {
+          "path": "scenes/scatter/index.html",
+          "edits": [
+            {
+              "old_text": "h2{position:absolute;left:160px;top:110px;font-size:76px}",
+              "new_text": "h2{position:absolute;left:100px;right:100px;top:260px;font-size:104px}"
+            },
+            {
+              "old_text": ".cap{position:absolute;left:160px;bottom:110px;font-size:46px;",
+              "new_text": ".cap{position:absolute;left:100px;right:100px;bottom:420px;font-size:54px;line-height:1.5;"
+            },
+            {
+              "old_text": "width=\"1920\" height=\"1080\"",
+              "new_text": "width=\"1080\" height=\"1920\""
+            },
+            {
+              "old_text": "({x:520+((i*397)%1240),y:290+((i*211)%520)})",
+              "new_text": "({x:80+((i*397)%920),y:520+((i*211)%760)})"
+            },
+            {
+              "old_text": "clearRect(0,0,1920,1080)",
+              "new_text": "clearRect(0,0,1080,1920)"
+            },
+            {
+              "old_text": "t/1.2)*1920",
+              "new_text": "t/1.2)*1080"
+            },
+            {
+              "old_text": "Math.min(head,900):head,460+i*36",
+              "new_text": "Math.min(head,560):head,810+i*48"
+            },
+            {
+              "old_text": "moveTo(0,460+i*36)",
+              "new_text": "moveTo(0,810+i*48)"
+            }
+          ]
+        }
+      },
+      {
+        "name": "aq_file_edit",
+        "args": {
+          "path": "scenes/ending/index.html",
+          "edits": [
+            {
+              "old_text": "h2{font-size:104px",
+              "new_text": "h2{font-size:100px"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_render_frames",
+        "args": {
+          "times": ["2", "6", "13"]
+        }
+      }
+    ]
+  },
+  {
+    "calls": [
+      {
+        "name": "aq_check_run",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "text": "改成 1080×1920 竖屏了，三段都重新排过版。"
+  }
+]

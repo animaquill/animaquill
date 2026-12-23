@@ -9,3 +9,6 @@ playwright-report
 packages/tools/src/__snapshots__/
 packages/tools/src/guide/texts.ts
 packages/local/src/mcp/__snapshots__/
+ai-eval-runs
+# The recorded answers replace text of these as they were written.
+scripts/ai-eval/start
