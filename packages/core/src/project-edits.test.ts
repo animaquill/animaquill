@@ -399,6 +399,37 @@ describe("times off the frames", () => {
     );
     expect(timingProblems(store.getState()).at(-1)?.params.count).toBe(1);
   });
+
+  it("are none for the keys of sound, which goes on between frames as well", () => {
+    const store = open();
+    const music = Object.values(store.getState().timelines.main?.clips ?? {}).find(
+      ({ source }) => (source as { kind?: string }).kind === "audio",
+    )?.id as string;
+    const before = timingProblems(store.getState());
+    const keys = {
+      keys: [
+        { time: "0.501", value: -20 },
+        { time: "0.777", value: 0 },
+      ],
+    };
+    const set = (clip: string, path: string) =>
+      success(
+        store.execute({
+          type: "property.edit",
+          params: {
+            timeline: "main",
+            edits: [{ owner: { clip }, path, op: "set", value: keys }],
+          },
+        }),
+      );
+    set(music, "audio.volume");
+    expect(timingProblems(store.getState())).toEqual(before);
+    // The same keys on a picture are between its frames.
+    set("clip_logo", "transform.x");
+    expect(timingProblems(store.getState()).map(({ subject }) => subject?.id)).toContain(
+      "clip_logo",
+    );
+  });
 });
 
 describe("the frame rate", () => {
