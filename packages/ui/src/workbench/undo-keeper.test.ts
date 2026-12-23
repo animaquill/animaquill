@@ -1,4 +1,4 @@
-import { ProjectStore, aiTask, orderedTracks } from "@animaquill/core";
+import { ProjectStore, USER, aiTask, orderedTracks } from "@animaquill/core";
 import { MemoryUndoPlace, memoryUndo, type UndoStore } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it, vi } from "vitest";
@@ -170,6 +170,53 @@ describe("undo logs that last across reloads", () => {
     });
     expect((await two.keeper.takeBack(TASK, "redo"))?.ok).toBe(true);
     await vi.waitFor(() => expect(store.getState().timelines["main"]?.clips["c1"]).toBeDefined());
+  });
+
+  it("take back a part of a task only once too, and a reload knows which part", async () => {
+    const place = new MemoryUndoPlace();
+    const { store, add } = opened();
+    const twin = reopened(store);
+    sync(store, twin);
+    const one = window(store, slow(memoryUndo(place)));
+    const two = window(twin, slow(memoryUndo(place)));
+    add(store, "c1", TASK);
+    add(store, "c2", TASK, "2");
+    await one.keeper.flush();
+    await vi.waitFor(() => expect(twin.canUndoOrigin(TASK)).toBe(true), { timeout: 2000 });
+    const part = ["timelines", "main", "clips", "c1"];
+    const results = await Promise.all([
+      one.keeper.takeBackPart(TASK, [part], "undo"),
+      two.keeper.takeBackPart(TASK, [part], "undo"),
+    ]);
+    expect(results.map((result) => result?.ok)).toEqual([true, false]);
+    const clips = (of: ProjectStore) => Object.keys(of.getState().timelines["main"]?.clips ?? {});
+    await vi.waitFor(() => expect(clips(twin)).toEqual(["c2"]));
+    expect(clips(store)).toEqual(["c2"]);
+
+    const again = reopened(store);
+    const third = window(again, memoryUndo(place));
+    await vi.waitFor(() => expect(again.canUndoOrigin(TASK)).toBe(true));
+    expect((await third.keeper.takeBackPart(TASK, [part], "redo"))?.ok).toBe(true);
+    expect(clips(again).toSorted()).toEqual(["c1", "c2"]);
+  });
+
+  it("take back the last of people and AI, and save only the log of AI", async () => {
+    const place = new MemoryUndoPlace();
+    const { store, add } = opened();
+    const { keeper } = window(store, memoryUndo(place));
+    add(store, "c1", TASK);
+    add(store, "c2", undefined, "2");
+    await keeper.flush();
+    const clips = () => Object.keys(store.getState().timelines["main"]?.clips ?? {});
+    expect(await keeper.takeBackLatest([USER, TASK], "undo")).toMatchObject({ ok: true });
+    expect(clips()).toEqual(["c1"]);
+    expect(await keeper.takeBackLatest([USER, TASK], "undo")).toMatchObject({ ok: true });
+    expect(clips()).toEqual([]);
+    expect(place.rows.size).toBe(1);
+    expect(keeper.stateOf(TASK)).toEqual({ direction: "redo" });
+    await keeper.takeBackLatest([USER, TASK], "redo");
+    await keeper.takeBackLatest([USER, TASK], "redo");
+    expect(clips().toSorted()).toEqual(["c1", "c2"]);
   });
 
   it("take back several tasks only once when two windows ask at the same time", async () => {

@@ -1,8 +1,11 @@
 import {
   USER,
   isFileBatch,
+  type LatestUndoResult,
   type ManyUndoResult,
   type Origin,
+  type PartSelection,
+  type PartUndoResult,
   type ProjectStore,
   type UndoObstacle,
   type UndoResult,
@@ -412,28 +415,72 @@ export class UndoKeeper {
    * with it, then this, which is saved before the next window gets its turn. Resolves to undefined
    * where there was no project, or it changed meanwhile.
    */
-  async takeBack(origin: Origin, direction: "undo" | "redo"): Promise<UndoResult | undefined> {
+  takeBack(origin: Origin, direction: "undo" | "redo"): Promise<UndoResult | undefined> {
+    return this.#inTurn(
+      () => origin,
+      (store) => (direction === "undo" ? store.undoOrigin(origin) : store.redoOrigin(origin)),
+    );
+  }
+
+  /** The same for a part of what an origin did, see `ProjectStore.undoOriginPart`. */
+  takeBackPart(
+    origin: Origin,
+    which: PartSelection | readonly PartSelection[],
+    direction: "undo" | "redo",
+  ): Promise<PartUndoResult | undefined> {
+    return this.#inTurn(
+      () => origin,
+      (store) =>
+        direction === "undo"
+          ? store.undoOriginPart(origin, which)
+          : store.redoOriginPart(origin, which),
+    );
+  }
+
+  /** And for the last change of any of these origins, see `ProjectStore.undoLatest`. */
+  takeBackLatest(
+    origins: readonly Origin[],
+    direction: "undo" | "redo",
+  ): Promise<LatestUndoResult | undefined> {
+    return this.#inTurn(
+      (store) =>
+        (direction === "undo" ? store.latestToUndo(origins) : store.latestToRedo(origins))?.origin,
+      (store) => (direction === "undo" ? store.undoLatest(origins) : store.redoLatest(origins)),
+    );
+  }
+
+  /** What `takeBack` says, for whatever `go` takes back of what `whose` names. */
+  async #inTurn<Result extends UndoResult>(
+    whose: (store: ProjectStore) => Origin | undefined,
+    go: (store: ProjectStore) => Result,
+  ): Promise<Result | undefined> {
     const store = this.#store;
     const key = this.#key;
     if (!store) return undefined;
-    const go = () => (direction === "undo" ? store.undoOrigin(origin) : store.redoOrigin(origin));
     const host = this.#options.host;
-    if (!host || key === undefined) return go();
+    if (!host || key === undefined) return go(store);
     return host.exclusive(key, async () => {
       if (this.#store !== store) return undefined;
       // Saves of this window first, so that what is read is the newest of all windows.
       await this.flush();
-      const saved = await host.get(key, origin).catch(() => undefined);
-      if (saved && saved.window !== host.window) {
-        store.restoreUndo([saved.record], { replace: true });
-        this.#foreign.add(origin);
+      const read = whose(store);
+      if (read !== undefined && read !== USER) {
+        const saved = await host.get(key, read).catch(() => undefined);
+        if (this.#store !== store) return undefined;
+        if (saved && saved.window !== host.window) {
+          store.restoreUndo([saved.record], { replace: true });
+          this.#foreign.add(read);
+        }
       }
-      const isForeign = this.#foreign.has(origin);
-      const result = go();
+      // What was read, or done meanwhile, can make another one the last.
+      const origin = whose(store);
+      const isForeign = origin !== undefined && this.#foreign.has(origin);
+      const result = go(store);
       // Taking it back can hand places back to other tasks and batches: their logs say so too. One
       // that went wrong took its steps out of the log, which is saved as well, unless it is the log
       // of another window, which this one may be behind of.
-      if (result.ok || !isForeign) {
+      const isLogged = origin !== undefined && origin !== USER;
+      if (isLogged && (result.ok || !isForeign)) {
         this.#pending.delete(origin);
         await this.#queueSave(store, key, [origin]);
       }
