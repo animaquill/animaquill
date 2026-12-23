@@ -1,4 +1,5 @@
 import { audibleTracks, type MixPlan, type MixSound } from "@animaquill/core";
+import { startOf } from "@animaquill/media/from-start";
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from "mediabunny";
 
 import { readSamples, type SampleReader } from "./engine/decode.ts";
@@ -104,7 +105,10 @@ export async function* readSound(file: Blob, from: number, to: number): AsyncGen
   try {
     const track = await input.getPrimaryAudioTrack();
     if (!track || !(await track.canDecode())) throw new Error("Cannot decode this sound");
-    yield* new AudioBufferSink(track).buffers(from, to);
+    const start = await startOf(input);
+    for await (const chunk of new AudioBufferSink(track).buffers(from + start, to + start)) {
+      yield start === 0 ? chunk : { ...chunk, timestamp: chunk.timestamp - start };
+    }
   } finally {
     input.dispose();
   }

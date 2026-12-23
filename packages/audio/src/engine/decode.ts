@@ -1,3 +1,4 @@
+import { startOf } from "@animaquill/media/from-start";
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from "mediabunny";
 import { PLACE_MARGIN, placing } from "./place.ts";
 import type { DecodedChunk } from "./samples.ts";
@@ -12,13 +13,16 @@ export type SampleReader = (file: Blob, from: number, to: number) => AsyncIterab
  */
 export async function* readSamples(
   file: Blob,
-  from: number,
-  to: number,
+  fromStart: number,
+  toStart: number,
 ): AsyncGenerator<DecodedChunk> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryAudioTrack();
     if (!track || !(await track.canDecode())) throw new Error("Cannot decode this sound");
+    // On the clock of the file, which need not start at 0.
+    const start = await startOf(input);
+    const [from, to] = [fromStart + start, toStart + start];
     const lateFrom = await placing(track);
     const margin = lateFrom ? PLACE_MARGIN : 0;
     const late = (await lateFrom?.(from - margin)) ?? 0;
@@ -37,7 +41,7 @@ export async function* readSamples(
           channels.push(data);
         }
         const rate = sample.sampleRate;
-        chunk = { start: Math.round(place * rate), rate, channels };
+        chunk = { start: Math.round((place - start) * rate), rate, channels };
       } finally {
         sample.close();
       }

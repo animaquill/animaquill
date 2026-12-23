@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@animaquill/core": "workspace:*",
+    "@animaquill/media": "workspace:*",
     "mediabunny": "1.65.2",
     "signalsmith-stretch": "1.3.2"
   },

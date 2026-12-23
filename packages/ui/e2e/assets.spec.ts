@@ -50,6 +50,12 @@ const files = {
     mimeType: "video/webm",
     buffer: readFileSync(new URL("./fixtures/red-blue.webm", import.meta.url)),
   },
+  // A transport stream, whose clock starts at 1.4 seconds.
+  stream: {
+    name: "机顶盒.ts",
+    mimeType: "video/mp2t",
+    buffer: readFileSync(new URL("./fixtures/red-blue.mpegts", import.meta.url)),
+  },
   silent: {
     name: "默片.webm",
     mimeType: "video/webm",
@@ -147,6 +153,25 @@ test("groups by type, finds by name, and shows the frame under the pointer", asy
   const recent = assets(page).getByRole("group", { name: "最近用过" });
   await expect(recent.getByRole("option")).toHaveText([/封面\.png/]);
   await expect(items(page)).toHaveCount(4);
+});
+
+test("a transport stream is as long as it is, and shows its frames", async ({ page }) => {
+  await importFiles(page, files.stream);
+  const video = items(page).first();
+  await expect(video).toContainText("0:02");
+  const picture = video.locator("canvas");
+  await expect(picture).toBeVisible({ timeout: 30_000 });
+  const card = await boxOf(picture);
+  const colour = () =>
+    picture.evaluate((canvas: HTMLCanvasElement) => {
+      const [r = 0, , b = 0] =
+        canvas.getContext("2d")?.getImageData(canvas.width / 2, canvas.height / 3, 1, 1).data ?? [];
+      return r + b < 100 ? "black" : r > b ? "red" : "blue";
+    });
+  await page.mouse.move(card.x + card.width * 0.1, card.y + card.height / 2);
+  await expect.poll(colour).toBe("red");
+  await page.mouse.move(card.x + card.width * 0.9, card.y + card.height / 2);
+  await expect.poll(colour).toBe("blue");
 });
 
 /** Chooses another file for the first asset, from its menu. */

@@ -1,5 +1,6 @@
 import { TIME_TOLERANCE } from "@animaquill/core/view";
-import { EncodedPacketSink, VideoSampleSink, type InputVideoTrack } from "mediabunny";
+import { FramesFromStart } from "@animaquill/media/from-start";
+import { EncodedPacketSink, type InputVideoTrack } from "mediabunny";
 import type { VideoSample } from "mediabunny";
 import type { ReverseSource, Stretch } from "./reverse-reader.ts";
 
@@ -12,10 +13,10 @@ const MOST_ROUNDING = 0.0005;
 /** Only when frames start and which ones are key frames: nothing of the pictures gets read. */
 const TIMES_ONLY = { metadataOnly: true };
 
-/** A video of a file, to read backwards. */
-export function reverseSourceOf(track: InputVideoTrack): ReverseSource<VideoSample> {
+/** A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`. */
+export function reverseSourceOf(track: InputVideoTrack, start: number): ReverseSource<VideoSample> {
   const packets = new EncodedPacketSink(track);
-  const sink = new VideoSampleSink(track);
+  const sink = new FramesFromStart(track, start);
   const stretches = new Map<number, Stretch>();
   let first: Promise<number | undefined> | undefined;
   return {
@@ -24,11 +25,13 @@ export function reverseSourceOf(track: InputVideoTrack): ReverseSource<VideoSamp
       return Math.min(0.5 / (await track.getTimeResolution()), MOST_ROUNDING);
     },
     first() {
-      first ??= packets.getFirstKeyPacket(TIMES_ONLY).then((packet) => packet?.timestamp);
+      first ??= packets
+        .getFirstKeyPacket(TIMES_ONLY)
+        .then((packet) => (packet ? packet.timestamp - start : undefined));
       return first;
     },
     async stretchBefore(seconds) {
-      const key = await packets.getKeyPacket(seconds - 2 * TIME_TOLERANCE, TIMES_ONLY);
+      const key = await packets.getKeyPacket(seconds + start - 2 * TIME_TOLERANCE, TIMES_ONLY);
       if (!key) return undefined;
       const known = stretches.get(key.timestamp);
       if (known) return known;
@@ -46,15 +49,18 @@ export function reverseSourceOf(track: InputVideoTrack): ReverseSource<VideoSamp
         await following.return();
       }
       times.sort((a, b) => a - b);
-      stretches.set(key.timestamp, times);
+      const stretch = times.map((time) => time - start);
+      stretches.set(key.timestamp, stretch);
       for (const old of stretches.keys()) {
         if (stretches.size <= KEEP_STRETCHES) break;
         stretches.delete(old);
       }
-      return times;
+      return stretch;
     },
     // Not `samples(from, to)`, which only stops once a frame after the end is there: that is ten or so
     // more for each block.
-    samples: (times) => sink.samplesAtTimestamps(times),
+    samples: (times) =>
+      // Taking the start off and putting it back can come out a hair before the frame.
+      sink.samplesAtTimestamps(start === 0 ? times : times.map((time) => time + TIME_TOLERANCE)),
   };
 }

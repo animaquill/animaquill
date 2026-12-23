@@ -209,6 +209,9 @@ importers:
       '@animaquill/core':
         specifier: workspace:*
         version: link:../core
+      '@animaquill/media':
+        specifier: workspace:*
+        version: link:../media
       mediabunny:
         specifier: 1.65.2
         version: 1.65.2

@@ -2,14 +2,7 @@
 /// <reference path="./virtual.d.ts" />
 import code from "virtual:animaquill-scene-runtime";
 import soundCode from "virtual:animaquill-sound-runtime";
-import {
-  ALL_FORMATS,
-  BlobSource,
-  Input,
-  VideoSampleSink,
-  type VideoSample,
-  EncodedPacketSink,
-} from "mediabunny";
+import { ALL_FORMATS, BlobSource, Input, type VideoSample, EncodedPacketSink } from "mediabunny";
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { pictureFormatIn } from "@animaquill/media/pictures";
 import {
@@ -92,6 +85,7 @@ import { NO_ROOM, type Room } from "./effects/code.ts";
 import { TextFonts } from "./text/fonts.ts";
 import type { LaidText } from "./text/layouts.ts";
 import { KEPT_BYTES_EXPORT, TextPainter } from "./text/painter.ts";
+import { FramesFromStart, startOf } from "@animaquill/media/from-start";
 
 /**
  * The compositor. It runs in a sandbox on a site of its own, where it can decode, draw and later
@@ -332,17 +326,20 @@ async function openVideo(
   const track = await input.getPrimaryVideoTrack();
   if (track && (await track.canDecode())) {
     const { displayWidth: width, displayHeight: height } = track;
-    const sink = new VideoSampleSink(track);
+    const start = await startOf(input);
+    const sink = new FramesFromStart(track, start);
     const packets = new EncodedPacketSink(track);
     let backwards: ReverseSource<VideoSample> | undefined;
     const source: VideoFrames = {
       width,
       height,
       standsFor,
-      backwards: () => (backwards ??= reverseSourceOf(track)),
+      backwards: () => (backwards ??= reverseSourceOf(track, start)),
       samples: (seconds) => sink.samples(seconds),
-      keyframeBefore: async (seconds) =>
-        (await packets.getKeyPacket(seconds, { metadataOnly: true }))?.timestamp,
+      keyframeBefore: async (seconds) => {
+        const key = await packets.getKeyPacket(seconds + start, { metadataOnly: true });
+        return key ? key.timestamp - start : undefined;
+      },
     };
     return { source, input, width, height, standsFor };
   }
@@ -1661,13 +1658,14 @@ async function makeStrip(file: Blob, count: number, height: number) {
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track || !(await track.canDecode())) return undefined;
-    const duration = await track.computeDuration();
+    const start = await startOf(input);
+    const duration = (await track.computeDuration()) - start;
     const width = Math.max(Math.round((height * track.displayWidth) / track.displayHeight), 1);
     const strip = new OffscreenCanvas(width * count, height);
     const painter = strip.getContext("2d");
     const moments = momentsOf(duration, count);
     let slot = 0;
-    for await (const sample of new VideoSampleSink(track).samplesAtTimestamps(moments)) {
+    for await (const sample of new FramesFromStart(track, start).samplesAtTimestamps(moments)) {
       if (sample) {
         try {
           painter?.drawImage(sample.toCanvasImageSource(), slot * width, 0, width, height);

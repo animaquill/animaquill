@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./from-start": "./src/from-start.ts",
     "./hash": "./src/hash.ts",
     "./pictures": "./src/pictures.ts",
     "./proxy": "./src/proxy.ts"

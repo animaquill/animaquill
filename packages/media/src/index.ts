@@ -1,5 +1,6 @@
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { animationLength, animationOf } from "./animation.ts";
+import { startOf } from "./from-start.ts";
 import { pictureFormatIn, type PictureFormat } from "./picture-format.ts";
 import { readSvg } from "./svg.ts";
 
@@ -75,7 +76,7 @@ async function probeContainer(file: Blob): Promise<MediaFacts | undefined> {
     const video = await input.getPrimaryVideoTrack();
     const audio = await input.getPrimaryAudioTrack();
     if (!video && !audio) return undefined;
-    const duration = await input.computeDuration();
+    const duration = (await input.computeDuration()) - (await startOf(input));
     if (!video) {
       return { kind: "audio", duration, sampleRate: audio?.sampleRate ?? 0 };
     }

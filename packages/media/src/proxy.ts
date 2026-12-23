@@ -3,7 +3,8 @@
  * fast enough, as a laptop with 4K at 60 frames, can decode this. Only the preview plays it, an
  * export never does. It runs where a worker has WebCodecs, see the proxy worker of the editor.
  */
-import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type VideoSample } from "mediabunny";
+import { ALL_FORMATS, BlobSource, Input, type VideoSample } from "mediabunny";
+import { FramesFromStart, startOf } from "./from-start.ts";
 import { VideoFileWriter, type ByteSink } from "./video-file.ts";
 
 /**
@@ -322,7 +323,8 @@ export async function makeProxy(
       throw new ProxyFailed("read", { cause: error });
     });
     if (!track || !(await track.canDecode())) throw new ProxyFailed("unreadable");
-    const sourceDuration = await track.computeDuration();
+    const start = await startOf(input);
+    const sourceDuration = (await track.computeDuration()) - start;
     const config = await firstSupported(encoders);
     if (!config) throw new ProxyFailed("unsupported");
     const encoderFailed = (cause: unknown) => encoderFailure(config, cause);
@@ -366,7 +368,7 @@ export async function makeProxy(
       throw encoderFailed(error);
     }
     const shrinker = new Shrinker(shape.width, shape.height);
-    const sampleSink = new VideoSampleSink(track);
+    const sampleSink = new FramesFromStart(track, start);
     let frames = 0;
     let keys = 0;
     let end = 0;
