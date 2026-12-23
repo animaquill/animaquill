@@ -65,11 +65,6 @@ export interface PanelOpening {
   readonly used: (type: string) => number | undefined;
   /** Puts the keyboard in it, as when people ask for it from the view menu. */
   readonly focus: boolean;
-  /**
-   * A panel to go on seeing: where this one is a tab behind it, it moves to a column of its own
-   * beside it instead of in front.
-   */
-  readonly uncovering?: string;
 }
 
 /** All that the workbench asks of the docking library. */
@@ -461,11 +456,11 @@ export class LayoutController {
    * belongs. With `focus`, the keyboard goes there too, as when people ask for it themselves.
    * Before the panels are there, as while a project opens, the last one asked for opens with them.
    */
-  openPanel(type: string, how: { focus?: boolean; uncovering?: string } = {}): void {
-    const { focus = false, uncovering } = how;
+  openPanel(type: string, how: { focus?: boolean } = {}): void {
+    const { focus = false } = how;
     if (this.#dock) {
       const used = (panel: string) => this.#used[panel];
-      this.#dock.open(type, { used, focus, ...(uncovering !== undefined && { uncovering }) });
+      this.#dock.open(type, { used, focus });
     } else this.#next = () => this.openPanel(type, how);
   }
 

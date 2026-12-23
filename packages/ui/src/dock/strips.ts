@@ -49,8 +49,8 @@ export const MAX_WIDTH = 360;
 export const clampWidth = (width: number): number =>
   Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 
-/** As narrow as a group gets unless it is folded up: dockview's own least width of a group. */
-export const OPEN_MIN_WIDTH = 100;
+/** As narrow as what is in a group gets, beside the strip: any narrower, and panels are cut off. */
+export const OPEN_MIN_WIDTH = 200;
 
 /** As wide as a group beside the preview is by itself, so that what is in it has room. */
 export const SIDE_WIDTH = 280;
@@ -173,7 +173,7 @@ export class TabStrips {
   #open(group: DockviewGroupPanel): void {
     const least = this.#leastWidth(group, this.#narrow);
     const strip = this.stripOf(group) === "top" ? 0 : this.stripWidth(group);
-    const minimumWidth = Math.max(OPEN_MIN_WIDTH, least > 0 ? least + strip : 0);
+    const minimumWidth = Math.max(OPEN_MIN_WIDTH, least) + strip;
     group.api.setConstraints({ minimumWidth, maximumWidth: Number.MAX_SAFE_INTEGER });
     if (group.width < minimumWidth) group.api.setSize({ width: minimumWidth });
   }
@@ -278,7 +278,7 @@ export class TabStrips {
     const narrow = this.lookOf(group).narrow === "folded" ? "open" : this.lookOf(group).narrow;
     this.#set(group, { collapsed: undefined, narrow });
     this.#open(group);
-    group.api.setSize({ width: back });
+    if (group.width < back) group.api.setSize({ width: back });
   }
 
   /**
@@ -390,6 +390,9 @@ export class TabStrips {
     this.#changed();
     // A strip that gets wider or narrower takes its group with it while that is folded up.
     if (now.collapsed !== undefined && before.collapsed !== undefined) this.#fit(group);
+    // And what is in an open one keeps its room beside it.
+    else if (this.#api && now.collapsed === undefined && before.collapsed === undefined)
+      this.#open(group);
   }
 
   #changed(): void {

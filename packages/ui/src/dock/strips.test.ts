@@ -204,8 +204,9 @@ describe("folding a group up to its strip", () => {
     expect(group.width).toBe(150);
     strips.toggleCollapsed(group);
     expect(strips.isCollapsed(group)).toBe(false);
-    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: OPEN_MIN_WIDTH });
-    expect(group.width).toBe(300);
+    // What is in it has room beside the wider strip.
+    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: OPEN_MIN_WIDTH + 150 });
+    expect(group.width).toBe(350);
     expect(parseLooks({ a: { collapsed: 300.4 }, b: { collapsed: -1 } })).toEqual({
       a: { collapsed: 300 },
       b: {},

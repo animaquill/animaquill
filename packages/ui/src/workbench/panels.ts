@@ -44,6 +44,11 @@ export interface PanelDefinition {
    * top of the preview would hide the one thing people want to see change.
    */
   readonly beside?: string;
+  /**
+   * Never opens in front of this panel where that shows: it gets a column of its own beside it, as
+   * people work in both at once. Its tab, where people put it there themselves, still does.
+   */
+  readonly uncovers?: string;
   /** Opens as a tab where the first of these is, or else in a group of its own. */
   readonly among?: readonly string[];
   /**

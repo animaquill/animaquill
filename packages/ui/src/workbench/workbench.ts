@@ -3636,7 +3636,7 @@ export class Workbench {
   /** Shows the list of captions, with the keyboard in what one of them says where it is given. */
   openCaptions(clip?: string): void {
     if (clip !== undefined) this.captions.open(clip);
-    this.layout.openPanel("captions", { uncovering: "timeline" });
+    this.layout.openPanel("captions");
   }
 
   /** Shows the list of captions, with a new one in it to type into. */

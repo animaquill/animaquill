@@ -177,6 +177,7 @@ export const builtinPanels: readonly PanelDefinition[] = [
     area: "bottom",
     sizes: ["wide", "tall"],
     component: CaptionsPanel,
+    uncovers: "timeline",
     beside: "keyframes",
   },
   {
