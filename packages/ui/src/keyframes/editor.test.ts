@@ -1107,6 +1107,43 @@ describe("what else can be done to keys", () => {
       expect(keyframes.shakingOf("a", R)).toBeUndefined();
     });
 
+    it("shakes a caption from what its track says, saved or tried out", async () => {
+      for (const trying of [false, true]) {
+        const setting = await setup({ trying });
+        const { store, keyframes } = setting;
+        const run = (type: string, params: object) => {
+          const result = store.execute({ type, params: { timeline: "main", ...params } });
+          if (!result.ok) throw new Error(JSON.stringify(result.error));
+        };
+        run("track.add", { id: "captions", kind: "caption" });
+        run("clip.add", {
+          id: "a",
+          track: "captions",
+          start: "0",
+          duration: "3",
+          source: { kind: "text", text: "字" },
+        });
+        const owner = { track: "captions" };
+        run("property.edit", {
+          edits: [
+            { owner, path: "transform.y", op: "set", value: -200 },
+            { owner, path: "opacity", op: "set", value: 0.5 },
+          ],
+        });
+        for (const [path, value] of [
+          ["transform.y", -200],
+          ["opacity", 0.5],
+          // It has no default of its own, and goes by the size its track gives.
+          ["text.stroke.width", 54 * 0.12],
+        ] as const) {
+          expect(keyframes.canStartShaking("a", path)).toBe(true);
+          keyframes.shake([{ clip: "a", path }]);
+          const { keys } = shownOf(setting, path) as Animation;
+          expect(keys).toEqual([{ time: "0", value: expect.closeTo(value) }]);
+        }
+      }
+    });
+
     it("new dice change only the seed, a number previews before it is one step, and it stops", async () => {
       const { keyframes, writer, trials } = await keyed();
       keyframes.shake([{ clip: "a", path: X }]);

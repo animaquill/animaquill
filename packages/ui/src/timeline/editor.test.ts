@@ -3108,6 +3108,31 @@ describe("changing the project from the keyboard and menus", () => {
       expect(editor.frame).toBe(150);
     });
 
+    it("puts a text back on a track like the one it was on, or on a new one like it", async () => {
+      const { editor, main, store, video } = await setup();
+      const run = (type: string, params: object) =>
+        store.execute({ type, params: { timeline: "main", ...params } });
+      run("track.add", { id: "words", kind: "caption" });
+      const text = { duration: "1", source: { kind: "text", text: "字" } };
+      run("clip.add", { id: "title", track: video, start: "0", ...text });
+      run("clip.add", { id: "line", track: "words", start: "0", ...text });
+      editor.selectAll();
+      editor.copySelection();
+      const kinds = () =>
+        Object.values(main().clips)
+          .filter(({ id }) => !["title", "line"].includes(id))
+          .map(({ track }) => main().tracks[track]?.kind)
+          .toSorted();
+      editor.seek(150);
+      editor.paste();
+      expect(kinds()).toEqual(["caption", "video"]);
+      store.undo();
+      run("track.remove", { track: "words" });
+      editor.seek(150);
+      editor.paste();
+      expect(kinds()).toEqual(["caption", "video"]);
+    });
+
     it("goes after what is there, unless overwriting is on", async () => {
       const { editor, addClip, main, at } = await setup();
       addClip("a", 0, 2);

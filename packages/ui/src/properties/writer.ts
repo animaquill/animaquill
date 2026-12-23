@@ -228,7 +228,8 @@ export class PropertyWriter {
   }
 
   #contextOf(clip: ClipState, path: string) {
-    return editContextOf(this.#session.store?.getState(), clip, path);
+    const track = this.#timeline.model?.rowOfClip.get(clip.id)?.track;
+    return editContextOf(this.#session.store?.getState(), clip, path, track);
   }
 
   /**
@@ -379,13 +380,15 @@ export class PropertyWriter {
     return [{ owner, path, op: "setKey", time: first, value: was as Value }, atPlayhead];
   }
 
-  /** What a property without a value of its own comes to: its default, or what it follows. */
+  /** What a property without a value of its own comes to: its track's, its default, or what it follows. */
   #valueWithout(clip: ClipState, path: string): Value | undefined {
     const state = this.#session.store?.getState();
     if (!state) return undefined;
     const spec =
       specIn(this.#describe?.(clip)?.objects ?? objectsOf(clip), path) ?? BUILT_IN_PROPERTIES[path];
-    return spec && valueWithout(state, clip, spec, toSeconds(clipStart(clip)));
+    const track = this.#timeline.model?.rowOfClip.get(clip.id)?.track;
+    const start = toSeconds(clipStart(clip));
+    return spec && valueWithout(state, clip, spec, start, undefined, track);
   }
 
   /**

@@ -1,4 +1,5 @@
 import {
+  BUILT_IN_PROPERTIES,
   CLIP_SOUND,
   MASTER_SOUND,
   CLIP_VISUAL,
@@ -16,6 +17,7 @@ import {
   type Value,
   type ValueType,
 } from "@animaquill/schema";
+import { sample } from "./curve.ts";
 import {
   clipOffset,
   clipStart,
@@ -23,6 +25,7 @@ import {
   entryOf,
   type ClipState,
   type ProjectState,
+  type TrackState,
 } from "./model.ts";
 import {
   aliasPathsOf,
@@ -34,8 +37,18 @@ import {
   type Registration,
   type SceneElement,
 } from "./registration.ts";
-import { channelsOf, effectiveProperties, fitOf, formatOf, type Version } from "./render-plan.ts";
+import {
+  channelOf,
+  channelsOf,
+  effectiveProperties,
+  firstValue,
+  fitOf,
+  formatOf,
+  type Version,
+} from "./render-plan.ts";
 import { sceneSourceOf } from "./scene-plan.ts";
+import { styledBy } from "./text/inherit.ts";
+import { textValue } from "./text/style.ts";
 import { boxOf, stageOf, type Size } from "./view.ts";
 
 const WITH_A_PICTURE = new Set(["video", "image", "color"]);
@@ -377,6 +390,28 @@ export function naturalSizeOf(state: ProjectState, clip: ClipState): Size | unde
   return info?.width && info.height ? { width: info.width, height: info.height } : undefined;
 }
 
+/** The same for a text: what its track says, or its default, or what it goes by in the text. */
+function textWithout(
+  clip: ClipState,
+  spec: PropertySpec,
+  time: number,
+  version: Version | undefined,
+  track: TrackState | undefined,
+): Value | undefined {
+  const own = effectiveProperties(clip, version);
+  const look = styledBy(clip, track)?.properties;
+  const clock = toSeconds(clipOffset(clip)) + time - toSeconds(clipStart(clip));
+  return (
+    textValue(spec.path, (path) => {
+      // Only what another property goes by is the clip's own here: this one is what it is without.
+      const stored = path === spec.path ? undefined : entryOf(own, path);
+      const type = BUILT_IN_PROPERTIES[path]?.type;
+      const channel = stored && type && channelOf(stored, type);
+      return (channel && sample(channel, clock)) ?? firstValue(entryOf(look, path));
+    }) ?? spec.default
+  );
+}
+
 const SIDES: Readonly<Record<string, keyof Size>> = {
   "transform.width": "width",
   "transform.height": "height",
@@ -384,7 +419,8 @@ const SIDES: Readonly<Record<string, keyof Size>> = {
 
 /**
  * What a clip without this property uses at a moment on the timeline. Most have a default. A clip box
- * without a size follows the stage or the media, so that depends on where the clip is.
+ * without a size follows the stage or the media, so that depends on where the clip is. A caption
+ * goes by the look of its track first, which is why that has to be said for one.
  */
 export function valueWithout(
   state: ProjectState,
@@ -392,7 +428,9 @@ export function valueWithout(
   spec: PropertySpec,
   time: number,
   version?: Version,
+  track?: TrackState,
 ): Value | undefined {
+  if (clip.source.kind === "text") return textWithout(clip, spec, time, version, track);
   if (spec.default !== undefined) return spec.default;
   const side = entryOf(SIDES, spec.path);
   const format = formatOf(state, version);
@@ -406,3 +444,18 @@ export function valueWithout(
   };
   return boxOf(layer, time, naturalSizeOf(state, clip), stageOf(format))[side];
 }
+
+/**
+ * What the first key of a property that says nothing starts from, as when it begins to shake: what a
+ * caption or a title shows without it, and otherwise the default. What follows the stage or the media
+ * has none, as keys would stop it from following.
+ */
+export const startWithout = (
+  state: ProjectState,
+  clip: ClipState,
+  spec: PropertySpec,
+  track: TrackState | undefined,
+): Value | undefined =>
+  clip.source.kind === "text"
+    ? valueWithout(state, clip, spec, toSeconds(clipStart(clip)), undefined, track)
+    : spec.default;

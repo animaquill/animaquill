@@ -13,25 +13,7 @@ import {
   type Transition,
   type TransitionUse,
 } from "@animaquill/schema";
-import {
-  clipEnd,
-  clipStart,
-  effectsOf,
-  longestJoin,
-  projectFrameRate,
-  timelineLength,
-  trackKindFor,
-  type ClipState,
-  type CommandCall,
-  type ObjectRef,
-  type ProjectStore,
-  type WholeJoin,
-  type CommandFailure,
-  placedSections,
-  clockRange,
-  mediaMapOf,
-  type TimeMap,
-} from "@animaquill/core";
+import { clipEnd, clipStart, effectsOf, longestJoin, projectFrameRate, timelineLength, trackKindFor, type ClipState, type CommandCall, type ObjectRef, type ProjectStore, type WholeJoin, type CommandFailure, placedSections, clockRange, mediaMapOf, type TimeMap, type TrackState } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
@@ -756,6 +738,11 @@ export class TimelineEditor implements TouchTarget {
   };
   /** What was copied, in this window. */
   #clipboard: readonly ClipState[] = [];
+  /**
+   * The kind of track each of them was on, by its id: a text goes back on one like it, so that a
+   * caption does not come out as a title when its track is gone.
+   */
+  #clipboardKinds: ReadonlyMap<string, TrackState["kind"]> = new Map();
   /** The joins between clips on the clipboard, as they were when they got copied. */
   #clipboardJoins: readonly WholeJoin[] = [];
   #store: ProjectStore | undefined;
@@ -2867,6 +2854,9 @@ export class TimelineEditor implements TouchTarget {
     const boxes = [...clips].flatMap((id) => model?.boxes.get(id) ?? []);
     if (boxes.length === 0) return;
     this.#clipboard = boxes.map(({ clip }) => clip);
+    this.#clipboardKinds = new Map(
+      boxes.map(({ id, clip }) => [id, model?.rowOfClip.get(id)?.track.kind ?? trackKindFor(clip)]),
+    );
     this.#clipboardJoins = model
       ? joinsAmong(
           model,
@@ -2947,12 +2937,11 @@ export class TimelineEditor implements TouchTarget {
     const newTracks = new Map<string, string>();
     const alone = this.#clipboard.every(({ track }) => track === first.track);
     const pointed = alone && at?.row && !at.row.gone && !at.row.track.locked ? at.row : undefined;
+    const kindOf = (clip: ClipState) => this.#clipboardKinds.get(clip.id) ?? trackKindFor(clip);
     const rowFor = (clip: ClipState) =>
-      (pointed?.track.kind === trackKindFor(clip) ? pointed : undefined) ??
+      (pointed?.track.kind === kindOf(clip) ? pointed : undefined) ??
       model.rows.find(({ id, track, gone }) => id === clip.track && !track.locked && !gone) ??
-      model.rows.find(
-        ({ track, gone }) => track.kind === trackKindFor(clip) && !track.locked && !gone,
-      );
+      model.rows.find(({ track, gone }) => track.kind === kindOf(clip) && !track.locked && !gone);
     const placed = this.#clipboard.flatMap((clip): Placed[] => {
       const row = rowFor(clip);
       const start = toSeconds(add(clipStart(clip), offset));
@@ -2967,7 +2956,7 @@ export class TimelineEditor implements TouchTarget {
 
     const trackCalls: CommandCall[] = [];
     const calls = this.#clipboard.map((clip, index) => {
-      const kind = trackKindFor(clip);
+      const kind = kindOf(clip);
       let track = rowFor(clip)?.id ?? newTracks.get(kind);
       if (!track) {
         track = newId("track");

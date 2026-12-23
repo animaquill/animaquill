@@ -2,6 +2,8 @@ import { clipPath, joinPath } from "./clip-edits.ts";
 import type { Draft, Step } from "./draft.ts";
 import { orderedTracks, type ProjectState, type TimelineState, type TrackState } from "./model.ts";
 import { notesOffClips } from "./note-edits.ts";
+import { deepEqual } from "./patch.ts";
+import { NEW_CAPTIONS, TEXT_STYLES, type TextStyle } from "./text/styles.ts";
 
 /** What a batch of commands cleans up after itself, in the same step. */
 export interface Tidying {
@@ -37,10 +39,17 @@ export function removeTrackIn(draft: Draft, timeline: string, track: string): vo
 const isSet = (value: unknown) => value !== undefined;
 const isNotEmpty = (value: unknown) => Array.isArray(value) && value.length > 0;
 
+/** Whether captions look as on any new track, which nobody set: see `track.add`. */
+function isNewLook(properties: object): boolean {
+  const { properties: look, portrait }: TextStyle = TEXT_STYLES[NEW_CAPTIONS];
+  return deepEqual(properties, look) || deepEqual(properties, { ...look, ...portrait });
+}
+
 /**
  * Whether a track keeps what people set on it, so that it stays when its clips go: a name, a lock,
  * hidden, muted or solo, a role, or anything of the mixer. What is `false` is
- * as good as not there, so nothing would get lost with it. A volume set back to 0 dB still counts.
+ * as good as not there, so nothing would get lost with it. A volume set back to 0 dB still counts,
+ * and so does any look of captions but that of a new track.
  */
 export function keepsEmptyTrack(track: TrackState): boolean {
   const fields = track as Partial<Record<string, unknown>>;
@@ -49,7 +58,8 @@ export function keepsEmptyTrack(track: TrackState): boolean {
   if (isSet(fields["role"])) return true;
   const properties = fields["properties"];
   if (typeof properties === "object" && properties !== null && Object.keys(properties).length > 0)
-    return true;
+    if (track.kind !== "caption" || !isNewLook(properties)) return true;
+  if (["enter", "exit"].some((key) => isSet(fields[key]))) return true;
   return isNotEmpty(fields["effects"]);
 }
 

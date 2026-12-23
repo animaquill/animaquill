@@ -22,6 +22,7 @@ import {
   subtract,
   toSeconds,
   type Animation,
+  type PropertySpec,
   type Rational,
   ZERO,
   type ValueType,
@@ -46,7 +47,9 @@ import {
   projectFrameRate,
   type ClipState,
   type ProjectState,
+  type TrackState,
 } from "./model.ts";
+import { startWithout } from "./objects.ts";
 import { retimeKeys, type ClockFrames, type Retimed } from "./retime.ts";
 
 /**
@@ -423,7 +426,11 @@ export function seedOf(clip: string, path: string): number {
 }
 
 /** What a property of a clip is, as far as the format, its effects and the manifest of its scene or sound say. */
-function specOf(state: ProjectState | undefined, clip: ClipState, path: string) {
+function specOf(
+  state: ProjectState | undefined,
+  clip: ClipState,
+  path: string,
+): PropertySpec | undefined {
   if (Object.hasOwn(BUILT_IN_PROPERTIES, path)) return BUILT_IN_PROPERTIES[path];
   const of = effectOfPath(path);
   if (of) {
@@ -443,16 +450,27 @@ function specOf(state: ProjectState | undefined, clip: ClipState, path: string) 
   const params: readonly { id: string; type: ValueType; default?: Value | undefined }[] =
     manifest?.params ?? [];
   const param = params.find((one) => one.id === id);
-  return param && { type: param.type, default: param.default };
+  return (
+    param && {
+      path,
+      type: param.type,
+      ...(param.default !== undefined && { default: param.default }),
+    }
+  );
 }
 
-/** What an edit of a property of a clip needs to know, besides its value. */
+/**
+ * What an edit of a property of a clip needs to know, besides its value. `track` is the one the clip
+ * is on: a caption that says nothing itself goes by what its track says.
+ */
 export function editContextOf(
   state: ProjectState | undefined,
   clip: ClipState,
   path: string,
+  track: TrackState | undefined,
 ): EditContext {
   const spec = specOf(state, clip, path);
+  const fallback = state && spec ? startWithout(state, clip, spec, track) : spec?.default;
   const frames: ClockFrames | undefined = state && {
     rate: parseTime(projectFrameRate(state.manifest)),
     shift: subtract(clipOffset(clip), clipStart(clip)),
@@ -461,7 +479,7 @@ export function editContextOf(
     path,
     firstFrame: clip.offset ?? "0",
     seed: seedOf(clip.id, path),
-    ...(spec && { type: spec.type, fallback: spec.default }),
+    ...(spec && { type: spec.type, fallback }),
     ...(frames && { frames }),
   };
 }

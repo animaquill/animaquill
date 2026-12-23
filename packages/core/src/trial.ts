@@ -706,7 +706,9 @@ export class Trial {
       const touched = values.get(clip.id) ?? new Map<string, PropertyValue | undefined>();
       values.set(clip.id, touched);
       const start = touched.has(path) ? touched.get(path) : this.#shown(clip, path);
-      touched.set(path, applyEdit(start, edit, editContextOf(this.#store.getState(), clip, path)));
+      const state = this.#store.getState();
+      const track = entryOf(entryOf(state.timelines, this.#timeline)?.tracks, clip.track);
+      touched.set(path, applyEdit(start, edit, editContextOf(state, clip, path, track)));
     }
     return values;
   }

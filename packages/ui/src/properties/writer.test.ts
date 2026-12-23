@@ -451,6 +451,51 @@ describe("automatic handles", () => {
   });
 });
 
+describe("a caption on a track that says how its captions look", () => {
+  async function caption(trying = false) {
+    const made = await setup({ trying });
+    const { store } = made;
+    const run = (type: string, params: object) =>
+      store.execute({ type, params: { timeline: "main", ...params } });
+    run("track.add", { id: "captions", kind: "caption" });
+    run("clip.add", {
+      id: "line",
+      track: "captions",
+      start: "0",
+      duration: "3",
+      source: { kind: "text", text: "字" },
+    });
+    run("property.edit", {
+      edits: [
+        { owner: { track: "captions" }, path: "transform.y", op: "set", value: -40 },
+        { owner: { track: "captions" }, path: "opacity", op: "set", value: 0.6 },
+      ],
+    });
+    const own = () => store.getState().timelines["main"]?.clips["line"]?.properties;
+    return { ...made, own };
+  }
+  const line = { clip: "line" };
+
+  it("gets only what was tried when that is saved", async () => {
+    const { writer, trials, own } = await caption(true);
+    writer.commit([{ owner: line, path: "opacity", op: "write", time: "1", value: 0.2 }]);
+    expect(own()).toBeUndefined();
+    trials.save();
+    await vi.waitFor(() => expect(own()).toEqual({ opacity: 0.2 }));
+  });
+
+  it("starts automatic keys from what the track says", async () => {
+    const { writer, own } = await caption();
+    writer.setRecording(true);
+    writer.commit([{ owner: line, path: "transform.y", op: "write", time: "1", value: 10 }]);
+    expect(own()).toEqual({
+      "transform.y": {
+        keys: [expect.objectContaining({ time: "0", value: -40 }), { time: "1", value: 10 }],
+      },
+    });
+  });
+});
+
 describe("automatic keys", () => {
   const keysOf = (value: unknown) =>
     (value as { keys: { time: string; value: unknown }[] }).keys.map(({ time, value: v }) => [

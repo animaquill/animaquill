@@ -687,6 +687,20 @@ describe("what is being tried out", () => {
     expect(row("c", 0, "transform.x", view)).toMatchObject({ value: 10, changedElsewhere: true });
   });
 
+  it("shows a caption without a value of its own what its track says", () => {
+    const { run, add, clipView } = setup();
+    run({ type: "track.add", params: { timeline: "main", id: "words", kind: "caption" } });
+    add("line", { source: { kind: "text", text: "字" } }, "words");
+    const valueOf = (path: string) =>
+      clipView("line", 0)
+        .objects.flatMap(({ rows }) => rows)
+        .find(({ spec }) => spec.path === path)?.value;
+    // A new track of captions sets their size; what nothing sets has its default.
+    expect(valueOf("text.size")).toBe(54);
+    expect(valueOf("text.color")).toBe("#ffffff");
+    expect(valueOf("text.stroke.width")).toBeCloseTo(54 * 0.12);
+  });
+
   it("makes way while comparing: what is saved shows, and nothing can be changed", () => {
     const { clipView, row, look } = trying();
     look.write([{ owner, path: "transform.x", op: "set", value: 10 }]);

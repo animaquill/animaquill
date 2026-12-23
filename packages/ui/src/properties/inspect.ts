@@ -273,7 +273,7 @@ function arrowsOf(place: Place, previousKey: number | undefined, nextKey: number
 }
 
 function rowOf(spec: PropertySpec, place: Place, look: TrialLook | undefined): PropertyRow {
-  const { state, clip, moment, clock, from, to } = place;
+  const { state, model, clip, moment, clock, from, to } = place;
   const properties = effectiveProperties(clip);
   const { path } = spec;
   const stored = entryOf(properties, path);
@@ -289,7 +289,11 @@ function rowOf(spec: PropertySpec, place: Place, look: TrialLook | undefined): P
   if (spec.animatable === false && stored !== undefined) value = firstValue(stored);
   else if (under) value = under.value;
   else if (channel) value = sample(channel, toSeconds(clock));
-  else value = valueWithout(state, clip, spec, toSeconds(moment));
+  else {
+    // A caption without a value of its own shows that of its track.
+    const track = model.rowOfClip.get(clip.id)?.track;
+    value = valueWithout(state, clip, spec, toSeconds(moment), undefined, track);
+  }
   return {
     spec,
     path,

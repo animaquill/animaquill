@@ -150,6 +150,8 @@ import {
 } from "./scene-edits.ts";
 import { codeUsingAsset } from "./scene-plan.ts";
 import { takeTheirs } from "./merge-files.ts";
+import { inherited, styledBy } from "./text/inherit.ts";
+import { NEW_CAPTIONS, textStyleOf } from "./text/styles.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
 import type { Separable } from "./undo-units.ts";
 import { atItsSpeed } from "./transition-speed.ts";
@@ -549,6 +551,32 @@ function checkCaptionEdges(
   }
 }
 
+/**
+ * Has a caption that leaves its track keep how it looks: what it had from the track, it says itself
+ * from then on. A track of captions that it goes to is there to give it another look.
+ */
+function keepLook(
+  draft: Draft,
+  timeline: string,
+  target: TimelineState,
+  clip: ClipState,
+  to: string,
+): void {
+  const from = entryOf(target.tracks, clip.track);
+  if (!styledBy(clip, from) || entryOf(target.tracks, to)?.kind === "caption") return;
+  const look = inherited(clip, from);
+  const path = clipPath(timeline, clip.id);
+  for (const [name, value] of Object.entries(look.properties)) {
+    if (entryOf(clip.properties, name) === undefined) {
+      draft.set([...path, "properties", name], value);
+    }
+  }
+  for (const edge of EDGES) {
+    const transition = look[edge];
+    if (transition && !clip[edge]) draft.set([...path, edge], transition);
+  }
+}
+
 /** A number for something that goes before `next` in a list, without renumbering the others. */
 function orderBefore<T extends { readonly id: string; readonly order: number }>(
   kind: "section" | "track",
@@ -716,6 +744,17 @@ interface OwnedChanges {
   check(path: string, value: PropertyValue): void;
 }
 
+/** A clip or a track as the edits of the step before this one leave its properties. */
+function withEdits<T extends ClipState | TrackState>(item: T, edits: OwnedChanges | undefined): T {
+  if (!edits || edits.values.size === 0) return item;
+  const properties: Record<string, PropertyValue> = { ...edits.properties };
+  for (const [path, value] of edits.values) {
+    if (value === undefined) delete properties[path];
+    else properties[path] = value;
+  }
+  return { ...item, properties };
+}
+
 /** The clip or track an edit is about, with what the step did to it so far. */
 function ownedOf(
   draft: Draft,
@@ -735,7 +774,11 @@ function ownedOf(
       where: clipPath(timeline, clip.id),
       properties: clip.properties,
       values: new Map(),
-      context: (at) => editContextOf(draft.state, clip, at),
+      context: (at) => {
+        const track = entryOf(target.tracks, clip.track);
+        const edited = track && withEdits(track, changes.get(`track ${track.id}`));
+        return editContextOf(draft.state, withEdits(clip, changes.get(id)), at, edited);
+      },
       check: (at, value) => {
         checkTextKeys(clip.source, at, value);
         checkEffectWrite(
@@ -1383,7 +1426,13 @@ export const OPERATIONS = [
       const id = params.id ?? newId("track");
       assertIdFree(target, id, "track");
       const order = orderBefore("track", orderedTracks(target), before);
-      const track = { id, kind, ...(name ? { name } : {}), order };
+      const track = {
+        id,
+        kind,
+        ...(name ? { name } : {}),
+        order,
+        ...(kind === "caption" && { properties: textStyleOf(draft.state, NEW_CAPTIONS) }),
+      };
       draft.set(trackPath(timeline, id), track);
       return { id };
     },
@@ -1966,6 +2015,8 @@ export const OPERATIONS = [
       for (const { moved } of landed) {
         const path = clipPath(timeline, moved.id);
         const before = entryOf(target.clips, moved.id);
+        if (before && moved.track !== before.track)
+          keepLook(draft, timeline, target, before, moved.track);
         if (moved.track !== before?.track) draft.set([...path, "track"], moved.track);
         if (moved.start !== before?.start) draft.set([...path, "start"], moved.start);
       }

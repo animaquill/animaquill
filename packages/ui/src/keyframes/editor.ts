@@ -32,6 +32,7 @@ import {
   type PropertyNode,
   type TrackNode,
   type TreeNode,
+  startWithout,
 } from "@animaquill/core";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import {
@@ -1466,11 +1467,20 @@ export class KeyframeEditor {
     return shakingOf(this.#animationOf(clip, path));
   }
 
-  /** Whether there is a value to start shaking from: what the property holds, or its default. */
+  /** What a property without a value starts to shake from: for a caption, what its track says. */
+  #startOf(box: ClipBox, spec: PropertySpec): Value | undefined {
+    const { state } = this;
+    const track = this.model?.rowOfClip.get(box.id)?.track;
+    return state && startWithout(state, this.shown(box.clip), spec, track);
+  }
+
+  /** Whether there is a value to start shaking from: what the property holds or shows without. */
   canStartShaking(clip: string, path: string): boolean {
     const box = this.model?.boxes.get(clip);
+    const spec = this.specOf(clip, path);
     if (!box) return false;
-    return (this.shownValue(box.clip, path) ?? this.specOf(clip, path)?.default) !== undefined;
+    if (this.shownValue(box.clip, path) !== undefined) return true;
+    return spec !== undefined && this.#startOf(box, spec) !== undefined;
   }
 
   /**
@@ -1487,7 +1497,7 @@ export class KeyframeEditor {
       const owner = { clip };
       const edits: ClipPropertyEdit[] = [];
       if (!animationIn(value)) {
-        const start = value ?? spec.default;
+        const start = value ?? this.#startOf(box, spec);
         if (start === undefined) return [];
         const time = box.clip.offset ?? "0";
         edits.push({ owner, path, op: "setKey", time, value: start as Value });

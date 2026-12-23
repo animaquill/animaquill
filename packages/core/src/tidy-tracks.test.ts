@@ -2,7 +2,7 @@ import { createProject, createTimeline, type Project } from "@animaquill/schema"
 import { describe, expect, it } from "vitest";
 import { clipPath } from "./clip-edits.ts";
 import { Draft } from "./draft.ts";
-import { orderedTracks, type ProjectState } from "./model.ts";
+import { orderedTracks, type ProjectState, type TrackState } from "./model.ts";
 import {
   ProjectStore,
   USER,
@@ -12,6 +12,7 @@ import {
   type CommandResult,
   type ExecuteOptions,
 } from "./store.ts";
+import { textStyleOf } from "./text/styles.ts";
 import { keepsEmptyTrack, removeEmptiedTracks } from "./tidy-tracks.ts";
 
 const AI = aiTask("task-1");
@@ -214,6 +215,21 @@ describe("empty tracks go with the change that emptied them", () => {
     expect(tracksOf(sound)).toEqual(["a1"]);
   });
 
+  it("keeps a track of captions whose look people set, or how its captions come and go", () => {
+    const track = { id: "t", kind: "caption", order: 0 } as TrackState;
+    const look = textStyleOf(
+      ProjectStore.create(createProject({ name: "a" })).getState(),
+      "caption-outline",
+    );
+    const withLook = (properties: object) => ({ ...track, properties }) as TrackState;
+    expect(keepsEmptyTrack(track)).toBe(false);
+    expect(keepsEmptyTrack(withLook(look))).toBe(false);
+    expect(keepsEmptyTrack(withLook({ ...look, "text.size": 64 }))).toBe(false);
+    expect(keepsEmptyTrack(withLook({ ...look, "text.size": 70 }))).toBe(true);
+    const enter = { type: "fade", duration: "0.2" };
+    expect(keepsEmptyTrack({ ...track, enter } as TrackState)).toBe(true);
+  });
+
   it("has no floor for captions: an emptied caption track goes, also the last one", () => {
     const store = project();
     run(store, [
@@ -226,7 +242,7 @@ describe("empty tracks go with the change that emptied them", () => {
           id: "w",
           start: "0",
           duration: "2",
-          source: { kind: "caption", text: "字幕" },
+          source: { kind: "text", text: "字幕" },
         },
       },
     ]);
@@ -247,7 +263,7 @@ describe("empty tracks go with the change that emptied them", () => {
           id: "w",
           start: "0",
           duration: "2",
-          source: { kind: "caption", text: "字幕" },
+          source: { kind: "text", text: "字幕" },
         },
       },
       removeClips("c1", "c2"),
