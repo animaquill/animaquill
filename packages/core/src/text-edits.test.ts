@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { done, main, run, withCaptions } from "./caption-support.ts";
+import type { TrackState } from "./model.ts";
 import type { ProjectStore } from "./store.ts";
 import { fontFamilyOf } from "./text/families.ts";
+import { inherited } from "./text/inherit.ts";
 import { TEXT_STYLES, TEXT_STYLE_NAMES, type TextStyle } from "./text/styles.ts";
+
+type CaptionTrack = Extract<TrackState, { kind: "caption" }>;
 
 const failure = (store: ProjectStore, type: string, params: object): any => {
   const before = store.getState();
@@ -148,9 +152,37 @@ describe("text.style", () => {
       "text.background.color": "#00000000",
       "text.stroke.color": "#000000",
     });
-    // And the look of its track again leaves nothing of its own.
-    done(store, "text.style", { clips: ["a"], from: "b" });
-    expect(clip(store, "a").properties ?? {}).toEqual({});
+  });
+
+  it("lets a caption keep a look of its own, whatever its track gets later", () => {
+    const store = withCaptions([
+      ["a", "0", "2", "一"],
+      ["b", "2", "2", "二"],
+    ]);
+    const shown = (id: string) => {
+      const track = main(store).tracks["C1"] as CaptionTrack;
+      const { properties = {} } = inherited(clip(store, id), track);
+      return Object.fromEntries(
+        Object.entries(properties).filter(([path]) => path.startsWith("text.")),
+      );
+    };
+    // The look its track has now is one too.
+    done(store, "text.style", { clips: ["a"], style: "caption-outline" });
+    const before = shown("a");
+    for (const style of ["caption-bar", "caption-yellow", "big"]) {
+      done(store, "text.style", { track: "C1", style });
+      const after = shown("a");
+      for (const path of [
+        "text.font",
+        "text.size",
+        "text.weight",
+        "text.color",
+        "text.stroke.color",
+      ])
+        if (before[path] !== undefined) expect([path, after[path]]).toEqual([path, before[path]]);
+      expect(String(after["text.background.color"] ?? "#00000000")).toBe("#00000000");
+      expect(clip(store, "b").properties ?? {}).toEqual({});
+    }
   });
 
   it("takes the look of another text as it shows", () => {

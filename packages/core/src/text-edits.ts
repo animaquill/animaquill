@@ -293,9 +293,25 @@ export const sameLook = (one: Properties, other: Properties): boolean =>
     deepEqual(entryOf(one, path) ?? unsaid(one, path), entryOf(other, path) ?? unsaid(other, path)),
   );
 
+/** What makes a look by itself: what else there is of it only shows along with one of these. */
+const LOOK_BASICS: ReadonlySet<string> = new Set([
+  "text.font",
+  "text.size",
+  "text.weight",
+  "text.italic",
+  "text.color",
+  "text.align",
+  "text.lineHeight",
+  "text.spacing",
+  "text.stroke.color",
+  "text.shadow.color",
+  "text.background.color",
+]);
+
 /**
- * Has something look a way, whatever it says now. `under` is what counts where it says nothing: a
- * caption that leaves out what its track has would show it, so it says that there is none of it.
+ * Has something look a way, whatever it says now. `under` is what counts where it says nothing. A
+ * caption with a look of its own keeps it whatever its track gets later: it says all of the look
+ * itself, also what is the same there now, and that there is none of what the look leaves out.
  */
 function dress(
   draft: Draft,
@@ -308,9 +324,8 @@ function dress(
   for (const path of LOOK_PATHS) {
     const below = under && entryOf(under, path);
     let wanted = entryOf(look, path);
-    if (wanted === undefined && below !== undefined) wanted = unsaid(look, path);
-    // What the track says already, it goes on saying.
-    if (deepEqual(wanted, below)) wanted = undefined;
+    if (wanted === undefined && (below !== undefined || (under && LOOK_BASICS.has(path))))
+      wanted = unsaid(look, path);
     const has = now && entryOf(now, path);
     if (deepEqual(wanted, has)) continue;
     changed = true;
@@ -377,7 +392,8 @@ export function restyleTexts(
   }
   const changed = (clips ?? []).filter((id) => {
     const clip = textOf(id);
-    const under = styledBy(clip, entryOf(target.tracks, clip.track))?.properties;
+    const home = styledBy(clip, entryOf(target.tracks, clip.track));
+    const under = home && (home.properties ?? {});
     const dressed = dress(draft, clipPath(timeline, id), clip.properties, look, under);
     const moved = named !== undefined && passMotion(draft, timeline, clip, TEXT_STYLES[named]);
     return dressed || moved;
