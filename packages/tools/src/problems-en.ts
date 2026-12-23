@@ -144,7 +144,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "text-cut": (p) =>
     `text ${quoted(p.text)} is cut off by ${cutter(str(p.by))}, ${str(p.share)}% of it does not show: it fits with more room, a smaller size or another line`,
   "text-edge": (p) =>
-    `text ${quoted(p.text)} ends ${str(p.left)} units from the ${str(p.side)} edge of the picture, inside the margin of ${str(p.safe)} that screens and apps may cover`,
+    `text ${quoted(p.text)} ends ${str(p.left)} units from the ${str(p.side)} edge of the picture, inside the margin of ${str(p.safe)} that screens and apps may cover: that is for words to read; large type that fills the picture or runs off it on purpose is fine`,
   "text-small": (p) =>
     `text ${quoted(p.text)} is ${str(p.size)} units high${Number(p.more) > 0 ? `, ${str(p.more)} more like it` : ""}: hard to read below 28 when the picture is 1080 high`,
   "text-contrast": (p) =>

@@ -75,14 +75,26 @@ export function removeSection(draft: Draft, timeline: string, section: string): 
   draft.delete(sectionPath(timeline, gone.id));
 }
 
+/** The only section of a timeline, with nothing written about it, in any version either. */
+function isPlaceholder({ sections, overrides }: TimelineState, id: string): boolean {
+  if (Object.keys(sections).length > 1 || entryOf(sections, id)?.name !== undefined) return false;
+  return Object.values(overrides).every((override) => !entryOf(override.sections, id));
+}
+
 /**
  * Gives a section that ends where the last clip does the duration it has right now, for something
- * to come after it. One with no length yet, as on an empty timeline, has none to keep.
+ * to come after it. One with no length yet has none to keep: the nameless one that every new
+ * timeline starts with gives its place to the first section that somebody puts there, so that
+ * sections can be laid out before there are any clips. One with a name is somebody's, and stays.
  */
 function settleLast(draft: Draft, timeline: string): void {
   const last = placedSections(timelineOf(draft, timeline)).at(-1);
   if (!last?.follows) return;
   if (compare(last.duration, ZERO) <= 0) {
+    if (isPlaceholder(timelineOf(draft, timeline), last.id)) {
+      draft.delete(sectionPath(timeline, last.id));
+      return;
+    }
     fail("invalid-value", { rule: "section-without-length", section: last.id });
   }
   draft.set([...sectionPath(timeline, last.id), "duration"], formatTime(last.duration));

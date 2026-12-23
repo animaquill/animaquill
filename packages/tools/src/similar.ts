@@ -4,7 +4,7 @@
  */
 
 /** Letters only, in one case: "clipId", "clip_id" and "ClipID" are the same name. */
-const plain = (name: string) => name.toLowerCase().replaceAll(/[_\-.\s]/g, "");
+export const plain = (name: string) => name.toLowerCase().replaceAll(/[_\-.\s]/g, "");
 
 /** How many letters to add, take away or swap to get from one to the other. */
 export function editDistance(a: string, b: string): number {

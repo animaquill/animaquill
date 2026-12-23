@@ -1068,6 +1068,7 @@ const ClearableField = z.enum([
   "sectionFit",
 ]);
 
+const TrackRole = z.enum(["voice", "music", "effects"]);
 const TrackChanges = z
   .strictObject({
     name: z.string(),
@@ -1075,7 +1076,7 @@ const TrackChanges = z
     hidden: z.boolean(),
     muted: z.boolean(),
     solo: z.boolean(),
-    role: z.enum(["voice", "music", "effects"]),
+    role: TrackRole,
     /** How the captions of the track come and go; null for not at all. */
     enter: Transition.nullable(),
     exit: Transition.nullable(),
@@ -1447,7 +1448,7 @@ export const OPERATIONS = [
 
   define(
     "section.add",
-    "在时间轴上加一个段落（时间轴由段落首尾相接组成），可以指定放在哪个段落前面。放在最后的可以不写时长，到最后一个片段为止。",
+    "在时间轴上加一个段落（时间轴由段落首尾相接组成），可以指定放在哪个段落前面。放在最后的可以不写时长，到最后一个片段为止。空时间轴上那个没有名字、没有时长的段落由第一个加的代替。",
     z.strictObject({
       timeline: Id,
       id: Id.optional(),
@@ -1532,16 +1533,19 @@ export const OPERATIONS = [
 
   define(
     "track.add",
-    "加一条轨道（video、audio 或 caption），可以指定放在哪条轨道前面。",
+    "加一条轨道（video、audio 或 caption），可以指定放在哪条轨道前面，音频轨道还可以写声音角色。",
     z.strictObject({
       timeline: Id,
       id: Id.optional(),
       kind: z.enum(["video", "audio", "caption"]),
       name: z.string().optional(),
+      role: TrackRole.optional(),
       before: Id.optional(),
     }),
     (draft, params) => {
-      const { timeline, kind, name, before } = params;
+      const { timeline, kind, name, role, before } = params;
+      if (role !== undefined && kind !== "audio")
+        fail("invalid-value", { rule: "track-settings", trackKind: kind });
       const target = timelineOf(draft, timeline);
       const id = params.id ?? newId("track");
       assertIdFree(target, id, "track");
@@ -1550,13 +1554,14 @@ export const OPERATIONS = [
         id,
         kind,
         ...(name ? { name } : {}),
+        ...(role ? { role } : {}),
         order,
         ...(kind === "caption" && { properties: textStyleOf(draft.state, NEW_CAPTIONS) }),
       };
       draft.set(trackPath(timeline, id), track);
       return { id };
     },
-    { group: "track", result: Made, failures: ["not-found", "id-taken"] },
+    { group: "track", result: Made, failures: ["not-found", "id-taken", "invalid-value"] },
   ),
 
   define(

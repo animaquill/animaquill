@@ -29,6 +29,7 @@ import {
 import { failureWords, operationFailureText } from "../failures-en.ts";
 import { pathsMeet } from "../hands.ts";
 import { issueLine, kindLine } from "../issues.ts";
+import { unseenJoins } from "../join-facts.ts";
 import { missingLines } from "../loads.ts";
 import { tailLines } from "../look-report.ts";
 import { problemLines, notInFolder } from "../problems-en.ts";
@@ -39,7 +40,8 @@ import {
   signatureOf,
   operationForAi,
 } from "../schema.ts";
-import { didYouMean, mostLike } from "../similar.ts";
+import { meantOperation } from "../other-names.ts";
+import { mostLike } from "../similar.ts";
 import { isOthers, whoOf, whoWords, type Who } from "../since.ts";
 import {
   PARAM,
@@ -228,7 +230,7 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
     if (!definition || definition.ai !== "yes") {
       // By letters alone, `clip.delete` is as close to `clip.freeze` as to what it means.
       const similar = mostLike(op.replace(/\.delete$/, ".remove"), AI_NAMES);
-      const meant = didYouMean(op, AI_NAMES);
+      const meant = meantOperation(op, AI_NAMES);
       const hint = meant
         ? ` Did you mean "${meant}"?`
         : similar.length > 0
@@ -767,6 +769,7 @@ export const edit: ToolDefinition<EditArgs> = {
     // Where the timelines it changed end in nothing, and files its code loads that are not there.
     const { state: after } = result;
     const finds = [
+      ...unseenJoins(before, after),
       ...Object.keys(after.timelines)
         .filter((id) => entryOf(before.timelines, id) !== entryOf(after.timelines, id))
         .flatMap((id) => tailLines(after, id)),

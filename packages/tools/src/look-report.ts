@@ -96,10 +96,10 @@ function issueText(issue: PictureIssue): string {
       return `${text} and ${quoted(shortText(issue.other.text))} ${which(issue.other)} lie on each other: ${percent(issue.share)} of the smaller one`;
     case "cut":
       return issue.by === undefined
-        ? `${text} is cut off at the ${issue.side ? `${issue.side} edge of the picture` : "edge of its clip"}: ${percent(issue.share)} of it does not show`
+        ? `${text} is cut off at the ${issue.side ? `${issue.side} edge of the picture` : "edge of its clip"}: ${percent(issue.share)} of it does not show${issue.side ? " (large type that runs off the picture on purpose is fine)" : ""}`
         : `${text} is cut off by ${issue.by}, which is too small for it: ${percent(issue.share)} of it does not show`;
     case "edge":
-      return `${text} ends ${Math.round(issue.left)} units from the ${issue.side} edge (safe area: ${Math.round(issue.safe)})`;
+      return `${text} ends ${Math.round(issue.left)} units from the ${issue.side} edge (safe area: ${Math.round(issue.safe)}, for words to read; large type that fills the picture on purpose is fine)`;
     case "small":
       return `${text} is ${Math.round(issue.size)} units high${issue.more > 0 ? `, ${issue.more} more like it` : ""}: hard to read below 28`;
     case "contrast":

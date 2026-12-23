@@ -163,10 +163,25 @@ const FileEditParams = z.strictObject({
   request_id: request,
 });
 
+/** One replacement without the list around it means a list of one. */
+function asEdits(args: unknown): unknown {
+  if (typeof args !== "object" || args === null || "edits" in args) return args;
+  if (!("old_text" in args) || !("new_text" in args)) return args;
+  const { old_text, new_text, replace_all, ...rest } = args as Readonly<Record<string, unknown>>;
+  const edit = { old_text, new_text, ...(replace_all !== undefined && { replace_all }) };
+  return { ...rest, edits: [edit] };
+}
+
+/** How a call of it looks, for one that was written wrong. */
+const EDIT_EXAMPLE =
+  'An example: {"path":"scenes/title/main.js","edits":[{"old_text":"const speed = 1;","new_text":"const speed = 2;"}]}, old_text as the file has it now and new_text as it is to be.';
+
 export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
   name: "aq_file_edit",
   title: "Edit a code file",
   params: FileEditParams,
+  example: EDIT_EXAMPLE,
+  prepare: asEdits,
   writes: true,
   target: fileOf,
   run: async (call, args) => {
@@ -186,7 +201,7 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
       const where = `edits[${index}]`;
       if (wanted === replacement) {
         return failed(
-          `error no-change in ${where}: old_text and new_text are the same. Nothing was written.`,
+          `error no-change in ${where}: old_text and new_text are the same, ${JSON.stringify(wanted.slice(0, 60))}. ${EDIT_EXAMPLE} Nothing was written.`,
         );
       }
       const places: number[] = [];

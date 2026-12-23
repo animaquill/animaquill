@@ -129,7 +129,7 @@
       "expect": {
         "error": "unknown-operation",
         "lines": [
-          "there is no operation \"clip.delete\". Similar: clip.remove",
+          "there is no operation \"clip.delete\". Did you mean \"clip.remove\"?",
           "The description of aq_edit lists them."
         ]
       }

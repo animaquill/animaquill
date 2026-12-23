@@ -10,8 +10,7 @@ export const EDIT_TEXTS = {
   "edit.list": "names",
   "edit.operationsHeading":
     'Operations, by what they change. Each operation\'s parameters are in the schema; aq_guide topic "ops/<operation>" has its full page with examples.',
-  "edit.examplesHeading":
-    "Examples of operations (illustrative; their ids come from a sample project, not from the open one):",
+  "edit.examplesHeading": "Examples (illustrative; their ids come from a sample project):",
   "edit.examples": [
     [
       {

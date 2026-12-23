@@ -133,4 +133,91 @@ describe("the page of an operation", () => {
     );
     expect(page).not.toContain("stay whole. Linked");
   });
+
+  it("says that a dissolve within one take does not show, and nothing of one that does", async () => {
+    const { call } = toolsOn();
+    await call("aq_timeline_read");
+    const take = (id: string, start: string, offset: string) => ({
+      op: "clip.add",
+      timeline: "main",
+      id,
+      track: "track_take",
+      start,
+      duration: "2",
+      offset,
+      source: { kind: "video", media: { asset: "interview" } },
+    });
+    const join = (type: string, id: string, from: string, to: string) => ({
+      op: "join.add",
+      timeline: "main",
+      id,
+      from,
+      to,
+      type,
+      duration: "0.5",
+    });
+    const result = await call("aq_edit", {
+      operations: [
+        { op: "track.add", timeline: "main", id: "track_take", kind: "video" },
+        take("one", "0", "1"),
+        take("two", "2", "3"),
+        take("three", "4", "5"),
+        // Some of the take is left out before this one.
+        take("four", "6", "9"),
+        join("fade", "j_same", "one", "two"),
+        join("push", "j_moves", "two", "three"),
+        join("fade", "j_jump", "three", "four"),
+      ],
+    });
+    expect(result.isError, result.text).toBe(false);
+    expect(result.text).toContain(
+      "join j_same does not show: one and two are one take that goes straight on over the cut at 2",
+    );
+    expect(result.text).not.toContain("join j_moves does not show");
+    expect(result.text).not.toContain("join j_jump does not show");
+  });
+
+  it("labels a new audio track with a role, and says that a video track has none", async () => {
+    const { call, host } = toolsOn();
+    await call("aq_timeline_read");
+    const add = (kind: string) =>
+      call("aq_edit", {
+        operations: [{ op: "track.add", timeline: "main", id: `t_${kind}`, kind, role: "voice" }],
+      });
+    expect((await add("audio")).isError).toBe(false);
+    expect(host.store()?.getState().timelines.main?.tracks.t_audio).toMatchObject({
+      role: "voice",
+    });
+    expect((await add("video")).text).toMatch(/^error invalid-value/);
+  });
+});
+
+describe("aq_file_edit", () => {
+  const path = "code/a.js";
+  const wrote = async () => {
+    const tools = toolsOn();
+    await tools.call("aq_file_write", { path, text: "const a = 1;\n" });
+    return tools.call;
+  };
+
+  it("shows how a call looks when one does not fit", async () => {
+    const call = await wrote();
+    const wrong = await call("aq_file_edit", { path, edits: "a = 1 -> a = 2" });
+    expect(wrong.text).toMatch(/^error invalid-params/);
+    expect(wrong.text).toContain('{"path":"scenes/title/main.js","edits":[{"old_text":');
+    // A failed change holds back those after it, so this one is for another caller.
+    const again = await wrote();
+    const same = await again("aq_file_edit", {
+      path,
+      edits: [{ old_text: "a = 1", new_text: "a = 1" }],
+    });
+    expect(same.text).toMatch(/^error no-change/);
+    expect(same.text).toContain('{"path":"scenes/title/main.js","edits":[{"old_text":');
+  });
+
+  it("takes one replacement without the list around it", async () => {
+    const call = await wrote();
+    const one = await call("aq_file_edit", { path, old_text: "a = 1", new_text: "a = 2" });
+    expect(one.isError, one.text).toBe(false);
+  });
 });

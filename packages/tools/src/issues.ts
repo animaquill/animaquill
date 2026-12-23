@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { meantParameter, meantProperty } from "./other-names.ts";
 import { didYouMean } from "./similar.ts";
-import { BUILT_IN_PROPERTIES } from "@animaquill/schema";
 
 /**
  * What zod finds wrong with parameters, in English that says how to write them: the place, what it
@@ -56,10 +56,10 @@ const PATTERNS: readonly (readonly [RegExp, (match: RegExpMatchArray) => string]
   [
     /^没有这个属性：(.+?)。场景参数写成 param\.名称$/,
     ([, path = ""]) => {
-      const meant = didYouMean(path, Object.keys(BUILT_IN_PROPERTIES));
+      const meant = meantProperty(path);
       return (
         `${path} is no property` +
-        (meant ? `; did you mean ${meant}?` : "") +
+        (meant ? `; ${meant}` : "") +
         (path.startsWith("text.") ? ' (topic "types/TextProperties" lists those of texts)' : "")
       );
     },
@@ -301,7 +301,7 @@ export function issueLine(
     const around = path.length > 0 ? objectAt(schema, path.slice(0, -1), input) : undefined;
     return issue.keys
       .map((key) => {
-        const meant = didYouMean(key, names);
+        const meant = meantParameter(key, names);
         const hint = meant
           ? `; did you mean "${meant}"?`
           : around && Object.hasOwn(around.shape, key)

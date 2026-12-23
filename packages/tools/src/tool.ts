@@ -39,6 +39,8 @@ export interface ToolDefinition<P> {
   readonly target?: (args: Readonly<Record<string, unknown>>) => WriteTarget;
   /** Other ways to write the parameters that mean one thing, put as the schema has them. */
   readonly prepare?: (args: unknown) => unknown;
+  /** How a call looks, which an error about parameters that do not fit ends with. */
+  readonly example?: string;
   /** It leaves the project as it is, and does something outside of it: a file, a run that goes on. */
   readonly effects?: boolean;
   /** More checks of parameters than the schema has, as the lines of an error. */
@@ -138,7 +140,12 @@ export function schemaOf(params: z.ZodType, texts: TextTable, tool: string): Jso
 }
 
 /** The lines of an error about parameters that do not fit. */
-export function paramsError(error: z.ZodError, schema: z.ZodType, input: unknown): ToolResult {
+export function paramsError(
+  error: z.ZodError,
+  schema: z.ZodType,
+  input: unknown,
+  example?: string,
+): ToolResult {
   const lines = error.issues
     .slice(0, MAX_ISSUES)
     .map((issue) => `  ${issueLine(issue, schema, input)}`);
@@ -151,7 +158,14 @@ export function paramsError(error: z.ZodError, schema: z.ZodType, input: unknown
       ? ["  pass operations as a JSON array, not a string"]
       : [];
   return failed(
-    ["error invalid-params", ...lines, ...more, ...hint, "nothing was written"].join("\n"),
+    [
+      "error invalid-params",
+      ...lines,
+      ...more,
+      ...hint,
+      ...(example === undefined ? [] : [example]),
+      "nothing was written",
+    ].join("\n"),
   );
 }
 
@@ -220,7 +234,8 @@ export function makeTool<P>(
     // A link of the editor pasted as it is (aq://object/…, aq://time?…) stands for its id or time.
     const args = withoutAddresses(prepare(given ?? {}));
     const parsed = params.safeParse(args);
-    if (!parsed.success) return { ok: false, error: paramsError(parsed.error, params, args) };
+    if (!parsed.success)
+      return { ok: false, error: paramsError(parsed.error, params, args, definition.example) };
     const extra = definition.check?.(parsed.data, texts);
     return extra ? { ok: false, error: extra } : { ok: true, value: parsed.data };
   };

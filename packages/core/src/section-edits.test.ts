@@ -294,8 +294,24 @@ describe("a last section without a duration", () => {
     expect(length(store)).toBe(formatTime(add(parseTime(before), parseTime("2"))));
   });
 
-  it("gives none to one after it on an empty timeline, which has no length to keep", () => {
+  it("goes for the first section of an empty timeline, so that sections can come before clips", () => {
     const store = ProjectStore.create(createProject({ name: "a" }));
+    success(
+      store.executeBatch([
+        { type: "section.add", params: { timeline: "main", id: "hook", duration: "3" } },
+        { type: "section.add", params: { timeline: "main", id: "body", duration: "10" } },
+      ]),
+    );
+    expect(written(store)).toEqual(["hook 3", "body 10"]);
+    expect(length(store)).toBe("13");
+    success(store.undo());
+    expect(written(store)).toHaveLength(1);
+  });
+
+  it("stays without a length where somebody named it, which an empty timeline has none for", () => {
+    const store = ProjectStore.create(createProject({ name: "a" }));
+    const [first] = orderedSections(main(store));
+    success(run(store, "section.update", { section: first?.id ?? "", name: "Hook" }));
     expect(failure(run(store, "section.add", { duration: "2" }))).toMatchObject({
       code: "invalid-value",
       params: { rule: "section-without-length" },

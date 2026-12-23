@@ -391,12 +391,12 @@ export const OPERATION_TEXTS = {
 
   "ops.section.add.summary": "adds a section to a timeline, which makes it longer",
   "ops.section.add.description":
-    "A timeline is made of sections laid end to end, and its length is the sum of theirs. section.add puts a new one before the section named by before, or last. The last section can have no duration: it, and the timeline, then end where the last clip ends, as in a new timeline. Adding one after it gives it the duration it has at that moment. Clips keep their start times: they are on the timeline, not in sections. Sections, tracks and clips of one timeline share their ids.",
+    "A timeline is made of sections laid end to end, and its length is the sum of theirs. section.add puts a new one before the section named by before, or last. The last section can have no duration: it, and the timeline, then end where the last clip ends, as in a new timeline. Adding one after it gives it the duration it has at that moment. On a timeline without clips, the first section added takes the place of the nameless one that a new timeline has, so sections with durations can be laid out before there are any clips. Clips keep their start times: they are on the timeline, not in sections. Sections, tracks and clips of one timeline share their ids.",
   "ops.section.add.errors.not-found": "There is no timeline with this id, or no section before.",
   "ops.section.add.errors.id-taken":
     "A section, track or clip of the timeline has this id already.",
   "ops.section.add.errors.invalid-value":
-    "A section before another one has no duration, or the last section ends with the last clip and there are no clips yet, so that it has no length to come after.",
+    "A section before another one has no duration, or the last section has a name and no duration, and no clips to give it a length to come after.",
   "ops.section.add.examples": [
     {
       title: "A section at the end",
@@ -476,10 +476,12 @@ export const OPERATION_TEXTS = {
   "ops.track.add.description":
     "Adds a track to a timeline: video tracks hold video, image, scene, timeline, color and text clips; audio tracks hold audio, sound and timeline clips; caption tracks hold text clips, and a new one has a look for them that people can read on any picture. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
   "ops.track.add.params.kind": '"video", "audio" or "caption".',
+  "ops.track.add.params.role": "What it is for, on audio tracks: a label.",
   "ops.track.add.params.before":
     "Id of the track it goes right behind (tracks go from the back of the picture forward); without it, in front of all.",
   "ops.track.add.errors.not-found": "There is no timeline with this id, or no track before.",
   "ops.track.add.errors.id-taken": "A section, track or clip of the timeline has this id already.",
+  "ops.track.add.errors.invalid-value": "role is for audio tracks only.",
   "ops.track.add.examples": [
     {
       title: "A video track in front of the others",
@@ -492,6 +494,7 @@ export const OPERATION_TEXTS = {
         id: "track_sfx",
         kind: "audio",
         name: "Effects",
+        role: "effects",
         before: "track_music",
       },
     },
