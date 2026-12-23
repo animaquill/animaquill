@@ -76,6 +76,7 @@ import {
   type ChatStore,
   type SavedChat,
   type SavedChatSummary,
+  type UnsentWords,
   type WindowMemory,
 } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
@@ -356,6 +357,8 @@ export interface ChatSessionOptions {
   readonly post?: AgentPost;
   /** The memory of this window, where drafts and the conversation open are kept. */
   readonly memory?: WindowMemory;
+  /** Where drafts outlive the window, see `Drafts`. */
+  readonly unsent?: UnsentWords | undefined;
   /** Where the pictures of conversations are kept; without it, for as long as the page. */
   readonly images?: ChatImageStore | undefined;
   /** Renders the frame at the playhead, as the export does, to go with a message. */
@@ -662,7 +665,7 @@ export class ChatSession {
   constructor(options: ChatSessionOptions) {
     this.#options = options;
     this.#chats = options.chats ?? memoryChats();
-    this.drafts = new Drafts(options.memory);
+    this.drafts = new Drafts(options.memory, options.unsent);
     this.planDrafts = new PlanDrafts(options.memory);
     this.attachments = new ChatAttachments({
       memory: options.memory,
@@ -970,7 +973,12 @@ export class ChatSession {
     // A new conversation this window had open, with words in its input box, is that one again.
     const kept = project && this.#options.memory?.read(openKey(project.key));
     const draft = project && kept ? this.drafts.read(project.key, kept) : "";
-    this.#start([], draft ? kept || undefined : undefined, undefined);
+    this.#start(
+      [],
+      draft ? kept || undefined : undefined,
+      undefined,
+      project && kept && draft ? this.drafts.marksOf(project.key, kept) : {},
+    );
     if (project) void this.#loadLatest(project.key, kept || undefined);
   }
 
@@ -1008,12 +1016,25 @@ export class ChatSession {
     return project ? this.#loadLatest(project.key, this.#snapshot.id) : Promise.resolve();
   }
 
-  /** The conversations of a project, and the one this window had open, else the newest. */
-  async #loadLatest(project: string, kept: string | undefined): Promise<void> {
+  /**
+   * The conversations of a project, and the one this window had open; else the one a window that is
+   * gone left words in, else the newest.
+   */
+  async #loadLatest(project: string, had: string | undefined): Promise<void> {
     try {
       const saved = await this.#chats.list(project);
+      const left = had === undefined ? await this.#leftBehind(project) : undefined;
       if (this.#project?.key !== project) return;
       this.#set({ saved });
+      const kept = had ?? left;
+      if (
+        left !== undefined &&
+        !saved.some(({ id }) => id === left) &&
+        this.#isUntouched(project)
+      ) {
+        this.#start([], left, undefined, this.drafts.marksOf(project, left));
+        return;
+      }
       const open = saved.find((each) => each.id === kept);
       const latest =
         open ?? (this.drafts.read(project, this.#snapshot.id ?? "") ? undefined : saved[0]);
@@ -1025,6 +1046,22 @@ export class ChatSession {
     } catch (error) {
       console.warn("Conversations could not be read", error);
     }
+  }
+
+  /** The conversation shown is a new one that people did not write in. */
+  #isUntouched(project: string): boolean {
+    const { id, conversation } = this.#snapshot;
+    return (
+      conversation?.getSnapshot().entries.length === 0 && this.drafts.read(project, id ?? "") === ""
+    );
+  }
+
+  /** The conversation with words that were not sent in a window that is gone, if any. */
+  async #leftBehind(project: string): Promise<string | undefined> {
+    const left = this.drafts.latest(project);
+    if (left === undefined || left === this.#snapshot.id) return undefined;
+    const isHeld = await this.#room?.held(left).catch(() => false);
+    return isHeld ? undefined : left;
   }
 
   /**
@@ -1338,7 +1375,12 @@ export class ChatSession {
     if (run.elsewhere) return;
     const { project, id } = run;
     const entries = run.conversation.getSnapshot().entries;
-    if (project === undefined || entries.length === 0 || run.gone) return;
+    if (project === undefined || run.gone) return;
+    if (entries.length === 0) {
+      const { model, planFirst } = run.fields;
+      this.drafts.mark(project, id, { ...(model && { model }), ...(planFirst && { planFirst }) });
+      return;
+    }
     const { title: named, titleBy, model, reasoning, forkedFrom, repick, planFirst } = run.fields;
     const title = titleBy !== undefined && named ? named : firstWords(entries, TITLE_LENGTH);
     const changes = changesIn(entries);

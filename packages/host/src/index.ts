@@ -1,5 +1,6 @@
 import type { AgentPost } from "./agents.ts";
 import type { ServiceSecret } from "./service-secrets.ts";
+import type { UnsentFiles, UnsentWords } from "./unsent.ts";
 
 export {
   KEYS_DATABASE,
@@ -31,6 +32,14 @@ export {
   mergeMarks,
 } from "./organizer.ts";
 export { chromeRefuses, isRefusedByChrome } from "./chrome-names.ts";
+export {
+  memoryUnsentFiles,
+  memoryUnsentWords,
+  UNSENT_START,
+  unsentFileKey,
+  type UnsentFiles,
+  type UnsentWords,
+} from "./unsent.ts";
 export { NotAZip, zipSource } from "./unzip.ts";
 export {
   MemoryUndoPlace,
@@ -76,6 +85,10 @@ export interface Host {
   readonly projects: ProjectLibrary;
   readonly address: ProjectAddress;
   readonly windowMemory: WindowMemory;
+  /** What people wrote and did not send, see `UnsentWords`. Without it, it goes with the window. */
+  readonly unsent?: UnsentWords;
+  /** The files that go with what is written on the start page, see `UnsentFiles`. */
+  readonly unsentFiles?: UnsentFiles;
   /** The way to folders outside of the host, which is how projects get in and out. */
   readonly folders: FolderAccess;
   /**

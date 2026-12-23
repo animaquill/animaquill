@@ -1,3 +1,4 @@
+import { memoryUnsentFiles, memoryUnsentWords } from "@animaquill/host";
 import { describe, expect, it, vi } from "vitest";
 import { memoryWindow } from "../workbench/memory-library.ts";
 import { messageOf, nameFor, shapeIn, StartAsk, type AskWords } from "./ask.ts";
@@ -40,7 +41,7 @@ describe("the shape words ask for", () => {
   });
 
   it("is followed until people choose one themselves", () => {
-    const ask = new StartAsk(memoryWindow());
+    const ask = new StartAsk({ memory: memoryWindow() });
     ask.write("解释复利，竖屏 45 秒");
     expect(ask.getSnapshot().shape).toBe("portrait");
     ask.setShape("square");
@@ -75,13 +76,13 @@ describe("what goes to AI", () => {
 describe("the box of the start page", () => {
   it("still has the words after a reload, and after something went wrong", async () => {
     const memory = memoryWindow();
-    const ask = new StartAsk(memory);
+    const ask = new StartAsk({ memory });
     ask.write("讲讲黑洞");
     ask.setLength(60);
     ask.setShape("portrait");
     expect(await ask.start(async () => false)).toBe(false);
     await expect(ask.start(() => Promise.reject(new Error("full")))).rejects.toThrow("full");
-    expect(new StartAsk(memory).getSnapshot()).toMatchObject({
+    expect(new StartAsk({ memory }).getSnapshot()).toMatchObject({
       text: "讲讲黑洞",
       length: 60,
       shape: "portrait",
@@ -91,7 +92,7 @@ describe("the box of the start page", () => {
 
   it("is empty once there is a project of it, made once", async () => {
     const memory = memoryWindow();
-    const ask = new StartAsk(memory);
+    const ask = new StartAsk({ memory });
     ask.write("讲讲黑洞");
     let done: (made: boolean) => void = () => {};
     const make = vi.fn(() => new Promise<boolean>((resolve) => (done = resolve)));
@@ -102,11 +103,11 @@ describe("the box of the start page", () => {
     expect(await starting).toBe(true);
     expect(make).toHaveBeenCalledTimes(1);
     expect(ask.getSnapshot()).toMatchObject({ text: "", files: [], shape: "landscape" });
-    expect(new StartAsk(memory).getSnapshot().text).toBe("");
+    expect(new StartAsk({ memory }).getSnapshot().text).toBe("");
   });
 
   it("takes the same file once, and files alone are enough", () => {
-    const ask = new StartAsk(memoryWindow());
+    const ask = new StartAsk({ memory: memoryWindow() });
     expect(ask.isReady).toBe(false);
     const voice = file("口播.mp3");
     ask.addFiles([voice, file("口播.mp3")]);
@@ -120,10 +121,66 @@ describe("the box of the start page", () => {
   it("starts empty where what was kept is not understood", () => {
     const memory = memoryWindow();
     memory.write("start.ask", '{"text":3,"shape":"round","length":7}');
-    expect(new StartAsk(memory).getSnapshot()).toMatchObject({
+    expect(new StartAsk({ memory }).getSnapshot()).toMatchObject({
       text: "",
       shape: "landscape",
       length: undefined,
     });
+  });
+
+  it("goes on in a new window with what a closed one left, files and model too", async () => {
+    const browser = { unsent: memoryUnsentWords(), files: memoryUnsentFiles() };
+    const closed = new StartAsk({ memory: memoryWindow(), ...browser });
+    closed.write("讲讲黑洞");
+    closed.setModel({ service: "s1", model: "m1" });
+    closed.addFiles([file("口播.mp3")]);
+    const next = new StartAsk({ memory: memoryWindow(), ...browser });
+    expect(next.getSnapshot()).toMatchObject({ text: "讲讲黑洞", files: [] });
+    await next.load();
+    expect(next.getSnapshot()).toMatchObject({
+      model: { service: "s1", model: "m1" },
+      files: [{ name: "口播.mp3" }],
+      lost: [],
+    });
+    // Once there is a project of it, no window begins with it again.
+    await next.start(async () => true);
+    expect(new StartAsk({ memory: memoryWindow(), ...browser }).getSnapshot().text).toBe("");
+  });
+
+  it("asks for a file again that could not be kept, and waits for it", async () => {
+    const memory = memoryWindow();
+    const before = new StartAsk({ memory });
+    before.write("照这份配音做");
+    const voice = file("口播.mp3");
+    before.addFiles([voice]);
+    const ask = new StartAsk({ memory });
+    await ask.load();
+    const [lost] = ask.getSnapshot().lost;
+    expect(lost?.name).toBe("口播.mp3");
+    expect(ask.isReady).toBe(false);
+    ask.replaceLost(lost!, []);
+    expect(ask.getSnapshot().lost).toHaveLength(1);
+    ask.replaceLost(lost!, [file("口播 2.mp3")]);
+    expect(ask.getSnapshot()).toMatchObject({ lost: [], files: [{ name: "口播 2.mp3" }] });
+    expect(ask.isReady).toBe(true);
+  });
+
+  it("does not take away what another window wrote since", async () => {
+    const unsent = memoryUnsentWords();
+    const one = new StartAsk({ memory: memoryWindow(), unsent });
+    one.write("第一句");
+    const other = new StartAsk({ memory: memoryWindow(), unsent });
+    other.write("另一个窗口的话");
+    one.write("");
+    expect(new StartAsk({ memory: memoryWindow(), unsent }).getSnapshot().text).toBe(
+      "另一个窗口的话",
+    );
+  });
+
+  it("is empty for good where people emptied it after a reload", () => {
+    const [memory, unsent] = [memoryWindow(), memoryUnsentWords()];
+    new StartAsk({ memory, unsent }).write("不要了");
+    new StartAsk({ memory, unsent }).write("");
+    expect(new StartAsk({ memory: memoryWindow(), unsent }).getSnapshot().text).toBe("");
   });
 });

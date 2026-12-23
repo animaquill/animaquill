@@ -11,6 +11,7 @@ import { browserCoverStore } from "./covers.ts";
 import { browserOrganizer } from "./organizer.ts";
 import { browserPresence } from "./presence.ts";
 import { browserAgents } from "./agents-browser.ts";
+import { browserUnsentFiles, browserUnsentWords } from "./unsent.ts";
 import type {
   Host,
   IncomingProject,
@@ -1003,8 +1004,10 @@ export function createHost(
   const chats = browserChats(database);
   const covers = browserCoverStore(database);
   const undo = browserUndo(database, locks);
+  const unsent = browserUnsentWords(storage);
   // What an export kept of a project that is gone would only take room on the disk.
   const forget = async (project: string) => {
+    unsent.write(project, undefined);
     await Promise.all([
       trials.forget(project),
       drafts.forget(project),
@@ -1038,6 +1041,8 @@ export function createHost(
     projects: createLibrary(projects, locks, forget),
     address: browserAddress(),
     windowMemory,
+    unsent,
+    unsentFiles: browserUnsentFiles(database),
     folders: browserFolders(),
     ...(localFolders && {
       localFolders,

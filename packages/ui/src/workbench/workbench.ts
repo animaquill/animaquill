@@ -777,6 +777,7 @@ export class Workbench {
       whoIs: (origin) => this.#aiNamed(origin),
       held: () => this.hands.held(),
       memory: host.windowMemory,
+      unsent: host.unsent,
       images: host.chatImages,
       shoot: (signal) => this.#shootFrame(signal),
       shotSize: () => this.ai.getSnapshot().shotSize ?? 1568,
@@ -913,7 +914,11 @@ export class Workbench {
       projects: host.projects,
       ...(this.projectFolders && host.localFolders && { records: host.localFolders.records }),
     });
-    this.ask = new StartAsk(host.windowMemory);
+    this.ask = new StartAsk({
+      memory: host.windowMemory,
+      ...(host.unsent && { unsent: host.unsent }),
+      ...(host.unsentFiles && { files: host.unsentFiles }),
+    });
     this.#focusOnOpen();
     followSelection(this.timeline, this.layout);
     this.#keepStoredOnceSaved();
@@ -1942,6 +1947,7 @@ export class Workbench {
       this.resourceHabits.load(),
       this.propertySections.load(),
       this.startHabits.load(),
+      this.ask.load(),
       this.reminders.load(),
       this.timeline.load(),
       this.keyframes.load(),
@@ -2181,10 +2187,13 @@ export class Workbench {
     };
     const written = messageOf(asked, scripts, [], words);
     chat.drafts.write(project, id, written);
-    if (asked.model) chat.chooseModel(asked.model);
+    // One that was kept with the words can be gone from the services since.
+    const { model } = asked;
+    if (model && this.ai.serviceOf(model.service)?.enabled.includes(model.model))
+      chat.chooseModel(model);
     chat.setPlanFirst(true);
     this.layout.openPanel("chat", { focus: true });
-    return async () => {
+    return async (send) => {
       const files = asked.files.filter((file) => !isScript(file));
       const ids = await this.media.importFiles(files);
       const isMine = (text: string) =>

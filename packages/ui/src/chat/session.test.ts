@@ -10,8 +10,10 @@ import {
   memoryChatImages,
   memoryChats,
   memoryKeys,
+  memoryUnsentWords,
   type ChatImageStore,
   type ChatStore,
+  type UnsentWords,
   type WindowMemory,
   type SettingsStore,
 } from "@animaquill/host";
@@ -46,6 +48,7 @@ function setup(
     images?: ChatImageStore;
     tools?: ChatSessionOptions["tools"];
     held?: ChatSessionOptions["held"];
+    unsent?: UnsentWords;
   } = {},
 ) {
   const values = new Map<string, unknown>();
@@ -84,6 +87,7 @@ function setup(
     ...(where.images && { images: where.images }),
     ...(where.tools && { tools: where.tools }),
     ...(where.held && { held: where.held }),
+    unsent: where.unsent,
     // No title from a model unless a test asks for one: it would be one more request.
     ask: where.ask ?? (async () => ({ ok: false })),
   });
@@ -610,6 +614,25 @@ describe("a conversation of its own", () => {
     const again = setup({ memory });
     expect(again.chat.getSnapshot().id).toBe(id);
     expect(again.chat.drafts.read("p1", id)).toBe("先发的\n\n又打了几个字");
+  });
+
+  it("goes on in a new window with what was not sent in one that was closed", async () => {
+    const unsent = memoryUnsentWords();
+    const chats = memoryChats();
+    const { chat } = setup({ memory: windowMemory(), chats, unsent });
+    const id = chat.getSnapshot().id as string;
+    chat.setPlanFirst(true);
+    chat.drafts.write("p1", id, "做一个讲原子的视频");
+    // Its tab is gone, and what it kept for itself with it.
+    const next = setup({ memory: windowMemory(), chats, unsent });
+    await vi.waitFor(() => expect(next.chat.getSnapshot().id).toBe(id));
+    expect(next.chat.drafts.read("p1", id)).toBe("做一个讲原子的视频");
+    expect(next.chat.getSnapshot().planFirst).toBe(true);
+    // Once it is not there to be sent any more, a new window starts with nothing.
+    next.chat.drafts.clear("p1", id);
+    const last = setup({ memory: windowMemory(), chats, unsent });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(last.chat.drafts.read("p1", last.chat.getSnapshot().id as string)).toBe("");
   });
 
   describe("先出方案", () => {

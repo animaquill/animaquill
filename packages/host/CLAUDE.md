@@ -8,3 +8,4 @@
 - 文件夹项目的日志只能随“从列表移除”删，`ProjectLibrary.remove` 要带 `folder`。
 - 读文件夹不要用 `FileSystemDirectoryHandle.values()`：Chrome 不允许的名字（比如 `aux.js`、`~草稿.html`）它不列出来，也不报错，文件就无声丢了。
 - 开始页的收藏、分组、最近打开（`Host.organizer`）存在这个浏览器里，不进项目。改了跑 `src/organizer.test.ts`。
+- 没发出去的话（`Host.unsent`）存 localStorage，同步读写，页面关掉时不丢；旁边的文件（`Host.unsentFiles`）存单独的数据库 `animaquill-unsent`，14 天没人要就清掉。

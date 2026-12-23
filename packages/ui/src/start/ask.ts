@@ -1,14 +1,21 @@
 import type { ModelRef } from "@animaquill/agent";
-import type { WindowMemory } from "@animaquill/host";
+import {
+  UNSENT_START,
+  unsentFileKey,
+  type UnsentFiles,
+  type UnsentWords,
+  type WindowMemory,
+} from "@animaquill/host";
 import type { FORMAT_SHAPES } from "@animaquill/schema";
 import { linkOf, type ChatRef } from "../chat/refs.ts";
 import { Emitter } from "../workbench/emitter.ts";
 
 /**
  * What people write on the start page to have a video made: their words, files that go with them,
- * the shape and how long it is. Kept in the memory of the window until a project was made of it,
- * so that nothing they wrote goes with a reload or with something that went wrong. Making the
- * project is for the workbench, see `Workbench.startFromAsk`.
+ * the shape and how long it is. Kept until a project was made of it, so that nothing they wrote goes
+ * with a reload, with something that went wrong or with the window: each window has its own, and a
+ * new one goes on with the last that was written (`Host.unsent`). Making the project is for the
+ * workbench, see `Workbench.startFromAsk`.
  */
 
 export type AskShape = keyof typeof FORMAT_SHAPES;
@@ -21,6 +28,8 @@ export type AskLength = (typeof ASK_LENGTHS)[number];
 export interface AskSnapshot {
   readonly text: string;
   readonly files: readonly File[];
+  /** Files that went with the words before a reload and could not be kept, for people to choose again. */
+  readonly lost: readonly LostFile[];
   readonly shape: AskShape;
   readonly length: AskLength;
   /** The model people chose for it; undefined for the one new conversations use. */
@@ -29,6 +38,9 @@ export interface AskSnapshot {
   readonly starting: boolean;
 }
 
+/** What is left of a file that is not here any more. */
+export type LostFile = Pick<File, "name" | "size" | "lastModified">;
+
 /** A script people wrote elsewhere: its words go to AI, as it is no asset of a video. */
 export interface Script {
   readonly name: string;
@@ -36,9 +48,12 @@ export interface Script {
 }
 
 const MEMORY_KEY = "start.ask";
+/** Larger files are not kept through a reload: writing them would take as long as copying them. */
+const MAX_KEPT_FILE_BYTES = 200_000_000;
 const EMPTY = {
   text: "",
   files: [],
+  lost: [],
   shape: "landscape",
   length: undefined,
   model: undefined,
@@ -119,34 +134,85 @@ export function messageOf(
     .join("\n\n");
 }
 
-function readKept(text: string | undefined): Partial<AskSnapshot> {
+const isLostFile = (value: unknown): value is LostFile => {
+  const file = value as Partial<Record<keyof LostFile, unknown>> | null;
+  return (
+    typeof file?.name === "string" &&
+    typeof file.size === "number" &&
+    typeof file.lastModified === "number"
+  );
+};
+
+const isModelRef = (value: unknown): value is ModelRef => {
+  const ref = value as Partial<Record<keyof ModelRef, unknown>> | null | undefined;
+  return typeof ref?.service === "string" && typeof ref.model === "string";
+};
+
+type Kept = Partial<Pick<AskSnapshot, "text" | "shape" | "length" | "model">> & {
+  readonly files?: readonly LostFile[];
+};
+
+function readKept(text: string | undefined): Kept {
   if (text === undefined) return {};
   try {
-    const kept = JSON.parse(text) as Partial<Record<keyof AskSnapshot, unknown>> | null;
+    const kept = JSON.parse(text) as Partial<Record<keyof Kept, unknown>> | null;
     return {
       ...(typeof kept?.text === "string" && { text: kept.text }),
       ...(ASK_SHAPES.includes(kept?.shape as AskShape) && { shape: kept?.shape as AskShape }),
       ...(ASK_LENGTHS.includes(kept?.length as AskLength) && {
         length: kept?.length as AskLength,
       }),
+      ...(isModelRef(kept?.model) && { model: kept.model }),
+      ...(Array.isArray(kept?.files) && { files: kept.files.filter(isLostFile) }),
     };
   } catch {
     return {};
   }
 }
 
+const isSame = (one: LostFile, other: LostFile) => unsentFileKey(one) === unsentFileKey(other);
+
+/** Where what people write is kept: for this window, and for when it is gone. */
+export interface AskPlaces {
+  readonly memory: WindowMemory;
+  readonly unsent?: UnsentWords;
+  readonly files?: UnsentFiles;
+}
+
 export class StartAsk {
-  readonly #memory: WindowMemory;
+  readonly #places: AskPlaces;
   readonly #emitter = new Emitter();
   #snapshot: AskSnapshot;
   /** The shape people chose; without one it goes by their words, see `shapeIn`. */
   #chosen: AskShape | undefined;
+  /** What this window wrote last for when it is gone: what another wrote since is not its to clear. */
+  #left: string | undefined;
 
-  constructor(memory: WindowMemory) {
-    this.#memory = memory;
-    const kept = readKept(memory.read(MEMORY_KEY));
-    this.#chosen = kept.shape;
-    this.#snapshot = { ...EMPTY, ...kept, shape: this.#shapeFor(kept.text ?? "") };
+  constructor(places: AskPlaces) {
+    this.#places = places;
+    const here = places.memory.read(MEMORY_KEY);
+    const left = places.unsent?.read(UNSENT_START);
+    if (here === undefined || here === left) this.#left = left;
+    const { files = [], shape, ...kept } = readKept(here ?? left);
+    this.#chosen = shape;
+    this.#snapshot = {
+      ...EMPTY,
+      ...kept,
+      lost: files,
+      shape: this.#shapeFor(kept.text ?? ""),
+    };
+  }
+
+  /** Gets back the files that were kept: the others stay `lost`. */
+  async load(): Promise<void> {
+    const { lost } = this.#snapshot;
+    if (lost.length === 0) return;
+    const found =
+      (await this.#places.files?.read(lost.map(unsentFileKey)).catch((error: unknown) => {
+        console.warn("The files of the start page could not be read", error);
+        return [];
+      })) ?? [];
+    this.#take(found);
   }
 
   #shapeFor(text: string): AskShape {
@@ -158,8 +224,27 @@ export class StartAsk {
 
   #set(change: Partial<AskSnapshot>): void {
     this.#snapshot = { ...this.#snapshot, ...change };
-    const { text, length } = this.#snapshot;
-    this.#memory.write(MEMORY_KEY, JSON.stringify({ text, shape: this.#chosen, length }));
+    const { text, length, model, files, lost } = this.#snapshot;
+    const kept = JSON.stringify({
+      text,
+      shape: this.#chosen,
+      length,
+      model,
+      files: [...files, ...lost].map(({ name, size, lastModified }) => ({
+        name,
+        size,
+        lastModified,
+      })),
+    });
+    const { memory, unsent } = this.#places;
+    memory.write(MEMORY_KEY, kept);
+    if (text !== "" || files.length > 0 || lost.length > 0) {
+      if (kept !== this.#left) unsent?.write(UNSENT_START, kept);
+      this.#left = kept;
+    } else if (this.#left !== undefined) {
+      if (unsent?.read(UNSENT_START) === this.#left) unsent.write(UNSENT_START, undefined);
+      this.#left = undefined;
+    }
     this.#emitter.emit();
   }
 
@@ -180,30 +265,67 @@ export class StartAsk {
     this.#set({ model });
   }
 
+  #take(files: readonly File[]): readonly File[] {
+    const { files: before, lost } = this.#snapshot;
+    const added = files.filter(
+      (file, index) => ![...before, ...files.slice(0, index)].some((each) => isSame(each, file)),
+    );
+    if (added.length === 0) return added;
+    this.#set({
+      files: [...before, ...added],
+      lost: lost.filter((each) => !added.some((file) => isSame(each, file))),
+    });
+    return added;
+  }
+
   /** The same file chosen twice goes once. */
   addFiles(files: readonly File[]): void {
-    const same = (one: File, other: File) =>
-      one.name === other.name && one.size === other.size && one.lastModified === other.lastModified;
-    const added = files.filter(
-      (file, index) =>
-        ![...this.#snapshot.files, ...files.slice(0, index)].some((each) => same(each, file)),
-    );
-    if (added.length > 0) this.#set({ files: [...this.#snapshot.files, ...added] });
+    const added = this.#take(files).filter(({ size }) => size <= MAX_KEPT_FILE_BYTES);
+    this.#places.files?.add(added).catch((error: unknown) => {
+      console.warn("A file of the start page could not be kept", error);
+    });
   }
 
-  removeFile(file: File): void {
-    this.#set({ files: this.#snapshot.files.filter((each) => each !== file) });
+  /** What people chose for a file that was lost, whatever it is, in its place. */
+  replaceLost(lost: LostFile, files: readonly File[]): void {
+    if (files.length === 0) return;
+    this.removeFile(lost);
+    this.addFiles(files);
   }
 
-  /** Whether there is anything to make a video of. */
+  removeFile(file: LostFile): void {
+    const { files, lost } = this.#snapshot;
+    this.#set({
+      files: files.filter((each) => !isSame(each, file)),
+      lost: lost.filter((each) => !isSame(each, file)),
+    });
+    this.forgetFiles([file]);
+  }
+
+  /** Files that went into a project, or that people took away, are kept no longer. */
+  forgetFiles(files: readonly LostFile[]): void {
+    this.#places.files?.remove(files.map(unsentFileKey)).catch((error: unknown) => {
+      console.warn("A file of the start page could not be taken away", error);
+    });
+  }
+
+  /** Whether all of what people chose is here, and no project is being made of it. */
+  get isWhole(): boolean {
+    return !this.#snapshot.starting && this.#snapshot.lost.length === 0;
+  }
+
+  /** Whether there is anything to make a video of, and all of it is here. */
   get isReady(): boolean {
-    const { text, files, starting } = this.#snapshot;
-    return !starting && (text.trim() !== "" || files.length > 0);
+    const { text, files } = this.#snapshot;
+    return this.isWhole && (text.trim() !== "" || files.length > 0);
   }
 
   /** Runs what makes a project of it, once at a time. It goes only once that says it did. */
-  async start(make: (asked: AskSnapshot) => Promise<boolean>): Promise<boolean> {
-    if (!this.isReady) return false;
+  async start(
+    make: (asked: AskSnapshot) => Promise<boolean>,
+    { evenBlank = false } = {},
+  ): Promise<boolean> {
+    if (!(evenBlank ? this.isWhole : this.isReady)) return false;
     const asked = this.#snapshot;
     this.#set({ starting: true });
     let made = false;
