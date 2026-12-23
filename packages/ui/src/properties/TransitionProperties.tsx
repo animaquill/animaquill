@@ -14,6 +14,7 @@ import {
   type TransitionMedia,
   type TransitionRef,
   type Value,
+  isTextMotion,
 } from "@animaquill/schema";
 import {
   useRef,
@@ -276,14 +277,22 @@ function CurveEditor(props: {
   );
 }
 
-/** The presets of the speed of a transition, and its curve with its two handles. */
+/** Whether a transition speeds up and slows down by itself: a curve then goes on top of that. */
+const hasOwnSpeed = ({ type }: TransitionRef): boolean =>
+  isTextMotion(type) && type !== "typewriter";
+
+/**
+ * The presets of the speed of a transition, and its curve with its two handles. One with a speed of
+ * its own is not even without a curve, so there is no line to show for that.
+ */
 function SpeedRows(props: {
   readonly curve: SpeedCurve | undefined;
   readonly overshoot: boolean;
+  readonly ownSpeed?: boolean;
   readonly readOnly: boolean;
   readonly onCommit: (curve: SpeedCurve | undefined) => void;
 }) {
-  const { curve, overshoot, readOnly, onCommit } = props;
+  const { curve, overshoot, ownSpeed = false, readOnly, onCommit } = props;
   const { t } = useTranslation();
   const preset = presetOf(curve);
   return (
@@ -302,14 +311,21 @@ function SpeedRows(props: {
                 if (preset !== id) onCommit(curveOfPreset(id));
               }}
             >
-              {t(`transition.presets.${id}`)}
+              {t(`transition.presets.${ownSpeed && id === "linear" ? "own" : id}`)}
             </button>
           ))}
         </div>
       </div>
-      <div className={styles.curveRow}>
-        <CurveEditor curve={curve} overshoot={overshoot} readOnly={readOnly} onCommit={onCommit} />
-      </div>
+      {!(ownSpeed && preset === "linear") && (
+        <div className={styles.curveRow}>
+          <CurveEditor
+            curve={curve}
+            overshoot={overshoot}
+            readOnly={readOnly}
+            onCommit={onCommit}
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -513,6 +529,7 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
         <SpeedRows
           curve={transition.curve}
           overshoot={overshoots(transition, media)}
+          ownSpeed={hasOwnSpeed(transition)}
           readOnly={readOnly}
           onCommit={(curve) => change(withCurve(curve))}
         />

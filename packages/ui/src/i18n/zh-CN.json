@@ -2770,6 +2770,7 @@
       "second": "结束的手柄"
     },
     "presets": {
+      "own": "默认",
       "linear": "匀速",
       "easeIn": "缓入",
       "easeOut": "缓出",
