@@ -361,7 +361,10 @@ async function contentReady(showing: boolean): Promise<void> {
     settled.then(() => true),
     sleep(CONTENT_LIMIT_MS).then(() => false),
   ]);
-  if (!inTime) problems.report({ kind: "api", code: "content-timeout" });
+  if (inTime) return;
+  problems.report({ kind: "api", code: "content-timeout" });
+  // A large font takes longer on a slow computer: what shows by then is a frame without its text.
+  void settled.then(() => transport.refresh());
 }
 
 const fps = scene.fps.num / scene.fps.den;

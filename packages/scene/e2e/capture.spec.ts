@@ -216,6 +216,30 @@ test.describe("capture", () => {
     expect((await scene.info()).pictures).toHaveLength(1);
   });
 
+  test("a font that takes longer than a frame waits for it comes into the picture later", async ({
+    page,
+  }) => {
+    const scene = await pageScene(
+      page,
+      `<!doctype html><style>body { background: #f00 }</style><script>
+        const ready = new Promise((done) => {
+          window.fontComes = () => {
+            document.body.style.background = "#0f0";
+            done(document.fonts);
+          };
+        });
+        Object.defineProperty(document.fonts, "ready", { get: () => ready });
+      </script>`,
+    );
+    await scene.seek(1);
+    expect((await scene.info()).pictures.at(-1)?.middle).toEqual([255, 0, 0, 255]);
+    await scene.read(() => (window as unknown as { fontComes(): void }).fontComes());
+    await expect
+      .poll(async () => (await scene.info()).pictures.at(-1)?.middle)
+      .toEqual([0, 255, 0, 255]);
+    expect((await scene.info()).pictures.at(-1)?.frame).toBe(1);
+  });
+
   test("a page that stands still gets its picture at once, however often", async ({ page }) => {
     const scene = await pageScene(page, `<!doctype html><p>nothing moves here</p>`);
     await scene.seek(1);
