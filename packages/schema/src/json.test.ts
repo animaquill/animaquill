@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stringifyDocument } from "./json.ts";
+import { jsonFault, stringifyDocument } from "./json.ts";
 
 describe("stringifyDocument", () => {
   it("ends with one newline", () => {
@@ -57,5 +57,40 @@ describe("stringifyDocument", () => {
   it("escapes what JSON has to escape", () => {
     const value = { text: 'quote " and\nnewline' };
     expect(JSON.parse(stringifyDocument(value))).toEqual(value);
+  });
+});
+
+describe("jsonFault", () => {
+  const fault = (text: string) => {
+    try {
+      JSON.parse(text);
+    } catch (error) {
+      return jsonFault(text, error as Error);
+    }
+    return "";
+  };
+
+  it("says the line and column of every fault, once", () => {
+    const good = JSON.stringify({ name: "项目", list: [1, 2], more: "x".repeat(30) }, null, 2);
+    for (const [text, place] of [
+      [good.replace("{", "{,"), "(line 1 column 2)"],
+      [good.replace("1,", "坏,"), "(line 4 column 5)"],
+      [good.replace('"项目"', "'项目'"), "(line 2 column 11)"],
+      [`坏${good}`, "(line 1 column 1)"],
+      ["[1, @]", "(line 1 column 5)"],
+      [good.replace("2\n", "2,\n"), "(line 6 column 3)"],
+    ] as const) {
+      const said = fault(text);
+      expect(said, text).toContain(place);
+      expect(said.match(/\(line /g), text).toHaveLength(1);
+    }
+  });
+
+  it("claims no place it cannot tell", () => {
+    expect(jsonFault("{}", new Error("something else"))).toBe("something else");
+    // The same words around the fault twice, so either could be it.
+    const text = "0123456789坏0123456789 0123456789坏0123456789";
+    const message = `Unexpected token '坏', ..."0123456789坏0123456789"... is not valid JSON`;
+    expect(jsonFault(text, new Error(message))).toBe(message);
   });
 });

@@ -11,7 +11,7 @@ import {
   SoundFile,
   type SoundManifest,
 } from "./documents.ts";
-import { stringifyDocument } from "./json.ts";
+import { jsonFault, stringifyDocument } from "./json.ts";
 import { checkProject } from "./check.ts";
 import { CURRENT_FORMAT_VERSION } from "./version.ts";
 import { retiredClipsOf, retiredTransitionOf, withoutChangesOf } from "./retired.ts";
@@ -93,7 +93,7 @@ export function parseDocument<T>(
         })
       : JSON.parse(text);
   } catch (error) {
-    const message = `不是有效的 JSON：${(error as Error).message}`;
+    const message = `不是有效的 JSON：${jsonFault(text, error as Error)}`;
     return { problems: [{ severity: "error", code: "invalid-json", file: path, message }] };
   }
   // It cannot be a key of anything in a project, and a map would lose it without a word.

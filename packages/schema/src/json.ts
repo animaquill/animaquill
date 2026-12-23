@@ -52,3 +52,25 @@ export function stringifyDocument(value: unknown): string {
   const plain = JSON.parse(JSON.stringify(value)) as Json;
   return `${render(plain, "", 0)}\n`;
 }
+
+/**
+ * What `JSON.parse` says is wrong with a text, always with the line and column where they can be
+ * told: Chrome and Node leave them out for a character that cannot be there, and quote the text
+ * around it instead, up to 10 characters to each side.
+ */
+export function jsonFault(text: string, { message }: Error): string {
+  const said = /^Unexpected token '(.+?)', (\.\.\.)?"(.*)"(?:\.\.\.)? is not valid JSON$/s.exec(
+    message,
+  );
+  if (!said) return message;
+  const [, token = "", cut, around = ""] = said;
+  const piece = text.indexOf(around);
+  const inside = cut ? 10 : around.indexOf(token);
+  // Told apart only where the text has it once: else what it quotes has to do.
+  const once = cut
+    ? text.indexOf(around, piece + 1) < 0 && around.startsWith(token, inside)
+    : around.indexOf(token, inside + 1) < 0;
+  if (piece < 0 || inside < 0 || !once) return message;
+  const before = text.slice(0, piece + inside).split("\n");
+  return `${message} (line ${before.length} column ${(before.at(-1) ?? "").length + 1})`;
+}
