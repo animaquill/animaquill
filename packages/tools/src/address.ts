@@ -5,7 +5,9 @@
  * so that a link pasted as it is still finds what it points to.
  *
  *   aq://time?timeline=main&t=73/6            a moment, `t` as times of the project are written
+ *   aq://time?timeline=main&t=2&to=5          a stretch of a timeline, from `t` to `to`
  *   aq://object/clip_7Hq2?timeline=main        an object, by its stable id
+ *   aq://object/clip_7Hq2?timeline=main&property=opacity   one property of an object
  *   aq://keyframe/clip_7Hq2?timeline=main&property=position&t=3   a keyframe of a clip
  *   aq://note/note_4Hs9Lx                      a note, by its id
  *   aq://file/scenes/intro/scene.html#L12-18   lines of a code file
@@ -18,12 +20,16 @@ export type Address =
       readonly kind: "time";
       readonly timeline: string | undefined;
       readonly t: string;
+      /** Where the stretch from `t` on ends; none for a moment. */
+      readonly to?: string;
       readonly version?: string;
     }
   | {
       readonly kind: "object";
       readonly id: string;
       readonly timeline: string | undefined;
+      /** The path of the property of it that is meant; none for the object as a whole. */
+      readonly property?: string;
     }
   | {
       readonly kind: "keyframe";
@@ -101,11 +107,14 @@ export function parseAddress(text: string): Address | undefined {
     case "time": {
       const t = query.get("t");
       if (!t) return undefined;
+      const to = query.get("to");
       const version = query.get("version");
-      return { kind, timeline, t, ...(version && { version }) };
+      return { kind, timeline, t, ...(to && { to }), ...(version && { version }) };
     }
-    case "object":
-      return tail ? { kind, id: tail, timeline } : undefined;
+    case "object": {
+      const property = query.get("property");
+      return tail ? { kind, id: tail, timeline, ...(property && { property }) } : undefined;
+    }
     case "keyframe": {
       const property = query.get("property");
       const t = query.get("t");
@@ -148,10 +157,14 @@ export function formatAddress(address: Address): string {
       return `${PREFIX}time${query([
         ["timeline", address.timeline],
         ["t", address.t],
+        ["to", address.to],
         ["version", address.version],
       ])}`;
     case "object":
-      return `${PREFIX}object/${part(address.id)}${query([["timeline", address.timeline]])}`;
+      return `${PREFIX}object/${part(address.id)}${query([
+        ["timeline", address.timeline],
+        ["property", address.property],
+      ])}`;
     case "keyframe":
       return `${PREFIX}keyframe/${part(address.id)}${query([
         ["timeline", address.timeline],

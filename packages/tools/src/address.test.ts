@@ -13,7 +13,9 @@ describe("addresses of the editor", () => {
     const all: Address[] = [
       { kind: "time", timeline: "main", t: "73/6" },
       { kind: "time", timeline: "main", t: "12.5", version: "en.vertical" },
+      { kind: "time", timeline: "main", t: "2", to: "61/12" },
       { kind: "object", id: "clip_7Hq2", timeline: "main" },
+      { kind: "object", id: "clip_7Hq2", timeline: "main", property: "audio.volume" },
       { kind: "object", id: "asset_logo", timeline: undefined },
       { kind: "keyframe", id: "clip_7Hq2", timeline: "main", property: "position", t: "3" },
       { kind: "file", path: "scenes/intro/scene.html", from: 12, to: 18 },
@@ -42,6 +44,9 @@ describe("addresses of the editor", () => {
   it("stand for an id, a time, a path or ids; anything else is none", () => {
     expect(valueOfAddress("aq://object/clip_7Hq2?timeline=main")).toBe("clip_7Hq2");
     expect(valueOfAddress("aq://time?timeline=main&t=73/6")).toBe("73/6");
+    // One property of an object still stands for the object, a stretch for where it starts.
+    expect(valueOfAddress("aq://object/clip_a?timeline=main&property=opacity")).toBe("clip_a");
+    expect(valueOfAddress("aq://time?timeline=main&t=2&to=5")).toBe("2");
     expect(valueOfAddress("aq://file/scenes/intro/scene.html#L12-18")).toBe(
       "scenes/intro/scene.html",
     );
