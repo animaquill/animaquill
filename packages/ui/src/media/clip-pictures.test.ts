@@ -4,7 +4,7 @@ import {
   type ProjectState,
   type RenderPlan,
 } from "@animaquill/core";
-import type { LookSpec } from "@animaquill/render";
+import { StillFailed, type LookSpec, type SceneStatus } from "@animaquill/render";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -12,6 +12,7 @@ import {
   ClipPictures,
   PICTURE_HEIGHT,
   pictureCount,
+  pictureOrigin,
   sheetOf,
 } from "./clip-pictures.ts";
 
@@ -34,15 +35,35 @@ async function wait(ms: number = CLIP_PICTURE_TIMING.settleMs): Promise<void> {
   await settle();
 }
 
+function runOn(store: ProjectStore, type: string, params: object): void {
+  const result = store.execute({ type, params });
+  if (!result.ok) throw new Error(`${result.error.code} ${JSON.stringify(result.error.params)}`);
+}
+
+const videoTrackOf = (store: ProjectStore) =>
+  Object.values(store.getState().timelines["main"]!.tracks).find(({ kind }) => kind === "video")!
+    .id;
+
+/** More clips of the first scene, each of another part of it, after all others. */
+function addPieces(store: ProjectStore, count: number): readonly string[] {
+  return Array.from({ length: count }, (_, index) => {
+    runOn(store, "clip.add", {
+      timeline: "main",
+      track: videoTrackOf(store),
+      id: `p${index}`,
+      start: String(100 + index),
+      duration: "1",
+      offset: String(index),
+      source: { kind: "scene", scene: "s0" },
+    });
+    return `p${index}`;
+  });
+}
+
 function projectWithScenes(count = 2): ProjectStore {
   const store = ProjectStore.create(createProject({ name: "缩略图" }));
-  const run = (type: string, params: object) => {
-    const result = store.execute({ type, params });
-    if (!result.ok) throw new Error(`${result.error.code} ${JSON.stringify(result.error.params)}`);
-  };
-  const track = Object.values(store.getState().timelines["main"]!.tracks).find(
-    ({ kind }) => kind === "video",
-  )!.id;
+  const run = (type: string, params: object) => runOn(store, type, params);
+  const track = videoTrackOf(store);
   for (let index = 0; index < count; index++) {
     run("scene.add", {
       id: `s${index}`,
@@ -75,7 +96,15 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
       return () => listeners.delete(listener);
     },
   };
-  const state = { busy: false, fail: new Set<string>(), broken: new Set<string>() };
+  const state = {
+    busy: false,
+    fail: new Set<string>(),
+    hang: new Set<string>(),
+    noOrigin: false,
+    skip: [] as readonly string[],
+    preview: new Map<string, SceneStatus>() as ReadonlyMap<string, SceneStatus>,
+  };
+  const starting: string[] = [];
   const plans: RenderPlan[] = [];
   const looks: LookSpec[] = [];
   const disposed = vi.fn();
@@ -86,7 +115,8 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
       get: async (key) => files.get(key),
       put: async (key, data) => void files.set(key, data as Blob),
     }),
-    compositor: (_: ProjectState, plan) => {
+    compositor: (_: ProjectState, plan, hung) => {
+      if (state.noOrigin) return undefined;
       plans.push(plan);
       return {
         async look(spec) {
@@ -94,17 +124,27 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
           const at = spec.cells[0]?.seconds ?? 0;
           const layer = plan.layers.find(({ start, end }) => start <= at && at < end);
           if (layer && state.fail.has(layer.id)) throw new Error("broken");
+          if (layer && state.hang.has(layer.id)) {
+            hung();
+            throw new StillFailed({
+              reason: "scene",
+              layer: layer.id,
+              status: { state: "stopped", reason: "no-origin" },
+            });
+          }
           return { image: new Blob([`picture ${layer?.id}`]), texts: [] } as never;
         },
         dispose: disposed,
       };
     },
     isBusy: () => state.busy,
-    isBroken: (clip) => state.broken.has(clip),
+    scenes: () => state.preview,
+    skip: () => state.skip,
+    starting: (scene) => starting.push(scene),
     shrink: async () => pictureOf("image"),
     decode: async (file) => pictureOf(await file.text()),
   });
-  return { pictures, state, plans, looks, files, session, listeners, disposed };
+  return { pictures, state, starting, plans, looks, files, session, listeners, disposed };
 }
 
 describe("how many moments show", () => {
@@ -119,34 +159,46 @@ describe("how many moments show", () => {
   });
 });
 
-describe("the sheet of a batch", () => {
-  it("has the clips one after another, small, without what is done to them", () => {
+describe("the sheet of a clip", () => {
+  it("has it by itself, small, without what is done to it", () => {
     const store = projectWithScenes(2);
-    store.execute({
-      type: "clip.update",
-      params: {
-        timeline: "main",
-        clip: "c1",
-        changes: { enter: { type: "fade", duration: "1" }, offset: "2" },
-      },
+    runOn(store, "clip.update", {
+      timeline: "main",
+      clip: "c1",
+      changes: { offset: "2" },
+    });
+    runOn(store, "clip.setTransition", {
+      timeline: "main",
+      clip: "c1",
+      enter: { type: "fade", duration: "1" },
     });
     const plan = buildRenderPlan(store.getState(), "main")!;
-    const sheet = sheetOf(plan, plan.layers.toReversed());
+    expect(plan.layers[1]?.enter).toBeDefined();
+    const sheet = sheetOf(plan, plan.layers[1]!);
     expect(sheet.plan.height).toBe(PICTURE_HEIGHT);
-    expect(sheet.plan.layers.map(({ start, end }) => [start, end])).toEqual([
-      [0, 4],
-      [4, 8],
-    ]);
-    expect(sheet.plan.layers.every((layer) => layer.enter === undefined)).toBe(true);
-    expect(sheet.moments).toEqual([
-      [1, 3],
-      [5, 7],
-    ]);
+    // Nothing next to it: what runs on one origin hangs together.
+    expect(sheet.plan.layers).toHaveLength(1);
+    expect(sheet.plan.layers[0]).toMatchObject({ id: "c1", start: 0, end: 4, offset: 2 });
+    expect(sheet.plan.layers[0]?.enter).toBeUndefined();
+    expect(sheet.moments).toEqual([1, 3]);
+  });
+});
+
+describe("where scenes run for them", () => {
+  const origins = ["a", "b", "c", "d", "e"];
+
+  it("is always the same place, away from both ends, and another one only once it is gone", () => {
+    expect(pictureOrigin({ origins })).toBe("c");
+    expect(pictureOrigin({ origins, retired: ["a", "e"] })).toBe("c");
+    expect(pictureOrigin({ origins, retired: ["c", "d"] })).toBe("e");
+    expect(pictureOrigin({ origins, retired: ["c", "d", "e"] })).toBe("a");
+    expect(pictureOrigin({ origins, retired: origins })).toBeUndefined();
+    expect(pictureOrigin({ origins: [] })).toBeUndefined();
   });
 });
 
 describe("the pictures of scenes", () => {
-  it("come once people leave the project alone, all in one compositor", async () => {
+  it("come once people leave the project alone, each in a compositor of its own", async () => {
     const store = projectWithScenes(2);
     const { pictures, plans, looks, disposed } = setup(store);
     const heard = vi.fn();
@@ -156,10 +208,10 @@ describe("the pictures of scenes", () => {
     await wait(CLIP_PICTURE_TIMING.settleMs - 100);
     expect(plans).toHaveLength(0);
     await wait(100);
-    expect(plans).toHaveLength(1);
+    expect(plans.map(({ layers }) => layers.length)).toEqual([1, 1]);
     expect(looks).toHaveLength(2);
     expect(looks[0]).toMatchObject({ columns: 2, texts: false });
-    expect(disposed).toHaveBeenCalled();
+    expect(disposed).toHaveBeenCalledTimes(2);
     expect(heard).toHaveBeenCalled();
     expect(pictures.stripOf(clipOf(store, "c0"))).toMatchObject({ count: 2, duration: 4, from: 0 });
   });
@@ -193,20 +245,117 @@ describe("the pictures of scenes", () => {
 
   it("are left out where the preview had to stop the scene, until it runs again", async () => {
     const store = projectWithScenes(2);
+    const pieces = addPieces(store, 2);
     const { pictures, state, looks } = setup(store);
-    state.broken.add("c0");
+    const all = ["c0", "c1", ...pieces];
+    const hear = async (preview: Record<string, SceneStatus>) => {
+      state.preview = new Map(Object.entries(preview));
+      pictures.giveWay();
+      await wait();
+    };
+    state.preview = new Map([["c0", { state: "stopped", reason: "silent" }]]);
+    for (const id of all) pictures.stripOf(clipOf(store, id));
+    await wait();
+    // Not the other pieces of that scene either, which would do the same.
+    expect(looks).toHaveLength(1);
+    expect(pictures.stripOf(clipOf(store, "c1"))).toBeDefined();
+    // That the playhead went elsewhere says nothing new about it.
+    await hear({});
+    expect(looks).toHaveLength(1);
+    await hear({ c0: { state: "opening" } });
+    expect(looks).toHaveLength(1);
+    await hear({});
+    expect(looks).toHaveLength(4);
+    expect(all.every((id) => pictures.stripOf(clipOf(store, id)))).toBe(true);
+  });
+
+  it("wait for a scene that the preview is starting, which finds out whether it hangs", async () => {
+    const store = projectWithScenes(1);
+    const { pictures, state, looks } = setup(store);
+    state.preview = new Map([["c0", { state: "opening" }]]);
+    pictures.stripOf(clipOf(store, "c0"));
+    await wait();
+    expect(looks).toHaveLength(0);
+    state.preview = new Map();
+    pictures.giveWay();
+    await wait();
+    expect(looks).toHaveLength(1);
+  });
+
+  it("leave out a scene that took the page down before, and say which one runs", async () => {
+    const store = projectWithScenes();
+    const { pictures, looks, starting, state } = setup(store);
+    const revision = (id: string) =>
+      buildRenderPlan(store.getState(), "main")!.layers.flatMap(({ source }) =>
+        source.kind === "scene" && source.scene === id ? [`${id}@${source.revision}`] : [],
+      );
+    state.skip = revision("s0");
+    for (const id of ["c0", "c1"]) pictures.stripOf(clipOf(store, id));
+    await wait();
+    expect(looks).toHaveLength(1);
+    expect(starting).toEqual(revision("s1"));
+
+    // People opened it again.
+    state.skip = [];
+    pictures.giveWay();
+    await wait();
+    expect(starting).toEqual([...revision("s1"), ...revision("s0")]);
+    expect(pictures.stripOf(clipOf(store, "c0"))).toBeDefined();
+  });
+
+  it("look once at a broken scene, however many pieces it is cut into", async () => {
+    const store = projectWithScenes(2);
+    const pieces = addPieces(store, 10);
+    const { pictures, state, looks } = setup(store);
+    for (const id of ["c0", ...pieces]) state.fail.add(id);
+    const ask = () => ["c0", "c1", ...pieces].map((id) => pictures.stripOf(clipOf(store, id)));
+    ask();
+    for (let round = 0; round < 4; round++) await wait();
+    // Once at the broken one and once at the other.
+    expect(looks).toHaveLength(2);
+    expect(ask().filter(Boolean)).toHaveLength(1);
+    // Its files are other ones now: it gets another chance.
+    state.fail.clear();
+    runOn(store, "file.write", { path: "scenes/s0/index.html", text: "<h1>fixed</h1>" });
+    ask();
+    for (let round = 0; round < 4; round++) await wait();
+    expect(ask().filter(Boolean)).toHaveLength(12);
+  });
+
+  it("stop for good once a scene hung, but for what this browser kept", async () => {
+    const store = projectWithScenes(3);
+    const first = setup(store);
+    first.pictures.stripOf(clipOf(store, "c0"));
+    await wait();
+    const { pictures, state, looks, session, listeners } = setup(store, first.files);
+    state.hang.add("c2");
+    const ask = () => ["c0", "c1", "c2"].map((id) => pictures.stripOf(clipOf(store, id)));
+    ask();
+    for (let round = 0; round < 3; round++) await wait();
+    expect(looks).toHaveLength(1);
+    expect(ask().map((strip) => strip !== undefined)).toEqual([true, false, false]);
+    // Neither a change nor another project brings it back: it is about the page.
+    state.hang.clear();
+    runOn(store, "file.write", { path: "scenes/s2/index.html", text: "<h1>fixed</h1>" });
+    ask();
+    await wait();
+    session.store = projectWithScenes(1);
+    for (const listener of listeners) listener();
+    pictures.stripOf(clipOf(session.store, "c0"));
+    await wait();
+    expect(looks).toHaveLength(1);
+  });
+
+  it("are not rendered where no place is left for scenes", async () => {
+    const store = projectWithScenes(2);
+    const { pictures, state, looks } = setup(store);
+    state.noOrigin = true;
     pictures.stripOf(clipOf(store, "c0"));
     pictures.stripOf(clipOf(store, "c1"));
     await wait();
-    expect(looks).toHaveLength(1);
-    expect(pictures.stripOf(clipOf(store, "c0"))).toBeUndefined();
     await wait();
-    expect(looks).toHaveLength(1);
-    state.broken.clear();
-    pictures.giveWay();
-    await wait();
-    expect(looks).toHaveLength(2);
-    expect(pictures.stripOf(clipOf(store, "c0"))).toBeDefined();
+    expect(looks).toHaveLength(0);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   it("still come where the project changed while they waited", async () => {
@@ -291,6 +440,29 @@ describe("the pictures of scenes", () => {
     pictures.stripOf(clipOf(store, "c0"));
     await wait();
     expect(pictures.stripOf(clipOf(store, "c0"))).toBeDefined();
+  });
+
+  it("come for a clip and a track that were turned off before", async () => {
+    const store = projectWithScenes(2);
+    runOn(store, "clip.update", { timeline: "main", clip: "c0", changes: { hidden: true } });
+    const { pictures, looks } = setup(store);
+    const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id)));
+    ask();
+    await wait();
+    expect(ask().every(Boolean)).toBe(true);
+    // Turning things on and off does not change what they show.
+    runOn(store, "track.update", {
+      timeline: "main",
+      track: videoTrackOf(store),
+      changes: { hidden: true },
+    });
+    ask();
+    await wait();
+    expect(looks).toHaveLength(2);
+    const later = setup(store);
+    later.pictures.stripOf(clipOf(store, "c1"));
+    await wait();
+    expect(later.pictures.stripOf(clipOf(store, "c1"))).toBeDefined();
   });
 
   it("go with the project", async () => {

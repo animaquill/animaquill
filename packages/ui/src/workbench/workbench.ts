@@ -11,6 +11,7 @@ import {
   sceneSourceOf,
   startingFiles,
   withId,
+  type ClipState,
   type ObjectRef,
   type OperationCall,
   type Origin,
@@ -34,7 +35,15 @@ import { isSameHash } from "@animaquill/media";
 import type { SceneStatus } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
-import { TOOLSET_VERSION, createToolset, mcpListHash, parseAddress, type BridgeWaiting, type ToolHost, type AiName } from "@animaquill/tools";
+import {
+  TOOLSET_VERSION,
+  createToolset,
+  mcpListHash,
+  parseAddress,
+  type BridgeWaiting,
+  type ToolHost,
+  type AiName,
+} from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import type { FrameShot } from "../chat/attachments.ts";
 import { proposedIn } from "../chat/conversations.ts";
@@ -140,7 +149,7 @@ import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
 import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 import { Hands } from "./hands.ts";
-import { ClipPictures } from "../media/clip-pictures.ts";
+import { ClipPictures, pictureOrigin } from "../media/clip-pictures.ts";
 import { Chosen } from "../resources/chosen.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
@@ -2072,10 +2081,18 @@ export class Workbench {
       session: this.session,
       timeline: () => this.timeline.model?.id,
       media: (store) => this.projects.media(projectKeyOf(store)),
-      compositor: (state, plan) => {
+      compositor: (state, plan, hung) => {
         const key = this.session.getSnapshot().key ?? "";
+        const options = exportCompositorOptions(this, state, key, plan);
+        const origin = pictureOrigin(options.setup);
+        if (origin === undefined) return undefined;
         return new ExportCompositor({
-          ...exportCompositorOptions(this, state, key, plan),
+          ...options,
+          setup: { ...options.setup, origins: [origin] },
+          onRetired: (retired) => {
+            options.onRetired?.(retired);
+            hung();
+          },
           unseen: "clips",
         });
       },
@@ -2088,7 +2105,9 @@ export class Workbench {
         // A process that hung stays while anything is left in it, also what nobody sees.
         this.preview.getSnapshot().compositor !== "running" ||
         isHidden(),
-      isBroken: (clip) => this.preview.getSnapshot().scenes.get(clip)?.state === "stopped",
+      scenes: () => this.preview.getSnapshot().scenes,
+      skip: () => this.preview.getSnapshot().skip,
+      starting: (scene) => this.preview.noteStarting([scene]),
     });
     const giveWay = () => pictures.giveWay();
     this.timeline.subscribe(giveWay);

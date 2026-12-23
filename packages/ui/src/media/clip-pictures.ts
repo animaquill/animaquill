@@ -1,15 +1,25 @@
 import {
   boxOf,
   buildRenderPlan,
+  entryOf,
   hashOfText,
   type ClipState,
   type ProjectState,
   type ProjectStore,
   type RenderLayer,
   type RenderPlan,
+  type TrackState,
 } from "@animaquill/core";
 import type { MediaStore } from "@animaquill/host";
-import { SHEET_GAP, type LookResult, type LookSpec } from "@animaquill/render";
+import {
+  SHEET_GAP,
+  failureOf,
+  type LookResult,
+  type LookSpec,
+  sceneKey,
+  type SceneSetup,
+  type SceneStatus,
+} from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 
 /**
@@ -18,6 +28,10 @@ import { Emitter } from "../workbench/emitter.ts";
  * the clips that show, once people leave the project alone for a moment, and never while they play,
  * drag or export. What was made is kept with the project in this browser, and until a change has a
  * new picture the old one stays.
+ *
+ * A scene that hangs costs the page the origin it ran on, see `OriginPool`, and there are few for
+ * the preview, exports and AI. Pictures on clips are only a help, so they cost one at most: they all
+ * run on the same origin, and after one hung none is rendered any more until the page is new.
  */
 
 /** Pictures side by side, evenly spread over `duration` seconds of the clock of a clip. */
@@ -45,7 +59,7 @@ export const CLIP_PICTURE_TIMING = {
   settleMs: 900,
 } as const;
 
-/** Clips rendered in one compositor, which then goes. */
+/** Clips looked at together, to find those that show the same. */
 const BATCH = 6;
 /** Clips that wait at most: the ones that showed last. */
 const WAITING = 400;
@@ -71,16 +85,80 @@ export interface ClipPicturesOptions {
   readonly timeline: () => string | undefined;
   /** What this browser keeps of the open project, and the files of its assets. */
   readonly media: (store: ProjectStore) => Pick<MediaStore, "get" | "put">;
-  /** A compositor of its own that nobody sees, for the project as it is in `state`. */
-  readonly compositor: (state: ProjectState, plan: RenderPlan) => ScenePictures;
+  /**
+   * A compositor of its own that nobody sees, for the project as it is in `state`, with one origin
+   * for scenes, see `pictureOrigin`. It calls `hung` when that is lost. Nothing when there is none.
+   */
+  readonly compositor: (
+    state: ProjectState,
+    plan: RenderPlan,
+    hung: () => void,
+  ) => ScenePictures | undefined;
   /** People need the computer, or scenes may not run or draw now: nothing is rendered meanwhile. */
   readonly isBusy: () => boolean;
-  /** The preview had to stop the scene of a clip: here it would do the same. */
-  readonly isBroken?: (clip: string) => boolean;
+  /** How the scenes in the preview are doing, by clip, but for those that are fine. */
+  readonly scenes?: () => ReadonlyMap<string, Pick<SceneStatus, "state">>;
+  /** Scenes that must not run, by `sceneKey`: they took the page down before, see `OpeningRecord`. */
+  readonly skip?: () => readonly string[];
+  /** A scene is about to run, by `sceneKey`: should it take the page down, the next opening knows. */
+  readonly starting?: (scene: string) => void;
   /** A small picture of an image file, or undefined when it cannot be read. */
   readonly shrink?: (file: Blob, height: number) => Promise<ImageBitmap | undefined>;
   /** For tests. */
   readonly decode?: (file: Blob) => Promise<ImageBitmap>;
+}
+
+/**
+ * Where scenes run for pictures on clips: always the same place, as long as it is good. The preview
+ * goes through the origins from one end and exports from the other, so this is one in the middle.
+ */
+export function pictureOrigin({
+  origins,
+  retired = [],
+}: Pick<SceneSetup, "origins" | "retired">): string | undefined {
+  const middle = Math.floor(origins.length / 2);
+  return [...origins.slice(middle), ...origins.slice(0, middle)].find(
+    (origin) => !retired.includes(origin),
+  );
+}
+
+/** A scene as its files are now, whichever clip shows it. */
+function sceneOf({ source }: RenderLayer): string {
+  const { scene = "", revision = "" } = source as { scene?: string; revision?: string };
+  return sceneKey(scene, revision);
+}
+
+/** Only what is seen can be hidden. */
+const isHiddenTrack = (track: TrackState) => "hidden" in track && track.hidden === true;
+
+const turnedOn = new WeakMap<ClipState, ClipState>();
+
+/** The project with every track and clip of a timeline turned on: people see those there too. */
+function allTurnedOn(state: ProjectState, id: string): ProjectState {
+  const timeline = entryOf(state.timelines, id);
+  if (!timeline) return state;
+  const hidden = Object.values(timeline.clips).filter((clip) => clip.hidden);
+  if (hidden.length === 0 && !Object.values(timeline.tracks).some(isHiddenTrack)) {
+    return state;
+  }
+  const clips = { ...timeline.clips };
+  for (const clip of hidden) {
+    // The same object each time: a layer is only worked out again for another one.
+    let on = turnedOn.get(clip);
+    if (!on) {
+      const { hidden: _hidden, ...rest } = clip;
+      on = rest;
+      turnedOn.set(clip, on);
+    }
+    clips[clip.id] = on;
+  }
+  const tracks = Object.fromEntries(
+    Object.entries(timeline.tracks).map(([key, track]) => [
+      key,
+      isHiddenTrack(track) ? { ...track, hidden: false } : track,
+    ]),
+  );
+  return { ...state, timelines: { ...state.timelines, [id]: { ...timeline, clips, tracks } } };
 }
 
 /** Only what is about the clip in the picture as a whole: its content in its box, filling it. */
@@ -106,28 +184,24 @@ function plain(layer: RenderLayer, plan: RenderPlan, start: number): RenderLayer
   };
 }
 
-/** The clips of a batch one after another, small, and the moments of each. */
+/** One clip by itself, small, and the moments of it that show. */
 export function sheetOf(
   plan: RenderPlan,
-  layers: readonly RenderLayer[],
-): { readonly plan: RenderPlan; readonly moments: readonly (readonly number[])[] } {
+  layer: RenderLayer,
+): { readonly plan: RenderPlan; readonly moments: readonly number[] } {
   const width = Math.max(1, Math.round((plan.width / plan.height) * PICTURE_HEIGHT));
-  let at = 0;
-  const placed: RenderLayer[] = [];
-  const moments: number[][] = [];
-  for (const layer of layers) {
-    const length = layer.end - layer.start;
-    const count = pictureCount(length);
-    placed.push(plain(layer, plan, at));
-    const start = at;
-    moments.push(
-      Array.from({ length: count }, (_, index) => start + ((index + 0.5) / count) * length),
-    );
-    at += length;
-  }
+  const length = layer.end - layer.start;
+  const count = pictureCount(length);
   return {
-    plan: { ...plan, width, height: PICTURE_HEIGHT, camera: {}, layers: placed, joins: [] },
-    moments,
+    plan: {
+      ...plan,
+      width,
+      height: PICTURE_HEIGHT,
+      camera: {},
+      layers: [plain(layer, plan, 0)],
+      joins: [],
+    },
+    moments: Array.from({ length: count }, (_, index) => ((index + 0.5) / count) * length),
   };
 }
 
@@ -192,7 +266,7 @@ export class ClipPictures {
   /** What each scene clip shows, by clip: a key of `#made`. */
   readonly #shown = new Map<string, string>();
   readonly #made = new Recent();
-  /** What could not be rendered. It is tried again once it is something else. */
+  /** Scenes that could not be rendered, by `sceneKey`: no clip of them is, until their files change. */
   readonly #failed = new Set<string>();
   /** Scene clips that showed and were not looked at since the project changed last. */
   readonly #waiting = new Map<string, true>();
@@ -205,8 +279,18 @@ export class ClipPictures {
   /** Clips came into view since the last picture: what is running stops after what it has. */
   #moving = false;
   #running: Running | undefined;
-  /** Clips left out because their scene is broken in the preview. */
-  readonly #broken = new Set<string>();
+  /** Clips left out for now because of how their scene does in the preview. */
+  readonly #leftOut = new Set<string>();
+  /** What the preview said last, and the scenes in it that are not running, by `sceneKey`. */
+  #scenes: ReturnType<NonNullable<ClipPicturesOptions["scenes"]>> | undefined;
+  readonly #notRunning = new Set<string>();
+  /**
+   * Scenes the preview had to stop, also when they are out of its sight since, with the clip that
+   * showed them last. It is over once one starts `again` there and nothing more is heard of it.
+   */
+  readonly #stopped = new Map<string, { readonly clip: string; readonly again: boolean }>();
+  /** A scene hung here. For as long as the page lives, other projects included. */
+  #hung = false;
 
   constructor(options: ClipPicturesOptions) {
     this.#options = options;
@@ -226,20 +310,66 @@ export class ClipPictures {
 
   /** People went on with something else: what is being rendered stops, and goes on later. */
   giveWay(): void {
-    const { isBroken, isBusy } = this.#options;
+    const { isBusy } = this.#options;
+    this.#followPreview();
     const running = this.#running;
-    if (running?.compositor && (isBusy() || running.clips?.some((id) => isBroken?.(id)))) {
+    if (
+      running?.compositor &&
+      (isBusy() || (running.scene !== undefined && this.#stopped.has(running.scene)))
+    ) {
       running.stopped = true;
       running.compositor.dispose();
     }
-    for (const id of this.#broken) {
-      if (isBroken?.(id)) continue;
-      this.#broken.delete(id);
-      this.#checked.delete(id);
-      this.#waiting.set(id, true);
+    for (const id of this.#leftOut) {
+      const layer = this.#layers.get(id);
+      if (layer && this.#isLeftOut(layer)) continue;
+      this.#leftOut.delete(id);
+      this.#again(id);
     }
     if (isBusy()) return;
     if (this.#waiting.size > 0) this.#soon();
+  }
+
+  /** Looks at a clip once more, when there is time. */
+  #again(id: string): void {
+    this.#checked.delete(id);
+    this.#waiting.set(id, true);
+  }
+
+  /**
+   * The preview found out that a scene hangs, or is about to, or the scene waits for people because
+   * it took the page down before: that does not have to happen twice.
+   */
+  #isLeftOut(layer: RenderLayer): boolean {
+    const scene = sceneOf(layer);
+    return (
+      this.#stopped.has(scene) ||
+      this.#notRunning.has(scene) ||
+      this.#options.skip?.().includes(scene) === true
+    );
+  }
+
+  #followPreview(): void {
+    const scenes = this.#options.scenes?.();
+    const state = this.#store?.getState();
+    if (!scenes || !state || scenes === this.#scenes) return;
+    this.#scenes = scenes;
+    this.#notRunning.clear();
+    if (scenes.size > 0) this.#planOf(state);
+    const stopped: { scene: string; clip: string }[] = [];
+    for (const [clip, { state: how }] of scenes) {
+      const layer = this.#layers.get(clip);
+      if (!layer) continue;
+      const scene = sceneOf(layer);
+      this.#notRunning.add(scene);
+      if (how === "stopped") stopped.push({ scene, clip });
+      else if (this.#stopped.has(scene)) this.#stopped.set(scene, { clip, again: true });
+    }
+    // One clip of it that stopped counts more than others that start.
+    for (const { scene, clip } of stopped) this.#stopped.set(scene, { clip, again: false });
+    for (const [scene, { clip, again }] of this.#stopped) {
+      if (again && !scenes.has(clip)) this.#stopped.delete(scene);
+    }
   }
 
   /** The file of an asset is there now: an image that could not be shown is tried again. */
@@ -262,7 +392,10 @@ export class ClipPictures {
     this.#failed.clear();
     this.#waiting.clear();
     this.#checked.clear();
-    this.#broken.clear();
+    this.#leftOut.clear();
+    this.#notRunning.clear();
+    this.#stopped.clear();
+    this.#scenes = undefined;
     this.#layers.clear();
     this.#state = undefined;
     this.#plan = undefined;
@@ -345,7 +478,10 @@ export class ClipPictures {
   #planOf(state: ProjectState): RenderPlan | undefined {
     if (this.#plan?.state !== state) {
       const timeline = this.#options.timeline();
-      const plan = timeline === undefined ? undefined : buildRenderPlan(state, timeline);
+      const plan =
+        timeline === undefined
+          ? undefined
+          : buildRenderPlan(allTurnedOn(state, timeline), timeline);
       this.#plan = { state, plan };
       this.#layers = new Map(plan?.layers.map((layer) => [layer.id, layer]));
     }
@@ -376,7 +512,7 @@ export class ClipPictures {
       while (this.#waiting.size > 0 && store === this.#store && !this.#options.isBusy()) {
         const state = store.getState();
         // Changed while the last ones were rendered: once people stop.
-        if (this.#moving || (this.#state !== undefined && this.#state !== state)) break;
+        if (!this.#isStill(state)) break;
         const plan = this.#planOf(state);
         const batch = await this.#nextBatch(store, plan);
         if (batch.size === 0 || !plan || store !== this.#store) continue;
@@ -393,25 +529,28 @@ export class ClipPictures {
     }
   }
 
+  /** Nobody changes anything or moves around in the timeline. */
+  #isStill(state: ProjectState): boolean {
+    return !this.#moving && (this.#state === undefined || this.#state === state);
+  }
+
   /** The next clips to render, by what they show, without those there is a picture of already. */
   async #nextBatch(store: ProjectStore, plan: RenderPlan | undefined): Promise<Batch> {
     const batch: Batch = new Map();
+    const layers = this.#layers;
     let found = false;
+    this.#followPreview();
     for (const id of [...this.#waiting.keys()].toReversed()) {
       if (batch.size >= BATCH) break;
       this.#waiting.delete(id);
       this.#checked.add(id);
-      const layer = this.#layers.get(id);
-      // Not in the picture now, as when it is hidden: what it showed last stays, also from before.
+      const layer = layers.get(id);
+      // Nothing to show now, as when its scene is gone: what it showed last stays, also from before.
       const key = layer && plan ? this.#keyOf(layer, plan) : undefined;
       if (key !== undefined && this.#shown.get(id) === key && this.#made.get(key)) continue;
       if (key !== undefined && this.#made.get(key)) {
         this.#shown.set(id, key);
         found = true;
-        continue;
-      }
-      if (this.#options.isBroken?.(id)) {
-        this.#broken.add(id);
         continue;
       }
       const same = key === undefined ? undefined : batch.get(key);
@@ -428,13 +567,21 @@ export class ClipPictures {
         found = true;
         if (key === undefined || kept.key === key) continue;
       } else kept?.strip.image.close();
-      if (layer && key !== undefined && !this.#failed.has(key))
+      if (layer && this.#isLeftOut(layer)) {
+        this.#leftOut.add(id);
+        continue;
+      }
+      if (layer && key !== undefined && !this.#hung && !this.#failed.has(sceneOf(layer)))
         batch.set(key, { layer, ids: [id] });
     }
     if (found) this.#emitter.emit();
     return batch;
   }
 
+  /**
+   * Each in a compositor of its own. They share an origin, so next to one that hangs, or only takes
+   * long to start, the others would look as if they did.
+   */
   async #render(
     running: Running,
     state: ProjectState,
@@ -443,60 +590,70 @@ export class ClipPictures {
   ): Promise<void> {
     const store = this.#store;
     if (!store) return;
-    const entries = [...batch];
-    const sheet = sheetOf(
-      plan,
-      entries.map(([, { layer }]) => layer),
-    );
-    const compositor = this.#options.compositor(state, sheet.plan);
+    const left = new Map(batch);
+    for (const [key, { layer, ids }] of batch) {
+      if (this.#hung || !this.#isStill(state) || this.#options.isBusy()) break;
+      if (this.#failed.has(sceneOf(layer)) || this.#isLeftOut(layer)) continue;
+      const ended = await this.#renderOne(running, state, plan, key, layer, ids);
+      if (store !== this.#store) return;
+      if (ended) left.delete(key);
+    }
+    for (const { ids } of left.values()) for (const id of ids) this.#again(id);
+  }
+
+  /** Whether it is over with this one, also when there is no picture of it. */
+  async #renderOne(
+    running: Running,
+    state: ProjectState,
+    plan: RenderPlan,
+    key: string,
+    layer: RenderLayer,
+    ids: readonly string[],
+  ): Promise<boolean> {
+    const { store } = running;
+    const sheet = sheetOf(plan, layer);
+    this.#options.starting?.(sceneOf(layer));
+    const compositor = this.#options.compositor(state, sheet.plan, () => (this.#hung = true));
+    if (!compositor) {
+      this.#hung = true;
+      return true;
+    }
     running.compositor = compositor;
-    running.clips = entries.flatMap(([, { ids }]) => ids);
+    running.scene = sceneOf(layer);
     running.stopped = false;
-    let made = 0;
     try {
-      for (const [index, [key, { layer, ids }]] of entries.entries()) {
-        const seconds = sheet.moments[index] ?? [];
-        try {
-          const { image } = await compositor.look({
-            cells: seconds.map((at) => ({ seconds: at, marks: [] })),
-            columns: seconds.length,
-            texts: false,
-          });
-          const strip = {
-            count: seconds.length,
-            duration: layer.end - layer.start,
-            from: layer.offset,
-          };
-          const decoded = await (this.#options.decode ?? createImageBitmap)(image);
-          if (store !== this.#store) {
-            decoded.close();
-            return;
-          }
-          this.#made.set(key, { ...strip, image: decoded, gap: SHEET_GAP });
-          for (const id of ids) this.#shown.set(id, key);
-          this.#emitter.emit();
-          for (const id of ids) await this.#write(store, id, key, strip, image);
-        } catch (error) {
-          if (store !== this.#store) return;
-          if (running.stopped) break;
-          // The next ones may be fine, in a compositor of their own.
-          console.warn("No picture of this scene", error);
-          this.#failed.add(key);
-          made = index + 1;
-          break;
-        }
-        made = index + 1;
+      const { image } = await compositor.look({
+        cells: sheet.moments.map((at) => ({ seconds: at, marks: [] })),
+        columns: sheet.moments.length,
+        texts: false,
+      });
+      const strip = {
+        count: sheet.moments.length,
+        duration: layer.end - layer.start,
+        from: layer.offset,
+      };
+      const decoded = await (this.#options.decode ?? createImageBitmap)(image);
+      if (store !== this.#store) {
+        decoded.close();
+        return true;
       }
+      this.#made.set(key, { ...strip, image: decoded, gap: SHEET_GAP });
+      for (const id of ids) this.#shown.set(id, key);
+      this.#emitter.emit();
+      for (const id of ids) await this.#write(store, id, key, strip, image);
+      return true;
+    } catch (error) {
+      if (store !== this.#store) return true;
+      if (running.stopped) return false;
+      console.warn("No picture of this scene", error);
+      this.#failed.add(sceneOf(layer));
+      // All of the compositor went with it, which is no better.
+      if (failureOf(error).reason === "compositor") this.#hung = true;
+      return true;
     } finally {
       compositor.dispose();
       delete running.compositor;
-      delete running.clips;
-    }
-    for (const [, { ids }] of entries.slice(made)) {
-      for (const id of ids) {
-        this.#checked.delete(id);
-        this.#waiting.set(id, true);
-      }
+      delete running.scene;
     }
   }
 
@@ -540,11 +697,11 @@ export class ClipPictures {
   }
 }
 
-/** Being rendered now: for which clips, and whether it had to give way. */
+/** Being rendered now: which scene, by `sceneKey`, and whether it had to give way. */
 interface Running {
   readonly store: ProjectStore;
   compositor?: ScenePictures;
-  clips?: readonly string[];
+  scene?: string;
   stopped?: boolean;
 }
 
