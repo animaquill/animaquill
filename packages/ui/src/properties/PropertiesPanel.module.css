@@ -581,14 +581,6 @@
   touch-action: pan-y;
 }
 
-/* Another number in the same box lays out nothing around it: a scene can have hundreds of rows, and
-   a drag on the picture changes one with every move. A box like that has no baseline, so it stands
-   in no line of text, which would grow by it. */
-.row .number {
-  display: block;
-  contain: strict;
-}
-
 .number:read-only {
   user-select: none;
 }
