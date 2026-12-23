@@ -36,6 +36,8 @@ describe("failures", () => {
   it("are told apart by what calls for different advice", () => {
     expect(failureOf("TypeError: Failed to fetch").kind).toBe("network");
     expect(failureOf("Connection error.").kind).toBe("network");
+    expect(failureOf("network error").kind).toBe("cut");
+    expect(failureOf("Anthropic stream ended before message_stop").kind).toBe("cut");
     expect(failureOf('401 {"error":{"type":"authentication_error"}}').kind).toBe("key");
     expect(failureOf("429 rate_limit_error").kind).toBe("rate");
     expect(failureOf("404 model not found").kind).toBe("notFound");

@@ -404,10 +404,20 @@ export function completeBaseUrl(text: string): string | undefined {
  * "contextFull" is a conversation too long for its model, which the conversation tells once making
  * room did not help (`Conversation`); the words of services say it too. "quota" is an account with
  * nothing left, which some services answer as 403 as if the key were wrong: it is told first.
+ * "cut" is an answer that broke off on its way: the service was there.
  * "notApi" is an address that answers, but not as an AI service does.
  */
 export type FailureKind =
-  "network" | "quota" | "key" | "rate" | "notFound" | "notApi" | "server" | "contextFull" | "other";
+  | "network"
+  | "cut"
+  | "quota"
+  | "key"
+  | "rate"
+  | "notFound"
+  | "notApi"
+  | "server"
+  | "contextFull"
+  | "other";
 
 export interface ServiceFailure {
   readonly kind: FailureKind;
@@ -418,12 +428,23 @@ export interface ServiceFailure {
 /** How a request that nobody answered in time says so, see `listModels` and `askModel`. */
 const TIMED_OUT = /^(?:TimeoutError\b|timeout after\b)/;
 
+/**
+ * How an answer says that it broke off on its way: Chrome, Firefox and Safari where the connection
+ * went, and pi where the answer ended without its last word.
+ */
+const BROKEN_OFF =
+  /^(?:TypeError: )?(?:network error|terminated|Error in (?:input|body) stream|The network connection was lost\.?)$|\bended (?:before|without)\b|\bstream disconnected\b|premature (?:close|end)/i;
+
+/** Whether a failure is an answer that broke off on its way: asked again, it most often comes. */
+export const brokeOff = (message: string): boolean => BROKEN_OFF.test(message.trim());
+
 /** Whether a failure is that no answer came in time. */
 export const timedOut = (failure: ServiceFailure): boolean => TIMED_OUT.test(failure.message);
 
 const FAILURES: readonly [FailureKind, RegExp][] = [
   ["notApi", new RegExp(`${WEB_PAGE_SAID}|^not JSON\\b`)],
   ["network", TIMED_OUT],
+  ["cut", BROKEN_OFF],
   [
     "contextFull",
     /prompt (?:is )?too long|request_too_large|exceeds the context window|maximum context length|context[_ ]length[_ ]exceeded|context window exceeded|input token count.*exceeds the maximum|reduce the length of the messages|too large for model with \d+ maximum context/i,

@@ -1,7 +1,10 @@
+import { brokeOff } from "./services.ts";
+
 /**
  * Which failures of a service are worth trying again by themselves, and when: too many requests, the
- * troubles of the service itself and a connection that dropped pass. A wrong key, a model that is not there or a request the
- * service will not take come back the same, and so does an account out of credit.
+ * troubles of the service itself, a connection that dropped and an answer that broke off pass. A
+ * wrong key, a model that is not there or a request the service will not take come back the same,
+ * and so does an account out of credit.
  */
 
 /** How many times a failed request is tried again on its own. */
@@ -26,7 +29,7 @@ const LASTING =
 
 /** Whether a failure is one that passes, see above. */
 export const passes = (message: string): boolean =>
-  (PASSING.test(message) || DROPPED.test(message)) && !LASTING.test(message);
+  brokeOff(message) || ((PASSING.test(message) || DROPPED.test(message)) && !LASTING.test(message));
 
 /**
  * How long to wait before try `attempt` (1 for the first), as the service asked where its words say

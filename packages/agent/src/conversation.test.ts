@@ -225,6 +225,29 @@ describe("a conversation", () => {
     expect(roles).toEqual(["user", "assistant"]);
   });
 
+  it("asks again for an answer that broke off on its way", async () => {
+    const { conversation, target, waited } = setup([
+      { error: "network error" },
+      { error: "Anthropic stream ended before message_stop" },
+      { text: "好了。" },
+    ]);
+    expect(await conversation.send("你好", target)).toEqual({ task: "t1", end: "done" });
+    expect(waited).toEqual([2000, 4000]);
+  });
+
+  it("tries again after an answer that broke off in the middle of a call", async () => {
+    const cut = { calls: [addMarker("1")], error: "401 cut" };
+    const { conversation, target, markers } = setup([
+      cut,
+      { calls: [addMarker("1")] },
+      { text: "好。" },
+    ]);
+    expect((await conversation.send("加一个标记", target))?.end).toBe("failed");
+    expect(markers()).toHaveLength(0);
+    expect(await conversation.retry(target)).toEqual({ task: "t1", end: "done" });
+    expect(markers()).toHaveLength(1);
+  });
+
   it("gives up after a minute of tries again, and keeps the last failure", async () => {
     const busy = { error: "503 service unavailable" };
     const { conversation, target, endpoint, waited } = setup(Array.from({ length: 7 }, () => busy));

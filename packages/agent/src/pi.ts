@@ -679,6 +679,7 @@ function messagesOf(
   const messages: Message[] = [];
   /** Ids of calls as they go back, where they differ from the record, see `callIdOf`. */
   const ids = new Map<string, string>();
+  const answered = new Set(history.flatMap((entry) => (entry.role === "tool" ? [entry.call] : [])));
   /** The calls of tools no more, by id, and what each came to so far, as lines of text. */
   let old = new Map<string, string>();
   const flush = (at: number) => {
@@ -740,8 +741,13 @@ function messagesOf(
           break;
         }
         // pi leaves out an answer that failed or got stopped anyway, and cannot go on after one: to
-        // try again, the history has to end where the task was before it.
-        if ((entry.end === "failed" || entry.end === "stopped") && entry.calls.length === 0) break;
+        // try again, the history has to end where the task was before it. The same with calls that
+        // never ran, as one that came in half.
+        if (
+          (entry.end === "failed" || entry.end === "stopped") &&
+          !entry.calls.some(({ id }) => answered.has(id))
+        )
+          break;
         for (const call of current) {
           const id = callIdOf(entry.protocol, call.id);
           if (id !== call.id) ids.set(call.id, id);

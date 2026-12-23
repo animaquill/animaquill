@@ -3864,6 +3864,7 @@
       "stopped": "连不上",
       "proxy": "连不上",
       "rate": "请求太多",
+      "cut": "答到一半断了",
       "notFound": "找不到",
       "server": "服务出错",
       "other": "没测通",
@@ -4437,6 +4438,7 @@
     "duration": {
       "s": "{{n}} 秒",
       "m": "{{m}} 分 {{s}} 秒",
+      "cut": "答到一半断了",
       "h": "{{h}} 小时 {{m}} 分"
     },
     "toolSummary": {
@@ -4660,6 +4662,7 @@
       "said": "{{service}} 说：{{said}}",
       "other": "出错了。",
       "contextFull": "上下文满了。",
+      "cut": "{{service}} 答到一半断了。",
       "blocked": "{{service}} 不让网页直接连，在电脑上运行 AnimaQuill 就能用。",
       "offline": "断网了。",
       "networkAbroad": "连不上 {{service}}，先确认能访问国外。",

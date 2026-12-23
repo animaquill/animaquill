@@ -117,6 +117,7 @@ export function FailureCard({
       case "rate":
       case "server":
       case "network":
+      case "cut":
         return [retryButton(true), otherModel(false)];
       default:
         return [
