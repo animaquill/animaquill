@@ -32,7 +32,10 @@ export type MixerMessage =
       /** All of the file from this frame up to the end of the chunk was read. */
       readonly since: number;
     }
-  /** The file of a sound ends before this frame. */
+  /**
+   * The file of a sound ends before this frame. 0 without an `open`: there is nothing to wait for,
+   * as when the file is missing, or code is still making it (then an `open` can still come).
+   */
   | { readonly kind: "end"; readonly run: number; readonly id: string; readonly frame: number }
   /** For tests: sends what the engine gives, before it goes to the browser, see `captured`. */
   | { readonly kind: "capture"; readonly on: boolean };
@@ -106,8 +109,11 @@ export class MixerCore {
   readonly #levelEvery: number;
   #sinceLevels = 0;
   #scratch = [new Float32Array(BLOCK + 2), new Float32Array(BLOCK + 2)] as const;
-  /** Since when it has been getting ready to play, in samples of the timeline, and for how many quanta. */
-  #warming: { readonly from: number; quanta: number } | undefined;
+  /**
+   * Since when it has been getting ready to play, in samples of the timeline, and for how many
+   * quanta it waited for samples meanwhile.
+   */
+  #warming: { readonly from: number; waits: number } | undefined;
   /** Quanta that the safe limiter on the side waited for samples, see `#catchUp`. */
   #caughtWaits = 0;
 
@@ -140,6 +146,8 @@ export class MixerCore {
         // times as much: they are left out, as for finding a place with J, K and L.
         this.#engine.dry = message.rate < 0 || message.rate > 1;
         this.#warming = undefined;
+        // Not from where it stopped: things may have changed since, and sounds are read anew.
+        this.#engine.restart();
         // The loudness of what plays now, not of what played before.
         this.#levels = new MasterLevels(this.#contextRate);
         this.#sinceLevels = 0;
@@ -149,7 +157,9 @@ export class MixerCore {
         this.#stop();
         return;
       case "open":
-        if (message.run === this.#run && !this.#stores.has(message.id)) {
+        if (message.run !== this.#run) return;
+        // One that ended with nothing in it was not there before, and is now.
+        if (this.#stores.get(message.id)?.rate === undefined) {
           this.#stores.set(message.id, new SampleStore());
         }
         return;
@@ -203,7 +213,10 @@ export class MixerCore {
       ]);
     }
     this.#quanta += 1;
-    if (this.#quanta % TIDY_EVERY === 0) this.#tidy(first, rate);
+    if (this.#quanta % TIDY_EVERY === 0) {
+      // Also what comes before, as long as effects have yet to take it in.
+      this.#tidy(rate > 0 ? Math.min(first, this.#engine.behind) : first, rate);
+    }
   }
 
   /**
@@ -239,7 +252,7 @@ export class MixerCore {
    */
   #ready(first: number): boolean {
     const warming = this.#warming;
-    const wait = (warming?.quanta ?? 0) < MOST_WAIT;
+    const wait = (warming?.waits ?? 0) < MOST_WAIT;
     const started = clock();
     let ready = this.#engine.ready(first, PREROLL_STEP, wait);
     while (!ready && !this.#engine.waiting && clock() - started < PREROLL_MS) {
@@ -254,8 +267,9 @@ export class MixerCore {
       }
       return true;
     }
-    if (warming) warming.quanta += 1;
-    else this.#warming = { from: first, quanta: 1 };
+    const waited = this.#engine.waiting ? 1 : 0;
+    if (warming) warming.waits += waited;
+    else this.#warming = { from: first, waits: waited };
     return false;
   }
 

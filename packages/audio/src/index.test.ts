@@ -215,6 +215,22 @@ describe("the clock", () => {
     expect(onNoMixer).toHaveBeenCalledTimes(1);
     audio.stop();
   });
+
+  it("tells the mixer not to wait for a file that is not there, or cannot be read", async () => {
+    const missing = setup({ file: false });
+    missing.audio.play(planOf([sound()]), 0, missing.audio.now());
+    await missing.pass(50);
+    expect(missing.sent).toContainEqual(
+      expect.objectContaining({ kind: "end", id: "s", frame: 0 }),
+    );
+    missing.audio.stop();
+    const unread = setup({ gate: Promise.reject(new Error("not a sound")) });
+    unread.audio.play(planOf([sound()]), 0, unread.audio.now());
+    await unread.pass(50);
+    expect(unread.sent).toContainEqual(expect.objectContaining({ kind: "end", id: "s", frame: 0 }));
+    expect(unread.onProblem).toHaveBeenCalledTimes(1);
+    unread.audio.stop();
+  });
 });
 
 describe("playing", () => {

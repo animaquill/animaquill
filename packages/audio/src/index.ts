@@ -423,6 +423,10 @@ export class PlaybackAudio {
     const file = await this.#fileOf(sound.file);
     if (run.stopped) return;
     if (!file) {
+      // Effects do not wait for it, see `MixEngine.ready`.
+      void run.ready.then((mixer) => {
+        if (!run.stopped) mixer?.send({ kind: "end", run: run.id, id: sound.id, frame: 0 });
+      });
       // Time goes on without it. When code is done with it, what is left of it comes in on time.
       if (sound.made) {
         run.started.delete(sound.id);
@@ -449,21 +453,24 @@ export class PlaybackAudio {
     // Before the file begins there is nothing to read: it is silent there.
     const from = Math.max(toFile(Math.max(sound.start, since)) - MARGIN_SECONDS, 0);
     let read: number | undefined;
-    for await (const chunk of this.#read(file, from, toFile(sound.end) + MARGIN_SECONDS)) {
-      if (!(await this.#whileRunning(run, context))) return;
-      const end = chunk.start + (chunk.channels[0]?.length ?? 0);
-      this.#send(mixer, run, sound, chunk, read ?? Math.round(from * chunk.rate));
-      read = end;
-      const when = this.#contextTime(
-        run,
-        context,
-        sound.start + chunk.start / chunk.rate - sound.offset,
-      );
-      if (!(await this.#untilDue(run, context, when))) return;
+    try {
+      for await (const chunk of this.#read(file, from, toFile(sound.end) + MARGIN_SECONDS)) {
+        if (!(await this.#whileRunning(run, context))) return;
+        const end = chunk.start + (chunk.channels[0]?.length ?? 0);
+        this.#send(mixer, run, sound, chunk, read ?? Math.round(from * chunk.rate));
+        read = end;
+        const when = this.#contextTime(
+          run,
+          context,
+          sound.start + chunk.start / chunk.rate - sound.offset,
+        );
+        if (!(await this.#untilDue(run, context, when))) return;
+      }
+    } finally {
+      // Also when nothing came, such as when the clip starts past the end of its file, or when it
+      // cannot be decoded: then all of it is silent, and nothing is late or waited for.
+      if (!run.stopped) mixer.send({ kind: "end", run: run.id, id: sound.id, frame: read ?? 0 });
     }
-    // Also when nothing came, such as when the clip starts past the end of its file: then all of
-    // it is silent, and nothing is late.
-    if (!run.stopped) mixer.send({ kind: "end", run: run.id, id: sound.id, frame: read ?? 0 });
   }
 
   /** Backwards, a piece at a time from the end on, each read forwards as files can be. */

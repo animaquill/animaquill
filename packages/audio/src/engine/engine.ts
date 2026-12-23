@@ -315,6 +315,17 @@ export class MixEngine {
     if (this.#lookahead !== lookahead || this.#limiting !== limiting) this.#startOver();
   }
 
+  /**
+   * Forgets what it gave out and what its effects remember: the next call starts over as a new
+   * engine would. For playing again, which has nothing to do with what played before.
+   */
+  restart(): void {
+    this.#next = undefined;
+    this.#cold = false;
+    this.#shadow = undefined;
+    this.#history.blocks.fill(Number.NaN);
+  }
+
   /** Starts over at the next call, without preroll: what is late now has to be heard now. */
   #startOver(): void {
     if (this.#next !== undefined) this.#cold = true;
@@ -438,6 +449,16 @@ export class MixEngine {
     const block = blockOf(from);
     if (this.#kept(block) !== undefined) return true;
     return this.#reach(block, blocks, wait);
+  }
+
+  /**
+   * The first sample of the timeline it has yet to work out, for what it gives out or for the
+   * limiter on the side: while it gets ready, long before what it gives out next. What sounds have
+   * from there on is still needed.
+   */
+  get behind(): number {
+    const next = this.#next ?? Number.POSITIVE_INFINITY;
+    return this.catchingUp ? Math.min(next, this.#shadow?.next ?? next) : next;
   }
 
   /** Whether the last `ready` stopped for samples of sounds that are not here yet. */
@@ -568,7 +589,10 @@ export class MixEngine {
     this.#history.plans[slot] = this.#plans;
   }
 
-  /** Whether the samples of every sound that the block from `block` takes in are here. */
+  /**
+   * Whether the samples of every sound that the block from `block` takes in are here. Those of a
+   * sound without a store are not: its file is still being opened.
+   */
   #covered(block: number): boolean {
     const dry = this.#dry;
     const at = block + (dry ? 0 : this.#limitLatency + this.#masterLatency);
@@ -580,7 +604,7 @@ export class MixEngine {
         const last = Math.min(from + BLOCK, voice.end);
         if (last <= first) continue;
         const store = this.#samplesOf(voice.sound);
-        if (!store) continue;
+        if (!store) return false;
         const rate = store.rate;
         if (rate === undefined) {
           if (store.ended) continue;
