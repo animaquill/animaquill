@@ -78,7 +78,9 @@ export {
   type WriteOptions,
 } from "./text/subtitles.ts";
 export {
+  emphasizedIn,
   layoutText,
+  spokenRanges,
   widestText,
   type Measure,
   type TextContent,

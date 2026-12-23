@@ -9,7 +9,7 @@ import type {
   RenderPlan,
   SceneSource,
 } from "@animaquill/core";
-import type { LayerChanges } from "./plan.ts";
+import type { LayerChanges, ShownText } from "./plan.ts";
 import type {
   SceneBox,
   SceneFailure,
@@ -24,7 +24,7 @@ import type { StillFailure } from "./still.ts";
 
 export { comesUpAfter, showsAt } from "./cursor.ts";
 export type { PlayedSecond, ScenePace, SlowLayer } from "./health.ts";
-export { layerWith, type LayerChanges } from "./plan.ts";
+export { layerWith, withText, type LayerChanges, type ShownText } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
 export {
   DIFF_THRESHOLD,
@@ -308,6 +308,8 @@ export type ToCompositor =
       readonly files?: NonNullable<LayerChanges["files"]>;
       /** For a text, whose font people try out. */
       readonly fonts?: readonly PlannedFont[];
+      /** For a text that people type. */
+      readonly text?: ShownText;
     }
   | {
       readonly type: "file";

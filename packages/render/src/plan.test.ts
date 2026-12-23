@@ -80,3 +80,29 @@ describe("new curves on a layer", () => {
     expect(plain.layers[0]?.content).toBeUndefined();
   });
 });
+
+describe("another text on a layer, while people type", () => {
+  const said = (text: string) => ({ kind: "text", text, fonts: [], maxWidth: 100 }) as const;
+  const enter = { type: "fade", seconds: 1 } as unknown as NonNullable<RenderLayer["enter"]>;
+  const typed: RenderPlan = {
+    ...plan,
+    layers: [{ ...layer("t", {}), source: said("一"), enter }, layer("a", {})],
+  };
+
+  it("takes its place, and it does not come and go meanwhile", () => {
+    const { layers } = withChannels(typed, "t", { channels: {}, text: { source: said("一二") } });
+    expect(layers[0]?.source).toEqual(said("一二"));
+    expect(layers[0]).not.toHaveProperty("enter");
+  });
+
+  it("goes back to what the layer had", () => {
+    const shown = withChannels(typed, "t", { channels: {}, text: { source: said("一二") } });
+    const text = { source: said("一"), enter };
+    expect(withChannels(shown, "t", { channels: {}, text }).layers).toEqual(typed.layers);
+  });
+
+  it("is nothing for a layer that is no text", () => {
+    const { layers } = withChannels(typed, "a", { channels: {}, text: { source: said("一") } });
+    expect(layers[1]?.source.kind).toBe("color");
+  });
+});

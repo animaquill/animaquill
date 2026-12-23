@@ -1,4 +1,4 @@
-import type { RenderLayer, RenderPlan, PlannedFont } from "@animaquill/core";
+import type { PlannedFont, RenderLayer, RenderPlan, TextSource } from "@animaquill/core";
 import { effectOfPath } from "@animaquill/core/view";
 import type { ChannelChanges, ContentChanges } from "./index.ts";
 
@@ -13,6 +13,17 @@ export interface LayerChanges {
   readonly files?: Readonly<Record<string, string | null>>;
   /** What a text is drawn with, where the name of its font changes. */
   readonly fonts?: readonly PlannedFont[];
+  readonly text?: ShownText;
+}
+
+/**
+ * Another text in place of the one of a layer, while people type it: all of what it says, and how it
+ * comes and goes, which it does not while they do. The same as the layer had puts it back.
+ */
+export interface ShownText {
+  readonly source: TextSource;
+  readonly enter?: RenderLayer["enter"];
+  readonly exit?: RenderLayer["exit"];
 }
 
 /** What is left of a map after changes. Null takes an entry away. */
@@ -40,11 +51,19 @@ function withFiles(
   });
 }
 
+/** A layer that says something else, see `ShownText`. */
+export function withText(layer: RenderLayer, { source, enter, exit }: ShownText): RenderLayer {
+  if (layer.source.kind !== "text") return layer;
+  const { enter: _enter, exit: _exit, ...rest } = layer;
+  return { ...rest, source, ...(enter && { enter }), ...(exit && { exit }) };
+}
+
 /** A layer with new curves. Null takes a curve away, so that the default applies again. */
 export function layerWith(
-  layer: RenderLayer,
-  { channels, fit, content, files, fonts }: LayerChanges,
+  before: RenderLayer,
+  { channels, fit, content, files, fonts, text }: LayerChanges,
 ): RenderLayer {
+  const layer = text ? withText(before, text) : before;
   const { source } = layer;
   return {
     ...layer,

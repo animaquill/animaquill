@@ -139,7 +139,7 @@ interface Spot {
 const NEW_LINE = /\r\n|\r|\n/g;
 
 /** Every place where one of some words is in a text. */
-function emphasized(text: string, words: readonly string[] | undefined): readonly Range[] {
+export function emphasizedIn(text: string, words: readonly string[] | undefined): readonly Range[] {
   const ranges: Range[] = [];
   for (const word of words ?? []) {
     if (word === "") continue;
@@ -194,7 +194,7 @@ function paragraphsOf(
       ? (largeEmoji ??= asEmoji(large))
       : (plainEmoji ??= asEmoji(plain));
   };
-  const stressed = emphasized(text, content.emphasis);
+  const stressed = emphasizedIn(text, content.emphasis);
   const spoken = second ? [] : spokenRanges(content);
   const paragraphs: Paragraph[] = [];
   let word = firstWord;
