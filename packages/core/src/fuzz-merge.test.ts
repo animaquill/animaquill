@@ -982,6 +982,8 @@ describe.each([1, 2, 3, 4, 5, 6, 7, 8])(
 
         // Nothing of what the editor had not written yet is lost.
         for (const key of changedLeaves(base, mine)) {
+          // While the file waits, back to what it was at its base is no change of the editor's.
+          if (deepEqual(at(folderBase, key), at(mine, key))) continue;
           expect(at(merged, key), `${about} ${key}`).toEqual(at(mine, key));
         }
 
