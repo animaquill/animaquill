@@ -60,7 +60,7 @@ const main = (store: ProjectStore): TimelineState => store.getState().timelines[
 const maxOf = (a: Rational, b: Rational) => (compare(a, b) >= 0 ? a : b);
 const minOf = (a: Rational, b: Rational) => (compare(a, b) <= 0 ? a : b);
 const isTimeless = (clip: ClipState) =>
-  clip.source.kind === "color" || clip.source.kind === "image" || clip.source.kind === "caption";
+  clip.source.kind === "color" || clip.source.kind === "image" || clip.source.kind === "text";
 const clockOf = (clip: ClipState) => subtract(clipStart(clip), clipOffset(clip));
 const lengthOf = (clip: ClipState) => subtract(clipEnd(clip), clipStart(clip));
 
@@ -93,7 +93,7 @@ function randomProject(random: Random): ProjectStore {
   };
   const clipOn = (track: string, start: number, duration: number, link?: string, at?: number) => {
     made += 1;
-    // Colours, pictures and captions look the same at any moment; the rest has a beginning and an end.
+    // Colours, pictures and texts look the same at any moment; the rest has a beginning and an end.
     const choice = random.int(20);
     const kind = isSound(track)
       ? "audio"
@@ -112,7 +112,7 @@ function randomProject(random: Random): ProjectStore {
         : kind === "image"
           ? { kind: "image", media: { asset: "pic" } }
           : kind === "caption"
-            ? { kind: "caption", text: "字幕" }
+            ? { kind: "text", text: "字幕" }
             : { kind, media };
     const clip: ClipFile = {
       id: `c${made}`,

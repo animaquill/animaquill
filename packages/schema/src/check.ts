@@ -7,7 +7,7 @@ import {
   type EffectMedia,
   type EffectSpec,
 } from "./effects.ts";
-import { cannotHaveKeys, isAnimation, specValueProblem } from "./properties.ts";
+import { cannotHaveKeys, isAnimation, specValueProblem, CAPTION_TRACK_PATHS, isPathAmong } from "./properties.ts";
 import { add, compare, parseTime, type Rational } from "./time.ts";
 import {
   TIMED_KINDS,
@@ -17,8 +17,6 @@ import {
   type Timeline,
   type Track,
 } from "./timeline.ts";
-
-type Effect = NonNullable<Clip["effects"]>[number];
 import {
   TRANSITION_USE_NAMES,
   describeMissing,
@@ -36,6 +34,8 @@ import {
 } from "./transitions.ts";
 import type { MediaRef, Properties, PropertyValue } from "./values.ts";
 import { CURRENT_SCENE_RUNTIME } from "./version.ts";
+
+type Effect = NonNullable<Clip["effects"]>[number];
 
 const warning = (code: string, file: string, path: string, message: string): Problem => ({
   severity: "warning",
@@ -111,9 +111,10 @@ function checkImplementation(
   track: Track,
   use: TransitionUse,
   report: (code: string, message: string) => void,
+  source?: string,
 ): void {
   const media = mediaOfTrack(track.kind);
-  const found = findTransition(ref, media, use);
+  const found = findTransition(ref, media, use, source);
   const instead = insteadOf(media, use);
   if (found.kind === "missing") {
     report("transition-missing", `${describeMissing(found.why)}${instead}`);
@@ -204,7 +205,7 @@ function checkTransitions(
         report("transition-shadowed", `片段的${end}有衔接转场 ${join.id}，${name}不生效`);
         continue;
       }
-      checkImplementation(transition, track, use, report);
+      checkImplementation(transition, track, use, report, clip.source.kind);
       const duration = parseTime(transition.duration);
       if (compare(duration, length) > 0) {
         report("transition-too-long", `${TRANSITION_USE_NAMES[use]}比片段长，只用到片段的长度`);
@@ -249,6 +250,33 @@ function checkEffects(track: Track, trackPath: string, file: string, problems: P
         whole: "track",
       },
     );
+  }
+}
+
+/** How a track of captions has them look, and come and go, where that is not what it says. */
+function checkCaptionTrack(
+  track: Track,
+  trackPath: string,
+  file: string,
+  problems: Problem[],
+): void {
+  if (track.kind !== "caption") return;
+  for (const [property, value] of Object.entries(track.properties ?? {})) {
+    const where = `${trackPath}.properties.${property}`;
+    if (!isPathAmong(CAPTION_TRACK_PATHS, property)) {
+      const message = `字幕轨道没有 ${property}，不起作用`;
+      problems.push(warning("not-applicable", file, where, message));
+    } else if (isAnimation(value)) {
+      const message = `字幕轨道的 ${property} 不能打关键帧，这里只用第一个关键帧的值`;
+      problems.push(warning("not-animatable", file, where, message));
+    }
+  }
+  for (const use of ["enter", "exit"] as const) {
+    const transition = track[use];
+    if (!transition) continue;
+    const report = (code: string, message: string) =>
+      problems.push(warning(code, file, `${trackPath}.${use}`, message));
+    checkImplementation(transition, track, use, report, "text");
   }
 }
 
@@ -424,13 +452,14 @@ export function checkProject(project: Project): Problem[] {
         }
         break;
       }
-      case "caption": {
-        const text = fields["text"];
-        if (typeof text === "object" && text !== null) {
-          checkString((text as { string: string }).string, file, `${path}.text`);
+      case "text":
+        for (const field of ["text", "second"]) {
+          const text = fields[field];
+          if (typeof text === "object" && text !== null) {
+            checkString((text as { string: string }).string, file, `${path}.${field}`);
+          }
         }
         break;
-      }
       default:
     }
   };
@@ -506,6 +535,7 @@ export function checkProject(project: Project): Problem[] {
       });
       checkTransitions(track, trackPath, file, problems);
       checkEffects(track, trackPath, file, problems);
+      checkCaptionTrack(track, trackPath, file, problems);
     });
 
     for (const [name, { scope, clips: changed, sections: resized }] of overrides) {

@@ -118,7 +118,7 @@ function randomProject(random: Random): ProjectStore {
         : kind === "image"
           ? { kind: "image", media: { asset: "pic" } }
           : kind === "caption"
-            ? { kind: "caption", text: "字幕" }
+            ? { kind: "text", text: "字幕" }
             : { kind, media };
     const clip: ClipFile = {
       id: `c${made}`,
@@ -969,7 +969,7 @@ function checkKeptTransitions(
 
 /** Sources that have no beginning, whose clock moves forward instead, see `trimClip`. */
 const isTimeless = (clip: ClipState) =>
-  clip.source.kind === "color" || clip.source.kind === "image" || clip.source.kind === "caption";
+  clip.source.kind === "color" || clip.source.kind === "image" || clip.source.kind === "text";
 
 /**
  * Checks one edit that put time in or took it out around clips that it changes itself: inserting

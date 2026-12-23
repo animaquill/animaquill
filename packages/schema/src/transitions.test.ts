@@ -53,7 +53,8 @@ describe("what a transition is", () => {
 
   it("is done here for every transition that comes with the editor, wherever it is for", () => {
     for (const media of ["picture", "sound"] as const) {
-      for (const [type, { uses }] of Object.entries(BUILT_IN_TRANSITIONS[media])) {
+      for (const [type, { uses, sources }] of Object.entries(BUILT_IN_TRANSITIONS[media])) {
+        if (sources) continue;
         for (const use of ["enter", "exit", "join"] as const) {
           const found = findTransition({ type }, media, use);
           const about = `${media} ${type} ${use}`;
@@ -61,9 +62,29 @@ describe("what a transition is", () => {
         }
       }
     }
+    // Those of texts come with the editor and are not done yet: they are not offered either.
+    const typing = findTransition({ type: "typewriter" }, "picture", "enter", "text");
+    expect(typing.kind).toBe("built-in");
+    expect(isSupported(typing, "picture", "enter", "text")).toBe(false);
     const wipe = findTransition({ type: "wipe" }, "sound", "enter");
     expect(isSupported(wipe, "sound", "enter")).toBe(false);
     expect(Object.keys(SUPPORTED_TRANSITIONS.picture)).toEqual(["enter", "exit", "join"]);
+  });
+
+  it("is only for the kinds of clips it says, where the kind is known", () => {
+    const at = (type: string, source?: string) =>
+      findTransition({ type }, "picture", "enter", source);
+    expect(at("text-rise", "text")).toMatchObject({
+      kind: "built-in",
+      values: { direction: "up", by: "char", stagger: 0.15, order: "forward" },
+    });
+    expect(at("text-rise", "video")).toMatchObject({
+      kind: "missing",
+      why: { reason: "source", type: "text-rise", sources: ["text"] },
+    });
+    expect(at("text-rise").kind).toBe("built-in");
+    expect(at("fade", "text").kind).toBe("built-in");
+    expect(findTransition({ type: "text-rise" }, "picture", "join", "text").kind).toBe("missing");
   });
 
   it("gives its code what it sets, and the defaults for the rest", () => {
@@ -142,12 +163,20 @@ describe("what a transition is", () => {
       "shape",
       "slide",
       "spin",
+      "text-blur",
+      "text-fade",
+      "text-pop",
+      "text-reveal",
+      "text-rise",
+      "text-spread",
+      "typewriter",
       "whip",
       "wipe",
       "zoom",
     ]);
-    // Each is in a group, starts with values that it can have, and lasts for a moment.
+    // Each that is offered is in a group, starts with values that it can have, and lasts for a moment.
     for (const [type, spec] of Object.entries(BUILT_IN_TRANSITIONS.picture)) {
+      if (spec.sources) continue;
       expect(TRANSITION_GROUPS, type).toContain(spec.group);
       expect(Number(spec.duration), type).toBeGreaterThan(0.2);
       expect(Number(spec.duration), type).toBeLessThanOrEqual(1);

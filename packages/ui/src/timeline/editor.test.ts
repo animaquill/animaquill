@@ -1274,7 +1274,7 @@ describe("onto another clip, with neither overwriting nor inserting", () => {
       type: "track.add",
       params: { timeline: "main", id: "words", kind: "caption" },
     });
-    const caption = { kind: "caption", text: "字幕" };
+    const caption = { kind: "text", text: "字幕" };
     for (const [id, start] of [
       ["w", 0],
       ["x", 6],

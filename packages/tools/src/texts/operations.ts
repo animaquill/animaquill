@@ -462,7 +462,7 @@ export const OPERATION_TEXTS = {
 
   "ops.track.add.summary": "adds a video, audio or caption track",
   "ops.track.add.description":
-    "Adds a track to a timeline: video tracks hold video, image, scene, timeline and color clips; audio tracks hold audio, sound and timeline clips; caption tracks hold captions. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
+    "Adds a track to a timeline: video tracks hold video, image, scene, timeline, color and text clips; audio tracks hold audio, sound and timeline clips; caption tracks hold text clips, and a new one has a look for them that people can read on any picture. Tracks go from the back of the picture forward: a new one goes right behind the track named by before, or without before in front of all. Sections, tracks and clips of one timeline share their ids.",
   "ops.track.add.params.kind": '"video", "audio" or "caption".',
   "ops.track.add.params.before":
     "Id of the track it goes right behind (tracks go from the back of the picture forward); without it, in front of all.",
@@ -485,9 +485,10 @@ export const OPERATION_TEXTS = {
     },
   ],
 
-  "ops.track.update.summary": "changes the name, hidden, muted, solo, locked or role of a track",
+  "ops.track.update.summary":
+    "changes the name, hidden, muted, solo, locked or role of a track, or how its captions come and go",
   "ops.track.update.description":
-    "Changes settings of a track. hidden is for video and caption tracks; muted, solo and role are for audio tracks: a setting that a kind of track does not have fails with invalid-value. locked only keeps people from changing its clips in the editor: AI changes them all the same.",
+    "Changes settings of a track. hidden is for video and caption tracks; muted, solo and role are for audio tracks; enter and exit are for caption tracks: a setting that a kind of track does not have fails with invalid-value. locked only keeps people from changing its clips in the editor: AI changes them all the same.",
   "ops.track.update.fields.changes.locked":
     "true keeps people from dragging, trimming or deleting its clips in the editor; aq_edit changes them all the same.",
   "ops.track.update.fields.changes.hidden":
@@ -497,8 +498,15 @@ export const OPERATION_TEXTS = {
     "true plays only the tracks that are solo, while any is; audio tracks.",
   "ops.track.update.fields.changes.role":
     'What the track is for, a label: "voice", "music" or "effects"; audio tracks.',
+  "ops.track.update.fields.changes.enter":
+    'How each caption of the track comes in, a Transition such as {"type":"fade","duration":"0.2"}, unless the caption has its own; null for not at all.',
+  "ops.track.update.fields.changes.exit": "The same for how each caption goes out.",
   "ops.track.update.errors.not-found": "There is no timeline or track with this id.",
-  "ops.track.update.errors.invalid-value": "The kind of track does not have one of these settings.",
+  "ops.track.update.errors.transition-missing": "There is no such transition.",
+  "ops.track.update.errors.transition-unsupported":
+    "This editor cannot do this transition on captions yet.",
+  "ops.track.update.errors.invalid-value":
+    "The kind of track does not have one of these settings, or a value of the transition does not fit.",
   "ops.track.update.examples": [
     {
       title: "A muted track",
@@ -532,8 +540,7 @@ export const OPERATION_TEXTS = {
     { title: "A track and its clips", params: { timeline: "main", track: "track_overlay" } },
   ],
 
-  "ops.clip.add.summary":
-    "puts a clip on a track: an asset, a scene, a sound, a color or a caption",
+  "ops.clip.add.summary": "puts a clip on a track: an asset, a scene, a sound, a color or a text",
   "ops.clip.add.description":
     'Puts a new clip on a track, from start (on the timeline) for duration. source says what it shows or plays, and the kind of the track has to hold it (topic "types/ClipSource"). A scene, sound or asset that is not in the project fails with not-found (only the user adds assets). A clip past the end of the timeline makes it longer. Clips already in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away; or "insert": then room is made first as timeline.openGap does at start for duration, on rippleTracks and its own track (the result lists what moved and what was cut in two). properties sets values and keyframes from the start (paths: topic "howto/keyframes"); enter and exit are transitions at its edges; effects are the effects on its picture, whose parameters go in properties as effect.<effect id>.<parameter>. Sections, tracks and clips of one timeline share their ids; with id, later operations of the batch can name the clip.',
   "ops.clip.add.params.enter": "Transition at its start.",
@@ -960,7 +967,7 @@ export const OPERATION_TEXTS = {
 
   "ops.clip.move.summary": "moves clips to other starts or tracks, in one step",
   "ops.clip.move.description":
-    'Moves clips to new start times on the timeline, to other tracks of the same timeline, or both, as one step: a place one clip leaves is free for another of the same batch. What a clip shows moves with it, and so do its keyframes, effects and transitions. Each clip appears once. Clips in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away. A clip past the end of the timeline makes it longer. Joins go along while their two clips stay together; a join whose clips come apart is removed, and the result lists it under changed. With overlap "insert", room is made first as timeline.openGap does, from the earliest start the clips land at to the latest end, on rippleTracks and the tracks they land on; the clips themselves take no part in that, and where they were stays empty.',
+    'Moves clips to new start times on the timeline, to other tracks of the same timeline, or both, as one step: a place one clip leaves is free for another of the same batch. What a clip shows moves with it, and so do its keyframes, effects and transitions. A text that leaves a track of captions for one of video keeps how it looks, written on the clip. Each clip appears once. Clips in the way make it fail with overlap, unless overlap is "overwrite": then the parts in the way are cut away. A clip past the end of the timeline makes it longer. Joins go along while their two clips stay together; a join whose clips come apart is removed, and the result lists it under changed. With overlap "insert", room is made first as timeline.openGap does, from the earliest start the clips land at to the latest end, on rippleTracks and the tracks they land on; the clips themselves take no part in that, and where they were stays empty.',
   "ops.clip.move.params.clips": 'Each {"clip":id,"start"?,"track"?}.',
   "ops.clip.move.fields.clips.start":
     'New start on the timeline, seconds as a string: "12.5"; without it, the start stays.',
@@ -1014,7 +1021,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.trim.errors.source-end":
     "The clip would go on after its media ends; only a clip with loop: true goes on past it.",
   "ops.clip.trim.errors.source-start":
-    "The clip would start before its media starts; colors, still images and captions have no such limit.",
+    "The clip would start before its media starts; colors, still images and texts have no such limit.",
   "ops.clip.trim.errors.overlap":
     "The clip would run into other clips on its track (the error names them).",
   "ops.clip.trim.errors.ripple-blocked":
@@ -1186,17 +1193,17 @@ export const OPERATION_TEXTS = {
   ],
 
   "ops.property.edit.summary":
-    "sets properties of clips, of tracks of sound and of the master, and their keyframes, in one step",
+    "sets properties of clips, of tracks of sound or captions and of the master, and their keyframes, in one step",
   "ops.property.edit.description":
-    'Changes properties of clips: values that can change over time with keyframes, such as opacity, transform.x, param.<scene param> or effect.<effect id>.<parameter> (topic "howto/keyframes"). edits run in order as one step, each on what the ones before made, and can be about several clips of the timeline. Each edit names the clip (owner), the property (path) and what to do (op): "set" the whole property to a value or keyframes, "clear" it, "write" a value at a time (a keyframe there when it has keyframes, else the value), "setKey" a keyframe, "removeKey", "moveKey", "putKeys" (whole keyframes in place of what is at those times), "setInterp" (how keyframes go on to the next), "setExtend" (what it does before the first keyframe and after the last: hold, loop, pingpong, continue), "setNoise" (shaking on top, or null to stop it) or "retimeKeys" (stretch, squeeze, move or reverse keyframes in time, keeping their values; the result lists in removed the keyframes that gave way where one landed), as topic "types/PropertyEdit" has it. Keyframe times are on the clip\'s clock (topic "howto/times"). An owner {"track": id} is a track of sound: only audio.volume, audio.pan and effect.<effect id>.<parameter>, keyframe times on the timeline. An owner {"master": true} is the master of the timeline: audio.volume, limit.on, limit.ceiling and effect.<effect id>.<parameter>, keyframe times on the timeline (topic "howto/mixing"). aq_object_read gives the properties a clip has and those its scene describes.',
+    'Changes properties of clips: values that can change over time with keyframes, such as opacity, transform.x, param.<scene param> or effect.<effect id>.<parameter> (topic "howto/keyframes"). edits run in order as one step, each on what the ones before made, and can be about several clips of the timeline. Each edit names the clip (owner), the property (path) and what to do (op): "set" the whole property to a value or keyframes, "clear" it, "write" a value at a time (a keyframe there when it has keyframes, else the value), "setKey" a keyframe, "removeKey", "moveKey", "putKeys" (whole keyframes in place of what is at those times), "setInterp" (how keyframes go on to the next), "setExtend" (what it does before the first keyframe and after the last: hold, loop, pingpong, continue), "setNoise" (shaking on top, or null to stop it) or "retimeKeys" (stretch, squeeze, move or reverse keyframes in time, keeping their values; the result lists in removed the keyframes that gave way where one landed), as topic "types/PropertyEdit" has it. Keyframe times are on the clip\'s clock (topic "howto/times"). An owner {"track": id} is a track of sound: only audio.volume, audio.pan and effect.<effect id>.<parameter>, keyframe times on the timeline; or a track of captions: text.*, transform.* and opacity for all of its captions, without keyframes. An owner {"master": true} is the master of the timeline: audio.volume, limit.on, limit.ceiling and effect.<effect id>.<parameter>, keyframe times on the timeline (topic "howto/mixing"). aq_object_read gives the properties a clip has and those its scene describes.',
   "ops.property.edit.errors.not-found":
     "There is no timeline or clip with this id, or an edit is about a keyframe at a time where there is none (the error gives the time).",
   "ops.property.edit.errors.invalid-value":
     "A value does not fit the property (the error says why), the path is no property, two keyframes would be at one time, setExtend and setNoise do not fit the property, or retimeKeys maps from or onto a single moment or lands two keyframes on one frame (the error says why).",
   "ops.property.edit.errors.not-animatable":
-    "A property that cannot have keyframes gets them, such as fit.",
+    "A property that cannot have keyframes gets them, such as fit, or any of a track of captions.",
   "ops.property.edit.errors.wrong-target":
-    "An edit of a track or the master is about a property it does not have (a track: audio.volume, audio.pan, effect.*; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track that is not of sound.",
+    "An edit of a track or the master is about a property it does not have (a track of sound: audio.volume, audio.pan, effect.*; a track of captions: text.*, transform.*, opacity; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track of video.",
   "ops.property.edit.examples": [
     {
       title: "A property that fades in with two keyframes",

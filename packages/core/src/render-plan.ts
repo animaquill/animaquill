@@ -397,9 +397,10 @@ const EDGES: readonly Edge[] = ["enter", "exit"];
 function implementationOf(
   transition: TransitionRef,
   use: TransitionUse,
+  source?: string,
 ): Pick<PlannedTransition, "how" | "overshoot" | "missing"> {
-  const found = findTransition(transition, "picture", use);
-  if (found.kind !== "built-in" || !isSupported(found, "picture", use)) {
+  const found = findTransition(transition, "picture", use, source);
+  if (found.kind !== "built-in" || !isSupported(found, "picture", use, source)) {
     return { how: FADE, missing: true };
   }
   const { type, values, spec } = found;
@@ -420,7 +421,7 @@ function plannedEdge(clip: ClipState, edge: Edge): PlannedTransition | undefined
       ? [clipStart(clip), add(clipStart(clip), length)]
       : [subtract(clipEnd(clip), length), clipEnd(clip)];
   return {
-    ...implementationOf(transition, edge),
+    ...implementationOf(transition, edge, clip.source.kind),
     start: toSeconds(start),
     end: toSeconds(end),
     duration: toSeconds(length),

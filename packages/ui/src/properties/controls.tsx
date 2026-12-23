@@ -356,6 +356,7 @@ export const CONTROLS: Partial<Record<ValueType, ComponentType<ControlProps>>> =
   boolean: BooleanControl,
   text: TextControl,
   color: ColorControl,
+  font: TextControl,
   vec2: VectorControl,
   vec3: VectorControl,
   vec4: VectorControl,

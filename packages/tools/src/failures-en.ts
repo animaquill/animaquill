@@ -5,7 +5,7 @@ import type {
   InvalidValue,
   ParamIssue,
 } from "@animaquill/core";
-import { BUILT_IN_TRANSITIONS, EFFECT_TYPES } from "@animaquill/schema";
+import { BUILT_IN_TRANSITIONS, EFFECT_TYPES, SUPPORTED_TRANSITIONS } from "@animaquill/schema";
 import { englishRule } from "./issues.ts";
 import { seconds, shownTimes } from "./times.ts";
 
@@ -52,6 +52,7 @@ const EXPECTS: Readonly<Record<string, string>> = {
   number: "a number",
   boolean: "true or false",
   text: "a string",
+  font: "the name of a font",
   asset: "an asset reference",
   color: 'a color "#rrggbb" or "#rrggbbaa"',
   numbers: "an array of numbers",
@@ -68,7 +69,9 @@ export const INVALID_VALUE_TEXTS: RuleTexts = {
   "retired-property": ({ path }) =>
     path === "time.speed"
       ? "The speed of a clip is no property: clip.setSpeed changes it."
-      : `There is no property ${path} any more: cropping is an effect now (effect.add with type "crop").`,
+      : path.startsWith("caption.")
+        ? `There is no property ${path} any more: how a text looks is text.* now, such as text.size.`
+        : `There is no property ${path} any more: cropping is an effect now (effect.add with type "crop").`,
   "speed-kind": ({ clip, kind }) =>
     `Clip ${clip} is ${an(kind)} clip and has no speed: only video, audio, scenes, sounds, timelines and images that move do. How long it shows is clip.trim.`,
   "speed-range": ({ clip, speed, least, most }) =>
@@ -150,12 +153,16 @@ function paramIssue({ path, issue, message, keys }: ParamIssue): string {
   return `${where}: ${englishRule(message)}`;
 }
 
+/** Those that people and AI can use: the ones for texts are not done here yet. */
+const PICTURE_TRANSITIONS = SUPPORTED_TRANSITIONS.picture.enter;
+
 const MISSING_TRANSITION: Readonly<Record<string, (why: Record<string, string>) => string>> = {
   unknown: ({ type }) =>
-    `There is no transition ${type}. Built-in transitions: ${Object.keys(BUILT_IN_TRANSITIONS.picture).join(", ")} for pictures; ${Object.keys(BUILT_IN_TRANSITIONS.sound).join(", ") || "none"} for sound.`,
+    `There is no transition ${type}. Built-in transitions: ${PICTURE_TRANSITIONS.join(", ")} for pictures; ${Object.keys(BUILT_IN_TRANSITIONS.sound).join(", ") || "none"} for sound.`,
   plugin: ({ type }) => `Transition ${type} comes from a plugin that is not installed.`,
   use: ({ type, use }) => `Transition ${type} cannot be used as ${use}.`,
   media: ({ type, media }) => `Transition ${type} does not work on ${media}.`,
+  source: ({ type }) => `Transition ${type} only works on text clips.`,
 };
 
 const MISSING_EFFECT: Readonly<Record<string, (why: Record<string, string>) => string>> = {
@@ -237,13 +244,16 @@ export const FAILURE_TEXTS: Texts = {
         : why === "longest"
           ? `The join is too long: at most ${longest} seconds here.`
           : "There is no room for a join at this cut.",
-  "not-animatable": ({ path }) => `${path} cannot have keys.`,
+  "not-animatable": ({ path, track }) =>
+    track === undefined
+      ? `${path} cannot have keys.`
+      : `${path} of track ${track} cannot have keys: it is for all captions of the track. Keys go on a clip.`,
   "wrong-target": ({ path, target, track, kind, takes }) =>
     target === "master"
       ? `The master has no ${path}: it takes ${takes.join(", ")}.`
       : takes.length > 0
-        ? `Track ${track ?? ""} has no ${path}: a track takes ${takes.join(", ")}.`
-        : `Track ${track ?? ""} has no ${path}: it is a ${kind ?? ""} track, and only tracks of sound have properties (audio.volume, audio.pan and effect.*).`,
+        ? `Track ${track ?? ""} has no ${path}: a track of ${kind === "caption" ? "captions" : "sound"} takes ${takes.join(", ")}.`
+        : `Track ${track ?? ""} has no ${path}: it is a ${kind ?? ""} track, and only tracks of sound (audio.volume, audio.pan and effect.*) and of captions (text.*, transform.*, opacity) have properties.`,
   "not-applicable": ({ field, target }) =>
     `${field} does nothing on ${target === "master" ? "the master" : "a track"}: its effects work all along. Only effects of clips have start and end.`,
   "join-taken": ({ join }) => `This cut has a join already: ${join}. join.update changes it.`,
@@ -360,7 +370,7 @@ function an(noun: string, first = false): string {
 
 /** Where a clip of a kind goes. */
 function trackFor(kind: string | undefined): string {
-  if (kind === "caption") return "captions go on caption tracks.";
+  if (kind === "text") return "texts go on video tracks, as titles, and on caption tracks.";
   if (kind === "audio" || kind === "sound") return "sound goes on audio tracks.";
   return "pictures go on video tracks.";
 }

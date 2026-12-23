@@ -67,7 +67,14 @@ function breakSomething(store: ProjectStore, random: Random): void {
         clip?.set("name", 5);
         break;
       case 2:
-        clip?.set("source", { kind: "caption", text: "x" });
+        // A sound is on no track of pictures or captions. A text is on both, and stays.
+        clip?.set("source", { kind: "sound", sound: "x" });
+        break;
+      case 6:
+        clip?.set("source", { kind: "text", text: "x" });
+        break;
+      case 8:
+        clip?.set("source", { kind: "text", text: 5 });
         break;
       case 3: {
         const taken = random.pick(sections) ?? "x";
@@ -103,7 +110,8 @@ function fixEverything(store: ProjectStore): void {
   const track = [...tracks.values()].find((each) => each.get("kind") === "video")?.get("id");
   for (const [key, each] of Array.from(clips.entries())) {
     const source = each.get("source") as { readonly kind?: string } | undefined;
-    if (source?.kind === "caption") {
+    const text = (source as { readonly text?: unknown } | undefined)?.text;
+    if (source?.kind === "sound" || (source?.kind === "text" && typeof text === "number")) {
       clips.delete(key);
       continue;
     }

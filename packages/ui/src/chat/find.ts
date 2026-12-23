@@ -56,7 +56,7 @@ const clock = (at: number): string => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-/** A clip as a block says it: a caption by its words, any other by its name. */
+/** A clip as a block says it: a text by its words, any other by its name. */
 export function clipLabelOf(
   t: TFunction,
   state: ProjectState,
@@ -64,7 +64,7 @@ export function clipLabelOf(
   id: string,
 ): string {
   const clip = entryOf(entryOf(state.timelines, timeline)?.clips, id);
-  if (clip?.source.kind === "caption" && !clip.name) {
+  if (clip?.source.kind === "text" && !clip.name) {
     return t("chat.refs.caption", {
       name: shortName(String(clip.source.text)),
       interpolation: { escapeValue: false },

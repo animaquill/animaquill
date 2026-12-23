@@ -71,6 +71,7 @@ const SHAPES: Readonly<Record<ValueType, Shape>> = {
   boolean: STEPPED,
   choice: STEPPED,
   text: STEPPED,
+  font: STEPPED,
   asset: STEPPED,
   color: { band: "gradient", curve: "progress", readout: "color" },
   vec2: VECTOR,

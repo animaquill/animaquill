@@ -134,7 +134,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
     });
     const whole: ProblemSubject = { kind: "timeline", id: timelineId };
 
-    const captions = new Map<string, ClipState[]>();
+    const texts = new Map<string, ClipState[]>();
     /** How many clips of each track sound higher or lower for their speed. */
     const shifted = new Map<string, number>();
     for (const clip of Object.values(timeline.clips)) {
@@ -154,10 +154,10 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         const params = typeof nested === "string" ? { timeline: nested } : {};
         report("unsupported-timeline-clip", subject, params, part);
       }
-      if (kind === "caption" && track?.kind === "caption") {
-        const list = captions.get(track.id);
+      if (kind === "text" && track) {
+        const list = texts.get(track.id);
         if (list) list.push(clip);
-        else captions.set(track.id, [clip]);
+        else texts.set(track.id, [clip]);
       }
       const properties = clip.properties ?? {};
       const speed = timeMapOf(clip) !== undefined;
@@ -186,7 +186,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
     }
 
     for (const track of tracks) {
-      const clips = captions.get(track.id);
+      const clips = texts.get(track.id);
       if (clips && clips.length > 0) {
         const shown = seen(track) && clips.some((clip) => !clip.hidden);
         report(

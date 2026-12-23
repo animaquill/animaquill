@@ -262,16 +262,20 @@
           "start": "5",
           "duration": "3",
           "source": {
-            "kind": "caption",
+            "kind": "text",
             "text": { "string": "subtitle.one" },
+            "second": "All matter",
+            "emphasis": ["物质"],
             "words": [
               { "text": "一切", "time": "0" },
               { "text": "物质", "time": "0.8" }
             ]
           },
-          "properties": { "caption.size": 48 }
+          "properties": { "text.size": 48 }
         }
-      ]
+      ],
+      "properties": { "text.place": "bottom", "text.size": 54, "text.stroke.color": "#000000" },
+      "enter": { "type": "fade", "duration": "0.2" }
     }
   ],
   "mix": {

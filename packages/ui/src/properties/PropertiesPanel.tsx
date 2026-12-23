@@ -280,6 +280,7 @@ function SoundStatus({ clip }: { clip: ClipBox["clip"] }) {
 function ownName(t: TFunction, { type, name, id }: ObjectDescriptor): string | undefined {
   if (type === "clip.visual") return undefined;
   if (type === "clip.sound") return t("keyframes.objects.sound");
+  if (type === "clip.text") return t("keyframes.objects.text");
   if (type === SCENE_OBJECT_TYPES.params) return t("keyframes.objects.params");
   if (type === SCENE_OBJECT_TYPES.elements) return t("keyframes.objects.elements");
   if (type === SCENE_OBJECT_TYPES.element)

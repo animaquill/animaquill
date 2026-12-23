@@ -769,6 +769,7 @@ export class KeyframeEditor {
         if (type === SCENE_OBJECT_TYPES.elements) return t("keyframes.objects.elements");
         if (type === EFFECT_OBJECT_TYPES.effects) return t("keyframes.objects.effects");
         if (type === "clip.sound") return t("keyframes.objects.sound");
+        if (type === "clip.text") return t("keyframes.objects.text");
         if (type?.startsWith(EFFECT_OBJECT_TYPES.prefix)) {
           return effectName(t, type.slice(EFFECT_OBJECT_TYPES.prefix.length));
         }

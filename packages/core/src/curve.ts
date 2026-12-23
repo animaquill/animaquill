@@ -190,6 +190,7 @@ export const VALUE_TYPES: Readonly<Record<ValueType, TypeRule>> = {
   boolean: { accepts: (value) => typeof value === "boolean" },
   choice: { accepts: (value) => typeof value === "string" },
   text: { accepts: (value) => typeof value === "string" || isObject(value) },
+  font: { accepts: (value) => typeof value === "string" },
   asset: { accepts: isObject },
   color: COLOR,
   vec2: vector(VECTOR_LENGTHS.vec2),

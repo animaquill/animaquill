@@ -81,7 +81,20 @@ const Effects = z.array(Effect).superRefine((effects, context) => {
 
 const Text = z.union([z.string(), StringRef]);
 
-const CaptionWord = z.strictObject({ text: z.string(), time: Time });
+const TextWord = z.strictObject({ text: z.string(), time: Time });
+
+/**
+ * What texts were called before titles and captions were one kind of clip (2026-12-22). A file that
+ * still has it opens with a text.
+ */
+const RETIRED_TEXT_KIND = "caption";
+
+function withTextKind(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  return (value as { kind?: unknown }).kind === RETIRED_TEXT_KIND
+    ? { ...value, kind: "text" }
+    : value;
+}
 
 /** What a clip shows or plays. */
 const KnownSource = z.discriminatedUnion("kind", [
@@ -99,11 +112,20 @@ const KnownSource = z.discriminatedUnion("kind", [
   /** Another timeline. It follows the language and format of the one it is in. */
   z.strictObject({ kind: z.literal("timeline"), timeline: Id }),
   z.strictObject({ kind: z.literal("color"), color: Color }),
-  /** A caption. With words, each one has its moment on the clip's clock, for karaoke-style lyrics. */
+  /** Text: a title on a track of pictures, a caption on a track of those. See `text.*`. */
   z.strictObject({
-    kind: z.literal("caption"),
+    kind: z.literal("text"),
+    /** A new line is a new line. */
     text: Text,
-    words: z.array(CaptionWord).optional(),
+    /** The same in another language, below it and with a look of its own. */
+    second: Text.optional(),
+    /**
+     * Words to make stand out, wherever they are in either text: the words themselves, as places
+     * would be wrong as soon as something before them changes.
+     */
+    emphasis: z.array(z.string().min(1)).optional(),
+    /** Each word of `text` with its moment on the clip's clock, to color it once it was said. */
+    words: z.array(TextWord).optional(),
   }),
 ]);
 
@@ -117,7 +139,7 @@ const PluginSource = z
   })
   .overwrite(({ kind, ...rest }) => ({ kind, ...sortKeys(rest) }));
 
-export const ClipSource = z.union([KnownSource, PluginSource]);
+export const ClipSource = z.preprocess(withTextKind, z.union([KnownSource, PluginSource]));
 
 /** x within 0 and 1. */
 const share = z.number().min(0).max(1);
@@ -379,6 +401,11 @@ const tracksOf = <C extends z.ZodType>(clips: C) =>
       kind: z.literal("caption"),
       hidden: z.boolean().optional(),
       clips,
+      /** How its captions look and where they are, for what they do not say themselves. No keys. */
+      properties: KnownProperties.optional(),
+      /** How each of its captions comes and goes, unless it says so itself. */
+      enter: Transition.optional(),
+      exit: Transition.optional(),
     }),
   ]);
 
@@ -412,14 +439,18 @@ export const Marker = z.strictObject({
 });
 
 const SOURCES_BY_TRACK: Readonly<Record<string, ReadonlySet<string>>> = {
-  video: new Set(["video", "image", "scene", "timeline", "color"]),
+  video: new Set(["video", "image", "scene", "timeline", "color", "text"]),
   audio: new Set(["audio", "sound", "timeline"]),
-  caption: new Set(["caption"]),
+  caption: new Set(["text"]),
 };
 
-/** Whether a track of this kind can hold a clip of this kind. Plugin kinds decide for themselves. */
+/**
+ * Whether a track of this kind can hold a clip of this kind. Plugin kinds decide for themselves. A
+ * document from before texts still has them by the name they had, see `RETIRED_TEXT_KIND`.
+ */
 export const canHold = (track: string, source: string): boolean =>
-  source.includes(".") || SOURCES_BY_TRACK[track]?.has(source) === true;
+  source.includes(".") ||
+  SOURCES_BY_TRACK[track]?.has(source === RETIRED_TEXT_KIND ? "text" : source) === true;
 
 /** What the rules of a whole timeline look at of its clips, see `checkTimeline`. */
 interface OutlinedTimeline {

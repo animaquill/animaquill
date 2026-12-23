@@ -15,6 +15,7 @@ import {
   compare,
   effectOfPath,
   isAnimation,
+  isPathAmong,
   normalizeTime,
   parameterOf,
   parseTime,
@@ -50,7 +51,8 @@ import { retimeKeys, type ClockFrames, type Retimed } from "./retime.ts";
 
 /**
  * Whose property it is: a clip, a track of sound, which takes only `TRACK_PATHS` (its volume, its
- * pan and the parameters of its effects), or the master of the timeline (`MASTER_PATHS`). Keys of a
+ * pan and the parameters of its effects), a track of captions, which takes how its captions look
+ * (`CAPTION_TRACK_PATHS`, without keys), or the master of the timeline (`MASTER_PATHS`). Keys of a
  * track and the master are on the timeline's time, from its start, as they have no clock.
  */
 export const PropertyOwner = z.union([
@@ -73,7 +75,7 @@ export const MASTER_PATHS: readonly string[] = [
 
 /** Whether a path is one of a list of paths, where `effect.*` stands for every parameter of an effect. */
 export const takesPath = (paths: readonly string[], path: string): boolean =>
-  paths.includes(path) || (paths.includes("effect.*") && effectOfPath(path) !== undefined);
+  isPathAmong(paths, path) && (!path.startsWith("effect.") || effectOfPath(path) !== undefined);
 
 const Target = { owner: PropertyOwner, path: PropertyPath };
 

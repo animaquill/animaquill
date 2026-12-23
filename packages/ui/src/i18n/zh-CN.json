@@ -324,7 +324,7 @@
       "noAvc": "这个浏览器编不了 H.264，改用 {{codec}}，有的播放器和网站不认。",
       "noAac": "这个浏览器编不了 AAC，声音改用 Opus，老一点的播放器可能没声音。",
       "noSound": "这个浏览器不能编码声音，视频会没有声音。",
-      "noCaptions": "字幕不会出现在视频里。",
+      "noTexts": "文字和字幕不会出现在视频里。",
       "broken": "{{at}} 的画面导不出来：{{reason}}",
       "sceneTrouble": "{{at}} {{what}}"
     },
@@ -676,7 +676,10 @@
       "longest": "衔接转场太长，这里最长 {{longest}} 秒",
       "no-room": "这个剪切点两边没有地方放衔接转场"
     },
-    "not-animatable": "{{path}} 不能打关键帧",
+    "not-animatable": {
+      "plain": "{{path}} 不能打关键帧",
+      "track": "整条字幕轨道的 {{path}} 不能打关键帧，要打在某一条字幕上"
+    },
     "wrong-target": "这里没有 {{path}}",
     "not-applicable": "轨道和主输出上的效果一直生效，不能设生效时间",
     "join-taken": "这个剪切点已经有衔接转场了：{{join}}，要换成别的就改它",
@@ -733,7 +736,10 @@
     "invalid-value": {
       "format": "{{path}}：{{message}}",
       "formatPlain": "{{message}}",
-      "retired-property": "没有这个属性：{{path}}，裁切是效果",
+      "retired-property": {
+        "crop": "没有这个属性：{{path}}，裁切是效果",
+        "text": "没有这个属性：{{path}}，文字的样式写成 text.size 这样"
+      },
       "retired-speed": "速度不是属性，改片段的速度",
       "speed-kind": "这种片段没有快慢，不能变速：{{name}}",
       "speed-range": "速度要在 {{least}} 到 {{most}} 倍之间，{{speed}} 倍不行",
@@ -1244,6 +1250,12 @@
       "position": "位置",
       "size": "大小",
       "anchor": "锚点",
+      "stroke": "描边",
+      "shadow": "阴影",
+      "background": "背景",
+      "emphasis": "突出的词",
+      "second": "第二种文字",
+      "spoken": "说到的词",
       "hp": "高通",
       "low": "低频",
       "mid1": "中频 1",
@@ -1274,6 +1286,48 @@
         "rotation": "旋转"
       },
       "opacity": "不透明度",
+      "text": {
+        "font": "字体",
+        "size": "字号",
+        "weight": "字重",
+        "italic": "斜体",
+        "color": "颜色",
+        "align": "对齐",
+        "lineHeight": "行距",
+        "spacing": "字距",
+        "stroke": {
+          "color": "描边颜色",
+          "width": "描边粗细"
+        },
+        "shadow": {
+          "color": "阴影颜色",
+          "x": "阴影 X",
+          "y": "阴影 Y",
+          "blur": "阴影模糊"
+        },
+        "background": {
+          "color": "背景颜色",
+          "padding": "背景边距",
+          "radius": "背景圆角",
+          "shape": "背景形状"
+        },
+        "emphasis": {
+          "color": "突出颜色",
+          "scale": "突出大小"
+        },
+        "second": {
+          "font": "第二种文字的字体",
+          "size": "第二种文字的字号",
+          "color": "第二种文字的颜色",
+          "gap": "两种文字的间距"
+        },
+        "spoken": {
+          "color": "说到的词的颜色"
+        },
+        "place": "位置",
+        "enter": "入场",
+        "exit": "出场"
+      },
       "blend": "混合模式",
       "fit": "适应方式",
       "effect": {
@@ -1379,6 +1433,38 @@
         "color": "颜色",
         "luminosity": "明度"
       },
+      "text": {
+        "align": {
+          "left": "左对齐",
+          "center": "居中",
+          "right": "右对齐"
+        },
+        "background": {
+          "shape": {
+            "block": "整块",
+            "line": "每行一条"
+          }
+        },
+        "place": {
+          "top-left": "左上",
+          "top": "上",
+          "top-right": "右上",
+          "left": "左",
+          "center": "正中",
+          "right": "右",
+          "bottom-left": "左下",
+          "bottom": "下",
+          "bottom-right": "右下"
+        },
+        "enter": {
+          "track": "用轨道的",
+          "none": "不要"
+        },
+        "exit": {
+          "track": "用轨道的",
+          "none": "不要"
+        }
+      },
       "effect": {
         "edge": {
           "extend": "重复边缘",
@@ -1445,7 +1531,7 @@
       "sound": "声音",
       "timeline": "嵌套时间轴",
       "color": "纯色",
-      "caption": "字幕"
+      "text": "文字"
     },
     "action": {
       "recordVoice": "录音",
@@ -2375,7 +2461,7 @@
       "asset-missing": "用到的素材“{{asset}}”不在项目里，片段里没有它的画面和声音",
       "scene-missing": "用到的场景“{{scene}}”不在项目里，片段没有画面",
       "sound-missing": "用到的声音“{{sound}}”不在项目里，片段没有声音",
-      "unsupported-caption-display": "这条轨道上的 {{count}} 个字幕这一版还不显示，也不会烧进导出的视频",
+      "unsupported-caption-display": "这条轨道上的 {{count}} 段文字这一版还不显示，也不会烧进导出的视频",
       "unsupported-audio-effect": {
         "clip": "片段上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音",
         "track": "轨道上有 {{count}} 个声音效果这一版的编辑器认不出，混音时跳过，听到的是没有它的声音",
@@ -2452,7 +2538,8 @@
       "params": "参数",
       "elements": "画面里的元素",
       "effects": "效果",
-      "sound": "声音"
+      "sound": "声音",
+      "text": "文字"
     },
     "connect": {
       "action": "连接到…",
@@ -5240,7 +5327,11 @@
       "connect": "连接 AI",
       "again": "重新选“{{name}}”",
       "try": "试试",
-      "tries": ["解释复利，竖屏 45 秒", "把这段口播配上动画", "勾股定理的图形证明"],
+      "tries": [
+        "解释复利，竖屏 45 秒",
+        "把这段口播配上动画",
+        "勾股定理的图形证明"
+      ],
       "script": "照这份稿子，配上画面",
       "voice": "给这段配音配上画面",
       "unreadable": "稿子读不出来，请再选一次。",

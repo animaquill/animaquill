@@ -1,5 +1,5 @@
 import {
-  BUILT_IN_TRANSITIONS,
+  SUPPORTED_TRANSITIONS,
   TRANSITION_USES,
   builtInTransition,
   type TransitionMedia,
@@ -70,7 +70,7 @@ export function builtInTransitions(
   const resources: Resource<TransitionItem>[] = [];
   const tagsKey = media === "picture" ? "transitionPanel.tags" : "fadePanel.tags";
   for (const use of USE_ORDER.filter((value) => TRANSITION_USES.includes(value))) {
-    for (const type of Object.keys(BUILT_IN_TRANSITIONS[media])) {
+    for (const type of SUPPORTED_TRANSITIONS[media][use]) {
       const pick = builtInPick(type, media);
       if (!pick?.uses.includes(use)) continue;
       const tags = textOf(t, `${tagsKey}.${type}`, "");

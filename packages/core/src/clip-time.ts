@@ -137,7 +137,7 @@ export const isTimed = (state: ProjectState, clip: Pick<ClipState, "source">): b
  */
 export const isTimeless = (state: ProjectState, clip: Pick<ClipState, "source">): boolean =>
   clip.source.kind === "color" ||
-  clip.source.kind === "caption" ||
+  clip.source.kind === "text" ||
   (clip.source.kind === "image" && !isMovingImage(state, clip));
 
 /** Kinds of clips whose files have a length, an image when it moves. */

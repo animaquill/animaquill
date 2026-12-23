@@ -188,7 +188,7 @@ const latestEnd = (spans: Iterable<Span>) => {
  * Slips clips: each stays where it is and as long, and shows what is `by` later on its clock (earlier
  * for less than zero), as if the content went the other way under its frame. Keys are on the clock
  * and go along with what it shows. Media with a beginning cannot slip to before it, nor video or
- * sound past its end; colours, images and captions show the same at any moment, and when their
+ * sound past its end; colours, images and texts show the same at any moment, and when their
  * clock would start before zero it moves forward instead, keys and words with it.
  */
 export function slipClips(

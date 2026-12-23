@@ -62,7 +62,7 @@ export const InvalidValue = z.discriminatedUnion("rule", [
   z.strictObject({ rule: z.literal("retired-property"), path: z.string() }),
   /** A value of a property or a parameter, see `ValueIssue`. */
   Value("type", {
-    expects: z.enum(["number", "boolean", "text", "asset", "color", "numbers"]),
+    expects: z.enum(["number", "boolean", "text", "font", "asset", "color", "numbers"]),
     length: z.number().optional(),
   }),
   Value("min", { min: z.number() }),
@@ -293,12 +293,13 @@ export const FAILURES = {
     why: z.enum(["edges", "join", "longest", "no-room"]),
     longest: z.string().optional(),
   }),
-  "not-animatable": z.strictObject({ path: z.string() }),
+  /** With `track`, on a track of captions: what it sets for all of them has no keys. */
+  "not-animatable": z.strictObject({ path: z.string(), track: z.string().optional() }),
   /**
    * A property or an effect that this kind of owner does not have, such as `transform.x` on a track
    * or `blur` on the master: what it is on (`target`, a track by `track` and its `kind`), and what
    * it takes there (`takes`: paths, `effect.*` for the parameters of its effects; for an effect, the
-   * effects; none on a track that is not of sound).
+   * effects; none on a track of pictures).
    */
   "wrong-target": z.strictObject({
     path: z.string(),

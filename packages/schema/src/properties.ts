@@ -3,7 +3,7 @@ import type { Animation, PropertyValue, Value } from "./values.ts";
 /**
  * What a value holds, which decides how it is checked, animated and edited. A color is `#rrggbb` or
  * `#rrggbbaa`. The vectors and `numbers` are lists of numbers: a vector has as many as it says, and
- * `numbers` any number of them.
+ * `numbers` any number of them. A `font` is the name of one, as people see it and code writes it.
  */
 export type ValueType =
   | "number"
@@ -13,6 +13,7 @@ export type ValueType =
   | "boolean"
   | "asset"
   | "color"
+  | "font"
   | "vec2"
   | "vec3"
   | "vec4"
@@ -115,6 +116,132 @@ const ratio = { type: "number", min: 0, max: 1, unit: "ratio" } as const;
 const world = { type: "number", unit: "world" } as const;
 const anchor = { type: "number", unit: "ratio", default: 0.5, softMin: 0, softMax: 1 } as const;
 const size = { ...world, min: 0 } as const;
+/** What a color has to be for there to be nothing of it: no stroke, no shadow, no background. */
+export const TRANSPARENT = "#00000000";
+
+/** Where on the picture a text goes, see `text.place`. */
+export const TEXT_PLACES = [
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "center",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+] as const;
+
+export type TextPlace = (typeof TEXT_PLACES)[number];
+
+/** The font of a text that names none, which has all common characters. */
+export const DEFAULT_FONT = "Noto Sans SC";
+
+/**
+ * How a text looks. Lengths are world units, of which the short side of the picture has 1080. What
+ * has a color is there when its color is, and gone without: writing one color is enough, and
+ * everything else about it has a value that looks right. What goes by something else of the text
+ * has no fixed default, see `text.stroke.width`: `core/src/text/style.ts` works it out.
+ */
+const TEXT_DESCRIBED: Readonly<Record<string, Described>> = {
+  "text.font": { type: "font", default: DEFAULT_FONT, animatable: false },
+  /** A larger or smaller text over time is `transform.scale`: another size breaks other lines. */
+  "text.size": {
+    ...world,
+    default: 72,
+    min: 1,
+    softMin: 12,
+    softMax: 300,
+    animatable: false,
+  },
+  /** A font with only one weight always shows that one. */
+  "text.weight": { type: "number", default: 700, min: 100, max: 900 },
+  "text.italic": { type: "boolean", default: false, animatable: false },
+  "text.color": { type: "color", default: "#ffffff" },
+  /** How lines of a text go against each other. Where the text is on the picture is its place. */
+  "text.align": {
+    type: "choice",
+    default: "center",
+    options: ["left", "center", "right"],
+    animatable: false,
+  },
+  /** From one line to the next, as a multiple of the size. */
+  "text.lineHeight": {
+    type: "number",
+    unit: "ratio",
+    default: 1.3,
+    min: 0.1,
+    softMin: 0.8,
+    softMax: 2.5,
+    animatable: false,
+  },
+  /** Between characters, as a multiple of the size. */
+  "text.spacing": {
+    type: "number",
+    unit: "ratio",
+    default: 0,
+    min: -1,
+    softMin: -0.1,
+    softMax: 1,
+  },
+  "text.stroke.color": { type: "color", default: TRANSPARENT, group: "stroke" },
+  /** Without it, 0.12 of the size. It goes behind the text, so it takes nothing off the strokes. */
+  "text.stroke.width": { ...size, group: "stroke" },
+  "text.shadow.color": { type: "color", default: TRANSPARENT, group: "shadow" },
+  "text.shadow.x": { ...world, default: 0, group: "shadow" },
+  "text.shadow.y": { ...world, default: 4, group: "shadow" },
+  "text.shadow.blur": { ...size, default: 12, group: "shadow" },
+  "text.background.color": { type: "color", default: TRANSPARENT, group: "background" },
+  "text.background.padding": { ...size, default: 16, group: "background" },
+  "text.background.radius": { ...size, default: 12, group: "background" },
+  /** One behind all of the text, or one behind each line. */
+  "text.background.shape": {
+    type: "choice",
+    default: "block",
+    options: ["block", "line"],
+    animatable: false,
+    group: "background",
+  },
+  /** The words that `emphasis` of the source names. */
+  "text.emphasis.color": { type: "color", default: "#ffd84d", group: "emphasis" },
+  "text.emphasis.scale": {
+    type: "number",
+    unit: "ratio",
+    default: 1,
+    min: 0.1,
+    softMin: 0.5,
+    softMax: 3,
+    animatable: false,
+    group: "emphasis",
+  },
+  /** The second text of the source. Without them: the font and color of the text, 0.6 of its size. */
+  "text.second.font": { type: "font", animatable: false, group: "second" },
+  "text.second.size": { ...world, min: 1, animatable: false, group: "second" },
+  "text.second.color": { type: "color", group: "second" },
+  "text.second.gap": { ...world, default: 8, animatable: false, group: "second" },
+  /** With words that have moments: the color of those whose moment came. */
+  "text.spoken.color": { type: "color", default: TRANSPARENT, group: "spoken" },
+  /** Which part of the picture the text sticks to. `transform.x` and `y` go from there. */
+  "text.place": {
+    type: "choice",
+    default: "center",
+    options: TEXT_PLACES,
+    animatable: false,
+  },
+  /** For what is on a track of captions: `none` leaves out how the track has them come and go. */
+  "text.enter": {
+    type: "choice",
+    default: "track",
+    options: ["track", "none"],
+    animatable: false,
+  },
+  "text.exit": {
+    type: "choice",
+    default: "track",
+    options: ["track", "none"],
+    animatable: false,
+  },
+};
 
 const DESCRIBED: Readonly<Record<string, Described>> = {
   /** Where the anchor is in the world: 0, 0 is the middle of the stage, and y goes down. */
@@ -161,6 +288,7 @@ const DESCRIBED: Readonly<Record<string, Described>> = {
       "luminosity",
     ],
   },
+  ...TEXT_DESCRIBED,
   /** 0 leaves the sound as it is. */
   "audio.volume": { type: "number", unit: "db", default: 0, max: 24 },
   "audio.pan": { type: "number", default: 0, min: -1, max: 1 },
@@ -226,6 +354,25 @@ export const SCENE_VISUAL: ObjectDescriptor = {
 };
 
 /**
+ * Where a text sits and how it shows. Its height comes from what it says, so there is nothing to fit
+ * and no height to set. `transform.width` is where its lines break: without it the box goes along
+ * with the text, and as another width breaks other lines, it does not change over time.
+ */
+export const TEXT_VISUAL: ObjectDescriptor = {
+  ...CLIP_VISUAL,
+  properties: CLIP_VISUAL.properties
+    .filter(({ path }) => path !== "fit" && path !== "transform.height")
+    .map((spec) => (spec.path === "transform.width" ? { ...spec, animatable: false } : spec)),
+};
+
+/** How a text looks, next to where it is: a title on a track of pictures, or a caption. */
+export const TEXT_STYLE: ObjectDescriptor = {
+  id: "text",
+  type: "clip.text",
+  properties: Object.keys(TEXT_DESCRIBED).map((path) => BUILT_IN_PROPERTIES[path] as PropertySpec),
+};
+
+/**
  * What a clip of sound sounds like, a file or made by code: its volume and where it sits between
  * left and right, both with keys. Only what the mix really does belongs here.
  */
@@ -282,13 +429,7 @@ export const ELEMENT_PROPERTIES: Readonly<Record<"html" | "svg", readonly Proper
  * Properties that are not built in but come from the content of a clip, or from its effects: those
  * of an effect are `effect.<id>.<parameter>`, see effects.ts.
  */
-export const OPEN_PROPERTY_PREFIXES = [
-  "param.",
-  "object.",
-  "element.",
-  "caption.",
-  "effect.",
-] as const;
+export const OPEN_PROPERTY_PREFIXES = ["param.", "object.", "element.", "effect."] as const;
 
 /**
  * Built-in properties that the format had once and has no more: cropping is an effect now, and
@@ -302,6 +443,21 @@ export const RETIRED_PROPERTIES: readonly string[] = [
   "crop.bottom",
   "time.speed",
 ];
+
+/** The same for all that starts with one of these: how a text looks is `text.*` now. */
+const RETIRED_PROPERTY_PREFIXES: readonly string[] = ["caption."];
+
+/** Whether the format had a property once and has it no more. */
+export const isRetiredProperty = (path: string): boolean =>
+  RETIRED_PROPERTIES.includes(path) ||
+  RETIRED_PROPERTY_PREFIXES.some((prefix) => path.startsWith(prefix));
+
+/** Whether a path is one of a list of paths, where one that ends in `.*` is all that starts so. */
+export const isPathAmong = (paths: readonly string[], path: string): boolean =>
+  paths.some((one) => (one.endsWith(".*") ? path.startsWith(one.slice(0, -1)) : one === path));
+
+/** What a track of captions takes, for the captions on it, see the project format. No keys. */
+export const CAPTION_TRACK_PATHS: readonly string[] = ["text.*", "transform.*", "opacity"];
 
 export const isKnownProperty = (path: string): boolean =>
   Object.hasOwn(BUILT_IN_PROPERTIES, path) ||
@@ -321,7 +477,7 @@ export type ValueIssue =
   | {
       readonly rule: "type";
       readonly path: string;
-      readonly expects: "number" | "boolean" | "text" | "asset" | "color" | "numbers";
+      readonly expects: "number" | "boolean" | "text" | "font" | "asset" | "color" | "numbers";
       /** How many numbers, for vectors. */
       readonly length?: number;
     }
@@ -350,6 +506,10 @@ export function specValueIssue(
         : { rule: "choice", path, options: spec.options ?? [] };
     case "text":
       return typeof value === "string" ? undefined : { rule: "type", path, expects: "text" };
+    case "font":
+      return typeof value === "string" && value.trim() !== ""
+        ? undefined
+        : { rule: "type", path, expects: "font" };
     case "asset":
       return typeof value === "object" && !Array.isArray(value)
         ? undefined
@@ -388,6 +548,8 @@ export function describeValueIssue(issue: ValueIssue): string {
           return `${path} 要写成 true 或 false`;
         case "text":
           return `${path} 要写成文字`;
+        case "font":
+          return `${path} 要写成字体的名字`;
         case "asset":
           return `${path} 要写成素材引用`;
         case "color":

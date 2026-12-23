@@ -140,13 +140,27 @@ assets/                            素材文件
 
 | 轨道 | 片段的 `kind` |
 | --- | --- |
-| `video` | `video`、`image`、`scene`、`timeline`、`color` |
+| `video` | `video`、`image`、`scene`、`timeline`、`color`、`text` |
 | `audio` | `audio`、`sound`、`timeline` |
-| `caption` | `caption` |
+| `caption` | `text` |
 
 带点的来源不受这条限制。
 
 音频轨道可以写 `role`（`voice`、`music`、`effects`）、`properties` 和 `effects`。片段在音频轨道上可以重叠，声音会混在一起。在其他轨道上重叠会列入问题。
+
+字幕轨道可以写 `properties`、`enter` 和 `exit`，是轨道上所有字幕的样式、位置和动画。能写的属性是 `text.*`、`transform.*` 和 `opacity`，都不能打关键帧（手写的文件里有关键帧时只用第一个的值，并列入问题），写别的属性不起作用，也列入问题。一条字幕自己写了哪一项，哪一项就用自己的，其他的用轨道的，再没有就用默认值：
+
+```json
+{
+  "id": "track_captions",
+  "kind": "caption",
+  "properties": { "text.size": 54, "text.stroke.color": "#000000", "text.place": "bottom" },
+  "enter": { "type": "fade", "duration": "0.2" },
+  "clips": []
+}
+```
+
+轨道的 `enter` 和 `exit` 加起来比一条字幕还长时，在这条字幕上按同样的比例缩短；字幕自己写了其中一个时，轨道的另一个只用剩下的时间，没有剩下的就不用。字幕的 `text.enter`、`text.exit` 是 `none` 时不用轨道的动画。文件里不写继承来的值。
 
 视频和音频轨道可以写 `joins`，是两个片段之间的衔接转场，见[转场](#转场)。
 
@@ -169,7 +183,7 @@ assets/                            素材文件
 
 项目的 `fps` 是剪辑帧率：标尺按它计数，拖动的落点在它的帧上，不写时用第一个画幅的帧率。每个画幅的 `fps` 是导出帧率，可以和项目不同，导出时按时间取样。
 
-片段有自己的时钟：第一帧时读数是 `offset`（默认 0），之后和时间轴同速走。关键帧和字幕里每个词的时间都是这个时钟的读数，所以移动、裁剪和切割片段都不用改它们，裁掉的部分裁回来时关键帧还在。切割后两半都保留全部关键帧。
+片段有自己的时钟：第一帧时读数是 `offset`（默认 0），之后和时间轴同速走。关键帧和文字里每个词的时间都是这个时钟的读数，所以移动、裁剪和切割片段都不用改它们，裁掉的部分裁回来时关键帧还在。切割后两半都保留全部关键帧。
 
 没有 `time` 时，时钟的读数就是素材里的时间，`offset` 就是从素材的哪里开始。有 `time` 时，时钟照样和时间轴同速，素材里的时间由速度算出来，见[速度](#速度)。
 
@@ -249,9 +263,32 @@ assets/                            素材文件
 | `sound` | `sound`，可选 `output` | 代码生成的声音 |
 | `timeline` | `timeline` | 嵌套的时间轴，跟随外层的语言和画幅（这一版还不显示） |
 | `color` | `color` | 纯色 |
-| `caption` | `text`，可选 `words` | 字幕。`words` 给每个词一个时刻，用于逐字歌词。这一版预览里不显示，导出时提示不烧进视频 |
+| `text` | `text`，可选 `second`、`emphasis`、`words` | 文字：在视频轨道上是标题，在字幕轨道上是字幕，见[文字](#文字)。这一版预览里不显示，导出时提示不会出现在视频里 |
 
 `media` 是 `{ "asset": "<id>" }`。
+
+#### 文字
+
+```json
+{
+  "kind": "text",
+  "text": "人的一切痛苦\n都是对无能的愤怒",
+  "second": "All pain is anger at one's own helplessness",
+  "emphasis": ["无能"],
+  "words": [{ "text": "人的", "time": "0.12" }]
+}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `text` | 内容，换行符换行，太长的行自动折行 |
+| `second` | 第二种文字，比如译文，显示在下面，有自己的字体、字号和颜色 |
+| `emphasis` | 要突出的词，写词本身，在 `text` 和 `second` 里出现的每一处都突出 |
+| `words` | `text` 里每个词说到的时刻，是片段时钟的读数，按先后写，用来让说到的词变色 |
+
+样式是 `text.*` 属性，见[属性和关键帧](#属性和关键帧)。以前这种来源叫 `caption`，读旧文件时当作 `text`。
+
+折行按这几条：中日韩文字能在字之间断，其他文字在空格和连字符后面断，数字和后面的单位不分开；一个词比整行还长时从字之间断。`，。、！？：；”’）》】…—` 不放在行首，`“‘（《【` 不放在行尾，放不下时连同前一个字一起换到下一行；手写换行后面本来就是这些标点时不管。行尾的空格不算进行宽。
 
 ### 转场
 
@@ -315,7 +352,7 @@ assets/                            素材文件
 | --- | --- |
 | 视频 | 文件里被剪掉的部分。时钟早于 0 时定格在第一帧，过了文件结尾定格在最后一帧 |
 | 场景 | 时钟照常往外走，早于 0 时停在第 0 帧 |
-| 图片、纯色 | 和片段里一样。会动的图片按视频算；写了 `loop` 的，结尾之后接着重复 |
+| 图片、纯色、文字 | 和片段里一样。会动的图片按视频算；写了 `loop` 的，结尾之后接着重复 |
 | 声音 | 文件里被剪掉的部分。时钟早于 0、过了文件结尾都是静音 |
 | 关键帧 | 按 `before`、`after` 延伸，默认保持 |
 
@@ -353,6 +390,9 @@ assets/                            素材文件
 | `leak` | `color` | | | 漏光 |
 | `fade`（声音） | | 淡入 | 淡出 | 交叉淡化，等功率 |
 | `fade-linear`（只有声音） | | 线性淡入 | 线性淡出 | 等增益 |
+| `typewriter`（只有文字） | `cursor` 和下面四种 | 打字机 | 打字机 | |
+| `text-fade`、`text-pop`、`text-blur`、`text-reveal`、`text-spread`（只有文字） | `by`、`stagger`、`order` | 逐字淡入、弹入、模糊聚焦、升起、字距收拢 | 倒过来 | |
+| `text-rise`（只有文字） | `direction` 和 `by`、`stagger`、`order` | 上移 | 倒过来 | |
 
 | 属性 | 类型 | 默认值 | 含义 |
 | --- | --- | --- | --- |
@@ -377,6 +417,11 @@ assets/                            素材文件
 | `pixelate` 的 `cell` | 0.01 到 0.4 | 0.08 | 最大的格子，占画面短边的多少 |
 | `glitch` 的 `amount` | 0 到 1 | 0.6 | 乱得多厉害 |
 | `leak` 的 `color` | 颜色 | `#ff6b1a` | 光的颜色 |
+| 文字动画的 `by` | `char`、`word`、`line`、`all` | `char` | 一次动一个字、一个词、一行还是整块 |
+| 文字动画的 `stagger` | 0 到 1 | 0.15，`typewriter` 是 1 | 后一个比前一个晚多少，占一个的时长的比例 |
+| 文字动画的 `order` | `forward`、`backward`、`center`、`random` | `forward` | 先后：从头、从尾、从中间往外、打乱 |
+| `text-rise` 的 `direction` | `left`、`right`、`up`、`down` | `up` | 往哪边走 |
+| `typewriter` 的 `cursor` | 布尔 | `false` | 打字时显示光标 |
 
 - 方向是运动的方向：`push` 的 `right` 是画面往右走，用作入转场是从左推入，用作出转场是向右推出。`wipe` 的 `left` 是边往左走，用作入转场是从右擦入。
 - 画面的转场作用在图层画面上：片段放进片段框、变换和不透明度之后的整幅画面，没有内容的地方是透明的。入转场的前一边和出转场的后一边是“没有”，全透明。颜色都是预乘透明度的。下面 p 是进度，A 是前一边，B 是后一边，混合是 `A × (1 − p) + B × p` 这样逐个像素把预乘的颜色和透明度相加。`wipe`、`shape`、`blinds`、`glitch` 用作入、出转场时，按片段框（`wipe`、`blinds`、`glitch` 只算在画面里的部分）来走，小片段和铺满画面的一样从头走到尾；画到框外的（比如投影）跟着旁边的框边一起：
@@ -399,6 +444,7 @@ assets/                            素材文件
 - 用着色器画的转场（`blur`、`zoom`、`spin`、`whip`、`shape`、`blinds`、`pixelate`、`glitch`、`leak`）和效果要浏览器有 WebGL 2。没有时预览按 `fade` 显示，导出停在这里并说明。
 - 入、出转场先作用在各自片段的图层画面上，再进衔接转场：衔接转场拿到的两边，是已经算过入、出转场的画面。同一个片段的入、出转场重叠时，先算入转场，再把它的结果交给出转场。衔接转场重叠时（片段比两头的衔接转场加起来还短），按片段的先后连起来依次算，后一个的前一边就是前一个的结果，和它们从哪一刻开始、ID 是什么无关。
 - 衔接转场的结果按正常模式合成到下面的轨道上。
+- 只有文字能用的转场让字一个一个地进来，这一版的编辑器还没有做，像找不到实现的转场那样处理。有 n 个单位（字、词或行，按 `by`）时，一个单位的时长是 w = 1 ÷ (1 + (n − 1) × `stagger`)，第 i 个（从 0 数，按 `order`）从 i × `stagger` × w 开始，都是占转场时长的比例。速度曲线作用在每个单位自己的进度上，不作用在整段上。`random` 的顺序由片段的 ID 决定，每次都一样。出转场是入转场倒着放。
 - 声音的转场改的是增益，乘在片段和轨道的音量上，逐个采样按它在时间轴上的时刻算。p 是进度：
   - `fade`：入转场乘 sin(p × π/2)，出转场乘 cos(p × π/2)。衔接转场前一个片段乘 cos(p × π/2)，后一个乘 sin(p × π/2)，两边的功率之和不变（等功率）。
   - `fade-linear`：入转场乘 p，出转场乘 1 − p。衔接转场前一个乘 1 − p，后一个乘 p，两边的增益之和不变（等增益）。同一段录音剪开再接上时两边是相关的，等功率在中间会响约 3 dB，这时用它。
@@ -546,7 +592,31 @@ assets/                            素材文件
 | `audio.pan` | 声像，−1 最左，1 最右，0 居中。单声道等功率、居中两边各 0 dB，双声道是平衡；见[声音的音量和声像](#声音的音量和声像) |
 | `audio.pitch`、`audio.preservePitch` | 移调（半音）、变速时保持音高（这一版还不生效） |
 
-其他属性来自片段的内容和效果：`effect.<效果 ID>.<参数>` 是片段上一个效果的参数，见[效果](#效果)；`param.<ID>` 是场景参数，`object.<对象>.<属性>` 是代码登记的对象，`object.<骨架>.<骨骼>.<属性>` 是对象里的子对象，段数不限，`element.<ID>.<属性>` 是 HTML 和 SVG 元素，`caption.<名称>` 是字幕样式。场景里的这些属性怎么用，见[场景运行时](scene-runtime.md#可以打关键帧的对象)。
+文字片段有这些属性，长度都是世界单位。它的 `transform.width` 不写时框跟着内容，最宽是画面的 0.9，有安全区时是安全区的宽；写了就在这个宽度里折行，不能打关键帧。没有 `transform.height` 和 `fit`：高度总是由内容决定。
+
+| 属性 | 含义 |
+| --- | --- |
+| `text.font` | 字体的名字，默认 `Noto Sans SC`，不能打关键帧 |
+| `text.size` | 字号，默认 72，不小于 1，不能打关键帧。做动画用 `transform.scale` |
+| `text.weight` | 字重，100 到 900，默认 700 |
+| `text.italic` | 斜体，默认 `false`，不能打关键帧 |
+| `text.color` | 颜色，默认 `#ffffff` |
+| `text.align` | 各行怎么对齐：`left`、`center`（默认）、`right`，不能打关键帧 |
+| `text.lineHeight` | 行高是字号的多少倍，默认 1.3，不能打关键帧 |
+| `text.spacing` | 字距，字号的比例，默认 0 |
+| `text.stroke.color`、`text.stroke.width` | 描边，在字的外面。默认透明；粗细不写是字号的 0.12 |
+| `text.shadow.color`、`text.shadow.x`、`text.shadow.y`、`text.shadow.blur` | 阴影，默认透明、0、4、12 |
+| `text.background.color`、`text.background.padding`、`text.background.radius` | 背景，默认透明、16、12。边距算进框里 |
+| `text.background.shape` | `block`（默认）整块一个背景，`line` 每行一条，不能打关键帧 |
+| `text.emphasis.color`、`text.emphasis.scale` | 突出的词的颜色（默认 `#ffd84d`）和相对字号（默认 1，不能打关键帧） |
+| `text.second.font`、`text.second.size`、`text.second.color`、`text.second.gap` | 第二种文字的字体、字号、颜色、和上面的间距。不写时字体和颜色跟 `text.*`，字号是 `text.size` 的 0.6，间距 8。只有颜色能打关键帧 |
+| `text.spoken.color` | 说到的词的颜色，默认透明（不变色） |
+| `text.place` | 贴着画面的哪里，`transform.x`、`transform.y` 是从那里再挪多少：`top-left`、`top`、`top-right`、`left`、`center`（默认）、`right`、`bottom-left`、`bottom`、`bottom-right`，不能打关键帧。画面的大小和安全区变了会跟着走 |
+| `text.enter`、`text.exit` | 字幕轨道上的条目要不要轨道的入场和出场：`track`（默认）或 `none`，不能打关键帧 |
+
+颜色是透明的（`#00000000`，默认）就是没有这一样。
+
+其他属性来自片段的内容和效果：`effect.<效果 ID>.<参数>` 是片段上一个效果的参数，见[效果](#效果)；`param.<ID>` 是场景参数，`object.<对象>.<属性>` 是代码登记的对象，`object.<骨架>.<骨骼>.<属性>` 是对象里的子对象，段数不限，`element.<ID>.<属性>` 是 HTML 和 SVG 元素。场景里的这些属性怎么用，见[场景运行时](scene-runtime.md#可以打关键帧的对象)。
 
 元素的属性是固定的：`x`、`y`（相对元素原来的位置，世界单位）、`scale`、`rotation`（度）、`opacity`，HTML 元素还有 `blur`（世界单位）、`color`、`background`，SVG 元素还有 `fill`、`stroke`。颜色写成 `#rrggbb` 或 `#rrggbbaa`。
 
@@ -885,7 +955,7 @@ k = 1080 / min(format.width, format.height)
 格式里有、这一版做不到的，编辑器列进问题，会让成片和项目不一样的，导出前停下来列出这些地方（每处可以定位），可以取消，也可以仍然导出，比如还不能显示的转场和效果。下面这些现在还做不到，括号里是问题的代码；只在确实会有影响时才列，比如默认值的 `audio.pitch` 不列：
 
 - `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
-- 字幕预览里不显示，也不烧进导出的视频（`unsupported-caption-display`，一条轨道一条）。
+- 文字和字幕预览里不显示，导出的视频里也没有（`unsupported-caption-display`，一条轨道一条）。
 - `audio.pitch`、`audio.preservePitch` 不生效（`unsupported-audio-property`）。
 - 片段的 `time` 里倒放、定格和速度点还没有验收（`unsupported-time`）。恒定速度的声音会变高变低，只提醒一条，不算做不到（`speed-changes-pitch`）。
 - `loop` 的素材不知道多长（`unsupported-loop`），就不会从头再放；`draft` 的片段照常显示和导出（`unsupported-draft`）。

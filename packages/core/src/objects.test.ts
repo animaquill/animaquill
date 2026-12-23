@@ -1,10 +1,4 @@
-import {
-  BUILT_IN_PROPERTIES,
-  CLIP_SOUND,
-  CLIP_VISUAL,
-  SCENE_VISUAL,
-  createProject,
-} from "@animaquill/schema";
+import { BUILT_IN_PROPERTIES, CLIP_SOUND, CLIP_VISUAL, SCENE_VISUAL, createProject, TEXT_STYLE, TEXT_VISUAL } from "@animaquill/schema";
 import type { ObjectDescriptor, PropertySpec } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import type { ClipState } from "./model.ts";
@@ -60,8 +54,21 @@ describe("what a clip offers", () => {
     ]);
   });
 
-  it.each(["timeline", "caption", "plugin.lottie"])("a %s has nothing to place yet", (kind) => {
+  it.each(["timeline", "plugin.lottie"])("a %s has nothing to place yet", (kind) => {
     expect(objectsOf(clip({ kind }))).toEqual([]);
+  });
+});
+
+describe("a text", () => {
+  it("has a place without a height, and its look", () => {
+    const objects = objectsOf(clip({ kind: "text", text: "字" }));
+    expect(objects).toEqual([TEXT_VISUAL, TEXT_STYLE]);
+    const paths = objects.flatMap(({ properties }) => properties.map(({ path }) => path));
+    expect(paths).toContain("text.size");
+    expect(paths).toContain("transform.width");
+    expect(paths).not.toContain("transform.height");
+    expect(paths).not.toContain("fit");
+    expect(paths.toSorted()).toEqual([...new Set(paths)].toSorted());
   });
 });
 

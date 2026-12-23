@@ -6,7 +6,7 @@ const kindOf = (kind: string, track: { name?: string; role?: unknown } = {}) =>
 
 describe("the kind of a clip", () => {
   it("is what it shows", () => {
-    expect(["video", "color", "scene", "image", "caption"].map((kind) => kindOf(kind))).toEqual([
+    expect(["video", "color", "scene", "image", "text"].map((kind) => kindOf(kind))).toEqual([
       "video",
       "video",
       "scene",

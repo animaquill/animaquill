@@ -71,7 +71,7 @@ function randomProject(random: Random): ProjectStore {
       const source =
         kind === "caption"
           ? {
-              kind,
+              kind: "text",
               text: "字",
               words: [
                 { text: "字", time: "0" },

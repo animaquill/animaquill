@@ -380,6 +380,54 @@ describe("rules inside a timeline", () => {
     });
   });
 
+  it("reads texts by the name they had before, on tracks of captions and in versions", () => {
+    const { project } = readProject(fixture());
+    const old = withChange(MAIN, (document) => {
+      const line = document.tracks.at(-1).clips[0];
+      line.source.kind = "caption";
+      line.properties["caption.size"] = 48;
+    });
+    const read = readProject(old);
+    expect(codes(old)).toEqual(codes(fixture()));
+    expect(read.project).toEqual(project);
+  });
+
+  it("refuses the keys and the names that a text and its track do not have", () => {
+    invalid((document) => {
+      document.tracks.at(-1).clips[0].source.emphasis = [""];
+    });
+    invalid((document) => {
+      document.tracks.at(-1).clips[0].source.size = 20;
+    });
+    invalid((document) => {
+      document.tracks[0].enter = { type: "fade", duration: "1" };
+    });
+  });
+
+  it("says what a track of captions has that does nothing for them", () => {
+    const files = withChange(MAIN, (document) => {
+      const track = document.tracks.at(-1);
+      track.properties = {
+        "text.size": { keys: [{ time: "0", value: 40 }] },
+        "audio.volume": -6,
+        "text.color": "#ffffff",
+      };
+      track.enter = { type: "text-rise", duration: "0.3" };
+      track.exit = { type: "no-such", duration: "0.3" };
+      track.clips[0].source.second = { string: "nowhere" };
+    });
+    const said = readProject(files)
+      .problems.filter(({ path }) => path?.startsWith("tracks.4"))
+      .map(({ severity, code, path }) => [severity, code, path]);
+    expect(said).toEqual(
+      expect.arrayContaining([
+        ["warning", "not-animatable", "tracks.4.properties.text.size"],
+        ["warning", "not-applicable", "tracks.4.properties.audio.volume"],
+      ]),
+    );
+    expect(said.some(([, , path]) => path === "tracks.4.clips.0.source.second")).toBe(true);
+  });
+
   it("refuses a join without both of its sides", () => {
     invalid((document) => {
       delete document.tracks[0].joins[0].from;

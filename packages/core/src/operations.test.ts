@@ -329,16 +329,16 @@ describe("the check of documents before a batch is written", () => {
    */
   it.each([
     ["a clip whose id is not its key", { id: "taken" }, "taken"],
-    ["a caption on a track that is gone", { track: "gone" }, "recovered-caption"],
+    ["a text on a track that is gone", { track: "gone" }, "recovered-video"],
   ])("finds what a new clip runs into with %s", (_, odd, id) => {
     const before = open().getState();
     const main = before.timelines.main;
     const title = main?.clips.clip_title;
     const line = main?.clips.clip_line;
     if (!main || !title || !line) throw new Error("no clip");
-    // No caption track: a caption on a track that is gone goes on one that the export makes up.
-    const { track_captions: _captions, ...noCaptions } = main.tracks;
-    const tracks = "id" in odd ? main.tracks : noCaptions;
+    // No track of pictures: a text on a track that is gone goes on one that the export makes up.
+    const pictures = Object.entries(main.tracks).filter(([, { kind }]) => kind !== "video");
+    const tracks = "id" in odd ? main.tracks : Object.fromEntries(pictures);
     const oddOne = "id" in odd ? { ...title, ...odd } : { ...line, ...odd };
     const key = "id" in odd ? "clip_title" : "clip_line";
     const withOdd = { ...main, tracks, clips: { ...main.clips, [key]: oddOne } };

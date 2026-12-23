@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { Id, Time, sortKeys } from "./basics.ts";
 import {
-  RETIRED_PROPERTIES,
   STEP_PRESETS,
   isAnimation,
   isKnownProperty,
+  isRetiredProperty,
   propertyValueProblem,
 } from "./properties.ts";
 import { compare, parseTime } from "./time.ts";
@@ -155,15 +155,13 @@ export function checkProperty(
 }
 
 /**
- * Properties without those that the format had once, see `RETIRED_PROPERTIES`: a file that still
+ * Properties without those that the format had once, see `isRetiredProperty`: a file that still
  * has them opens without them. Anything else stays as it is.
  */
 export function withoutRetired(value: unknown): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
-  if (!RETIRED_PROPERTIES.some((path) => Object.hasOwn(value, path))) return value;
-  const rest: Record<string, unknown> = { ...value };
-  for (const path of RETIRED_PROPERTIES) delete rest[path];
-  return rest;
+  if (!Object.keys(value).some(isRetiredProperty)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([path]) => !isRetiredProperty(path)));
 }
 
 /**

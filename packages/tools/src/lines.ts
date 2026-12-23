@@ -40,9 +40,10 @@ export function sourceText(source: unknown): string {
   if (media?.asset !== undefined) return `${kind} asset=${String(media.asset)}`;
   if (kind === "scene" || kind === "sound") return `${kind}=${String(value[kind])}`;
   if (kind === "color") return `color=${String(value.color)}`;
-  if (kind === "caption") {
-    const text = value.text;
-    return typeof text === "string" ? `caption text=${quoted(text)}` : "caption";
+  if (kind === "text") {
+    const { text, second } = value;
+    const said = typeof text === "string" ? `text=${quoted(text)}` : "text";
+    return typeof second === "string" ? `${said} second=${quoted(second)}` : said;
   }
   return `kind=${kind}`;
 }

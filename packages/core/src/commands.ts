@@ -1,36 +1,4 @@
-import {
-  Asset,
-  Clip,
-  ClipSource,
-  Duration,
-  Id,
-  KnownProperties,
-  Marker,
-  MediaInfo,
-  ProjectManifest,
-  PropertyPath,
-  PropertyValue,
-  RETIRED_PROPERTIES,
-  ResourceTags,
-  Time,
-  Track,
-  Transition,
-  TIME_PATTERN,
-  ZERO,
-  add,
-  canHold,
-  cannotHaveKeys,
-  compare,
-  findTransition,
-  formatTime,
-  isSupported,
-  mediaOfTrack,
-  newId,
-  normalizeTime,
-  parseTime,
-  subtract,
-  TIMED_KINDS,
-} from "@animaquill/schema";
+import { Asset, Clip, ClipSource, Duration, Id, KnownProperties, Marker, MediaInfo, ProjectManifest, PropertyPath, PropertyValue, ResourceTags, Time, Track, Transition, TIME_PATTERN, ZERO, add, canHold, cannotHaveKeys, compare, findTransition, formatTime, isSupported, mediaOfTrack, newId, normalizeTime, parseTime, subtract, TIMED_KINDS, CAPTION_TRACK_PATHS, isAnimation, isRetiredProperty } from "@animaquill/schema";
 import { z } from "zod";
 import {
   assertFree,
@@ -478,6 +446,7 @@ function checkCode(state: Draft["state"], { source }: { readonly source: ClipSou
 }
 
 const EDGES: readonly Edge[] = ["enter", "exit"];
+const isEdge = (key: string): key is Edge => key === "enter" || key === "exit";
 
 /** What a clip says about its speed has to be something that its kind can do. */
 function checkTime({ id, name, source, time }: Pick<ClipState, "id" | "name" | "source" | "time">) {
@@ -536,13 +505,14 @@ function checkTransitions(
   joined: JoinedEnds,
 ): void {
   const media = mediaOfTrack(kind);
+  const source = next.source.kind;
   for (const edge of edges) {
     const transition = next[edge];
     if (transition === undefined || sameTransition(current[edge], transition)) continue;
-    const found = findTransition(transition, media, edge);
+    const found = findTransition(transition, media, edge, source);
     if (found.kind === "missing") return fail("transition-missing", { why: found.why });
     // Captions do not get drawn yet, and neither would what they come in and go out with.
-    if (kind === "caption" || !isSupported(found, media, edge)) {
+    if (kind === "caption" || !isSupported(found, media, edge, source)) {
       const caption = kind === "caption" ? { caption: true } : {};
       fail("transition-unsupported", { type: found.type, media, use: edge, ...caption });
     }
@@ -559,6 +529,23 @@ function checkTransitions(
     compare(taken, takenLength(joined, current)) > 0
   ) {
     fail("transition-too-long", { why: "join" });
+  }
+}
+
+/** What `track.update` has all captions of a track come and go with, against what was there. */
+function checkCaptionEdges(
+  current: Readonly<Partial<Record<Edge, Transition | undefined>>>,
+  changes: Readonly<Partial<Record<Edge, Transition | null | undefined>>>,
+): void {
+  for (const edge of EDGES) {
+    const transition = changes[edge];
+    if (!transition || sameTransition(current[edge], transition)) continue;
+    const found = findTransition(transition, "picture", edge, "text");
+    if (found.kind === "missing") return fail("transition-missing", { why: found.why });
+    if (!isSupported(found, "picture", edge, "text")) {
+      fail("transition-unsupported", { type: found.type, media: "picture", use: edge });
+    }
+    checkValues(found.spec, found.type, transition.values);
   }
 }
 
@@ -623,13 +610,20 @@ function checkKeys(path: string, value: PropertyValue): void {
   if (cannotHaveKeys(path, value)) fail("not-animatable", { path });
 }
 
+/** The width of a text is where its lines break, which do not change over time: see `TEXT_VISUAL`. */
+function checkTextKeys({ kind }: ClipSource, path: string, value: PropertyValue): void {
+  if (kind === "text" && path === "transform.width" && isAnimation(value)) {
+    fail("not-animatable", { path });
+  }
+}
+
 /** Only what gets written. Something else being wrong must not stop people from fixing it. */
 export function checkWrite(
   path: string,
   before: PropertyValue | undefined,
   after: PropertyValue,
 ): void {
-  if (RETIRED_PROPERTIES.includes(path)) fail("invalid-value", { rule: "retired-property", path });
+  if (isRetiredProperty(path)) fail("invalid-value", { rule: "retired-property", path });
   const result = KnownProperties.safeParse({ [path]: after });
   if (!result.success) formatFailure(result.error);
   if (!deepEqual(before, after)) checkKeys(path, after);
@@ -742,13 +736,15 @@ function ownedOf(
       properties: clip.properties,
       values: new Map(),
       context: (at) => editContextOf(draft.state, clip, at),
-      check: (at, value) =>
+      check: (at, value) => {
+        checkTextKeys(clip.source, at, value);
         checkEffectWrite(
           clip,
           at,
           value,
           entryOf(target.tracks, clip.track)?.kind === "audio" ? "sound" : "picture",
-        ),
+        );
+      },
     };
     changes.set(id, made);
     return made;
@@ -773,6 +769,24 @@ function ownedOf(
     return made;
   }
   const track = trackOf(target, owner.track);
+  if (track.kind === "caption" && takesPath(CAPTION_TRACK_PATHS, path)) {
+    const id = `track ${track.id}`;
+    const known = changes.get(id);
+    if (known) return known;
+    const made: OwnedChanges = {
+      owner: { track: track.id },
+      where: trackPath(timeline, track.id),
+      properties: track.properties,
+      values: new Map(),
+      context: (at) => trackEditContextOf(draft.state, track.id, at),
+      // It is about all captions of the track, whose clocks each start with themselves.
+      check: (at, value) => {
+        if (isAnimation(value)) fail("not-animatable", { path: at, track: track.id });
+      },
+    };
+    changes.set(id, made);
+    return made;
+  }
   // Only what the mix does with a track: a picture has no volume, a track no transform.
   const sound = track.kind === "audio" ? track : undefined;
   if (!sound || !takesPath(TRACK_PATHS, path)) {
@@ -781,7 +795,7 @@ function ownedOf(
       target: "track",
       track: track.id,
       kind: track.kind,
-      takes: sound ? TRACK_PATHS : [],
+      takes: sound ? TRACK_PATHS : track.kind === "caption" ? CAPTION_TRACK_PATHS : [],
     });
   }
   const id = `track ${track.id}`;
@@ -927,6 +941,9 @@ const TrackChanges = z
     muted: z.boolean(),
     solo: z.boolean(),
     role: z.enum(["voice", "music", "effects"]),
+    /** How the captions of the track come and go; null for not at all. */
+    enter: Transition.nullable(),
+    exit: Transition.nullable(),
   })
   .partial();
 
@@ -1375,22 +1392,32 @@ export const OPERATIONS = [
 
   define(
     "track.update",
-    "改轨道的名字、隐藏、静音、独奏、锁定、分组或声音角色。",
+    "改轨道的名字、隐藏、静音、独奏、锁定、分组或声音角色，或字幕轨道上所有字幕的入场和出场（null 表示去掉）。",
     z.strictObject({ timeline: Id, track: Id, changes: TrackChanges }),
     (draft, { timeline, track, changes }) => {
       const current = trackOf(timelineOf(draft, timeline), track);
       const { order: _order, ...head } = current;
-      const result = Track.safeParse({ ...head, ...changes, clips: [] });
+      const next = Object.fromEntries(
+        Object.entries({ ...head, ...changes }).filter(
+          // Taking away what this kind of track never has is as wrong as setting it.
+          ([key, value]) => value !== null || current.kind !== "caption" || !isEdge(key),
+        ),
+      );
+      const result = Track.safeParse({ ...next, clips: [] });
       if (!result.success)
         fail("invalid-value", { rule: "track-settings", trackKind: current.kind });
+      if (current.kind === "caption") checkCaptionEdges(current, changes);
       for (const [key, value] of Object.entries(changes)) {
-        draft.set([...trackPath(timeline, track), key], value);
+        const path = [...trackPath(timeline, track), key];
+        if (value !== null) draft.set(path, value);
+        else if (entryOf(current as Readonly<Record<string, unknown>>, key) !== undefined)
+          draft.delete(path);
       }
     },
     {
       group: "track",
       result: Nothing,
-      failures: ["not-found", "invalid-value"],
+      failures: ["not-found", "invalid-value", "transition-missing", "transition-unsupported"],
       separable: () => "paths",
     },
   ),
@@ -1444,7 +1471,10 @@ export const OPERATIONS = [
       checkCode(draft.state, clip);
       const id = clip.id ?? newId("clip");
       assertIdFree(target, id, "clip");
-      for (const [path, value] of Object.entries(clip.properties ?? {})) checkKeys(path, value);
+      for (const [path, value] of Object.entries(clip.properties ?? {})) {
+        checkKeys(path, value);
+        checkTextKeys(clip.source, path, value);
+      }
       const media = mediaOfTrack(home.kind);
       const edges = Object.fromEntries(
         EDGES.flatMap((edge) => {

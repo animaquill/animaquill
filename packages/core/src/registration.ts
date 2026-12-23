@@ -203,6 +203,9 @@ export function zeroOf(type: ValueType, options?: readonly string[]): Value | un
       return false;
     case "text":
       return "";
+    // Code registers none: only texts have a font as a property.
+    case "font":
+      return undefined;
     case "choice":
       return options?.[0];
     case "color":
@@ -234,6 +237,7 @@ export function readValue(
     case "boolean":
       return typeof value === "boolean" ? value : undefined;
     case "text":
+    case "font":
       return typeof value === "string" && value.length <= REGISTRATION_LIMITS.textValue
         ? value
         : undefined;

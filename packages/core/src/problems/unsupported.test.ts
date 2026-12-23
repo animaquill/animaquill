@@ -81,7 +81,7 @@ describe("what this editor does not do yet", () => {
 
   it("says once for a track of captions that they are not drawn", () => {
     const line = (id: string, start: string) =>
-      clip(id, { kind: "caption", text: "字" }, { start, duration: "2" });
+      clip(id, { kind: "text", text: "字" }, { start, duration: "2" });
     expect(said({ tracks: [video([]), captions([line("a", "0"), line("b", "3")])] })).toEqual([
       'unsupported-caption-display c {"count":2} picture',
     ]);

@@ -141,7 +141,7 @@ const typical = (more: { locked?: boolean; pictures?: object; follows?: boolean 
             start: "10",
             duration: "4",
             source: {
-              kind: "caption",
+              kind: "text",
               text: "一二",
               words: [
                 { text: "一", time: "0" },
@@ -149,7 +149,7 @@ const typical = (more: { locked?: boolean; pictures?: object; follows?: boolean 
               ],
             },
           },
-          { id: "s2", start: "14", duration: "6", source: { kind: "caption", text: "三" } },
+          { id: "s2", start: "14", duration: "6", source: { kind: "text", text: "三" } },
         ],
       },
     ],

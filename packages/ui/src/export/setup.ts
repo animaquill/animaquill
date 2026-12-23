@@ -524,8 +524,8 @@ export class ExportSetup {
         found.push({ severity: "warning", text: t("export.setup.noAac") });
       }
     }
-    if (this.#hasCaptions()) {
-      found.push({ severity: "warning", text: t("export.setup.noCaptions") });
+    if (this.#hasTexts()) {
+      found.push({ severity: "warning", text: t("export.setup.noTexts") });
     }
     return found;
   }
@@ -556,10 +556,9 @@ export class ExportSetup {
     return formatTimecode(Math.round(seconds * rate.fps), rate);
   }
 
-  #hasCaptions(): boolean {
-    const timeline = this.#options.state.timelines[this.#options.timeline];
-    const { tracks = {}, clips = {} } = timeline ?? {};
-    return Object.values(clips).some(({ track }) => tracks[track]?.kind === "caption");
+  #hasTexts(): boolean {
+    const clips = this.#options.state.timelines[this.#options.timeline]?.clips ?? {};
+    return Object.values(clips).some(({ source }) => source.kind === "text");
   }
 
   /** What makes the samples of one export not those of another. */

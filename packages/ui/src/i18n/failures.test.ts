@@ -72,6 +72,18 @@ describe("what failures say to people", () => {
     ],
     [of("invalid-value", { rule: "min", path: "opacity", min: 0 }), "opacity 不能小于 0"],
     [
+      of("invalid-value", { rule: "retired-property", path: "time.speed" }),
+      "速度不是属性，改片段的速度",
+    ],
+    [
+      of("invalid-value", { rule: "retired-property", path: "caption.size" }),
+      "没有这个属性：caption.size，文字的样式写成 text.size 这样",
+    ],
+    [
+      of("invalid-value", { rule: "retired-property", path: "crop.left" }),
+      "没有这个属性：crop.left，裁切是效果",
+    ],
+    [
       of("invalid-value", { rule: "replace-same", kind: "asset", id: "a" }),
       "换成的素材和原来的是同一个：a",
     ],

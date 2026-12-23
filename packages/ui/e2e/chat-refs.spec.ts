@@ -63,7 +63,7 @@ function colorProject(count = 3): string {
         id: "cap_1",
         start: "0",
         duration: "3",
-        source: { kind: "caption", text: "欢迎来到这座城市看看" },
+        source: { kind: "text", text: "欢迎来到这座城市看看" },
       },
     ],
   });

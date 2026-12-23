@@ -72,7 +72,7 @@ export const TRANSITION_GROUPS: readonly TransitionGroup[] = ["basic", "motion",
 
 /** What a transition that comes with the editor is, as a description says it for any other. */
 export interface TransitionSpec {
-  /** Sound has too few to group. */
+  /** Sound has too few to group, and those of texts are not offered yet. */
   readonly group?: TransitionGroup;
   readonly uses: readonly TransitionUse[];
   /** How long it is when it is put somewhere, in seconds, exactly. */
@@ -82,6 +82,8 @@ export interface TransitionSpec {
    * the end of a clip it goes backwards, see `curveFor`.
    */
   readonly curve?: SpeedCurve;
+  /** Only for clips of these kinds of source, such as those that move the characters of a text. */
+  readonly sources?: readonly string[];
   /** A speed curve that goes past 0 and 1 is used as it is. Otherwise it stops there. */
   readonly overshoot?: boolean;
   /**
@@ -126,6 +128,40 @@ const direction = (fallback: string): PropertySpec => ({
   default: fallback,
   animatable: false,
 });
+
+/**
+ * What a text goes in by, one after another. The project format says when each of them is on.
+ * `random` is an order worked out from the id of the clip, the same every time.
+ */
+const textMotion = (stagger = 0.15): readonly PropertySpec[] => [
+  {
+    path: "by",
+    type: "choice",
+    options: ["char", "word", "line", "all"],
+    default: "char",
+    animatable: false,
+  },
+  /** How much later each one starts than the one before, as a share of how long one takes. */
+  {
+    path: "stagger",
+    type: "number",
+    unit: "ratio",
+    default: stagger,
+    min: 0,
+    max: 1,
+    animatable: false,
+  },
+  {
+    path: "order",
+    type: "choice",
+    options: ["forward", "backward", "center", "random"],
+    default: "forward",
+    animatable: false,
+  },
+];
+
+/** What each way for a text to come and go has in common: only at the edges, and only for texts. */
+const forText = { uses: ["enter", "exit"], sources: ["text"], duration: "0.5" } as const;
 
 /**
  * The transitions that come with the editor, by what they change and by name, which is what projects
@@ -304,6 +340,30 @@ export const BUILT_IN_TRANSITIONS: Readonly<
       duration: "0.9",
       properties: [{ path: "color", type: "color", default: "#ff6b1a", animatable: false }],
     },
+    /** Each character is there at once when its turn comes, so the turns go right after each other. */
+    typewriter: {
+      ...forText,
+      duration: "1",
+      properties: [
+        { path: "cursor", type: "boolean", default: false, animatable: false },
+        ...textMotion(1),
+      ],
+    },
+    "text-fade": { ...forText, properties: textMotion() },
+    "text-rise": {
+      ...forText,
+      curve: SPEED_PRESETS.easeOut,
+      properties: [direction("up"), ...textMotion()],
+    },
+    "text-pop": {
+      ...forText,
+      curve: [0.34, 1.56, 0.64, 1],
+      overshoot: true,
+      properties: textMotion(),
+    },
+    "text-blur": { ...forText, curve: SPEED_PRESETS.easeOut, properties: textMotion() },
+    "text-reveal": { ...forText, curve: SPEED_PRESETS.easeOut, properties: textMotion() },
+    "text-spread": { ...forText, curve: SPEED_PRESETS.easeOut, properties: textMotion() },
   },
   sound: {
     fade: { uses: TRANSITION_USES, duration: "0.2" },
@@ -417,10 +477,10 @@ export function transitionValueProblems(
   });
 }
 
-/** Every transition that comes with the editor that goes there. */
+/** Every transition that this editor does that goes there. Those of texts are not among them yet. */
 const namesOf = (media: TransitionMedia, use: TransitionUse): readonly string[] =>
-  Object.entries(BUILT_IN_TRANSITIONS[media]).flatMap(([type, { uses }]) =>
-    uses.includes(use) ? [type] : [],
+  Object.entries(BUILT_IN_TRANSITIONS[media]).flatMap(([type, { uses, sources }]) =>
+    uses.includes(use) && !sources ? [type] : [],
   );
 
 /**
@@ -457,7 +517,9 @@ export type TransitionMissing =
   /** It cannot go there, such as one that only goes between clips put at the start of one. */
   | { readonly reason: "use"; readonly type: string; readonly use: TransitionUse }
   /** It is not for this, such as one for sound on a picture. */
-  | { readonly reason: "media"; readonly type: string; readonly media: TransitionMedia };
+  | { readonly reason: "media"; readonly type: string; readonly media: TransitionMedia }
+  /** Only clips of other kinds have it, such as one that moves characters on a clip of a file. */
+  | { readonly reason: "source"; readonly type: string; readonly sources: readonly string[] };
 
 export type TransitionFound =
   | {
@@ -474,11 +536,19 @@ const OTHER_MEDIA: Readonly<Record<TransitionMedia, TransitionMedia>> = {
   sound: "picture",
 };
 
-/** What a transition is, for what it changes and where it is. */
+/** Whether a transition is for clips of this kind of source, where that is known. */
+const isForSource = ({ sources }: TransitionSpec, source: string | undefined): boolean =>
+  sources === undefined || source === undefined || sources.includes(source);
+
+/**
+ * What a transition is, for what it changes and where it is, and on what kind of source, where that
+ * is known: some are only for texts.
+ */
 export function findTransition(
   ref: TransitionRef,
   media: TransitionMedia,
   use: TransitionUse,
+  source?: string,
 ): TransitionFound {
   const missing = (why: TransitionMissing): TransitionFound => ({ kind: "missing", why });
   const { type } = ref;
@@ -490,6 +560,9 @@ export function findTransition(
     return missing(elsewhere ? { reason: "media", type, media } : { reason: "unknown", type });
   }
   if (!spec.uses.includes(use)) return missing({ reason: "use", type, use });
+  if (!isForSource(spec, source)) {
+    return missing({ reason: "source", type, sources: spec.sources ?? [] });
+  }
   return { kind: "built-in", type, spec, values: transitionValuesOf(spec, ref.values) };
 }
 
@@ -498,7 +571,11 @@ export const isSupported = (
   found: TransitionFound,
   media: TransitionMedia,
   use: TransitionUse,
-): boolean => found.kind === "built-in" && SUPPORTED_TRANSITIONS[media][use].includes(found.type);
+  source?: string,
+): boolean =>
+  found.kind === "built-in" &&
+  isForSource(found.spec, source) &&
+  SUPPORTED_TRANSITIONS[media][use].includes(found.type);
 
 /** What people call transitions by where they are. */
 export const TRANSITION_USE_NAMES: Readonly<Record<TransitionUse, string>> = {
@@ -520,6 +597,8 @@ export function describeMissing(why: TransitionMissing): string {
       return `转场 ${why.type} 不能用作${TRANSITION_USE_NAMES[why.use]}`;
     case "media":
       return `转场 ${why.type} 不能用在${MEDIA_NAMES[why.media]}上`;
+    case "source":
+      return `转场 ${why.type} 只能用在文字上`;
   }
 }
 

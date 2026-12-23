@@ -24,6 +24,7 @@ import {
   type Value,
   compare,
   subtract,
+  isRetiredProperty,
 } from "@animaquill/schema";
 import type { z } from "zod";
 import type { Patch } from "./patch.ts";
@@ -118,7 +119,11 @@ export function effectStates(
 
 /** A clip as files have it, apart from its track. */
 export function clipFileOf(clip: Omit<ClipState, "track"> & { readonly track?: string }): Clip {
-  const { track: _track, effects: _effects, ...rest } = clip;
+  const { track: _track, effects: _effects, ...all } = clip;
+  const { properties, ...without } = all;
+  // The schema leaves out what the format had once. With nothing else there, nothing is left.
+  const paths = Object.keys(properties ?? {});
+  const rest = paths.length > 0 && paths.every(isRetiredProperty) ? without : all;
   const effects = effectsOf(clip);
   return { ...rest, ...(effects.length > 0 ? { effects: [...effects] } : {}) } as Clip;
 }
@@ -366,10 +371,12 @@ export const followsContent = (timeline: TimelineState): boolean => {
 const KINDS_OF_TRACK: Readonly<Record<string, string>> = {
   audio: "audio",
   sound: "audio",
-  caption: "caption",
 };
 
-/** The kind of track a clip belongs on. */
+/**
+ * The kind of track a clip belongs on, where nothing else says it. A text goes on both tracks of
+ * pictures and of captions: whoever knows where it was goes by that first.
+ */
 export const trackKindFor = (clip: ClipState): Track["kind"] =>
   (KINDS_OF_TRACK[clip.source.kind] as Track["kind"] | undefined) ?? "video";
 

@@ -34,7 +34,7 @@ const state = {
       clips: {
         late: clip("late", "9", { name: "城市夜景", source: { kind: "color", color: "#000" } }),
         early: clip("early", "1", { name: "老城市", source: { kind: "color", color: "#000" } }),
-        cap: clip("cap", "2", { source: { kind: "caption", text: "欢迎来到这座城市" } }),
+        cap: clip("cap", "2", { source: { kind: "text", text: "欢迎来到这座城市" } }),
         pic: clip("pic", "3", { source: { kind: "image", media: { asset: "a1" } } }),
         plain: clip("plain", "4", { source: { kind: "color", color: "#fff" } }),
       },
@@ -75,7 +75,7 @@ describe("what @ finds, in a big project", () => {
           source:
             at % 2 === 0
               ? { kind: "image", media: { asset: "a1" } }
-              : { kind: "caption", text: `第 ${at} 句字幕` },
+              : { kind: "text", text: `第 ${at} 句字幕` },
         }),
       ]),
     );

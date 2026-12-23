@@ -4,6 +4,8 @@ import {
   CLIP_VISUAL,
   ELEMENT_PROPERTIES,
   SCENE_VISUAL,
+  TEXT_STYLE,
+  TEXT_VISUAL,
   builtInEffect,
   effectPath,
   toSeconds,
@@ -48,6 +50,7 @@ export function objectsOf(clip: ClipState): readonly ObjectDescriptor[] {
   if (clip.source.kind === "sound" || clip.source.kind === "audio") {
     return withEffects(clip, [CLIP_SOUND]);
   }
+  if (clip.source.kind === "text") return withEffects(clip, [TEXT_VISUAL, TEXT_STYLE]);
   return WITH_A_PICTURE.has(clip.source.kind) ? withEffects(clip, [CLIP_VISUAL]) : [];
 }
 

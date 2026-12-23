@@ -289,7 +289,7 @@ export function applyWarp(
   for (const [id, { from, to }] of placed) {
     const clip = target.clips[id] as ClipState;
     const start = clipStart(clip);
-    if (clip.source.kind === "caption") warpWords(draft, timeline, clip, warp, from);
+    if (clip.source.kind === "text") warpWords(draft, timeline, clip, warp, from);
     const duration = subtract(to, from);
     if (compare(duration, parseTime(clip.duration)) !== 0) {
       const now = timelineOf(draft, timeline).clips[id] as ClipState;

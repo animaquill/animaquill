@@ -47,6 +47,11 @@ function invalidValue(t: Translate, params: Params): string {
     case "max":
     case "choice":
       return describeValueIssue(params as unknown as ValueIssue);
+    case "retired-property": {
+      if (params.path === "time.speed") return t("failures.invalid-value.retired-speed", params);
+      const text = str(params.path).startsWith("caption.") ? "text" : "crop";
+      return t(`failures.invalid-value.${rule}.${text}`, params);
+    }
     case "format":
       return params.path
         ? t("failures.invalid-value.format", params)
@@ -56,10 +61,6 @@ function invalidValue(t: Translate, params: Params): string {
         ...params,
         kind: t(`failures.kinds.${str(params.kind)}`),
       });
-    case "retired-property":
-      return params.path === "time.speed"
-        ? t("failures.invalid-value.retired-speed", params)
-        : t("failures.invalid-value.retired-property", params);
     case "speed-kind":
       return t(`failures.invalid-value.${rule}`, { name: params.name ?? params.clip });
     case "source-kind":
@@ -160,6 +161,8 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
       return t(`${key}.${failure.obstacle ?? "changed"}`);
     case "invalid-batch":
       return t(params.path === undefined ? `${key}.plain` : `${key}.path`, params);
+    case "not-animatable":
+      return t(params.track === undefined ? `${key}.plain` : `${key}.track`, params);
     case "invalid-value":
       return invalidValue(t, params);
     default:

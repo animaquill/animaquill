@@ -39,7 +39,7 @@ import {
   withoutUntil,
 } from "./clip-time.ts";
 
-interface CaptionWord {
+interface TextWord {
   readonly text: string;
   readonly time: string;
 }
@@ -189,8 +189,8 @@ export function moveClockForward(
     if (isAnimation(value)) draft.set([...path, "properties", name], movedKeys(value, by));
   }
   const { source } = clip;
-  if (source.kind === "caption" && Array.isArray(source.words)) {
-    const words = (source.words as readonly CaptionWord[]).map((word) => ({
+  if (source.kind === "text" && Array.isArray(source.words)) {
+    const words = (source.words as readonly TextWord[]).map((word) => ({
       ...word,
       time: formatTime(add(parseTime(word.time), by)),
     }));
@@ -211,7 +211,7 @@ export function moveClockForward(
 }
 
 /** Kinds of clips that can: an image that moves cannot, but only its file says so. */
-export const HAS_NO_BEGINNING = new Set(["color", "image", "caption"]);
+export const HAS_NO_BEGINNING = new Set(["color", "image", "text"]);
 
 /** How far a clip that went from one state to the other would have moved its clock forward. */
 function movedForward(was: ClipState, now: ClipState): Rational {

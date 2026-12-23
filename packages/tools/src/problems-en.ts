@@ -69,7 +69,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "sound-missing": (p) =>
     `uses sound ${str(p.sound)}${inVersion(p)}, which the project does not have: the clip plays nothing`,
   "unsupported-caption-display": (p) =>
-    `${str(p.count)} captions on this track do not show in this editor version yet, nor in exported video`,
+    `${str(p.count)} texts on this track do not show in this editor version yet, nor in exported video`,
   "unsupported-audio-effect": (p) =>
     `${str(p.count)} sound effects on this ${str(p.where)} are of a type this editor version does not know (or for pictures); the mix leaves them out`,
   "unsupported-audio-property": (p) =>

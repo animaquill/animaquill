@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   BUILT_IN_PROPERTIES,
+  CAPTION_TRACK_PATHS,
   CLIP_VISUAL,
+  TEXT_STYLE,
+  cannotHaveKeys,
   isAnimation,
   isKnownProperty,
+  isPathAmong,
   propertyValueProblem,
 } from "./properties.ts";
 import { Key, KnownProperties, PropertyPath } from "./values.ts";
@@ -17,7 +21,7 @@ describe("property paths", () => {
     "object.arm.rotation",
     "object.rig.arm_l.rotation",
     "element.logo.opacity",
-    "caption.size",
+    "text.size",
     "object.3d.x",
     "object.constructors.x",
   ])("takes %s", (path) => {
@@ -45,6 +49,39 @@ describe("property paths", () => {
     expect(isKnownProperty("toString")).toBe(false);
     expect(isKnownProperty("hasOwnProperty")).toBe(false);
     expect(KnownProperties.safeParse({ toString: 1 }).success).toBe(false);
+  });
+});
+
+describe("the look of texts", () => {
+  const KEYS = { keys: [{ time: "0", value: 1 }] };
+
+  it("has a default that its property takes, for all but what goes by something else", () => {
+    const without = TEXT_STYLE.properties.filter((spec) => {
+      if (spec.default === undefined) return true;
+      expect(propertyValueProblem(spec.path, spec.default), spec.path).toBeUndefined();
+      return false;
+    });
+    expect(without.map(({ path }) => path)).toEqual([
+      "text.stroke.width",
+      "text.second.font",
+      "text.second.size",
+      "text.second.color",
+    ]);
+  });
+
+  it("has no keys where they would break other lines, nor what a font is", () => {
+    for (const path of ["text.font", "text.size", "text.align", "text.lineHeight", "text.place"])
+      expect(cannotHaveKeys(path, KEYS), path).toBe(true);
+    for (const path of ["text.weight", "text.color", "text.spacing"])
+      expect(cannotHaveKeys(path, KEYS), path).toBe(false);
+    expect(propertyValueProblem("text.font", "得意黑")).toBeUndefined();
+    expect(propertyValueProblem("text.font", 5)).toBeDefined();
+  });
+
+  it("is what a track of captions takes, with where they are", () => {
+    const takes = (path: string) => isPathAmong(CAPTION_TRACK_PATHS, path);
+    expect(["text.size", "text.stroke.color", "transform.x", "opacity"].every(takes)).toBe(true);
+    expect(["audio.volume", "text", "blend", "effect.a.radius"].some(takes)).toBe(false);
   });
 });
 

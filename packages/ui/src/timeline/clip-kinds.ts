@@ -38,7 +38,7 @@ export function clipKindOf(clip: Pick<ClipState, "source">, track: OnTrack): Cli
       return "scene";
     case "image":
       return "image";
-    case "caption":
+    case "text":
       return "text";
     case "audio":
     case "sound": {

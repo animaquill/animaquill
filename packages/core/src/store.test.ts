@@ -1674,7 +1674,7 @@ describe("editing clips on the timeline", () => {
             id: "c",
             start: "2",
             duration: "1",
-            source: { kind: "caption", text: "你好", words },
+            source: { kind: "text", text: "你好", words },
           },
         }),
       );
@@ -2034,7 +2034,7 @@ describe("two people at once", () => {
             id: "clip_late",
             start: "20",
             duration: "1",
-            source: { kind: "caption", text: "还在" },
+            source: { kind: "text", text: "还在" },
           },
         }),
       );
@@ -2089,7 +2089,7 @@ describe("two people at once", () => {
           id: "clip_late",
           start: "20",
           duration: "1",
-          source: { kind: "caption", text: "还在" },
+          source: { kind: "text", text: "还在" },
         },
       }),
     );
@@ -2097,7 +2097,8 @@ describe("two people at once", () => {
     const { files, problems } = a.exportFiles();
     expect(problems).toEqual([]);
     expect(files.get(MAIN)).toContain("clip_late");
-    expect(files.get(MAIN)).toContain("recovered-caption");
+    // A text is at home on tracks of pictures as well, so it needs no track of its own.
+    expect(files.get(MAIN)).not.toContain("recovered-");
   });
 
   it("still writes a valid timeline when both remove the last sections", () => {

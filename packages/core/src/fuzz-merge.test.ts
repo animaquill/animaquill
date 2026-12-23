@@ -75,6 +75,17 @@ const fade = (random: Random) => ({
 const VIDEO_ONLY = ["hidden"];
 const AUDIO_ONLY = ["role", "muted", "solo", "properties", "effects"];
 
+const CAPTION_ONLY = ["enter", "exit"];
+
+/** A text, the way a file has one: with a second one, words that stand out and moments, or not. */
+const textSource = (random: Random, fresh: Fresh) => ({
+  kind: "text",
+  text: fresh("字"),
+  ...(random.chance(0.4) && { second: fresh("words") }),
+  ...(random.chance(0.4) && { emphasis: ["字"] }),
+  ...(random.chance(0.3) && { words: [{ text: "字", time: "0.5" }] }),
+});
+
 /** What somebody might do to a timeline in a text editor, or what Git might bring. */
 function changeTimeline(document: Json, random: Random, fresh: Fresh): void {
   if (!Array.isArray(document.tracks) || !Array.isArray(document.sections)) return;
@@ -85,7 +96,7 @@ function changeTimeline(document: Json, random: Random, fresh: Fresh): void {
     const clip = random.chance(0.5)
       ? clips.find(({ id }: Json) => id === "clip_title")
       : random.pick(clips);
-    switch (random.int(18)) {
+    switch (random.int(20)) {
       case 0:
         if (track) track.name = fresh("名");
         break;
@@ -126,6 +137,7 @@ function changeTimeline(document: Json, random: Random, fresh: Fresh): void {
           ["video", "audio", "caption"].filter((each) => each !== track.kind),
         );
         for (const key of kind === "audio" ? VIDEO_ONLY : AUDIO_ONLY) delete track[key];
+        for (const key of kind === "caption" ? [] : CAPTION_ONLY) delete track[key];
         if (kind === "caption") delete track.joins;
         track.kind = kind;
         break;
@@ -145,13 +157,14 @@ function changeTimeline(document: Json, random: Random, fresh: Fresh): void {
       case 10: {
         const home = random.chance(0.5)
           ? tracks.find(({ id }) => id === "track_video")
-          : random.pick(tracks.filter((each) => each.kind === "video"));
+          : random.pick(tracks.filter((each) => each.kind !== "audio"));
         if (!home) break;
+        const text = home.kind === "caption" || random.chance(0.3);
         home.clips.push({
           id: fresh("clip"),
           start: String(60 + random.int(30)),
           duration: "1",
-          source: { kind: "color", color: "#123456" },
+          source: text ? textSource(random, fresh) : { kind: "color", color: "#123456" },
         });
         break;
       }
@@ -221,6 +234,25 @@ function changeTimeline(document: Json, random: Random, fresh: Fresh): void {
           home.joins = home.joins.filter((each: Json) => each !== join);
           if (home.joins.length === 0) delete home.joins;
         }
+        break;
+      }
+      case 17: {
+        // How all captions of a track look, and come and go.
+        const home = tracks.find(({ kind }) => kind === "caption");
+        if (!home) break;
+        const roll = random.int(4);
+        if (roll === 0) home.enter = fade(random);
+        else if (roll === 1) delete home.enter;
+        else {
+          const look =
+            roll === 2 ? { "text.size": 40 + random.int(40) } : { "text.color": "#ffd84d" };
+          home.properties = { ...home.properties, ...look };
+        }
+        break;
+      }
+      case 18: {
+        const text = random.pick(clips.filter(({ source }: Json) => source?.kind === "text"));
+        if (text) text.source = textSource(random, fresh);
         break;
       }
       default:

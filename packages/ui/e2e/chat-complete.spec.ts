@@ -67,7 +67,7 @@ function project(plain = 2): string {
         id: "cap",
         start: "0",
         duration: "3",
-        source: { kind: "caption", text: "欢迎来到这座城市" },
+        source: { kind: "text", text: "欢迎来到这座城市" },
       },
     ],
   });

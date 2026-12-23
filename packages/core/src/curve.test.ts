@@ -958,6 +958,7 @@ describe("kinds of value", () => {
       "number",
       "angle",
       "text",
+      "font",
       "choice",
       "boolean",
       "asset",
