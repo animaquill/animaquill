@@ -9,6 +9,7 @@ import {
 } from "react";
 import { NumberEntry, type NumberScale } from "./number-entry.ts";
 import styles from "./NumberField.module.css";
+import { useSelectAll } from "./select-all.ts";
 import { Slider } from "./Slider.tsx";
 
 interface NumberFieldProps {
@@ -52,6 +53,7 @@ export function NumberField(props: NumberFieldProps) {
   const { typed, moved } = useSyncExternalStore(entry.subscribe, entry.getSnapshot);
   const [slid, setSlid] = useState<number>();
   const input = useRef<HTMLInputElement>(null);
+  const selectAll = useSelectAll(input, typed !== undefined);
   const isDragged = moved !== undefined && typed === undefined;
 
   useLayoutEffect(() => entry.update(entryProps));
@@ -177,10 +179,7 @@ export function NumberField(props: NumberFieldProps) {
           }}
           onFocus={() => {
             entry.startTyping();
-            // Selecting takes the focus as well, and people can have left by the next frame.
-            requestAnimationFrame(() => {
-              if (document.activeElement === input.current) input.current?.select();
-            });
+            selectAll();
           }}
           onBlur={() => entry.finishTyping()}
           onKeyDown={onKeyDown}

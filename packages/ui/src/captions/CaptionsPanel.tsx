@@ -24,6 +24,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { Button, IconButton } from "../parts/Button.tsx";
@@ -232,12 +233,13 @@ export function CaptionsPanel() {
         target instanceof HTMLTextAreaElement
           ? target.value.slice(target.selectionStart, target.selectionEnd)
           : "";
-      editor.startFinding(chosen.includes("\n") ? undefined : chosen);
+      // On the page right away, as people type on.
+      flushSync(() => editor.startFinding(chosen.includes("\n") ? undefined : chosen));
       setShifting(false);
       // Open already, it takes the keyboard again.
-      requestAnimationFrame(() =>
-        panel.current?.querySelector<HTMLInputElement>("[data-find] input")?.select(),
-      );
+      const field = panel.current?.querySelector<HTMLInputElement>("[data-find] input");
+      field?.focus();
+      field?.select();
     }
   };
 

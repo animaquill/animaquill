@@ -239,13 +239,24 @@ function useAsked(box: { readonly current: HTMLElement | null }, folded: boolean
     }
     const input = box.current?.querySelector("input");
     if (!input) return;
-    // After the menu it was asked from is gone, and the tab, which can just have opened, is there.
-    const frame = requestAnimationFrame(() => {
+    const take = () => {
+      if (document.activeElement === input) return;
       input.scrollIntoView({ block: "nearest" });
       input.focus({ preventScroll: true });
-      speed.answered();
+    };
+    // At once, for what people type right after the key. And again after a menu it was asked from
+    // is gone, which takes the focus along, unless people went on in the field already.
+    take();
+    const answered = () => speed.answered();
+    input.addEventListener("keydown", answered);
+    const frame = requestAnimationFrame(() => {
+      if (speed.isAsking()) take();
+      answered();
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      input.removeEventListener("keydown", answered);
+      cancelAnimationFrame(frame);
+    };
   }, [asking, folded, unfold, box, speed]);
 }
 

@@ -8,6 +8,7 @@ import {
   type PointerEvent,
 } from "react";
 import { formatTimes } from "../timeline/speed.ts";
+import { useSelectAll } from "../parts/select-all.ts";
 import { NumberEdit, type NumberEditProps } from "./number-edit.ts";
 import { formatNumber } from "./scrub.ts";
 import styles from "./PropertiesPanel.module.css";
@@ -43,6 +44,7 @@ export function NumberField(props: NumberFieldProps) {
   const dragged = own.dragged ?? props.moving?.value;
   const by = own.dragged === undefined ? props.moving?.by : own.by;
   const input = useRef<HTMLInputElement>(null);
+  const selectAll = useSelectAll(input, typed !== undefined);
   const isDragged = dragged !== undefined;
   // An arrow key moves the number too, in a field that is being typed in.
   const isScrubbed = own.dragged !== undefined && typed === undefined;
@@ -139,10 +141,7 @@ export function NumberField(props: NumberFieldProps) {
       }}
       onFocus={() => {
         field.startTyping();
-        // Selecting takes the focus as well, and people can have left by the next frame.
-        requestAnimationFrame(() => {
-          if (document.activeElement === input.current) input.current?.select();
-        });
+        selectAll();
       }}
       onBlur={() => field.finishTyping()}
       onKeyDown={onKeyDown}

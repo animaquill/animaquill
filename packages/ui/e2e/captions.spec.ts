@@ -136,6 +136,11 @@ test("two hundred bilingual captions: in, one changed, words replaced, shifted, 
   await page.keyboard.press(`${MOD}+f`);
   await page.keyboard.type("原子核");
   await expect(panel(page).getByRole("search")).toContainText("/200");
+  // Its key again takes the keyboard back with the words selected, before what is typed next.
+  await panel(page).getByRole("textbox", { name: "替换成" }).click();
+  await page.keyboard.press(`${MOD}+f`);
+  await page.keyboard.type("原子核");
+  await expect(panel(page).getByRole("searchbox")).toHaveValue("原子核");
   await panel(page).getByRole("textbox", { name: "替换成" }).fill("核");
   await panel(page).getByRole("button", { name: "全部替换" }).click();
   await expect.poll(async () => (await textsOf(page))[150]).toBe("原子的中间是核 150");

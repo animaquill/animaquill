@@ -419,6 +419,29 @@ test.describe("the speed in the properties", () => {
     await expect(rowOf(page, "倍数").getByRole("spinbutton")).toHaveValue("2×");
   });
 
+  test("keeps all that people type into a number, also where frames are slow", async ({ page }) => {
+    await talk(page);
+    // The box is behind another tab, and its key brings it up.
+    await showTab(page, "chat");
+    await choose(page, "声音.wav");
+    // As on a slow computer: several keys come before the next frame does.
+    await page.evaluate(() => {
+      window.requestAnimationFrame = (run) => window.setTimeout(() => run(performance.now()), 400);
+      window.cancelAnimationFrame = (frame) => window.clearTimeout(frame);
+    });
+    const box = rowOf(page, "倍数").getByRole("spinbutton");
+    await expect(box).toBeHidden();
+    await page.keyboard.press("Shift+R");
+    await page.keyboard.type("1.25", { delay: 150 });
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("1.25×");
+    // Clicked, it has all of its number selected for the next one.
+    await box.click();
+    await page.keyboard.type("0.75", { delay: 150 });
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("0.75×");
+  });
+
   const pick = async (page: Page, at: number, more = false) => {
     const voices = clipsOn(page).and(page.getByRole("option", { name: "声音.wav" }));
     const box = await voices.nth(at).boundingBox();
