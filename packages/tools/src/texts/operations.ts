@@ -699,7 +699,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.setTransition.summary":
     "puts a transition at the start (enter) or end (exit) of a clip, or takes it away with null",
   "ops.clip.setTransition.description":
-    'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, blur, slide, pop, push, wipe, shape, blinds, pixelate and glitch; for sound fade and fade-linear (topic "types/Transition"; which suits what: "howto/choose-transition"). enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
+    'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, blur, slide, pop, push, wipe, shape, blinds, pixelate and glitch; for sound fade and fade-linear (topic "types/Transition"; which suits what: "howto/choose-transition"). Without curve a new one goes the way it does by itself (pop settles, slide slows down), and the same one keeps its curve; [0,0,1,1] is an even speed. enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
   "ops.clip.setTransition.errors.not-found": "There is no timeline or clip with this id.",
   "ops.clip.setTransition.errors.transition-missing":
     "There is no such transition, or it does not work on this kind of clip (wipe on sound).",
@@ -727,7 +727,7 @@ export const OPERATION_TEXTS = {
 
   "ops.join.add.summary": "puts a transition on the cut between two clips that touch",
   "ops.join.add.description":
-    'Puts a join, a transition from one clip to the next, on the cut between two clips on one video or audio track, where from ends exactly where to starts. A cut has one join at most. The transition is named by type (built in: fade, dip, blur, push, cover, zoom, spin, whip, wipe, shape, blinds, pixelate, glitch, leak for pictures; fade, fade-linear for sound), as in topic "types/Transition"; most cuts need none, see "howto/choose-transition". Without duration it takes the default length of the transition (0.5 to 0.9 s for pictures, 0.2 s for sound), or as much as fits. align says where it is around the cut: "center" half before and half after, "before" it ends at the cut, "after" it starts at it; without align the editor picks by how much the two clips have past the cut. The join moves with the clips while they stay together; moving one of them apart removes it.',
+    'Puts a join, a transition from one clip to the next, on the cut between two clips on one video or audio track, where from ends exactly where to starts. A cut has one join at most. The transition is named by type (built in: fade, dip, blur, push, cover, zoom, spin, whip, wipe, shape, blinds, pixelate, glitch, leak for pictures; fade, fade-linear for sound), as in topic "types/Transition"; most cuts need none, see "howto/choose-transition". Without duration it takes the default length of the transition (0.5 to 0.9 s for pictures, 0.2 s for sound), or as much as fits. align says where it is around the cut: "center" half before and half after, "before" it ends at the cut, "after" it starts at it; without align the editor picks by how much the two clips have past the cut. Without curve it goes the way it does by itself; [0,0,1,1] is an even speed. The join moves with the clips while they stay together; moving one of them apart removes it.',
   "ops.join.add.params.from": "Clip id before the cut.",
   "ops.join.add.params.to": "Clip id after the cut, starting where the first ends.",
   "ops.join.add.params.duration":
@@ -894,7 +894,7 @@ export const OPERATION_TEXTS = {
 
   "ops.join.update.summary": "changes the type, duration, align, curve or values of a join",
   "ops.join.update.description":
-    "Changes a join. A new type names another transition and takes the place of what it was, with values, unless values comes along. values is all of them at once: what it leaves out is the default. null takes curve, align or values away. A longer join has to fit the clips at the cut.",
+    "Changes a join. A new type names another transition and takes the place of what it was, with its values and curve: without them it starts with its own defaults. values is all of them at once: what it leaves out is the default. null takes curve, align or values away. A longer join has to fit the clips at the cut.",
   "ops.join.update.fields.changes.type": 'Another built-in transition, such as "dip" or "wipe".',
   "ops.join.update.fields.changes.duration": "Length, seconds.",
   "ops.join.update.fields.changes.curve":

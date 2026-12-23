@@ -177,6 +177,7 @@ import { codeUsingAsset } from "./scene-plan.ts";
 import { takeTheirs } from "./merge-files.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
 import type { Separable } from "./undo-units.ts";
+import { atItsSpeed } from "./transition-speed.ts";
 
 /** A conflict of a merge, as `MergeConflict` says it, whose other side `conflict.take` takes. */
 const ConflictTake = z.strictObject({
@@ -1408,7 +1409,14 @@ export const OPERATIONS = [
       const id = clip.id ?? newId("clip");
       assertIdFree(target, id, "clip");
       for (const [path, value] of Object.entries(clip.properties ?? {})) checkKeys(path, value);
-      const added = clipStateOf({ ...clip, id }, track);
+      const media = mediaOfTrack(home.kind);
+      const edges = Object.fromEntries(
+        EDGES.flatMap((edge) => {
+          const transition = clip[edge];
+          return transition ? [[edge, atItsSpeed(transition, media, edge)]] : [];
+        }),
+      );
+      const added = clipStateOf({ ...clip, ...edges, id }, track);
       const together = joinsTogether(target);
       const links = new PieceLinks();
       if (overlap === "overwrite") expectCuts(target, track, [spanOf(added)], new Set(), links);
@@ -1682,8 +1690,9 @@ export const OPERATIONS = [
         if (wanted === null) delete next[edge];
         else if (wanted !== undefined) {
           // Nothing set is what it is without saying so.
-          const { values, ...rest } = wanted;
-          next[edge] = values && Object.keys(values).length > 0 ? wanted : rest;
+          const goes = atItsSpeed(wanted, mediaOfTrack(kind), edge, current[edge]);
+          const { values, ...rest } = goes;
+          next[edge] = values && Object.keys(values).length > 0 ? goes : rest;
           setting.push(edge);
         }
       }

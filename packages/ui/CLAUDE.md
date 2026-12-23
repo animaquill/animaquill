@@ -54,6 +54,9 @@
 - 打开的文件和规则都在 `CodeDocuments`：代码保存时才走 `file.write`，不走试改。文件在别处变了，没改动就跟上，有改动就提示，用户没说之前不动。
 - 改路径要走 `CodeDocuments.moving`，否则看起来是文件没了。
 - 没保存的代码由 `CodeDrafts` 存到 `Host.drafts`，和试改一样一个窗口一个位置，写入用 `workbench/keeper.ts` 的 `PlaceKeeper`。找回时只回到选项卡里，不写项目；文件变了或没了按冲突处理，所以项目照常能打开。
+- 转场、效果列表的小图是当前片段的画面（`src/resources/current-pictures.ts`，另开一个看不见的合成器画一次）：效果和入、出转场用 `clip`，只有衔接转场用 `from`、`to`。列表不在页面上时不画。
+- 小图走 `drawSoon` 一张一张画，着色器用不等编译的 `Shaders({ patient: true })`，不能卡住界面。
+- 拖着转场或效果停在时间轴上时，预览画的是试算出来的项目（`TimelineEditor.tried`，`dryRun`），松手才写。
 - “资源”选项卡的面板类型仍是 `code`，存下的布局按它认，不要改。里面的标签由 `resources/pages.ts`（`ResourcePages`）排：代码文件跟着 `CodeDocuments`，其他资源是详细信息页。打开代码走 `Workbench.showCode`，打开资源走 `Workbench.openResource`。
 - 导入的图片是什么格式按文件内容认（`media/src/picture-format.ts`），不看扩展名和系统给的类型：两者都常常不对。
 

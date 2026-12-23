@@ -49,6 +49,12 @@ export const SPEED_PRESETS: Readonly<Record<"easeIn" | "easeOut" | "easeInOut", 
   easeInOut: [0.42, 0, 0.58, 1],
 };
 
+/** An even speed as a curve, for saying that where leaving it out means something else. */
+export const EVEN_SPEED: SpeedCurve = [0, 0, 1, 1];
+
+/** Whether a curve is an even speed: both of its handles are on the line from start to end. */
+export const isEvenSpeed = ([x1, y1, x2, y2]: SpeedCurve): boolean => x1 === y1 && x2 === y2;
+
 /**
  * What the code of a transition gets as `values`: one plain value for each of its properties, by
  * path, which people set. They have no keys: a transition goes from one side to the other, and

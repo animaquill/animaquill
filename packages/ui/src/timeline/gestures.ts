@@ -1,5 +1,6 @@
 import { clipEnd, clipFileOf, clipOffset, clipStart, longestJoin, takenAt, timelineLength, type ClipState, type CommandCall, type HeldClip, type WholeJoin, type ProjectState } from "@animaquill/core";
 import {
+  EVEN_SPEED,
   ZERO,
   add,
   compare,
@@ -11,6 +12,7 @@ import {
   toSeconds,
   type Clip,
   type Rational,
+  type Transition,
 } from "@animaquill/schema";
 import { frameAt, frameSeconds, frameTime, framesIn, lastFrameBefore } from "./frames.ts";
 import {
@@ -1490,12 +1492,21 @@ export function copiedJoins(
   });
 }
 
+/** A transition for a copy, which goes as it did: an even speed has to say so, see `atItsSpeed`. */
+const asItGoes = (transition: Transition): Transition =>
+  transition.curve ? transition : { ...transition, curve: [...EVEN_SPEED] };
+
 /** Clips as new clips. Copies that were linked stay linked to each other, not to the originals. */
 export function copiesOf(clips: readonly ClipState[]): readonly ClipCopy[] {
   const links = new Map<string, string>();
   return clips.map((state) => {
     // As a file has it: that is what `clip.add` takes, effects and all.
-    const clip = clipFileOf(state);
+    const file = clipFileOf(state);
+    const clip = {
+      ...file,
+      ...(file.enter && { enter: asItGoes(file.enter) }),
+      ...(file.exit && { exit: asItGoes(file.exit) }),
+    };
     const { link } = clip;
     if (link === undefined) return { ...clip, id: newId("clip") };
     if (!links.has(link)) links.set(link, newId("link"));

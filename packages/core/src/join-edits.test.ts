@@ -295,6 +295,38 @@ describe("changing a join", () => {
       ];
     });
 
+  it("goes the way the one in its place does by itself, unless it says how", () => {
+    const { run, joinOf } = joined();
+    const through = [0.7, 0, 0.3, 1];
+    const curve = () => joinOf("j")?.transition?.curve;
+    success(run("join.update", { join: "j", changes: { type: "zoom" } }));
+    expect(curve()).toEqual(through);
+    // The same one again, or another length, leaves it as it is.
+    success(run("join.update", { join: "j", changes: { curve: [0, 0, 0.58, 1] } }));
+    success(run("join.update", { join: "j", changes: { type: "zoom", duration: "0.5" } }));
+    expect(curve()).toEqual([0, 0, 0.58, 1]);
+    success(run("join.update", { join: "j", changes: { curve: null } }));
+    success(run("join.update", { join: "j", changes: { duration: "0.4" } }));
+    expect(curve()).toBeUndefined();
+    success(run("join.update", { join: "j", changes: { type: "whip", curve: null } }));
+    expect(curve()).toBeUndefined();
+    success(run("join.update", { join: "j", changes: { type: "spin" } }));
+    success(run("join.update", { join: "j", changes: { type: "fade" } }));
+    expect(curve()).toBeUndefined();
+
+    success(run("join.remove", { joins: ["j"] }));
+    const cut = { from: "a", to: "b", type: "whip" };
+    success(run("join.add", { id: "j", ...cut }));
+    expect(curve()).toEqual(through);
+    success(run("join.remove", { joins: ["j"] }));
+    success(run("join.add", { id: "j", ...cut, curve: [0, 0, 1, 1] }));
+    expect(curve()).toBeUndefined();
+    // A copy goes as the one it is of does, which may be evenly.
+    success(run("join.remove", { joins: ["j"] }));
+    success(run("join.add", { id: "j", ...cut, align: "center", copied: true }));
+    expect(curve()).toBeUndefined();
+  });
+
   it("puts another one in its place as a whole, and changes its length, speed and place", () => {
     const { run, joinOf, store } = joined();
     success(run("join.update", { join: "j", changes: { type: "fade" } }));

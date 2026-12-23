@@ -1,5 +1,6 @@
 import { clipEnd, clipStart, roomAt, type ClipState, type CommandCall } from "@animaquill/core";
 import {
+  EVEN_SPEED,
   ZERO,
   builtInTransition,
   compare,
@@ -129,7 +130,9 @@ function edgeTransition(
     : atMost(presetLength(pick, model, media), longestTransition(clip, edge, model));
   if (compare(length, ZERO) <= 0) return undefined;
   // What it names is checked by the command, as anything a file says.
-  const curve = curveFor(pick.curve, edge);
+  // The same one again goes on as it did unless this says how, and starts over as the pick goes.
+  const again = current?.curve !== undefined && isPicked(current, pick);
+  const curve = curveFor(pick.curve, edge) ?? (again ? EVEN_SPEED : undefined);
   return {
     ...pick.name,
     duration: current ? current.duration : formatTime(length),

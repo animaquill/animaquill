@@ -1,4 +1,4 @@
-import { SPEED_PRESETS, type SpeedCurve } from "@animaquill/schema";
+import { SPEED_PRESETS, isEvenSpeed, type SpeedCurve } from "@animaquill/schema";
 
 /** What the speed buttons of a transition say. An even speed is no curve at all. */
 export type SpeedPreset = "linear" | keyof typeof SPEED_PRESETS;
@@ -16,15 +16,12 @@ export const curveOfPreset = (preset: SpeedPreset): SpeedCurve | undefined =>
 
 /** Which preset a curve is, as far as it is one: the project keeps numbers, not names. */
 export function presetOf(curve: SpeedCurve | undefined): SpeedPreset | undefined {
-  if (!curve || isEven(curve)) return "linear";
+  if (!curve || isEvenSpeed(curve)) return "linear";
   return SPEED_PRESET_IDS.find((id) => {
     const preset = curveOfPreset(id);
     return preset !== undefined && preset.every((value, index) => value === curve[index]);
   });
 }
-
-/** Both handles on the straight line from the start to the end: that is no curve. */
-const isEven = ([x1, y1, x2, y2]: SpeedCurve) => x1 === y1 && x2 === y2;
 
 /** Where the handles of an even speed show, on its line, where people can grab them. */
 export const EVEN_HANDLES: SpeedCurve = [1 / 3, 1 / 3, 2 / 3, 2 / 3];
@@ -56,4 +53,4 @@ export function withHandle(
 
 /** What gets written for a curve: none for an even speed. */
 export const writtenCurve = (curve: SpeedCurve): SpeedCurve | undefined =>
-  isEven(curve) ? undefined : curve;
+  isEvenSpeed(curve) ? undefined : curve;

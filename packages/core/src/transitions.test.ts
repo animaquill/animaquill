@@ -266,6 +266,38 @@ describe("setting the transitions of a clip", () => {
     expect(clipOf()).not.toHaveProperty("exit");
   });
 
+  it("goes the way it does by itself unless the command says how, the same for everyone", () => {
+    const { store, clipOf, set, track } = withClip({ start: "0", duration: "4" });
+    const pop = { type: "pop", duration: "0.4" };
+    const settling = [0.34, 1.56, 0.64, 1];
+    success(set({ enter: pop, exit: pop }, { origin: aiTask("t") }));
+    expect(clipOf()?.enter).toEqual({ ...pop, curve: settling });
+    // At the end it goes the other way around.
+    expect(clipOf()?.exit).toEqual({ ...pop, curve: [0.36, 0, 0.66, -0.56] });
+    // Another length of the same one keeps how it goes, also when that is not its own way.
+    success(set({ enter: { ...pop, duration: "0.6", curve: [0.42, 0, 1, 1] } }));
+    success(set({ enter: pop }));
+    expect(clipOf()?.enter).toEqual({ ...pop, curve: [0.42, 0, 1, 1] });
+    // An even speed has to be said, is kept as none, and stays.
+    success(set({ enter: { ...pop, curve: [0, 0, 1, 1] } }));
+    expect(clipOf()?.enter).toEqual(pop);
+    success(set({ enter: { ...pop, duration: "0.5" } }));
+    expect(clipOf()?.enter).toEqual({ ...pop, duration: "0.5" });
+    // Something else in its place starts over. A fade has no way of its own.
+    success(set({ exit: fade("0.5") }));
+    expect(clipOf()?.exit).toEqual(fade("0.5"));
+    const added = { id: "n", start: "5", duration: "2", source: color };
+    const enter = { type: "slide", duration: "0.5" };
+    success(
+      store.execute({
+        type: "clip.add",
+        params: { timeline: "main", track, ...added, enter, exit: { ...pop, curve: [0, 0, 1, 1] } },
+      }),
+    );
+    expect(clipOf("n")?.enter).toEqual({ ...enter, curve: [0.16, 1, 0.3, 1] });
+    expect(clipOf("n")?.exit).toEqual(pop);
+  });
+
   it("changes the speed of two that two windows left longer than the clip, and no more", () => {
     const { store } = withClip({ start: "0", duration: "5" });
     const doc = store.encodeState();

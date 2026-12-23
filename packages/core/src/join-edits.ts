@@ -42,6 +42,7 @@ import {
   type TrackState,
 } from "./model.ts";
 import { deepEqual } from "./patch.ts";
+import { atItsSpeed } from "./transition-speed.ts";
 
 /**
  * The commands of joins, the transitions on the cut between two clips that follow each other on a
@@ -197,7 +198,7 @@ export function addJoin(draft: Draft, params: z.output<typeof JoinAdd>) {
     id,
     from,
     to,
-    ...reference,
+    ...(copied ? reference : atItsSpeed(reference, mediaOfTrack(track.kind), "join")),
     duration: formatTime(length),
     ...(place === "center" ? {} : { align: place }),
   });
@@ -219,22 +220,26 @@ export function updateJoin(
   const next: Record<string, unknown> = { ...current };
   // What the one before set is about the one before.
   if (changes.type !== undefined) delete next["values"];
+  const track = join.track === undefined ? undefined : entryOf(target.tracks, join.track);
+  const media = track ? mediaOfTrack(track.kind) : "picture";
   for (const [field, value] of Object.entries(changes)) {
     if (value === null) delete next[field];
     else if (value !== undefined) next[field] = value;
   }
   if (next["align"] === "center") delete next["align"];
-  const transition = checked({ id, from: join.from ?? id, to: join.to ?? id, ...next });
+  // Something else in its place goes the way that does by itself, unless this says how.
+  if (changes.curve === undefined && next["type"] !== current.type) delete next["curve"];
+  const goes =
+    changes.curve === null ? next : atItsSpeed(next as JoinTransition, media, "join", current);
+  const transition = checked({ id, from: join.from ?? id, to: join.to ?? id, ...goes });
   if (deepEqual(transition, current)) return;
   const sameThing = transition.type === current.type;
-  const track = join.track === undefined ? undefined : entryOf(target.tracks, join.track);
   // One that is there already can always get another length or speed. Something else in its
   // place has to be what this editor does, and so does what it sets.
   if (!sameThing) {
     if (!track) fail("not-found", { kind: "track", id: join.track ?? "" });
     else checkDone(track, transition);
   } else if (!deepEqual(transition.values, current.values)) {
-    const media = track ? mediaOfTrack(track.kind) : "picture";
     const found = findTransition(transition, media, "join");
     if (found.kind === "missing") fail("transition-missing", { why: found.why });
     else checkValues(found.spec, found.type, transition.values);

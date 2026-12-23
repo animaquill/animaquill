@@ -5,8 +5,21 @@
 - 场景的捕获倍率（`capture`，这一刻拍多少像素）和代码读到的 `aq.view.pixelRatio`（成片全尺寸的倍率）是两个数：捕获倍率随时能换，不进场景的键，不重新加载、不跑项目代码。比原计划小或只画一部分的计划要带上 `full`，否则代码画出来的和成片不一样。
 - 内置转场的代码在 `src/transitions`，写法和第三方代码一样（`aq.render`，拿到两边的画面和进度），在合成器里直接调用。
 - 淡入淡出和叠化有不经过代码的快路，结果要和按代码算的一致，改的时候两条路都要测。
+- `progress` 为 0 时必须逐像素等于前一边、为 1 时等于后一边，对照图测试（`ui/e2e/looks.spec.ts`）盯着。
+- 入、出转场按片段框走（`regionOf`、`regionOnPicture`），不按整幅画面走，否则小片段大半时间看不见；框外的投影跟着旁边的框边。
+- 命令没写曲线时由 `core/src/transition-speed.ts` 的 `atItsSpeed` 补：新的用自己的默认曲线（在结尾用 `curveFor` 倒过来），同一个保持原样。所以要匀速就写 `EVEN_SPEED`，复制片段时也是。
 - 衔接转场让两边的图层在片段外多显示一段（`RenderLayer.shows`）。视频、场景、预加载都要按这个范围算，不要只看片段的开头结尾。
 - 会动的图片（GIF 这类）哪一刻显示哪一帧，只由 `media/src/animation.ts` 的 `animationFrameAt` 按文件里写的时长算，预览和导出才一致。
 - SVG 每帧按图形画（`src/images.ts`），不要先栅格化，否则放大就糊。画之前经过 `media/src/svg.ts` 去掉脚本和动画；用 `data:` 地址载入：`blob:` 的带 `foreignObject` 时会污染画布，导出就读不出来。
 - AI 看画面时的标注、总览的拼图和对比的差异都在合成器里画（`src/look.ts`、合成器的 `look` 消息），出来的只有编码后的图。看出毛病的时刻过 0.2 秒再看一次，把还在动的去掉。
 - 倒着读视频用 `src/reverse-reader.ts` 的 `ReverseReader`（问法和 `VideoCursor` 一样，时刻往前走时仍用 `VideoCursor`）：取的是开始时刻**早于**这一刻的最后一帧，不是正好在这一刻的那帧。留着等着显示的帧都是复制品（`frame-copy.ts`：导出留解码器的原格式，预览用 `previewCopyOf`，多半是画面大小的图），不许留着解码器给的帧，硬件解码器会停住；要留帧的都从 `frame-budget.ts` 领份额，上限是硬的。刚放过的几帧也留着（算在份额里），小步来回不用重解。声音倒着读用 `audio/src/time/reverse-reader.ts` 的 `backwards`，它要求从哪里开始读样本的位置都一样：Vorbis 和按毫秒记时间的容器（MKV、WebM）靠 `audio/src/engine/place.ts` 校正，读文件的声音都走 `readSamples`。改这些要跑 `packages/ui/e2e/reverse.spec.ts`（`e2e/fixtures/numbered` 里的视频每帧画着自己的帧号）。
+
+## 画面效果
+
+- 代码在 `src/effects`，写法和转场一样，按片段框像素大小的画布依次跑。
+- 默认值必须让效果不起作用（`effectValuesAt` 的 `idle` 会整个跳过它），界面加上去时看得见的初值写在 `EffectSpec.start`。
+- 会画到片段框外的效果要带 `room`，画布按它留边；后面的效果用 `EffectFrame.box` 认片段框在哪，不要当成整张画布。
+- 按像素算的转场和效果用 `shaded`、`shadedEffect`，全部共用 `src/shaders.ts` 的一个 WebGL 2 画布，因为浏览器只留得住几个。大半径的模糊用 `blurred`，它先缩小再算。
+- 着色器中间步骤的纹理按尺寸留着复用，靠 `SPARE_BYTES` 封顶：片段每帧换尺寸时会越积越多。
+- 没有 WebGL 2 时预览按叠化画转场、跳过效果，出图和导出停下来报 `graphics`，界面用 `ui/src/resources/graphics.ts` 说明用不了，不要悄悄跳过。
+- 效果引用的素材（LUT 的 `.cube`）走 `core/src/effect-files.ts` 和 `filesOfLayer`，不要另外找文件；还在试改的由 `channels` 消息的 `files` 带过去。

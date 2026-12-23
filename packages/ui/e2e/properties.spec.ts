@@ -817,6 +817,12 @@ test("puts a fade in on a clip from the transitions tab, which the properties ta
   await easeIn.click();
   await expect(easeIn).toHaveAttribute("aria-pressed", "true");
   await expectColor(page, 100, 100, [red * 0.315, green * 0.315, blue * 0.315], 4);
+  // Back to an even speed is a step as well, and not "as it was".
+  await linear.click();
+  await expect(linear).toHaveAttribute("aria-pressed", "true");
+  await expectColor(page, 100, 100, half, 3);
+  await page.keyboard.press("Control+z");
+  await expect(easeIn).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Control+z");
   await expect(linear).toHaveAttribute("aria-pressed", "true");
   await expectColor(page, 100, 100, half, 3);

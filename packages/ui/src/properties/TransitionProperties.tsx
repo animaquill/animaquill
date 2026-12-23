@@ -1,4 +1,5 @@
 import {
+  EVEN_SPEED,
   JOIN_ALIGNS,
   builtInTransition,
   formatTime,
@@ -467,11 +468,11 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
   const frames = Math.round(edgesOf(box.clip)[edge] * rate.fps);
   const longest = frameContaining(longestTransition(box.clip, edge, model), rate);
   const change = (next: Transition) => timeline.setTransition(box.id, edge, next);
-  const withCurve = (curve: SpeedCurve | undefined): Transition => {
-    const { curve: _curve, ...rest } = transition;
-    const written = writtenAs(curve);
-    return written ? { ...rest, curve: written } : rest;
-  };
+  // Without a curve it would stay as it is, so an even speed says so.
+  const withCurve = (curve: SpeedCurve = EVEN_SPEED): Transition => ({
+    ...transition,
+    curve: [...curve],
+  });
   return (
     <section className={styles.transition} aria-label={name} {...holds("clip", box.id)}>
       <header className={styles.header}>
