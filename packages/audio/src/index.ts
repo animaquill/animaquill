@@ -141,6 +141,8 @@ interface Run {
   readonly preroll: number;
   /** What the device adds, and what keeps the pitch. It stays the same during a run. */
   latency: number;
+  /** Whether what the mixer got last was playing until this took its place, without a pause. */
+  readonly follows: boolean;
   /** The mixer once it plays this run: sound goes to it from then on. */
   ready: Promise<MixerNode | undefined>;
   readonly started: Set<string>;
@@ -190,6 +192,8 @@ export class PlaybackAudio {
   #mixerBroken = false;
   #keeper: Promise<PitchKeeper | undefined> | undefined;
   #run: Run | undefined;
+  /** The run the mixer got last, playing or not. */
+  #sent: Run | undefined;
   #time = 0;
   #lastWall: number;
   #lastContext: number | undefined;
@@ -228,6 +232,7 @@ export class PlaybackAudio {
    * per real second, negative backwards.
    */
   play(plan: MixPlan, seconds: number, at: number, rate = 1): void {
+    const before = this.#run;
     this.stop();
     const context = this.#ensureContext();
     if (!context || rate === 0 || !Number.isFinite(rate)) return;
@@ -242,6 +247,7 @@ export class PlaybackAudio {
       rate,
       preroll: rate > 0 && rate <= 1 ? prerollSeconds(plan) : 0,
       latency,
+      follows: before !== undefined && (before === this.#sent || before.follows),
       ready: Promise.resolve(undefined),
       started: new Set(),
       waiting: new Map(),
@@ -392,6 +398,8 @@ export class PlaybackAudio {
     mixer.output.connect(output);
     if (!(await this.#whileRunning(run, context))) return undefined;
     const contextTime = context.currentTime + (run.at - this.now()) / 1000 - run.latency;
+    const last = this.#sent;
+    this.#sent = run;
     mixer.send({
       kind: "play",
       run: run.id,
@@ -399,6 +407,10 @@ export class PlaybackAudio {
       frame: Math.round(contextTime * context.sampleRate),
       sample: Math.round(run.seconds * MIX_RATE),
       rate: run.rate,
+      // After a pause only when nothing changed: what is gone since should not ring on.
+      goesOn:
+        last !== undefined &&
+        (run.follows || JSON.stringify(last.plan) === JSON.stringify(run.plan)),
     });
     return mixer;
   }

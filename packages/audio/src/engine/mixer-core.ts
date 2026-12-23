@@ -18,6 +18,11 @@ export type MixerMessage =
       readonly frame: number;
       readonly sample: number;
       readonly rate: number;
+      /**
+       * Goes on with what played last, which was playing until now or is the same plan: from about
+       * where that was, effects keep what they remember (see `MixEngine.restart`).
+       */
+      readonly goesOn?: boolean;
     }
   | { readonly kind: "stop" }
   /** A sound is being read: from now on, what of it is not here is late. */
@@ -146,8 +151,8 @@ export class MixerCore {
         // times as much: they are left out, as for finding a place with J, K and L.
         this.#engine.dry = message.rate < 0 || message.rate > 1;
         this.#warming = undefined;
-        // Not from where it stopped: things may have changed since, and sounds are read anew.
-        this.#engine.restart();
+        // Nothing of what it gave out before: things may have changed since, and sounds are read anew.
+        this.#engine.restart(message.goesOn);
         // The loudness of what plays now, not of what played before.
         this.#levels = new MasterLevels(this.#contextRate);
         this.#sinceLevels = 0;

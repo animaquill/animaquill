@@ -63,6 +63,12 @@ interface Lane {
 const HISTORY_BLOCKS = 64;
 
 /**
+ * How far from where it was, either way, playing goes on with what effects remember, see `restart`:
+ * a tenth of a second, for what a pause and the page take.
+ */
+const NEAR_BLOCKS = Math.ceil((0.1 * MIX_RATE) / BLOCK);
+
+/**
  * Every step of the mix is rounded to 32 bits, as the browser's mix was (Web Audio works in 32-bit
  * floats): a project of one sound on a track at 0 dB sounds as before to the last bit.
  */
@@ -207,6 +213,10 @@ export class MixEngine {
   #dry = false;
   /** The next block it works out, or undefined to start over. */
   #next: number | undefined;
+  /** The block it was at when it was told to go on from about there, see `restart`. */
+  #was: number | undefined;
+  /** Whether it is about to go on from there: also the first block waits for its samples then. */
+  #joining = false;
   /** Whether starting over takes no preroll: once, after a change that made it start over. */
   #cold = false;
   #waiting = false;
@@ -318,8 +328,15 @@ export class MixEngine {
   /**
    * Forgets what it gave out and what its effects remember: the next call starts over as a new
    * engine would. For playing again, which has nothing to do with what played before.
+   *
+   * With `goesOn`, for playing that goes on where it was, effects keep what they remember if the
+   * next call is for near there: working that out again would be silence, over a second of it with a
+   * long reverb. Where that is exactly there or later, the mix is as if it never stopped; a little
+   * earlier, effects take in that little twice, which is gone after `mixMemory`.
    */
-  restart(): void {
+  restart(goesOn = false): void {
+    this.#was = goesOn ? this.#next : undefined;
+    this.#joining = false;
     this.#next = undefined;
     this.#cold = false;
     this.#shadow = undefined;
@@ -328,6 +345,8 @@ export class MixEngine {
 
   /** Starts over at the next call, without preroll: what is late now has to be heard now. */
   #startOver(): void {
+    this.#was = undefined;
+    this.#joining = false;
     if (this.#next !== undefined) this.#cold = true;
     this.#next = undefined;
     this.#history.blocks.fill(Number.NaN);
@@ -492,8 +511,29 @@ export class MixEngine {
     return Math.max(blockOf(block - memory - lookahead), blockOf(-lookahead) - BLOCK);
   }
 
+  /** Goes on from where it was, if it was told to and `block` is near there, see `restart`. */
+  #goOn(block: number): void {
+    const was = this.#was;
+    this.#was = undefined;
+    // With only the safe limiter it sounds at once anyway, see `quickStart`.
+    if (was === undefined || this.#next !== undefined || this.#onlyLimiter) return;
+    if (Math.abs(block - was) > NEAR_BLOCKS * BLOCK) return;
+    this.#joining = true;
+    if (block >= was) {
+      this.#next = was;
+      return;
+    }
+    this.#next = this.#restartAt(block, true);
+    for (const lane of this.#lanes) {
+      lane.chain?.jump();
+      for (const voice of lane.voices) voice.chain?.jump();
+    }
+    this.#masterChain?.jump();
+  }
+
   /** Works out blocks up to and with `block`, at most `blocks` of them. */
   #reach(block: number, blocks: number, wait: boolean): boolean {
+    this.#goOn(block);
     if (!this.#follows(block)) {
       const quick = this.quickStart && this.#onlyLimiter && !this.#dry && !this.#cold;
       this.#next = this.#restartAt(block, quick || this.#cold);
@@ -509,11 +549,13 @@ export class MixEngine {
     while ((this.#next as number) <= block) {
       if (left <= 0) return false;
       const next = this.#next as number;
-      // What comes before the block is only for what effects remember.
-      if (wait && next < block && !this.#covered(next)) {
+      // What comes before the block is only for what effects remember. Going on, they should not take
+      // in silence while the file is being opened again.
+      if (wait && (next < block || this.#joining) && !this.#covered(next)) {
         this.#waiting = true;
         return false;
       }
+      this.#joining = false;
       this.#store(next);
       this.#next = next + BLOCK;
       left -= 1;

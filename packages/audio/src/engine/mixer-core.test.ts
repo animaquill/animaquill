@@ -55,7 +55,7 @@ class Preview {
   #run = 0;
   #first = 0;
 
-  play(plan: MixPlan, seconds: number): void {
+  play(plan: MixPlan, seconds: number, goesOn = false): void {
     this.#run += 1;
     this.#first = Math.round(seconds * MIX_RATE) - this.#frame;
     this.core.receive({
@@ -65,6 +65,7 @@ class Preview {
       frame: this.#frame,
       sample: Math.round(seconds * MIX_RATE),
       rate: 1,
+      goesOn,
     });
   }
 
@@ -221,5 +222,74 @@ describe("playing again", () => {
     expect(late).toBeLessThan(READY);
     expect(most).toBeLessThanOrEqual(CLOSE);
     expect(peak).toBeGreaterThan(100 * CLOSE);
+  });
+});
+
+describe("going on where it was", () => {
+  const SECONDS = 7;
+  const chunks = chunksOf({ frames: SECONDS * MIX_RATE });
+  /** Plays from the start for `quanta`, stops, and goes on `apart` quanta from there. */
+  const resumed = (decay: number, quanta: number, apart: number) => {
+    const preview = new Preview();
+    const plan = reverbPlan(decay);
+    preview.play(plan, 0);
+    preview.feed(chunks);
+    preview.quanta(quanta);
+    preview.core.receive({ kind: "stop" });
+    preview.quanta(10);
+    preview.play(plan, ((quanta + apart) * BLOCK) / MIX_RATE, true);
+    preview.feed(chunks);
+    return { preview, plan };
+  };
+
+  it(
+    "sounds at once after a pause, as the export, however long effects remember",
+    { timeout: 60_000 },
+    () => {
+      for (const apart of [0, 20]) {
+        const { preview, plan } = resumed(10, 400, apart);
+        const { late, most, peak } = compared(preview.quanta(100), exported(plan, chunks, 2));
+        // Two blocks a quantum at least, to get over a little further on.
+        expect(late, `${apart}`).toBeLessThanOrEqual(apart);
+        expect(most, `${apart}`).toBeLessThanOrEqual(CLOSE);
+        expect(peak, `${apart}`).toBeGreaterThan(100 * CLOSE);
+      }
+    },
+  );
+
+  it("waits for the file to be opened again, so that effects miss nothing", () => {
+    const preview = new Preview();
+    const plan = reverbPlan(10);
+    preview.play(plan, 0);
+    preview.feed(chunks);
+    preview.quanta(400);
+    preview.core.receive({ kind: "stop" });
+    preview.play(plan, (400 * BLOCK) / MIX_RATE, true);
+    const before = preview.quanta(15);
+    expect(before.every(silent)).toBe(true);
+    preview.feed(chunks);
+    const { late, most } = compared(preview.quanta(100), exported(plan, chunks, 2));
+    expect(late).toBeLessThanOrEqual(15);
+    expect(most).toBeLessThanOrEqual(CLOSE);
+  });
+
+  it("sounds at once from a little earlier too, and is the export before long", () => {
+    const { preview, plan } = resumed(0.3, 400, -20);
+    const quanta = preview.quanta(1200);
+    const want = exported(plan, chunks, 5);
+    const { late, peak } = compared(quanta.slice(0, 50), want);
+    expect(late).toBeLessThanOrEqual(3);
+    // Not much louder than it should be, for what effects took in twice.
+    expect(peak).toBeLessThan(1);
+    expect(compared(quanta.slice(1000), want).most).toBeLessThanOrEqual(CLOSE);
+  });
+
+  it("works out what effects remember when it goes on elsewhere", { timeout: 60_000 }, () => {
+    for (const apart of [-200, 200]) {
+      const { preview, plan } = resumed(0.8, 400, apart);
+      const { late, most } = compared(preview.quanta(READY), exported(plan, chunks, 4));
+      expect(late, `${apart}`).toBeLessThan(READY);
+      expect(most, `${apart}`).toBeLessThanOrEqual(CLOSE);
+    }
   });
 });

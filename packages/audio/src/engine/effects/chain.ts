@@ -162,6 +162,11 @@ export class EffectChain {
     this.#settled = true;
   }
 
+  /** What comes next need not follow on from the last samples, and it still keeps what it remembers. */
+  jump(): void {
+    this.#next = undefined;
+  }
+
   /**
    * Works on `count` samples of each channel in place, from sample `start` of the timeline on, in
    * 32-bit floats out as every step of the mix. Samples that do not follow on from the last ones

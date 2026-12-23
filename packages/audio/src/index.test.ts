@@ -295,6 +295,28 @@ describe("playing", () => {
     audio.stop();
   });
 
+  it("goes on where it was after a change while playing, and after a pause without one", async () => {
+    const { audio, sent, pass } = setup();
+    const plan = () => planOf([sound({ end: 3 })]);
+    const cut = planOf([sound({ end: 2 })]);
+    audio.play(plan(), 0, audio.now());
+    await pass(100);
+    audio.play(cut, 0.1, audio.now());
+    await pass(100);
+    audio.stop();
+    await pass(50);
+    audio.play(planOf([sound({ end: 2 })]), 0.2, audio.now());
+    await pass(100);
+    audio.stop();
+    // Changed during the pause, and stopped again before the mixer heard of it.
+    audio.play(plan(), 0.3, audio.now());
+    audio.play(plan(), 0.3, audio.now());
+    await pass(50);
+    audio.stop();
+    const plays = sent.flatMap((each) => (each.kind === "play" ? [each.goesOn] : []));
+    expect(plays).toEqual([false, true, true, false]);
+  });
+
   it("reads the file from the place where the clip starts, up to where it ends", async () => {
     const { audio, read, pass } = setup();
     audio.play(planOf([sound({ start: 5, end: 6.5, offset: 1 })]), 5, audio.now());

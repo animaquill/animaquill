@@ -4,3 +4,6 @@
 - 声音的转场是音频计划里的增益（`SoundLayer.fades`，`core/src/sound-fades.ts` 的 `fadesGainAt`）。衔接转场让两边的声音在片段外多响一段（`SoundLayer.start`、`end`、`offset`），文件头尾以外是静音。
 - 片段和轨道的音量、声像（`core/src/mix-plan.ts` 的 `gainAt`、`trackGainAt`、`monoPan`、`stereoPan`）同样逐样本求值。音量的关键帧在分贝上插值，−96 dB 及以下是静音；居中的声像直接取 1 和 0。格式说明在 `docs/project-format.md` 的“声音的音量和声像”。
 - 守着这些的测试：`engine/engine.test.ts` 里转场的用例（和 `fadesGainAt` 逐样本比）、`engine/parity.test.ts`（怎么切块都逐样本相同）、`engine/volume-pan.test.ts`，和导出的浏览器测试 `video.spec.ts`（1.5 秒处 −10 dB）。
+- 导出和 AI 听时，一个声音的文件从头到尾只打开一次（`SoundMixer`）：Opus、AAC 从中间开始解码和连续解码差最多 1 毫秒，段与段之间重开就是一声爆音。
+- 预览每次播放引擎都从头来（`restart`），只有接着原处放时（播放中改了结构，或暂停后没改过，`goesOn`）效果器留着记住的东西，否则长混响每次都先静音一秒。
+- 有效果时先算起播点之前的部分：没读到的样本不能先扔，还没打开的声音要等，没有文件的声音发 `end`、不等。守着它们的是 `engine/mixer-core.test.ts` 和 `packages/ui/e2e/mix-parity.spec.ts`。
