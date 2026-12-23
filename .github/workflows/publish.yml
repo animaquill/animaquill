@@ -1,8 +1,9 @@
 name: Publish
 
-# When a version tag such as v1.2.3 is pushed: checks everything, publishes the npm package
-# `animaquill` (packages/local, `npx animaquill`) under that version, and makes the release on GitHub
-# with what CHANGELOG.md says of it. Every job can run again: what is there already stays as it is.
+# When a version tag such as v1.2.3 is pushed: checks everything, unless CI has passed for that
+# commit on main already, publishes the npm package `animaquill` (packages/local, `npx animaquill`)
+# under that version, and makes the release on GitHub with what CHANGELOG.md says of it. Every job
+# can run again: what is there already stays as it is.
 #
 # Where npm only takes the version as staged, there is no release yet, as nobody can install it:
 # approve it on npmjs.com under Staged Packages, then choose "Re-run all jobs" of this run. That
@@ -40,12 +41,37 @@ jobs:
           fi
           .github/scripts/release-notes.sh "$version"
 
-  ci:
+  # A version is put on a commit of main, and CI has mostly been through that very commit by then.
+  # It is not done a second time.
+  checked:
     needs: notes
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      green: ${{ steps.look.outputs.green }}
+    steps:
+      - name: Whether CI is done with this commit
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push \
+            --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          if [ "${runs:-0}" -gt 0 ]; then
+            echo "CI has passed for $GITHUB_SHA"
+            echo "green=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  ci:
+    needs: checked
+    if: needs.checked.outputs.green != 'true'
     uses: ./.github/workflows/ci.yml
 
   npm:
-    needs: ci
+    needs: [checked, ci]
+    # Without `!cancelled()` a job is skipped when one before it was, as `ci` is most of the time.
+    if: ${{ !cancelled() && (needs.checked.outputs.green == 'true' || needs.ci.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -117,7 +143,7 @@ jobs:
 
   release:
     needs: npm
-    if: needs.npm.outputs.public == 'true'
+    if: ${{ !cancelled() && needs.npm.outputs.public == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write # makes the release

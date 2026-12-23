@@ -15,7 +15,7 @@ import { content, devPageOnly, editorReady, expect, test, showTab } from "./supp
  * tab and sends to it, which answers there; a message for one whose tab was closed waits, and it
  * gets it once a tab opens it again; of two tabs that have the same one open, only the one that has
  * it first takes a message, and the other takes over when that one crashes. Pictures go to the
- * output of the test, and to /root/aq-work/chat-shots/6c/ from there.
+ * output of the test.
  */
 
 devPageOnly("window.aqExecute and window.aqState");

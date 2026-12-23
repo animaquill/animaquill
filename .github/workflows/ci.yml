@@ -35,14 +35,20 @@ jobs:
       matrix:
         # One machine takes far over an hour for the editor's tests.
         tests:
-          - "@animaquill/ui e2e --shard=1/8"
-          - "@animaquill/ui e2e --shard=2/8"
-          - "@animaquill/ui e2e --shard=3/8"
-          - "@animaquill/ui e2e --shard=4/8"
-          - "@animaquill/ui e2e --shard=5/8"
-          - "@animaquill/ui e2e --shard=6/8"
-          - "@animaquill/ui e2e --shard=7/8"
-          - "@animaquill/ui e2e --shard=8/8"
+          - "@animaquill/ui e2e --shard=1/14"
+          - "@animaquill/ui e2e --shard=2/14"
+          - "@animaquill/ui e2e --shard=3/14"
+          - "@animaquill/ui e2e --shard=4/14"
+          - "@animaquill/ui e2e --shard=5/14"
+          - "@animaquill/ui e2e --shard=6/14"
+          - "@animaquill/ui e2e --shard=7/14"
+          - "@animaquill/ui e2e --shard=8/14"
+          - "@animaquill/ui e2e --shard=9/14"
+          - "@animaquill/ui e2e --shard=10/14"
+          - "@animaquill/ui e2e --shard=11/14"
+          - "@animaquill/ui e2e --shard=12/14"
+          - "@animaquill/ui e2e --shard=13/14"
+          - "@animaquill/ui e2e --shard=14/14"
           - "@animaquill/scene e2e"
           - "animaquill e2e"
     steps:

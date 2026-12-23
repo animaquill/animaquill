@@ -20,8 +20,7 @@ import { content, devPageOnly, expect, test, showTab } from "./support.ts";
  * starts a turn there, on the left, from the sender; one that runs reads it after its next call; a
  * message is no answer to what waits for people; people who want to be asked first get a card, and
  * those who take none say so; two that answer each other stop after five turns in a row, until
- * people let them go on. Pictures go to the output of the test, and to /root/aq-work/chat-shots/6b/
- * through the shots of the chat.
+ * people let them go on. Pictures go to the output of the test.
  */
 
 devPageOnly("window.aqExecute and window.aqState");
