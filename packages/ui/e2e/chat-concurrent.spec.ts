@@ -178,7 +178,12 @@ test("two conversations at once: each goes on, changes the same marker in turn, 
   await title(page).click();
   await row(page, "B：").click();
   await expect(chat(page).getByText("B 好了。")).toBeVisible();
-  await expect(chat(page).getByRole("button", { name: "重做这一轮" })).toBeVisible();
+  // The name B gave is in place again, so that is what there is to take back now; what it had taken
+  // back already stays away.
+  await chat(page).getByRole("button", { name: "撤销这一轮" }).click();
+  await expect.poll(() => markers(page)).toEqual({ m0: "片头" });
+  await chat(page).getByRole("button", { name: "重做这一轮" }).click();
+  await expect.poll(() => markers(page)).toEqual({ m0: "B 改的", mB: "mB" });
 });
 
 test("a conversation not shown that waits for people: a word in the corner, a dot, and the card where it is", async ({

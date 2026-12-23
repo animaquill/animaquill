@@ -126,13 +126,14 @@ test("a key that is dragged and another one an outside program changes meanwhile
   await expect(keys).toHaveCount(4, { timeout: 40_000 });
   await page.mouse.move(from.x + 40, from.y, { steps: 4 });
   await page.mouse.up();
-  // What people drag is a try until they keep it; the program goes on meanwhile.
-  await expect(page.getByRole("group", { name: "试改", exact: true })).toBeVisible();
+  // What people drag is written as they let go; the program goes on meanwhile.
+  await expect
+    .poll(() => keysOn(disk).find(({ value }) => value === 100)?.time, { timeout: 40_000 })
+    .not.toBe("1.5");
   outside(disk, (clip) => {
     clip.properties[X].keys[0].value = 5;
   });
   await expect(page.getByText("已并入")).toHaveCount(2, { timeout: 40_000 });
-  await page.keyboard.press("Control+s");
 
   await expect
     .poll(() => placesOn(disk).filter((key) => !key.endsWith("=100")), { timeout: 40_000 })

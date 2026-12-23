@@ -10,7 +10,7 @@ import {
   send,
 } from "./ai-presence-support.ts";
 import { closeSettings, openSettingsPage, settingsOf } from "./ai-support.ts";
-import { content, devPageOnly, expect, showTab, test } from "./support.ts";
+import { chooseLayout, content, devPageOnly, expect, showTab, test } from "./support.ts";
 import { execute } from "./undo-support.ts";
 
 /**
@@ -274,6 +274,8 @@ test("a file it writes has a dot in the lists", async ({ page }) => {
       "好了。",
     ],
   });
+  // The chat has the right side to itself: the files do not go in front of it.
+  await chooseLayout(page, "创作");
   await showTab(page, "files");
   await send(page, "A：改成第二集");
   const row = content(page, "files").getByRole("treeitem", { name: /index\.html/ });

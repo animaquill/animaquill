@@ -228,7 +228,8 @@ test("the diamond and resetting go through it too", async ({ page }) => {
   await typeInto(field(page, "位置 X"), "300");
   await goTo(page, "0:01/15");
   await expect(field(page, "位置 X")).toHaveValue("200");
-  await expect(count(page)).toHaveText("试改 1 处");
+  // One diamond for the row, so for both of its numbers.
+  await expect(count(page)).toHaveText("试改 2 处");
 
   await row(page, "位置 X").getByRole("button", { name: "恢复默认" }).click();
   await expect(field(page, "位置 X")).toHaveValue("0");
@@ -643,8 +644,9 @@ test("going back past growing a clip and forward again brings every key back", a
   await goTo(page, "0:05/00");
   await clickClip(page);
   await showTab(page, "properties");
+  // One diamond for the row, so for both of its numbers.
   await keyButton(page, "位置 X").click();
-  await expect(count(page)).toHaveText("试改 1 处");
+  await expect(count(page)).toHaveText("试改 2 处");
 
   await showTab(page, "timeline");
   const moved = await clips(page).first().boundingBox();
@@ -657,20 +659,20 @@ test("going back past growing a clip and forward again brings every key back", a
   await showTab(page, "properties");
   await typeInto(field(page, "位置 X"), "50");
   await expect(field(page, "位置 X")).toHaveValue("50");
-  await expect(count(page)).toHaveText("试改 1 处");
+  await expect(count(page)).toHaveText("试改 2 处");
 
   await showTab(page, "timeline");
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
-  await expect(count(page)).toHaveText("试改 1 处");
+  await expect(count(page)).toHaveText("试改 2 处");
   await page.keyboard.press("Control+Shift+z");
   await page.keyboard.press("Control+Shift+z");
-  await expect(count(page)).toHaveText("试改 1 处");
+  await expect(count(page)).toHaveText("试改 2 处");
   await expect(page.getByText("现在用不上")).toHaveCount(0);
   await showTab(page, "properties");
   await expect(field(page, "位置 X")).toHaveValue("50");
   await page.reload();
-  await expect(count(page)).toHaveText("试改 1 处");
+  await expect(count(page)).toHaveText("试改 2 处");
 });
 
 test("a window that gets reloaded finds its own, not what a closed window left", async ({

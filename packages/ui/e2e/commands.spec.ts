@@ -322,7 +322,7 @@ test.describe("shortcuts", () => {
     await expect(warning).toBeVisible();
     await row(page, id).getByRole("button", { name: "取消" }).click();
     await expect(warning).toHaveCount(0);
-    await expect(row(page, "layout.switch.ai").locator("kbd")).toHaveText("Alt+Shift+1");
+    await expect(row(page, "layout.switch.create").locator("kbd")).toHaveText("Alt+Shift+1");
   });
 
   test("a key in use moves over when confirmed", async ({ page }) => {
@@ -331,7 +331,7 @@ test.describe("shortcuts", () => {
     await startRecording(page, id);
     await page.keyboard.press("Alt+Shift+Digit1");
     await row(page, id).getByRole("button", { name: "改用到这里" }).click();
-    await expect(row(page, "layout.switch.ai").getByText("未设置")).toBeVisible();
+    await expect(row(page, "layout.switch.create").getByText("未设置")).toBeVisible();
     await closeShortcuts(page);
     await page.keyboard.press("Alt+Shift+Digit1");
     await expect(layoutMenu(page, "动画")).toBeVisible();
@@ -344,7 +344,7 @@ test.describe("shortcuts", () => {
     await page.keyboard.press("Alt+Shift+Digit1");
     await expect(row(page, id).getByRole("button", { name: "改用到这里" })).toBeVisible();
     await page.keyboard.press("Enter");
-    await expect(row(page, "layout.switch.ai").getByText("未设置")).toBeVisible();
+    await expect(row(page, "layout.switch.create").getByText("未设置")).toBeVisible();
   });
 
   test("the keys of keyboard navigation are refused", async ({ page }) => {
@@ -371,13 +371,13 @@ test.describe("shortcuts", () => {
     await openShortcuts(page);
     const resetAll = page.getByRole("button", { name: "全部恢复默认" });
     await expect(resetAll).toBeDisabled();
-    await row(page, "layout.switch.ai")
+    await row(page, "layout.switch.create")
       .getByRole("button", { name: /^删除快捷键/ })
       .click();
     await startRecording(page, "view.open.timeline");
     await page.keyboard.press("KeyH");
     await resetAll.click();
-    await expect(row(page, "layout.switch.ai").locator("kbd")).toHaveText("Alt+Shift+1");
+    await expect(row(page, "layout.switch.create").locator("kbd")).toHaveText("Alt+Shift+1");
     await expect(row(page, "view.open.timeline").getByText("未设置")).toBeVisible();
     await expect(resetAll).toBeDisabled();
   });

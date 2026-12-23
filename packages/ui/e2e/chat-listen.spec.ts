@@ -15,7 +15,7 @@ import {
   openWork,
 } from "./ai-support.ts";
 import { chooseFolder } from "./scene-support.ts";
-import { content, expect, tab, test, showTab } from "./support.ts";
+import { chooseLayout, content, expect, tab, test, showTab } from "./support.ts";
 
 /**
  * AI hears the sound itself, and the conversation makes room when it fills up: aq_audio_analyze
@@ -304,6 +304,8 @@ test("AI hears the sound: loudness, peak, clips and silence over a small picture
     page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" }),
   ).toContainText("0:22/03");
 
+  // In the layout people begin with, which keeps room for the chat however narrow it gets.
+  await chooseLayout(page, "创作");
   await page.setViewportSize({ width: 390, height: 844 });
   await showTab(page, "chat");
   await mix.getByTestId("chat-tool-summary").scrollIntoViewIfNeeded();

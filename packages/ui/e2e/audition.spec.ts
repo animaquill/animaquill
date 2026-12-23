@@ -370,7 +370,8 @@ test("says in one sentence which files did not come in, and each one's reason", 
   await page.mouse.move(700, 200);
   await page.waitForTimeout(5000);
   await expect(lines).toHaveCount(3);
-  await page.locator("[data-notifications]").getByRole("button", { name: "关闭" }).click();
+  // The one that also says that the files are only in the browser stays as it is.
+  await notice.locator("xpath=..").getByRole("button", { name: "关闭" }).click();
   await expect(notice).toHaveCount(0);
 });
 

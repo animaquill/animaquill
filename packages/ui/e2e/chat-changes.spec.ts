@@ -7,7 +7,7 @@ import {
   closeSettings,
   isConnectionTest,
 } from "./ai-support.ts";
-import { content, devPageOnly, expect, test, showTab } from "./support.ts";
+import { chooseLayout, content, devPageOnly, expect, test, showTab } from "./support.ts";
 
 /**
  * The card of a task says what each thing it changed was and is now, and opens to more where there
@@ -260,6 +260,8 @@ test("each line opens to before and after: a value, keys, code, the picture", as
   await shoot(page, "compare");
 
   // The width of a phone.
+  // In the layout people begin with, which keeps room for the chat however narrow it gets.
+  await chooseLayout(page, "创作");
   await page.setViewportSize({ width: 390, height: 844 });
   await showTab(page, "chat");
   await opener(row(page, "helper.js")).click();

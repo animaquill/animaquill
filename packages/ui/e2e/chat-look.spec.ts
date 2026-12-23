@@ -16,7 +16,7 @@ import {
 } from "./ai-support.ts";
 import { sceneBothThemes } from "./shots-support.ts";
 import { chooseFolder } from "./scene-support.ts";
-import { content, expect, tab, test, showTab } from "./support.ts";
+import { chooseLayout, content, expect, tab, test, showTab } from "./support.ts";
 
 /**
  * AI looks at the picture itself: aq_render_frames renders frames as the export does, and the chat
@@ -280,6 +280,8 @@ test("AI looks at frames: small pictures with their times and boxes, a line of w
   ).toContainText("0:02/15");
 
   // The same row at the width of a phone.
+  // In the layout people begin with, which keeps room for the chat however narrow it gets.
+  await chooseLayout(page, "创作");
   await page.setViewportSize({ width: 390, height: 844 });
   await showTab(page, "chat");
   // Its words wrap there: what it cost shows too.

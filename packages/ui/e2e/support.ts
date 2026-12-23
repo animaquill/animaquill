@@ -396,7 +396,11 @@ export const test = base.extend<{
         await page.addInitScript(() => {
           if (window !== window.top) return;
           try {
-            localStorage.setItem("aq-offline-animaquill.trial", '{"version":1,"enabled":true}');
+            // Only to begin with: what a test sets stays set after a reload.
+            const key = "aq-offline-animaquill.trial";
+            if (localStorage.getItem(key) === null) {
+              localStorage.setItem(key, '{"version":1,"enabled":true}');
+            }
           } catch {}
         });
       }

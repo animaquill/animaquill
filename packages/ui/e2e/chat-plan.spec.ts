@@ -7,8 +7,8 @@ import {
   closeSettings,
   isConnectionTest,
 } from "./ai-support.ts";
-import { content, devPageOnly, expect, test, showTab } from "./support.ts";
-import { markers, reload } from "./undo-support.ts";
+import { chooseLayout, content, devPageOnly, expect, test, showTab } from "./support.ts";
+import { execute, markers, reload } from "./undo-support.ts";
 
 /**
  * "先出方案": the switch under the input box; while it is on, AI only reads and hands a plan, and
@@ -17,7 +17,7 @@ import { markers, reload } from "./undo-support.ts";
  * switches it off, and AI does it. Pictures of each go to the output of the test.
  */
 
-devPageOnly("window.aqState");
+devPageOnly("window.aqExecute and window.aqState");
 
 const chat = (page: Page) => content(page, "chat");
 /** The plan that waits for people. */
@@ -59,6 +59,17 @@ const fulfil = (route: Route, body: string) =>
     headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" },
     body,
   });
+
+/** Something on the timeline that is long enough for the times of the plan to go to. */
+async function addClip(page: Page) {
+  const params = { timeline: "main", id: "long", start: "0", duration: "30" };
+  const track = { timeline: "main", id: "over", kind: "video", name: "画面" };
+  const source = { kind: "color", color: "#333333" };
+  expect(await execute(page, { type: "track.add", params: track })).toBe(true);
+  expect(
+    await execute(page, { type: "clip.add", params: { ...params, track: "over", source } }),
+  ).toBe(true);
+}
 
 test("plan first: changes are held, the plan is changed and accepted, and then AI does it", async ({
   page,
@@ -104,6 +115,7 @@ test("plan first: changes are held, the plan is changed and accepted, and then A
   });
   await addAnthropic(page, "sk-ant-test-0123456789abcdef", "claude-test");
   await closeSettings(page);
+  await addClip(page);
   await showTab(page, "chat");
 
   // The switch: off in a new conversation, lit once on.
@@ -190,6 +202,8 @@ test("plan first: changes are held, the plan is changed and accepted, and then A
   }
 
   // A phone: the pill keeps its icon and ×; "+" says it is on, as an item ticked.
+  // In the layout people begin with, which keeps room for the chat however narrow it gets.
+  await chooseLayout(page, "创作");
   await page.setViewportSize({ width: 390, height: 844 });
   await showTab(page, "chat");
   await card(page).scrollIntoViewIfNeeded();

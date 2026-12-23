@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { content, devPageOnly, expect, test } from "./support.ts";
+import { chooseLayout, content, devPageOnly, expect, test } from "./support.ts";
 import { aiAdds, execute, markers, reload, send } from "./undo-support.ts";
 
 /**
@@ -113,6 +113,8 @@ test("back to before the first turn takes back every turn from there, and does t
   await expect.poll(() => markers(page)).toEqual({ m1: "一", m2: "我改的", m9: "别的对话" });
 
   // On a phone.
+  // In the layout people begin with, which keeps room for the chat however narrow it gets.
+  await chooseLayout(page, "创作");
   await page.setViewportSize({ width: 390, height: 844 });
   await (await backOf(page, "第一轮加两个标记")).click();
   await expect(list(page).getByTestId("chat-back-row")).toHaveCount(2);
