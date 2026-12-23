@@ -18,6 +18,7 @@
 - `loop` 的取余也只在这两个文件里，变速、视频、声音、动图、场景共用一套：`mediaMapOf(state, clip)` 给出带 `loop` 的 `TimeMap`，`mediaAt` 就是取余后的时刻，接缝在哪些时刻是 `loopSeams`，能不能循环问 `canLoop`。图层和画的人不再各自循环，否则预览、导出、胶片会对不上。
 - `time.until` 是片段结尾在素材里的准确位置，凡是让结尾落到素材别处的命令（修剪、切开、滑移、改 offset）都要用 `withoutUntil` 去掉它，不然下次改速度会少几帧。
 - 改速度时关键帧、效果范围、差异、试改都在 `src/speed-edits.ts` 里换算，连带的片段怎么走在 `src/time-warp.ts`。
+- 定格（`src/freeze-edits.ts`）是一个速度 0 的普通片段：在那一刻切开，属性固定成 `sample` 出来的值。它的内容属性不能打关键帧（`frozen-content`），外面的动画可以。
 - 段落、轨道、片段在一条时间轴里共用一套 ID，新建它们的命令按整条时间轴查重。
 - 时间轴有多长只问 `src/model.ts` 的 `placedSections`、`timelineLength`，不读 `Section.duration`：最后一段可以没写时长，那就到最后一个片段的结尾为止（新项目就是这样），空时间轴的长度是 0。
 

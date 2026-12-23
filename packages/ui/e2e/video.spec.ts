@@ -1520,11 +1520,16 @@ test.describe("a video of what this editor does not do yet", () => {
   test("stops first and says where, and goes on only when people say so", async ({ page }) => {
     const pitched = {
       id: "tone",
-      name: "加效果的音",
+      name: "变速的音",
       start: "0",
       duration: "2",
       source: { kind: "audio", media: { asset: "tone" } },
-      effects: [{ id: "fx", type: "someone.space" }],
+      time: {
+        speed: [
+          { at: "0", speed: 1 },
+          { at: "2", speed: 0.5 },
+        ],
+      },
     };
     await open(
       page,
@@ -1541,15 +1546,15 @@ test.describe("a video of what this editor does not do yet", () => {
     // The innermost line: the group of the problems without a file holds it too.
     const listed = content(page, "problems")
       .getByRole("listitem")
-      .filter({ hasText: "声音效果" })
+      .filter({ hasText: "速度中途变化" })
       .last();
-    await expect(listed).toContainText("片段上有 1 个声音效果这一版的编辑器认不出");
+    await expect(listed).toContainText("速度中途变化这一版还没做好");
     await expect(listed).toContainText("成片会不同");
-    await expect(listed).toContainText("加效果的音");
+    await expect(listed).toContainText("变速的音");
 
     // The dialog has it in a line, which goes to where it is.
     await openExport(page);
-    await expect(dialog(page)).toContainText("加效果的音：片段上有 1 个声音效果这一版的编辑器认不出");
+    await expect(dialog(page)).toContainText("变速的音：速度中途变化这一版还没做好");
     await dialog(page).getByRole("button", { name: "去看看" }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(exportStatus(page)).toBeHidden();
@@ -1562,7 +1567,7 @@ test.describe("a video of what this editor does not do yet", () => {
     expect((await factsOf(file)).frames).toBe(60);
     const selected = content(page, "timeline").getByRole("option", { selected: true });
     await expect(selected).toHaveCount(1);
-    await expect(selected).toHaveAttribute("aria-label", /^加效果的音，/);
+    await expect(selected).toHaveAttribute("aria-label", /^变速的音，/);
   });
 
   test("goes as before where the project has nothing of that", async ({ page }) => {

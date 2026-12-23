@@ -55,14 +55,9 @@ function differs(value: PropertyValue | undefined, fallback: number | boolean): 
   return value !== fallback;
 }
 
-/** What of the speed of a clip cannot be set or drawn yet: all but one speed forwards. */
-function timeNotDone(clip: ClipState): "reverse" | "freeze" | "curve" | undefined {
-  const time = timeOf(clip);
-  if (!time) return undefined;
-  if (typeof time.speed !== "number") return "curve";
-  if (time.speed === 0) return "freeze";
-  return time.reverse ? "reverse" : undefined;
-}
+/** What of the speed of a clip cannot be set yet: one that changes on the way. */
+const timeNotDone = (clip: ClipState): "curve" | undefined =>
+  Array.isArray(timeOf(clip)?.speed) ? "curve" : undefined;
 
 /** Whether a clip is to start over and nobody can tell where: what it is has no known length. */
 const loopsNowhere = (state: ProjectState, clip: ClipState): boolean =>

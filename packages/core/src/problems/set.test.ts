@@ -21,7 +21,16 @@ describe("the id of a problem", () => {
       stateOf({
         tracks: [
           video([color("idea", { draft: true })]),
-          audio([tone("t", { time: { speed: 1, reverse: true, zero: "1" } })]),
+          audio([
+            tone("t", {
+              time: {
+                speed: [
+                  { at: "0", speed: 1 },
+                  { at: "2", speed: 4 },
+                ],
+              },
+            }),
+          ]),
         ],
         assets: TONE,
       });

@@ -385,8 +385,8 @@ function applyPlan(
       return formatTime(multiply(parseTime(value), ratio));
     });
     // As in `planOf`: each goes by the start that it was made for.
-    const convertFrom = (span: Span) =>
-      isSpan(span, own) ? convert : convertFor(plan, span.from, offsetOn(span, from, to), keep);
+    const convertFrom = (shown: Span) =>
+      isSpan(shown, own) ? convert : convertFor(plan, shown.from, offsetOn(shown, from, to), keep);
     for (const [name, value] of Object.entries(changes.properties ?? {})) {
       const converted = {
         value: convertFrom(spans.value)(name, value.value),

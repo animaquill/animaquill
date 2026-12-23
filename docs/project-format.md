@@ -243,7 +243,7 @@ assets/                            素材文件
 
 会动的图片不循环时，放完停在最后一帧，片段拉多长都行。
 
-手写的文件只写 `speed` 就够了：`zero` 不写时，`offset` 处的素材时间是 `speed × offset`。这一版恒定的正放已经做完；倒放、定格和速度点能打开，也按上面算，但还没有验收，列入问题（`unsupported-time`）。
+手写的文件只写 `speed` 就够了：`zero` 不写时，`offset` 处的素材时间是 `speed × offset`。恒定的速度、倒放和定格都已经做完；速度点能打开，也按上面算，但还没有验收，列入问题（`unsupported-time`）。
 
 ### 循环
 
@@ -958,7 +958,7 @@ k = 1080 / min(format.width, format.height)
 - `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
 - 文字和字幕预览里不显示，导出的视频里也没有（`unsupported-caption-display`，一条轨道一条）。
 - 轨道上的 `audio.pitch`、`audio.preservePitch` 不生效（`unsupported-audio-property`），要写在片段上。
-- 片段的 `time` 里倒放、定格和速度点还没有验收（`unsupported-time`）。
+- 片段的 `time` 里的速度点还没有验收（`unsupported-time`）。
 - `loop` 的素材不知道多长（`unsupported-loop`），就不会从头再放；`draft` 的片段照常显示和导出（`unsupported-draft`）。
 
 关键帧里写了用不上的东西时也列入问题，项目照常打开：`preset` 的名字不在表里，或者预设、弹簧的参数不合格，那一段按线性算（`unknown-ease-preset`、`ease-params-invalid`，导出前的确认里和别的做不到的列在一起，可以仍然导出）；`noise` 加在颜色、开关这类不能抖动的值上，不起作用（`noise-not-applicable`）。

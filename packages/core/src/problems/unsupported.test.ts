@@ -143,12 +143,8 @@ describe("what this editor does not do yet", () => {
         tracks: [video([clip("film", { kind: "video", media: { asset: "film" } }, { time })])],
       });
     expect(film({ speed: 2 })).toEqual([]);
-    expect(film({ speed: 0, zero: "1" })).toEqual([
-      'unsupported-time film {"what":"freeze"} picture',
-    ]);
-    expect(film({ speed: 1, reverse: true, zero: "4" })).toEqual([
-      'unsupported-time film {"what":"reverse"} picture',
-    ]);
+    expect(film({ speed: 0, zero: "1" })).toEqual([]);
+    expect(film({ speed: 1, reverse: true, zero: "4" })).toEqual([]);
     const speed = [
       { at: "0", speed: 1 },
       { at: "2", speed: 4 },

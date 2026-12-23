@@ -432,7 +432,7 @@ describe("a clip that plays backwards", () => {
       {},
     );
   const keysOf = (project: ReturnType<typeof open>, path: string) =>
-    (project.main().clips["c"]!.properties?.[path] as { keys: object[] }).keys;
+    (project.main().clips["c"]!.properties![path] as { keys: object[] }).keys;
 
   it("shows the same from its end on, with what is inside of it turned around", () => {
     const keys = [
