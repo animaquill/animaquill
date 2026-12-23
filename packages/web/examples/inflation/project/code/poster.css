@@ -1,0 +1,25 @@
+/* 大字海报：颜色、字体、尺寸。--p 是 1080 宽时的一个像素。 */
+:root {
+  --p: calc(100vw / 1080);
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  font-family: "得意黑", "Noto Sans SC", sans-serif;
+}
+.at {
+  position: absolute;
+  margin: 0;
+  white-space: pre;
+  line-height: 1.02;
+}
+svg.art {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}

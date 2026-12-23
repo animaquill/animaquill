@@ -1,0 +1,896 @@
+{
+  "name": "正片",
+  "sections": [
+    {
+      "id": "sec_hook",
+      "name": "钱在变小",
+      "duration": "3"
+    },
+    {
+      "id": "sec_bowls",
+      "name": "买到的变少",
+      "duration": "5"
+    },
+    {
+      "id": "sec_coins",
+      "name": "为什么",
+      "duration": "4"
+    },
+    {
+      "id": "sec_double",
+      "name": "涨一倍要多久",
+      "duration": "7"
+    },
+    {
+      "id": "sec_speed",
+      "name": "是坏事吗",
+      "duration": "6"
+    },
+    {
+      "id": "sec_ending",
+      "name": "一句话记住",
+      "duration": "5"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_video",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "hook",
+          "name": "钱在变小",
+          "start": "0",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "hook"
+          }
+        },
+        {
+          "id": "bowls",
+          "name": "10 碗变 5 碗",
+          "start": "3",
+          "duration": "5",
+          "source": {
+            "kind": "scene",
+            "scene": "bowls"
+          }
+        },
+        {
+          "id": "coins",
+          "name": "钱多了，东西没多",
+          "start": "8",
+          "duration": "4",
+          "source": {
+            "kind": "scene",
+            "scene": "coins"
+          }
+        },
+        {
+          "id": "double",
+          "name": "3% 滚 24 年",
+          "start": "12",
+          "duration": "7",
+          "source": {
+            "kind": "scene",
+            "scene": "double"
+          }
+        },
+        {
+          "id": "speed",
+          "name": "慢慢涨和涨太快",
+          "start": "19",
+          "duration": "6",
+          "source": {
+            "kind": "scene",
+            "scene": "speed"
+          }
+        },
+        {
+          "id": "ending",
+          "name": "收尾",
+          "start": "25",
+          "duration": "5",
+          "source": {
+            "kind": "scene",
+            "scene": "ending"
+          }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_bowls",
+          "from": "hook",
+          "to": "bowls",
+          "type": "push",
+          "duration": "0.4",
+          "values": {
+            "direction": "up"
+          }
+        },
+        {
+          "id": "join_coins",
+          "from": "bowls",
+          "to": "coins",
+          "type": "push",
+          "duration": "0.4",
+          "values": {
+            "direction": "up"
+          }
+        },
+        {
+          "id": "join_double",
+          "from": "coins",
+          "to": "double",
+          "type": "push",
+          "duration": "0.4",
+          "values": {
+            "direction": "up"
+          }
+        },
+        {
+          "id": "join_speed",
+          "from": "double",
+          "to": "speed",
+          "type": "push",
+          "duration": "0.4",
+          "values": {
+            "direction": "up"
+          }
+        },
+        {
+          "id": "join_ending",
+          "from": "speed",
+          "to": "ending",
+          "type": "push",
+          "duration": "0.4",
+          "values": {
+            "direction": "up"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_music",
+      "name": "音乐",
+      "kind": "audio",
+      "role": "music",
+      "clips": [
+        {
+          "id": "music",
+          "name": "明亮的配乐",
+          "start": "0",
+          "duration": "30",
+          "source": {
+            "kind": "sound",
+            "sound": "music"
+          },
+          "properties": {
+            "audio.volume": -3
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_fx1",
+      "name": "音效 1",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_1",
+          "name": "缩一次",
+          "start": "1",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_2",
+          "name": "再缩一次",
+          "start": "45/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_3",
+          "name": "又缩一次",
+          "start": "2",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_4",
+          "name": "换到面碗",
+          "start": "78/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "转场呼啸",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_7",
+          "name": "第 3 碗",
+          "start": "105/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_8",
+          "name": "第 4 碗",
+          "start": "109/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_9",
+          "name": "第 5 碗",
+          "start": "112/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_10",
+          "name": "第 6 碗",
+          "start": "116/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_11",
+          "name": "第 7 碗",
+          "start": "4",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_12",
+          "name": "第 8 碗",
+          "start": "124/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_13",
+          "name": "第 9 碗",
+          "start": "128/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_14",
+          "name": "第 10 碗",
+          "start": "131/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_15",
+          "name": "掉了五碗",
+          "start": "183/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_16",
+          "name": "换到硬币",
+          "start": "228/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "转场呼啸",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_17",
+          "name": "硬币第 1 层",
+          "start": "256/30",
+          "duration": "8/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_18",
+          "name": "硬币第 2 层",
+          "start": "265/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_19",
+          "name": "硬币第 3 层",
+          "start": "274/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_20",
+          "name": "硬币第 4 层",
+          "start": "283/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_21",
+          "name": "硬币第 5 层",
+          "start": "291/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_22",
+          "name": "硬币第 6 层",
+          "start": "10",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_23",
+          "name": "硬币第 7 层",
+          "start": "309/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_24",
+          "name": "硬币第 8 层",
+          "start": "317/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_25",
+          "name": "硬币第 9 层",
+          "start": "326/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_26",
+          "name": "换到翻倍",
+          "start": "348/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "转场呼啸",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_27",
+          "name": "价钱往上滚",
+          "start": "429/30",
+          "duration": "51/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "上升",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_28",
+          "name": "落在 20 上",
+          "start": "16",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_30",
+          "name": "换到对比",
+          "start": "558/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "转场呼啸",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_31",
+          "name": "冲上去之前",
+          "start": "588/30",
+          "duration": "42/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "上升",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_32",
+          "name": "冲出画面",
+          "start": "642/30",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "落地",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_33",
+          "name": "换到收尾",
+          "start": "738/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "转场呼啸",
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_34",
+          "name": "最后一句",
+          "start": "782/30",
+          "duration": "47/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "叮",
+            "audio.volume": -4
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_fx2",
+      "name": "音效 2",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_5",
+          "name": "第 1 碗",
+          "start": "98/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_6",
+          "name": "第 2 碗",
+          "start": "101/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "弹出",
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_29",
+          "name": "翻倍",
+          "start": "488/30",
+          "duration": "35/30",
+          "source": {
+            "kind": "sound",
+            "sound": "effects"
+          },
+          "properties": {
+            "param.kind": "闪光",
+            "audio.volume": -4
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_captions",
+      "name": "字幕",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "cap_1",
+          "start": "1.1",
+          "duration": "1.8",
+          "source": {
+            "kind": "text",
+            "text": "存着不动，也会变少",
+            "words": [
+              {
+                "text": "存着",
+                "time": "0.0"
+              },
+              {
+                "text": "不动，",
+                "time": "0.29"
+              },
+              {
+                "text": "也会",
+                "time": "0.72"
+              },
+              {
+                "text": "变少",
+                "time": "1.01"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cap_2",
+          "start": "3.2",
+          "duration": "2.5",
+          "source": {
+            "kind": "text",
+            "text": "一碗面 10 元",
+            "words": [
+              {
+                "text": "一碗",
+                "time": "0.0"
+              },
+              {
+                "text": "面",
+                "time": "0.5"
+              },
+              {
+                "text": "10 元",
+                "time": "0.75"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cap_3",
+          "start": "5.9",
+          "duration": "2.0",
+          "source": {
+            "kind": "text",
+            "text": "一碗面涨到 20 元",
+            "words": [
+              {
+                "text": "一碗",
+                "time": "0.0"
+              },
+              {
+                "text": "面",
+                "time": "0.3"
+              },
+              {
+                "text": "涨到",
+                "time": "0.45"
+              },
+              {
+                "text": "20 元",
+                "time": "0.75"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cap_4",
+          "start": "8.2",
+          "duration": "1.6",
+          "source": {
+            "kind": "text",
+            "text": "抢同样多的东西，价格就上去了",
+            "words": [
+              {
+                "text": "抢",
+                "time": "0.0"
+              },
+              {
+                "text": "同样多的",
+                "time": "0.08"
+              },
+              {
+                "text": "东西，",
+                "time": "0.39"
+              },
+              {
+                "text": "价格",
+                "time": "0.63"
+              },
+              {
+                "text": "就",
+                "time": "0.79"
+              },
+              {
+                "text": "上去了",
+                "time": "0.86"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cap_5",
+          "start": "12.3",
+          "duration": "3.5",
+          "source": {
+            "kind": "text",
+            "text": "看着不多，一年一年往上滚",
+            "words": [
+              {
+                "text": "看着",
+                "time": "0.0"
+              },
+              {
+                "text": "不多，",
+                "time": "0.37"
+              },
+              {
+                "text": "一年一年",
+                "time": "0.92"
+              },
+              {
+                "text": "往上",
+                "time": "1.65"
+              },
+              {
+                "text": "滚",
+                "time": "2.02"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cap_6",
+          "start": "19.2",
+          "duration": "2.2",
+          "source": {
+            "kind": "text",
+            "text": "很多央行把目标定在 2% 左右",
+            "words": [
+              {
+                "text": "很多",
+                "time": "0.0"
+              },
+              {
+                "text": "央行",
+                "time": "0.23"
+              },
+              {
+                "text": "把目标",
+                "time": "0.45"
+              },
+              {
+                "text": "定在",
+                "time": "0.79"
+              },
+              {
+                "text": "2% 左右",
+                "time": "1.02"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cap_7",
+          "start": "21.7",
+          "duration": "3.1",
+          "source": {
+            "kind": "text",
+            "text": "东西一天一个价，日子就难过了",
+            "words": [
+              {
+                "text": "东西",
+                "time": "0.0"
+              },
+              {
+                "text": "一天",
+                "time": "0.31"
+              },
+              {
+                "text": "一个价，",
+                "time": "0.63"
+              },
+              {
+                "text": "日子",
+                "time": "1.26"
+              },
+              {
+                "text": "就",
+                "time": "1.57"
+              },
+              {
+                "text": "难过了",
+                "time": "1.73"
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "得意黑",
+        "text.size": 74,
+        "text.color": "#ffffff",
+        "text.spoken.color": "#f8cc30",
+        "text.background.color": "#191614",
+        "text.background.padding": 22,
+        "text.background.radius": 0,
+        "text.place": "bottom",
+        "transform.y": -70
+      }
+    }
+  ]
+}

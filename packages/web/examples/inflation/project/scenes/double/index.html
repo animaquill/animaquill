@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/poster.css" />
+    <style>
+      html {
+        background: var(--red);
+        color: var(--cream);
+      }
+      #flood {
+        position: absolute;
+        inset: auto 0 0;
+        height: 100vh;
+        background: var(--ink);
+        transform-origin: 0 100%;
+      }
+      #all {
+        position: absolute;
+        inset: 0;
+      }
+      #head {
+        left: calc(66 * var(--p));
+        top: calc(236 * var(--p));
+        font-size: calc(206 * var(--p));
+      }
+      #digits {
+        left: 0;
+        right: 0;
+        top: calc(478 * var(--p));
+        height: calc(700 * var(--p));
+        display: flex;
+        justify-content: center;
+        font-size: calc(800 * var(--p));
+        line-height: calc(700 * var(--p));
+        overflow: hidden;
+        color: var(--yellow);
+      }
+      #digits div {
+        position: relative;
+        width: calc(415 * var(--p));
+      }
+      #digits span {
+        position: absolute;
+        inset: 0;
+        text-align: center;
+      }
+      #unit {
+        left: calc(70 * var(--p));
+        top: calc(1190 * var(--p));
+        font-size: calc(120 * var(--p));
+      }
+      #year {
+        right: calc(70 * var(--p));
+        top: calc(1190 * var(--p));
+        font-size: calc(120 * var(--p));
+      }
+      #badge {
+        right: calc(60 * var(--p));
+        top: calc(1350 * var(--p));
+        white-space: nowrap;
+        padding: calc(18 * var(--p)) calc(48 * var(--p)) calc(28 * var(--p));
+        font-size: calc(230 * var(--p));
+        background: var(--red);
+        color: var(--cream);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="flood"></div>
+    <div id="all">
+      <h2 class="at" id="head"></h2>
+      <p class="at" id="digits"></p>
+      <p class="at" id="unit"></p>
+      <p class="at" id="year"></p>
+    </div>
+    <p class="at" id="badge"></p>
+    <script type="module" src="move.js"></script>
+  </body>
+</html>

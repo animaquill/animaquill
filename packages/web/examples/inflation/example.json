@@ -1,0 +1,10 @@
+{
+  "kind": "example",
+  "name": "三十秒讲清通货膨胀",
+  "order": 2,
+  "seconds": 30,
+  "width": 1080,
+  "height": 1920,
+  "cover": "cover.webp",
+  "preview": "preview.webm"
+}
