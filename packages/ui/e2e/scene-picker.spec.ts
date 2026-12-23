@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { clips, panel as properties } from "./property-helpers.ts";
-import { sceneFrames } from "./scene-support.ts";
+import { needsPlainStage, reopenForScenes, sceneFrames } from "./scene-support.ts";
 import {
   content,
   expect,
@@ -17,6 +17,8 @@ import { execute } from "./undo-support.ts";
  * without a stop, dragging one to the timeline, the templates among what comes with the editor, and
  * giving a clip another look.
  */
+
+needsPlainStage();
 
 /** A parameter with words, in the properties. */
 const words = (page: Page, name: string) =>
@@ -55,6 +57,7 @@ const said = (page: Page, selector: string) =>
 test("from nothing to a title with people's own words, with only the keyboard", async ({
   page,
 }) => {
+  await reopenForScenes(page);
   await open(page);
   // The first one is ready, and moves.
   await expect(chosen(page)).toHaveAccessibleName("标题开场");
@@ -114,6 +117,7 @@ test("a template brings only the font of its theme, and another theme brings its
   problems: errors,
 }) => {
   test.setTimeout(120_000);
+  await reopenForScenes(page);
   const fonts = () =>
     page.evaluate(() => {
       const { assets } = (window as unknown as { aqState(): { assets?: object } }).aqState();
@@ -230,6 +234,7 @@ test("is searched, narrowed down and gone through with the keys", async ({ page 
 });
 
 test("a blank one is a stage with a title to type", async ({ page }) => {
+  await reopenForScenes(page);
   await open(page);
   await pickScene(page, "空白");
   await expect(clips(page).first()).toHaveAccessibleName(/场景 1/);
@@ -300,6 +305,7 @@ test.describe("another look for a clip", () => {
   };
 
   test("keeps the words and the theme people chose, in one step", async ({ page }) => {
+    await reopenForScenes(page);
     await open(page);
     await pickScene(page, "标题开场");
     await expect(words(page, "标题")).toBeFocused();

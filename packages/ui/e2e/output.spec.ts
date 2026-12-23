@@ -4,7 +4,15 @@ import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Download, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
-import { chooseFolder, content, expect, importFolder, tab, test } from "./scene-support.ts";
+import {
+  canCapture,
+  chooseFolder,
+  content,
+  expect,
+  importFolder,
+  tab,
+  test,
+} from "./scene-support.ts";
 
 /**
  * Exporting as people do it the first time: the button of the title bar, one more press, and there
@@ -385,6 +393,7 @@ test("a scene whose code fails is no video without problems, wherever people loo
   page,
   problems,
 }) => {
+  test.skip(!canCapture, "needs a browser that can capture");
   test.setTimeout(180_000);
   await importFolder(page, projectFolder(3, { scene: FAILING }));
   // The preview only showed the first frame, where all is well: the dialog finds out by itself.

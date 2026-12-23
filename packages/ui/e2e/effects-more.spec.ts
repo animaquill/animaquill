@@ -1,5 +1,6 @@
 import type { Download, Locator, Page } from "@playwright/test";
 import { importClips } from "./project-files.ts";
+import { canCapture } from "./scene-support.ts";
 import { content, expect, findCompositor, showTab, test } from "./support.ts";
 
 /**
@@ -118,6 +119,7 @@ const color = (value: string) => ({ kind: "color", color: value });
 test("an exported frame is the preview, with a scene, mixed, cut and with many of them", async ({
   page,
 }) => {
+  test.skip(!canCapture, "needs a browser that can capture");
   const effects = [
     { id: "k", type: "crop" },
     { id: "t", type: "tones" },

@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 import {
+  canCapture,
   colorAt,
   goTo,
   importFolder,
-  needsPlainStage,
   openForScenes,
   projectFolder,
 } from "./scene-support.ts";
@@ -12,7 +12,8 @@ import { content, expect, test } from "./support.ts";
 /** The pictures of scenes on the timeline, and what they must not cost. */
 
 test.use({ withProject: false });
-needsPlainStage();
+// Pictures of scenes are captured ones: as normal pages they are only shown.
+test.skip(!canCapture, "needs a browser that can capture");
 
 const card = (color: string) => ({
   "index.html": `<!doctype html><style>html,body{margin:0;height:100%;background:${color}}</style>`,

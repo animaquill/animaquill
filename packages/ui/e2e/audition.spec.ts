@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { reopenForScenes } from "./scene-support.ts";
 import { content, expect, newAsset, resourcesIn, showTab, test } from "./support.ts";
 
 /** Seeing and hearing what a project has before it is used, and bringing files in. */
@@ -231,6 +232,7 @@ async function wordsInDetails(page: Page): Promise<string> {
 }
 
 test("the details show a scene as it is once its code changed", async ({ page }) => {
+  await reopenForScenes(page);
   await newAsset(page, "场景");
   await item(page, "场景 1").click({ modifiers: ["ControlOrMeta"] });
   await expect(details(page).locator("iframe[data-shown]")).toBeVisible();
