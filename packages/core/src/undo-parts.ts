@@ -87,6 +87,9 @@ interface Group {
 type PlaceField = "track" | "start" | "duration";
 const PLACE_FIELDS: ReadonlySet<string> = new Set<PlaceField>(["track", "start", "duration"]);
 
+const inOrder = <T extends PartsEntry>(entries: readonly T[]): readonly T[] =>
+  entries.toSorted((a, b) => a.made - b.made || a.serial - b.serial);
+
 /** What decides whether the transitions of a clip fit in it. */
 const EDGE_FIELDS = ["enter", "exit", "duration"] as const;
 
@@ -280,20 +283,136 @@ function fittedBefore(entries: readonly PartsEntry[]): ReadonlySet<string> {
   return fitted;
 }
 
+/** A step on its way back, and which others belong to the same change of the timeline. */
+interface GoingBack {
+  readonly step: Step;
+  readonly unit: string | number;
+}
+
+/** The steps of these entries, in the order they go back: the last one first. */
+const backwards = (entries: readonly PartsEntry[]): readonly GoingBack[] =>
+  entries
+    .flatMap(({ steps, parts }, entry) =>
+      steps.map((step, at) => {
+        const unit = parts?.[at] ?? 0;
+        return { step, unit: unit === FOLLOWS ? `${entry} ${at} follows` : `${entry} ${unit}` };
+      }),
+    )
+    .toReversed();
+
+/** What of these changes is still how long a timeline is: nobody else said so since. */
+function lengthsStanding(
+  entries: readonly PartsEntry[],
+  timeline: string,
+  written: Written,
+): readonly GoingBack[] {
+  const writes = new WriteTree(written);
+  return backwards(entries).filter(({ step: { patch, replaced, left } }) => {
+    if (patch.path[1] !== timeline || !isSection(patch.path)) return false;
+    if (!sameWrites(writes.at(patch.path), left)) return false;
+    writes.put(patch.path, replaced);
+    return true;
+  });
+}
+
+type Sections = Readonly<Record<string, unknown>>;
+
+/** The sections of a timeline once a step went, the same object where it is about something else. */
+function sectionsWithout(sections: Sections, timeline: string, { patch, inverse }: Step): Sections {
+  const [, on, , item = "", field] = patch.path;
+  if (on !== timeline || !isSection(patch.path)) return sections;
+  const back = inverse.op === "delete" ? undefined : inverse.value;
+  if (field !== undefined) {
+    const known = entryOf(sections, item);
+    return known ? { ...sections, [item]: { ...known, [field]: back } } : sections;
+  }
+  if (back !== undefined) return { ...sections, [item]: back };
+  const { [item]: _gone, ...others } = sections;
+  return others;
+}
+
+/**
+ * How long a timeline can be at most by what one origin did to it: with each of its sections as long
+ * as it ever is while these steps go, each list on its own from how the timeline is now. Sections
+ * that one change wrote together, as a cut does, count together. The origin can have done all of it
+ * in another order than it goes back, so how long the whole of it is on the way does not say it.
+ * Nothing where the timeline ends with its last clip on the way: then whatever is on it fits.
+ */
+function longestOf(
+  now: TimelineState,
+  timeline: string,
+  walks: readonly (readonly GoingBack[])[],
+): Rational | undefined {
+  const own = walks.map((steps) =>
+    steps.filter(({ step: { patch } }) => patch.path[1] === timeline && isSection(patch.path)),
+  );
+  const sectionOf = ({ step }: GoingBack) => step.patch.path[3] as string;
+  const ids = [...new Set([...Object.keys(now.sections), ...own.flat().map(sectionOf)])];
+  const at = new Map(ids.map((id, index) => [id, index]));
+  const together = new Together(ids.length);
+  for (const steps of own) {
+    steps.forEach((step, index) => {
+      const before = steps[index - 1];
+      if (before?.unit !== step.unit) return;
+      together.join(at.get(sectionOf(before)) as number, at.get(sectionOf(step)) as number);
+    });
+  }
+  const longest = new Map<number, Rational>();
+  for (const steps of own) {
+    let sections: Sections = now.sections;
+    for (let index = 0; index <= steps.length; index++) {
+      const next = steps[index];
+      // Between two steps of one change it is no length that it ever had.
+      if (index === 0 || next?.unit !== steps[index - 1]?.unit) {
+        const then = { ...now, sections: sections as TimelineState["sections"] };
+        if (followsContent(then)) return undefined;
+        const lengths = new Map<number, Rational>();
+        for (const [id, section] of Object.entries(then.sections)) {
+          const group = together.of(at.get(id) as number);
+          const length = lengthOf({ ...then, sections: { [id]: section }, clips: {} }) ?? ZERO;
+          lengths.set(group, add(lengths.get(group) ?? ZERO, length));
+        }
+        for (const [group, length] of lengths) {
+          longest.set(group, later(longest.get(group) ?? ZERO, length));
+        }
+      }
+      if (next) sections = sectionsWithout(sections, timeline, next.step);
+    }
+  }
+  return [...longest.values()].reduce(add, ZERO);
+}
+
 /**
  * Which of these steps would put clips past the end that people gave the timeline since, where they
- * had room when they were taken back. What one command did stays together, so the clips that would
+ * had room when they were taken back. Where the changes themselves made it too short, now or in what
+ * the same origin did (`own`) before, that is how they left it, and the clips go there. What one command did stays together, so the clips that would
  * have made way for one that stays do not move either.
  */
 export function stepsPastEnd(
   entries: readonly PartsEntry[],
   back: ReadonlySet<Step>,
-  after: ProjectState,
+  { before, after }: { readonly before: ProjectState; readonly after: ProjectState },
+  own: readonly PartsEntry[],
+  written: Written,
 ): readonly Step[] {
   const past = new Set<string>();
+  const rooms = new Map<string, (end: Rational) => boolean>();
+  const roomOn = (id: string) => {
+    const known = rooms.get(id);
+    if (known) return known;
+    const now = entryOf(before.timelines, id);
+    const going = backwards(entries).filter(({ step }) => back.has(step));
+    const longest = now && longestOf(now, id, [lengthsStanding(own, id, written), going]);
+    const hasRoom = (end: Rational) => !longest || compare(longest, end) >= 0;
+    rooms.set(id, hasRoom);
+    return hasRoom;
+  };
   for (const key of fittedBefore(entries)) {
     const [, timeline = "", , id = ""] = key.split("\n");
-    if (isPastEnd(entryOf(after.timelines, timeline), id)) past.add(key);
+    const now = entryOf(after.timelines, timeline);
+    if (!now || !isPastEnd(now, id)) continue;
+    const place = placeOfClip(entryOf(now.clips, id));
+    if (place && !roomOn(timeline)(place.to)) past.add(key);
   }
   if (past.size === 0) return [];
   return entries.flatMap(({ steps, parts }) => {
@@ -384,10 +503,23 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
   readonly #at = new Map<string, number[]>();
   readonly #places = new Map<number, ReadonlyMap<string, BackPlace>>();
   readonly #fitted: ReadonlySet<string>;
+  /** Which steps belong to one change, see `GoingBack`. */
+  readonly #units: readonly number[];
+  readonly #own: readonly PartsEntry[];
+  readonly #written: Written;
+  readonly #ownLengths = new Map<string, readonly GoingBack[]>();
 
-  constructor(entries: readonly T[], state: ProjectState, written: Written) {
+  /** `own` is what else the same origin did that is there now, where these were taken back. */
+  constructor(
+    entries: readonly T[],
+    state: ProjectState,
+    written: Written,
+    own: readonly PartsEntry[] = [],
+  ) {
     this.#state = state;
-    this.entries = entries.toSorted((a, b) => a.made - b.made || a.serial - b.serial);
+    this.#own = inOrder(own);
+    this.#written = written;
+    this.entries = inOrder(entries);
     const steps: Step[] = [];
     const follows: boolean[] = [];
     const units: number[] = [];
@@ -405,6 +537,7 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
     this.steps = steps;
     this.#follows = follows;
     this.#fitted = fittedBefore(this.entries);
+    this.#units = units;
 
     const facts = steps.map(({ patch }) => factsOfPath(patch.path));
     this.#facts = facts;
@@ -587,15 +720,19 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
       const end = contentEnd(now);
       const room = this.#roomFor(timeline, length, end, new Set([...taken, ...more]), cannot);
       for (const part of room.parts) more.add(part);
+      const going = new Set([...taken, ...room.parts]);
+      const isOwnDoing = (to: Rational) =>
+        before !== undefined && this.#isOwnDoing(before, timeline, going, to);
       if (isDone && !followsContent(now)) {
         for (const [key, { timeline: on, clip, part }] of clips) {
           const place = on === timeline ? placeOfClip(entryOf(now.clips, clip)) : undefined;
-          if (place && this.#fitted.has(key) && compare(place.to, room.length) > 0) stuck.add(part);
+          if (!place || !this.#fitted.has(key) || compare(place.to, room.length) <= 0) continue;
+          if (!isOwnDoing(place.to)) stuck.add(part);
         }
       }
       const was = before && lengthOf(before);
       const wasShort = !before || !was || compare(contentEnd(before), was) > 0;
-      if (wasShort || compare(room.length, end) >= 0) continue;
+      if (wasShort || compare(room.length, end) >= 0 || isOwnDoing(end)) continue;
       for (const part of lengths.get(timeline) ?? []) stuck.add(part);
       if (!isDone || !room.wasMade) continue;
       for (const { timeline: on, clip, part } of clips.values()) {
@@ -1082,16 +1219,9 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
     timeline: string,
     steps: readonly number[],
   ): Rational | undefined {
-    const sections: Record<string, unknown> = { ...now.sections };
+    let sections: Sections = now.sections;
     for (const index of steps.toReversed()) {
-      const { patch, inverse } = this.steps[index] as Step;
-      const [, on, , item = "", field] = patch.path;
-      if (on !== timeline || !isSection(patch.path)) continue;
-      const back = inverse.op === "delete" ? undefined : inverse.value;
-      if (field === undefined) {
-        if (back === undefined) delete sections[item];
-        else sections[item] = back;
-      } else if (sections[item]) sections[item] = { ...sections[item], [field]: back };
+      sections = sectionsWithout(sections, timeline, this.steps[index] as Step);
     }
     const after = { ...now, sections: sections as TimelineState["sections"] };
     return followsContent(after) ? undefined : lengthOf(after);
@@ -1143,7 +1273,8 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
   /**
    * The same for clips that had room when they were taken back, where nothing had to be made for
    * them: the timeline ended with its last clip, and people gave it a length since. Where this origin
-   * made it longer on purpose, that comes along.
+   * made it longer on purpose, that comes along, and where it made it shorter itself, nothing is in
+   * the way: that is how it left it.
    */
   #findNoRoom(): void {
     if (this.#fitted.size === 0) return;
@@ -1188,21 +1319,50 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
       // Room that was only made for clips comes by itself, see settle().
       const room = this.#roomFor(timeline, reached, end, gone, cannot);
       if (compare(room.length, end) >= 0) continue;
+      const going = new Set([...gone, ...room.parts]);
+      if (this.#isOwnDoing(now, timeline, going, end)) continue;
       let fits = false;
       for (const index of this.#sectionSteps(timeline).toReversed()) {
         const each = this.partOf[index] as number;
         if (gone.has(each)) continue;
         const closure = this.closure(each);
         if ([...closure].some((one) => cannot.has(one))) continue;
-        for (const one of closure) gone.add(one);
+        for (const one of closure) {
+          gone.add(one);
+          going.add(one);
+        }
         more.push(each);
         const next = length();
-        fits = !next || compare(next, end) >= 0;
+        fits = !next || compare(next, end) >= 0 || this.#isOwnDoing(now, timeline, going, end);
         if (fits) break;
       }
       if (!fits) return undefined;
     }
     return more;
+  }
+
+  /**
+   * Whether there is room up to `end` but for what this origin did itself: what it did that is there
+   * now, or these parts on their way.
+   */
+  #isOwnDoing(
+    now: TimelineState,
+    timeline: string,
+    gone: ReadonlySet<number>,
+    end: Rational,
+  ): boolean {
+    // Only of what was taken back can anybody say what else there is now.
+    if (this.#fitted.size === 0) return false;
+    let own = this.#ownLengths.get(timeline);
+    if (!own) {
+      own = lengthsStanding(this.#own, timeline, this.#written);
+      this.#ownLengths.set(timeline, own);
+    }
+    const going = this.#sectionSteps(timeline)
+      .filter((index) => gone.has(this.partOf[index] as number))
+      .map((index) => ({ step: this.steps[index] as Step, unit: this.#units[index] as number }));
+    const longest = longestOf(now, timeline, [own, going.toReversed()]);
+    return !longest || compare(longest, end) >= 0;
   }
 
   #sectionSteps(timeline: string): readonly number[] {
@@ -1213,7 +1373,9 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
 
   #isPastEnd(
     gone: ReadonlySet<number>,
-    roomOf: (timeline: string) => { reach: Rational; wasMade: boolean } | undefined,
+    roomOf: (
+      timeline: string,
+    ) => { length: Rational; reach: Rational; wasMade: boolean } | undefined,
     cannot: ReadonlySet<number>,
   ): boolean {
     const places = new Map<string, BackPlace>();
@@ -1234,11 +1396,13 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
         const { path } = (this.steps[index] as Step).patch;
         return path[1] === timeline && isSection(path);
       });
-      if (isSteady) return room.wasMade && compare(room.reach, end) < 0;
-      const length = this.#lengthAfter(now, timeline, steps);
+      const length = isSteady ? room.length : this.#lengthAfter(now, timeline, steps);
       if (!length) return false;
-      const own = this.#roomFor(timeline, length, end, gone, cannot);
-      return own.wasMade && compare(own.length, end) < 0;
+      const own = isSteady ? undefined : this.#roomFor(timeline, length, end, gone, cannot);
+      const { wasMade, reach } = own ? { wasMade: own.wasMade, reach: own.length } : room;
+      if (!wasMade || compare(reach, end) >= 0) return false;
+      const { parts } = own ?? this.#roomFor(timeline, length, end, gone, cannot);
+      return !this.#isOwnDoing(now, timeline, new Set([...gone, ...parts]), end);
     });
   }
 

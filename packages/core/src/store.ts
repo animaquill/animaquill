@@ -1462,10 +1462,11 @@ export class ProjectStore {
     const now = `${this.#revision}:${at}`;
     const known = this.#parts.get(origin);
     if (known?.at === now) return known;
-    const partsIn = (entries: readonly UndoEntry[]) =>
-      new UndoParts(entries, this.#state, this.#written);
-    const done = partsIn([...aside.done, ...log.done]);
-    const undone = partsIn([...aside.undone, ...log.undone]);
+    const partsIn = (entries: readonly UndoEntry[], own: readonly UndoEntry[] = []) =>
+      new UndoParts(entries, this.#state, this.#written, own);
+    const did = [...aside.done, ...log.done];
+    const done = partsIn(did);
+    const undone = partsIn([...aside.undone, ...log.undone], did);
     const first = done.list("done", 0);
     const value = {
       at: now,
@@ -2278,6 +2279,15 @@ export class ProjectStore {
     };
   }
 
+  /** What an origin did that was not taken back, in the order it was made. */
+  #didOf(origin: Origin): readonly UndoEntry[] {
+    const log = this.#undo.get(origin);
+    if (!log) return [];
+    return [...log.aside.done, ...log.done].toSorted(
+      (a, b) => a.made - b.made || a.serial - b.serial,
+    );
+  }
+
   #logOf(origin: Origin): UndoLog {
     let log = this.#undo.get(origin);
     if (!log) {
@@ -2370,7 +2380,13 @@ export class ProjectStore {
       const without =
         dangling.length > 0 || isPart || origin === USER
           ? dangling
-          : stepsPastEnd(entries, new Set(back), draft.state);
+          : stepsPastEnd(
+              entries,
+              new Set(back),
+              { before: state, after: draft.state },
+              this.#didOf(origin),
+              written,
+            );
       if (without.length === 0) {
         // What stays can be what the rest needs to be a valid document: then nothing goes back.
         const isPartly = back.length < steps.length;

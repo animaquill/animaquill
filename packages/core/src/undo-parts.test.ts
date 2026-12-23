@@ -508,6 +508,93 @@ describe("a timeline that got longer", () => {
     }
   });
 
+  describe("that the task made shorter itself", () => {
+    const whole = (store: ProjectStore) => {
+      const [section = ""] = Object.keys(main(store).sections);
+      return ["timelines", "main", "sections", section];
+    };
+    const setLength = (store: ProjectStore, duration: string): CommandCall => ({
+      type: "section.update",
+      params: { timeline: "main", section: whole(store).at(-1), duration },
+    });
+
+    /** The task moves e to 50–58, and cuts the timeline off at 40, or the other way round. */
+    function cutOff(isTogether = false) {
+      const store = open();
+      shorten(store, "100");
+      const calls = [move(["e", "50"]), setLength(store, "40")];
+      if (isTogether) run(store, AI, ...calls);
+      else for (const call of calls) run(store, AI, call);
+      return { store, end: store.getState() };
+    }
+
+    it.each([
+      ["in one batch", true],
+      ["one after the other", false],
+    ])("does everything again in any order, done %s", (_, isTogether) => {
+      for (const again of [(store: ProjectStore) => store, reopened]) {
+        for (const lengthFirst of [true, false]) {
+          const { store: first, end } = cutOff(isTogether);
+          const parts = [whole(first), clip("e")];
+          went(first.undoOriginPart(AI, parts[0] as PartSelection));
+          went(first.undoOriginPart(AI, parts[1] as PartSelection));
+          let store = again(first);
+          for (const part of lengthFirst ? parts : parts.toReversed()) {
+            went(store.redoOriginPart(AI, part as PartSelection));
+            store = again(store);
+          }
+          expect(store.getState()).toEqual(end);
+        }
+      }
+    });
+
+    /** All that was taken back, one thing after the other as it went. */
+    const everythingAgain = (store: ProjectStore) => {
+      while (store.canRedoOrigin(AI)) {
+        expect(store.redoOrigin(AI)).toMatchObject({ ok: true, kept: [] });
+      }
+    };
+
+    it.each([
+      ["the length", true],
+      ["the clip", false],
+    ])("does it again without choosing parts, after %s went first", (_, lengthFirst) => {
+      const { store, end } = cutOff();
+      const parts = [whole(store), clip("e")];
+      for (const part of lengthFirst ? parts : parts.toReversed()) {
+        went(store.undoOriginPart(AI, part as PartSelection));
+      }
+      everythingAgain(store);
+      expect(store.getState()).toEqual(end);
+    });
+
+    it("does it again where it got longer for a clip first", () => {
+      const store = open();
+      run(store, AI, add("x", "100", "10"));
+      run(store, AI, setLength(store, "40"));
+      const end = store.getState();
+      went(store.undoOriginPart(AI, whole(store)));
+      if (main(store).clips["x"]) went(store.undoOriginPart(AI, clip("x")));
+      expect(length(store)).toBe(28);
+      everythingAgain(store);
+      expect(store.getState()).toEqual(end);
+    });
+
+    it("still does nothing past the end that people gave it after that", () => {
+      const { store } = cutOff();
+      went(store.undoOriginPart(AI, whole(store)));
+      went(store.undoOriginPart(AI, clip("e")));
+      went(store.redoOriginPart(AI, whole(store)));
+      shorten(store, "45");
+      expect(store.redoOriginPart(AI, clip("e"))).toMatchObject({
+        ok: false,
+        error: { obstacle: "inUse" },
+      });
+      expect(store.redoOrigin(AI)).toMatchObject({ ok: false, error: { obstacle: "inUse" } });
+      expect(main(store).clips["e"]?.start).toBe("20");
+    });
+  });
+
   it("does not make way again for a clip that has no room", () => {
     const store = openFollowing();
     const clips = [{ clip: "c", start: "26" }];

@@ -222,7 +222,7 @@ const summary = (parts: readonly UndoPart[]) =>
     )
     .toSorted();
 
-describe.each(seeds(36))("one part at a time, seed %i", FUZZ, (seed) => {
+describe.each([...seeds(36), 60, 93])("one part at a time, seed %i", FUZZ, (seed) => {
   it("does what the list of parts says, leaves nothing broken, and comes back", () => {
     seedIds(seed);
     const random = randomFrom(seed);
