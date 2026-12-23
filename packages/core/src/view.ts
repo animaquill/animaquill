@@ -57,6 +57,14 @@ export interface Fitted {
   readonly matrix: Matrix;
 }
 
+/** The part of the world where texts go, by its edges: see `RenderLayer.base`. */
+export interface TextArea {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
 const defaultOf = (path: string) => BUILT_IN_PROPERTIES[path]?.default as number;
 
 const DEFAULTS = {
@@ -220,6 +228,41 @@ export function viewMatrix(
   return [a, b, -b, a, width / 2 - (a * x - b * y), height / 2 - (b * x + a * y)];
 }
 
+/** Where `transform.x` and `y` of a layer count from, and the anchor it has where it says none. */
+export interface Base extends Point {
+  readonly anchorX: number;
+  readonly anchorY: number;
+}
+
+const IN_THE_MIDDLE: Base = { x: 0, y: 0, anchorX: DEFAULTS.anchorX, anchorY: DEFAULTS.anchorY };
+
+/** Which point of its box a text goes by, by its place: the one nearest to the edge it is at. */
+export function anchorOfPlace(place: Value | undefined): Pick<Base, "anchorX" | "anchorY"> {
+  const said = typeof place === "string" ? place : "center";
+  return {
+    anchorX: said.endsWith("left") ? 0 : said.endsWith("right") ? 1 : 0.5,
+    anchorY: said.startsWith("top") ? 0 : said.startsWith("bottom") ? 1 : 0.5,
+  };
+}
+
+/**
+ * Where a layer is before it is moved. Most are in the middle of the picture. A text is where its
+ * place says (`text.place`), by the area for texts of the format, and grows away from there: one at
+ * the bottom gets a second line above the first.
+ */
+export function baseOf({ base, channels }: Pick<RenderLayer, "base" | "channels">): Base {
+  if (!base) return IN_THE_MIDDLE;
+  const channel = channels["text.place"];
+  const anchor = anchorOfPlace(channel?.kind === "still" ? channel.value : undefined);
+  return {
+    x: base.left + (base.right - base.left) * anchor.anchorX,
+    y: base.top + (base.bottom - base.top) * anchor.anchorY,
+    ...anchor,
+  };
+}
+
+const NOTHING: Size = { width: 0, height: 0 };
+
 /** A curve can run past zero on its way somewhere, and a box cannot. */
 const sizeAt = (channel: Channel | undefined, clock: number) =>
   channel && Math.max(numberAt(channel, clock, 0), 0);
@@ -229,14 +272,16 @@ const sizeAt = (channel: Channel | undefined, clock: number) =>
  * stays full size in every format, or with `fixed` it is as large as the media. A size in one
  * direction takes the other from the shape of the media. A plain color has no shape of its own.
  * With `stretch` each direction of a picture or a video is on its own: what is not written is as
- * large as the stage, as the media gets stretched to its box anyway.
+ * large as the stage, as the media gets stretched to its box anyway. The box of a text is as large
+ * as its layout, which knows of the width it has written, and nothing until that is known.
  */
 export function boxOf(
-  layer: Pick<RenderLayer, "fit" | "channels" | "offset" | "start">,
+  layer: Pick<RenderLayer, "fit" | "channels" | "offset" | "start" | "base">,
   time: number,
   natural: Size | undefined,
   stage: Size,
 ): Size {
+  if (layer.base) return natural ?? NOTHING;
   const clock = clockOf(layer, time);
   const width = sizeAt(layer.channels["transform.width"], clock);
   const height = sizeAt(layer.channels["transform.height"], clock);
@@ -256,7 +301,7 @@ export function boxOf(
 
 /** What puts a clip box in the world, at one moment. */
 export interface Transform {
-  /** Where the anchor is, in world units. */
+  /** Where the anchor is, in world units: also for a layer that counts from elsewhere, see `baseOf`. */
   readonly x: number;
   readonly y: number;
   /** Which point of the box the anchor is, as shares of it. */
@@ -269,16 +314,17 @@ export interface Transform {
 
 /** The transform of a layer at a moment on the timeline. */
 export function transformAt(
-  layer: Pick<RenderLayer, "channels" | "offset" | "start">,
+  layer: Pick<RenderLayer, "channels" | "offset" | "start" | "base">,
   time: number,
 ): Transform {
   const { channels } = layer;
   const clock = clockOf(layer, time);
+  const base = baseOf(layer);
   return {
-    x: numberAt(channels["transform.x"], clock, DEFAULTS.x),
-    y: numberAt(channels["transform.y"], clock, DEFAULTS.y),
-    anchorX: numberAt(channels["transform.anchorX"], clock, DEFAULTS.anchorX),
-    anchorY: numberAt(channels["transform.anchorY"], clock, DEFAULTS.anchorY),
+    x: base.x + numberAt(channels["transform.x"], clock, DEFAULTS.x),
+    y: base.y + numberAt(channels["transform.y"], clock, DEFAULTS.y),
+    anchorX: numberAt(channels["transform.anchorX"], clock, base.anchorX),
+    anchorY: numberAt(channels["transform.anchorY"], clock, base.anchorY),
     scale: numberAt(channels["transform.scale"], clock, DEFAULTS.scale),
     rotation: numberAt(channels["transform.rotation"], clock, DEFAULTS.rotation),
   };

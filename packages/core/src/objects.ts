@@ -49,7 +49,7 @@ import {
 import { sceneSourceOf } from "./scene-plan.ts";
 import { styledBy } from "./text/inherit.ts";
 import { textValue } from "./text/style.ts";
-import { boxOf, stageOf, type Size } from "./view.ts";
+import { anchorOfPlace, boxOf, stageOf, type Size } from "./view.ts";
 
 const WITH_A_PICTURE = new Set(["video", "image", "color"]);
 
@@ -397,10 +397,19 @@ function textWithout(
   time: number,
   version: Version | undefined,
   track: TrackState | undefined,
+  size: Size | undefined,
 ): Value | undefined {
+  // Its box goes along with what it says, which takes a browser to know.
+  if (spec.path === "transform.width") return size?.width;
   const own = effectiveProperties(clip, version);
   const look = styledBy(clip, track)?.properties;
   const clock = toSeconds(clipOffset(clip)) + time - toSeconds(clipStart(clip));
+  const anchor = entryOf(ANCHORS, spec.path);
+  const said = anchor && firstValue(entryOf(look, spec.path));
+  if (anchor && typeof said !== "number") {
+    const place = firstValue(entryOf(own, "text.place") ?? entryOf(look, "text.place"));
+    return anchorOfPlace(place)[anchor];
+  }
   return (
     textValue(spec.path, (path) => {
       // Only what another property goes by is the clip's own here: this one is what it is without.
@@ -411,6 +420,8 @@ function textWithout(
     }) ?? spec.default
   );
 }
+
+const ANCHORS = { "transform.anchorX": "anchorX", "transform.anchorY": "anchorY" } as const;
 
 const SIDES: Readonly<Record<string, keyof Size>> = {
   "transform.width": "width",
@@ -429,8 +440,10 @@ export function valueWithout(
   time: number,
   version?: Version,
   track?: TrackState,
+  /** Of the box of a text, from whoever can lay it out. */
+  size?: Size,
 ): Value | undefined {
-  if (clip.source.kind === "text") return textWithout(clip, spec, time, version, track);
+  if (clip.source.kind === "text") return textWithout(clip, spec, time, version, track, size);
   if (spec.default !== undefined) return spec.default;
   const side = entryOf(SIDES, spec.path);
   const format = formatOf(state, version);

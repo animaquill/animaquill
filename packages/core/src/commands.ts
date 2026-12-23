@@ -575,10 +575,8 @@ function checkTransitions(
     if (transition === undefined || sameTransition(current[edge], transition)) continue;
     const found = findTransition(transition, media, edge, source);
     if (found.kind === "missing") return fail("transition-missing", { why: found.why });
-    // Captions do not get drawn yet, and neither would what they come in and go out with.
-    if (kind === "caption" || !isSupported(found, media, edge, source)) {
-      const caption = kind === "caption" ? { caption: true } : {};
-      fail("transition-unsupported", { type: found.type, media, use: edge, ...caption });
+    if (!isSupported(found, media, edge, source)) {
+      fail("transition-unsupported", { type: found.type, media, use: edge });
     }
     checkValues(found.spec, found.type, transition.values);
   }

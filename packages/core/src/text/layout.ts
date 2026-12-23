@@ -1,3 +1,4 @@
+import { EMOJI_FONT, hasEmoji } from "@animaquill/fonts";
 import { breaksIn, unitsOf, wordsIn, type TextUnit } from "./breaks.ts";
 import type { TextLayoutStyle } from "./style.ts";
 
@@ -183,6 +184,16 @@ function paragraphsOf(
   const { font: family, size } = second ? style.second : style;
   const plain: TextFont = { family, size, weight, italic };
   const large: TextFont = emphasisScale === 1 ? plain : { ...plain, size: size * emphasisScale };
+  // Emoji have a font of their own. The same object for all of them, as `Ruler` goes by that.
+  const asEmoji = (font: TextFont): TextFont => ({ ...font, family: EMOJI_FONT.family });
+  let plainEmoji: TextFont | undefined;
+  let largeEmoji: TextFont | undefined;
+  const fontOf = (unit: string, emphasis: boolean): TextFont => {
+    if (!hasEmoji(unit)) return emphasis ? large : plain;
+    return emphasis && large !== plain
+      ? (largeEmoji ??= asEmoji(large))
+      : (plainEmoji ??= asEmoji(plain));
+  };
   const stressed = emphasized(text, content.emphasis);
   const spoken = second ? [] : spokenRanges(content);
   const paragraphs: Paragraph[] = [];
@@ -199,7 +210,7 @@ function paragraphsOf(
       const said = spoken[saying];
       return {
         ...unit,
-        font: emphasis ? large : plain,
+        font: fontOf(unit.text, emphasis),
         second,
         word: words[index] as number,
         emphasis,

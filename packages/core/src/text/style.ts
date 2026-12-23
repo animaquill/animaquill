@@ -4,11 +4,13 @@ import {
   TRANSPARENT,
   isAnimation,
   propertyValueProblem,
-  type Properties,
-  type PropertyValue,
-  type Value,
-} from "@animaquill/schema";
-import { entryOf } from "../model.ts";
+} from "@animaquill/schema/properties";
+import type { Properties, PropertyValue, Value } from "@animaquill/schema";
+import { sample, type Channel, type Channels } from "../curve.ts";
+
+/** The compositor has this file too, so it brings in nothing that is large, like `model.ts`. */
+const entryOf = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
+  record && Object.hasOwn(record, key) ? record[key] : undefined;
 
 /** What a property of a text goes by when nothing says it, as shares of another one of the text. */
 const DERIVED: Readonly<Record<string, { readonly of: string; readonly times?: number }>> = {
@@ -64,24 +66,17 @@ export interface TextLayoutStyle {
 const plainOf = (value: PropertyValue | undefined): Value | undefined =>
   value !== undefined && isAnimation(value) ? value.keys[0]?.value : value;
 
-/**
- * What the layout of a text goes by, out of its properties: those it was given by `inherited`. What
- * has keys counts by its first one, so that no line changes over time and the box stays: a text that
- * gets bolder keeps its lines. What is no value of its property counts as its default.
- */
-export function layoutStyleOf(properties: Properties): TextLayoutStyle {
-  const stored = (path: string) => {
-    const value = plainOf(entryOf(properties, path));
-    return value === undefined || propertyValueProblem(path, value) ? undefined : value;
-  };
+/** What is no value of its property counts as nothing said. */
+const valid = (path: string, value: Value | undefined): Value | undefined =>
+  value === undefined || propertyValueProblem(path, value) ? undefined : value;
+
+/** `shows` says whether a background shows at any moment. */
+function layoutStyleBy(
+  stored: (path: string) => Value | undefined,
+  shows: boolean,
+): TextLayoutStyle {
   const number = (path: string) => textValue(path, stored) as number;
   const font = (path: string) => (textValue(path, stored) ?? DEFAULT_FONT) as string;
-  const background = entryOf(properties, "text.background.color");
-  // A background that fades in has its room from the start, or the box would grow.
-  const shows =
-    background !== undefined && isAnimation(background)
-      ? background.keys.some(({ value }) => isVisibleColor(value))
-      : isVisibleColor(background);
   const width = stored("transform.width");
   return {
     font: font("text.font"),
@@ -99,5 +94,111 @@ export function layoutStyleOf(properties: Properties): TextLayoutStyle {
       gap: number("text.second.gap"),
     },
     ...(typeof width === "number" && width > 0 && { width }),
+  };
+}
+
+const BACKGROUND = "text.background.color";
+
+/**
+ * What the layout of a text goes by, out of its properties: those it was given by `inherited`. What
+ * has keys counts by its first one, so that no line changes over time and the box stays: a text that
+ * gets bolder keeps its lines. What is no value of its property counts as its default.
+ */
+export function layoutStyleOf(properties: Properties): TextLayoutStyle {
+  const background = entryOf(properties, BACKGROUND);
+  // A background that fades in has its room from the start, or the box would grow.
+  const shows =
+    background !== undefined && isAnimation(background)
+      ? background.keys.some(({ value }) => isVisibleColor(value))
+      : isVisibleColor(background);
+  return layoutStyleBy((path) => valid(path, plainOf(entryOf(properties, path))), shows);
+}
+
+const firstOf = (channel: Channel | undefined): Value | undefined =>
+  channel?.kind === "curve" ? channel.values[0] : channel?.value;
+
+/** The same out of the channels of a layer, for who draws it. */
+export function layoutStyleIn(channels: Channels): TextLayoutStyle {
+  const background = channels[BACKGROUND];
+  const shows =
+    background?.kind === "curve"
+      ? [...background.values].some((value) => isVisibleColor(value))
+      : isVisibleColor(background?.value);
+  return layoutStyleBy((path) => valid(path, firstOf(channels[path])), shows);
+}
+
+/** How a text looks at a moment, apart from its layout. Lengths are world units. */
+export interface TextLook {
+  readonly color: string;
+  readonly secondColor: string;
+  readonly emphasisColor: string;
+  /** Of what was already said, when it has a color of its own. */
+  readonly spokenColor?: string;
+  readonly stroke?: { readonly color: string; readonly width: number };
+  readonly shadow?: {
+    readonly color: string;
+    readonly x: number;
+    readonly y: number;
+    readonly blur: number;
+  };
+  readonly background?: {
+    readonly color: string;
+    readonly padding: number;
+    readonly radius: number;
+    readonly shape: "block" | "line";
+  };
+  /** As the layout has them at the start, these change without breaking other lines. */
+  readonly weight: number;
+  readonly spacing: number;
+}
+
+/** A curve can run past what a property takes on its way: that counts as the limit. */
+function withinLimits(path: string, value: Value | undefined): Value | undefined {
+  const spec = entryOf(BUILT_IN_PROPERTIES, path);
+  if (typeof value !== "number" || !Number.isFinite(value)) return valid(path, value);
+  return Math.min(Math.max(value, spec?.min ?? -Infinity), spec?.max ?? Infinity);
+}
+
+/** How a text looks when the clock of its clip reads this. */
+export function textLookAt(channels: Channels, clock: number): TextLook {
+  const stored = (path: string) => {
+    const channel = channels[path];
+    return channel && withinLimits(path, sample(channel, clock));
+  };
+  const number = (path: string) => textValue(path, stored) as number;
+  const color = (path: string) => textValue(path, stored) as string;
+  const shown = (path: string) => {
+    const value = color(path);
+    return isVisibleColor(value) ? value : undefined;
+  };
+  const spokenColor = shown("text.spoken.color");
+  const stroke = shown("text.stroke.color");
+  const strokeWidth = number("text.stroke.width");
+  const shadow = shown("text.shadow.color");
+  const background = shown(BACKGROUND);
+  return {
+    color: color("text.color"),
+    secondColor: color("text.second.color"),
+    emphasisColor: color("text.emphasis.color"),
+    ...(spokenColor && { spokenColor }),
+    ...(stroke && strokeWidth > 0 && { stroke: { color: stroke, width: strokeWidth } }),
+    ...(shadow && {
+      shadow: {
+        color: shadow,
+        x: number("text.shadow.x"),
+        y: number("text.shadow.y"),
+        blur: number("text.shadow.blur"),
+      },
+    }),
+    ...(background && {
+      background: {
+        color: background,
+        padding: number("text.background.padding"),
+        radius: number("text.background.radius"),
+        shape: color("text.background.shape") as "block" | "line",
+      },
+    }),
+    weight: number("text.weight"),
+    spacing: number("text.spacing"),
   };
 }

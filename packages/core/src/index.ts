@@ -88,7 +88,22 @@ export {
   type TextLayoutOptions,
   type TextLine,
 } from "./text/layout.ts";
-export { isVisibleColor, layoutStyleOf, textValue, type TextLayoutStyle } from "./text/style.ts";
+export {
+  isVisibleColor,
+  layoutStyleIn,
+  layoutStyleOf,
+  textLookAt,
+  textValue,
+  type TextLayoutStyle,
+  type TextLook,
+} from "./text/style.ts";
+export {
+  plannedFonts,
+  textAreaOf,
+  textContentOf,
+  type PlannedFont,
+  type TextSource,
+} from "./text/source.ts";
 export { TEXT_STYLES, textStyleOf, type TextStyle, type TextStyleName } from "./text/styles.ts";
 export { AUTO_REACH, hasAutoTangents, withAutoTangents } from "./tangents.ts";
 export { CommandError, Draft, type ClipFact } from "./draft.ts";
@@ -277,6 +292,7 @@ export {
   transitionsNotDone,
   type AudioPlan,
   type HeldClip,
+  type PlanOptions,
   type LayerSource,
   type OntoFrame,
   type PlannedTransition,
@@ -387,6 +403,7 @@ export { fadeGainAt, fadesDuring, fadesGainAt, type SoundFade } from "./sound-fa
 export {
   MAX_SCENE_FRAME,
   TIME_TOLERANCE,
+  baseOf,
   boxOf,
   clockOf,
   effectWorksAt,
@@ -422,6 +439,7 @@ export {
   type Point,
   type Rect,
   type Size,
+  type TextArea,
   type Transform,
 } from "./view.ts";
 export {

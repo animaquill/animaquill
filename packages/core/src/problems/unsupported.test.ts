@@ -71,16 +71,10 @@ describe("what this editor does not do yet", () => {
     expect(said({ tracks: [video([color("red")])] })).toEqual([]);
   });
 
-  it("says once for a track of captions that they are not drawn", () => {
-    const line = (id: string, start: string) =>
-      clip(id, { kind: "text", text: "字" }, { start, duration: "2" });
-    expect(said({ tracks: [video([]), captions([line("a", "0"), line("b", "3")])] })).toEqual([
-      'unsupported-caption-display c {"count":2} picture',
-    ]);
-    expect(said({ tracks: [video([]), captions([line("a", "0")], { hidden: true })] })).toEqual([
-      'unsupported-caption-display c {"count":1} -',
-    ]);
-    expect(said({ tracks: [video([]), captions([])] })).toEqual([]);
+  it("says nothing of texts, which are drawn", () => {
+    const line = clip("a", { kind: "text", text: "字" });
+    const title = clip("b", { kind: "text", text: "字" });
+    expect(said({ tracks: [video([title]), captions([line])] })).toEqual([]);
   });
 
   it("says nothing of effects on sound, which work", () => {

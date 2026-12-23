@@ -20,6 +20,8 @@ export type ProblemSource =
   | "properties"
   /** Times that are not on a frame of the editing frame rate, see `timingProblems`. */
   | "timing"
+  /** Texts whose fonts or characters are not there, or that nobody can read in time. */
+  | "text"
   /** What code of scenes and sounds said when it ran. Hosts that run it report it. */
   | "runtime"
   /** What the frames of clips and the stretches of a timeline show to whoever rendered them. */

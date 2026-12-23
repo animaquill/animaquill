@@ -33,7 +33,8 @@ export interface Placement {
 
 /**
  * Where a layer is at a moment, the way the compositor draws it. A scene and a color have no shape
- * of their own, and a picture or a video has the one the project knows of it.
+ * of their own, and a picture or a video has the one the project knows of it. A text has the one its
+ * layout gives, and without it no box yet.
  */
 export function placementOf(
   layer: RenderLayer,
@@ -41,8 +42,8 @@ export function placementOf(
   natural: Size | undefined,
   stage: Size,
 ): Placement {
-  const media =
-    layer.source.kind === "image" || layer.source.kind === "video" ? natural : undefined;
+  const { kind } = layer.source;
+  const media = kind === "image" || kind === "video" || kind === "text" ? natural : undefined;
   const box = boxOf(layer, time, media, stage);
   const transform = transformAt(layer, time);
   return {

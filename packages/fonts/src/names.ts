@@ -33,6 +33,9 @@ export const builtInById = (id: string): CatalogFont | undefined => byId.get(id)
 /** What shows nothing of its own: joiners, variation selectors, tags, marks of direction. */
 const INVISIBLE = /^[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}]$/u;
 
+/** Whether a character shows nothing of its own, so that no font has to have it. */
+export const isInvisible = (char: string): boolean => INVISIBLE.test(char);
+
 let onlyEmoji: Ranges | undefined;
 
 const EMOJI_VARIATION = 0xfe0f;

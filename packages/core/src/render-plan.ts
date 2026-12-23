@@ -29,6 +29,9 @@ import {
   type Value,
   type ValueType,
   type ClipTime,
+  TEXT_STYLE,
+  TEXT_VISUAL,
+  type Transition,
 } from "@animaquill/schema";
 import { compileChannel, type Channel, type Channels } from "./curve.ts";
 import { effectFilesOf, plannedFilesOf } from "./effect-files.ts";
@@ -58,8 +61,17 @@ import {
 } from "./mix-plan.ts";
 import type { SoundFade } from "./sound-fades.ts";
 import { madeSoundOf } from "./sound-plan.ts";
-import { stageOf, type Size } from "./view.ts";
+import { stageOf, type Size, type TextArea } from "./view.ts";
 import { type TimeMap, mediaMapOf } from "./clip-time.ts";
+import { deepEqual } from "./patch.ts";
+import { inherited } from "./text/inherit.ts";
+import {
+  plannedFonts,
+  textAreaOf,
+  textContentOf,
+  type TextSource,
+  widestIn,
+} from "./text/source.ts";
 
 /** What a picture goes onto, and what is around it there: black, or itself, blurred. */
 export interface OntoFrame {
@@ -105,6 +117,7 @@ export type LayerSource =
   | { readonly kind: "color"; readonly color: string }
   | { readonly kind: "image"; readonly file: string }
   | { readonly kind: "video"; readonly file: string }
+  | TextSource
   | SceneSource;
 
 /** What draws a transition. Only the built-in ones so far. */
@@ -188,6 +201,11 @@ export interface RenderLayer {
   readonly source: LayerSource;
   /** How the clip box comes about and how the media goes in it. See boxOf. */
   readonly fit: "contain" | "cover" | "stretch" | "fixed";
+  /**
+   * Only of a text: where the texts of this format go. `text.place` is by it, and `transform.x` and
+   * `y` count from there, see `baseOf`. Its box is as large as its layout.
+   */
+  readonly base?: TextArea;
   /** From nothing to the clip at its start, and from the clip to nothing at its end. */
   readonly enter?: PlannedTransition;
   readonly exit?: PlannedTransition;
@@ -197,8 +215,8 @@ export interface RenderLayer {
    */
   readonly shows?: { readonly from: number; readonly to: number };
   /**
-   * What changes over time, on the clock of the clip: `transform.*`, `opacity`, `blend`, and what
-   * its effects take, `effect.<id>.<parameter>`.
+   * What changes over time, on the clock of the clip: `transform.*`, `opacity`, `blend`, for a text
+   * how it looks (`text.*`), and what its effects take, `effect.<id>.<parameter>`.
    */
   readonly channels: Channels;
   /** In the order they work, on what the clip shows in its box. Without it, none. */
@@ -279,6 +297,8 @@ export function channelOf(value: PropertyValue, type: ValueType): Channel | unde
 }
 
 const VISUAL_SPECS = CLIP_VISUAL.properties.filter(({ animatable }) => animatable !== false);
+/** Of a text also what cannot have keys: its layout and its place are channels like the rest. */
+const TEXT_SPECS = [...TEXT_VISUAL.properties, ...TEXT_STYLE.properties];
 
 /**
  * What a compositor reads from the properties of a clip, with what its effects take. A value that
@@ -287,6 +307,8 @@ const VISUAL_SPECS = CLIP_VISUAL.properties.filter(({ animatable }) => animatabl
 export function channelsOf(
   properties: Properties,
   effects: readonly PlannedEffect[] = [],
+  /** A text has more of them. */
+  isText = false,
 ): Channels {
   const channels: Record<string, Channel> = {};
   const put = (path: string, type: ValueType, animatable = true) => {
@@ -296,7 +318,9 @@ export function channelsOf(
     const channel = value === undefined ? undefined : channelOf(value, type);
     if (channel) channels[path] = channel;
   };
-  for (const { path, type } of VISUAL_SPECS) put(path, type);
+  for (const { path, type, animatable } of isText ? TEXT_SPECS : VISUAL_SPECS) {
+    put(path, type, animatable !== false);
+  }
   for (const { id, type, missing } of effects) {
     const spec = missing ? undefined : builtInEffect(type);
     for (const parameter of spec?.properties ?? []) {
@@ -416,8 +440,11 @@ function implementationOf(
 }
 
 /** A transition at the start or the end of a clip, ready to draw. It is never longer than the clip. */
-function plannedEdge(clip: ClipState, edge: Edge): PlannedTransition | undefined {
-  const transition = clip[edge];
+function plannedEdge(
+  clip: ClipState,
+  edge: Edge,
+  transition: Transition | undefined,
+): PlannedTransition | undefined {
   if (!transition) return undefined;
   const length = edgeLength(parseTime(transition.duration), parseTime(clip.duration));
   const [start, end] =
@@ -513,11 +540,23 @@ export function contentOf(properties: Properties): Readonly<Record<string, Prope
   return content ?? NO_CONTENT;
 }
 
+/** What of a text its layer is made from, besides the clip. */
+interface TextParts {
+  readonly properties: Properties;
+  readonly enter: Transition | undefined;
+  readonly exit: Transition | undefined;
+  readonly source: TextSource;
+  readonly base: TextArea;
+}
+
 interface BuiltLayer {
   readonly effects: ClipState["effects"];
   readonly asset: Asset | undefined;
   readonly scene: SceneSource | undefined;
   readonly properties: Properties;
+  /** Of a text, and what they were made from. */
+  readonly text: TextParts | undefined;
+  readonly givens: TextGivens | undefined;
   /** Which of its edges a join has, and how far it shows past them for that. */
   readonly joined: string;
   /** The content of the files that its effects take. */
@@ -539,36 +578,73 @@ interface Joined {
 const NOT_JOINED: Joined = { enter: false, exit: false };
 
 /**
+ * What a text is drawn from: with the look of its track, the strings it names, its fonts and what
+ * the picture format says. Nothing for what is no text, or is on a track it cannot be on.
+ */
+function textPartsOf(
+  state: ProjectState,
+  clip: ClipState,
+  track: TrackState | undefined,
+  version: Version | undefined,
+): TextParts | undefined {
+  const format = formatOf(state, version);
+  if (clip.source.kind !== "text" || !format) return undefined;
+  const { properties, enter, exit } = inherited(clip, track, version);
+  const content = textContentOf(state, clip, version);
+  const fonts = plannedFonts(state, properties, content);
+  const source: TextSource = { kind: "text", ...content, fonts, maxWidth: widestIn(format) };
+  return { properties, enter, exit, source, base: textAreaOf(format) };
+}
+
+/** All that the parts of a text come from, besides the clip. */
+type TextGivens = readonly unknown[];
+
+const givensOf = (
+  state: ProjectState,
+  track: TrackState | undefined,
+  version: Version | undefined,
+): TextGivens => [track, state.assets, state.locales, state.manifest, formatOf(state, version)];
+
+/**
  * Clips that did not change keep their identity, so they keep their layer. That is what makes a
  * change to one clip of thousands cheap, and it tells at a glance which layers are still the same.
+ * A text also keeps it when what it comes from changed in a way that is no matter for it: another
+ * look of its track that it has a value of its own for, another string or another font.
  */
 function layerOf(
   state: ProjectState,
   clip: ClipState,
+  track: TrackState | undefined,
   version: Version | undefined,
   joins: Joined,
 ): RenderLayer | undefined {
   const asset = assetOf(state, clip);
   const scene = sceneOf(state, clip);
+  const known = built.get(clip);
+  const givens = clip.source.kind === "text" ? givensOf(state, track, version) : undefined;
+  const isAsGiven = givens?.every((given, index) => given === known?.givens?.[index]) === true;
+  const text = isAsGiven ? known?.text : textPartsOf(state, clip, track, version);
   const properties = effectiveProperties(clip, version);
   const joined = `${joins.enter} ${joins.exit} ${joins.from} ${joins.to}`;
   const files = effectFilesOf(clip)
     .map(({ asset: id }) => entryOf(state.assets, id)?.hash)
     .join();
-  const known = built.get(clip);
   if (
     known?.effects === clip.effects &&
     known?.asset === asset &&
     known?.scene === scene &&
     known?.properties === properties &&
     known?.joined === joined &&
-    known?.files === files
+    known?.files === files &&
+    deepEqual(known.text, text)
   ) {
-    return known?.layer;
+    if (!isAsGiven) built.set(clip, { ...known, text, givens });
+    return known.layer;
   }
-  const enter = joins.enter ? undefined : plannedEdge(clip, "enter");
-  const exit = joins.exit ? undefined : plannedEdge(clip, "exit");
-  const source = scene ?? sourceOf(clip, asset);
+  const edges = text ?? clip;
+  const enter = joins.enter ? undefined : plannedEdge(clip, "enter", edges.enter);
+  const exit = joins.exit ? undefined : plannedEdge(clip, "exit", edges.exit);
+  const source = scene ?? text?.source ?? sourceOf(clip, asset);
   const start = toSeconds(clipStart(clip));
   const end = toSeconds(clipEnd(clip));
   const shows = joins.from !== undefined || joins.to !== undefined;
@@ -581,16 +657,18 @@ function layerOf(
     offset: toSeconds(clipOffset(clip)),
     ...(time && { time }),
     source,
-    // A scene is laid out for its box, so there is nothing to keep in proportion.
-    fit: scene ? "fixed" : fitOf(properties),
+    // A scene is laid out for its box, and a text makes it, so there is nothing to keep in proportion.
+    fit: scene || text ? "fixed" : fitOf(properties),
+    ...(text && { base: text.base }),
     ...(enter && { enter }),
     ...(exit && { exit }),
     ...(shows && { shows: { from: joins.from ?? start, to: joins.to ?? end } }),
-    channels: channelsOf(properties, effects),
+    channels: channelsOf(text?.properties ?? properties, effects, text !== undefined),
     ...(effects.length > 0 && { effects }),
     ...(scene && { content: contentOf(properties) }),
   };
-  built.set(clip, { effects: clip.effects, asset, scene, properties, joined, files, layer });
+  const parts = { effects: clip.effects, asset, scene, properties, text, givens, joined, files };
+  built.set(clip, { ...parts, layer });
   return layer;
 }
 
@@ -674,8 +752,15 @@ function withHeld(timeline: TimelineState, held: ReadonlyMap<string, HeldClip>):
   return { ...timeline, clips };
 }
 
+/** What a plan leaves out. */
+export interface PlanOptions {
+  /** False for a picture without its captions, as when they go into a file of their own. */
+  readonly captions?: boolean;
+}
+
 /**
- * What a timeline shows: a compositor needs nothing else. Clips that a drag holds (`held`) are drawn where it
+ * What a timeline shows: a compositor needs nothing else. Captions are in front of all tracks of
+ * pictures, whatever the order of the tracks says. Clips that a drag holds (`held`) are drawn where it
  * holds them, so that the picture follows a slip or a roll before anything is written: the same
  * way as what people try on properties goes on top of a plan.
  */
@@ -684,13 +769,18 @@ export function buildRenderPlan(
   timelineId: string,
   version?: Version,
   held?: ReadonlyMap<string, HeldClip>,
+  { captions = true }: PlanOptions = {},
 ): RenderPlan | undefined {
   const stored = entryOf(state.timelines, timelineId);
   const timeline = stored && held && held.size > 0 ? withHeld(stored, held) : stored;
   const format = formatOf(state, version);
   if (!timeline || !format) return undefined;
   const { n, d } = parseTime(format.fps);
-  const tracks = orderedTracks(timeline).filter((track) => track.kind === "video" && !track.hidden);
+  const shown = orderedTracks(timeline).filter((track) => track.kind !== "audio" && !track.hidden);
+  const tracks = [
+    ...shown.filter(({ kind }) => kind === "video"),
+    ...(captions ? shown.filter(({ kind }) => kind === "caption") : []),
+  ];
   const lanes = new Map(tracks.map(({ id }) => [id, [] as RenderLayer[]]));
   const effective = joinsInEffect(timeline).filter(({ track }) => lanes.has(track));
   const planned = effective.map((join) => joinOf(join, timeline.joins?.[join.id] as JoinState));
@@ -698,7 +788,8 @@ export function buildRenderPlan(
   for (const clip of Object.values(timeline.clips)) {
     const lane = lanes.get(clip.track);
     const joins = joined.get(clip.id) ?? NOT_JOINED;
-    const layer = lane && !clip.hidden ? layerOf(state, clip, version, joins) : undefined;
+    const track = entryOf(timeline.tracks, clip.track);
+    const layer = lane && !clip.hidden ? layerOf(state, clip, track, version, joins) : undefined;
     if (layer) lane?.push(layer);
   }
   const layers = [...lanes.values()].flatMap((lane) => lane.toSorted((a, b) => a.start - b.start));

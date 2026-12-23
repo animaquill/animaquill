@@ -309,12 +309,11 @@ export const FAILURES = {
   "source-start": z.strictObject({ clip: z.string(), name: z.string().optional() }),
   "source-end": z.strictObject({ clip: z.string(), name: z.string().optional() }),
   "transition-missing": z.strictObject({ why: Missing }),
-  /** This editor does not do it yet; `caption` for transitions of captions, which do not show yet. */
+  /** This editor does not do it yet. */
   "transition-unsupported": z.strictObject({
     type: z.string(),
     media: z.enum(["picture", "sound"]),
     use: z.enum(["enter", "exit", "join"]),
-    caption: z.boolean().optional(),
   }),
   /**
    * Longer than there is room for: both edges together (`edges`), with a join at the other end

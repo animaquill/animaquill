@@ -109,8 +109,7 @@ function insteadOf(media: TransitionMedia, use: TransitionUse): string {
 }
 
 /**
- * What a transition is, as far as this editor can tell, and whether it does it. Captions are not
- * drawn yet, so what this editor cannot do with theirs is nothing to say yet either.
+ * What a transition is, as far as this editor can tell, and whether it does it.
  */
 function checkImplementation(
   ref: TransitionRef,
@@ -125,7 +124,7 @@ function checkImplementation(
   if (found.kind === "missing") {
     report("transition-missing", `${describeMissing(found.why)}${instead}`);
   } else {
-    if (track.kind !== "caption" && !isSupported(found, media, use)) {
+    if (!isSupported(found, media, use, source)) {
       report("transition-unsupported", `${describeUnsupported(found.type, media, use)}${instead}`);
     }
     for (const problem of transitionValueProblems(found.spec, found.type, ref.values)) {
@@ -235,8 +234,6 @@ function checkTransitions(
  * tracks of sound take effects of sound, the others those of pictures.
  */
 function checkEffects(track: Track, trackPath: string, file: string, problems: Problem[]): void {
-  // Captions are not drawn yet.
-  if (track.kind === "caption") return;
   const media = track.kind === "audio" ? "sound" : "picture";
   track.clips.forEach((clip, index) => {
     const path = `${trackPath}.clips.${index}`;

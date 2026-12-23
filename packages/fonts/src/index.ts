@@ -8,6 +8,7 @@ export {
   builtInById,
   builtInFont,
   hasEmoji,
+  isInvisible,
   namesOf,
   sameName,
 } from "./names.ts";

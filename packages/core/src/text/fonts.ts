@@ -21,6 +21,8 @@ export interface FontUse {
 /** What one place asks for: a font by its name, or its text, which may have emoji. */
 interface Asked extends FontUse {
   readonly font?: string;
+  /** The property that says it. */
+  readonly path?: string;
   readonly text?: unknown;
 }
 
@@ -41,7 +43,7 @@ const isText = (source: unknown): source is TextSource =>
 function* saidBy(use: FontUse, values: Values): Generator<Asked> {
   for (const path of FONT_PROPERTIES) {
     const font = values?.[path];
-    if (typeof font === "string") yield { ...use, font };
+    if (typeof font === "string") yield { ...use, font, path };
   }
 }
 
@@ -82,6 +84,31 @@ function wordsOf(state: ProjectState, text: unknown): readonly string[] {
   const key = (text as { readonly string?: unknown } | undefined)?.string;
   if (typeof key !== "string") return [];
   return Object.values(state.locales).flatMap((strings) => entryOf(strings, key)?.text ?? []);
+}
+
+/**
+ * Every font that the texts of a timeline name, with who says it: a clip or a track, and by which
+ * property, or none for a text that names no font and gets the default one. Not what versions say,
+ * which do not show yet, nor the font of emoji, which is `EMOJI_FONT` wherever there are any.
+ */
+export function* fontAsked(
+  id: string,
+  timeline: TimelineState,
+): Generator<{
+  readonly font: string;
+  readonly clip?: string;
+  readonly track?: string;
+  readonly path?: string;
+}> {
+  for (const { font, clip, track, version, path } of askedIn(id, timeline)) {
+    if (font === undefined || version !== undefined) continue;
+    yield {
+      font,
+      ...(clip !== undefined && { clip }),
+      ...(track !== undefined && { track }),
+      ...(path !== undefined && { path }),
+    };
+  }
 }
 
 const usedByState = new WeakMap<ProjectState, ReadonlySet<CatalogFont>>();
@@ -199,7 +226,7 @@ export function usesOfFont(state: ProjectState, asset: string): readonly FontUse
         if (names(properties)) add({ timeline: id, clip, version });
       }
     }
-    for (const { font, text, ...use } of askedIn(id, timeline)) {
+    for (const { font, text, path: _path, ...use } of askedIn(id, timeline)) {
       const used =
         (font !== undefined && isIt(font)) ||
         (emojiFont && text !== undefined && wordsOf(state, text).some(hasEmoji));

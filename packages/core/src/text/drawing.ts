@@ -1,0 +1,14 @@
+/**
+ * What drawing a text takes, for the compositor and whatever else loads little: nothing here may
+ * bring in Yjs or Zod.
+ */
+export {
+  layoutText,
+  type Measure,
+  type TextContent,
+  type TextFont,
+  type TextGlyph,
+  type TextLayout,
+  type TextLine,
+} from "./layout.ts";
+export { layoutStyleIn, textLookAt, type TextLayoutStyle, type TextLook } from "./style.ts";

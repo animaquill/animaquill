@@ -17,7 +17,6 @@ import { timeOf, loopLength } from "../clip-time.ts";
  */
 export const UNSUPPORTED_CODES = [
   "unsupported-timeline-clip",
-  "unsupported-caption-display",
   "unsupported-audio-effect",
   "unsupported-audio-property",
   "unsupported-time",
@@ -94,7 +93,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
   const problems: ProjectProblem[] = [];
   const masterLanguage = state.manifest.languages[0]?.id;
   for (const [timelineId, timeline] of Object.entries(state.timelines)) {
-    const { tracks, partOf, heard, seen } = outputsOf(timeline);
+    const { tracks, partOf, heard } = outputsOf(timeline);
     const report = (
       code: UnsupportedCode,
       subject: ProblemSubject,
@@ -125,7 +124,12 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
     });
     const whole: ProblemSubject = { kind: "timeline", id: timelineId };
 
+<<<<<<< HEAD
     const texts = new Map<string, ClipState[]>();
+=======
+    /** How many clips of each track sound higher or lower for their speed. */
+    const shifted = new Map<string, number>();
+>>>>>>> 这条线
     for (const clip of Object.values(timeline.clips)) {
       const subject = clipOf(clip);
       const part = partOf(clip);
@@ -142,11 +146,16 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
         const params = typeof nested === "string" ? { timeline: nested } : {};
         report("unsupported-timeline-clip", subject, params, part);
       }
+<<<<<<< HEAD
       if (kind === "text" && track) {
         const list = texts.get(track.id);
         if (list) list.push(clip);
         else texts.set(track.id, [clip]);
       }
+=======
+      const properties = clip.properties ?? {};
+      const speed = timeMapOf(clip) !== undefined;
+>>>>>>> 这条线
       const missing = timeNotDone(clip);
       if (missing) report("unsupported-time", subject, { what: missing }, part);
       if (loopsNowhere(state, clip)) report("unsupported-loop", subject, {}, part);
@@ -154,6 +163,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
     }
 
     for (const track of tracks) {
+<<<<<<< HEAD
       const clips = texts.get(track.id);
       if (clips && clips.length > 0) {
         const shown = seen(track) && clips.some((clip) => !clip.hidden);
@@ -164,6 +174,11 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
           shown ? "picture" : undefined,
         );
       }
+=======
+      const count = shifted.get(track.id);
+      // This is what their clips say, as keeping the pitch is off: no export stops for it.
+      if (count) report("speed-changes-pitch", trackOf(track), { count }, undefined);
+>>>>>>> 这条线
       if (track.kind !== "audio") continue;
       const part = heard(track) ? "sound" : undefined;
       const unknown = unknownSoundEffects(track.effects ?? []);

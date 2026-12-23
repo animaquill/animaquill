@@ -1,4 +1,6 @@
-import type { CatalogFont } from "@animaquill/fonts";
+import { CATALOG, type CatalogFont } from "@animaquill/fonts";
+import { isSameHash } from "@animaquill/schema";
+import type { ProjectState } from "../model.ts";
 import type { CommandCall, CommandResult, ExecuteOptions, ProjectStore } from "../store.ts";
 import { fontCalls, fontPath, fontsMissing } from "./fonts.ts";
 
@@ -26,6 +28,22 @@ export type WithFontsResult = CommandResult & { readonly fonts: readonly Catalog
 const NONE: readonly CatalogFont[] = [];
 
 /**
+ * Fonts of the editor whose asset the commands themselves add, where the file of it goes: as what
+ * fixes a font that is not in the project does. Their file has to come too.
+ */
+function fontsAdded(before: ProjectState, after: ProjectState): readonly CatalogFont[] {
+  if (before.assets === after.assets) return NONE;
+  const has = (state: ProjectState, { hash }: CatalogFont, path: string) =>
+    Object.values(state.assets ?? {}).some(
+      (asset) => asset.path === path && asset.hash !== undefined && isSameHash(asset.hash, hash),
+    );
+  return CATALOG.filter((font) => {
+    const path = fontPath(font);
+    return has(after, font, path) && !has(before, font, path);
+  });
+}
+
+/**
  * Runs commands as one step, as `executeBatch` does, together with the fonts of the editor they
  * start to use: tried first, then the files come, and then it is all written at once. Where a file
  * cannot be had, nothing is written (`font-unavailable`). A dry run finds the same changes and gets
@@ -45,9 +63,10 @@ export async function executeWithFonts(
   const trial = store.executeBatch(calls, { ...options, dryRun: true });
   if (!trial.ok) return { ...trial, fonts: NONE };
   const missing = fontsMissing(before, trial.state);
-  const waits = missing.length > 0 && options.dryRun !== true;
+  const coming = [...missing, ...fontsAdded(before, trial.state)];
+  const waits = coming.length > 0 && options.dryRun !== true;
   if (waits) {
-    const lacking = await bring(missing);
+    const lacking = await bring(coming);
     const [first] = lacking;
     if (first) {
       // One thing to put right at a time, with every font it is about.

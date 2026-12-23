@@ -5,6 +5,7 @@ import { curveProblems } from "./curves.ts";
 import { propertyProblems, type PropertyInputs } from "./properties.ts";
 import { referenceProblems } from "./references.ts";
 import { manifestProblems } from "./manifest.ts";
+import { textProblems, type TextInputs } from "./text.ts";
 import { timingProblems } from "./timing.ts";
 import { unsupportedProblems } from "./unsupported.ts";
 
@@ -12,6 +13,8 @@ export interface StaticInputs {
   /** With it, what clips hold for their scenes is checked too (the editor has it, a command line not). */
   readonly describe?: PropertyInputs["describe"];
   readonly registered?: PropertyInputs["registered"];
+  /** With it, characters that no font has are found too, see `TextInputs`. */
+  readonly characters?: TextInputs["characters"];
 }
 
 /** What can be told from the project alone. The same project gives the same problems, anywhere. */
@@ -19,7 +22,7 @@ export function staticProblems(
   state: ProjectState,
   inputs: StaticInputs = {},
 ): readonly ProjectProblem[] {
-  const { describe, registered } = inputs;
+  const { describe, registered, characters } = inputs;
   const properties = describe
     ? Object.keys(state.timelines).flatMap((timeline) =>
         propertyProblems(state, timeline, { describe, ...(registered && { registered }) }),
@@ -28,6 +31,7 @@ export function staticProblems(
   return [
     ...referenceProblems(state),
     ...unsupportedProblems(state),
+    ...textProblems(state, characters && { characters }),
     ...timingProblems(state),
     ...manifestProblems(state),
     ...curveProblems(state, describe),
@@ -80,7 +84,8 @@ export function outputProblems(
     if (of !== query.timeline) return false;
     if (code === "unsupported-override") return params["format"] === format;
     if (subject.kind === "clip") return within(subject.id);
-    if (code === "unsupported-caption-display") {
+    // The font that a track says is of the texts on it.
+    if (code === "text-font-missing") {
       return Object.values(timeline.clips).some(
         (clip) => clip.track === subject.id && !clip.hidden && within(clip.id),
       );
