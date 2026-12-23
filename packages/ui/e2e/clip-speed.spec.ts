@@ -99,7 +99,12 @@ async function open(page: Page, folder: string, code = false): Promise<void> {
 async function exported(page: Page): Promise<Buffer> {
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
   await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "导出", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("存到").selectOption("ask");
+  // Louder or quieter as a whole, the sound could not be compared.
+  const loudness = dialog.getByRole("checkbox", { name: /响度/u });
+  if (await loudness.isVisible()) await loudness.uncheck();
+  await dialog.getByRole("button", { name: "导出", exact: true }).click();
   await expect(page.getByRole("status").getByText("已导出“")).toBeVisible({ timeout: 90_000 });
   const base64 = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
