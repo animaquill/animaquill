@@ -2773,7 +2773,9 @@ export class Workbench {
   /**
    * "打开「名字」？": one press lets the editor at the folder, or chooses it where this browser never
    * had it, opens the project, and connects to the AI tools that wait for it. That press is the yes
-   * to them, as "连接" in the guide is.
+   * to them, as "连接" in the guide is. Where nothing opened after all (they closed the dialog for
+   * the folder, or the browser may not have it), it asks again: the address is gone by then, so this
+   * is the only way back.
    */
   async #askToOpen(): Promise<void> {
     const asked = this.#askedToOpen;
@@ -2797,22 +2799,28 @@ export class Workbench {
       if (copy === "go") await copyText(location.href);
       return;
     }
-    const answer = await this.dialogs.choose({
-      title,
-      message: t(record ? "localAi.waiting.askMessage" : "localAi.waiting.askMessageFolder"),
-      cancel,
-      choices: [
-        {
-          id: "go",
-          label: t(record ? "localAi.waiting.askOpen" : "localAi.waiting.askFolder"),
-          kind: "primary",
-        },
-      ],
-      focus: "go",
-    });
-    if (answer !== "go") return;
-    await folders.openForAi(asked.id, true, asked.name);
-    if (!this.session.getSnapshot().store) return;
+    const before = this.session.getSnapshot().store;
+    const isThere = () => {
+      const { store } = this.session.getSnapshot();
+      return store !== undefined && (store !== before || store.getState().manifest.id === asked.id);
+    };
+    do {
+      const answer = await this.dialogs.choose({
+        title,
+        message: t(record ? "localAi.waiting.askMessage" : "localAi.waiting.askMessageFolder"),
+        cancel,
+        choices: [
+          {
+            id: "go",
+            label: t(record ? "localAi.waiting.askOpen" : "localAi.waiting.askFolder"),
+            kind: "primary",
+          },
+        ],
+        focus: "go",
+      });
+      if (answer !== "go") return;
+      await folders.openForAi(asked.id, true, asked.name);
+    } while (!isThere());
     const { status } = this.bridge.getSnapshot();
     if (status !== "connected" && status !== "connecting") this.bridge.connect();
   }
