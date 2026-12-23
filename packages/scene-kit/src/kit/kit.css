@@ -356,6 +356,13 @@
     gap: calc(72 * var(--u));
   }
 
+  /* A drawing takes its half, and no more of the height than leaves room for a title. */
+  .k-split > :is(svg, img) {
+    width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+  }
+
   .k-card {
     display: flex;
     flex-direction: column;
@@ -373,6 +380,11 @@
     font-family: var(--font-display);
     font-size: calc(104 * var(--u));
     font-weight: var(--weight-display);
+  }
+
+  /* A small picture at the top of a card. */
+  .k-card > :is(svg, img):first-child {
+    width: calc(150 * var(--u));
   }
 
   /* The name of a card. */
@@ -398,8 +410,12 @@
       gap: calc(56 * var(--u));
     }
 
-    /* The number next to all of the rest, however wide it is: 3, or 1957. */
-    .k-card:has(> .k-num:first-child) {
+    .k-split > :is(svg, img) {
+      max-height: 38vh;
+    }
+
+    /* The number or picture next to all of the rest, however wide it is: 3, or 1957. */
+    .k-card:has(> :is(.k-num, svg, img):first-child) {
       display: grid;
       grid-template-columns: minmax(calc(96 * var(--u)), max-content) minmax(0, 1fr);
       /* What the number is higher than the rest goes above and below that. */
@@ -409,20 +425,20 @@
     }
 
     /* Takes the first row, so that the rest begins in the second. */
-    .k-card:has(> .k-num:first-child)::before {
+    .k-card:has(> :is(.k-num, svg, img):first-child)::before {
       content: "";
     }
 
-    .k-card:has(> .k-num:first-child) > *,
-    .k-card:has(> .k-num:first-child)::before {
+    .k-card:has(> :is(.k-num, svg, img):first-child) > *,
+    .k-card:has(> :is(.k-num, svg, img):first-child)::before {
       grid-column: 2;
     }
 
-    .k-card > .k-num:first-child ~ * + * {
+    .k-card > :is(.k-num, svg, img):first-child ~ * + * {
       margin-top: calc(6 * var(--u));
     }
 
-    .k-card:has(> .k-num:first-child) > .k-num:first-child {
+    .k-card:has(> :is(.k-num, svg, img):first-child) > :is(.k-num, svg, img):first-child {
       grid-area: 1 / 1 / -1;
       align-self: center;
       font-size: calc(112 * var(--u));
@@ -431,7 +447,7 @@
 
   /* A square has the least room of all for that. */
   @media (max-aspect-ratio: 6/5) and (min-aspect-ratio: 4/5) {
-    .k-card:has(> .k-num:first-child) {
+    .k-card:has(> :is(.k-num, svg, img):first-child) {
       padding-block: calc(24 * var(--u));
     }
   }

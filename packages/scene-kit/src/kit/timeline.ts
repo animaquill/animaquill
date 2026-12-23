@@ -11,7 +11,7 @@ import type {
   TweenProperties,
 } from "aq/kit";
 import { complain } from "./complain.ts";
-import { letMove } from "./layout.ts";
+import { keepTransform, letMove } from "./layout.ts";
 import { easeOf } from "./math.ts";
 import { noteMeasured, unit } from "./runtime.ts";
 import { someElements } from "./targets.ts";
@@ -162,6 +162,7 @@ export function timeline(defaults: TimelineDefaults = {}): Timeline {
       if (names.some((name) => MOVES.test(name))) {
         letMove(elements);
         for (const element of elements) if (isShape(element)) prepareShape(element, turns);
+        keepTransform(elements.filter((element) => element instanceof HTMLElement));
       }
       const shapes = isShape(elements[0] as Element);
       const u = shapes ? 1 : unit();
@@ -179,13 +180,15 @@ export function timeline(defaults: TimelineDefaults = {}): Timeline {
       options["duration"] = settled(given.duration ?? duration, asIs);
       if (given.delay !== undefined) options["delay"] = settled(given.delay, asIs);
       options["ease"] = easeFor(given.ease ?? ease);
+      const forever = loop === true || loop === Number.POSITIVE_INFINITY;
       for (const name of ["duration", "delay"] as const) {
+        // One round of what never ends may well take minutes.
+        if (forever && name === "duration") continue;
         const long = given[name];
         if (typeof long === "number" && long > TOO_LONG) {
           complain(`${name}: ${long} is in seconds; for ${long} ms write ${long / 1000}`);
         }
       }
-      const forever = loop === true || loop === Number.POSITIVE_INFINITY;
       const once = typeof given.duration === "number" ? given.duration : duration;
       if (forever) {
         const turn = once + (given.loopDelay ?? 0);

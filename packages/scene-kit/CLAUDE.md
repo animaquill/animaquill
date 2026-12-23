@@ -11,7 +11,15 @@
 
 ## `aq/kit`（`src/kit`）
 
-- 对外接口只写在 `kit.d.ts`，给 AI 的一页用法是 `GUIDE.md`，两处和实现一起改。
+- 对外接口只写在 `kit.d.ts`，给 AI 的一页用法是 `GUIDE.md`（手册的 `howto/scene-kit`），两处和实现一起改。改完运行 `pnpm --filter @animaquill/scene-kit guide`：`GUIDE.md` 里的接口表从 `kit.d.ts` 生成（函数说明的第一句、`Default …`），类型也抄一份到 `local/types/`。然后运行 tools 的 `guide-texts`。
+- 写在元素上的 `data-in` 这类属性（`attributes.ts`）只是把同样的 `timeline()`、`drawPath()` 调用写短：第一帧之前搭好，归到最后一个 `scene()` 的后面。它和手写的画面要一字不差（`e2e/attributes.spec.ts`），写错的值要报出能用的值。
+- 元素自己的 CSS `transform` 由 `keepTransform` 保留，动画加在它后面。
 - 每一帧只由时间决定：所有部件由 `runtime.ts` 里唯一的 `aq.frame` 回调带着走，不自己起 `requestAnimationFrame`，不逐帧累加。新接口在 `e2e/kit.spec.ts` 的 `CASES` 里加一条乱序测试。
 - 样式全在 `@layer aq-kit`，场景自己写的总是赢。主题只改变量，对比度由 `themes.test.ts` 守住。
 - 出不兼容的改动要另发 `aq/kit@2`，旧场景的画面不能变。
+
+## 模板（`templates/`）
+
+- 一个文件夹一个模板：`template.json`（名字、分组、给 AI 的英文说明、建议时长、封面时刻）、`scene.json`（参数）、`index.html`。加了或改了要运行 `pnpm --filter @animaquill/scene-kit templates`，生成 `src/templates/`：目录进主入口，文件正文按需加载。
+- 用的时候是抄一份进项目（`sceneOfTemplate`），以后改模板不影响已有的场景。
+- 每个模板都有 `theme` 参数，颜色只用主题的变量，四种画幅都要好看（`e2e/examples.spec.ts` 查越界和乱序）。

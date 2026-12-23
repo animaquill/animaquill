@@ -11,6 +11,11 @@
  *   picture. There is nothing to play, start or update.
  * - A target is a CSS selector, an element, or a list of those.
  *
+ * The same motion can be written on elements, with nothing but the import: `data-in="rise"`,
+ * `data-out`, `data-at`, `data-for`, `data-ease`, `data-split`, `data-stagger`, `data-draw`,
+ * `data-count`, `data-along`, `data-settle`, `data-loop`, `data-param`, `data-fit`. Topic
+ * `howto/scene-kit` of the manual lists what they take.
+ *
  * Importing it also brings the styles: `data-theme` on `<html>` and the classes that start with
  * `k-`. They are in a cascade layer, so whatever the scene itself says wins.
  */

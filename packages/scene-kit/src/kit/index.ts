@@ -1,5 +1,6 @@
 /** What a scene gets from `import … from "aq/kit"`. What each of these does is in kit.d.ts. */
 import "./styles.ts";
+import "./attributes.ts";
 
 export { camera } from "./camera.ts";
 export { mix, progress, random, spring } from "./math.ts";

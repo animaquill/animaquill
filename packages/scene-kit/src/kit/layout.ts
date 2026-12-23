@@ -1,3 +1,5 @@
+import { addPart } from "./runtime.ts";
+
 /**
  * Where things are laid out, whatever moves them right now. What the kit and the editor do to an
  * element is in its style, so without that everything is where the page put it. A transform in a
@@ -66,4 +68,43 @@ export function letMove(elements: readonly Element[]): void {
     (element) => element instanceof HTMLElement && getComputedStyle(element).display === "inline",
   );
   for (const element of inline) (element as HTMLElement).style.display = "inline-block";
+}
+
+/** Elements that the kit has moved, whose transform is no longer what the page says. */
+const moved = new WeakSet<Element>();
+
+/**
+ * What moves an element is a transform, which would take the place of the one it has already, such
+ * as the `translate(-50%, -50%)` that has it in the middle. So that one goes in front of it.
+ */
+export function keepTransform(elements: readonly HTMLElement[]): void {
+  const added = elements.filter((element) => !moved.has(element));
+  if (added.length === 0) return;
+  const own = added.flatMap((element) => {
+    moved.add(element);
+    // As it is written: a share of an element stays one when its size changes.
+    const said = element.computedStyleMap().get("transform")?.toString() ?? "none";
+    return said === "none" ? [] : [{ element, said, was: "" }];
+  });
+  for (const { element } of own) element.style.removeProperty("transform");
+  let isOn = false;
+  addPart({
+    ...(own.length > 0 && {
+      begin: () => {
+        if (isOn) for (const { element, was } of own) element.style.transform = was;
+        isOn = false;
+      },
+      finish: () => {
+        isOn = true;
+        for (const one of own) {
+          const { style } = one.element;
+          one.was = style.transform;
+          if (one.was !== "") style.transform = `${one.said} ${one.was}`;
+        }
+      },
+    }),
+    dispose: () => {
+      for (const element of added) moved.delete(element);
+    },
+  });
 }
