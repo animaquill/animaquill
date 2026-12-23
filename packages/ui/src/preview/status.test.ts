@@ -253,6 +253,26 @@ describe("scenes that took the page down the last time", () => {
     expect(status.getSnapshot()).toMatchObject({ skip: [], trying: undefined });
   });
 
+  it("open one by one also when people are quicker than the compositor", async () => {
+    const { status, say, show } = await held("a@1", "b@1");
+    void status.openOneByOne(["a@1", "b@1"], show);
+    await rest();
+    // It is there only now, and begins with nothing.
+    status.forgetScenes();
+    await rest();
+    expect(status.getSnapshot()).toMatchObject({ skip: ["b@1"], trying: { scene: "a@1" } });
+    say();
+    status.noteScene("clip-a@1", { state: "ready" });
+    await rest();
+    expect(status.getSnapshot()).toMatchObject({ skip: [], trying: { scene: "b@1" } });
+    status.noteScene("clip-b@1", { state: "ready" });
+    await rest();
+    expect(status.getSnapshot().trying).toBeUndefined();
+    // Nothing is on its way any more.
+    status.forgetScenes();
+    expect(status.getSnapshot().scenes.size).toBe(0);
+  });
+
   it("wait again when they take the compositor along, and the next one opens in the new one", async () => {
     const { status, record, say, show } = await held("a@1", "b@1");
     void status.openOneByOne(["a@1", "b@1"], show);

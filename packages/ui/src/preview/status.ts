@@ -84,6 +84,8 @@ export class PreviewStatus {
   readonly #retired = new Set<string>();
   /** Scenes that hung in this page, by `hungKey`: what makes pictures by itself runs none of them again. */
   readonly #hung = new Map<string, SceneStatus>();
+  /** The clips with the scene that opens now, see `openOneByOne`. */
+  #opening: readonly string[] = [];
   #strikes = new Strikes(WATCHDOG_RULES.strikes, WATCHDOG_RULES.forgiveAfterMs);
   #snapshot: PreviewSnapshot = {
     compositor: "running",
@@ -158,6 +160,7 @@ export class PreviewStatus {
       for (const clip of waiting) opening.set(clip, { state: "opening" });
       this.#record?.release([scene]);
       const skip = this.#snapshot.skip.filter((each) => each !== scene);
+      this.#opening = waiting;
       this.#set({ skip, trying, scenes: opening });
       // oxlint-disable-next-line no-await-in-loop -- one after the other is what this is for
       await this.#until(() => this.#snapshot.trying !== trying || this.#areOver(waiting));
@@ -238,9 +241,14 @@ export class PreviewStatus {
     this.#set({ scenes });
   }
 
-  /** The compositor started again and knows nothing of what it said before. */
+  /**
+   * The compositor started again and knows nothing of what it said before. The scene that people
+   * just had opened is still on its way: they can be quicker than the first compositor is there.
+   */
   forgetScenes(): void {
-    if (this.#snapshot.scenes.size > 0) this.#set({ scenes: new Map() });
+    if (this.#snapshot.scenes.size === 0) return;
+    const opening = this.#snapshot.trying ? this.#opening : [];
+    this.#set({ scenes: new Map(opening.map((clip) => [clip, { state: "opening" }] as const)) });
   }
 
   /** What a new compositor has to stay away from, because it cannot know. */
