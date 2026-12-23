@@ -1,6 +1,3 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { chromium, type Browser, type Page, type Route } from "@playwright/test";
 import {
   ANTHROPIC,
@@ -10,6 +7,7 @@ import {
   closeSettings,
   isConnectionTest,
 } from "./ai-support.ts";
+import { COMPUTERS, computerWith } from "./font-support.ts";
 import { code, editorTab, lines, openFile, replaceAll, save } from "./code-support.ts";
 import {
   canCapture,
@@ -40,43 +38,6 @@ const TITLE = `<!doctype html><style>
     .ready { position: absolute; right: 0; bottom: 0; width: 40px; height: 40px; background: #0f0 }
   </style><div>让想法动起来 Aa1</div><div class="big">加粗也是它</div>
   <div>Ω 〇 ㊙ ①</div><div class="ready"></div>`;
-
-/**
- * A computer like this one with other fonts, by a configuration of its own. Without the cache of
- * this computer, which has the fonts by the names they really have.
- */
-function computerWith(rules: string): Record<string, string> {
-  const folder = mkdtempSync(join(tmpdir(), "animaquill-fonts-"));
-  const file = join(folder, "fonts.conf");
-  writeFileSync(
-    file,
-    `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-      <fontconfig><dir>/usr/share/fonts</dir><cachedir>${folder}</cachedir>
-      <include>/etc/fonts/conf.d</include>${rules}</fontconfig>`,
-  );
-  return { ...(process.env as Record<string, string>), FONTCONFIG_FILE: file };
-}
-
-/** Takes fonts away, by where their files are. */
-const withoutFonts = (...files: readonly string[]) =>
-  `<selectfont><rejectfont>${files.map((file) => `<glob>/usr/share/fonts/${file}</glob>`).join("")}</rejectfont></selectfont>`;
-
-/** A font that says it is another one, as people have who installed something of that name. */
-const calls = (family: string, name: string) =>
-  `<match target="scan"><test name="family"><string>${family}</string></test>
-    <edit name="family" mode="assign_replace"><string>${name}</string></edit></match>`;
-
-const COMPUTERS = {
-  "as this one": undefined,
-  "without Chinese fonts": withoutFonts(
-    "*/wqy/*",
-    "*/unifont/*",
-    "*/ipafont-gothic/*",
-    "*japanese*",
-  ),
-  "with other fonts of these names":
-    calls("WenQuanYi Zen Hei", "得意黑") + calls("FreeSerif", "Noto Sans SC"),
-} as const;
 
 /** What the browser itself draws in a font, on a page with none of the editor's. */
 const drawnIn = async (browser: Browser, font: string) => {
