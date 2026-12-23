@@ -408,6 +408,99 @@ describe("clip.setSpeed", () => {
   });
 });
 
+describe("a clip that plays backwards", () => {
+  const scene = (keys: object[], more: object = {}) =>
+    open(
+      [
+        {
+          id: "V",
+          kind: "video",
+          clips: [
+            {
+              id: "c",
+              start: "1",
+              duration: "4",
+              offset: "1",
+              source: { kind: "video", media: media("long") },
+              properties: { "param.x": { keys }, opacity: { keys } },
+              ...more,
+            },
+          ],
+        },
+      ],
+      [{ id: "s", duration: "60" }],
+      {},
+    );
+  const keysOf = (project: ReturnType<typeof open>, path: string) =>
+    (project.main().clips["c"]!.properties?.[path] as { keys: object[] }).keys;
+
+  it("shows the same from its end on, with what is inside of it turned around", () => {
+    const keys = [
+      { time: "1", value: 0, interp: "bezier", out: [0.3, 0] },
+      { time: "2", value: 1, in: [0.6, 1] },
+    ];
+    const project = scene(keys);
+    const before = project.store.getState();
+    const result = value(project.run("clip.setSpeed", { clips: ["c"], reverse: true }));
+    expect(result["clips"]).toEqual([{ id: "c", start: "1", end: "5", speed: 1 }]);
+    expect(result["map"]).toEqual([
+      ["5", "1"],
+      ["1", "5"],
+    ]);
+    expect(result).not.toHaveProperty("approximated");
+    const clip = project.main().clips["c"]!;
+    expect(clip).toMatchObject({ start: "1", duration: "4", offset: "1" });
+    expect(clip.time).toEqual({ speed: 1, reverse: true, zero: "6" });
+    // The scene is at its second 2 when the clock reads 4, and at 1 when it reads 5.
+    expect(keysOf(project, "param.x")).toEqual([
+      { time: "4", value: 1, interp: "bezier", out: [0.4, 0] },
+      { time: "5", value: 0, in: [0.7, 1] },
+    ]);
+    // Fading in at the start of the clip is still that.
+    expect(keysOf(project, "opacity")).toEqual(keys);
+    value(project.run("clip.setSpeed", { clips: ["c"], reverse: false }));
+    expect(project.store.getState()).toEqual(before);
+  });
+
+  it("goes faster around its start, which stays, and keeps its speed when only turned", () => {
+    const project = scene([
+      { time: "1", value: 0 },
+      { time: "3", value: 1 },
+    ]);
+    value(project.run("clip.setSpeed", { clips: ["c"], speed: 2, reverse: true }));
+    const clip = project.main().clips["c"]!;
+    expect(clip).toMatchObject({ duration: "2", offset: "0.5" });
+    expect(keysOf(project, "opacity")).toMatchObject([{ time: "0.5" }, { time: "1.5" }]);
+    expect(keysOf(project, "param.x")).toMatchObject([
+      { time: "1.5", value: 1 },
+      { time: "2.5", value: 0 },
+    ]);
+    value(project.run("clip.setSpeed", { clips: ["c"], reverse: false }));
+    expect(project.main().clips["c"]!.time).toEqual({ speed: 2 });
+  });
+
+  it("says what has no way back: springs start again, and holds hold on", () => {
+    const spring = { mass: 1, stiffness: 100, damping: 10 };
+    const project = scene([
+      { time: "1", value: 0, interp: "spring", spring },
+      { time: "2", value: 1 },
+    ]);
+    const result = value(project.run("clip.setSpeed", { clips: ["c"], reverse: true }));
+    expect(result["approximated"]).toEqual([{ clip: "c", path: "param.x" }]);
+    const again = value(project.run("clip.setSpeed", { clips: ["c"], speed: 2, reverse: true }));
+    expect(again).not.toHaveProperty("approximated");
+  });
+
+  it("needs a speed where it has none of its own", () => {
+    const project = scene([{ time: "1", value: 0 }], { time: { speed: 0, zero: "2" } });
+    const turn = project.run("clip.setSpeed", { clips: ["c"], reverse: true });
+    expect(failure(turn)?.params).toMatchObject({ rule: "speed-or-duration" });
+    value(project.run("clip.setSpeed", { clips: ["c"], speed: 1, reverse: true }));
+    // It starts at what it stood on.
+    expect(project.main().clips["c"]!.time).toEqual({ speed: 1, reverse: true, zero: "3" });
+  });
+});
+
 describe("a clip that changes its speed back and forth", () => {
   /** 100 frames, of which no speed but its own makes whole ones. */
   const single = () => {
@@ -445,7 +538,10 @@ describe("a clip that changes its speed back and forth", () => {
     const before = saved(project);
     const overrides = project.main().overrides;
     for (const speed of [1.5, 0.7, 3.333333, 0.1, 17, 2]) {
-      value(project.run("clip.setSpeed", { clips: ["c"], speed }));
+      const both = { clips: ["c"], speed };
+      value(project.run("clip.setSpeed", { ...both, reverse: true }));
+      value(project.run("clip.setSpeed", { ...both, reverse: false }));
+      value(project.run("clip.setSpeed", both));
       const clip = project.main().clips["c"]!;
       expect((clip.time as { speed: number }).speed).toBe(speed);
       // It shows from the same moment of its media on.

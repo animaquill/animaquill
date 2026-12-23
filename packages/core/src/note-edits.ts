@@ -15,7 +15,7 @@ import {
   type Rational,
 } from "@animaquill/schema";
 import { z } from "zod";
-import { mediaMoment, retimedClock } from "./clip-time.ts";
+import { isTurned, mediaMoment, retimedClock } from "./clip-time.ts";
 import { fail, type ClipFact, type Draft } from "./draft.ts";
 import { joinsInEffect, partsOf } from "./joins.ts";
 import {
@@ -192,8 +192,12 @@ function retimed(note: Note, from: ClipTime | undefined, to: ClipTime | undefine
     const next = retimedClock(parseTime(time), from, to);
     return next.n < 0n ? ZERO : next;
   };
-  const end = note.end === undefined ? undefined : moved(note.end);
-  return placed(note, moved(note.time), end, note.targets ?? []);
+  const [start, end] = [moved(note.time), note.end === undefined ? undefined : moved(note.end)];
+  const targets = note.targets ?? [];
+  // Backwards what was the end comes first.
+  return end && isTurned(from, to)
+    ? placed(note, end, start, targets)
+    : placed(note, start, end, targets);
 }
 
 /**

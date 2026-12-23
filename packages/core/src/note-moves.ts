@@ -8,7 +8,7 @@ import {
   type ClipTime,
   type Rational,
 } from "@animaquill/schema";
-import { retimedClock } from "./clip-time.ts";
+import { isTurned, retimedClock } from "./clip-time.ts";
 import { HAS_NO_BEGINNING } from "./clip-edits.ts";
 import type { Draft, Step } from "./draft.ts";
 import {
@@ -194,7 +194,11 @@ function retimed(
     const next = retimedClock(parseTime(value), from, to);
     return formatTime(next.n < 0n ? ZERO : next);
   };
-  return { ...rest, time: moved(time), ...(end !== undefined && { end: moved(end) }) };
+  if (end === undefined) return { ...rest, time: moved(time) };
+  // Backwards what was the end comes first.
+  return isTurned(from, to)
+    ? { ...rest, time: moved(end), end: moved(time) }
+    : { ...rest, time: moved(time), end: moved(end) };
 }
 
 /** A position with its times later by this, never before zero. */

@@ -173,6 +173,7 @@ function speedStep(timeline: TimelineState, random: Random): CommandCall {
       ...(clips.length === 1 && random.chance(0.2)
         ? { duration: frames(10 + random.int(80)) }
         : { speed: random.pick(SPEEDS) }),
+      ...(random.chance(0.25) && { reverse: random.chance(0.6) }),
       ...(random.chance(0.2) && { keys: "keep" }),
       ...(ripple && { ripple }),
       ...(ripple && random.chance(0.2) && { rippleTracks: ["C1", "V1"] }),
@@ -224,7 +225,8 @@ function checkTimeline(store: ProjectStore, before: TimelineState, about: unknow
     if (from) expect(compare(clipOffset(clip), from) >= 0, `${say} ${clip.id} from`).toBe(true);
     const end = add(clipOffset(clip), lengthOf(clip));
     const known = before.clips[clip.id];
-    if (to && known) {
+    // Shorter than a frame it cannot get, even where its media is over sooner.
+    if (to && known && compare(lengthOf(clip), FRAME) > 0) {
       expect(compare(end, to) <= 0, `${say} ${clip.id} to ${formatTime(end)}`).toBe(true);
     }
     for (const value of Object.values(clip.properties ?? {})) {
@@ -261,7 +263,8 @@ function checkSpeed(call: CommandCall, before: TimelineState, after: TimelineSta
     if (!ripple) expect(now.start, say).toBe(was.start);
     if (speed !== undefined) expect(now.time?.speed ?? 1, say).toBe(speed);
     const first = (clip: ClipState) => mediaMoment(clip.time, clipOffset(clip));
-    expect(compare(first(was), first(now)), say).toBe(0);
+    const turned = (was.time?.reverse === true) !== (now.time?.reverse === true);
+    if (!turned) expect(compare(first(was), first(now)), say).toBe(0);
     expect(compare(lengthOf(now), FRAME) >= 0, say).toBe(true);
     // Its end is where it was, up to a frame of the timeline.
     const until = (clip: ClipState) =>
@@ -271,7 +274,12 @@ function checkSpeed(call: CommandCall, before: TimelineState, after: TimelineSta
           : parseTime(clip.time.until),
       );
     const rate = (now.time?.speed as number | undefined) ?? 1;
-    expect(Math.abs(until(was) - until(now)), say).toBeLessThanOrEqual(rate / 30 + 1e-9);
+    const ends = [until(was), toSeconds(first(was))] as const;
+    const [end, start] = turned ? [ends[1], ends[0]] : ends;
+    expect(Math.abs(end - until(now)), say).toBeLessThanOrEqual(rate / 30 + 1e-9);
+    // Backwards it starts at the end of what it showed, as exactly as that is known.
+    const slack = turned ? ((was.time?.speed as number | undefined) ?? 1) / 30 : 0;
+    expect(Math.abs(start - toSeconds(first(now))), say).toBeLessThanOrEqual(slack + 1e-9);
     if (keys === "keep") continue;
     for (const [path, value] of Object.entries(was.properties ?? {})) {
       if (!isAnimation(value)) continue;
@@ -280,6 +288,13 @@ function checkSpeed(call: CommandCall, before: TimelineState, after: TimelineSta
       value.keys.forEach((key, index) => {
         const moment = toSeconds(parseTime(next.keys[index]!.time));
         const old = toSeconds(parseTime(key.time));
+        if (turned) {
+          // What is around it is where it was from its start on, slower or faster.
+          const ratio = ((was.time?.speed as number | undefined) ?? 1) / rate;
+          const since = old - toSeconds(clipOffset(was));
+          expect(moment - toSeconds(clipOffset(now)), say).toBeCloseTo(since * ratio, 6);
+          return;
+        }
         const shown = mediaAt(timeMapOf(was), old);
         expect(mediaAt(timeMapOf(now), moment), `${say} ${path}`).toBeCloseTo(shown, 6);
       });
@@ -347,10 +362,12 @@ describe.each(SEEDS)("speeds at random, seed %i", FUZZ, (seed) => {
       if (clip.source.kind !== "video" && clip.source.kind !== "audio") continue;
       let changed = 0;
       for (let round = 0; round < 4; round += 1) {
-        const params = { timeline: "main", clips: [clip.id], speed: random.pick(SPEEDS) };
+        const reverse = random.chance(0.4);
+        const speed = random.pick(SPEEDS);
+        const params = { timeline: "main", clips: [clip.id], speed, reverse };
         if (store.execute({ type: "clip.setSpeed", params }).ok) changed += 1;
       }
-      const params = { timeline: "main", clips: [clip.id], speed: 1 };
+      const params = { timeline: "main", clips: [clip.id], speed: 1, reverse: false };
       const result = store.execute({ type: "clip.setSpeed", params });
       // Nothing moved in between, so there is room for it as there was.
       expect(result.ok, JSON.stringify(result)).toBe(true);

@@ -294,28 +294,32 @@ export function retimedClock(
   return clockMoment(to, mediaMoment(from, clock)) as Rational;
 }
 
+/** Whether a clip that goes from one `time` to another turns around. */
+export const isTurned = (from: ClipTime | undefined, to: ClipTime | undefined): boolean =>
+  (from?.reverse === true) !== (to?.reverse === true);
+
 /**
  * The value of a property for a clip that goes from one `time` to another: each key goes to where
  * the clip shows what it did when that key came, and shaking keeps up with it. It is exact between
  * two steady speeds, so changing back gives back what was there. When the clip turns around, what
  * is inside of what it shows turns around with it, and what is around it, such as fading in at the
- * start, does not.
+ * start, does not: that only gets slower or faster, and `around` later, with the start of the clip.
  */
 export function retimedValue(
   path: string,
   value: PropertyValue,
   from: ClipTime | undefined,
   to: ClipTime | undefined,
+  around: Rational = ZERO,
 ): PropertyValue {
   if (!isAnimation(value) || from?.speed === 0 || to?.speed === 0) return value;
   const ratio = stretchOf(from, to);
-  const turned = (from?.reverse === true) !== (to?.reverse === true);
+  const turned = isTurned(from, to);
   if (turned && !isInContent(path)) {
-    // Only slower or faster. Where the start of the clip is now is for who turned it to say.
     if (!ratio) return value;
     const keys = value.keys.map((key) => ({
       ...key,
-      time: formatTime(multiply(parseTime(key.time), ratio)),
+      time: formatTime(add(multiply(parseTime(key.time), ratio), around)),
     }));
     return retimedModifiers({ ...value, keys }, ratio);
   }
@@ -341,14 +345,34 @@ export function movedKeys(value: PropertyValue, by: Rational): PropertyValue {
 /**
  * What a property of a clip becomes when its speed changed: its keys go along with what the clip
  * shows. With `kept`, those around what it shows keep their pace instead, and move by that much, as
- * the start of the clip on its clock does.
+ * the start of the clip on its clock does. `around` is for a clip that turns around, see
+ * `retimedValue`.
  */
 export const convertedBy =
-  (from: ClipTime | undefined, to: ClipTime | undefined, kept: Rational | undefined) =>
+  (
+    from: ClipTime | undefined,
+    to: ClipTime | undefined,
+    kept: Rational | undefined,
+    around?: Rational,
+  ) =>
   (path: string, value: PropertyValue): PropertyValue =>
     kept === undefined || isInContent(path)
-      ? retimedValue(path, value, from, to)
+      ? retimedValue(path, value, from, to, around)
       : movedKeys(value, kept);
+
+/**
+ * How much later what is around a clip that turns around gets, besides slower or faster: what was
+ * at its start on its clock is there again. Undefined for one that does not turn around.
+ */
+export function aroundOf(
+  from: ClipTime | undefined,
+  to: ClipTime | undefined,
+  oldStart: Rational,
+  newStart: Rational,
+): Rational | undefined {
+  const ratio = isTurned(from, to) ? stretchOf(from, to) : undefined;
+  return ratio && subtract(newStart, multiply(oldStart, ratio));
+}
 
 /** Keys that rounding put on one moment, each a microsecond after the one before. */
 function apart(keys: readonly Key[]): readonly Key[] {

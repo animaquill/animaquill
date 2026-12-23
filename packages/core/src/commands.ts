@@ -2203,13 +2203,15 @@ export const OPERATIONS = [
    */
   define(
     "clip.setSpeed",
-    "改片段的速度：speed 是倍数（2 是两倍快），或者用 duration 说改成多长；开头和放的内容不变，长度跟着变；ripple 为 true 时字幕、配图和后面的内容都跟着走。",
+    "改片段的速度：speed 是倍数（2 是两倍快），或者用 duration 说改成多长；reverse 为 true 时倒着放，单独写时速度不变；开头和放的内容不变，长度跟着变；ripple 为 true 时字幕、配图和后面的内容都跟着走。",
     z.strictObject({
       timeline: Id,
       /** Linked clips are listed by whoever changes them, as a picture and its sound. */
       clips: DistinctClips.min(1),
       speed: z.number().positive().optional(),
       duration: Duration.optional(),
+      /** Which way they play. Alone it leaves the speed as it is. */
+      reverse: z.boolean().optional(),
       /**
        * Keys go along with what the clip shows (`scale`); with `keep`, those around it, such as
        * its position and its volume, keep their own pace.
@@ -2220,13 +2222,18 @@ export const OPERATIONS = [
       rippleTracks: RippleTracks,
     }),
     (draft, { timeline, ...change }) => {
-      const { clips, map, moved, resized, short, joinsRemoved } = setSpeed(draft, timeline, change);
+      const { clips, map, moved, resized, short, approximated, joinsRemoved } = setSpeed(
+        draft,
+        timeline,
+        change,
+      );
       return {
         clips,
         map,
         ...(moved.length > 0 && { moved }),
         ...(resized.length > 0 && { resized }),
         ...(short.length > 0 && { short }),
+        ...(approximated.length > 0 && { approximated }),
         ...apart(joinsRemoved),
       };
     },
@@ -2243,6 +2250,11 @@ export const OPERATIONS = [
         /** Clips that did not reach as far as they should, and by how many seconds. */
         short: z
           .array(z.strictObject({ id: Id, by: Duration }))
+          .readonly()
+          .optional(),
+        /** Properties with springs or holds, which a clip that turned around has only nearly. */
+        approximated: z
+          .array(z.strictObject({ clip: Id, path: PropertyPath }))
           .readonly()
           .optional(),
         ...JoinsRemoved,

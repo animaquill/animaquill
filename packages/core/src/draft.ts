@@ -1,5 +1,6 @@
 import {
   ZERO,
+  divide,
   formatTime,
   isAnimation,
   parseTime,
@@ -8,6 +9,7 @@ import {
   type PropertyValue,
   type ClipTime,
 } from "@animaquill/schema";
+import { stretchOf } from "./clip-time.ts";
 import { mergeKeys } from "./merge-keys.ts";
 import type { ProjectState } from "./model.ts";
 import { Mutator, deepEqual, diff, getIn, settled, settledPatch, type Patch } from "./patch.ts";
@@ -46,7 +48,8 @@ export type ClipFact =
   /**
    * The clock of a clip goes along its media in another way: `from` and `to` are what the clip
    * said about that. Its keys went to where it shows what it did, or, with `keys`, those around
-   * what it shows only moved by that much.
+   * what it shows only moved by that much. When the clip turned around, those around it got slower
+   * or faster, and then `around` later.
    */
   | {
       readonly kind: "retimed";
@@ -54,6 +57,7 @@ export type ClipFact =
       readonly from?: ClipTime;
       readonly to?: ClipTime;
       readonly keys?: string;
+      readonly around?: string;
     };
 
 export function factTakenBack(fact: ClipFact): ClipFact {
@@ -72,13 +76,18 @@ export function factTakenBack(fact: ClipFact): ClipFact {
       return { kind: "renamed", clip, from: to, to: from, ...back };
     }
     case "retimed": {
-      const { clip, from, to, keys } = fact;
+      const { clip, from, to, keys, around } = fact;
+      const ratio = around === undefined ? undefined : stretchOf(from, to);
       return {
         kind: "retimed",
         clip,
         ...(to && { from: to }),
         ...(from && { to: from }),
         ...(keys !== undefined && { keys: formatTime(subtract(ZERO, parseTime(keys))) }),
+        ...(around !== undefined &&
+          ratio && {
+            around: formatTime(subtract(ZERO, divide(parseTime(around), ratio))),
+          }),
       };
     }
   }

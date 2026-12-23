@@ -19,7 +19,7 @@ import {
 } from "@animaquill/schema";
 import { z } from "zod";
 import { laterValue, looksLikeClockMoved } from "./clip-edits.ts";
-import { convertedBy, stretchOf, timeOf } from "./clip-time.ts";
+import { aroundOf, convertedBy, stretchOf, timeOf } from "./clip-time.ts";
 import { checkWrite } from "./commands.ts";
 import { CommandError, factTakenBack, fail, type ClipFact } from "./draft.ts";
 import { failureOf, paramIssues } from "./failures.ts";
@@ -146,6 +146,7 @@ const StoredStep = z.discriminatedUnion("kind", [
     from: ClipTime.optional(),
     to: ClipTime.optional(),
     keys: StoredTime.optional(),
+    around: StoredTime.optional(),
   }),
 ]);
 
@@ -241,6 +242,7 @@ function onClock(
             step.from,
             step.to,
             step.keys === undefined ? undefined : parseTime(step.keys),
+            step.around === undefined ? undefined : parseTime(step.around),
           )(path, now),
     value,
   );
@@ -443,7 +445,14 @@ function clockByKeys(was: ClipState, now: ClipState): Rational | "mixed" | undef
  */
 function retimedBetween(was: ClipState, now: ClipState): ClipFact | undefined {
   const [from, to] = [timeOf(was), timeOf(now)];
-  const fact = { kind: "retimed", clip: was.id, ...(from && { from }), ...(to && { to }) } as const;
+  const around = aroundOf(from, to, clipOffset(was), clipOffset(now));
+  const fact = {
+    kind: "retimed",
+    clip: was.id,
+    ...(from && { from }),
+    ...(to && { to }),
+    ...(around && { around: formatTime(around) }),
+  } as const;
   const kept = subtract(clipOffset(now), clipOffset(was));
   const before = effectiveProperties(was);
   const after = effectiveProperties(now);
@@ -452,14 +461,15 @@ function retimedBetween(was: ClipState, now: ClipState): ClipFact | undefined {
     return isAnimation(before[path] as PropertyValue) && other !== undefined && isAnimation(other);
   });
   const goBy = (by: Rational | undefined) => {
-    const convert = convertedBy(from, to, by);
+    const convert = convertedBy(from, to, by, around);
     return animated.every((path) =>
       deepEqual(convert(path, before[path] as PropertyValue), after[path]),
     );
   };
   if (animated.length > 0) {
     if (goBy(undefined)) return fact;
-    return goBy(kept) ? { ...fact, keys: formatTime(kept) } : undefined;
+    const { around: _around, ...rest } = fact;
+    return goBy(kept) ? { ...rest, keys: formatTime(kept) } : undefined;
   }
   const ratio = stretchOf(from, to);
   const length = ratio && multiply(parseTime(was.duration), ratio);

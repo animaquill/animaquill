@@ -11,7 +11,7 @@ import {
   type Key,
   type Rational,
 } from "@animaquill/schema";
-import { fail } from "./draft.ts";
+import { fail } from "./failures.ts";
 
 /** What `retimeKeys` takes, without whose property it is. */
 export interface RetimeKeys {

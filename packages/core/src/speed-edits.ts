@@ -33,10 +33,13 @@ import {
   type Span,
 } from "./clip-edits.ts";
 import {
+  aroundOf,
   clockMoment,
   clockRange,
   convertedBy,
+  isInContent,
   isTimed,
+  isTurned,
   mediaMoment,
   retimedClock,
   settledTime,
@@ -79,6 +82,8 @@ export interface SpeedChange {
   /** How fast, or else how long the clips are then. */
   readonly speed?: number | undefined;
   readonly duration?: string | undefined;
+  /** Which way they go. Alone, it leaves the speed as it is. */
+  readonly reverse?: boolean | undefined;
   /** `keep` leaves the animation around what the clips show at its own pace. */
   readonly keys?: "scale" | "keep" | undefined;
   readonly ripple?: boolean | undefined;
@@ -97,6 +102,8 @@ export interface SpeedChanged {
   readonly moved: readonly string[];
   readonly resized: readonly string[];
   readonly short: readonly ShortClip[];
+  /** Properties inside what a clip shows that have no exact way to go backwards. */
+  readonly approximated: readonly { readonly clip: string; readonly path: string }[];
   readonly joinsRemoved: readonly string[];
 }
 
@@ -106,7 +113,7 @@ interface Plan {
   readonly from: ClipTime | undefined;
   readonly to: ClipTime;
   readonly offset: Rational;
-  /** The stretch of its media that it goes over. */
+  /** The stretch of its media that it goes over, from its start to its end. */
   readonly media: readonly [Rational, Rational];
   /** How long that takes, exactly. */
   readonly length: Rational;
@@ -141,38 +148,71 @@ function* animationsOf(
   draft: Draft,
   timeline: string,
   clip: ClipState,
-): Generator<readonly [string, PropertyValue, Rational]> {
-  const own = clipOffset(clip);
+): Generator<readonly [string, PropertyValue, Span]> {
+  const own = ownSpan(clip);
   for (const [path, value] of Object.entries(clip.properties ?? {})) yield [path, value, own];
-  const more: (readonly [string, PropertyValue, Rational])[] = [];
+  const more: (readonly [string, PropertyValue, Span])[] = [];
   forEachOverride(draft, timeline, clip.id, (changes) => {
-    const offsets = offsetsOf(changes, own);
+    const spans = spansOf(changes, clip);
     for (const [path, { value, base }] of Object.entries(changes.properties ?? {})) {
-      more.push([path, value, offsets.value]);
-      if (base !== undefined) more.push([path, base, offsets.base]);
+      more.push([path, value, spans.value]);
+      if (base !== undefined) more.push([path, base, spans.base]);
     }
   });
   yield* more;
 }
 
-/** Where on its clock a clip starts in a version, and in what that version was made from. */
-function offsetsOf(
-  {
-    offset,
-  }: {
-    readonly offset?: { readonly value: string; readonly base?: string | undefined } | undefined;
-  },
-  own: Rational,
-): { readonly value: Rational; readonly base: Rational } {
-  return {
-    value: offset ? parseTime(offset.value) : own,
-    base: offset?.base === undefined ? own : parseTime(offset.base),
-  };
+/** Between which readings of its clock a clip is there. */
+const ownSpan = (clip: ClipState): Span => ({
+  from: clipOffset(clip),
+  to: add(clipOffset(clip), parseTime(clip.duration)),
+});
+
+interface Overridden {
+  readonly value: string;
+  readonly base?: string | undefined;
 }
 
-/** Where a clip in a version starts on its clock then. */
-const offsetOn = (offset: Rational, from: ClipTime | undefined, to: ClipTime): Rational =>
-  notNegative(retimedClock(offset, from, to));
+/**
+ * Between which readings of its clock a clip is there in a version, and in what that version was
+ * made from. One that only has another length starts where the clip does, now and then.
+ */
+function spansOf(
+  changes: { readonly offset?: Overridden | undefined; readonly duration?: Overridden | undefined },
+  clip: ClipState,
+): { readonly value: Span; readonly base: Span } {
+  const { offset, duration } = changes;
+  const own = ownSpan(clip);
+  if (!offset) return { value: own, base: own };
+  const span = (start: string | undefined, length: string | undefined): Span => {
+    const from = start === undefined ? own.from : parseTime(start);
+    return { from, to: add(from, parseTime(length ?? clip.duration)) };
+  };
+  return { value: span(offset.value, duration?.value), base: span(offset.base, duration?.base) };
+}
+
+/** Where a clip that is there for this long starts on its clock then: turned around, at its end. */
+const offsetOn = ({ from: start, to: end }: Span, from: ClipTime | undefined, to: ClipTime) =>
+  notNegative(retimedClock(isTurned(from, to) ? end : start, from, to));
+
+/** What becomes of the values of a clip that starts at `starts` on its clock, and then at `next`. */
+const convertFor = (
+  plan: { readonly from: ClipTime | undefined; readonly to: ClipTime },
+  starts: Rational,
+  next: Rational,
+  keep: boolean,
+) =>
+  convertedBy(
+    plan.from,
+    plan.to,
+    keep ? subtract(next, starts) : undefined,
+    aroundOf(plan.from, plan.to, starts, next),
+  );
+
+/** Whether going backwards is not exactly what it was: springs start again, and holds hold on. */
+const isApproximate = (value: PropertyValue): boolean =>
+  isAnimation(value) &&
+  value.keys.slice(0, -1).some(({ interp }) => interp === "spring" || interp === "hold");
 
 function planOf(
   draft: Draft,
@@ -192,17 +232,22 @@ function planOf(
   const from = timeOf(clip);
   const duration = parseTime(clip.duration);
   const still = from?.speed === 0;
-  const start = mediaMoment(from, clipOffset(clip));
-  const [first, last] = still ? [start, start] : mediaOf(clip, frame);
+  const own = clipOffset(clip);
+  const start = mediaMoment(from, own);
+  const back = change.reverse ?? from?.reverse === true;
+  const turned = back !== (from?.reverse === true);
+  const goesOver = still ? ([start, start] as const) : mediaOf(clip, frame);
+  const [first, last] = turned ? [goesOver[1], goesOver[0]] : goesOver;
   const went = magnitude(subtract(last, first));
+  const length0 = change.duration === undefined ? undefined : parseTime(change.duration);
+  const wanted = change.speed ?? (length0 ? undefined : (from?.speed ?? 1));
+  // What stands still or changes its speed on the way has no one speed that it could keep.
+  if (wanted === 0 || Array.isArray(wanted)) fail("invalid-value", { rule: "speed-or-duration" });
   const speed =
-    change.speed === undefined
-      ? // What stands still plays on at its own speed.
-        speedFor(
-          still ? parseTime(change.duration as string) : went,
-          parseTime(change.duration as string),
-        )
-      : Number(change.speed.toFixed(SPEED_PLACES));
+    typeof wanted === "number"
+      ? Number(wanted.toFixed(SPEED_PLACES))
+      : // What stands still plays on at its own speed.
+        speedFor(still ? (length0 as Rational) : went, length0 as Rational);
   if (!(speed >= LEAST_SPEED && speed <= MOST_SPEED)) {
     fail("invalid-value", {
       rule: "speed-range",
@@ -213,36 +258,25 @@ function planOf(
     });
   }
   const rate = fromSeconds(speed);
-  const length = still
-    ? change.speed === undefined
-      ? parseTime(change.duration as string)
-      : duration
-    : divide(went, rate);
-  const back = from?.reverse === true;
+  const length = still ? (length0 ?? duration) : divide(went, rate);
   const end = still ? add(first, multiply(back ? subtract(ZERO, rate) : rate, length)) : last;
 
   // The clock starts where the media does, which is what people and AI expect of it, unless a key
   // would come before zero then. Backwards there is no such start, and it stays where it is.
-  const offset = still ? clipOffset(clip) : undefined;
+  const offset = still ? own : undefined;
   const zeroFor = (at: Rational) =>
     formatTime(back ? add(first, multiply(rate, at)) : subtract(first, multiply(rate, at)));
   const at =
     offset ??
-    (back
-      ? multiply(clipOffset(clip), stretchOf(from, { speed, reverse: true }) ?? rational(1n))
-      : divide(first, rate));
+    (back ? multiply(own, stretchOf(from, { speed }) ?? rational(1n)) : divide(first, rate));
   const draftTime: ClipTime = { speed, ...(back && { reverse: true }), zero: zeroFor(at) };
-  const own = clipOffset(clip);
-  // What keeps its pace moves as the start of its clip does, which is another one in a version.
-  const keptFrom = (starts: Rational) => {
-    if (change.keys !== "keep") return undefined;
-    const isOwn = compare(starts, own) === 0;
-    return subtract(isOwn ? at : offsetOn(starts, from, draftTime), starts);
-  };
   let early = compare(at, ZERO) < 0 ? at : ZERO;
   for (const [path, value, starts] of animationsOf(draft, timeline, clip)) {
-    const next = convertedBy(from, draftTime, keptFrom(starts))(path, value);
-    const key = isAnimation(next) ? next.keys[0] : undefined;
+    // What is around the clip moves as its start does, which is another one in a version.
+    const next = isSpan(starts, ownSpan(clip)) ? at : offsetOn(starts, from, draftTime);
+    const convert = convertFor({ from, to: draftTime }, starts.from, next, change.keys === "keep");
+    const converted = convert(path, value);
+    const key = isAnimation(converted) ? converted.keys[0] : undefined;
     if (key && compare(parseTime(key.time), early) < 0) early = parseTime(key.time);
   }
   const settled = subtract(at, early);
@@ -255,6 +289,8 @@ function planOf(
     length,
   };
 }
+
+const isSpan = (a: Span, b: Span) => compare(a.from, b.from) === 0 && compare(a.to, b.to) === 0;
 
 /** Where a clip ends that starts here: on the nearest frame that its media reaches. */
 function endOf(draft: Draft, plan: Plan, start: Rational, grid: FrameGrid): Rational {
@@ -272,23 +308,27 @@ function endOf(draft: Draft, plan: Plan, start: Rational, grid: FrameGrid): Rati
 function applyPlan(
   draft: Draft,
   timeline: string,
-  { clip, from, to, offset, media, length }: Plan,
+  plan: Plan,
   span: Span,
   keep: boolean,
   joined: JoinedEdges,
 ): void {
+  const { clip, from, to, offset, media, length } = plan;
   const path = clipPath(timeline, clip.id);
   const duration = subtract(span.to, span.from);
   const exact = compare(duration, length) === 0;
   const next = settledTime({ ...to, ...(!exact && { until: formatTime(media[1]) }) });
-  const kept = keep ? subtract(offset, clipOffset(clip)) : undefined;
-  const convert = convertedBy(from, to, kept);
+  const own = ownSpan(clip);
+  const convert = convertFor(plan, own.from, offset, keep);
+  const around = aroundOf(from, to, own.from, offset);
   draft.note({
     kind: "retimed",
     clip: clip.id,
     ...(from && { from }),
     ...(next && { to: next }),
-    ...(kept && { keys: formatTime(kept) }),
+    ...(keep
+      ? { keys: formatTime(subtract(offset, own.from)) }
+      : around && { around: formatTime(around) }),
   });
   setTime(draft, timeline, clip, next);
   setOffset(draft, timeline, clip, offset);
@@ -329,23 +369,27 @@ function applyPlan(
         ...(base !== undefined && { base: converted(base) }),
       });
     };
-    both("offset", changes.offset, (value) => formatTime(offsetOn(parseTime(value), from, to)));
+    const spans = spansOf(changes, clip);
+    if (changes.offset) {
+      const { base } = changes.offset;
+      draft.set([...overridePath, "offset"], {
+        value: formatTime(offsetOn(spans.value, from, to)),
+        ...(base !== undefined && { base: formatTime(offsetOn(spans.base, from, to)) }),
+      });
+    }
     both("duration", changes.duration, (value) => {
       // What is the same as in the master stays the same.
       if (value === clip.duration) return formatTime(duration);
       // Not to a frame: nothing here says where it went up to, so going back would not get there.
       return formatTime(multiply(parseTime(value), ratio));
     });
-    // As in `planOf`: each goes by the offset that it was made for.
-    const offsets = offsetsOf(changes, clipOffset(clip));
-    const convertFrom = (start: Rational) => {
-      if (!keep || compare(start, clipOffset(clip)) === 0) return convert;
-      return convertedBy(from, to, subtract(offsetOn(start, from, to), start));
-    };
+    // As in `planOf`: each goes by the start that it was made for.
+    const convertFrom = (span: Span) =>
+      isSpan(span, own) ? convert : convertFor(plan, span.from, offsetOn(span, from, to), keep);
     for (const [name, value] of Object.entries(changes.properties ?? {})) {
       const converted = {
-        value: convertFrom(offsets.value)(name, value.value),
-        ...(value.base !== undefined && { base: convertFrom(offsets.base)(name, value.base) }),
+        value: convertFrom(spans.value)(name, value.value),
+        ...(value.base !== undefined && { base: convertFrom(spans.base)(name, value.base) }),
       };
       if (converted.value !== value.value || converted.base !== value.base) {
         draft.set([...overridePath, "properties", name], converted);
@@ -388,7 +432,8 @@ function groupsOf(plans: readonly Plan[]): readonly (readonly Plan[])[] {
 export function setSpeed(draft: Draft, timeline: string, change: SpeedChange): SpeedChanged {
   const target = timelineOf(draft, timeline);
   const { clips: ids, ripple = false, rippleTracks, keys } = change;
-  if ((change.speed === undefined) === (change.duration === undefined)) {
+  const given = [change.speed, change.duration].filter((each) => each !== undefined).length;
+  if (given > 1 || (given === 0 && change.reverse === undefined)) {
     fail("invalid-value", { rule: "speed-or-duration" });
   }
   const frame = oneFrame(draft);
@@ -495,6 +540,13 @@ export function setSpeed(draft: Draft, timeline: string, change: SpeedChange): S
     moved: along.moved,
     resized: along.resized,
     short: along.short,
+    approximated: plans.flatMap(({ clip, from, to }) =>
+      isTurned(from, to)
+        ? Object.entries(clip.properties ?? {})
+            .filter(([path, value]) => isInContent(path) && isApproximate(value))
+            .map(([path]) => ({ clip: clip.id, path }))
+        : [],
+    ),
     joinsRemoved,
   };
 }

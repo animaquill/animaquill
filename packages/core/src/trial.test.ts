@@ -185,6 +185,44 @@ describe("what writing would refuse", () => {
   });
 });
 
+describe("a clip that turns around", () => {
+  it("takes along what is tried on it, here, when that is undone, and in another window", () => {
+    const { store, run, trial, tried, track } = setup();
+    const source = { kind: "video", media: { asset: "none" } };
+    const more = { start: "10", duration: "4", offset: "1", source };
+    run({ type: "clip.add", params: { timeline: "main", track, id: "s", ...more } });
+    const keys = (from: string, to: string) => ({
+      keys: [
+        { time: from, value: 0 },
+        { time: to, value: 1 },
+      ],
+    });
+    for (const path of ["object.arm.x", "opacity"]) run(set(keys("1", "2"), path, "s"));
+    const add = (path: string): PropertyEdit => {
+      return { owner: { clip: "s" }, path, op: "write", time: "3", value: 0.5 };
+    };
+    expect(trial.write([add("object.arm.x"), add("opacity")])).toEqual({ ok: true });
+    const before = [tried("object.arm.x", "s"), tried("opacity", "s")];
+    const times = (path: string) =>
+      (tried(path, "s") as { keys: { time: string }[] }).keys.map(({ time }) => time);
+    const turn = (reverse: boolean): CommandCall => {
+      const params = { timeline: "main", clips: ["s"], speed: reverse ? 2 : 1, reverse };
+      return { type: "clip.setSpeed", params };
+    };
+    run(turn(true));
+    // It showed 1 to 5: at twice the speed, 5 is where its clock reads 0.5.
+    expect(times("object.arm.x")).toEqual(["1.5", "2", "2.5"]);
+    expect(times("opacity")).toEqual(["0.5", "1", "1.5"]);
+    store.undo();
+    expect([tried("object.arm.x", "s"), tried("opacity", "s")]).toEqual(before);
+    const { other, arrive } = window(store);
+    expect(other.execute(turn(true)).ok).toBe(true);
+    arrive();
+    expect(times("object.arm.x")).toEqual(["1.5", "2", "2.5"]);
+    expect(times("opacity")).toEqual(["0.5", "1", "1.5"]);
+  });
+});
+
 describe("undo and redo", () => {
   it("go through what was tried, and the project stays out of it", () => {
     const { store, trial, tried } = setup();
