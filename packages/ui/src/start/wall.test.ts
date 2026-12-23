@@ -65,4 +65,15 @@ describe("the wall", () => {
     const [tile] = wallOf([4], { ...space, width: 300 }).tiles;
     expect(tile).toMatchObject({ width: 300, picture: 75 });
   });
+
+  it("gives an upright one room for the words under it, wherever it is", () => {
+    const [upright, wide] = wallOf([TALL, WIDE], { ...space, least: 140 }).tiles;
+    expect(upright).toMatchObject({ width: 140, picture: 130 });
+    expect(wide?.left).toBe(143);
+    const many = Array.from({ length: 14 }, (_, index) => (index % 3 === 0 ? WIDE : TALL));
+    for (const width of [844, 1044, 1192, 1352]) {
+      const { tiles } = wallOf(many, { ...space, width, least: 140, largeWords: 54 });
+      expect(Math.min(...tiles.map((tile) => tile.width)), `at ${width}`).toBeGreaterThan(100);
+    }
+  });
 });

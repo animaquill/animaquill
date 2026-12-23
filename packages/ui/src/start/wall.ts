@@ -1,11 +1,13 @@
 /**
  * How pictures of any shape go side by side, each in its own shape and none cut: rows of one height
- * that fill the width, as a wall. Where there are enough, the first is large, over two rows. No DOM.
+ * that fill the width, as a wall. An upright one gets a wider place than it fills, so that the words
+ * under it have room. Where there are enough, the first is large, over two rows. No DOM.
  */
 
 export interface Tile {
   readonly left: number;
   readonly top: number;
+  /** Of the place: a picture that is more upright has room at its sides. */
   readonly width: number;
   /** Of the picture, without the words under it. */
   readonly picture: number;
@@ -24,6 +26,8 @@ export interface WallSpace {
   readonly gap: number;
   /** How high the pictures of a row are, about. */
   readonly row: number;
+  /** How wide a place is at least, where its row is as high as `row`. */
+  readonly least?: number;
   /** The room for the words under a picture, and under the large one. */
   readonly words: number;
   /** Set to make the first one large, where that works out. */
@@ -34,6 +38,9 @@ export interface WallSpace {
 const LARGE = { least: 0.26, most: 0.46 } as const;
 /** How far the rows beside the large one may be from `row`. */
 const LARGE_ROWS = { least: 0.62, most: 1.2 } as const;
+
+/** How far a place beside the large one may be under `least`, in a row that is lower. */
+const LARGE_LEAST = 0.8;
 
 const LAST_ROW_MOST = 1.2;
 
@@ -73,7 +80,7 @@ function rowsOf(ratios: readonly number[], top: number, space: WallSpace) {
  * the height they should have.
  */
 function withLarge(ratios: readonly number[], space: WallSpace, largeWords: number) {
-  const { width, gap, row, words } = space;
+  const { width, gap, row, words, least = 0 } = space;
   const [first = 1, ...others] = ratios;
   let best: { off: number; tiles: Tile[]; height: number } | undefined;
   for (let upper = 2; upper < Math.min(others.length, 8); upper += 1) {
@@ -93,7 +100,10 @@ function withLarge(ratios: readonly number[], space: WallSpace, largeWords: numb
         large >= width * LARGE.least &&
         large <= width * LARGE.most &&
         pictures.every(
-          (picture) => picture >= row * LARGE_ROWS.least && picture <= row * LARGE_ROWS.most,
+          (picture, index) =>
+            picture >= row * LARGE_ROWS.least &&
+            picture <= row * LARGE_ROWS.most &&
+            Math.min(...(rows[index] ?? [])) * picture >= least * LARGE_LEAST,
         );
       const off = pictures.reduce((all, picture) => all + Math.abs(Math.log(picture / row)), 0);
       if (!isRight || (best && best.off <= off)) continue;
@@ -113,9 +123,10 @@ function withLarge(ratios: readonly number[], space: WallSpace, largeWords: numb
   return best;
 }
 
-export function wallOf(ratios: readonly number[], space: WallSpace): Wall {
+export function wallOf(shapes: readonly number[], space: WallSpace): Wall {
   if (space.width <= 0) return { tiles: [], height: 0, hasLarge: false };
-  const { largeWords } = space;
+  const { largeWords, least = 0, row } = space;
+  const ratios = shapes.map((shape) => Math.max(shape, least / row));
   const top = largeWords === undefined ? undefined : withLarge(ratios, space, largeWords);
   const rest = rowsOf(
     ratios.slice(top?.tiles.length ?? 0),

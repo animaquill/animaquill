@@ -352,6 +352,18 @@
   inset: 0;
 }
 
+/* At the sides of an upright picture: a dim blur of itself, so that the wall has no holes. */
+.sides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(14px) brightness(0.55);
+  transform: scale(1.25);
+  user-select: none;
+}
+
 .initial {
   color: var(--aq-cover-text);
   font-size: var(--aq-font-28);
@@ -481,8 +493,8 @@
   display: none;
 }
 
-/* Under an upright one there is room for little more than the name. */
-@container (max-width: 150px) {
+/* Under a narrow one there is room for little more than the name. */
+@container (max-width: 160px) {
   .card:not([data-large]) .duration {
     display: none;
   }

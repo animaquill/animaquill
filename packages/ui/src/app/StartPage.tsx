@@ -491,8 +491,8 @@ interface CardsProps {
   readonly firstLarge: boolean;
 }
 
-/** Between two covers of the wall, how high its rows are, and the words under a cover. */
-const WALL = { gap: 3, row: 148, words: 26, largeWords: 52 } as const;
+/** Between two covers of the wall, how high its rows are, how wide a place is, and the words under. */
+const WALL = { gap: 3, row: 148, least: 140, words: 26, largeWords: 52 } as const;
 /** The shape of a cover that is a colour and a letter. */
 const PLAIN_RATIO = 16 / 9;
 
@@ -516,6 +516,7 @@ function CardWall(props: CardsProps) {
       width,
       gap: WALL.gap,
       row: WALL.row,
+      least: WALL.least,
       words: WALL.words,
       ...(firstLarge && { largeWords: WALL.largeWords }),
     },
@@ -533,7 +534,17 @@ function CardWall(props: CardsProps) {
           width: tile.width,
           height: picture + (large ? WALL.largeWords : WALL.words),
         };
-        return <CardItem key={card.id} card={card} {...props} place={place} large={large} />;
+        const ratio = covers.get(card.id)?.ratio;
+        return (
+          <CardItem
+            key={card.id}
+            card={card}
+            {...props}
+            place={place}
+            large={large}
+            hasSides={ratio !== undefined && ratio * picture < tile.width - 1}
+          />
+        );
       })}
     </ul>
   );
@@ -575,7 +586,14 @@ function CardItem({
   covers,
   place,
   large = false,
-}: CardsProps & { card: ProjectCard; place?: CSSProperties; large?: boolean }) {
+  hasSides = false,
+}: CardsProps & {
+  card: ProjectCard;
+  place?: CSSProperties;
+  large?: boolean;
+  /** The picture leaves room at its sides, where a blur of it goes. */
+  hasSides?: boolean;
+}) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
   const more = useRef<HTMLDivElement>(null);
@@ -625,7 +643,10 @@ function CardItem({
       {picture === undefined ? (
         <span className={styles.initial}>{initialOf(card.name)}</span>
       ) : (
-        <img className={styles.picture} src={picture} alt="" draggable={false} />
+        <>
+          {hasSides && <img className={styles.sides} src={picture} alt="" draggable={false} />}
+          <img className={styles.picture} src={picture} alt="" draggable={false} />
+        </>
       )}
       {card.description !== undefined && display === "cards" && (
         // What the project says about itself, over its cover while the pointer is on the card.
