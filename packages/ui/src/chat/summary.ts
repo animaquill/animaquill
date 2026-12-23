@@ -132,14 +132,6 @@ export function summaryOf(entries: readonly ChatEntry[]): TurnSummary {
   return { changes, said, told };
 }
 
-/** The clips a task changed or made, for the timeline to mark. */
-export const clipsOf = (summary: TurnSummary): ReadonlySet<string> =>
-  new Set(
-    summary.changes
-      .filter(({ kind, change }) => kind === "clip" && change !== "removed")
-      .map(({ id }) => id),
-  );
-
 /** An object that people or others changed while a task ran, as the tools told AI of it. */
 export interface OtherRow {
   readonly key: string;

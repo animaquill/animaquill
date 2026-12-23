@@ -100,7 +100,7 @@ import { plainOf } from "./refs.ts";
 import { DEFAULT_IMAGE_BYTES, DEFAULT_SHOT_SIZE, type ShotSize } from "./shots.ts";
 import type { ModelPacks } from "./packs.ts";
 import type { AiSettingsStore } from "./settings.ts";
-import { clipsOf, placesOf, summaryOf, type TurnSummary } from "./summary.ts";
+import { placesOf, summaryOf, type TurnSummary } from "./summary.ts";
 import { groupsOf } from "./turns.ts";
 import {
   MAX_ROUNDS,
@@ -173,13 +173,6 @@ export interface ChatSnapshot {
   readonly hold: ChatHold | undefined;
   /** Changes to the project went back or came again, which the buttons of tasks show. */
   readonly undoTick: number;
-  /** The clips the last task of the conversation shown changed or made. */
-  readonly marked: ReadonlySet<string>;
-  /**
-   * The clips the last task of each conversation of the window changed or made, which the timeline
-   * marks until its next one: by clip, the conversation that changed it last.
-   */
-  readonly marks: ReadonlyMap<string, string>;
   /** What the conversation shown is called, and who named it; empty until it has words. */
   readonly title: string;
   readonly titleBy: "auto" | "user" | undefined;
@@ -352,6 +345,8 @@ export interface ChatSessionOptions {
   readonly held?: () => readonly ObjectRef[];
   /** What a conversation does now, in the words of the chat, while a task of it runs. */
   readonly doing?: (conversation: Conversation) => string | undefined;
+  /** A conversation of the window went on, for whoever shows where AI is in the project. */
+  readonly wentOn?: (chat: string, conversation: Conversation) => void;
   /**
    * Where the conversations of the project in the other windows of this browser are seen and get
    * their messages. Without it the window sees only its own, and those kept.
@@ -503,7 +498,6 @@ interface RunFields {
   readonly since: readonly UntoldChange[];
   readonly sinceBare: boolean;
   readonly hold: ChatHold | undefined;
-  readonly marked: ReadonlySet<string>;
   readonly mail: readonly Mail[];
   readonly paused: MessageFrom | undefined;
 }
@@ -526,8 +520,6 @@ interface Run {
   pending: (() => Promise<void>) | undefined;
   saving: ReturnType<typeof setTimeout> | undefined;
   writing: Promise<void> | undefined;
-  /** Its last task, once people took back what it did: its clips are no longer marked. */
-  unmarked: string | undefined;
   unseen: boolean;
   /** It was deleted: nothing of it is written any more. */
   gone: boolean;
@@ -586,7 +578,6 @@ const NO_FIELDS: RunFields = {
   since: [],
   sinceBare: false,
   hold: undefined,
-  marked: new Set(),
   mail: [],
   paused: undefined,
 };
@@ -605,7 +596,6 @@ export class ChatSession {
     id: undefined,
     saved: [],
     undoTick: 0,
-    marks: new Map(),
     ...NO_FIELDS,
     approvals: [],
     allApprovals: [],
@@ -886,13 +876,10 @@ export class ChatSession {
   }
 
   /**
-   * What the snapshot says of all conversations of the window: how each stands, what they marked,
-   * what waits for people. The same objects where nothing changed, so that nothing renders again.
+   * What the snapshot says of all conversations of the window: how each stands, what waits for
+   * people. The same objects where nothing changed, so that nothing renders again.
    */
-  #overview(): Pick<
-    ChatSnapshot,
-    "runs" | "marks" | "approvals" | "allApprovals" | "held" | "elsewhere"
-  > {
+  #overview(): Pick<ChatSnapshot, "runs" | "approvals" | "allApprovals" | "held" | "elsewhere"> {
     const runs: RunSummary[] = [];
     for (const run of this.#runs.values()) {
       const talk = run.conversation.getSnapshot();
@@ -928,13 +915,6 @@ export class ChatSession {
           was.startedAt === run.startedAt
         );
       });
-    const marks = new Map<string, string>();
-    for (const run of [...this.#runs.values()].toSorted((a, b) => a.used - b.used)) {
-      for (const clip of run.fields.marked) marks.set(clip, run.id);
-    }
-    const sameMarks =
-      marks.size === before.marks.size &&
-      [...marks].every(([clip, chat]) => before.marks.get(clip) === chat);
     const shown = this.#shown?.id;
     const approvals = this.#approvals.filter((each) => each.chat === shown);
     const sameApprovals =
@@ -942,7 +922,6 @@ export class ChatSession {
       approvals.every((each, at) => each === before.approvals[at]);
     return {
       runs: sameRuns ? before.runs : runs,
-      marks: sameMarks ? before.marks : marks,
       approvals: sameApprovals ? before.approvals : approvals,
       allApprovals: this.#approvals,
       held: this.#held() && [...this.#runs.values()].some((run) => run.inbox.length > 0),
@@ -956,7 +935,6 @@ export class ChatSession {
     const before = this.#snapshot;
     if (
       overview.runs === before.runs &&
-      overview.marks === before.marks &&
       overview.approvals === before.approvals &&
       overview.allApprovals === before.allApprovals &&
       overview.held === before.held &&
@@ -1085,11 +1063,11 @@ export class ChatSession {
       const now = conversation.getSnapshot().entries;
       const was = running;
       running = conversation.running;
+      this.#options.wentOn?.(run.id, conversation);
       if (now !== known) {
         known = now;
         this.#took(run, now);
         this.#saveSoon(run);
-        this.#mark(run, now);
         // Words of another read in the task: what people allowed for all of it is asked again.
         if (now.at(-1)?.role === "message") {
           run.approvals?.revoke();
@@ -1141,7 +1119,6 @@ export class ChatSession {
       pending: undefined,
       saving: undefined,
       writing: undefined,
-      unmarked: undefined,
       unseen: false,
       gone: false,
       starting: 0,
@@ -1168,7 +1145,6 @@ export class ChatSession {
     made = run;
     this.#runs.set(chatId, run);
     this.#asleep.delete(chatId);
-    this.#mark(run, entries, false);
     run.fields = { ...run.fields, paused: this.#pausedOf(run) };
     if (show) this.#show(run);
     else this.#refresh();
@@ -1221,26 +1197,6 @@ export class ChatSession {
     if (repick.includes(taking.model)) {
       this.#update(run, { repick: repick.filter((each) => each !== taking.model) });
     }
-  }
-
-  /** Marks the clips of the last task of a conversation, the one that runs or ran last. */
-  #mark(run: Run, entries: readonly ChatEntry[], tell = true): void {
-    const start = entries.findLastIndex((entry) => entry.role === "user");
-    const last = entries[start];
-    const task = last?.role === "user" ? last.task : undefined;
-    const marked =
-      task === undefined || task === run.unmarked
-        ? new Set<string>()
-        : clipsOf(summaryOf(entries.slice(start)));
-    const before = run.fields.marked;
-    if (marked.size === before.size && [...marked].every((clip) => before.has(clip))) return;
-    if (tell) this.#update(run, { marked });
-    else run.fields = { ...run.fields, marked };
-  }
-
-  /** The task of a conversation whose changes the timeline marks, or would. */
-  #lastTask(run: Run | undefined): string | undefined {
-    return run?.conversation.tasks.at(-1);
   }
 
   /**
@@ -3289,11 +3245,6 @@ export class ChatSession {
       }
     }
     if (!many.result.ok) failed = failure(plan.from, many.result.error);
-    const last = this.#lastTask(run);
-    if (run && last !== undefined && taken.includes(last)) {
-      run.unmarked = last;
-      this.#mark(run, run.conversation.getSnapshot().entries);
-    }
     return { done: true, places, taken, ...(failed && { failed }) };
   }
 
@@ -3303,12 +3254,6 @@ export class ChatSession {
     if (!store || taken.length === 0) return;
     if (this.#options.takeBackMany) await this.#options.takeBackMany(taken, "redo");
     else store.redoOrigins(taken.map(aiTask));
-    for (const run of this.#runs.values()) {
-      if (run.unmarked !== undefined && taken.includes(run.unmarked)) {
-        run.unmarked = undefined;
-        this.#mark(run, run.conversation.getSnapshot().entries);
-      }
-    }
     this.#set({ undoTick: this.#snapshot.undoTick + 1 });
   }
 
@@ -3355,16 +3300,8 @@ export class ChatSession {
     await this.#takeBack(task, "redo");
   }
 
-  /**
-   * Something of a task was taken back or done again, from its card or elsewhere, as with Ctrl+Z:
-   * the clips of the last task of a conversation are marked as long as any of it can go back.
-   */
-  followUndo(task: string): void {
-    const run = this.#runOfTask(task);
-    if (run && task === this.#lastTask(run)) {
-      run.unmarked = this.undoState(task) === "redo" ? task : undefined;
-      this.#mark(run, run.conversation.getSnapshot().entries);
-    }
+  /** Something of a task was taken back or done again, from its card or elsewhere, as with Ctrl+Z. */
+  followUndo(): void {
     this.#set({ undoTick: this.#snapshot.undoTick + 1 });
   }
 
@@ -3376,7 +3313,7 @@ export class ChatSession {
     if (takeBack) await takeBack(task, direction);
     else if (direction === "undo") undone(store.undoOrigin(origin));
     else while (store.canRedoOrigin(origin)) undone(store.redoOrigin(origin));
-    this.followUndo(task);
+    this.followUndo();
   }
 }
 

@@ -10,6 +10,7 @@ import {
   invert,
   multiply,
   naturalSizeOf,
+  objectKey,
   objectPath,
   objectsOf,
   paramTextOf,
@@ -64,6 +65,8 @@ import {
   type Mark,
 } from "./extension.ts";
 import { declarativeGesture, type Gesture, type OverlayPointer } from "./gestures.ts";
+import type { AiPresenceSnapshot } from "../workbench/ai-presence.ts";
+import type { ElementBoxes } from "./element-boxes.ts";
 import type { SceneHandles } from "./scene-handles.ts";
 import { worldToScreen, placePicture } from "./screen.ts";
 import { PropertyBinds, numberIn, specsOf, bindsOf, type BindPlace } from "./binds.ts";
@@ -119,6 +122,12 @@ export interface OverlaySources {
   readonly trials: TrialSession;
   readonly quality: { getSnapshot(): QualitySnapshot; subscribe(listener: () => void): () => void };
   readonly handles: SceneHandles;
+  /** Where AI is in the project, and where the elements of scenes are that it is at. */
+  readonly ai?: {
+    getSnapshot(): AiPresenceSnapshot;
+    subscribe(listener: () => void): () => void;
+  };
+  readonly elements?: ElementBoxes;
   readonly registrations: SceneRegistry & {
     subscribe(listener: () => void): () => void;
     getVersion(): number;
@@ -207,6 +216,7 @@ export class OverlaySceneMaker {
     const safe = this.#safeArea(view);
     if (!frame) {
       handles.want(undefined);
+      this.#sources.elements?.want(new Map());
       return safe ? { ...EMPTY, marks: [safe] } : EMPTY;
     }
     const { selection } = timeline.getSnapshot();
@@ -219,7 +229,7 @@ export class OverlaySceneMaker {
       .filter(({ layer }) => selection.has(layer.id) || shownAt(layer, frame.seconds) > 0)
       .map(({ layer, corners }) => ({ clip: layer.id, corners }))
       .toReversed();
-    const marks: Mark[] = safe ? [safe] : [];
+    const marks: Mark[] = [...(safe ? [safe] : []), ...this.#aiMarks(frame, placed)];
     const grips: Grip[] = [];
     const [only] = selected;
     const target = pictures === 1 && only && this.#isChangeable(only) ? only : undefined;
@@ -335,6 +345,59 @@ export class OverlaySceneMaker {
     return { kind: "safe", corners };
   }
 
+  /**
+   * Where AI is on the picture, while nothing plays: around the clips it looks at and changes, and
+   * around those it changed last until people go on to something else. A clip that it only touches
+   * at elements of its scene is marked there, as soon as the scene says where they are.
+   */
+  #aiMarks(frame: Frame, placed: readonly Placed[]): Mark[] {
+    const { ai, elements } = this.#sources;
+    const { marks: known, quiet } = ai?.getSnapshot() ?? {};
+    const wanted = new Map<string, readonly string[]>();
+    const marks: Mark[] = [];
+    if (known && known.size > 0) {
+      for (const one of placed) {
+        const { layer } = one;
+        const mark = known.get(objectKey({ kind: "clip", id: layer.id, timeline: frame.model.id }));
+        if (!mark || (!mark.doing && quiet) || shownAt(layer, frame.seconds) <= 0) continue;
+        const { source } = layer;
+        const inside: Mark[] = [];
+        if (mark.elements && source.kind === "scene") {
+          wanted.set(layer.id, mark.elements);
+          // Elements say where they are from the corner of their page.
+          const { width: across, height: down } = this.#sceneViewOf(frame, layer);
+          const toScreen = multiply(this.#sceneToScreen(frame, one), [
+            1,
+            0,
+            0,
+            1,
+            -across / 2,
+            -down / 2,
+          ]);
+          for (const { box } of elements?.of(layer.id, source.revision) ?? []) {
+            const [x, y, width, height] = box;
+            const corners = cornersOf(toScreen, { x, y, width, height });
+            inside.push({ kind: "ai", corners, mark });
+          }
+        }
+        if (inside.length === 0) inside.push({ kind: "ai", corners: one.corners, mark });
+        marks.push(...inside);
+      }
+    }
+    elements?.want(wanted);
+    return marks;
+  }
+
+  /** From the page of the scene of a clip to the overlay. */
+  #sceneToScreen(frame: Frame, { layer, placement, boxToScreen }: Placed): Matrix {
+    return multiply(boxToScreen, sceneMatrix(this.#sceneViewOf(frame, layer), placement.box));
+  }
+
+  /** How large the page of the scene of a clip is. */
+  #sceneViewOf({ settled, plan }: Frame, layer: RenderLayer): Size {
+    return sceneViewOf(settled.get(layer.id) ?? layer, plan.stage);
+  }
+
   /** Whether a handle there can be seen and grabbed. */
   #fits({ width, height }: OverlayView, { x, y }: Point): boolean {
     return x >= REACH && y >= REACH && x <= width - REACH && y <= height - REACH;
@@ -421,7 +484,7 @@ export class OverlaySceneMaker {
   }
 
   #codeHandles(frame: Frame, target: Placed, marks: Mark[], grips: Grip[]): void {
-    const { layer, box, placement, boxToScreen } = target;
+    const { layer, box } = target;
     const { source } = layer;
     if (source.kind !== "scene") return;
     const { handles, registrations, describe } = this.#sources;
@@ -436,7 +499,7 @@ export class OverlaySceneMaker {
     const reach = handleReach(view);
     const objects = handles.of(layer.id, source.revision, sceneFrame, registration, reach);
     if (objects.length === 0 || !registration) return;
-    const sceneToScreen = multiply(boxToScreen, sceneMatrix(view, placement.box));
+    const sceneToScreen = this.#sceneToScreen(frame, target);
     const toScene = invert(sceneToScreen);
     if (!toScene) return;
     const described = describe(box.clip)?.objects ?? [];

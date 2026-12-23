@@ -40,7 +40,17 @@ function canvas(width: number, height: number) {
   return { context: context as unknown as CanvasRenderingContext2D, calls };
 }
 
-const theme = { line: "#00f", fill: "#fff", halo: "#000", path: "#fa0", muted: "#ccc" };
+const theme = {
+  line: "#00f",
+  fill: "#fff",
+  halo: "#000",
+  path: "#fa0",
+  muted: "#ccc",
+  ai: "#6ec",
+  onAi: "#021",
+  font: "sans-serif",
+  fontScale: 1,
+};
 
 const draw = (...marks: Mark[]) => {
   const { context, calls } = canvas(960, 540);

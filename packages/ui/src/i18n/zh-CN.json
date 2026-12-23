@@ -3303,6 +3303,7 @@
       "inside": "里面有 AI 刚改过的",
       "before": "改前",
       "after": "改后",
+      "moreKeys": "还有 {{count}} 个",
       "undo": "撤销这一处",
       "blocked": {
         "changed": "后来又改过，撤不了",

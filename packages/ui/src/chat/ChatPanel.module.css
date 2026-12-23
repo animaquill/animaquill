@@ -340,6 +340,36 @@
   align-items: center;
 }
 
+.fieldValues {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.keySides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: 4px 24px;
+  margin-top: 6px;
+}
+
+.keySide {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.keySideName {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--aq-text-muted);
+}
+
 .keyTime {
   color: var(--aq-text-muted);
   font-family: var(--aq-font-num);

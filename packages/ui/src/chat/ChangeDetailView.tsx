@@ -1,10 +1,12 @@
 import { type BeforeAfter, type Origin } from "@animaquill/core";
+import type { PropertySpec } from "@animaquill/schema";
 import { formatAddress } from "@animaquill/tools";
 import { LocateFixed } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { describeFailure } from "../export/words.ts";
+import { formatNumber } from "../properties/scrub.ts";
 import { formatTimecode, frameAt } from "../timeline/frames.ts";
 import { changePicturesOf, type ShownPictures } from "./change-pictures.ts";
 import type { ChangeRow } from "./change-rows.ts";
@@ -18,6 +20,8 @@ import {
   valueOf,
   type ChangeDetail,
   type CodeDetail,
+  type FieldDetail,
+  type KeysChart as KeysPicture,
   type PictureAt,
 } from "./change-detail.ts";
 import { Compare } from "./Compare.tsx";
@@ -27,6 +31,8 @@ import styles from "./ChatPanel.module.css";
 
 /** How many lines of code the card shows before “all”. */
 const SHOWN_LINES = 40;
+/** How many keys each side lists where there is a curve as well: the curve has the rest. */
+const SHOWN_KEYS = 6;
 /** The long side of the pictures before and after, in pixels. */
 const PICTURE_SIDE = 480;
 
@@ -136,64 +142,182 @@ export function KeysChart({
   if (!chart) return <div className={styles.keys}>{lists}</div>;
   return (
     <div className={styles.keys}>
-      <svg
-        className={styles.chart}
-        viewBox={`0 0 ${chart.width} ${chart.height}`}
-        preserveAspectRatio="none"
-        {...(name === "" ? { "aria-hidden": true } : { role: "img", "aria-label": name })}
-      >
-        {chart.lines.map((line, index) => (
-          <polyline
-            key={index}
-            points={line.points}
-            className={line.side === "before" ? styles.curveBefore : styles.curveAfter}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        {chart.dots.map((dot, index) => (
-          <circle
-            key={index}
-            cx={dot.x}
-            cy={dot.y}
-            r={2.5}
-            className={dot.side === "before" ? styles.dotBefore : styles.dotAfter}
-          />
-        ))}
-      </svg>
+      <KeysCurves chart={chart} name={name} />
     </div>
   );
 }
 
-function KeyList({ path, value, about }: { path: string; value: unknown; about: About }) {
+/** The curves of keys. Without a name, they only repeat what is said next to them. */
+function KeysCurves({ chart, name }: { readonly chart: KeysPicture; readonly name: string }) {
+  return (
+    <svg
+      className={styles.chart}
+      viewBox={`0 0 ${chart.width} ${chart.height}`}
+      preserveAspectRatio="none"
+      {...(name === "" ? { "aria-hidden": true } : { role: "img", "aria-label": name })}
+    >
+      {chart.lines.map((line, index) => (
+        <polyline
+          key={index}
+          points={line.points}
+          className={line.side === "before" ? styles.curveBefore : styles.curveAfter}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+      {chart.dots.map((dot, index) => (
+        <circle
+          key={index}
+          cx={dot.x}
+          cy={dot.y}
+          r={2.5}
+          className={dot.side === "before" ? styles.dotBefore : styles.dotAfter}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function KeyList({
+  path,
+  value,
+  about,
+  spec,
+  most = Number.POSITIVE_INFINITY,
+}: {
+  readonly path: string;
+  readonly value: unknown;
+  readonly about: About;
+  readonly spec?: PropertySpec;
+  /** With more keys than this, the first of them and how many more there are. */
+  readonly most?: number;
+}) {
   const { t } = useTranslation();
   const keys = keysOf(valueOf(path, value));
   if (keys.length === 0) return <span className={styles.valueNone}>—</span>;
   const rate = rateOf(about.state);
   return (
     <ul className={styles.keyList}>
-      {keys.map((key, index) => {
-        const words = valueWords(t, path, key.value, about);
-        return (
-          <li key={index}>
-            {key.time !== undefined && (
-              <span className={styles.keyTime}>
-                {formatTimecode(frameAt(key.time, rate), rate)}
+      {keys.slice(0, most).map((key, index) => (
+        <li key={index}>
+          {key.time !== undefined && (
+            <span className={styles.keyTime}>{formatTimecode(frameAt(key.time, rate), rate)}</span>
+          )}
+          <OneValue path={path} value={key.value} about={about} {...(spec && { spec })} />
+        </li>
+      ))}
+      {keys.length > most && (
+        <li className={styles.keyTime}>
+          {t("ai.presence.moreKeys", { count: keys.length - most })}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** A value of a field. With what its property is, numbers are as its row in the properties has them. */
+function OneValue({
+  path,
+  value,
+  about,
+  spec,
+}: {
+  readonly path: string;
+  readonly value: unknown;
+  readonly about: About;
+  readonly spec?: PropertySpec;
+}) {
+  const { t } = useTranslation();
+  // Never set, it is as its kind has it by itself.
+  const given = value ?? spec?.default;
+  const words =
+    spec && typeof given === "number"
+      ? { text: formatNumber(given, spec), color: undefined }
+      : valueWords(t, path, given, about);
+  if (!words) return <span className={styles.valueNone}>—</span>;
+  return (
+    <span className={styles.value} title={words.text}>
+      {words.color !== undefined && (
+        <span className={styles.swatch} style={{ background: words.color }} aria-hidden="true" />
+      )}
+      {words.text}
+    </span>
+  );
+}
+
+/**
+ * One property before and after on its own, without its name: keys as curves with their times and
+ * values under them, all else as values.
+ */
+export function ChangedField({
+  field,
+  spec,
+  change,
+  seen,
+}: {
+  readonly field: FieldDetail;
+  readonly spec: PropertySpec;
+  readonly change: About["change"];
+  readonly seen: BeforeAfter;
+}) {
+  const { t } = useTranslation();
+  const { path } = field;
+  const sides = (["before", "after"] as const).map((side) => ({
+    side,
+    value: field[side],
+    about: { change, state: seen[side] },
+  }));
+  if (!hasKeys(field)) {
+    return (
+      <span className={styles.fieldValues}>
+        {sides.map(({ side, value, about }) => (
+          <Fragment key={side}>
+            {side === "after" && (
+              <span className={styles.arrow} aria-hidden="true">
+                →
               </span>
             )}
-            <span className={styles.value}>
-              {words?.color !== undefined && (
-                <span
-                  className={styles.swatch}
-                  style={{ background: words.color }}
-                  aria-hidden="true"
-                />
+            <OneValue path={path} value={value} about={about} spec={spec} />
+          </Fragment>
+        ))}
+      </span>
+    );
+  }
+  const chart = keysChart(field, undefined);
+  return (
+    <div className={styles.keys}>
+      {chart && <KeysCurves chart={chart} name="" />}
+      <div className={styles.keySides}>
+        {sides.map(({ side, value, about }) => (
+          <div key={side} className={styles.keySide} data-side={side}>
+            <span className={styles.keySideName}>
+              {chart && (
+                <svg width={16} height={4} aria-hidden="true">
+                  <line
+                    x1={0}
+                    x2={16}
+                    y1={2}
+                    y2={2}
+                    className={side === "before" ? styles.curveBefore : styles.curveAfter}
+                  />
+                </svg>
               )}
-              {words?.text ?? "—"}
+              {t(`ai.presence.${side}`)}
             </span>
-          </li>
-        );
-      })}
-    </ul>
+            {keysOf(value).some(({ time }) => time !== undefined) ? (
+              <KeyList
+                path={path}
+                value={value}
+                about={about}
+                spec={spec}
+                {...(chart && { most: SHOWN_KEYS })}
+              />
+            ) : (
+              <OneValue path={path} value={value} about={about} spec={spec} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

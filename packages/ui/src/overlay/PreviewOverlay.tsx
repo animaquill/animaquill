@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { aiMarkOf, aiText } from "../workbench/ai-words.ts";
 import type { Grip, Side } from "./editor.ts";
 import type { BoxSide, OverlayPointer } from "./gestures.ts";
 import { paintOverlay, readOverlayTheme, type OverlayTheme } from "./paint.ts";
@@ -188,6 +189,20 @@ export function PreviewOverlay() {
             }}
           />
         )}
+        {scene.marks.map((mark, index) => {
+          if (mark.kind !== "ai") return null;
+          const box = boundsOf(mark.corners);
+          return (
+            <li
+              // Several can be about one clip, at elements of its scene.
+              // oxlint-disable-next-line react/no-array-index-key -- see above
+              key={`ai ${mark.mark.ref.id} ${index}`}
+              {...aiMarkOf(t, mark.mark)}
+              aria-label={aiText(t, mark.mark)}
+              style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+            />
+          );
+        })}
         {scene.grips.map((grip) => (
           <li
             key={grip.id}

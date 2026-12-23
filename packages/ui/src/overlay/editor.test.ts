@@ -7,6 +7,7 @@ import {
   type ClipPropertyEdit,
   type Registration,
   type CommandFailure,
+  objectKey,
 } from "@animaquill/core";
 import type { Animation } from "@animaquill/schema";
 import { describe, expect, it, vi } from "vitest";
@@ -25,6 +26,8 @@ import { OverlayEditor, ROTATE_REACH, type Grip } from "./editor.ts";
 import type { OverlayPointer } from "./gestures.ts";
 import { fixLength } from "../timeline/length-support.ts";
 import { SceneHandles } from "./scene-handles.ts";
+import type { AiMark, AiPresenceSnapshot } from "../workbench/ai-presence.ts";
+import { ElementBoxes } from "./element-boxes.ts";
 
 interface Size {
   readonly width: number;
@@ -104,6 +107,27 @@ async function setup({
     subscribe: () => () => {},
     getVersion: () => 0,
   };
+  let presence: Partial<AiPresenceSnapshot> = {};
+  const aiListeners = new Set<() => void>();
+  const ai = {
+    getSnapshot: () => ({ marks: new Map(), quiet: false, ...presence }) as AiPresenceSnapshot,
+    subscribe: (listener: () => void) => {
+      aiListeners.add(listener);
+      return () => aiListeners.delete(listener);
+    },
+  };
+  /** Where AI is: what it does with each clip, and at which elements. */
+  const setAi = (clips: Record<string, Partial<AiMark>>, quiet = false) => {
+    const marks = Object.entries(clips).map(([id, mark]): [string, AiMark] => {
+      const ref = { kind: "clip" as const, id, timeline: "main" };
+      return [objectKey(ref), { ref, worker: "a", label: "AI", ...mark }];
+    });
+    presence = { marks: new Map(marks), quiet };
+    for (const listener of aiListeners) listener();
+  };
+  const elements = new ElementBoxes();
+  const aiMarks = () =>
+    overlay.getSnapshot().scene.marks.flatMap((mark) => (mark.kind === "ai" ? [mark] : []));
   const overlay = new OverlayEditor({
     session,
     timeline,
@@ -111,6 +135,8 @@ async function setup({
     trials,
     quality: sizes,
     handles,
+    ai,
+    elements,
     registrations,
     describe: describing ?? ((clip) => describeClip(store.getState(), clip, registrations)),
     messages: { gone },
@@ -196,6 +222,9 @@ async function setup({
     drag,
     setShown,
     setRegistration,
+    setAi,
+    elements,
+    aiMarks,
   };
 }
 
@@ -870,6 +899,76 @@ const expectSamePlaces = (
 };
 
 const FRAMES = [0, 10, 30, 45, 60, 75, 110];
+
+describe("where AI is", () => {
+  const corners = (mark: { corners: readonly { x: number; y: number }[] } | undefined) =>
+    mark?.corners.map(({ x, y }) => [Math.round(x), Math.round(y)]);
+
+  it("is marked around the clip, not while it plays, and not once people went on", async () => {
+    const { addClip, setAi, aiMarks, timeline, set } = await setup();
+    addClip("c");
+    set("c", { "transform.scale": 0.5 });
+    setAi({ c: { doing: "changing" } });
+    expect(aiMarks()).toHaveLength(1);
+    expect(corners(aiMarks()[0])).toEqual([
+      [240, 135],
+      [720, 135],
+      [720, 405],
+      [240, 405],
+    ]);
+    timeline.togglePlayback();
+    expect(aiMarks()).toEqual([]);
+    timeline.pause();
+    setAi({ c: { changed: true } });
+    expect(aiMarks()).toHaveLength(1);
+    setAi({ c: { changed: true } }, true);
+    expect(aiMarks()).toEqual([]);
+    // What it does now shows all the same.
+    setAi({ c: { doing: "looking", changed: true } }, true);
+    expect(aiMarks()).toHaveLength(1);
+  });
+
+  it("is only on what the playhead shows", async () => {
+    const { addClip, setAi, aiMarks, timeline } = await setup();
+    addClip("c");
+    addClip("later", { start: "10" });
+    setAi({ later: { doing: "changing" } });
+    expect(aiMarks()).toEqual([]);
+    timeline.seek(11 * 30);
+    expect(aiMarks()).toHaveLength(1);
+  });
+
+  it("is around an element of a scene once the scene says where that is", async () => {
+    const { setAi, aiMarks, elements, revision, timeline } = await withScene();
+    setAi({ c: { doing: "changing", elements: ["title"] } });
+    // The clip, until then.
+    expect(corners(aiMarks()[0])?.[0]).toEqual([0, 0]);
+    expect([...elements.wanted]).toEqual([["c", ["title"]]]);
+    elements.note("c", revision, [{ id: "title", box: [960, 540, 200, 100] }]);
+    expect(corners(aiMarks()[0])).toEqual([
+      [480, 270],
+      [580, 270],
+      [580, 320],
+      [480, 320],
+    ]);
+    // Of another state of the scene it says nothing.
+    elements.note("c", "another", [{ id: "title", box: [0, 0, 1, 1] }]);
+    expect(corners(aiMarks()[0])?.[2]).toEqual([960, 540]);
+    timeline.togglePlayback();
+    aiMarks();
+    expect(elements.wanted.size).toBe(0);
+    elements.note("c", revision, [{ id: "title", box: [0, 0, 1, 1] }]);
+    expect(elements.of("c", revision)).toEqual([]);
+  });
+
+  it("says a mark takes nothing from the pointer", async () => {
+    const { addClip, setAi, overlay } = await setup();
+    addClip("c");
+    const before = overlay.getSnapshot().scene.grips.length;
+    setAi({ c: { doing: "changing" } });
+    expect(overlay.getSnapshot().scene.grips).toHaveLength(before);
+  });
+});
 
 describe("the anchor, as it is when it moves", () => {
   it("is worked out from the keys as they are now, and keeps what others did to them", async () => {

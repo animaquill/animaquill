@@ -32,6 +32,7 @@ import type { ClipKind } from "../parts/Chip.tsx";
 import { TextField } from "../parts/TextField.tsx";
 import { ResourceCard, type CardHandlers } from "./ResourceCard.tsx";
 import { useStable } from "./stable.ts";
+import type { ObjectRef } from "@animaquill/core";
 
 /** Why a resource cannot be used where people are now. */
 export interface Unavailable {
@@ -123,6 +124,8 @@ export interface ResourceBrowserProps<T> {
    * as handles to drag a part of it from. Nothing there takes the keyboard: its menu has the same.
    */
   readonly Tools?: ComponentType<{ readonly resource: Resource<T> }>;
+  /** What of the project it is, for the dot that says AI is at it or changed it last. */
+  readonly markOf?: (resource: Resource<T>) => Pick<ObjectRef, "kind" | "id"> | undefined;
   /** What it says when there is nothing at all. */
   readonly empty?: string;
   /** What can be dragged, of what can be used here. Nothing can without `onDragStart`. */
@@ -740,6 +743,7 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
                         notice={notice?.resource === resource.id ? notice : undefined}
                         Icon={Icon}
                         Tools={props.Tools}
+                        markOf={props.markOf}
                         on={on}
                       />
                     );

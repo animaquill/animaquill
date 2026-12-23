@@ -39,6 +39,7 @@ import { ResourceInspector } from "../resources/ResourceInspector.tsx";
 import { MASTER_CLIP, trackClipId, withTrackClip } from "../mixer/track-clip.ts";
 import { useTrackName } from "../mixer/names.ts";
 import { holdsProperties } from "../workbench/hands.ts";
+import { AiChangeDot, AiGroupDot } from "../app/AiDot.tsx";
 
 type ClipSelected = Extract<Selected, { kind: "clip" }>;
 
@@ -128,6 +129,7 @@ const Row = memo(function Row({ rows, clip, spec, startsGroup }: RowProps) {
           setMenu({ x: event.clientX, y: event.clientY });
         }}
       >
+        <AiChangeDot clip={clip} spec={spec} name={label} beside />
         {group === undefined ? (
           <span className={styles.name}>{name}</span>
         ) : (
@@ -331,7 +333,9 @@ const Section = memo(function Section({ rows, clip, object, name, eager, fold }:
             controls={contentId}
             keyed={folded ? () => rows.keyed(clip, properties) : undefined}
             subscribe={rows.subscribe}
-          />
+          >
+            {folded && <AiGroupDot clip={clip} paths={properties.map(({ path }) => path)} />}
+          </SectionHeading>
         ))}
       <div id={contentId} hidden={folded}>
         {near &&

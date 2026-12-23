@@ -6572,3 +6572,70 @@ describe("what a drag holds, which AI waits for", () => {
     editor.release({ ...at(3), y: RULER_HEIGHT / 2 });
   });
 });
+
+describe("where AI is", () => {
+  const mark = (id: string, extra = {}) => ({
+    ref: { kind: "clip" as const, id, timeline: "main" },
+    worker: "a",
+    label: "AI",
+    doing: "changing" as const,
+    ...extra,
+  });
+  const place = (worker: string, ...clips: string[]) => ({
+    worker,
+    label: worker,
+    timeline: "main",
+    clips: new Set(clips),
+  });
+
+  it("leads to what AI changes out of sight, and only moves the view when people ask", async () => {
+    const { editor, addClip } = await setup();
+    addClip("near", 1, 2);
+    addClip("late", 80, 2);
+    addClip("later", 120, 2);
+    editor.zoomAround(0, 10);
+    const { scrollX, frame } = editor;
+    editor.setAi(new Map(), [place("a", "near", "late"), place("b", "later", "late")]);
+    // One of them has something in sight; of the other, the nearest.
+    expect(editor.aiAway).toMatchObject([
+      { worker: "b", clip: "late", seconds: 80, side: "right" },
+    ]);
+    expect([editor.scrollX, editor.frame]).toEqual([scrollX, frame]);
+    editor.goToAi("late");
+    expect(editor.frame).toBe(80 * 30);
+    expect(editor.aiAway).toEqual([]);
+    editor.setAi(new Map(), [place("a", "near")]);
+    expect(editor.aiAway).toMatchObject([{ clip: "near", side: "left" }]);
+    editor.setAi(new Map(), [{ ...place("a", "near"), timeline: "other" }]);
+    expect(editor.aiAway).toEqual([]);
+  });
+
+  it("knows what AI does with the clip under the pointer", async () => {
+    const { editor, addClip, at } = await setup();
+    addClip("one", 1, 2);
+    addClip("two", 5, 2);
+    editor.setAi(new Map([["one", mark("one")]]), []);
+    expect(editor.aiAt(at(2))?.label).toBe("AI");
+    expect(editor.aiAt(at(6))).toBeUndefined();
+    editor.setAi(new Map(), []);
+    expect(editor.aiAt(at(2))).toBeUndefined();
+  });
+
+  it("lights up what was written once, and goes dark by itself", async () => {
+    const { editor, addClip } = await setup();
+    addClip("one", 1, 2);
+    const canvas = vi.fn();
+    const view = vi.fn();
+    editor.subscribeLight(canvas);
+    editor.subscribeView(view);
+    editor.flashAi(new Set(["one"]));
+    expect(editor.aiFlashOf("one")).toBe(1);
+    vi.advanceTimersByTime(FLASH_MS / 2);
+    expect(editor.aiFlashOf("one")).toBeLessThan(0.7);
+    vi.advanceTimersByTime(FLASH_MS);
+    expect(editor.aiFlashOf("one")).toBe(0);
+    // Only the canvas draws for it: the list of clips and the panels have nothing new.
+    expect(canvas.mock.calls.length).toBeGreaterThan(5);
+    expect(view).not.toHaveBeenCalled();
+  });
+});

@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { AiGroupDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { effectName } from "../resources/effects.ts";
 import { cannotDrawEffect } from "../resources/graphics.ts";
@@ -325,6 +326,12 @@ export function EffectsSection({
                   }
                   subscribe={propertyRows.subscribe}
                 >
+                  {folded && known && (
+                    <AiGroupDot
+                      clip={clip.id}
+                      paths={(object as ObjectDescriptor).properties.map(({ path }) => path)}
+                    />
+                  )}
                   {!on && <span className={styles.effectOff}>{t("effect.off")}</span>}
                 </SectionHeading>
                 <RowButton

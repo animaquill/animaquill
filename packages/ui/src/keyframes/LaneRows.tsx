@@ -1,4 +1,10 @@
-import { componentOf, componentSpecOf, withComponent, type PropertyNode } from "@animaquill/core";
+import {
+  componentOf,
+  componentSpecOf,
+  withComponent,
+  type PropertyNode,
+  type TreeNode,
+} from "@animaquill/core";
 import type { Value } from "@animaquill/schema";
 import {
   ChevronDown,
@@ -33,6 +39,7 @@ import { firstLaneBelow, type Lane } from "./lanes.ts";
 import { extendMenuGroup } from "./shaking.ts";
 import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./LaneRows.module.css";
+import { AiChangeDot, AiGroupDot } from "../app/AiDot.tsx";
 
 /** Where a value comes from, which is not the same as what it is. */
 export type ValueSource = "trial" | "override" | "keys" | "value" | "default";
@@ -42,6 +49,10 @@ export function sourceOf({ tried, animated, stored }: PropertyRow): ValueSource 
   if (animated) return "keys";
   return stored === undefined ? "default" : "value";
 }
+
+/** The paths of all properties under a row. */
+const pathsIn = (node: TreeNode): readonly string[] =>
+  node.kind === "property" ? [node.spec.path] : node.children.flatMap(pathsIn);
 
 /** How far each level of the list goes in. */
 const INDENT = 12;
@@ -483,6 +494,12 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
             if (event.target === event.currentTarget) selectKeys(event);
           }}
         >
+          {box &&
+            (node.kind === "property"
+              ? component === undefined && (
+                  <AiChangeDot clip={box.id} spec={node.spec} name={label} />
+                )
+              : !open && <AiGroupDot clip={box.id} paths={pathsIn(node)} />)}
           <button type="button" className={styles.name} title={label} onClick={selectKeys}>
             {name}
           </button>

@@ -1,5 +1,6 @@
 import type { GrabHandle, Matrix, Placement, Point, RenderLayer } from "@animaquill/core";
 import type { PropertyValue } from "@animaquill/schema";
+import type { AiMark } from "../workbench/ai-presence.ts";
 import type { FrameMoment } from "./compensate.ts";
 import type { Bound, Gesture, OverlayPointer } from "./gestures.ts";
 
@@ -49,6 +50,11 @@ export type Mark =
   | { readonly kind: "bounds"; readonly corners: readonly Point[] }
   | { readonly kind: "line"; readonly points: readonly Point[]; readonly closed: boolean }
   | { readonly kind: "ring"; readonly at: Point; readonly radius: number }
+  /**
+   * Where AI is or was: around a clip, or around an element of its scene. Drawn outside of it, under
+   * all handles.
+   */
+  | { readonly kind: "ai"; readonly corners: readonly Point[]; readonly mark: AiMark }
   /** The safe area of the master format, as a frame to go by, see `ProjectFormat.safeArea`. */
   | { readonly kind: "safe"; readonly corners: readonly Point[] };
 

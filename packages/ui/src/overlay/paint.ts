@@ -1,5 +1,6 @@
 import type { Point, Rect } from "@animaquill/core";
 import type { Grip, Mark, OverlaySnapshot } from "./editor.ts";
+import { paintAiMarks } from "./ai-marks.ts";
 import { visibleCircle, visibleLines } from "./visible.ts";
 
 /** Canvas cannot read CSS variables, so the colours come over once. */
@@ -13,6 +14,11 @@ export interface OverlayTheme {
   readonly path: string;
   /** What is selected without handles: other clips, locked ones, where code objects are. */
   readonly muted: string;
+  /** Where AI is, the words on that, and their font. */
+  readonly ai: string;
+  readonly onAi: string;
+  readonly font: string;
+  readonly fontScale: number;
 }
 
 export function readOverlayTheme(element: Element): OverlayTheme {
@@ -24,6 +30,10 @@ export function readOverlayTheme(element: Element): OverlayTheme {
     halo: color("halo"),
     path: color("path"),
     muted: color("muted"),
+    ai: color("ai"),
+    onAi: style.getPropertyValue("--aq-on-ai").trim(),
+    font: style.getPropertyValue("--aq-font").trim(),
+    fontScale: Number.parseFloat(style.getPropertyValue("--aq-font-scale")) || 1,
   };
 }
 
@@ -133,6 +143,9 @@ function paintMark(context: Context, theme: OverlayTheme, area: Rect, mark: Mark
         stroke(context, theme, theme.line, true);
       }
       return;
+    // All at once, as their names keep out of each other's way: `paintAiMarks`.
+    case "ai":
+      return;
     case "safe":
       if (trace(context, area, mark.corners, true)) stroke(context, theme, theme.muted, true);
   }
@@ -218,6 +231,12 @@ export function paintOverlay(
     width: canvas.width / ratio + MARGIN * 2,
     height: canvas.height / ratio + MARGIN * 2,
   };
+  paintAiMarks(
+    context,
+    theme,
+    { width: canvas.width / ratio, height: canvas.height / ratio },
+    scene.marks,
+  );
   for (const mark of scene.marks) paintMark(context, theme, area, mark);
   for (const grip of scene.grips) {
     if (isOn(grip.at, area)) paintGrip(context, theme, grip, grip.id === (dragging ?? hovered));

@@ -68,6 +68,7 @@ export class OverlayEditor {
     this.#maker = new OverlaySceneMaker(sources);
     const changed = () => this.#changed();
     const { session, timeline, properties, trials, quality, handles, registrations } = sources;
+    const { ai, elements } = sources;
     let store: ProjectStore | undefined;
     let stopStore: (() => void) | undefined;
     const follow = () => {
@@ -93,12 +94,15 @@ export class OverlayEditor {
       quality.subscribe(changed),
       handles.subscribe(changed),
       registrations.subscribe(changed),
+      ...(ai ? [ai.subscribe(changed)] : []),
+      ...(elements ? [elements.subscribe(changed)] : []),
     ];
     follow();
     this.#stop = () => {
       stopStore?.();
       for (const stop of stops) stop();
       handles.want(undefined);
+      elements?.want(new Map());
     };
   }
 
@@ -289,6 +293,7 @@ export class OverlayEditor {
   #update(): void {
     const { session, timeline, properties, trials, quality, handles, registrations } =
       this.#sources;
+    const { ai, elements } = this.#sources;
     const { model } = timeline;
     const { selection, playing } = timeline.getSnapshot();
     const inputs = [
@@ -306,6 +311,9 @@ export class OverlayEditor {
       handles.getVersion(),
       registrations.getVersion(),
       this.#pointed,
+      ai?.getSnapshot().marks,
+      ai?.getSnapshot().quiet,
+      elements?.getVersion(),
     ];
     if (
       inputs.length === this.#inputs.length &&

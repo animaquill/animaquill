@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type RefOb
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { onAppearanceChange, sizeScale } from "../theme/watch.ts";
+import type { AiMark } from "../workbench/ai-presence.ts";
+import { aiText } from "../workbench/ai-words.ts";
 import { RULER_HEIGHT } from "./editor.ts";
 import { formatTimecode, type FrameRate } from "./frames.ts";
 import type { Pointer } from "./gestures.ts";
@@ -27,6 +29,8 @@ export interface StageEditor extends TouchTarget {
   /** The cursor while dragging, or nothing for the usual one. */
   readonly dragCursor: string;
   subscribeView(listener: () => void): () => void;
+  /** What only the canvas shows changed, such as how bright something is lit up. */
+  subscribeLight?(listener: () => void): () => void;
   setViewport(width: number, height: number): void;
   xAt(seconds: number): number;
   hover(pointer: Pointer): string;
@@ -34,8 +38,8 @@ export interface StageEditor extends TouchTarget {
   titleAt?(pointer: Pointer): string | undefined;
   /** What a marker under the pointer says, as it is, which goes before anything else. */
   markerTextAt?(pointer: Pointer): string | undefined;
-  /** Who changed the marked clip under the pointer, as it is said. */
-  markedTextAt?(pointer: Pointer): string | undefined;
+  /** What AI does or did with what is under the pointer. */
+  aiAt?(pointer: Pointer): AiMark | undefined;
   leave(): void;
   scrollDuringDrag(pointer: Pointer, dx: number, dy: number): void;
   setTouchInput(on: boolean): void;
@@ -183,6 +187,7 @@ export function useStage(
     };
 
     const stopView = editor.subscribeView(show);
+    const stopLight = editor.subscribeLight?.(show);
     const observer = new ResizeObserver(measure);
     observer.observe(stageElement);
     measure();
@@ -210,6 +215,7 @@ export function useStage(
       wheelElement.removeEventListener("wheel", onWheel);
       observer.disconnect();
       stopView();
+      stopLight?.();
       stopRepaints?.();
       stopRestyle();
       painter.dispose();
@@ -281,7 +287,7 @@ export function useStage(
         ? t("timeline.timeFormat")
         : about
           ? t(about as never)
-          : (editor.markedTextAt?.(pointer) ?? ""));
+          : aiText(t, editor.aiAt?.(pointer)));
     lastPointer.current = pointer;
     if (input.isTouch(event.pointerType)) {
       touch.current?.move(event.pointerId, pointer.x, pointer.y);

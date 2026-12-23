@@ -54,6 +54,10 @@ export interface Theme {
   readonly tipLine: string;
   readonly tipText: string;
   readonly tipMuted: string;
+  /** Its labels: what they are filled with, the edge around them, and the words on them. */
+  readonly aiFill: string;
+  readonly aiEdge: string;
+  readonly onAi: string;
 }
 
 export function readTheme(element: Element): Theme {
@@ -104,6 +108,9 @@ export function readTheme(element: Element): Theme {
     tipLine: style.getPropertyValue("--aq-border").trim(),
     tipText: style.getPropertyValue("--aq-text-strong").trim(),
     tipMuted: style.getPropertyValue("--aq-text").trim(),
+    aiFill: style.getPropertyValue("--aq-ai-fill").trim(),
+    aiEdge: style.getPropertyValue("--aq-ai-edge").trim(),
+    onAi: style.getPropertyValue("--aq-on-ai").trim(),
   };
 }
 

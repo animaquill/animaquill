@@ -1,9 +1,10 @@
 import { Star } from "lucide-react";
 import { memo, type ComponentType, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { AiObjectDot } from "../app/AiDot.tsx";
 import type { ClipKind } from "../parts/Chip.tsx";
 import { RenameField } from "./RenameField.tsx";
-import type { Notice, ResourceIconProps } from "./ResourceBrowser.tsx";
+import type { Notice, ResourceBrowserProps, ResourceIconProps } from "./ResourceBrowser.tsx";
 import type { Resource } from "./resources.ts";
 import styles from "./ResourceBrowser.module.css";
 
@@ -46,6 +47,8 @@ export interface ResourceCardProps<T> {
   readonly notice?: Notice | undefined;
   readonly Icon: ComponentType<ResourceIconProps<T>>;
   readonly Tools?: ComponentType<{ readonly resource: Resource<T> }> | undefined;
+  /** What of the project it is, see `ResourceBrowserProps.markOf`. */
+  readonly markOf?: ResourceBrowserProps<T>["markOf"];
   readonly on: CardHandlers<T>;
 }
 
@@ -80,6 +83,7 @@ function FavoriteStar({
 
 function Card<T>(props: ResourceCardProps<T>): ReactNode {
   const { entry, resource, active, selected, why, notice, favorite, Icon, Tools, on } = props;
+  const thing = props.markOf?.(resource);
   return (
     <div
       role="option"
@@ -124,6 +128,7 @@ function Card<T>(props: ResourceCardProps<T>): ReactNode {
           />
         ) : (
           <span className={styles.name} data-kind={props.kind}>
+            {thing && <AiObjectDot of={thing} inText />}
             {resource.name}
           </span>
         )}

@@ -29,6 +29,7 @@ import {
   type LatestChange,
   type Path,
   isFileBatch,
+  type UndoPart,
 } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
@@ -179,6 +180,9 @@ import { AiChanges } from "./ai-changes.ts";
 import { LatestSteps, type AiStep, type BackChange } from "./latest.ts";
 import { directionOf, type ChangeRow } from "../chat/change-rows.ts";
 import { changeName } from "../chat/objectName.ts";
+import { ElementBoxes } from "../overlay/element-boxes.ts";
+import { reducedMotion } from "../theme/watch.ts";
+import { AiPresence, clipMarksOn, isToolWorker, toolWorker } from "./ai-presence.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -275,6 +279,10 @@ export class Workbench {
   readonly keyframes: KeyframeEditor;
   /** What scenes say about where the objects of their code are, for the handles on the picture. */
   readonly sceneHandles: SceneHandles;
+  /** Where the elements of scenes are that AI is at. */
+  readonly elementBoxes = new ElementBoxes();
+  /** Where AI is in the project, and what it changed last: see `AiPresence`. */
+  readonly presence: AiPresence;
   /** The handles on the picture of the preview. */
   readonly overlay: OverlayEditor;
   /** What people hold right now, which AI waits for. */
@@ -719,6 +727,7 @@ export class Workbench {
       },
       // What a conversation does now, as the line of its work says it.
       doing: (conversation) => this.#doingOf(conversation),
+      wentOn: (chat, conversation) => this.#followTurn(chat, conversation),
       // The other tabs of this browser that have the project open.
       ...(host.agentPost && { post: host.agentPost }),
       // An AI tool on this computer, by its name, for what others changed.
@@ -745,26 +754,16 @@ export class Workbench {
       tallyOf: (origin) => this.changes.tallyOf(origin),
       projectKey: () => this.session.getSnapshot().key,
     });
-    // What the last turn of AI changed shows on the timeline until the next one, and what the
-    // latest batch of an AI tool on this computer changed.
-    const mark = () => {
-      const { marks, runs } = this.chat.getSnapshot();
-      const tools = this.tools.getSnapshot().marked;
-      const by = new Map<string, string>();
-      for (const [clip, chat] of marks) {
-        const title = runs.find((run) => run.id === chat)?.title;
-        by.set(
-          clip,
-          title
-            ? this.t("chat.markedBy", { title, interpolation: { escapeValue: false } })
-            : this.t("chat.markedByAi"),
-        );
-      }
-      const chat = new Set(marks.keys());
-      this.timeline.setMarked(tools.size === 0 ? chat : new Set([...chat, ...tools]), by);
-    };
-    this.chat.subscribe(mark);
-    this.tools.subscribe(mark);
+    this.presence = new AiPresence({
+      view: () => {
+        const { model } = this.timeline.getSnapshot();
+        return {
+          timeline: model?.id,
+          seconds: model ? frameSeconds(this.timeline.frame, model.rate) : 0,
+        };
+      },
+      labelOf: (worker, alone) => this.#aiName(worker, alone),
+    });
     this.frameRate = new PreviewFrameRate(this.timeline);
     this.previewQuality = new PreviewQuality(host.settings, this.frameRate);
     const differences = new OutputDifferences({
@@ -1004,6 +1003,8 @@ export class Workbench {
       trials: this.trials,
       quality: this.previewQuality,
       handles: this.sceneHandles,
+      ai: this.presence,
+      elements: this.elementBoxes,
       registrations: this.registrations,
       describe: this.keyframes.describe,
       messages: { gone: () => this.notifications.push(t("notice.overlayGone")) },
@@ -1024,6 +1025,7 @@ export class Workbench {
     this.#keepTrail();
     this.#keepPropertyProblems();
     this.#followChatForNotices();
+    this.#showPresence();
     for (const panel of panels) this.panels.register(panel);
     this.#registerProjectActions();
     this.#registerSettingsActions();
@@ -2136,6 +2138,15 @@ export class Workbench {
         }
         return { type: blob.type || "image/jpeg", data: btoa(text) };
       },
+      began: ({ origin, session, client, tool, args }) => {
+        const worker = toolWorker(session);
+        this.#toolNames.set(worker, toolName(this.t, client));
+        this.presence.call(worker, origin, tool, args);
+      },
+      ended: (session, stopped) => {
+        if (stopped) this.presence.end(toolWorker(session), true);
+        else this.presence.rest(toolWorker(session));
+      },
       wrote: (write) => this.tools.wrote(write),
       // The conversations of the chat, as others it sees and sends to.
       agents: (id, name) => this.chat.agentsFor(id, name),
@@ -2195,7 +2206,14 @@ export class Workbench {
       origin: typeof location === "undefined" ? "" : location.origin,
       permission: loopbackPermission,
     });
-    bridge.subscribe(() => this.tools.connected(bridge.here));
+    bridge.subscribe(() => {
+      const before = this.tools.getSnapshot().connections;
+      this.tools.connected(bridge.here);
+      const here = new Set(this.tools.getSnapshot().connections.map(({ session }) => session));
+      for (const { session } of before) {
+        if (!here.has(session)) this.presence.end(toolWorker(session), true);
+      }
+    });
     bridge.subscribe(() => this.#tellWaiting(bridge.getSnapshot().waiting, bridge.pageId));
     this.autoConnect.subscribe(() => bridge.autoConnectChanged(this.autoConnect.getSnapshot()));
     return bridge;
@@ -3258,6 +3276,117 @@ export class Workbench {
     return batch && { id: origin, name: toolName(this.t, batch.client), kind: "tool" };
   }
 
+  /** What tags call the AI tools that called anything here, by their worker. */
+  readonly #toolNames = new Map<string, string>();
+  /** The call each conversation runs, so that each one is told once. */
+  readonly #calls = new Map<string, string>();
+
+  /** Who an AI at work is: a tool by its name, and a conversation by its own where several run. */
+  #aiName(worker: string, alone: boolean): string {
+    if (isToolWorker(worker)) return this.#toolNames.get(worker) ?? toolName(this.t, undefined);
+    if (alone) return this.t("ai.presence.name");
+    const run = this.chat.getSnapshot().runs.find(({ id }) => id === worker);
+    return run?.title || this.t("ai.presence.name");
+  }
+
+  /** What a conversation calls now, and that its turn began or is over. */
+  #followTurn(chat: string, conversation: ChatConversation): void {
+    const { running, last } = conversation.getSnapshot();
+    if (!running?.task) {
+      this.#calls.delete(chat);
+      // An error or its limit ends it as well, and what it did stays to be seen for a moment.
+      this.presence.end(chat, last?.end === "stopped");
+      return;
+    }
+    const origin = aiTask(running.task);
+    this.presence.start(chat, origin);
+    const { tool } = running;
+    if (!tool || this.#calls.get(chat) === tool.id) return;
+    this.#calls.set(chat, tool.id);
+    this.presence.call(chat, origin, tool.name, tool.args);
+  }
+
+  /** Has the timeline show where AI is, and what it changed last. */
+  #showPresence(): void {
+    const { presence, timeline } = this;
+    let shown: string | undefined;
+    let lit = 0;
+    const show = () => {
+      const { marks, places, written } = presence.getSnapshot();
+      shown = timeline.model?.id;
+      timeline.setAi(clipMarksOn(marks, shown), places);
+      const { clips, serial } = written;
+      if (serial === lit) return;
+      lit = serial;
+      if (clips.size > 0 && !reducedMotion()) timeline.flashAi(clips);
+    };
+    presence.subscribe(show);
+    let { selection } = timeline.getSnapshot();
+    timeline.subscribe(() => {
+      if (timeline.model?.id !== shown) show();
+      const now = timeline.getSnapshot().selection;
+      if (now === selection) return;
+      selection = now;
+      if (now.size > 0) presence.goOn();
+    });
+    // The titles of conversations, which come after their first words.
+    this.chat.subscribe(() => presence.refresh());
+    const follow = () => {
+      const { store } = this.session;
+      presence.follow(store);
+      if (store) void this.undo.loaded(store).then(() => this.#restorePresence(store));
+    };
+    let open: ProjectStore | undefined;
+    this.session.subscribe(() => {
+      if (this.session.store === open) return;
+      open = this.session.store;
+      follow();
+    });
+    open = this.session.store;
+    follow();
+  }
+
+  /** What AI changed last before the page was loaded again shows as it did. */
+  #restorePresence(store: ProjectStore): void {
+    if (this.session.store !== store) return;
+    const last = this.undo
+      .getSnapshot()
+      .restored.filter(({ about }) => about.kind === "ai")
+      .toSorted((a, b) => a.about.to - b.about.to)
+      .at(-1);
+    if (!last) return;
+    const { origin, about } = last;
+    // A batch of an AI tool goes by the name of the tool, and its session is over.
+    const worker = about.tool === undefined ? origin : `mcp:${origin}`;
+    if (about.tool !== undefined) this.#toolNames.set(worker, about.tool);
+    this.presence.restore(origin, worker);
+  }
+
+  /** The parts of what an origin did that are at a place of the project, or inside of it. */
+  #partsAt(origin: Origin, place: Path): readonly UndoPart[] {
+    return (this.session.store?.partsOf(origin) ?? []).filter(
+      ({ state, paths }) =>
+        state === "done" &&
+        paths.some((path) => place.every((each, index) => path[index] === each)),
+    );
+  }
+
+  /** Why what AI changed at a place cannot go back on its own, if nothing of it can. */
+  partBlocked(origin: Origin, place: Path): UndoPart["blocked"] {
+    const parts = this.#partsAt(origin, place);
+    return parts.some(({ blocked }) => blocked === undefined)
+      ? undefined
+      : (parts[0]?.blocked ?? "changed");
+  }
+
+  /** Takes back what AI changed at one place, such as a property, with what has to go along. */
+  async takeBackPlace(origin: Origin, place: Path): Promise<void> {
+    const which = this.#partsAt(origin, place)
+      .filter(({ blocked }) => blocked === undefined)
+      .flatMap(({ paths }) => paths.slice(0, 1));
+    if (which.length > 0) await this.takeBackPart(origin, which, "undo");
+  }
+
   /** What a task of a conversation does now, as the line of its work says it. */
   #doingOf(conversation: ChatConversation): string | undefined {
     const running = conversation.getSnapshot().running;
@@ -3797,7 +3926,7 @@ export class Workbench {
   #followUndo(origin: Origin): void {
     if (this.tools.batchOf(origin)) this.tools.followUndo(origin);
     else if (origin.startsWith(AI_PREFIX)) {
-      this.chat.followUndo(origin.slice(AI_PREFIX.length));
+      this.chat.followUndo();
     }
     const notice = this.#undoNotices.get(origin);
     const isBack = this.changes.rowsOf(origin).every(({ place }) => place?.state === "in");

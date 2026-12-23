@@ -2,7 +2,6 @@ import type { ChatEntry } from "@animaquill/agent";
 import { describe, expect, it } from "vitest";
 import {
   checkWords,
-  clipsOf,
   othersOfTurn,
   problemsOfTurn,
   summaryOf,
@@ -169,7 +168,6 @@ describe("the summary of a turn", () => {
       "changed code/a.js",
     ]);
     expect(summary.changes[1]?.lines).toEqual({ added: 3, removed: 1 });
-    expect([...clipsOf(summary)]).toEqual(["c1"]);
   });
 
   it("knows a turn of the tools before, which said nothing of what they changed", () => {

@@ -1,6 +1,7 @@
 import { CodeXml, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { AiObjectDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { isPage, type PageTab as PageTabItem, type ResourceTab } from "../resources/pages.ts";
 import { isDirty, type CodeDocument } from "./documents.ts";
@@ -37,6 +38,7 @@ function DocumentTab({ document, active }: { document: CodeDocument; active: boo
       >
         {dirty ? t("code.unsavedName", { name }) : name}
       </button>
+      <AiObjectDot of={{ kind: "file", id: path }} />
       <button
         type="button"
         className={styles.close}

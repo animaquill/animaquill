@@ -49,6 +49,12 @@
 - 别的窗口的改动来源都是 `remote`，是谁改的随更新带来（`ProjectLog.append` 的 `by`，读出是 `ChangeRecord.from`）。它只用来说给人和 AI 听，不参与冲突和撤销的判断。
 - 刷新后修订号作废：没告诉 AI 的改动按对话记在 `WindowMemory`，没载入的对话也接着往下记（`ChatSession`）。
 
+## AI 在哪里（`workbench/ai-presence.ts`）
+
+- AI 在看哪里、在改哪里、刚改过什么只有 `AiPresence` 一份：聊天和本机 MCP 报开始、调用、结束，时间轴、画面、属性和各个列表都从它画。写了哪里只以 `ProjectStore` 的改动为准：调用一开始就算“在改”，等用户同意、被拒时就说错了。
+- 一次调用涉及谁由 `ai-touch.ts` 的 `touchedBy` 算，加了操作或工具在它的表驱动测试里补一行。
+- 颜色只用 `--aq-ai` 一组：线用 `--aq-ai`，填底用 `--aq-ai-fill` 配 `--aq-on-ai`，画面上用 `--aq-overlay-ai`。
+
 ## 代码和资源
 
 - Monaco 只在 `code/monaco.ts` 里使用，这个文件只能用 `import()` 加载：静态引用它就进了首屏。

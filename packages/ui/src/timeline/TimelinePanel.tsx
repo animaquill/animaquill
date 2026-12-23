@@ -83,6 +83,8 @@ import {
   type MenuGroups,
   type MenuSite,
 } from "./menus.ts";
+import { aiMarkOf } from "../workbench/ai-words.ts";
+import { AiAwaySigns } from "./AiAwaySigns.tsx";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -735,6 +737,17 @@ function MarkList({ editor }: { editor: TimelineEditor }) {
   );
 }
 
+/** What several things say about one clip, their descriptions one after the other. */
+function saying(
+  ...marks: readonly ({ readonly "aria-description"?: string } | undefined)[]
+): Record<string, unknown> {
+  const words = marks.flatMap((mark) => mark?.["aria-description"] || []);
+  return {
+    ...Object.assign({}, ...marks),
+    ...(words.length > 0 && { "aria-description": words.join("；") }),
+  } as Record<string, unknown>;
+}
+
 function ClipList({ editor }: { editor: TimelineEditor }) {
   const { t } = useTranslation();
   /** What the band of a clip with effects says, as the canvas shows it. */
@@ -758,16 +771,11 @@ function ClipList({ editor }: { editor: TimelineEditor }) {
     const sync = model?.outOfSync.get(box.id);
     const link = box.clip.link;
     const linked = link !== undefined && (model?.links.get(link)?.length ?? 0) > 1;
-    const effects = (effectsMark(box) as { readonly "aria-description"?: string })[
-      "aria-description"
-    ];
     return {
       ...(linked && { "data-linked": "" }),
       ...(sync && {
         "data-out-of-sync": sync.frames,
-        "aria-description": [effects, t("timeline.outOfSync", { frames: signedFrames(sync) })]
-          .filter(Boolean)
-          .join("；"),
+        "aria-description": t("timeline.outOfSync", { frames: signedFrames(sync) }),
       }),
     };
   };
@@ -799,6 +807,15 @@ function ClipList({ editor }: { editor: TimelineEditor }) {
   if (!model) return null;
   const timecode = (seconds: number) =>
     formatTimecode(Math.round(seconds * model.rate.fps), model.rate);
+  // Hundreds of clips can say the same, which takes far longer to put in words than to look up.
+  const said = new Map<string, ReturnType<typeof aiMarkOf>>();
+  const aiMark = (box: ClipBox) => {
+    const mark = editor.ai.get(box.id);
+    if (!mark) return undefined;
+    const key = `${mark.doing}\n${mark.changed}\n${mark.worker}`;
+    if (!said.has(key)) said.set(key, aiMarkOf(t, mark));
+    return said.get(key);
+  };
 
   return (
     <div
@@ -822,12 +839,10 @@ function ClipList({ editor }: { editor: TimelineEditor }) {
             }),
             ...(box.clip.hidden === true ? [t("timeline.disabled")] : []),
           ].join("，")}
-          {...effectsMark(box)}
-          {...syncMark(box)}
+          {...saying(effectsMark(box), syncMark(box), aiMark(box))}
           data-flash={editor.flashesOn(box.id) || undefined}
           data-blocked={editor.flashOf("blocked", box.id) > 0 || undefined}
           data-off={box.clip.hidden === true || undefined}
-          data-ai-changed={editor.marked.has(box.id) || undefined}
           style={{ left, top, width, height }}
         />
       ))}
@@ -1175,6 +1190,7 @@ function Surface({
       >
         <canvas ref={canvas} className={styles.canvas} />
         <ClipList editor={editor} />
+        <AiAwaySigns editor={editor} />
         <MarkList editor={editor} />
         <MarkerList editor={editor} />
         <DropStatus editor={editor} />

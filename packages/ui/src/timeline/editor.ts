@@ -91,6 +91,7 @@ import {
   type PlayheadCause,
   type PlayheadMove,
 } from "./follow.ts";
+import type { AiMark, AiPlace } from "../workbench/ai-presence.ts";
 import type { Theme } from "./stage-painter.ts";
 import {
   EndGesture,
@@ -485,6 +486,19 @@ const NUDGE_STOPS: ReadonlySet<string> = new Set([
 /** How long clips light up when something happened to them, see `TimelineEditor.flash`. */
 export const FLASH_MS = 700;
 const FLASH_STEP_MS = 40;
+const NO_AI: ReadonlyMap<string, AiMark> = new Map();
+
+/** Where AI changes the timeline out of sight, see `TimelineEditor.aiAway`. */
+export interface AiAway {
+  readonly worker: string;
+  readonly label: string;
+  /** The nearest clip of it, and when that starts. */
+  readonly clip: string;
+  readonly seconds: number;
+  readonly side: "left" | "right" | "up" | "down";
+  /** Where its row is, inside the view, in pixels from the top. */
+  readonly y: number;
+}
 
 /** What React shows. The view changes far more often and goes through `subscribeView`. */
 export interface TimelineSnapshot {
@@ -704,6 +718,7 @@ export class TimelineEditor implements TouchTarget {
   readonly #messages: TimelineMessages;
   readonly #emitter = new Emitter();
   readonly #viewEmitter = new Emitter();
+  readonly #lightEmitter = new Emitter();
   readonly #copied = new Emitter();
   readonly #chosen = new Emitter();
   readonly #addedEmitter = new Emitter();
@@ -774,9 +789,11 @@ export class TimelineEditor implements TouchTarget {
   #rememberTimer: ReturnType<typeof setTimeout> | undefined;
   #extras: RowExtras | undefined;
   #onClips: ClipExtras | undefined;
-  #marked: ReadonlySet<string> = new Set();
-  /** Who changed the clips marked, for the pointer to show, by clip: "「剪开场」刚改过". */
-  #markedBy: ReadonlyMap<string, string> = new Map();
+  #ai: ReadonlyMap<string, AiMark> = NO_AI;
+  #aiPlaces: readonly AiPlace[] = [];
+  /** What AI just wrote, lit up like `#flash`, which people's own doing lights up. */
+  #aiFlash: { readonly clips: ReadonlySet<string>; readonly share: number } | undefined;
+  #aiFlashTimer: ReturnType<typeof setTimeout> | undefined;
   #roomBelow = NO_ROOM_BELOW;
   #effectContext:
     | {
@@ -884,6 +901,8 @@ export class TimelineEditor implements TouchTarget {
   getSnapshot = (): TimelineSnapshot => this.#snapshot;
   /** Everything that changes what is on screen, up to once per frame. */
   subscribeView = this.#viewEmitter.subscribe;
+  /** For the canvas alone: a light goes dark in many steps that change nothing else. */
+  subscribeLight = this.#lightEmitter.subscribe;
   /** Hears when clips go on the clipboard, which is when anything else that was there goes. */
   subscribeCopies = this.#copied.subscribe;
   /**
@@ -938,26 +957,92 @@ export class TimelineEditor implements TouchTarget {
     return this.#preview;
   }
 
-  /** The clips that the last turn of AI changed or made: they have a mark in a corner. */
-  get marked(): ReadonlySet<string> {
-    return this.#marked;
+  /** Where AI is on this timeline, by clip: what it looks at, changes, and changed last. */
+  get ai(): ReadonlyMap<string, AiMark> {
+    return this.#ai;
   }
 
-  /** The clips to mark, and what the pointer says on those a conversation changed. */
-  setMarked(clips: ReadonlySet<string>, by: ReadonlyMap<string, string> = new Map()): void {
-    this.#markedBy = by;
-    const same =
-      clips.size === this.#marked.size && [...clips].every((clip) => this.#marked.has(clip));
-    if (same) return;
-    this.#marked = clips;
+  setAi(marks: ReadonlyMap<string, AiMark>, places: readonly AiPlace[]): void {
+    if (marks.size === 0 && this.#ai.size === 0 && places.length + this.#aiPlaces.length === 0) {
+      return;
+    }
+    this.#ai = marks;
+    this.#aiPlaces = places;
     this.redraw();
   }
 
-  /** Who changed the marked clip under the pointer, as it is said, see `setMarked`. */
-  markedTextAt(pointer: Pointer): string | undefined {
-    if (pointer.y < RULER_HEIGHT || this.#markedBy.size === 0) return undefined;
+  /** What AI does or did with the clip under the pointer. */
+  aiAt(pointer: Pointer): AiMark | undefined {
+    if (pointer.y < RULER_HEIGHT || this.#ai.size === 0) return undefined;
     const hit = this.hitAt(pointer);
-    return hit.kind === "clip" ? this.#markedBy.get(hit.box.id) : undefined;
+    return hit.kind === "clip" ? this.#ai.get(hit.box.id) : undefined;
+  }
+
+  /** Lights up clips that AI just wrote, once, in its colour. */
+  flashAi(clips: ReadonlySet<string>): void {
+    clearTimeout(this.#aiFlashTimer);
+    const began = Date.now();
+    const step = () => {
+      const share = 1 - (Date.now() - began) / FLASH_MS;
+      this.#aiFlash = share > 0 ? { clips, share } : undefined;
+      this.#lightEmitter.emit();
+      if (share > 0) this.#aiFlashTimer = setTimeout(step, FLASH_STEP_MS);
+    };
+    step();
+  }
+
+  /** How bright a clip that AI just wrote is lit up now, from 1 down to 0. */
+  aiFlashOf(clip: string): number {
+    return this.#aiFlash?.clips.has(clip) ? this.#aiFlash.share : 0;
+  }
+
+  /**
+   * Where AI changes this timeline out of sight, for a sign at the edge that leads there: of each
+   * at work the clip that is nearest. Nothing of one that has anything in sight. The view and the
+   * playhead stay where people have them until they ask, see `goToAi`.
+   */
+  get aiAway(): readonly AiAway[] {
+    const { model } = this;
+    if (!model || this.#aiPlaces.length === 0 || this.#width === 0) return [];
+    const from = this.timeAt(0);
+    const to = this.timeAt(this.#width);
+    const bottom = this.#height - RULER_HEIGHT;
+    return this.#aiPlaces.flatMap(({ worker, label, timeline, clips }): AiAway[] => {
+      if (timeline !== model.id) return [];
+      let best: (AiAway & { readonly far: number }) | undefined;
+      for (const id of clips) {
+        const box = model.boxes.get(id);
+        const row = box && model.rowOfClip.get(id);
+        if (!box || !row) continue;
+        const top = row.top - this.#scrollY;
+        const isBeside = box.end <= from || box.start >= to;
+        const isOver = top + row.height <= 0;
+        if (!isBeside && !isOver && top < bottom) return [];
+        const later = box.start >= to;
+        // What is only above or below is nearer than what is at another time.
+        const far = isBeside ? 1 + (later ? box.start - to : from - box.end) : 0;
+        if (best && best.far <= far) continue;
+        best = {
+          worker,
+          label,
+          clip: id,
+          seconds: box.start,
+          side: isBeside ? (later ? "right" : "left") : isOver ? "up" : "down",
+          y: RULER_HEIGHT + clamp(top + row.height / 2, 0, bottom),
+          far,
+        };
+      }
+      return best ? [best] : [];
+    });
+  }
+
+  /** Goes to where AI changes something out of sight. Nothing gets selected. */
+  goToAi(clip: string): void {
+    const { model } = this;
+    const box = model?.boxes.get(clip);
+    if (!model || !box) return;
+    this.goTo(frameAt(box.start, model.rate));
+    this.#showRow(model, box);
   }
 
   /** What shows under the clips of tracks. */
@@ -1645,14 +1730,18 @@ export class TimelineEditor implements TouchTarget {
     } else if (box) this.selectOnly(box.id);
     const start = join ? join.start : (box?.start ?? 0);
     this.goTo(frameAt(start, model.rate));
-    const row = box && model.rowOfClip.get(box.id);
-    if (row) {
-      let y = this.#scrollY;
-      if (row.top < y) y = row.top;
-      else if (row.top + row.height > y + this.#height) y = row.top + row.height - this.#height;
-      this.#scrollTo(this.#scrollX, y);
-    }
+    if (box) this.#showRow(model, box);
     return true;
+  }
+
+  #showRow(model: TimelineModel, box: ClipBox): void {
+    const row = model.rowOfClip.get(box.id);
+    if (!row) return;
+    const height = this.#height - RULER_HEIGHT;
+    let y = this.#scrollY;
+    if (row.top < y) y = row.top;
+    else if (row.top + row.height > y + height) y = row.top + row.height - height;
+    this.#scrollTo(this.#scrollX, y);
   }
 
   addToSelection(clip: string): void {

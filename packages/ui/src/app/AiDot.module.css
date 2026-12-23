@@ -1,0 +1,82 @@
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--aq-ai-fill);
+  border-radius: var(--aq-radius-round);
+  box-shadow: 0 0 0 1px var(--aq-ai-edge);
+}
+
+.dot[data-ai="looking"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--aq-ai);
+}
+
+.dot[data-ai="changing"] {
+  animation: breathe 1.2s ease-in-out infinite alternate;
+}
+
+.inText {
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0 1px 0 -4px;
+  padding: 0;
+  vertical-align: -2px;
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.beside {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -11px;
+  width: 11px;
+  height: auto;
+  margin: 0;
+}
+
+.button:hover,
+.button[aria-expanded="true"] {
+  background: var(--aq-bg-hover);
+}
+
+.values {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.blocked {
+  color: var(--aq-text-muted);
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-ai="changing"] {
+    animation: none;
+  }
+}

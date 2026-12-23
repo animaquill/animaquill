@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, FilePlus, FileCode, Folder, Plus, Star } from "lucide-react";
 import { useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { AiObjectDot } from "../app/AiDot.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
@@ -153,6 +154,13 @@ export function FilesPanel() {
                 <FileCode size={14} className={styles.icon} />
               )}
               <span className={styles.name}>{node.name}</span>
+              {(node.kind === "file" || !open) && (
+                <AiObjectDot
+                  of={
+                    node.kind === "file" ? { kind: "file", id: node.path } : { within: node.path }
+                  }
+                />
+              )}
               {node.kind === "file" && node.entry && (
                 <Tip name={t("files.entry")} usage={t("files.entryUsage")}>
                   <Star size={11} className={styles.entry} aria-label={t("files.entry")} />

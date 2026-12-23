@@ -40,6 +40,7 @@ import type { ClipStrip } from "../media/clip-pictures.ts";
 import { GLYPH_BOX, glyphOf } from "./clip-glyphs.ts";
 import { clipKindOf } from "./clip-kinds.ts";
 import { formatOffset, formatTimecode } from "./frames.ts";
+import type { AiMark } from "../workbench/ai-presence.ts";
 
 const CLIP_RADIUS = 2;
 const NAME_BAND_MIN_CLIP = 40;
@@ -125,8 +126,12 @@ const MARKER_END_BAR = 2;
 /** Zoomed far out a pixel covers minutes. A few samples of them look the same and cost far less. */
 const MAX_SLOTS_PER_BAR = 8;
 
-/** How big the mark of a clip that AI just changed is. */
-const AI_MARK = 7;
+/** How high the line is along the top of a clip that AI changed last. */
+const AI_LINE = 3;
+/** The tag on what AI changes: its height, the room beside its words, and the most of a name. */
+const AI_TAG = 15;
+const AI_TAG_PADDING = 5;
+const AI_TAG_MOST = 132;
 
 /**
  * Dark text on light colours, light text on dark ones, whichever stands out more, as WCAG measures
@@ -256,6 +261,16 @@ interface ClipLook {
 /** How high the line is under what could not be made. */
 const FAILED_BAR = 3;
 
+/** A clip that AI is at now, or just wrote, where it shows. */
+interface AiClip {
+  readonly mark: AiMark | undefined;
+  readonly lit: number;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** What the painter shows that the timeline itself does not know, and the words it writes. */
 export interface PainterSources {
   readonly labelOf: ClipLabel;
@@ -279,6 +294,8 @@ export interface PainterSources {
 export class TimelinePainter extends StagePainter {
   readonly #editor: TimelineEditor;
   readonly #sources: PainterSources;
+  /** The clips `#paintAi` goes over, as they were painted. */
+  readonly #aiClips: AiClip[] = [];
 
   constructor(canvas: HTMLCanvasElement, editor: TimelineEditor, sources: PainterSources) {
     super(canvas);
@@ -304,8 +321,10 @@ export class TimelinePainter extends StagePainter {
     context.clip();
     this.#paintLanes(model);
     this.#paintGap(model);
+    this.#aiClips.length = 0;
     this.#paintClips(model);
     this.#paintJoins(model);
+    this.#paintAi();
     this.#paintMarkedLanes();
     // What a drag puts past the end is not outside where the end moves along to it.
     const follows = this.#editor.followsContent;
@@ -729,16 +748,19 @@ export class TimelinePainter extends StagePainter {
       context.fillRect(left, top + height - FAILED_BAR, width, FAILED_BAR);
     }
 
-    // What AI just changed: a corner, out of the way of the name and the transitions.
-    if (editor.marked.has(box.id) && width >= AI_MARK * 2) {
+    // What AI changed last: a line along its top, on a clip of any width, over whatever it shows.
+    const ai = editor.ai.get(box.id);
+    if (ai?.changed) {
       context.fillStyle = this.theme.ai;
       context.beginPath();
-      context.moveTo(right - AI_MARK - 1, top + 1);
-      context.lineTo(right - 1, top + 1);
-      context.lineTo(right - 1, top + 1 + AI_MARK);
-      context.closePath();
+      // Inside of the outline of a clip that is selected.
+      const y = look.selected ? top + 1.5 : top;
+      if (width < CLIP_RADIUS * 3) context.rect(left, y, width, AI_LINE);
+      else context.roundRect(left, y, width, AI_LINE, [CLIP_RADIUS, CLIP_RADIUS, 0, 0]);
       context.fill();
     }
+    const lit = editor.aiFlashOf(box.id);
+    if (ai?.doing || lit > 0) this.#aiClips.push({ mark: ai, lit, left, top, width, height });
 
     if (look.edge) {
       // In the hand of the person, over a clip of any colour.
@@ -763,6 +785,77 @@ export class TimelinePainter extends StagePainter {
       context.stroke();
     }
     context.globalAlpha = alpha;
+  }
+
+  /**
+   * Where AI is now, over all clips, as its outline goes around the clip and not on it: what it
+   * looks at has thin dashes around it, what it changes a bright line and its name, and what it
+   * just wrote lights up once. One name for each on a track is enough, however many clips it
+   * changes there.
+   */
+  #paintAi(): void {
+    if (this.#aiClips.length === 0) return;
+    const { context } = this;
+    const { width: end } = this.#editor;
+    const tags = new Map<string, { readonly clip: AiClip; readonly label: string }>();
+    context.save();
+    context.strokeStyle = this.theme.ai;
+    for (const clip of this.#aiClips) {
+      const { mark, lit, top, height } = clip;
+      // Far past the edges there is nothing to see, and dashes along hours of a clip take time.
+      const left = Math.max(clip.left, -CLIP_RADIUS * 2);
+      const width = Math.min(clip.left + clip.width, end + CLIP_RADIUS * 2) - left;
+      if (width <= 0) continue;
+      const radius = width < CLIP_RADIUS * 3 ? 0 : CLIP_RADIUS;
+      if (lit > 0) {
+        context.globalAlpha = lit * 0.55;
+        context.fillStyle = this.theme.aiFill;
+        context.beginPath();
+        context.roundRect(left, top, width, height, radius);
+        context.fill();
+        context.globalAlpha = 1;
+      }
+      if (!mark?.doing) continue;
+      context.beginPath();
+      if (mark.doing === "looking") {
+        context.lineWidth = 1;
+        context.setLineDash([3, 3]);
+        context.roundRect(left + 1.5, top + 1.5, Math.max(width - 3, 0.5), height - 3, radius);
+        context.stroke();
+        context.setLineDash([]);
+        continue;
+      }
+      context.lineWidth = 2;
+      context.roundRect(left, top, width, height, radius);
+      context.stroke();
+      const key = `${mark.worker}\n${top}`;
+      if (!tags.has(key)) tags.set(key, { clip, label: mark.label });
+    }
+    for (const { clip, label } of tags.values()) this.#paintAiTag(clip, label);
+    context.restore();
+  }
+
+  /** Who changes a clip, on a tag that sits on its top edge; in its corner under the ruler. */
+  #paintAiTag({ left, top, height }: AiClip, label: string): void {
+    const { context } = this;
+    const scale = this.theme.fontScale;
+    const tall = Math.round(AI_TAG * scale);
+    context.font = `600 ${10 * scale}px ${this.theme.font}`;
+    const text = fitText(context, label, AI_TAG_MOST * scale);
+    const width = Math.ceil(context.measureText(text).width) + AI_TAG_PADDING * 2;
+    const x = Math.min(Math.max(left - 1, 0), Math.max(this.#editor.width - width, 0));
+    const above = top - tall + 1 >= RULER_HEIGHT;
+    const y = above ? top - tall + 1 : top + height - tall;
+    context.fillStyle = this.theme.aiFill;
+    context.beginPath();
+    context.roundRect(x, y, width, tall, above ? [3, 3, 3, 0] : [0, 3, 0, CLIP_RADIUS]);
+    context.fill();
+    // In the light theme its fill alone is too faint next to the colours of clips.
+    context.strokeStyle = this.theme.aiEdge;
+    context.lineWidth = 1;
+    context.stroke();
+    context.fillStyle = this.theme.onAi;
+    context.fillText(text, x + AI_TAG_PADDING, y + tall / 2 + 0.5);
   }
 
   /** How long the transitions at the edges of a clip are, while a handle is dragged as well. */

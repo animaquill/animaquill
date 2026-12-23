@@ -355,6 +355,7 @@ function ProjectLibraryView() {
               about={aboutOf}
               kind={kindOf}
               Tools={CardTools}
+              markOf={markOf}
               menu={menuOf}
               notice={notice}
               canDrag={(resource) => placeable([resource]).length > 0}
@@ -429,6 +430,10 @@ function CardTools({ resource }: { readonly resource: Resource<ResourceItem> }) 
     </>
   );
 }
+
+/** What of the project it is, for the dot that says AI is at it or changed it last. */
+const markOf = ({ data }: Resource<ResourceItem>) =>
+  data.kind === "project" ? data.item : undefined;
 
 /** The colour a thing has on the timeline too, for the bar beside its name. */
 const kindOf = ({ data }: Resource<ResourceItem>): ClipKind | undefined => {
