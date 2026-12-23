@@ -11,6 +11,7 @@ import {
   BridgeExecutor,
   nameOf,
   type BridgeCall,
+  type BusyCall,
   type BridgeWrite,
 } from "./executor.ts";
 import type { PageExports } from "../../export/ai-exports.ts";
@@ -155,6 +156,32 @@ describe("the calls of AI tools in the editor", () => {
     expect(frames.text).toMatch(/^error editor-hidden: /);
     const read = await executor.run(callOf("a", "aq_timeline_read", { timeline: "main" }));
     expect(read.isError).toBe(false);
+    store.destroy();
+  });
+
+  it("say what runs, and that it waits for people's hands, until it is over", async () => {
+    const store = openUnlocked();
+    const [clip] = Object.keys(store.getState().timelines.main?.clips ?? {});
+    let holding: readonly ObjectRef[] = [{ kind: "clip", id: clip ?? "", timeline: "main" }];
+    const said: (readonly BusyCall[])[] = [];
+    const executor = new BridgeExecutor({
+      store: () => store,
+      parts: { problems: () => new ProblemSet(), held: () => holding },
+      hidden: () => false,
+      picture: async () => undefined,
+      busy: (now) => said.push(now),
+    });
+    await executor.run(callOf("a", "aq_timeline_read", { timeline: "main" }));
+    expect(said.map((now) => now.map(({ tool }) => tool))).toEqual([["aq_timeline_read"], []]);
+    const changing = executor.run(
+      callOf("a", "aq_edit", {
+        operations: [{ op: "clip.update", timeline: "main", clip, changes: { name: "新名字" } }],
+      }),
+    );
+    await expect.poll(() => said.at(-1)?.[0]?.held).toBe(true);
+    holding = [];
+    expect((await changing).isError).toBe(false);
+    expect(said.at(-1)).toEqual([]);
     store.destroy();
   });
 

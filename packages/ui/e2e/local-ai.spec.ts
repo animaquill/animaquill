@@ -15,7 +15,7 @@ const shot = (page: Page, name: string) =>
 const guide = (page: Page) => page.getByTestId("local-ai-guide");
 
 test.describe("a project only in the browser", () => {
-  test("the guide says a project only in the browser works from any folder, and opens from the chat", async ({
+  test("the guide opens from the chat, the palette and the models, and says how this site is let in", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -25,18 +25,28 @@ test.describe("a project only in the browser", () => {
       .click()
       .catch(() => {});
     await content(page, "chat").getByTestId("ai-setup-local").getByRole("button").click();
-    await expect(guide(page).getByTestId("local-ai-project")).toHaveText(
-      "这个项目在这个浏览器里，AI 工具在哪个文件夹里启动都行，会连到这里开着的项目",
+    await expect(guide(page).getByTestId("local-ai-say")).toContainText(
+      "claude mcp add --scope user animaquill -- npx -y animaquill@latest mcp",
     );
-    await guide(page).getByRole("radio", { name: "Windows" }).click();
-    await expect(guide(page).getByTestId("local-ai-panel")).toContainText(
-      "在资源管理器里打开任何一个文件夹，在地址栏输入 cmd 回车",
-    );
-    // Not the editor of npx animaquill: what lets the AI tools connect to this site, to copy.
-    await expect(guide(page)).toContainText(
-      `npx -y animaquill@latest mcp allow-origin ${new URL(page.url()).origin}`,
-    );
+    await expect(guide(page).getByTestId("local-ai-lamp-project")).toContainText("还没开始改");
     await shot(page, "guide-browser");
+    // Where a relay does not take this site, what lets it in is there to copy, and only then.
+    const { origin } = new URL(page.url());
+    await page.evaluate(() => {
+      localStorage.setItem("animaquill.mcp.ports", "47392:1");
+      // The test browser lets no page at this computer, and says so before a relay could.
+      navigator.permissions.query = async () => ({ state: "granted" }) as PermissionStatus;
+    });
+    await page.route("http://127.0.0.1:47392/ping", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": origin },
+        json: { relay: true, allowed: false },
+      }),
+    );
+    await guide(page).getByTestId("local-ai-connect-button").click();
+    await expect(guide(page).getByTestId("local-ai-panel")).toContainText(
+      `npx -y animaquill@latest mcp allow-origin ${origin}`,
+    );
     await guide(page).getByRole("button", { name: "关闭" }).last().click();
     // The palette has it too.
     await page.keyboard.press("Control+Shift+KeyP");
@@ -86,15 +96,13 @@ test.describe("on the start page", () => {
     await expect(content(page, "code")).toContainText("Instructions for AI", { timeout: 10_000 });
   });
 
-  test("the guide only says the steps", async ({ page }) => {
+  test("the guide is the same one without a project", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "帮助" }).click();
     await page.getByRole("menu").getByRole("menuitem", { name: "连接电脑上的 AI 工具" }).click();
     await expect(guide(page)).toBeVisible();
-    await expect(guide(page).getByTestId("local-ai-project")).toHaveCount(0);
-    await expect(guide(page).getByTestId("local-ai-panel")).toContainText("项目文件夹");
+    await expect(guide(page).getByTestId("local-ai-lamp-project")).toContainText("还没打开项目");
     await expect(guide(page).getByTestId("local-ai-agents")).toHaveCount(0);
-    await expect(guide(page).getByTestId("local-ai-connected")).toHaveCount(0);
     await shot(page, "guide-none");
   });
 });

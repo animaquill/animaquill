@@ -1,84 +1,151 @@
-.page {
-  box-sizing: border-box;
-  height: 100%;
-  padding: 16px 22px 20px;
-  overflow: auto;
-}
-
-.foot {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 14px 10px 22px;
-  border-top: 1px solid var(--aq-border);
-}
-
 .box {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
 
-.state {
+.push {
+  margin-left: auto;
+}
+
+.page {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-items: center;
-  margin-bottom: 14px;
-  padding: 8px 12px;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 8px 22px 16px;
+  overflow: auto;
+}
+
+/* The tabs begin where the words below them do. */
+.page > [role="tablist"] {
+  margin-left: -10px;
+}
+
+/* What comes next: it takes the room there is, so that the page stays as it is between steps. */
+.middle {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 176px;
+}
+
+.middle h3 {
+  margin: 0;
   color: var(--aq-text-strong);
-  font-size: var(--aq-font-13);
+  font-size: var(--aq-font-15);
+  font-weight: 600;
+}
+
+.say {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 14px 12px 16px;
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
   border-radius: var(--aq-radius-card);
 }
 
-.state[data-ok] svg {
-  color: var(--aq-success);
+.say p {
+  align-self: stretch;
+  margin: 0;
+  color: var(--aq-text-strong);
+  font-size: var(--aq-font-14);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
-.state[data-ok="false"] svg {
-  color: var(--aq-warning);
+/* A piece of a file keeps its lines. */
+.say p[data-code] {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--aq-font-12);
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
-.steps {
+.plain {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.plain p {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  font-size: var(--aq-font-13);
+  line-height: 1.6;
 }
 
-.step {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 10px;
+.note {
+  color: var(--aq-text-muted);
+  line-height: 1.6;
 }
 
-.number {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: calc(20px * var(--aq-size-scale));
+/* The words of a button without a face begin where the others do. */
+.another {
+  margin-left: -8px;
+}
+
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 12px;
   color: var(--aq-text-strong);
-  font-size: var(--aq-font-11);
-  background: var(--aq-bg-input);
-  border-radius: var(--aq-radius-round);
+  text-decoration: none;
+  background: var(--aq-bg-control);
+  border-radius: var(--aq-radius-control);
+  box-shadow: var(--aq-control-edge);
 }
 
-.stepBody {
+.add:hover {
+  background: var(--aq-bg-control-hover);
+}
+
+.folds {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 0;
 }
 
-.stepTitle {
-  margin: 0;
+.more summary {
+  width: fit-content;
+  color: var(--aq-text-muted);
+  cursor: pointer;
+}
+
+.more summary:hover {
   color: var(--aq-text-strong);
-  font-size: var(--aq-font-13);
-  font-weight: 600;
+}
+
+.more[open] summary {
+  margin-bottom: 8px;
+}
+
+.more > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reasons {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
 }
 
 .line {
@@ -89,67 +156,12 @@
   line-height: 1.6;
 }
 
-.tabsLine {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.systemLine {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--aq-text-muted);
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.tabs button {
-  padding: 4px 10px;
-  color: var(--aq-text);
-  font: inherit;
-  background: var(--aq-bg-control);
-  border: 1px solid var(--aq-border-control);
-  border-radius: var(--aq-radius-control);
-  cursor: pointer;
-}
-
-.tabs button:hover:not([aria-selected="true"]) {
-  background: var(--aq-bg-control-hover);
-}
-
-.tabs button[aria-selected="true"] {
-  color: var(--aq-text-strong);
-  background: var(--aq-bg-selected);
-  border-color: var(--aq-border-strong);
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sub {
-  margin: 4px 0 0;
-  color: var(--aq-text-strong);
-  font-size: var(--aq-font-12);
-  font-weight: 600;
-}
-
 .code {
   display: flex;
   gap: 8px;
-  align-items: flex-start;
-  padding: 7px 8px 7px 10px;
-  background: var(--aq-bg-chrome);
-  border: 1px solid var(--aq-border);
+  align-items: center;
+  padding: 4px 6px 4px 10px;
+  background: var(--aq-bg-input);
   border-radius: var(--aq-radius-control);
 }
 
@@ -173,83 +185,164 @@
   overflow-y: auto;
 }
 
-.copy {
-  flex: none;
-  padding: 0 4px;
-  color: var(--aq-link);
-  text-decoration: underline;
-  text-decoration-color: var(--aq-you-line);
-  text-underline-offset: 3px;
-  font: inherit;
+/* It is in the chat as well, whose buttons have a look of their own (`.panel button`). */
+.code .copy {
+  padding: 0;
   background: none;
-  border: 0;
-  cursor: pointer;
 }
 
-.copy:hover {
-  text-decoration-color: currentColor;
+.code .copy:hover {
+  background: var(--aq-bg-hover);
 }
 
-.more summary {
-  color: var(--aq-text-muted);
-  cursor: pointer;
-}
-
-.more[open] summary {
-  margin-bottom: 8px;
-}
-
-.more > div {
+.foot {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.path {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 5px 8px;
-  color: var(--aq-text);
-  font: inherit;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: var(--aq-radius-control);
-}
-
-.muted {
-  color: var(--aq-text-muted);
-}
-
-.connected {
-  display: flex;
-  flex: 1;
-  gap: 8px;
+  gap: 16px;
   align-items: center;
+  padding: 12px 22px;
+  background: var(--aq-bg-chrome);
+  border-top: 1px solid var(--aq-border);
+}
+
+/* From the AI tool over the editor to the project, one after the other. */
+.lamps {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lamp {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.lampWords {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
   color: var(--aq-text-muted);
 }
 
-.connected[data-on] {
-  color: var(--aq-success);
+.lampWords strong {
+  overflow: hidden;
+  color: var(--aq-text);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lamp[data-state="on"] strong {
+  color: var(--aq-text-strong);
+}
+
+.lamp[data-state="trouble"] .lampWords > span {
+  color: var(--aq-warning-text);
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
-  background: var(--aq-text-muted);
+  box-sizing: border-box;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--aq-text-muted);
   border-radius: var(--aq-radius-round);
 }
 
-.connected[data-on] .dot {
-  background: var(--aq-success);
+.lamp[data-state="on"] .dot,
+.presence[data-state="here"] .dot {
+  background: var(--aq-ai);
+  border-color: var(--aq-ai);
 }
 
-.addButton {
-  align-self: flex-start;
-  padding: 5px 12px;
-  color: var(--aq-on-accent);
-  text-decoration: none;
-  background: var(--aq-accent);
+.lamp[data-state="busy"] .dot {
+  border-color: var(--aq-ai);
+  animation: looks 1.2s ease-in-out infinite alternate;
+}
+
+.lamp[data-state="trouble"] .dot,
+.presence[data-state="outdated"] .dot {
+  background: var(--aq-warning);
+  border-color: var(--aq-warning);
+}
+
+/* It is people's turn. */
+.presence[data-state="waiting"] .dot {
+  background: var(--aq-you);
+  border-color: var(--aq-you);
+}
+
+@keyframes looks {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lamp[data-state="busy"] .dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .lamps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The AI tools on this computer, in the status bar. */
+.presence {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 260px;
+  padding: 0 6px;
+  margin-left: -6px;
+  color: var(--aq-text);
+  font: inherit;
+  white-space: nowrap;
+  background: none;
+  border: 0;
   border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.presence:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.presence:focus-visible {
+  outline-offset: -2px;
+}
+
+.presence[data-state="waiting"] {
+  color: var(--aq-text-strong);
+}
+
+.presence[data-state="gone"] {
+  color: var(--aq-text-muted);
+}
+
+.presence .dot {
+  width: 7px;
+  height: 7px;
+}
+
+.presenceWords {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presence .signal {
+  flex: none;
+  width: 28px;
 }
 
 .uses {
@@ -289,10 +382,4 @@
 
 .toolMark[data-tool="other"] {
   background: var(--aq-tool-other);
-}
-
-.connect {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }

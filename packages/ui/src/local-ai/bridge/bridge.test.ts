@@ -34,7 +34,11 @@ async function relayKey() {
   return { key, sign };
 }
 
-type Relay = Awaited<ReturnType<typeof relayKey>> & { readonly port: number };
+type Relay = Awaited<ReturnType<typeof relayKey>> & {
+  readonly port: number;
+  /** In place of its hello, as of another version. */
+  readonly hello?: object;
+};
 
 /** WebSockets that reach the relays given, by port, and nothing on the other ports. */
 function socketsTo(relays: readonly Relay[], tried: string[] = []) {
@@ -71,14 +75,16 @@ function socketsTo(relays: readonly Relay[], tried: string[] = []) {
         const signature = await relay.sign(proofText(nonce, ORIGIN, relay.port));
         this.#fire(
           "message",
-          JSON.stringify({
-            t: "hello",
-            protocol: BRIDGE_PROTOCOL,
-            toolset: "t",
-            list: "l",
-            key: relay.key,
-            signature,
-          }),
+          JSON.stringify(
+            relay.hello ?? {
+              t: "hello",
+              protocol: BRIDGE_PROTOCOL,
+              toolset: "t",
+              list: "l",
+              key: relay.key,
+              signature,
+            },
+          ),
         );
       }, 1);
     }
@@ -155,13 +161,16 @@ function bridgeOf(options: {
     picture: async () => undefined,
   });
   const asked: string[] = [];
+  const connected: string[] = [];
   const bridge = new ToolBridge({
     executor,
     page: () => options.page ?? { project, eligible: true },
     subscribe: () => () => {},
     readFile: async () => undefined,
     trust: options.trust,
-    autoConnect: () => options.auto === true,
+    autoConnect: () => options.auto,
+    connected: () => void connected.push("connected"),
+    version: "1.2.0",
     confirm: async () => {
       asked.push("asked");
       return (await options.confirm?.()) ?? false;
@@ -177,7 +186,7 @@ function bridgeOf(options: {
     ports: PORTS,
     hidden: () => false,
   });
-  return { bridge, asked, store };
+  return { bridge, asked, connected, store };
 }
 
 const until = async (check: () => boolean, tries = 200) => {
@@ -336,5 +345,49 @@ describe("the editor and the AI tools on this computer", () => {
     notAllowed.bridge.connect();
     await until(() => notAllowed.bridge.getSnapshot().status === "not-allowed");
     expect(asked[0]).toBe("http://127.0.0.1:47300/ping");
+  });
+
+  it("never connects by itself where people turned that off, and says when it connected", async () => {
+    const relay = { ...(await relayKey()), port: 47_300 };
+    const tried: string[] = [];
+    const { Socket } = socketsTo([relay], tried);
+    const off = bridgeOf({ Socket, trust: trustOf([relay.key]), granted: true, auto: false });
+    await off.bridge.start();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(tried).toEqual([]);
+    expect(await off.bridge.connectsItself()).toBe(false);
+    // They still can, by pressing 连接.
+    off.bridge.connect();
+    await until(() => off.bridge.getSnapshot().status === "connected");
+    expect(off.connected).toEqual(["connected"]);
+    // The page says of which version it is, for the relay to name.
+    expect(new URL(tried[0] ?? "").searchParams.get("version")).toBe("1.2.0");
+    expect(new URL(tried[0] ?? "").searchParams.get("protocol")).toBe(String(BRIDGE_PROTOCOL));
+  });
+
+  it("says which side is the older one where the versions do not fit, and connects once they do", async () => {
+    const key = await relayKey();
+    // One of long ago says no version, and one still to come may say things of another shape.
+    const older = { t: "hello", protocol: BRIDGE_PROTOCOL - 1, key: key.key, signature: "x" };
+    const relays: Relay[] = [{ ...key, port: 47_301, hello: older }];
+    const { Socket } = socketsTo(relays);
+    const trust = trustOf([key.key]);
+    const { bridge, connected } = bridgeOf({ Socket, trust, granted: true });
+    await bridge.start();
+    await until(() => bridge.getSnapshot().status === "outdated");
+    expect(bridge.getSnapshot().outdated).toEqual({ side: "tools" });
+    expect(connected).toEqual([]);
+    relays.splice(0, 1, { ...key, port: 47_301 });
+    await until(() => bridge.getSnapshot().status === "connected", 1_000);
+    expect(bridge.getSnapshot().outdated).toBeUndefined();
+
+    const newer = { t: "hello", protocol: BRIDGE_PROTOCOL + 1, version: "9.0.0", keys: [] };
+    const next = bridgeOf({
+      ...socketsTo([{ ...key, port: 47_300, hello: newer }]),
+      trust: trustOf(),
+    });
+    next.bridge.connect();
+    await until(() => next.bridge.getSnapshot().status === "outdated");
+    expect(next.bridge.getSnapshot().outdated).toEqual({ side: "editor", version: "9.0.0" });
   });
 });

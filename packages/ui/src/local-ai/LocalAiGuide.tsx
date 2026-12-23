@@ -1,36 +1,33 @@
 import { scoped } from "@animaquill/host";
-import { Check, ExternalLink, X } from "lucide-react";
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Check, Copy, ExternalLink, X } from "lucide-react";
+import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { plainOf } from "../chat/refs.ts";
+import { Button, IconButton, type ButtonKind } from "../parts/Button.tsx";
+import { Tabs } from "../parts/Tabs.tsx";
 import { DialogFrame, useNarrow } from "../settings/shell.tsx";
-import { Segmented } from "../parts/Segmented.tsx";
 import settings from "../settings/Settings.module.css";
 import { toolName } from "../workbench/tool-activity.ts";
 import { hasInstructions } from "./AgentsGroup.tsx";
+import { Copyable, useCopy } from "./Copyable.tsx";
 import {
   COMMANDS,
   DESKTOP_CONFIG,
-  GUIDE_SYSTEMS,
   GUIDE_TOOLS,
   NODE_DOWNLOAD,
   allowOriginCommand,
-  cleanPath,
   cursorJson,
   cursorLink,
   desktopConfig,
-  guideCommand,
+  guideStep,
   isGuideTool,
-  otherWithProject,
   systemHere,
   vscodeCommand,
   vscodeLink,
-  type GuideSystem,
   type GuideTool,
 } from "./guide.ts";
-import { canConnectHere, whenText, useToolActivity } from "./LocalAiSettings.tsx";
-import { Copyable } from "./Copyable.tsx";
+import { canConnectHere, useToolActivity } from "./LocalAiSettings.tsx";
 import styles from "./LocalAi.module.css";
 
 /** Edge says the same as Chrome in other words. */
@@ -71,21 +68,27 @@ export function LocalAiGuideHost() {
   return shown ? <LocalAiGuide /> : null;
 }
 
-function Step(props: {
-  readonly number: number;
-  readonly title: string;
-  readonly children: ReactNode;
+/** What comes next, to copy: the one large thing of the guide. */
+function Say(props: {
+  readonly text: string;
+  readonly kind: ButtonKind;
+  readonly onCopied?: () => void;
 }) {
+  const { t } = useTranslation();
+  const { said, copy } = useCopy(props.text);
   return (
-    <li className={styles.step}>
-      <span className={styles.number} aria-hidden>
-        {props.number}
-      </span>
-      <div className={styles.stepBody}>
-        <h3 className={styles.stepTitle}>{props.title}</h3>
-        {props.children}
-      </div>
-    </li>
+    <div className={styles.say} data-testid="local-ai-say">
+      <p data-code={props.text.includes("\n") ? "" : undefined}>{props.text}</p>
+      <Button
+        kind={props.kind}
+        icon={said === "copied" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        onClick={async () => {
+          if (await copy()) props.onCopied?.();
+        }}
+      >
+        {t(`localAi.guide.${said ?? "copy"}`)}
+      </Button>
+    </div>
   );
 }
 
@@ -102,206 +105,267 @@ function More(props: {
   );
 }
 
+/** How one of the three is: there, looked for or in the way, or not there yet. */
+type LampState = "on" | "busy" | "trouble" | "off";
+
+function Lamp(props: {
+  readonly id: string;
+  readonly state: LampState;
+  readonly name: string;
+  readonly now: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <li className={styles.lamp} data-state={props.state} data-testid={`local-ai-lamp-${props.id}`}>
+      <span className={styles.dot} aria-hidden />
+      <span className={styles.lampWords} role="status">
+        <strong>{props.name}</strong>
+        <span>{props.now}</span>
+      </span>
+      {props.children}
+    </li>
+  );
+}
+
 /**
- * Let an AI tool on this computer change this project: where the project is, what to have, the tool
- * with what to set up once and what to do each time, connecting this editor, a sentence to try, and
- * at the bottom who is connected now. Words only where a step needs them: the commands say the
- * rest.
+ * Let an AI tool on this computer change what the editor has open, on one page: which tool, the one
+ * thing that comes next to copy or press (`guideStep`), and at the bottom whether the tool runs, the
+ * editor is connected, and the project is being worked on, as it is right now. What few people need
+ * is folded away.
  */
 function LocalAiGuide() {
   const workbench = useWorkbench();
-  const { localAiGuide, projectFolders, bridge, autoConnect, chat } = workbench;
+  const { localAiGuide, bridge, chat } = workbench;
   const { t } = useTranslation();
   const narrow = useNarrow();
   const { store } = useSession();
-  const folders = useSyncExternalStore(
-    projectFolders?.subscribe ?? noSubscription,
-    projectFolders?.getSnapshot ?? nothing,
-  );
   const activity = useToolActivity();
   const link = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot);
-  const auto = useSyncExternalStore(autoConnect.subscribe, autoConnect.getSnapshot);
+  const presence = useSyncExternalStore(
+    workbench.toolPresence.subscribe,
+    workbench.toolPresence.getSnapshot,
+  );
   const [tool, setTool] = useState<GuideTool>(rememberedTool);
-  const [system, setSystem] = useState<GuideSystem>(systemHere);
-  const [path, setPath] = useState("");
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
-  const state = store?.getState();
-  // Re-rendered with the project: AGENTS.md can be added from here.
-  useSyncExternalStore(store?.subscribe ?? noSubscription, store?.getState ?? nothing);
-
+  /** What sets a tool up was copied: what comes next is connecting. */
+  const [copied, setCopied] = useState(false);
+  /** People connected a tool before, and want what sets up another one. */
+  const [another, setAnother] = useState(false);
+  const panel = useId();
   // What people wrote and did not send yet is what they want done: with this tool, then.
   const { projectKey } = chat;
   const talk = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const readDraft = () =>
     projectKey === undefined || talk.id === undefined ? "" : chat.drafts.read(projectKey, talk.id);
   const written = plainOf(useSyncExternalStore(chat.drafts.subscribe, readDraft)).trim();
-  const close = () => localAiGuide.set(false);
-  const folder = folders?.open?.record.folder.name;
-  const project = store === undefined ? "none" : folder !== undefined ? "folder" : "browser";
-  // Where the AI tool starts: in the folder of a project that is in one, anywhere for any other.
-  const where =
-    folder !== undefined
-      ? t("localAi.guide.theFolder", { folder, interpolation: { escapeValue: false } })
-      : project === "browser"
-        ? t("localAi.guide.anyFolder")
-        : t("localAi.guide.projectFolder");
+  // Re-rendered with the project: AGENTS.md can be added from here.
+  const state = useSyncExternalStore(
+    store?.subscribe ?? noSubscription,
+    store?.getState ?? nothing,
+  );
+
   const origin = typeof location === "undefined" ? "" : location.origin;
-  const chromium = canConnectHere();
-  const [first] = activity.connections;
+  const canConnect = canConnectHere();
+  const step = guideStep({
+    canConnect,
+    link,
+    known: bridge.known && !another,
+    local: isLocalEditor(origin),
+  });
+  const name = tool === "other" ? t("localAi.tools.unknown") : t(`localAi.tools.${tool}`);
+  const said = { tool: name, interpolation: { escapeValue: false } };
+  const close = () => localAiGuide.set(false);
   const pick = (next: GuideTool) => {
     setTool(next);
     rememberTool(next);
+    setCopied(false);
   };
 
-  const openHere = (command: string) => (
-    <>
-      <span className={styles.line}>
-        {t(
-          system === "windows"
-            ? "localAi.guide.openWindows"
-            : system === "mac"
-              ? "localAi.guide.openMac"
-              : "localAi.guide.openLinux",
-          { folder: where, interpolation: { escapeValue: false } },
-        )}
-      </span>
-      <Copyable text={command} />
-    </>
+  const here = activity.connections;
+  const working = here.length > 0;
+  const looking = link.status === "connecting" || link.status === "no-relay";
+  // One button stands out: what sets it up until that was copied, then connecting.
+  const connectNext = link.status === "off" && (copied || step === "start");
+  const again = (
+    <Button kind="primary" onClick={() => bridge.connect()}>
+      {t("localAi.guide.again")}
+    </Button>
   );
 
-  const panel = (() => {
-    switch (tool) {
-      case "claudeCode":
-        return (
-          <>
-            <h4 className={styles.sub}>{t("localAi.guide.once")}</h4>
-            <Copyable text={COMMANDS.marketplace} />
-            <Copyable text={COMMANDS.plugin} />
-            <More summary={t("localAi.guide.onlyServer")}>
-              <Copyable text={COMMANDS.claudeServer} />
-            </More>
-            <h4 className={styles.sub}>{t("localAi.guide.each")}</h4>
-            {openHere(COMMANDS.claude)}
-          </>
-        );
-      case "codex":
-        return (
-          <>
-            <h4 className={styles.sub}>{t("localAi.guide.once")}</h4>
-            <Copyable text={COMMANDS.codexServer} />
-            <More summary={t("localAi.guide.codexSlow")}>
-              <Copyable text={COMMANDS.installGlobally} />
-              <Copyable text={COMMANDS.codexInstalled} />
-            </More>
-            <h4 className={styles.sub}>{t("localAi.guide.each")}</h4>
-            {openHere(COMMANDS.codex)}
-          </>
-        );
-      case "cursor":
-        return (
-          <>
-            <h4 className={styles.sub}>{t("localAi.guide.once")}</h4>
-            <a className={styles.addButton} href={cursorLink()} data-testid="local-ai-add-cursor">
-              {t("localAi.guide.addCursor")}
-            </a>
-            <More summary={t("localAi.guide.byHand")}>
-              <span className={styles.line}>{t("localAi.guide.cursorFile")}</span>
-              <Copyable text={cursorJson()} label="mcp.json" />
-            </More>
-            <h4 className={styles.sub}>{t("localAi.guide.each")}</h4>
-            <span className={styles.line}>
-              {t("localAi.guide.openWith", {
-                tool: t("localAi.tools.cursor"),
-                folder: where,
-                interpolation: { escapeValue: false },
-              })}
-            </span>
-          </>
-        );
-      case "vscode":
-        return (
-          <>
-            <h4 className={styles.sub}>{t("localAi.guide.once")}</h4>
-            <a className={styles.addButton} href={vscodeLink()} data-testid="local-ai-add-vscode">
-              {t("localAi.guide.addVscode")}
-            </a>
-            {system !== "windows" && (
-              <More summary={t("localAi.guide.byHand")}>
-                <Copyable text={vscodeCommand()} label="code --add-mcp" />
-              </More>
-            )}
-            <h4 className={styles.sub}>{t("localAi.guide.each")}</h4>
-            <span className={styles.line}>
-              {t("localAi.guide.openWith", {
-                tool: t("localAi.tools.vscode"),
-                folder: where,
-                interpolation: { escapeValue: false },
-              })}
-            </span>
-          </>
-        );
-      case "claudeDesktop": {
-        const cleaned = cleanPath(path);
-        // Without a folder, the project is the one open in front.
-        if (project === "browser") {
-          return (
-            <>
-              <span className={styles.line}>
-                {t("localAi.guide.desktopFile", {
-                  file: DESKTOP_CONFIG[system],
-                  interpolation: { escapeValue: false },
-                })}
-              </span>
-              <Copyable text={desktopConfig()} label="claude_desktop_config.json" />
-            </>
-          );
-        }
-        return (
-          <>
-            <label className={styles.panel}>
-              <span>
-                {t(
-                  system === "windows"
-                    ? "localAi.guide.pathWindows"
-                    : system === "mac"
-                      ? "localAi.guide.pathMac"
-                      : "localAi.guide.pathLinux",
-                )}
-              </span>
-              <input
-                className={styles.path}
-                aria-label={t("localAi.guide.pathLabel")}
-                placeholder={t("localAi.guide.pathHolder")}
-                spellCheck={false}
-                value={path}
-                onChange={(event) => setPath(event.target.value)}
-              />
-            </label>
-            <span className={styles.line}>
-              {t("localAi.guide.desktopFile", {
-                file: DESKTOP_CONFIG[system],
-                interpolation: { escapeValue: false },
-              })}
-            </span>
-            <Copyable
-              text={desktopConfig(cleaned === "" ? t("localAi.guide.pathHolder") : cleaned)}
-              label="claude_desktop_config.json"
+  const middle = (() => {
+    switch (step) {
+      case "browser":
+        return {
+          title: t("localAi.guide.browserTitle"),
+          body: <Say text={location.href} kind="primary" />,
+        };
+      case "try":
+        return {
+          title: t(
+            written !== ""
+              ? "localAi.guide.sayIt"
+              : working
+                ? "localAi.guide.workTitle"
+                : "localAi.guide.tryTitle",
+          ),
+          body: (
+            <Say
+              text={
+                written === ""
+                  ? t("localAi.guide.trySay")
+                  : t("localAi.guide.sayWritten", {
+                      words: written,
+                      interpolation: { escapeValue: false },
+                    })
+              }
+              kind={working && written === "" ? "secondary" : "primary"}
             />
-          </>
-        );
+          ),
+          note: link.mismatch
+            ? t(
+                link.mismatch === "editor"
+                  ? "localAi.guide.mismatchEditor"
+                  : "localAi.guide.mismatchTools",
+              )
+            : t("localAi.guide.allow"),
+        };
+      case "denied":
+        return {
+          title: t("localAi.guide.deniedTitle"),
+          body: (
+            <div className={styles.plain}>
+              <p>{t(isEdge() ? "localAi.guide.deniedEdge" : "localAi.guide.deniedChrome")}</p>
+              {again}
+            </div>
+          ),
+        };
+      case "refused":
+      case "several":
+        return {
+          title: t(`localAi.guide.${step}Title`),
+          body: (
+            <div className={styles.plain}>
+              <p>{t(`localAi.guide.${step}`)}</p>
+              {again}
+            </div>
+          ),
+        };
+      case "not-allowed":
+        return {
+          title: t("localAi.guide.notAllowedTitle"),
+          body: <Say text={allowOriginCommand(origin)} kind="primary" />,
+          note: t("localAi.guide.notAllowed"),
+        };
+      case "tools-old":
+        return {
+          title: t("localAi.guide.toolsOldTitle"),
+          body: <Say text={COMMANDS.update} kind="primary" />,
+          note: t("localAi.guide.toolsOld"),
+        };
+      case "local-old":
+        return {
+          title: t("localAi.guide.editorOldTitle"),
+          body: <Say text={COMMANDS.local} kind="primary" />,
+          note: t("localAi.guide.localOld"),
+        };
+      case "editor-old":
+        return {
+          title: t("localAi.guide.editorOldTitle"),
+          body: (
+            <div className={styles.plain}>
+              <p>{t("localAi.guide.editorOld")}</p>
+              <Button kind="primary" onClick={() => location.reload()}>
+                {t("localAi.guide.reload")}
+              </Button>
+            </div>
+          ),
+        };
+      case "start": {
+        const command = tool === "claudeCode" || tool === "codex" ? COMMANDS[startOf[tool]] : "";
+        return {
+          title: t(
+            presence.state === "gone" ? "localAi.guide.goneTitle" : "localAi.guide.startTitle",
+            said,
+          ),
+          body:
+            command === "" ? (
+              <div className={styles.plain}>
+                <p>{t("localAi.guide.startNote")}</p>
+              </div>
+            ) : (
+              <Say text={command} kind={looking ? "primary" : "secondary"} />
+            ),
+          note: command === "" ? undefined : t("localAi.guide.startNote"),
+          more: (
+            <span className={styles.another}>
+              <Button kind="bare" size="small" onClick={() => setAnother(true)}>
+                {t("localAi.guide.another", said)}
+              </Button>
+            </span>
+          ),
+        };
       }
-      case "other":
-        return (
-          <>
-            <span className={styles.line}>{t("localAi.guide.otherRun")}</span>
-            <Copyable text={COMMANDS.other} />
-            <span className={styles.line}>{t("localAi.guide.otherProject")}</span>
-            <Copyable text={otherWithProject(t("localAi.guide.pathHolder"))} />
-          </>
-        );
+      case "install":
+        return installing();
     }
   })();
+
+  function installing() {
+    const kind = link.status === "off" && !copied ? "primary" : "secondary";
+    const onCopied = () => setCopied(true);
+    if (tool === "claudeDesktop")
+      return {
+        title: t("localAi.guide.desktopTitle"),
+        body: <Say text={desktopConfig()} kind={kind} onCopied={onCopied} />,
+        note: t("localAi.guide.desktopNote", {
+          file: DESKTOP_CONFIG[systemHere()],
+          interpolation: { escapeValue: false },
+        }),
+      };
+    if (tool === "other")
+      return {
+        title: t("localAi.guide.otherTitle"),
+        body: <Say text={COMMANDS.other} kind={kind} onCopied={onCopied} />,
+        note: (
+          <span className={styles.adds}>
+            {t("localAi.guide.otherNote")}
+            <a className={styles.add} href={cursorLink()} data-testid="local-ai-add-cursor">
+              Cursor
+            </a>
+            <a className={styles.add} href={vscodeLink()} data-testid="local-ai-add-vscode">
+              VS Code
+            </a>
+          </span>
+        ),
+      };
+    const command =
+      tool === "codex"
+        ? t("localAi.guide.commandsThen", {
+            first: COMMANDS.fetch,
+            second: COMMANDS.codexServer,
+            interpolation: { escapeValue: false },
+          })
+        : COMMANDS.claudeServer;
+    return {
+      title: t("localAi.guide.sayTitle", said),
+      body: (
+        <Say
+          text={t("localAi.guide.say", {
+            command,
+            tool: name,
+            interpolation: { escapeValue: false },
+          })}
+          kind={kind}
+          onCopied={onCopied}
+        />
+      ),
+      note: undefined,
+    };
+  }
+
+  const running = [...new Set(link.sessions.map(({ client }) => toolName(t, client)))];
+  const relay = !["off", "connecting", "no-relay", "denied"].includes(link.status);
+  const toolsOld = step === "tools-old";
+  const project = state?.manifest.name;
 
   return (
     <DialogFrame
@@ -314,32 +378,53 @@ function LocalAiGuide() {
       <div className={styles.box}>
         <header className={settings.head}>
           <h2 className={settings.title}>{t("localAi.guide.title")}</h2>
-          <button
-            type="button"
-            className={settings.close}
-            style={{ marginLeft: "auto" }}
-            aria-label={t("localAi.guide.close")}
-            onClick={close}
-          >
-            <X size={16} aria-hidden />
-          </button>
+          <span className={styles.push}>
+            <IconButton label={t("localAi.guide.close")} onClick={close}>
+              <X size={16} aria-hidden />
+            </IconButton>
+          </span>
         </header>
         <div className={styles.page}>
-          {project !== "none" && (
-            <div className={styles.state} data-ok="" data-testid="local-ai-project">
-              <Check size={15} aria-hidden />
-              <span>
-                {project === "folder"
-                  ? t("localAi.guide.inFolder", {
-                      folder,
-                      interpolation: { escapeValue: false },
-                    })
-                  : t("localAi.guide.inBrowser")}
-              </span>
-            </div>
-          )}
-          <ol className={styles.steps}>
-            <Step number={1} title={t("localAi.guide.prepare")}>
+          <Tabs
+            label={t("localAi.guide.toolsLabel")}
+            value={tool}
+            tabs={GUIDE_TOOLS.map((id) => ({ id, label: t(`localAi.tools.${id}`) }))}
+            onChange={pick}
+            panelOf={() => panel}
+          />
+          <div
+            id={panel}
+            role="tabpanel"
+            aria-label={name}
+            className={styles.middle}
+            data-step={step}
+            data-testid="local-ai-panel"
+          >
+            <h3>{middle.title}</h3>
+            {middle.body}
+            {middle.note && <div className={styles.note}>{middle.note}</div>}
+            {"more" in middle && middle.more}
+          </div>
+          <div className={styles.folds}>
+            {link.status === "no-relay" && (
+              <More summary={t("localAi.guide.stillNot")} testId="local-ai-still-not">
+                <ul className={styles.reasons}>
+                  <li>
+                    {t(
+                      tool === "claudeCode"
+                        ? "localAi.guide.why.claudeCode"
+                        : tool === "codex"
+                          ? "localAi.guide.why.codex"
+                          : "localAi.guide.why.other",
+                    )}
+                  </li>
+                  <li>{t("localAi.guide.why.network")}</li>
+                  <li>{t("localAi.guide.why.wsl")}</li>
+                  <li>{t("localAi.guide.why.ports")}</li>
+                </ul>
+              </More>
+            )}
+            <More summary={t("localAi.guide.byHand")} testId="local-ai-by-hand">
               <span className={styles.line}>
                 {t("localAi.guide.node")}
                 <a className={settings.link} href={NODE_DOWNLOAD} target="_blank" rel="noreferrer">
@@ -347,232 +432,170 @@ function LocalAiGuide() {
                   <ExternalLink size={11} aria-hidden />
                 </a>
               </span>
-              <span className={styles.line}>{t("localAi.guide.nodeCheck")}</span>
               <Copyable text={COMMANDS.nodeVersion} />
-            </Step>
-            <Step number={2} title={t("localAi.guide.pick")}>
-              <div className={styles.tabsLine}>
-                <div
-                  ref={tabs}
-                  className={styles.tabs}
-                  role="tablist"
-                  aria-label={t("localAi.guide.toolsLabel")}
-                  onKeyDown={(event) => {
-                    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-                    const step = event.key === "ArrowRight" ? 1 : -1;
-                    const at = GUIDE_TOOLS.indexOf(tool);
-                    const next = GUIDE_TOOLS.at((at + step) % GUIDE_TOOLS.length) ?? tool;
-                    pick(next);
-                    event.preventDefault();
-                    requestAnimationFrame(() =>
-                      tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
-                    );
-                  }}
-                >
-                  {GUIDE_TOOLS.map((each) => (
-                    <button
-                      key={each}
-                      type="button"
-                      role="tab"
-                      aria-selected={each === tool}
-                      tabIndex={each === tool ? 0 : -1}
-                      data-tool={each}
-                      onClick={() => pick(each)}
-                    >
-                      {each === "claudeCode"
-                        ? `${t("localAi.tools.claudeCode")}（${t("localAi.guide.recommended")}）`
-                        : t(`localAi.tools.${each}`)}
-                    </button>
-                  ))}
-                </div>
-                {tool !== "cursor" && tool !== "other" && (
-                  <span className={styles.systemLine}>
-                    {t("localAi.guide.system")}
-                    <Segmented
-                      label={t("localAi.guide.system")}
-                      value={system}
-                      options={GUIDE_SYSTEMS.map((id) => ({
-                        id,
-                        label: t(`localAi.guide.systems.${id}`),
-                      }))}
-                      onChange={setSystem}
-                    />
-                  </span>
-                )}
-              </div>
-              <div className={styles.panel} role="tabpanel" data-testid="local-ai-panel">
-                {panel}
-              </div>
-            </Step>
-            <Step number={3} title={t("localAi.guide.connectStep")}>
-              {chromium && origin !== "" && !isLocalEditor(origin) && (
+              {tool === "claudeCode" && (
                 <>
-                  <span className={styles.line}>{t("localAi.guide.allowSite")}</span>
-                  <Copyable text={allowOriginCommand(origin)} />
+                  <span className={styles.line}>{t("localAi.guide.addServer", said)}</span>
+                  <Copyable text={COMMANDS.claudeServer} />
+                  <span className={styles.line}>{t("localAi.guide.asPlugin")}</span>
+                  <Copyable text={COMMANDS.marketplace} />
+                  <Copyable text={COMMANDS.plugin} />
                 </>
               )}
-              {chromium ? (
-                <div className={styles.connect} data-testid="local-ai-connect">
-                  {link.status === "connected" ? (
-                    <span className={styles.line} role="status">
-                      <Check size={14} aria-hidden /> {t("localAi.guide.connectedRelay")}
-                      <button
-                        type="button"
-                        className={settings.link}
-                        onClick={() => bridge.disconnect()}
-                      >
-                        {t("localAi.guide.disconnect")}
-                      </button>
-                    </span>
-                  ) : (
+              {tool === "codex" && (
+                <>
+                  <span className={styles.line}>{t("localAi.guide.addServer", said)}</span>
+                  <Copyable text={COMMANDS.fetch} />
+                  <Copyable text={COMMANDS.codexServer} />
+                </>
+              )}
+              {tool === "other" && (
+                <>
+                  <span className={styles.line}>{t("localAi.guide.cursorFile")}</span>
+                  <Copyable text={cursorJson()} label="mcp.json" />
+                  {systemHere() !== "windows" && (
                     <>
-                      <span className={styles.line}>{t("localAi.guide.connectAsk")}</span>
-                      <button
-                        type="button"
-                        className={`${settings.button} ${settings.primary}`}
-                        style={{ alignSelf: "flex-start" }}
-                        data-testid="local-ai-connect-button"
-                        disabled={link.status === "connecting"}
-                        onClick={() => bridge.connect()}
-                      >
-                        {t("localAi.guide.connect")}
-                      </button>
-                      {link.status !== "off" && (
-                        <span
-                          className={styles.muted}
-                          role="status"
-                          data-testid="local-ai-connect-status"
-                        >
-                          {link.status === "denied"
-                            ? t(
-                                isEdge()
-                                  ? "localAi.guide.deniedEdge"
-                                  : "localAi.guide.deniedChrome",
-                              )
-                            : t(`localAi.guide.status.${link.status}`)}
-                        </span>
-                      )}
-                      {link.status === "not-allowed" && (
-                        <Copyable text={allowOriginCommand(origin)} />
-                      )}
-                      {link.status === "no-relay" && (
-                        <More summary={t("localAi.guide.stillNot")}>
-                          <span className={styles.line}>{t("localAi.guide.wsl")}</span>
-                        </More>
-                      )}
+                      <span className={styles.line}>VS Code</span>
+                      <Copyable text={vscodeCommand()} label="code --add-mcp" />
                     </>
                   )}
-                  {link.mismatch && link.status === "connected" && (
-                    <span className={styles.muted}>
-                      {t(
-                        link.mismatch === "editor"
-                          ? "localAi.guide.mismatchEditor"
-                          : "localAi.guide.mismatchTools",
-                      )}
-                    </span>
-                  )}
-                  <label className={styles.line}>
-                    <input
-                      type="checkbox"
-                      checked={auto}
-                      onChange={(event) => autoConnect.set(event.target.checked)}
-                    />
-                    {t("localAi.guide.autoConnect")}
-                  </label>
-                </div>
-              ) : (
-                <span className={styles.line}>{t("localAi.guide.chromeOnly")}</span>
+                </>
               )}
-            </Step>
-            <Step
-              number={4}
-              title={t(written === "" ? "localAi.guide.try" : "localAi.guide.sayIt")}
-            >
-              <span className={styles.line}>{t("localAi.guide.keepOpen")}</span>
-              <Copyable
-                text={
-                  written === ""
-                    ? t("localAi.guide.trySay")
-                    : t("localAi.guide.sayWritten", {
-                        words: written,
-                        interpolation: { escapeValue: false },
-                      })
-                }
-                label={t("localAi.guide.sentence")}
-              />
-              <span className={styles.muted}>{t("localAi.guide.allow")}</span>
-            </Step>
-          </ol>
-          <div className={styles.panel} style={{ marginTop: 16 }}>
-            <More summary={t("localAi.guide.cli")} testId="local-ai-cli">
-              <span className={styles.line}>{t("localAi.guide.cliCheck")}</span>
-              <Copyable text={COMMANDS.check} />
-              <span className={styles.line}>{t("localAi.guide.cliDescribe")}</span>
-              <Copyable text={COMMANDS.describe} />
-              <span className={styles.line}>{t("localAi.guide.cliGuide")}</span>
-              <Copyable text={guideCommand(t("localAi.guide.topicHolder"))} />
+              {tool !== "claudeDesktop" && (
+                <span className={styles.note}>{t("localAi.guide.where")}</span>
+              )}
             </More>
-            {state && (
-              <More summary={t("localAi.guide.agents")} testId="local-ai-agents">
-                {hasInstructions(state.files) ? (
-                  <span className={styles.line}>
-                    {t("localAi.guide.agentsHas")}
-                    <button
-                      type="button"
-                      className={settings.link}
-                      onClick={() => workbench.openInstructions()}
-                    >
+            <More summary={t("localAi.guide.more")} testId="local-ai-more">
+              <span className={styles.line}>{t("localAi.guide.cli")}</span>
+              <Copyable text={COMMANDS.check} />
+              <Copyable text={COMMANDS.describe} />
+              <Copyable text={COMMANDS.guide} />
+              {state && (
+                <span className={styles.line} data-testid="local-ai-agents">
+                  {t("localAi.guide.agents")}
+                  {hasInstructions(state.files) ? (
+                    <Button size="small" onClick={() => workbench.openInstructions()}>
                       {t("localAi.guide.open")}
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className={settings.button}
-                    style={{ alignSelf: "flex-start" }}
-                    onClick={() => workbench.addInstructions()}
-                  >
-                    {t("localAi.guide.addAgents")}
-                  </button>
-                )}
-              </More>
-            )}
+                    </Button>
+                  ) : (
+                    <Button size="small" onClick={() => workbench.addInstructions()}>
+                      {t("localAi.guide.addAgents")}
+                    </Button>
+                  )}
+                </span>
+              )}
+            </More>
           </div>
         </div>
-        <footer className={styles.foot}>
-          {/* Who is connected is of a project: without one there is nobody to wait for. */}
-          {store ? (
-            <span
-              className={styles.connected}
-              data-on={first ? "" : undefined}
-              role="status"
-              data-testid="local-ai-connected"
-            >
-              <span className={styles.dot} aria-hidden />
-              {first
-                ? t("localAi.connectedHere", {
-                    tool: toolName(t, first.client),
-                    since: whenText(first.startedAt),
-                    interpolation: { escapeValue: false },
-                  })
-                : t("localAi.noneConnected")}
-            </span>
-          ) : (
-            <span className={styles.connected} />
-          )}
-          <button
-            ref={closeButton}
-            type="button"
-            className={`${settings.button} ${first ? settings.primary : ""}`}
-            onClick={close}
-          >
-            {first ? t("localAi.guide.done") : t("localAi.guide.close")}
-          </button>
-        </footer>
+        {canConnect && (
+          <footer className={styles.foot}>
+            <ol className={styles.lamps} aria-label={t("localAi.guide.now")}>
+              <Lamp
+                id="tool"
+                state={
+                  toolsOld
+                    ? "trouble"
+                    : relay
+                      ? "on"
+                      : link.status === "connecting"
+                        ? "busy"
+                        : "off"
+                }
+                name={running.length > 0 ? running.join("、") : name}
+                now={t(
+                  toolsOld
+                    ? "localAi.guide.lamp.old"
+                    : relay
+                      ? "localAi.guide.lamp.runs"
+                      : link.status === "connecting"
+                        ? "localAi.guide.lamp.looking"
+                        : link.status === "no-relay"
+                          ? "localAi.guide.lamp.notRunning"
+                          : "localAi.guide.lamp.unknown",
+                )}
+              />
+              <Lamp
+                id="editor"
+                state={
+                  link.status === "connected"
+                    ? "on"
+                    : link.asking && looking
+                      ? "trouble"
+                      : looking
+                        ? "busy"
+                        : link.status === "off"
+                          ? "off"
+                          : "trouble"
+                }
+                name={t("localAi.guide.lamp.editor")}
+                now={t(
+                  link.status === "connected"
+                    ? "localAi.guide.lamp.connected"
+                    : link.asking && looking
+                      ? "localAi.guide.lamp.allow"
+                      : looking
+                        ? "localAi.guide.lamp.waits"
+                        : link.status === "denied"
+                          ? "localAi.guide.lamp.denied"
+                          : link.status === "outdated" && !toolsOld
+                            ? "localAi.guide.lamp.pageOld"
+                            : "localAi.guide.lamp.notConnected",
+                )}
+              >
+                {link.status === "off" && (
+                  <Button
+                    kind={connectNext ? "primary" : "secondary"}
+                    size="small"
+                    data-testid="local-ai-connect-button"
+                    onClick={() => bridge.connect()}
+                  >
+                    {t("localAi.guide.connect")}
+                  </Button>
+                )}
+                {link.status === "connected" && (
+                  <Button kind="bare" size="small" onClick={() => bridge.disconnect()}>
+                    {t("localAi.guide.disconnect")}
+                  </Button>
+                )}
+              </Lamp>
+              <Lamp
+                id="project"
+                state={working ? "on" : "off"}
+                name={project === undefined ? t("localAi.guide.lamp.project") : `「${project}」`}
+                now={
+                  working
+                    ? t(
+                        presence.state === "working" && presence.doing === "change"
+                          ? "localAi.guide.lamp.changing"
+                          : "localAi.guide.lamp.ready",
+                        {
+                          tool: [...new Set(here.map(({ client }) => toolName(t, client)))].join(
+                            "、",
+                          ),
+                          interpolation: { escapeValue: false },
+                        },
+                      )
+                    : t(
+                        project === undefined
+                          ? "localAi.guide.lamp.noProject"
+                          : "localAi.guide.lamp.notYet",
+                      )
+                }
+              />
+            </ol>
+            {working && (
+              <Button kind={written === "" ? "primary" : "secondary"} onClick={close}>
+                {t("localAi.guide.done")}
+              </Button>
+            )}
+          </footer>
+        )}
       </div>
     </DialogFrame>
   );
 }
 
+/** What starts a tool that is a command. */
+const startOf = { claudeCode: "claude", codex: "codex" } as const;
 const noSubscription = () => () => {};
 const nothing = () => undefined;

@@ -102,6 +102,14 @@ export interface BridgeStart {
   readonly args: unknown;
 }
 
+/** A call that runs now, for whoever shows people what AI tools are at. */
+export interface BusyCall {
+  readonly client: BridgeClient | undefined;
+  readonly tool: string;
+  /** It waits for people to let go of what it changes. */
+  readonly held: boolean;
+}
+
 export interface BridgeExecutorOptions {
   /** The project of this window. */
   readonly store: () => ProjectStore | undefined;
@@ -123,6 +131,8 @@ export interface BridgeExecutorOptions {
    */
   readonly sent?: (images: readonly string[]) => Promise<void>;
   readonly wrote?: (write: BridgeWrite) => void;
+  /** The calls that run now, the latest last, each time that changes: for showing people. */
+  readonly busy?: (calls: readonly BusyCall[]) => void;
   readonly now?: () => number;
   /**
    * The other conversations of the project a session sees and sends words to, as `mcp:` and its
@@ -173,6 +183,8 @@ export class BridgeExecutor {
   /** What changes answered, without pictures, to give again: see `KEPT_ANSWERS`. */
   readonly #answers = new Map<string, { readonly at: number; readonly result: BridgeResult }>();
   #answerBytes = 0;
+  /** What runs now, by session: the call it began last. */
+  readonly #busy = new Map<string, BusyCall>();
   /** The last batch of each session on this page, which a session read anew goes on from. */
   readonly #batches = new Map<string, number>();
   /** Messages of conversations for each session, which go with its next result. */
@@ -317,6 +329,8 @@ export class BridgeExecutor {
       // While people hold what it changes, the calls of the other sessions go on.
       waiting: (objects) => {
         if (objects) state.letOn?.();
+        const busy = this.#busy.get(call.session);
+        if (busy) this.#isBusy(call.session, { ...busy, held: objects !== undefined });
       },
       ...(this.#options.agents && {
         agents: this.#options.agents(`mcp:${call.session}`, () => nameOf(state.client)),
@@ -414,12 +428,14 @@ export class BridgeExecutor {
       tool: call.tool,
       args: call.args,
     });
+    this.#isBusy(call.session, { client: session.client, tool: call.tool, held: false });
     let result: ToolResult;
     try {
       result = await tool.run(call.args);
     } finally {
       // A call that waited for an export ends while another one of the session may run.
       if (session.signal === signal) {
+        this.#isBusy(call.session, undefined);
         session.signal = undefined;
         session.letOn = undefined;
         session.free = undefined;
@@ -438,6 +454,13 @@ export class BridgeExecutor {
       });
     }
     return this.#forBridge(result, call.session);
+  }
+
+  #isBusy(session: string, call: BusyCall | undefined): void {
+    if (!this.#options.busy) return;
+    this.#busy.delete(session);
+    if (call) this.#busy.set(session, call);
+    this.#options.busy([...this.#busy.values()]);
   }
 
   /** The sessions on this page, as others the conversations of the chat see and send to. */

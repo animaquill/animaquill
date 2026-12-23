@@ -3,6 +3,8 @@ import {
   BRIDGE_MAX_RESULT,
   BRIDGE_PROTOCOL,
   RELAY_PORTS,
+  bridgeFit,
+  pageAddress,
   proofText,
   readMessage,
   toPage,
@@ -23,8 +25,9 @@ import type { BridgeExecutor } from "./executor.ts";
  *
  * - **When it connects:** only once people asked for it (连接 in the guide), or where the browser
  *   already lets the page at this computer and people allowed a relay here before, or where people
- *   turned on connecting by itself. A page that opens does not try the ports otherwise: browsers
- *   ask people whether a site may reach this computer, and nobody should be asked for nothing.
+ *   turned on connecting by itself, and never by itself where they turned that off. A page that
+ *   opens does not try the ports otherwise: browsers ask people whether a site may reach this
+ *   computer, and nobody should be asked for nothing.
  * - **Which relay:** the one whose key this browser remembers. A new one is remembered when people
  *   connect from the guide and the looks of the minute after find just that one new one (that
  *   click is the yes, also where they start the AI tool only then). Two or more different new ones
@@ -49,7 +52,9 @@ export type BridgeStatus =
   /** A relay is there, and does not take this site: `animaquill mcp allow-origin`. */
   | "not-allowed"
   /** Connecting found more than one relay never allowed: none of them is taken. */
-  | "several";
+  | "several"
+  /** What is there and this editor are of versions that do not work together, see `outdated`. */
+  | "outdated";
 
 export interface BridgeSnapshot {
   readonly status: BridgeStatus;
@@ -59,6 +64,10 @@ export interface BridgeSnapshot {
   readonly waiting: readonly BridgeWaiting[];
   /** This window takes the calls for its project. */
   readonly serving: boolean;
+  /** The browser asks people now whether this page may reach this computer, or is about to. */
+  readonly asking: boolean;
+  /** For `outdated`: which side is the older one, and what version the other side says it is. */
+  readonly outdated?: { readonly side: "editor" | "tools"; readonly version?: string };
   /**
    * The relay lists other tools than this editor has: "editor" where its `TOOLSET_VERSION` is the
    * older, "tools" where the relay's is, "other" where they are the same and the lists are not.
@@ -126,13 +135,17 @@ export interface ToolBridgeOptions {
   /** Reads a file of the open project folder, for a probe; undefined where there is none. */
   readonly readFile: (path: string) => Promise<string | undefined>;
   readonly trust: RelayTrust;
-  /** People turned on connecting by itself. */
-  readonly autoConnect: () => boolean;
+  /** Connecting by itself: on, off, or undefined where people never said, see the top. */
+  readonly autoConnect: () => boolean | undefined;
+  /** It connected to a relay, which people allowed. */
+  readonly connected?: () => void;
   /** Asks people whether to allow a relay they did not allow yet. */
   readonly confirm: () => Promise<boolean>;
   /** `TOOLSET_VERSION`, and the hash of the list as `animaquill mcp` lists it. */
   readonly toolset: string;
   readonly list: string;
+  /** The version of the editor, for the relay to name where the two do not fit. */
+  readonly version?: string;
   readonly browser: string;
   readonly origin: string;
   /** What the browser says of letting the page at this computer, where it says. */
@@ -243,6 +256,31 @@ export async function loopbackPermission(): Promise<PermissionState | undefined>
   }
 }
 
+/** A relay of another version: nothing more of what it says is read. */
+interface OtherVersion {
+  readonly side: "editor" | "tools";
+  readonly version?: string;
+}
+
+/**
+ * What a relay that speaks another protocol says of itself, or undefined for one that speaks this
+ * one. Read before anything else: the rest of its hello may be of another shape.
+ */
+export function otherVersionIn(raw: string): OtherVersion | undefined {
+  let said: { t?: unknown; protocol?: unknown; version?: unknown } | null;
+  try {
+    said = JSON.parse(raw) as typeof said;
+  } catch {
+    return undefined;
+  }
+  if (said?.t !== "hello" || typeof said.protocol !== "number") return undefined;
+  const fit = bridgeFit({ protocol: said.protocol });
+  if (fit === "same") return undefined;
+  const { version } = said;
+  const fits = typeof version === "string" && /^[0-9A-Za-z.+-]{1,50}$/.test(version);
+  return { side: fit === "older" ? "tools" : "editor", ...(fits && { version }) };
+}
+
 interface Hello {
   readonly ws: WebSocket;
   readonly key: string;
@@ -259,6 +297,7 @@ export class ToolBridge {
     sessions: [],
     waiting: [],
     serving: false,
+    asking: false,
     mismatch: false,
   };
   #ws: WebSocket | undefined;
@@ -308,13 +347,20 @@ export class ToolBridge {
       });
     }
     this.#stops.push(this.#options.subscribe(() => this.#follow()));
+    if (await this.connectsItself()) this.#want(false);
+  }
+
+  /** Whether people allowed a relay here before: they have set an AI tool up. */
+  get known(): boolean {
+    return this.#options.trust.any;
+  }
+
+  /** Whether it connects without people pressing 连接, see the top. */
+  async connectsItself(): Promise<boolean> {
     const { trust, autoConnect, permission } = this.#options;
-    if (autoConnect()) {
-      this.#want(false);
-      return;
-    }
-    if (!trust.any) return;
-    if ((await permission?.()) === "granted") this.#want(false);
+    const auto = autoConnect();
+    if (auto !== undefined) return auto;
+    return trust.any && (await permission?.()) === "granted";
   }
 
   /** People asked to connect (连接): the relay there is the one they allow. */
@@ -354,12 +400,19 @@ export class ToolBridge {
 
   async #look(asked: boolean): Promise<void> {
     clearTimeout(this.#again);
+    const asking = (await this.#options.permission?.()) === "prompt";
+    if (asking !== this.#snapshot.asking) this.#set({ asking });
     const { first, count } = this.#options.ports ?? portsMoved() ?? RELAY_PORTS;
     const strangers: Hello[] = [];
     let found: Hello | undefined;
+    let other: OtherVersion | undefined;
     for (let port = first; port < first + count && !found; port += 1) {
       const hello = await this.#hello(port);
       if (!hello) continue;
+      if ("side" in hello) {
+        other ??= hello;
+        continue;
+      }
       if (this.#options.trust.has(hello.key)) found = hello;
       else if (strangers.some(({ key }) => key === hello.key)) hello.ws.close();
       else strangers.push(hello);
@@ -367,7 +420,7 @@ export class ToolBridge {
     // All the ports are looked at when none is allowed: how many new ones there are counts, in
     // every look of the minute that people's asking started.
     const [stranger] = strangers;
-    for (const other of found ? strangers : strangers.slice(1)) other.ws.close();
+    for (const left of found ? strangers : strangers.slice(1)) left.ws.close();
     if (asked && !found) for (const { key } of strangers) this.#newKeys.add(key);
     const several = !found && (strangers.length > 1 || (asked && this.#newKeys.size > 1));
     if (several) {
@@ -394,7 +447,9 @@ export class ToolBridge {
       }
     }
     if (!found) {
-      this.#set({ status: await this.#whyNone(first, count, asked) });
+      // Known only for telling people: what is said here proves nothing, and nothing connects.
+      if (other) this.#set({ status: "outdated", outdated: other });
+      else this.#set({ status: await this.#whyNone(first, count, asked) });
       if (this.#wanted) this.#again = setTimeout(() => void this.#scan(), AGAIN_MS);
       return;
     }
@@ -426,14 +481,17 @@ export class ToolBridge {
     return (await Promise.all(pings)).some(Boolean) ? "not-allowed" : "no-relay";
   }
 
-  /** Connects to a port, and resolves to the relay once it proved its key there. */
-  #hello(port: number): Promise<Hello | undefined> {
+  /**
+   * Connects to a port, and resolves to the relay once it proved its key there, or to what it says
+   * of its version where that does not fit this editor.
+   */
+  #hello(port: number): Promise<Hello | OtherVersion | undefined> {
     const Socket = this.#options.WebSocket ?? WebSocket;
     const nonce = nonceOf();
     return new Promise((resolve) => {
       let ws: WebSocket;
       try {
-        ws = new Socket(`ws://127.0.0.1:${port}/page?nonce=${nonce}`);
+        ws = new Socket(pageAddress(port, nonce, this.#options.version));
       } catch {
         resolve(undefined);
         return;
@@ -441,10 +499,10 @@ export class ToolBridge {
       // What it listens to until it knows, and no longer.
       const listening = new AbortController();
       const { signal } = listening;
-      const done = (hello: Hello | undefined) => {
+      const done = (hello: Hello | OtherVersion | undefined) => {
         clearTimeout(timer);
         listening.abort();
-        if (!hello) ws.close();
+        if (!hello || "side" in hello) ws.close();
         resolve(hello);
       };
       const timer = setTimeout(() => done(undefined), HELLO_MS);
@@ -453,9 +511,10 @@ export class ToolBridge {
       ws.addEventListener(
         "message",
         (event) => {
-          const message = readMessage(toPage, String(event.data));
+          const raw = String(event.data);
+          const message = readMessage(toPage, raw);
           if (message?.t !== "hello" || message.protocol !== BRIDGE_PROTOCOL) {
-            done(undefined);
+            done(otherVersionIn(raw));
             return;
           }
           const text = proofText(nonce, this.#options.origin, port);
@@ -474,7 +533,12 @@ export class ToolBridge {
 
   #attach({ ws, toolset, list }: Hello): void {
     this.#ws = ws;
-    this.#set({ status: "connected", mismatch: mismatchOf(this.#options, toolset, list) });
+    this.#set({
+      status: "connected",
+      asking: false,
+      mismatch: mismatchOf(this.#options, toolset, list),
+    });
+    this.#options.connected?.();
     ws.addEventListener("message", (event) => {
       const message = readMessage(toPage, String(event.data));
       if (message) void this.#hear(message);
@@ -627,7 +691,7 @@ export class ToolBridge {
     this.#ws = undefined;
     this.#letGo();
     ws?.close();
-    this.#set({ status: "off", sessions: [], waiting: [] });
+    this.#set({ status: "off", asking: false, sessions: [], waiting: [] });
   }
 
   /** The sessions whose project is the one of this window. */
@@ -641,7 +705,8 @@ export class ToolBridge {
   }
 
   #set(next: Partial<BridgeSnapshot>): void {
-    this.#snapshot = { ...this.#snapshot, ...next };
+    const { outdated, ...now } = { ...this.#snapshot, ...next };
+    this.#snapshot = { ...now, ...(now.status === "outdated" && outdated && { outdated }) };
     this.#emitter.emit();
   }
 }

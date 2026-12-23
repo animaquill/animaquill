@@ -14,6 +14,7 @@ export class SwitchSetting {
   readonly #key: string;
   readonly #emitter = new Emitter();
   #on: boolean;
+  #chosen = false;
 
   constructor(settings: SettingsStore, key: string, byDefault: boolean) {
     this.#settings = settings;
@@ -23,6 +24,11 @@ export class SwitchSetting {
 
   subscribe = this.#emitter.subscribe;
   getSnapshot = (): boolean => this.#on;
+
+  /** What people chose, or undefined where it is only as it is by default. */
+  get chosen(): boolean | undefined {
+    return this.#chosen ? this.#on : undefined;
+  }
 
   /** Reads what was saved. Whatever goes wrong, it is as it is by default. */
   async load(): Promise<void> {
@@ -42,6 +48,7 @@ export class SwitchSetting {
   }
 
   #adopt(on: boolean): void {
+    this.#chosen = true;
     if (on === this.#on) return;
     this.#on = on;
     this.#emitter.emit();

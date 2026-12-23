@@ -29,10 +29,15 @@
   box-shadow: var(--aq-shadow);
 }
 
-/* The guide to the AI tools on this computer: one page, as tall as it needs. */
+/* The guide to the AI tools on this computer: one page, without anything to scroll until something
+   folded is opened. */
 .dialog[data-kind="guide"] {
-  width: min(860px, 92vw);
-  height: min(760px, 92dvh);
+  width: min(760px, 92vw);
+  height: min(480px, 92dvh);
+}
+
+.dialog[data-kind="guide"]:has(details[open]) {
+  height: min(720px, 92dvh);
 }
 
 /* The project properties: the same shell, a little smaller. */

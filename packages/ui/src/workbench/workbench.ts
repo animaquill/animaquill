@@ -222,6 +222,7 @@ import type { PieceMixer } from "../export/sound.ts";
 import { describeFailure, failureOfAny } from "../export/words.ts";
 import { AiExports } from "../export/ai-exports.ts";
 import { earsFor } from "../export/scene-troubles.ts";
+import { ToolPresence } from "../local-ai/presence.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -420,6 +421,8 @@ export class Workbench {
   readonly levels = new MixLevels();
   /** What AI tools on this computer do to the open project, through `animaquill mcp`. */
   readonly tools: ToolActivity;
+  /** How those AI tools are getting on, as the status bar shows it. */
+  readonly toolPresence = new ToolPresence();
   /** The editor's end of the AI tools on this computer, see `ToolBridge`. */
   readonly bridge: ToolBridge;
   /** Whether the editor connects to the AI tools on this computer by itself. */
@@ -996,7 +999,13 @@ export class Workbench {
         })
       : undefined;
     this.session.subscribe(() => this.projectFolders?.followSession());
-    this.session.subscribe(() => this.tools.follow(this.session.getSnapshot().store));
+    let shown: ProjectStore | undefined;
+    this.session.subscribe(() => {
+      const { store } = this.session.getSnapshot();
+      this.tools.follow(store);
+      if (store !== shown) this.toolPresence.reset();
+      shown = store;
+    });
     // People, the assistant and local MCP all change the open project, the same as people set it.
     const tidy = () =>
       this.session.store?.setTidying({ emptyTracks: this.emptyTracks.getSnapshot() });
@@ -2600,6 +2609,7 @@ export class Workbench {
       },
       sent: (images) => pictures.delete([...images]),
       wrote: (write) => this.tools.wrote(write),
+      busy: (calls) => this.toolPresence.busy(calls),
       // The conversations of the chat, as others it sees and sends to.
       agents: (id, name) => this.chat.agentsFor(id, name),
     });
@@ -2638,7 +2648,13 @@ export class Workbench {
       },
       readFile: async (path) => this.projectFolders?.folderOpen?.readText(path),
       trust: browserRelayTrust(),
-      autoConnect: () => this.autoConnect.getSnapshot(),
+      autoConnect: () => this.autoConnect.chosen,
+      // People connected once, and the browser lets the page: from now on it does so by itself,
+      // unless they turned that off.
+      connected: () => {
+        if (this.autoConnect.chosen === undefined) this.autoConnect.set(true);
+      },
+      version: this.version,
       confirm: () =>
         this.dialogs.confirm({
           title: this.t("localAi.bridge.askTitle"),
@@ -2666,6 +2682,7 @@ export class Workbench {
         if (!here.has(session)) this.presence.end(toolWorker(session), true);
       }
     });
+    bridge.subscribe(() => this.toolPresence.follow(bridge.getSnapshot(), bridge.here));
     bridge.subscribe(() => this.#tellWaiting(bridge.getSnapshot().waiting, bridge.pageId));
     this.autoConnect.subscribe(() => bridge.autoConnectChanged(this.autoConnect.getSnapshot()));
     return bridge;
