@@ -19,6 +19,8 @@ AnimaQuill 1.0.0 已启动：http://animaquill.localhost:7651/
 
 如果打开的不是 Chrome 或 Edge，把这个地址复制到 Chrome 或 Edge 里打开。第一次用，看[使用说明](https://github.com/animaquill/animaquill/blob/main/docs/getting-started.md)。
 
+打开就能做，项目先存在浏览器里，点标题栏的“存到文件夹”就成了电脑上的一个文件夹，也可以一开始就建在文件夹里。不能选文件夹的浏览器（比如 Firefox）只存在浏览器里，可以下载一份。没有账号，项目不上传；你发给 AI 的内容只发到你自己填的 AI 服务。
+
 ## 让 Claude Code / Codex 改项目
 
 **Claude Code：** 运行这两条，工具和用法说明一起装好：

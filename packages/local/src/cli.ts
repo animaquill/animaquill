@@ -94,6 +94,12 @@ async function startEditor(port: number, open: boolean): Promise<number> {
   const address = `${server.sites.editor}/`;
   console.log(`AnimaQuill ${version} 已启动：${address}`);
   console.log("请用 Chrome 或 Edge 打开。只有这台电脑能访问。按 Ctrl+C 停止。");
+  // The browser keeps what is in it by the address, and the port is part of that.
+  if (port !== LOCAL_PORT) {
+    console.log(
+      `这次用的是端口 ${port}：在平时的端口 ${LOCAL_PORT} 下存在浏览器里的项目和设置，这里看不到；存在文件夹里的项目照常打开。`,
+    );
+  }
   if (open) void openBrowser(address);
   const stop = () => {
     void server.close().then(() => process.exit(0));
