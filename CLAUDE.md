@@ -23,7 +23,6 @@ AI 为主、人工为辅的视频编辑器。没有后端、没有账号：项�
 2. **改项目只走命令系统**（`packages/core/src/commands.ts`）：界面、AI、命令行、外部文件是同一条路。
 3. **项目内容不可信。** 项目里的代码只在沙箱的来源里跑；ID 和路径不能指到项目外面。
 4. **项目格式是公开的，要兼容。** 改格式必须升版本、写迁移、加一份 `fixtures/v<版本>`，已有的 fixtures 永远不改；同时改 `docs/project-format.md` 和 JSON Schema。见 `packages/schema/CLAUDE.md`。
-   - 1.0.0 发布前的例外（发布时删掉这一条）：不升版本、不写迁移、可以改 fixtures，去掉的字段记进 `RETIRED`。
 5. **预览和导出是同一条渲染路径**，每帧的结果只由时间和输入决定。
 6. **包的依赖只能往下**，比如 `ui` 依赖 `host`，反过来不行。import 写完整的扩展名，Node.js 才能直接运行源码。
 7. **界面文字只放 `packages/ui/src/i18n`，颜色、字号和圆角只用 `packages/ui/src/theme/tokens.css`。**
