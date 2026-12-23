@@ -8,6 +8,7 @@ import {
   type ProjectState,
   type UndoPart,
 } from "@animaquill/core";
+import { fieldsToTell } from "./change-value.ts";
 import type { TurnChange } from "./summary.ts";
 
 /**
@@ -306,7 +307,7 @@ export function rowsOf(
     const about = at.map((index) => parts[index] as UndoPart);
     const place = placeOf(about, (path) => keys.has(objectKey(objectOfPath(path))));
     const object = pathOfObject(refOf(change));
-    const fields = change.fields
+    const fields = fieldsToTell(change)
       .filter(({ path }) => (cut.length === 0 || !isOfCut(path)) && !isInner(change, path))
       .map((field): FieldRow => {
         const where = pathOfField(object, field.path);

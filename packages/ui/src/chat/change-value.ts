@@ -19,6 +19,7 @@ import { groupOf, nameOf, textOf } from "../properties/names.ts";
 import { formatNumber } from "../properties/scrub.ts";
 import { effectName } from "../resources/effects.ts";
 import { formatTimecode, frameAt, frameRate, type FrameRate } from "../timeline/frames.ts";
+import { formatPace } from "../timeline/speed.ts";
 import { transitionName } from "../timeline/transition-names.ts";
 import { changeName } from "./objectName.ts";
 import type { TurnChange } from "./summary.ts";
@@ -59,9 +60,28 @@ const isSpeed = (path: string, about: About | undefined) =>
   path === "time" && about?.change.kind === "clip";
 
 /** How fast a clip goes: at its own speed where nothing says so. Undefined where that changes. */
-export function speedWords(value: unknown): string | undefined {
+export function speedWords(t: TFunction, value: unknown): string | undefined {
   const { speed, reverse } = (value ?? { speed: 1 }) as { speed?: unknown; reverse?: unknown };
-  return typeof speed === "number" ? `${reverse ? "−" : ""}${plainNumber(speed)}×` : undefined;
+  if (typeof speed !== "number") return undefined;
+  return speed === 0 ? t("timeline.speed.frozen") : formatPace(speed, reverse === true);
+}
+
+/** What another speed changes of a clip along with it, which says nothing new. */
+const WITH_SPEED: ReadonlySet<string> = new Set(["duration", "start", "offset"]);
+
+/** The fields of a change as people know them: another speed is one thing, not all it comes to. */
+export function fieldsToTell({ kind, fields }: TurnChange): TurnChange["fields"] {
+  const time = kind === "clip" ? fields.find(({ path }) => path === "time") : undefined;
+  if (!time) return fields;
+  const paceOf = (text: string | undefined) => {
+    const { speed, reverse } = (fromTold("time", text) ?? { speed: 1 }) as Record<string, unknown>;
+    return typeof speed === "number" ? `${speed} ${reverse === true}` : undefined;
+  };
+  const [before, after] = [paceOf(time.before), paceOf(time.after)];
+  if (before === undefined || after === undefined) return fields;
+  // The same speed from another place of the media on, as cutting leaves it.
+  if (before === after) return fields.filter((field) => field !== time);
+  return [time, ...fields.filter((field) => field !== time && !WITH_SPEED.has(field.path))];
 }
 
 /** The type of an effect of the clip, by its id: the id itself where the effect is gone. */
@@ -233,7 +253,7 @@ export function valueWords(
 ): ValueWords | undefined {
   const { state } = about;
   if (isSpeed(path, about)) {
-    const text = speedWords(value);
+    const text = speedWords(t, value);
     return text === undefined ? undefined : { text };
   }
   const property = path.startsWith("properties.") ? path.slice("properties.".length) : undefined;

@@ -58,6 +58,36 @@ describe("a change in a row of the card, as its sentence says it", () => {
     );
   });
 
+  it("says how fast a clip goes and went, and not what that alone changes with it", () => {
+    const duration = { path: "duration", before: "12", after: "8" };
+    const time = (before: string, after: string) => ({ path: "time", before, after });
+    const wordsOf = (...fields: TurnChange["fields"]) => words(change({ fields }));
+    const fast = '{"speed":1.5,"zero":"4"}';
+    expect(wordsOf(duration, time("none", fast))).toEqual({
+      said: "标题 速度",
+      values: ["1×", "1.5×"],
+    });
+    expect(wordsOf(time(fast, "none")).values).toEqual(["1.5×", "1×"]);
+    expect(wordsOf(time(fast, '{"speed":1.5,"reverse":true,"zero":"4"}')).values).toEqual([
+      "1.5×",
+      "◀ 1.5×",
+    ]);
+    expect(wordsOf(time("none", '{"speed":0,"zero":"4"}')).values).toEqual(["1×", "定格"]);
+    expect(changeLine(t, change({ fields: [duration, time("none", fast)] }), undefined)).toBe(
+      "把片段「标题」的速度从 1× 改成 1.5×",
+    );
+    // What else changed is told, and the same speed is none.
+    const note = { path: "note", before: "a", after: "b" };
+    expect(wordsOf(duration, time("none", fast), note).fields).toEqual([
+      ["速度", "1×", "1.5×"],
+      ["备注", "a", "b"],
+    ]);
+    expect(wordsOf(duration, time(fast, '{"speed":1.5,"zero":"9"}'))).toEqual({
+      said: "标题 时长",
+      values: ["0:12/00", "0:08/00"],
+    });
+  });
+
   it("says what became of an object, a field set or cleared, a rename and a cut", () => {
     expect(words(change({ change: "added" }))).toEqual({ said: "标题 新加的片段" });
     // Not made yet, as people are asked about it.
@@ -113,7 +143,7 @@ describe("a value, as the editor shows it elsewhere", () => {
       text: "#ff8800",
       color: "#ff8800",
     });
-    expect(text("time", { speed: 1.25, reverse: true, zero: "2" })).toBe("−1.25×");
+    expect(text("time", { speed: 1.25, reverse: true, zero: "2" })).toBe("◀ 1.25×");
     expect(text("time", undefined)).toBe("1×");
     expect(toldWords(t, "time", '{"speed":0.5,"zero":"12345678…', about)?.text).toBe("0.5×");
     expect(fieldName(t, "time", about)).toBe("速度");

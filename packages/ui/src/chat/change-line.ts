@@ -8,7 +8,14 @@ import {
 } from "@animaquill/core";
 import type { TFunction } from "i18next";
 import type { ChangeRow, FieldRow } from "./change-rows.ts";
-import { fieldName, isNone, toldWords, type About, type ValueWords } from "./change-value.ts";
+import {
+  fieldName,
+  fieldsToTell,
+  isNone,
+  toldWords,
+  type About,
+  type ValueWords,
+} from "./change-value.ts";
 import { changeName } from "./objectName.ts";
 import type { TurnChange } from "./summary.ts";
 import { formatTimecode, frameAt, frameRate } from "../timeline/frames.ts";
@@ -93,7 +100,8 @@ export function changeLine(
   if (change.lines) return say("lines", change.lines);
   if (change.change === "added" || change.change === "removed") return say(change.change);
   if (pieces > 0) return say("cut", { count: pieces + 1 });
-  const [first] = change.fields;
+  const fields = fieldsToTell(change);
+  const [first] = fields;
   if (!first) return say("changed");
   const about = { change, state };
   const field = spaced(fieldName(t, first.path, about));
@@ -108,7 +116,7 @@ export function changeLine(
         : told.before === undefined
           ? say("set", { field, after: told.after.text })
           : say("from", { field, before: told.before.text, after: told.after.text });
-  const { length } = change.fields;
+  const { length } = fields;
   return length > 1 ? t(`${words}.fieldsMore`, { line, count: length, ...asText }) : line;
 }
 

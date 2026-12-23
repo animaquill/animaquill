@@ -323,7 +323,7 @@ export function describeBoth(
       );
       return names.join(" → ");
     }
-    if (isClipSpeed(path)) return speedWords(value) ?? "";
+    if (isClipSpeed(path)) return speedWords(t, value) ?? "";
     const property = propertyOf(path);
     return valueText(
       t,
