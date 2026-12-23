@@ -471,7 +471,7 @@ test("a frame that cannot be rendered is no picture: the row is red and says why
   const row = look(page);
   await expect(row).toHaveAttribute("data-state", "failed");
   await expect(row.getByTestId("chat-tool-summary")).toHaveText(
-    "0:01 画不出来：片段「擦除」的转场这个版本还画不了，换成别的转场",
+    "0:01 画不出来：片段「擦除」的转场编辑器认不出，换成别的转场",
   );
   await expect(row.getByTestId("chat-look-picture")).toHaveCount(0);
   const parts = lastToolResult(sent[1] as Sent);

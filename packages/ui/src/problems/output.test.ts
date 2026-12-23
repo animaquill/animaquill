@@ -81,7 +81,7 @@ describe("asking before an export", () => {
     expect(dialog.danger).toBeUndefined();
     const [line] = dialog.details?.[0]?.items ?? [];
     if (typeof line !== "object") throw new Error("No line to go to");
-    expect(line.label).toBe("想法：这是样片，本来不该进成片，这一版的编辑器还照常显示和导出它");
+    expect(line.label).toBe("想法：这个片段标成了样片，预览和导出都照常带着它");
     line.show();
     expect(shown.map(({ code }) => code)).toEqual(["unsupported-draft"]);
     dialogs.answer(false);
@@ -110,7 +110,7 @@ describe("asking before an export", () => {
       typeof item === "string" ? item : item.label,
     );
     expect(labels).toEqual([
-      "方块：transform.x 用了这一版编辑器不认识的缓动预设“wobble”，这一段按线性变化",
+      "方块：transform.x 用的缓动预设“wobble”编辑器认不出，这一段按线性变化",
       "方块：transform.y 的阶梯缺少格数，这一段按线性变化",
     ]);
     dialogs.answer(true);

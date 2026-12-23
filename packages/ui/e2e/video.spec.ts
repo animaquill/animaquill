@@ -827,7 +827,7 @@ test.describe("a video with transitions", () => {
     await startExport(page);
     await expect(dialog(page)).toContainText("视频没有导出", { timeout: 60_000 });
     await expect(dialog(page)).toContainText("第 1 帧（0:00/00）");
-    await expect(dialog(page)).toContainText("“星形入场的红色”的转场这一版的编辑器还不能显示");
+    await expect(dialog(page)).toContainText("编辑器认不出“星形入场的红色”的转场");
     await dialog(page).getByRole("button", { name: "关闭" }).click();
     await expect(content(page, "timeline").getByRole("option", { selected: true })).toHaveCount(1);
   });
@@ -1548,13 +1548,13 @@ test.describe("a video of what this editor does not do yet", () => {
       .getByRole("listitem")
       .filter({ hasText: "速度中途变化" })
       .last();
-    await expect(listed).toContainText("速度中途变化这一版还没做好");
+    await expect(listed).toContainText("速度中途变化不起作用");
     await expect(listed).toContainText("成片会不同");
     await expect(listed).toContainText("变速的音");
 
     // The dialog has it in a line, which goes to where it is.
     await openExport(page);
-    await expect(dialog(page)).toContainText("变速的音：速度中途变化这一版还没做好");
+    await expect(dialog(page)).toContainText("变速的音：速度中途变化不起作用");
     await dialog(page).getByRole("button", { name: "去看看" }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(exportStatus(page)).toBeHidden();

@@ -1237,7 +1237,7 @@ export class ProjectStore {
         if (error instanceof CommandError) throw error;
         // Nothing is written of a draft that did not get through, so the project stays as it is.
         const detail = error instanceof Error ? error.message : String(error);
-        const message = `合并时出了错，这一批没有并入：${detail}`;
+        const message = `合并时出了错，外面的改动没有并入：${detail}`;
         throw new BatchFailure({
           code: "merge-failed",
           params: { detail },

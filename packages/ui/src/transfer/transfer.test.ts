@@ -1401,7 +1401,7 @@ describe("a folder with broken files", () => {
       });
       files.set("assets/a.mp4", CLIP);
       const { question, report } = await skipping(window, memorySource("文件夹", files));
-      expect(linesOf(question)).toContain("所有素材");
+      expect(linesOf(question)).toContain("素材：全部不会带入");
       expect(linesOf(question)).toContain("没有这个素材：film");
       expect(window.session.store?.getState().assets).toBeUndefined();
       expect(report.skipped).toEqual(["assets/a.mp4"]);

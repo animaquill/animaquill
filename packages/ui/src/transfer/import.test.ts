@@ -172,7 +172,7 @@ describe("what people get to read", () => {
     );
     said.set("unlisted", unlisted.lost[0]?.consequence);
     expect(Object.fromEntries(said)).toEqual({
-      "assets.json": "素材清单：所有素材都不会带入，用到素材的片段没有画面和声音，素材要重新导入。",
+      "assets.json": "素材：全部不会带入，用到素材的片段没有画面和声音，素材要重新导入。",
       "notes.json": "批注：全部不会带入。",
       "locales/en.json": "语言 en 的文字：全部不会带入，用到这些文字的地方会空着。",
       "locales/zh-CN.json": "语言 zh-CN 的文字：全部不会带入，用到这些文字的地方会空着。",

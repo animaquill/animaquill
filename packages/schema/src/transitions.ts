@@ -607,8 +607,8 @@ export function describeUnsupported(
   media: TransitionMedia,
   use: TransitionUse,
 ): string {
-  if (media === "sound") return `这一版的编辑器还不能播放声音的${TRANSITION_USE_NAMES[use]}`;
-  return `这一版的编辑器还不能显示${TRANSITION_USE_NAMES[use]} ${type}`;
+  if (media === "sound") return `编辑器认不出声音的${TRANSITION_USE_NAMES[use]}：${type}`;
+  return `编辑器认不出${TRANSITION_USE_NAMES[use]}：${type}`;
 }
 
 /** What a track holds, for its transitions. Captions are pictures too, once they get drawn. */

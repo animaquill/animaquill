@@ -435,7 +435,7 @@ test.describe("a frame with a scene", () => {
     await openScene(page, SLIDE);
     const downloads = noDownload(page);
     await chooseExport(page);
-    await expect(dialog(page)).toContainText("这个浏览器不能捕获场景");
+    await expect(dialog(page)).toContainText("这个浏览器画不出场景");
     expect(downloads).toHaveLength(0);
   });
 });

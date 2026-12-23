@@ -840,7 +840,7 @@ function named(state: ProjectState, path: Path): string {
     case "sounds":
       return ofField(`声音“${nameIn(state.sounds, id)}”`);
     case "locales":
-      return level === undefined ? `语言 ${id} 的字符串表` : `字符串“${level}”（${id}）`;
+      return level === undefined ? `语言 ${id} 的文字` : `文字“${level}”（${id}）`;
     case "files":
       return `文件 ${id}`;
     default:
@@ -1250,7 +1250,7 @@ export function planMerge(
     ({ path, base, text }) => path === MANIFEST_FILE && base !== undefined && text === undefined,
   );
   if (isManifestGone) {
-    const message = "项目文件夹里的 animaquill.json 不见了，这一批改动没有并入";
+    const message = "项目文件夹里的 animaquill.json 不见了，外面的改动没有并入";
     const file = MANIFEST_FILE;
     return refused("manifest-deleted", [
       { severity: "error", code: "manifest-deleted", file, message },
@@ -1338,7 +1338,7 @@ export function planMerge(
   const blockVersionsOf = (id: string) => {
     for (const other of docs) {
       if (other.blocked || other.kind !== "overrides" || other.at[1] !== id) continue;
-      const message = `时间轴“${id}”的文件先不并入，它的版本差异也先不并入`;
+      const message = `时间轴“${id}”的文件先不并入，按语言和画幅对它的改动也先不并入`;
       block(other, warningAt("waits-with-timeline", other.at, message, other.change.path));
     }
   };
@@ -1356,7 +1356,7 @@ export function planMerge(
       // has to stay.
       const versions = entryOf(planned.state.timelines, doc.at[1] as string)?.overrides ?? {};
       if (Object.keys(versions).length > 0) {
-        const message = `外面删掉了${named(before, doc.at)}，但它还有版本差异，先不删`;
+        const message = `外面删掉了${named(before, doc.at)}，但还有按语言或画幅对它的改动，先不删`;
         block(doc, warningAt("still-in-use", doc.at, message, doc.change.path));
         continue;
       }
@@ -1491,7 +1491,7 @@ export function planMerge(
     const known = waits();
     const { state } = admitted.draft;
     const unsettled = (path: Path) => {
-      const message = "合并时有些改动定不下来，这一批没有并入";
+      const message = "合并时有些改动定不下来，外面的改动没有并入";
       return refused("merge-unsettled", [
         { severity: "error", code: "merge-unsettled", file: fileOf(path), message },
       ]);

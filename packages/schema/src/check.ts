@@ -410,7 +410,7 @@ export function checkProject(project: Project): Problem[] {
 
   const checkString = (key: string, file: string, path: string) => {
     if (masterStrings && !(key in masterStrings)) {
-      problems.push(warning("string-missing", file, path, `字符串表里没有：${key}`));
+      problems.push(warning("string-missing", file, path, `没有这条文字：${key}`));
     }
   };
 
@@ -563,7 +563,7 @@ export function checkProject(project: Project): Problem[] {
               "override-orphan",
               overrideFile,
               `clips.${clip}`,
-              `母版里已经没有这个片段：${clip}`,
+              `时间轴上已经没有这个片段：${clip}`,
             ),
           );
         }
@@ -575,7 +575,7 @@ export function checkProject(project: Project): Problem[] {
               "override-orphan",
               overrideFile,
               `sections.${section}`,
-              `母版里已经没有这个段落：${section}`,
+              `时间轴上已经没有这个段落：${section}`,
             ),
           );
         }
@@ -605,7 +605,9 @@ export function checkProject(project: Project): Problem[] {
       if (!entry) {
         problems.push(warning("translation-missing", file, key, `缺少翻译：${key}`));
       } else if (entry.base !== undefined && entry.base !== master.text) {
-        problems.push(warning("translation-stale", file, key, `母版文字改了，翻译要更新：${key}`));
+        problems.push(
+          warning("translation-stale", file, key, `原来的文字改了，翻译要更新：${key}`),
+        );
       }
     }
   }

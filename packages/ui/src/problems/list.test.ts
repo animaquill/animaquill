@@ -242,7 +242,7 @@ describe("the list of problems", () => {
     expect(list.getSnapshot().problems).toMatchObject([
       {
         severity: "warning",
-        text: "这是样片，本来不该进成片，这一版的编辑器还照常显示和导出它",
+        text: "这个片段标成了样片，预览和导出都照常带着它",
         origin: "纯色",
         problem: { code: "unsupported-draft", affectsOutput: "picture" },
       },

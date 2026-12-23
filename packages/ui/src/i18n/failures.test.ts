@@ -32,7 +32,7 @@ describe("what failures say to people", () => {
     expect(failureMessage(failure)).toContain(said);
   });
 
-  /** What the commands said themselves before they said it with codes. */
+  /** The words people read, sample by sample. */
   it.each([
     [of("not-found", { kind: "clip", id: "c9" }), "没有这个片段：c9"],
     [of("not-found", { kind: "effect", id: "fx", clip: "c1" }), "片段 c1 没有这个效果：fx"],
@@ -58,7 +58,7 @@ describe("what failures say to people", () => {
     [of("transition-missing", { why: { reason: "unknown", type: "spin" } }), "没有这个转场：spin"],
     [
       of("transition-unsupported", { type: "fade", media: "sound", use: "enter" }),
-      "这一版的编辑器还不能播放声音的入转场",
+      "编辑器认不出声音的入转场：fade",
     ],
     [
       of("transition-too-long", { why: "longest", longest: "0.4" }),

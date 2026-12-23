@@ -799,17 +799,17 @@ test.describe("a browser that cannot capture", () => {
 
   test("shows a placeholder and says why", async ({ page }) => {
     await newAsset(page, "场景");
-    await expect(content(page, "preview").getByText("这个浏览器不能捕获场景")).toBeVisible();
+    await expect(content(page, "preview").getByText("这个浏览器画不出场景")).toBeVisible();
     await expect.poll(() => placeholder(page)).toBe(true);
     await expect.poll(() => sceneFrames(page).length).toBe(0);
   });
 
   test("everything else goes on working", async ({ page }) => {
     await newAsset(page, "场景");
-    await expect(content(page, "preview").getByText("这个浏览器不能捕获场景")).toBeVisible();
+    await expect(content(page, "preview").getByText("这个浏览器画不出场景")).toBeVisible();
     await page.keyboard.press("Control+z");
     await expect(clips(page)).toHaveCount(0);
-    await expect(content(page, "preview").getByText("这个浏览器不能捕获场景")).toHaveCount(0);
+    await expect(content(page, "preview").getByText("这个浏览器画不出场景")).toHaveCount(0);
     await expect.poll(() => placeholder(page)).toBe(false);
   });
 });

@@ -1166,7 +1166,7 @@ export const OPERATIONS = [
 
   define(
     "project.setFormats",
-    "设置项目的画幅（第一个是母版）：加、改、删、换母版。删掉的画幅的差异文件一起删。",
+    "设置项目的画幅，第一个是主画幅：加、改、删、换主画幅。只属于删掉的画幅的文件一起删。",
     FormatsSet,
     setFormats,
     {
@@ -1178,7 +1178,7 @@ export const OPERATIONS = [
 
   define(
     "project.setLanguages",
-    "设置项目的语言（第一种是母版）：加、改名、删、换母版。删掉的语言的字符串表和差异文件一起删。",
+    "设置项目的语言，第一种是主语言：加、改名、删、换主语言。只属于删掉的语言的文件一起删。",
     LanguagesSet,
     setLanguages,
     {
