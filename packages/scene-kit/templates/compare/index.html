@@ -1,0 +1,238 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        overflow: clip;
+      }
+      /* Both sides are as large as the picture, and cut off along the edge between them. */
+      .side {
+        position: absolute;
+        inset: 0;
+        background: var(--bg-2);
+      }
+      .side.strong {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      .stripes {
+        position: absolute;
+        inset: -30%;
+        background: repeating-linear-gradient(
+          100deg,
+          color-mix(in srgb, currentcolor 6%, transparent) 0 calc(90 * var(--u)),
+          transparent 0 calc(180 * var(--u))
+        );
+      }
+      .words {
+        position: absolute;
+        inset: var(--safe-top) calc(50vw + 110 * var(--u)) var(--safe-bottom) var(--safe-x);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      #right .words {
+        inset-inline: calc(50vw + 180 * var(--u)) var(--safe-x);
+      }
+      .name {
+        font-family: var(--font-display);
+        font-weight: var(--weight-display);
+        line-height: 1.15;
+        transform-origin: 0 60%;
+      }
+      .points {
+        margin-top: 0.7em;
+        font-size: var(--size);
+      }
+      .points li {
+        padding-block: 0.42em;
+        border-top: calc(3 * var(--u)) solid color-mix(in srgb, currentcolor 28%, transparent);
+        font-weight: 600;
+        line-height: 1.35;
+        text-wrap: balance;
+      }
+      #badge {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: grid;
+        width: calc(170 * var(--u));
+        height: calc(170 * var(--u));
+        margin: calc(-85 * var(--u));
+        place-items: center;
+        border: calc(14 * var(--u)) solid var(--bg);
+        border-radius: 50%;
+        background: var(--fg);
+        color: var(--bg);
+        font: var(--weight-display) calc(62 * var(--u)) / 1 var(--font-display);
+        white-space: nowrap;
+      }
+      #badge > * {
+        grid-area: 1 / 1;
+      }
+      #badge svg {
+        width: calc(84 * var(--u));
+      }
+      /* Upright and square: one above the other. */
+      @media (max-aspect-ratio: 6/5) {
+        .words {
+          --middle: calc((var(--safe-top) + 100vh - var(--safe-bottom)) / 2);
+          inset: var(--safe-top) var(--safe-x) calc(100vh - var(--middle) + 70 * var(--u));
+        }
+        #right .words {
+          inset: calc(var(--middle) + 125 * var(--u)) var(--safe-x) var(--safe-bottom);
+        }
+      }
+      @media (max-aspect-ratio: 4/5) {
+        .points {
+          margin-top: 0.4em;
+        }
+        .points li {
+          padding-block: 0.3em;
+        }
+      }
+      /* A square has the points next to the name. */
+      @media (max-aspect-ratio: 6/5) and (min-aspect-ratio: 4/5) {
+        .words {
+          display: grid;
+          grid-template-columns: 4fr 5fr;
+          align-items: center;
+          align-content: center;
+          gap: calc(50 * var(--u));
+        }
+        .points {
+          margin: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="side" id="right">
+      <div class="stripes"></div>
+      <div class="words">
+        <h2 class="name"></h2>
+        <ul class="points"></ul>
+      </div>
+    </section>
+    <section class="side" id="left">
+      <div class="stripes"></div>
+      <div class="words">
+        <h2 class="name"></h2>
+        <ul class="points"></ul>
+      </div>
+    </section>
+    <div id="badge">
+      <span id="vs"></span>
+      <svg id="arrow" viewBox="0 0 84 84">
+        <path d="M8 42H72M46 14L74 42L46 70" fill="none" stroke="currentcolor" stroke-width="15" />
+      </svg>
+    </div>
+    <script type="module">
+      import { scene, timeline, springs, fitText, leave, progress } from "aq/kit";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        const winner = aq.param("winner");
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const isWide = innerWidth / innerHeight > 1.2;
+        const isSquare = !isWide && innerWidth / innerHeight > 0.8;
+        (winner === "左边" ? left : right).classList.add("strong");
+        vs.textContent = aq.param("badge");
+
+        // The words. One point per line; those of both sides come by turns.
+        const names = document.querySelectorAll(".name");
+        const lists = document.querySelectorAll(".points");
+        const points = [];
+        for (const [i, id] of ["right", "left"].entries()) {
+          names[i].textContent = aq.param(id);
+          const lines = aq.param(`${id}Points`).split("\n");
+          for (const [row, text] of lines
+            .filter((line) => line.trim())
+            .slice(0, 5)
+            .entries()) {
+            const point = document.createElement("li");
+            point.textContent = text.trim();
+            lists[i].append(point);
+            points.push({ point, order: row * 2 + 1 - i });
+          }
+        }
+        // As large as there is room for, on both sides alike.
+        const isFull = ({ clientHeight, children: [name, list] }) =>
+          (isSquare ? 0 : name.offsetHeight + 40 * u) + list.offsetHeight > clientHeight;
+        for (let size = 62; size >= 36; size -= 2) {
+          document.body.style.setProperty("--size", `${size * u}px`);
+          fitText(names, { max: size * 3.4, min: 60, lines: isWide || isSquare ? 2 : 1 });
+          if (![...document.querySelectorAll(".words")].some(isFull)) break;
+        }
+
+        // A short clip has all of it sooner.
+        const quick = Math.min(1, (aq.duration - 0.8) / 4.6);
+        const meet = 0.5 * Math.max(quick, 0.6);
+        const count = Math.max(...points.map(({ order }) => order), 1);
+        const step = Math.min(0.55, 2.6 / count) * quick;
+        const verdict = meet + 0.4 * quick + count * step + 0.6 * quick;
+
+        const away = isWide ? "x" : "y";
+        const moves = timeline()
+          .add(left, { [away]: ["-62%", "0%"], duration: meet, ease: "inQuad" }, 0)
+          .add(right, { [away]: ["62%", "0%"], duration: meet, ease: "inQuad" }, 0)
+          .add(names, { [away]: [-60, 0], opacity: [0, 1], duration: 0.7 * quick }, meet * 0.8);
+        moves.add(badge, { scale: [0, 1], rotate: [-120, 0], ease: springs.pop }, meet);
+        for (const { point, order } of points) {
+          moves.add(
+            point,
+            { y: [40, 0], opacity: [0, 1], duration: 0.6 },
+            meet + 0.3 * quick + order * step,
+          );
+        }
+
+        // The edge between the two: a jolt when they meet, and a push towards the one that loses.
+        const push = { 左边: 1, 右边: -1 }[winner] ?? 0;
+        const middle = isWide ? innerWidth / 2 : (innerHeight - (isSquare ? 0 : 160) * u) / 2;
+        const lean = 70 * u;
+        aq.frame((seconds) => {
+          const since = Math.max(seconds - meet, 0);
+          const jolt = 16 * Math.exp(-7 * since) * Math.sin(38 * since);
+          const won = progress(seconds, verdict, 0.6, "outBack");
+          const edge = middle + (jolt + push * (isWide ? 70 : 40) * won) * u;
+          const [a, b, end] = [edge + lean, edge - lean, "102%"];
+          const gap = 7 * u;
+          left.style.clipPath = isWide
+            ? `polygon(-60% 0, ${a - gap}px 0, ${b - gap}px 100%, -60% 100%)`
+            : `polygon(0 -60%, 100% -60%, 100% ${b - gap}px, 0 ${a - gap}px)`;
+          right.style.clipPath = isWide
+            ? `polygon(${a + gap}px 0, 160% 0, 160% 100%, ${b + gap}px 100%)`
+            : `polygon(0 ${a + gap}px, 100% ${b + gap}px, 100% 160%, 0 160%)`;
+          badge.style.translate = isWide
+            ? `${edge}px 50vh`
+            : isSquare
+              ? `50vw ${edge}px`
+              : `80vw ${edge - lean * 0.6}px`;
+          for (const stripes of document.querySelectorAll(".stripes")) {
+            stripes.style.translate = `${((seconds * 24) % 182.8) * u}px`;
+          }
+        });
+
+        // The badge turns over and points at the winner, whose name gets larger.
+        arrow.style.rotate = `${(push > 0 ? 180 : 0) + (isWide ? 0 : 90)}deg`;
+        moves.set(arrow, { scaleX: 0 }, 0);
+        if (push !== 0) {
+          const [won, lost] = push > 0 ? [left, right] : [right, left];
+          moves
+            .add(vs, { scaleX: [1, 0], duration: 0.14, ease: "inQuad" }, verdict)
+            .add(arrow, { scaleX: [0, 1], ease: springs.pop }, verdict + 0.14)
+            .add(won.querySelector(".name"), { scale: [1, 1.08], ease: springs.pop }, verdict)
+            .add(lost.querySelector(".words"), { opacity: [1, 0.55], duration: 0.5 }, verdict);
+        }
+
+        // At the end they go apart again.
+        const goes = { duration: 0.5, ease: "inCubic" };
+        moves
+          .add(left, { [away]: ["0%", "-75%"], ...goes }, aq.duration - 0.54)
+          .add(right, { [away]: ["0%", "75%"], ...goes }, aq.duration - 0.54);
+        leave(badge, { before: 0.35, y: 0, scale: 0.4 });
+      });
+    </script>
+  </body>
+</html>

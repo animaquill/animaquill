@@ -54,9 +54,9 @@ import type { Tool } from "./types.ts";
  * motion and safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and
  * has it say how the timeline played, found assets by their tags, gave scene.add template and params,
  * made titles and captions one kind of clip with eight operations of their own, says when tools are
- * of use, how times are given, and that AGENTS.md holds the notes of the project, and added
- * aq_export, which exports the video and looks it over. It took 86 258 (2026-12-23). It is a
- * ceiling, so that the list does not grow unnoticed.
+ * of use, how times are given, and that AGENTS.md holds the notes of the project, added aq_export,
+ * which exports the video and looks it over, and has twelve templates for scenes. It took 86 236
+ * (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
 const MOST_CHARACTERS = 86_300;
 

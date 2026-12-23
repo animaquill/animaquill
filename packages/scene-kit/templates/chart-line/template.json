@@ -1,0 +1,7 @@
+{
+  "name": "折线图",
+  "group": "data",
+  "about": "How something went over time: a line with the ground under it filled runs through the whole picture, and its value rides on the tip as a large number that keeps counting. Two to twelve values. For growth, decline or a turn.",
+  "duration": 7,
+  "cover": 5
+}

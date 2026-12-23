@@ -1,0 +1,19 @@
+{
+  "name": "片尾",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "title", "name": "大字", "type": "text", "default": "今天就讲到这里" },
+    { "id": "button", "name": "按钮", "type": "text", "default": "关注" },
+    { "id": "done", "name": "点过以后的按钮", "type": "text", "default": "已关注" },
+    { "id": "nextLabel", "name": "下期的小字", "type": "text", "default": "下期见" },
+    { "id": "next", "name": "下期讲什么", "type": "text", "default": "海水为什么是咸的？" },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "ink"
+    }
+  ]
+}

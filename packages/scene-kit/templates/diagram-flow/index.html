@@ -1,0 +1,228 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        min-height: 100vh;
+        overflow: clip;
+      }
+      .k-stage {
+        justify-content: start;
+      }
+      #pipes path {
+        fill: none;
+        stroke-width: 46;
+      }
+      #pipe {
+        stroke: color-mix(in srgb, var(--fg) 13%, var(--bg));
+      }
+      #full {
+        stroke: color-mix(in srgb, var(--accent) 48%, var(--bg));
+      }
+      #pipes #drops {
+        stroke: color-mix(in srgb, var(--accent) 80%, var(--fg));
+        stroke-width: 12;
+        stroke-linecap: round;
+        stroke-dasharray: 1 69;
+      }
+      /* A station, dark until the ball gets there. */
+      .station {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        translate: -50% -50%;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--fg) 13%, var(--bg));
+        color: var(--muted);
+      }
+      .station b {
+        grid-area: 1 / 1;
+        font-family: var(--font-display);
+        font-weight: var(--weight-display);
+        line-height: 1;
+      }
+      .station .lit {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      .label {
+        position: absolute;
+        line-height: 1.25;
+        text-align: center;
+        text-wrap: balance;
+      }
+      .label h3 {
+        font-size: 1em;
+        font-weight: 800;
+      }
+      .label p {
+        color: var(--muted);
+        font-size: calc(38 * var(--u));
+        font-weight: 600;
+        line-height: 1.35;
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="k-fill" id="pipes">
+      <path id="pipe" />
+      <path id="full" />
+      <path id="drops" />
+      <circle id="ball" r="30" fill="var(--accent)" stroke="var(--fg)" stroke-width="8" />
+    </svg>
+    <div id="stations"></div>
+    <div class="k-stage">
+      <h2 class="k-title" id="title"></h2>
+    </div>
+    <script type="module">
+      import { scene, timeline, springs, fitText, progress } from "aq/kit";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        title.textContent = aq.param("title");
+
+        // "name,what happens there" on each line, up to six of them.
+        const steps = aq
+          .param("steps")
+          .split("\n")
+          .flatMap((line) => {
+            const [, name, note] = /^\s*([^,，:：]+)[,，:：]?\s*(.*?)\s*$/.exec(line) ?? [];
+            return name?.trim() ? [{ name: name.trim(), note }] : [];
+          })
+          .slice(0, 6);
+        if (steps.length === 0) return;
+
+        // Laid out in u: from the left to the right, or down when the picture is upright.
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const [W, H] = [innerWidth / u, innerHeight / u];
+        const isTall = H > W * 1.2;
+        fitText(title, { max: W > H * 1.2 ? 97 : 112, min: 56, lines: isTall ? 3 : 2 });
+        pipes.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const box = document.querySelector(".k-stage").getBoundingClientRect();
+        const top = title.getBoundingClientRect().bottom / u + 50;
+        const [left, right, foot] = [box.left / u, box.right / u, box.bottom / u];
+        const last = steps.length - 1;
+        const [first, until] = isTall ? [top + 90, foot - 90] : [left + 150, right - 150];
+        const pitch = (until - first) / Math.max(last, 1);
+        const size = Math.min(isTall ? 190 : 170, pitch * 0.72);
+
+        // The names, as large as the longest of them allows. How high they are says how much room
+        // is left for the pipe.
+        const add = (parent, tag, name, text = "") => {
+          const element = document.createElement(tag);
+          element.className = name;
+          element.textContent = text;
+          parent.append(element);
+          return element;
+        };
+        const room = isTall ? right - 420 : Math.min(pitch * 2 - 40, 2 * (first - left) + 150, 620);
+        const longest = Math.max(...steps.map(({ name }) => name.length));
+        const letters = Math.min(Math.max(room / longest, 46), isTall ? pitch * 0.36 : 64, 76);
+        const labels = steps.map(({ name, note }) => {
+          const label = add(stations, "div", "label");
+          label.style.cssText = `width:${room * u}px;font-size:${letters * u}px`;
+          add(label, "h3", "", name);
+          if (note) add(label, "p", "", note);
+          return label;
+        });
+        const high = [0, 1].map((side) =>
+          Math.max(
+            0,
+            ...labels.filter((_, i) => i % 2 === side).map((label) => label.offsetHeight / u),
+          ),
+        );
+        const spots = steps.map((_, i) => {
+          const along = last ? first + i * pitch : (first + until) / 2;
+          return isTall
+            ? [i % 2 ? 300 : 190, along]
+            : [along, i % 2 ? foot - high[1] - 18 - size / 2 : top + high[0] + 18 + size / 2];
+        });
+
+        // The pipe comes in at one edge and goes out at the other. How long it is up to each station
+        // says when the ball is there.
+        const ways = [[-60, spots[0][1] + (isTall ? 0 : 110)], ...spots];
+        ways.push(
+          isTall
+            ? [spots[last][0] + 110, H + 60]
+            : [W + 60, spots[last][1] + (last % 2 ? -110 : 110)],
+        );
+        let d = `M${ways[0]}`;
+        const lengths = ways.slice(1).map(([x, y], i) => {
+          const [fromX, fromY] = ways[i];
+          const [midX, midY] = [(x + fromX) / 2, (y + fromY) / 2];
+          d +=
+            isTall && i
+              ? `C${fromX} ${midY} ${x} ${midY} ${x} ${y}`
+              : `C${midX} ${fromY} ${midX} ${y} ${x} ${y}`;
+          pipe.setAttribute("d", d);
+          return pipe.getTotalLength();
+        });
+        for (const path of [full, drops]) path.setAttribute("d", d);
+
+        const pace = Math.min(Math.max(1.15, aq.duration / 12), (aq.duration - 1.7) / steps.length);
+        const at = steps.map((_, i) => 0.3 + (i + 0.75) * pace);
+        const moves = timeline()
+          .add(title, { y: [50, 0], opacity: [0, 1] }, 0)
+          .add(pipe, { opacity: [0, 1], duration: 0.5 }, 0);
+
+        const end = aq.duration - 0.04;
+        for (const [i, [x, y]] of spots.entries()) {
+          const station = add(stations, "div", "station");
+          station.style.cssText = `left:${x * u}px;top:${y * u}px;width:${size * u}px;height:${size * u}px;font-size:${size * 0.52 * u}px`;
+          add(station, "b", "", i + 1);
+          const lit = add(station, "b", "lit", i + 1);
+          const label = labels[i];
+          const isBelow = i % 2 === 1;
+          label.style.left = `${(isTall ? 420 : x) * u}px`;
+          label.style.top = `${(isTall ? y : y + (isBelow ? 1 : -1) * (size / 2 + 18)) * u}px`;
+          label.style.translate = isTall ? "0 -50%" : isBelow ? "-50%" : "-50% -100%";
+          if (isTall) label.style.textAlign = "left";
+          moves
+            .add(station, { scale: [0, 1], ease: springs.pop }, 0.1 + i * 0.07)
+            .add(lit, { scale: [0, 1], ease: springs.bouncy }, at[i] - 0.05)
+            .add(
+              label,
+              { y: [isBelow && !isTall ? -30 : 30, 0], opacity: [0, 1], duration: 0.5 },
+              at[i],
+            )
+            // At the end the ball leaves, and takes the pipe and the stations with it.
+            .add(
+              station,
+              { scale: [1, 0], duration: 0.2, ease: "inQuad" },
+              end - 0.55 + (i / steps.length) * 0.3,
+            )
+            .add(label, { opacity: [1, 0], duration: 0.2 }, end - 0.6 + (i / steps.length) * 0.3);
+        }
+
+        moves
+          .add(title, { opacity: [1, 0], duration: 0.25 }, end - 0.4)
+          .add(drops, { opacity: [1, 0], duration: 0.15 }, end - 0.6);
+        aq.frame((seconds) => {
+          // From station to station, and out of the picture at the end.
+          const way = lengths.reduce((sum, length, i) => {
+            const part = length - (lengths[i - 1] ?? 0);
+            const [start, takes] = i > last ? [end - 0.9, 0.6] : [at[i] - pace * 0.75, pace * 0.75];
+            return (
+              sum + part * progress(seconds, start, takes, i > last ? "inCubic" : "inOutCubic")
+            );
+          }, 0);
+          const { x, y } = pipe.getPointAtLength(way);
+          ball.setAttribute("transform", `translate(${x} ${y})`);
+          const gone = lengths.at(-1) * progress(seconds, end - 0.55, 0.5, "inOutSine");
+          pipe.style.strokeDasharray = `0 ${gone} 99999`;
+          full.style.strokeDasharray = `0 ${gone} ${Math.max(way - gone, 0)} 99999`;
+          drops.style.strokeDashoffset = -seconds * 110;
+          drops.style.clipPath = isTall
+            ? `inset(0 0 ${H - y}px 0) view-box`
+            : `inset(0 ${W - x}px 0 0) view-box`;
+        });
+      });
+    </script>
+  </body>
+</html>

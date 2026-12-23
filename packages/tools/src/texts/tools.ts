@@ -7,7 +7,7 @@ export const TOOL_TEXTS = {
   "tools.aq_timeline_read.description":
     "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated; then the captions, by track, as id start..end and the text in quotes. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit. as gives the captions as the text of a subtitle file instead, SRT or WebVTT.",
   "tools.aq_timeline_read.params.timeline":
-    "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+    "Timeline id (aq_project_status). Without it, the first of the project.",
   "tools.aq_timeline_read.params.from":
     'Only clips that end after this moment. Seconds as a string, such as "12.5".',
   "tools.aq_timeline_read.params.to":
@@ -65,9 +65,9 @@ export const TOOL_TEXTS = {
   "tools.aq_edit.params.dry_run":
     "true checks everything and writes nothing, and lists what the batch would change.",
   "tools.aq_edit.params.base_revision":
-    "Hardly ever needed: a revision from an earlier result; changes of anything changed since then are refused too. It only adds to the checks of the tools.",
+    "Hardly ever needed: a revision from an earlier result; changes of anything changed since then are refused too.",
   "tools.aq_edit.params.request_id":
-    "Any string of yours: a call sent again with the same one is not run again and gets the same result.",
+    "Any string: a call sent again with the same one is not run again and gets the same result.",
   "tools.aq_file_edit.description":
     "Changes part of a code file, or of AGENTS.md, by replacing exact text: each edit's old_text must appear exactly once in the file as it is now (without the line numbers that aq_file_read shows), and is replaced with new_text; replace_all replaces every occurrence instead. All edits of one call apply in order and succeed together, or nothing is written. It does not use the file's revision, so the user's edits elsewhere in the same file do not stop it; old_text that is not found is not in the file as it is now, as when that part changed after it was read. The file must exist: aq_file_write creates files. The result shows the changed lines and a syntax check.",
   "tools.aq_file_edit.params.path": 'Path of the code file, such as "scenes/title/index.html".',
@@ -78,7 +78,7 @@ export const TOOL_TEXTS = {
   "tools.aq_file_edit.params.edits.replace_all":
     "true replaces every place old_text is found, at least one.",
   "tools.aq_file_edit.params.request_id":
-    "Any string of yours: a call sent again with the same one is not run again and gets the same result.",
+    "Any string: a call sent again with the same one is not run again and gets the same result.",
   "tools.aq_file_write.description":
     "Creates a code file or replaces all of one. Paths go under scenes/<scene id>/, sounds/<sound id>/ or code/, or are AGENTS.md, the notes of the project that later conversations get; and the scene or sound must exist (scene.add and sound.add in aq_edit create them with their first files). An existing file is replaced only if all its lines were read with aq_file_read in this conversation, and the call fails with file-changed if somebody changed it since. Replacing a whole file also replaces any edits the user made elsewhere in it; aq_file_edit changes only the parts it names. The result includes a syntax check.",
   "tools.aq_file_write.params.path":
@@ -87,7 +87,7 @@ export const TOOL_TEXTS = {
   "tools.aq_file_write.params.base_revision":
     "Hardly ever needed: a revision from an earlier result, to also refuse the write if the file changed since then. The file still has to be read first.",
   "tools.aq_file_write.params.request_id":
-    "Any string of yours: a call sent again with the same one is not run again and gets the same result.",
+    "Any string: a call sent again with the same one is not run again and gets the same result.",
   "tools.aq_propose.description":
     'Hands the user a decision and ends the turn: kind "question" shows 2 to 6 short options, and the user can also answer in their own words; kind "plan" shows a plan of the work as a card the user can change before accepting it. Changes later in the same answer are not run; the answer, or the plan as accepted, arrives as the user\'s next message.',
   "tools.aq_propose.params.kind":
@@ -118,9 +118,9 @@ export const TOOL_TEXTS = {
   "tools.aq_render_frames.params.safe":
     'Which margin text is measured against: "title" is 5% on every side, "douyin" is what the buttons and words of a Douyin video cover, "none" is no margin. Without it, the safe area of the project, or only text that nearly touches an edge.',
   "tools.aq_render_frames.params.timeline":
-    "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+    "Timeline id (aq_project_status). Without it, the first of the project.",
   "tools.aq_render_frames.params.version":
-    "Picture format id, as aq_project_status lists it, for that version of the picture. Without it, the first format.",
+    "Picture format id (aq_project_status), for that version of the picture. Without it, the first format.",
   "tools.aq_render_frames.params.size":
     '"small" (512 pixels on the longer side), "medium" (1024) or "large" (1568). Without it, the size the user set, medium by default.',
   "tools.aq_render_frames.params.region":
@@ -134,9 +134,9 @@ export const TOOL_TEXTS = {
   "tools.aq_audio_analyze.params.range":
     'The part to measure: {"from": "0", "to": "30"}, seconds as strings, at most 600 seconds long. Without it, the whole timeline, or the time of clip on it.',
   "tools.aq_audio_analyze.params.timeline":
-    "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+    "Timeline id (aq_project_status). Without it, the first of the project.",
   "tools.aq_audio_analyze.params.version":
-    "Picture format id, as aq_project_status lists it; the sound of every format is the same today. Without it, the first format.",
+    "Picture format id (aq_project_status); the sound of every format is the same today. Without it, the first format.",
   "tools.aq_audio_analyze.params.clip":
     "A clip id: measures only that clip, as if nothing else sounded, such as a sound made by code.",
   "tools.aq_audio_analyze.params.what":

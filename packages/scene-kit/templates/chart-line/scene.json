@@ -1,0 +1,22 @@
+{
+  "name": "折线图",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "title", "name": "标题", "type": "text", "default": "全世界有多少人在上网" },
+    {
+      "id": "data",
+      "name": "数据（每行一条：时间,数值）",
+      "type": "text",
+      "default": "2000,3.6\n2005,10.2\n2010,20\n2015,31\n2020,46\n2024,55"
+    },
+    { "id": "unit", "name": "单位", "type": "text", "default": "亿人" },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "ink"
+    }
+  ]
+}

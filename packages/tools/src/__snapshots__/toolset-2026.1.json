@@ -15,7 +15,7 @@
    "type": "object",
    "properties": {
     "timeline": {
-     "description": "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+     "description": "Timeline id (aq_project_status). Without it, the first of the project.",
      "type": "string"
     },
     "from": {
@@ -557,8 +557,18 @@
           "description": "A ready scene, in place of manifest and files; see topic \"templates\".",
           "type": "string",
           "enum": [
+           "chart-bars",
+           "chart-line",
+           "compare",
+           "diagram-flow",
+           "list-steps",
+           "lower-third",
+           "outro",
+           "quote",
            "stat",
-           "title-hero"
+           "title-hero",
+           "title-kinetic",
+           "transition-wipe"
           ]
          },
          "params": {
@@ -3999,7 +4009,7 @@
      "type": "string"
     },
     "request_id": {
-     "description": "Any string of yours: a call sent again with the same one is not run again and gets the same result.",
+     "description": "Any string: a call sent again with the same one is not run again and gets the same result.",
      "type": "string",
      "maxLength": 64
     }
@@ -4049,7 +4059,7 @@
      "description": "Replacements, applied in order, 1 to 20."
     },
     "request_id": {
-     "description": "Any string of yours: a call sent again with the same one is not run again and gets the same result.",
+     "description": "Any string: a call sent again with the same one is not run again and gets the same result.",
      "type": "string",
      "maxLength": 64
     }
@@ -4080,7 +4090,7 @@
      "type": "string"
     },
     "request_id": {
-     "description": "Any string of yours: a call sent again with the same one is not run again and gets the same result.",
+     "description": "Any string: a call sent again with the same one is not run again and gets the same result.",
      "type": "string",
      "maxLength": 64
     }
@@ -4249,11 +4259,11 @@
      "additionalProperties": false
     },
     "timeline": {
-     "description": "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+     "description": "Timeline id (aq_project_status). Without it, the first of the project.",
      "type": "string"
     },
     "version": {
-     "description": "Picture format id, as aq_project_status lists it, for that version of the picture. Without it, the first format.",
+     "description": "Picture format id (aq_project_status), for that version of the picture. Without it, the first format.",
      "type": "string"
     },
     "size": {
@@ -4349,11 +4359,11 @@
      "additionalProperties": false
     },
     "timeline": {
-     "description": "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
+     "description": "Timeline id (aq_project_status). Without it, the first of the project.",
      "type": "string"
     },
     "version": {
-     "description": "Picture format id, as aq_project_status lists it; the sound of every format is the same today. Without it, the first format.",
+     "description": "Picture format id (aq_project_status); the sound of every format is the same today. Without it, the first format.",
      "type": "string"
     },
     "clip": {

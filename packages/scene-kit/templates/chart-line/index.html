@@ -1,0 +1,223 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        min-height: 100vh;
+        overflow: clip;
+      }
+      .k-stage {
+        justify-content: start;
+      }
+      #title {
+        width: 58%;
+      }
+      #line {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 14;
+        stroke-linejoin: round;
+      }
+      /* The number on the tip. Its edge keeps it apart from the line. */
+      #now {
+        position: absolute;
+        top: 0;
+        left: 0;
+        color: var(--accent);
+        font-family: var(--font-display);
+        font-size: calc(150 * var(--u));
+        font-weight: var(--weight-display);
+        paint-order: stroke;
+        -webkit-text-stroke: calc(18 * var(--u)) var(--bg);
+      }
+      #now small {
+        margin-left: 0.2em;
+        color: var(--fg);
+        font-size: 0.36em;
+      }
+      /* When, along the bottom, and how much it was then. */
+      .label,
+      .value {
+        position: absolute;
+        font-size: calc(38 * var(--u));
+        font-weight: 700;
+        line-height: 1.2;
+        translate: -50%;
+        white-space: nowrap;
+      }
+      .label {
+        color: var(--fg);
+      }
+      .value {
+        color: var(--muted);
+      }
+      @media (max-aspect-ratio: 6/5) {
+        #title {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="k-fill" id="chart">
+      <defs>
+        <linearGradient id="ground" x2="0" y2="1">
+          <stop stop-color="var(--accent)" stop-opacity="0.5" />
+          <stop offset="1" stop-color="var(--accent)" stop-opacity="0.04" />
+        </linearGradient>
+        <!-- What is before the first value fades out towards the edge of the picture. -->
+        <linearGradient id="past" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#fff" stop-opacity="0" />
+          <stop offset="1" stop-color="#fff" />
+        </linearGradient>
+        <mask id="sofar" maskUnits="userSpaceOnUse">
+          <rect id="shown" y="-100" height="4000" fill="url(#past)" />
+        </mask>
+      </defs>
+      <g mask="url(#sofar)">
+        <path id="area" fill="url(#ground)" />
+        <path id="line" />
+        <path id="drop" stroke="var(--accent)" stroke-width="4" />
+      </g>
+      <g id="tip">
+        <circle id="ping" r="26" fill="none" stroke="var(--accent)" stroke-width="6" />
+        <circle r="20" fill="var(--bg)" stroke="var(--accent)" stroke-width="12" />
+      </g>
+    </svg>
+    <div id="labels"></div>
+    <div class="k-stage">
+      <h2 class="k-title" id="title"></h2>
+    </div>
+    <div class="k-num" id="now"><span id="number"></span><small id="unit"></small></div>
+    <script type="module">
+      import { scene, timeline, fitText, leave, progress, mix } from "aq/kit";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        title.textContent = aq.param("title");
+        unit.textContent = aq.param("unit");
+        fitText(title, { max: innerWidth > innerHeight * 1.2 ? 97 : 116, min: 56 });
+
+        // "2020,46" on each line; one without a number is left out.
+        const data = aq
+          .param("data")
+          .split("\n")
+          .flatMap((line) => {
+            const [, when, number] = /^\s*(.+?)\s*[,，:：\t]\s*(-?\d[\d,]*\.?\d*)/.exec(line) ?? [];
+            return when ? [{ when, value: Number(number.replaceAll(",", "")) }] : [];
+          })
+          .slice(0, 12);
+        if (data.length < 2) {
+          for (const element of [chart, now]) element.remove();
+          return;
+        }
+        const digits = Math.max(
+          ...data.map(({ value }) => String(value).split(".")[1]?.length ?? 0),
+        );
+
+        // Everything is laid out in u. The line has the picture under the title, and beside it.
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const [W, H] = [innerWidth / u, innerHeight / u];
+        chart.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const box = document.querySelector(".k-stage").getBoundingClientRect();
+        const [left, right, foot] = [box.left / u + 60, box.right / u - 150, box.bottom / u - 70];
+        const words = title.getBoundingClientRect();
+
+        // The ground is zero, unless all values are far from it.
+        const values = data.map(({ value }) => value);
+        const [low, high] = [Math.min(...values), Math.max(...values)];
+        const base = low > high / 2 ? low - ((high - low) * 0.7 || 1) : Math.min(low, 0);
+        const xOf = (i) => mix(left, right, i / (data.length - 1));
+        const topAt = (x) => (x - 150 < words.right / u ? words.bottom : box.top) / u + 225;
+        const scale = Math.min(
+          ...values.map((value, i) => (foot - 30 - topAt(xOf(i))) / Math.max(value - base, 1e-9)),
+        );
+        const points = values.map((value, i) => [xOf(i), foot - 30 - (value - base) * scale]);
+        const way = `M0 ${points[0][1]}L${points.join("L")}`;
+        line.setAttribute("d", way);
+        area.setAttribute("d", `${way}V${H}H0Z`);
+        past.setAttribute("x2", left);
+
+        // The clip decides how long the line takes.
+        const quick = Math.min(1, aq.duration / 4);
+        const start = 0.7 * quick;
+        const takes = Math.max(0.7, Math.min(data.length * 1.2, aq.duration - 2.6));
+        const moves = timeline().add(title, { y: [50, 0], opacity: [0, 1] }, 0);
+
+        const add = (name, text, x, y) => {
+          const element = document.createElement("div");
+          element.className = name;
+          element.textContent = text;
+          element.style.cssText = `left:${x * u}px;top:${y * u}px`;
+          labels.append(element);
+          return element;
+        };
+        const last = data.length - 1;
+        const every = Math.ceil(data.length / (W > H ? 8 : 6));
+        const reached = (i) =>
+          start +
+          takes * (i / last < 0.5 ? Math.sqrt(i / last / 2) : 1 - Math.sqrt((1 - i / last) / 2));
+        const write = (value) =>
+          value.toLocaleString("en-US", {
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits,
+          });
+        for (const [i, [x, y]] of points.entries()) {
+          if ((last - i) % every !== 0) continue;
+          const when = add("label", data[i].when, x, foot + 8);
+          moves.add(when, { y: [30, 0], opacity: [0, 1], duration: 0.5 }, reached(i));
+          if (i === last) continue;
+          // Over the line where it goes up, and on the ground under it where it goes down: the number
+          // on the tip is over it there.
+          const falls = values[i + 1] < values[i];
+          if (falls && y > foot - 110) continue;
+          const value = add("value", write(values[i]), x, falls ? y + 34 : y - 74);
+          value.style.translate = i ? "-104%" : "-50%";
+          if (falls) value.style.color = "var(--fg)";
+          moves.add(value, { opacity: [0, 1], duration: 0.4 }, reached(i) + 0.35 * quick);
+        }
+
+        // Line, dot and number go along together, so all three come from one progress.
+        const wide = Math.max(
+          ...values.map((value) => {
+            number.textContent = write(value);
+            return now.offsetWidth / u;
+          }),
+        );
+        now.style.cssText = `width:${wide * u}px;text-align:center`;
+        aq.frame((seconds) => {
+          const along = progress(seconds, start, takes, "inOutQuad") * last;
+          const i = Math.min(Math.floor(along), last - 1);
+          const [from, to] = [points[i], points[i + 1]];
+          const [x, y] = [0, 1].map((axis) => mix(from[axis], to[axis], along - i));
+          shown.setAttribute("width", x);
+          tip.setAttribute("transform", `translate(${x} ${y})`);
+          number.textContent = write(mix(values[i], values[i + 1], along - i));
+          const at = Math.min(Math.max(x - wide / 2, box.left / u), box.right / u - wide);
+          // Over the line, also where that comes down from the left.
+          const over = points
+            .filter(([other]) => other > at && other < x)
+            .map(([, other]) => other);
+          const before = points.findLastIndex(([other]) => other <= at);
+          if (before >= 0 && before < last) {
+            const [[ax, ay], [bx, by]] = [points[before], points[before + 1]];
+            over.push(mix(ay, by, (Math.min(at, x) - ax) / (bx - ax)));
+          }
+          const top = Math.min(y, ...over) - 205;
+          now.style.translate = `${at * u}px ${top * u}px`;
+          // From the number through the tip to the ground.
+          drop.setAttribute("d", `M${x - 2} ${Math.min(top + 185, y)}V${foot}`);
+        });
+        moves
+          .add([chart, now], { opacity: [0, 1], duration: 0.5 }, start * 0.5)
+          .add(
+            "#ping",
+            { scale: [1, 2.8], opacity: [0.9, 0], duration: 1.6, loop: true, loopDelay: 0.5 },
+            start,
+          );
+        leave([title, chart, now, labels], { y: 0 });
+      });
+    </script>
+  </body>
+</html>

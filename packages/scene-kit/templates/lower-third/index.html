@@ -1,0 +1,113 @@
+<!doctype html>
+<html data-bg="none">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      .k-stage {
+        justify-content: end;
+        align-items: start;
+        gap: 0;
+      }
+      /* The plate with the name, and the stripe it unfolds from. */
+      .plate {
+        position: relative;
+        padding: calc(26 * var(--u)) calc(64 * var(--u)) calc(48 * var(--u)) calc(58 * var(--u));
+        border-radius: min(var(--radius), 30 * var(--u));
+        background:
+          linear-gradient(105deg, transparent 44%, rgb(255 255 255 / 34%), transparent 56%) 100% 0 /
+            320% 100% no-repeat,
+          var(--bg);
+        overflow: clip;
+      }
+      .stripe {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: calc(20 * var(--u));
+        background: var(--accent);
+      }
+      #name {
+        line-height: 1.2;
+      }
+      /* The tab comes out from under the plate, and lies half over its lower edge. */
+      .tab {
+        margin: calc(-28 * var(--u)) calc(58 * var(--u)) 0;
+        padding: calc(10 * var(--u)) calc(30 * var(--u));
+        border-radius: min(var(--radius), 18 * var(--u));
+        background: var(--accent);
+        color: var(--on-accent);
+        font-size: calc(44 * var(--u));
+        font-weight: 700;
+        line-height: 1.35;
+        box-shadow: 0 calc(6 * var(--u)) calc(22 * var(--u)) rgb(0 0 0 / 24%);
+      }
+      .right {
+        align-items: end;
+      }
+      .right .plate {
+        padding-inline: calc(64 * var(--u)) calc(58 * var(--u));
+      }
+      .right .stripe {
+        inset: 0 0 0 auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="k-stage" id="stage">
+      <div class="plate">
+        <h2 class="k-title" id="name"></h2>
+        <i class="stripe"></i>
+      </div>
+      <p class="tab" id="role"></p>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, springs, fitText, splitText } from "aq/kit";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        const isRight = aq.param("side") === "右边";
+        stage.classList.toggle("right", isRight);
+        document.getElementById("name").textContent = aq.param("name");
+        role.textContent = aq.param("role");
+        role.hidden = !aq.param("role").trim();
+        fitText("#name", { max: 108, min: 52, lines: 1 });
+
+        // What is cut off: all but the stripe, and nothing.
+        const cut = (rest) => (isRight ? `inset(0% 0% 0% ${rest})` : `inset(0% ${rest} 0% 0%)`);
+        const { chars } = splitText("#name", { mask: true });
+        const end = aq.duration - 0.04;
+        timeline()
+          .add(".stripe", { scaleY: [0, 1], duration: 0.45 }, 0)
+          .add(
+            ".plate",
+            { clipPath: [cut("96%"), cut("0%")], duration: 0.7, ease: "outQuint" },
+            0.2,
+          )
+          .add(chars, { y: ["110%", "0%"], duration: 0.6, delay: stagger(0.04) }, 0.35)
+          .add(
+            role,
+            {
+              clipPath: ["inset(100% -20% -90% -20%)", "inset(-40% -20% -90% -20%)"],
+              duration: 0.4,
+            },
+            0.65,
+          )
+          .add(role, { opacity: [0, 1], duration: 0.1 }, 0.65)
+          .add(role, { y: [-64, 0], ease: springs.pop }, 0.65)
+          // While it stays, a light goes over the plate now and then.
+          .add(
+            ".plate",
+            { backgroundPosition: ["100% 0%", "0% 0%"], duration: 1.8, loop: true, loopDelay: 2.6 },
+            1.3,
+          )
+          // And back the way it came.
+          .add(role, { y: [0, -64], opacity: [1, 0], duration: 0.22, ease: "inQuad" }, end - 0.62)
+          .add(
+            ".plate",
+            { clipPath: [cut("0%"), cut("96%")], duration: 0.36, ease: "inQuart" },
+            end - 0.52,
+          )
+          .add(".stripe", { scaleY: [1, 0], duration: 0.18, ease: "inQuad" }, end - 0.18);
+      });
+    </script>
+  </body>
+</html>

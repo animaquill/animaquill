@@ -1,0 +1,36 @@
+{
+  "name": "左右对比",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "left", "name": "左边的名称", "type": "text", "default": "燃油车" },
+    {
+      "id": "leftPoints",
+      "name": "左边的要点（每行一条）",
+      "type": "text",
+      "default": "五分钟加满\n每公里 6 毛钱\n发动机有上千个零件"
+    },
+    { "id": "right", "name": "右边的名称", "type": "text", "default": "电动车" },
+    {
+      "id": "rightPoints",
+      "name": "右边的要点（每行一条）",
+      "type": "text",
+      "default": "快充半小时\n每公里 1 毛钱\n电机只有几十个零件"
+    },
+    {
+      "id": "winner",
+      "name": "哪边胜出",
+      "type": "choice",
+      "options": ["左边", "右边", "不分"],
+      "default": "右边"
+    },
+    { "id": "badge", "name": "中间的字", "type": "text", "default": "VS" },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "ink"
+    }
+  ]
+}

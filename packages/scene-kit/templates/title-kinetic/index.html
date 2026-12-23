@@ -1,0 +1,148 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        overflow: clip;
+      }
+      #screens {
+        position: absolute;
+        inset: 0;
+      }
+      /* One of these for each line of the text, on top of the one before. */
+      .screen {
+        --ground: var(--bg);
+        --ink: var(--fg);
+        position: absolute;
+        inset: 0;
+        overflow: clip;
+        background: var(--ground);
+        color: var(--ink);
+      }
+      .screen:nth-child(4n + 2) {
+        --ground: var(--accent);
+        --ink: var(--on-accent);
+      }
+      .screen:nth-child(4n + 3) {
+        --ground: var(--bg-2);
+      }
+      .screen:nth-child(4n) {
+        --ground: var(--fg);
+        --ink: var(--bg);
+      }
+      .words {
+        width: 100%;
+        line-height: 1.1;
+        text-align: center;
+      }
+      /* The same words as an outline, in rows above and below. They are no text of the page. */
+      .outline {
+        position: absolute;
+        left: 50%;
+        color: var(--ground);
+        font-family: var(--font-display);
+        font-weight: var(--weight-display);
+        line-height: 1;
+        opacity: 0.22;
+        white-space: pre;
+        translate: -50% -50%;
+        -webkit-text-stroke: calc(8 * var(--u)) var(--ink);
+        paint-order: stroke;
+      }
+      .outline::before {
+        content: attr(data-words);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="screens"></div>
+    <script type="module">
+      import { scene, timeline, stagger, springs, fitText, splitText } from "aq/kit";
+
+      // How a screen comes over the one before: from below, the right, the middle, above.
+      const FROM = [
+        "inset(100% 0% 0% 0%)",
+        "inset(0% 0% 0% 100%)",
+        "inset(50% 0% 50% 0%)",
+        "inset(0% 0% 100% 0%)",
+      ];
+      const ALL = "inset(0% 0% 0% 0%)";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        const lines = aq
+          .param("words")
+          .split("\n")
+          .filter((line) => line.trim());
+        const end = aq.duration - 0.04;
+        const pace = aq.param("pace") || end / Math.max(lines.length, 1);
+        const quick = Math.min(1, pace / 0.9);
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const moves = timeline();
+
+        for (const [i, line] of lines.entries()) {
+          const at = i * pace;
+          const screen = document.createElement("section");
+          screen.className = "screen";
+          screen.innerHTML = '<div class="k-stage"><h2 class="k-display words"></h2></div>';
+          screens.append(screen);
+          const words = screen.querySelector(".words");
+          words.textContent = line.trim();
+          const size = fitText(words, {
+            max: 460,
+            min: 90,
+            lines: innerWidth < innerHeight ? 3 : 2,
+          });
+
+          if (aq.param("outline")) {
+            const step = Math.max(size * 1.16, words.offsetHeight / u / 2 + size * 0.62);
+            for (let row = -4; row <= 4; row++) {
+              const y = Math.sign(row) * (step + (Math.abs(row) - 1) * size * 1.16);
+              if (row === 0 || Math.abs(y) > innerHeight / u / 2 + size / 2) continue;
+              const outline = document.createElement("div");
+              outline.className = "outline";
+              outline.dataset.words = `${line.trim()}  `.repeat(Math.ceil(24 / line.length));
+              outline.style.cssText = `top:calc(50% + ${y * u}px);font-size:${size * u}px`;
+              screen.prepend(outline);
+              const way = row % 2 ? 160 : -160;
+              moves.add(outline, { x: [-way, way], duration: pace + 0.6, ease: "linear" }, at);
+            }
+          }
+
+          // The ground, the words, and then they keep coming closer.
+          if (i > 0) {
+            moves.set(screen, { display: "none" }, 0).set(screen, { display: "block" }, at);
+            moves.add(
+              screen,
+              { clipPath: [FROM[i % 4], ALL], duration: 0.4 * quick, ease: "outQuart" },
+              at,
+            );
+          }
+          const { chars } = splitText(words, { mask: i % 2 === 1 });
+          const starts = at + (i > 0 ? 0.08 : 0) * quick;
+          if (i % 2 === 1) {
+            const delay = stagger((0.16 * quick) / chars.length);
+            moves.add(chars, { y: ["115%", "0%"], duration: 0.5 * quick, delay }, starts);
+          } else {
+            // The whole line slams down on the ground, and its letters come out of the dark.
+            const stage = screen.querySelector(".k-stage");
+            const delay = stagger((0.2 * quick) / chars.length);
+            moves
+              .add(stage, { scale: [2.4, 1], duration: 0.45 * quick, ease: "outQuint" }, starts)
+              .add(chars, { opacity: [0, 1], duration: 0.2 * quick, delay }, starts);
+          }
+          const stays = i === lines.length - 1 ? end - at : pace + 0.4;
+          moves.add(words, { scale: [0.93, 1], duration: stays, ease: "linear" }, at);
+          if (i === lines.length - 1) {
+            moves.add(
+              screens,
+              { clipPath: [ALL, "inset(50% 0% 50% 0%)"], duration: 0.3, ease: "inQuart" },
+              end - 0.3,
+            );
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

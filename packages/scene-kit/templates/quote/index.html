@@ -1,0 +1,139 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        min-height: 100vh;
+        overflow: clip;
+      }
+      /* The quotation mark, cut off by the top of the picture. */
+      .sign {
+        position: absolute;
+        top: calc(-64 * var(--u));
+        right: calc(60 * var(--u));
+        width: calc(640 * var(--u));
+        fill: var(--accent);
+      }
+      .k-stage {
+        justify-content: end;
+        gap: calc(64 * var(--u));
+      }
+      #text {
+        line-height: 1.32;
+      }
+      /* The line runs in from the edge of the picture, up to the source. */
+      .from {
+        display: flex;
+        align-items: center;
+        gap: calc(36 * var(--u));
+      }
+      .from i {
+        flex: 1;
+        min-width: calc(var(--safe-x) + 60 * var(--u));
+        height: calc(6 * var(--u));
+        margin-left: calc(-1 * var(--safe-x));
+        background: var(--accent);
+        transform-origin: 0 50%;
+      }
+      #from {
+        color: var(--fg);
+        font-size: calc(54 * var(--u));
+        font-weight: 700;
+      }
+      /* Upright and square: small, and over the words. */
+      @media (max-aspect-ratio: 6/5) {
+        .sign {
+          top: var(--safe-top);
+          right: auto;
+          left: var(--safe-x);
+          width: calc(250 * var(--u));
+        }
+        .k-stage {
+          justify-content: start;
+          gap: calc(50 * var(--u));
+          padding-top: calc(200 * var(--u));
+        }
+      }
+      @media (max-aspect-ratio: 4/5) {
+        .sign {
+          width: calc(400 * var(--u));
+        }
+        .k-stage {
+          padding-top: calc(310 * var(--u));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="sign" viewBox="0 0 200 124">
+      <path id="hook" d="M78 0C32 14 4 46 4 86a37 37 0 1 0 39-37C46 32 58 20 84 13Z" />
+      <use href="#hook" x="106" />
+    </svg>
+    <div class="k-stage">
+      <h2 class="k-display" id="text"></h2>
+      <div class="from">
+        <i></i>
+        <p class="k-body" id="from"></p>
+      </div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, fitText, splitText, sway, leave } from "aq/kit";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        const text = document.getElementById("text");
+        const from = document.getElementById("from");
+        text.textContent = aq.param("text");
+        from.textContent = aq.param("from");
+        fitText(text, { max: 172, min: 56, lines: innerWidth > innerHeight * 1.2 ? 3 : 5 });
+        const { chars, words } = splitText(text);
+
+        // Read at an easy pace, and faster when the clip leaves no time for that.
+        const reads = Math.min(chars.length * 0.14, Math.max(aq.duration - 2.6, 0.5));
+        const moves = timeline()
+          .add(".sign", { y: [-160, 0], opacity: [0, 1], duration: 1 }, 0)
+          .add(text, { y: [50, 0], duration: 0.9 }, 0)
+          .add(
+            words,
+            {
+              opacity: [0.14, 1],
+              duration: 0.4,
+              ease: "outQuad",
+              delay: stagger(reads / words.length),
+            },
+            0.2,
+          )
+          .add(".from i", { scaleX: [0, 1], duration: 0.8, ease: "inOutQuart" }, reads + 0.2)
+          .add(from, { x: [-40, 0], opacity: [0, 1], duration: 0.6 }, reads + 0.7);
+
+        // The marker goes over the words it is given, character by character.
+        const said = chars.map((char) => char.textContent).join("");
+        const wanted = aq.param("mark").replaceAll(/\s/g, "");
+        const start = wanted ? said.indexOf(wanted) : -1;
+        if (start >= 0) {
+          const marked = chars.slice(start, start + wanted.length);
+          for (const { style } of marked) {
+            style.background = `linear-gradient(color-mix(in srgb, var(--accent) 45%, var(--bg)) 0 0)
+              0 86% / 0% 36% no-repeat`;
+          }
+          moves.add(
+            marked,
+            {
+              backgroundSize: ["0% 36%", "103% 36%"],
+              duration: 0.09,
+              ease: "linear",
+              delay: stagger(0.09),
+            },
+            reads + 0.5,
+          );
+        }
+
+        sway(".sign", { y: 14, rotate: 1.2, period: 9 });
+        leave(".sign", { y: -120 });
+        leave(text, { y: -40 });
+        leave(".from", { x: 120, y: 0 });
+      });
+    </script>
+  </body>
+</html>

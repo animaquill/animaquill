@@ -1,0 +1,26 @@
+{
+  "name": "章节页",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "number",
+      "name": "编号",
+      "type": "text",
+      "default": "02"
+    },
+    {
+      "id": "title",
+      "name": "这一章叫什么",
+      "type": "text",
+      "default": "问题出在哪里"
+    },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "candy"
+    }
+  ]
+}

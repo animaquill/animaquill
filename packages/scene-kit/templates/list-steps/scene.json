@@ -1,0 +1,21 @@
+{
+  "name": "分步讲解",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "title", "name": "标题", "type": "text", "default": "一杯手冲咖啡" },
+    {
+      "id": "steps",
+      "name": "步骤（每行一条：名称,说明）",
+      "type": "text",
+      "default": "磨豆,粗细像白砂糖\n闷蒸,少量热水等 30 秒\n注水,从中心慢慢画圈\n享用,趁热喝第一口"
+    },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "mint"
+    }
+  ]
+}

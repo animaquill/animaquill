@@ -1,0 +1,227 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        min-height: 100vh;
+        overflow: clip;
+      }
+      .k-stage {
+        gap: calc(56 * var(--u));
+      }
+      /* One row for each value: its name, and the bar with the number at its end. */
+      #chart {
+        display: grid;
+        flex: 1 1 0;
+        min-height: 0;
+        max-height: calc(var(--rows) * 230 * var(--u));
+        grid-template-columns: fit-content(26vw) 1fr;
+        column-gap: calc(36 * var(--u));
+        overflow: visible clip;
+      }
+      #axis {
+        grid-area: 1 / 2 / -1;
+        width: calc(6 * var(--u));
+        margin-left: calc(-6 * var(--u));
+        background: var(--fg);
+        transform-origin: 0 0;
+      }
+      .row {
+        position: relative;
+        display: grid;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+        align-items: center;
+      }
+      .name {
+        font-size: min(var(--size-body), 290 * var(--u) / var(--rows));
+        font-weight: 700;
+        line-height: 1.12;
+      }
+      .track {
+        position: relative;
+        display: flex;
+        height: 100%;
+        align-items: center;
+        gap: calc(26 * var(--u));
+      }
+      .bar {
+        height: 62%;
+        border-radius: 0 min(var(--radius), 14 * var(--u)) min(var(--radius), 14 * var(--u)) 0;
+        background: color-mix(in srgb, var(--fg) 24%, var(--bg-2));
+      }
+      .value {
+        color: var(--muted);
+        font-size: calc(48 * var(--u));
+      }
+      .value small {
+        margin-left: 0.25em;
+        font-size: max(0.36em, calc(32 * var(--u)));
+      }
+      /* The one it is about lies on a band as wide as the picture. */
+      .hot::before {
+        content: "";
+        position: absolute;
+        inset: 0 -50vw;
+        background: color-mix(in srgb, var(--accent) 13%, transparent);
+      }
+      .hot .name {
+        position: relative;
+        color: var(--accent);
+        font-weight: 900;
+        scale: 1.3;
+        transform-origin: 0 50%;
+      }
+      .hot .bar {
+        height: 76%;
+        border-radius: 0;
+        background: linear-gradient(
+            100deg,
+            transparent 44%,
+            rgb(255 255 255 / 45%),
+            transparent 56%
+          )
+          100% 0 / 300% 100% var(--accent);
+      }
+      .hot .value {
+        color: var(--accent);
+        font-family: var(--font-display);
+        font-size: min(136 * var(--u), 900 * var(--u) / var(--rows));
+      }
+      /* As far as that one gets, for all of them to be measured by. */
+      .mark {
+        position: absolute;
+        inset: 0 auto 0 calc(-4 * var(--u));
+        border-right: calc(4 * var(--u)) dashed var(--accent);
+      }
+      /* Upright, names are above their bars. */
+      @media (max-aspect-ratio: 4/5) {
+        #chart {
+          grid-template-columns: 1fr;
+          max-height: calc(var(--rows) * 260 * var(--u));
+        }
+        .row {
+          grid-template-rows: auto 1fr;
+          padding-top: calc(16 * var(--u));
+        }
+        #axis {
+          grid-column: 1;
+        }
+        .name {
+          justify-self: start;
+          padding-left: calc(28 * var(--u));
+        }
+        .hot .value {
+          font-size: min(136 * var(--u), 760 * var(--u) / var(--rows));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="k-stage">
+      <h2 class="k-title" id="title"></h2>
+      <div id="chart"></div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, countUp, fitText, leave } from "aq/kit";
+
+      const make = (tag, name, parent, text = "") => {
+        const element = document.createElement(tag);
+        element.className = name;
+        element.textContent = text;
+        parent.append(element);
+        return element;
+      };
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        title.textContent = aq.param("title");
+
+        // "Name,12.5" on each line; one without a number is left out.
+        const data = aq
+          .param("data")
+          .split("\n")
+          .flatMap((line) => {
+            const [, name, number] = /^\s*(.+?)\s*[,，:：\t]\s*(-?\d[\d,]*\.?\d*)/.exec(line) ?? [];
+            return name ? [{ name, value: Number(number.replaceAll(",", "")) }] : [];
+          })
+          .slice(0, 8);
+        if (data.length === 0) return;
+        const most = Math.max(...data.map(({ value }) => value), 1e-9);
+        const named = aq.param("highlight").trim();
+        const hot =
+          data.find(({ name }) => name === named) ?? data.find(({ value }) => value === most);
+
+        make("div", "", chart).id = "axis";
+        for (const [i, one] of data.entries()) {
+          one.row = make("div", one === hot ? "row hot" : "row", chart);
+          one.row.style.gridRow = i + 1;
+          make("div", "name", one.row, one.name);
+          const track = make("div", "track", one.row);
+          one.bar = make("div", "bar", track);
+          one.text = make("div", "value k-num", track);
+          one.number = make("span", "", one.text);
+          make("small", "", one.text, aq.param("unit"));
+        }
+        chart.style.setProperty("--rows", data.length + 0.6);
+        chart.style.gridTemplateRows = data
+          .map((one) => `minmax(0, ${one === hot ? 1.6 : 1}fr)`)
+          .join(" ");
+        fitText(title, { max: 120, min: 56 });
+
+        // The others grow first, and then the one it is about. In a short clip all of it is quicker.
+        const quick = Math.min(1, (aq.duration - 0.8) / 3.2);
+        const digits = Math.max(
+          ...data.map(({ value }) => String(value).split(".")[1]?.length ?? 0),
+        );
+        for (const [i, one] of data.entries()) {
+          one.at = (one === hot ? 1.3 : 0.4 + i * 0.12) * quick;
+          one.grows = { duration: (one === hot ? 1.5 : 1.1) * quick, ease: "outQuart" };
+          countUp(one.number, { to: one.value, digits, at: one.at, ...one.grows });
+        }
+        // The longest bar and the widest number share the row.
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const room = Math.min(
+          ...data.map(({ bar, text }) => bar.parentElement.clientWidth - text.offsetWidth),
+        );
+        const widthOf = ({ value }) => Math.max((value / most) * (room / u - 30), 8);
+        const reach = hot ? widthOf(hot) : 0;
+        const moves = timeline()
+          .add(title, { y: [50, 0], opacity: [0, 1] }, 0)
+          .add("#axis", { scaleY: [0, 1], duration: 0.6 * quick }, 0.1 * quick)
+          .add(
+            ".name",
+            { x: [-40, 0], opacity: [0, 1], delay: stagger(0.08 * quick) },
+            0.2 * quick,
+          );
+        for (const one of data) {
+          const { bar, text, at, grows } = one;
+          const width = widthOf(one);
+          // A number that the line of the other would go through moves behind it.
+          if (one !== hot && width < reach && width + 40 + text.offsetWidth / u > reach) {
+            text.style.marginLeft = `${(reach - width) * u}px`;
+          }
+          moves
+            .add(bar, { width: [0, width], ...grows }, at)
+            .add(text, { opacity: [0, 1], duration: 0.3 }, at)
+            .add(bar, { width: [width, 0], duration: 0.46, ease: "inCubic" }, aq.duration - 0.52);
+        }
+        if (hot) {
+          const marks = data.map(({ bar }) => make("div", "mark", bar.parentElement));
+          const shine = { duration: 1.6, loop: true, loopDelay: 2 };
+          moves
+            .add(marks, { x: [0, reach], ...hot.grows }, hot.at)
+            .add(marks, { opacity: [0, 1], duration: 0.2 }, hot.at)
+            .add(marks, { opacity: [1, 0], duration: 0.2 }, aq.duration - 0.54)
+            .add(
+              hot.bar,
+              { backgroundPosition: ["100% 0%", "0% 0%"], ...shine },
+              hot.at + 1.8 * quick,
+            );
+        }
+        leave(".k-stage", { y: 0, before: 0.4 });
+      });
+    </script>
+  </body>
+</html>

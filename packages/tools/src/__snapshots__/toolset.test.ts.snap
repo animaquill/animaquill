@@ -51,7 +51,7 @@ howto/start — start here: a video from nothing, a change, a cut of footage, an
 howto/look — how to make it look good: hierarchy, color, space, one idea a scene, what people read
 howto/motion — how to make it move well: when things come, how long, eases, springs, holds, ways out
 howto/scene-kit (also aq/kit, howto/kit) — aq/kit: what a scene is written with: attributes for motion, calls, themes, layout, charts
-howto/templates (also templates) — scenes that are ready, with their params: stat, title-hero
+howto/templates (also templates) — scenes that are ready, with their params: chart-bars, chart-line, compare, diagram-flow, list-steps, lower-third, outro, quote, stat, title-hero, title-kinetic, transition-wipe
 howto/cut-video — cutting footage: finding the cuts, closing gaps, cross-fades, a name over it, the end
 howto/portrait — upright and wide: 9:16 for phones, safe areas, what to change when the format changes
 

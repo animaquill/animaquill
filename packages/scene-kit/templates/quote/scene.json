@@ -1,0 +1,22 @@
+{
+  "name": "引用",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "text",
+      "name": "引文",
+      "type": "text",
+      "default": "路虽远，行则将至；事虽难，做则必成。"
+    },
+    { "id": "mark", "name": "要划出来的几个字", "type": "text", "default": "做则必成" },
+    { "id": "from", "name": "出处", "type": "text", "default": "《荀子·修身》" },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "paper"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "条形图",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "title", "name": "标题", "type": "text", "default": "跑得最快的人，跑不过一只猫" },
+    {
+      "id": "data",
+      "name": "数据（每行一条：名称,数值）",
+      "type": "text",
+      "default": "猎豹,110\n赛马,71\n家猫,48\n博尔特,44"
+    },
+    { "id": "unit", "name": "单位", "type": "text", "default": "km/h" },
+    { "id": "highlight", "name": "突出哪一条（名称）", "type": "text", "default": "家猫" },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "paper"
+    }
+  ]
+}

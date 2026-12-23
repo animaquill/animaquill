@@ -1,0 +1,119 @@
+<!doctype html>
+<html data-bg="none">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      /* Three sheets over the whole picture; the words are on the last one. */
+      .sheet {
+        position: absolute;
+        inset: 0;
+        overflow: clip;
+      }
+      .sheet:nth-child(1) {
+        background: var(--accent-2);
+      }
+      .sheet:nth-child(2) {
+        background: var(--fg);
+      }
+      .sheet:nth-child(3) {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      /* Nearly as wide as the picture, and cut off by its edges. */
+      #number {
+        position: absolute;
+        top: -0.15em;
+        right: calc(-30 * var(--u));
+        font-family: var(--font-display);
+        font-weight: var(--weight-display);
+        line-height: 1;
+        letter-spacing: -0.04em;
+        white-space: nowrap;
+      }
+      .k-stage {
+        justify-content: end;
+        align-items: start;
+        gap: calc(44 * var(--u));
+      }
+      #title {
+        padding-bottom: 0.13em;
+        color: inherit;
+      }
+      #rule {
+        width: calc(150 * var(--u));
+        height: calc(18 * var(--u));
+        background: currentcolor;
+        transform-origin: 0 50%;
+      }
+      @media (max-aspect-ratio: 4/5) {
+        #number {
+          top: calc(150 * var(--u));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet"></div>
+    <div class="sheet"></div>
+    <div class="sheet">
+      <div id="number"></div>
+      <div class="k-stage">
+        <i id="rule"></i>
+        <h2 class="k-display" id="title"></h2>
+      </div>
+    </div>
+    <script type="module">
+      import { scene, timeline, stagger, fitText, splitText, progress } from "aq/kit";
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        number.textContent = aq.param("number");
+        title.textContent = aq.param("title");
+        const isTall = innerHeight > innerWidth * 1.2;
+        fitText(title, { max: isTall ? 200 : 150, min: 72, lines: isTall ? 4 : 2 });
+
+        // The number is as large as there is room for over the title. Digits have some over them in
+        // their line, and Chinese has none.
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const isHan = /\p{Script=Han}/u.test(number.textContent);
+        if (isHan) number.style.paddingTop = "0.15em";
+        number.style.fontSize = "100px";
+        const room = rule.getBoundingClientRect().top - (isTall ? 190 : 40) * u;
+        const high = Math.min(
+          (innerWidth / number.offsetWidth) * 100,
+          room / ((isHan ? 0.95 : 0.74) + (isTall ? 0.15 : 0)),
+        );
+        number.style.fontSize = `${high}px`;
+
+        // The sheets come from the right one after another, and go on to the left. The last one
+        // is the first to go, so the others show again.
+        const slant = 260 * u;
+        const across = innerWidth + slant;
+        const sheets = document.querySelectorAll(".sheet");
+        const end = aq.duration - 0.04;
+        aq.frame((seconds) => {
+          for (const [i, { style }] of sheets.entries()) {
+            const from = innerWidth - across * progress(seconds, i * 0.11, 0.62, "inOutCubic");
+            const to =
+              innerWidth +
+              slant -
+              across * progress(seconds, end - 0.62 - i * 0.11, 0.62, "inOutCubic");
+            style.clipPath = `polygon(${from + slant}px 0, ${to}px 0, ${to - slant}px 100%, ${from}px 100%)`;
+          }
+        });
+
+        const { chars } = splitText(title);
+        timeline()
+          .add(number, { x: [700, 0], duration: 1.1, ease: "outQuint" }, 0.25)
+          .add(
+            number,
+            { x: [0, -70], duration: aq.duration, ease: "linear", composition: "blend" },
+            0,
+          )
+          .add("#rule", { scaleX: [0, 1], duration: 0.5 }, 0.55)
+          .add(title, { x: [260, 0], duration: 0.9, ease: "outQuint" }, 0.45)
+          .add(chars, { opacity: [0, 1], duration: 0.3, delay: stagger(0.03) }, 0.45);
+      });
+    </script>
+  </body>
+</html>

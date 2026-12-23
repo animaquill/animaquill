@@ -1,0 +1,29 @@
+{
+  "name": "快节奏大字",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "words",
+      "name": "文字（每行一屏）",
+      "type": "text",
+      "default": "先别划走\n三秒钟\n告诉你\n一个秘密"
+    },
+    {
+      "id": "pace",
+      "name": "每屏几秒（0 为平分整段）",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 10
+    },
+    { "id": "outline", "name": "背后的空心字", "type": "boolean", "default": true },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "candy"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "流程图",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "title",
+      "name": "标题",
+      "type": "text",
+      "default": "一封邮件怎么到对方手里"
+    },
+    {
+      "id": "steps",
+      "name": "步骤（每行一条：名称,说明）",
+      "type": "text",
+      "default": "写信,你按下发送\n发信服务器,查对方的地址\n网络,经过十几台路由器\n收信服务器,先替对方存着\n收件箱,叮的一声"
+    },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "blueprint"
+    }
+  ]
+}

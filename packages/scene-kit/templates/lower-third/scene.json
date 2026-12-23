@@ -1,0 +1,23 @@
+{
+  "name": "人名条",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "name", "name": "名字", "type": "text", "default": "林知远" },
+    { "id": "role", "name": "身份", "type": "text", "default": "天体物理学者，中科院" },
+    {
+      "id": "side",
+      "name": "放在哪边",
+      "type": "choice",
+      "options": ["左边", "右边"],
+      "default": "左边"
+    },
+    {
+      "id": "theme",
+      "name": "主题",
+      "type": "choice",
+      "options": ["ink", "paper", "mono", "mint", "candy", "blueprint"],
+      "default": "ink"
+    }
+  ]
+}

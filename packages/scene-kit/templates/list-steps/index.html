@@ -1,0 +1,256 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        min-height: 100vh;
+      }
+      .k-stage {
+        justify-content: start;
+      }
+      .title {
+        width: 60%;
+      }
+      /* A step is a block that goes on past the edge of the picture. */
+      .step {
+        position: absolute;
+        border: 0 solid;
+        padding: calc(var(--name) * 0.5) calc(30 * var(--u)) 0 var(--pad);
+        border-top: calc(14 * var(--u)) solid color-mix(in srgb, var(--accent) 38%, var(--bg-2));
+        background-color: var(--tone);
+        /* What the next one, which is higher, keeps the light from. */
+        background-image: linear-gradient(
+          to left,
+          rgb(0 0 0 / 12%),
+          transparent calc(90 * var(--u))
+        );
+      }
+      .step:last-child {
+        background-image: none;
+      }
+      .number {
+        color: color-mix(in srgb, var(--accent) 38%, var(--bg-2));
+        font: var(--weight-display) calc(var(--name) * 2.5) / 1 var(--font-display);
+      }
+      .name {
+        margin-top: calc(var(--name) * 0.28);
+        font-size: var(--name);
+        font-weight: 800;
+        line-height: 1.25;
+      }
+      .note {
+        margin-top: calc(6 * var(--u));
+        font-size: max(calc(var(--name) * 0.62), calc(30 * var(--u)));
+        line-height: 1.4;
+        text-wrap: balance;
+      }
+      .ball {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: calc(84 * var(--u));
+        height: calc(84 * var(--u));
+        margin: calc(-84 * var(--u)) 0 0 calc(-42 * var(--u));
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 36% 30%,
+          color-mix(in srgb, var(--accent-2), white 50%),
+          var(--accent-2) 52%,
+          color-mix(in srgb, var(--accent-2), black 30%)
+        );
+        transform-origin: 50% 100%;
+      }
+      .flag {
+        position: absolute;
+        width: calc(150 * var(--u));
+        overflow: visible;
+      }
+      /* Without the width for columns the steps lie on top of each other, and the ball comes down. */
+      @media (max-aspect-ratio: 6/5) {
+        .title {
+          width: 100%;
+        }
+        .step {
+          display: grid;
+          grid-template-columns: calc(var(--name) * 1.75) 1fr;
+          align-content: center;
+          padding-top: 0;
+        }
+        .step + .step {
+          background-image: linear-gradient(rgb(0 0 0 / 10%), transparent calc(60 * var(--u)));
+        }
+        .number {
+          grid-row: 1 / 3;
+          align-self: center;
+          font-size: calc(var(--name) * 2);
+        }
+        .name,
+        .note {
+          grid-column: 2;
+          margin: 0;
+        }
+        .name:last-child {
+          grid-row: 1 / 3;
+          align-self: center;
+        }
+        .flag {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="flag" id="flag" viewBox="0 0 150 190">
+      <path d="M10 190V8" stroke="var(--fg)" stroke-width="9" stroke-linecap="round" />
+      <path
+        id="cloth"
+        fill="var(--accent)"
+        d="M14 12C50 -6 80 34 132 14L112 54L132 94C80 114 50 74 14 92Z"
+      />
+    </svg>
+    <div id="stairs"></div>
+    <div class="ball" id="ball"></div>
+    <div class="k-stage">
+      <h2 class="k-title title" id="title"></h2>
+    </div>
+    <script type="module">
+      import {
+        scene,
+        timeline,
+        stagger,
+        springs,
+        fitText,
+        phrases,
+        sway,
+        leave,
+        progress,
+        mix,
+      } from "aq/kit";
+
+      const make = (name, parent, text = "") => {
+        const element = document.createElement("div");
+        element.className = name;
+        element.textContent = text;
+        parent.append(element);
+        return element;
+      };
+
+      scene(() => {
+        document.documentElement.dataset.theme = aq.param("theme");
+        title.textContent = aq.param("title");
+        fitText(title, { max: innerWidth < innerHeight ? 150 : 124, min: 60, lines: 2 });
+        // One step per line: its name, and after a comma what there is to say about it.
+        const steps = aq
+          .param("steps")
+          .split("\n")
+          .map((line) => line.split(/[,，]/).map((part) => part.trim()))
+          .filter(([name]) => name)
+          .slice(0, 6);
+        const n = steps.length;
+        if (n === 0) return;
+
+        // Where the steps are, in u.
+        const u = Math.min(innerWidth, innerHeight) / 1080;
+        const [W, H] = [innerWidth / u, innerHeight / u];
+        const isWide = W / H > 1.2;
+        const foot = H - (H > 1500 ? 380 : 84);
+        const top = (title.offsetTop + title.offsetHeight) / u + (H > 1500 ? 320 : 170);
+        const tall = Math.min(280, (foot - top) / n);
+        const rise = Math.min(170, 300 / Math.max(n - 1, 1));
+        const boxes = steps.map((_, i) =>
+          isWide
+            ? { x: (W / n) * i, y: 630 - rise * i, w: W / n + 1, h: 460 + rise * i }
+            : {
+                x: 92 * (n - 1 - i),
+                y: foot - tall * (n - i),
+                w: W,
+                h: tall + (i === n - 1 ? 400 : 1),
+              },
+        );
+        const size = isWide
+          ? Math.min(68, (W / n) * 0.145)
+          : Math.max(44, Math.min(84, tall * 0.31));
+        stairs.style.setProperty("--name", `${size * u}px`);
+        for (const [i, [name, ...note]] of steps.entries()) {
+          const { x, y, w, h } = boxes[i];
+          const step = make("step", stairs);
+          step.style.cssText = `left:${x * u}px;top:${y * u}px;width:${w * u}px;height:${h * u}px;
+            padding-bottom:${isWide ? 0 : (h - tall) * u}px;--pad:${Math.max(48, (isWide ? 96 : 84) - x) * u}px;
+            --tone:color-mix(in srgb, var(--fg) ${i * 2.5}%, var(--bg-2))`;
+          make("number", step, i + 1);
+          make("name", step, name);
+          if (note.length > 0) make("note", step, note.join("，"));
+        }
+
+        phrases(".name, .note");
+
+        // The steps share the clip: the ball is on step i at lands[i].
+        const first = Math.min(0.9, aq.duration * 0.2);
+        const pace = Math.min(3, Math.max(0.16, (aq.duration - first - 2.2) / Math.max(n - 1, 1)));
+        const lands = steps.map((_, i) => first + pace * i);
+        const hop = Math.min(0.55, pace * 0.9);
+        const spots = boxes.map(({ x, y, w }, i) => ({
+          x: x + (isWide ? w * (i === n - 1 ? 0.28 : 0.6) : 46),
+          y,
+        }));
+
+        const blocks = [...stairs.children];
+        const moves = timeline()
+          .add(title, { x: [-70, 0], opacity: [0, 1] }, 0)
+          .add(blocks, { y: ["100vh", "0vh"], duration: first, delay: stagger(first * 0.08) }, 0);
+        // A step lights up when the ball lands, and the last one stays in the accent.
+        for (const [i, block] of blocks.entries()) {
+          const [number, ...words] = block.children;
+          const isLast = i === n - 1;
+          moves
+            .add(block, { borderTopColor: "var(--accent)", duration: 0.2 }, lands[i])
+            .add(
+              number,
+              { color: isLast ? "var(--on-accent)" : "var(--accent)", duration: 0.2 },
+              lands[i],
+            )
+            .add(
+              words,
+              { y: [36, 0], opacity: [0, 1], duration: 0.6, delay: stagger(0.08) },
+              lands[i],
+            );
+          if (isLast) {
+            block.style.setProperty("color", "var(--on-accent)");
+            moves.add(block, { backgroundColor: "var(--accent)", duration: 0.25 }, lands[i]);
+          }
+        }
+
+        // The ball falls in, hops from step to step, and a little on the spot where it has to wait.
+        const way = [{ x: -80, y: spots[0].y + (isWide ? -200 : 60) }, ...spots];
+        aq.frame((seconds) => {
+          const on = lands.findLastIndex((at) => seconds >= at);
+          const [from, to = from] = [way[on + 1], way[on + 2]];
+          const since = seconds - (lands[on] ?? 0);
+          const leaves = (lands[on + 1] ?? Infinity) - hop;
+          let share = progress(seconds, leaves, hop);
+          let high = isWide ? 60 + rise * 0.4 : on < 0 ? 10 : 70;
+          let end = to;
+          const waits = since - 1 - 1.8 * Math.floor((since - 1) / 1.8);
+          if (share === 0 && on >= 0 && since > 1 && seconds - waits + 0.5 < leaves) {
+            [share, high, end] = [Math.min(waits / 0.5, 1), 44, from];
+          }
+          const x = mix(from.x, end.x, share);
+          const y = mix(from.y, end.y, share) - 4 * high * share * (1 - share);
+          const flat = on < 0 ? 0 : 0.3 * Math.exp(-9 * since) * Math.cos(24 * since);
+          ball.style.transform = `translate(${x * u}px, ${y * u}px) scale(${1 + flat * 0.7}, ${1 - flat})`;
+        });
+
+        // On the last step a flag goes up.
+        const { x, y, w } = boxes[n - 1];
+        flag.style.left = `${(x + w * 0.5) * u}px`;
+        flag.style.top = `${(y - 184) * u}px`;
+        moves.add(flag, { y: [200, 0], opacity: [0, 1], ease: springs.pop }, lands[n - 1]);
+        sway("#cloth", { rotate: 3, period: 2.4 });
+
+        leave(title, { x: -40, y: 0 });
+        leave([...blocks, ball, flag], { y: 700 });
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "条形图",
+  "group": "data",
+  "about": "Up to eight values as horizontal bars, one of them in the accent, thicker and with a large number. The others grow first; then that one does, and a line at its end goes along with it across all of them, so that one sees who is ahead of it and who is not. For who has more, and by how much.",
+  "duration": 6,
+  "cover": 4
+}
