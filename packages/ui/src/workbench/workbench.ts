@@ -208,7 +208,7 @@ import { AiPresence, clipMarksOn, isToolWorker, toolWorker } from "./ai-presence
 const ADDRESS_WAIT = "address\n";
 
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
-const CREATE_LAYOUT = "ai";
+const CREATE_LAYOUT = "create";
 const CREATE_OFFERED_KEY = "layout.createOffered";
 /** Files this large, together, are offered to go into a folder rather than into this browser. */
 const LARGE_IMPORT_BYTES = 200_000_000;
@@ -2259,10 +2259,7 @@ export class Workbench {
         actions: [
           {
             label: this.t("layout.offer.use"),
-            run: () => {
-              this.layout.switchLayout(CREATE_LAYOUT);
-              this.layout.resetLayout();
-            },
+            run: () => this.layout.switchLayout(CREATE_LAYOUT),
           },
         ],
       });

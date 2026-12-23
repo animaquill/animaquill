@@ -496,7 +496,9 @@ describe("people's own layouts", () => {
     await vi.runAllTimersAsync();
     expect(storedNow()).toMatchObject({
       current: id,
-      custom: [{ id, name: "My layout", base: "edit", design: { dock: arranged("mine") } }],
+      custom: [
+        { id, name: "My layout", base: "edit", design: { dock: arranged("mine"), panels: READY } },
+      ],
     });
     expect(storedNow().states[id]?.dock).toEqual(arranged("mine"));
     expect(storedNow().states["edit"]?.dock).toEqual(arranged("mine"));
@@ -783,5 +785,33 @@ describe("opening a panel", () => {
     expect(fresh.layout.hadLayouts).toBe(false);
     const known = await opened({ version: 3, current: "edit", custom: [], states: {} });
     expect(known.layout.hadLayouts).toBe(true);
+  });
+
+  it("keeps how people arranged a layout that is not there any more, as one of their own", async () => {
+    const mine = {
+      id: "mine",
+      name: "我的",
+      base: "ai",
+      design: { dock: arranged("mine"), panels: READY },
+    };
+    const { layout, dock, storedNow } = await opened(
+      saved("ai", { ai: arranged("their AI"), edit: arranged("edit") }, [mine]),
+    );
+    expect(layout.getSnapshot().layout).toBe("ai");
+    expect(dock.state).toEqual(arranged("their AI"));
+    const named = layout
+      .getSnapshot()
+      .layouts.map(({ id, title }) => [id, title(((key: string) => key) as never)]);
+    expect(named).toContainEqual(["ai", "AI"]);
+    // The first of the presets is as it comes, and going to it takes nothing from the old one.
+    layout.switchLayout("edit");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(storedNow().states["ai"]?.dock).toEqual(arranged("their AI"));
+    expect(storedNow().custom.map(({ id, base }) => [id, base])).toEqual([
+      ["mine", "edit"],
+      ["ai", "edit"],
+    ]);
+    layout.switchLayout("ai");
+    expect(dock.state).toEqual(arranged("their AI"));
   });
 });

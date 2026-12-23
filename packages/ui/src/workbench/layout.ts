@@ -146,6 +146,11 @@ const FORMAT_VERSION = 3;
  */
 const RETIRED_VERSIONS: readonly unknown[] = [1, 2];
 const RETIRED = Symbol("retired");
+/**
+ * A layout that came with the editor once and does not any more. How people arranged it stays with
+ * them, as a layout of their own.
+ */
+const RETIRED_PRESET = { id: "ai", name: "AI" } as const;
 const SAVE_DELAY_MS = 500;
 /** Long enough for any name worth giving, short enough for a menu. */
 export const LAYOUT_NAME_MAX = 40;
@@ -526,8 +531,21 @@ export class LayoutController {
 
   #take(saved: SavedLayouts): void {
     this.#saved = saved;
+    this.#keepRetired(saved);
     this.#choices = this.#listChoices();
     if (!this.#find(saved.current)) saved.current = this.#first.id;
+  }
+
+  /** See `RETIRED_PRESET`. */
+  #keepRetired(saved: SavedLayouts): void {
+    const { id, name } = RETIRED_PRESET;
+    if (this.#presets.some((preset) => preset.id === id)) return;
+    const base = this.#first.id;
+    // Those made from it get the panels that come later as the first preset has them.
+    saved.custom = saved.custom.map((each) => (each.base === id ? { ...each, base } : each));
+    const design = saved.states[id];
+    if (design && !saved.custom.some((each) => each.id === id))
+      saved.custom = [...saved.custom, { id, name, base, design }];
   }
 
   /** A window stays in its layout through a reload. A new one starts where people left off. */

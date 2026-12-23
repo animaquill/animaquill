@@ -24,8 +24,7 @@ const right = tabs("right");
  */
 export const layouts: readonly LayoutPreset[] = [
   {
-    // Named for AI alone once: people's arrangements of it are kept by this id.
-    id: "ai",
+    id: "create",
     title: (t) => t("layout.create"),
     // The chat has the whole right side, and nothing goes in front of it. What people pick from and
     // what they set about it take turns on the left, see `followSelection`.
