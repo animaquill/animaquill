@@ -122,5 +122,6 @@ export function registerKeyframeActions(
     id: "keyframes.toggleRecording",
     title: (t) => t("keyframes.command", { action: t("keyframes.action.toggleRecording") }),
     run: () => properties.toggleRecording(),
+    enabled: hasTimeline,
   });
 }

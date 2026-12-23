@@ -201,7 +201,53 @@ test.describe("the start page", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
+    // Nothing of the bar is cut off or needs scrolling to.
+    for (const button of await sidebar(page).getByRole("button").all()) {
+      if (!(await button.isVisible())) continue;
+      const box = await button.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= 390, await button.innerText()).toBe(true);
+    }
     await shot(page, "14-narrow");
+    // Neither with many groups, one with a long name.
+    for (const name of [
+      "片头",
+      "课程",
+      "一个名字特别特别长的分组用来看会不会超出窗口的右边",
+      "广告",
+    ]) {
+      await sidebar(page).getByRole("button", { name: "新建分组" }).click();
+      await sidebar(page).getByRole("textbox").fill(name);
+      await sidebar(page).getByRole("textbox").press("Enter");
+      const made = sidebar(page).getByRole("button", { name }).first();
+      const box = await made.boundingBox();
+      expect(box && box.x + box.width <= 390, name).toBe(true);
+    }
+    expect(await sidebar(page).evaluate((nav) => nav.scrollWidth <= nav.clientWidth)).toBe(true);
+    await shot(page, "14-narrow-groups");
+  });
+
+  test("takes the addresses of before 1.0, and writes them as they are now", async ({ page }) => {
+    await createProject(page, "年会开场");
+    const now = new URL(page.url()).pathname;
+    expect(now).toMatch(/^\/p\/[^/]+$/);
+    const id = now.slice("/p/".length);
+    for (const old of [`/offline/${id}`, `/offline/p/${id}`]) {
+      await page.goto(old);
+      await expect(tab(page, "preview")).toBeVisible();
+      expect(new URL(page.url()).pathname, old).toBe(now);
+    }
+    for (const old of ["/offline", "/offline?open=nothing-here", "/offline/nothing-here"]) {
+      await page.goto(old);
+      await expect(projectCard(page, "年会开场")).toBeVisible();
+      await expect(page, old).toHaveURL((url) => url.pathname === "/" && url.search === "");
+    }
+  });
+
+  test("has nothing of the timeline in its command palette", async ({ page }) => {
+    await page.keyboard.press("Control+Shift+P");
+    const palette = page.getByRole("dialog", { name: "命令面板" });
+    await palette.getByRole("combobox").fill("关键帧");
+    await expect(palette.getByText("自动关键帧")).toHaveCount(0);
   });
 });
 

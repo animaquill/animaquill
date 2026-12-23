@@ -76,6 +76,12 @@ test.describe("the project properties of a project folder", () => {
       await expect(props(page).getByRole("heading", { name: group, level: 2 })).toBeVisible();
       await shot(page, `B${index + 1}-${group}`);
     }
+    // One line for the folder, with how it is saved.
+    const stored = props(page).locator("[data-property]");
+    await expect(stored.first()).toHaveText(
+      /^文件夹 .+改动直接写进这个文件夹。浏览器只记得文件夹的名字，不知道完整路径。(已保存|正在保存)$/,
+    );
+    await expect(stored).toHaveCount(2);
     await page.keyboard.press("Escape");
     await expect(props(page)).toBeHidden();
     // Where they were last, from each way in.

@@ -25,7 +25,6 @@ export interface SettingItem {
  * of their own (AI models, model packs) have theirs here too, so that searching finds them.
  */
 export const SETTING_ITEMS: readonly SettingItem[] = [
-  { id: "general.language", group: "general" },
   { id: "general.theme", group: "general" },
   { id: "general.fontSize", group: "general" },
   { id: "editing.trial", group: "editing" },

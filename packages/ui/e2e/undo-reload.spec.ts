@@ -137,7 +137,7 @@ test("the undo logs show in the settings, and go", async ({ page }) => {
     .getByRole("dialog", { name: "清除撤销记录？" })
     .getByRole("button", { name: "清除" })
     .click();
-  await expect(line).toHaveCount(0);
+  await expect(line).toHaveText("撤销记录：还没有");
   await closeSettings(page);
   await reload(page);
   await expect(card(page).getByRole("button", { name: /撤销这一轮|重做这一轮/ })).toHaveCount(0);

@@ -237,13 +237,9 @@ test("each group has only what is a setting, and words only where they are neede
       .locator("[data-setting]")
       .evaluateAll((all) => all.map((each) => each.getAttribute("data-setting")));
   };
-  expect(await rows("常规", "settings-general")).toEqual([
-    "general.language",
-    "general.theme",
-    "general.fontSize",
-  ]);
+  expect(await rows("常规", "settings-general")).toEqual(["general.theme", "general.fontSize"]);
   const general = settingsOf(page).getByTestId("settings-general");
-  await expect(general).toHaveText(/^常规语言简体中文颜色主题跟随系统浅色深色界面字号小标准大$/);
+  await expect(general).toHaveText(/^常规颜色主题跟随系统浅色深色界面字号小标准大$/);
   expect(await rows("编辑", "settings-editing")).toEqual([
     "editing.trial",
     "editing.removeEmptyTracks",
@@ -267,9 +263,16 @@ test("each group has only what is a setting, and words only where they are neede
   // What is kept here, in a line each; nothing that needs reading to be understood.
   await goToSettingsGroup(page, "存储和数据");
   const storage = settingsOf(page).getByTestId("settings-storage");
-  // None of either here: no line for them.
-  await expect(storage.getByTestId("ai-keys-where")).toHaveCount(0);
-  await expect(storage.getByTestId("settings-chats")).toHaveCount(0);
+  // None of any here yet: they say so, with nothing to take away.
+  await expect(storage.getByTestId("ai-keys-where")).toHaveText("AI 服务的 key：还没有");
+  await expect(storage.getByTestId("settings-chats")).toHaveText("AI 对话：还没有");
+  await expect(storage.getByTestId("settings-undo")).toHaveText("撤销记录：还没有");
+  for (const id of ["storage.keys", "storage.chats", "storage.undo"])
+    await expect(storage.locator(`[data-setting="${id}"]`).getByRole("button"), id).toBeDisabled();
+  await expect(storage.locator('[data-setting="storage.usage"]')).toContainText(
+    "命令面板和资源浏览里记下的最近用过的东西。",
+  );
+  await page.screenshot({ path: test.info().outputPath("storage-empty.png") });
   await expect(storage).not.toContainText(/长期保存|不会清除|空间紧张|只存在这个浏览器里/);
   // The timeline keeps its own switches, as ever.
   await closeSettings(page);

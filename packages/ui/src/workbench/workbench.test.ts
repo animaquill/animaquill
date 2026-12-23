@@ -1763,6 +1763,8 @@ describe("default keys of everything there is", () => {
     const { workbench } = setup();
     const action = workbench.actions.get("keyframes.toggleRecording");
     expect(action).toBeDefined();
+    // Nothing to record on the start page: the palette leaves it out there.
+    expect(action?.enabled?.()).toBe(false);
     expect(action?.keys).toBeUndefined();
     action?.run();
     expect(workbench.properties.getRecording()).toBe(true);

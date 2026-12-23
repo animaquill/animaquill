@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { FONT_SIZES, THEME_CHOICES } from "../workbench/appearance.ts";
 
-import { Button, Choice, GroupPage, Segmented, SettingRow, Toggle } from "./parts.tsx";
+import { Button, GroupPage, Segmented, SettingRow, Toggle } from "./parts.tsx";
 import { clearChats, usageOfChats, type ChatsUsage } from "./storage.ts";
 import styles from "./Settings.module.css";
 
@@ -23,14 +23,6 @@ export function GeneralGroup() {
   const { theme, fontSize } = useSyncExternalStore(appearance.subscribe, appearance.getSnapshot);
   return (
     <GroupPage title={t("settings.groups.general")}>
-      <SettingRow id="general.language">
-        <Choice
-          label={t("settings.items.general.language.name")}
-          value="zh-CN"
-          options={[{ value: "zh-CN", label: "简体中文" }]}
-          onChange={() => {}}
-        />
-      </SettingRow>
       <SettingRow id="general.theme">
         <Segmented
           label={t("settings.items.general.theme.name")}
@@ -391,23 +383,23 @@ function KeysRow() {
     });
     if (sure) await ai.removeAllKeys();
   };
-  // None kept: nothing to say, nothing to take away.
-  if (snapshot.keyed.size === 0) return null;
+  const none = snapshot.keyed.size === 0;
   return (
     <SettingRow
       id="storage.keys"
       name={
         <span data-testid="ai-keys-where" data-where={snapshot.keysWhere}>
-          {t("settings.keys.line", { count: snapshot.keyed.size })}
+          {none ? t("settings.keys.none") : t("settings.keys.line", { count: snapshot.keyed.size })}
         </span>
       }
       below={
+        !none &&
         snapshot.keysWhere === undefined && (
           <span className={styles.status}>{t("ai.keysNowhere")}</span>
         )
       }
     >
-      <Button danger disabled={snapshot.keyed.size === 0} onClick={() => void removeAll()}>
+      <Button danger disabled={none} onClick={() => void removeAll()}>
         {t("settings.keys.removeAll")}
       </Button>
     </SettingRow>
@@ -457,9 +449,8 @@ function ChatsRow() {
     }
   };
 
-  // None here, or not read yet: nothing to say.
-  if (usage === undefined || (usage !== "failed" && usage.count === 0 && usage.images.count === 0))
-    return null;
+  // Not read yet: nothing to say.
+  if (usage === undefined) return null;
   return (
     <SettingRow
       id="storage.chats"
@@ -467,9 +458,11 @@ function ChatsRow() {
         <span data-testid="settings-chats">
           {usage === "failed"
             ? t("settings.chats.failed")
-            : t("settings.chats.line", {
-                size: formatBytes(t, usage.bytes + usage.images.bytes),
-              })}
+            : usage.count === 0 && usage.images.count === 0
+              ? t("settings.chats.none")
+              : t("settings.chats.line", {
+                  size: formatBytes(t, usage.bytes + usage.images.bytes),
+                })}
         </span>
       }
     >
@@ -520,8 +513,8 @@ function UndoRow() {
     }
   };
 
-  // None kept, or not read yet: nothing to say.
-  if (usage === undefined || (usage !== "failed" && usage.projects === 0)) return null;
+  // Not read yet: nothing to say.
+  if (usage === undefined) return null;
   return (
     <SettingRow
       id="storage.undo"
@@ -529,14 +522,20 @@ function UndoRow() {
         <span data-testid="settings-undo">
           {usage === "failed"
             ? t("settings.undo.failed")
-            : t("settings.undo.line", {
-                projects: usage.projects,
-                size: formatBytes(t, usage.bytes),
-              })}
+            : usage.projects === 0
+              ? t("settings.undo.none")
+              : t("settings.undo.line", {
+                  projects: usage.projects,
+                  size: formatBytes(t, usage.bytes),
+                })}
         </span>
       }
     >
-      <Button danger disabled={busy || usage === "failed"} onClick={() => void clear()}>
+      <Button
+        danger
+        disabled={busy || usage === "failed" || usage.projects === 0}
+        onClick={() => void clear()}
+      >
         {t("settings.undo.clear")}
       </Button>
     </SettingRow>

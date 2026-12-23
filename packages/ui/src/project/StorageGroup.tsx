@@ -38,8 +38,8 @@ export function StorageGroup() {
       {folder === undefined ? (
         <Row
           id="storedAs"
-          name={t("projectProps.storage.kind.browser")}
-          help={t("projectProps.storage.kindHelp.browser")}
+          name={t("projectProps.storage.browser")}
+          help={t("projectProps.storage.browserHelp")}
         >
           <Small onClick={() => void workbench.exportProject()}>
             {t("saveStatus.browserOnly.saveCopy")}
@@ -49,11 +49,6 @@ export function StorageGroup() {
         <>
           <Row
             id="storedAs"
-            name={t("projectProps.storage.kind.folder")}
-            help={t("projectProps.storage.kindHelp.folder")}
-          />
-          <Row
-            id="folder"
             name={t("projectProps.storage.folder", { name: folder })}
             help={t("projectProps.storage.folderHelp")}
           >

@@ -799,10 +799,6 @@
     },
     "items": {
       "general": {
-        "language": {
-          "name": "语言",
-          "keywords": "language 中文 英文 界面语言 i18n"
-        },
         "theme": {
           "name": "颜色主题",
           "keywords": "theme 外观 配色 深色 浅色 暗色 亮色 夜间 黑色 白色 dark light 跟随系统"
@@ -956,6 +952,7 @@
         },
         "usage": {
           "name": "使用记录",
+          "help": "命令面板和资源浏览里记下的最近用过的东西。",
           "keywords": "history recent 最近 使用记录 清除 命令面板"
         }
       },
@@ -1020,10 +1017,12 @@
     },
     "keys": {
       "line": "AI 服务的 key：{{count}} 个",
+      "none": "AI 服务的 key：还没有",
       "removeAll": "删除全部"
     },
     "chats": {
       "line": "AI 对话：占 {{size}}",
+      "none": "AI 对话：还没有",
       "failed": "AI 对话：没读到占多大",
       "clear": "清除",
       "clearTitle": "清除所有项目的对话？",
@@ -1034,6 +1033,7 @@
     },
     "undo": {
       "line": "撤销记录：{{projects}} 个项目，{{size}}",
+      "none": "撤销记录：还没有",
       "failed": "撤销记录：没读到占多大",
       "clear": "清除",
       "clearTitle": "清除撤销记录？",
@@ -3060,8 +3060,6 @@
     "on": "启用{{name}}",
     "remove": "删除{{name}}",
     "reorder": "拖动来调整{{name}}的顺序，或者用上下方向键",
-    "moveUp": "上移",
-    "moveDown": "下移",
     "missing": "这一版的编辑器不认识这个效果，预览里跳过它，导出会停在这里。",
     "noGraphics": "这个浏览器没有打开图形加速，预览里跳过它，导出会停在这里。",
     "off": "已关闭",
@@ -3069,7 +3067,6 @@
     "range": "生效时间",
     "start": "开始",
     "end": "结束",
-    "rangeHint": "从片段开头算，写成 0:01/00 这样，也可以写秒数。留空是从片段开头或到片段结尾。",
     "rangeInvalid": "开始要在结束之前，并且都在片段之内",
     "nowhere": "生效时间是空的，这个效果不生效",
     "noTable": "没有选",
@@ -4926,7 +4923,7 @@
       "formatVersion": "格式版本",
       "formatVersionValue": "{{version}}（这一版编辑器用 {{current}}）",
       "updated": "最后修改",
-      "nameHelpFolder": "只改项目里的名字，本地文件夹名（{{folder}}）不跟着改。"
+      "nameHelpFolder": "只改项目里的名字，文件夹名（{{folder}}）不跟着改。"
     },
     "tags": {
       "none": "还没有标签",
@@ -5082,16 +5079,10 @@
       "noFont": "没有指定"
     },
     "storage": {
-      "kind": {
-        "folder": "文件夹",
-        "browser": "只在这个浏览器里"
-      },
-      "kindHelp": {
-        "folder": "项目就是电脑上的一个文件夹，改动直接写进去。",
-        "browser": "项目只存在这个浏览器里，清理浏览器数据时会丢。记得经常另存一份。"
-      },
-      "folder": "本地文件夹 {{name}}",
-      "folderHelp": "浏览器只记得文件夹的名字，不知道完整路径。",
+      "browser": "只在这个浏览器里",
+      "browserHelp": "项目只存在这个浏览器里，清理浏览器数据时会丢。记得经常另存一份。",
+      "folder": "文件夹 {{name}}",
+      "folderHelp": "改动直接写进这个文件夹。浏览器只记得文件夹的名字，不知道完整路径。",
       "save": {
         "saved": "已保存",
         "saving": "正在保存",

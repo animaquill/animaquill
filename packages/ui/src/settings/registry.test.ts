@@ -53,6 +53,7 @@ describe("the list", () => {
   it("has none of what is not a setting: what is changed while editing, or not made yet", () => {
     const ids = SETTING_ITEMS.map(({ id }) => id as string);
     for (const gone of [
+      "general.language",
       "general.input",
       "general.layout",
       "editing.snapping",
@@ -69,19 +70,14 @@ describe("the list", () => {
       const [group, name] = id.split(".") as [string, string];
       return texts[group]?.[name]?.help !== undefined;
     }).map(({ id }) => id);
-    for (const id of [
-      "general.language",
-      "general.theme",
-      "general.fontSize",
-      "storage.persist",
-      "storage.keys",
-    ])
+    for (const id of ["general.theme", "general.fontSize", "storage.persist", "storage.keys"])
       expect(said, id).not.toContain(id);
     for (const id of [
       "editing.trial",
       "editing.removeEmptyTracks",
       "playback.proxyOffer",
       "export.hardware",
+      "storage.usage",
     ])
       expect(said, id).toContain(id);
   });
