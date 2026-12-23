@@ -85,15 +85,21 @@ test.describe("the layouts that come with the editor", () => {
     await expect(group(page, "timeline").locator('[data-tab="keyframes"]')).toBeAttached();
   });
 
-  test("AI: all the way down the right, as icons", async ({ page }) => {
-    await chooseLayout(page, "AI");
+  test("creating: the chat alone all the way down the right, assets and properties on the left", async ({
+    page,
+  }) => {
+    await chooseLayout(page, "创作");
     const dock = await box(page.locator(".dv-dockview"));
-    const right = await box(group(page, "properties"));
+    const right = await box(group(page, "chat"));
     expect(right.y).toBeLessThan(dock.y + 2);
     expect(right.height).toBeGreaterThan(dock.height - 2);
     expect(right.x + right.width).toBeGreaterThan(dock.x + dock.width - 2);
-    await page.mouse.move(dock.x + 300, dock.y + 300);
-    await expect.poll(async () => (await box(tab(page, "properties"))).width).toBeLessThan(50);
+    expect(right.width).toBeGreaterThanOrEqual(340);
+    await expect(group(page, "chat").locator("[data-tab]")).toHaveCount(1);
+    await expect(group(page, "assets").locator('[data-tab="properties"]')).toBeAttached();
+    const timeline = await box(group(page, "timeline"));
+    expect(timeline.x).toBeLessThan(dock.x + 2);
+    expect(timeline.x + timeline.width).toBeLessThanOrEqual(right.x + 3);
     await expect(group(page, "timeline").locator('[data-tab="keyframes"]')).toBeVisible();
   });
 });
@@ -123,8 +129,8 @@ test.describe("layouts of one's own", () => {
     const dialog = page.getByRole("dialog", { name: "删除布局“讲解视频”？" });
     await expect(dialog.getByRole("button", { name: "取消" })).toBeFocused();
     await dialog.getByRole("button", { name: "删除" }).click();
-    await expect(layoutMenu(page, "剪辑")).toBeVisible();
-    await layoutMenu(page, "剪辑").click();
+    await expect(layoutMenu(page, "创作")).toBeVisible();
+    await layoutMenu(page, "创作").click();
     await expect(page.getByRole("menuitemradio", { name: "讲解视频" })).toHaveCount(0);
   });
 
@@ -140,10 +146,10 @@ test.describe("layouts of one's own", () => {
     await layoutMenu(page, "我的").click();
     const names = await page.getByRole("menuitemradio").allTextContents();
     expect(names.map((name) => name.replace(/Alt.*$/, ""))).toEqual([
+      "创作",
       "剪辑",
       "动画",
       "音频",
-      "AI",
       "我的",
     ]);
     await expect(page.getByRole("menuitemradio", { name: /^我的/ })).toHaveAttribute(
@@ -156,11 +162,11 @@ test.describe("layouts of one's own", () => {
 
   test("switch with Alt+Shift and their number, and the palette finds them", async ({ page }) => {
     await saveAs(page, "剪辑", "调色专用");
-    await page.keyboard.press("Alt+Shift+Digit2");
+    await page.keyboard.press("Alt+Shift+Digit3");
     await expect(layoutMenu(page, "动画")).toBeVisible();
     await page.keyboard.press("Alt+Shift+Digit5");
     await expect(layoutMenu(page, "调色专用")).toBeVisible();
-    await page.keyboard.press("Alt+Shift+Digit1");
+    await page.keyboard.press("Alt+Shift+Digit2");
     await expect(layoutMenu(page, "剪辑")).toBeVisible();
 
     await page.keyboard.press("Control+Shift+KeyP");
@@ -180,7 +186,7 @@ test.describe("layouts of one's own", () => {
         element.dataset["marker"] = "kept";
       });
     }
-    // Audio and AI have no code, so that one has to start again there.
+    // “创作” and “音频” have no code, so that one has to start again there.
     for (const name of ["动画", "我的", "剪辑"]) await chooseLayout(page, name);
     await chooseLayout(page, "动画");
     for (const type of ["preview", "code"]) {
@@ -207,7 +213,7 @@ test.describe("layouts of one's own", () => {
     // The other window goes back to the first preset when its layout is deleted.
     await fromLayoutMenu(page, "改了名的", "删除");
     await page.getByRole("dialog").getByRole("button", { name: "删除" }).click();
-    await expect(layoutMenu(other, "剪辑")).toBeVisible();
+    await expect(layoutMenu(other, "创作")).toBeVisible();
     await expect(tab(other, "preview")).toBeVisible();
 
     // And does not bring it back with its next change.
@@ -225,6 +231,7 @@ test("the workspaces of before are dropped without a word", async ({ page }) => 
   }, LAYOUT_KEY);
   await page.reload();
   await expect(tab(page, "preview")).toBeVisible();
+  // The window itself still knows which one it was in.
   await expect(layoutMenu(page, "剪辑")).toBeVisible();
   await page.waitForTimeout(300);
   await expect(page.getByText("上次的布局无法恢复，已换成默认布局。")).toHaveCount(0);

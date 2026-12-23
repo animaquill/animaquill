@@ -2,14 +2,17 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "./support.ts";
 
 /**
- * The start page, "作品墙", as tests go through it: a side bar of views and groups, and on the right
- * the cards of the projects of the view.
+ * The start page as tests go through it: the box people say in what video they want, the other ways
+ * to begin, and where there are projects, their views and groups over the cards of the view.
  */
 
-/** The side bar. */
+/** Where people say what video they want. */
+export const askBox = (page: Page) => page.getByTestId("start-ask");
+
+/** The views and groups, where there are projects. */
 export const sidebar = (page: Page) => page.getByRole("navigation", { name: "项目分类" });
 
-/** Goes to a view of the side bar: "最近打开", "全部项目", "收藏", or a group by its name. */
+/** Goes to a view: "最近打开", "全部项目", "收藏", or a group by its name. */
 export async function showView(page: Page, name: string) {
   const item = sidebar(page).getByRole("button", { name: new RegExp(`^${name}\\s*\\d*$`) });
   await item.click();
@@ -45,7 +48,7 @@ export const statusOf = (page: Page, name: string) =>
 
 /** The start page is there, without a single project on it. */
 export async function noProjects(page: Page) {
-  await expect(sidebar(page)).toBeVisible();
+  await expect(askBox(page)).toBeVisible();
   await expect(page.getByRole("main").locator("li[data-project]")).toHaveCount(0);
 }
 

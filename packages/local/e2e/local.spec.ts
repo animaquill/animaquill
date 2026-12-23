@@ -114,7 +114,7 @@ test.describe("the editor on this computer", () => {
       offscreen: "function",
       encoder: "function",
     });
-    await expect(page.getByRole("button", { name: "新建项目", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "空白项目", exact: true })).toBeVisible();
   });
 
   test("keeps a file dropped on it before the editor is there from taking the page away", async ({
@@ -177,7 +177,7 @@ test.describe("the editor on this computer", () => {
     const { port } = new URL(page.url());
     await page.goto(`http://localhost:${port}/`);
     expect(page.url()).toBe(`http://animaquill.localhost:${port}/`);
-    await expect(page.getByRole("button", { name: "新建项目", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "空白项目", exact: true })).toBeVisible();
   });
 
   test("opens in the browser people use, the address one argument and no shell", () => {

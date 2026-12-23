@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cardMenu, noProjects, projectCard, sidebar } from "./start-support.ts";
+import { askBox, cardMenu, noProjects, projectCard, sidebar } from "./start-support.ts";
 import { content, createProject, expect, layoutMenu, waitSaved, tab, test } from "./support.ts";
 
 const statusName = (page: Page, name: string) =>
@@ -47,9 +47,11 @@ test.describe("without a project", () => {
   });
 
   test("says where projects are kept, in a browser that cannot write folders", async ({ page }) => {
-    await expect(page.getByRole("button", { name: /^新建项目/ }).last()).toContainText(
-      "项目存在这个浏览器里",
-    );
+    // There is no folder to open, only one to bring in.
+    await expect(page.getByRole("button", { name: "导入项目文件夹" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^打开文件夹/ })).toHaveCount(0);
+    await createProject(page);
+    await expect(page.getByTestId("keep-status")).toContainText("只在浏览器里");
   });
 
   test("offers only what makes sense", async ({ page }) => {
@@ -66,7 +68,7 @@ test.describe("without a project", () => {
   test("does nothing on shortcuts that need a project", async ({ page }) => {
     await page.keyboard.press("Alt+Shift+Digit2");
     await page.keyboard.press("Control+KeyZ");
-    await expect(sidebar(page)).toBeVisible();
+    await expect(askBox(page)).toBeVisible();
   });
 
   test("says so when the address names a project that is not there", async ({ page }) => {
@@ -85,11 +87,11 @@ test.describe("without a project", () => {
     await createProject(page, "我的第一个项目");
     await expect(statusName(page, "我的第一个项目")).toBeVisible();
     await expect(page).toHaveTitle("我的第一个项目 - AnimaQuill");
-    await expect(sidebar(page)).toHaveCount(0);
+    await expect(askBox(page)).toHaveCount(0);
   });
 
   test("suggests a name, and needs one", async ({ page }) => {
-    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("button", { name: "空白项目" }).click();
     const input = page.getByRole("textbox", { name: "项目名称" });
     await expect(input).toHaveValue("未命名项目");
     await expect(input).toBeFocused();
@@ -100,14 +102,14 @@ test.describe("without a project", () => {
   });
 
   test("can cancel creating a project", async ({ page }) => {
-    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("button", { name: "空白项目" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await noProjects(page);
   });
 
   test("leaves Enter to the input method during composition", async ({ page }) => {
-    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("button", { name: "空白项目" }).click();
     const input = page.getByRole("textbox", { name: "项目名称" });
     await input.evaluate((element) => {
       element.dispatchEvent(

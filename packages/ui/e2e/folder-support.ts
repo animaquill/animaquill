@@ -73,6 +73,8 @@ export const installChosen = (page: Page) =>
   page.addInitScript(() => {
     window.chosenFolder = "选的";
     const choose = async () => {
+      // People thought better of it.
+      if (window.chosenFolder === "") throw new DOMException("Not now", "AbortError");
       let folder = await navigator.storage.getDirectory();
       for (const part of window.chosenFolder.split("/")) {
         folder = await folder.getDirectoryHandle(part, { create: true });

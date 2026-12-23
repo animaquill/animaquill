@@ -172,7 +172,7 @@ test.describe("command palette", () => {
   test("shows the shortcut of a command", async ({ page }) => {
     await openPalette(page);
     await input(page).fill("切换布局：音频");
-    await expect(active(page).locator("kbd")).toHaveText("Alt+Shift+3");
+    await expect(active(page).locator("kbd")).toHaveText("Alt+Shift+4");
   });
 
   test("leaves Enter and Esc to the input method during composition", async ({ page }) => {
@@ -215,9 +215,9 @@ test.describe("command palette", () => {
 
 test.describe("shortcuts", () => {
   test("switch layouts and open panels", async ({ page }) => {
-    await page.keyboard.press("Alt+Shift+Digit2");
+    await page.keyboard.press("Alt+Shift+Digit3");
     await expect(layoutMenu(page, "动画")).toBeVisible();
-    await page.keyboard.press("Alt+Shift+Digit1");
+    await page.keyboard.press("Alt+Shift+Digit2");
     await expect(layoutMenu(page, "剪辑")).toBeVisible();
     await page.keyboard.press("Control+Shift+KeyE");
     await expect(content(page, "files")).toBeVisible();
@@ -232,8 +232,8 @@ test.describe("shortcuts", () => {
   test("appear in the layout menu", async ({ page }) => {
     await layoutMenu(page, "剪辑").click();
     const item = page.getByRole("menu").getByRole("menuitemradio", { name: "动画" });
-    await expect(item).toContainText("Alt+Shift+2");
-    await expect(item).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+2");
+    await expect(item).toContainText("Alt+Shift+3");
+    await expect(item).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+3");
   });
 
   test("a key can be added and works at once", async ({ page }) => {
@@ -270,7 +270,7 @@ test.describe("shortcuts", () => {
     await page.keyboard.type("h");
     await expect(input(page)).toHaveValue("h");
     await expect(layoutMenu(page, "剪辑")).toBeVisible();
-    await page.keyboard.press("Alt+Shift+Digit3");
+    await page.keyboard.press("Alt+Shift+Digit4");
     await expect(layoutMenu(page, "音频")).toBeVisible();
   });
 
@@ -318,11 +318,11 @@ test.describe("shortcuts", () => {
     const id = "layout.switch.animate";
     await startRecording(page, id);
     await page.keyboard.press("Alt+Shift+Digit1");
-    const warning = row(page, id).getByText("Alt+Shift+1 已被“切换布局：剪辑”使用。");
+    const warning = row(page, id).getByText("Alt+Shift+1 已被“切换布局：创作”使用。");
     await expect(warning).toBeVisible();
     await row(page, id).getByRole("button", { name: "取消" }).click();
     await expect(warning).toHaveCount(0);
-    await expect(row(page, "layout.switch.edit").locator("kbd")).toHaveText("Alt+Shift+1");
+    await expect(row(page, "layout.switch.ai").locator("kbd")).toHaveText("Alt+Shift+1");
   });
 
   test("a key in use moves over when confirmed", async ({ page }) => {
@@ -331,7 +331,7 @@ test.describe("shortcuts", () => {
     await startRecording(page, id);
     await page.keyboard.press("Alt+Shift+Digit1");
     await row(page, id).getByRole("button", { name: "改用到这里" }).click();
-    await expect(row(page, "layout.switch.edit").getByText("未设置")).toBeVisible();
+    await expect(row(page, "layout.switch.ai").getByText("未设置")).toBeVisible();
     await closeShortcuts(page);
     await page.keyboard.press("Alt+Shift+Digit1");
     await expect(layoutMenu(page, "动画")).toBeVisible();
@@ -344,7 +344,7 @@ test.describe("shortcuts", () => {
     await page.keyboard.press("Alt+Shift+Digit1");
     await expect(row(page, id).getByRole("button", { name: "改用到这里" })).toBeVisible();
     await page.keyboard.press("Enter");
-    await expect(row(page, "layout.switch.edit").getByText("未设置")).toBeVisible();
+    await expect(row(page, "layout.switch.ai").getByText("未设置")).toBeVisible();
   });
 
   test("the keys of keyboard navigation are refused", async ({ page }) => {
@@ -360,10 +360,10 @@ test.describe("shortcuts", () => {
   test("a key can be removed and the default restored", async ({ page }) => {
     await openShortcuts(page);
     const id = "layout.switch.edit";
-    await row(page, id).getByRole("button", { name: "删除快捷键 Alt+Shift+1" }).click();
+    await row(page, id).getByRole("button", { name: "删除快捷键 Alt+Shift+2" }).click();
     await expect(row(page, id).getByText("未设置")).toBeVisible();
     await row(page, id).getByRole("button", { name: "恢复默认" }).click();
-    await expect(row(page, id).locator("kbd")).toHaveText("Alt+Shift+1");
+    await expect(row(page, id).locator("kbd")).toHaveText("Alt+Shift+2");
     await expect(row(page, id).getByRole("button", { name: "恢复默认" })).toHaveCount(0);
   });
 
@@ -371,13 +371,13 @@ test.describe("shortcuts", () => {
     await openShortcuts(page);
     const resetAll = page.getByRole("button", { name: "全部恢复默认" });
     await expect(resetAll).toBeDisabled();
-    await row(page, "layout.switch.edit")
+    await row(page, "layout.switch.ai")
       .getByRole("button", { name: /^删除快捷键/ })
       .click();
     await startRecording(page, "view.open.timeline");
     await page.keyboard.press("KeyH");
     await resetAll.click();
-    await expect(row(page, "layout.switch.edit").locator("kbd")).toHaveText("Alt+Shift+1");
+    await expect(row(page, "layout.switch.ai").locator("kbd")).toHaveText("Alt+Shift+1");
     await expect(row(page, "view.open.timeline").getByText("未设置")).toBeVisible();
     await expect(resetAll).toBeDisabled();
   });
@@ -400,14 +400,14 @@ test.describe("shortcuts", () => {
     await page.reload();
     await expect(tab(page, "preview")).toBeVisible();
     await expect(page.getByText("快捷键设置无法读取，已恢复默认。")).toBeVisible();
-    await page.keyboard.press("Alt+Shift+Digit2");
+    await page.keyboard.press("Alt+Shift+Digit3");
     await expect(layoutMenu(page, "动画")).toBeVisible();
   });
 
   test("the list can be searched by name and by key", async ({ page }) => {
     await openShortcuts(page);
     const search = page.getByLabel("搜索命令或快捷键");
-    await search.fill("alt+shift+2");
+    await search.fill("alt+shift+3");
     await expect(page.locator("[data-action]")).toHaveCount(1);
     await expect(row(page, "layout.switch.animate")).toBeVisible();
     await search.fill("打开选项卡：时间轴");

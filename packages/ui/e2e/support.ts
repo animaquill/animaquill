@@ -214,8 +214,7 @@ export async function openTimelineMenu(page: Page, inside: string): Promise<Loca
 
 /** Creates a project the way people do. */
 export async function createProject(page: Page, name = "测试项目") {
-  // Where there are projects already, the new card has the same name as the button above it.
-  await page.getByRole("button", { name: "新建项目" }).first().click();
+  await page.getByRole("button", { name: "空白项目" }).click();
   await page.getByRole("textbox", { name: "项目名称" }).fill(name);
   await page.keyboard.press("Enter");
   await expect(tab(page, "preview")).toBeVisible();
@@ -284,6 +283,7 @@ export const test = base.extend<{
   quality: "auto" | "full";
   devPage: boolean;
   folders: boolean;
+  layout: "edit" | "first";
   allowExternal: string[];
 }>({
   /**
@@ -300,6 +300,11 @@ export const test = base.extend<{
    * browser's dialog for a folder. See `PROJECTS_HERE_KEY` in the host.
    */
   folders: [false, { option: true }],
+  /**
+   * The layout tests begin in: "剪辑", with room for every panel on both sides, which most tests go
+   * by. "first" is what somebody new gets, see `create-layout.spec.ts`.
+   */
+  layout: ["edit", { option: true }],
   /**
    * Whether this is the development page, which has things for tests that the site does not:
    * `window.aqExecute`, `window.aqAudio`, `?soundLimit=` and `?sceneStage=plain`, see
@@ -338,7 +343,7 @@ export const test = base.extend<{
     rmSync(folder, { recursive: true, force: true });
   },
   problems: [
-    async ({ page, withProject, trying, quality, folders }, use) => {
+    async ({ page, withProject, trying, quality, folders, layout }, use) => {
       const problems: string[] = [];
       page.on("pageerror", (error) => problems.push(error.message));
       page.on("console", (message) => {
@@ -366,14 +371,23 @@ export const test = base.extend<{
           // A scene opened directly has no origin and no storage: its sandbox works.
           try {
             localStorage.setItem("animaquill.projectsInBrowser", "yes");
-            // People heard once that projects stay in this browser.
-            localStorage.setItem("aq-offline-animaquill.offline.browserProjects", "1");
           } catch {}
           // The browser has agreed to keep the projects (the notice that it did not is no part of
           // the other tests; there is none to see in a test browser that has not been asked).
           try {
             navigator.storage.persisted = async () => true;
             navigator.storage.persist = async () => true;
+          } catch {}
+        });
+      }
+      if (layout === "edit") {
+        await page.addInitScript(() => {
+          if (window !== window.top) return;
+          try {
+            if (localStorage.getItem("animaquill.layout") !== null) return;
+            const saved = { version: 3, current: "edit", custom: [], states: {} };
+            localStorage.setItem("animaquill.layout", JSON.stringify(saved));
+            localStorage.setItem("aq-offline-animaquill.layout.createOffered", "true");
           } catch {}
         });
       }

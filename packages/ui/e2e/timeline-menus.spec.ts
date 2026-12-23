@@ -90,7 +90,7 @@ async function placeAt(page: Page, seconds: number, where: "ruler" | "lane") {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "新建项目" }).first().click();
+  await page.getByRole("button", { name: "空白项目" }).click();
   await page.getByRole("textbox", { name: "项目名称" }).fill("菜单");
   await page.keyboard.press("Enter");
   await showTab(page, "timeline");

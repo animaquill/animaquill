@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { dialog, footer, installChosen, privateText } from "./folder-support.ts";
 import {
+  askBox,
   cardMenu,
   openCard,
   projectCard,
@@ -12,7 +13,7 @@ import {
 import { chooseFromMenu, createProject, editorReady, expect, tab, test } from "./support.ts";
 
 /**
- * The start page, "作品墙": the views of the side bar, the cards and what they offer, organising
+ * The start page, "作品墙": its views, the cards and what they offer, organising
  * projects, and how it is with folders and in a browser without. Pictures of every state go to the
  * output of each test, for people to look at.
  */
@@ -50,11 +51,10 @@ async function newInFolder(page: Page, name: string, place: string) {
   await page.evaluate((chosen) => {
     window.chosenFolder = chosen;
   }, place);
-  await sidebar(page).getByRole("button", { name: "新建项目" }).click();
+  await page.getByRole("button", { name: "空白项目" }).click();
   await page.getByRole("textbox", { name: "项目名称" }).fill(name);
-  await dialog(page)
-    .getByRole("button", { name: /^(选择|更改)…$/ })
-    .click();
+  // Choosing a folder the first time asks for it at once.
+  await dialog(page).getByRole("radio", { name: "电脑上的文件夹" }).check();
   await expect(dialog(page).locator("[data-place]")).toHaveText(place);
   await page.getByRole("button", { name: "新建", exact: true }).click();
   await expect(tab(page, "preview")).toBeVisible();
@@ -92,11 +92,11 @@ test.describe("the start page", () => {
     await showView(page, "全部项目");
     await expect(projectList(page).locator("li[data-project]")).toHaveCount(4);
     await shot(page, "02-all");
-    await page.getByRole("searchbox", { name: "搜索项目" }).fill("vlog");
+    await page.getByRole("searchbox", { name: "找项目" }).fill("vlog");
     await expect.poll(() => names(page)).toEqual(["旅行 Vlog 第 3 集"]);
-    await page.getByRole("searchbox", { name: "搜索项目" }).fill("没有这个");
+    await page.getByRole("searchbox", { name: "找项目" }).fill("没有这个");
     await expect(page.getByText("没有名字里有“没有这个”的项目。")).toBeVisible();
-    await page.getByRole("searchbox", { name: "搜索项目" }).fill("");
+    await page.getByRole("searchbox", { name: "找项目" }).fill("");
 
     // By name, as a list, which this view keeps.
     await page.getByRole("button", { name: /^排序：/ }).click();
@@ -112,7 +112,7 @@ test.describe("the start page", () => {
     await shot(page, "04-list");
     await showView(page, "最近打开");
     await expect(
-      page.getByRole("group", { name: "显示方式" }).getByRole("button", { name: "卡片" }),
+      page.getByRole("group", { name: "显示方式" }).getByRole("button", { name: "作品墙" }),
     ).toHaveAttribute("aria-pressed", "true");
     await showView(page, "全部项目");
     await expect(
@@ -120,7 +120,7 @@ test.describe("the start page", () => {
     ).toHaveAttribute("aria-pressed", "true");
     await page
       .getByRole("group", { name: "显示方式" })
-      .getByRole("button", { name: "卡片" })
+      .getByRole("button", { name: "作品墙" })
       .click();
 
     await projectCard(page, "产品发布短片")
@@ -160,7 +160,7 @@ test.describe("the start page", () => {
       .click();
     await expect(work).toHaveText("工作2");
     await showView(page, "工作");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("工作");
+    await expect(work).toHaveAttribute("aria-current", "page");
     await expect
       .poll(async () => (await names(page)).toSorted())
       .toEqual(["年会开场", "产品发布短片"].toSorted());
@@ -173,31 +173,56 @@ test.describe("the start page", () => {
     await expect(deleting).toContainText("里面的项目不会被删除");
     await deleting.getByRole("button", { name: "删除分组" }).click();
     await expect(work).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("最近打开");
+    await expect(sidebar(page).getByRole("button", { name: "最近打开" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await showView(page, "全部项目");
     await expect(projectList(page).locator("li[data-project]")).toHaveCount(4);
   });
 
   test("welcomes people with nothing yet", async ({ page }) => {
-    const welcome = page.getByRole("region", { name: "欢迎使用 AnimaQuill" });
-    await expect(welcome).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("最近打开");
-    await expect(welcome.getByRole("button", { name: /^新建项目/ })).toBeEnabled();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("你想做一个什么视频？");
+    await expect(askBox(page)).toBeVisible();
+    for (const way of ["空白项目", "导入项目文件夹", "从配音或稿子开始", "导入备份"])
+      await expect(page.getByRole("button", { name: way })).toBeEnabled();
+    // Nothing to sort into views and groups yet.
+    await expect(sidebar(page)).toHaveCount(0);
     await shot(page, "07-empty");
     await createProject(page, "年会开场");
     await close(page);
     await expect(projectCard(page, "年会开场")).toBeVisible();
-    await expect(welcome).toHaveCount(0);
+    // The box takes a line once there are projects, and everything is still there to press.
+    await expect(askBox(page)).toHaveAttribute("data-compact", "true");
+    await expect(page.getByRole("button", { name: "空白项目" })).toBeVisible();
   });
 
-  test("is the same in a narrow window, with the side bar on top", async ({ page }) => {
+  test("offers what the button of a card does on a right click too, where the pointer is", async ({
+    page,
+  }) => {
+    await createProject(page, "年会开场");
+    await close(page);
+    const card = projectCard(page, "年会开场");
+    await card.getByRole("link").click({ button: "right", position: { x: 60, y: 40 } });
+    const menu = page.getByRole("menu", { name: "“年会开场”的更多操作" });
+    await expect(menu.getByRole("menuitem").first()).toHaveText("打开");
+    const link = await card.getByRole("link").boundingBox();
+    const at = await menu.boundingBox();
+    expect(Math.abs((at?.x ?? 0) - (link?.x ?? 0) - 60)).toBeLessThan(8);
+    await menu.getByRole("menuitem", { name: "重命名…" }).click();
+    await page.getByRole("textbox", { name: "“年会开场”的新名字" }).fill("开场");
+    await page.keyboard.press("Enter");
+    await expect(projectCard(page, "开场")).toBeVisible();
+  });
+
+  test("is the same in a narrow window, one thing under the other", async ({ page }) => {
     await createProject(page, "年会开场");
     await close(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(projectCard(page, "年会开场")).toBeVisible();
-    const bar = await sidebar(page).boundingBox();
-    const main = await page.getByRole("main").boundingBox();
-    expect(bar && main && bar.y + bar.height <= main.y + 1).toBe(true);
+    const ask = await askBox(page).boundingBox();
+    const ways = await page.getByRole("button", { name: "空白项目" }).boundingBox();
+    expect(ask && ways && ask.y + ask.height <= ways.y + 1).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
@@ -270,7 +295,7 @@ test.describe("the start page with folders", () => {
     await editorReady(other);
     // The new tab has the project in its address; this one stays on the start page.
     expect(new URL(other.url()).pathname).toMatch(/^\/p\//);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("最近打开");
+    await expect(askBox(page)).toBeVisible();
     await other.close();
     // With the keyboard, as any link.
     await link.focus();
@@ -303,9 +328,9 @@ test.describe("the start page in a browser without folders", () => {
   test("says where projects are kept, and opens what this browser has", async ({ page }) => {
     await createProject(page, "旧项目");
     await close(page);
-    await expect(page.getByRole("button", { name: /^新建项目/ }).last()).toContainText(
-      "项目存在这个浏览器里",
-    );
+    // No folder can be opened, only brought in.
+    await expect(page.getByRole("button", { name: /^打开文件夹/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "导入项目文件夹" })).toBeVisible();
     await expect(statusOf(page, "旧项目")).toHaveText(/^只在浏览器里/);
     await shot(page, "13-local-no-folders");
     await openCard(page, "旧项目");

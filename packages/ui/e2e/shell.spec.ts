@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { content, expect, layoutMenu, newAsset, tab, test } from "./support.ts";
+import { chooseLayout, content, expect, layoutMenu, newAsset, tab, test } from "./support.ts";
 
 /**
  * The shell of the editor: the title bar does what it shows, and everything in it is within reach
@@ -157,7 +157,7 @@ async function cutOffByTab(page: Page): Promise<string[]> {
   return cut;
 }
 
-for (const layout of ["剪辑", "动画", "音频", "AI"])
+for (const layout of ["创作", "剪辑", "动画", "音频"])
   test(`the line around what has the focus is whole in the layout ${layout}`, async ({ page }) => {
     test.setTimeout(90_000);
     await newAsset(page, "纯色片段");
@@ -182,8 +182,7 @@ test("the line around what has the focus is whole in the settings", async ({ pag
 test.describe("in a narrow window", () => {
   test.use({ viewport: { width: 900, height: 700 } });
   test("the tools of the timeline keep clear of its zoom", async ({ page }) => {
-    await layouts(page).getByRole("radio", { name: "AI" }).click();
-    await expect(layoutMenu(page, "AI")).toBeVisible();
+    await chooseLayout(page, "创作");
     const toolbar = content(page, "timeline").getByRole("toolbar", { name: "时间轴工具" });
     const last = toolbar.getByRole("group", { name: "操作" });
     const zoom = toolbar.getByRole("group", { name: "缩放" });

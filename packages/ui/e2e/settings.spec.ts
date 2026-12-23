@@ -135,12 +135,9 @@ test.describe("as on the site, where React runs each effect once", () => {
 test.describe("without a project", () => {
   test.use({ withProject: false });
 
-  test("opens on the start page: the side bar, the title bar and its key; each setting says that it is of this device", async ({
+  test("opens on the start page: the title bar and its key; each setting says that it is of this device", async ({
     page,
   }) => {
-    const settingsButton = page.getByTestId("start-settings");
-    await expect(settingsButton).toBeVisible();
-    await opensAndCloses(page, () => settingsButton.click());
     await opensAndCloses(page, () => header(page).getByRole("button", { name: "设置" }).click());
     await opensAndCloses(page, () => page.keyboard.press("Control+Comma"));
     await page.keyboard.press("Control+Comma");
@@ -394,7 +391,7 @@ test.describe("pictures of every group", () => {
       await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
     };
-    await page.getByTestId("start-settings").click();
+    await page.getByTestId("title-settings").click();
     await save("start-page");
     await page.keyboard.press("Escape");
     await createProject(page);

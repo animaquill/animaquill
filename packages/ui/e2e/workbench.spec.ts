@@ -129,7 +129,6 @@ test("the status bar has the project on the left and what goes on now on the rig
     bar.getByRole("button", { name: "测试项目" }),
     bar.getByLabel("项目分辨率：1920×1080"),
     bar.getByRole("button", { name: "项目帧率" }),
-    bar.getByRole("button", { name: /只在浏览器里$/ }),
   ];
   const right = [
     bar.getByRole("button", { name: "当前时间和总时长" }),
@@ -139,8 +138,8 @@ test("the status bar has the project on the left and what goes on now on the rig
   const xs = await Promise.all([...left, ...right].map(async (item) => (await box(item)).x));
   expect(xs).toEqual(xs.toSorted((a, b) => a - b));
   const barBox = await box(bar);
-  expect(xs[3]).toBeLessThan(barBox.x + barBox.width / 2);
-  expect(xs[4]).toBeGreaterThan(barBox.x + barBox.width / 2);
+  expect(xs[2]).toBeLessThan(barBox.x + barBox.width / 2);
+  expect(xs[3]).toBeGreaterThan(barBox.x + barBox.width / 2);
   // Each is there once.
   await expect(bar.getByText("1920×1080")).toHaveCount(1);
   await expect(bar.getByText(/帧/)).toHaveCount(1);
@@ -332,7 +331,7 @@ test.describe("several windows", () => {
   test("a window on the start page has not chosen a layout yet", async ({ page }) => {
     const waiting = await page.context().newPage();
     await waiting.goto("/");
-    await expect(waiting.getByRole("button", { name: "新建项目" }).first()).toBeVisible();
+    await expect(waiting.getByRole("button", { name: "空白项目" })).toBeVisible();
 
     const before = await savedLayout(page);
     await chooseLayout(page, "动画");
@@ -428,9 +427,13 @@ test("panels of every area find their place in an empty dock", async ({ page }) 
   expect(side.x).toBeGreaterThanOrEqual(preview.x + preview.width - 1);
 });
 
-test("opening a page changes nothing in the saved layout", async ({ page }) => {
-  await page.waitForTimeout(1000);
-  expect(await savedLayout(page)).toBe("");
+test.describe("somebody who has arranged nothing", () => {
+  test.use({ layout: "first" });
+
+  test("opening a page changes nothing in the saved layout", async ({ page }) => {
+    await page.waitForTimeout(1000);
+    expect(await savedLayout(page)).toBe("");
+  });
 });
 
 test("tabs have their real names for screen readers", async ({ page }) => {
@@ -530,7 +533,7 @@ test("a panel shared by two layouts is not rebuilt when switching", async ({ pag
 });
 
 test("panels do not scroll when their content fits", async ({ page }) => {
-  for (const name of ["剪辑", "动画", "音频", "AI"]) {
+  for (const name of ["剪辑", "动画", "音频", "创作"]) {
     if (name !== "剪辑") await chooseLayout(page, name);
     const overflowing = await page
       .locator("[data-panel]:visible")
@@ -678,6 +681,8 @@ test("the layout menu works from the keyboard", async ({ page }) => {
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menu")).toBeVisible();
+  // "创作" is first, then the one that shows.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -777,7 +782,6 @@ test.describe("tabs down a side", () => {
   });
 
   test("show their names over a panel that stays alive", async ({ page }) => {
-    await chooseLayout(page, "AI");
     // Chat stays alive, which dockview shows on a layer of its own, above the groups.
     await chooseFromView(page, "聊天");
     await expect(group(page, "properties").locator('[data-tab="chat"]')).toBeVisible();
