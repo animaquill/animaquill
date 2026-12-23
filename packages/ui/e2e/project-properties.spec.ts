@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { footer, nameIn, openDropped, projectOnDisk, text } from "./folder-support.ts";
+import { footer, nameIn, openDropped, projectOnDisk, put, text } from "./folder-support.ts";
 import { projectCard } from "./start-support.ts";
 import { content, expect, test, showTab } from "./support.ts";
 
@@ -49,16 +49,7 @@ async function example(page: Page): Promise<string> {
   return disk;
 }
 
-const GROUPS = [
-  "常规",
-  "画面和帧率",
-  "时间轴",
-  "语言",
-  "封面",
-  "字体",
-  "给 AI 的说明",
-  "存放位置",
-] as const;
+const GROUPS = ["常规", "画面和帧率", "时间轴", "封面", "给 AI 的说明", "存放位置"] as const;
 
 test.describe("the project properties of a project folder", () => {
   test("open from the name in the status bar, the file menu, the palette and their key, with all groups", async ({
@@ -96,8 +87,8 @@ test.describe("the project properties of a project folder", () => {
       await page.keyboard.press("Escape");
       await expect(props(page)).toBeHidden();
     }
-    await palette(page, "项目属性：语言");
-    await expect(current(page)).toHaveText("语言");
+    await palette(page, "项目属性：封面");
+    await expect(current(page)).toHaveText("封面");
     await page.keyboard.press("Escape");
   });
 
@@ -165,9 +156,7 @@ test.describe("the project properties of a project folder", () => {
     await expect(asking).toContainText("一个都不会移动");
     await expect(asking).toContainText("时间码按 25 帧显示：0:12/15 会变成 0:12/12");
     await expect(asking).toContainText(/有 \d+ 处时间不在 25 帧的格子上/);
-    await expect(
-      asking.getByRole("combobox", { name: "母版画幅“YouTube 横屏”的导出帧率" }),
-    ).toHaveValue("along");
+    await expect(asking.getByRole("combobox", { name: "导出帧率" })).toHaveValue("along");
     await shot(page, "B-fps-confirm");
     await asking.getByRole("button", { name: "改成 25" }).click();
     await expect(footer(page).getByRole("button", { name: "项目帧率" })).toHaveText("25 帧");
@@ -209,9 +198,7 @@ test.describe("the project properties of a project folder", () => {
     expect(JSON.parse(text(disk, "timelines/highlight/timeline.json")).background).toBe("#112233");
   });
 
-  test("show the frame before and after a master of another shape, and add a format instead", async ({
-    page,
-  }) => {
+  test("show the frame before and after another shape, and change it", async ({ page }) => {
     const disk = await example(page);
     await statusName(page, "原子是什么").click();
     await goTo(page, "画面和帧率");
@@ -221,40 +208,49 @@ test.describe("the project properties of a project folder", () => {
     await editor.getByRole("textbox", { name: "高（像素）" }).fill("1920");
     await editor.getByRole("button", { name: "保存" }).click();
     const asking = confirmDialog(page);
-    await expect(asking.getByRole("heading")).toHaveText("把母版从 16:9 改成 9:16？");
+    await expect(asking.getByRole("heading")).toHaveText("把画面从 16:9 改成 9:16？");
     await expect(asking.getByRole("img")).toHaveCount(2, { timeout: 20_000 });
-    await expect(asking).toContainText("加一个画幅更好");
     await shot(page, "B-ratio-confirm");
-    await asking.getByRole("button", { name: "加一个画幅（母版不动）" }).click();
+    await asking.getByRole("button", { name: "改", exact: true }).click();
     await expect
-      .poll(() => JSON.parse(text(disk, "animaquill.json")).formats.length, { timeout: 10_000 })
-      .toBe(3);
-    expect(JSON.parse(text(disk, "animaquill.json")).formats[0]).toMatchObject({
-      width: 1920,
-      height: 1080,
-    });
+      .poll(() => JSON.parse(text(disk, "animaquill.json")).formats[0], { timeout: 10_000 })
+      .toMatchObject({ width: 1080, height: 1920 });
+    expect(JSON.parse(text(disk, "animaquill.json")).formats).toHaveLength(2);
   });
 
-  test("list what goes with a language before it goes", async ({ page }) => {
-    const disk = await example(page);
+  test("of a project with one size say it in a line, and change its shape with the keyboard", async ({
+    page,
+  }) => {
+    const disk = projectOnDisk();
+    const manifest = JSON.parse(text(disk, "animaquill.json"));
+    manifest.formats = manifest.formats.slice(0, 1);
+    put(disk, "animaquill.json", `${JSON.stringify(manifest, null, 2)}\n`);
+    for (const file of ["format.vertical", "version.en.vertical"])
+      rmSync(join(disk, `timelines/main/overrides/${file}.json`), { force: true });
+    await openDropped(page, disk);
     await statusName(page, "原子是什么").click();
-    await goTo(page, "语言");
-    await props(page).getByRole("button", { name: "删掉语言“English”" }).click();
-    const asking = confirmDialog(page);
-    await expect(asking).toContainText("locales/en.json");
-    await expect(asking).toContainText("timelines/main/overrides/language.en.json");
-    await expect(asking).toContainText("timelines/main/overrides/version.en.vertical.json");
-    await shot(page, "B-language-remove");
-    await asking.getByRole("button", { name: "删掉" }).click();
-    await expect
-      .poll(() => existsSync(join(disk, "locales/en.json")), { timeout: 10_000 })
-      .toBe(false);
-    // And back, as one step.
-    await props(page).getByRole("heading", { name: "语言", level: 2 }).click();
-    await page.keyboard.press("Control+KeyZ");
-    await expect
-      .poll(() => existsSync(join(disk, "locales/en.json")), { timeout: 10_000 })
-      .toBe(true);
+    await goTo(page, "画面和帧率");
+    const size = props(page).locator('[data-property="formats"]');
+    await expect(size).toContainText("1920 × 1080");
+    await expect(size).not.toContainText("主画幅");
+    const change = props(page).getByRole("button", { name: "改画幅" });
+    await change.focus();
+    await page.keyboard.press("Enter");
+    const editor = props(page).getByTestId("format-editor");
+    await expect(editor.getByRole("textbox", { name: "名字" })).toHaveCount(0);
+    await expect(editor.locator(":focus")).toHaveCount(1);
+    await shot(page, "B-one-size-edit");
+    // Escape is for the editor first, and the button that opened it has the keyboard again.
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+    await expect(change).toBeFocused();
+    await page.keyboard.press("Enter");
+    await editor.getByText("竖屏", { exact: true }).click();
+    await expect(editor.getByRole("textbox", { name: "宽（像素）" })).toHaveValue("1080");
+    await editor.getByRole("button", { name: "保存" }).click();
+    await confirmDialog(page).getByRole("button", { name: "改", exact: true }).click();
+    await expect(size).toContainText("1080 × 1920");
+    await shot(page, "B-one-size");
   });
 
   test("lock the project with a tag: every field is read-only and says why", async ({ page }) => {

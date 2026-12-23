@@ -6,11 +6,9 @@ import {
   ChevronRight,
   Clapperboard,
   FileText,
-  Globe,
   HardDrive,
   Lock,
   Monitor,
-  Type,
   X,
 } from "lucide-react";
 import {
@@ -30,14 +28,7 @@ import {
 } from "../settings/shell.tsx";
 import settings from "../settings/Settings.module.css";
 import { PROJECT_GROUPS, type ProjectGroup } from "../workbench/project-nav.ts";
-import {
-  CoverGroup,
-  FontsGroup,
-  GeneralGroup,
-  LanguagesGroup,
-  PictureGroup,
-  TimelinesGroup,
-} from "./ProjectGroups.tsx";
+import { CoverGroup, GeneralGroup, PictureGroup, TimelinesGroup } from "./ProjectGroups.tsx";
 import { StorageGroup } from "./StorageGroup.tsx";
 import { AgentsGroup } from "../local-ai/AgentsGroup.tsx";
 import styles from "./Project.module.css";
@@ -46,9 +37,7 @@ const ICONS: Readonly<Record<ProjectGroup, ComponentType<{ size?: number }>>> = 
   general: FileText,
   picture: Monitor,
   timelines: Clapperboard,
-  languages: Globe,
   cover: BookImage,
-  fonts: Type,
   agents: Bot,
   storage: HardDrive,
 };
@@ -232,12 +221,8 @@ function GroupPage(props: {
       return <PictureGroup store={props.store} locked={props.locked} />;
     case "timelines":
       return <TimelinesGroup store={props.store} locked={props.locked} />;
-    case "languages":
-      return <LanguagesGroup store={props.store} locked={props.locked} />;
     case "cover":
       return <CoverGroup store={props.store} locked={props.locked} />;
-    case "fonts":
-      return <FontsGroup store={props.store} />;
     case "agents":
       return <AgentsGroup store={props.store} locked={props.locked} />;
     case "storage":

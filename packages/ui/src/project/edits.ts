@@ -21,7 +21,6 @@ import {
 } from "./changes.ts";
 
 type ProjectFormat = ProjectManifest["formats"][number];
-type Language = ProjectManifest["languages"][number];
 type Tag = NonNullable<ProjectManifest["tags"]>[number];
 type Credit = NonNullable<ProjectManifest["credits"]>[number];
 type Cover = NonNullable<ProjectManifest["cover"]>;
@@ -157,22 +156,22 @@ export class ProjectEdits {
       fields: [
         {
           id: "master",
-          label: t("projectProps.fps.master", { name: change.master.name }),
+          label: t("projectProps.formats.exportFps"),
           options: [
             { id: "along", label: t("projectProps.fps.masterAlong", { to: shown }) },
             {
               id: "keep",
-              label: t("projectProps.fps.masterKeep", { fps: rateLabel(change.master.fps) }),
+              label: t("projectProps.fps.masterKeep", { fps: rateLabel(change.exportFps) }),
             },
           ],
-          value: change.masterAlong ? "along" : "keep",
+          value: change.exportAlong ? "along" : "keep",
         },
       ],
       confirm: t("projectProps.fps.confirm", { to: shown }),
     });
     if (!answer) return false;
     const calls: CommandCall[] = [{ type: "project.setFrameRate", params: { fps: to } }];
-    if (answer.master === "along" && !sameRate(change.master.fps, to)) {
+    if (answer.master === "along" && !sameRate(change.exportFps, to)) {
       const formats = state.manifest.formats.map((format, index) =>
         index === 0 ? { ...format, fps: to } : format,
       );
@@ -183,8 +182,7 @@ export class ProjectEdits {
 
   /**
    * The formats as a whole: a master of another size or shape, and formats that go with their
-   * versions, are asked about first. A master of another shape can go in as a format of its own
-   * instead, with the master as it is: what people most likely want.
+   * versions, are asked about first.
    */
   async setFormats(formats: readonly ProjectFormat[], asked = 0): Promise<boolean> {
     const store = this.#options.store();
@@ -203,11 +201,8 @@ export class ProjectEdits {
     const change = masterChange(before, formats);
     const [was] = before;
     const [now] = formats;
-    let chosen: readonly ProjectFormat[] = formats;
     if (change === "ratio" && was && now) {
-      const answer = await this.#askRatio(state, formats, was, now, removed);
-      if (answer === undefined) return false;
-      if (answer === "add") chosen = asAnotherFormat(before, formats, now, t);
+      if (!(await this.#askRatio(state, formats, was, now, removed))) return false;
     } else if (change === "size" && was && now) {
       const larger = now.width * now.height > was.width * was.height;
       const proxies = this.#options.proxies();
@@ -231,22 +226,21 @@ export class ProjectEdits {
       });
       if (!sure) return false;
     }
-    const writing = { type: "project.setFormats", params: { formats: chosen } } as const;
     // Another window may have changed the project while people read: what goes along is asked
     // about again where it is not what they saw.
-    if (chosen === formats && asked < 2 && !sameFiles(removed, filesRemovedBy(store, writing)))
+    if (asked < 2 && !sameFiles(removed, filesRemovedBy(store, call)))
       return this.setFormats(formats, asked + 1);
     // Without a rate of its own, the project edits at the rate of the master: that stays as it is
     // when the master or its rate changes, as one step with it.
     const rate = projectFrameRate(store.getState().manifest);
-    const [master] = chosen;
+    const [master] = formats;
     const pin =
       store.getState().manifest.fps === undefined &&
       master !== undefined &&
       !sameRate(master.fps, rate)
         ? [{ type: "project.setFrameRate", params: { fps: rate } }]
         : [];
-    return this.#ok([...pin, writing]);
+    return this.#ok([...pin, call]);
   }
 
   /** What a master of another shape comes to, with the frame before and after it. */
@@ -256,7 +250,7 @@ export class ProjectEdits {
     was: ProjectFormat,
     now: ProjectFormat,
     removed: readonly string[] | undefined,
-  ): Promise<"change" | "add" | undefined> {
+  ): Promise<boolean> {
     const t = this.#t;
     const pictures = await this.#beforeAndAfter(state, formats);
     try {
@@ -267,7 +261,6 @@ export class ProjectEdits {
         }),
         message: t("projectProps.ratio.message"),
         notes: [
-          t("projectProps.ratio.suggest"),
           ...(this.#options.proxies() > 0
             ? [t("projectProps.size.proxies", { count: this.#options.proxies() })]
             : []),
@@ -277,12 +270,9 @@ export class ProjectEdits {
           t("projectProps.undoable"),
         ],
         pictures,
-        choices: [
-          { id: "change", label: t("projectProps.ratio.change") },
-          { id: "add", label: t("projectProps.ratio.add"), kind: "primary" },
-        ],
+        choices: [{ id: "change", label: t("projectProps.size.confirm"), kind: "primary" }],
       });
-      return answer === "change" || answer === "add" ? answer : undefined;
+      return answer === "change";
     } finally {
       for (const { url } of pictures) URL.revokeObjectURL(url);
     }
@@ -318,47 +308,6 @@ export class ProjectEdits {
 
   #removedDetail(files: readonly string[]) {
     return { title: this.#t("projectProps.removedFiles"), items: files };
-  }
-
-  /**
-   * The languages as a whole: one that goes takes its strings and versions along, which people see
-   * listed first.
-   */
-  async setLanguages(languages: readonly Language[], asked = 0): Promise<boolean> {
-    const store = this.#options.store();
-    if (!store) return false;
-    const t = this.#t;
-    const call = {
-      type: "project.setLanguages",
-      params: { languages: languages.map(({ id, name }) => ({ id, name })) },
-    } as const;
-    const tried = store.execute(call, { dryRun: true });
-    if (!tried.ok) {
-      this.#failed(tried.error);
-      return false;
-    }
-    const removed = (tried.results[0] as { filesRemoved?: readonly string[] } | undefined)
-      ?.filesRemoved;
-    const gone = store
-      .getState()
-      .manifest.languages.filter(({ id }) => !languages.some((language) => language.id === id));
-    if (gone.length > 0) {
-      const sure = await this.#options.dialogs.confirm({
-        title: t("projectProps.languages.removeTitle", {
-          name: gone.map(({ name }) => name).join("、"),
-        }),
-        message: removed?.length
-          ? t("projectProps.languages.removeFiles", { count: removed.length })
-          : t("projectProps.languages.removeNothing"),
-        confirm: t("projectProps.languages.remove"),
-        danger: true,
-        ...(removed?.length && { details: [this.#removedDetail(removed)] }),
-      });
-      if (!sure) return false;
-      if (asked < 2 && !sameFiles(removed, filesRemovedBy(store, call)))
-        return this.setLanguages(languages, asked + 1);
-    }
-    return this.#ok(call);
   }
 
   /** The background of every timeline: one step. */
@@ -402,39 +351,3 @@ function filesRemovedBy(store: ProjectStore, call: CommandCall): readonly string
 
 const sameFiles = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
   (a ?? []).join("\n") === (b ?? []).join("\n");
-
-/**
- * The formats with the new shape as a format of its own, and the master as it was: what the dialog
- * suggests in place of changing the shape of the master.
- */
-export function asAnotherFormat(
-  before: readonly ProjectFormat[],
-  wanted: readonly ProjectFormat[],
-  now: ProjectFormat,
-  t: TFunction,
-): readonly ProjectFormat[] {
-  const [master] = before;
-  if (!master) return wanted;
-  const rest = wanted.filter((format) => format.id !== master.id && format.id !== now.id);
-  const taken = [master.id, ...rest.map(({ id }) => id)];
-  const id = taken.includes(now.id) || now.id === master.id ? freshId(now, taken) : now.id;
-  const name =
-    now.id === master.id
-      ? t("projectProps.ratio.newName", { ratio: ratioOf(now.width, now.height) })
-      : now.name;
-  return [master, ...rest, { ...now, id, name }];
-}
-
-function freshId(format: ProjectFormat, taken: readonly string[]): string {
-  const base =
-    format.width > format.height
-      ? "landscape"
-      : format.width < format.height
-        ? "vertical"
-        : "square";
-  if (!taken.includes(base)) return base;
-  for (let number = 2; ; number += 1) {
-    const id = `${base}-${number}`;
-    if (!taken.includes(id)) return id;
-  }
-}

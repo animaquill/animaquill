@@ -7,9 +7,7 @@ export const PROJECT_GROUPS = [
   "general",
   "picture",
   "timelines",
-  "languages",
   "cover",
-  "fonts",
   "agents",
   "storage",
 ] as const;

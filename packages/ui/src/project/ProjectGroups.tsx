@@ -5,15 +5,9 @@ import {
   type ProjectState,
   type ProjectStore,
 } from "@animaquill/core";
-import {
-  CURRENT_FORMAT_VERSION,
-  PROJECT_LIMITS,
-  formatTime,
-  parseTime,
-  toSeconds,
-} from "@animaquill/schema";
-import { Copy, Lock, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { PROJECT_LIMITS, formatTime, parseTime, toSeconds } from "@animaquill/schema";
+import { Lock, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useWorkbench } from "../app/context.ts";
 import { Choice, Segmented } from "../settings/parts.tsx";
@@ -22,10 +16,7 @@ import { frameSeconds } from "../timeline/frames.ts";
 import {
   FRAME_RATES,
   SAFE_AREAS,
-  formatPresets,
-  freeId,
   isFrameRate,
-  isLanguageTag,
   isSafeSide,
   isSize,
   rateLabel,
@@ -33,26 +24,16 @@ import {
   safeAreaChoice,
   sameRate,
   type SafeAreaChoice,
+  FORMAT_SHAPES,
 } from "./changes.ts";
-import {
-  CommitText,
-  ColorPick,
-  Facts,
-  Group,
-  Heading,
-  Row,
-  Small,
-  length,
-  moment,
-} from "./parts.tsx";
+import { CommitText, ColorPick, Facts, Group, Row, Small, length, moment } from "./parts.tsx";
 import styles from "./Project.module.css";
-import { copyText } from "../app/copy-text.ts";
+import { Segmented as Shapes } from "../parts/Segmented.tsx";
 
 type Manifest = ProjectState["manifest"];
 type ProjectFormat = Manifest["formats"][number];
 type Tag = NonNullable<Manifest["tags"]>[number];
 type Credit = NonNullable<Manifest["credits"]>[number];
-type Language = Manifest["languages"][number];
 
 interface GroupProps {
   readonly store: ProjectStore;
@@ -93,7 +74,7 @@ function useUpdatedAt(): number | undefined {
 }
 
 export function GeneralGroup({ store, locked: disabled }: GroupProps) {
-  const { projectEdits, notifications } = useWorkbench();
+  const { projectEdits } = useWorkbench();
   const { t } = useTranslation();
   const state = useProject(store);
   const folder = useFolderName();
@@ -106,12 +87,11 @@ export function GeneralGroup({ store, locked: disabled }: GroupProps) {
         id="name"
         name={t("projectProps.general.name")}
         help={
-          folder === undefined
-            ? t("projectProps.general.nameHelp")
-            : t("projectProps.general.nameHelpFolder", {
-                folder,
-                interpolation: { escapeValue: false },
-              })
+          folder !== undefined &&
+          t("projectProps.general.nameHelpFolder", {
+            folder,
+            interpolation: { escapeValue: false },
+          })
         }
       >
         <CommitText
@@ -142,30 +122,6 @@ export function GeneralGroup({ store, locked: disabled }: GroupProps) {
       />
       <CreditsRow credits={manifest.credits ?? []} disabled={disabled} />
       <TagsRow tags={manifest.tags ?? []} />
-      <Heading>{t("projectProps.readOnly")}</Heading>
-      <Row id="id" name={t("projectProps.general.id")} help={t("projectProps.general.idHelp")}>
-        <code className={styles.code}>{manifest.id}</code>
-        <Small
-          label={t("projectProps.general.copyId")}
-          onClick={() =>
-            void copyText(manifest.id).then((done) =>
-              notifications.push(
-                t(done ? "projectProps.general.copied" : "projectProps.general.copyFailed"),
-              ),
-            )
-          }
-        >
-          <Copy size={12} aria-hidden /> {t("projectProps.general.copy")}
-        </Small>
-      </Row>
-      <Row id="formatVersion" name={t("projectProps.general.formatVersion")}>
-        <span className={settings.value}>
-          {t("projectProps.general.formatVersionValue", {
-            version: manifest.formatVersion,
-            current: CURRENT_FORMAT_VERSION,
-          })}
-        </span>
-      </Row>
       <Row id="updated" name={t("projectProps.general.updated")}>
         <span className={settings.value}>{moment(updatedAt)}</span>
       </Row>
@@ -323,19 +279,16 @@ function TagsRow({ tags }: { tags: readonly Tag[] }) {
 
 // ---- 画面和帧率
 
-/** A format being changed or added, with its fields as typed. */
+/** A format being changed, with its fields as typed. */
 interface FormatDraft {
-  readonly id: string;
-  /** Undefined for a new one. */
-  readonly index: number | undefined;
+  readonly index: number;
   readonly name: string;
   readonly width: string;
   readonly height: string;
   readonly fps: string;
 }
 
-const draftOf = (format: ProjectFormat, index: number | undefined): FormatDraft => ({
-  id: format.id,
+const draftOf = (format: ProjectFormat, index: number): FormatDraft => ({
   index,
   name: format.name,
   width: String(format.width),
@@ -351,146 +304,150 @@ export function PictureGroup({ store, locked: disabled }: GroupProps) {
   if (!state) return null;
   const { manifest } = state;
   const { formats } = manifest;
-  const fps = projectFrameRate(manifest);
+  const [first] = formats;
+  const alone = formats.length === 1;
 
   const save = async (edit: FormatDraft) => {
     if (!isSize(edit.width) || !isSize(edit.height) || !isFrameRate(edit.fps)) return;
-    const base = edit.index === undefined ? undefined : formats[edit.index];
-    const format: ProjectFormat = {
-      ...base,
-      id: edit.id,
-      name: edit.name.trim() || t("projectProps.formats.unnamed"),
-      width: Number(edit.width),
-      height: Number(edit.height),
-      fps: edit.fps.trim(),
-    };
-    const next =
-      edit.index === undefined
-        ? [...formats, format]
-        : formats.map((each, at) => (at === edit.index ? format : each));
+    const next = formats.map((format, at) =>
+      at === edit.index
+        ? {
+            ...format,
+            name: edit.name.trim() || t("projectProps.formats.unnamed"),
+            width: Number(edit.width),
+            height: Number(edit.height),
+            fps: edit.fps.trim(),
+          }
+        : format,
+    );
     if (await projectEdits.setFormats(next)) setDraft(undefined);
   };
-  const addPreset = (
-    preset: Omit<ProjectFormat, "id" | "name">,
-    kind: "landscape" | "vertical" | "square" | "custom",
-  ) => {
-    const taken = formats.map(({ id }) => id);
-    setDraft(
-      draftOf(
-        { ...preset, id: freeId(kind, taken), name: t(`projectProps.formats.preset.${kind}`) },
-        undefined,
-      ),
-    );
-  };
-  const presets = formatPresets(fps);
+  const editor = draft && (
+    <FormatEditor
+      draft={draft}
+      named={!alone}
+      onChange={setDraft}
+      onSave={(edit) => void save(edit)}
+      onCancel={() => setDraft(undefined)}
+    />
+  );
 
   return (
     <Group title={t("projectProps.groups.picture")}>
-      <Row
-        id="formats"
-        name={t("projectProps.formats.title")}
-        help={t("projectProps.formats.help")}
-        wide
-        below={
-          <div className={styles.table} role="table" aria-label={t("projectProps.formats.title")}>
-            {formats.map((format, index) =>
-              draft?.index === index ? (
-                <FormatEditor
-                  key={format.id}
-                  draft={draft}
-                  onChange={setDraft}
-                  onSave={(edit) => void save(edit)}
-                  onCancel={() => setDraft(undefined)}
-                />
-              ) : (
-                <div key={format.id} className={styles.tableRow} role="row" data-format={format.id}>
-                  <span className={styles.cellName} role="cell">
-                    {format.name}
-                    {index === 0 && (
-                      <span className={styles.badge}>{t("projectProps.formats.master")}</span>
-                    )}
-                  </span>
-                  <span className={styles.cellMono} role="cell">
-                    {format.width} × {format.height}
-                  </span>
-                  <span className={styles.cellMuted} role="cell">
-                    {ratioOf(format.width, format.height)}
-                  </span>
-                  <span role="cell">
-                    {t("projectProps.formats.fps", { fps: rateLabel(format.fps) })}
-                  </span>
-                  <span className={styles.cellNote} role="cell">
-                    {index === 0 && t("projectProps.formats.masterNote")}
-                  </span>
-                  <span className={styles.cellActions} role="cell">
-                    {index > 0 && (
-                      <Small
-                        disabled={disabled}
-                        onClick={() =>
-                          void projectEdits.setFormats([
-                            format,
-                            ...formats.filter((_, at) => at !== index),
-                          ])
-                        }
-                      >
-                        {t("projectProps.formats.makeMaster")}
-                      </Small>
-                    )}
-                    <Small
-                      disabled={disabled}
-                      label={t("projectProps.formats.editLabel", { name: format.name })}
-                      onClick={() => setDraft(draftOf(format, index))}
-                    >
-                      {t("projectProps.formats.edit")}
-                    </Small>
-                    <Small
-                      danger
-                      disabled={disabled || formats.length === 1}
-                      label={t("projectProps.formats.removeLabel", { name: format.name })}
-                      onClick={() =>
-                        void projectEdits.setFormats(formats.filter((_, at) => at !== index))
-                      }
-                    >
-                      <Trash2 size={12} aria-hidden />
-                    </Small>
-                  </span>
-                </div>
-              ),
-            )}
-            {draft?.index === undefined && draft && (
-              <FormatEditor
-                draft={draft}
-                onChange={setDraft}
-                onSave={(edit) => void save(edit)}
-                onCancel={() => setDraft(undefined)}
-              />
-            )}
-            <div className={styles.adds}>
-              <span className={settings.note}>{t("projectProps.formats.add")}</span>
-              {(["landscape", "vertical", "square"] as const).map((kind, at) => (
-                <Small key={kind} disabled={disabled} onClick={() => addPreset(presets[at]!, kind)}>
-                  <Plus size={12} aria-hidden /> {t(`projectProps.formats.preset.${kind}`)}
+      {alone && first ? (
+        <Row id="formats" name={t("projectProps.formats.title")} below={editor}>
+          {!draft && (
+            <>
+              <span className={settings.value}>
+                {first.width} × {first.height} · {ratioOf(first.width, first.height)}
+              </span>
+              <span data-format-edit={0}>
+                <Small
+                  disabled={disabled}
+                  label={t("projectProps.formats.change")}
+                  onClick={() => setDraft(draftOf(first, 0))}
+                >
+                  {t("projectProps.formats.edit")}
                 </Small>
-              ))}
-              <Small
-                disabled={disabled}
-                onClick={() => addPreset({ width: 1280, height: 720, fps }, "custom")}
-              >
-                <Plus size={12} aria-hidden /> {t("projectProps.formats.preset.custom")}
-              </Small>
+              </span>
+            </>
+          )}
+        </Row>
+      ) : (
+        <Row
+          id="formats"
+          name={t("projectProps.formats.title")}
+          help={t("projectProps.formats.help")}
+          wide
+          below={
+            <div className={styles.table} role="table" aria-label={t("projectProps.formats.title")}>
+              {formats.map((format, index) =>
+                draft?.index === index ? (
+                  <div key={format.id}>{editor}</div>
+                ) : (
+                  <FormatRow
+                    key={format.id}
+                    format={format}
+                    index={index}
+                    disabled={disabled}
+                    onEdit={() => setDraft(draftOf(format, index))}
+                    onMakeMain={() =>
+                      void projectEdits.setFormats([
+                        format,
+                        ...formats.filter((_, at) => at !== index),
+                      ])
+                    }
+                    onRemove={() =>
+                      void projectEdits.setFormats(formats.filter((_, at) => at !== index))
+                    }
+                  />
+                ),
+              )}
             </div>
-          </div>
-        }
-      />
-      <FrameRateRow fps={fps} disabled={disabled} />
+          }
+        />
+      )}
+      <FrameRateRow fps={projectFrameRate(manifest)} disabled={disabled} />
       <BackgroundRow state={state} disabled={disabled} />
       <SafeAreaRow formats={formats} disabled={disabled} />
     </Group>
   );
 }
 
+/** One of several formats, as a project made elsewhere can have. */
+function FormatRow(props: {
+  readonly format: ProjectFormat;
+  readonly index: number;
+  readonly disabled: boolean;
+  readonly onEdit: () => void;
+  readonly onMakeMain: () => void;
+  readonly onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  const { format, disabled } = props;
+  const isMain = props.index === 0;
+  return (
+    <div className={styles.tableRow} role="row" data-format={format.id}>
+      <span className={styles.cellName} role="cell">
+        {format.name}
+        {isMain && <span className={styles.badge}>{t("projectProps.formats.main")}</span>}
+      </span>
+      <span className={styles.cellMono} role="cell">
+        {format.width} × {format.height}
+      </span>
+      <span role="cell">{t("projectProps.formats.fps", { fps: rateLabel(format.fps) })}</span>
+      <span className={styles.cellActions} role="cell">
+        {!isMain && (
+          <Small disabled={disabled} onClick={props.onMakeMain}>
+            {t("projectProps.formats.makeMain")}
+          </Small>
+        )}
+        <span data-format-edit={props.index}>
+          <Small
+            disabled={disabled}
+            label={t("projectProps.formats.editLabel", { name: format.name })}
+            onClick={props.onEdit}
+          >
+            {t("projectProps.formats.edit")}
+          </Small>
+        </span>
+        <Small
+          danger
+          disabled={disabled}
+          label={t("projectProps.formats.removeLabel", { name: format.name })}
+          onClick={props.onRemove}
+        >
+          <Trash2 size={12} aria-hidden />
+        </Small>
+      </span>
+    </div>
+  );
+}
+
 function FormatEditor(props: {
   readonly draft: FormatDraft;
+  /** Whether its name matters: only among several. */
+  readonly named: boolean;
   readonly onChange: (draft: FormatDraft) => void;
   readonly onSave: (draft: FormatDraft) => void;
   readonly onCancel: () => void;
@@ -518,32 +475,68 @@ function FormatEditor(props: {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             props.onSave(draft);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            props.onCancel();
           }
         }}
       />
     </label>
   );
-  const valid = isSize(draft.width) && isSize(draft.height) && isFrameRate(draft.fps);
+  const sized = isSize(draft.width) && isSize(draft.height);
+  const shape = FORMAT_SHAPES.find(
+    ({ width, height }) => width === Number(draft.width) && height === Number(draft.height),
+  );
+  // The button that opened this is gone: the keyboard goes on here, and back there afterwards.
+  const root = useRef<HTMLDivElement>(null);
+  const { index } = draft;
+  useEffect(() => {
+    root.current?.querySelector<HTMLInputElement>("input")?.focus();
+    const page = root.current?.closest("[data-property]");
+    return () => {
+      requestAnimationFrame(() =>
+        page?.querySelector<HTMLButtonElement>(`[data-format-edit="${index}"] button`)?.focus(),
+      );
+    };
+  }, [index]);
   return (
-    <div className={styles.editor} data-testid="format-editor">
-      {field("name", t("projectProps.formats.name"), true, 140)}
+    <div
+      ref={root}
+      className={styles.editor}
+      data-testid="format-editor"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        props.onCancel();
+      }}
+    >
+      <span className={styles.shapes}>
+        <Shapes
+          label={t("projectProps.formats.shape")}
+          value={shape?.id}
+          options={FORMAT_SHAPES.map(({ id }) => ({
+            id,
+            label: t(`projectProps.formats.preset.${id}`),
+          }))}
+          onChange={(id) => {
+            const picked = FORMAT_SHAPES.find((each) => each.id === id);
+            if (!picked) return;
+            onChange({ ...draft, width: String(picked.width), height: String(picked.height) });
+          }}
+        />
+        {sized && (
+          <span className={styles.cellMuted}>
+            {ratioOf(Number(draft.width), Number(draft.height))}
+          </span>
+        )}
+      </span>
+      {props.named && field("name", t("projectProps.formats.name"), true, 140)}
       {field("width", t("projectProps.formats.width"), isSize(draft.width), 72)}
       {field("height", t("projectProps.formats.height"), isSize(draft.height), 72)}
       {field("fps", t("projectProps.formats.exportFps"), isFrameRate(draft.fps), 90)}
-      {isSize(draft.width) && isSize(draft.height) && (
-        <span className={styles.cellMuted}>
-          {ratioOf(Number(draft.width), Number(draft.height))}
-        </span>
-      )}
       <span className={styles.cellActions}>
         <Small onClick={props.onCancel}>{t("dialog.cancel")}</Small>
         <button
           type="button"
           className={settings.primary}
-          disabled={!valid}
+          disabled={!sized || !isFrameRate(draft.fps)}
           onClick={() => props.onSave(draft)}
         >
           {t("projectProps.formats.save")}
@@ -610,7 +603,7 @@ function BackgroundRow({ state, disabled }: { state: ProjectState; disabled: boo
     <Row
       id="background"
       name={t("projectProps.background.name")}
-      help={t("projectProps.background.help")}
+      help={Object.keys(state.timelines).length > 1 && t("projectProps.background.help")}
       below={
         colors.length > 1 && (
           <span className={settings.note}>{t("projectProps.background.differ")}</span>
@@ -678,7 +671,7 @@ function SafeAreaRow({
     <Row
       id="safeArea"
       name={t("projectProps.safe.name")}
-      help={t("projectProps.safe.help", { name: master.name })}
+      help={t("projectProps.safe.help")}
       below={
         choice === "custom" && (
           <div className={styles.sides}>
@@ -709,9 +702,10 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
   const state = useProject(store);
   if (!state) return null;
   const { timelines } = state.manifest;
+  const several = timelines.length > 1;
   return (
     <Group title={t("projectProps.groups.timelines")}>
-      <p className={settings.intro}>{t("projectProps.timelines.intro")}</p>
+      {several && <p className={settings.intro}>{t("projectProps.timelines.intro")}</p>}
       {timelines.map((id, index) => {
         const timeline = state.timelines[id];
         if (!timeline) {
@@ -761,16 +755,18 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
                     ],
                   ]}
                 />
-                <label className={styles.check}>
-                  <input
-                    type="radio"
-                    name="default-timeline"
-                    checked={index === 0}
-                    disabled={disabled}
-                    onChange={() => projectEdits.setDefaultTimeline(id)}
-                  />
-                  {t("projectProps.timelines.default")}
-                </label>
+                {several && (
+                  <label className={styles.check}>
+                    <input
+                      type="radio"
+                      name="default-timeline"
+                      checked={index === 0}
+                      disabled={disabled}
+                      onChange={() => projectEdits.setDefaultTimeline(id)}
+                    />
+                    {t("projectProps.timelines.default")}
+                  </label>
+                )}
                 <span className={styles.field}>
                   <span>{t("projectProps.timelines.background")}</span>
                   <ColorPick
@@ -785,132 +781,6 @@ export function TimelinesGroup({ store, locked: disabled }: GroupProps) {
           />
         );
       })}
-      <p className={settings.note}>{t("projectProps.timelines.later")}</p>
-    </Group>
-  );
-}
-
-// ---- 语言
-
-export function LanguagesGroup({ store, locked: disabled }: GroupProps) {
-  const { projectEdits } = useWorkbench();
-  const { t } = useTranslation();
-  const state = useProject(store);
-  const [adding, setAdding] = useState<{ id: string; name: string }>();
-  if (!state) return null;
-  const { languages } = state.manifest;
-  const set = (next: readonly Language[]) => projectEdits.setLanguages(next);
-  const validTag = isLanguageTag;
-  return (
-    <Group title={t("projectProps.groups.languages")}>
-      <Row
-        id="languages"
-        name={t("projectProps.languages.title")}
-        help={t("projectProps.languages.help")}
-        wide
-        below={
-          <div className={styles.table}>
-            {languages.map((language, index) => (
-              <div key={language.id} className={styles.tableRow} data-language={language.id}>
-                <span className={styles.cellName}>
-                  <CommitText
-                    label={t("projectProps.languages.nameLabel", { id: language.id })}
-                    maxLength={PROJECT_LIMITS.name}
-                    value={language.name}
-                    disabled={disabled}
-                    width={150}
-                    onCommit={(name) =>
-                      name.trim() !== "" &&
-                      set(
-                        languages.map((each, at) =>
-                          at === index ? { ...each, name: name.trim() } : each,
-                        ),
-                      )
-                    }
-                  />
-                  {index === 0 && (
-                    <span className={styles.badge}>{t("projectProps.formats.master")}</span>
-                  )}
-                </span>
-                <code className={styles.cellMono}>{language.id}</code>
-                <span className={styles.cellActions}>
-                  {index > 0 && (
-                    <Small
-                      disabled={disabled}
-                      onClick={() =>
-                        void set([language, ...languages.filter((_, at) => at !== index)])
-                      }
-                    >
-                      {t("projectProps.formats.makeMaster")}
-                    </Small>
-                  )}
-                  <Small
-                    danger
-                    disabled={disabled || languages.length === 1}
-                    label={t("projectProps.languages.removeLabel", { name: language.name })}
-                    onClick={() => void set(languages.filter((_, at) => at !== index))}
-                  >
-                    <Trash2 size={12} aria-hidden />
-                  </Small>
-                </span>
-              </div>
-            ))}
-            {adding ? (
-              <div className={styles.editor} data-testid="language-editor">
-                <label className={styles.field}>
-                  <span>{t("projectProps.languages.tag")}</span>
-                  <input
-                    className={styles.text}
-                    aria-label={t("projectProps.languages.tag")}
-                    aria-invalid={(adding.id !== "" && !validTag(adding.id)) || undefined}
-                    placeholder="en"
-                    value={adding.id}
-                    style={{ width: 90 }}
-                    onChange={(event) => setAdding({ ...adding, id: event.target.value })}
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span>{t("projectProps.languages.name")}</span>
-                  <input
-                    className={styles.text}
-                    aria-label={t("projectProps.languages.name")}
-                    placeholder="English"
-                    value={adding.name}
-                    style={{ width: 150 }}
-                    onChange={(event) => setAdding({ ...adding, name: event.target.value })}
-                  />
-                </label>
-                <span className={styles.cellActions}>
-                  <Small onClick={() => setAdding(undefined)}>{t("dialog.cancel")}</Small>
-                  <button
-                    type="button"
-                    className={settings.primary}
-                    disabled={
-                      !validTag(adding.id) ||
-                      adding.name.trim() === "" ||
-                      languages.some((each) => each.id === adding.id.trim())
-                    }
-                    onClick={() =>
-                      void set([
-                        ...languages,
-                        { id: adding.id.trim(), name: adding.name.trim() },
-                      ]).then((done) => done && setAdding(undefined))
-                    }
-                  >
-                    {t("projectProps.languages.add")}
-                  </button>
-                </span>
-              </div>
-            ) : (
-              <div className={styles.adds}>
-                <Small disabled={disabled} onClick={() => setAdding({ id: "", name: "" })}>
-                  <Plus size={12} aria-hidden /> {t("projectProps.languages.addOne")}
-                </Small>
-              </div>
-            )}
-          </div>
-        }
-      />
     </Group>
   );
 }
@@ -1068,43 +938,4 @@ function useCoverPicture(): { url: string | undefined; chosen: boolean } {
     };
   }, [workbench]);
   return shown;
-}
-
-// ---- 字体
-
-export function FontsGroup({ store }: { readonly store: ProjectStore }) {
-  const { t } = useTranslation();
-  const state = useProject(store);
-  if (!state) return null;
-  const fonts = Object.entries(state.assets ?? {}).filter(([, { kind }]) => kind === "font");
-  return (
-    <Group title={t("projectProps.groups.fonts")}>
-      <Row
-        id="fonts"
-        name={t("projectProps.fonts.title")}
-        wide
-        below={
-          fonts.length === 0 ? (
-            <span className={settings.note}>{t("projectProps.fonts.none")}</span>
-          ) : (
-            <ul className={styles.plainList} data-testid="project-fonts">
-              {fonts.map(([id, { name, path, font }]) => (
-                <li key={id} title={path}>
-                  {name ?? font?.family ?? id}
-                  {font && (
-                    <span className={styles.fontFacts}>
-                      {t("projectProps.fonts.weight", {
-                        weight: [...new Set(font.weight)].join("–"),
-                      })}
-                      {font.style === "italic" && ` · ${t("projectProps.fonts.italic")}`}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )
-        }
-      />
-    </Group>
-  );
 }

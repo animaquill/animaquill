@@ -33,7 +33,7 @@ export function Row(props: {
         <span className={settings.name} id={label}>
           {props.name}
         </span>
-        {props.help !== undefined && <span className={settings.help}>{props.help}</span>}
+        {props.help && <span className={settings.help}>{props.help}</span>}
         {props.below}
       </div>
       {props.children !== undefined && <div className={styles.control}>{props.children}</div>}
@@ -49,10 +49,6 @@ export function Group(props: { readonly title: string; readonly children: ReactN
       <div className={settings.rows}>{props.children}</div>
     </div>
   );
-}
-
-export function Heading({ children }: { readonly children: ReactNode }) {
-  return <h3 className={settings.rowsHeading}>{children}</h3>;
 }
 
 /**

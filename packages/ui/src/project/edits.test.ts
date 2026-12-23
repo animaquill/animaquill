@@ -62,8 +62,8 @@ describe("what the dialogs of the project properties say", () => {
     expect(change.from).toBe("30");
     expect(change.example).toEqual({ before: "0:12/15", after: "0:12/12" });
     expect(change.offGrid).toBeGreaterThan(0);
-    expect(change.master).toEqual({ name: "YouTube 横屏", fps: "30" });
-    expect(change.masterAlong).toBe(true);
+    expect(change.exportFps).toBe("30");
+    expect(change.exportAlong).toBe(true);
     // Nothing is off the frames of a rate that has every one of the old ones.
     expect(frameRateChange(store.getState(), "30", 0).offGrid).toBe(
       frameRateChange(store.getState(), "60", 0).offGrid,
@@ -130,7 +130,7 @@ describe("the changes of the project properties", () => {
     expect(manifest(store).fps).toBeUndefined();
   });
 
-  it("show the frame before and after a master of another shape, and can add a format instead", async () => {
+  it("show the frame before and after a master of another shape, and leave it when people cancel", async () => {
     const { store, dialogs, edits, asked, pictures } = setup();
     const [master, vertical] = manifest(store).formats;
     const going = edits.setFormats([{ ...master!, width: 1080, height: 1920 }, vertical!]);
@@ -139,17 +139,10 @@ describe("the changes of the project properties", () => {
     const choice = request as Extract<typeof request, { kind: "choice" }>;
     expect(choice.pictures).toHaveLength(2);
     expect(pictures).toEqual(["1920x1080", "1080x1920"]);
-    expect(choice.choices.map(({ id }) => id)).toEqual(["change", "add"]);
-    dialogs.answer("add");
-    expect(await going).toBe(true);
-    const formats = manifest(store).formats;
-    expect(formats[0]).toEqual(master);
-    expect(formats.map(({ width, height }) => `${width}x${height}`)).toEqual([
-      "1920x1080",
-      "1080x1920",
-      "1080x1920",
-    ]);
-    expect(new Set(formats.map(({ id }) => id)).size).toBe(3);
+    expect(choice.choices.map(({ id }) => id)).toEqual(["change"]);
+    dialogs.answer(undefined);
+    expect(await going).toBe(false);
+    expect(manifest(store).formats).toEqual([master, vertical]);
   });
 
   it("change the shape of the master once people say so", async () => {
@@ -187,20 +180,6 @@ describe("the changes of the project properties", () => {
     expect(await edits.setFormats([master!, { ...vertical!, name: "竖的" }])).toBe(true);
     expect(dialogs.getSnapshot()).toBeUndefined();
     expect(manifest(store).formats[1]?.name).toBe("竖的");
-  });
-
-  it("list what goes with a language before it goes", async () => {
-    const { store, dialogs, edits, asked } = setup();
-    const going = edits.setLanguages([manifest(store).languages[0]!]);
-    const request = await asked();
-    expect(request.kind === "confirm" && request.details?.[0]?.items).toEqual([
-      "locales/en.json",
-      "timelines/main/overrides/language.en.json",
-      "timelines/main/overrides/version.en.vertical.json",
-    ]);
-    dialogs.answer(true);
-    expect(await going).toBe(true);
-    expect(manifest(store).languages).toHaveLength(1);
   });
 
   it("ask before locking and before unlocking", async () => {
@@ -246,13 +225,13 @@ describe("the changes of the project properties", () => {
 
   it("ask again where another window changed what goes along while people read", async () => {
     const { store, dialogs, edits, asked } = setup();
-    const going = edits.setLanguages([manifest(store).languages[0]!]);
+    const going = edits.setFormats([manifest(store).formats[0]!]);
     const first = await asked();
-    expect(first.kind === "confirm" && first.details?.[0]?.items).toHaveLength(3);
-    // Meanwhile another window took away a version of English.
+    expect(first.kind === "confirm" && first.details?.[0]?.items).toHaveLength(2);
+    // Meanwhile another window took away English, and its version of the format with it.
     store.execute({
-      type: "project.setFormats",
-      params: { formats: [manifest(store).formats[0]!] },
+      type: "project.setLanguages",
+      params: { languages: [manifest(store).languages[0]!] },
     });
     dialogs.answer(true);
     await vi.waitFor(() => {
@@ -262,11 +241,11 @@ describe("the changes of the project properties", () => {
     });
     const again = dialogs.getSnapshot()!;
     expect(again.kind === "confirm" && again.details?.[0]?.items).toEqual([
-      "locales/en.json",
-      "timelines/main/overrides/language.en.json",
+      "timelines/main/overrides/format.vertical.json",
     ]);
     dialogs.answer(true);
     expect(await going).toBe(true);
+    expect(manifest(store).formats).toHaveLength(1);
   });
 
   it("say that a master of another size has its proxies made again", async () => {

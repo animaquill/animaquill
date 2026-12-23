@@ -5570,7 +5570,6 @@
     "statusUsage": "点一下打开项目属性：名称、画幅、帧率、封面、存放位置这些都在里面",
     "close": "关闭项目属性",
     "groupsLabel": "项目属性的分组",
-    "readOnly": "只读",
     "undoable": "能撤销（Ctrl+Z）。",
     "removedFiles": "一起删掉的文件",
     "seconds": "{{value}} 秒",
@@ -5578,9 +5577,7 @@
       "general": "常规",
       "picture": "画面和帧率",
       "timelines": "时间轴",
-      "languages": "语言",
       "cover": "封面",
-      "fonts": "字体",
       "storage": "存放位置",
       "agents": "给 AI 的说明"
     },
@@ -5590,7 +5587,6 @@
     },
     "general": {
       "name": "名称",
-      "nameHelp": "只改项目里的名字。",
       "description": "说明",
       "descriptionHelp": "写给人看的，开始页卡片悬停时显示，AI 读项目概况时也能看到。按 Ctrl+Enter 或点别处保存。",
       "descriptionPlaceholder": "这个项目做什么、给谁看",
@@ -5604,14 +5600,6 @@
       "addCredit": "加一行",
       "tags": "标签",
       "tagsHelp": "标签只有你能改，AI 改不了。带“锁定”的标签会让整个项目只读，你和 AI 都改不了，去掉锁定才能改。",
-      "id": "项目 ID",
-      "idHelp": "项目在格式里的编号，换名字也不变。",
-      "copy": "复制",
-      "copyId": "复制项目 ID",
-      "copied": "项目 ID 已复制",
-      "copyFailed": "没能复制，浏览器不让写剪贴板",
-      "formatVersion": "格式版本",
-      "formatVersionValue": "{{version}}（这一版编辑器用 {{current}}）",
       "updated": "最后修改",
       "nameHelpFolder": "只改项目里的名字，文件夹名（{{folder}}）不跟着改。"
     },
@@ -5632,20 +5620,17 @@
     },
     "formats": {
       "title": "画幅",
-      "help": "项目按画幅导出，第一个是母版：预览、AI 看的都是母版。改母版的大小或者比例会先告诉你后果。",
-      "master": "母版",
-      "masterNote": "预览和 AI 默认用它",
+      "help": "第一个是主画幅，预览和 AI 看到的就是它。",
+      "main": "主画幅",
       "fps": "{{fps}} 帧",
-      "makeMaster": "设为母版",
+      "makeMain": "设为主画幅",
       "edit": "改",
-      "editLabel": "改画幅“{{name}}”",
+      "change": "改画幅",
       "removeLabel": "删掉画幅“{{name}}”",
-      "add": "加一个画幅：",
       "preset": {
         "landscape": "横屏",
         "vertical": "竖屏",
-        "square": "方形",
-        "custom": "自定义"
+        "square": "方形"
       },
       "name": "名字",
       "width": "宽（像素）",
@@ -5655,11 +5640,13 @@
       "unnamed": "未命名画幅",
       "removeTitle": "删掉这个画幅？",
       "removeMessage": "有 {{count}} 个文件只属于这个画幅，会一起删掉。",
-      "remove": "删掉"
+      "remove": "删掉",
+      "editLabel": "改画幅“{{name}}”",
+      "shape": "形状"
     },
     "fps": {
       "name": "剪辑帧率",
-      "help": "时间轴按它数帧，拖动时吸到它的帧上。时间按秒存，改帧率不移动任何东西。",
+      "help": "改帧率不会移动任何东西，时间都按秒记。",
       "custom": "自定义…",
       "customLabel": "自定义的帧率",
       "confirmTitle": "把帧率从 {{from}} 改成 {{to}}？",
@@ -5668,37 +5655,32 @@
       "offGrid": "有 {{count}} 处时间不在 {{to}} 帧的格子上（多是按原来的帧对齐的）。播放和导出照常，拖动时会吸到最近的帧；它们会在问题选项卡里列出来，不挡导出。",
       "allOnGrid": "所有时间都落在 {{to}} 帧的格子上。",
       "proxies": "{{count}} 个视频的代理文件要按 {{to}} 帧重新生成，打开这些视频时会提示。",
-      "master": "母版画幅“{{name}}”的导出帧率",
       "masterAlong": "一起改成 {{to}}",
       "masterKeep": "不改（{{fps}}）",
       "confirm": "改成 {{to}}"
     },
     "size": {
-      "title": "把母版改成 {{width}} × {{height}}？",
+      "title": "把画面改成 {{width}} × {{height}}？",
       "larger": "比例没变，只是更清晰：画面里的位置和大小都不变。导出会更大、更慢。",
       "smaller": "比例没变：画面里的位置和大小都不变。导出会更小、更快，也更模糊。",
       "confirm": "改",
       "proxies": "{{count}} 个视频的代理文件要按新尺寸重新生成，打开这些视频时会提示。"
     },
     "ratio": {
-      "title": "把母版从 {{from}} 改成 {{to}}？",
+      "title": "把画面从 {{from}} 改成 {{to}}？",
       "message": "画面的宽高比变了：原来靠边的内容可能出画，或者多出空白。下面是播放头这一帧改之前和之后的样子。",
-      "suggest": "要做另一种比例的版本（比如竖屏版），加一个画幅更好：母版不动，新画幅单独导出。",
       "before": "现在",
-      "after": "改了以后",
-      "change": "仍然改母版",
-      "add": "加一个画幅（母版不动）",
-      "newName": "新画幅 {{ratio}}"
+      "after": "改了以后"
     },
     "background": {
       "name": "背景色",
-      "help": "画面没有东西盖住的地方露出它，预览和导出都一样。这里改的是全部时间轴，单条在“时间轴”里改。",
+      "help": "全部时间轴一起改；单条的在“时间轴”里改。",
       "differ": "各条时间轴的背景色不一样，在这里改会统一。",
       "black": "恢复黑色"
     },
     "safe": {
       "name": "安全区",
-      "help": "母版“{{name}}”的安全区：只在预览里画参考框，不影响导出。",
+      "help": "只在预览里画参考框，不影响导出。",
       "none": "不显示",
       "action": "动作安全",
       "title": "字幕安全",
@@ -5709,7 +5691,7 @@
       "left": "左"
     },
     "timelines": {
-      "intro": "每条时间轴一项：名字能改，选哪条默认打开，单条的背景色。时长在时间轴上改。",
+      "intro": "编辑器打开的是“默认打开”的那一条。",
       "missing": "这条时间轴的文件读不出来。",
       "name": "名字",
       "nameLabel": "时间轴 {{id}} 的名字",
@@ -5719,47 +5701,26 @@
       "count": "{{count}} 个",
       "default": "默认打开",
       "background": "背景色",
-      "backgroundLabel": "时间轴“{{name}}”的背景色",
-      "later": "新建和删除时间轴在做（多时间轴）。标记在时间轴上编辑。"
-    },
-    "languages": {
-      "title": "语言",
-      "help": "第一种是母版。删一种语言会一起删掉只属于它的文件，删之前会列出来。",
-      "nameLabel": "语言 {{id}} 的名字",
-      "removeLabel": "删掉语言“{{name}}”",
-      "removeTitle": "删掉语言“{{name}}”？",
-      "removeFiles": "这些文件会一起删掉（{{count}} 个），能撤销。",
-      "removeNothing": "没有只属于这种语言的文件，只从语言列表里去掉。",
-      "remove": "删掉",
-      "tag": "语言标记",
-      "name": "名字",
-      "add": "加上",
-      "addOne": "加一种语言"
+      "backgroundLabel": "时间轴“{{name}}”的背景色"
     },
     "cover": {
-      "intro": "开始页卡片上的封面。选定的一帧跟着项目走，换一台设备也一样；用图片的话，图片存在这个浏览器里。",
+      "intro": "开始页卡片上的封面。",
       "frame": "封面帧",
-      "frameHelp": "不选时编辑器挑第一条时间轴的第 1 秒。改了以后开始页的封面过一会儿就换。",
+      "frameHelp": "不选时用第 1 秒的画面。",
       "auto": "让编辑器挑",
       "chosen": "选定的一帧",
       "timeline": "时间轴",
       "time": "时间（秒）",
       "playhead": "用播放头的位置",
       "picture": "开始页的封面图",
-      "pictureHelp": "可以换成一张图片，盖过封面帧；恢复自动后又按封面帧生成。开始页卡片上的“设封面”也是这一项。",
+      "pictureHelp": "换成一张图片以后，不再用上面的封面帧。图片只存在这个浏览器里。",
       "now": "现在的封面",
       "noneYet": "还没生成",
       "isChosen": "现在用的是你选的图片。",
-      "isAuto": "现在是编辑器按封面帧生成的。",
+      "isAuto": "现在用的是封面帧。",
       "choose": "用一张图片…",
       "restore": "恢复自动",
       "cannotChoose": "这里不能换封面图。"
-    },
-    "fonts": {
-      "title": "项目的字体",
-      "none": "还没有用到字体，用到时自动放进项目",
-      "weight": "粗细 {{weight}}",
-      "italic": "斜体"
     },
     "storage": {
       "browser": "只在这个浏览器里",

@@ -334,13 +334,6 @@
   color: var(--aq-text);
 }
 
-.rowsHeading {
-  margin: 18px 0 0;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
-  font-weight: 500;
-}
-
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

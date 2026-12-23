@@ -1,5 +1,5 @@
 import { projectFrameRate, timingProblems, type ProjectState } from "@animaquill/core";
-import { LanguageId, PROJECT_LIMITS, parseTime, type ProjectManifest } from "@animaquill/schema";
+import { PROJECT_LIMITS, parseTime, type ProjectManifest } from "@animaquill/schema";
 
 type ProjectFormat = ProjectManifest["formats"][number];
 import { formatTimecode, frameRate } from "../timeline/frames.ts";
@@ -9,7 +9,6 @@ import { formatTimecode, frameRate } from "../timeline/frames.ts";
  * from the project, no DOM, so that the numbers of the dialogs are tested here.
  */
 
-/** Whether a text is a frame rate the format takes: a time above 0. */
 /** Whether a text is a frame rate the project's commands take: above 0, at most the limit. */
 export function isFrameRate(text: string): boolean {
   try {
@@ -23,9 +22,6 @@ export function isFrameRate(text: string): boolean {
 /** Whether a text is a side of a format: whole pixels, at most `PROJECT_LIMITS.side`. */
 export const isSize = (text: string): boolean =>
   /^\d+$/.test(text.trim()) && Number(text) > 0 && Number(text) <= PROJECT_LIMITS.side;
-
-/** Whether a text is a language tag, as the format takes it. */
-export const isLanguageTag = (text: string): boolean => LanguageId.safeParse(text.trim()).success;
 
 /**
  * Whether a side of a safe area can be this many percent, with the opposite side as it is: the two
@@ -67,10 +63,10 @@ export interface FrameRateChange {
   readonly example: { readonly before: string; readonly after: string };
   /** How many times of the project are between frames of the new rate, see `timingProblems`. */
   readonly offGrid: number;
-  /** The master format, whose export frame rate may go along. */
-  readonly master: { readonly name: string; readonly fps: string };
-  /** Whether the master is exported at the rate of editing now: then it goes along by default. */
-  readonly masterAlong: boolean;
+  /** The frame rate the main format is exported at, which may go along. */
+  readonly exportFps: string;
+  /** Whether it is exported at the rate of editing now: then that goes along by default. */
+  readonly exportAlong: boolean;
 }
 
 /** Where the example of a timecode is: the playhead, or 12.5 s where it is at the start. */
@@ -95,8 +91,8 @@ export function frameRateChange(state: ProjectState, to: string, seconds: number
     to,
     example: { before: timecode(from), after: timecode(to) },
     offGrid,
-    master: { name: master?.name ?? "", fps: master?.fps ?? from },
-    masterAlong: master !== undefined && sameRate(master.fps, from),
+    exportFps: master?.fps ?? from,
+    exportAlong: master !== undefined && sameRate(master.fps, from),
   };
 }
 
@@ -162,21 +158,9 @@ export function safeAreaChoice(format: ProjectFormat | undefined): SafeAreaChoic
   return "custom";
 }
 
-/** Presets for a new format (R2): landscape, vertical and square at 1080, at the rate of editing. */
-export function formatPresets(fps: string): readonly Omit<ProjectFormat, "id" | "name">[] {
-  return [
-    { width: 1920, height: 1080, fps },
-    { width: 1080, height: 1920, fps },
-    { width: 1080, height: 1080, fps },
-  ];
-}
-
-/** An id for a new format or language that none of `taken` has. */
-export function freeId(base: string, taken: readonly string[]): string {
-  const clean = base.replaceAll(/[^A-Za-z0-9_-]/g, "") || "format";
-  if (!taken.includes(clean)) return clean;
-  for (let number = 2; ; number += 1) {
-    const id = `${clean}-${number}`;
-    if (!taken.includes(id)) return id;
-  }
-}
+/** The shapes people pick from for the picture, at 1080 on the short side. */
+export const FORMAT_SHAPES = [
+  { id: "landscape", width: 1920, height: 1080 },
+  { id: "vertical", width: 1080, height: 1920 },
+  { id: "square", width: 1080, height: 1080 },
+] as const;
