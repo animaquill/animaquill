@@ -4936,6 +4936,7 @@
     "effects": "{{name}} 效果",
     "addEffect": "添加效果",
     "effectOn": "{{name}}：打开或关闭",
+    "effectMove": "{{name}}，拖动或按 {{up}}、{{down}} 调整顺序",
     "turnOn": "打开",
     "turnOff": "关闭",
     "removeEffect": "删除",

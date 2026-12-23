@@ -14,8 +14,10 @@ import {
   meterHeight,
   meterZone,
   panAfterDrag,
+  panAfterKey,
   stuckFader,
   stuckPan,
+  volumeAfterKey,
   volumeOfFader,
 } from "./scale.ts";
 
@@ -51,6 +53,33 @@ describe("the fader", () => {
     expect(stuckFader(UNITY_HEIGHT + 6 / TRAVEL, TRAVEL, false)).toBe(UNITY_HEIGHT + 6 / TRAVEL);
   });
 
+  it("goes by the keys that sliders have", () => {
+    expect(volumeAfterKey(-6, "ArrowUp", false)).toBe(-5);
+    expect(volumeAfterKey(-6, "ArrowRight", false)).toBe(-5);
+    expect(volumeAfterKey(-6, "ArrowDown", false)).toBe(-7);
+    expect(volumeAfterKey(-6, "ArrowLeft", true)).toBe(-6.1);
+    expect(volumeAfterKey(3, "ArrowUp", false)).toBe(4);
+    expect(volumeAfterKey(0, "ArrowUp", false)).toBe(1);
+    expect(volumeAfterKey(0, "ArrowDown", false)).toBe(-1);
+    expect(volumeAfterKey(3, "Home", false)).toBe(-96);
+    expect(volumeAfterKey(3, "End", false)).toBe(24);
+    expect(volumeAfterKey(24, "ArrowUp", false)).toBe(24);
+    expect(volumeAfterKey(-96, "ArrowDown", false)).toBe(-96);
+    expect(volumeAfterKey(-6, "Enter", false)).toBeUndefined();
+    // Up from silence it is heard after a few steps, and a page stops at 0 dB on its way.
+    let decibels = -96;
+    for (let step = 0; step < 12; step += 1) {
+      decibels = volumeAfterKey(decibels, "ArrowUp", false) as number;
+    }
+    expect(decibels).toBeGreaterThan(-45);
+    const pages = [];
+    for (let at = -96; at < 24;) pages.push((at = volumeAfterKey(at, "PageUp", false) as number));
+    expect(pages.length).toBeLessThan(13);
+    expect(pages).toContain(0);
+    for (let at = 24; at > -96;) pages.push((at = volumeAfterKey(at, "PageDown", false) as number));
+    expect(pages.filter((each) => each === 0)).toHaveLength(2);
+  });
+
   it("writes its number as the strip reads it", () => {
     expect(faderText(-3)).toBe("−3.0");
     expect(faderText(0)).toBe("0.0");
@@ -67,6 +96,17 @@ describe("the pan knob", () => {
     expect(panAfterDrag(0, -50, true)).toBeCloseTo(0.05, 9);
     expect(panAfterDrag(0.5, -1000, false)).toBe(1);
     expect(panAfterDrag(-0.5, 1000, false)).toBe(-1);
+  });
+
+  it("goes by the keys that sliders have, a page stopping in the middle", () => {
+    expect(panAfterKey(0, "ArrowRight", false)).toBe(0.05);
+    expect(panAfterKey(0, "ArrowDown", true)).toBe(-0.01);
+    expect(panAfterKey(0.1, "PageDown", false)).toBe(0);
+    expect(panAfterKey(0, "PageDown", false)).toBe(-0.2);
+    expect(panAfterKey(0.98, "ArrowUp", false)).toBe(1);
+    expect(panAfterKey(0.3, "Home", false)).toBe(-1);
+    expect(panAfterKey(0.3, "End", false)).toBe(1);
+    expect(panAfterKey(0.3, "a", false)).toBeUndefined();
   });
 
   it("sticks in the middle and goes by hundredths", () => {

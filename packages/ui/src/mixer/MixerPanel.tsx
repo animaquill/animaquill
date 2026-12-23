@@ -29,8 +29,10 @@ import {
   meterHeight,
   meterZone,
   panAfterDrag,
+  panAfterKey,
   stuckFader,
   stuckPan,
+  volumeAfterKey,
   volumeOfFader,
 } from "./scale.ts";
 import { Lock } from "lucide-react";
@@ -50,10 +52,6 @@ const [, LIMIT_ON, LIMIT_CEILING] = MASTER_SOUND.properties as [
  * bottom. Faint and without numbers, so that they take no room.
  */
 const TICKS = [0, -6, -18, Number.NEGATIVE_INFINITY] as const;
-/** How far an arrow key moves a fader, in dB; with Shift a tenth of that. */
-const KEY_DECIBELS = 1;
-/** How far an arrow key turns a knob; with Shift a tenth of that. */
-const KEY_PAN = 0.05;
 
 /**
  * Draws the meters once a frame, at most, when what they show changed: the audio thread sends
@@ -160,8 +158,8 @@ interface FaderProps {
 
 /**
  * A fader, up and down, on the scale of the volume line: it moves with the pointer from wherever
- * it is grabbed, Shift a tenth as far, and sticks at 0 dB. Letting go writes one step; a double
- * click goes back to 0 dB.
+ * it is grabbed, Shift a tenth as far, and sticks at 0 dB. Letting go writes one step, Escape gives
+ * up; a double click goes back to 0 dB. For its keys see `volumeAfterKey`.
  */
 function Fader(props: FaderProps) {
   const { label, decibels, readOnly, animated, onMove, onLetGo, onCancel, onReset } = props;
@@ -178,14 +176,23 @@ function Fader(props: FaderProps) {
     setHeld(undefined);
     onLetGo(volumeOfFader(held));
   };
+  const cancel = () => {
+    drag.current = undefined;
+    setHeld(undefined);
+    onCancel();
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (readOnly) return;
-    const by = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
-    if (by === 0) return;
+    if (readOnly || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Escape" && held !== undefined) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+      return;
+    }
+    const value = volumeAfterKey(shownDecibels, event.key, event.shiftKey);
+    if (value === undefined) return;
     event.preventDefault();
-    const next = Math.round((shownDecibels + by * KEY_DECIBELS * (event.shiftKey ? 0.1 : 1)) * 10);
-    const value = volumeOfFader(faderOfVolume(next / 10));
     setHeld(faderOfVolume(value));
     onMove(value);
   };
@@ -224,14 +231,10 @@ function Fader(props: FaderProps) {
         onMove(volumeOfFader(shown));
       }}
       onPointerUp={letGo}
-      onPointerCancel={() => {
-        drag.current = undefined;
-        setHeld(undefined);
-        onCancel();
-      }}
+      onPointerCancel={cancel}
       onKeyDown={onKeyDown}
       onKeyUp={(event) => {
-        if (event.key === "ArrowUp" || event.key === "ArrowDown") letGo();
+        if (!drag.current && volumeAfterKey(0, event.key, false) !== undefined) letGo();
       }}
       onBlur={letGo}
       onDoubleClick={() => {
@@ -275,21 +278,23 @@ function Knob(props: KnobProps) {
     setHeld(undefined);
     onLetGo(held);
   };
+  const cancel = () => {
+    drag.current = undefined;
+    setHeld(undefined);
+    onCancel();
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (readOnly) return;
-    const by =
-      event.key === "ArrowUp" || event.key === "ArrowRight"
-        ? 1
-        : event.key === "ArrowDown" || event.key === "ArrowLeft"
-          ? -1
-          : 0;
-    if (by === 0) return;
+    if (readOnly || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Escape" && held !== undefined) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+      return;
+    }
+    const next = panAfterKey(shown, event.key, event.shiftKey);
+    if (next === undefined) return;
     event.preventDefault();
-    const next = stuckPan(
-      Math.min(Math.max(shown + by * KEY_PAN * (event.shiftKey ? 0.1 : 1), -1), 1),
-      true,
-    );
     setHeld(next);
     onMove(next);
   };
@@ -323,14 +328,10 @@ function Knob(props: KnobProps) {
           onMove(next);
         }}
         onPointerUp={letGo}
-        onPointerCancel={() => {
-          drag.current = undefined;
-          setHeld(undefined);
-          onCancel();
-        }}
+        onPointerCancel={cancel}
         onKeyDown={onKeyDown}
         onKeyUp={(event) => {
-          if (event.key.startsWith("Arrow")) letGo();
+          if (!drag.current && panAfterKey(0, event.key, false) !== undefined) letGo();
         }}
         onBlur={letGo}
         onDoubleClick={() => {

@@ -1,13 +1,21 @@
 import type { ClipEffect } from "@animaquill/core";
 import { BUILT_IN_SOUND_EFFECTS } from "@animaquill/schema";
 import { Plus } from "lucide-react";
-import { useState, type DragEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { PopupMenu } from "../parts/Menu.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { effectName } from "../resources/effects.ts";
 import { EFFECT_DRAG_TYPE, effectDrag } from "../timeline/effect-drag.ts";
 import { mediaOfEffect } from "../timeline/effect-place.ts";
+import { formatCombo } from "../workbench/keys.ts";
 import styles from "./MixerPanel.module.css";
 
 /** What a drag of an effect within a strip carries: its id. */
@@ -34,17 +42,38 @@ interface EffectSlotsProps {
 /**
  * The effects of a track or the master in its strip, one slot each, in the order they work: a click
  * selects the track and shows the effect in the properties tab, the dot turns it on and off, a drag
- * moves it, the context menu turns it off or deletes it. "+" adds one, and so does an effect of sound
- * dropped from its tab. See audio-mixing.md 1.3.
+ * or Alt with the up and down arrows moves it, the context menu turns it off or deletes it. "+" adds
+ * one, and so does an effect of sound dropped from its tab. See audio-mixing.md 1.3.
  */
 export function EffectSlots({ clip, target, name, effects, readOnly, last }: EffectSlotsProps) {
-  const { timeline, layout } = useWorkbench();
+  const { timeline, layout, keybindings } = useWorkbench();
   const { t } = useTranslation();
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<number>();
   const [menu, setMenu] = useState<
     { readonly x: number; readonly y: number; readonly effect?: ClipEffect } | undefined
   >();
+
+  const slots = useRef<HTMLDivElement>(null);
+  /** The effect a key moved: it keeps the focus, which its button loses when the browser moves it. */
+  const moved = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const id = moved.current;
+    if (id === undefined) return;
+    moved.current = undefined;
+    const slot = slots.current?.querySelector<HTMLElement>(`[data-effect="${CSS.escape(id)}"]`);
+    slot?.querySelector("button")?.focus();
+    slot?.scrollIntoView({ block: "nearest" });
+  });
+  const onKeyDown = (event: KeyboardEvent, id: string, index: number) => {
+    const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+    if (!event.altKey || by === 0 || readOnly) return;
+    event.preventDefault();
+    const to = index + by;
+    if (to < 0 || to >= effects.length) return;
+    moved.current = id;
+    if (!timeline.moveEffect(clip, id, to)) moved.current = undefined;
+  };
 
   const show = (effect: ClipEffect) => {
     timeline.selectTrack(target);
@@ -90,6 +119,7 @@ export function EffectSlots({ clip, target, name, effects, readOnly, last }: Eff
 
   return (
     <div
+      ref={slots}
       className={styles.slots}
       role="list"
       aria-label={t("mixer.effects", { name })}
@@ -130,8 +160,19 @@ export function EffectSlots({ clip, target, name, effects, readOnly, last }: Eff
             <button
               type="button"
               className={styles.slotName}
-              title={label}
+              title={
+                readOnly || effects.length < 2
+                  ? label
+                  : t("mixer.effectMove", {
+                      name: label,
+                      up: formatCombo("alt+up", keybindings.platform),
+                      down: formatCombo("alt+down", keybindings.platform),
+                    })
+              }
+              aria-label={label}
+              aria-keyshortcuts={readOnly ? undefined : "Alt+ArrowUp Alt+ArrowDown"}
               onClick={() => show(effect)}
+              onKeyDown={(event) => onKeyDown(event, effect.id, index)}
             >
               {label}
             </button>

@@ -241,6 +241,15 @@ test.describe("effects of sound", () => {
     await expect(slots.nth(0)).toContainText("压缩");
     await undo(page);
     await expect(slots.nth(0)).toContainText("均衡");
+    // With the keyboard too, one step each, and the effect keeps the focus.
+    const eq = slots.getByRole("button", { name: "均衡", exact: true });
+    await eq.focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(slots.nth(1)).toContainText("均衡");
+    await expect(eq).toBeFocused();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(slots.nth(0)).toContainText("均衡");
+    await expect(eq).toBeFocused();
     await slots.nth(0).getByRole("button", { name: "均衡：打开或关闭" }).click();
     await expect(slots.nth(0)).toHaveAttribute("data-off", "true");
     // The context menu takes one away.

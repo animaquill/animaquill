@@ -186,6 +186,41 @@ test.describe("the mixer", () => {
     await expect(fader(page)).toHaveAttribute("aria-valuetext", held ?? "");
   });
 
+  test("has faders for the keyboard, one step a press, and Escape gives up", async ({ page }) => {
+    await openNoise(page);
+    const at = (text: string) => expect(fader(page)).toHaveAttribute("aria-valuetext", text);
+    await fader(page).focus();
+    await page.keyboard.press("ArrowDown");
+    await at("−1.0 dB");
+    await page.keyboard.press("Home");
+    await at("−∞ dB");
+    await page.keyboard.press("End");
+    await at("+24.0 dB");
+    await page.keyboard.press("PageDown");
+    const lower = await fader(page).getAttribute("aria-valuetext");
+    await page.keyboard.down("ArrowUp");
+    await expect(fader(page)).not.toHaveAttribute("aria-valuetext", lower ?? "");
+    await page.keyboard.press("Escape");
+    await page.keyboard.up("ArrowUp");
+    await at(lower ?? "");
+    await page.keyboard.press("Control+z");
+    await at("+24.0 dB");
+    await page.keyboard.press("Control+z");
+    await at("−∞ dB");
+    // A drag is given up the same way.
+    const box = await fader(page).boundingBox();
+    if (!box) throw new Error("no fader");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await expect(fader(page)).not.toHaveAttribute("aria-valuetext", "−∞ dB");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await at("−∞ dB");
+    await page.keyboard.press("Control+z");
+    await at("−1.0 dB");
+  });
+
   test("solos the same track as the S of the timeline, and shows a selected track in the properties and the keyframes", async ({
     page,
   }) => {
