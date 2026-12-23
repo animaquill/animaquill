@@ -15,6 +15,8 @@
 - 写在元素上的 `data-in` 这类属性（`attributes.ts`）只是把同样的 `timeline()`、`drawPath()` 调用写短：第一帧之前搭好，归到最后一个 `scene()` 的后面。它和手写的画面要一字不差（`e2e/attributes.spec.ts`），写错的值要报出能用的值。
 - 会跳的数字单独占一个文字节点（`numbers.ts` 的 `isRunning`），每帧往里写。断行、拆字、缩字号要重排文字时留着这个节点，只能移动，不能换成新的，否则数字不再跳。
 - 元素本来的透明度在第一条动它的时间线加上之前记下（`track.ts` 的 `ownOpacity`）；`transformOrigin` 只当设定值，不插值。
+- 量大小（`fitText`）一律在 `atRest` 里量：字体到了、每帧写了东西都会再量一次，那时元素正在动画的位置上。舞台满没满用 `overflowOf` 算，不直接比 `scrollHeight`：行高小的字，字形会比行高出几个像素。
+- 主题的背景靠 `:root` 的 `min-height: 100vh` 铺满，场景里不用给 `body` 设高度。
 - 元素自己的 CSS `transform` 由 `keepTransform` 保留，动画加在它后面。
 - 每一帧只由时间决定：所有部件由 `runtime.ts` 里唯一的 `aq.frame` 回调带着走，不自己起 `requestAnimationFrame`，不逐帧累加。新接口在 `e2e/kit.spec.ts` 的 `CASES` 里加一条乱序测试。
 - 样式全在 `@layer aq-kit`，场景自己写的总是赢。主题只改变量，对比度由 `themes.test.ts` 守住。

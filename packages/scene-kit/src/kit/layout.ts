@@ -20,10 +20,12 @@ type Styled = HTMLElement | SVGElement;
 /** Runs something while nothing between these elements and the page is moved. */
 export function atRest<T>(elements: readonly Element[], read: () => T): T {
   const moved = new Map<Styled, string>();
+  const seen = new Set<Element>();
   for (const element of elements) {
-    for (let up: Element | null = element; up; up = up.parentElement) {
+    for (let up: Element | null = element; up && !seen.has(up); up = up.parentElement) {
+      seen.add(up);
       const { style } = up as Styled;
-      if (!moved.has(up as Styled) && MOVES.some((name) => style.getPropertyValue(name) !== "")) {
+      if (MOVES.some((name) => style.getPropertyValue(name) !== "")) {
         moved.set(up as Styled, style.cssText);
       }
     }
@@ -38,6 +40,41 @@ export function atRest<T>(elements: readonly Element[], read: () => T): T {
   } finally {
     for (const [element, text] of moved) element.style.cssText = text;
   }
+}
+
+/**
+ * How far what is in an element goes past its bottom, in pixels. Letters are higher than a line
+ * that is set tight, and the browser counts those few pixels at the end of the last line as too
+ * much. Nobody sees them, so here a line is as high as it says it is.
+ */
+export function overflowOf(holder: Element): number {
+  const over = holder.scrollHeight - holder.clientHeight;
+  if (over <= 1) return 0;
+  const { bottom } = holder.getBoundingClientRect();
+  let lowest = bottom;
+  // What is in a drawing takes no room on the page.
+  const walker = document.createTreeWalker(
+    holder,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    ({ parentNode }) =>
+      parentNode instanceof SVGElement ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  );
+  const range = document.createRange();
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node instanceof Element) {
+      // The box of words in the middle of a line is as high as their letters, too.
+      if (getComputedStyle(node).display === "inline") continue;
+      lowest = Math.max(lowest, node.getBoundingClientRect().bottom);
+    } else if (node.parentElement) {
+      const line = Number.parseFloat(getComputedStyle(node.parentElement).lineHeight);
+      range.selectNodeContents(node);
+      for (const { height, bottom: end } of range.getClientRects()) {
+        lowest = Math.max(lowest, end - Math.max(0, (height - (line || height)) / 2));
+      }
+    }
+  }
+  return Math.min(over, lowest - bottom);
 }
 
 export const boxOf = ({ x, y, width, height }: Box, { x: left, y: top }: Box): Box => ({

@@ -191,6 +191,8 @@
   }
 
   :root {
+    /* A gradient is as large as the page, which has no height when all of it is a `.k-stage`. */
+    min-height: 100vh;
     background-color: var(--bg);
     background-image: var(--backdrop);
     background-size: var(--backdrop-size, auto);

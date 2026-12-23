@@ -573,6 +573,19 @@ test.describe("styles", () => {
     expect(await problemsOf(other)).toEqual([]);
   });
 
+  test("the background is as high as the picture, whatever is on the page", async ({
+    page: tab,
+  }) => {
+    const scene = await openKit(tab, page(TITLE, ""));
+    await scene.seek(0);
+    expect(await scene.read(() => document.documentElement.offsetHeight / innerHeight)).toBe(1);
+    // Ink is lighter at the top left.
+    const { x, y } = (await tab.locator("iframe").first().boundingBox())!;
+    const spot = (left: number, top: number) =>
+      tab.screenshot({ clip: { x: x + left, y: y + top, width: 4, height: 4 } });
+    expect(await spot(230, 4)).not.toEqual(await spot(1300, 800));
+  });
+
   test("a scene over a video has no background", async ({ page: tab }) => {
     const scene = await openKit(tab, page(TITLE, "").replace("<html", `<html data-bg="none"`));
     expect((await colors(scene)).page).toBe("rgba(0, 0, 0, 0)");
@@ -713,6 +726,59 @@ test("a title does not get small for what it cannot help, and somebody says so",
   const said = await problemsOf(scene);
   expect(said).toHaveLength(1);
   expect(said[0]).toMatch(/\d+ u too high/);
+});
+
+test("a title is as large as it was when it is measured again while things are moving", async ({
+  page: tab,
+}) => {
+  // What a frame writes has everything measured once more, and by then the letters are on their way.
+  const sizes: string[] = [];
+  for (const frame of ["", `aq.frame((s) => { document.querySelector("#n").textContent = s; });`]) {
+    const scene = await openKit(
+      tab,
+      page(
+        `<div class="k-stage"><h1 class="k-display">十个字的标题正好放得下</h1><p id="n">0</p><div class="k-card">一</div></div>`,
+        `scene(() => { fitText("h1", { min: 50 }); const { chars } = splitText("h1");
+          timeline().add(chars, { y: ["130%", 0], delay: stagger(0.05) }).add(".k-card", { y: [900, 0] }).add("h1", { x: [-80, 0] }); ${frame} });`,
+      ),
+    );
+    for (const at of [0, 60]) {
+      await scene.seek(at);
+      sizes.push(await scene.read(() => getComputedStyle(document.querySelector("h1")!).fontSize));
+    }
+    expect(await problemsOf(scene)).toEqual([]);
+  }
+  expect(Number.parseFloat(sizes[0]!)).toBeGreaterThan(100);
+  expect(new Set(sizes).size, sizes.join(" ")).toBe(1);
+});
+
+test("letters that are higher than their line do not make a stage too full", async ({
+  page: tab,
+}) => {
+  const last = (style: string) =>
+    page(
+      `<div class="k-stage" style="justify-content:end"><h1 class="k-display">标题</h1><p style="font-size:240px;${style}">最后</p></div>`,
+      `window.size = fitText("h1");`,
+    );
+  const sizeOf = (scene: TestScene) =>
+    scene.read(() => (window as unknown as { size: number }).size);
+  const tight = await openKit(tab, last("line-height:1"));
+  await tight.seek(0);
+  // This is only about something if they are.
+  const over = () => {
+    const stage = document.querySelector(".k-stage")!;
+    return stage.scrollHeight - stage.clientHeight;
+  };
+  expect(await tight.read(over)).toBeGreaterThan(1);
+  expect(await sizeOf(tight)).toBe(180);
+  expect(await problemsOf(tight)).toEqual([]);
+
+  // Text that runs out of a box that is too low for it is still too much.
+  const low = await openKit(tab, last("line-height:1;height:100px"));
+  await low.seek(0);
+  const said = await problemsOf(low);
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatch(/1[34]\d u too high/);
 });
 
 test("running text breaks between words, and what is in it stays", async ({ page: tab }) => {

@@ -38,7 +38,23 @@ for (const id of [...EXAMPLES, ...TEMPLATES]) {
       const out = await scene.read(() => {
         const stage = document.querySelector(".k-stage");
         const found: string[] = [];
-        if (stage && stage.scrollHeight > stage.clientHeight + 1)
+        // Letters are a little higher than a line that is set tight, which is no line too many.
+        const foot = (stage?.getBoundingClientRect().bottom ?? 0) + 1;
+        const isUnder = (element: Element) => {
+          const { display, fontSize } = getComputedStyle(element);
+          if (display !== "inline" && element.getBoundingClientRect().bottom > foot) return true;
+          const range = document.createRange();
+          return [...element.childNodes].some((node) => {
+            if (!(node instanceof Text)) return false;
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect().bottom > foot + Number.parseFloat(fontSize) / 4;
+          });
+        };
+        if (
+          stage &&
+          stage.scrollHeight > stage.clientHeight + 1 &&
+          [...stage.querySelectorAll("*:not(svg *)")].some(isUnder)
+        )
           found.push("the stage is too full");
         for (const element of document.querySelectorAll(".k-stage *:not(svg *)")) {
           const { left, right, top, bottom, width } = element.getBoundingClientRect();

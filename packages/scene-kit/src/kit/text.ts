@@ -1,5 +1,6 @@
 import type { FitTextOptions, SplitText, Target } from "aq/kit";
 import { complain } from "./complain.ts";
+import { atRest, overflowOf } from "./layout.ts";
 import { isRunning } from "./numbers.ts";
 import { addPart, isUpright, noteMeasured, onBuilt, unit } from "./runtime.ts";
 import { someElements } from "./targets.ts";
@@ -319,6 +320,23 @@ function fit(
   options: FitTextOptions,
   tooMuch: (stage: HTMLElement) => void,
 ): number {
+  // It may be measured again when things are on their way already. How much room they take is a
+  // matter of where they belong.
+  const around = elements.flatMap((element) => {
+    const stage = element.closest(".k-stage");
+    return [element, ...(stage ?? element).querySelectorAll("*:not(svg *)")];
+  });
+  const size = atRest(around, () => largestSize(elements, options, tooMuch));
+  // What puts the moves back puts back the size there was, too.
+  for (const { style } of elements) style.fontSize = `${size * unit()}px`;
+  return size;
+}
+
+function largestSize(
+  elements: readonly HTMLElement[],
+  options: FitTextOptions,
+  tooMuch: (stage: HTMLElement) => void,
+): number {
   const { min = 44, max: most = 180, lines = isUpright() ? 3 : 2 } = options;
   const u = unit();
   // An element that is only as wide as its text has to say first how wide it can get.
@@ -335,7 +353,7 @@ function fit(
   const stages = new Set(
     elements.flatMap((element) => element.closest<HTMLElement>(".k-stage") ?? []),
   );
-  const isFull = (stage: HTMLElement) => stage.scrollHeight > stage.clientHeight + 1;
+  const isFull = (stage: HTMLElement) => overflowOf(stage) > 1;
   const fits = (size: number) => {
     setSize(size);
     for (const { element, count } of all) {
@@ -377,7 +395,7 @@ export function fitText(target: Target, options: FitTextOptions = {}): number {
   const tooMuch = (stage: HTMLElement) => {
     if (said) return;
     said = true;
-    const over = Math.ceil((stage.scrollHeight - stage.clientHeight) / unit());
+    const over = Math.ceil(overflowOf(stage) / unit());
     complain(
       `fitText: what is in .k-stage is ${over} u too high even with the smallest type; put less in it`,
     );
