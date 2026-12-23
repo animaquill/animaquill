@@ -264,6 +264,47 @@ describe("clip.setSpeed", () => {
     expect(project.at("music")).toBe("0..35");
   });
 
+  it("leaves sounds past the end of the timeline as long as they are", () => {
+    const { run, at } = open(
+      [
+        {
+          id: "A1",
+          kind: "audio",
+          clips: [
+            {
+              id: "voice",
+              start: "0",
+              duration: "2",
+              source: { kind: "audio", media: media("voice") },
+            },
+            {
+              id: "next",
+              start: "2",
+              duration: "1",
+              source: { kind: "audio", media: media("voice") },
+            },
+          ],
+        },
+        {
+          id: "A2",
+          kind: "audio",
+          clips: [
+            {
+              id: "over",
+              start: "1",
+              duration: "4",
+              source: { kind: "audio", media: media("music") },
+            },
+          ],
+        },
+      ],
+      [{ id: "all", duration: "2" }],
+      {},
+    );
+    value(run("clip.setSpeed", { clips: ["voice"], speed: 2, ripple: true }));
+    expect([at("voice"), at("next"), at("over")]).toEqual(["0..1", "1..2", "0.5..4.5"]);
+  });
+
   it("changes nothing else without ripple, and says what is in the way", () => {
     const { run, at, store } = typical();
     const before = store.getState();

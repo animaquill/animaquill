@@ -177,9 +177,10 @@ const isSound = (clip: ClipState) => trackKindFor(clip) === "audio";
  * Where the clips of a timeline go under a warp. Pictures and captions start and end where their
  * start and end go: more or less of their end shows, at the speed they have, as far as their media
  * goes. A sound starts where its start goes and stays as long as it is, unless it would run into
- * what comes after it on its track, or past the end of the timeline: then it ends there. One that
- * starts over and went on up to the end of the timeline still does, however long that is. A clip
- * that nothing would be left of stops all of it, with `would-vanish`.
+ * what comes after it on its track, or past the end of the timeline, which it did not go past
+ * before: then it ends there. One that starts over and went on up to the end of the timeline still
+ * does, however long that is. A clip that nothing would be left of stops all of it, with
+ * `would-vanish`.
  */
 export function planWarp(
   draft: Draft,
@@ -209,13 +210,15 @@ export function planWarp(
     let to = wanted;
     if (isSound(clip)) {
       to = add(from, duration);
-      const next = startAfter(clip);
-      if (next) to = least(to, most(newStart(next), from));
-      if (newLength) to = least(to, most(newLength, from));
+      // One that went on past the end of the timeline, or is behind it, still does.
+      const past = compare(was.to, length) > 0;
+      if (newLength && !past) to = least(to, most(newLength, from));
       const reachedEnd = compare(was.to, subtract(length, grid.frame)) > 0;
       if (reachedEnd && newLength && loopLength(draft.state, clip) !== undefined) {
-        to = most(newLength, from);
+        to = most(newLength, past ? to : from);
       }
+      const next = startAfter(clip);
+      if (next) to = least(to, most(newStart(next), from));
       if (reachedEnd && newLength && compare(to, subtract(newLength, grid.frame)) <= 0) {
         short.push({ id: clip.id, by: formatTime(subtract(newLength, to)) });
       }
