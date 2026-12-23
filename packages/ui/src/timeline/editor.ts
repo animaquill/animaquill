@@ -600,10 +600,16 @@ const EMPTY_SPAN = 10;
 export const spanToFit = (model: Pick<TimelineModel, "duration"> | undefined): number =>
   model && model.duration > 0 ? model.duration : EMPTY_SPAN;
 
-/** The range of zoom levels of a timeline, in pixels per second. */
-export function zoomRange(width: number, duration: number, fps: number): readonly [number, number] {
-  const shortest = Math.max(duration, 1 / fps);
-  const low = (Math.max(width, 1) * MIN_ZOOM_SHARE) / shortest;
+/**
+ * The range of zoom levels of a timeline, in pixels per second. A short one zooms out as far as an
+ * empty one: people need the room after its clips to put the next ones.
+ */
+export function zoomRange(
+  width: number,
+  model: Pick<TimelineModel, "duration" | "rate"> | undefined,
+): readonly [number, number] {
+  const fps = model?.rate.fps ?? 30;
+  const low = (Math.max(width, 1) * MIN_ZOOM_SHARE) / Math.max(spanToFit(model), EMPTY_SPAN);
   const high = fps * MAX_PIXELS_PER_FRAME;
   return [Math.min(low, high), high];
 }
@@ -1223,8 +1229,7 @@ export class TimelineEditor implements TouchTarget {
   }
 
   #zoomRange(): readonly [number, number] {
-    const { model } = this;
-    return zoomRange(this.#fitWidth, spanToFit(model), model?.rate.fps ?? 30);
+    return zoomRange(this.#fitWidth, this.model);
   }
 
   /**

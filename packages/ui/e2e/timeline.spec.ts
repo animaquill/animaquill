@@ -1039,6 +1039,39 @@ test.describe("the end of the timeline", () => {
     ).toBeVisible();
   });
 
+  test("gives its last frame as the cover", async ({ page }) => {
+    await addColor(page);
+    await stage(page).focus();
+    await page.keyboard.press("End");
+    await expect(timecode(page)).toHaveText("0:05/00");
+    await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: "项目属性…", exact: true }).click();
+    const props = page.getByTestId("project-properties");
+    await props
+      .getByRole("navigation", { name: "项目属性的分组" })
+      .getByRole("button", { name: "封面", exact: true })
+      .click();
+    const chosen = props.getByRole("radio", { name: "选定的一帧" });
+    await chosen.click();
+    await expect(chosen).toBeChecked();
+    await expect(props.getByRole("textbox", { name: "时间（秒）" })).toHaveValue("4.967");
+  });
+
+  test("zooms out past a short clip, for room to put the next ones", async ({ page }) => {
+    await addColor(page);
+    await panel(page).getByRole("button", { name: "显示全部" }).click();
+    await settle(page);
+    const { width } = await boxOf(clips(page).first());
+    for (let step = 0; step < 3; step++) {
+      await panel(page).getByRole("button", { name: "缩小" }).click();
+    }
+    await settle(page);
+    const { width: view } = await boxOf(stage(page));
+    const { width: small } = await boxOf(clips(page).first());
+    expect(small).toBeLessThan(width);
+    expect(small).toBeLessThan(view * 0.5);
+  });
+
   test("can be dragged, and stops at the last clip", async ({ page }) => {
     await addColor(page);
     await page.keyboard.press("Home");

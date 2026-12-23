@@ -404,8 +404,14 @@ export class KeyframeEditor {
     return model && withTrackClip(model, track);
   }
 
+  /** Where the playhead stands, which is what is drawn and what drags snap to. */
   get frame(): number {
     return this.#timeline.frame;
+  }
+
+  /** The frame that values are read and written at, which is what the preview shows. */
+  get shownFrame(): number {
+    return this.#timeline.shownFrame;
   }
 
   get state(): ProjectState | undefined {
@@ -496,8 +502,8 @@ export class KeyframeEditor {
       selection: NO_KEYS,
       hasClipboard: false,
     });
-    this.#seenFrame = this.#timeline.frame;
-    this.#listedFrame = this.#timeline.frame;
+    this.#seenFrame = this.shownFrame;
+    this.#listedFrame = this.shownFrame;
     this.#relist();
   };
 
@@ -519,7 +525,7 @@ export class KeyframeEditor {
     this.#seenModel = model;
     this.#seenClips = selection;
     this.#seenPlaying = playing;
-    if (!playing) this.#listedFrame = this.#timeline.frame;
+    if (!playing) this.#listedFrame = this.shownFrame;
     this.panel.checkDrag();
     // All of it is listed anyway, so what is selected changes nothing there. Keys select their
     // clips, and a box of keys across thousands of clips does that with every step.
@@ -529,7 +535,7 @@ export class KeyframeEditor {
 
   #followView = (): void => {
     const timeline = this.#timeline;
-    const { frame } = timeline;
+    const frame = timeline.shownFrame;
     const { follow } = timeline.getSnapshot();
     const play = timeline.playState;
     if (follow !== this.#seenFollow) {
@@ -704,7 +710,7 @@ export class KeyframeEditor {
     const { model } = this;
     if (!state || !model) return undefined;
     const { look } = this.#trials;
-    const { frame, comparing } = this;
+    const { shownFrame: frame, comparing } = this;
     const asked = this.#inspected;
     if (asked.state !== state || asked.frame !== frame || asked.changes !== look?.changes) {
       this.#inspected = {
@@ -930,7 +936,7 @@ export class KeyframeEditor {
   setRange(range: ListRange): void {
     if (range === this.#snapshot.range) return;
     this.#show({ range });
-    this.#listedFrame = this.#timeline.frame;
+    this.#listedFrame = this.shownFrame;
     this.#relist();
     this.#rememberSoon();
   }
@@ -1613,7 +1619,7 @@ export class KeyframeEditor {
       (found, { moment }) => (compare(moment, found) < 0 ? moment : found),
       first.moment,
     );
-    const by = subtract(frameTime(this.frame, model.rate), earliest);
+    const by = subtract(frameTime(this.shownFrame, model.rate), earliest);
     const edits = new Map<string, { clip: string; path: string; keys: Key[] }>();
     const pasted: KeyRef[] = [];
     const single = sources.size === 1 ? this.#pasteTarget(first.clip) : undefined;

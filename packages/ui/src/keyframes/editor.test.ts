@@ -24,6 +24,7 @@ import { SceneRegistrations } from "../properties/registrations.ts";
 import { TrialSession } from "../properties/trial.ts";
 import { PropertyWriter } from "../properties/writer.ts";
 import { RULER_HEIGHT, TimelineEditor } from "../timeline/editor.ts";
+import { fixLength } from "../timeline/length-support.ts";
 import type { Pointer } from "../timeline/gestures.ts";
 import { TouchController } from "../timeline/touch.ts";
 import {
@@ -248,9 +249,56 @@ const X = "transform.x";
 const Y = "transform.y";
 const laneOf = (clip: string, path: string) => `${clip}/${path}`;
 
+describe("with the playhead at the end of the timeline", () => {
+  const atEnd = async () => {
+    const context = await setup({ trying: false });
+    const { store, addClip, timeline, keys } = context;
+    const [section] = Object.keys(context.main().sections);
+    // As long as its clips, as a new one is.
+    store.execute({
+      type: "section.update",
+      params: { timeline: "main", section, clear: ["duration"] },
+    });
+    addClip("a", 0, 2);
+    keys("a", X, 0, 1);
+    timeline.seekToEnd();
+    expect(timeline.frame).toBe(60);
+    return context;
+  };
+
+  it("lists and reads the clip as its last frame shows it, and draws the playhead at the end", async () => {
+    const { keyframes, panel, timeline, clipIds, open, lane } = await atEnd();
+    expect(clipIds()).toEqual(["a"]);
+    const box = timeline.model?.boxes.get("a");
+    open("a", "position");
+    const { node } = lane(laneOf("a", X));
+    if (!box || node.kind !== "property") throw new Error("no property");
+    const inspected = keyframes.inspect(box, node.spec);
+    expect(inspected).toBeDefined();
+    expect(inspected?.blocked).toBeUndefined();
+    expect(panel.frame).toBe(60);
+  });
+
+  it("pastes keys at the last frame, where the diamond puts them too", async () => {
+    const { keyframes, open, click, at, savedTimes } = await atEnd();
+    open("a", "position");
+    click(at(0, laneOf("a", X)));
+    keyframes.copySelected();
+    keyframes.paste();
+    expect(savedTimes("a", X)).toEqual(["0", "1", "59/30"]);
+  });
+
+  it("zooms out as far as the timeline does", async () => {
+    const { panel } = await atEnd();
+    for (let step = 0; step < 10; step++) panel.zoomOut();
+    expect(panel.timeAt(WIDTH)).toBeGreaterThanOrEqual(10);
+  });
+});
+
 describe("what the list shows", () => {
   it("only lists what is at the playhead, and follows it", async () => {
-    const { addClip, timeline, clipIds } = await setup();
+    const { store, addClip, timeline, clipIds } = await setup();
+    fixLength(store);
     addClip("a", 0, 2);
     addClip("b", 2, 2);
     expect(clipIds()).toEqual(["a"]);

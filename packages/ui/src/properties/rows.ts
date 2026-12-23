@@ -13,6 +13,7 @@ import {
 export interface RowSources {
   readonly timeline: {
     readonly model: TimelineModel | undefined;
+    /** The frame that shows, as in the preview: `TimelineEditor.shownFrame`. */
     readonly frame: number;
     subscribe(listener: () => void): () => void;
     /** Up to once per frame while playing. */

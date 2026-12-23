@@ -27,7 +27,7 @@ import {
   typeInto,
   type Color,
 } from "./property-helpers.ts";
-import { content, expect, findCompositor, test, newAsset, showTab } from "./support.ts";
+import { content, expect, findCompositor, test, newAsset, setLength, showTab } from "./support.ts";
 
 test.use({ trying: false });
 
@@ -333,6 +333,7 @@ test("the fit is a choice, without keys", async ({ page }) => {
 });
 
 test("does not let anything change while the playhead is outside of the clip", async ({ page }) => {
+  await setLength(page);
   await placeImage(page);
   const x = field(page, "位置 X");
   await goTo(page, "0:07/00");
@@ -350,6 +351,23 @@ test("does not let anything change while the playhead is outside of the clip", a
   await expect(panel(page).getByRole("status")).toHaveCount(0);
   await typeInto(x, "50");
   await expect(x).toHaveValue("50");
+});
+
+test("changes the clip at the end of the timeline, where its last frame shows", async ({
+  page,
+}) => {
+  await addColor(page);
+  const time = content(page, "preview").locator("output");
+  await goTo(page, "0:09/00");
+  await expect(time).toHaveText("0:05/00");
+  const x = field(page, "位置 X");
+  await expect(panel(page).getByRole("status")).toHaveCount(0);
+  await typeInto(x, "50");
+  await expect(x).toHaveValue("50");
+  // The key goes to the frame that shows, and the playhead stays at the end.
+  await keyButton(page, "位置 X").click();
+  await expect(keyButton(page, "位置 X")).toHaveAttribute("aria-pressed", "true");
+  await expect(time).toHaveText("0:05/00");
 });
 
 test("shows the clip of a locked track, and changes nothing", async ({ page }) => {

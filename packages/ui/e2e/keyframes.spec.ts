@@ -254,6 +254,7 @@ test("the list follows the playhead, and stays as it is while playing", async ({
 });
 
 test("the three ranges say what they list", async ({ page }) => {
+  await setLength(page);
   await addColor(page);
   await keyButton(page, "不透明度").click();
   await animate(page);
@@ -270,6 +271,7 @@ test("the three ranges say what they list", async ({ page }) => {
 });
 
 test("a pinned clip stays, wherever the playhead goes", async ({ page }) => {
+  await setLength(page);
   await addColor(page);
   await animate(page);
   await deselect(page);

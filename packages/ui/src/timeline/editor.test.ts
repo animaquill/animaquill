@@ -2539,6 +2539,29 @@ describe("a timeline as long as its clips", () => {
     expect(written(context)).toEqual([undefined]);
   });
 
+  it("zooms out past a short clip, for room to put the next ones", async () => {
+    const { editor, addClip } = await following();
+    addClip("a", 0, 2);
+    editor.zoomToFit();
+    const fitted = editor.pixelsPerSecond;
+    // All of it fills the view, and from there it still zooms out.
+    expect(editor.xAt(2)).toBeGreaterThan(WIDTH * 0.9);
+    editor.zoomOut();
+    expect(editor.pixelsPerSecond).toBeLessThan(fitted);
+    for (let step = 0; step < 10; step++) editor.zoomOut();
+    expect(editor.zoomLevel).toBe(0);
+    expect(editor.timeAt(WIDTH)).toBeGreaterThanOrEqual(10);
+  });
+
+  it("does not zoom in when it zooms out right after the first clip", async () => {
+    const { editor, addClip } = await following();
+    addClip("a", 0, 2);
+    const before = editor.pixelsPerSecond;
+    editor.zoomOut();
+    expect(editor.pixelsPerSecond).toBeLessThanOrEqual(before);
+    expect(editor.timeAt(WIDTH)).toBeGreaterThanOrEqual(10);
+  });
+
   it("gets longer and shorter with the clip that is dragged", async () => {
     const { editor, addClip, at } = await following();
     addClip("a", 0, 2);

@@ -933,7 +933,7 @@ export function CoverGroup({ store, locked: disabled }: GroupProps) {
   const fromPlayhead = () => {
     const model = editor.getSnapshot().model;
     if (!model) return;
-    const seconds = frameSeconds(editor.frame, model.rate);
+    const seconds = frameSeconds(editor.shownFrame, model.rate);
     const time = formatTime(parseTime(String(Math.max(0, Math.round(seconds * 1000) / 1000))));
     projectEdits.setCover({ timeline: model.id, time });
   };

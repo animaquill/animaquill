@@ -834,7 +834,7 @@ export function MixerPanel() {
         return now && withTrackClips(now);
       },
       get frame() {
-        return timeline.frame;
+        return timeline.shownFrame;
       },
       subscribe: timeline.subscribe,
       subscribeView: timeline.subscribeView,

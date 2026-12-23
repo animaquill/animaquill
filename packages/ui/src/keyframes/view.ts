@@ -159,8 +159,7 @@ export class KeyframesView extends KeyArea implements StageEditor {
   }
 
   #zoomRange(): readonly [number, number] {
-    const { model } = this;
-    return zoomRange(this.#fitWidth, spanToFit(model), model?.rate.fps ?? 30);
+    return zoomRange(this.#fitWidth, this.model);
   }
 
   /** How far across it can scroll, see `TimelineEditor.scrollRange`. */

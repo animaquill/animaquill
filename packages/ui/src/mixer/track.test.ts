@@ -104,6 +104,16 @@ describe("writing the volume and pan of a track", () => {
     expect(property("audio.volume")).toMatchObject({ keys: [{}, {}, { time: "4", value: -3 }] });
   });
 
+  it("can change at the end of the timeline, at its last frame, which is what shows", async () => {
+    const { timeline, writer, edit, property, rows, clip, fps } = await setup();
+    timeline.seekToEnd();
+    expect(rows.inspect(clip, VOLUME)?.blocked).toBeUndefined();
+    writer.setRecording(true);
+    writer.commit([edit(VOLUME, -12)]);
+    const time = `${10 * fps - 1}/${fps}`;
+    expect(property("audio.volume")).toMatchObject({ keys: [{ time: "0" }, { time }] });
+  });
+
   it("cannot change a locked track", async () => {
     const { timeline, rows, clip, audio } = await setup();
     timeline.updateTrack(audio, { locked: true });

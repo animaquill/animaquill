@@ -305,6 +305,27 @@ describe("the volume line on a clip of sound", () => {
     expect(keys[1]?.value as number).toBeGreaterThan(-6);
   });
 
+  it("puts such a key on the last frame with the playhead at the end of the timeline", async () => {
+    const { onLine, drag, keysOf, writer, timeline, store } = await setup({ "audio.volume": -6 });
+    const [section] = Object.keys(store.getState().timelines["main"]?.sections ?? {});
+    const follow = { timeline: "main", section, clear: ["duration"] };
+    expect(store.execute({ type: "section.update", params: follow }).ok).toBe(true);
+    timeline.seekToEnd();
+    const box = timeline.model?.boxes.get("c");
+    expect(timeline.frame).toBe(Math.round((box?.end ?? 0) * 30));
+    writer.setRecording(true);
+    const from = onLine(2);
+    drag(from, { ...from, y: from.y - 15 });
+    // The clip starts 0.5 s into its clock, at 1 s of the timeline.
+    const last = (timeline.frame - 1) / 30 - (box?.start ?? 0) + 0.5;
+    const [first, second] = keysOf().map(({ time }) => {
+      const [top = 0, bottom = 1] = time.split("/").map(Number);
+      return top / bottom;
+    });
+    expect(first).toBe(0.5);
+    expect(second).toBeCloseTo(last, 6);
+  });
+
   it("leaves the clip to the clip at its edges, and to Ctrl elsewhere", async () => {
     const { timeline, onLine } = await setup();
     const atStart = { ...onLine(1), x: timeline.xAt(1) + 1 };

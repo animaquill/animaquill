@@ -379,7 +379,7 @@ class VolumeLineGesture implements Gesture {
     const { model } = timeline;
     if (!model) return [];
     // With automatic keys on, the playhead is where a key goes, as with every control.
-    const playhead = frameTime(timeline.frame, model.rate);
+    const playhead = frameTime(timeline.shownFrame, model.rate);
     const seconds = toSeconds(playhead);
     const onClip = seconds >= box.start && seconds < box.end;
     const time = onClip

@@ -623,7 +623,7 @@ export function PropertiesPanel() {
         return now && withTrackClip(now, selected);
       },
       get frame() {
-        return timeline.frame;
+        return timeline.shownFrame;
       },
       subscribe: timeline.subscribe,
       subscribeView: timeline.subscribeView,

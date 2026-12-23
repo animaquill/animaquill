@@ -94,7 +94,7 @@ export async function setup({ trying = false } = {}) {
         return model && withTrackClips(model);
       },
       get frame() {
-        return timeline.frame;
+        return timeline.shownFrame;
       },
       subscribe: timeline.subscribe,
       subscribeView: timeline.subscribeView,
