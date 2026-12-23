@@ -418,6 +418,8 @@ export interface RowExtras {
   canOpen(box: ClipBox): boolean;
   isOpen(box: ClipBox): boolean;
   toggle(box: ClipBox): void;
+  /** The same for many clips, in one go. */
+  toggleAll(boxes: readonly ClipBox[]): void;
 }
 
 /** A press or the pointer on the body of a clip: not on an edge, a handle or a transition. */

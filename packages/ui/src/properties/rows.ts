@@ -3,7 +3,7 @@ import type { PropertySpec } from "@animaquill/schema";
 import type { TimelineModel } from "../timeline/model.ts";
 import {
   inspectBlocked,
-  inspectProperty,
+  inspectorOf,
   type Blocked,
   type InspectedProperty,
   type TrialLook,
@@ -35,9 +35,11 @@ export interface RowSources {
  */
 export class PropertyRows {
   readonly #sources: RowSources;
+  readonly #resting = new Resting(() => this.#sources.timeline);
   /** What everything was looked up for, and what was looked up: see `#now`. */
   #moment: Moment | undefined;
   readonly #looked = new Map<string, WeakMap<PropertySpec, Looked>>();
+  readonly #inspectors = new Map<string, ReturnType<typeof inspectorOf>>();
   /** Whether properties have keys, which does not change with the playhead: see `keyed`. */
   #keyedMoment: Omit<Moment, "frame"> | undefined;
   readonly #keyed = new Map<string, WeakMap<readonly PropertySpec[], boolean>>();
@@ -51,6 +53,26 @@ export class PropertyRows {
     const { timeline, trials } = this.#sources;
     const stops = [
       timeline.subscribeView(listener),
+      timeline.subscribe(listener),
+      trials.subscribe(listener),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  };
+
+  /**
+   * The same for a row that is about `count` properties, one of each clip. One about many looks at
+   * each of them, which is too much for every frame while playing or scrubbing: it hears of the
+   * playhead once that rests.
+   */
+  subscribeFor = (count: number): ((listener: () => void) => () => void) =>
+    count > MANY ? this.#subscribeResting : this.subscribe;
+
+  #subscribeResting = (listener: () => void): (() => void) => {
+    const { timeline, trials } = this.#sources;
+    const stops = [
+      this.#resting.subscribe(listener),
       timeline.subscribe(listener),
       trials.subscribe(listener),
     ];
@@ -80,6 +102,7 @@ export class PropertyRows {
     if (!same) {
       this.#moment = { state, model, frame, tried, look };
       this.#looked.clear();
+      this.#inspectors.clear();
     }
     return this.#moment;
   }
@@ -105,8 +128,12 @@ export class PropertyRows {
     const known = own.get(spec);
     if (known) return known;
     const { state, model, frame, look, tried } = now;
-    const view = { look, comparing: tried.comparing };
-    const inspected = inspectProperty(state, model, box, spec, frame, view);
+    let inspector = this.#inspectors.get(clip);
+    if (!inspector) {
+      inspector = inspectorOf(state, model, box, frame, { look, comparing: tried.comparing });
+      this.#inspectors.set(clip, inspector);
+    }
+    const inspected = inspector(spec);
     const looked = { inspected, signature: signatureOf(inspected) };
     own.set(spec, looked);
     return looked;
@@ -151,6 +178,52 @@ export class PropertyRows {
     if (!now?.model || !box) return undefined;
     return inspectBlocked(now.model, box, { comparing: now.tried.comparing });
   }
+}
+
+/** With more properties than this, a row does not follow the playhead in every frame. */
+const MANY = 50;
+/** How long the playhead stays where it is until it rests. */
+const REST_MS = 150;
+
+/** Says when the playhead came to rest somewhere else, to all of its listeners in one go. */
+class Resting {
+  readonly #timeline: () => RowSources["timeline"];
+  readonly #listeners = new Set<() => void>();
+  #stop: (() => void) | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #frame = -1;
+
+  constructor(timeline: () => RowSources["timeline"]) {
+    this.#timeline = timeline;
+  }
+
+  subscribe(listener: () => void): () => void {
+    // Each its own, also when one function subscribes twice.
+    const own = () => listener();
+    this.#listeners.add(own);
+    if (!this.#stop) {
+      this.#frame = this.#timeline().frame;
+      this.#stop = this.#timeline().subscribeView(this.#moved);
+    }
+    return () => {
+      this.#listeners.delete(own);
+      if (this.#listeners.size > 0) return;
+      this.#stop?.();
+      this.#stop = undefined;
+      clearTimeout(this.#timer);
+    };
+  }
+
+  #moved = () => {
+    // The view also changes by scrolling, which is nothing to a row.
+    const { frame } = this.#timeline();
+    if (frame === this.#frame) return;
+    this.#frame = frame;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => {
+      for (const listener of this.#listeners) listener();
+    }, REST_MS);
+  };
 }
 
 interface Moment {

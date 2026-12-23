@@ -348,23 +348,29 @@ export interface InspectedProperty {
   readonly away: number | undefined;
 }
 
-export function inspectProperty(
+/** Looks at one property after the other of a clip at a moment, which has its place only once. */
+export function inspectorOf(
+  state: ProjectState,
+  model: TimelineModel,
+  box: ClipBox,
+  frame: number,
+  { look, comparing }: TrialView = {},
+): (spec: PropertySpec) => InspectedProperty {
+  const clip = look?.apply(box.clip) ?? box.clip;
+  const place = placeOf(state, model, clip, frame);
+  const blocked = blockedAt(model, clip, comparing);
+  const time = formatTime(place.clock);
+  return (spec) => ({ row: rowOf(spec, place, look), blocked, time, away: place.away });
+}
+
+export const inspectProperty = (
   state: ProjectState,
   model: TimelineModel,
   box: ClipBox,
   spec: PropertySpec,
   frame: number,
-  { look, comparing }: TrialView = {},
-): InspectedProperty {
-  const clip = look?.apply(box.clip) ?? box.clip;
-  const place = placeOf(state, model, clip, frame);
-  return {
-    row: rowOf(spec, place, look),
-    blocked: blockedAt(model, clip, comparing),
-    time: formatTime(place.clock),
-    away: place.away,
-  };
-}
+  view: TrialView = {},
+): InspectedProperty => inspectorOf(state, model, box, frame, view)(spec);
 
 /** What the tab goes by apart from the project. */
 export interface TrialView {

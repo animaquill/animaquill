@@ -1,6 +1,6 @@
 import { ProjectStore, orderedTracks } from "@animaquill/core";
 import { createProject, type PropertySpec } from "@animaquill/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Emitter } from "../workbench/emitter.ts";
 import { buildModel, type TimelineModel } from "../timeline/model.ts";
 import { inspectSelection } from "./inspect.ts";
@@ -96,6 +96,33 @@ describe("rows of the properties tab", () => {
     stop();
     go(2);
     expect(heard).toBe(2);
+  });
+
+  it("about many clips hear of the playhead once it rests, and of a change right away", () => {
+    vi.useFakeTimers();
+    const { rows, go, store } = setup();
+    expect(rows.subscribeFor(2)).toBe(rows.subscribe);
+    let heard = 0;
+    const stops = [1, 2].map(() => rows.subscribeFor(1000)(() => (heard += 1)));
+    for (const frame of [1, 2, 3]) {
+      go(frame);
+      vi.advanceTimersByTime(30);
+    }
+    expect(heard).toBe(0);
+    vi.advanceTimersByTime(1000);
+    expect(heard).toBe(2);
+    // Scrolling says so as well, and the playhead is where it was.
+    go(3);
+    vi.advanceTimersByTime(1000);
+    expect(heard).toBe(2);
+    const params = { timeline: "main", clip: "c", changes: { name: "红" } };
+    store.execute({ type: "clip.update", params });
+    expect(heard).toBe(4);
+    go(4);
+    for (const stop of stops) stop();
+    vi.advanceTimersByTime(1000);
+    expect(heard).toBe(4);
+    vi.useRealTimers();
   });
 
   it("can change with the playhead away from their clip, and say where it has to go for keys", () => {

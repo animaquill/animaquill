@@ -5,7 +5,7 @@ import { AiChangeDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { asksProperties } from "../workbench/ai-menu.ts";
 import { usePropertyMenu } from "../keyframes/PropertyMenu.tsx";
-import { effectOfPath, effectPath } from "@animaquill/schema";
+import { effectOfPath, effectPath, type PropertySpec } from "@animaquill/schema";
 import { ColorTableControl, CONTROLS, PlainValue, RowButton, SliderControl } from "./controls.tsx";
 import { areOnKeys, keyEdits } from "./inspect.ts";
 import { useRowOf } from "./in-hand.ts";
@@ -71,7 +71,7 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
   const { t } = useTranslation();
   const { parts, startsGroup } = line;
   const cells = useMemo(() => parts.flatMap((part) => part.cells), [parts]);
-  useSyncExternalStore(rows.subscribe, () =>
+  useSyncExternalStore(rows.subscribeFor(cells.length), () =>
     cells.map(({ clip, spec }) => rows.signatureOf(clip, spec)).join("\n"),
   );
   const [{ spec }] = parts;
@@ -83,6 +83,18 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
   const label = alone ? labelOf(parts[0]) : name;
   const menu = usePropertyMenu(label, cells);
   const inRow = useRowOf(cells);
+  const asks = useMemo(() => {
+    // Clips of a kind have the same properties: each is named once.
+    const names = new Map<PropertySpec, string>();
+    const named = (one: PropertySpec) => {
+      const known = names.get(one) ?? fullNameOf(t, one);
+      names.set(one, known);
+      return known;
+    };
+    return asksProperties(
+      cells.map(({ clip, spec: one }) => ({ clip, path: one.path, name: named(one) })),
+    );
+  }, [cells, t]);
 
   const shown = parts.flatMap((part) => {
     const all = mergedOf(rows, part);
@@ -116,9 +128,7 @@ export const LineRow = memo(function LineRow({ rows, line }: { rows: PropertyRow
         data-tried={tried || undefined}
         data-readonly={blocked || undefined}
         {...inRow}
-        {...asksProperties(
-          cells.map(({ clip, spec: one }) => ({ clip, path: one.path, name: fullNameOf(t, one) })),
-        )}
+        {...asks}
         onContextMenu={(event) => {
           event.preventDefault();
           menu.open(event);

@@ -169,8 +169,14 @@ export class TimelineLanes extends KeyArea implements RowExtras, LaneKeys {
     return this.#open.has(id);
   }
 
-  toggle({ id }: ClipBox): void {
-    if (!this.#open.delete(id)) this.#open.add(id);
+  toggle(box: ClipBox): void {
+    this.toggleAll([box]);
+  }
+
+  /** All in one go: each change lists every row again. */
+  toggleAll(boxes: readonly ClipBox[]): void {
+    if (boxes.length === 0) return;
+    for (const { id } of boxes) if (!this.#open.delete(id)) this.#open.add(id);
     this.keyframes.toggleOpenInTimeline();
   }
 

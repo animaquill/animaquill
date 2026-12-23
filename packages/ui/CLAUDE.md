@@ -59,6 +59,7 @@
 
 - 一行是什么、写什么在不碰 DOM 的 `properties/lines.ts`：位置、大小、锚点两个数一行、一个菱形，写一个轴的关键帧时另一个有动画的轴同时补上。
 - 多选显示共有的属性，每个控件对全部片段写，拖动按各自的值加同样的差。菱形按每个片段离播放头最近的那一帧算，播放头在其中一个上就不动，否则它会在片段之间跳。
+- 能一次选中几千个片段：一次动作只通知一回（`toggleAll`，不在循环里 `toggle`），管着很多片段的行等播放头停下才更新（`PropertyRows.subscribeFor`），`inspectSeveral` 的结果要记住。选中 2000 个按 U 曾经卡死页面，`follow-perf.spec.ts` 盯着。
 - 播放头不在片段上照样能改：按片段里最近的一帧取值，写关键帧时由 `PropertyWriter` 先把播放头带过去。
 - 片段叫什么用 `properties/names.ts` 的 `clipName`（名字规则在 core 的 `clipNameOf`），不要自己拼，否则时间轴、历史和 AI 说的不是同一个名字。改名的框只有 `timeline/ClipNameField.tsx` 一份。
 - 选颜色只用 `color/ColorPicker.tsx` 的 `ColorField`、`ColorBubble`，不用浏览器自带的颜色框：它没有透明度，各系统也不一样。

@@ -83,7 +83,7 @@ export function registerTimelineActions(
       return box && extras?.canOpen(box) ? [box] : [];
     });
     const closing = boxes.some((box) => extras?.isOpen(box));
-    for (const box of boxes) if (extras?.isOpen(box) === closing) extras.toggle(box);
+    extras?.toggleAll(boxes.filter((box) => extras.isOpen(box) === closing));
   };
 
   /**

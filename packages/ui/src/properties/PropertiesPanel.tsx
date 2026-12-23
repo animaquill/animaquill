@@ -176,8 +176,10 @@ const Section = memo(function Section({ rows, parts, name, eager, fold }: Sectio
 /** Why none of these clips can change now, if they cannot. */
 function useBlocked(rows: PropertyRows, clips: readonly string[]): Blocked | undefined {
   return useSyncExternalStore(rows.subscribe, () => {
-    const [first, ...others] = clips.map((clip) => rows.blockedOf(clip));
-    return others.includes(undefined) ? undefined : first;
+    // One that can is enough, and it is mostly the first: this runs in every frame.
+    if (clips.some((clip) => rows.blockedOf(clip) === undefined)) return undefined;
+    const [first] = clips;
+    return first === undefined ? undefined : rows.blockedOf(first);
   });
 }
 
@@ -546,13 +548,14 @@ export function PropertiesPanel() {
   const { store } = useSession();
   const { inspected } = useSyncExternalStore(library.subscribe, library.getSnapshot);
   // What changes which properties there are. Where the playhead is, rows look at for themselves.
-  useProject(store);
+  const state = useProject(store);
   const { model, selection, transition, track } = useSyncExternalStore(
     timeline.subscribe,
     timeline.getSnapshot,
   );
-  const { comparing } = useSyncExternalStore(trials.subscribe, trials.getSnapshot);
-  useSyncExternalStore(registrations.subscribe, registrations.getVersion);
+  const trial = useSyncExternalStore(trials.subscribe, trials.getSnapshot);
+  const { comparing } = trial;
+  const registered = useSyncExternalStore(registrations.subscribe, registrations.getVersion);
   const rows = useMemo(() => {
     // With the clip of a selected track among the clips, see `withTrackClip`.
     const shown = {
@@ -571,6 +574,14 @@ export function PropertiesPanel() {
   const { describe } = keyframes;
   const view = { look: trials.look, comparing, describe };
   const selected: Selected = model ? inspectSelection(model, selection, view) : { kind: "nothing" };
+  const isSeveral = selected.kind === "several";
+  const several = useMemo(
+    () => (isSeveral && model ? inspectSeveral(model, selection, view) : undefined),
+    // Thousands can be selected: only what changes what they have in common looks at them again.
+    // `trial` changes with what is being tried, and `registered` with what scenes say they have.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [isSeveral, model, selection, state, trial, registered, trials.look, describe],
+  );
   // What people chose last was something in the assets tab, to look at it.
   if (inspected !== undefined && store) {
     return (
@@ -598,9 +609,7 @@ export function PropertiesPanel() {
         <Message text={t("property.nothing")} />
       )}
       {selected.kind === "no-properties" && <Message text={t("property.noProperties")} />}
-      {selected.kind === "several" && model && (
-        <SeveralProperties several={inspectSeveral(model, selection, view)} rows={rows} />
-      )}
+      {several && <SeveralProperties several={several} rows={rows} />}
       {selected.kind === "clip" && <ClipProperties selected={selected} rows={rows} />}
     </div>
   );

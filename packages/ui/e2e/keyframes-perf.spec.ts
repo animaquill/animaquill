@@ -169,7 +169,7 @@ test("5000 clips with 50000 keys stay smooth", async ({ page }) => {
   for (let step = 0; step < 18; step += 1) await zoomIn.click();
   await turnWheel(page, 1, 0, -1_000_000);
   await panel(page)
-    .getByRole("button", { name: /^加高 / })
+    .getByRole("button", { name: /^编辑 .+ 的曲线$/ })
     .first()
     .click();
   await stage.focus();

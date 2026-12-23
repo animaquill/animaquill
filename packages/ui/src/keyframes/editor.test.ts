@@ -2432,6 +2432,25 @@ describe("what is tried on keys", () => {
 });
 
 describe("keys on the timeline", () => {
+  // With thousands selected, listing every row again for each of them held the page up for minutes.
+  it("opens and closes many clips in one go", async () => {
+    const { addClip, keys, keyframes, timeline } = await setup();
+    for (const [index, id] of ["a", "b", "c"].entries()) {
+      addClip(id, index * 2, 2);
+      keys(id, X, 0, 1);
+    }
+    const boxes = [...(timeline.model?.boxes.values() ?? [])];
+    let heard = 0;
+    timeline.subscribeView(() => (heard += 1));
+    keyframes.inTimeline.toggle(boxes[0] as (typeof boxes)[number]);
+    const forOne = heard;
+    keyframes.inTimeline.toggleAll(boxes.slice(1));
+    expect(heard - forOne).toBeLessThanOrEqual(forOne);
+    expect(boxes.map((box) => keyframes.inTimeline.isOpen(box))).toEqual([true, true, true]);
+    keyframes.inTimeline.toggleAll(boxes);
+    expect(boxes.map((box) => keyframes.inTimeline.isOpen(box))).toEqual([false, false, false]);
+  });
+
   async function opened() {
     const setting = await setup();
     const { addClip, keys, keyframes, timeline } = setting;
