@@ -5,6 +5,7 @@ import {
   deepEqual,
   emphasizedIn,
   entryOf,
+  fontsLackedBy,
   mergeText,
   spokenRanges,
   textContentOf,
@@ -18,6 +19,7 @@ import {
   type TextContent,
   type TrackState,
 } from "@animaquill/core";
+import type { CatalogFont } from "@animaquill/fonts";
 import type { WindowMemory } from "@animaquill/host";
 import {
   add,
@@ -120,6 +122,8 @@ export interface TypingSources {
   readonly run: (
     store: ProjectStore,
     calls: readonly CommandCall[],
+    /** Those that come along in any case, for a text that was put there without its font. */
+    fonts?: readonly CatalogFont[],
   ) => Promise<CommandResult | undefined>;
   /** Where the picture is, so that people see what they type. */
   readonly show: () => void;
@@ -453,8 +457,11 @@ export class TextTyping {
     this.#going.set(clip, typed);
     this.#now = undefined;
     this.#changed();
+    // One that was just put there with a key did not wait for its font: that comes with its words.
+    const stays = calls.every(({ type }) => type !== "clip.remove");
+    const fonts = stays ? fontsLackedBy(store.getState(), timeline, clip) : [];
     const done = async () => {
-      const result = await this.#sources.run(store, calls);
+      const result = await this.#sources.run(store, calls, fonts);
       if (result?.ok === false) this.#without(store, calls, result.error);
     };
     this.#waiting = done().finally(() => {

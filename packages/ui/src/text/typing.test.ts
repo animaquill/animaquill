@@ -6,6 +6,7 @@ import { fixLength } from "../timeline/length-support.ts";
 import { MemoryLibrary, memoryAddress, memoryWindow } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import { TextTyping, type TypingSources } from "./typing.ts";
+import { runWithFonts } from "./with-fonts.ts";
 
 async function setup({ run }: Partial<Pick<TypingSources, "run">> = {}) {
   const session = new ProjectSession(new MemoryLibrary(), memoryAddress(), {
@@ -400,6 +401,67 @@ describe("how what is chosen looks", () => {
     expect(main().clips["t"]?.source).toEqual({ kind: "text", text: "今天去爬山" });
     store.undo();
     expect(main().clips["t"]?.properties).toBeUndefined();
+  });
+});
+
+describe("the font of what is typed", () => {
+  const withRun = () =>
+    setup({
+      run: (into, calls, fonts) =>
+        runWithFonts(
+          async () => {
+            await settled();
+            return [];
+          },
+          () => true,
+        )(into, calls, {}, fonts),
+    });
+  const wait = async () => {
+    for (let count = 0; count < 4; count += 1) await settled();
+  };
+
+  it("comes with the words of a text that has none, in one step with them", async () => {
+    const { add, typing, type, store } = await withRun();
+    const fonts = () => Object.keys(store.getState().assets ?? {});
+    // As T puts one there, which does not wait for the font.
+    add("t", { text: "文字" });
+    typing.start("t", { select: "all" });
+    type("你好");
+    typing.finish();
+    await wait();
+    expect(fonts()).toEqual(["font-noto-sans-sc"]);
+    typing.start("t", { select: "end" });
+    type("你好吗");
+    typing.finish();
+    await wait();
+    expect(fonts()).toHaveLength(1);
+    store.undo();
+    store.undo();
+    expect(fonts()).toEqual([]);
+    // One that goes away again needs none.
+    typing.start("t", { select: "all" });
+    type("");
+    typing.finish();
+    await wait();
+    expect(fonts()).toEqual([]);
+  });
+
+  it("comes once for two texts typed one right after the other, and neither loses its words", async () => {
+    const { add, typing, type, store, sourceOf, failed } = await withRun();
+    add("t", { text: "文字" });
+    add("u", { text: "文字" }, { start: "4" });
+    for (const [id, words] of [
+      ["t", "第一句"],
+      ["u", "第二句"],
+    ] as const) {
+      typing.start(id, { select: "all" });
+      type(words);
+      typing.finish();
+    }
+    await wait();
+    expect([sourceOf("t")?.["text"], sourceOf("u")?.["text"]]).toEqual(["第一句", "第二句"]);
+    expect(Object.keys(store.getState().assets ?? {})).toEqual(["font-noto-sans-sc"]);
+    expect(failed).not.toHaveBeenCalled();
   });
 });
 

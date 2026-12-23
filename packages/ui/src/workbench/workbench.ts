@@ -1326,11 +1326,15 @@ export class Workbench {
           frame: 0,
         }),
     });
+    const runTyped = runWithFonts(
+      this.#bringFontsSaying(),
+      (store) => this.session.store === store,
+    );
     this.typing = new TextTyping({
       session: this.session,
       timeline: this.timeline,
       comparing: () => this.trials.getSnapshot().comparing,
-      run: runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
+      run: (store, calls, fonts) => runTyped(store, calls, {}, fonts),
       show: () => this.layout.openPanel("preview"),
       memory: host.windowMemory,
       messages: {

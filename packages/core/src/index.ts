@@ -386,6 +386,7 @@ export {
   fontAsset,
   fontCalls,
   fontPath,
+  fontsLackedBy,
   fontsMissing,
   usesOfFont,
   type FontUse,

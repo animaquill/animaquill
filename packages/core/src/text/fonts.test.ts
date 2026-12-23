@@ -14,7 +14,7 @@ import { ProjectStore, USER, aiTask, type CommandCall, type CommandResult } from
 import { replica, sync } from "../fuzz-support.ts";
 import { usesOf } from "../uses.ts";
 import { fontFamilyOf } from "./families.ts";
-import { fontAsset, fontCalls, fontsMissing, usesOfFont } from "./fonts.ts";
+import { fontAsset, fontCalls, fontsLackedBy, fontsMissing, usesOfFont } from "./fonts.ts";
 import { executeWithFonts, fontsBefore } from "./with-fonts.ts";
 
 const font = (name: string) => builtInFont(name) as CatalogFont;
@@ -156,6 +156,32 @@ describe("fontsMissing", () => {
       }),
     );
     expect(fontsMissing(named, store.getState())).toEqual([]);
+  });
+});
+
+describe("fontsLackedBy", () => {
+  const lackedBy = (state: ProjectState, clip: string) =>
+    labels(fontsLackedBy(state, Object.keys(state.timelines)[0] as string, clip));
+
+  it("finds those of one text, by itself or as its track has it, and of no other", () => {
+    const clips = {
+      a: text("a", "你好"),
+      b: text("b", "你好", { "text.font": "得意黑" }),
+    };
+    expect(lackedBy(withTexts({ clips }), "a")).toEqual(["思源黑体"]);
+    expect(lackedBy(withTexts({ clips }), "b")).toEqual(["得意黑"]);
+    const tracks = { t: { kind: "caption", properties: { "text.font": "霞鹜文楷" } } };
+    expect(lackedBy(withTexts({ clips, tracks }), "a")).toEqual(["霞鹜文楷"]);
+    expect(lackedBy(withTexts({ clips, tracks }), "b")).toEqual(["得意黑"]);
+    expect(lackedBy(withTexts({ clips }), "gone")).toEqual([]);
+  });
+
+  it("leaves out those that the project has", () => {
+    const store = open();
+    ok(store.executeBatch(fontCalls(store.getState(), [SMILEY])));
+    const clips = { b: text("b", "你好", { "text.font": "得意黑" }) };
+    const { assets } = store.getState();
+    expect(lackedBy(withTexts({ clips, ...(assets && { assets }) }), "b")).toEqual([]);
   });
 });
 

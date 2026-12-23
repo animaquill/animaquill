@@ -155,6 +155,30 @@ export function fontsMissing(before: ProjectState, after: ProjectState): readonl
   return CATALOG.filter((font) => lacking.has(font) && !already.has(font));
 }
 
+/**
+ * The fonts of the editor that one text is drawn with, by itself or as its track has it, and the
+ * project has no file of. For a change of its words, which brings them, see `executeWithFonts`.
+ */
+export function fontsLackedBy(
+  state: ProjectState,
+  timeline: string,
+  id: string,
+): readonly CatalogFont[] {
+  const lacking = lackingIn(state);
+  const found = entryOf(state.timelines, timeline);
+  const clip = found && entryOf(found.clips, id);
+  if (lacking.size === 0 || !found || !clip) return [];
+  const names = new Set<string>();
+  for (const { font, path, ...use } of askedIn(timeline, found)) {
+    if (font === undefined || use.version !== undefined) continue;
+    const isOwn = use.clip === id;
+    const isOfTrack = use.track === clip.track && clip.properties?.[path ?? ""] === undefined;
+    if (isOwn || isOfTrack) names.add(font);
+  }
+  const used = new Set([...names].map((name) => fontFamilyOf(state, name)?.builtIn));
+  return CATALOG.filter((font) => lacking.has(font) && used.has(font));
+}
+
 /** Where the file of a font of the editor is in a project. */
 export const fontPath = ({ file }: CatalogFont): string => `assets/fonts/${file}`;
 

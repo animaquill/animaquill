@@ -125,7 +125,11 @@ test("a font of one's own goes on the text right away, and is one of the project
   await openPicker(page);
   await bringIn(page, `${BLOCKS}.ttf`);
   await expect.poll(() => fontOfText(page)).toBe("测试方块");
-  expect(await fonts(page)).toMatchObject([{ family: "测试方块", weight: [700, 700] }]);
+  // After the one the text was typed in, which came with its words.
+  expect(await fonts(page)).toMatchObject([
+    { family: "Noto Sans SC" },
+    { family: "测试方块", weight: [700, 700] },
+  ]);
   await expect.poll(() => picture(page)).not.toBe(before);
   // It has these characters, and none of the others.
   await expect(
@@ -145,17 +149,17 @@ test("the other formats come in too, and a collection of fonts says what to do",
   await bringIn(page, `${BLOCKS}.woff`);
   await expect
     .poll(async () => (await fonts(page)).map(({ family }) => family))
-    .toEqual(["测试方块"]);
+    .toEqual(["Noto Sans SC", "测试方块"]);
   await openPicker(page);
   await bringIn(page, `${BLOCKS}.woff2`);
   // A WOFF2 does not say what it is called where the editor can read it.
   await expect
     .poll(async () => (await fonts(page)).map(({ family }) => family))
-    .toEqual(["测试方块", "blocks"]);
+    .toEqual(["Noto Sans SC", "测试方块", "blocks"]);
   await openPicker(page);
   await bringIn(page, `${BLOCKS}.ttc`);
   await expect(page.getByText("这是字体合集，请导入单个字体文件")).toBeVisible();
-  expect(await fonts(page)).toHaveLength(2);
+  expect(await fonts(page)).toHaveLength(3);
 });
 
 test("a scene uses a font of the project by its name", async ({ page }) => {

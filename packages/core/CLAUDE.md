@@ -100,7 +100,7 @@
 - 导入的字体由 `src/text/font-file.ts` 读名字和字重，有哪些字在导入时量好写进素材的 `font`：用的时候不再读文件。
 - 名字怎么找到字体只看 `src/text/families.ts`（`fontFamilyOf`，先项目、后自带），从不用电脑上装的字体，否则换台电脑就变样。
 - 场景模板带哪些字体（`scene-plan.ts`）只看默认值和片段里写的值，不看主题能选的全部：换主题也是会带来字体的改动。
-- 会带来字体的改动（保存场景代码、放场景模板、给场景换主题、加文字、换字体、AI 的写工具）走 `src/text/with-fonts.ts` 的 `executeWithFonts`（放在哪要等字体到了再算的先 `fontsBefore`）：文件到了项目里，再把 `asset.add` 放在最前面一步写入，撤销一起走；取不到整批不写（`font-unavailable`，`reason` 分开说）。漏走这条路画面不会错，但项目文件夹里没有那款字体。
+- 会带来字体的改动（保存场景代码、放场景模板、给场景换主题、加文字、换字体、AI 的写工具）走 `src/text/with-fonts.ts` 的 `executeWithFonts`（放在哪要等字体到了再算的先 `fontsBefore`）：文件到了项目里，再把 `asset.add` 放在最前面一步写入，撤销一起走；取不到整批不写（`font-unavailable`，`reason` 分开说）。漏走这条路画面不会错，但项目文件夹里没有那款字体。按 T 放的文字不等字体，它随打的字一起写入（`fontsLackedBy`）。
 - 波纹剪辑不被字幕挡住：字幕跟着时间走，变短或整条删掉，结果写 `captionsRemoved`。松手前的预览用同一套规则（`captionWithRoom`、`captionWithoutSpan`），不要在界面里另算。
 - 切开、合并字幕时，一条里少掉的字在另一条里，这几步同一个 `bond`：撤销要退一起退（`undo-units.ts` 把它们并成一处），有一步退不动就整组留着（`Draft.leave`），否则丢字或重复。改这里要跑 `caption-undo.test.ts`。
 

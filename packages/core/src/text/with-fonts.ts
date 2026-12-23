@@ -98,12 +98,14 @@ export async function executeWithFonts(
   calls: readonly CommandCall[],
   options: ExecuteOptions,
   bring: BringFonts,
+  /** Fonts that come along although they were used before, see `fontsLackedBy`. */
+  also: readonly CatalogFont[] = NONE,
 ): Promise<WithFontsResult> {
   const before = store.getState();
   const revision = store.revisionId;
   const trial = store.executeBatch(calls, { ...options, dryRun: true });
   if (!trial.ok) return { ...trial, fonts: NONE };
-  const missing = fontsMissing(before, trial.state);
+  const missing = [...new Set([...fontsMissing(before, trial.state), ...also])];
   const coming = [...missing, ...fontsAdded(before, trial.state)];
   const waits = coming.length > 0 && options.dryRun !== true;
   if (waits) {
