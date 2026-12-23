@@ -16,6 +16,7 @@ import {
   type ClipTimes,
   type JoinSides,
   type TransitionSpec,
+  isTextMotion,
 } from "./transitions.ts";
 
 const wipeSpec = BUILT_IN_TRANSITIONS.picture["wipe"] as TransitionSpec;
@@ -53,8 +54,7 @@ describe("what a transition is", () => {
 
   it("is done here for every transition that comes with the editor, wherever it is for", () => {
     for (const media of ["picture", "sound"] as const) {
-      for (const [type, { uses, sources }] of Object.entries(BUILT_IN_TRANSITIONS[media])) {
-        if (sources) continue;
+      for (const [type, { uses }] of Object.entries(BUILT_IN_TRANSITIONS[media])) {
         for (const use of ["enter", "exit", "join"] as const) {
           const found = findTransition({ type }, media, use);
           const about = `${media} ${type} ${use}`;
@@ -62,10 +62,14 @@ describe("what a transition is", () => {
         }
       }
     }
-    // Those of texts come with the editor and are not done yet: they are not offered either.
+    // Those that move characters go on texts, and never between two clips.
     const typing = findTransition({ type: "typewriter" }, "picture", "enter", "text");
-    expect(typing.kind).toBe("built-in");
-    expect(isSupported(typing, "picture", "enter", "text")).toBe(false);
+    expect(isSupported(typing, "picture", "enter", "text")).toBe(true);
+    expect(isSupported(typing, "picture", "enter", "image")).toBe(false);
+    expect(SUPPORTED_TRANSITIONS.picture.join).not.toContain("typewriter");
+    expect(isTextMotion("typewriter")).toBe(true);
+    expect(isTextMotion("fade")).toBe(false);
+    expect(isTextMotion(undefined)).toBe(false);
     const wipe = findTransition({ type: "wipe" }, "sound", "enter");
     expect(isSupported(wipe, "sound", "enter")).toBe(false);
     expect(Object.keys(SUPPORTED_TRANSITIONS.picture)).toEqual(["enter", "exit", "join"]);

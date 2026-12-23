@@ -104,7 +104,14 @@ export {
   type PlannedFont,
   type TextSource,
 } from "./text/source.ts";
-export { TEXT_STYLES, textStyleOf, type TextStyle, type TextStyleName } from "./text/styles.ts";
+export {
+  TEXT_STYLES,
+  textMotionFor,
+  textStyleOf,
+  type TextStyle,
+  type TextStyleName,
+} from "./text/styles.ts";
+export type { TextMotion, TextMotions } from "./text/motion.ts";
 export { AUTO_REACH, hasAutoTangents, withAutoTangents } from "./tangents.ts";
 export { CommandError, Draft, type ClipFact } from "./draft.ts";
 export {

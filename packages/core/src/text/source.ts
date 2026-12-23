@@ -5,6 +5,7 @@ import { firstValue, type Version } from "../render-plan.ts";
 import { stageOf, type TextArea } from "../view.ts";
 import { fontFamilyOf } from "./families.ts";
 import { widestText, type TextContent } from "./layout.ts";
+import type { TextMotions } from "./motion.ts";
 import { textValue } from "./style.ts";
 
 /** A font that a text is drawn with, by the name its style says, with the files that draw it. */
@@ -28,6 +29,8 @@ export interface TextSource extends TextContent {
   readonly fonts: readonly PlannedFont[];
   /** How wide it gets before lines break, where the style says no width: see `widestText`. */
   readonly maxWidth: number;
+  /** How its characters come and go. What else is at its edges is a transition of its layer. */
+  readonly motion?: TextMotions;
 }
 
 type Format = ProjectState["manifest"]["formats"][number];

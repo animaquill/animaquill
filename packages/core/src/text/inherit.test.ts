@@ -1,6 +1,8 @@
 import {
   BUILT_IN_PROPERTIES,
+  SUPPORTED_TRANSITIONS,
   Timeline,
+  isTextMotion,
   propertyValueProblem,
   type Animation,
   type Properties,
@@ -14,7 +16,7 @@ import { ProjectStore, type CommandResult } from "../store.ts";
 import { valueWithout } from "../objects.ts";
 import { Trial } from "../trial.ts";
 import { inherited } from "./inherit.ts";
-import { TEXT_STYLES, textStyleOf } from "./styles.ts";
+import { TEXT_STYLES, textMotionFor, textStyleOf } from "./styles.ts";
 
 const MAIN = "timelines/main/timeline.json";
 
@@ -209,9 +211,10 @@ describe("the look of a whole track", () => {
     expect(update({ enter: { type: "nope", duration: "1" } })).toMatchObject({
       error: { code: "transition-missing" },
     });
-    expect(update({ enter: { type: "text-rise", duration: "1" } })).toMatchObject({
-      error: { code: "transition-unsupported" },
-    });
+    done(update({ enter: { type: "text-rise", duration: "1", values: { by: "word" } } }));
+    expect(
+      update({ enter: { type: "text-rise", duration: "1", values: { by: "x" } } }),
+    ).toMatchObject({ error: { code: "invalid-value" } });
     expect(update({ exit: { type: "wipe", duration: "1", values: { x: 1 } } })).toMatchObject({
       error: { code: "invalid-value" },
     });
@@ -383,5 +386,25 @@ describe("the looks that come with the editor", () => {
         style.properties,
       );
     }
+  });
+
+  it("move in ways that texts can, for as long as what they say needs", () => {
+    const { enter } = SUPPORTED_TRANSITIONS.picture;
+    const said = "为什么天是蓝的";
+    for (const [name, style] of Object.entries(TEXT_STYLES)) {
+      if (!("enter" in style)) continue;
+      expect(isTextMotion(style.enter) && enter.includes(style.enter), name).toBe(true);
+      expect(Number(textMotionFor(style.enter, said).duration), name).toBeLessThan(1);
+    }
+    const lasts = (type: string, text: string) => textMotionFor(type, text).duration;
+    expect(textMotionFor("text-rise", said)).toEqual({ type: "text-rise", duration: "0.57" });
+    // Only what is seen counts, and it is never too short to be seen, or so long that it bores.
+    expect(lasts("text-rise", " 为什么 天是蓝的\n")).toBe("0.57");
+    expect(lasts("text-rise", "天")).toBe("0.4");
+    expect(lasts("text-rise", said.repeat(20))).toBe("1.2");
+    expect(lasts("typewriter", said)).toBe("0.56");
+    expect(lasts("typewriter", said.repeat(20))).toBe("3");
+    expect(lasts("text-spread", said)).toBe("0.4");
+    expect(lasts("fade", said)).toBe("0.5");
   });
 });

@@ -13,6 +13,7 @@ import {
   findTransition,
   isAnimation,
   isSupported,
+  isTextMotion,
   parseTime,
   subtract,
   toSeconds,
@@ -644,7 +645,13 @@ function layerOf(
   const edges = text ?? clip;
   const enter = joins.enter ? undefined : plannedEdge(clip, "enter", edges.enter);
   const exit = joins.exit ? undefined : plannedEdge(clip, "exit", edges.exit);
-  const source = scene ?? text?.source ?? sourceOf(clip, asset);
+  // What moves the characters of a text is up to what draws it: only it knows them.
+  const inText = (edge: PlannedTransition | undefined) =>
+    edge && !edge.missing && isTextMotion(edge.how.type) ? edge : undefined;
+  const [comes, goes] = [inText(enter), inText(exit)];
+  const motion = { ...(comes && { enter: comes }), ...(goes && { exit: goes }) };
+  const words = text && (comes || goes ? { ...text.source, motion } : text.source);
+  const source = scene ?? words ?? sourceOf(clip, asset);
   const start = toSeconds(clipStart(clip));
   const end = toSeconds(clipEnd(clip));
   const shows = joins.from !== undefined || joins.to !== undefined;
@@ -660,8 +667,8 @@ function layerOf(
     // A scene is laid out for its box, and a text makes it, so there is nothing to keep in proportion.
     fit: scene || text ? "fixed" : fitOf(properties),
     ...(text && { base: text.base }),
-    ...(enter && { enter }),
-    ...(exit && { exit }),
+    ...(enter && !comes && { enter }),
+    ...(exit && !goes && { exit }),
     ...(shows && { shows: { from: joins.from ?? start, to: joins.to ?? end } }),
     channels: channelsOf(text?.properties ?? properties, effects, text !== undefined),
     ...(effects.length > 0 && { effects }),

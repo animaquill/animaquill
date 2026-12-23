@@ -91,6 +91,58 @@ describe("texts in the render plan", () => {
     expect(layer("two").exit).toMatchObject({ how: { type: "wipe" }, start: 4.5, end: 5 });
   });
 
+  it("move their characters as their track says, for as long as they have", () => {
+    const { run, add, layer, source } = setup();
+    add("one", "0");
+    add("short", "3", { duration: "0.5" });
+    const move = (type: string) => ({ type, duration: "0.4" });
+    const changes = { enter: move("text-fade"), exit: move("text-rise") };
+    run("track.update", { timeline: "main", track: "captions", changes });
+    // What draws the text does it, so the layer itself does not come and go.
+    expect(layer("one")).not.toHaveProperty("enter");
+    expect(layer("one")).not.toHaveProperty("exit");
+    const fade = { type: "text-fade", values: { by: "char", stagger: 0.15, order: "forward" } };
+    expect(source("one").motion).toMatchObject({
+      enter: { how: fade, start: 0, duration: 0.4 },
+      exit: { how: { type: "text-rise", values: { direction: "up" } }, start: 1.6, duration: 0.4 },
+    });
+    // Both do not fit in half a second: each gets its part of it.
+    expect(source("short").motion).toMatchObject({
+      enter: { start: 3, duration: 0.25 },
+      exit: { start: 3.25, duration: 0.25 },
+    });
+    run("property.edit", {
+      timeline: "main",
+      edits: [{ owner: { clip: "one" }, path: "text.enter", op: "set", value: "none" }],
+    });
+    expect(Object.keys(source("one").motion ?? {})).toEqual(["exit"]);
+    expect(source("short").motion).toHaveProperty("enter");
+  });
+
+  it("move their characters only at the edges of a text", () => {
+    const { store, add, run, pictures } = setup();
+    const enter = { type: "text-pop", duration: "0.5" };
+    const failed = (type: string, params: object) => {
+      const result = store.execute({ type, params });
+      return result.ok ? undefined : result.error;
+    };
+    add("red", "0", { source: { kind: "color", color: "#ff0000" } }, pictures);
+    add("title", "2", { enter }, pictures);
+    add("next", "4", {}, pictures);
+    expect(failed("clip.setTransition", { timeline: "main", clip: "red", enter })).toMatchObject({
+      code: "transition-missing",
+      params: { why: { reason: "source" } },
+    });
+    expect(
+      failed("join.add", { timeline: "main", from: "title", to: "next", type: "text-pop" }),
+    ).toMatchObject({
+      code: "transition-missing",
+      params: { why: { reason: "use" } },
+    });
+    // Two of them still go into each other like any other pictures.
+    run("clip.setTransition", { timeline: "main", clip: "next", enter });
+  });
+
   it("have the words of a string table, and a new layer only when theirs changes", () => {
     const { store, add } = setup();
     add("one", "0", { source: { kind: "text", text: { string: "hello" }, second: "Hi" } });

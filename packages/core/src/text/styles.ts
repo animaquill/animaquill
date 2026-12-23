@@ -1,4 +1,10 @@
-import type { Properties } from "@animaquill/schema";
+import {
+  builtInTransition,
+  formatTime,
+  rational,
+  type Properties,
+  type Transition,
+} from "@animaquill/schema";
 import type { ProjectState } from "../model.ts";
 
 /** A look for texts: what it sets, which a text has from then on as if people had set it. */
@@ -6,6 +12,8 @@ export interface TextStyle {
   readonly properties: Properties;
   /** What it sets instead where the picture is higher than wide. */
   readonly portrait?: Properties;
+  /** How a text of this look comes in, by the type of a transition. Without it, it is just there. */
+  readonly enter?: string;
 }
 
 /**
@@ -23,6 +31,7 @@ export const TEXT_STYLES = {
       "text.place": "center",
     },
     portrait: { "text.size": 130 },
+    enter: "text-rise",
   },
   subtitle: {
     properties: {
@@ -32,6 +41,7 @@ export const TEXT_STYLES = {
       "text.shadow.color": "#00000080",
       "text.place": "top",
     },
+    enter: "text-fade",
   },
   "lower-third": {
     properties: {
@@ -42,6 +52,7 @@ export const TEXT_STYLES = {
       "text.background.radius": 8,
       "text.place": "bottom-left",
     },
+    enter: "text-reveal",
   },
   note: {
     properties: {
@@ -52,6 +63,7 @@ export const TEXT_STYLES = {
       "text.shadow.color": "#00000099",
       "text.place": "top-right",
     },
+    enter: "typewriter",
   },
   big: {
     properties: {
@@ -63,6 +75,7 @@ export const TEXT_STYLES = {
       "text.place": "center",
     },
     portrait: { "text.size": 170 },
+    enter: "text-pop",
   },
   number: {
     properties: {
@@ -76,6 +89,7 @@ export const TEXT_STYLES = {
       "text.place": "center",
     },
     portrait: { "text.size": 220 },
+    enter: "text-pop",
   },
   quote: {
     properties: {
@@ -87,6 +101,7 @@ export const TEXT_STYLES = {
       "text.shadow.color": "#00000080",
       "text.place": "center",
     },
+    enter: "text-blur",
   },
   variety: {
     properties: {
@@ -100,6 +115,7 @@ export const TEXT_STYLES = {
       "text.shadow.blur": 0,
       "text.place": "center",
     },
+    enter: "text-pop",
   },
   "caption-outline": {
     properties: { "text.size": 54, "text.stroke.color": "#000000", "text.place": "bottom" },
@@ -130,3 +146,24 @@ export function textStyleOf(state: ProjectState, name: TextStyleName): Propertie
 
 /** How a new track of captions has them look, whoever makes it. */
 export const NEW_CAPTIONS: TextStyleName = "caption-outline";
+
+/** Hundredths of a second that a character is written in, and that one takes to come otherwise. */
+const WRITTEN_IN = 8;
+const COMES_IN = 30;
+
+/**
+ * A way for a text to come or go as it is when somebody only says which: as long as this many
+ * characters need, so that a few of them are not slow, and a sentence can be read as it comes.
+ */
+export function textMotionFor(type: string, text: string): Transition {
+  const spec = builtInTransition("picture", type);
+  const stagger = spec?.properties?.find(({ path }) => path === "stagger")?.default;
+  if (!spec || typeof stagger !== "number") return { type, duration: spec?.duration ?? "0.5" };
+  const count = Math.max([...text.replaceAll(/\s/g, "")].length, 1);
+  const [wanted, least, most] =
+    type === "typewriter"
+      ? [WRITTEN_IN * count, 30, 300]
+      : [COMES_IN * (1 + (count - 1) * stagger), 40, 120];
+  const hundredths = Math.round(Math.min(Math.max(wanted, least), most));
+  return { type, duration: formatTime(rational(BigInt(hundredths), 100n)) };
+}

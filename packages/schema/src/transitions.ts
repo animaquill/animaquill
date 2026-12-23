@@ -72,7 +72,7 @@ export const TRANSITION_GROUPS: readonly TransitionGroup[] = ["basic", "motion",
 
 /** What a transition that comes with the editor is, as a description says it for any other. */
 export interface TransitionSpec {
-  /** Sound has too few to group, and those of texts are not offered yet. */
+  /** Sound has too few to group, and those of texts are not in the panel of transitions. */
   readonly group?: TransitionGroup;
   readonly uses: readonly TransitionUse[];
   /** How long it is when it is put somewhere, in seconds, exactly. */
@@ -160,7 +160,10 @@ const textMotion = (stagger = 0.15): readonly PropertySpec[] => [
   },
 ];
 
-/** What each way for a text to come and go has in common: only at the edges, and only for texts. */
+/**
+ * What each way for a text to come and go has in common: only at the edges, and only for texts. How
+ * each one slows down or springs is part of what it is, so that it looks right without a curve.
+ */
 const forText = { uses: ["enter", "exit"], sources: ["text"], duration: "0.5" } as const;
 
 /**
@@ -350,20 +353,12 @@ export const BUILT_IN_TRANSITIONS: Readonly<
       ],
     },
     "text-fade": { ...forText, properties: textMotion() },
-    "text-rise": {
-      ...forText,
-      curve: SPEED_PRESETS.easeOut,
-      properties: [direction("up"), ...textMotion()],
-    },
-    "text-pop": {
-      ...forText,
-      curve: [0.34, 1.56, 0.64, 1],
-      overshoot: true,
-      properties: textMotion(),
-    },
-    "text-blur": { ...forText, curve: SPEED_PRESETS.easeOut, properties: textMotion() },
-    "text-reveal": { ...forText, curve: SPEED_PRESETS.easeOut, properties: textMotion() },
-    "text-spread": { ...forText, curve: SPEED_PRESETS.easeOut, properties: textMotion() },
+    "text-rise": { ...forText, properties: [direction("up"), ...textMotion()] },
+    "text-pop": { ...forText, properties: textMotion() },
+    "text-blur": { ...forText, properties: textMotion() },
+    "text-reveal": { ...forText, properties: textMotion() },
+    /** All of them at once: one that comes later would pass through those that are there. */
+    "text-spread": { ...forText, properties: textMotion(0) },
   },
   sound: {
     fade: { uses: TRANSITION_USES, duration: "0.2" },
@@ -477,10 +472,14 @@ export function transitionValueProblems(
   });
 }
 
-/** Every transition that this editor does that goes there. Those of texts are not among them yet. */
+/** Whether a transition moves the characters of a text, which what draws the text does itself. */
+export const isTextMotion = (type: string | undefined): boolean =>
+  builtInTransition("picture", type)?.sources?.includes("text") === true;
+
+/** Every transition that this editor does that goes there, those of texts too. */
 const namesOf = (media: TransitionMedia, use: TransitionUse): readonly string[] =>
-  Object.entries(BUILT_IN_TRANSITIONS[media]).flatMap(([type, { uses, sources }]) =>
-    uses.includes(use) && !sources ? [type] : [],
+  Object.entries(BUILT_IN_TRANSITIONS[media]).flatMap(([type, { uses }]) =>
+    uses.includes(use) ? [type] : [],
   );
 
 /**

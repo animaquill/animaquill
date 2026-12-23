@@ -11,4 +11,16 @@ export {
   type TextLayout,
   type TextLine,
 } from "./layout.ts";
+export {
+  AT_REST,
+  isInMotion,
+  motionReach,
+  textPosesAt,
+  type MovingText,
+  type TextCursor,
+  type TextMotion,
+  type TextMotions,
+  type TextPose,
+  type TextPoses,
+} from "./motion.ts";
 export { layoutStyleIn, textLookAt, type TextLayoutStyle, type TextLook } from "./style.ts";
