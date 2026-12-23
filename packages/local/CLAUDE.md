@@ -6,7 +6,7 @@
 - 默认端口不要改：浏览器按来源（含端口）存项目和 key，换了端口用户的东西就“不见了”。
 - 页面用 `@animaquill/web` 的 `webApp` 构建。命令行和服务器整个打进 `dist`，包没有依赖。
 - 第三方许可清单有两份，一份跟着 `dist` 里的命令行，一份在网页里，都由 `web/src/licenses.ts` 写。
-- 场景和声音接口的类型定义在 `types/`，随 npm 包发布。
+- 场景和声音接口的类型定义在 `types/`，随 npm 包发布。`kit.d.ts` 是 `scene-kit/src/kit/kit.d.ts` 的副本，由那边的 `guide` 脚本写。
 
 ## AI 服务的转发（`src/ai-relay/`）
 

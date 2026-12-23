@@ -12,6 +12,7 @@ import CssWorker from "monaco-editor/language/css/css.worker.js?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker.js?worker";
 import TypeScriptWorker from "monaco-editor/language/typescript/ts.worker.js?worker";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
+import KIT_TYPES from "@animaquill/scene-kit/kit.d.ts?raw";
 import type { TFunction } from "i18next";
 import type { ProblemList } from "../problems/list.ts";
 import { onAppearanceChange } from "../theme/watch.ts";
@@ -50,10 +51,22 @@ declare const aq: {
   /** The version of the runtime. */
   readonly runtime: number;
   readonly view: AqView;
+  /** Where the clip ends, in seconds of the time of frame. It changes with the clip: read it in there. */
+  readonly duration: number;
   /** The address of an asset. Write the id as a literal, or the editor cannot find it. */
   asset(id: string): string;
   /** Called with the time in seconds. Returns how to stop that. */
   frame(callback: (seconds: number) => void): () => void;
+  /** A parameter of scene.json at that moment; now without it. */
+  param(id: string, seconds?: number): any;
+  /** An object whose properties take keyframes. Its at() has their values. */
+  object(id: string, options: {
+    readonly name?: string;
+    readonly properties: Readonly<Record<string, unknown>>;
+    readonly parent?: string;
+    readonly bounds?: (values: any) => readonly [number, number, number, number];
+    readonly handles?: (values: any) => readonly object[];
+  }): { at(seconds?: number): any };
 };
 `;
 
@@ -131,6 +144,7 @@ function configure(): void {
     noSyntaxValidation: false,
   });
   javascriptDefaults.addExtraLib(SCENE_API, "aq.d.ts");
+  javascriptDefaults.addExtraLib(KIT_TYPES, "aq-kit.d.ts");
   // This key opens the command palette of the editor around it.
   monaco.editor.addKeybindingRules([
     { keybinding: monaco.KeyCode.F1, command: "-editor.action.quickCommand" },

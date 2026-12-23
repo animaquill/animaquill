@@ -811,13 +811,22 @@ describe("the marketplace of Claude Code plugins", () => {
 
 describe("the types of the scene runtime", () => {
   const OSS = fileURLToPath(new URL("../../../../", import.meta.url));
+
+  it("have those of aq/kit as it is built in", () => {
+    // Run `pnpm --filter @animaquill/scene-kit guide` when it changed.
+    expect(read(OSS, "packages/local/types/kit.d.ts")).toBe(
+      read(OSS, "packages/scene-kit/src/kit/kit.d.ts"),
+    );
+  });
+
   /** The names of `aq` that a table of the scene runtime lists, from the line of each. */
   const namesIn = (table: string) =>
     [...table.matchAll(/^\| `aq\.([a-z]+)/gm)].map(([, name]) => name as string);
-  const runtime = read(OSS, "docs/scene-runtime.md");
-  const [scenes = "", sounds = ""] = runtime.split(/^## 声音$/m);
-
-  it("go along with the npm package, and declare what the runtime says aq has", () => {
+  it.each([
+    ["scene-runtime.md", /^## 声音$/m],
+    ["scene-runtime.en.md", /^## Sound$/m],
+  ])("go along with the npm package, and declare what aq has by docs/%s", (document, heading) => {
+    const [scenes = "", sounds = ""] = read(OSS, `docs/${document}`).split(heading);
     const manifest = JSON.parse(read(OSS, "packages/local/package.json")) as { files: string[] };
     expect(manifest.files).toContain("types");
     const scene = read(OSS, "packages/local/types/scene.d.ts");
