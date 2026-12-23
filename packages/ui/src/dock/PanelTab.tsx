@@ -26,6 +26,20 @@ export function PanelTab({ api, params, tabLocation }: IDockviewPanelHeaderProps
     return () => cancelAnimationFrame(frame);
   }, [api, tabLocation]);
 
+  // Across the top, that list or a narrower group can take the room of the tab that shows later.
+  // Down a side the strip also changes its width under the mouse, which must not scroll it.
+  useEffect(() => {
+    const tabElement = element.current?.closest(".dv-tab");
+    const strip = tabElement?.closest(".dv-tabs-container");
+    if (tabLocation !== "header" || !tabElement || !strip) return;
+    const observer = new ResizeObserver(() => {
+      if (api.isVisible && strips.stripOf(api.group) === "top")
+        tabElement.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [api, strips, tabLocation]);
+
   // Down a side, the tab that shows says whether its group is folded up, for screen readers: a
   // click on it, or Enter, folds the group up or opens it, see `DockArea`.
   const foldable = strips.canCollapse(api.group);
