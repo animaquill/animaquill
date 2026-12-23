@@ -61,9 +61,18 @@ test("scenes and titles work when the network goes", async ({ page, context, pro
   await page.keyboard.type("断网也能写");
   await page.keyboard.press("Escape");
   await expect(clips(page).and(page.getByRole("option", { name: "断网也能写" }))).toHaveCount(1);
+  // The name of its font is a picture, which does not come: it is there in words.
+  await expect(
+    content(page, "properties").getByText("思源黑体", { exact: true }).first(),
+  ).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("offline-font.png") });
   await context.setOffline(false);
-  // The small pictures of the templates come when they show, and which characters the fonts have
-  // (`shapes`) only warns of some: neither is in the way.
-  for (const problem of problems) expect(problem).toMatch(/\.(webp|webm)$|\/shapes-[^/]*\.js$/);
+  // The small pictures of the templates, of the names of fonts and of the styles of text (`painter`,
+  // `samples`) come when they show, and which characters the fonts have (`shapes`) only warns of
+  // some: none is in the way.
+  for (const problem of problems)
+    expect(problem).toMatch(
+      /\.(webp|webm)$|\/fonts\/[^/]*\.svg$|\/(shapes|painter|samples|text-painter)-[^/]*\.js$/,
+    );
   problems.length = 0;
 });

@@ -1,6 +1,6 @@
 import type { FontFamily } from "@animaquill/core";
 import type { CatalogFont } from "@animaquill/fonts";
-import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useWorkbench } from "../app/context.ts";
 import { nameFaces } from "./name-faces.ts";
 import styles from "./FontName.module.css";
@@ -28,14 +28,23 @@ export function FontName({ label, hash, builtIn }: FontNameProps) {
   useEffect(() => {
     if (!builtIn) nameFaces.ask(hash, (file) => media.fileOf(file));
   }, [builtIn, hash, media]);
-  if (!builtIn) {
+  const url =
+    builtIn && `${import.meta.env.BASE_URL}fonts/${builtIn.file.replace(/\.\w+$/, ".svg")}`;
+  // A mask that does not come hides what it is on: offline, the name shows in the editor's font.
+  const [missing, setMissing] = useState<string>();
+  useEffect(() => {
+    if (url === undefined) return;
+    const picture = new Image();
+    picture.addEventListener("error", () => setMissing(url), { once: true });
+    picture.src = url;
+  }, [url]);
+  if (url === undefined || missing === url) {
     return (
       <span className={styles.name} style={family === undefined ? {} : { fontFamily: family }}>
         {label}
       </span>
     );
   }
-  const url = `${import.meta.env.BASE_URL}fonts/${builtIn.file.replace(/\.\w+$/, ".svg")}`;
   return (
     <span className={styles.name}>
       <span className={styles.drawn} style={{ "--drawn": `url("${url}")` } as CSSProperties} />
