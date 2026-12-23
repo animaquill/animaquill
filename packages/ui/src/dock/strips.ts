@@ -151,9 +151,24 @@ export class TabStrips {
     this.#leastWidth = leastWidth;
   }
 
-  /** An open group: as wide as people like, from what is in it needs. */
+  /** Whether a group is there for one panel that has it to itself. */
+  #isForOne(group: DockviewGroupPanel): boolean {
+    return this.#leastWidth(group, false) > 0;
+  }
+
+  /**
+   * Whether the names of a strip of icons come out under the mouse. Not where there is one panel to
+   * name, which shows: they would only cover what it shows.
+   */
+  peeks(group: DockviewGroupPanel): boolean {
+    return this.lookOf(group).peek && !this.#isForOne(group);
+  }
+
+  /** An open group: as wide as people like, from what is in it needs beside the strip. */
   #open(group: DockviewGroupPanel): void {
-    const minimumWidth = Math.max(OPEN_MIN_WIDTH, this.#leastWidth(group, this.#narrow));
+    const least = this.#leastWidth(group, this.#narrow);
+    const strip = this.stripOf(group) === "top" ? 0 : this.stripWidth(group);
+    const minimumWidth = Math.max(OPEN_MIN_WIDTH, least > 0 ? least + strip : 0);
     group.api.setConstraints({ minimumWidth, maximumWidth: Number.MAX_SAFE_INTEGER });
     if (group.width < minimumWidth) group.api.setSize({ width: minimumWidth });
   }
@@ -161,6 +176,7 @@ export class TabStrips {
   /** What is in the groups changed: some may need another width. */
   refit(): void {
     for (const group of this.#api?.groups ?? []) if (!this.isCollapsed(group)) this.#open(group);
+    this.#changed();
   }
 
   /**
@@ -177,7 +193,7 @@ export class TabStrips {
       const giving = groups.filter(
         (group) =>
           !this.isCollapsed(group) &&
-          (this.lookOf(group).narrow !== undefined || this.#leastWidth(group, false) > 0),
+          (this.lookOf(group).narrow !== undefined || this.#isForOne(group)),
       );
       this.#wide = new Map(giving.map((group) => [group.id, group.width]));
     }

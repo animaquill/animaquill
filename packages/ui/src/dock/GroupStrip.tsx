@@ -20,7 +20,8 @@ export function GroupStrip({ group }: IDockviewHeaderActionsProps) {
   const strips = useStrips();
   const { t } = useTranslation();
   const strip = strips.stripOf(group);
-  const { peek, width, peekWidth } = strips.lookOf(group);
+  const { width, peekWidth } = strips.lookOf(group);
+  const peek = strips.peeks(group);
   // Tabs across the top always show their names.
   const pinned = strips.isPinned(group);
   const dragging = useRef<{ pinned: boolean } | "names" | undefined>(undefined);

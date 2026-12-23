@@ -14,7 +14,7 @@ export function PanelTab({ api, params, tabLocation }: IDockviewPanelHeaderProps
   const strips = useStrips();
   const look = strips.lookOf(api.group);
   // Only icons, and nothing comes out under the mouse: the name has to come from somewhere.
-  const iconOnly = strips.stripOf(api.group) !== "top" && !look.pinned && !look.peek;
+  const iconOnly = strips.stripOf(api.group) !== "top" && !look.pinned && !strips.peeks(api.group);
 
   // Dockview reveals a new tab before this content exists, while the tab is still too narrow to
   // scroll to. A frame later the strip also knows whether it needs its list of hidden tabs.

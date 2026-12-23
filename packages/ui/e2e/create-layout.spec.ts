@@ -37,8 +37,15 @@ for (const [width, chatWidth] of [
     await createProject(page);
     await expect(layoutMenu(page, "创作")).toBeVisible();
     const chat = await box(group(page, "chat"));
-    expect(chat.width).toBeGreaterThanOrEqual(chatWidth);
     expect(chat.x + chat.width).toBeGreaterThan(width - 4);
+    // What the chat itself gets, its strip of icons aside, which stays one under the pointer.
+    expect((await box(content(page, "chat"))).width).toBeGreaterThanOrEqual(chatWidth - 1);
+    const icon = tab(page, "chat");
+    const strip = (await box(icon)).width;
+    await icon.hover();
+    await page.waitForTimeout(900);
+    expect((await box(icon)).width).toBeCloseTo(strip, 0);
+    await page.mouse.move(width / 2, 300);
     // Folded up to its icons in a narrow window, where one click opens it.
     const assets = content(page, "assets");
     if (width < 1280) {

@@ -284,9 +284,21 @@ describe("folding a group up to its strip", () => {
     const { group, asked } = sizedGroup("a", 200);
     strips.attach({ groups: [group] } as never, (_, narrow) => (narrow ? 300 : 340));
     strips.refit();
-    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: 340 });
-    expect(group.width).toBe(340);
+    // The strip of icons is not part of what the panel gets.
+    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: 340 + ICONS_WIDTH });
+    expect(group.width).toBe(340 + ICONS_WIDTH);
     strips.fitWindow(1100);
-    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: 300 });
+    expect(asked.constraints.at(-1)).toMatchObject({ minimumWidth: 300 + ICONS_WIDTH });
+  });
+
+  it("keeps the name in where a panel has the group to itself: there is nothing to choose", () => {
+    const strips = new TabStrips();
+    const { group: chat } = sizedGroup("a", 400);
+    const { group: assets } = sizedGroup("b", 400);
+    strips.attach({ groups: [chat, assets] } as never, (each) => (each === chat ? 340 : 0));
+    expect(strips.peeks(chat)).toBe(false);
+    expect(strips.peeks(assets)).toBe(true);
+    strips.setPeek(assets, false);
+    expect(strips.peeks(assets)).toBe(false);
   });
 });

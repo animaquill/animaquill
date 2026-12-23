@@ -149,6 +149,7 @@ export function DockArea() {
       ]);
     }
     if (strip !== "top") {
+      const isForOne = peek && !strips.peeks(group);
       groups.push([
         {
           id: "pin",
@@ -156,14 +157,18 @@ export function DockArea() {
           checked: pinned,
           run: () => strips.setPinned(group, !pinned),
         },
-        {
-          id: "peek",
-          label: t("strip.peek"),
-          checked: peek,
-          // With the names showing there is nothing to come out.
-          disabled: pinned,
-          run: () => strips.setPeek(group, !peek),
-        },
+        ...(isForOne
+          ? []
+          : [
+              {
+                id: "peek",
+                label: t("strip.peek"),
+                checked: peek,
+                // With the names showing there is nothing to come out.
+                disabled: pinned,
+                run: () => strips.setPeek(group, !peek),
+              },
+            ]),
       ]);
     }
     return groups;
