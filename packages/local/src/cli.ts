@@ -26,7 +26,7 @@ const HELP = `用法：animaquill [选项]
       animaquill <命令> [--project <项目文件夹>]
 
 在这台电脑上启动 AnimaQuill 编辑器，用 Chrome 或 Edge 打开显示的地址。只有这台电脑能访问。
-项目存在你选的文件夹里，不用登录。
+项目存在你选的文件夹里。
 
 命令（项目默认是当前文件夹，或者往上最近的有 animaquill.json 的文件夹）：
   mcp              给电脑上的 AI 工具（Claude Code、Codex 等）用的 MCP 服务器（stdio）。
@@ -122,6 +122,8 @@ async function main(argv: readonly string[]): Promise<number> {
       options: {
         port: { type: "string" },
         "no-open": { type: "boolean" },
+        // Scripts and shortcuts of before 1.0 have it. It changes nothing.
+        offline: { type: "boolean" },
         version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },

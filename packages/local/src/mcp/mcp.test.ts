@@ -251,6 +251,15 @@ describe("the command line", () => {
     });
   });
 
+  it("still starts with --offline, which scripts of before 1.0 have", () => {
+    const bin = fileURLToPath(new URL("../bin.ts", import.meta.url));
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [bin, ...args], { encoding: "utf8" });
+    const started = run("--offline", "--no-open", "--version");
+    expect({ status: started.status, stderr: started.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(run("--help").stdout).not.toContain("--offline");
+  });
+
   it("describes a project, and reads the manual without one", async () => {
     const root = sampleFolder();
     const said = capture();
