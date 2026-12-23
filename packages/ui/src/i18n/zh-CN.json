@@ -5702,6 +5702,7 @@
       "change": "{{tool}} 在改项目",
       "look": "{{tool}} 在看画面",
       "listen": "{{tool}} 在听声音",
+      "export": "{{tool}} 在导出视频",
       "check": "{{tool}} 在检查",
       "read": "{{tool}} 在看项目",
       "hands": "{{tool}} 等你放手",

@@ -5,7 +5,7 @@ import type { BusyCall } from "./bridge/executor.ts";
 import type { ToolClient } from "./tools.ts";
 
 /** What an AI tool is at in the project, as far as people need to know. */
-export type ToolDoing = "change" | "look" | "listen" | "check" | "read";
+export type ToolDoing = "change" | "look" | "listen" | "check" | "export" | "read";
 
 const DOING: Readonly<Record<string, ToolDoing>> = {
   aq_edit: "change",
@@ -14,6 +14,7 @@ const DOING: Readonly<Record<string, ToolDoing>> = {
   aq_render_frames: "look",
   aq_audio_analyze: "listen",
   aq_check_run: "check",
+  aq_export: "export",
 };
 
 /** How the AI tools on this computer are getting on, for the one place that always shows it. */
