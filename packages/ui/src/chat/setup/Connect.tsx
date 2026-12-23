@@ -1,5 +1,5 @@
 import {
-  checkBaseUrl,
+  completeBaseUrl,
   needsKey,
   type ListedModel,
   type ServiceConfig,
@@ -7,7 +7,15 @@ import {
   type ServiceKind,
 } from "@animaquill/agent";
 import { CircleAlert, ExternalLink, Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
 import { CapabilityIcon, capabilityOf } from "../CapabilityIcon.tsx";
@@ -22,7 +30,12 @@ type Step =
   | { readonly at: "trying" }
   | { readonly at: "failed"; readonly failure: ServiceFailure }
   /** The key works; people pick the models, or name one where the service lists none. */
-  | { readonly at: "choose"; readonly models: readonly ListedModel[]; readonly key: string };
+  | {
+      readonly at: "choose";
+      readonly models: readonly ListedModel[];
+      readonly key: string;
+      readonly address: string;
+    };
 
 /** How many models show at once before people type to find more. */
 const MOST_SHOWN = 100;
@@ -32,13 +45,15 @@ const MOST_SHOWN = 100;
  * once Enter says it is all there; an address first for a server of one's own; nothing for a program
  * on this computer. What it came to shows in one line under it. Where none of the models it would
  * start with is there, they are listed to tick right here. Done, the service is set up and ready.
+ * What people typed stays until then, whatever goes wrong on the way.
  */
 export function Connect(props: {
   readonly kind: ServiceKind;
   readonly name: string;
   /** A service that is set up already, and lacks a key or a model. */
   readonly service?: ServiceConfig | undefined;
-  readonly onDone: () => void;
+  /** With the service set up. */
+  readonly onDone: (service: string) => void;
 }) {
   const { kind, service } = props;
   const { ai } = useWorkbench();
@@ -46,15 +61,30 @@ export function Connect(props: {
   const [step, setStep] = useState<Step>({ at: "key" });
   const [shown, setShown] = useState(false);
   const [address, setAddress] = useState(service?.baseUrl ?? kind.baseUrl);
+  /** Asked to go with an address that is none. */
+  const [wrong, setWrong] = useState(false);
   const [asks, setAsks] = useState(false);
+  /** People stopped it: they say when to go on. */
+  const [stopped, setStopped] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  /** The key as typed, for its field to have again once that was away. Never in the page's HTML. */
+  const typed = useRef("");
+  const keyField = useCallback((element: HTMLInputElement | null) => {
+    field.current = element;
+    if (element) element.value = typed.current;
+  }, []);
+  /** The model people named last, where the service lists none. */
+  const [named, setNamed] = useState("");
   const running = useRef<AbortController>(undefined);
   const wantsKey = needsKey(kind.id);
   const where = { kind: kind.id, name: props.name, baseUrl: address };
 
   const connect = async (key: string, models?: readonly string[]) => {
-    const baseUrl = checkBaseUrl(address);
+    const baseUrl = completeBaseUrl(address);
+    setWrong(baseUrl === undefined);
     if (baseUrl === undefined) return;
+    if (kind.custom) setAddress(baseUrl);
+    setStopped(false);
     running.current?.abort();
     const own = new AbortController();
     running.current = own;
@@ -72,10 +102,11 @@ export function Connect(props: {
       { signal: own.signal, ...(models && { models }) },
     );
     // Set up, the chat shows something else in this place already.
-    if (came?.state === "ok") props.onDone();
+    if (came?.state === "ok") props.onDone(came.id);
     if (own.signal.aborted || came?.state === "ok") return;
     running.current = undefined;
-    if (came?.state === "choose") setStep({ at: "choose", models: came.models, key });
+    if (came?.state === "choose")
+      setStep({ at: "choose", models: came.models, key, address: baseUrl });
     else if (came) setStep({ at: "failed", failure: came.failure });
     else setStep({ at: "key" });
   };
@@ -98,6 +129,7 @@ export function Connect(props: {
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (step.at !== "failed") return;
+    if (wantsKey) field.current?.focus();
     if (wantsKey) field.current?.select();
     form.current?.scrollIntoView({ block: "nearest" });
   }, [step, wantsKey]);
@@ -109,12 +141,53 @@ export function Connect(props: {
     else void connect(key);
   };
 
+  const cancel = () => {
+    running.current?.abort();
+    setStopped(true);
+    setStep({ at: "key" });
+    field.current?.focus();
+  };
+
+  const own = kind.custom && !service;
+  const addressField = (autoFocus: boolean) => (
+    <label className={styles.field}>
+      <span className={styles.label}>{t("ai.baseUrl")}</span>
+      <input
+        className={styles.input}
+        value={address}
+        placeholder="https://"
+        spellCheck={false}
+        autoFocus={autoFocus}
+        readOnly={step.at === "trying"}
+        data-testid="ai-connect-address"
+        aria-invalid={wrong}
+        onChange={(event) => {
+          setAddress(event.target.value);
+          setWrong(false);
+          if (step.at === "failed") setStep({ at: "key" });
+        }}
+        onBlur={() => setWrong(address.trim() !== "" && completeBaseUrl(address) === undefined)}
+      />
+      {wrong && (
+        <span className={styles.wrong} role="alert">
+          {t("ai.setup.badAddress")}
+        </span>
+      )}
+    </label>
+  );
+
   if (step.at === "choose")
     return (
       <Choose
         models={step.models}
         custom={kind.custom === true}
+        // What it was asked at may be wrong: it can be put right here, and asked again.
+        address={own && step.models.length === 0 ? addressField(false) : undefined}
+        moved={own === true && address !== step.address}
+        named={named}
+        onName={setNamed}
         onBack={() => setStep({ at: "key" })}
+        onAgain={() => void connect(step.key)}
         onPick={(models) => void connect(step.key, models)}
       />
     );
@@ -128,21 +201,7 @@ export function Connect(props: {
       data-testid="ai-connect"
       data-step={step.at}
     >
-      {kind.custom && !service && (
-        <label className={styles.field}>
-          <span className={styles.label}>{t("ai.baseUrl")}</span>
-          <input
-            className={styles.input}
-            value={address}
-            placeholder="https://"
-            spellCheck={false}
-            autoFocus
-            data-testid="ai-connect-address"
-            aria-invalid={address.trim() !== "" && checkBaseUrl(address) === undefined}
-            onChange={(event) => setAddress(event.target.value)}
-          />
-        </label>
-      )}
+      {own && addressField(true)}
       {!kind.local && (
         <label className={styles.field}>
           <span className={styles.label}>
@@ -162,7 +221,7 @@ export function Connect(props: {
           </span>
           <span className={styles.secret}>
             <input
-              ref={field}
+              ref={keyField}
               className={styles.input}
               type={shown ? "text" : "password"}
               autoComplete="off"
@@ -174,10 +233,11 @@ export function Connect(props: {
               onPaste={() => {
                 // Read once it is in the field. A server of one's own may still lack its address.
                 setTimeout(() => {
-                  if (checkBaseUrl(address) !== undefined) submit();
+                  if (completeBaseUrl(address) !== undefined) submit();
                 });
               }}
-              onChange={() => {
+              onChange={(event) => {
+                typed.current = event.target.value;
                 if (step.at === "failed") setStep({ at: "key" });
               }}
             />
@@ -198,7 +258,15 @@ export function Connect(props: {
       {trying && (
         <p className={styles.result} role="status">
           <LoaderCircle size={13} aria-hidden className={styles.spin} />
-          {t("ai.setup.trying")}
+          <span>{t("ai.setup.trying")}</span>
+          <button
+            type="button"
+            className={styles.cancel}
+            data-testid="ai-connect-cancel"
+            onClick={cancel}
+          >
+            {t("ai.setup.cancel")}
+          </button>
         </p>
       )}
       {asks && step.at === "key" && <p className={styles.note}>{t("ai.setup.browserAsks")}</p>}
@@ -211,7 +279,7 @@ export function Connect(props: {
           <CommandFor reason={failed.reason} kind={kind.id} />
         </div>
       )}
-      {!trying && (kind.custom || asks || failed) && (
+      {!trying && (kind.custom || asks || stopped || failed) && (
         <button type="submit" className={styles.primary} data-testid="ai-connect-go">
           {t(failed ? "ai.setup.again" : "ai.setup.connect")}
         </button>
@@ -225,18 +293,26 @@ export function Connect(props: {
 function Choose(props: {
   readonly models: readonly ListedModel[];
   readonly custom: boolean;
+  /** The address, to put right. */
+  readonly address: ReactNode;
+  /** It is another one than was asked. */
+  readonly moved: boolean;
+  /** What people named before. */
+  readonly named: string;
+  readonly onName: (name: string) => void;
+  readonly onAgain: () => void;
   readonly onBack: () => void;
   readonly onPick: (models: readonly string[]) => void;
 }) {
   const { models } = props;
   const { t } = useTranslation();
-  const [query, setQuery] = useState("");
+  const none = models.length === 0;
+  const [query, setQuery] = useState(none ? props.named : "");
   const [picked, setPicked] = useState<readonly string[]>([]);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     form.current?.scrollIntoView({ block: "nearest" });
   }, []);
-  const none = models.length === 0;
   const needle = query.trim().toLowerCase();
   const found = models
     .filter((model) => `${model.id} ${model.name ?? ""}`.toLowerCase().includes(needle))
@@ -251,11 +327,13 @@ function Choose(props: {
       onSubmit={(event) => {
         event.preventDefault();
         if (chosen.length > 0) props.onPick(chosen);
+        else if (props.moved) props.onAgain();
       }}
     >
       <p className={styles.result}>
         {none ? t(props.custom ? "ai.setup.noList" : "ai.setup.noModels") : t("ai.setup.choose")}
       </p>
+      {props.address}
       <input
         className={styles.input}
         type={none ? "text" : "search"}
@@ -265,7 +343,10 @@ function Choose(props: {
         aria-label={t(none ? "ai.setup.modelName" : "ai.filter")}
         placeholder={t(none ? "ai.setup.modelName" : "ai.filterCount", { count: models.length })}
         data-testid="ai-choose-query"
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          if (none) props.onName(event.target.value);
+        }}
         onKeyDown={(event) => {
           // Enter on a search that leaves one takes that one.
           const [only] = found;
@@ -304,10 +385,14 @@ function Choose(props: {
         <button
           type="submit"
           className={styles.primary}
-          disabled={chosen.length === 0}
+          disabled={chosen.length === 0 && !props.moved}
           data-testid="ai-choose-use"
         >
-          {picked.length > 1 ? t("ai.setup.useCount", { count: picked.length }) : t("ai.setup.use")}
+          {chosen.length === 0 && props.moved
+            ? t("ai.setup.again")
+            : picked.length > 1
+              ? t("ai.setup.useCount", { count: picked.length })
+              : t("ai.setup.use")}
         </button>
         <button type="button" className={styles.plain} onClick={props.onBack}>
           {t("ai.setup.back")}

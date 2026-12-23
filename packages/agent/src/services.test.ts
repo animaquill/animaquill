@@ -5,11 +5,13 @@ import {
   SERVICE_GROUPS,
   SERVICE_KINDS,
   checkBaseUrl,
+  completeBaseUrl,
   failureOf,
   kindOf,
   listModels,
   needsKey,
   recommendedOf,
+  timedOut,
 } from "./services.ts";
 
 const KEY = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -77,6 +79,38 @@ describe("services", () => {
     expect(checkBaseUrl("ftp://x")).toBeUndefined();
     expect(checkBaseUrl("https://user:pass@x.com")).toBeUndefined();
     expect(checkBaseUrl("not a url")).toBeUndefined();
+  });
+
+  it("take an address as people paste it, without what goes in front", () => {
+    for (const [typed, meant] of [
+      [" api.example.com/v1/ ", "https://api.example.com/v1"],
+      ["relay.example:8443", "https://relay.example:8443"],
+      ["https://api.example.com/v1", "https://api.example.com/v1"],
+      ["http://relay.example/v1", "http://relay.example/v1"],
+      // This computer and the network around it have no https.
+      ["localhost:11434/v1", "http://localhost:11434/v1"],
+      ["127.0.0.1:8080", "http://127.0.0.1:8080"],
+      ["[::1]:8080/v1", "http://[::1]:8080/v1"],
+      ["192.168.1.5:3000/v1", "http://192.168.1.5:3000/v1"],
+      ["10.0.0.2/v1", "http://10.0.0.2/v1"],
+      ["172.20.0.2:3000", "http://172.20.0.2:3000"],
+      ["nas.local/v1", "http://nas.local/v1"],
+      ["nas:3000/v1", "http://nas:3000/v1"],
+      ["172.32.0.2/v1", "https://172.32.0.2/v1"],
+      ["10.example.com", "https://10.example.com"],
+    ] as const)
+      expect(completeBaseUrl(typed), typed).toBe(meant);
+    for (const typed of [
+      "",
+      "relay",
+      "relay example",
+      "ftp://x.com",
+      "/v1",
+      "user:pass@x.com",
+      "x.com/v1?key=1",
+      "https://",
+    ])
+      expect(completeBaseUrl(typed), typed).toBeUndefined();
   });
 
   it("each kind is in one of the groups that adding a service shows", () => {
@@ -176,6 +210,29 @@ describe("services", () => {
       }) as typeof fetch,
     });
     expect(!blocked.ok && blocked.failure.kind).toBe("network");
+  });
+
+  it("do not wait for ever for a list, and take only JSON for one", async () => {
+    const silent: typeof fetch = (_input, init) =>
+      new Promise((_done, fail) => {
+        init?.signal?.addEventListener("abort", () => fail(init.signal?.reason));
+      });
+    const late = await listModels("openai-completions", "https://api.x/v1", KEY, {
+      fetch: silent,
+      timeoutMs: 20,
+      signal: new AbortController().signal,
+    });
+    expect(!late.ok && late.failure.kind).toBe("network");
+    expect(!late.ok && timedOut(late.failure)).toBe(true);
+    // A model that says nothing in time is told the same way.
+    expect(failureOf("timeout after 20003 ms Request was aborted.").kind).toBe("network");
+    expect(failureOf("504 Gateway timeout").kind).toBe("server");
+
+    const page = await listModels("openai-completions", "https://api.x", KEY, {
+      fetch: async () => new Response(`<html>${KEY}</html>`),
+    });
+    expect(!page.ok && page.failure.kind).toBe("notApi");
+    expect(JSON.stringify(page)).not.toContain(KEY);
   });
 
   it("list the models of one that takes its key in a header of its own", async () => {

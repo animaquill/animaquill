@@ -3,7 +3,7 @@ import { ChevronRight, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
-import { failureText } from "../failure.ts";
+import { failureText, isAbroad } from "../failure.ts";
 import { useChatUi } from "../ui.ts";
 import styles from "./turn.module.css";
 import { CommandFor } from "../setup/OwnComputer.tsx";
@@ -83,7 +83,13 @@ export function FailureCard({
           retryButton(false),
         ];
       case "unseen":
-        // It could not be read, and most often that is the key: seeing to it comes first.
+        // It could not be read, and most often that is the key: seeing to it comes first, but where
+        // the service may be out of reach as such.
+        if (isAbroad(service))
+          return [
+            retryButton(true),
+            button("chat-failure-key", t("chat.failure.checkKey"), settings),
+          ];
         return [
           button("chat-failure-key", t("chat.failure.checkKey"), settings, "primary"),
           retryButton(false),
@@ -98,6 +104,11 @@ export function FailureCard({
         return [
           otherModel(true),
           button("chat-failure-address", t("chat.failure.checkAddress"), settings),
+        ];
+      case "notApi":
+        return [
+          button("chat-failure-address", t("chat.failure.checkAddress"), settings, true),
+          retryButton(false),
         ];
       case "notFound":
       case "quota":

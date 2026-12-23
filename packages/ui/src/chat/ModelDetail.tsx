@@ -1,7 +1,7 @@
 import {
   MODEL_APIS,
   THINKING_VALUE_LENGTH,
-  checkBaseUrl,
+  completeBaseUrl,
   levelEntry,
   levelSupported,
   levelText,
@@ -847,7 +847,7 @@ function Advanced({
     ...Object.values(compat),
   ].filter((each) => each !== undefined).length;
   const [url, setUrl] = useDraft(config?.baseUrl ?? "");
-  const urlInvalid = url.trim() !== "" && checkBaseUrl(url) === undefined;
+  const urlInvalid = url.trim() !== "" && completeBaseUrl(url) === undefined;
   const fold = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
   const setCompat = (next: Readonly<Record<string, unknown>>) =>
@@ -863,7 +863,7 @@ function Advanced({
     const text = url.trim();
     if (text === (config?.baseUrl ?? "")) return;
     if (text === "") return ai.setModelOwn(service.id, row.id, "baseUrl", undefined);
-    const checked = checkBaseUrl(text);
+    const checked = completeBaseUrl(text);
     if (checked !== undefined) ai.setModelOwn(service.id, row.id, "baseUrl", checked);
   };
   const openAi = api === "openai-completions" || api === "openai-responses";

@@ -130,6 +130,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* In view, the edge of its card is too. */
+  scroll-margin: 12px;
   min-width: 0;
   margin: 0;
 }
@@ -158,8 +160,19 @@
   text-decoration: none;
 }
 
-.get:hover {
+.get:hover,
+.link:hover {
   text-decoration: underline;
+}
+
+.link {
+  color: var(--aq-link);
+  text-decoration: none;
+}
+
+.wrong {
+  color: var(--aq-danger-text);
+  font-size: var(--aq-font-11);
 }
 
 .form .input {
@@ -230,6 +243,19 @@
 .result svg {
   flex: none;
   margin-top: 1px;
+}
+
+.form .cancel {
+  padding: 0;
+  color: var(--aq-link);
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.form .cancel:hover {
+  text-decoration: underline;
 }
 
 .alert {

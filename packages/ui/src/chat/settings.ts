@@ -12,6 +12,7 @@ import {
   knownModels,
   listModels,
   liveOf,
+  needsKey,
   keyIntoHeader,
   readAiSettings,
   recommendedOf,
@@ -25,6 +26,7 @@ import {
   supportedLevels,
   testModel,
   testModelPicture,
+  timedOut,
   undoFill,
   withSecrets,
   writeAiSettings,
@@ -249,6 +251,30 @@ function cheapestOf(models: readonly ListedModel[]): ListedModel | undefined {
  * Settings that cannot be taken (written by a newer editor, or not settings at all) are `held`:
  * shown as such, and never written over unless people start again (`reset`).
  */
+/** Whether a service is of no use for want of a key: a header of people's own may be one. */
+export const lacksKey = (
+  snapshot: Pick<AiSettingsSnapshot, "keyed">,
+  service: ServiceConfig,
+): boolean =>
+  needsKey(service.kind) &&
+  !snapshot.keyed.has(service.id) &&
+  Object.keys(service.headers ?? {}).length === 0;
+
+/** What people set of a service, to tell whether they did anything with one just added. */
+const setOf = ({ name, baseUrl, api, headers, enabled, paused }: ServiceConfig): string =>
+  canonical({ name, baseUrl, api, headers, enabled, paused });
+
+/**
+ * The address a server of people's own may have meant by the one that gave no list: its protocol
+ * has a /v1 in it that people leave out, or that they put there where it comes by itself.
+ */
+function otherAddress(baseUrl: string, protocol: Protocol): string | undefined {
+  const versioned = /\/v\d+[a-z\d]*$/i.test(baseUrl);
+  if (protocol === "anthropic-messages")
+    return versioned ? baseUrl.replace(/\/[^/]+$/, "") : undefined;
+  return versioned ? undefined : `${baseUrl}/v1`;
+}
+
 export class AiSettingsStore {
   readonly #settings: SettingsStore;
   readonly #keys: KeyStore;
@@ -266,6 +292,8 @@ export class AiSettingsStore {
   #knownSet: ReadonlySet<string> = new Set();
   /** Settings that other windows saved, taken one after the other. */
   #taking: Promise<void> = Promise.resolve();
+  /** Services added in the settings, as they were then, see `dropUntouched`. */
+  readonly #added = new Map<string, string>();
   /** The kinds whose models pi knows are being loaded, once each. */
   readonly #loading = new Map<string, Promise<readonly ListedModel[]>>();
   readonly #catalogOptions: CatalogOptions | undefined;
@@ -754,6 +782,8 @@ export class AiSettingsStore {
       readonly headers?: Readonly<Record<string, string>> | undefined;
       /** What the service listed, for the models it starts with that pi does not know. */
       readonly listed?: readonly ListedModel[] | undefined;
+      /** It goes again where people leave it without having done anything with it. */
+      readonly tentative?: boolean;
     } = {},
   ): string | undefined {
     const found = kindOf(kind);
@@ -780,6 +810,7 @@ export class AiSettingsStore {
     };
     const now = this.#settingsNow();
     this.#save({ ...now, services: [...now.services, service] });
+    if (options.tentative) this.#added.set(id, setOf(service));
     if (options.listed) this.#setListing(id, { state: "ok", models: options.listed });
     if (models.length > 0)
       void this.fillModels(
@@ -787,6 +818,23 @@ export class AiSettingsStore {
         models.map((model) => model.id),
       );
     return id;
+  }
+
+  /**
+   * Takes away what was only looked at: a service added in the settings on this page that has no
+   * key, and nothing set by people, once they left the services. One with the last models that are
+   * on stays, as those cannot go off either.
+   */
+  dropUntouched(): void {
+    for (const [id, was] of this.#added) {
+      this.#added.delete(id);
+      const service = this.serviceOf(id);
+      if (!service || this.#snapshot.keyed.has(id) || setOf(service) !== was) continue;
+      const others = this.#snapshot.services.length > 1;
+      const last = enabledCountOf(this.#snapshot) === service.enabled.length;
+      if (others && last && service.enabled.length > 0) continue;
+      void this.remove(id);
+    }
   }
 
   update(
@@ -1348,6 +1396,8 @@ export class AiSettingsStore {
   async setKey(id: string, key: string): Promise<void> {
     const trimmed = key.trim();
     if (!trimmed) return this.removeKey(id);
+    // People are at work on it, before the key is there to see.
+    this.#added.delete(id);
     this.#know(id, trimmed);
     this.#forgetTests(id);
     this.#forgetListing(id);
@@ -1506,6 +1556,34 @@ export class AiSettingsStore {
     return this.modelsFor(id).find((each) => each.id === model);
   }
 
+  /** Whether any model that is on, of a service that can be used, sees pictures. */
+  async seesAnywhere(): Promise<boolean> {
+    // What a model sees is known once what pi knows of its kind is.
+    await Promise.all(this.#snapshot.services.map((service) => this.loadKnown(service.kind)));
+    return this.#snapshot.services.some(
+      (service) =>
+        !lacksKey(this.#snapshot, service) &&
+        !this.isBlocked(service) &&
+        this.modelsFor(service.id).some((model) => model.enabled && model.image === true),
+    );
+  }
+
+  /**
+   * The model of a service to turn on for one that sees pictures: the first it starts with that
+   * is known to, and that it has as far as it said.
+   */
+  async seeingOf(id: string): Promise<string | undefined> {
+    const service = this.serviceOf(id);
+    const kind = service && kindOf(service.kind);
+    if (!service || !kind) return undefined;
+    const known = await this.loadKnown(service.kind);
+    const listing = this.#snapshot.listings.get(id);
+    const listed = listing?.state === "ok" ? listing.models : undefined;
+    const sees = (model: string) =>
+      (this.modelOf(id, model)?.image ?? listed?.find((each) => each.id === model)?.image) === true;
+    return recommendedOf(kind, listed ?? known).find(sees);
+  }
+
   /** Asks a service for its models, on the way there is to it. */
   #listOf(
     service: Pick<ServiceDraft, "kind" | "baseUrl" | "api" | "headers">,
@@ -1522,28 +1600,55 @@ export class AiSettingsStore {
   }
 
   /**
+   * The same for a service that is being set up. Of a server of people's own that gives no list at
+   * the address they typed, the address they may have meant is asked too, and taken where it is
+   * the one that talks as an AI service does.
+   */
+  async #firstListOf(
+    draft: ServiceDraft,
+    kind: ServiceKind,
+    key: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly list: ModelList; readonly baseUrl: string }> {
+    const { baseUrl } = draft;
+    const list = await this.#listOf(draft, kind, key, signal);
+    const other = otherAddress(baseUrl, draft.api ?? kind.protocol);
+    if (list.ok || !kind.custom || other === undefined || signal?.aborted) return { list, baseUrl };
+    const { failure } = list;
+    if (!["notApi", "notFound", "network"].includes(failure.kind) || timedOut(failure))
+      return { list, baseUrl };
+    const there = await this.#listOf({ ...draft, baseUrl: other }, kind, key, signal);
+    return there.ok || ["key", "quota", "rate"].includes(there.failure.kind)
+      ? { list: there, baseUrl: other }
+      : { list, baseUrl };
+  }
+
+  /**
    * Connects a service, in one go: asks it for its models, which shows that the address and the key
    * are right (or a word from a model, where the list says nothing of the key), turns on those it
    * starts with (`recommendedOf`), or those of `models` that people picked, and only then keeps the
    * service and its key. Nothing is kept of one that does not work. `service` is one that is set up
-   * already and has no key that works, or no model on. Undefined where `signal` stopped it.
+   * already and has no key that works, or no model on. Undefined where `signal` stopped it. The
+   * address kept is the one that answered, see `#firstListOf`.
    */
   async connect(
-    draft: ServiceDraft & { readonly service?: string; readonly name: string },
+    typedDraft: ServiceDraft & { readonly service?: string; readonly name: string },
     typed: string,
     options: { readonly models?: readonly string[]; readonly signal?: AbortSignal } = {},
   ): Promise<Connected | undefined> {
     const { signal } = options;
-    const kind = kindOf(draft.kind);
+    const kind = kindOf(typedDraft.kind);
     const key = typed.trim();
-    if (!kind || !draft.baseUrl) return undefined;
+    if (!kind || !typedDraft.baseUrl) return undefined;
     const started = Date.now();
-    const known = await this.loadKnown(draft.kind);
+    const known = await this.loadKnown(typedDraft.kind);
     // A list no page can read is not asked for, unless there is another way.
-    const listed =
+    const first =
       kind.list === "closed" && !this.reaches
         ? undefined
-        : await this.#listOf(draft, kind, key, signal);
+        : await this.#firstListOf(typedDraft, kind, key, signal);
+    const listed = first?.list;
+    const draft = { ...typedDraft, baseUrl: first?.baseUrl ?? typedDraft.baseUrl };
     if (signal?.aborted) return undefined;
     // A service without a list says so in many ways; whatever is about the key or the way is final.
     if (listed?.ok === false && !["notFound", "other", "server"].includes(listed.failure.kind))

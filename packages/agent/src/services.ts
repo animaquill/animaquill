@@ -1,6 +1,6 @@
 import { parseListedModels, type ListedModel } from "./model-discovery.ts";
 import { withoutKeys } from "./secrets.ts";
-import { plainFetch } from "./requests.ts";
+import { plainFetch, WEB_PAGE_SAID } from "./requests.ts";
 
 /**
  * AI services people bring themselves: which kinds there are, how each is reached, and what people
@@ -51,6 +51,8 @@ export interface ServiceKind {
    * connection at all.
    */
   readonly hidesRefusal?: true;
+  /** It is outside China like those of the group "abroad", and out of reach from most of it. */
+  readonly abroad?: true;
   /**
    * Its list of models does not say whether the key is right: "open" gives it to anyone, "closed"
    * lets no page read it. The key is tried with a word from a model instead.
@@ -114,6 +116,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     baseUrl: "https://api.anthropic.com",
     keyUrl: "https://platform.claude.com/settings/keys",
     catalog: "anthropic",
+    abroad: true,
     group: "common",
     recommended: ["claude-sonnet-5-6", "claude-opus-5-6"],
   },
@@ -124,6 +127,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     baseUrl: "https://api.openai.com/v1",
     keyUrl: "https://platform.openai.com/api-keys",
     catalog: "openai",
+    abroad: true,
     hidesRefusal: true,
     group: "common",
     recommended: ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra"],
@@ -135,6 +139,7 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     keyUrl: "https://aistudio.google.com/apikey",
     catalog: "google",
+    abroad: true,
     group: "common",
     recommended: ["gemini-4-neon", "gemini-4-carbon", "gemini-helium"],
   },
@@ -376,14 +381,37 @@ export function checkBaseUrl(text: string): string | undefined {
   return url.href.replace(/\/+$/, "");
 }
 
+/** Names and addresses of this computer and of the network around it. */
+const NEARBY =
+  /^(?:localhost|.+\.(?:localhost|local|lan)|(?:127|10)\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+|\[(?:::1|f[cde][\da-f:]+)\])$/;
+
+/**
+ * The address people mean by what they typed, as `checkBaseUrl` has it: without the https:// in
+ * front it is put there, or http:// for this computer and the local network. Undefined for what is
+ * no address.
+ */
+export function completeBaseUrl(text: string): string | undefined {
+  const typed = text.trim();
+  if (/^https?:/i.test(typed)) return checkBaseUrl(typed);
+  if (typed.startsWith("/") || typed.includes("://")) return undefined;
+  const secure = checkBaseUrl(`https://${typed}`);
+  if (secure === undefined) return undefined;
+  const { hostname, port } = new URL(secure);
+  // One word is the name of a computer nearby where a port follows, and otherwise no address yet.
+  const oneWord = !/[.:]/.test(hostname);
+  if (oneWord && hostname !== "localhost" && port === "") return undefined;
+  return oneWord || NEARBY.test(hostname) ? checkBaseUrl(`http://${typed}`) : secure;
+}
+
 /**
  * Why talking to a service did not work, in a few kinds that call for different advice:
  * "contextFull" is a conversation too long for its model, which the conversation tells once making
  * room did not help (`Conversation`); the words of services say it too. "quota" is an account with
  * nothing left, which some services answer as 403 as if the key were wrong: it is told first.
+ * "notApi" is an address that answers, but not as an AI service does.
  */
 export type FailureKind =
-  "network" | "quota" | "key" | "rate" | "notFound" | "server" | "contextFull" | "other";
+  "network" | "quota" | "key" | "rate" | "notFound" | "notApi" | "server" | "contextFull" | "other";
 
 export interface ServiceFailure {
   readonly kind: FailureKind;
@@ -391,7 +419,15 @@ export interface ServiceFailure {
   readonly message: string;
 }
 
+/** How a request that nobody answered in time says so, see `listModels` and `askModel`. */
+const TIMED_OUT = /^(?:TimeoutError\b|timeout after\b)/;
+
+/** Whether a failure is that no answer came in time. */
+export const timedOut = (failure: ServiceFailure): boolean => TIMED_OUT.test(failure.message);
+
 const FAILURES: readonly [FailureKind, RegExp][] = [
+  ["notApi", new RegExp(`${WEB_PAGE_SAID}|^not JSON\\b`)],
+  ["network", TIMED_OUT],
   [
     "contextFull",
     /prompt (?:is )?too long|request_too_large|exceeds the context window|maximum context length|context[_ ]length[_ ]exceeded|context window exceeded|input token count.*exceeds the maximum|reduce the length of the messages|too large for model with \d+ maximum context/i,
@@ -459,13 +495,17 @@ function listRequest(protocol: Protocol, baseUrl: string, key: string): ListRequ
   }
 }
 
-/** Asks a service which models it has. */
+/** How long a service may take to list its models. */
+export const LIST_TIMEOUT_MS = 20_000;
+
+/** Asks a service which models it has; one that does not answer in time is as one out of reach. */
 export async function listModels(
   protocol: Protocol,
   baseUrl: string,
   key: string,
   options: {
     readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
     readonly fetch?: typeof fetch;
     /**
      * What goes with the request besides the key: the service's own headers (a key it wants in a
@@ -476,16 +516,24 @@ export async function listModels(
 ): Promise<ModelList> {
   const request = listRequest(protocol, baseUrl, key);
   const send = options.fetch ?? plainFetch;
+  const late = AbortSignal.timeout(options.timeoutMs ?? LIST_TIMEOUT_MS);
   try {
     const response = await send(request.url, {
       headers: { ...request.headers, ...options.headers },
-      ...(options.signal && { signal: options.signal }),
+      signal: options.signal ? AbortSignal.any([options.signal, late]) : late,
     });
     if (!response.ok) {
       const body = await response.text().catch(() => "");
       return { ok: false, failure: failureOf(`${response.status} ${body.slice(0, 500)}`, [key]) };
     }
-    return { ok: true, models: parseListedModels(await response.json()) };
+    const body = await response.text();
+    let said: unknown;
+    try {
+      said = JSON.parse(body);
+    } catch {
+      return { ok: false, failure: failureOf(`not JSON: ${body.slice(0, 200)}`, [key]) };
+    }
+    return { ok: true, models: parseListedModels(said) };
   } catch (error) {
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     return { ok: false, failure: failureOf(message, [key]) };

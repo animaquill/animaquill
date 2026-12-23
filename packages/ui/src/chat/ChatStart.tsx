@@ -1,4 +1,4 @@
-import { kindOf, needsKey, type ServiceConfig } from "@animaquill/agent";
+import { kindOf, type ServiceConfig } from "@animaquill/agent";
 import {
   Clapperboard,
   EyeOff,
@@ -8,17 +8,17 @@ import {
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
-import { Copyable } from "../local-ai/Copyable.tsx";
 import { ServiceAvatar } from "./aiParts.tsx";
 import styles from "./ChatPanel.module.css";
 import { RefIcon } from "./RefChip.tsx";
 import { kindOfRef, linkOf, piecesOf } from "./refs.ts";
 import { suggestionsOf, type Suggestion } from "./suggestions.ts";
+import { lacksKey } from "./settings.ts";
 import { Connect } from "./setup/Connect.tsx";
-import { RUN_HERE } from "./setup/own-computer.ts";
+import { RunHere } from "./setup/OwnComputer.tsx";
 import { Setup } from "./setup/Setup.tsx";
 import setupStyles from "./setup/setup.module.css";
 import { useChatUi } from "./ui.ts";
@@ -33,14 +33,32 @@ const ICONS: Readonly<Record<Suggestion["key"], typeof Sparkles>> = {
   marker: MapPin,
 };
 
-/** What a service that is set up lacks, right in the chat: its key, or a computer to run on. */
+/**
+ * What a service that is set up lacks, right in the chat: its key, or a computer to run on. Under
+ * it the way to another: the models of the services that can be used, else the cards to set one up.
+ */
 function MissingKey(props: { readonly service: ServiceConfig }) {
   const { service } = props;
   const ui = useChatUi();
   const { t } = useTranslation();
-  const { ai } = useWorkbench();
+  const { ai, chat } = useWorkbench();
+  const settings = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
+  const [others, setOthers] = useState(false);
   const kind = kindOf(service.kind);
   if (!kind) return null;
+  const usable = settings.services.some(
+    (each) => each.enabled.length > 0 && !lacksKey(settings, each) && !ai.isBlocked(each),
+  );
+  /** The one set up here is what people talk to from now on. */
+  const use = (id: string) => {
+    const model = ai.serviceOf(id)?.enabled[0];
+    if (model !== undefined) {
+      ai.setDefault({ service: id, model });
+      if (chat.modelNow()?.own) chat.chooseModel({ service: id, model });
+    }
+    ui.focusInput();
+  };
+  if (others) return <Setup onDone={use} />;
   const away = ai.isBlocked(service);
   return (
     <div className={setupStyles.setup} data-testid="chat-missing">
@@ -57,13 +75,21 @@ function MissingKey(props: { readonly service: ServiceConfig }) {
           {away ? (
             <>
               <p className={setupStyles.note}>{t("ai.setup.away", { service: service.name })}</p>
-              <Copyable text={RUN_HERE} />
+              <RunHere />
             </>
           ) : (
             <Connect kind={kind} name={service.name} service={service} onDone={ui.focusInput} />
           )}
         </div>
       </div>
+      <button
+        type="button"
+        className={setupStyles.more}
+        data-testid="chat-missing-other"
+        onClick={() => (usable ? ui.openModels() : setOthers(true))}
+      >
+        {t("chat.missing.otherAi")}
+      </button>
     </div>
   );
 }
@@ -96,10 +122,8 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
     </div>
   );
   if (settings.services.length === 0) return <Setup onDone={ui.focusInput} />;
-  const lacksKey = (service: ServiceConfig) =>
-    needsKey(service.kind) && !settings.keyed.has(service.id);
   if (!now) {
-    const keyless = settings.services.find(lacksKey);
+    const keyless = settings.services.find((service) => lacksKey(settings, service));
     if (keyless) return <MissingKey service={keyless} />;
   }
   if (!now) return missing(t("chat.missing.noModel"), t("chat.missing.enable"), () => go());
@@ -112,7 +136,7 @@ export function EmptyStart(props: { readonly onExample: (text: string) => void }
     );
   }
   const service = now.service;
-  if (service && lacksKey(service)) return <MissingKey service={service} />;
+  if (service && lacksKey(settings, service)) return <MissingKey service={service} />;
   const blind = ai.modelOf(now.ref.service, now.ref.model)?.image === false;
   const timeline = view.model ? state?.timelines[view.model.id] : undefined;
   const playhead = view.model ? pointing.timeRef() : undefined;

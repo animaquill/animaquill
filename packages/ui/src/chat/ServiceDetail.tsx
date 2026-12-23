@@ -3,7 +3,7 @@ import {
   MODEL_APIS,
   bulkActions,
   catalogValues,
-  checkBaseUrl,
+  completeBaseUrl,
   enabledCountOf,
   filterModels,
   isLastEnabled,
@@ -28,8 +28,7 @@ import { TestPill, isServiceOn, useDraft } from "./aiParts.tsx";
 import styles from "./AiSettings.module.css";
 import { CapabilityIcon, capabilityOf } from "./CapabilityIcon.tsx";
 import { failureText, reasonOf } from "./failure.ts";
-import { Copyable } from "../local-ai/Copyable.tsx";
-import { RUN_HERE } from "./setup/own-computer.ts";
+import { RunHere } from "./setup/OwnComputer.tsx";
 import { HeadersEditor, StarButton, dropIndex } from "./modelParts.tsx";
 import { contextLabel, priceLabel } from "./modelText.ts";
 import { protocolOf, type ServiceModel } from "./settings.ts";
@@ -144,7 +143,7 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
       ? custom
         ? t("ai.add.urlRequired")
         : undefined
-      : checkBaseUrl(url) === undefined
+      : completeBaseUrl(url) === undefined
         ? t(urlHasSecret(url) ? "ai.baseUrlSecret" : "ai.baseUrlInvalid")
         : undefined;
 
@@ -155,7 +154,7 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
   };
   const saveUrl = () => {
     const text = url.trim();
-    const next = text === "" ? (custom ? undefined : official) : checkBaseUrl(text);
+    const next = text === "" ? (custom ? undefined : official) : completeBaseUrl(text);
     if (next !== undefined && next !== service.baseUrl) ai.update(service.id, { baseUrl: next });
   };
 
@@ -198,7 +197,7 @@ function ServiceFields({ service }: { readonly service: ServiceConfig }) {
       {blocked && (
         <div className={styles.field} data-testid="ai-blocks-browsers">
           <span className={styles.warning}>{t("ai.blocksBrowsers")}</span>
-          <Copyable text={RUN_HERE} />
+          <RunHere />
         </div>
       )}
       {!kind?.local && <KeyField service={service} />}

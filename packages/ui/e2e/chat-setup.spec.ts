@@ -47,6 +47,10 @@ async function pretend(
     /** It does not let the page read what it says. */
     readonly closed?: boolean;
     readonly waitMs?: number;
+    /** It never answers. */
+    readonly silent?: boolean;
+    /** The site of a gateway, which shows its page for every address but those of the interface. */
+    readonly siteBut?: string;
   },
 ) {
   const asked: string[] = [];
@@ -55,6 +59,16 @@ async function pretend(
     const list = route.request().method() === "GET";
     asked.push(list ? "list" : "say");
     const headers = CORS;
+    if (how.silent) return;
+    if (
+      how.siteBut !== undefined &&
+      !new URL(route.request().url()).pathname.startsWith(how.siteBut)
+    )
+      return route.fulfill({
+        status: 200,
+        headers: { ...headers, "content-type": "text/html" },
+        body: "<!doctype html><title>Gateway</title>",
+      });
     if (how.waitMs) await new Promise((resolve) => setTimeout(resolve, how.waitMs));
     // To the page, an answer it may not read is as no answer at all.
     if (how.closed) return route.abort("failed");
@@ -189,14 +203,24 @@ test("says why a key does not work, keeps nothing, and tries again", async ({ pa
   quiet(problems);
 });
 
-test("a service that hides why it refuses: most likely the key", async ({ page, problems }) => {
+test("a service abroad that hides why it refuses: out of reach, or the key", async ({
+  page,
+  problems,
+}) => {
   await pretend(page, "https://api.openai.com", { closed: true, status: 401 });
   await setup(page).getByTestId("ai-setup-more").click();
   await card(page, "openai").getByRole("button").first().click();
   await card(page, "openai").getByTestId("ai-connect-key").fill(KEY);
   await page.keyboard.press("Enter");
   await expect(failed(page)).toHaveAttribute("data-reason", "unseen");
-  await expect(failed(page)).toContainText("多半是 key 不对");
+  await expect(failed(page)).toHaveText(/先确认能访问国外.*多半是 key 不对/);
+  // What was pasted is still there to try again with.
+  await expect(card(page, "openai").getByTestId("ai-connect-key")).toHaveValue(KEY);
+  await pretend(page, "https://api.anthropic.com", { closed: true });
+  await card(page, "anthropic").getByRole("button").first().click();
+  await card(page, "anthropic").getByTestId("ai-connect-key").fill(KEY);
+  await page.keyboard.press("Enter");
+  await expect(failed(page)).toHaveText(/^连不上 Anthropic，先确认能访问国外。/);
   quiet(problems);
 });
 
@@ -234,6 +258,81 @@ test("a server of one's own that lists nothing: its model by name", async ({ pag
   await expect(chat(page).getByTestId("chat-model-name")).toHaveText("my-model");
 });
 
+test("a gateway: its address as people paste it, and the key stays whatever goes wrong", async ({
+  page,
+  problems,
+}) => {
+  const origin = "https://relay.example";
+  await pretend(page, origin, { siteBut: "/nowhere" });
+  await setup(page).getByTestId("ai-setup-more").click();
+  const own = card(page, "openai-compatible");
+  await own.getByRole("button").first().click();
+  const address = own.getByTestId("ai-connect-address");
+  const key = own.getByTestId("ai-connect-key");
+  await address.fill("relay");
+  await own.getByTestId("ai-connect-go").click();
+  await expect(own.getByText("地址要像 https://api.example.com/v1")).toBeVisible();
+  // Without what goes in front, the key tried as it is pasted.
+  await address.fill("relay.example");
+  await key.focus();
+  await paste(page, KEY);
+  await expect(failed(page)).toHaveAttribute("data-reason", "notApi");
+  await expect(failed(page)).toContainText("一般以 /v1 结尾");
+  await expect(address).toHaveValue(origin);
+  await expect(key).toHaveValue(KEY);
+
+  // The site is there, the interface is under /v1: found without people having to know.
+  await pretend(page, origin, { siteBut: "/v1", models: ["m-1", "m-2"] });
+  await own.getByTestId("ai-connect-go").click();
+  await expect(own.getByTestId("ai-choose-model")).toHaveCount(2);
+  await own.getByRole("button", { name: "返回" }).click();
+  await expect(key).toHaveValue(KEY);
+  // Never in the HTML of the page.
+  expect(await page.content()).not.toContain("SECRET");
+
+  // It lists nothing: the address stays in sight, and can be put right there.
+  await pretend(page, origin, { models: [] });
+  await own.getByTestId("ai-connect-go").click();
+  await own.getByTestId("ai-choose-query").fill("m-2");
+  await expect(own.getByTestId("ai-connect-address")).toHaveValue(origin);
+  await pretend(page, origin, { status: 401, error: "bad key" });
+  await own.getByTestId("ai-choose-use").click();
+  await expect(failed(page)).toHaveAttribute("data-reason", "key");
+  await expect(key).toHaveValue(KEY);
+  await pretend(page, "https://other.example", { models: [] });
+  await address.fill("other.example");
+  await own.getByTestId("ai-connect-go").click();
+  // What was named before is there again.
+  await expect(own.getByTestId("ai-choose-query")).toHaveValue("m-2");
+  await own.getByTestId("ai-choose-query").fill("");
+  await pretend(page, "https://third.example", { models: ["m-3"] });
+  await own.getByTestId("ai-connect-address").fill("https://third.example/v1");
+  await own.getByTestId("ai-choose-use").click();
+  await own.getByTestId("ai-choose-model").click();
+  await own.getByTestId("ai-choose-use").click();
+  await expect(setup(page)).toBeHidden();
+  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("m-3");
+  quiet(problems);
+});
+
+test("a service that never answers: people stop it, or it gives up, and the key stays", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await pretend(page, DEEPSEEK, { silent: true });
+  await card(page, "deepseek").getByRole("button").first().click();
+  await paste(page, KEY);
+  const key = card(page, "deepseek").getByTestId("ai-connect-key");
+  await card(page, "deepseek").getByTestId("ai-connect-cancel").click();
+  await expect(card(page, "deepseek").getByRole("status")).toHaveCount(0);
+  await expect(key).toBeFocused();
+  await expect(key).toHaveValue(KEY);
+  await card(page, "deepseek").getByTestId("ai-connect-go").click();
+  await expect(card(page, "deepseek").getByRole("status")).toBeVisible();
+  await expect(failed(page)).toHaveAttribute("data-reason", "network", { timeout: 30_000 });
+  await expect(key).toHaveValue(KEY);
+});
+
 test("a program on this computer: connected at once, a command where it lets no page in", async ({
   page,
   problems,
@@ -258,6 +357,10 @@ test("services no page can talk to are a group of their own, with the command th
   const away = setup(page).getByRole("region", { name: "要在电脑上运行 AnimaQuill" });
   await away.locator('[data-kind="minimax"]').getByRole("button").first().click();
   await expect(away).toContainText("npx animaquill");
+  await expect(away.getByRole("link", { name: "Node.js" })).toHaveAttribute(
+    "href",
+    /^https:\/\/nodejs\.org\//,
+  );
   await expect(away.getByRole("button", { name: "复制" })).toBeVisible();
   await expect(away.getByTestId("ai-connect-key")).toHaveCount(0);
 });
@@ -274,17 +377,98 @@ test("leaving while it is tried keeps nothing", async ({ page }) => {
   expect(await kept(page)).not.toContain("deepseek");
 });
 
-test("a service set up without its key asks for it in the chat", async ({ page }) => {
+/** Sets up DeepSeek in the chat, then takes its key away in the settings. */
+async function withoutKey(page: Page) {
   await pretend(page, DEEPSEEK, { models: DEEPSEEK_MODELS });
+  await card(page, "deepseek").getByRole("button").first().click();
+  await paste(page, KEY);
+  await expect(setup(page)).toBeHidden();
   await page.keyboard.press("Control+Comma");
   await goToSettingsGroup(page, "AI 模型");
-  await settingsOf(page).locator('[data-testid="ai-kind"][data-kind="deepseek"]').click();
+  await settingsOf(page).getByTestId("ai-key").fill("");
+  await settingsOf(page).getByTestId("ai-key").press("Enter");
+  await expect(settingsOf(page).getByTestId("ai-service-dot")).toHaveAttribute(
+    "data-state",
+    "noKey",
+  );
+  await closeSettings(page);
+}
+
+test("a service that lost its key asks for it in the chat, sending says so too", async ({
+  page,
+}) => {
+  await withoutKey(page);
+  const missing = chat(page).getByTestId("chat-missing");
+  await expect(missing).toContainText("DeepSeek 还没有填 key");
+  await box(page).fill("你好");
+  await box(page).press("Enter");
+  const hold = chat(page).getByTestId("chat-hold");
+  await expect(hold).toHaveAttribute("data-why", "noKey");
+  await hold.getByRole("button", { name: "去填" }).click();
+  await expect(missing.getByTestId("ai-connect-key")).toBeFocused();
+  await paste(page, KEY);
+  await expect(missing).toBeHidden();
+  await expect(hold).toBeHidden();
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveText("你好");
+});
+
+test("a service that lost its key: another AI in its place", async ({ page }) => {
+  await withoutKey(page);
+  await pretend(page, "https://api.siliconflow.cn", { models: ["sf-1"] });
+  await chat(page).getByTestId("chat-missing-other").click();
+  await setup(page).getByTestId("ai-setup-more").click();
+  await card(page, "siliconflow").getByRole("button").first().click();
+  await paste(page, KEY);
+  await card(page, "siliconflow").getByTestId("ai-choose-model").click();
+  await card(page, "siliconflow").getByTestId("ai-choose-use").click();
+  // It is what people talk to now, though the other one is still there.
+  await expect(setup(page)).toBeHidden();
+  await expect(chat(page).getByTestId("chat-missing")).toBeHidden();
+  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("sf-1");
+  await expect(box(page)).toBeFocused();
+});
+
+test("a service only looked at in the settings does not stay", async ({ page }) => {
+  await page.keyboard.press("Control+Comma");
+  await goToSettingsGroup(page, "AI 模型");
+  await settingsOf(page).locator('[data-testid="ai-kind"][data-kind="openai"]').click();
   // Here too the key is what it opens at.
   await expect(settingsOf(page).getByTestId("ai-key")).toBeFocused();
   await closeSettings(page);
-  const missing = chat(page).getByTestId("chat-missing");
-  await missing.getByTestId("ai-connect-key").click();
+  await expect(setup(page).getByTestId("ai-setup-service")).toHaveCount(3);
+  await expect.poll(() => kept(page)).not.toContain("openai");
+
+  // With a key typed it does, also where the settings close right after.
+  await pretend(page, DEEPSEEK, { models: DEEPSEEK_MODELS });
+  await page.keyboard.press("Control+Comma");
+  await settingsOf(page).locator('[data-testid="ai-kind"][data-kind="deepseek"]').click();
+  await expect(settingsOf(page).getByTestId("ai-key")).toBeFocused();
+  await page.keyboard.type(KEY);
+  // The first Esc takes what was typed, the second closes.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(settingsOf(page)).toBeHidden();
+  await expect(setup(page)).toBeHidden();
+  await expect(chat(page).getByTestId("chat-suggestions")).toBeVisible();
+});
+
+test("a model that cannot see: one that can in one click", async ({ page }) => {
+  await pretend(page, DEEPSEEK, { models: DEEPSEEK_MODELS });
+  await card(page, "deepseek").getByRole("button").first().click();
   await paste(page, KEY);
-  await expect(missing).toBeHidden();
+  await expect(setup(page)).toBeHidden();
+  const model = chat(page).getByTestId("chat-model-name");
+  const sees = await model.textContent();
+  await page.keyboard.press("Control+Comma");
+  await goToSettingsGroup(page, "AI 模型");
+  const list = settingsOf(page).getByTestId("ai-model-list");
+  await list.getByRole("switch", { checked: true }).first().click();
+  await closeSettings(page);
+  await expect(chat(page).getByTestId("chat-blind")).toBeVisible();
+  await expect(model).not.toHaveText(sees ?? "");
+  await chat(page).getByTestId("chat-blind").getByRole("button").click();
+  await expect(chat(page).getByTestId("chat-blind")).toBeHidden();
+  await expect(model).toHaveText(sees ?? "");
   await expect(box(page)).toBeFocused();
 });

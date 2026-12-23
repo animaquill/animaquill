@@ -504,6 +504,14 @@ export class Workbench {
       }
     });
     this.settingsNav = new SettingsNav(host.windowMemory);
+    // A service only looked at in the settings does not stay.
+    const leave = () => {
+      const { group } = this.settingsNav.getSnapshot();
+      const there = this.settingsNav.isOpen && (group === "models" || group === "packs");
+      if (!there) this.ai.dropUntouched();
+    };
+    this.settingsNav.subscribe(leave);
+    this.settingsNav.shown.subscribe(leave);
     this.projectNav = new ProjectNav(host.windowMemory);
     this.proxyOffer = new SwitchSetting(host.settings, "proxyOffer", true);
     this.emptyTracks = new SwitchSetting(host.settings, "removeEmptyTracks", true);

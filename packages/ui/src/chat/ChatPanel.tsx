@@ -71,9 +71,13 @@ export function ChatPanel() {
     () => ({
       focusInput,
       openSetup: () => {
-        const setup = panelRef.current?.querySelector<HTMLElement>('[data-testid="ai-setup"]');
-        setup?.scrollIntoView({ block: "nearest" });
-        setup?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+        const setup = panelRef.current?.querySelector<HTMLElement>(
+          '[data-testid="ai-setup"], [data-testid="chat-missing"]',
+        );
+        if (!setup) return false;
+        setup.scrollIntoView({ block: "nearest" });
+        setup.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+        return true;
       },
       openModels: (request) => inputRef.current?.openModels(request?.pictures),
       scrollToWait: (task) => {

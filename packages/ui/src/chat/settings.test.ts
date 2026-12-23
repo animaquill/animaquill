@@ -1,7 +1,7 @@
 import { favoritesOf, kindOf, readAiSettings } from "@animaquill/agent";
 import { memoryKeys, type KeyStore, type SettingsStore } from "@animaquill/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiSettingsStore, testKey } from "./settings.ts";
+import { AiSettingsStore, lacksKey, testKey } from "./settings.ts";
 
 /**
  * Settings shared by the windows of a browser: what one saves, the others hear of, as with the
@@ -536,7 +536,7 @@ describe("connecting a service", () => {
 
   /** A pretend service: what it lists, and how it answers a word to a model. */
   function service(options: {
-    readonly list?: () => Response;
+    readonly list?: (url: string) => Response;
     readonly say?: (model: string) => Response;
   }) {
     const asked: string[] = [];
@@ -548,7 +548,7 @@ describe("connecting a service", () => {
         return options.say(body.model);
       }
       if (!options.list) throw new Error("No list expected");
-      return options.list();
+      return options.list(String(input));
     });
     return asked;
   }
@@ -656,6 +656,114 @@ describe("connecting a service", () => {
     // None at all: people name one, which then has to answer.
     service({ list: () => new Response("", { status: 404 }), say: said });
     expect(await ai.connect(own, KEY)).toEqual({ state: "choose", models: [] });
+  });
+
+  it("finds the address people meant where the one they typed is a site's", async () => {
+    const { open } = browser();
+    const ai = await open();
+    const page = () =>
+      new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
+    const gateway = { kind: "openai-compatible", name: "网关", baseUrl: "https://gw.example" };
+    const at = (url: string) => new URL(url).pathname;
+    const blocked = (): Response => {
+      throw new TypeError("Failed to fetch");
+    };
+    // The site shows its page there, or does not let another page read it.
+    for (const site of [page, blocked]) {
+      const asked = service({ list: (url) => (at(url) === "/v1/models" ? listOf("m") : site()) });
+      const came = await ai.connect(gateway, KEY, { models: ["m"] });
+      expect(ai.serviceOf(came?.state === "ok" ? came.id : "")?.baseUrl).toBe(
+        "https://gw.example/v1",
+      );
+      expect(asked).toHaveLength(2);
+    }
+    // It is the right one also where it says that the key is wrong.
+    service({
+      list: (url) =>
+        at(url) === "/v1/models"
+          ? Response.json({ error: { message: "bad key" } }, { status: 401 })
+          : page(),
+    });
+    expect(await ai.connect(gateway, KEY)).toMatchObject({ failure: { kind: "key" } });
+    // Anthropic's addresses go without.
+    service({ list: (url) => (at(url) === "/v1/models" ? listOf("m") : page()) });
+    const claude = { ...gateway, kind: "anthropic-compatible", baseUrl: "https://gw.example/v1" };
+    const came = await ai.connect(claude, KEY, { models: ["m"] });
+    expect(ai.serviceOf(came?.state === "ok" ? came.id : "")?.baseUrl).toBe("https://gw.example");
+    // None there either: what the first one said is what people read.
+    const asked = service({ list: page });
+    expect(await ai.connect(gateway, KEY)).toMatchObject({
+      state: "failed",
+      failure: { kind: "notApi" },
+    });
+    expect(asked).toHaveLength(2);
+    // A service of the catalog is where it is.
+    const once = service({ list: page });
+    expect(await ai.connect(DEEPSEEK, KEY)).toMatchObject({ failure: { kind: "notApi" } });
+    expect(once).toHaveLength(1);
+  });
+
+  it("does not keep a service people only looked at in the settings", async () => {
+    const { open } = browser();
+    const ai = await open();
+    const add = (kind = "openai", options = {}) =>
+      ai.add(kind, kind, { enabled: ["m"], tentative: true, ...options }) as string;
+    const ids = () => ai.getSnapshot().services.map((each) => each.id);
+    add();
+    ai.dropUntouched();
+    await vi.waitFor(() => expect(ids()).toEqual([]));
+
+    // One with a key, also while that is on its way, or with anything people set, stays.
+    const keyed = add();
+    const writing = ai.setKey(keyed, KEY);
+    ai.dropUntouched();
+    await writing;
+    const named = add("google");
+    ai.update(named, { name: "我的" });
+    const chosen = add("siliconflow", { enabled: [] });
+    ai.setEnabled(chosen, "x", true);
+    // So does one that did not come from there.
+    const other = ai.add("xai", "xAI") as string;
+    ai.dropUntouched();
+    await Promise.resolve();
+    expect(ids()).toEqual([keyed, named, chosen, other]);
+
+    // The last models on do not go off this way either.
+    const last = add("mistral");
+    for (const id of [keyed, named, chosen]) ai.setServiceOn(id, false);
+    ai.dropUntouched();
+    await Promise.resolve();
+    expect(ids()).toContain(last);
+  });
+
+  it("knows the model to turn on for one that sees pictures", async () => {
+    const { open } = browser();
+    const ai = await open();
+    const [first, second] = startsWith("deepseek");
+    const id = ai.add("deepseek", "DeepSeek", { enabled: [second] }) as string;
+    // Without its key nothing of it can be used.
+    expect(await ai.seesAnywhere()).toBe(false);
+    await ai.setKey(id, KEY);
+    expect(await ai.seesAnywhere()).toBe(false);
+    expect(await ai.seeingOf(id)).toBe(first);
+    ai.setEnabled(id, first, true);
+    expect(await ai.seesAnywhere()).toBe(true);
+    // Nothing is known of what a server of one's own has.
+    const own = ai.add("openai-compatible", "网关", { baseUrl: "https://gw.example/v1" }) as string;
+    expect(await ai.seeingOf(own)).toBeUndefined();
+  });
+
+  it("takes a header of people's own for the key it may be", async () => {
+    const { open } = browser();
+    const ai = await open();
+    const id = ai.add("openai", "OpenAI") as string;
+    const lacks = () => {
+      const found = ai.serviceOf(id);
+      return found !== undefined && lacksKey(ai.getSnapshot(), found);
+    };
+    expect(lacks()).toBe(true);
+    ai.update(id, { headers: { "api-key": KEY } });
+    expect(lacks()).toBe(false);
   });
 
   it("turns on all there is of a program on this computer, with no key", async () => {

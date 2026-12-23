@@ -135,8 +135,16 @@ describe("the chat", () => {
     expect(chat.getSnapshot().hold).toBe("noService");
     const id = ai.add("deepseek", "DeepSeek") as string;
     await chat.send("你好");
-    expect(chat.getSnapshot().hold).toBe("noModel");
+    expect(chat.getSnapshot().hold).toBe("noKey");
+    // Also with a model on: without a key nothing would come of it.
     ai.setEnabled(id, "deepseek-chat", true);
+    await chat.send("你好");
+    expect(chat.getSnapshot().hold).toBe("noKey");
+    const other = ai.add("siliconflow", "硅基流动") as string;
+    await ai.remove(id);
+    await ai.setKey(other, "sk-0123456789");
+    await chat.send("你好");
+    expect(chat.getSnapshot().hold).toBe("noModel");
     expect(chat.getSnapshot().conversation?.getSnapshot().entries).toEqual([]);
   });
 

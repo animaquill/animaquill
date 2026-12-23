@@ -14,9 +14,18 @@ describe("what people read when a service cannot be talked to", () => {
       const { advice, reason } = failureText(t, failure, { kind, name, baseUrl });
       return [reason, advice];
     };
-    expect(at("anthropic", "Anthropic")).toEqual(["network", "连不上 Anthropic。"]);
-    // It hides why it refuses a key from pages.
-    expect(at("openai", "OpenAI")).toEqual(["unseen", "连不上 OpenAI，多半是 key 不对。"]);
+    expect(at("deepseek", "DeepSeek")).toEqual(["network", "连不上 DeepSeek。"]);
+    // Out of reach from most of China, which goes before anything about the key.
+    for (const kind of ["anthropic", "google", "groq"])
+      expect(at(kind, "它")).toEqual(["network", "连不上 它，先确认能访问国外。"]);
+    // They hide why they refuse a key from pages.
+    for (const kind of ["openai", "cerebras"])
+      expect(at(kind, "它")).toEqual([
+        "unseen",
+        "连不上 它。先确认能访问国外；能访问的话，多半是 key 不对。",
+      ]);
+    expect(at("volcengine", "豆包")).toEqual(["unseen", "连不上 豆包，多半是 key 不对。"]);
+    expect(at("anthropic", "它", "https://gateway.example")).toEqual(["network", "连不上 它。"]);
     expect(at("openai", "OpenAI", "https://gateway.example/v1")[0]).toBe("network");
     // It answers no page at all; at an address of people's own it may well.
     expect(at("minimax", "MiniMax")).toEqual([
@@ -26,6 +35,28 @@ describe("what people read when a service cannot be talked to", () => {
     expect(at("minimax", "MiniMax", "https://gateway.example/v1")[0]).toBe("network");
     expect(at("ollama", "Ollama")[0]).toBe("local");
     expect(at("openai-compatible", "我的", "http://127.0.0.1:8080/v1")[0]).toBe("local");
+  });
+
+  it("does not blame the key where no answer came in time", async () => {
+    const { t } = await createI18n();
+    const late = failureOf("timeout after 20001 ms Request was aborted.");
+    const at = (kind: string) =>
+      failureText(t, late, { kind, name: "它", baseUrl: kindOf(kind)?.baseUrl ?? "" }).advice;
+    expect(at("openai")).toBe("连不上 它，先确认能访问国外。");
+    expect(at("volcengine")).toBe("连不上 它。");
+  });
+
+  it("says that an address is not the one of an AI interface", async () => {
+    const { t } = await createI18n();
+    const page = failureOf("not JSON: <!doctype html>");
+    const at = (kind: string) =>
+      failureText(t, page, { kind, name: "它", baseUrl: "https://gateway.example" });
+    expect(at("openai-compatible").advice).toBe(
+      "这个地址不像 AI 接口，检查一下地址，一般以 /v1 结尾。",
+    );
+    // Its addresses have no /v1.
+    expect(at("anthropic-compatible").advice).toBe("这个地址不像 AI 接口，检查一下地址。");
+    expect(at("anthropic-compatible").reason).toBe("notApi");
   });
 
   it("says that this computer is offline, but not of a program on it", async () => {

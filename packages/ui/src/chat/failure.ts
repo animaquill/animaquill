@@ -1,5 +1,6 @@
 import {
   kindOf,
+  timedOut,
   type FailureKind,
   type ServiceConfig,
   type ServiceFailure,
@@ -67,18 +68,27 @@ const isHere = (baseUrl: string): boolean => {
   }
 };
 
+/** Whether a service, at its own address, is out of reach for people who cannot get abroad. */
+export function isAbroad(service: Pick<ServiceConfig, "kind" | "baseUrl"> | undefined): boolean {
+  const kind = service && kindOf(service.kind);
+  if (!kind || service.baseUrl !== kind.baseUrl) return false;
+  return kind.abroad === true || kind.group === "abroad";
+}
+
 /** What was behind an answer that could not be read, as far as can be told from here. */
 function unreadOf(
-  message: string,
+  failure: ServiceFailure,
   service: Pick<ServiceConfig, "kind" | "baseUrl"> | undefined,
 ): FailureReason {
-  const why = reachWhy(message);
+  const why = reachWhy(failure.message);
   if (why === "stopped") return "stopped";
   if (service && isHere(service.baseUrl)) return "local";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
   if (!service || why !== undefined) return "network";
   if (blocksBrowsers(service)) return "blocked";
   const kind = kindOf(service.kind);
+  // Refusing a key takes no time: one that never answered did not get to that.
+  if (timedOut(failure)) return "network";
   return kind?.hidesRefusal && service.baseUrl === kind.baseUrl ? "unseen" : "network";
 }
 
@@ -89,8 +99,8 @@ export function reasonOf(
 ): FailureReason {
   if (!failure) return "other";
   const why = reachWhy(failure.message);
-  if (why !== undefined) return unreadOf(failure.message, service);
-  return failure.kind === "network" ? unreadOf(failure.message, service) : failure.kind;
+  if (why !== undefined) return unreadOf(failure, service);
+  return failure.kind === "network" ? unreadOf(failure, service) : failure.kind;
 }
 
 /**
@@ -105,7 +115,7 @@ export function failureText(
 ): FailureText {
   const message = failure?.message || undefined;
   const reason = reasonOf(failure, service);
-  // Each kind has a sentence of its own, by its name (`chat.failed.<kind>`). A name goes between
+  // Each kind has words of its own, by its name (`chat.failed.<kind>`). A name goes between
   // spaces, as Latin words do in Chinese; "服务", where none is known, goes without.
   const said = t as unknown as (key: string, options: object) => string;
   const say = (key: string, more: object = {}) => {
@@ -113,9 +123,17 @@ export function failureText(
     const text = said(key, { service: name, ...more, interpolation: { escapeValue: false } });
     return text.replace(/ ?\uE000 ?/gu, t("chat.failed.someService"));
   };
+  // One that is abroad may be out of reach as such, which goes before anything else; the address
+  // of an AI interface has a form people can check by, where the service is their own.
+  const sentence =
+    (reason === "network" || reason === "unseen") && isAbroad(service)
+      ? `${reason}Abroad`
+      : reason === "notApi" && service?.kind === "openai-compatible"
+        ? "notApiV1"
+        : reason;
   const advice =
     reason !== "other"
-      ? say(`chat.failed.${reason}`)
+      ? say(`chat.failed.${sentence}`)
       : // No kind of its own: what the service said, its first sentence, is the best there is.
         message === undefined || firstSaid(message) === ""
         ? t("chat.failed.other")

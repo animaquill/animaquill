@@ -178,13 +178,38 @@ export const InputArea = forwardRef<
     [],
   );
   useEffect(() => workbench.composeWith(compose), [workbench, compose]);
+  /** For a model that sees pictures where none is on: the one of its service, or its models. */
+  const openModels = useCallback(
+    (vision?: boolean) => {
+      if (!vision) {
+        tag.current?.open();
+        return;
+      }
+      void (async () => {
+        const service = chat.modelNow()?.ref.service;
+        if (service === undefined || (await ai.seesAnywhere())) {
+          tag.current?.open(true);
+          return;
+        }
+        const model = await ai.seeingOf(service);
+        if (model === undefined) {
+          workbench.openSettings({ group: "models", depth: 2, service });
+          return;
+        }
+        ai.setEnabled(service, model, true);
+        chat.chooseModel({ service, model });
+        box.current?.focus();
+      })();
+    },
+    [ai, chat, workbench],
+  );
   useImperativeHandle(
     handle,
     () => ({
-      openModels: (vision) => tag.current?.open(vision),
+      openModels,
       focus: () => box.current?.focus(),
     }),
-    [],
+    [openModels],
   );
 
   const hasSomething = text.trim() !== "" || ready.length > 0;
@@ -441,7 +466,7 @@ export const InputArea = forwardRef<
                   why={why}
                   model={modelName}
                   nudge={nudge}
-                  onPickVision={() => tag.current?.open(true)}
+                  onPickVision={() => openModels(true)}
                   onRemoveAll={removePictures}
                 />
               )

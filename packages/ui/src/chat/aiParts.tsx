@@ -1,4 +1,4 @@
-import { kindOf, needsKey, type ServiceConfig } from "@animaquill/agent";
+import { kindOf, type ServiceConfig } from "@animaquill/agent";
 import { Check, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import styles from "./AiSettings.module.css";
 import { failureText } from "./failure.ts";
 import { colorOf, initialOf } from "./modelText.ts";
-import type { AiSettingsSnapshot, ConnectionTest } from "./settings.ts";
+import { lacksKey, type AiSettingsSnapshot, type ConnectionTest } from "./settings.ts";
 
 /** A service's letter, in place of a logo (logos are trademarks). */
 export function ServiceAvatar(props: {
@@ -30,7 +30,7 @@ export function ServiceAvatar(props: {
 export type ServiceState = "ok" | "failed" | "noKey";
 
 export function stateOf(snapshot: AiSettingsSnapshot, service: ServiceConfig): ServiceState {
-  if (needsKey(service.kind) && !snapshot.keyed.has(service.id)) return "noKey";
+  if (lacksKey(snapshot, service)) return "noKey";
   if (snapshot.failing.has(service.id)) return "failed";
   return "ok";
 }

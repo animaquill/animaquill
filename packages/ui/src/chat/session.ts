@@ -99,7 +99,7 @@ import { PlanDrafts } from "./plan.ts";
 import { plainOf } from "./refs.ts";
 import { DEFAULT_IMAGE_BYTES, DEFAULT_SHOT_SIZE, type ShotSize } from "./shots.ts";
 import type { ModelPacks } from "./packs.ts";
-import type { AiSettingsStore } from "./settings.ts";
+import { type AiSettingsStore, lacksKey } from "./settings.ts";
 import { placesOf, summaryOf, type TurnSummary } from "./summary.ts";
 import { groupsOf } from "./turns.ts";
 import {
@@ -121,6 +121,8 @@ export type ChatHold =
   | "noProject"
   | "noService"
   | "noModel"
+  /** The service has no key, or the only one there is has neither a key nor a model on. */
+  | "noKey"
   | "badUrl"
   /** The service of the model of the conversation was taken away. */
   | "modelGone"
@@ -1940,11 +1942,16 @@ export class ChatSession {
     if (fake) return { endpoint: fake, key: async () => undefined, model: fake.model ?? "fake" };
     const { ai } = this.#options;
     const now = this.#modelOf(run);
-    if (!now) return ai.getSnapshot().services.length === 0 ? "noService" : "noModel";
+    if (!now) {
+      const settings = ai.getSnapshot();
+      if (settings.services.length === 0) return "noService";
+      return settings.services.some((each) => lacksKey(settings, each)) ? "noKey" : "noModel";
+    }
     if (now.state === "gone") return "modelGone";
     if (now.state === "off") return "modelOff";
     const service = now.service as ServiceConfig;
     const { model } = now.ref;
+    if (lacksKey(ai.getSnapshot(), service)) return "noKey";
     const endpoint = ai.endpointOf(service, model);
     if (endpoint === undefined) return "noService";
     if (endpoint === "badUrl") return "badUrl";

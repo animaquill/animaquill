@@ -3,9 +3,8 @@ import { Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
-import { Copyable } from "../local-ai/Copyable.tsx";
 import { ServiceAvatar } from "./aiParts.tsx";
-import { RUN_HERE } from "./setup/own-computer.ts";
+import { RunHere } from "./setup/OwnComputer.tsx";
 import styles from "./AiSettings.module.css";
 
 /**
@@ -13,7 +12,9 @@ import styles from "./AiSettings.module.css";
  * service, in groups that say what people choose by (in China or not, on this computer, their own),
  * each with a few words on what it is; those already added greyed. A card picked adds the service
  * at once, with the models recommended for it on, and opens it to fill in the rest (the key, the
- * address); one that works from no page alone says what does it instead. The chat has a way of its own, which keeps nothing before it works: see `Setup`.
+ * address), and it goes again once people leave the services with it as it came; one that works
+ * from no page alone says what does it instead. The chat has a way of its own, which keeps nothing
+ * before it works: see `Setup`.
  */
 export function AddServicePicker(props: {
   /** A kind asked for from elsewhere, such as the chat: added right away. */
@@ -51,7 +52,7 @@ export function AddServicePicker(props: {
     const base = kind.custom ? t("ai.add.ownName") : kind.name;
     const name = existing > 0 ? `${base} ${existing + 1}` : base;
     const enabled = kind.custom ? [] : recommendedOf(kind, await ai.loadKnown(kind.id));
-    const id = ai.add(kind.id, name, { enabled });
+    const id = ai.add(kind.id, name, { enabled, tentative: true });
     adding.current = false;
     if (id === undefined) return;
     dialog.current?.close();
@@ -144,7 +145,7 @@ export function AddServicePicker(props: {
             {group === "away" && told && kinds.includes(told) && (
               <div className={styles.awayNote} role="status" data-testid="ai-away">
                 <span>{t("ai.setup.away", { service: told.name })}</span>
-                <Copyable text={RUN_HERE} />
+                <RunHere />
               </div>
             )}
           </section>

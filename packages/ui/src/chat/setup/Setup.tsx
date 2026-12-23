@@ -1,12 +1,11 @@
 import { SERVICE_GROUPS, SERVICE_KINDS, kindOf, type ServiceKind } from "@animaquill/agent";
 import { ChevronDown, Laptop, SquareTerminal } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
 import { ServiceAvatar } from "../aiParts.tsx";
 import { Connect } from "./Connect.tsx";
-import { Copyable } from "../../local-ai/Copyable.tsx";
-import { RUN_HERE } from "./own-computer.ts";
+import { RunHere } from "./OwnComputer.tsx";
 import styles from "./setup.module.css";
 
 /**
@@ -21,12 +20,17 @@ export const cardName = (kind: ServiceKind) => (kind.id === "anthropic" ? "Claud
 /**
  * Setting up AI, right in the chat: a card for each of the services to start with, and all the
  * others under "更多". A card opens in its place to the one thing it needs, the key. Nothing of it
- * is kept until it works, and whatever people wrote in the box stays there.
+ * is kept until it works, and whatever people wrote in the box stays there. A service that is there
+ * already, without its key, gets it instead of a second one of its kind.
  */
-export function Setup(props: { readonly onDone: () => void }) {
+export function Setup(props: {
+  /** With the service set up. */
+  readonly onDone: (service: string) => void;
+}) {
   const workbench = useWorkbench();
   const { ai } = workbench;
   const { t } = useTranslation();
+  const { services } = useSyncExternalStore(ai.subscribe, ai.getSnapshot);
   const [open, setOpen] = useState<string>();
   const [more, setMore] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -88,12 +92,13 @@ export function Setup(props: { readonly onDone: () => void }) {
             {away(kind) ? (
               <>
                 <p className={styles.note}>{t("ai.setup.away", { service: cardName(kind) })}</p>
-                <Copyable text={RUN_HERE} />
+                <RunHere />
               </>
             ) : (
               <Connect
                 kind={kind}
                 name={kind.custom ? t("ai.add.ownName") : kind.name}
+                service={kind.custom ? undefined : services.find((each) => each.kind === kind.id)}
                 onDone={props.onDone}
               />
             )}
