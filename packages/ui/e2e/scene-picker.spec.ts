@@ -358,7 +358,7 @@ test.describe("an upright project", () => {
   test.use({ withProject: false });
 
   test("shows the templates as they are there", async ({ page }) => {
-    await page.getByRole("button", { name: "空白项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await page.getByRole("combobox", { name: "画幅" }).selectOption("portrait");
     await page.getByRole("textbox", { name: "项目名称" }).press("Enter");
     await open(page);

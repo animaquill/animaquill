@@ -18,6 +18,32 @@ canvas.image {
   --line: var(--aq-on-picture);
 }
 
+/* All of the picture of a scene, also of an upright one, and a mark that it is one. */
+.scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scene canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.scene[data-ready] svg {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  box-sizing: content-box;
+  padding: 2px 3px;
+  color: var(--aq-on-picture);
+  background: var(--aq-picture-badge);
+  border-radius: var(--aq-radius-clip);
+}
+
 .wave {
   --wave: var(--aq-clip-voice-ink);
   --line: var(--aq-now);

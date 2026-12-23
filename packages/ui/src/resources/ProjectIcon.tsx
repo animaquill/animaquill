@@ -182,6 +182,55 @@ export function Waveform({
   );
 }
 
+/**
+ * What a scene looks like by itself, a while in, as what comes in first is often still on its way at
+ * the start. Rendered once people see the card and leave the project alone, see `ClipPictures`.
+ */
+function ScenePicture({ id }: { id: string }) {
+  const { clipPictures, session } = useWorkbench();
+  const place = useRef<HTMLSpanElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver !== "function");
+  const strip = useSyncExternalStore(
+    (listener) => {
+      // Another look for other files: asking for it again is what makes it.
+      const stops = [clipPictures.subscribe(listener), session.store?.subscribe(listener)];
+      return () => stops.forEach((stop) => stop?.());
+    },
+    () => (seen ? clipPictures.stripOfScene(id) : undefined),
+  );
+
+  useEffect(() => {
+    const element = place.current;
+    if (seen || !element) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(({ isIntersecting }) => isIntersecting)) setSeen(true);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [seen]);
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element || !strip) return;
+    const { image, count, gap = 0 } = strip;
+    const width = (image.width - gap * (count - 1)) / count;
+    element.width = Math.max(Math.round(width), 1);
+    element.height = image.height;
+    const at = Math.floor(count / 2) * (width + gap);
+    element
+      .getContext("2d")
+      ?.drawImage(image, at, 0, width, image.height, 0, 0, element.width, element.height);
+  }, [strip]);
+
+  return (
+    <span ref={place} className={styles.scene} data-ready={strip ? "" : undefined}>
+      {strip && <canvas ref={canvas} aria-hidden />}
+      <CodeXml size={strip ? 12 : 28} aria-hidden />
+    </span>
+  );
+}
+
 const noProxies = () => NO_PROXIES;
 const noSubscription = () => () => {};
 
@@ -309,7 +358,7 @@ export function ProjectIcon({
   if (item.kind === "scene")
     return (
       <>
-        <CodeXml size={28} aria-hidden />
+        <ScenePicture id={item.id} />
         {children}
       </>
     );

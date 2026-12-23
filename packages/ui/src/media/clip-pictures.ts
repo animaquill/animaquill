@@ -20,13 +20,15 @@ import {
   type SceneSetup,
   type SceneStatus,
 } from "@animaquill/render";
+import { auditionPlan } from "../audition/plan.ts";
 import { Emitter } from "../workbench/emitter.ts";
 
 /**
  * The pictures that scenes and images show on the timeline. An image is its file, small. A scene has
  * a few moments of itself, rendered as the export renders it, in a compositor nobody sees: only for
  * the clips that show, once people leave the project alone for a moment, and never while they play,
- * drag or export. What was made is kept with the project in this browser, and until a change has a
+ * drag or export. A scene of the project has them too, by itself, for its card in the assets tab,
+ * whether it is on the timeline or not. What was made is kept with the project in this browser, and until a change has a
  * new picture the old one stays.
  *
  * A scene that hangs costs the page the origin it ran on, see `OriginPool`, and there are few for
@@ -73,6 +75,9 @@ const KEPT = 400;
 const RECIPE = 1;
 
 const storedAs = (clip: string) => `scene-strip-1:${clip}`;
+
+/** Where the clip of a scene by itself has its pictures. No id of a clip has a colon. */
+const CARD = "scene:";
 
 export interface ScenePictures {
   look(spec: LookSpec): Promise<LookResult>;
@@ -278,6 +283,8 @@ export class ClipPictures {
   #state: ProjectState | undefined;
   #plan: { readonly state: ProjectState; readonly plan: RenderPlan | undefined } | undefined;
   #layers = new Map<string, RenderLayer>();
+  /** The clips of scenes by themselves, by their id here, as they were looked at last. */
+  readonly #cards = new Map<string, Subject & { readonly of: ProjectState }>();
   readonly #keys = new WeakMap<RenderLayer, { readonly about: string; readonly key: string }>();
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** Clips came into view since the last picture: what is running stops after what it has. */
@@ -312,6 +319,11 @@ export class ClipPictures {
     return kind === "scene" ? this.#sceneOf(clip) : undefined;
   }
 
+  /** What a scene looks like by itself, wherever it is used, as a new clip of it would. */
+  stripOfScene(scene: string): ClipStrip | undefined {
+    return this.#sceneOf({ id: `${CARD}${scene}` });
+  }
+
   /** People went on with something else: what is being rendered stops, and goes on later. */
   giveWay(): void {
     const { isBusy } = this.#options;
@@ -325,7 +337,7 @@ export class ClipPictures {
       running.compositor.dispose();
     }
     for (const id of this.#leftOut) {
-      const layer = this.#layers.get(id);
+      const layer = this.#layers.get(id) ?? this.#cards.get(id)?.layer;
       if (layer && this.#isLeftOut(layer)) continue;
       this.#leftOut.delete(id);
       this.#again(id);
@@ -401,6 +413,7 @@ export class ClipPictures {
     this.#stopped.clear();
     this.#scenes = undefined;
     this.#layers.clear();
+    this.#cards.clear();
     this.#state = undefined;
     this.#plan = undefined;
   }
@@ -436,7 +449,7 @@ export class ClipPictures {
     }
   }
 
-  #sceneOf(clip: ClipState): ClipStrip | undefined {
+  #sceneOf(clip: Pick<ClipState, "id">): ClipStrip | undefined {
     const state = this.#store?.getState();
     if (state !== this.#state) {
       this.#state = state;
@@ -492,6 +505,25 @@ export class ClipPictures {
     return this.#plan.plan;
   }
 
+  /** The clip to render as the project is, on the timeline or by itself. Nothing when it is gone. */
+  #subjectOf(state: ProjectState, id: string): Subject | undefined {
+    if (!id.startsWith(CARD)) {
+      const plan = this.#planOf(state);
+      const layer = this.#layers.get(id);
+      return plan && layer && { state, plan, layer };
+    }
+    const known = this.#cards.get(id);
+    if (known?.of === state) return known;
+    this.#cards.delete(id);
+    const alone = auditionPlan(state, { kind: "scene", id: id.slice(CARD.length) });
+    const plan = alone && buildRenderPlan(alone.state, alone.timeline);
+    const [layer] = plan?.layers ?? [];
+    if (!alone || !plan || !layer) return undefined;
+    const subject = { of: state, state: alone.state, plan, layer };
+    this.#cards.set(id, subject);
+    return subject;
+  }
+
   /** What the pictures of a scene clip depend on. Where it is and what is done to it is no part. */
   #keyOf(layer: RenderLayer, plan: RenderPlan): string {
     const about = JSON.stringify([RECIPE, plan.width, plan.height, plan.background, plan.scenes]);
@@ -526,15 +558,14 @@ export class ClipPictures {
         const state = store.getState();
         // Changed while the last ones were rendered: once people stop.
         if (!this.#isStill(state)) break;
-        const plan = this.#planOf(state);
-        const batch = await this.#nextBatch(store, plan);
-        if (batch.size === 0 || !plan || store !== this.#store) continue;
+        const batch = await this.#nextBatch(store, state);
+        if (batch.size === 0 || store !== this.#store) continue;
         // Reading what was kept took a moment, and people may have gone on.
         if (this.#options.isBusy()) {
           for (const { ids } of batch.values()) for (const id of ids) this.#waiting.set(id, true);
           break;
         }
-        await this.#render(running, state, plan, batch);
+        await this.#render(running, state, batch);
       }
     } finally {
       this.#running = undefined;
@@ -548,18 +579,22 @@ export class ClipPictures {
   }
 
   /** The next clips to render, by what they show, without those there is a picture of already. */
-  async #nextBatch(store: ProjectStore, plan: RenderPlan | undefined): Promise<Batch> {
+  async #nextBatch(store: ProjectStore, state: ProjectState): Promise<Batch> {
     const batch: Batch = new Map();
-    const layers = this.#layers;
     let found = false;
     this.#followPreview();
-    for (const id of [...this.#waiting.keys()].toReversed()) {
+    // What was asked for last first, and the timeline before the cards of scenes.
+    const asked = [...this.#waiting.keys()].toReversed();
+    const [clips, cards] = [false, true].map((card) =>
+      asked.filter((id) => id.startsWith(CARD) === card),
+    ) as [string[], string[]];
+    for (const id of [...clips, ...cards]) {
       if (batch.size >= BATCH) break;
       this.#waiting.delete(id);
       this.#checked.add(id);
-      const layer = layers.get(id);
+      const subject = this.#subjectOf(state, id);
       // Nothing to show now, as when its scene is gone: what it showed last stays, also from before.
-      const key = layer && plan ? this.#keyOf(layer, plan) : undefined;
+      const key = subject && this.#keyOf(subject.layer, subject.plan);
       if (key !== undefined && this.#shown.get(id) === key && this.#made.get(key)) continue;
       if (key !== undefined && this.#made.get(key)) {
         this.#shown.set(id, key);
@@ -580,12 +615,12 @@ export class ClipPictures {
         found = true;
         if (key === undefined || kept.key === key) continue;
       } else kept?.strip.image.close();
-      if (layer && this.#isLeftOut(layer)) {
+      if (subject && this.#isLeftOut(subject.layer)) {
         this.#leftOut.add(id);
         continue;
       }
-      if (layer && key !== undefined && !this.#hung && !this.#failed.has(sceneOf(layer)))
-        batch.set(key, { layer, ids: [id] });
+      if (subject && key !== undefined && !this.#hung && !this.#failed.has(sceneOf(subject.layer)))
+        batch.set(key, { subject, ids: [id] });
     }
     if (found) this.#emitter.emit();
     return batch;
@@ -595,19 +630,14 @@ export class ClipPictures {
    * Each in a compositor of its own. They share an origin, so next to one that hangs, or only takes
    * long to start, the others would look as if they did.
    */
-  async #render(
-    running: Running,
-    state: ProjectState,
-    plan: RenderPlan,
-    batch: Batch,
-  ): Promise<void> {
+  async #render(running: Running, state: ProjectState, batch: Batch): Promise<void> {
     const store = this.#store;
     if (!store) return;
     const left = new Map(batch);
-    for (const [key, { layer, ids }] of batch) {
+    for (const [key, { subject, ids }] of batch) {
       if (this.#hung || !this.#isStill(state) || this.#options.isBusy()) break;
-      if (this.#failed.has(sceneOf(layer)) || this.#isLeftOut(layer)) continue;
-      const ended = await this.#renderOne(running, state, plan, key, layer, ids);
+      if (this.#failed.has(sceneOf(subject.layer)) || this.#isLeftOut(subject.layer)) continue;
+      const ended = await this.#renderOne(running, subject, key, ids);
       if (store !== this.#store) return;
       if (ended) left.delete(key);
     }
@@ -617,10 +647,8 @@ export class ClipPictures {
   /** Whether it is over with this one, also when there is no picture of it. */
   async #renderOne(
     running: Running,
-    state: ProjectState,
-    plan: RenderPlan,
+    { state, plan, layer }: Subject,
     key: string,
-    layer: RenderLayer,
     ids: readonly string[],
   ): Promise<boolean> {
     const { store } = running;
@@ -718,5 +746,12 @@ interface Running {
   stopped?: boolean;
 }
 
+/** A clip to render, and the project and the plan it is in. */
+interface Subject {
+  readonly state: ProjectState;
+  readonly plan: RenderPlan;
+  readonly layer: RenderLayer;
+}
+
 /** What to render, by what it shows: a clip of it, and all that show the same. */
-type Batch = Map<string, { readonly layer: RenderLayer; readonly ids: string[] }>;
+type Batch = Map<string, { readonly subject: Subject; readonly ids: string[] }>;

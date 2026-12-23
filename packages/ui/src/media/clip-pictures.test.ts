@@ -216,6 +216,36 @@ describe("the pictures of scenes", () => {
     expect(pictures.stripOf(clipOf(store, "c0"))).toMatchObject({ count: 2, duration: 4, from: 0 });
   });
 
+  it("show a scene by itself too, on the timeline or not, and another one for other code", async () => {
+    const store = projectWithScenes(1);
+    runOn(store, "clip.remove", { timeline: "main", clips: ["c0"] });
+    const { pictures, plans, looks, files } = setup(store);
+    const ask = () => pictures.stripOfScene("s0");
+    expect(ask()).toBeUndefined();
+    expect(pictures.stripOfScene("gone")).toBeUndefined();
+    await wait();
+    expect(looks).toHaveLength(1);
+    expect(plans[0]?.layers).toMatchObject([{ source: { kind: "scene", scene: "s0" } }]);
+    const before = ask();
+    expect(before).toMatchObject({ count: 2, duration: 5, from: 0 });
+    // Something else of the project says nothing about it.
+    runOn(store, "track.add", { timeline: "main", kind: "video" });
+    ask();
+    await wait();
+    expect(looks).toHaveLength(1);
+    runOn(store, "file.write", { path: "scenes/s0/index.html", text: "<h1>new</h1>" });
+    expect(ask()).toBe(before);
+    await wait();
+    expect(looks).toHaveLength(2);
+    expect(ask()).not.toBe(before);
+    // The next opening has it without running the scene.
+    const later = setup(store, files);
+    later.pictures.stripOfScene("s0");
+    await wait();
+    expect(later.looks).toHaveLength(0);
+    expect(later.pictures.stripOfScene("s0")).toBeDefined();
+  });
+
   it("stay until the ones of a change are there, and only what changed is made again", async () => {
     const store = projectWithScenes(2);
     const { pictures, looks } = setup(store);

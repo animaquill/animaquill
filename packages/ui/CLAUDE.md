@@ -115,7 +115,7 @@
 - 素材面板是找东西、看东西、管东西的唯一地方：一边是项目里的，一边是编辑器自带的。自带的每一类在 `src/panels/BuiltInLibrary.tsx` 的 `CATEGORIES` 里占一行，里面没东西的类自己不出现；加新的一类只加一行，不另开面板。选中了什么、详情看的是哪一个在 `src/resources/library-state.ts`（`LibraryState`）：详情在属性栏显示，时间轴上一选中东西就让位（`Workbench.#followLibrary`）；普通点击是放上时间轴，不打开详情。
 - 单独试听、试看都走 `src/audition/`：把一个素材、场景或声音做成只有一个片段的时间轴（`plan.ts`），画面用一个单独的合成器 iframe，声音用和预览一样的混音，不在编辑器页解视频，不动预览的播放头。同一时刻只有一个在响：都经过 `Workbench.audition`，它开播就停时间轴，时间轴开播就停它；只有鼠标停在场景卡片上自己动起来的例外（`play(true)`），它没声音，不停别的。卡片上放的离开那张卡就停（`src/resources/card-audition.ts`），卡片被搜掉、删掉也算离开。
 - 文件不管从哪儿进来（导入、拖、粘贴、从网页拖图），都走 `MediaLibrary.importBatch`，一批只出一份 `ImportReport`，由 `import-report.ts` 说成一句话；读不了的原因在 `packages/media/src/unreadable.ts`（`Unreadable`）分，加一种原因要同时给它一句话。
-- 转场、效果列表的小图是当前片段的画面（`src/resources/current-pictures.ts`，另开一个看不见的合成器画一次）：效果和入、出转场用 `clip`，只有衔接转场用 `from`、`to`。列表不在页面上时不画。
+- 转场、效果列表的小图是当前片段的画面（`src/resources/current-pictures.ts`，另开一个看不见的合成器画一次）：效果和入、出转场用 `clip`，只有衔接转场用 `from`、`to`。列表不在页面上时不画。素材里场景的小图是 `ClipPictures.stripOfScene`，和时间轴片段的画面同一个合成器排队，时间轴的先画。
 - 小图走 `drawSoon` 一张一张画，着色器用不等编译的 `Shaders({ patient: true })`，不能卡住界面。
 - 拖着转场或效果停在时间轴上时，预览画的是试算出来的项目（`TimelineEditor.tried`，`dryRun`），松手才写。
 - “代码”选项卡的面板类型是 `code`，存下的布局按它认，不要改。里面的标签由 `resources/pages.ts`（`ResourcePages`）排：代码文件跟着 `CodeDocuments`，另外还有两个版本对照的页。打开代码走 `Workbench.showCode`，打开资源走 `Workbench.openResource`。
