@@ -33,6 +33,12 @@ export interface PageText extends Rect {
   readonly loose?: boolean;
   readonly covered?: boolean;
   readonly fonts?: readonly string[];
+  /** A canvas of its page lies where it is: the picture has every canvas over the HTML. */
+  readonly underCanvas?: boolean;
+  /** The page lays all of it out outside of itself. */
+  readonly outside?: boolean;
+  /** `underCanvas`, and the picture shows no letters there: the compositor looked. */
+  readonly behindCanvas?: boolean;
   /** It is somewhere else, or as opaque as before, a moment later: the compositor looked. */
   readonly moving?: boolean;
   /** How it stands out from what is behind it, from the picture, as WCAG has contrast: 1 to 21. */
@@ -108,6 +114,10 @@ export type PictureIssue =
       readonly more: number;
     }
   | { readonly kind: "contrast"; readonly text: PlacedText; readonly contrast: number }
+  /** A canvas hides it, though its page has it in front. */
+  | { readonly kind: "canvas"; readonly text: PlacedText }
+  /** None of it is ever on the picture. */
+  | { readonly kind: "outside"; readonly text: PlacedText; readonly side?: PictureSide }
   | { readonly kind: "font"; readonly text: PlacedText; readonly fonts: readonly string[] };
 
 const SHORT_SIDE = 1080;
@@ -191,6 +201,8 @@ function placeOnLayer(
     const world = rect(said);
     if (!Number.isFinite(world.x) || !Number.isFinite(world.width)) return [];
     const opacity = shown * (said.opacity ?? 1);
+    // Letters without a fill get theirs from elsewhere, such as a gradient behind them.
+    const inked = opacity * (said.color?.[3] || 1);
     return [
       {
         layer: layer.id,
@@ -202,7 +214,7 @@ function placeOnLayer(
         ...(said.size !== undefined && { size: said.size * scale }),
         opacity,
         unsure:
-          turned || shown < SOLID || said.loose === true || said.moving === true || opacity < FAINT,
+          turned || shown < SOLID || said.loose === true || said.moving === true || inked < FAINT,
         said,
       },
     ];
@@ -257,16 +269,15 @@ function atEdges(text: PlacedText, stage: Size, safe: Insets | undefined, near: 
     top: line.y - picture.top,
     bottom: picture.bottom - (line.y + line.height),
   });
+  /** A line that is not on the picture at all waits there. */
+  const isOff = (line: Rect, each: Insets) =>
+    SIDES.some(
+      (side) => each[side] <= -(side === "left" || side === "right" ? line.width : line.height),
+    );
   let worst: { side: PictureSide; left: number; share: number } | undefined;
   for (const line of text.lines) {
     const each = left(line);
-    // A line that is not on the picture at all waits there.
-    if (
-      SIDES.some(
-        (side) => each[side] <= -(side === "left" || side === "right" ? line.width : line.height),
-      )
-    )
-      continue;
+    if (isOff(line, each)) continue;
     for (const side of SIDES) {
       const size = side === "left" || side === "right" ? line.width : line.height;
       if (!worst || each[side] < worst.left)
@@ -283,9 +294,10 @@ function atEdges(text: PlacedText, stage: Size, safe: Insets | undefined, near: 
   let edge: Extract<PictureIssue, { kind: "edge" }> | undefined;
   for (const line of text.lines) {
     const each = left(line);
+    if (isOff(line, each)) continue;
     for (const side of SIDES) {
       const wanted = safe[side];
-      if (each[side] >= wanted * near || each[side] < -line.width) continue;
+      if (each[side] >= wanted * near) continue;
       if (!edge || wanted - each[side] > edge.safe - edge.left)
         edge = { kind: "edge", text, side, left: Math.max(0, each[side]), safe: wanted };
     }
@@ -313,6 +325,23 @@ function tooSmall(texts: readonly PlacedText[], stage: Size): PictureIssue[] {
   });
 }
 
+/** Past which edge of the picture a text is; none where only the page of its scene ends before it. */
+function sideOf({ box }: PlacedText, stage: Size): PictureSide | undefined {
+  if (box.x >= stage.width / 2) return "right";
+  if (box.x + box.width <= -stage.width / 2) return "left";
+  if (box.y >= stage.height / 2) return "bottom";
+  return box.y + box.height <= -stage.height / 2 ? "top" : undefined;
+}
+
+/** Text that does not show at all, which is all there is to say of it. */
+function unseen(text: PlacedText, stage: Size): PictureIssue | undefined {
+  if (text.said.covered || !hasWords(text.text)) return undefined;
+  if (text.said.behindCanvas) return { kind: "canvas", text };
+  if (!text.said.outside || (text.size ?? 0) >= HUGE) return undefined;
+  const side = sideOf(text, stage);
+  return { kind: "outside", text, ...(side && { side }) };
+}
+
 /** What the picture has to have of the words of a scene for their font to be worth a word. */
 const COMMON_FONTS =
   /pingfang|hiragino|heiti|songti|kaiti|stheiti|stsong|stkaiti|yahei|jhenghei|simhei|simsun|dengxian|fangsong|noto|source han|思源|微软雅黑|苹方|黑体|宋体|楷体|仿宋|等线|helvetica|arial|segoe|roboto|inter|san francisco|sf pro|sf mono|times|georgia|courier|consolas|menlo|monaco|verdana|tahoma|trebuchet|impact|cambria|calibri|futura|avenir|ubuntu|cantarell|dejavu|liberation|jetbrains|cascadia|fira|apple color emoji|emoji/i;
@@ -326,9 +355,11 @@ export function pictureIssues(
   stage: Size,
   { safe, strict = false }: { readonly safe?: Insets | undefined; readonly strict?: boolean } = {},
 ): PictureIssue[] {
-  const sure = texts.filter(({ unsure }) => !unsure);
+  const certain = texts.filter(({ unsure }) => !unsure);
+  const sure = certain.filter(({ said }) => !said.behindCanvas && !said.outside);
   const fonts = new Set<string>();
   return [
+    ...certain.flatMap((text) => unseen(text, stage) ?? []),
     ...overlaps(sure),
     ...sure.flatMap((text) => {
       if (text.said.covered) return [];
@@ -365,7 +396,8 @@ const STILL = 0.04;
 
 /**
  * The texts of a scene with those marked that are not where they were a moment later, or not as
- * opaque: they are on their way, and what is wrong with them now is over soon.
+ * opaque, or of which another part is cut off, as where a box opens up over them: they are on their
+ * way, and what is wrong with them now is over soon.
  */
 export function markMoving(
   now: readonly PageText[],
@@ -383,7 +415,8 @@ export function markMoving(
       Math.abs(same.x - text.x) <= reach &&
       Math.abs(same.y - text.y) <= reach &&
       Math.abs(same.width - text.width) <= reach &&
-      Math.abs((same.opacity ?? 1) - (text.opacity ?? 1)) <= 0.03;
+      Math.abs((same.opacity ?? 1) - (text.opacity ?? 1)) <= 0.03 &&
+      Math.abs((same.cut?.share ?? 0) - (text.cut?.share ?? 0)) <= 0.005;
     return stands ? text : { ...text, moving: true };
   });
 }
@@ -483,6 +516,47 @@ export function measuredContrast(
     (part) => (color[part] as number) * alpha + (behind[part] as number) * (1 - alpha),
   ) as [number, number, number];
   return Math.round(Math.max(best, contrastOf(drawn, behind)) * 10) / 10;
+}
+
+/** Colors nearer to each other than this say nothing of whether letters show. */
+const TELLS_APART = 60;
+/** Letters of a few pixels are drawn at least this far from what is behind them to their color. */
+const INKED = 0.35;
+/** Of the place of a text, at least this much is such letters, however thin they are. */
+const LEAST_INK = 0.004;
+
+/**
+ * Whether anything where a text is goes from what is behind it towards the color of its letters.
+ * False only where there is nothing of the kind, as under a canvas painted all over; undefined where
+ * the pixels cannot tell.
+ */
+export function anyInk(
+  pixels: ArrayLike<number>,
+  color: PageText["color"],
+  opacity: number,
+): boolean | undefined {
+  const count = pixels.length / 4;
+  if (count < 60 || !color || color[3] < 0.5) return undefined;
+  // Letters take up less than half of their place, so the middle value is what is behind them.
+  const behind = [0, 1, 2].map((part) => {
+    const values = new Uint8Array(count);
+    for (let at = 0; at < count; at += 1) values[at] = pixels[at * 4 + part] as number;
+    return values.toSorted()[count >> 1] as number;
+  });
+  const way = behind.map((value, part) => (color[part] as number) - value);
+  const length = way.reduce((sum, part) => sum + part * part, 0);
+  if (length < TELLS_APART ** 2) return undefined;
+  const least = INKED * color[3] * opacity * length;
+  let inked = 0;
+  for (let at = 0; at < pixels.length; at += 4) {
+    const along = way.reduce(
+      (sum, part, index) =>
+        sum + part * ((pixels[at + index] as number) - (behind[index] as number)),
+      0,
+    );
+    if (along >= least) inked += 1;
+  }
+  return inked >= Math.max(2, count * LEAST_INK);
 }
 
 /** A difference of a channel between two pixels next to each other that a smooth gradient has at most. */

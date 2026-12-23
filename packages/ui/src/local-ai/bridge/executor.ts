@@ -1,7 +1,26 @@
 import { framedMessage, type Mail } from "@animaquill/agent";
 import { cleanName } from "../../chat/relay.ts";
 import { aiTask, type Origin, type ProjectState, type ProjectStore } from "@animaquill/core";
-import { CallerState, WRITE_TOOLS, createToolset, type BridgeClient, type BridgeResult, type ListenAnswer, type ListenRequest, type LookAnswer, type LookRequest, type Tool, type ToolHost, type ToolResult, type AgentCard, type AgentDirectory, type SendOutcome, type AiName, type RanObject, type RunRequest } from "@animaquill/tools";
+import {
+  CallerState,
+  WRITE_TOOLS,
+  createToolset,
+  type BridgeClient,
+  type BridgeResult,
+  type ListenAnswer,
+  type ListenRequest,
+  type LookAnswer,
+  type LookRequest,
+  type Tool,
+  type ToolHost,
+  type ToolResult,
+  type AgentCard,
+  type AgentDirectory,
+  type SendOutcome,
+  type AiName,
+  type RanObject,
+  type RunRequest,
+} from "@animaquill/tools";
 
 /**
  * Runs the calls of AI tools on this computer in the editor: the same tools as the assistant in the

@@ -235,3 +235,110 @@ aq.frame((t)=>{
 });
 `,
 };
+
+/** A page 1920×1080 of a body and a style. */
+export const doc = (body: string, style = "") =>
+  `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;height:100vh;overflow:hidden;background:#101828;color:#fff;font-family:"Noto Sans SC",sans-serif}${style}</style></head><body>${body}</body></html>`;
+/** A title that is fine wherever nothing else is. */
+export const T = (s: string) =>
+  `<h1 style="position:absolute;left:200px;top:400px;margin:0;font-size:96px">${s}</h1>`;
+
+/**
+ * More that is as it should be, and reads like a mistake: text that a box opens up over, faint
+ * numbers behind a title, digits that roll through a window, and what waits outside to come in.
+ */
+export const GOOD_TRICKS: Readonly<Record<string, string>> = {
+  photo: doc(
+    `<div style="position:absolute;inset:0;background:linear-gradient(200deg,#f7b267,#3b6ea5 40%,#1d3557 70%,#e63946)"></div><h1 style="position:absolute;left:200px;top:380px;margin:0;font-size:180px;text-shadow:0 6px 30px #000c">大字压在图上</h1>`,
+  ),
+  typewriter: doc(
+    `<div class="t">打字机效果一个一个出来的一句话</div>`,
+    ".t{position:absolute;left:200px;top:480px;font-size:72px;white-space:nowrap;overflow:hidden;width:0;animation:type 5s linear both}@keyframes type{to{width:1100px}}",
+  ),
+  wipe: doc(
+    `<div class="w"><div class="i">从左往右揭开的标题文字</div></div>`,
+    ".w{position:absolute;left:200px;top:400px;overflow:hidden;width:0;animation:o 4s linear both}.i{white-space:nowrap;font-size:110px}@keyframes o{to{width:1300px}}",
+  ),
+  karaoke: doc(
+    `<div class="k"><div class="a">跟着唱的一行歌词在这里</div><div class="b">跟着唱的一行歌词在这里</div></div>`,
+    ".k{position:absolute;left:200px;top:800px;font-size:80px;white-space:nowrap}.a{color:#8090b0}.b{position:absolute;left:0;top:0;color:#ffd166;overflow:hidden;width:0;animation:s 5s linear both}@keyframes s{to{width:100%}}",
+  ),
+  watermark: doc(
+    `<div style="position:absolute;left:150px;top:250px;font-size:240px;font-weight:900;color:rgba(255,255,255,.07)">01</div><h2 style="position:absolute;left:200px;top:360px;margin:0;font-size:96px">第一步：观察</h2>`,
+  ),
+  faintcorner: doc(
+    `<div style="position:absolute;right:120px;bottom:80px;font-size:200px;font-weight:900;color:rgba(255,255,255,.06)">2024</div>${T("角落里的淡色大字")}`,
+  ),
+  fadeout: doc(
+    `<h1 style="position:absolute;left:200px;top:400px;font-size:96px;animation:f 1s 2s both">淡出中途的文字</h1>`,
+    "@keyframes f{to{opacity:0}}",
+  ),
+  corner: doc(
+    `${T("角标小字")}<div style="position:absolute;left:60px;bottom:40px;font-size:22px;color:#8a94a8">数据来源：国家统计局</div><div style="position:absolute;right:60px;top:40px;font-size:18px;color:#8a94a8">示意图 · 非实际比例</div>`,
+  ),
+  gradtext: doc(
+    `<h1 style="position:absolute;left:200px;top:400px;font-size:140px;background:linear-gradient(90deg,#5b8cff,#b06bff);-webkit-background-clip:text;color:transparent">渐变色大标题</h1>`,
+  ),
+  ticker: doc(
+    `<div style="position:absolute;left:0;top:900px;width:100%;overflow:hidden;background:#c1121f;font-size:56px;white-space:nowrap;padding:20px 0"><div class="m">快讯：这是一条很长很长的滚动新闻条，从右向左不停地滚动，后面还有很多内容没有显示出来</div></div>`,
+    ".m{display:inline-block;animation:m 8s linear infinite}@keyframes m{from{transform:translateX(1920px)}to{transform:translateX(-2400px)}}",
+  ),
+  counter: doc(
+    `<div style="position:absolute;left:600px;top:400px;display:flex;font-size:200px;line-height:200px;height:200px;overflow:hidden">${[
+      1, 2, 3,
+    ]
+      .map(
+        (d) =>
+          `<div style="transform:translateY(-${d * 200}px)">${"0123456789"
+            .split("")
+            .map((n) => `<div>${n}</div>`)
+            .join("")}</div>`,
+      )
+      .join(
+        "",
+      )}</div><p style="position:absolute;left:600px;top:700px;font-size:48px">累计人数（万）</p>`,
+  ),
+  pill: doc(
+    `<div style="position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:#000a;border-radius:16px;padding:14px 36px;font-size:46px;white-space:nowrap">这是底部的一行字幕，带半透明底</div>`,
+  ),
+  code: doc(`<pre style="position:absolute;left:200px;top:160px;background:#0b0f19;border:2px solid #2a3350;border-radius:20px;padding:40px;font:26px/1.7 monospace;color:#c9d1f0;width:900px"><span style="color:#ff7b72">function</span> <span style="color:#d2a8ff">scatter</span>(wave) {
+  <span style="color:#8b949e">// 散射强度和波长的四次方成反比</span>
+  <span style="color:#ff7b72">return</span> 1 / wave ** 4;
+}</pre><h2 style="position:absolute;left:1200px;top:300px;font-size:72px">代码讲解</h2>`),
+  vertical: doc(
+    `<div style="position:absolute;right:200px;top:140px;writing-mode:vertical-rl;font-size:110px;letter-spacing:10px">床前明月光<br>疑是地上霜</div>`,
+  ),
+  mask: doc(
+    `<div style="position:absolute;left:200px;top:400px;overflow:hidden;height:130px"><div class="s" style="font-size:96px">从下面升起的标题</div></div>`,
+    ".s{animation:u 5s linear both}@keyframes u{from{transform:translateY(130px)}to{transform:translateY(0)}}",
+  ),
+  badge: doc(
+    `<div style="position:absolute;left:16px;top:16px;background:#e63946;padding:8px 18px;font-size:30px;border-radius:8px">LIVE</div>${T("左上角贴边角标")}`,
+  ),
+  cards: doc(
+    `<div style="position:absolute;left:200px;top:300px;width:600px;height:300px;background:#fff;color:#111;border-radius:30px;padding:40px;box-sizing:border-box;font-size:56px">卡片一：白底黑字</div><div style="position:absolute;left:500px;top:450px;width:700px;height:320px;background:#ffd166;color:#111;border-radius:30px;padding:60px;box-sizing:border-box;font-size:56px">卡片二盖在卡片一上</div>`,
+  ),
+  typesteps: doc(
+    `<div class="t">按步子走的打字机一句话</div>`,
+    ".t{position:absolute;left:200px;top:480px;font-size:72px;white-space:nowrap;overflow:hidden;width:0;animation:type 5s steps(11) both}@keyframes type{to{width:792px}}",
+  ),
+  typescript: doc(
+    `<div id="t" style="position:absolute;left:200px;top:480px;font-size:72px;white-space:nowrap;overflow:hidden">代码写的揭开动画一句话</div><script>const e=document.getElementById("t");aq.frame((t)=>{e.style.width=Math.min(1,t/4.5)*792+"px"});</script>`,
+  ),
+  lower: doc(
+    `${T("下三分之一条")}<div class="l">先在外面等，进来，再出去</div>`,
+    ".l{position:absolute;left:120px;top:820px;font-size:56px;white-space:nowrap;animation:i 5s both}@keyframes i{0%,20%{transform:translateX(-900px)}30%,60%{transform:none}70%,100%{transform:translateX(-900px)}}",
+  ),
+  waits: doc(
+    `${T("等着进场")}<div id="w" style="position:absolute;left:0;top:820px;font-size:56px;white-space:nowrap;transform:translateX(1920px)">第三秒才从右边进来</div><script>const w=document.getElementById("w");aq.frame((t)=>{const p=Math.min(1,Math.max(0,(t-3)/0.6));w.style.transform="translateX("+(1920-p*1700)+"px)"});</script>`,
+  ),
+  credits: doc(
+    `<div id="c" style="position:absolute;left:600px;top:1100px;font-size:60px;line-height:150px">${Array.from({ length: 12 }, (_, i) => `<p style="margin:0">第 ${i + 1} 位制作人员</p>`).join("")}</div><script>const c=document.getElementById("c");aq.frame((t)=>{c.style.transform="translateY("+(-t*560)+"px)"});</script>`,
+  ),
+  oncanvas: doc(
+    `<canvas id="c" width="1920" height="1080" style="position:absolute;left:0;top:0"></canvas><h1 style="position:absolute;left:200px;top:400px;margin:0;font-size:96px;z-index:2">画布透明的地方看得见字</h1><script>const g=document.getElementById("c").getContext("2d");aq.frame((t)=>{g.clearRect(0,0,1920,1080);g.fillStyle="#ffd166";g.beginPath();g.arc(300+t*200,200,40,0,7);g.fill();});</script>`,
+  ),
+  still: doc(
+    `<h1 id="h" style="position:absolute;left:200px;top:400px;margin:0;font-size:96px"></h1><script>aq.frame((t)=>{document.getElementById("h").textContent=aq.param("title",t)});</script>`,
+  ),
+};

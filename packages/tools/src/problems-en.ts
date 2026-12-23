@@ -31,6 +31,27 @@ function cutter(by: string): string {
   return by.startsWith("edge-") ? `the ${by.slice(5)} edge of the picture` : `${by}, its box`;
 }
 
+/** Why a scene stopped for good, and what to look for. */
+export function stoppedText(reason: unknown): string {
+  switch (reason) {
+    case "silent":
+      return "its code ran on and never came back, most likely a loop that never ends";
+    case "stuck":
+      return "its code never got to the frame: it waits for what does not come, or does far too much";
+    case "flood":
+    case "oversized":
+      return "its code sent far too much to the editor";
+    case "replay":
+      return "its code keeps starting over";
+    case "focus":
+      return "its code keeps taking the keyboard from the editor";
+    case "no-origin":
+      return "scenes hung so often that the page has nowhere left to run one; only the user reloading the editor page helps";
+    default:
+      return "it could not run";
+  }
+}
+
 /** Where a version, not the master, uses something. */
 const inVersion = (p: Params) => (p.version === undefined ? "" : ` in version ${str(p.version)}`);
 
@@ -97,7 +118,7 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "scene-resource": () => "a file the scene asked for did not load",
   "scene-blocked": () => "the scene asked for something it may not have",
   "scene-api": (p) => `the scene used the runtime in a way it does not take (${str(p.code)})`,
-  "scene-stopped": () => "the scene stopped for good and shows nothing",
+  "scene-stopped": (p) => `the scene stopped for good and shows nothing: ${stoppedText(p.reason)}`,
   "handles-flood": () => "the scene draws too many handles; some are left out",
   "text-overlap": (p) =>
     `text ${quoted(p.text)} and ${quoted(p.other)} lie on each other (${str(p.share)}% of the smaller one): apart, or one after the other in time, both can be read`,
@@ -109,6 +130,10 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
     `text ${quoted(p.text)} is ${str(p.size)} units high${Number(p.more) > 0 ? `, ${str(p.more)} more like it` : ""}: hard to read below 28 when the picture is 1080 high`,
   "text-contrast": (p) =>
     `text ${quoted(p.text)} has contrast ${str(p.contrast)}:1 with what is behind it: from 3:1 on it can be seen, from 4.5:1 on it reads well`,
+  "text-behind-canvas": (p) =>
+    `text ${quoted(p.text)} does not show: every canvas of a scene lies over its HTML, whatever z-index says. Draw the text on the canvas, or draw with <svg> or CSS in place of the canvas, or put the canvas in a scene of its own below this one`,
+  "text-outside": (p) =>
+    `text ${quoted(p.text)} never shows: all of it is laid out past ${cutter(str(p.by))}, from the start of its clip to its end. Its left and top have to be inside of the page of the scene, which is as large as the clip`,
   "font-missing": (p) =>
     `text ${quoted(p.text)} asks for ${str(p.fonts)}, which is neither in the project nor on this computer, so another font shows: a font that is an asset shows everywhere`,
   "picture-empty": () =>

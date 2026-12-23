@@ -179,28 +179,38 @@ function missingFonts(families: string): readonly string[] | undefined {
   return named.slice(0, 4).map((name) => name.slice(0, 60));
 }
 
+/** What of a line shows. */
+interface Shown {
+  /** How much of it does not, as a share of it. */
+  readonly share: number;
+  /** The element that cuts it off, where that is not the page. */
+  readonly by?: Element;
+  /** What the elements it is in leave of it, wherever the page ends. */
+  readonly rest: DOMRect;
+}
+
 /**
  * How much of a line does not show because something it is in is smaller than what it holds, or
- * the page ends there, as a share of the line; and what that is.
+ * the page ends there, and what that is.
  */
-function cutOf(line: DOMRect, block: Element): { readonly share: number; readonly by?: string } {
+function cutOf(line: DOMRect, block: Element): Shown {
   let left = line.left;
   let top = line.top;
   let { right, bottom } = line;
-  let by: string | undefined;
+  let by: Element | undefined;
   const area = line.width * line.height;
-  if (area <= 0) return { share: 0 };
+  if (area <= 0) return { share: 0, rest: line };
   const shareLeft = () => (Math.max(0, right - left) * Math.max(0, bottom - top)) / area;
   const clip = (
     box: { left: number; top: number; right: number; bottom: number },
-    name?: string,
+    element?: Element,
   ) => {
     const before = shareLeft();
     left = Math.max(left, box.left);
     top = Math.max(top, box.top);
     right = Math.min(right, box.right);
     bottom = Math.min(bottom, box.bottom);
-    if (shareLeft() < before - 0.02) by = name;
+    if (shareLeft() < before - 0.02) by = element;
   };
   const root = document.body;
   /** What is placed from an element further out does not get cut by those in between. */
@@ -217,10 +227,88 @@ function cutOf(line: DOMRect, block: Element): { readonly share: number; readonl
       at instanceof SVGSVGElement
         ? style.overflow !== "visible"
         : style.overflowX !== "visible" || style.overflowY !== "visible";
-    if (cuts && !style.display.startsWith("inline")) clip(at.getBoundingClientRect(), nameOf(at));
+    if (cuts && !style.display.startsWith("inline")) clip(at.getBoundingClientRect(), at);
   }
+  const rest = new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
   clip({ left: 0, top: 0, right: innerWidth, bottom: innerHeight });
-  return { share: 1 - shareLeft(), ...(by !== undefined && { by }) };
+  return { share: 1 - shareLeft(), rest, ...(by !== undefined && { by }) };
+}
+
+/** What an animation changes that has to do with where an element is, or how much of it shows. */
+const PLACES =
+  /^(width|height|(min|max)?(Width|Height|InlineSize|BlockSize)|inlineSize|blockSize|left|right|top|bottom|inset.*|margin.*|padding.*|transform|translate|scale|rotate|offset.*|clip.*|flex.*|gridTemplate.*)$/;
+
+/** Whether an animation of the page moves or resizes something from `from` up to `to`. */
+function isAnimated(from: Element, to: Element, onlyUnfinished: boolean): boolean {
+  for (let at: Element | null = from; at; at = at.parentElement) {
+    for (const animation of at.getAnimations()) {
+      const { effect } = animation;
+      if (!(effect instanceof KeyframeEffect)) continue;
+      const now = Number(animation.currentTime ?? 0);
+      if (onlyUnfinished && now >= Number(effect.getComputedTiming().endTime)) continue;
+      if (effect.getKeyframes().some((frame) => Object.keys(frame).some((key) => PLACES.test(key))))
+        return true;
+    }
+    if (at === to) break;
+  }
+  return false;
+}
+
+/** How far the transforms of an element and all it is in move it, without what else they do. */
+function movedBy(block: Element): { readonly x: number; readonly y: number } {
+  let x = 0;
+  let y = 0;
+  for (let at: Element | null = block; at; at = at.parentElement) {
+    const { transform, translate } = getComputedStyle(at);
+    if (transform && transform !== "none") {
+      const { e, f } = new DOMMatrix(transform);
+      x += e;
+      y += f;
+    }
+    if (!translate || translate === "none") continue;
+    const box = at.getBoundingClientRect();
+    const [across = "0", down = "0"] = translate.split(" ");
+    const of = (value: string, size: number) =>
+      (Number.parseFloat(value) || 0) * (value.endsWith("%") ? size / 100 : 1);
+    x += of(across, box.width);
+    y += of(down, box.height);
+  }
+  return { x, y };
+}
+
+/** Text this far out is there for whoever reads the page aloud, not a mistake. */
+const FAR_AWAY = 3000;
+
+/**
+ * Whether a text is laid out outside of the page and stays there. What a transform or an animation
+ * holds outside waits there to come in, which is how most things come in.
+ */
+function isOutside(lines: readonly DOMRect[], block: Element): boolean {
+  if (block instanceof SVGElement) return false;
+  const past = (x: number, y: number) =>
+    lines.every((line) => {
+      const by = Math.max(
+        line.left - x - innerWidth,
+        x - line.right,
+        line.top - y - innerHeight,
+        y - line.bottom,
+      );
+      return by >= 0 && by < FAR_AWAY;
+    });
+  if (lines.length === 0 || !past(0, 0)) return false;
+  const moved = movedBy(block);
+  return past(moved.x, moved.y) && !isAnimated(block, document.documentElement, false);
+}
+
+/** Whether a canvas that shows is where the middle of a line is. */
+function isUnderCanvas(line: DOMRect, canvases: readonly DOMRect[]): boolean {
+  const y = (line.top + line.bottom) / 2;
+  return [0.25, 0.5, 0.75].every((share) => {
+    const x = line.left + line.width * share;
+    return canvases.some(
+      (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+    );
+  });
 }
 
 /** Whether something with a surface of its own lies over the middle of a line. */
@@ -342,6 +430,11 @@ export function measureTexts(root: Element | null = document.body): {
     block.words += node.textContent;
     block.boxes.push(...boxes);
   }
+  const canvases = [...root.querySelectorAll("canvas")].flatMap((canvas) =>
+    canvas.width > 0 && canvas.height > 0 && around.of(canvas).opacity > 0.5
+      ? [canvas.getBoundingClientRect()]
+      : [],
+  );
   for (const { element, words, boxes, faintest, opacity, masked } of blocks.values()) {
     const text = words.replaceAll(/\s+/g, " ").trim();
     if (!text || boxes.length === 0) continue;
@@ -358,21 +451,30 @@ export function measureTexts(root: Element | null = document.body): {
       return new DOMRect(line.x, line.y + (line.height - high) / 2, line.width, high);
     });
     const shortened = style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none";
+    const shown = letters.map((line) => cutOf(line, element));
+    // Of a line only what its box leaves of it is anywhere, and one it leaves nothing of is not
+    // there, as those a counter rolls past.
+    const lines = shown.flatMap(({ rest }, index) => {
+      const { width: wide, height: high } = letters[index] as DOMRect;
+      return rest.width * rest.height > wide * high * 0.02 ? [rest] : [];
+    });
+    if (lines.length === 0) continue;
     let cut = 0;
-    let by: string | undefined;
+    let by: Element | undefined;
     if (!shortened) {
-      for (const line of letters) {
-        const found = cutOf(line, element);
-        // A line that does not show at all is off the stage, as the ones a counter rolls past.
+      for (const found of shown) {
         if (found.share <= cut || found.share > 0.98) continue;
         cut = found.share;
         ({ by } = found);
       }
     }
+    // A box that opens up over its text, in steps as well, cuts it off only for now.
+    const opening = cut > 0.02 && by !== undefined && isAnimated(element, by, true);
     const partly = faintest < ON_ITS_WAY * opacity || incomplete.has(element);
     const paint = element instanceof SVGElement ? style.fill : style.webkitTextFillColor;
     const color = colorOf(paint || style.color);
     const missing = missingFonts(style.fontFamily);
+    const covered = isCovered(lines[0] as DOMRect, element);
     texts.push({
       text: text.slice(0, TEXT_LIMITS.characters),
       x: round(left),
@@ -382,13 +484,17 @@ export function measureTexts(root: Element | null = document.body): {
       name: nameOf(element).slice(0, 60),
       size: round(size),
       opacity: Math.round(opacity * 100) / 100,
-      lines: letters.slice(0, TEXT_LIMITS.lines).map(rectOf),
+      lines: lines.slice(0, TEXT_LIMITS.lines).map(rectOf),
       ...(color && { color }),
       ...(cut > 0.02 && {
-        cut: { share: Math.round(cut * 100) / 100, ...(by && { by: by.slice(0, 60) }) },
+        cut: { share: Math.round(cut * 100) / 100, ...(by && { by: nameOf(by).slice(0, 60) }) },
       }),
-      ...((partly || masked || outer.masked || outer.aside || turn > TURNED) && { loose: true }),
-      ...(letters[0] && isCovered(letters[0], element) && { covered: true }),
+      ...((partly || opening || masked || outer.masked || outer.aside || turn > TURNED) && {
+        loose: true,
+      }),
+      ...(covered && { covered: true }),
+      ...(!covered && isUnderCanvas(lines[0] as DOMRect, canvases) && { underCanvas: true }),
+      ...(isOutside(lines, element) && { outside: true }),
       ...(missing && { fonts: missing }),
     });
   }

@@ -119,8 +119,11 @@ export interface ToolHost {
     object: { readonly kind: "scene" | "sound"; readonly id: string },
     state: ProjectState,
   ): boolean;
-  /** Puts what a tool found by looking on the list of problems, see `FoundProblem`. */
-  found?(problems: readonly FoundProblem[]): void;
+  /**
+   * Puts what a tool found by looking on the list of problems, see `FoundProblem`. What was found
+   * before at a moment of `seen` and is not among them is over: somebody looked again.
+   */
+  found?(problems: readonly FoundProblem[], seen?: readonly SeenMoment[]): void;
   /** The project as it was when the task started, to compare with. */
   taskStart?(): ProjectState | undefined;
   /**
@@ -272,6 +275,8 @@ export interface LookedMoment {
   readonly texts: readonly LookTexts[];
   /** The picture is one color or a smooth gradient, with nothing on it. */
   readonly flat?: boolean;
+  /** Something looked wrong, and nobody looked again whether that stays: nothing is sure of it. */
+  readonly unsettled?: boolean;
   /** Of `motion`: the share of the pixels that differ from the shot before, 0 to 1. */
   readonly changed?: number;
 }
@@ -292,6 +297,8 @@ export type LookFailure =
       readonly layer: string;
       /** How the scene is doing, as `SceneStatus.state` has it. */
       readonly state: string;
+      /** Why it stopped, as `SceneStatus.reason` has it. */
+      readonly why?: string;
       readonly message?: string;
       /** For `off`: the editor holds back this scene only, see `ToolHost.scenesOff`. */
       readonly skipped?: true;
@@ -378,7 +385,12 @@ export interface RunRequest {
 /** Why a scene or a sound was not run, or not to its end. */
 export type NotRun =
   /** There was no time left, and what the editor was doing instead, where it was not running. */
-  | { readonly reason: "time"; readonly busy?: "playing" | "exporting" | "hidden" }
+  | {
+      readonly reason: "time";
+      readonly busy?: "playing" | "exporting" | "hidden";
+      /** It stopped while others ran next to it, which can be what stopped it. */
+      readonly crowded?: true;
+    }
   | { readonly reason: "stopped" }
   | { readonly reason: "failed"; readonly failure: LookFailure }
   | { readonly reason: "sound-failed"; readonly message?: string };
@@ -400,6 +412,18 @@ export type RanObject = {
 export interface FoundProblem {
   readonly problem: ProjectProblem;
   readonly holds: (state: ProjectState) => boolean;
+  /** Of a picture: the format, and the moments of the timeline it was seen at. */
+  readonly at?: { readonly format: string; readonly moments: readonly number[] };
+}
+
+/** A moment of a timeline that somebody looked at, for what was found there before. */
+export interface SeenMoment {
+  readonly timeline: string;
+  readonly format: string;
+  readonly seconds: number;
+  readonly clips: readonly string[];
+  /** The codes of what this look could not tell. */
+  readonly except?: readonly string[];
 }
 
 /** One result of a tool, as text for the model and data for the host. */

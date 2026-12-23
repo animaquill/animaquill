@@ -86,6 +86,7 @@ function wordsOf(
     }
     case "unsupported-override":
       return { version: versionName(t, state, problem) };
+    case "text-outside":
     case "text-cut": {
       const by = String(params["by"]);
       return {

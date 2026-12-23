@@ -60,7 +60,15 @@
 
 ## 看画面（`aq_render_frames`）
 
-工具集只算“画面里有什么”（`src/look-facts.ts`：从渲染计划量片段的框，场景里的文字由场景页面量）和写结果。像素全靠宿主的 `ToolHost.look`，浏览器里的那一份见 `packages/ui/CLAUDE.md`。
+工具集只算“画面里有什么”（`src/look-facts.ts`：从渲染计划量片段的框，场景里的文字由场景页面量）、写结果和报错（`src/look-report.ts`）。像素全靠宿主的 `ToolHost.look`，浏览器里的那一份见 `packages/ui/CLAUDE.md`。
+
+- 看的时候场景代码报的错和画面里量得准的毛病（`core/src/look.ts` 的 `pictureIssues`）写在结果最前面。
+- 看画面和检查时发现的经 `ToolHost.found` 进项目的问题列表（来源 `picture`），各带一个 `holds`，场景、片段或画幅一变就清掉；同一时刻又看过一次（`SeenMoment`）而没再发现的也清掉。
+
+## 检查（`aq_check_run`、`src/check-code.ts`）
+
+- 自己跑这个对话改过、改完还没跑过的场景和声音（宿主的 `run`）：每个场景取首、中、末三帧，最多 20 个、30 秒，没跑成的逐条写原因。
+- 没跑过的不能说成没有问题。结果里的 `unrun` 是改过、还没跑过的代码文件，改动卡只认它：里面有本轮改的就不说“没有问题”。
 
 ## 模型适配包（`src/packs/`）
 

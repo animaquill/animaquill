@@ -14,7 +14,7 @@
 - 来源是每条消息一个 `aiTask`，按 `undoOrigin` 整批撤销。
 - `CallerState` 随对话存取，每次模型回答开始时 `beginAnswer()`（宿主也可以给 `ToolHost.answer`；都不给时，失败的写入只在 `HOLD_MS` 内挡后面的改动）。
 - 结果里给人看的数据存进 `ToolEntry.data`，不发给模型。`data.others` 是“这期间别人改了什么”（`othersOf`，和给模型的那一行同源），`aq_edit` 的 `data.problems` 是这批改动让问题增减了多少。
-- `aq_check_run` 靠宿主的 `ranNow` 说出改过的代码跑过没有：场景只在片段进了预览时才跑。
+- `aq_check_run` 自己跑改过、还没跑过的代码（宿主的 `run`），`checkedNow`、`ranNow` 说出现在这一版跑过没有。
 
 ## 提示和适配包
 

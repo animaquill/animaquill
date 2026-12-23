@@ -210,8 +210,18 @@ describe("the text a scene says it shows", () => {
           lines: [{ x: 0, y: 0, width: 5, height: 5 }],
           cut: { share: 0.4, by: "div.card" },
           fonts: ["Nope"],
+          underCanvas: true,
+          outside: true,
         },
-        { ...text, size: Number.POSITIVE_INFINITY, color: "red", lines: "x", cut: 3, fonts: 4 },
+        {
+          ...text,
+          size: Number.POSITIVE_INFINITY,
+          color: "red",
+          lines: "x",
+          cut: 3,
+          fonts: 4,
+          outside: 1,
+        },
       ],
       more: false,
     }) as unknown as { texts: object[] };
@@ -222,6 +232,8 @@ describe("the text a scene says it shows", () => {
       color: [1, 2, 3, 1],
       cut: { share: 0.4, by: "div.card" },
       fonts: ["Nope"],
+      underCanvas: true,
+      outside: true,
     });
     expect(read.texts[1]).toEqual(text);
   });

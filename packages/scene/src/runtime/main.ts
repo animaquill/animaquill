@@ -4,7 +4,14 @@ import { MESSAGE_RULES, weightOf } from "../budget.ts";
 import { startCapture, type Capture } from "./capture.ts";
 import { loadProject, type LoadedProject } from "../loader/project.ts";
 import { pathOfVirtual } from "../loader/paths.ts";
-import { pixelSizeOf, RUNTIME_VERSION, type FromScene, type SceneLoad, type ToScene, type SceneLook } from "../protocol.ts";
+import {
+  pixelSizeOf,
+  RUNTIME_VERSION,
+  type FromScene,
+  type SceneLoad,
+  type ToScene,
+  type SceneLook,
+} from "../protocol.ts";
 import { AnimationClock } from "./animations.ts";
 import { ClipValues, CodeObjects, SceneParams } from "./content.ts";
 import { ObjectPlaces } from "./places.ts";

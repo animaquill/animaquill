@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  anyInk,
   contrastOf,
   isFlat,
   markMoving,
   measuredContrast,
   pictureIssues,
+  placeTexts,
   safeInsets,
   type PageText,
   type PlacedText,
@@ -74,6 +76,8 @@ describe("what is wrong with the text of a picture", () => {
     expect(kinds([placed("装饰", { box: off, size: 500 })])).toEqual([]);
     // One that waits outside the picture.
     expect(kinds([placed("没进来", { box: { ...off, x: 1000 } })])).toEqual([]);
+    expect(kinds([placed("正好在外面", { box: { ...off, x: 960 } })])).toEqual([]);
+    expect(kinds([placed("在下面等", { box: { ...off, x: 0, y: 540 } })], true)).toEqual([]);
   });
 
   it("tells text at the very edge, and all of the margin only when asked", () => {
@@ -107,6 +111,53 @@ describe("what is wrong with the text of a picture", () => {
   });
 });
 
+describe("text that does not show at all", () => {
+  it("is told, and nothing else of it", () => {
+    const away = { x: 1140, y: 0, width: 96, height: 60 };
+    expect(
+      pictureIssues([placed("画外的标题", { box: away, said: { outside: true } })], stage),
+    ).toMatchObject([{ kind: "outside", side: "right" }]);
+    expect(
+      kinds([
+        placed("盖住的", { said: { behindCanvas: true, contrast: 1.1, cut: { share: 0.5 } } }),
+      ]),
+    ).toEqual(["canvas"]);
+  });
+
+  it("is left alone where it may be on purpose", () => {
+    for (const extra of [
+      { unsure: true, said: { outside: true } },
+      { said: { outside: true, covered: true } },
+      { size: 500, said: { outside: true } },
+    ])
+      expect(kinds([placed("等着进场", extra)])).toEqual([]);
+  });
+});
+
+describe("faint letters", () => {
+  it("are decoration by the alpha of their color as by their opacity", () => {
+    const layer = {
+      id: "clip",
+      source: { kind: "scene", scene: "a" },
+      start: 0,
+      end: 5,
+      offset: 0,
+      channels: {},
+    };
+    const unsure = (alpha: number) =>
+      placeTexts({ layers: [layer], stage } as never, 1, [
+        {
+          layer: "clip",
+          texts: [{ text: "01", x: 0, y: 0, width: 9, height: 9, color: [255, 255, 255, alpha] }],
+        },
+      ])[0]?.unsure;
+    expect(unsure(0.07)).toBe(true);
+    expect(unsure(0.9)).toBe(false);
+    // No fill at all: a gradient shows through the letters.
+    expect(unsure(0)).toBe(false);
+  });
+});
+
 describe("text that moves", () => {
   const text = (extra: Partial<PageText> = {}): PageText => ({
     text: "字",
@@ -125,6 +176,10 @@ describe("text that moves", () => {
     expect(moving([text({ x: 40 })])).toBe(true);
     expect(moving([text({ opacity: 0.5 })])).toBe(true);
     expect(moving([])).toBe(true);
+    // A box opens up over it.
+    const cut = (share: number) => text({ cut: { share, by: "div" } });
+    expect(markMoving([cut(0.5)], [cut(0.46)])[0]?.moving).toBe(true);
+    expect(markMoving([cut(0.5)], [cut(0.5)])[0]?.moving).toBeUndefined();
   });
 });
 
@@ -140,6 +195,29 @@ describe("the pixels of a picture", () => {
     expect(measuredContrast(light, [255, 255, 255, 1], 1)).toBeGreaterThan(10);
     const photo = pixels(400, (at) => [(at * 53) % 256, (at * 97) % 256, (at * 31) % 256]);
     expect(measuredContrast(photo, [255, 255, 255, 1], 1)).toBeUndefined();
+  });
+
+  it("tell letters that something covers from thin ones that show", () => {
+    const white = [255, 255, 255, 1] as const;
+    const over = (ink: number[]) => pixels(1000, (at) => (at % 100 === 0 ? ink : [32, 48, 80]));
+    expect(anyInk(over([32, 48, 80]), white, 1)).toBe(false);
+    // One in a hundred, and only half of the way to their color.
+    expect(anyInk(over([150, 160, 175]), white, 1)).toBe(true);
+    // A gradient has no letters on it, and in the color of the letters nobody can tell.
+    expect(
+      anyInk(
+        pixels(1000, (at) => [20 + at / 25, 40, 60]),
+        white,
+        1,
+      ),
+    ).toBe(false);
+    expect(
+      anyInk(
+        pixels(1000, () => [250, 250, 250]),
+        white,
+        1,
+      ),
+    ).toBeUndefined();
   });
 
   it("tell a color or a gradient from a picture with something on it", () => {

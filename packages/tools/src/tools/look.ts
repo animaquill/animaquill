@@ -17,7 +17,10 @@ import {
   momentText,
   motionLines,
   pictureFindings,
+  seenMoments,
 } from "../look-report.ts";
+import { unrunFiles } from "../check-code.ts";
+import { stoppedText } from "../problems-en.ts";
 import {
   SIDES,
   frameFacts,
@@ -152,6 +155,8 @@ export interface LookData {
   readonly shots: readonly LookShotData[];
   /** What the code of the scenes did wrong as they ran for this, and what is wrong with the picture. */
   readonly found?: readonly LookProblem[];
+  /** The changed code of the conversation that did not run in this editor since, by file. */
+  readonly unrun?: readonly string[];
   /** Where the frame could not be rendered. */
   readonly failure?: LookFailure & {
     readonly t: string;
@@ -367,7 +372,7 @@ function failureWords(
             : failure.state === "too-new"
               ? "its scene was written for a newer editor"
               : failure.state === "stopped"
-                ? `its scene stopped${failure.message ? `: ${failure.message}` : ""}`
+                ? `its scene stopped: ${failure.message ?? stoppedText(failure.why)}`
                 : `its scene is not running (${failure.state})`;
       return { text: `${clipWords} cannot be drawn: ${why}`, ...names };
     }
@@ -589,6 +594,7 @@ export const renderFrames: ToolDefinition<Params> = {
       check,
       ...(args.motion && { motion: true as const }),
     });
+    const unrun = () => unrunFiles(host, state, caller.changedCode);
     const kind: LookKind = sheet
       ? args.motion
         ? "motion"
@@ -636,7 +642,7 @@ export const renderFrames: ToolDefinition<Params> = {
           `error render-failed: t=${shortTime(t)}${when} cannot be rendered: ${words.text}. A picture with something missing would not be what the export renders, so nothing was rendered.`,
           ...(said.length > 0 ? codeLines(state, said, 1) : []),
         ].join("\n"),
-        { look: { ...data, found: foundOf(said.map(({ problem }) => problem)) } },
+        { look: { ...data, found: foundOf(said.map(({ problem }) => problem)), unrun: unrun() } },
       );
     }
 
@@ -656,8 +662,10 @@ export const renderFrames: ToolDefinition<Params> = {
       seconds: toSeconds(parseTime(t)),
       seen: looked.moments[index] ?? { texts: [] },
     }));
-    const issues = args.region ? [] : pictureFindings(state, timeline, plan, moments, check);
-    host.found?.(issues);
+    const issues = args.region
+      ? []
+      : pictureFindings(state, timeline, format.id, plan, moments, check);
+    host.found?.(issues, args.region ? [] : seenMoments(timeline, format.id, plan, moments));
     const shown: Rect = args.region ?? picture;
     const images: ToolImage[] = [];
     const lines: string[] = [];
@@ -785,6 +793,7 @@ export const renderFrames: ToolDefinition<Params> = {
       tokens: looked.sees ? tokens : 0,
       shots: shotData,
       found: foundOf([...looked.problems, ...issues].map(({ problem }) => problem)),
+      unrun: unrun(),
     };
     const code = codeLines(state, looked.problems, looked.ran);
     // What the code did wrong comes first: the picture is not what it should be then.

@@ -12,6 +12,8 @@ export const PICTURE_CODES = [
   "text-edge",
   "text-small",
   "text-contrast",
+  "text-behind-canvas",
+  "text-outside",
   "font-missing",
   "picture-empty",
   "nothing-moves",
@@ -67,6 +69,10 @@ export function pictureProblem(
       return make("text-small", { size: Math.round(issue.size), more: issue.more });
     case "contrast":
       return make("text-contrast", { contrast: issue.contrast });
+    case "canvas":
+      return make("text-behind-canvas", {});
+    case "outside":
+      return make("text-outside", { by: issue.side ? `edge-${issue.side}` : "edge" });
     case "font":
       return make("font-missing", { fonts: issue.fonts.join(", ") }, "check");
   }

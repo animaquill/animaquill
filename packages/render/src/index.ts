@@ -1,5 +1,4 @@
-import type { Channel, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
-import type { Channel, Insets, PageText, RenderLayer, RenderPlan } from "@animaquill/core";
+import type { Channel, Insets, PageText, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
 import type {
   SceneBox,
   SceneFailure,
@@ -13,7 +12,6 @@ import type { StillFailure } from "./still.ts";
 export { comesUpAfter, showsAt } from "./cursor.ts";
 export { layerWith, type LayerChanges } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
-export { DIFF_THRESHOLD, SHEET_GAP, diffPixels, diffPicture, markRect, sheetSize } from "./look.ts";
 export {
   DIFF_THRESHOLD,
   diffPixels,
@@ -200,6 +198,8 @@ export interface LookedCell {
   readonly texts: readonly LookLayerTexts[];
   /** It is one color or a smooth gradient, with nothing on it. */
   readonly flat?: boolean;
+  /** Something looked wrong with it, and nobody looked again whether that stays. */
+  readonly unsettled?: boolean;
   /** The share of its pixels that differ from the moment before it in the look. */
   readonly changed?: number;
 }

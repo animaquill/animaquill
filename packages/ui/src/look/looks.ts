@@ -1,7 +1,36 @@
-import { buildRenderPlan, type ProjectState, type RenderPlan, onlyClip, type ProjectProblem, withId } from "@animaquill/core";
+import {
+  buildRenderPlan,
+  type ProjectState,
+  type RenderPlan,
+  onlyClip,
+  type ProjectProblem,
+  withId,
+  sceneSourceOf,
+} from "@animaquill/core";
 import type { ChatImageStore } from "@animaquill/host";
-import { StillFailed, type FullPicture, type LookResult, type LookSpec, type StillFailure, type LookedCell, type SceneStatus } from "@animaquill/render";
-import { LOOK_SIDES, type LookAnswer, type LookFailure, type LookRequest, type LookSize, type LookedShot, type LookedMoment, type NotRun, type RanObject, type RanProblem, type RunRequest, type SceneToRun } from "@animaquill/tools";
+import {
+  StillFailed,
+  type FullPicture,
+  type LookResult,
+  type LookSpec,
+  type StillFailure,
+  type LookedCell,
+  type SceneStatus,
+} from "@animaquill/render";
+import {
+  LOOK_SIDES,
+  type LookAnswer,
+  type LookFailure,
+  type LookRequest,
+  type LookSize,
+  type LookedShot,
+  type LookedMoment,
+  type NotRun,
+  type RanObject,
+  type RanProblem,
+  type RunRequest,
+  type SceneToRun,
+} from "@animaquill/tools";
 import { Emitter } from "../workbench/emitter.ts";
 import type { SceneEars } from "../export/compositor.ts";
 import { isOnlyNote, sceneProblem } from "../problems/list.ts";
@@ -123,6 +152,7 @@ function failureOf(error: unknown): LookFailure {
         reason: "scene",
         layer: failure.layer,
         state: failure.status.state,
+        ...(failure.status.reason !== undefined && { why: failure.status.reason }),
         ...(failure.status.message !== undefined && { message: failure.status.message }),
         ...(failure.status.skipped && { skipped: true as const }),
       };
@@ -137,15 +167,16 @@ const PASSING = new Set(["capture-timeout", "content-timeout", "slow-work"]);
 /** What the scenes of a compositor say while it works, each thing once. */
 class Heard implements SceneEars {
   readonly #plan: RenderPlan;
-  readonly #timeline: string;
   readonly #tell: FrameLooksOptions["heard"];
+  /** Nothing else runs now, so what stops does so because of itself. */
+  readonly #isAlone: boolean;
   readonly #problems = new Map<string, RanProblem>();
   readonly #ran = new Set<string>();
 
-  constructor(plan: RenderPlan, timeline: string, tell: FrameLooksOptions["heard"]) {
+  constructor(plan: RenderPlan, tell: FrameLooksOptions["heard"], isAlone: boolean) {
     this.#plan = plan;
-    this.#timeline = timeline;
     this.#tell = tell;
+    this.#isAlone = isAlone;
   }
 
   get problems(): readonly RanProblem[] {
@@ -156,7 +187,7 @@ class Heard implements SceneEars {
     return this.#ran.size;
   }
 
-  #sceneOf(id: string) {
+  sceneOf(id: string) {
     const layer = this.#plan.layers.find((each) => each.id === id);
     return layer?.source.kind === "scene" ? { layer, source: layer.source } : undefined;
   }
@@ -167,7 +198,7 @@ class Heard implements SceneEars {
   }
 
   problem: SceneEars["problem"] = (id, revision, problem) => {
-    const shown = this.#sceneOf(id);
+    const shown = this.sceneOf(id);
     if (!shown || shown.source.revision !== revision || PASSING.has(problem.code ?? "")) return;
     if (isOnlyNote(problem)) return;
     const { layer, source } = shown;
@@ -183,32 +214,59 @@ class Heard implements SceneEars {
   };
 
   status: SceneEars["status"] = (id, status) => {
-    const shown = this.#sceneOf(id);
+    const shown = this.sceneOf(id);
     if (!shown || (status.state !== "ready" && status.state !== "stopped")) return;
     const { source } = shown;
     this.#ran.add(source.scene);
-    this.#tell?.(source.scene, source.revision);
-    if (status.state === "stopped") this.#add(this.#stopped(id, status), undefined);
+    if (status.state === "ready") {
+      this.#tell?.(source.scene, source.revision);
+      return;
+    }
+    const { problem, seconds } = this.#stopped(shown, status);
+    this.#add(problem, seconds);
+    // One that hangs takes those next to it along, and they are not to blame for good.
+    if (this.#isAlone) this.#tell?.(source.scene, source.revision, problem);
   };
 
-  /** It stopped for good: the preview says so itself where the clip shows there. */
-  #stopped(clip: string, { state, reason, message }: SceneStatus): ProjectProblem {
-    return withId({
-      source: "runtime",
-      severity: "error",
-      code: "scene-stopped",
-      params: { state, ...(reason !== undefined && { reason }) },
-      subject: { kind: "clip", id: clip, timeline: this.#timeline },
-      ...(message !== undefined && { detail: message }),
-    });
+  /** It stopped for good: which code, why, and on its way to which moment. */
+  #stopped(
+    { layer, source }: NonNullable<ReturnType<Heard["sceneOf"]>>,
+    { state, reason, message, target }: SceneStatus,
+  ): RanProblem {
+    const { num, den } = this.#plan.scenes.fps;
+    const at = target === undefined ? undefined : layer.start - layer.offset + (target * den) / num;
+    return {
+      problem: withId({
+        source: "runtime",
+        severity: "error",
+        code: "scene-stopped",
+        params: { state, ...(reason !== undefined && { reason }) },
+        subject: { kind: "scene", id: source.scene },
+        file: source.entry,
+        ...(message !== undefined && { detail: message }),
+      }),
+      ...(at !== undefined && at >= layer.start && { seconds: Math.round(at * 1000) / 1000 }),
+    };
   }
 }
 
-const momentOf = ({ texts, flat, changed }: LookedCell): LookedMoment => ({
+const momentOf = ({ texts, flat, changed, unsettled }: LookedCell): LookedMoment => ({
   texts,
   ...(flat === true && { flat: true }),
+  ...(unsettled === true && { unsettled: true }),
   ...(typeof changed === "number" && { changed }),
 });
+
+/** Whether what became of a scene can be the doing of one that ran next to it and hung. */
+const maybeCrowded = (ran: RanObject | undefined): boolean => {
+  if (!ran || ran.ran || ran.why.reason !== "failed") return false;
+  const { failure } = ran.why;
+  return (
+    failure.reason === "compositor" ||
+    failure.reason === "scene-frame" ||
+    (failure.reason === "scene" && (failure.why === "silent" || failure.why === "stuck"))
+  );
+};
 
 /** So many scenes run at a time, each in a compositor of its own. */
 const AT_ONCE = 3;
@@ -248,6 +306,8 @@ export class FrameLooks {
   /** One look at a time: the next waits for the one before. */
   #queue: Promise<unknown> = Promise.resolve();
   #notified = false;
+  /** Scenes that stopped next to others, by revision: the next check runs each by itself. */
+  readonly #suspects = new Set<string>();
 
   constructor(options: FrameLooksOptions) {
     this.#options = options;
@@ -374,7 +434,7 @@ export class FrameLooks {
     const plan = sheet
       ? lookPlan(now, sheet.cell, undefined, true)
       : lookPlan(now, side, request.region);
-    const heard = new Heard(plan, request.timeline, this.#options.heard);
+    const heard = new Heard(plan, this.#options.heard, false);
     // The plan as it was, at the same size and from the same place, to compare pixel by pixel.
     const before = was && { ...was, width: plan.width, height: plan.height, camera: plan.camera };
     // One picture for each moment, or for as many as go on a sheet; how many come before each.
@@ -497,8 +557,9 @@ export class FrameLooks {
 
   /**
    * Runs scenes in the background for a check, each by itself in a compositor of its own, at its
-   * first frame, in the middle and at its last one, and has the sounds made. There is only so much
-   * time for it, waiting for people included: what did not run in it says so.
+   * first frame, in the middle and at its last one, and has the sounds made. A few run at a time;
+   * what stopped then runs once more with nothing next to it, since one that hangs stops all. There
+   * is only so much time for it, waiting for people included: what did not run in it says so.
    */
   run(request: RunRequest, signal?: AbortSignal): Promise<readonly RanObject[]> {
     const late = AbortSignal.timeout(request.within * 1000);
@@ -542,27 +603,59 @@ export class FrameLooks {
   ): Promise<readonly RanObject[]> {
     const { scenes } = request;
     const results = Array.from<RanObject | undefined>({ length: scenes.length });
+    const keyOf = ({ scene }: SceneToRun) =>
+      `${scene}\n${sceneSourceOf(request.state, scene)?.revision}`;
     let why: NotRun | undefined;
-    let next = 0;
     let done = 0;
     this.#notified = true;
+    const runOne = async (index: number, isAlone: boolean): Promise<void> => {
+      try {
+        await this.#free(over);
+      } catch {
+        why ??= this.#notRun(signal);
+        return;
+      }
+      this.#set({ kind: "rendering", done: Math.min(done, scenes.length), total: scenes.length });
+      const scene = scenes[index] as SceneToRun;
+      results[index] = await this.#runScene(request, scene, over, signal, isAlone);
+      done += 1;
+    };
+    const alone = scenes.flatMap((scene, index) =>
+      this.#suspects.has(keyOf(scene)) ? [index] : [],
+    );
+    const together = scenes.flatMap((_, index) => (alone.includes(index) ? [] : [index]));
     const work = async () => {
-      while (next < scenes.length && !why) {
-        const index = next;
-        next += 1;
-        try {
-          await this.#free(over);
-        } catch {
-          why ??= this.#notRun(signal);
-          return;
-        }
-        this.#set({ kind: "rendering", done, total: scenes.length });
-        results[index] = await this.#runScene(request, scenes[index] as SceneToRun, over, signal);
-        done += 1;
+      for (let index = together.shift(); index !== undefined; index = together.shift()) {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the one before may set it
+        if (why) return;
+        await runOne(index, scenes.length === 1);
       }
     };
     try {
       await Promise.all(Array.from({ length: Math.min(AT_ONCE, scenes.length) }, work));
+      if (scenes.length > 1) {
+        for (const [index, ran] of results.entries()) {
+          if (!maybeCrowded(ran)) continue;
+          this.#suspects.add(keyOf(scenes[index] as SceneToRun));
+          results[index] = undefined;
+          alone.push(index);
+        }
+      }
+      for (const index of alone) {
+        const scene = scenes[index] as SceneToRun;
+        if (!why) await runOne(index, true);
+        const ran = results[index];
+        const isLate = !ran || (!ran.ran && ran.why.reason === "time");
+        if (!isLate) this.#suspects.delete(keyOf(scene));
+        else if (!signal?.aborted)
+          results[index] = {
+            kind: "scene",
+            id: scene.scene,
+            problems: [],
+            ran: false,
+            why: { ...this.#notRun(signal), reason: "time", crowded: true },
+          };
+      }
       return scenes.map(
         ({ scene }, index) =>
           results[index] ?? {
@@ -583,11 +676,12 @@ export class FrameLooks {
     { scene, timeline, clip, moments }: SceneToRun,
     over: AbortSignal,
     signal: AbortSignal | undefined,
+    isAlone: boolean,
   ): Promise<RanObject> {
     const full = buildRenderPlan(state, timeline);
     const plan = full && lookPlan(onlyClip(full, clip), RUN_SIDE);
     const what = { kind: "scene" as const, id: scene };
-    const heard = plan && new Heard(plan, timeline, this.#options.heard);
+    const heard = plan && new Heard(plan, this.#options.heard, isAlone);
     const layer = plan?.layers[0];
     if (!plan || !heard || layer?.source.kind !== "scene") {
       const failure = { reason: "failed" as const, message: "No such clip" };

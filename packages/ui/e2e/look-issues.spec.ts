@@ -15,10 +15,13 @@ import {
   GOOD_PLAIN,
   GOOD_SKY,
   GOOD_SKY_PORTRAIT,
+  GOOD_TRICKS,
   KIT_FILES,
   SKY_FILES,
+  T,
+  doc,
 } from "./look-samples.ts";
-import { canCapture, importFolder, projectFolder } from "./scene-support.ts";
+import { canCapture, importFolder, projectFolder, type SceneClip } from "./scene-support.ts";
 import { dirOf, sceneBothThemes } from "./shots-support.ts";
 import { content, expect, showTab, test } from "./support.ts";
 
@@ -93,6 +96,10 @@ async function talk(page: Page, steps: readonly Step[], timeout = 120_000): Prom
 }
 
 interface Film {
+  /** What else their `scene.json` says. */
+  readonly manifests?: Parameters<typeof projectFolder>[3];
+  /** Where they are, one after the other without it. */
+  readonly clips?: readonly SceneClip[];
   readonly scenes: Readonly<Record<string, string>>;
   readonly files?: Readonly<Record<string, string>>;
   /** How long each scene is on, in seconds. */
@@ -101,12 +108,21 @@ interface Film {
 }
 
 /** Opens a film of scenes one after the other, with a model to talk to. */
-async function open(page: Page, { scenes, files = {}, each = 5, upright }: Film): Promise<void> {
+async function open(
+  page: Page,
+  { scenes, files = {}, each = 5, upright, clips, manifests }: Film,
+): Promise<void> {
   const names = Object.keys(scenes);
   const folder = projectFolder(
     Object.fromEntries(names.map((name) => [name, { "index.html": scenes[name] as string }])),
-    names.map((scene, index) => ({ scene, start: String(index * each), duration: String(each) })),
+    clips ??
+      names.map((scene, index) => ({
+        scene,
+        start: String(index * each),
+        duration: String(each),
+      })),
     upright ? { id: "portrait", name: "竖屏", width: 1080, height: 1920, fps: "30" } : undefined,
+    manifests,
   );
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, name)), { recursive: true });
@@ -133,10 +149,22 @@ function wrongIn(text: string): string[] {
   return found;
 }
 
+/** Some of a set of scenes: a check runs so many in its time. */
+const part = (from: number, to: number) =>
+  Object.fromEntries(Object.entries(GOOD_TRICKS).slice(from, to));
+
 const FILMS: Readonly<Record<string, Film>> = {
   plain: { scenes: GOOD_PLAIN },
   sky: { scenes: GOOD_SKY, files: SKY_FILES },
   "sky upright": { scenes: GOOD_SKY_PORTRAIT, files: SKY_FILES, upright: true },
+  "tricks, 1": { scenes: part(0, 8) },
+  "tricks, 2": { scenes: part(8, 16) },
+  "tricks, 3": {
+    scenes: part(16, 24),
+    manifests: {
+      still: { params: [{ id: "title", name: "标题", type: "text", default: "静态的标题" }] },
+    },
+  },
   kit: { scenes: GOOD_KIT, files: KIT_FILES },
 };
 
@@ -336,4 +364,129 @@ test("movement is one picture with where things are at each frame, and long over
   await sceneBothThemes(page, "motion", SHOTS, async () => {
     await rows.first().scrollIntoViewIfNeeded();
   });
+});
+
+test("tells of text that never shows: outside of the picture, and behind a canvas", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const covered = doc(
+    `<h1 style="position:absolute;left:200px;top:400px;margin:0;font-size:96px;z-index:10">被画布盖住的标题</h1><canvas id="c" width="1920" height="1080" style="position:absolute;left:0;top:0"></canvas><script>const g=document.getElementById("c").getContext("2d");aq.frame(()=>{const s=g.createLinearGradient(0,0,0,1080);s.addColorStop(0,"#203050");s.addColorStop(1,"#101828");g.fillStyle=s;g.fillRect(0,0,1920,1080);});</script>`,
+  );
+  const outside = doc(
+    `<h1 style="position:absolute;left:2100px;top:400px;font-size:96px">整个在画外的标题</h1><p style="position:absolute;left:200px;top:200px;font-size:60px">小标题</p>`,
+  );
+  await open(page, { scenes: { covered, outside } });
+  const [first = "", second = "", check = ""] = await talk(page, [
+    { name: "aq_render_frames", input: { times: ["2"] } },
+    { name: "aq_render_frames", input: { times: ["7"] } },
+    { name: "aq_check_run", input: { run: "all" } },
+  ]);
+  expect(wrongIn(first)).toEqual([
+    expect.stringMatching(/^- t=2 text "被画布盖住的标题".* a canvas lies over it/),
+  ]);
+  expect(wrongIn(second)).toEqual([
+    expect.stringMatching(/^- t=7 text "整个在画外的标题".* past the right edge of the picture/),
+  ]);
+  expect(check).toMatch(/^W text-behind-canvas clip0/m);
+  expect(check).toMatch(/^W text-outside clip1/m);
+  expect(check).not.toContain("nothing-moves");
+  await showTab(page, "problems");
+  const list = content(page, "problems");
+  await expect(list.getByText(/“被画布盖住的标题”被 canvas 盖住了/)).toBeVisible();
+  await expect(list.getByText(/“整个在画外的标题”从头到尾都在画面右边外面/)).toBeVisible();
+  mkdirSync(dirOf(SHOTS), { recursive: true });
+  await page.screenshot({ path: `${dirOf(SHOTS)}/never-shows.png` });
+});
+
+test("judges a title by what is behind it, and forgets what was wrong once that is mended", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const base = (color: string) => doc("", `body{background:${color}}`);
+  const title = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:transparent;font-family:sans-serif"><h2 style="position:absolute;left:200px;top:400px;font-size:80px;color:#14213d">深色的标题文字</h2></body></html>`;
+  await open(page, {
+    scenes: { base: base("#101828"), title },
+    clips: [
+      { scene: "base", start: "0", duration: "5" },
+      { scene: "title", start: "0", duration: "5", above: true },
+    ],
+  });
+  const path = "scenes/base/index.html";
+  const [dark = "", known = "", , , mended = "", check = "", all = ""] = await talk(page, [
+    { name: "aq_render_frames", input: { times: ["2"] } },
+    { name: "aq_check_run", input: { run: "none" } },
+    { name: "aq_file_read", input: { path } },
+    { name: "aq_file_write", input: { path, text: base("#f4f1ea") } },
+    { name: "aq_render_frames", input: { times: ["2"] } },
+    { name: "aq_check_run", input: {} },
+    { name: "aq_check_run", input: { run: "all" } },
+  ]);
+  expect(dark).toMatch(/^- t=2 text "深色的标题文字".* has contrast 1\.\d/m);
+  expect(known).toContain("text-contrast");
+  expect(mended).toContain("picture issues: none");
+  expect(check).not.toContain("text-contrast");
+  // By itself the title is on black, which says nothing of how it is on the light picture.
+  expect(all).toContain("ran 2 scenes");
+  expect(all).not.toContain("text-contrast");
+});
+
+test("the card calls nothing fine that did not run", async ({ page, problems }) => {
+  test.setTimeout(240_000);
+  const fine = doc(T("正常"));
+  await open(page, { scenes: { a: fine, b: fine } });
+  const write = (id: string, html: string): Step[] => [
+    { name: "aq_file_read", input: { path: `scenes/${id}/index.html` } },
+    { name: "aq_file_write", input: { path: `scenes/${id}/index.html`, text: html } },
+  ];
+  const card = chat(page).getByTestId("chat-card-problems").last();
+  const broken = `${T("改过的乙")}<script>drawEye()</script>`;
+  // Two scenes changed, and the frame has only one of them.
+  await talk(page, [
+    ...write("a", doc(T("改过的甲"))),
+    ...write("b", doc(broken)),
+    { name: "aq_render_frames", input: { times: ["2"] } },
+  ]);
+  await expect(card).toContainText("改过的代码还没运行");
+  await expect(card).not.toHaveAttribute("data-good", "true");
+  await sceneBothThemes(page, "card-not-run", SHOTS, async () => {
+    await card.scrollIntoViewIfNeeded();
+  });
+  // Problems known without running anything, or the format alone, are not the whole of it.
+  for (const input of [{ run: "none" }, { checks: ["format"] }]) {
+    await talk(page, [
+      ...write("b", doc(`${broken}<!-- ${JSON.stringify(input).length} -->`)),
+      { name: "aq_check_run", input },
+    ]);
+    await expect(card).toContainText("改过的代码还没运行");
+    await expect(card).not.toHaveAttribute("data-good", "true");
+  }
+  expected(problems);
+});
+
+test("a scene that hangs is told by name, and those next to it are not blamed", async ({
+  page,
+  problems,
+}) => {
+  test.setTimeout(300_000);
+  const hangs = doc(`${T("死循环")}<script>aq.frame((t)=>{ if(t>1) while(true){} });</script>`);
+  await open(page, {
+    scenes: { fine: doc(T("正常场景")), other: doc(T("另一个正常场景")), hangs },
+  });
+  const [first = "", second = ""] = await talk(
+    page,
+    [
+      { name: "aq_check_run", input: { run: "all" } },
+      // What the first had no time left for.
+      { name: "aq_check_run", input: { run: "all" } },
+    ],
+    240_000,
+  );
+  for (const text of [first, second]) {
+    expect(text).not.toMatch(/not run: scene (fine|other): it stopped:/);
+  }
+  const all = `${first}\n${second}`;
+  expect(all).toMatch(/not run: scene hangs: it stopped: .*a loop that never ends/);
+  expect(all).toMatch(/^E scene-stopped scene hangs .*scenes\/hangs\/index\.html.*never ends/m);
+  problems.splice(0);
 });

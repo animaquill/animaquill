@@ -189,25 +189,31 @@ describe("the problems of a task", () => {
     expect(problemsOfTurn(entries)).toEqual({
       added: 1,
       resolved: 3,
-      check: { state: "checked", problems: 2, notRun: 0, neverRan: 0 },
+      check: { state: "checked", problems: 2, notRun: 0, neverRan: 0, pending: false },
     });
     expect(problemsOfTurn([])).toEqual({ added: 0, resolved: 0, check: { state: "none" } });
   });
 
   const code = edit({ changes: [{ kind: "file", id: "scenes/a/index.html", change: "changed" }] });
   const move = edit({ changes: [{ kind: "clip", id: "c", timeline: "main", change: "changed" }] });
-  const checked = (problems: number, notRun = 0, neverRan = 0) =>
+  const checked = (problems: number, notRun = 0, neverRan = 0, unrun: string[] = []) =>
     edit(
       {
         problems: Array.from({ length: problems }, (_, index) => ({ id: `p${index}` })),
         ran: { scenes: 1, sounds: 0, moments: 3 },
         notRun,
         neverRan,
+        unrun,
       },
       "aq_check_run",
     );
-  const looked = (found: number, ok = true) =>
-    edit({ look: { found: Array.from({ length: found }, () => ({})) } }, "aq_render_frames", ok);
+  const looked = (found: number, ok = true, extra: object = { unrun: [] }) =>
+    edit(
+      { look: { found: Array.from({ length: found }, () => ({})), ...extra } },
+      "aq_render_frames",
+      ok,
+    );
+  const PATH = "scenes/a/index.html";
   const words = (...entries: ChatEntry[]) => checkWords(problemsOfTurn(entries).check);
 
   it("says that all is well only of what ran after the last change", () => {
@@ -223,6 +229,46 @@ describe("the problems of a task", () => {
     expect(words(code, checked(0, 2))).toMatchObject({ key: "checkedNotRun", good: false });
     expect(words(code, checked(1, 2))).toMatchObject({ key: "checkedPartly", good: false });
     expect(words(code, checked(0, 0, 3))).toMatchObject({ key: "checkedNeverRan", good: true });
+  });
+
+  it("does not call code fine that a check or a look did not run", () => {
+    const other = edit({
+      changes: [{ kind: "file", id: "scenes/b/index.html", change: "changed" }],
+    });
+    // Of two changed scenes the look had one on its frames, or none.
+    expect(words(code, other, looked(0, true, { unrun: ["scenes/b/index.html"] }))).toEqual({
+      key: "notRun",
+      good: false,
+    });
+    expect(words(code, looked(0, true, { unrun: [PATH] }))).toMatchObject({ key: "notRun" });
+    expect(words(code, looked(2, true, { unrun: [PATH] }))).toMatchObject({ key: "lookedNotYet" });
+    // Files of earlier tasks are not what this card is about.
+    expect(words(code, looked(0, true, { unrun: ["scenes/z/index.html"] }))).toMatchObject({
+      key: "lookedNone",
+    });
+    // A part of the picture is not measured: the code ran, and that is all.
+    const region = { x: 0, y: 0, width: 9, height: 9 };
+    expect(words(code, looked(0, true, { unrun: [], region }))).toEqual({
+      key: "ran",
+      good: false,
+    });
+    expect(words(move, looked(0, true, { unrun: [], region }))).toBeUndefined();
+    // `run: "none"`, with and without other problems.
+    expect(words(code, checked(0, 0, 1, [PATH]))).toEqual({ key: "notRun", good: false });
+    expect(words(code, checked(1, 0, 1, [PATH]))).toMatchObject({
+      key: "checkedNotYet",
+      good: false,
+    });
+    // The format alone, and problems of one kind only.
+    expect(words(code, edit({ problems: [], subjects: [] }, "aq_check_run"))).toMatchObject({
+      key: "notRun",
+    });
+    const some = { problems: [], total: 3, ran: { scenes: 1 }, unrun: [] };
+    expect(words(code, edit(some, "aq_check_run"))).toEqual({
+      key: "checked",
+      values: { count: 3 },
+      good: false,
+    });
   });
 
   it("takes what a look found over a check that did not", () => {

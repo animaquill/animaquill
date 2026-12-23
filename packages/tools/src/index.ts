@@ -74,6 +74,7 @@ export {
 } from "./tools/listen.ts";
 export type {
   FoundProblem,
+  SeenMoment,
   Heard,
   JsonSchema,
   ListenAnswer,

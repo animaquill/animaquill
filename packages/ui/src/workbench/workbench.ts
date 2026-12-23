@@ -1,4 +1,29 @@
-import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem } from "@animaquill/core";
+import {
+  clipOffset,
+  clipStart,
+  entryOf,
+  INSTRUCTIONS_FILE,
+  INSTRUCTIONS_START,
+  ProjectStore,
+  aiTask,
+  buildRenderPlan,
+  clipEnd,
+  sceneSourceOf,
+  startingFiles,
+  withId,
+  type ClipState,
+  type ObjectRef,
+  type OperationCall,
+  type Origin,
+  type ProjectState,
+  type UndoResult,
+  placeOfNote,
+  madeSoundsOf,
+  revisionOfFiles,
+  soundFilesOf,
+  type ProblemSet,
+  type ProjectProblem,
+} from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
   memoryChatImages,
@@ -624,7 +649,7 @@ export class Workbench {
       ranNow: (object, state) => this.#ranNow(object, state),
       scenesOff: (state) => this.#scenesOff(state),
       checkedNow: (object, state) => this.#checkedNow(object, state),
-      found: (problems) => this.problems.noteFound(problems),
+      found: (problems, seen) => this.problems.noteFound(problems, seen),
       problemInputs: () => ({
         describe: (clip) => this.keyframes.describe(clip),
         registered: (revision) => this.registrations.problemsOf(revision),
@@ -1919,7 +1944,7 @@ export class Workbench {
         ranNow: (object, state) => this.#ranNow(object, state),
         scenesOff: (state) => this.#scenesOff(state),
         checkedNow: (object, state) => this.#checkedNow(object, state),
-        found: (problems) => this.problems.noteFound(problems),
+        found: (problems, seen) => this.problems.noteFound(problems, seen),
         problemInputs: () => ({
           describe: (clip) => this.keyframes.describe(clip),
           registered: (revision) => this.registrations.problemsOf(revision),

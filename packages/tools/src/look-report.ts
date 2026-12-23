@@ -1,6 +1,8 @@
 import {
   boxOf,
+  buildRenderPlan,
   entryOf,
+  isShownAt,
   layerMatrix,
   pictureIssues,
   pictureKey,
@@ -23,7 +25,7 @@ import {
 } from "@animaquill/core";
 import { quoted } from "./context.ts";
 import { problemLines } from "./problems-en.ts";
-import type { FoundProblem, LookRequest, LookedMoment, RanProblem } from "./types.ts";
+import type { FoundProblem, LookRequest, LookedMoment, RanProblem, SeenMoment } from "./types.ts";
 
 /**
  * What running code and looking at frames came to, as AI reads it: what the code of the scenes did
@@ -102,6 +104,10 @@ function issueText(issue: PictureIssue): string {
       return `${text} is ${Math.round(issue.size)} units high${issue.more > 0 ? `, ${issue.more} more like it` : ""}: hard to read below 28`;
     case "contrast":
       return `${text} has contrast ${issue.contrast}:1 with what is behind it: hard to see below 3`;
+    case "canvas":
+      return `${text} does not show: a canvas lies over it. Every canvas of a scene is over its HTML, whatever z-index says: draw the text on the canvas, or use <svg> or CSS in place of the canvas, or put the canvas in a scene of its own below`;
+    case "outside":
+      return `${text} never shows: all of it is ${issue.side ? `past the ${issue.side} edge of the picture` : "outside of its clip"} for as long as its clip is on`;
     case "font":
       return `${text} asks for ${issue.fonts.map(quoted).join(", ")}, not in the project nor on this computer: another font shows`;
   }
@@ -113,6 +119,42 @@ export interface PictureFinding {
   readonly problem: ProjectProblem;
   readonly moments: readonly number[];
   readonly holds: FoundProblem["holds"];
+  readonly at: NonNullable<FoundProblem["at"]>;
+}
+
+const clipOf = (state: ProjectState, timeline: string, id: string) =>
+  entryOf(entryOf(state.timelines, timeline)?.clips ?? {}, id);
+
+function revisionOf(state: ProjectState, timeline: string, id: string): string | undefined {
+  const source = clipOf(state, timeline, id)?.source as { readonly scene?: string } | undefined;
+  return source?.scene === undefined ? undefined : sceneSourceOf(state, source.scene)?.revision;
+}
+
+/** The plans of the project as it is, which every problem that is about a whole picture asks for. */
+const plans = new WeakMap<ProjectState, Map<string, RenderPlan | undefined>>();
+
+/** All that is on the picture of a moment, back to front, as text to compare. */
+function pictureOf(state: ProjectState, timeline: string, seconds: number): string {
+  const known = plans.get(state) ?? new Map<string, RenderPlan | undefined>();
+  plans.set(state, known);
+  if (!known.has(timeline)) known.set(timeline, buildRenderPlan(state, timeline));
+  const shown = (known.get(timeline)?.layers ?? []).filter((layer) => isShownAt(layer, seconds));
+  return JSON.stringify(
+    shown.map(({ id }) => [id, clipOf(state, timeline, id), revisionOf(state, timeline, id)]),
+  );
+}
+
+/** Whether what is on the picture of a moment, and its shape, are what they were. */
+function pictureHolds(
+  state: ProjectState,
+  timeline: string,
+  seconds: number,
+): FoundProblem["holds"] {
+  const formats = JSON.stringify(state.manifest.formats);
+  const was = pictureOf(state, timeline, seconds);
+  return (now) =>
+    now === state ||
+    (JSON.stringify(now.manifest.formats) === formats && pictureOf(now, timeline, seconds) === was);
 }
 
 /** Whether the scene and the clip of a layer, and the shape of the picture, are what they were. */
@@ -121,23 +163,18 @@ function holdsFor(
   timeline: string,
   layers: readonly string[],
 ): FoundProblem["holds"] {
-  const clipOf = (now: ProjectState, id: string) =>
-    entryOf(entryOf(now.timelines, timeline)?.clips ?? {}, id);
-  const revisionOf = (now: ProjectState, id: string) => {
-    const source = clipOf(now, id)?.source as { readonly scene?: string } | undefined;
-    return source?.scene === undefined ? undefined : sceneSourceOf(now, source.scene)?.revision;
-  };
   const were = layers.map((id) => ({
     id,
-    clip: JSON.stringify(clipOf(state, id)),
-    revision: revisionOf(state, id),
+    clip: JSON.stringify(clipOf(state, timeline, id)),
+    revision: revisionOf(state, timeline, id),
   }));
   const formats = JSON.stringify(state.manifest.formats);
   return (now) =>
     JSON.stringify(now.manifest.formats) === formats &&
     were.every(
       ({ id, clip, revision }) =>
-        JSON.stringify(clipOf(now, id)) === clip && revisionOf(now, id) === revision,
+        JSON.stringify(clipOf(now, timeline, id)) === clip &&
+        revisionOf(now, timeline, id) === revision,
     );
 }
 
@@ -151,7 +188,7 @@ function emptyStart(
   plan: RenderPlan,
   seconds: number,
   moment: LookedMoment,
-): Omit<PictureFinding, "moments"> | undefined {
+): Omit<PictureFinding, "moments" | "at"> | undefined {
   if (moment.flat !== true || seconds > FIRST_FRAME) return undefined;
   const shown = plan.layers.filter(
     (layer) => layer.source.kind !== "color" && layer.start <= seconds && layer.end > seconds,
@@ -169,11 +206,7 @@ function emptyStart(
   return {
     words: "the picture is one flat color or gradient: nothing on it yet",
     problem,
-    holds: holdsFor(
-      state,
-      timeline,
-      shown.map(({ id }) => id),
-    ),
+    holds: pictureHolds(state, timeline, seconds),
   };
 }
 
@@ -184,12 +217,13 @@ function emptyStart(
 export function pictureFindings(
   state: ProjectState,
   timeline: string,
+  format: string,
   plan: RenderPlan,
   moments: readonly { readonly seconds: number; readonly seen: LookedMoment }[],
   check: NonNullable<LookRequest["check"]>,
 ): readonly PictureFinding[] {
-  const found = new Map<string, PictureFinding>();
-  const add = (each: Omit<PictureFinding, "moments">, seconds: number) => {
+  const found = new Map<string, Omit<PictureFinding, "at">>();
+  const add = (each: Omit<PictureFinding, "moments" | "at">, seconds: number) => {
     const key = pictureKey(each.problem);
     const known = found.get(key);
     found.set(key, { ...(known ?? each), moments: [...(known?.moments ?? []), seconds] });
@@ -205,14 +239,43 @@ export function pictureFindings(
         {
           words: issueText(issue),
           problem: pictureProblem(issue, timeline, scene),
-          holds: holdsFor(state, timeline, layers),
+          // Letters stand out from whatever is behind them, which any clip can change.
+          holds:
+            issue.kind === "contrast"
+              ? pictureHolds(state, timeline, seconds)
+              : holdsFor(state, timeline, layers),
         },
         seconds,
       );
     }
   }
-  return [...found.values()];
+  return [...found.values()].map((each) => ({
+    ...each,
+    at: { format, moments: each.moments },
+  }));
 }
+
+/** The moments a look measured, as what was found at them before is over now, or found again. */
+export const seenMoments = (
+  timeline: string,
+  format: string,
+  plan: RenderPlan,
+  moments: readonly { readonly seconds: number; readonly seen: LookedMoment }[],
+  except?: (seconds: number) => readonly string[],
+): readonly SeenMoment[] =>
+  moments.flatMap(({ seconds, seen }) => {
+    if (seen.unsettled) return [];
+    const codes = except?.(seconds) ?? [];
+    return [
+      {
+        timeline,
+        format,
+        seconds,
+        clips: plan.layers.filter((layer) => isShownAt(layer, seconds)).map(({ id }) => id),
+        ...(codes.length > 0 && { except: codes }),
+      },
+    ];
+  });
 
 /** At most this many things wrong with a picture are told: more are the same mistake again. */
 const MOST_FINDINGS = 12;

@@ -195,6 +195,8 @@ export type CheckOfTurn =
   | { readonly state: "none" }
   /** Code changed and did not run since. */
   | { readonly state: "not-run" }
+  /** All the code that changed ran without an error, for frames nobody measured, as a part of one. */
+  | { readonly state: "ran" }
   /** Something else changed after the last check. */
   | { readonly state: "changed-since" }
   /** `aq_check_run` ran after the last change. */
@@ -204,9 +206,11 @@ export type CheckOfTurn =
       /** How many scenes and sounds it was to run and did not, and how many others never ran here. */
       readonly notRun: number;
       readonly neverRan: number;
+      /** Some of what did not run is code this task changed. */
+      readonly pending: boolean;
     }
-  /** Only frames were looked at after the last change: the code ran for those. */
-  | { readonly state: "looked"; readonly problems: number };
+  /** Only frames were looked at after the last change; `pending` as above. */
+  | { readonly state: "looked"; readonly problems: number; readonly pending: boolean };
 
 /** How the problems of the project changed with a task, and what its last check found. */
 export interface ProblemsOfTurn {
@@ -217,10 +221,17 @@ export interface ProblemsOfTurn {
 
 const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
+/** Files with code that runs, by their path: those of scenes and sounds, and what they share. */
+const RUNS = /^(scenes|sounds|code)\//;
+
 export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
   let added = 0;
   let resolved = 0;
   let check: CheckOfTurn = { state: "none" };
+  /** The code the task changed that did not run since, as far as its tools told. */
+  let pending: readonly string[] = [];
+  const stillPending = (unrun: unknown) =>
+    Array.isArray(unrun) ? pending.filter((path) => unrun.includes(path)) : pending;
   for (const entry of entries) {
     if (entry.role !== "tool") continue;
     const { data } = entry;
@@ -228,23 +239,29 @@ export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
     const look = isRecord(data?.look) ? data.look : undefined;
     if (look) {
       const found = Array.isArray(look.found) ? look.found.length : undefined;
-      // A comparison with how it was, or a look at a part, says less than the check there may be.
-      if (found !== undefined && (found > 0 || (entry.ok && check.state !== "checked")))
-        check = { state: "looked", problems: found };
+      if (found === undefined) continue;
+      pending = stillPending(look.unrun);
+      const isPending = pending.length > 0;
+      if (found > 0) check = { state: "looked", problems: found, pending: isPending };
+      // A look says less than the check there may be, and nothing of what it did not run or measure.
+      else if (!entry.ok || check.state === "checked" || isPending) continue;
+      else if (!isRecord(look.region)) check = { state: "looked", problems: 0, pending: false };
+      else if (check.state === "not-run") check = { state: "ran" };
       continue;
     }
     if (!entry.ok) continue;
     const problems = data?.problems;
     if (entry.name === "aq_check_run") {
-      if (!Array.isArray(problems)) continue;
-      const ran = isRecord(data?.ran);
-      // One that ran nothing, as those of earlier versions, does not know how changed code does.
-      if (!ran && check.state === "not-run" && problems.length === 0) continue;
+      // One that looked at the format alone, or of a version that ran no code, tells nothing of it.
+      if (!Array.isArray(problems) || (!isRecord(data?.ran) && problems.length === 0)) continue;
+      pending = stillPending(data?.unrun);
       check = {
         state: "checked",
-        problems: problems.length,
+        // All there are, where the call asked for some of them only.
+        problems: typeof data?.total === "number" ? data.total : problems.length,
         notRun: count(data?.notRun),
         neverRan: count(data?.neverRan),
+        pending: pending.length > 0,
       };
       continue;
     }
@@ -254,9 +271,15 @@ export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
     }
     const changes = Array.isArray(data?.changes) && data.dryRun !== true ? data.changes : [];
     if (changes.length === 0) continue;
-    if (changes.some((change) => isRecord(change) && change.kind === "file"))
+    const code = changes.flatMap((change) =>
+      isRecord(change) && change.kind === "file" && RUNS.test(String(change.id))
+        ? [String(change.id)]
+        : [],
+    );
+    if (code.length > 0) {
+      pending = [...new Set([...pending, ...code])];
       check = { state: "not-run" };
-    else if (check.state === "checked" || check.state === "looked")
+    } else if (check.state === "checked" || check.state === "looked" || check.state === "ran")
       check = { state: "changed-since" };
   }
   return { added, resolved, check };
@@ -276,18 +299,27 @@ export function checkWords(check: CheckOfTurn):
       return undefined;
     case "not-run":
       return { key: "notRun", good: false };
+    case "ran":
+      return { key: "ran", good: false };
     case "changed-since":
       return { key: "changedSince", good: false };
     case "looked":
-      return check.problems > 0
-        ? { key: "lookedFound", values: { count: check.problems }, good: false }
-        : { key: "lookedNone", good: true };
+      if (check.problems === 0)
+        return check.pending ? { key: "notRun", good: false } : { key: "lookedNone", good: true };
+      return {
+        key: check.pending ? "lookedNotYet" : "lookedFound",
+        values: { count: check.problems },
+        good: false,
+      };
     case "checked": {
-      const { problems, notRun, neverRan } = check;
+      const { problems, notRun, neverRan, pending } = check;
       if (problems > 0 && notRun > 0)
         return { key: "checkedPartly", values: { count: problems, notRun }, good: false };
+      if (problems > 0 && pending)
+        return { key: "checkedNotYet", values: { count: problems }, good: false };
       if (problems > 0) return { key: "checked", values: { count: problems }, good: false };
       if (notRun > 0) return { key: "checkedNotRun", values: { count: notRun }, good: false };
+      if (pending) return { key: "notRun", good: false };
       if (neverRan > 0) return { key: "checkedNeverRan", values: { count: neverRan }, good: true };
       return { key: "checkedNone", good: true };
     }

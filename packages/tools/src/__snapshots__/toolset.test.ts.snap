@@ -2,8 +2,7 @@
 
 exports[`results > of aq_check_run read as they did 1`] = `
 "rev <epoch>:0
-0 errors, 12 warnings; format: ok
-sources: project data; scene runtime: not checked here
+0 errors, 12 warnings; code does not run here; format ok
 problems 1-5 of 12:
 W unsupported-audio-property clip_interview "采访" at time.speed: time.speed is not applied by this editor version yet; preview and export ignore it
 W unsupported-draft clip_idea "样片：换个开场": a draft clip still shows and exports in this editor version

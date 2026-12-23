@@ -381,4 +381,66 @@ describe("running code for a check", () => {
       { kind: "sound", ran: false, why: { reason: "sound-failed", message: "time" } },
     ]);
   });
+
+  it("runs what stopped next to others once more by itself, and blames only the one that hangs", async () => {
+    const heard = vi.fn();
+    const checked = vi.fn();
+    let running = 0;
+    let most = 0;
+    const alone: string[] = [];
+    const { looks } = setUp({
+      heard,
+      checked,
+      compositor: (_, plan, _full, ears) => ({
+        look: async (spec) => {
+          const id = plan.layers[0]?.id as string;
+          running += 1;
+          most = Math.max(most, running);
+          await new Promise((done) => setTimeout(done, 5));
+          const isCrowded = running > 1 || most > 1;
+          running -= 1;
+          if (running === 0) most = 0;
+          if (!isCrowded) alone.push(id);
+          if (isCrowded || id === "clip_b") {
+            const status = { state: "stopped", reason: "silent", target: 45 } as const;
+            ears?.status(id, status);
+            throw new StillFailed({ reason: "scene", layer: id, status } as never);
+          }
+          return {
+            image: new Blob(["jpeg"]),
+            width: 1,
+            height: 1,
+            cells: spec.cells.map(() => ({ texts: [] })),
+          };
+        },
+        dispose: () => {},
+      }),
+    });
+    const ask = () =>
+      looks.run({
+        state: withScenes(),
+        scenes: [run("a", 0), run("b", 1)],
+        sounds: [],
+        within: 5,
+        check: {},
+      });
+    const [a, b] = await ask();
+    expect(alone).toEqual(["clip_a", "clip_b"]);
+    expect(a).toMatchObject({ id: "a", ran: true });
+    expect(b).toMatchObject({ id: "b", ran: false, why: { failure: { why: "silent" } } });
+    // Which scene, which file, and why.
+    expect(b?.problems).toMatchObject([
+      {
+        problem: {
+          code: "scene-stopped",
+          params: { reason: "silent" },
+          subject: { kind: "scene", id: "b" },
+          file: "scenes/b/index.html",
+        },
+      },
+    ]);
+    expect(checked.mock.calls.map(([scene]) => scene)).toEqual(["a"]);
+    // The list of problems hears of the one that is to blame, and only that.
+    expect(heard.mock.calls.map(([scene]) => scene)).toEqual(["b"]);
+  });
 });

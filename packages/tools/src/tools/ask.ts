@@ -2,7 +2,14 @@ import { objectKey, type ProblemSeverity, type ProjectProblem } from "@animaquil
 import { Time, compare, parseTime } from "@animaquill/schema";
 import { z } from "zod";
 import { answer, failed } from "../context.ts";
-import { neverRan, runCode, type CodeRun, type Owner, type RunKind } from "../check-code.ts";
+import {
+  neverRan,
+  runCode,
+  unrunFiles,
+  type CodeRun,
+  type Owner,
+  type RunKind,
+} from "../check-code.ts";
 import { foundStretches } from "../look-report.ts";
 import { offsetOf, paged } from "../page.ts";
 import { problemLines } from "../problems-en.ts";
@@ -235,16 +242,18 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
       }
     }
     let listed: readonly ProjectProblem[] = [];
+    let known = 0;
     const missed = ran?.missed ?? [];
     // A command line runs no code and says so once, not of each.
     const runs = host.run !== undefined || host.ranNow !== undefined;
     const unrun = wantsProblems && runs ? neverRan(host, state) : [];
     if (wantsProblems) {
-      const known = host.problems().all();
+      const reported = host.problems().all();
       // A host with a list of its own has them on it by now.
       const own = host.found ? [] : stretches.map(({ problem }) => problem);
       const severities = args.severity && new Set<ProblemSeverity>(args.severity);
-      listed = [...known, ...own].filter(
+      known = reported.length + own.length;
+      listed = [...reported, ...own].filter(
         (problem) =>
           (!severities || severities.has(problem.severity)) &&
           (args.subject === undefined ||
@@ -304,6 +313,9 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
         subjects,
         // For the summary of a turn, which says that all is well only of what ran.
         ...(wantsProblems && {
+          // All there are, whichever of them were asked for.
+          total: known,
+          unrun: unrunFiles(host, state, caller.changedCode),
           ran: { scenes: ran?.scenes ?? 0, sounds: ran?.sounds ?? 0, moments: ran?.moments ?? 0 },
           notRun: missed.length,
           neverRan: unrun.filter(

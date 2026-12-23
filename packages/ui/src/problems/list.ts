@@ -12,7 +12,7 @@ import {
   type RegistrationProblem,
 } from "@animaquill/core";
 import type { SceneProblem } from "@animaquill/scene";
-import type { FoundProblem } from "@animaquill/tools";
+import type { FoundProblem, SeenMoment } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { Emitter } from "../workbench/emitter.ts";
 import { describeProjectProblem, originOf } from "./words.ts";
@@ -86,6 +86,22 @@ interface Said {
   readonly text: string;
   readonly origin: string;
   readonly action?: SaidProblem["action"];
+}
+
+/** Less than a frame: two looks at the same one. */
+const SAME_MOMENT = 0.008;
+
+/** Whether somebody looked again at a problem of a picture at one of the moments it was seen at. */
+function sawAgain(
+  { timeline, format, seconds, clips, except }: SeenMoment,
+  { problem: { subject, code }, at }: FoundProblem,
+  moment: number,
+): boolean {
+  if (format !== at?.format || Math.abs(seconds - moment) > SAME_MOMENT) return false;
+  if (!subject || except?.includes(code)) return false;
+  return subject.kind === "timeline"
+    ? subject.id === timeline
+    : subject.timeline === timeline && clips.includes(subject.id);
 }
 
 const NOTHING: ProblemsSnapshot = { problems: [], errors: 0, warnings: 0, imported: false };
@@ -212,15 +228,28 @@ export class ProblemList {
   /**
    * What running code and looking at frames outside the preview found. It is on the list for as long
    * as it holds: the code it came from is what it was, and so is what the frames show. The same
-   * thing wrong with the same text is one problem, however it was on another frame.
+   * thing wrong with the same text is one problem, however it was on another frame. What was wrong
+   * at a moment of `seen`, which somebody looked at again just now, is over unless `found` has it.
    */
-  noteFound(found: readonly FoundProblem[]): void {
+  noteFound(found: readonly FoundProblem[], seen: readonly SeenMoment[] = []): void {
     const state = this.#options.state();
-    for (const { problem, holds } of found) {
+    for (const [key, each] of this.#found) {
+      if (!each.at) continue;
+      const moments = each.at.moments.filter(
+        (moment) => !seen.some((look) => sawAgain(look, each, moment)),
+      );
+      if (moments.length === 0) this.#found.delete(key);
+      else if (moments.length < each.at.moments.length)
+        this.#found.set(key, { ...each, at: { ...each.at, moments } });
+    }
+    for (const { problem, holds, at } of found) {
       if (state && !holds(state)) continue;
       const key = problem.source === "picture" ? pictureKey(problem) : problem.id;
-      if (!this.#found.has(key) && this.#found.size >= MAX_PROBLEMS) return;
-      this.#found.set(key, { problem, holds });
+      const known = this.#found.get(key);
+      if (!known && this.#found.size >= MAX_PROBLEMS) break;
+      const before = at && known?.at?.format === at.format ? known.at.moments : [];
+      const moments = at && [...new Set([...before, ...at.moments])];
+      this.#found.set(key, { problem, holds, ...(at && moments && { at: { ...at, moments } }) });
     }
     this.#reportFound();
   }

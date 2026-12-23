@@ -3870,12 +3870,12 @@
  },
  {
   "name": "aq_render_frames",
-  "description": "Renders frames of a timeline as the export renders them. The pictures come first in the result, and after them what is on each frame: every clip that shows, back to front, with its id and name, what it shows, its box in world units, the share of the picture it covers, its opacity, how far it goes past the edges of the picture, whether its media is cut to its box, and which small clips overlap; and the text elements of HTML scenes with their text and box. A frame that cannot be rendered whole, as when the file of an asset is not on this computer or a scene does not run, gives an error with the reason, and no picture: a picture is only ever what the export would render.\n\ntimes gives a picture of each moment. range with count is an overview: count frames evenly spread over the range in one picture, each with its time printed on it. region is a part of the picture rendered at the full size of a picture: scenes are laid out again at that resolution, so their text stays sharp, while videos and images are scaled up. annotate draws on the picture a box with the id and name of each clip (true) or of the clips given, red where one goes past an edge. compare gives, for each time, the frame before, the frame now and a picture where the changed pixels are red, with the share of pixels that changed and the box around them: \"task_start\" is the project as this task started, and a revision is the project as an earlier result of this conversation started (its rev line). size small, medium or large is 512, 1024 or 1568 pixels on the longer side; a 1024×576 picture costs about 790 tokens; without size, the size the user set. Each frame is the one the export renders at that moment. A model that cannot see pictures gets the text only. Rendering waits while the user plays or exports, and while the editor page is in the background, as the browser draws nothing then; that wait is part of the call and no failure.",
+  "description": "Renders frames of a timeline as the export renders them, running the code of the scenes on them. The pictures come first. The text after them says what is wrong: errors the code threw, with file and line, and what is measured in the picture: text that overlaps other text, is cut off, off the picture, near its edge, behind a canvas, too small or faint, or in a missing font. After that come the clips on each frame, back to front, with id, name, box in world units, share of the picture, opacity and how far each goes past the edges, and the text elements of HTML scenes with their box. What is not measured, such as text over a drawing or whether it looks good, only the picture shows. A frame that cannot be rendered whole, as when the file of an asset is not on this computer or a scene does not run, gives an error with the reason, and no picture: a picture is only ever what the export would render.\n\ntimes gives a picture of each moment. range with count is an overview: count frames evenly spread over the range, each over its time, up to 12 in a picture. motion is up to 2 seconds frame by frame in one picture, with where each moving element is at each frame and how much of the picture changed. region is a part of the picture rendered at the full size of a picture: scenes are laid out again at that resolution, so their text stays sharp, while videos and images are scaled up. annotate draws on the picture a box with the id and name of each clip (true) or of the clips given, red where one goes past an edge. compare gives, for each time, the frame before, the frame now and a picture where the changed pixels are red, with the share of pixels that changed: \"task_start\" is the project as this task started, and a revision is the project as an earlier result of this conversation started (its rev line). size small, medium or large is 512, 1024 or 1568 pixels on the longer side; a 1024×576 picture costs about 790 tokens; without size, the size the user set. A model that cannot see pictures gets the text only. Rendering waits while the user plays or exports, and while the editor page is in the background, as the browser draws nothing then; that wait is part of the call and no failure.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "times": {
-     "description": "Moments to render, 1 to 8, seconds as strings such as \"12.5\"; each gives a picture. Not with range.",
+     "description": "Moments to render, 1 to 8, seconds as strings such as \"12.5\"; each gives a picture. Not with range or motion.",
      "minItems": 1,
      "maxItems": 8,
      "type": "array",
@@ -3885,7 +3885,7 @@
      }
     },
     "range": {
-     "description": "An overview: {\"from\": \"0\", \"to\": \"30\"}, seconds as strings; count frames evenly spread from from, all in one picture. Not with times, region or compare.",
+     "description": "An overview: {\"from\": \"0\", \"to\": \"30\"}, seconds as strings; count frames evenly spread from from, up to 12 in a picture. Not with times, motion, region or compare.",
      "type": "object",
      "properties": {
       "from": {
@@ -3908,6 +3908,25 @@
      "type": "integer",
      "minimum": 2,
      "maximum": 24
+    },
+    "motion": {
+     "description": "How things move: {\"from\": \"2\", \"to\": \"2.5\"}, at most 2 seconds: every frame of a short stretch, and 12 spread over a longer one, in one picture. Not with times, range, region or compare.",
+     "type": "object",
+     "properties": {
+      "from": {
+       "type": "string",
+       "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+      },
+      "to": {
+       "type": "string",
+       "pattern": "^-?(?:\\d+(?:\\.\\d+)?|\\d+\\/0*[1-9]\\d*)$"
+      }
+     },
+     "required": [
+      "from",
+      "to"
+     ],
+     "additionalProperties": false
     },
     "timeline": {
      "description": "Timeline id, as aq_project_status lists it. Without it, the first timeline of the project.",
@@ -3972,6 +3991,15 @@
     "compare": {
      "description": "\"task_start\", or a revision such as \"k3x9:42\" from the rev line of an earlier result of this conversation: each time is rendered as the project was then and as it is now, with what differs. At most 4 times.",
      "type": "string"
+    },
+    "safe": {
+     "description": "Which margin text is measured against: \"title\" is 5% on every side, \"douyin\" is what the buttons and words of a Douyin video cover, \"none\" is no margin. Without it, the safe area of the project, or only text that nearly touches an edge.",
+     "type": "string",
+     "enum": [
+      "title",
+      "douyin",
+      "none"
+     ]
     }
    },
    "additionalProperties": false
@@ -4035,12 +4063,12 @@
  },
  {
   "name": "aq_check_run",
-  "description": "Lists the problems of the project: files that do not fit the project format, references to things that are missing, values that do not fit what a scene describes, errors that scene and sound code threw when the editor ran it, and things this editor version does not do yet (they do not appear in the preview or the export). Runtime errors come only from code the editor has run: a scene runs while one of its clips is in the preview, and again after its code changes; the result lists changed code that has not run since. aq_edit results already include the problems that come from the project data alone. A fix line is an aq_edit operation that resolves that problem.",
+  "description": "Runs the scenes and sounds whose code changed in this conversation and did not run since, at their first, middle and last frame, and lists what is wrong with the project: errors the code threw, with file and line, files that do not fit the format, references to missing things, values that do not fit what a scene describes, empty stretches at the end or between clips, what its frames show to be wrong (not contrast with other clips), and things this editor version cannot show. The first line says how many scenes ran and at how many moments; what did not run is listed with why, and nothing is known about it. aq_edit results already include the problems that come from the project data alone. A fix line is an aq_edit operation that resolves that problem. Whether the picture looks right is not judged here; aq_render_frames shows it.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "checks": {
-     "description": "\"format\": whether every document fits the project format; \"problems\": all problems the editor knows of. Both by default.",
+     "description": "\"format\": whether every document fits the project format; \"problems\": the code that runs and all problems the editor knows of. Both by default.",
      "type": "array",
      "items": {
       "type": "string",
@@ -4075,6 +4103,15 @@
     "cursor": {
      "description": "Where to go on, as the last line of an earlier result of this call says.",
      "type": "string"
+    },
+    "run": {
+     "description": "\"changed\" (the default): what changed in this conversation and did not run since; \"all\": every scene and sound on a timeline, 20 at most; \"none\": nothing runs, only what is known already.",
+     "type": "string",
+     "enum": [
+      "changed",
+      "all",
+      "none"
+     ]
     }
    },
    "additionalProperties": false

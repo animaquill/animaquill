@@ -149,7 +149,7 @@ describe("the list of problems", () => {
     list.noteStopped("d", stopped("d"));
     list.noteStopped("c", undefined);
     expect(list.getSnapshot().problems.map(({ problem }) => problem?.subject?.id)).toEqual(["d"]);
-    expect(texts(list)).toEqual(["“d”卡死了，已经停止运行。"]);
+    expect(texts(list)).toEqual(["“d”卡死了，已经停止运行。代码一直没有返回，多半是死循环。"]);
     list.keepRevisions(new Map());
     expect(texts(list)).toEqual([]);
   });
@@ -355,6 +355,37 @@ describe("what running code and looking at frames found", () => {
     state = draft("改了");
     list.update();
     expect(texts(list).filter((text) => text.includes("一行字"))).toEqual([]);
+  });
+
+  it("goes once somebody looked at the same moment again and it was not there", () => {
+    const list = listOf();
+    const at = (...moments: number[]) => ({ format: "wide", moments });
+    const holds = () => true;
+    const look = (seconds: number, extra = {}) => ({
+      timeline: "main",
+      format: "wide",
+      seconds,
+      clips: ["c"],
+      ...extra,
+    });
+    const isThere = () => texts(list).some((text) => text.includes("一行字"));
+    list.noteFound([{ problem: seen(20), holds, at: at(2, 4) }]);
+    list.noteFound([], [look(2)]);
+    // At another moment it still is, as far as anybody knows.
+    expect(isThere()).toBe(true);
+    for (const other of [
+      look(3),
+      look(4, { format: "tall" }),
+      look(4, { clips: ["d"] }),
+      look(4, { timeline: "other" }),
+      look(4, { except: ["text-cut"] }),
+    ])
+      list.noteFound([], [other]);
+    expect(isThere()).toBe(true);
+    list.noteFound([{ problem: seen(30), holds, at: at(4) }], [look(4)]);
+    expect(isThere()).toBe(true);
+    list.noteFound([], [look(4)]);
+    expect(isThere()).toBe(false);
   });
 
   it("is one line with what the preview says of the same code", () => {

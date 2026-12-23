@@ -50,9 +50,9 @@ import type { Tool } from "./types.ts";
  * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
  * yet, such as versions of clips, added note.add and note.answer, gave aq_render_frames motion and
  * safe, which says what it finds wrong, and gave aq_check_run run, as it runs the code, and took
- * 78 809 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
+ * 79 012 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 78_900;
+const MOST_CHARACTERS = 79_050;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

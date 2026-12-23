@@ -255,6 +255,10 @@ export interface SceneText extends SceneRect {
   readonly loose?: boolean;
   /** Something with a surface of its own lies over it. */
   readonly covered?: boolean;
+  /** A canvas of the page is where it is, and the page has the text in front: the picture does not. */
+  readonly underCanvas?: boolean;
+  /** All of it is laid out outside of the page, and nothing is there to bring it in. */
+  readonly outside?: boolean;
   /** The fonts it names, where the browser has not one of them. */
   readonly fonts?: readonly string[];
 }
@@ -479,6 +483,8 @@ function readText(value: unknown): SceneText[] {
       ...(cutShare !== undefined && { cut: { share: cutShare, ...(cutBy && { by: cutBy }) } }),
       ...(item.loose === true && { loose: true }),
       ...(item.covered === true && { covered: true }),
+      ...(item.underCanvas === true && { underCanvas: true }),
+      ...(item.outside === true && { outside: true }),
       ...(fonts && fonts.length > 0 && { fonts }),
     },
   ];

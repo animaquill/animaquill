@@ -35,8 +35,30 @@ import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
 import { failureOf, FileArrivals, stillPictures, StillFailed } from "./still.ts";
 import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize, SHEET_BAR } from "./look.ts";
-import type { ColdClip, FrameTiming, FrameToEncode, FromCompositor, FullPicture, LookLayerTexts, LookMarkSpec, ToCompositor, LookCheck, LookedCell } from "./index.ts";
-import { inkShows, isFlat, layersOfIssues, markMoving, measuredContrast, pictureIssues, placeTexts, type PageText, type PlacedText } from "@animaquill/core/look";
+import type {
+  ColdClip,
+  FrameTiming,
+  FrameToEncode,
+  FromCompositor,
+  FullPicture,
+  LookLayerTexts,
+  LookMarkSpec,
+  ToCompositor,
+  LookCheck,
+  LookedCell,
+} from "./index.ts";
+import {
+  inkShows,
+  isFlat,
+  layersOfIssues,
+  markMoving,
+  measuredContrast,
+  pictureIssues,
+  placeTexts,
+  type PageText,
+  type PlacedText,
+  anyInk,
+} from "@animaquill/core/look";
 
 /**
  * The compositor. It runs in a sandbox on a site of its own, where it can decode, draw and later
@@ -787,6 +809,8 @@ function withContrast(
         const from = (y * width + left) * 4;
         part.set(data.subarray(from, from + (right - left) * 4), (y - top) * (right - left) * 4);
       }
+      if (text.underCanvas && anyInk(part, text.color, place.opacity) === false)
+        return { ...text, behindCanvas: true };
       const contrast = measuredContrast(part, text.color, place.opacity);
       return contrast === undefined ? text : { ...text, contrast };
     });
@@ -834,6 +858,82 @@ const LATER = 0.2;
 /** Of the moments of one look, so many get looked at again. */
 const MOST_AGAIN = 4;
 
+/** What the pages of some layers say of their text at another moment of the look. */
+async function textsAt(
+  shown: RenderPlan,
+  seconds: number,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, readonly PageText[]>> {
+  const found = new Map<string, readonly PageText[]>();
+  loop.wanted = seconds;
+  scenes.follow(settledPlan, seconds, shown);
+  for (const id of ids) {
+    try {
+      (await scenes.exactPicture(id)).release();
+      const said = await scenes.textsOf(id);
+      if (said) found.set(id, said.texts);
+    } catch {
+      // It does not say, so nothing is sure of it.
+    }
+  }
+  return found;
+}
+
+/** Of so many clips a look finds out whether text that is outside of them ever comes in. */
+const MOST_OUTSIDE = 2;
+
+/**
+ * Text outside of its page may wait there. Only what is there in the middle and at the end of its
+ * clip too, in the same place, is a mistake; of anything else it is taken back that it is outside.
+ */
+async function settleOutside(
+  shown: RenderPlan,
+  moments: readonly { readonly seconds: number }[],
+  cells: LookedCell[],
+): Promise<void> {
+  const frame = shown.scenes.fps.den / shown.scenes.fps.num;
+  let settled = 0;
+  for (const { id, start, end } of shown.layers) {
+    const seen = cells.flatMap(({ texts }, index) => {
+      const said = texts.find(({ layer }) => layer === id);
+      return said ? [{ seconds: moments[index]?.seconds ?? 0, texts: said.texts }] : [];
+    });
+    if (!seen.some(({ texts }) => texts.some(({ outside }) => outside))) continue;
+    const others: (readonly PageText[] | undefined)[] = seen.map(({ texts }) => texts);
+    for (const at of [(start + end) / 2, end - TIME_TOLERANCE * 2]) {
+      if (seen.some(({ seconds }) => Math.abs(seconds - at) <= frame * 1.5)) continue;
+      others.push(settled < MOST_OUTSIDE ? (await textsAt(shown, at, [id])).get(id) : undefined);
+    }
+    settled += 1;
+    const stays = (text: PageText) =>
+      others.every((texts) => {
+        if (!texts) return false;
+        const same = texts.find((each) => each.name === text.name && each.text === text.text);
+        return (
+          !same ||
+          (same.outside === true &&
+            Math.abs(same.x - text.x) <= 1 &&
+            Math.abs(same.y - text.y) <= 1)
+        );
+      });
+    for (const [index, cell] of cells.entries()) {
+      cells[index] = {
+        ...cell,
+        texts: cell.texts.map((each) =>
+          each.layer === id
+            ? {
+                ...each,
+                texts: each.texts.map((text) =>
+                  text.outside && !stays(text) ? { ...text, outside: false } : text,
+                ),
+              }
+            : each,
+        ),
+      };
+    }
+  }
+}
+
 /**
  * Looks again, a moment later, at the scenes with something wrong with their text: what is on its
  * way in or out says so by being elsewhere then. Only what stays is worth a word.
@@ -856,22 +956,17 @@ async function lookAgain(
     const wanted = shown.layers.filter(({ id }) => layers.has(id));
     const later = Math.min(...wanted.map(({ end }) => end)) - TIME_TOLERANCE * 2;
     const at = seconds + LATER < later ? seconds + LATER : Math.max(0, seconds - LATER);
-    const after = new Map<string, readonly PageText[]>();
-    if (again <= MOST_AGAIN) {
-      loop.wanted = at;
-      scenes.follow(settledPlan, at, shown);
-      for (const { id } of wanted) {
-        try {
-          (await scenes.exactPicture(id)).release();
-          const said = await scenes.textsOf(id);
-          if (said) after.set(id, said.texts);
-        } catch {
-          // It does not say, so nothing is sure of it.
-        }
-      }
-    }
+    const isAsked = again <= MOST_AGAIN;
+    const after = isAsked
+      ? await textsAt(
+          shown,
+          at,
+          wanted.map(({ id }) => id),
+        )
+      : new Map<string, readonly PageText[]>();
     cells[index] = {
       ...(cells[index] as LookedCell),
+      ...(!isAsked && { unsettled: true }),
       texts: texts.map((each) =>
         layers.has(each.layer)
           ? { ...each, texts: markMoving(each.texts, after.get(each.layer)) }
@@ -932,7 +1027,10 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
         ...(changed !== undefined && { changed }),
       });
     }
-    if (check) await lookAgain(shown, data.cells, cells, check);
+    if (check) {
+      await settleOutside(shown, data.cells, cells);
+      await lookAgain(shown, data.cells, cells, check);
+    }
     cell = 0;
     const clean = data.clean ? await encodeLook(out) : undefined;
     const lossless = data.lossless ? await out.convertToBlob({ type: "image/png" }) : undefined;

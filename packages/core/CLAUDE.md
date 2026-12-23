@@ -73,6 +73,8 @@
 - 片段用到项目里没有的素材、场景、声音是 `staticProblems` 里的引用问题（`asset-missing` 等）。人的命令照收，只列问题：粘贴的片段可能来自别的项目。
 - 格式里有、编辑器做不到的，只在确实有影响时报（`unsupported.ts`，每种都有“用了就报、没用不报”的测试）。编辑器做到一项就从表里删掉它，`docs/project-format.md` 的“校验和问题”跟着改。
 - 会让成片不一样的带 `affectsOutput`，导出前会停下来问。
+- 时间轴片尾、中间的空档（`src/problems/stretches.ts`）只在 AI 检查时进列表，不放进 `staticProblems`，免得人编辑途中被念。
+- 画面上的毛病（`src/look.ts` 的 `pictureIssues`：字压字、被裁、贴边、太小、对比度、缺字体、被 canvas 盖住、整段在画面外）误报比漏报更糟：正在动、半透明、被挡住、转过的字一律不报。改阈值要过 `ui/e2e/look-issues.spec.ts` 的好画面样本，一条都不许报。
 
 ## 试改
 
