@@ -12,7 +12,7 @@ import {
   cannotHaveKeys,
   documentSchema,
   parseDocument,
-  retiredFadesIn,
+  retiredIn,
   type Problem,
   type PropertyValue,
 } from "@animaquill/schema";
@@ -146,7 +146,7 @@ export interface FileImport {
 export function planFileImport(draft: Draft, path: string, text: string): FileImport {
   const problems = planDocument(draft, path, text);
   if (problems.length > 0) return { problems, notices: [] };
-  return { problems, notices: [retiredFadesIn(path, text) ?? []].flat() };
+  return { problems, notices: retiredIn(path, text) };
 }
 
 /** What a document means to the project, where the project keeps it, and what is wrong with it. */

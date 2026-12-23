@@ -7,6 +7,7 @@ import {
   isRetiredTransition,
   isRetiredValue,
   withoutBuses,
+  withoutChangesOf,
 } from "@animaquill/schema";
 import type { ClipState, JoinState, ProjectState, TimelineState } from "./model.ts";
 
@@ -168,8 +169,9 @@ const cleared = new WeakMap<object, object>();
 
 /**
  * A project without the clips that have nothing left to show, because their source is one that the
- * format has no more, without the joins at their edges, and without joins that are such a
- * transition. They stay in the document, as all of `RETIRED` does. The same project gives the same object, and one without any is that itself.
+ * format has no more, without the joins at their edges and what versions change about them, and
+ * without joins that are such a transition. They stay in the document, as all of `RETIRED` does. The
+ * same project gives the same object, and one without any is that itself.
  */
 export function withoutRetiredClips(state: ProjectState): ProjectState {
   const known = cleared.get(state);
@@ -203,6 +205,12 @@ function timelineWithoutRetired(timeline: TimelineState): TimelineState {
     now = {
       ...rest,
       clips: Object.fromEntries<ClipState>(clips),
+      overrides: Object.fromEntries(
+        Object.entries(timeline.overrides).map(([name, changes]) => [
+          name,
+          withoutChangesOf(changes, gone),
+        ]),
+      ),
       ...(joins.length > 0 && { joins: Object.fromEntries<JoinState>(joins) }),
     };
   }

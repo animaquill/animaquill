@@ -4606,7 +4606,9 @@ function withoutRetired(state: any): any {
       delete track.group;
     }
     for (const [id, { source }] of Object.entries(each.clips) as [string, any][]) {
-      if (source.library || source.media?.library) delete each.clips[id];
+      if (!source.library && !source.media?.library) continue;
+      delete each.clips[id];
+      for (const { clips } of Object.values(each.overrides) as any[]) delete clips?.[id];
     }
     for (const piece of Object.values(each.clips) as any[]) {
       delete piece.fadeIn;
@@ -4980,7 +4982,7 @@ describe("a real document from when versions and translations had maps of their 
   it("writes next to them, where two windows cannot get in each other's way", () => {
     const store = saved();
     write(store, VERTICAL, (document) => {
-      document.clips.clip_logo.hidden.value = false;
+      document.clips.clip_interview.properties.fit.value = "cover";
       document.clips.clip_title.properties["param.size"].value = 42;
       document.sections.section_intro.duration.value = "3";
     });
@@ -4990,8 +4992,12 @@ describe("a real document from when versions and translations had maps of their 
     const { versions, locales, inside } = mapsOf(store);
     const vertical = versions.get("format.vertical");
     const clips = inside(vertical, "clips");
-    expect(versions.get("format.vertical/clips/clip_logo/hidden")).toEqual({ value: false });
-    expect(inside(clips, "clip_logo")?.has("hidden")).toBe(false);
+    expect(versions.get("format.vertical/clips/clip_interview/properties/fit")).toEqual({
+      value: "cover",
+      base: "cover",
+    });
+    expect(inside(clips, "clip_interview")).toBeInstanceOf(Y.Map);
+    expect(inside(clips, "clip_interview")?.has("properties/fit")).toBe(false);
     expect(versions.get("format.vertical/clips/clip_title/properties/param.size")).toEqual({
       value: 42,
       base: 64,
@@ -5010,7 +5016,7 @@ describe("a real document from when versions and translations had maps of their 
     const store = saved();
     write(store, VERTICAL, (document) => {
       document.clips.clip_title.properties["param.size"].value = 42;
-      document.clips.clip_card = { hidden: { value: true } };
+      document.clips.clip_idea = { hidden: { value: true } };
       document.sections.section_body = { duration: { value: "18", base: "20" } };
     });
     const before = READS_NOW.timelines.main.overrides["format.vertical"];
@@ -5028,7 +5034,7 @@ describe("a real document from when versions and translations had maps of their 
             "param.size": { value: 42, base: 64 },
           },
         },
-        clip_card: { hidden: { value: true } },
+        clip_idea: { hidden: { value: true } },
       },
     });
   });
@@ -5037,7 +5043,7 @@ describe("a real document from when versions and translations had maps of their 
     const store = saved();
     write(store, VERTICAL, (document) => {
       delete document.sections;
-      delete document.clips.clip_logo;
+      delete document.clips.clip_interview;
     });
     write(store, BOTH, (document) => {
       delete document.clips;
@@ -5047,7 +5053,7 @@ describe("a real document from when versions and translations had maps of their 
     });
     for (const state of [store, reopened(store)]) {
       expect(version(state, "format.vertical")).not.toHaveProperty("sections");
-      expect(version(state, "format.vertical")?.clips).not.toHaveProperty("clip_logo");
+      expect(version(state, "format.vertical")?.clips).not.toHaveProperty("clip_interview");
       expect(version(state, "version.en.vertical")).toEqual({
         scope: { language: "en", format: "vertical" },
       });
@@ -5076,13 +5082,13 @@ describe("a real document from when versions and translations had maps of their 
     const steps: (() => unknown)[] = [
       () =>
         write(store, VERTICAL, (document) => {
-          document.clips.clip_logo.hidden.value = false;
+          document.clips.clip_interview.properties.fit.value = "cover";
           delete document.sections.section_end;
         }),
       () =>
         write(store, ENGLISH, (document) => {
           delete document.clips.clip_voice.properties;
-          document.clips.clip_logo = { offset: { value: "1" } };
+          document.clips.clip_idea = { offset: { value: "1" } };
         }),
       () =>
         write(store, BOTH, (document) => {
@@ -5136,11 +5142,11 @@ describe("a real document from when versions and translations had maps of their 
     const b = twin(a);
     write(a, VERTICAL, (document) => {
       document.clips.clip_title.properties["param.size"].value = 42;
-      document.clips.clip_card = { hidden: { value: true } };
+      document.clips.clip_idea = { hidden: { value: true } };
     });
     write(b, VERTICAL, (document) => {
       document.clips.clip_title.properties["object.arm_l.x"].value = 6;
-      document.clips.clip_card = { start: { value: "26" } };
+      document.clips.clip_idea = { start: { value: "26" } };
     });
     write(a, "locales/en.json", (document) => {
       document.strings["intro.title"].text = "Atoms";
@@ -5154,7 +5160,7 @@ describe("a real document from when versions and translations had maps of their 
       clip_title: {
         properties: { "param.size": { value: 42 }, "object.arm_l.x": { value: 6 } },
       },
-      clip_card: { hidden: { value: true }, start: { value: "26" } },
+      clip_idea: { hidden: { value: true }, start: { value: "26" } },
     });
     expect(a.getState().locales["en"]).toMatchObject({
       "intro.title": { text: "Atoms" },
@@ -5170,9 +5176,9 @@ describe("a real document from when versions and translations had maps of their 
     const { versions, locales, inside } = mapsOf(b);
     b.doc.transact(() => {
       const clips = inside(versions.get("format.vertical"), "clips") as Level;
-      const card = new Y.Map<unknown>();
-      card.set("hidden", { value: true });
-      clips.set("clip_card", card);
+      const idea = new Y.Map<unknown>();
+      idea.set("hidden", { value: true });
+      clips.set("clip_idea", idea);
       (inside(clips, "clip_title") as Level).set("properties/param.size", { value: 30 });
       (locales.get("en") as Level).set("intro.title", { text: "Atoms" });
       inside(versions.get("language.fr"), "sections")?.set("section_end", {
@@ -5182,7 +5188,7 @@ describe("a real document from when versions and translations had maps of their 
     sync(a, b);
     for (const store of [a, b]) {
       expect(version(store, "format.vertical")?.clips).toMatchObject({
-        clip_card: { hidden: { value: true } },
+        clip_idea: { hidden: { value: true } },
         clip_title: { properties: { "param.size": { value: 30 } } },
       });
       expect(version(store, "language.fr")?.sections).toEqual({
@@ -5308,7 +5314,7 @@ describe("a real document from when versions and translations had maps of their 
   it("writes next to them, where two windows cannot get in each other's way", () => {
     const store = saved();
     write(store, VERTICAL, (document) => {
-      document.clips.clip_logo.hidden.value = false;
+      document.clips.clip_interview.properties.fit.value = "cover";
       document.clips.clip_title.properties["param.size"].value = 42;
       document.sections.section_intro.duration.value = "3";
     });
@@ -5318,8 +5324,12 @@ describe("a real document from when versions and translations had maps of their 
     const { versions, locales, inside } = mapsOf(store);
     const vertical = versions.get("format.vertical");
     const clips = inside(vertical, "clips");
-    expect(versions.get("format.vertical/clips/clip_logo/hidden")).toEqual({ value: false });
-    expect(inside(clips, "clip_logo")?.has("hidden")).toBe(false);
+    expect(versions.get("format.vertical/clips/clip_interview/properties/fit")).toEqual({
+      value: "cover",
+      base: "cover",
+    });
+    expect(inside(clips, "clip_interview")).toBeInstanceOf(Y.Map);
+    expect(inside(clips, "clip_interview")?.has("properties/fit")).toBe(false);
     expect(versions.get("format.vertical/clips/clip_title/properties/param.size")).toEqual({
       value: 42,
       base: 64,
@@ -5338,7 +5348,7 @@ describe("a real document from when versions and translations had maps of their 
     const store = saved();
     write(store, VERTICAL, (document) => {
       document.clips.clip_title.properties["param.size"].value = 42;
-      document.clips.clip_card = { hidden: { value: true } };
+      document.clips.clip_idea = { hidden: { value: true } };
       document.sections.section_body = { duration: { value: "18", base: "20" } };
     });
     const before = READS_NOW.timelines.main.overrides["format.vertical"];
@@ -5356,7 +5366,7 @@ describe("a real document from when versions and translations had maps of their 
             "param.size": { value: 42, base: 64 },
           },
         },
-        clip_card: { hidden: { value: true } },
+        clip_idea: { hidden: { value: true } },
       },
     });
   });
@@ -5365,7 +5375,7 @@ describe("a real document from when versions and translations had maps of their 
     const store = saved();
     write(store, VERTICAL, (document) => {
       delete document.sections;
-      delete document.clips.clip_logo;
+      delete document.clips.clip_interview;
     });
     write(store, BOTH, (document) => {
       delete document.clips;
@@ -5375,7 +5385,7 @@ describe("a real document from when versions and translations had maps of their 
     });
     for (const state of [store, reopened(store)]) {
       expect(version(state, "format.vertical")).not.toHaveProperty("sections");
-      expect(version(state, "format.vertical")?.clips).not.toHaveProperty("clip_logo");
+      expect(version(state, "format.vertical")?.clips).not.toHaveProperty("clip_interview");
       expect(version(state, "version.en.vertical")).toEqual({
         scope: { language: "en", format: "vertical" },
       });
@@ -5404,13 +5414,13 @@ describe("a real document from when versions and translations had maps of their 
     const steps: (() => unknown)[] = [
       () =>
         write(store, VERTICAL, (document) => {
-          document.clips.clip_logo.hidden.value = false;
+          document.clips.clip_interview.properties.fit.value = "cover";
           delete document.sections.section_end;
         }),
       () =>
         write(store, ENGLISH, (document) => {
           delete document.clips.clip_voice.properties;
-          document.clips.clip_logo = { offset: { value: "1" } };
+          document.clips.clip_idea = { offset: { value: "1" } };
         }),
       () =>
         write(store, BOTH, (document) => {
@@ -5464,11 +5474,11 @@ describe("a real document from when versions and translations had maps of their 
     const b = twin(a);
     write(a, VERTICAL, (document) => {
       document.clips.clip_title.properties["param.size"].value = 42;
-      document.clips.clip_card = { hidden: { value: true } };
+      document.clips.clip_idea = { hidden: { value: true } };
     });
     write(b, VERTICAL, (document) => {
       document.clips.clip_title.properties["object.arm_l.x"].value = 6;
-      document.clips.clip_card = { start: { value: "26" } };
+      document.clips.clip_idea = { start: { value: "26" } };
     });
     write(a, "locales/en.json", (document) => {
       document.strings["intro.title"].text = "Atoms";
@@ -5482,7 +5492,7 @@ describe("a real document from when versions and translations had maps of their 
       clip_title: {
         properties: { "param.size": { value: 42 }, "object.arm_l.x": { value: 6 } },
       },
-      clip_card: { hidden: { value: true }, start: { value: "26" } },
+      clip_idea: { hidden: { value: true }, start: { value: "26" } },
     });
     expect(a.getState().locales["en"]).toMatchObject({
       "intro.title": { text: "Atoms" },
@@ -5498,9 +5508,9 @@ describe("a real document from when versions and translations had maps of their 
     const { versions, locales, inside } = mapsOf(b);
     b.doc.transact(() => {
       const clips = inside(versions.get("format.vertical"), "clips") as Level;
-      const card = new Y.Map<unknown>();
-      card.set("hidden", { value: true });
-      clips.set("clip_card", card);
+      const idea = new Y.Map<unknown>();
+      idea.set("hidden", { value: true });
+      clips.set("clip_idea", idea);
       (inside(clips, "clip_title") as Level).set("properties/param.size", { value: 30 });
       (locales.get("en") as Level).set("intro.title", { text: "Atoms" });
       inside(versions.get("language.fr"), "sections")?.set("section_end", {
@@ -5510,7 +5520,7 @@ describe("a real document from when versions and translations had maps of their 
     sync(a, b);
     for (const store of [a, b]) {
       expect(version(store, "format.vertical")?.clips).toMatchObject({
-        clip_card: { hidden: { value: true } },
+        clip_idea: { hidden: { value: true } },
         clip_title: { properties: { "param.size": { value: 30 } } },
       });
       expect(version(store, "language.fr")?.sections).toEqual({

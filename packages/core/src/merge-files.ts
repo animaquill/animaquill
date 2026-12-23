@@ -4,7 +4,7 @@ import {
   MANIFEST_FILE,
   RelativePath,
   isSameHash,
-  retiredFadesIn,
+  retiredIn,
   type Overrides,
   type Problem,
 } from "@animaquill/schema";
@@ -374,7 +374,8 @@ function readQuietly(state: ProjectState, path: string, place: Place, text: stri
  * Only a text that names what was retired, or has an escape that could spell it, can still have it:
  * the others need not be read once more.
  */
-const mayBeRetired = (text: string) => /fadeIn|fadeOut|transitions|\\u/.test(text);
+const mayBeRetired = (text: string) =>
+  /fadeIn|fadeOut|"(?:transitions?|library|resource|music)"|\\u/.test(text);
 
 /** What stands for a text that cannot be read, which counts as something that could be there. */
 const UNREADABLE: Problem = { severity: "error", code: "unreadable", file: "", message: "" };
@@ -1691,15 +1692,13 @@ export function planMerge(
     if (!isWaiting(conflict.file)) problems.push(conflictInWords(before, conflict));
   }
   problems.push(...holdProblems.filter(({ file }) => !isWaiting(file)));
-  // What a file still says the way it was said before transitions, which reading it leaves out.
+  // What a file still has that the format has no more, which reading it leaves out.
   for (const doc of docs) {
     const { blocked, change } = doc;
     const text = change.text === undefined ? undefined : unmarked(doc, change.text);
     const retired =
-      blocked || text === undefined || !mayBeRetired(text)
-        ? undefined
-        : retiredFadesIn(change.path, text);
-    if (retired) problems.push(retired);
+      blocked || text === undefined || !mayBeRetired(text) ? [] : retiredIn(change.path, text);
+    problems.push(...retired);
   }
   for (const { path } of admitted.personal.slice(0, 1)) {
     const message = "只有用户自己能改项目的标签，文件里对标签的改动没有生效";

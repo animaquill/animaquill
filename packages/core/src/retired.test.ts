@@ -66,6 +66,12 @@ const OLD: Readonly<Record<string, (levels: { root: Level; main: Level }) => voi
     main.set("joins/old_join/track", "track_overlay");
     main.set("joins/old_join/transition", { type: "fade", duration: "0.5" });
   },
+  "what a version changes about such a clip": ({ main }) => {
+    const clip = { start: "100", duration: "2", track: "track_overlay" };
+    const source = { kind: "music", music: "theme" };
+    at(main, "clips").set("old_music", map({ ...clip, source }));
+    at(main, "overrides").set("language.en/clips/old_music/hidden", { value: true });
+  },
   "transitions without a type": ({ main }) => {
     at(main, "clips", "clip_interview").set("exit", { transition: "tr_1", duration: "1" });
     at(main, "clips", "clip_logo").set("enter", {

@@ -14,6 +14,7 @@ import {
 import { stringifyDocument } from "./json.ts";
 import { checkProject } from "./check.ts";
 import { CURRENT_FORMAT_VERSION } from "./version.ts";
+import { retiredClipsOf, retiredTransitionOf, withoutChangesOf } from "./retired.ts";
 import { Overrides, Timeline, retiredFieldOf } from "./timeline.ts";
 
 /** The content of a project folder: paths relative to its root, with the text of each file. */
@@ -129,22 +130,51 @@ function formatVersionOf(files: ProjectFiles): number | undefined {
 }
 
 /**
- * Says that a timeline file still has fades the way they were before transitions, which reading
- * drops without a word. Opening a project stays quiet about it; importing files says it, once for
- * each file, so that whoever brought the file in knows why its fades are gone.
+ * Says what a timeline file still has that the format has no more, where people could miss it:
+ * fades the way they were before transitions, whole clips, and transitions. Reading drops all of it
+ * without a word. Opening a project stays quiet about it; importing files says it, once for each of
+ * the three in a file, so that whoever brought the file in knows why something of it is gone.
  */
-export function retiredFadesIn(file: string, text: string): Problem | undefined {
-  if (!/^timelines\/[^/]+\/timeline\.json$/.test(file)) return undefined;
+export function retiredIn(file: string, text: string): Problem[] {
+  if (!/^timelines\/[^/]+\/timeline\.json$/.test(file)) return [];
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    return undefined;
+    return [];
   }
-  const path = retiredFieldOf(json);
-  if (path === undefined) return undefined;
-  const message = "旧的淡入淡出写法已不支持，被忽略";
-  return { severity: "warning", code: "fades-retired", file, path, message };
+  const said = (code: string, path: string | undefined, message: string): Problem[] =>
+    path === undefined ? [] : [{ severity: "warning", code, file, path, message }];
+  return [
+    ...said("fades-retired", retiredFieldOf(json), "旧的淡入淡出写法已不支持，被忽略"),
+    ...said(
+      "clip-retired",
+      retiredClipsOf(json)[0]?.path,
+      "片段的内容是音符音乐或库里的东西，已不支持，整个片段被忽略",
+    ),
+    ...said(
+      "transition-retired",
+      retiredTransitionOf(json),
+      "转场没有写 type，用的是项目自己的或库里的转场，已不支持，被忽略",
+    ),
+  ];
+}
+
+/**
+ * The versions of a timeline without what they change about clips that went as a whole when its
+ * file was read: nobody deleted those, so nothing should say that a version is about a missing clip.
+ */
+function withoutRetiredClips(
+  text: string | undefined,
+  document: Timeline,
+  versions: Map<string, Overrides>,
+): Map<string, Overrides> {
+  const known = new Set(document.tracks.flatMap(({ clips }) => clips.map(({ id }) => id)));
+  const isMissing = ({ clips }: Overrides) => Object.keys(clips ?? {}).some((id) => !known.has(id));
+  // The file is only looked at again when a clip is missing, which is rare.
+  if (text === undefined || ![...versions.values()].some(isMissing)) return versions;
+  const gone = new Set(retiredClipsOf(JSON.parse(text)).map(({ id }) => id));
+  return new Map([...versions].map(([name, version]) => [name, withoutChangesOf(version, gone)]));
 }
 
 /** Reads a project. One broken file costs that file, not the whole project. */
@@ -222,7 +252,8 @@ export function readProject(files: ProjectFiles): ReadResult {
     ...matches(/^timelines\/([^/]+)\/timeline\.json$/, Id).map(({ id }) => id),
   ]);
   for (const id of timelineIds) {
-    const document = read(`timelines/${id}/timeline.json`, Timeline);
+    const file = `timelines/${id}/timeline.json`;
+    const document = read(file, Timeline);
     const overrides = new Map<string, Overrides>();
     for (const { path, id: owner, rest } of matches(
       /^timelines\/([^/]+)\/overrides\/([^/]+)\.json$/,
@@ -232,7 +263,12 @@ export function readProject(files: ProjectFiles): ReadResult {
       const value = read(path, Overrides);
       if (value) overrides.set(rest, value);
     }
-    timelines.set(id, { ...(document ? { document } : {}), overrides });
+    timelines.set(
+      id,
+      document
+        ? { document, overrides: withoutRetiredClips(files.get(file), document, overrides) }
+        : { overrides },
+    );
   }
 
   const optional = <K extends string, T>(key: K, value: T | undefined) =>

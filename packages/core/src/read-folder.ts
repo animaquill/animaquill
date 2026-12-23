@@ -3,7 +3,7 @@ import {
   createTimeline,
   documentSchema,
   readProject,
-  retiredFadesIn,
+  retiredIn,
   stringifyDocument,
   writeProject,
   type Problem,
@@ -279,7 +279,7 @@ function readUsablePart(
         problems: reasons,
       }));
       // An import says what reading drops without a word, which opening a project does not.
-      const retired = [...texts].flatMap(([file, text]) => retiredFadesIn(file, text) ?? []);
+      const retired = [...texts].flatMap(([file, text]) => retiredIn(file, text));
       return { project, warnings: [...problems, ...retired], lost: documents };
     }
 

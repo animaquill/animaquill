@@ -1422,6 +1422,26 @@ describe("transitions", () => {
       },
     ]);
   });
+
+  it("say which clip and transition they leave out as a whole", () => {
+    const store = open();
+    const batch = changesOf(written(store), (files) =>
+      editJson(files, MAIN, (document) => {
+        const { clips } = trackIn(document, "track_video");
+        clipIn(document, "clip_title").name = "新标题";
+        clipIn(document, "clip_title").exit = { library: "lib", resource: "x", duration: "1" };
+        const source = { kind: "scene", library: "lib", resource: "card" };
+        clips.push({ id: "clip_new", start: "90", duration: "1", source });
+      }),
+    );
+    const result = merged(mergeFiles(store, batch, { origin: FOLDER }));
+    expect(clip(store)?.name).toBe("新标题");
+    expect(main(store).clips).not.toHaveProperty("clip_new");
+    expect(result.problems.map(({ code, path }) => [code, path])).toEqual([
+      ["clip-retired", expect.stringMatching(/^tracks\.0\.clips\.\d+$/)],
+      ["transition-retired", "tracks.0.clips.0.exit"],
+    ]);
+  });
 });
 
 describe("a new timeline", () => {

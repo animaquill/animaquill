@@ -13,8 +13,7 @@ import {
   without,
 } from "./basics.ts";
 import {
-  currentChange,
-  currentValueChanges,
+  currentOverrides,
   currentValues,
   isRecord,
   isRetiredSource,
@@ -203,6 +202,7 @@ function currentClip(value: unknown): unknown {
   if (!isRecord(clip)) return clip;
   const gone = ["enter", "exit"].filter((edge) => isRetiredTransition(clip[edge]));
   const properties = currentValues(clip["properties"]);
+  if (properties === undefined) gone.push("properties");
   return without(gone)(properties === clip["properties"] ? clip : { ...clip, properties });
 }
 
@@ -430,21 +430,7 @@ function checkTimeline(
 /** A change a version makes, with the master value it was based on. */
 const Change = <T extends z.ZodType>(value: T) => z.strictObject({ value, base: value.optional() });
 
-/** What a version changes about a clip, without a source and values that the format has no more. */
-function currentChanges(value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  const source = currentChange(value["source"], isRetiredSource);
-  const properties = currentValueChanges(value["properties"]);
-  if (source === value["source"] && properties === value["properties"]) return value;
-  const { source: _source, properties: _properties, ...rest } = value;
-  return {
-    ...rest,
-    ...(source !== undefined && { source }),
-    ...(properties !== undefined && { properties }),
-  };
-}
-
-const ClipFields = z.strictObject({
+const ClipChanges = z.strictObject({
   start: Change(Time).optional(),
   duration: Change(Duration).optional(),
   offset: Change(Time).optional(),
@@ -463,22 +449,23 @@ const ClipFields = z.strictObject({
     .optional(),
 });
 
-const ClipChanges = z.preprocess(currentChanges, ClipFields);
-
 /**
  * What a language, a format or one version changes. Nothing can be added here: every object exists
  * in the master, so every difference points at something that has a stable id.
  */
-export const Overrides = z
-  .strictObject({
-    scope: z.strictObject({ language: LanguageId.optional(), format: Id.optional() }),
-    sections: z
-      .record(Id, z.strictObject({ duration: Change(Duration) }))
-      .overwrite(sortKeys)
-      .optional(),
-    clips: z.record(Id, ClipChanges).overwrite(sortKeys).optional(),
-  })
-  .refine(({ scope }) => scope.language ?? scope.format, "scope 至少要有 language 或 format");
+export const Overrides = z.preprocess(
+  currentOverrides,
+  z
+    .strictObject({
+      scope: z.strictObject({ language: LanguageId.optional(), format: Id.optional() }),
+      sections: z
+        .record(Id, z.strictObject({ duration: Change(Duration) }))
+        .overwrite(sortKeys)
+        .optional(),
+      clips: z.record(Id, ClipChanges).overwrite(sortKeys).optional(),
+    })
+    .refine(({ scope }) => scope.language ?? scope.format, "scope 至少要有 language 或 format"),
+);
 
 export type ClipSource = z.output<typeof ClipSource>;
 export type Clip = z.output<typeof Clip>;

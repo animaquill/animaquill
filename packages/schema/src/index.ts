@@ -31,7 +31,7 @@ export {
   documentSchema,
   parseDocument,
   readProject,
-  retiredFadesIn,
+  retiredIn,
   writeProject,
   type ParsedDocument,
   type Problem,
@@ -73,6 +73,7 @@ export {
   isRetiredTransition,
   isRetiredValue,
   withoutBuses,
+  withoutChangesOf,
 } from "./retired.ts";
 export * from "./time.ts";
 export * from "./transitions.ts";

@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../scripts/fixture.ts";
 import { stringifyDocument } from "./json.ts";
-import { readProject, writeProject } from "./project.ts";
+import { readProject, retiredIn, writeProject } from "./project.ts";
 
 /**
  * Projects from before 1.0 that still have what the format has no more, one for each kind of it in
@@ -91,6 +91,60 @@ describe("what the format has no more", () => {
     const written = writeProject(project as NonNullable<typeof project>);
     expect(Object.fromEntries(written)).toEqual(Object.fromEntries(expected));
     expect(readProject(written).problems).toEqual([]);
+  });
+
+  /** A fixture with other changes in English, and what they are after it was read and saved. */
+  function savedChanges(name: string, clips: object) {
+    const files = loadFixture(`retired/${name}`);
+    files.set(ENGLISH, JSON.stringify({ scope: { language: "en" }, clips }));
+    const { project, problems } = readProject(files);
+    const written = writeProject(project as NonNullable<typeof project>);
+    const again = readProject(written).problems;
+    return { problems, again, saved: JSON.parse(written.get(ENGLISH) as string) };
+  }
+
+  it("takes what a version changes about a clip that goes along with it", () => {
+    const hidden = { value: true };
+    const changes = { clip_theme: { hidden }, clip_bed: { hidden } };
+    const { problems, again, saved } = savedChanges("music", changes);
+    expect([problems, again]).toEqual([[], []]);
+    expect(saved).toEqual({ scope: { language: "en" }, clips: { clip_bed: { hidden } } });
+    expect(savedChanges("music", { clip_theme: { hidden } }).saved).toEqual({
+      scope: { language: "en" },
+    });
+  });
+
+  it("still says that a version is about a clip that somebody deleted", () => {
+    const changes = { clip_theme: { hidden: { value: true } }, gone: { hidden: { value: true } } };
+    const { problems, again, saved } = savedChanges("music", changes);
+    for (const found of [problems, again]) {
+      expect(found.map(({ code, path }) => [code, path])).toEqual([
+        ["override-orphan", "clips.gone"],
+      ]);
+    }
+    expect(Object.keys(saved.clips)).toEqual(["gone"]);
+  });
+
+  it("leaves no empty shell of a change to only such things", () => {
+    const value = { library: "lib", path: "assets/logo.png" };
+    const changes = {
+      clip_title: { properties: { "param.logo": { value } } },
+      other: { hidden: { value: true }, properties: { "param.logo": { value } } },
+    };
+    expect(savedChanges("libraries", changes).saved.clips).toEqual({
+      other: { hidden: { value: true } },
+    });
+  });
+
+  it("is said for whole clips and transitions when a file comes in", () => {
+    const said = (name: string) =>
+      retiredIn(MAIN, loadFixture(`retired/${name}`).get(MAIN) as string).map(({ code, path }) => [
+        code,
+        path,
+      ]);
+    expect(said("music")).toEqual([["clip-retired", "tracks.0.clips.1"]]);
+    expect(said("transitions")).toEqual([["transition-retired", "tracks.0.clips.0.enter"]]);
+    expect(said("buses")).toEqual([]);
   });
 
   it("leaves no empty mix where only buses were", () => {

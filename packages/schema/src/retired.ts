@@ -27,14 +27,16 @@ export function isRetiredSource(source: unknown): boolean {
   );
 }
 
-/** The same record without what a function finds undefined, or itself when nothing changes. */
+/**
+ * The same record without what a function finds undefined, or itself when nothing changes. When
+ * nothing is left of it that way it is undefined, so that no empty shell stays behind.
+ */
 function mapped(record: unknown, now: (value: unknown) => unknown): unknown {
   if (!isRecord(record)) return record;
   const entries = Object.entries(record).map(([key, value]) => [key, now(value), value] as const);
   if (entries.every(([, value, was]) => value === was)) return record;
-  return Object.fromEntries(
-    entries.flatMap(([key, value]) => (value === undefined ? [] : [[key, value]])),
-  );
+  const kept = entries.flatMap(([key, value]) => (value === undefined ? [] : [[key, value]]));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
 /** Properties without the values that are files of libraries. */
@@ -44,6 +46,42 @@ export const currentValues = (properties: unknown): unknown =>
 /** The same for what a version changes of them. */
 export const currentValueChanges = (properties: unknown): unknown =>
   mapped(properties, (change) => currentChange(change, isRetiredValue));
+
+/** What a version changes about a clip, without a source and values that the format has no more. */
+function currentClipChanges(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const { source: oldSource, properties: oldProperties, ...rest } = value;
+  const source = currentChange(oldSource, isRetiredSource);
+  const properties = currentValueChanges(oldProperties);
+  if (source === oldSource && properties === oldProperties) return value;
+  const now = {
+    ...rest,
+    ...(source !== undefined && { source }),
+    ...(properties !== undefined && { properties }),
+  };
+  return Object.keys(now).length > 0 ? now : undefined;
+}
+
+/** What a version changes, as a file has it, without what the format has no more. */
+export function currentOverrides(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const { clips: was, ...rest } = value;
+  const clips = mapped(was, currentClipChanges);
+  if (clips === was) return value;
+  return clips === undefined ? rest : { ...rest, clips };
+}
+
+/** The same version without what it changes about these clips, or itself when that is nothing. */
+export function withoutChangesOf<T extends { readonly clips?: object | undefined }>(
+  version: T,
+  gone: ReadonlySet<unknown>,
+): T {
+  const { clips: was, ...rest } = version;
+  if (!was) return version;
+  const kept = Object.entries(was).filter(([id]) => !gone.has(id));
+  if (kept.length === Object.keys(was).length) return version;
+  return { ...rest, ...(kept.length > 0 && { clips: Object.fromEntries(kept) }) } as T;
+}
 
 /** What a sound is, without defaults of its parameters that are files of libraries. */
 export function currentSound(manifest: unknown): unknown {
@@ -100,4 +138,42 @@ export function withoutBuses(mix: unknown): unknown {
   if (!isRecord(mix) || !Object.hasOwn(mix, "buses")) return mix;
   const { buses: _buses, ...rest } = mix;
   return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
+/** The tracks of a timeline file, as JSON that nobody has checked, with where in it they are. */
+function tracksIn(file: unknown): { track: Record<string, unknown>; path: string }[] {
+  if (!isRecord(file) || !Array.isArray(file["tracks"])) return [];
+  return file["tracks"].flatMap((track: unknown, index) =>
+    isRecord(track) ? [{ track, path: `tracks.${index}` }] : [],
+  );
+}
+
+function itemsIn({ track, path }: ReturnType<typeof tracksIn>[number], field: "clips" | "joins") {
+  const items: unknown = track[field];
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item: unknown, index) =>
+    isRecord(item) ? [{ item, path: `${path}.${field}.${index}` }] : [],
+  );
+}
+
+/** The clips that go as a whole when a timeline file is read, see `isRetiredSource`. */
+export function retiredClipsOf(file: unknown): { readonly id: unknown; readonly path: string }[] {
+  return tracksIn(file)
+    .flatMap((track) => itemsIn(track, "clips"))
+    .flatMap(({ item, path }) =>
+      isRetiredSource(item["source"]) ? [{ id: item["id"], path }] : [],
+    );
+}
+
+/** Where a timeline file has the first transition that goes when it is read, if it has any. */
+export function retiredTransitionOf(file: unknown): string | undefined {
+  for (const track of tracksIn(file)) {
+    for (const { item, path } of itemsIn(track, "clips")) {
+      const edge = ["enter", "exit"].find((name) => isRetiredTransition(item[name]));
+      if (edge) return `${path}.${edge}`;
+    }
+    const join = itemsIn(track, "joins").find(({ item }) => isRetiredTransition(item));
+    if (join) return join.path;
+  }
+  return undefined;
 }
