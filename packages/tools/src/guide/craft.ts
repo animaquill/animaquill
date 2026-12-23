@@ -127,7 +127,7 @@ export const CRAFT_PAGES: readonly ManualPage[] = [
     text: lines(
       "# Start here",
       "",
-      "Pages to go on with: howto/templates (scenes that are ready), howto/scene-kit (what a scene is written with), howto/look and howto/motion (what makes it good), howto/cut-video, howto/portrait.",
+      "Pages to go on with: howto/templates (scenes that are ready), howto/scene-kit (what a scene is written with), howto/look and howto/motion (what makes it good), howto/make-sound (music and sound effects, programs to copy), howto/cut-video, howto/portrait.",
       "",
       "## A video from nothing",
       "1. aq_project_status: format, frame rate, what is there, how this project looks.",

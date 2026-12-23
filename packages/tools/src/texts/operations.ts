@@ -271,7 +271,7 @@ export const OPERATION_TEXTS = {
 
   "ops.sound.add.summary": "creates a sound made by code, with its files",
   "ops.sound.add.description":
-    'Creates the folder sounds/<id>/ with the manifest of the sound (sound.json) and its first files, as one step. Sound code computes audio once, in a worker without a page, so manifest.entry is a .js or .mjs file, and has to be one of files. manifest.runtime is 1 in this editor. outputs names several sounds that one program makes; a clip picks one with source.output. A file is at most 8 MiB. Clips play it with source {"kind":"sound","sound":"<id>"} on an audio track.',
+    'Creates the folder sounds/<id>/ with the manifest of the sound (sound.json) and its first files, as one step. Sound code computes audio once, in a worker without a page, so manifest.entry is a .js or .mjs file, and has to be one of files. manifest.runtime is 1 in this editor. outputs names several sounds that one program makes; a clip picks one with source.output. A file is at most 8 MiB. Clips play it with source {"kind":"sound","sound":"<id>"} on an audio track. Topic "howto/make-sound" has music and sound effects to copy.',
   "ops.sound.add.fields.files":
     'Path in the folder of the sound → text of the file, such as {"sound.js":"…"}. Paths are relative, with / between folders.',
   "ops.sound.add.errors.id-taken": "There is a sound with this id already.",

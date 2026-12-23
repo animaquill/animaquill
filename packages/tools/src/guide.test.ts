@@ -138,6 +138,38 @@ describe("the manual", () => {
     );
   });
 
+  it("lists the pages with the most of the words when none has all of them", async () => {
+    const { call } = toolsOn();
+    const search = async (query: string) =>
+      (await call("aq_guide", { query })).text.split("\n").slice(1);
+    const topics = (found: readonly string[]) => found.map((line) => line.split(/[ :]/)[0]);
+    const long = await search("sound code aq.sound audio synthesis oscillators frames sampleRate");
+    expect(long.length).toBeGreaterThanOrEqual(3);
+    expect(long[0]).toMatch(/ \(\d of 8 words\): /);
+    expect(topics(long)).toContain("howto/make-sound");
+    expect(topics(long)).toContain("scene-runtime/sound");
+    expect(await search("zzzz qqqq")).toEqual(["nothing found"]);
+  });
+
+  it.each([
+    "music",
+    "background music",
+    "sound effect",
+    "sound effects",
+    "音效",
+    "配乐",
+    "背景音乐",
+  ])("finds the programs for sound by %s", async (query) => {
+    const { call } = toolsOn();
+    const found = (await call("aq_guide", { query })).text.split("\n").slice(1, 4);
+    expect(found.join("\n")).toContain("howto/make-sound: ");
+  });
+
+  it("gives the programs for sound in one part of 8 KB", async () => {
+    const text = await page("howto/make-sound");
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8 * 1024);
+  });
+
   it("gives a table of contents that one result holds", async () => {
     const { call } = toolsOn();
     const contents = (await call("aq_guide")).text;

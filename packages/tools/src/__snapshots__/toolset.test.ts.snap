@@ -71,6 +71,7 @@ howto/scene-code — scene and sound code: files and folders, what the code reac
 howto/scene-performance — scenes that are too slow for the preview: what aq_check_run says of playback, what costs time in a scene, and how to draw less
 howto/frames — seeing the picture: aq_render_frames, what its list measures, regions and comparisons
 howto/mixing — mixing: the way sound goes, the effects of sound and their parameters, the master
+howto/make-sound (also howto/music, howto/sound-effects) — background music and sound effects made by code (背景音乐, 配乐, 音效): programs to copy, where they go, levels
 howto/sound — hearing the sound: aq_audio_analyze, what each measure means, a sound made by code
 howto/export — exporting: aq_export, which preset fits where, looking a video over before it goes out
 

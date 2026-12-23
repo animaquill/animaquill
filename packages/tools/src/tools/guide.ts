@@ -169,6 +169,9 @@ const ABOUT_NOTES = /^notes\.json .*\n|[^。\n]*批注[^。\n]*。/gm;
 /** How many pages a search lists. */
 const MAX_FOUND = 10;
 
+/** How many pages it lists at least, where not that many have every word. */
+const LEAST_FOUND = 5;
+
 const made = new WeakMap<TextTable, readonly Page[]>();
 
 /** The operations in the order of the description of aq_edit: by group. */
@@ -207,6 +210,39 @@ async function allPages(texts: TextTable): Promise<readonly Page[]> {
   ];
   made.set(texts, pages);
   return pages;
+}
+
+interface Found {
+  readonly page: Page;
+  /** How many of the words it has, in its title or its text. */
+  readonly hits: number;
+  /** How many of them its title has. */
+  readonly titled: number;
+  /** The first line with the most of them. */
+  readonly text: string;
+}
+
+/** The pages with any of the words: those with more of them first, then with more in the title. */
+async function search(pages: readonly Page[], words: readonly string[]): Promise<readonly Found[]> {
+  const count = (text: string) => {
+    const lower = text.toLowerCase();
+    return words.filter((word) => lower.includes(word)).length;
+  };
+  const found = await Promise.all(
+    pages.map(async (page): Promise<Found> => {
+      const title = `${page.topic} ${(page.also ?? []).join(" ")} ${page.title}`;
+      const text = await page.text();
+      let best = { text: page.title, count: 0 };
+      for (const line of text.split("\n")) {
+        const has = count(line);
+        if (has > best.count) best = { text: line, count: has };
+      }
+      return { page, hits: count(`${title}\n${text}`), titled: count(title), text: best.text };
+    }),
+  );
+  return found
+    .filter(({ hits }) => hits > 0)
+    .toSorted((a, b) => b.hits - a.hits || b.titled - a.titled);
 }
 
 /** The table of contents: the pages by part, one line each, with what each part has. */
@@ -292,32 +328,24 @@ export const guide: ToolDefinition<z.output<typeof GuideParams>> = {
       ]);
     }
     if (args.query !== undefined) {
-      const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
-      // Pages whose topic or title has every word come first, then those that have them in the text.
-      const titled: string[] = [];
-      const inText: string[] = [];
-      for (const page of all) {
-        const text = (await page.text()).toLowerCase();
-        const title = `${page.topic} ${(page.also ?? []).join(" ")} ${page.title}`.toLowerCase();
-        const byTitle = words.every((word) => title.includes(word));
-        if (!byTitle && !words.every((word) => text.includes(word) || title.includes(word))) {
-          continue;
-        }
-        const line =
-          (await page.text())
-            .split("\n")
-            .find((each) => each.toLowerCase().includes(words[0] ?? "")) ?? page.title;
-        (byTitle ? titled : inText).push(`${page.topic}: ${line.trim().slice(0, 160)}`);
-      }
-      const found = [...titled, ...inText];
+      const words = [...new Set(args.query.toLowerCase().split(/\s+/).filter(Boolean))];
+      const found = await search(all, words);
+      const whole = found.filter(({ hits }) => hits === words.length);
+      // Few pages have every word of a long question: those with most of them fill up the list.
+      const listed = [
+        ...whole.slice(0, MAX_FOUND),
+        ...found.slice(whole.length, Math.max(whole.length, LEAST_FOUND)),
+      ];
+      if (listed.length === 0) return answer(call, ["nothing found"]);
+      const line = ({ page, text, hits }: Found) => {
+        const part = hits < words.length ? ` (${hits} of ${words.length} words)` : "";
+        return `${page.topic}${part}: ${text.trim().slice(0, 160)}`;
+      };
       const more =
-        found.length > MAX_FOUND
-          ? [`and ${found.length - MAX_FOUND} more pages; more words narrow the search`]
+        whole.length > MAX_FOUND
+          ? [`and ${whole.length - MAX_FOUND} more pages; more words narrow the search`]
           : [];
-      return answer(
-        call,
-        found.length > 0 ? [...found.slice(0, MAX_FOUND), ...more] : ["nothing found"],
-      );
+      return answer(call, [...listed.map(line), ...more]);
     }
     return answer(call, [fitted(contents(all), undefined, call.limits.result)]);
   },
