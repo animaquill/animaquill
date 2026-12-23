@@ -24,6 +24,8 @@
 
 `mcp`、`check`、`describe`、`guide`。对 AI 工具只有 stdio，用官方 SDK v2 的 `serveStdio`（旧的 `initialize` 和 2026-07-28 都服务）。
 
+测试分两份：不用起进程的在 `mcp.test.ts`（工具清单的快照在这里），真起 `animaquill` 进程的在 `process.test.ts`，先把命令行打成一份再起，几条同时跑。
+
 **工具调用在浏览器里开着这个项目的编辑器里执行**，Node 里不直接改文件夹：`FolderProject` 只读，给 `check`、`describe`。
 
 不用编辑器就能答的：

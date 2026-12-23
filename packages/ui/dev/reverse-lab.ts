@@ -98,7 +98,7 @@ export function readerOf(track: InputVideoTrack, { kind, limit, room }: ReaderOp
     limit ?? (kind === "raw" ? EXPORT_FRAMES_BYTES : PREVIEW_FRAMES_BYTES),
   );
   const reader = new ReverseReader<VideoSample, CopiedFrame>(
-    reverseSourceOf(track),
+    reverseSourceOf(track, 0),
     kind === "raw"
       ? rawCopyOf
       : (sample) =>
