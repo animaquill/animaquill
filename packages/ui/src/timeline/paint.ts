@@ -757,7 +757,13 @@ export class TimelinePainter extends StagePainter {
         look.start === box.start ? row.joins.find(({ to }) => to.id === box.id) : undefined;
       const intoClip = Math.max(edges.enter, join ? join.end - box.start : 0);
       const entering = intoClip > 0 ? editor.xAt(look.start + intoClip) - left : 0;
-      this.#paintLabel(box, left, top, width, height, fill, entering, row.track.kind);
+      // On a caption there is no room under the words for it: they begin after it.
+      const beside =
+        expander !== undefined && row.track.kind === "caption"
+          ? expander + EXPANDER_SIZE - Math.max(left, 0)
+          : 0;
+      const room = Math.max(entering, beside);
+      this.#paintLabel(box, left, top, width, height, fill, room, row.track.kind);
     }
     this.#paintTransitions(box, look, edges, { left, right, top, height, width });
     if (box.clip.source.kind === "audio" || box.clip.source.kind === "sound") {

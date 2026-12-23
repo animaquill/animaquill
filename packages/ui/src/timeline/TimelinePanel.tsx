@@ -116,6 +116,8 @@ function useEditorView<T>(editor: TimelineEditor, read: () => T): T {
   return useSyncExternalStore(editor.subscribeView, read);
 }
 
+const onOneLine = (text: string): string => text.replaceAll(/\s+/gu, " ").trim();
+
 /** What a clip says on the timeline: what it is called, and what a sound made by code is up to. */
 function useClipLabel() {
   const { t } = useTranslation();
@@ -899,7 +901,7 @@ function Surface({
 }) {
   const { t } = useTranslation();
   const workbench = useWorkbench();
-  const { input, media, clipPictures, keyframes, keybindings, sounds, voice, readiness } =
+  const { input, media, clipPictures, keyframes, keybindings, sounds, voice, readiness, typing } =
     workbench;
   const labelOf = useClipLabel();
   const stage = useRef<HTMLDivElement>(null);
@@ -926,11 +928,16 @@ function Surface({
       paint: (element) => {
         const lanePainter = new LanePainter(lanes, keyframes.labelOfValue);
         return (painter.current = new TimelinePainter(element, editor, {
-          labelOf: (box) => labels.current(box),
-          secondOf: ({ clip }) => {
+          labelOf: (box) => {
+            // What people type into it shows here as well, unless they gave it a name.
+            const typed = box.clip.name ? undefined : typing.getTyped().get(box.id);
+            return typed ? onOneLine(typed.content.text) : labels.current(box);
+          },
+          secondOf: ({ id, clip }) => {
             const state = workbench.session.store?.getState();
-            const { second } = state ? textContentOf(state, clip) : {};
-            return second?.replaceAll(/\s+/gu, " ").trim() || undefined;
+            const typed = typing.getTyped().get(id)?.content;
+            const { second } = typed ?? (state ? textContentOf(state, clip) : {});
+            return (second && onOneLine(second)) || undefined;
           },
           peaksOf: (clip) => media.peaksOf(clip),
           stripOf: (clip) =>
@@ -965,11 +972,13 @@ function Surface({
         const stopPictures = clipPictures.subscribe(listener);
         const stopSounds = sounds.subscribe(listener);
         const stopVoice = voice.subscribeLive(listener);
+        const stopTyping = typing.subscribe(listener);
         return () => {
           stopMedia();
           stopPictures();
           stopSounds();
           stopVoice();
+          stopTyping();
         };
       },
       // The wheel works over the track headers too.

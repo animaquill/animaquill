@@ -4799,6 +4799,9 @@ export class TimelineEditor implements TouchTarget {
   showsExpander(box: ClipBox): boolean {
     const extras = this.#extras;
     if (!extras || this.#snapshot.tool !== "select") return false;
+    // A caption is as high as its words, which it would lie on: only to close what is open.
+    const isCaption = this.model?.rowOfClip.get(box.id)?.track.kind === "caption";
+    if (isCaption && !extras.isOpen(box)) return false;
     // Whether it has something to open is worked out from the clip, the rest is known.
     return (this.#snapshot.selection.has(box.id) || extras.isOpen(box)) && extras.canOpen(box);
   }
