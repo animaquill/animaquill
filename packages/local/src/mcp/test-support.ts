@@ -38,6 +38,16 @@ export function sampleFolder(inside: string = tempFolder()): string {
   const manifest = JSON.parse(files.get("animaquill.json") as string) as Record<string, unknown>;
   delete manifest.tags;
   files.set("animaquill.json", `${JSON.stringify(manifest, null, 2)}\n`);
+  // A clip of a kind that no editor has is an error of the project: this one has none.
+  const main = "timelines/main/timeline.json";
+  const timeline = JSON.parse(files.get(main) as string) as {
+    tracks: { clips?: { source: { kind: string } }[] }[];
+  };
+  for (const track of timeline.tracks) {
+    if (track.clips)
+      track.clips = track.clips.filter(({ source }) => !source.kind.startsWith("plugin."));
+  }
+  files.set(main, `${JSON.stringify(timeline, null, 2)}\n`);
   for (const [path, text] of files) {
     const place = join(inside, path);
     mkdirSync(dirname(place), { recursive: true });

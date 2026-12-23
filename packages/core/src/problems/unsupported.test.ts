@@ -71,6 +71,12 @@ describe("what this editor does not do yet", () => {
     expect(said({ tracks: [video([color("red")])] })).toEqual([]);
   });
 
+  it("says as an error which clips are of a kind that nothing shows or plays", () => {
+    const setup = { tracks: [audio([clip("a", { kind: "sound.music", sound: "bgm" })])] };
+    expect(said(setup)).toEqual(['unsupported-clip-kind a {"kind":"sound.music"} sound']);
+    expect(problemsOf(setup).map(({ severity }) => severity)).toEqual(["error"]);
+  });
+
   it("says nothing of texts, which are drawn", () => {
     const line = clip("a", { kind: "text", text: "字" });
     const title = clip("b", { kind: "text", text: "字" });

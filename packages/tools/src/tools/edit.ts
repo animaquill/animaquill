@@ -11,7 +11,7 @@ import {
   type Revision,
   decodeSubtitles,
 } from "@animaquill/core";
-import { BUILT_IN_EFFECTS } from "@animaquill/schema";
+import { BUILT_IN_EFFECTS, CLIP_KINDS } from "@animaquill/schema";
 import { z } from "zod";
 import { changeLine, describeChanges, type ObjectChange } from "../changes.ts";
 import {
@@ -28,7 +28,7 @@ import {
 } from "../context.ts";
 import { failureWords, operationFailureText } from "../failures-en.ts";
 import { pathsMeet } from "../hands.ts";
-import { issueLine } from "../issues.ts";
+import { issueLine, kindLine } from "../issues.ts";
 import { missingLines } from "../loads.ts";
 import { tailLines } from "../look-report.ts";
 import { problemLines, notInFolder } from "../problems-en.ts";
@@ -265,6 +265,12 @@ function checkOperations(args: EditArgs, texts: TextTable): ToolResult | undefin
         lines.push(issueLine(issue, definition.params as z.ZodType, params, "", hidden));
       }
     }
+    // The format keeps clips of kinds it does not know, for plugins; one that AI writes is a mistake.
+    const shows = parsed.success ? (parsed.data as Record<string, unknown>) : {};
+    const { place = "", source } = sourceOf({ ...shows, op }) ?? {};
+    if (source && !CLIP_KINDS.includes(String(source.kind))) {
+      lines.push(kindLine(`${place}.kind`, CLIP_KINDS, source.kind));
+    }
     if (lines.length > 0) {
       faults.push({ index, name: op, lines: lines.slice(0, MAX_ISSUES - count) });
       count += lines.length;
@@ -425,16 +431,22 @@ function failureOf(call: Call, args: EditArgs, failure: CommandFailure, bases: B
   return failed(lines.join("\n"));
 }
 
-/** The asset a clip of an operation shows, from its source: clip.add's, or clip.update's new one. */
+/** What a clip of an operation shows, clip.add's or clip.update's new one, and where that stands. */
+function sourceOf(
+  operation: Readonly<Record<string, unknown>>,
+): { readonly place: string; readonly source: Readonly<Record<string, unknown>> } | undefined {
+  const { op, source, changes } = operation;
+  const [place, given] =
+    op === "clip.update" && isObject(changes)
+      ? ["changes.source", changes.source]
+      : ["source", op === "clip.add" ? source : undefined];
+  return isObject(given) ? { place, source: given } : undefined;
+}
+
+/** The asset a clip of an operation shows. */
 function assetOf(operation: Readonly<Record<string, unknown>>): string | undefined {
-  const source =
-    operation.op === "clip.add"
-      ? operation.source
-      : operation.op === "clip.update"
-        ? (operation.changes as { readonly source?: unknown } | undefined)?.source
-        : undefined;
-  const asset = (source as { readonly media?: { readonly asset?: unknown } } | undefined)?.media
-    ?.asset;
+  const media = sourceOf(operation)?.source.media;
+  const asset = isObject(media) ? media.asset : undefined;
   return typeof asset === "string" ? asset : undefined;
 }
 

@@ -87,6 +87,7 @@ export {
 export * from "./time.ts";
 export * from "./transitions.ts";
 export {
+  CLIP_KINDS,
   Clip,
   ClipSource,
   ClipTime,

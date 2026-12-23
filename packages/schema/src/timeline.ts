@@ -135,11 +135,17 @@ const KnownSource = z.discriminatedUnion("kind", [
  */
 const PluginSource = z
   .looseObject({
-    kind: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/),
+    // Without `abort`, zod blames only this pattern for whatever is wrong with a kind it knows.
+    kind: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/, { abort: true }),
   })
   .overwrite(({ kind, ...rest }) => ({ kind, ...sortKeys(rest) }));
 
 export const ClipSource = z.preprocess(withTextKind, z.union([KnownSource, PluginSource]));
+
+/** The kinds this editor knows. Any other shows and plays nothing. */
+export const CLIP_KINDS: readonly string[] = KnownSource.options.map(
+  ({ shape }) => shape.kind.value,
+);
 
 /** x within 0 and 1. */
 const share = z.number().min(0).max(1);

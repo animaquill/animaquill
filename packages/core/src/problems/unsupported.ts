@@ -1,4 +1,4 @@
-import { findEffect, isAnimation, type PropertyValue } from "@animaquill/schema";
+import { CLIP_KINDS, findEffect, isAnimation, type PropertyValue } from "@animaquill/schema";
 import {
   orderedTracks,
   type ClipState,
@@ -16,6 +16,7 @@ import { timeOf, loopLength } from "../clip-time.ts";
  * code goes from here, and the list in the project format goes along.
  */
 export const UNSUPPORTED_CODES = [
+  "unsupported-clip-kind",
   "unsupported-timeline-clip",
   "unsupported-audio-effect",
   "unsupported-audio-property",
@@ -104,7 +105,8 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
       problems.push(
         withId({
           source: "unsupported",
-          severity: "warning",
+          // All of the clip is missing, not a part of what it does.
+          severity: code === "unsupported-clip-kind" ? "error" : "warning",
           code,
           params,
           subject,
@@ -135,6 +137,7 @@ export function unsupportedProblems(state: ProjectState): readonly ProjectProble
           report("unsupported-audio-effect", subject, { where: "clip", count: unknown }, part);
         }
       }
+      if (!CLIP_KINDS.includes(kind)) report("unsupported-clip-kind", subject, { kind }, part);
       if (kind === "timeline") {
         const nested = (clip.source as { readonly timeline?: unknown }).timeline;
         const params = typeof nested === "string" ? { timeline: nested } : {};

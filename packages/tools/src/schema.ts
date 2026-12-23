@@ -121,6 +121,13 @@ const PLAIN_STRINGS: ReadonlySet<z.ZodType> = new Set([Id, Time, Duration, Color
 const isStringRef = (schema: unknown): boolean =>
   isNode(schema) && isNode(schema.properties) && Object.keys(schema.properties).join() === "string";
 
+/** Whether a schema is a clip of a kind that this editor does not know: see `checkOperations`. */
+const isPluginSource = (schema: unknown): boolean =>
+  isNode(schema) &&
+  isNode(schema.properties) &&
+  isNode(schema.properties.kind) &&
+  schema.properties.kind.pattern !== undefined;
+
 /** Limits of strings and lists, which the tools check and say, and which take room here. */
 const LIMITS: ReadonlySet<string> = new Set(["minLength", "maxLength", "maxItems"]);
 
@@ -220,7 +227,14 @@ function operationsSchema(texts: TextTable): Node {
     override: ({ zodSchema, jsonSchema }) => {
       // Text of the string tables: the format keeps it, and nothing shows it yet.
       if (Array.isArray(jsonSchema.anyOf)) {
-        jsonSchema.anyOf = jsonSchema.anyOf.filter((choice) => !isStringRef(choice));
+        const left = jsonSchema.anyOf.filter(
+          (choice) => !isStringRef(choice) && !isPluginSource(choice),
+        );
+        const [only] = left;
+        if (left.length < jsonSchema.anyOf.length && left.length === 1 && only?.oneOf) {
+          delete jsonSchema.anyOf;
+          jsonSchema.oneOf = only.oneOf;
+        } else jsonSchema.anyOf = left;
       }
       if (!PLAIN_STRINGS.has(zodSchema as unknown as z.ZodType)) return;
       for (const key of Object.keys(jsonSchema)) delete (jsonSchema as Node)[key];

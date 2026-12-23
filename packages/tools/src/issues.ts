@@ -112,36 +112,94 @@ const TIMES = new Set([
   "to",
 ]);
 
-/** The schema at a place of parameters, where one can be told, for the names that fit there. */
-function schemaAt(schema: z.ZodType, path: readonly PropertyKey[]): z.ZodType | undefined {
-  let node: z.ZodType | undefined = schema;
+/** What zod keeps of a schema, as far as it is looked into here. */
+interface Definition {
+  readonly type?: string;
+  readonly innerType?: z.ZodType;
+  readonly in?: z.ZodType;
+  readonly out?: z.ZodType;
+  readonly options?: readonly z.ZodType[];
+  readonly discriminator?: string;
+}
+
+const definitionOf = (schema: z.ZodType | undefined): Definition | undefined =>
+  (schema as { readonly def?: Definition } | undefined)?.def;
+
+/** A schema, and what the input says that makes it this one: `kind "sound"`. */
+interface Chosen {
+  readonly schema: z.ZodType;
+  readonly by?: string;
+}
+
+/** An object of parameters, by the fields it takes. */
+interface ObjectShape {
+  readonly shape: Readonly<Record<string, z.ZodType>>;
+  readonly by: string | undefined;
+}
+
+/**
+ * The object at a place of parameters, where one can be told, for the names that fit there. Where
+ * it is one of several, the input says which.
+ */
+function objectAt(
+  schema: z.ZodType,
+  path: readonly PropertyKey[],
+  input: unknown,
+): ObjectShape | undefined {
+  let found = chosen(schema, input);
+  let value = input;
   for (const key of path) {
-    node = unwrap(node);
-    if (!node) return undefined;
-    if (node instanceof z.ZodObject) node = (node.shape as Record<string, z.ZodType>)[String(key)];
-    else if (node instanceof z.ZodArray) node = node.element as z.ZodType;
-    else if (node instanceof z.ZodRecord) node = node.valueType as z.ZodType;
+    const node = found?.schema;
+    value = valueAt(value, [key]);
+    if (node instanceof z.ZodObject)
+      found = chosen((node.shape as Record<string, z.ZodType>)[String(key)], value);
+    else if (node instanceof z.ZodArray) found = chosen(node.element as z.ZodType, value);
+    else if (node instanceof z.ZodRecord) found = chosen(node.valueType as z.ZodType, value);
     else return undefined;
   }
-  return unwrap(node);
+  if (!(found?.schema instanceof z.ZodObject)) return undefined;
+  return { shape: found.schema.shape as Record<string, z.ZodType>, by: found.by };
 }
 
 function unwrap(schema: z.ZodType | undefined): z.ZodType | undefined {
   let node = schema;
   for (let depth = 0; node && depth < 10; depth += 1) {
-    const def = (node as { def?: { type?: string; innerType?: z.ZodType; in?: z.ZodType } }).def;
+    const def = definitionOf(node);
     if (def?.innerType) node = def.innerType;
-    else if (def?.type === "pipe" && def.in) node = def.in;
+    // What only makes the input ready says nothing of what it has to be.
+    else if (def?.type === "pipe" && def.in)
+      node = definitionOf(def.in)?.type === "transform" ? def.out : def.in;
     else break;
   }
   return node;
 }
 
-/** The names an object takes at a place, for saying which ones there are. */
-export function namesAt(schema: z.ZodType, path: readonly PropertyKey[]): readonly string[] {
-  const node = schemaAt(schema, path);
-  return node instanceof z.ZodObject ? Object.keys(node.shape) : [];
+/** The one of several kinds of objects that a value says it is, by the field that tells them apart. */
+function chosen(schema: z.ZodType | undefined, value: unknown): Chosen | undefined {
+  const node = unwrap(schema);
+  const { options, discriminator } = definitionOf(node) ?? {};
+  if (!node || !options) return node && { schema: node };
+  if (typeof value !== "object" || value === null) return undefined;
+  for (const option of options) {
+    if (discriminator === undefined) {
+      const inner = definitionOf(unwrap(option))?.options && chosen(option, value);
+      if (inner) return inner;
+      continue;
+    }
+    const literal = option instanceof z.ZodObject && option.shape[discriminator];
+    const says = (value as Record<string, unknown>)[discriminator];
+    if (literal instanceof z.ZodLiteral && literal.values.has(says as string)) {
+      return { schema: option, by: `${discriminator} ${JSON.stringify(says)}` };
+    }
+  }
+  return undefined;
 }
+
+/** What an object that goes by its kind takes, such as `With kind "sound" it takes: kind, sound, output?.` */
+const fieldsBy = ({ shape, by }: ObjectShape): string =>
+  `With ${by} it takes: ${Object.entries(shape)
+    .map(([name, field]) => (field.safeParse(undefined).success ? `${name}?` : name))
+    .join(", ")}.`;
 
 /** The type of a value, as an error says what came instead. */
 function typeOf(value: unknown): string {
@@ -183,11 +241,22 @@ const SUCH_AS: Readonly<Record<string, string>> = {
 /** Where in the parameters an issue is, as zod paths have it. */
 type Where = readonly PropertyKey[];
 
+/** Whether a branch of a union is not for a value at all, because of what the value says it is. */
+const isOtherKind = (branch: readonly z.core.$ZodIssue[]) =>
+  branch.some((issue) => listsKinds(issue) || issue.path.join(".") === "kind");
+
+const listsKinds = (issue: z.core.$ZodIssue) =>
+  (issue as { readonly discriminator?: string }).discriminator !== undefined;
+
 /**
  * Of the branches of a union that all failed, the one the parameters were most likely meant for:
+ * one for the kind they say they are, else the one that lists the kinds there are. Among those left,
  * the one that got furthest into them, then the one with the fewest faults.
  */
-function likeliest(errors: readonly (readonly z.core.$ZodIssue[])[]): readonly z.core.$ZodIssue[] {
+function likeliest(all: readonly (readonly z.core.$ZodIssue[])[]): readonly z.core.$ZodIssue[] {
+  const ofKind = all.filter((branch) => !isOtherKind(branch));
+  const listing = all.filter((branch) => branch.some(listsKinds));
+  const errors = [ofKind, listing].find(({ length }) => length > 0) ?? all;
   let best: readonly z.core.$ZodIssue[] = [];
   let bestDepth = -1;
   for (const branch of errors) {
@@ -198,6 +267,15 @@ function likeliest(errors: readonly (readonly z.core.$ZodIssue[])[]): readonly z
     }
   }
   return best;
+}
+
+/** What says what something is and is none of the kinds there are: which those are, and the closest. */
+export function kindLine(where: string, kinds: readonly string[], value: unknown): string {
+  const listed = kinds.map((kind) => JSON.stringify(kind)).join(", ");
+  if (value === undefined) return `${where}: missing; one of ${listed}`;
+  const meant = typeof value === "string" ? didYouMean(value, kinds) : undefined;
+  const hint = meant ? `; did you mean "${meant}"?` : "";
+  return `${where}: expected one of ${listed}, got ${typeOf(value)}${hint}`;
 }
 
 /**
@@ -216,23 +294,45 @@ export function issueLine(
   const place = placeOf(path, prefix) || "the parameters";
   if (issue.code === "unrecognized_keys") {
     const at = path.map(String).join(".");
-    const names = namesAt(schema, path).filter(
+    const object = objectAt(schema, path, input);
+    const names = Object.keys(object?.shape ?? {}).filter(
       (name) => !hidden.includes(at === "" ? name : `${at}.${name}`),
     );
+    const around = path.length > 0 ? objectAt(schema, path.slice(0, -1), input) : undefined;
     return issue.keys
       .map((key) => {
         const meant = didYouMean(key, names);
-        const hint = meant ? `; did you mean "${meant}"?` : "";
-        const listed = names.length > 0 ? ` Parameters here: ${names.join(", ")}.` : "";
-        return `${place}: unknown parameter "${key}"${hint}${listed}`;
+        const hint = meant
+          ? `; did you mean "${meant}"?`
+          : around && Object.hasOwn(around.shape, key)
+            ? `, which goes next to ${String(path.at(-1))}, not in it.`
+            : "";
+        const listed =
+          object?.by !== undefined
+            ? ` ${fieldsBy(object)}`
+            : names.length > 0
+              ? ` Parameters here: ${names.join(", ")}.`
+              : "";
+        return `${place}: unknown parameter "${key}"${hint || (listed && ".")}${listed}`;
       })
       .join("\n  ");
   }
   const given = valueAt(input, path);
   const last = path.at(-1);
+  const { discriminator, options = [] } = issue as {
+    readonly discriminator?: string;
+    readonly options?: readonly unknown[];
+  };
+  if (discriminator !== undefined && options.length > 0) {
+    // Zod puts the discriminator at the end of the path, or not, by version: take either.
+    const at = last === discriminator ? path : [...path, discriminator];
+    return kindLine(placeOf(at, prefix), options.map(String), valueAt(input, at));
+  }
   if (given === undefined) {
     const example = typeof last === "string" ? SUCH_AS[last] : undefined;
-    return `${place}: missing${example ? `; such as ${example}` : ""}`;
+    const object = path.length > 0 ? objectAt(schema, path.slice(0, -1), input) : undefined;
+    const listed = object?.by === undefined ? "" : `. ${fieldsBy(object)}`;
+    return `${place}: missing${example && listed === "" ? `; such as ${example}` : listed}`;
   }
   if (issue.code === "invalid_type") {
     const isTime = typeof last === "string" && TIMES.has(last) && issue.expected === "string";
@@ -240,29 +340,13 @@ export function issueLine(
     return `${place}: expected ${expected}, got ${typeOf(given)}`;
   }
   if (issue.code === "invalid_value") {
-    const options = issue.values.map((value) => JSON.stringify(value)).join(" or ");
-    return `${place}: expected ${options}, got ${typeOf(given)}`;
+    const values = issue.values.map((value) => JSON.stringify(value)).join(" or ");
+    return `${place}: expected ${values}, got ${typeOf(given)}`;
   }
   if (issue.code === "too_small" || issue.code === "too_big") {
     return `${place}: ${issue.message.replace(/^Too (small|big): /, "")}`;
   }
   if (issue.code === "invalid_union") {
-    const { discriminator, options } = issue as {
-      discriminator?: string;
-      options?: readonly unknown[];
-    };
-    if (discriminator !== undefined && options && options.length > 0) {
-      // Zod puts the discriminator at the end of the path, or not, by version: take either.
-      const atKey = path.at(-1) === discriminator;
-      const value = atKey ? given : (given as Record<string, unknown> | null)?.[discriminator];
-      const where = placeOf(atKey ? path : [...path, discriminator], prefix);
-      const names = options.map((option) => String(option));
-      const meant = typeof value === "string" ? didYouMean(value, names) : undefined;
-      const hint = meant ? `; did you mean "${meant}"?` : "";
-      const listed = names.map((name) => JSON.stringify(name)).join(", ");
-      if (value === undefined) return `${where}: missing; one of ${listed}`;
-      return `${where}: expected one of ${listed}, got ${typeOf(value)}${hint}`;
-    }
     const branch = likeliest(issue.errors);
     if (branch.length === 0) return `${place}: does not fit any of the shapes it can have`;
     return branch

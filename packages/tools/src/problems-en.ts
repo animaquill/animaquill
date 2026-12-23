@@ -12,6 +12,7 @@ import {
   type ObjectRef,
   TEXT_CODES,
 } from "@animaquill/core";
+import { CLIP_KINDS } from "@animaquill/schema";
 import { objectText } from "./context.ts";
 import { HAS_CHINESE, englishRule } from "./issues.ts";
 import type { ToolHost } from "./types.ts";
@@ -69,6 +70,8 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
     `no font has ${str(p.count)} of its characters: ${quoted(str(p.characters))}; they are left out of the picture`,
   "caption-too-fast": (p) =>
     `on screen for ${str(p.seconds)} s, and it takes about ${str(p.needed)} s to read`,
+  "unsupported-clip-kind": (p) =>
+    `its source.kind is ${quoted(str(p.kind))}, which this editor does not have: the clip shows and plays nothing. Kinds: ${CLIP_KINDS.join(", ")}`,
   "unsupported-timeline-clip": (p) =>
     `nested timeline ${str(p.timeline)} does not show in this editor version yet`,
   "asset-missing": (p) =>

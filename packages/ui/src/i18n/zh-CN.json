@@ -2689,6 +2689,7 @@
       "font-not-in-project": "“{{font}}”还没放进项目。在这里显示和导出都正常，放进项目以后，项目文件夹里也有这款字体的文件",
       "glyph-missing": "有 {{count}} 个字哪款字体都没有，画面上是空的：{{characters}}",
       "caption-too-fast": "这句字幕只显示 {{seconds}} 秒，读完大约要 {{needed}} 秒",
+      "unsupported-clip-kind": "编辑器认不出这个片段是什么（{{kind}}），预览和导出里都没有它",
       "unsupported-timeline-clip": "嵌套的时间轴“{{timeline}}”不会显示，预览和导出里都没有它",
       "asset-missing": "用到的素材“{{asset}}”不在项目里，片段里没有它的画面和声音",
       "scene-missing": "用到的场景“{{scene}}”不在项目里，片段没有画面",

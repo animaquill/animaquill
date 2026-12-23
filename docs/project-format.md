@@ -1007,6 +1007,7 @@ k = 1080 / min(format.width, format.height)
 
 格式里有、这一版做不到的，编辑器列进问题，会让成片和项目不一样的，导出前停下来列出这些地方（每处可以定位），可以取消，也可以仍然导出，比如还不能显示的转场和效果。下面这些现在还做不到，括号里是问题的代码；只在确实会有影响时才列，比如轨道上默认值的 `audio.pitch` 不列：
 
+- 编辑器没有的种类的片段（`source.kind` 带点的，比如插件的）没有画面和声音，照原样留着（`unsupported-clip-kind`，是错误）。
 - `timeline` 片段（嵌套的时间轴）不显示（`unsupported-timeline-clip`）。
 - 轨道上的 `audio.pitch`、`audio.preservePitch` 不生效（`unsupported-audio-property`），要写在片段上。
 - 片段的 `time` 里的速度点还没有验收（`unsupported-time`）。
