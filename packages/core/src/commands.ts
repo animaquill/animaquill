@@ -221,7 +221,7 @@ import {
 import { usesOfFont } from "./text/fonts.ts";
 import { takeTheirs } from "./merge-files.ts";
 import { inherited, styledBy } from "./text/inherit.ts";
-import { NEW_CAPTIONS, textStyleOf } from "./text/styles.ts";
+import { newCaptionLook } from "./text/caption-place.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
 import type { Separable } from "./undo-units.ts";
 import { atItsSpeed } from "./transition-speed.ts";
@@ -1556,7 +1556,7 @@ export const OPERATIONS = [
         ...(name ? { name } : {}),
         ...(role ? { role } : {}),
         order,
-        ...(kind === "caption" && { properties: textStyleOf(draft.state, NEW_CAPTIONS) }),
+        ...(kind === "caption" && { properties: newCaptionLook(draft.state, target) }),
       };
       draft.set(trackPath(timeline, id), track);
       return { id };
@@ -2702,7 +2702,7 @@ export const OPERATIONS = [
   ),
   define(
     "caption.import",
-    "导入 SRT 或 WebVTT 字幕；互相重叠的放到另一条字幕轨道，认不出的条目跳过并说明。",
+    "导入 SRT 或 WebVTT 字幕；互相重叠的放到另一条字幕轨道、画面上在上面一行，认不出的条目跳过并说明。",
     CaptionImport,
     importCaptions,
     {

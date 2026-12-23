@@ -48,8 +48,8 @@ import { deepEqual } from "./patch.ts";
 import { oneFrame } from "./ripple-edits.ts";
 import { isOneWord, joinTexts, shareBefore, type SaidWord } from "./text/divide.ts";
 import { spokenRanges } from "./text/layout.ts";
-import { readingTime, shortSeconds, splitScript, spreadOver } from "./text/script.ts";
-import { NEW_CAPTIONS, textStyleOf } from "./text/styles.ts";
+import { newCaptionLook } from "./text/caption-place.ts";
+import { captionsOf, readingTime, shortSeconds, spreadOver } from "./text/script.ts";
 import { laterSubtitle, readSubtitles, type Subtitle } from "./text/subtitles.ts";
 
 /*
@@ -164,6 +164,8 @@ export const CaptionFromScript = z.strictObject({
   end: Time,
   track: Id.optional(),
   maxChars: z.number().int().min(4).max(100).optional(),
+  /** Whether every other line is the one before it in another language; without it, the text shows. */
+  bilingual: z.boolean().optional(),
 });
 
 const CaptionsRemoved = { captionsRemoved: z.array(Id).readonly().optional() };
@@ -287,7 +289,7 @@ function captionOf(timeline: TimelineState, id: string): ClipState & { source: T
 function addCaptionTrack(draft: Draft, timeline: string): string {
   const id = newId("track");
   const order = (orderedTracks(timelineOf(draft, timeline)).at(-1)?.order ?? -1) + 1;
-  const properties = textStyleOf(draft.state, NEW_CAPTIONS);
+  const properties = newCaptionLook(draft.state, timelineOf(draft, timeline));
   draft.set(["timelines", timeline, "tracks", id], { id, kind: "caption", order, properties });
   return id;
 }
@@ -826,8 +828,9 @@ const MOST_HIGH = 14;
 
 export function captionsFromScript(
   draft: Draft,
-  { timeline, text, start, end, track: given, maxChars }: z.output<typeof CaptionFromScript>,
+  params: z.output<typeof CaptionFromScript>,
 ): z.output<typeof CaptionsMade> {
+  const { timeline, text, start, end, track: given, maxChars, bilingual } = params;
   const target = timelineOf(draft, timeline);
   const span = { from: parseTime(start), to: parseTime(end) };
   if (compare(span.from, span.to) >= 0) {
@@ -836,19 +839,22 @@ export function captionsFromScript(
   if (given !== undefined) checkCaptionTrack(target, given);
   const [format] = draft.state.manifest.formats;
   const isHigh = format !== undefined && format.height > format.width;
-  const captions = splitScript(text, maxChars ?? (isHigh ? MOST_HIGH : MOST_WIDE));
-  const spans = spreadOver(captions, span, oneFrame(draft));
+  const captions = captionsOf(text, maxChars ?? (isHigh ? MOST_HIGH : MOST_WIDE), bilingual);
+  const spans = spreadOver(
+    captions.map((caption) => caption.text),
+    span,
+    oneFrame(draft),
+  );
   const track = given ?? firstCaptionTrack(target);
-  const own = captions.map((said, index): Placing => ({
+  const own = captions.map((caption, index): Placing => ({
     name: `captions.${index}`,
-    text: said,
+    text: caption.text,
     span: spans[index] as Span,
   }));
   const stay = track === undefined ? [] : captionsOn(target, track).map(existing);
   const placed = settled([...own, ...stay]);
   const home = track ?? addCaptionTrack(draft, timeline);
-  const items = captions.map((said) => ({ text: said }));
-  putCaptions(draft, timeline, home, items, placed);
+  putCaptions(draft, timeline, home, captions, placed);
   return { track: home, count: captions.length };
 }
 

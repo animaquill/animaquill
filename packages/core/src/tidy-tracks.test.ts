@@ -226,6 +226,8 @@ describe("empty tracks go with the change that emptied them", () => {
     expect(keepsEmptyTrack(withLook(look))).toBe(false);
     expect(keepsEmptyTrack(withLook({ ...look, "text.size": 64 }))).toBe(false);
     expect(keepsEmptyTrack(withLook({ ...look, "text.size": 70 }))).toBe(true);
+    // Above those of another track, as a second one is from the start.
+    expect(keepsEmptyTrack(withLook({ ...look, "transform.y": -90 }))).toBe(false);
     const enter = { type: "fade", duration: "0.2" };
     expect(keepsEmptyTrack({ ...track, enter } as TrackState)).toBe(true);
   });

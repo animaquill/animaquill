@@ -39,8 +39,11 @@ export function removeTrackIn(draft: Draft, timeline: string, track: string): vo
 const isSet = (value: unknown) => value !== undefined;
 const isNotEmpty = (value: unknown) => Array.isArray(value) && value.length > 0;
 
-/** Whether captions look as on any new track, which nobody set: see `track.add`. */
-function isNewLook(properties: object): boolean {
+/**
+ * Whether captions look as on any new track, which nobody set: see `newCaptionLook`. How high they
+ * are is no reason to stay, as that goes by the other tracks.
+ */
+function isNewLook({ "transform.y": _y, ...properties }: Readonly<Record<string, unknown>>) {
   const { properties: look, portrait }: TextStyle = TEXT_STYLES[NEW_CAPTIONS];
   return deepEqual(properties, look) || deepEqual(properties, { ...look, ...portrait });
 }
@@ -58,7 +61,7 @@ export function keepsEmptyTrack(track: TrackState): boolean {
   if (isSet(fields["role"])) return true;
   const properties = fields["properties"];
   if (typeof properties === "object" && properties !== null && Object.keys(properties).length > 0)
-    if (track.kind !== "caption" || !isNewLook(properties)) return true;
+    if (track.kind !== "caption" || !isNewLook({ ...properties })) return true;
   if (["enter", "exit"].some((key) => isSet(fields[key]))) return true;
   return isNotEmpty(fields["effects"]);
 }
