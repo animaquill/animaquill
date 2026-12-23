@@ -49,7 +49,7 @@ const HELP = `用法：animaquill [选项]
   -v, --version    显示版本
   -h, --help       显示这段说明
 
-有些 AI 服务不允许网页直接连接（比如月之暗面、智谱、MiniMax），编辑器里的 AI 助手经这个程序
+有些 AI 服务不允许网页直接连接（比如智谱、MiniMax、NVIDIA），编辑器里的 AI 助手经这个程序
 连它们：只转发，不保存 key 和内容。上网要经代理的话，设好环境变量 HTTPS_PROXY 再启动，比如
 HTTPS_PROXY=http://127.0.0.1:7890；不走代理的域名写进 NO_PROXY。
 `;
