@@ -86,8 +86,8 @@ export function sectionsLine(timeline: TimelineState): string {
   return `sections: ${parts.join(" | ")}`;
 }
 
-/** An asset in a few words. */
-export function assetLine(id: string, asset: Asset): string {
+/** An asset in a few words, with how many clips use it. */
+export function assetLine(id: string, asset: Asset, uses = 0): string {
   const info = asset.info;
   const parts = [
     named(id, asset.name),
@@ -97,6 +97,8 @@ export function assetLine(id: string, asset: Asset): string {
     ...(info?.width !== undefined && info.height !== undefined
       ? [`${info.width}x${info.height}`]
       : []),
+    ...(asset.tags && asset.tags.length > 0 ? [`tags=${asset.tags.map(quoted).join(",")}`] : []),
+    `uses=${uses}`,
   ];
   return parts.join(" ");
 }

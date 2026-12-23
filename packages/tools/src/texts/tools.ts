@@ -3,7 +3,7 @@ import type { TextTable } from "./table.ts";
 /** What each tool says it does, and what each of its own parameters is. */
 export const TOOL_TEXTS = {
   "tools.aq_project_status.description":
-    "Overview of the open AnimaQuill project: its name, frame rate, picture formats and languages; each timeline with its length and its numbers of tracks and clips; its scenes, sounds, assets and shared code files (up to {listed} of each; aq_search finds the rest); whether it can be changed; and how many problems it has. It does not list clips or keyframes: those are in aq_timeline_read and aq_object_read. Like every result, it starts with the project revision; the tools keep track of revisions themselves, so no call needs it back.",
+    "Overview of the open AnimaQuill project: its name, frame rate, picture formats and languages; each timeline with its length and its numbers of tracks and clips; its scenes, sounds, assets (with tags, and uses, the number of clips that use each) and shared code files (up to {listed} of each; aq_search finds the rest); whether it can be changed; and how many problems it has. It does not list clips or keyframes: those are in aq_timeline_read and aq_object_read. Like every result, it starts with the project revision; the tools keep track of revisions themselves, so no call needs it back.",
   "tools.aq_timeline_read.description":
     "What is on one timeline: one compact line per clip, sorted by start, with its id, name, track, start..end in seconds, what it shows (asset=, scene=, sound=, color=, text=), the transitions at its edges, its effects, and how many properties it sets and how many of them are animated. The result also lists the sections the timeline is made of, its tracks from the back of the picture forward, joins (transitions between two clips that touch) and markers. from and to (seconds) and tracks narrow it; cursor pages through long timelines; without timeline it reads the first timeline of the project. It has no property values or keyframes: every field of a clip is in aq_object_read. The clips it lists count as read for the conflict check of aq_edit.",
   "tools.aq_timeline_read.params.timeline":
@@ -27,9 +27,9 @@ export const TOOL_TEXTS = {
   "tools.aq_object_read.params.response_format":
     '"detailed" gives every field as JSON, "concise" one line per object and its top-level fields; {default} by default.',
   "tools.aq_search.description":
-    'Finds objects in the project by id, name, kind or text: clips that show a given asset or scene, tracks, markers, notes (the unfinished ones; a query finds finished ones too), scenes, sounds, assets, files by path, and text inside the code of scenes and sounds (kind "text" answers with path:line and the line). Matching ignores case and finds the query anywhere in the id, name, path or source. Without query it lists everything of the given kinds. Results are compact lines with ids that the other tools take.',
+    'Finds objects in the project by id, name, kind or text: clips that show a given asset or scene, tracks, markers, notes (the unfinished ones; a query finds finished ones too), scenes, sounds, assets, files by path, and text inside the code of scenes and sounds (kind "text" answers with path:line and the line). Matching ignores case and finds the query anywhere in the id, name, path, tags or source. Without query it lists everything of the given kinds. Results are compact lines with ids that the other tools take.',
   "tools.aq_search.params.query":
-    "Text to find, any case, in ids, names, paths, sources, or the text of code files (kind text).",
+    "Text to find, any case, in ids, names, paths, tags, sources, or the text of code files (kind text).",
   "tools.aq_search.params.kinds": "Only these kinds of objects; every kind but text by default.",
   "tools.aq_search.params.timeline": "Only objects of this timeline, by its id.",
   "tools.aq_search.params.limit": "How many results at most, 1 to {max}; {default} by default.",

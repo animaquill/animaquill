@@ -414,6 +414,24 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
     ),
   },
   {
+    topic: "howto/assets",
+    title: "assets: finding them, their names and tags, swapping one for another, taking them out",
+    text: lines(
+      "# Assets",
+      "",
+      'An asset is a file of the project: a video, a picture, a sound, a font or another file. Only the user brings files in. aq_project_status and aq_search (kinds ["asset"]) list them, each on a line: id "name" kind path duration size, tags where it has any, and uses, the number of clips that use it. uses=0 is an asset no clip uses. aq_search finds the query in the id, name, path and tags.',
+      "",
+      "What aq_edit does with them:",
+      "- asset.update: another name, or other tags. tags is the whole list: the ones to keep are in it too. Clips stay as they are.",
+      "- source.replace: every clip that uses one asset uses another one instead, and keeps its place, length, properties and effects.",
+      "- clip.update with source: the same for one clip.",
+      "- asset.remove: out of the project; with withUses the clips that use it go in the same step. The file stays on the disk.",
+      "",
+      "Example (illustrative; its ids come from a sample project): a name and tags for a recording, in one step.",
+      '[{"op":"asset.update","asset":"interview","changes":{"name":"Interview, take 2","tags":["interview","opening"]}}]',
+    ),
+  },
+  {
     topic: "howto/scene-code",
     title:
       "scene and sound code: files and folders, what the code reaches, and how it meets the editor",

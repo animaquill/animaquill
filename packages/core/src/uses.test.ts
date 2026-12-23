@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadFixture } from "../../schema/scripts/fixture.ts";
 import type { ProjectState } from "./model.ts";
 import { ProjectStore, type CommandCall, type CommandResult } from "./store.ts";
-import { missingIn, usesOf } from "./uses.ts";
+import { countUses, missingIn, usesOf } from "./uses.ts";
 
 /** The example project without its locked tag. */
 function example(): ProjectStore {
@@ -36,6 +36,20 @@ describe("where a resource is used", () => {
       { timeline: "main", clip: "clip_voice", version: "language.en" },
     ]);
     expect(usesOf(state, { kind: "asset", id: "raw-footage" })).toEqual([]);
+  });
+
+  it("counts all of them in one go, as many as it finds for each", () => {
+    const state = example().getState();
+    const counts = countUses(state);
+    const each = [
+      ...Object.keys(state.assets ?? {}).map((id) => ({ kind: "asset", id }) as const),
+      ...Object.keys(state.scenes).map((id) => ({ kind: "scene", id }) as const),
+      ...Object.keys(state.sounds).map((id) => ({ kind: "sound", id }) as const),
+    ];
+    for (const used of each)
+      expect(counts.get(`${used.kind}:${used.id}`) ?? 0).toBe(usesOf(state, used).length);
+    expect(counts.get("asset:narration-en")).toBe(1);
+    expect(counts.has("asset:raw-footage")).toBe(false);
   });
 
   it("finds scenes, sounds, effects and transitions, in the order of the timeline", () => {

@@ -14,7 +14,7 @@ import { entryOf, type ClipState, type ProjectState, type TimelineState } from "
 
 /**
  * Where the resources of a project are used, and which of them it uses that are not there: for the
- * explorer, which says where something is used before it goes, and lists what is missing. Nothing
+ * assets tab, which says where something is used before it goes, and lists what is missing. Nothing
  * here changes the project.
  */
 
@@ -123,6 +123,29 @@ function* effectsIn(clip: ClipState): Generator<readonly [string, string]> {
   for (const [id, effect] of Object.entries(clip.effects ?? {})) {
     if (typeof effect.type === "string") yield [id, effect.type];
   }
+}
+
+/**
+ * How often each asset, scene and sound is used, by `<kind>:<id>`: as many places as `usesOf` finds
+ * for each, all of them in one go. What nothing uses is not in it.
+ */
+export function countUses(state: ProjectState): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  const count = (source: unknown) => {
+    const found = sourceResourceOf(source);
+    if (!found) return;
+    const key = `${found.kind}:${found.id}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  };
+  for (const timeline of Object.values(state.timelines)) {
+    for (const clip of Object.values(timeline.clips)) count(clip.source);
+    for (const { clips } of Object.values(timeline.overrides)) {
+      for (const changes of Object.values(clips ?? {})) {
+        if (changes.source) count(changes.source.value);
+      }
+    }
+  }
+  return counts;
 }
 
 /**
@@ -244,7 +267,7 @@ const refKey = (use: TransitionUse, ref: TransitionRef) => JSON.stringify([use, 
 /**
  * What clips use that is not there: assets, scenes and sounds that the project does not have, and
  * effects and transitions that this editor does not know, with where each is used. The files of
- * assets that are not there are up to whoever keeps them, see the explorer.
+ * assets that are not there are up to whoever keeps them, see `MissingFiles` of the editor.
  */
 export function missingIn(state: ProjectState): readonly MissingResource[] {
   const found = new Map<

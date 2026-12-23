@@ -468,6 +468,7 @@ export type { Separable } from "./undo-units.ts";
 export { UNDO_FORMAT, isUndoRecord, type UndoRecord } from "./undo-record.ts";
 export type { Path } from "./structure.ts";
 export {
+  countUses,
   missingIn,
   sourceResourceOf,
   usesOf,

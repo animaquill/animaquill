@@ -9,7 +9,7 @@ import { sourceResourceOf } from "./uses.ts";
 
 /**
  * What happens to the clips that use a resource of the project when it goes or another takes its
- * place: for the explorer, and for AI, which can do the same.
+ * place: for the assets tab, and for AI, which can do the same.
  */
 
 /** The resources of a project that clips take their content from. */

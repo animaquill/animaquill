@@ -2,6 +2,7 @@ import {
   clipEnd,
   clipFileOf,
   clipStart,
+  countUses,
   describeClip,
   entryOf,
   isDocument,
@@ -136,7 +137,10 @@ export const projectStatus: ToolDefinition<z.output<typeof StatusParams>> = {
     });
     const scenes = Object.entries(state.scenes).map(([id, scene]) => codeLine(id, scene));
     const sounds = Object.entries(state.sounds).map(([id, sound]) => codeLine(id, sound));
-    const assets = Object.entries(state.assets ?? {}).map(([id, asset]) => assetLine(id, asset));
+    const uses = countUses(state);
+    const assets = Object.entries(state.assets ?? {}).map(([id, asset]) =>
+      assetLine(id, asset, uses.get(`asset:${id}`)),
+    );
     const code = Object.keys(state.files)
       .filter((path) => path.startsWith("code/"))
       .toSorted();
@@ -738,8 +742,10 @@ export const search: ToolDefinition<z.output<typeof SearchParams>> = {
         if (fits(id, sound.name)) items.push(`sound ${codeLine(id, sound)}`);
     }
     if (kinds.has("asset")) {
+      const uses = countUses(state);
       for (const [id, asset] of Object.entries(state.assets ?? {})) {
-        if (fits(id, asset.name, asset.path)) items.push(`asset ${assetLine(id, asset)}`);
+        if (fits(id, asset.name, asset.path, ...(asset.tags ?? [])))
+          items.push(`asset ${assetLine(id, asset, uses.get(`asset:${id}`))}`);
       }
     }
     if (kinds.has("file")) {
