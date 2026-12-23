@@ -123,9 +123,9 @@
   --aq-accent-hover: #ffffff;
   --aq-accent-active: #b4b4b4;
   --aq-on-accent: #121212;
-  /* The line of a menu or a list that Enter or a click takes: turned round, as systems have it. */
-  --aq-highlight: #e4e4e4;
-  --aq-on-highlight: #121212;
+  /* The line of a menu or a list that Enter or a click takes: lifted off the others, softly. */
+  --aq-highlight: #4a4a4a;
+  --aq-on-highlight: #ffffff;
   /* A switch, a box to tick and the filled part of a slider: on, and off, each with what is on it. */
   --aq-on: #f7f7f7;
   --aq-on-knob: #181818;
@@ -137,7 +137,7 @@
 
   /* The letters a search found, and what is behind them on an option that is chosen. */
   --aq-match: #f0cd74;
-  --aq-match-chosen: #00000033;
+  --aq-match-chosen: #ffffff2e;
   /* The words a search found in a conversation, on the colour of a star. */
   --aq-found-text: #000000;
   --aq-warning: #dcae4e;
@@ -371,8 +371,8 @@
   --aq-accent-hover: #000000;
   --aq-accent-active: #4a4a4a;
   --aq-on-accent: #f8f8f8;
-  --aq-highlight: #242424;
-  --aq-on-highlight: #f8f8f8;
+  --aq-highlight: #dedede;
+  --aq-on-highlight: #0a0a0a;
   --aq-on: #1a1a1a;
   --aq-on-knob: #ffffff;
   --aq-off: #e8e8e8;
@@ -381,7 +381,7 @@
   --aq-hatch: #00000024;
 
   --aq-match: #5e4200;
-  --aq-match-chosen: #ffffff4d;
+  --aq-match-chosen: #0000001f;
   --aq-found-text: #000000;
   --aq-warning: #6b4c00;
   --aq-warning-text: #5e4200;

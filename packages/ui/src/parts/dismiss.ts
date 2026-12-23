@@ -1,5 +1,19 @@
 import { useEffect, useRef, type RefObject } from "react";
 
+/** Whether what people did last was a key rather than a press of the mouse or a finger. */
+let keysLast = false;
+if (typeof window !== "undefined") {
+  addEventListener("keydown", () => (keysLast = true), true);
+  addEventListener("pointerdown", () => (keysLast = false), true);
+}
+
+/**
+ * What a menu that opens gives the focus to: its first item from the keyboard, and the menu itself
+ * from the mouse, where nothing lights up before the pointer is on it and the arrows start at the
+ * first item all the same.
+ */
+export const opensOnFirst = (): boolean => keysLast;
+
 /** The button whose menu is open: what it does with a click is up to it, such as closing it. */
 const TRIGGER = '[aria-haspopup="menu"][aria-expanded="true"]';
 

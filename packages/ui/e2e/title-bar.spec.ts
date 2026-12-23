@@ -213,3 +213,20 @@ test("where there is room the menu of an item opens beside it as the mouse rests
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
+
+test("a menu opened with the mouse has nothing lit yet, one from the keyboard its first item", async ({
+  page,
+}) => {
+  const button = page.locator("header").getByRole("button", { name: "编辑", exact: true });
+  const menu = page.getByRole("menu", { name: "编辑", exact: true });
+  await button.click();
+  await expect(menu).toBeFocused();
+  // The arrows go in from there.
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.locator('[role^="menuitem"]:enabled').last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu.locator('[role^="menuitem"]:enabled').first()).toBeFocused();
+});

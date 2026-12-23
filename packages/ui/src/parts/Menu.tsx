@@ -15,7 +15,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import styles from "./Menu.module.css";
-import { isOpenTrigger, useDismiss } from "./dismiss.ts";
+import { isOpenTrigger, opensOnFirst, useDismiss } from "./dismiss.ts";
 
 export interface MenuItem {
   readonly id: string;
@@ -273,11 +273,12 @@ export function Menu({ label, trigger, triggerClassName, align, groups }: MenuPr
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  // With nothing to choose the menu itself has the keyboard, so that Escape and leaving it close it.
+  // Without an item to start on the menu itself has the keyboard, so that the arrows go in, and
+  // Escape and leaving it close it.
   useEffect(() => {
     if (!open) return;
     const menu = root.current?.querySelector<HTMLElement>('[role="menu"]');
-    (itemsIn(root.current)[0] ?? menu)?.focus();
+    ((opensOnFirst() && itemsIn(root.current)[0]) || menu)?.focus();
   }, [open]);
   useDismiss(open, root, () => setOpen(false));
 
@@ -448,8 +449,8 @@ function OpenPopup({ label, groups, x, y, onClose }: PopupMenuProps) {
     // A menu of an item is at least as wide as a menu is at the least, which is about this one.
     const room = Math.max(innerWidth - left - width - GAP - EDGE, left - GAP - EDGE);
     setNarrow(room < width);
-    // With nothing to choose the menu itself has the focus, so that leaving it closes it too.
-    (itemsIn(element)[0] ?? element).focus();
+    // Without an item to start on the menu itself has the focus, so that leaving it closes it too.
+    ((opensOnFirst() && itemsIn(element)[0]) || element).focus();
   }, [x, y]);
 
   // The menu of an item: to its right, or to its left where the window ends, or in place.
