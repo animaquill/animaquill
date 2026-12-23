@@ -283,7 +283,8 @@ test("AI changes the timeline, and the whole task goes back in one step", async 
   const body = tools.nth(2).getByTestId("chat-tool-body");
   await expect(body).toContainText("summary：加一个蓝色片段和一个标记");
   await expect(body).toContainText("clip.add");
-  await expect(body).not.toContainText('{"op"');
+  // The operations are said in words; only what the tool answers can have JSON, as a way to fix.
+  await expect(body).not.toContainText(/\{"op":"(clip|marker)\.add"/);
   // What the model said of its thinking, for people to follow, folded.
   await expect(chat(page).getByTestId("chat-thinking").first()).toContainText("想了想");
 
