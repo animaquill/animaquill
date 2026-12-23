@@ -1,0 +1,380 @@
+import { TIME_TOLERANCE } from "@animaquill/core/view";
+import type { TimedFrame } from "./cursor.ts";
+import type { FrameBudget, FrameShare } from "./frame-budget.ts";
+
+/** The frames from one key frame up to the next, by when they start, in order. */
+export type Stretch = readonly number[];
+
+/** A video to read backwards. */
+export interface ReverseSource<Sample extends TimedFrame> {
+  /** How far off the start of a frame can be, because the file only knows it so exactly. */
+  rounding(): Promise<number>;
+  /** When the first frame that can be decoded starts, if there is any. */
+  first(): Promise<number | undefined>;
+  /** The stretch with the last frame that starts before a moment. */
+  stretchBefore(seconds: number): Promise<Stretch | undefined>;
+  /**
+   * The frames that start at these moments, forwards, and nothing decoded after the last of them.
+   * Null, or the frame before once more, stands for one that did not come out of the decoder. As for
+   * `FrameSource`, `return` during a `next` has to end that `next` early and close what it does not
+   * hand out.
+   */
+  samples(times: readonly number[]): AsyncGenerator<Sample | null, void, unknown>;
+}
+
+/** A frame of its own memory, which keeps nothing of the decoder. */
+export interface KeptFrame extends TimedFrame {
+  readonly bytes: number;
+}
+
+/** Room that a block leaves: for the frame that shows, and one of the next block. */
+const SPARE = 2;
+/** So many frames further back in a row are playing, not somebody looking for a place. */
+const STEPS_TO_READ_AHEAD = 2;
+/** As far as a read that is only being planned is taken to go, see `giveUpUnlessLeadsTo`. */
+const NEAR_SECONDS = 2;
+
+/** Frames next to each other, decoded in one go. */
+interface Block<Frame> {
+  /** It has all frames that start before here, down to its first one. */
+  to: number;
+  /** Where it was meant to start, once that is known. */
+  from: number;
+  readonly frames: Frame[];
+  /** Nothing comes before it in the file. */
+  first: boolean;
+  done: boolean;
+  stopped: boolean;
+  /** Somebody waits for its last frame, which matters more than keeping its first ones. */
+  wanted: boolean;
+  /** Ends the decoding. */
+  end: (() => void) | undefined;
+  reading: Promise<void>;
+}
+
+const bottomOf = <Frame extends TimedFrame>({ frames, from }: Block<Frame>) =>
+  frames[0]?.timestamp ?? from;
+
+/**
+ * Reads a video backwards. What shows at a moment is the last frame that starts *before* it, not at
+ * it: played backwards, a stretch begins with its own last frame and not with the one after it.
+ *
+ * Frames only decode forwards from a key frame, so they come in blocks: from the key frame on, the
+ * last ones kept and handed out from the end. As many as the budget has room for, and beginning at a
+ * key frame wherever one is in reach, so that nothing decodes twice that does not have to. While a
+ * block is used up, the one before it decodes: into the room that the used frames leave, frame by
+ * frame, so the two together never take more than one.
+ *
+ * Frames that are kept are copies. A decoder has only a few frames to write to, and stops for good
+ * when they are all kept.
+ *
+ * Has the same questions as `VideoCursor`. For moments that go forwards, that one is the right one.
+ */
+export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
+  readonly #source: ReverseSource<Sample>;
+  readonly #copy: (sample: Sample) => Frame | Promise<Frame>;
+  readonly #share: FrameShare;
+  /** From the one that shows back. Only the last one can still be decoding. */
+  readonly #blocks: Block<Frame>[] = [];
+  /** Reads that were stopped and still have something to close. */
+  readonly #ending = new Set<Promise<void>>();
+  /** Wakes the read that waits for room. */
+  #wake: (() => void) | undefined;
+  /** Where reading ahead failed. Trying again for every frame would not make it better. */
+  #failedAhead: number | undefined;
+  #last: number | undefined;
+  /** How often in a row it went a little further back. */
+  #steps = 0;
+  #cold = false;
+  #queue: Promise<unknown> = Promise.resolve();
+  #asked = 0;
+  #aim = 0;
+  /** Goes up when all questions so far are given up. */
+  #round = 0;
+  #closed = false;
+
+  /** `bytes` is what a copy takes, as far as that is known before there is one. */
+  constructor(
+    source: ReverseSource<Sample>,
+    copy: (sample: Sample) => Frame | Promise<Frame>,
+    budget: FrameBudget,
+    bytes: number,
+  ) {
+    this.#source = source;
+    this.#copy = copy;
+    this.#share = budget.join(bytes, () => this.#fit());
+  }
+
+  /** Whether a frame had to wait for decoding from a key frame since this was last asked. */
+  takeCold(): boolean {
+    const cold = this.#cold;
+    this.#cold = false;
+    return cold;
+  }
+
+  /**
+   * The last frame that starts before a moment, or the first one of the file when there is none. It
+   * stays open until the next question. Nothing comes back for a question that was given up.
+   */
+  at(seconds: number): Promise<Frame | undefined> {
+    if (this.#closed) return Promise.resolve(undefined);
+    const round = this.#round;
+    this.#aim = seconds;
+    this.#asked += 1;
+    const turn = this.#queue.then(async () => {
+      try {
+        return round === this.#round ? await this.#moveTo(seconds, round) : undefined;
+      } finally {
+        this.#asked -= 1;
+      }
+    });
+    this.#queue = turn.catch(() => {});
+    return turn;
+  }
+
+  /**
+   * Gives up what is being read when it does not lead to this moment, see `VideoCursor`. What was
+   * read before stays: it is as good as it was. Says whether it gave up.
+   */
+  giveUpUnlessLeadsTo(seconds: number | undefined): boolean {
+    if (this.#asked === 0) return false;
+    if (seconds !== undefined) {
+      const block = this.#blocks.at(-1);
+      const to = block?.to ?? this.#aim;
+      const from = block && Number.isFinite(block.from) ? block.from : this.#aim - NEAR_SECONDS;
+      if (seconds > from + TIME_TOLERANCE && seconds <= to + TIME_TOLERANCE) return false;
+    }
+    this.#giveUp();
+    return true;
+  }
+
+  /** Resolves once its frames and its decoder are given back. */
+  async close(): Promise<void> {
+    if (!this.#closed) {
+      this.#closed = true;
+      this.#giveUp();
+    }
+    await this.#queue;
+    this.#clear();
+    await Promise.all(this.#ending);
+    this.#share.leave();
+  }
+
+  #giveUp(): void {
+    this.#round += 1;
+    const block = this.#blocks.at(-1);
+    if (block && !block.done) this.#stop(block);
+  }
+
+  async #moveTo(seconds: number, round: number): Promise<Frame | undefined> {
+    const first = await this.#source.first();
+    if (first === undefined) return undefined;
+    // Before the first frame there is nothing to show but that one.
+    // One that starts a hair before the moment, where the file rounded it down, is the one at it.
+    let moment = Math.max(seconds - (await this.#source.rounding()), first + 2 * TIME_TOLERANCE);
+    const further = this.#last !== undefined && moment < this.#last - TIME_TOLERANCE;
+    if (further) this.#steps += 1;
+    else if (moment !== this.#last) this.#steps = 0;
+    this.#last = moment;
+
+    while (round === this.#round) {
+      const block = this.#blocks[0];
+      if (!block || moment > block.to + TIME_TOLERANCE) {
+        this.#clear();
+        this.#cold = true;
+        this.#read(moment);
+        continue;
+      }
+      if (!block.done) {
+        // On its way there, unless it starts only after it.
+        if (moment <= block.from + TIME_TOLERANCE) {
+          this.#clear();
+          continue;
+        }
+        block.wanted = true;
+        this.#wake?.();
+        await block.reading;
+        continue;
+      }
+      const shows = block.frames.findLastIndex(
+        ({ timestamp }) => timestamp < moment - TIME_TOLERANCE,
+      );
+      const frame = block.frames[shows];
+      if (frame) {
+        const used = block.frames.splice(shows + 1);
+        if (used[0]) block.to = used[0].timestamp;
+        for (const one of used) this.#drop(one);
+        this.#readAhead();
+        return frame;
+      }
+      // All of it is used up. Frames that were in the plan and never came are not waited for again.
+      if (block.first && block.frames.length === 0) return undefined;
+      moment = Math.min(moment, bottomOf(block));
+      const { first: isFirst } = block;
+      this.#stop(block);
+      if (isFirst) return undefined;
+    }
+    return undefined;
+  }
+
+  /** Starts on the block before the ones there are, while people play. */
+  #readAhead(): void {
+    if (this.#closed) return;
+    const last = this.#blocks.at(-1);
+    if (!last?.done || last.first) return;
+    const almostUsedUp = this.#blocks.length === 1 && last.frames.length <= SPARE;
+    if (this.#steps < STEPS_TO_READ_AHEAD && !almostUsedUp) return;
+    const to = bottomOf(last);
+    if (to !== this.#failedAhead) this.#read(to);
+  }
+
+  #read(to: number): void {
+    const block: Block<Frame> = {
+      to,
+      from: Number.NEGATIVE_INFINITY,
+      frames: [],
+      first: false,
+      done: false,
+      stopped: false,
+      wanted: false,
+      end: undefined,
+      reading: Promise.resolve(),
+    };
+    this.#blocks.push(block);
+    const reading = this.#fill(block)
+      .catch((error: unknown) => {
+        if (block.stopped) return;
+        this.#stop(block);
+        // The next question starts over. One that nobody waits for fails for whoever needs it.
+        if (block.wanted) throw error;
+        this.#failedAhead = to;
+      })
+      .finally(() => this.#ending.delete(settled));
+    const settled = reading.catch(() => {});
+    this.#ending.add(settled);
+    block.reading = reading;
+    // Nobody may be waiting for it when it fails.
+    reading.catch(() => {});
+  }
+
+  /** When the frames of a block that ends here start, and until when the last of them shows. */
+  async #plan(to: number) {
+    const count = Math.max(this.#share.room - SPARE, 1);
+    const last = to - TIME_TOLERANCE;
+    const stretch = (await this.#source.stretchBefore(to)) ?? [];
+    const own = stretch.filter((time) => time < last);
+    if (own.length === 0) return undefined;
+    // The last frame shows until the next one starts, also at moments after the one asked for.
+    const until = stretch[own.length] ?? to;
+    if (own.length >= count) return { times: own.slice(-count), until };
+    let times = own;
+    // More of them only as a whole: a part would decode everything before it, for nothing.
+    for (;;) {
+      const from = times[0] as number;
+      const before = (await this.#source.stretchBefore(from)) ?? [];
+      const isBefore = before.length > 0 && (before[0] as number) < from;
+      if (!isBefore || times.length + before.length > count) return { times, until };
+      times = [...before, ...times];
+    }
+  }
+
+  async #fill(block: Block<Frame>): Promise<void> {
+    const first = await this.#source.first();
+    const plan = await this.#plan(block.to);
+    if (block.stopped) return;
+    if (!plan) {
+      block.first = true;
+      block.done = true;
+      return;
+    }
+    block.from = plan.times[0] as number;
+    block.to = plan.until;
+    block.first = first !== undefined && block.from <= first + TIME_TOLERANCE;
+    const samples = this.#source.samples(plan.times);
+    let last = Number.NEGATIVE_INFINITY;
+    block.end = () => void samples.return();
+    try {
+      for (;;) {
+        const { value: sample, done } = await samples.next();
+        if (done) break;
+        if (!sample) continue;
+        try {
+          const { timestamp } = sample;
+          if (block.stopped) break;
+          const isNew = timestamp > last + TIME_TOLERANCE;
+          if (!isNew || timestamp < block.from - TIME_TOLERANCE) continue;
+          last = timestamp;
+          await this.#keep(block, sample);
+        } finally {
+          sample.close();
+        }
+      }
+    } finally {
+      block.end = undefined;
+      await samples.return();
+    }
+    if (block.stopped) return;
+    block.done = true;
+    if (this.#blocks[0] !== block) this.#readAhead();
+  }
+
+  async #keep(block: Block<Frame>, sample: Sample): Promise<void> {
+    while (!block.stopped && this.#share.held >= this.#share.room) {
+      const lowest = block.wanted ? block.frames.shift() : undefined;
+      // Its own first ones make room: the last one is what somebody waits for.
+      if (lowest) this.#drop(lowest, block);
+      else await new Promise<void>((resolve) => (this.#wake = resolve));
+    }
+    if (block.stopped) return;
+    this.#share.keep();
+    let frame: Frame;
+    try {
+      frame = await this.#copy(sample);
+    } catch (error) {
+      this.#share.letGo();
+      throw error;
+    }
+    if (block.stopped) {
+      this.#drop(frame);
+      return;
+    }
+    block.frames.push(frame);
+    this.#share.growTo(frame.bytes);
+    // There may be less room than when the copy began.
+    this.#fit();
+  }
+
+  /** Lets go of what is too much since there is less room: what would show last goes first. */
+  #fit(): void {
+    while (this.#share.held > this.#share.room) {
+      const block = this.#blocks.at(-1);
+      // The frame that shows stays, whatever there is room for.
+      if (!block || (block === this.#blocks[0] && block.frames.length <= 1)) break;
+      const lowest = block.frames.shift();
+      if (lowest) this.#drop(lowest, block);
+      else this.#stop(block);
+    }
+    this.#wake?.();
+  }
+
+  #drop(frame: Frame, from?: Block<Frame>): void {
+    frame.close();
+    this.#share.letGo();
+    // It has to be read again, so its block does not reach the start of the file any more.
+    if (from) from.first = false;
+    this.#wake?.();
+  }
+
+  #stop(block: Block<Frame>): void {
+    block.stopped = true;
+    const index = this.#blocks.indexOf(block);
+    if (index >= 0) this.#blocks.splice(index, 1);
+    for (const frame of block.frames.splice(0)) this.#drop(frame);
+    block.end?.();
+    this.#wake?.();
+  }
+
+  #clear(): void {
+    for (let last = this.#blocks.at(-1); last; last = this.#blocks.at(-1)) this.#stop(last);
+  }
+}

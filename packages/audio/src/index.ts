@@ -36,6 +36,7 @@ export {
 export { createPitchKeeper, semitonesFor, type PitchKeeper } from "./pitch.ts";
 export { computePeaks, PEAKS_PER_SECOND } from "./peaks.ts";
 export { wavOf } from "./wav.ts";
+export { backwards, type SoundReader } from "./time/reverse-reader.ts";
 export {
   MOST_PLACES,
   SoundMeter,

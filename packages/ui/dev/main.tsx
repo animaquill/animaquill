@@ -115,6 +115,8 @@ if (root)
           (await import("@animaquill/audio/mixer-worklet?worker&url")).default,
         aqOldMixer: () => import("./old-mixer.ts"),
         aqMixLab: () => import("../../audio/src/engine/test-support.ts"),
+        // Reads videos and sounds backwards with the decoders of the browser (`e2e/reverse.spec.ts`).
+        aqReverseLab: () => import("./reverse-lab.ts"),
         // For keeping a project folder in step in the browser tests, without the editor around it.
         aqFolders: async () => ({ host, ...(await import("./folder-lab.ts")) }),
         // How the proxies of the open project are, by the hash of each video, for the browser tests.
