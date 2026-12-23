@@ -65,7 +65,7 @@ claude mcp add --scope user animaquill -- npx -y animaquill@latest mcp
 - 文件夹项目：项目就是电脑上的一个文件夹，可以放进 Git
 - 编辑、预览、导出视频和当前帧，代理文件
 - HTML 场景、关键帧、效果和转场，混音器
-- 浏览器里的 AI 助手：填你自己的 API key，key 只存在这个浏览器里。有些服务不允许网页直接连接（比如月之暗面、智谱、MiniMax），这时经你电脑上的 `npx animaquill` 转发，它不保存 key 和内容
+- 浏览器里的 AI 助手：填你自己的 API key，key 只存在这个浏览器里。智谱、MiniMax、Z.ai、NVIDIA 不允许网页直接连接，经你电脑上的 `npx animaquill` 转发，它不保存 key 和内容
 - 可以安装成网页应用（Chrome 或 Edge 地址栏里的“安装”）
 
 ## 选项

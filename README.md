@@ -18,7 +18,7 @@
 
 ## 三十秒用起来
 
-不用装，不用注册。用电脑上的 Chrome 或 Edge 打开 **[app.animaquill.com](https://app.animaquill.com)**，新建一个项目。
+不用装，不用注册。用电脑上的 Chrome 或 Edge 打开 **[app.animaquill.com](https://app.animaquill.com)**，写一句你想做的视频，或者先打开一个示例看看。
 
 想在自己电脑上跑，装好 [Node.js](https://nodejs.org) 22 或更新的版本，运行：
 
@@ -26,14 +26,14 @@
 npx animaquill
 ```
 
-第一次用，跟着[使用说明](docs/getting-started.md)从新建项目做到导出第一个 MP4。
+第一次用，跟着[使用说明](docs/getting-started.md)从一句话做到导出第一个 MP4。
 
 ## 为什么不一样
 
-- **AI 改的是工程，不是吐一段成片。** 它做出来的片段、关键帧和场景代码都在时间轴上，你可以接着改，也可以一次撤掉它这一轮的全部改动，自己改的不受影响。
+- **AI 改的是工程，不是吐一段成片。** 它做出来的片段、关键帧和场景代码都在时间轴上，你可以接着改，也可以撤掉其中一处或者整整一轮，自己改的不受影响。
 - **画面就是网页。** 场景是真的 HTML、CSS、SVG 和 JavaScript，AI 本来就很会写，文字和图形在任何分辨率下都清晰。
-- **手动剪辑是完整的。** 多轨时间轴，波纹、滚动、滑移修剪，关键帧曲线和弹簧，转场和效果，混音器和效果器。
-- **用你自己的 AI。** 内置的助手填你自己的 API key；电脑上有 Claude Code、Codex，也可以让它们直接改开着的项目，用它们自己的订阅。
+- **手动剪辑是完整的。** 多轨时间轴，波纹、滚动、滑移修剪，变速和倒放，关键帧曲线和弹簧，转场和效果，标题和字幕，录音和混音器。
+- **用你自己的 AI。** 内置的助手填你自己的 API key，DeepSeek、通义千问、Kimi、OpenAI、Anthropic 等二十多家都行；电脑上有 Claude Code、Codex，也可以让它们直接改开着的项目，用它们自己的订阅。
 - **东西都在你手里。** 项目是你电脑上的一个文件夹，纯文本加素材，能放进 Git，[格式公开](docs/project-format.md)。没有账号，没有后端，素材不上传。只有用 AI 时，对话和它要看的内容会发给你选的 AI 服务商。
 
 <table>
@@ -49,6 +49,8 @@ npx animaquill
   </tr>
 </table>
 
+开始页的三个示例都能打开拆着看：《天空为什么是蓝的》和《三十秒讲清通货膨胀》由 AI 在 AnimaQuill 里做出来、人再收尾，《一百年的气温》是人写的。
+
 ## 接上 Claude Code 或 Codex
 
 ```bash
@@ -60,7 +62,7 @@ claude plugin install animaquill@animaquill
 codex mcp add animaquill -- npx -y animaquill@latest mcp
 ```
 
-然后在编辑器里打开项目，点菜单“帮助 › 连接电脑上的 AI 工具”。Cursor、VS Code 等别的工具和细节，见[说明](packages/local/README.md#让电脑上的-ai-工具改项目mcp)。
+然后在编辑器里打开项目，点菜单“帮助 › 连接电脑上的 AI 工具”。Claude 桌面版、Cursor、VS Code 等别的工具和细节，见[说明](packages/local/README.md#让-claude-code--codex-改项目)。
 
 ## 浏览器
 
@@ -73,7 +75,7 @@ codex mcp add animaquill -- npx -y animaquill@latest mcp
 
 ## 文档
 
-- [使用说明](docs/getting-started.md)：从新建项目到导出第一个视频
+- [使用说明](docs/getting-started.md)：从一句话到导出第一个视频
 - [本机版、命令行和 MCP](packages/local/README.md)
 - [项目格式](docs/project-format.md)、[场景能用的接口](docs/scene-runtime.md)、[模型适配包](docs/model-packs.md)
 

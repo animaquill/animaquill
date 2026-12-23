@@ -20,7 +20,7 @@ Say what you want, and AI builds the animation on a timeline. Every clip, keyfra
 
 ## Try it in 30 seconds
 
-Nothing to install, no account. Open **[app.animaquill.com](https://app.animaquill.com)** in Chrome or Edge on a computer and create a project (“新建项目”).
+Nothing to install, no account. Open **[app.animaquill.com](https://app.animaquill.com)** in Chrome or Edge on a computer, and say what video you want or open one of the examples.
 
 To run it on your own computer, with [Node.js](https://nodejs.org) 22 or later:
 
@@ -30,11 +30,26 @@ npx animaquill
 
 ## Why it is different
 
-- **AI edits the project, not a finished clip.** What it makes is on the timeline: clips, keyframes and scene code you can keep editing. Undo everything it did in one turn, and your own changes stay.
+- **AI edits the project, not a finished clip.** What it makes is on the timeline: clips, keyframes and scene code you can keep editing. Undo one change or everything it did in a turn, and your own changes stay.
 - **Scenes are real web pages.** HTML, CSS, SVG and JavaScript, which AI models already write well. Text and shapes stay sharp at any resolution.
-- **Manual editing is complete.** Multiple tracks, ripple, roll and slip trimming, keyframe curves and springs, transitions and effects, and an audio mixer.
-- **Bring your own AI.** Use the built-in assistant with your own API key, or let Claude Code or Codex on your computer edit the open project with the subscription you have.
+- **Manual editing is complete.** Multiple tracks, ripple, roll and slip trimming, speed and reverse, keyframe curves and springs, transitions and effects, titles and captions, voice recording and an audio mixer.
+- **Bring your own AI.** Use the built-in assistant with your own API key from OpenAI, Anthropic, Google, DeepSeek or some twenty others, or let Claude Code or Codex on your computer edit the open project with the subscription you have.
 - **You own everything.** A project is a folder on your computer: plain text plus media, fine in Git, in a [documented format](docs/project-format.md). There is no account and no backend, and your media is not uploaded. Only when you use AI do the conversation and what it needs to see go to the AI provider you chose.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/timeline.webp" alt="The timeline, with scenes, captions, music and sound effects"></td>
+    <td width="33%"><img src="docs/images/ai-chat.webp" alt="The AI assistant and what it changed"></td>
+    <td width="33%"><img src="docs/images/scene-code.webp" alt="The code of a scene next to its picture"></td>
+  </tr>
+  <tr>
+    <td align="center">Timeline and keyframes</td>
+    <td align="center">See what AI changed</td>
+    <td align="center">Scenes are HTML</td>
+  </tr>
+</table>
+
+Three examples on the start page are there to take apart: “天空为什么是蓝的” (why the sky is blue) and “三十秒讲清通货膨胀” (inflation in thirty seconds) were made by AI in AnimaQuill and finished by hand, “一百年的气温” (a hundred years of temperatures) was written by hand.
 
 ## Connect Claude Code or Codex
 
@@ -47,7 +62,7 @@ claude plugin install animaquill@animaquill
 codex mcp add animaquill -- npx -y animaquill@latest mcp
 ```
 
-Then open a project in the editor and choose “帮助 › 连接电脑上的 AI 工具” (Help › Connect AI tools on this computer) in the menu.
+Then open a project in the editor and choose “帮助 › 连接电脑上的 AI 工具” (Help › Connect AI tools on this computer) in the menu. Claude Desktop, Cursor and VS Code work too: the same window says how.
 
 ## Browsers
 
