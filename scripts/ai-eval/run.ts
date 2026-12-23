@@ -23,6 +23,10 @@ const { values } = parseArgs({
     "key-file": { type: "string" },
     protocol: { type: "string", default: "openai" },
     task: { type: "string", multiple: true },
+    say: { type: "string" },
+    from: { type: "string" },
+    wait: { type: "boolean", default: false },
+    tokens: { type: "string" },
     recorded: { type: "boolean", default: false },
     compare: { type: "string" },
     out: { type: "string" },
@@ -46,6 +50,14 @@ const unknown = tasks.filter((id) => !IDS.includes(id));
 if (unknown.length > 0) stop(`没有这个任务：${unknown.join("、")}。有的是 ${IDS.join("、")}。`);
 if (values.protocol !== "openai" && values.protocol !== "anthropic")
   stop("--protocol 只能是 openai 或 anthropic。");
+
+if (values.recorded && values.say) stop("--say 要用真模型，不能和 --recorded 一起。");
+if (values.say && values.task) stop("--say 和 --task 只能给一个。");
+if (!values.say && (values.from || values.wait)) stop("--from 和 --wait 要和 --say 一起用。");
+for (const path of [values.say, values.from])
+  if (path !== undefined && !existsSync(path)) stop(`没有这个文件：${path}`);
+
+if (values.tokens && !(Number(values.tokens) > 0)) stop("--tokens 要是一个大于 0 的数。");
 
 const recorded = values.recorded;
 const url = recorded ? "https://recorded.example.com/v1" : (values.url ?? process.env.AQ_EVAL_URL);
@@ -82,7 +94,7 @@ function earlier(): string | undefined {
     });
 }
 
-const before = earlier();
+const before = values.say ? undefined : earlier();
 mkdirSync(out, { recursive: true });
 const ran = spawnSync(
   "pnpm",
@@ -101,7 +113,11 @@ const ran = spawnSync(
     env: {
       ...process.env,
       AQ_EVAL_OUT: out,
-      AQ_EVAL_TASKS: tasks.join(","),
+      AQ_EVAL_TASKS: values.say ? "" : tasks.join(","),
+      ...(values.say && { AQ_EVAL_SAY: resolve(values.say) }),
+      ...(values.from && { AQ_EVAL_FROM: resolve(values.from) }),
+      ...(values.tokens && { AQ_EVAL_TOKENS: values.tokens }),
+      ...(values.wait && { AQ_EVAL_WAITS: "1" }),
       AQ_EVAL_URL: url,
       AQ_EVAL_KEY: key,
       AQ_EVAL_MODEL: model,
@@ -112,6 +128,10 @@ const ran = spawnSync(
   },
 );
 
+if (values.say) {
+  console.log(`记录、画面和项目：${out}`);
+  process.exit(ran.status ?? 1);
+}
 const results = resultsIn(out).filter(({ task }) => tasks.includes(task));
 const table = tableOf(results, before === undefined ? [] : resultsIn(before), tasks);
 writeFileSync(join(out, "table.txt"), `${table}\n`);

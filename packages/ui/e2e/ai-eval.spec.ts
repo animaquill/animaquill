@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ChatEntry, ConversationSnapshot } from "@animaquill/agent";
-import type { ProjectState } from "@animaquill/core";
+import { stateToProject, type ProjectState } from "@animaquill/core";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Page, Route } from "@playwright/test";
 import {
@@ -12,6 +12,7 @@ import {
   momentsIn,
   type TaskResult,
 } from "../../../scripts/ai-eval/report.ts";
+import { messagesIn } from "../../../scripts/ai-eval/say.ts";
 import {
   FRAMES,
   TASKS,
@@ -42,6 +43,12 @@ const MODEL = process.env["AQ_EVAL_MODEL"] ?? "";
 const PROTOCOL = process.env["AQ_EVAL_PROTOCOL"] ?? "openai";
 const RECORDED = process.env["AQ_EVAL_RECORDED"] === "1";
 const wanted = (process.env["AQ_EVAL_TASKS"] ?? "").split(",");
+/** Messages of one's own instead of the tasks, and the project folder they are about. */
+const SAY = process.env["AQ_EVAL_SAY"];
+const FROM = process.env["AQ_EVAL_FROM"];
+/** Tokens in all, what the service had in its cache left out: past it, the assistant is stopped. */
+const MOST_TOKENS = Number(process.env["AQ_EVAL_TOKENS"] ?? Number.POSITIVE_INFINITY);
+const WAITS = process.env["AQ_EVAL_WAITS"] === "1";
 
 const EVAL = new URL("../../../scripts/ai-eval/", import.meta.url);
 /** A task that takes longer ends there, as one that did not work. */
@@ -196,7 +203,7 @@ function streamed(said: Said, turn: number): string {
 }
 
 /** Stands between the page and the service: many refuse a browser, and recorded answers have none. */
-async function serve(page: Page, task: Task) {
+async function serve(page: Page, task: Pick<Task, "id">) {
   const cors = {
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "*",
@@ -286,14 +293,26 @@ async function contactSheet(page: Page, path: string) {
     const data = await content(page, "preview").screenshot();
     shots.push({ at, data: data.toString("base64") });
   }
+  await sheetOf(
+    page,
+    path,
+    shots.map(({ at, data }) => ({ at, url: `data:image/png;base64,${data}` })),
+    4,
+  );
+}
+
+/** Pictures next to each other, each with its moment over it. */
+async function sheetOf(
+  page: Page,
+  path: string,
+  shots: readonly { readonly at: string; readonly url: string }[],
+  columns: number,
+) {
   const sheet = await page.context().newPage();
   await sheet.setViewportSize({ width: 1600, height: 100 });
   await sheet.setContent(
-    `<body style="margin:0;padding:12px;background:#111;color:#ddd;font:20px sans-serif;display:grid;grid-template-columns:repeat(4,1fr);gap:12px">${shots
-      .map(
-        ({ at, data }) =>
-          `<div>${at} s<img style="width:100%;display:block" src="data:image/png;base64,${data}"></div>`,
-      )
+    `<body style="margin:0;padding:12px;background:#111;color:#ddd;font:20px sans-serif;display:grid;grid-template-columns:repeat(${columns},1fr);gap:12px">${shots
+      .map(({ at, url }) => `<div>${at} s<img style="width:100%;display:block" src="${url}"></div>`)
       .join("")}</body>`,
   );
   await sheet.screenshot({ path, fullPage: true });
@@ -413,6 +432,129 @@ async function checked(page: Page, version: string | undefined): Promise<readonl
   ];
 }
 
+/** Says something to the assistant and waits for the end of what it does about it. */
+async function ask(page: Page, words: string) {
+  await showTab(page, "chat");
+  const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
+  const before = (await chatOf(page))?.entries.length ?? 0;
+  const began = Date.now();
+  await box.fill(words);
+  await box.press("Enter");
+  await expect
+    .poll(
+      async () => {
+        const now = await chatOf(page);
+        const { input, cached, output } = spentOn(now?.entries ?? []);
+        if (now?.running && input - cached + output > MOST_TOKENS)
+          await chat(page).getByRole("button", { name: "停止" }).click();
+        return now && now.entries.length > before && !now.running && now.last?.end;
+      },
+      { timeout: TASK_MS, intervals: [1000] },
+    )
+    .toBeTruthy()
+    .catch(() => undefined);
+  return {
+    seconds: Math.round((Date.now() - began) / 1000),
+    conversation: await chatOf(page),
+  };
+}
+
+/** What a conversation came to: answers, calls of tools, tokens. */
+function spentOn(entries: readonly ChatEntry[]) {
+  const answers = entries.flatMap((entry) => (entry.role === "assistant" ? [entry] : []));
+  const results = entries.flatMap((entry) => (entry.role === "tool" ? [entry] : []));
+  const used = answers.flatMap(({ usage }) => (usage ? [usage] : []));
+  return {
+    rounds: answers.length,
+    calls: results.length,
+    failed: results.filter(({ ok }) => !ok).length,
+    input: sum(used.map(({ input, cacheRead, cacheWrite }) => input + cacheRead + cacheWrite)),
+    cached: sum(used.map(({ cacheRead }) => cacheRead)),
+    output: sum(used.map(({ output }) => output)),
+  };
+}
+
+/** The project as it is now, as a folder that opens in the editor. */
+async function keepProject(page: Page, folder: string) {
+  const state = await stateOf(page);
+  const files = new Map([
+    ...Object.entries(state.files),
+    ...writeProject(stateToProject(state).project),
+  ]);
+  rmSync(folder, { recursive: true, force: true });
+  for (const [path, text] of files) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+}
+
+/** The film as the export renders it: a frame about every two seconds, and all of them on sheets. */
+async function keepFrames(page: Page, folder: string) {
+  const state = await stateOf(page);
+  const length = lengthOf(state);
+  const wide = (state.manifest.formats[0]?.width ?? 16) > (state.manifest.formats[0]?.height ?? 9);
+  const count = Math.min(48, Math.max(8, Math.round(length / 1.5)));
+  const times = Array.from({ length: count }, (_, n) => (((n + 0.5) * length) / count).toFixed(2));
+  mkdirSync(folder, { recursive: true });
+  const shots: { readonly at: string; readonly url: string }[] = [];
+  for (let from = 0; from < times.length; from += MOST_TIMES) {
+    const some = times.slice(from, from + MOST_TIMES);
+    const looked = await toolOn(page, "aq_render_frames", { times: some, size: "large" });
+    if (!looked || looked.isError) console.log(`not rendered: ${looked?.text.slice(0, 300)}`);
+    shots.push(...(looked?.pictures ?? []).map((url, index) => ({ at: some[index] ?? "", url })));
+  }
+  for (const { at, url } of shots) {
+    const type = /^data:image\/(\w+)/.exec(url)?.[1] ?? "png";
+    writeFileSync(join(folder, `${at}.${type}`), Buffer.from(url.split(",")[1] ?? "", "base64"));
+  }
+  const [columns, each] = wide ? [3, 9] : [5, 10];
+  for (let from = 0; from < shots.length; from += each) {
+    const some = shots.slice(from, from + each);
+    await sheetOf(page, join(folder, `sheet-${from / each + 1}.png`), some, columns);
+  }
+}
+
+test.describe("messages of one's own", () => {
+  test.skip(!SAY, "needs `pnpm ai-eval --say`");
+  test("say", async ({ page }) => {
+    const out = OUT as string;
+    const said = () => messagesIn(readFileSync(SAY as string, "utf8"), WAITS);
+    test.setTimeout(0);
+    await serve(page, { id: "say" });
+    if (FROM) {
+      const copy = join(mkdtempSync(join(tmpdir(), "animaquill-eval-")), "项目");
+      cpSync(FROM, copy, { recursive: true });
+      await chooseFolder(page, copy);
+      await openAnyway(page);
+      await expect.poll(async () => (await stateOf(page))?.manifest.name).toBeTruthy();
+    } else await openStart(page, "empty");
+    await addService(page);
+    for (let turn = 1; ; turn += 1) {
+      let words = said().messages[turn - 1];
+      const waits = () => WAITS && words === undefined && !said().over;
+      while (waits()) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        words = said().messages[turn - 1];
+      }
+      if (words === undefined) break;
+      const { seconds, conversation } = await ask(page, words);
+      const entries = conversation?.entries ?? [];
+      const name = `say-${turn}`;
+      writeFileSync(join(out, "say-chat.json"), hide(JSON.stringify(entries, null, 1)));
+      await keepProject(page, join(out, name, "project"));
+      await keepFrames(page, join(out, name));
+      const run = await toolOn(page, "aq_check_run");
+      const heard = await toolOn(page, "aq_audio_analyze");
+      const spent = { end: conversation?.last?.end, seconds, ...spentOn(entries) };
+      const failure = conversation?.last?.failure?.message;
+      const report = [JSON.stringify(spent), failure ?? "", run?.text ?? "", heard?.text ?? ""];
+      // Last: whoever waits for it finds the rest there.
+      writeFileSync(join(out, name, "report.txt"), hide(report.join("\n\n")));
+      console.log(hide(`${name}: ${report[0]} ${failure ?? ""}`));
+    }
+  });
+});
+
 for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
   test(`${task.id}: ${task.title}`, async ({ page }) => {
     test.setTimeout(TASK_MS + 10 * 60_000);
@@ -422,17 +564,7 @@ for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
     await addService(page);
     const before = await stateOf(page);
     const titleBefore = task.compares && (await titleOf(page));
-    await showTab(page, "chat");
-    const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
-    const began = Date.now();
-    await box.fill(task.words);
-    await box.press("Enter");
-    await expect
-      .poll(async () => (await chatOf(page))?.last?.end, { timeout: TASK_MS, intervals: [1000] })
-      .toBeTruthy()
-      .catch(() => undefined);
-    const seconds = Math.round((Date.now() - began) / 1000);
-    const conversation = await chatOf(page);
+    const { seconds, conversation } = await ask(page, task.words);
     const entries: readonly ChatEntry[] = conversation?.entries ?? [];
     writeFileSync(join(out, `${task.id}-chat.json`), hide(JSON.stringify(entries, null, 1)));
 
@@ -462,21 +594,13 @@ for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
     const picture = `${task.id}.png`;
     await contactSheet(page, join(out, picture));
 
-    const answers = entries.flatMap((entry) => (entry.role === "assistant" ? [entry] : []));
-    const results = entries.flatMap((entry) => (entry.role === "tool" ? [entry] : []));
-    const used = answers.flatMap(({ usage }) => (usage ? [usage] : []));
     const result: TaskResult = {
       task: task.id,
       title: task.title,
       model: MODEL,
       ok: checks.every(({ ok }) => ok),
       checks,
-      rounds: answers.length,
-      calls: results.length,
-      failed: results.filter(({ ok }) => !ok).length,
-      input: sum(used.map(({ input, cacheRead, cacheWrite }) => input + cacheRead + cacheWrite)),
-      cached: sum(used.map(({ cacheRead }) => cacheRead)),
-      output: sum(used.map(({ output }) => output)),
+      ...spentOn(entries),
       seconds,
       picture,
     };
