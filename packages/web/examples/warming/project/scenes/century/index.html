@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      #year {
+        left: calc(88 * var(--p));
+        top: calc(70 * var(--p));
+        font-size: calc(300 * var(--p));
+      }
+      #value {
+        left: calc(106 * var(--p));
+        top: calc(385 * var(--p));
+        font-size: calc(104 * var(--p));
+        font-weight: 350;
+        letter-spacing: -0.02em;
+      }
+      #base {
+        left: calc(96 * var(--p));
+        top: calc(1010 * var(--p));
+      }
+    </style>
+  </head>
+  <body>
+    <canvas data-aq-layer="back"></canvas>
+    <p class="at num" id="year"></p>
+    <p class="at num" id="value"></p>
+    <p class="at small" id="base"></p>
+    <script type="module" src="draw.js"></script>
+  </body>
+</html>

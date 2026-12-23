@@ -1,0 +1,40 @@
+/* 底色、字体和尺寸。--p 是 1920 宽时的一个像素。 */
+:root {
+  --p: calc(100vw / 1920);
+}
+html {
+  background: #14110f;
+  color: #efe6d5;
+}
+body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  font-family: "Noto Serif SC", serif;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+.at {
+  position: absolute;
+  margin: 0;
+  white-space: pre;
+  line-height: 1.15;
+  font-weight: 600;
+}
+.num {
+  font-family: "Noto Sans SC", sans-serif;
+  font-weight: 250;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.small {
+  font-family: "Noto Sans SC", sans-serif;
+  font-weight: 400;
+  font-size: calc(32 * var(--p));
+  opacity: 0;
+}

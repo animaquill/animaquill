@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      #last {
+        left: 0;
+        right: 0;
+        top: calc(440 * var(--p));
+        text-align: center;
+        font-size: calc(168 * var(--p));
+        font-weight: 700;
+        color: #14110f;
+      }
+      #plate {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(400 * var(--p));
+        height: calc(280 * var(--p));
+        background: #efe6d5;
+        transform-origin: 50% 50%;
+      }
+      #source {
+        right: calc(70 * var(--p));
+        bottom: calc(46 * var(--p));
+        padding: calc(8 * var(--p)) calc(18 * var(--p));
+        background: #14110f;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas data-aq-layer="back"></canvas>
+    <div id="plate"></div>
+    <h1 class="at" id="last"></h1>
+    <p class="at small" id="source"></p>
+    <script type="module" src="draw.js"></script>
+  </body>
+</html>

@@ -1,0 +1,61 @@
+{
+  "name": "最热的十一年",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "one",
+      "name": "第一行",
+      "type": "text",
+      "default": "最热的 11 年，"
+    },
+    {
+      "id": "two",
+      "name": "第二行",
+      "type": "text",
+      "default": "全在 2015 年以来。"
+    },
+    {
+      "id": "from",
+      "name": "从哪一年亮起",
+      "type": "number",
+      "default": 2015
+    },
+    {
+      "id": "cold",
+      "name": "最冷的颜色",
+      "type": "color",
+      "default": "#2b6fb3"
+    },
+    {
+      "id": "cool",
+      "name": "偏冷的颜色",
+      "type": "color",
+      "default": "#8fc1de"
+    },
+    {
+      "id": "mild",
+      "name": "持平的颜色",
+      "type": "color",
+      "default": "#efe6d5"
+    },
+    {
+      "id": "warm",
+      "name": "偏热的颜色",
+      "type": "color",
+      "default": "#f2a65a"
+    },
+    {
+      "id": "hot",
+      "name": "热的颜色",
+      "type": "color",
+      "default": "#e4572e"
+    },
+    {
+      "id": "top",
+      "name": "最热的颜色",
+      "type": "color",
+      "default": "#b3201c"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "name": "一百年长出来",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "base",
+      "name": "零线的字",
+      "type": "text",
+      "default": "1951–1980 年平均"
+    },
+    {
+      "id": "cold",
+      "name": "最冷的颜色",
+      "type": "color",
+      "default": "#2b6fb3"
+    },
+    {
+      "id": "cool",
+      "name": "偏冷的颜色",
+      "type": "color",
+      "default": "#8fc1de"
+    },
+    {
+      "id": "mild",
+      "name": "持平的颜色",
+      "type": "color",
+      "default": "#efe6d5"
+    },
+    {
+      "id": "warm",
+      "name": "偏热的颜色",
+      "type": "color",
+      "default": "#f2a65a"
+    },
+    {
+      "id": "hot",
+      "name": "热的颜色",
+      "type": "color",
+      "default": "#e4572e"
+    },
+    {
+      "id": "top",
+      "name": "最热的颜色",
+      "type": "color",
+      "default": "#b3201c"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      .at {
+        left: calc(96 * var(--p));
+        font-size: calc(140 * var(--p));
+      }
+      #one {
+        top: calc(170 * var(--p));
+      }
+      #two {
+        top: calc(350 * var(--p));
+      }
+    </style>
+  </head>
+  <body>
+    <canvas data-aq-layer="back"></canvas>
+    <h2 class="at" id="one"></h2>
+    <h2 class="at" id="two"></h2>
+    <script type="module" src="draw.js"></script>
+  </body>
+</html>

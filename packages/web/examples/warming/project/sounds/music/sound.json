@@ -1,0 +1,29 @@
+{
+  "name": "配乐",
+  "entry": "sound.js",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "mood",
+      "name": "情绪",
+      "type": "choice",
+      "default": "紧张",
+      "options": ["平静", "明亮", "好奇", "紧张"]
+    },
+    {
+      "id": "tempo",
+      "name": "速度",
+      "type": "number",
+      "default": 96,
+      "min": 60,
+      "max": 180
+    },
+    {
+      "id": "key",
+      "name": "调",
+      "type": "choice",
+      "default": "A",
+      "options": ["C", "D", "E", "F", "G", "A", "B"]
+    }
+  ]
+}
