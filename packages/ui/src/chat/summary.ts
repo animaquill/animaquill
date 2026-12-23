@@ -332,6 +332,13 @@ export function checkWords(check: CheckOfTurn):
 }
 
 /**
+ * How many more problems there are than before the turn, or fewer (below zero): what its changes made
+ * and mended on the way is no news. Nothing where a check found nothing, which says it all.
+ */
+export const problemsLeft = ({ added, resolved, check }: ProblemsOfTurn): number =>
+  checkWords(check)?.good === true ? 0 : added - resolved;
+
+/**
  * The rows of the card of a turn that are about these places, by their key, see `rowsOf`: so that
  * what goes back and the card count the same way.
  */

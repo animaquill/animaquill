@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkWords,
   othersOfTurn,
+  problemsLeft,
   problemsOfTurn,
   summaryOf,
   placesOf,
@@ -268,6 +269,17 @@ describe("the problems of a task", () => {
     );
   const PATH = "scenes/a/index.html";
   const words = (...entries: ChatEntry[]) => checkWords(problemsOfTurn(entries).check);
+
+  it("tells how many more or fewer there are in the end, and nothing where a check found none", () => {
+    const left = (...entries: ChatEntry[]) => problemsLeft(problemsOfTurn(entries));
+    const changed = (added: number, resolved: number) =>
+      edit({ changes: [{ kind: "clip", id: "c" }], problems: { added, resolved } });
+    expect(left(changed(8, 0), changed(0, 8))).toBe(0);
+    expect(left(changed(2, 0), changed(0, 1))).toBe(1);
+    expect(left(changed(0, 3))).toBe(-3);
+    expect(left(changed(3, 0), checked(0))).toBe(0);
+    expect(left(changed(3, 0), checked(3))).toBe(3);
+  });
 
   it("says that all is well only of what ran after the last change", () => {
     expect(words(code, checked(0))).toEqual({ key: "checkedNone", good: true });

@@ -6,7 +6,14 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import styles from "./card.module.css";
-import { othersOfTurn, checkWords, problemsOfTurn, summaryOf, type OtherRow } from "./summary.ts";
+import {
+  checkWords,
+  othersOfTurn,
+  problemsLeft,
+  problemsOfTurn,
+  summaryOf,
+  type OtherRow,
+} from "./summary.ts";
 import { fieldName, rowWords } from "./change-line.ts";
 import { useDetails } from "./ChangeDetailView.tsx";
 import type { Say } from "./toolSummary.ts";
@@ -65,9 +72,10 @@ export function ChangeCard({
   const whyNot = state?.whyNot;
   const others = othersOfTurn(entries);
   const problems = problemsOfTurn(entries);
-  const problemsChanged = problems.added > 0 || problems.resolved > 0;
   const checked = checkWords(problems.check);
-  const good = problems.added === 0 && (checked?.good ?? true);
+  const moreProblems = problemsLeft(problems);
+  const problemsChanged = moreProblems !== 0;
+  const good = moreProblems <= 0 && (checked?.good ?? true);
   const hasOthers = others.mine.length > 0 || others.elsewhere.length > 0;
   if (running || (count === 0 && !undo && !hasOthers && !problemsChanged)) return null;
   const shown = undo !== undefined || (whyNot !== undefined && count > 0);
@@ -153,10 +161,9 @@ export function ChangeCard({
             {[
               ...(problemsChanged
                 ? [
-                    t("chat.card.problems", {
-                      added: problems.added,
-                      resolved: problems.resolved,
-                    }),
+                    moreProblems > 0
+                      ? t("chat.card.problemsMore", { count: moreProblems })
+                      : t("chat.card.problemsLess", { count: -moreProblems }),
                   ]
                 : []),
               ...(checked ? [t(`chat.card.${checked.key}` as never, checked.values as never)] : []),
