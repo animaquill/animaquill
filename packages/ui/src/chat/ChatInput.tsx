@@ -8,6 +8,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import styles from "./ChatPanel.module.css";
 import { triggerAt, type Trigger } from "./input/slash.ts";
 import { iconPathOf } from "./RefChip.tsx";
@@ -22,8 +23,11 @@ import { kindOfRef, linkOf, piecesOf, type ChatRef, type Piece } from "./refs.ts
  * dropped ones to the chat around it. Copied out, a block is what it says.
  */
 export interface ChatInputHandle {
-  /** Puts blocks where the caret is (else at the end), with a space after them, and focuses. */
-  insert(refs: readonly ChatRef[]): void;
+  /**
+   * Puts blocks where the caret is (else at the end), with a space after them, and focuses. False
+   * where the box does not show, which can take none.
+   */
+  insert(refs: readonly ChatRef[]): boolean;
   focus(): void;
   /** Puts text where the caret is, as typed: "@" from "+", which opens its menu. */
   type(text: string): void;
@@ -161,6 +165,16 @@ function caretToEnd(root: HTMLElement): void {
   selection.addRange(range);
 }
 
+/** Gives the box the keys, the caret where it was left in it, else at the end. */
+function takeKeys(root: HTMLElement): void {
+  const selection = document.getSelection();
+  const kept = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+  const left = kept !== undefined && root.contains(kept.commonAncestorContainer);
+  root.focus();
+  // The browser would put it before the first word.
+  if (!left) caretToEnd(root);
+}
+
 /** The block right before (or after) a collapsed caret, which a backspace (delete) takes whole. */
 function chipBeside(root: HTMLElement, before: boolean): HTMLElement | undefined {
   const selection = document.getSelection();
@@ -292,19 +306,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         waiting.current.push([...pieces]);
         return;
       }
-      root.focus();
-      const selection = document.getSelection();
-      const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
-      if (!range || !root.contains(range.commonAncestorContainer)) caretToEnd(root);
+      takeKeys(root);
       document.execCommand("insertHTML", false, htmlOf(pieces));
       changed();
     };
 
     /** Blocks where the caret is, or over what is selected in the box, see `insert`. */
-    const insertRefs = (refs: readonly ChatRef[]) => {
+    const insertRefs = (refs: readonly ChatRef[]): boolean => {
       const root = box.current;
-      if (!root || refs.length === 0) return;
-      root.focus();
+      if (!root?.checkVisibility({ visibilityProperty: true })) return false;
+      if (refs.length === 0) return true;
+      takeKeys(root);
       const selection = document.getSelection();
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
       // A space before a block that would touch a word, and one after to type on.
@@ -322,13 +334,14 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       });
       pieces.push({ text: " " });
       put(pieces);
+      return true;
     };
 
     useImperativeHandle(ref, () => ({
       get element() {
         return box.current;
       },
-      focus: () => box.current?.focus(),
+      focus: () => box.current && takeKeys(box.current),
       insert: insertRefs,
       type: (text) => {
         const root = box.current;
@@ -359,7 +372,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       },
     }));
 
+    // As it is in the render now, for a key that made one, see `onKeyDown`.
+    const keyRef = useRef(props.onKeyDown);
+    keyRef.current = props.onKeyDown;
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      // The key is about what is in the box now, whatever the menu was told before.
+      flushSync(() => lookRef.current());
       pasted.current = false;
       const root = box.current;
       const typing = event.nativeEvent.isComposing || event.keyCode === 229 || composing.current;
@@ -391,7 +409,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       }
       // Keys while an input method composes are its own: Enter picks a word, it sends nothing.
       if (typing) return;
-      props.onKeyDown(event);
+      keyRef.current(event);
     };
 
     const pasteIn = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -438,7 +456,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
     const onDrop = (event: DragEvent<HTMLDivElement>) => {
       // Pictures go to the chat around the box; text dropped in comes in as text, where it lands.
-      if ([...event.dataTransfer.items].some((item) => item.kind === "file")) return;
+      // So does what the lists of the editor carry, which comes in as blocks, see `useRefDrop`.
+      const own = event.dataTransfer.types.some((type) =>
+        type.startsWith("application/x-animaquill"),
+      );
+      if (own || [...event.dataTransfer.items].some((item) => item.kind === "file")) return;
       const text = event.dataTransfer.getData("text/plain");
       event.preventDefault();
       if (!text) return;
