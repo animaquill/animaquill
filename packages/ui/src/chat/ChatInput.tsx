@@ -476,6 +476,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           // Typed, not pasted: what `/` or `@` starts has its menu again.
           if (!pasting.current) pasted.current = false;
           changed();
+          // Not only when the browser says that the caret moved, which on a busy computer comes after
+          // the next key: Enter right after `/` or `@…` is for the menu, and sends nothing.
+          lookRef.current();
         }}
         onCompositionStart={() => {
           composing.current = true;
