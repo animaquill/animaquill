@@ -135,7 +135,9 @@ import {
 import { MadeSounds, SoundMaker } from "../media/sounds.ts";
 import { MixLevels } from "../mixer/levels.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
+import { registerOverlayActions } from "../overlay/actions.ts";
 import { OverlayEditor } from "../overlay/editor.ts";
+import { PositionNudge } from "../overlay/nudge.ts";
 import { SceneHandles } from "../overlay/scene-handles.ts";
 import { PreviewFrameRate } from "../preview/frame-rate.ts";
 import { describeProblem, sceneClipName } from "../preview/problems.ts";
@@ -426,6 +428,9 @@ export class Workbench {
   readonly presence: AiPresence;
   /** The handles on the picture of the preview. */
   readonly overlay: OverlayEditor;
+  /** Moving what is selected on the picture with keys. */
+  readonly nudge: PositionNudge;
+  readonly #nudgeActions: ReadonlySet<string>;
   /** What people hold right now, which AI waits for. */
   readonly hands: Hands;
   readonly input: InputMode;
@@ -1364,6 +1369,13 @@ export class Workbench {
       describe: this.keyframes.describe,
       messages: { gone: () => this.notifications.push(t("notice.overlayGone")) },
     });
+    this.nudge = new PositionNudge({
+      session: this.session,
+      timeline: this.timeline,
+      properties: this.properties,
+      trials: this.trials,
+      describe: this.keyframes.describe,
+    });
     this.pointing = new ChatPointing({
       session: this.session,
       timeline: this.timeline,
@@ -1441,6 +1453,11 @@ export class Workbench {
     // The box for a speed of their own is in the properties.
     this.timeline.speed.subscribeAsks(() => this.layout.openPanel("properties"));
     registerKeyframeActions(this.actions, this.keyframes, this.timeline, this.properties);
+    this.#nudgeActions = registerOverlayActions(
+      this.actions,
+      this.nudge,
+      () => this.timeline.model !== undefined,
+    );
   }
 
   /** The proxies of whatever project folder is open, see `ProxyFiles`. */
@@ -3974,6 +3991,14 @@ export class Workbench {
     if (clip !== undefined) this.typing.start(clip, { select: "all" });
   }
 
+  /** Writes what keys moved on the picture, unless this is a key that moves it further. */
+  finishNudge(event: Event): void {
+    const moves =
+      event.type === "keydown" &&
+      this.keybindings.isFor(event as KeyboardEvent, this.#nudgeActions);
+    if (!moves) this.nudge.finish();
+  }
+
   async save(): Promise<void> {
     if (!(await this.typing.settle())) return;
     this.captions.commit({ leaving: false });
@@ -4768,6 +4793,7 @@ export class Workbench {
   /** Resolves to false when people would rather stay with what could not be saved. */
   async #leaveProject(): Promise<boolean> {
     if (!this.session.store) return true;
+    this.nudge.finish();
     if (!(await this.typing.settle())) return false;
     if (!(await this.#settleCode())) return false;
     if (!(await this.#settleTrial())) return false;

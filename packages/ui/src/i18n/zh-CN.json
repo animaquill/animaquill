@@ -2439,6 +2439,17 @@
     }
   },
   "overlay": {
+    "command": "画面：{{action}}",
+    "action": {
+      "moveLeft": "左移 1 像素",
+      "moveRight": "右移 1 像素",
+      "moveUp": "上移 1 像素",
+      "moveDown": "下移 1 像素",
+      "moveLeftFar": "左移 10 像素",
+      "moveRightFar": "右移 10 像素",
+      "moveUpFar": "上移 10 像素",
+      "moveDownFar": "下移 10 像素"
+    },
     "label": "预览画面上的手柄",
     "list": "画面上的手柄",
     "box": "片段框",

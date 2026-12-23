@@ -189,6 +189,12 @@ export class KeybindingService {
     this.#panel = panel;
   }
 
+  /** Whether a key press can be one of these actions, or is only the start of one, as Ctrl is. */
+  isFor(event: KeyEventFacts, actionIds: ReadonlySet<string>): boolean {
+    const combo = comboOf(event, this.platform);
+    return !combo || [...actionIds].some((id) => this.keysFor(id).includes(combo));
+  }
+
   /** Runs the action of a key press, if it has one: of `only`, where it says which may run. */
   handle(event: KeyDown, only?: ReadonlySet<string>): void {
     // During composition the keys belong to the input method.

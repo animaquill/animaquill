@@ -87,7 +87,8 @@ export const isBindable = (combo: KeyCombo): boolean => !RESERVED.has(combo);
 
 /**
  * Text boxes need these for themselves, whatever they are bound to: Option and the arrows move by
- * words on a Mac, and Option with a comma or a full stop writes ≤ and ≥.
+ * words on a Mac, as Ctrl and the arrows do elsewhere, Cmd and the arrows go to the ends of a line,
+ * and Option with a comma or a full stop writes ≤ and ≥.
  */
 const TEXT_EDITING = new Set([
   "mod+a",
@@ -98,6 +99,7 @@ const TEXT_EDITING = new Set([
   "mod+z",
   "mod+shift+z",
   ...["left", "right", "up", "down", ",", "."].flatMap((key) => [`alt+${key}`, `alt+shift+${key}`]),
+  ...["left", "right", "up", "down"].flatMap((key) => [`mod+${key}`, `mod+shift+${key}`]),
 ]);
 
 /** Whether a combination still means a shortcut while the focus is in a text box. */

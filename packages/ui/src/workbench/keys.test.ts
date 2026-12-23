@@ -88,6 +88,7 @@ describe("rules", () => {
   });
 
   it("still runs real shortcuts in text boxes", () => {
+    for (const combo of ["mod+left", "mod+shift+down"]) expect(worksWhileTyping(combo)).toBe(false);
     for (const combo of ["mod+shift+p", "f1", "alt+1", "shift+f2"]) {
       expect(worksWhileTyping(combo)).toBe(true);
     }

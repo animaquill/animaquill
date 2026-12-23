@@ -148,6 +148,7 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
   // Pages can go away without warning, so hiding is the last reliable moment to save.
   const save = () => {
     if (document.visibilityState !== "hidden" && !leaving) return;
+    workbench.nudge.finish();
     workbench.captions.commit({ leaving: false });
     void workbench.layout.flush();
     workbench.timeline.flush();
@@ -181,6 +182,10 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     else workbench.keybindings.handle(event);
   };
   window.addEventListener("keydown", onKeyDown);
+  // What keys moved on the picture is written before anything else that people do, such as undo.
+  const finishNudge = (event: Event) => workbench.finishNudge(event);
+  window.addEventListener("keydown", finishNudge, true);
+  window.addEventListener("pointerdown", finishNudge, true);
   // Keys held down, like K for J and L, end when they come up, wherever that is.
   window.addEventListener("keyup", (event) => workbench.keybindings.handleUp(event));
   window.addEventListener("blur", () => workbench.keybindings.releaseAll());
@@ -239,6 +244,8 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     window.removeEventListener("dragenter", keepFiles);
     window.removeEventListener("beforeunload", onBeforeUnload);
     window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keydown", finishNudge, true);
+    window.removeEventListener("pointerdown", finishNudge, true);
     document.removeEventListener("visibilitychange", save);
     window.removeEventListener("focus", lookAgain);
     workbench.proxies?.dispose();
