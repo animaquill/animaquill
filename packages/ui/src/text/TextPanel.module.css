@@ -29,3 +29,14 @@
   font-weight: 400;
   font-size: var(--aq-font-12);
 }
+
+.making {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.making > button {
+  flex: 1 0 auto;
+}

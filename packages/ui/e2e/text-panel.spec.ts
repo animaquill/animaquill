@@ -277,7 +277,7 @@ test("texts on a locked track stay as they are", async ({ page }) => {
   await expect(words(page)).toHaveJSProperty("readOnly", true);
   await showTab(page, "text");
   const before = JSON.stringify((await main(page)).tracks["cap"]);
-  await panel(page).getByRole("region", { name: "字幕" }).getByRole("button").first().click();
+  await tile(page, "描边字幕").click();
   // Another track of captions comes instead.
   await expect
     .poll(async () =>
@@ -285,4 +285,20 @@ test("texts on a locked track stay as they are", async ({ page }) => {
     )
     .toHaveLength(2);
   expect(JSON.stringify((await main(page)).tracks["cap"])).toBe(before);
+});
+
+test("captions start from here too: one to write, or a script", async ({ page }) => {
+  await showTab(page, "text");
+  const group = panel(page).getByRole("region", { name: "字幕" });
+  await group.getByRole("button", { name: "写一条" }).click();
+  await expect(content(page, "captions").getByRole("textbox").first()).toBeFocused();
+  await page.keyboard.type("第一句");
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await textOf(page, "第一句")) !== undefined).toBe(true);
+  await group.getByRole("button", { name: "粘贴文稿" }).click();
+  const dialog = page.getByRole("dialog", { name: "文稿变成字幕" });
+  await dialog.getByRole("textbox", { name: "文稿" }).fill("今天说第二句。然后是第三句。");
+  await dialog.getByRole("button", { name: "变成字幕" }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await texts(page)).length).toBeGreaterThan(2);
 });

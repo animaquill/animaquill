@@ -15,6 +15,7 @@ import { cleanFileName } from "../export/choice.ts";
 import { commandFailedText } from "../i18n/failures.ts";
 import type { RunWithFonts } from "../text/with-fonts.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
+import { Emitter } from "../workbench/emitter.ts";
 import type { Notifications } from "../workbench/notifications.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { CaptionEditor } from "./editor.ts";
@@ -68,10 +69,23 @@ const plain = { interpolation: { escapeValue: false } } as const;
 export class CaptionFiles {
   readonly #options: CaptionFilesOptions;
 
+  readonly #emitter = new Emitter();
   #script = "";
+  #pasting: string | undefined;
 
   constructor(options: CaptionFilesOptions) {
     this.#options = options;
+  }
+
+  subscribe = this.#emitter.subscribe;
+
+  /** The text the dialog for a script starts with; undefined while it is closed. */
+  getPasting = (): string | undefined => this.#pasting;
+
+  /** Opens the dialog that makes captions of a script, or closes it without a text. */
+  paste(text: string | undefined): void {
+    this.#pasting = text;
+    this.#emitter.emit();
   }
 
   /** What people typed as a script and did not make captions of yet. */

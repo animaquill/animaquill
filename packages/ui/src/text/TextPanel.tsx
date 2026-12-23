@@ -63,6 +63,30 @@ export function TextPanel() {
           return (
             <section key={id} className={styles.group} aria-label={t(`text.groups.${id}`)}>
               <h3 className={styles.heading}>{t(`text.groups.${id}`)}</h3>
+              {captions && (
+                <div className={styles.making}>
+                  <Button size="small" disabled={!model} onClick={() => workbench.writeCaption()}>
+                    {t("text.captions.add")}
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={!model}
+                    onClick={() => void workbench.pickSubtitles()}
+                  >
+                    {t("text.captions.import")}
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={!model}
+                    onClick={() => {
+                      workbench.openCaptions();
+                      workbench.captionFiles.paste("");
+                    }}
+                  >
+                    {t("text.captions.script")}
+                  </Button>
+                </div>
+              )}
               <StyleGrid
                 label={t(`text.groups.${id}`)}
                 items={items}

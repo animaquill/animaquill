@@ -177,7 +177,6 @@ async function hashOf(file: Blob): Promise<string> {
   return formatHash(new Uint8Array(digest));
 }
 
-
 const extensionOf = (name: string) => /\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1]?.toLowerCase();
 
 /** What a file is, as far as the project cares: media, a font, or a table of colors for the effect `lut`. */

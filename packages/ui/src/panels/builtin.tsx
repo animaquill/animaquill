@@ -1,4 +1,21 @@
-import { AudioLines, Blend, Captions, CodeXml, Diamond, Download, Files, Gauge, Images, MessagesSquare, MonitorPlay, Rows3, SlidersHorizontal, SlidersVertical, TriangleAlert, Type } from "lucide-react";
+import {
+  AudioLines,
+  Blend,
+  Captions,
+  CodeXml,
+  Diamond,
+  Download,
+  Files,
+  Gauge,
+  Images,
+  MessagesSquare,
+  MonitorPlay,
+  Rows3,
+  SlidersHorizontal,
+  SlidersVertical,
+  TriangleAlert,
+  Type,
+} from "lucide-react";
 import { FadeIcon } from "./FadeIcon.tsx";
 import { FxIcon } from "./FxIcon.tsx";
 import { CaptionsPanel } from "../captions/CaptionsPanel.tsx";

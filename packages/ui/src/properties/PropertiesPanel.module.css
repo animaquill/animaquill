@@ -408,7 +408,7 @@
   margin-right: 5px;
   vertical-align: middle;
   background: var(--aq-you);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
   content: "";
 }
 

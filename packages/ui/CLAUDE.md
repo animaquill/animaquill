@@ -5,7 +5,9 @@
 ## 文字、颜色和控件
 
 - 时间轴文字的大小（手柄、宽度、给 AI 的框）走 `src/text/sizes.ts` 的 `TextSizes`，用和画面同一份排版和字体，不要另量。
-- 在画面上打字（`src/text/typing.ts` 的 `TextTyping`，画在 `overlay/TextTypingLayer.tsx`）：没打完的字不进项目也不进试改，预览、手柄都从 `withTyped` 叠上去，结束时一条 `clip.update`。它记着开始时的样子，写进去之前和现在的比：对方改了同一段就让人选，不静默覆盖。保存、关项目之前先 `typing.settle()`。
+- 在画面上打字（`src/text/typing.ts` 的 `TextTyping`，画在 `overlay/TextTypingLayer.tsx`）：没打完的字不进项目也不进试改，预览、手柄都从 `withTyped` 叠上去，结束时一条 `clip.update`。它记着开始时的样子，写进去之前和现在的比：对方改了同一段就让人选，不静默覆盖。保存、关项目之前先 `typing.settle()`。属性里那一格打字也是它（`start` 的 `beside`），不要另做一份。
+- 给文字换样子（文字面板、菜单、素材里的字体）都走 `src/text/actions.ts` 的 `TextActions`：改哪些由 `target` 定，选中字幕时默认是整条轨（`TimelineSnapshot.captionScope`）。改完播放头停在字已经出来的那一帧，不然刚加的字看不见。
+- 样式和动画格子的缩略图（`src/text/samples.ts`）是用画文字的同一套代码画的，字体没下载时只有 `SAMPLE_CHARACTERS` 里的字：格子上换字，先把字加进那里再重新生成。
 - 输入法选字的过程（`composing`）里，Enter、Esc、方向键都归输入法；看不见的 textarea 的内容在选字时不能从外面改，改了候选就断。
 - `@animaquill/render/text` 和 `@animaquill/fonts/characters`（每款有哪些字，大）只用 `import()`，不进首屏。
 - 后加载的组件用 `app/lazy-part.tsx` 的 `lazyPart`，不用 `React.lazy`：断网或站点换了版本时，后者会把整个编辑器带崩。没有网络时也要能用的东西用 `loadLater` 登记，空闲时提前取。

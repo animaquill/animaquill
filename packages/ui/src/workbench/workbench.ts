@@ -3606,6 +3606,13 @@ export class Workbench {
     this.layout.openPanel("captions", { uncovering: "timeline" });
   }
 
+  /** Shows the list of captions, with a new one in it to type into. */
+  writeCaption(): void {
+    this.openCaptions();
+    // Once the list is there: as it comes, it writes what was typed and drops what is empty.
+    setTimeout(() => this.captions.add());
+  }
+
   /**
    * Files people pasted, such as a screenshot or what they copied in the file manager. Every
    * screenshot is called the same by the browser, so it gets a name that says what it is.

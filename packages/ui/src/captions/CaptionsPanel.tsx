@@ -61,7 +61,7 @@ export function CaptionsPanel() {
   );
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const [shifting, setShifting] = useState(false);
-  const [script, setScript] = useState<string>();
+  const script = useSyncExternalStore(files.subscribe, files.getPasting);
   const [menu, setMenu] = useState<MenuPlace>();
   const panel = useRef<HTMLDivElement>(null);
 
@@ -78,7 +78,7 @@ export function CaptionsPanel() {
   const importMenu = (): readonly (readonly MenuItem[])[] => [
     [
       { id: "file", label: t("captions.import.file"), run: importFiles },
-      { id: "script", label: t("captions.import.script"), run: () => setScript("") },
+      { id: "script", label: t("captions.import.script"), run: () => files.paste("") },
     ],
   ];
   const exportMenu = (): readonly (readonly MenuItem[])[] => {
@@ -206,7 +206,7 @@ export function CaptionsPanel() {
     if (/\d\s*-->\s*\d/.test(text)) {
       const bytes = async () => new TextEncoder().encode(text);
       void files.import([{ name: t("captions.import.pasted"), bytes }]);
-    } else setScript(text);
+    } else files.paste(text);
   };
 
   const onDragOver = (event: DragEvent) => {
@@ -325,7 +325,7 @@ export function CaptionsPanel() {
               <>
                 <Button onClick={() => editor.add()}>{t("captions.empty.add")}</Button>
                 <Button onClick={importFiles}>{t("captions.empty.import")}</Button>
-                <Button onClick={() => setScript("")}>{t("captions.empty.script")}</Button>
+                <Button onClick={() => files.paste("")}>{t("captions.empty.script")}</Button>
               </>
             )
           }
@@ -385,7 +385,7 @@ export function CaptionsPanel() {
           editor={editor}
           files={files}
           timeline={timeline}
-          onClose={() => setScript(undefined)}
+          onClose={() => files.paste(undefined)}
         />
       )}
       {menu && (

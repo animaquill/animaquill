@@ -53,7 +53,10 @@ export const layouts: readonly LayoutPreset[] = [
     id: "edit",
     title: (t) => t("layout.edit"),
     layout: column(
-      [60, row([22, left("assets", "text")], [52, top("preview")], [26, right("properties", "chat")])],
+      [
+        60,
+        row([22, left("assets", "text")], [52, top("preview")], [26, right("properties", "chat")]),
+      ],
       [40, left("timeline", "keyframes", "problems")],
     ),
   },

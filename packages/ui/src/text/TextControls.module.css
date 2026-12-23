@@ -150,7 +150,7 @@
   height: 4px;
   margin: auto;
   background: var(--aq-text-muted);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
   content: "";
 }
 

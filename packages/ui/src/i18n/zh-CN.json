@@ -1612,6 +1612,11 @@
       "instead": "换成",
       "replaceAndRemove": "换掉并删除",
       "removeSeveral": "删除选中的字体？"
+    },
+    "captions": {
+      "add": "写一条",
+      "import": "导入文件",
+      "script": "粘贴文稿"
     }
   },
   "timeline": {
