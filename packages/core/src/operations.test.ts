@@ -59,10 +59,10 @@ describe("the registry of operations", () => {
     }
   });
 
-  it("says who can use what: people only, and the 69 that AI can", () => {
+  it("says who can use what: people only, and the 67 that AI can", () => {
     const human = OPERATIONS.filter(({ level }) => level === "human").map(({ name }) => name);
     expect(human).toEqual(["project.setTags", "conflict.take", "note.update", "note.remove"]);
-    expect(OPERATIONS.filter((op) => op.ai === "yes")).toHaveLength(69);
+    expect(OPERATIONS.filter((op) => op.ai === "yes")).toHaveLength(67);
     expect(OPERATIONS.filter((op) => op.ai !== "yes").map(({ name }) => name)).toEqual([
       "project.setTags",
       "conflict.take",
@@ -70,6 +70,8 @@ describe("the registry of operations", () => {
       "file.write",
       "clip.setProperty",
       "clip.clearProperty",
+      "note.add",
+      "note.answer",
       "note.update",
       "note.remove",
     ]);

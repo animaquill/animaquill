@@ -524,7 +524,6 @@ function allIds(state: ProjectState): readonly string[] {
     ...Object.keys(state.scenes),
     ...Object.keys(state.sounds),
     ...Object.keys(state.assets ?? {}),
-    ...Object.keys(state.notes ?? {}),
   ]);
   for (const timeline of Object.values(state.timelines)) {
     for (const map of [
@@ -744,16 +743,12 @@ const KINDS = [
   "section",
   "marker",
   "join",
-  "note",
   "scene",
   "sound",
   "asset",
   "file",
   "text",
 ] as const;
-
-/** How much of the text of a note a search shows, in characters. */
-const MAX_NOTE = 200;
 
 const SearchParams = z.strictObject({
   query: z.string().optional().describe(PARAM),
@@ -779,7 +774,7 @@ export const search: ToolDefinition<z.output<typeof SearchParams>> = {
     const fits = (...texts: (string | undefined)[]) =>
       query === "" || texts.some((text) => text?.toLowerCase().includes(query));
     const items: string[] = [];
-    /** What each item is, where it is a clip or a note, to record those the result shows. */
+    /** What each item is, where it is a clip, to record those the result shows. */
     const refs: (ObjectRef | undefined)[] = [];
     for (const [id, timeline] of Object.entries(state.timelines)) {
       if (args.timeline !== undefined && id !== args.timeline) continue;
@@ -820,25 +815,6 @@ export const search: ToolDefinition<z.output<typeof SearchParams>> = {
               `join ${on} ${join} ${String(value.from)}>${String(value.to)} ${transitionText(value.transition)}`,
             );
         }
-      }
-    }
-    if (kinds.has("note")) {
-      const notes = Object.values(state.notes ?? {})
-        .filter((note) => args.timeline === undefined || note.timeline === args.timeline)
-        // What is finished is only looked for, never in the way of what is to do.
-        .filter((note) => query !== "" || note.status !== "done")
-        .filter((note) => fits(note.id, note.status, note.text, note.reply))
-        .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-      for (const note of notes) {
-        const view = noteView(state, note);
-        const on = (view.targets ?? []).map(
-          ({ clip, object }) => `${clip}${object ? ` ${object}` : ""}`,
-        );
-        const about = on.length > 0 ? ` on=${on.join(",")}` : "";
-        items.push(`${noteHead(call, view)}${about} ${quoted(note.text, MAX_NOTE)}`);
-        // Its text cut short, a note is not read yet.
-        if ([...note.text].length <= MAX_NOTE)
-          refs[items.length - 1] = { kind: "note", id: note.id };
       }
     }
     if (kinds.has("scene")) {

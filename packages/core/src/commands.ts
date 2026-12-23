@@ -275,13 +275,14 @@ export interface HiddenParam {
 
 /**
  * Whether AI can use an operation, and if not, why: it is for people (`human`), it needs a file
- * that only people can pick (`needs-file`), another one does the same (`duplicate`), or the tools
- * for files do it (`file-tools`). `instead` says what to use.
+ * that only people can pick (`needs-file`), another one does the same (`duplicate`), the tools for
+ * files do it (`file-tools`), or the editor does not show yet what it makes (`later`), and then AI
+ * hears nothing of it. `instead` says what to use.
  */
 export type AiUse =
   | "yes"
   | {
-      readonly no: "human" | "needs-file" | "duplicate" | "file-tools";
+      readonly no: "human" | "needs-file" | "duplicate" | "file-tools" | "later";
       readonly instead?: string;
     };
 
@@ -2703,6 +2704,7 @@ export const OPERATIONS = [
     addNote,
     {
       group: "note",
+      ai: { no: "later" },
       result: Made,
       failures: ["not-found", "invalid-value"],
       hiddenParams: [
@@ -2715,6 +2717,7 @@ export const OPERATIONS = [
 
   define("note.answer", "说一条批注做好了，等用户来看；可以附一句回复。", NoteAnswer, answerNote, {
     group: "note",
+    ai: { no: "later" },
     result: Nothing,
     failures: ["not-found", "note-done"],
   }),
@@ -2723,7 +2726,7 @@ export const OPERATIONS = [
   define("note.update", "改批注的文字、状态、指着的东西或圈出的地方。", NoteUpdate, updateNote, {
     group: "note",
     level: "human",
-    ai: { no: "human" },
+    ai: { no: "later" },
     result: Nothing,
     failures: ["not-found"],
   }),
@@ -2731,7 +2734,7 @@ export const OPERATIONS = [
   define("note.remove", "删除一条批注。", NoteRemove, removeNote, {
     group: "note",
     level: "human",
-    ai: { no: "human" },
+    ai: { no: "later" },
     result: Nothing,
     failures: ["not-found"],
   }),

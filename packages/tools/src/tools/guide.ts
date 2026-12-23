@@ -138,7 +138,6 @@ const ENGLISH: Readonly<Record<string, string>> = {
   "format/场景和声音": "scenes and sounds",
   "format/agents.md": "AGENTS.md: the instructions for AI that a project keeps",
   "format/素材": "assets",
-  "format/批注": "notes",
   "format/校验和问题": "checks and problems",
   "format/导出和导入": "export and import",
 };
@@ -158,7 +157,14 @@ const RUNTIME: Readonly<Record<string, string>> = {
  * Sections of the project format that AI does not get: what the format keeps and nothing follows
  * yet, and what it had once. Whatever AI writes by this manual does something.
  */
-const NOT_FOR_AI: ReadonlySet<string> = new Set(["format/保留的字段", "format/版本和迁移"]);
+const NOT_FOR_AI: ReadonlySet<string> = new Set([
+  "format/保留的字段",
+  "format/版本和迁移",
+  "format/批注",
+]);
+
+/** What other sections say of notes (批注), which the editor does not show yet: AI does not get it. */
+const ABOUT_NOTES = /^notes\.json .*\n|[^。\n]*批注[^。\n]*。/gm;
 
 /** How many pages a search lists. */
 const MAX_FOUND = 10;
@@ -191,7 +197,7 @@ async function allPages(texts: TextTable): Promise<readonly Page[]> {
       .map(({ topic, title, body }) => ({
         topic,
         title: `${ENGLISH[topic] ?? ""} (${title})`,
-        text: () => body,
+        text: () => body.replaceAll(ABOUT_NOTES, ""),
       })),
     ...sectionsOf(SCENE_RUNTIME, "scene-runtime").map(({ topic, title, body }) => ({
       topic,

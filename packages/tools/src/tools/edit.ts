@@ -91,6 +91,8 @@ function notForAi(name: string, where: string): ToolResult | undefined {
   const op = operationOf(name);
   if (!op || op.ai === "yes") return undefined;
   const { no, instead } = op.ai;
+  // Nothing says yet that there is such a thing: it is as a name nobody knows.
+  if (no === "later") return undefined;
   const use = instead ? ` ${instead} does it for AI.` : "";
   const error = (code: string, words: string) =>
     failed(`error ${code} in ${where}: ${words} Nothing was written.`);
@@ -307,7 +309,6 @@ function similarTo(
     scene: state.scenes as Named,
     sound: state.sounds as Named,
     asset: state.assets as Named | undefined,
-    note: state.notes as Named | undefined,
   };
   const map = maps[kind];
   if (kind === "file") return mostLike(id, Object.keys(state.files));
@@ -616,7 +617,6 @@ export const GROUPS: readonly string[] = [
   "effect",
   "property",
   "marker",
-  "note",
   "scene",
   "sound",
   "asset",
