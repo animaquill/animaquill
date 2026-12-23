@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { Notification } from "../workbench/notifications.ts";
+import { liftClearOf } from "./clear-of.ts";
 import { useWorkbench } from "./context.ts";
 import styles from "./NotificationList.module.css";
 
@@ -34,13 +35,52 @@ function Details({ items }: { readonly items: NonNullable<Notification["details"
   );
 }
 
+/**
+ * Keeps the list clear of the box of the chat: they share the corner, and what lies on it would be
+ * in the way of who writes, and of what is dragged there.
+ */
+function useClearOfChat(shown: boolean) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element || !shown) return;
+    const place = () => {
+      const lifted = Number.parseFloat(element.style.translate.split(" ")[1] ?? "") || 0;
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      const writing = [...document.querySelectorAll('[data-panel="chat"] [data-ref-drop]')].find(
+        (each) => each.checkVisibility({ visibilityProperty: true }),
+      );
+      const home = { left, right, top: top - lifted, bottom: bottom - lifted };
+      const lift = liftClearOf(home, writing?.getBoundingClientRect());
+      element.style.translate = lift > 0 ? `0 ${-lift}px` : "";
+      return writing;
+    };
+    const sizes = new ResizeObserver(place);
+    sizes.observe(element);
+    const writing = place();
+    if (writing) sizes.observe(writing);
+    window.addEventListener("resize", place);
+    document.addEventListener("focusin", place);
+    return () => {
+      sizes.disconnect();
+      window.removeEventListener("resize", place);
+      document.removeEventListener("focusin", place);
+    };
+  });
+  return list;
+}
+
 export function NotificationList() {
-  const { notifications } = useWorkbench();
+  const { layout, notifications } = useWorkbench();
+  // Panels come and go under the list: it looks again where it can be.
+  useSyncExternalStore(layout.subscribe, layout.getSnapshot);
   const { t } = useTranslation();
   const items = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot);
 
+  const list = useClearOfChat(items.length > 0);
+
   return (
-    <div className={styles.list} data-notifications="">
+    <div className={styles.list} data-notifications="" ref={list}>
       <div className={styles.items} role="status">
         {items.map((item) => (
           <div

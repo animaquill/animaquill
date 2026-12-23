@@ -1149,6 +1149,24 @@ describe("moving", () => {
     expect(Number(clip("a").start)).toBeCloseTo(editor.timeAt(WIDTH - 1) - 0.5, 1);
   });
 
+  it("shows what it did before when a drag goes on somewhere else", async () => {
+    const { editor, addClip, at, clip } = await setup();
+    addClip("a", 1, 1);
+    editor.zoomAround(0, 2);
+    const view = { scrollX: editor.scrollX, scrollY: editor.scrollY };
+    const press = at(1.5);
+    editor.press(press);
+    const edge = { ...press, x: WIDTH - 1 };
+    editor.drag(edge);
+    editor.scrollDuringDrag(edge, 100, 0);
+    expect(editor.scrollX).toBeGreaterThan(view.scrollX);
+    editor.dragBackTo(press, view);
+    expect(editor.scrollX).toBe(view.scrollX);
+    editor.cancelDrag();
+    expect(editor.scrollX).toBe(view.scrollX);
+    expect(clip("a").start).toBe("1");
+  });
+
   it("scrolls through the rows for a clip, and not for the playhead", async () => {
     const { editor, addClip, at, onRuler, store } = await setup();
     for (let index = 0; index < 12; index++) {

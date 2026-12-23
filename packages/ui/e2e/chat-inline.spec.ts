@@ -24,7 +24,7 @@ import {
 } from "./ask-support.ts";
 import { code, lines, openFile, row as fileRow } from "./code-support.ts";
 import { goTo, placeImage, row as propertyRow } from "./property-helpers.ts";
-import { content, expect, showTab, test } from "./support.ts";
+import { chooseLayout, content, expect, showTab, test } from "./support.ts";
 
 /**
  * AI beside what it is about: from every menu and with Ctrl+I, a box there; what it is about goes
@@ -397,7 +397,15 @@ test("a clip, an asset and a file dragged into the box of the chat become blocks
   await pretend(page);
   await openAskProject(page);
   await placeImage(page);
+  // The chat has the right side to itself: files and assets do not go in front of it.
+  await chooseLayout(page, "创作");
   await showTab(page, "chat");
+  // What is said in the corner leaves the box free.
+  const said = await page.locator("[data-notifications]").boundingBox();
+  const compose = await chat(page).getByTestId("chat-compose").boundingBox();
+  if (!said || !compose) throw new Error("nothing said, or no box");
+  expect(said.height).toBeGreaterThan(0);
+  expect(said.y + said.height).toBeLessThanOrEqual(compose.y);
   const before = await clip(page, "海边").boundingBox();
   const from = await middleOf(page, "海边");
   const to = await chatInput(page).boundingBox();

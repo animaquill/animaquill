@@ -44,6 +44,8 @@ function setPassed(next: Element | undefined): void {
 /** Watches the drags of the timeline whose stage this is. */
 export function followClipDrags(editor: TimelineEditor, stage: HTMLElement): () => void {
   let start: PointerEvent | undefined;
+  /** What the timeline shows as the drag begins: it scrolls on the way out to the box. */
+  let view = { scrollX: 0, scrollY: 0 };
   const pointerOf = (event: PointerEvent) => {
     const box = stage.getBoundingClientRect();
     const [x, y] = [event.clientX - box.left, event.clientY - box.top];
@@ -52,6 +54,7 @@ export function followClipDrags(editor: TimelineEditor, stage: HTMLElement): () 
   const down = (event: PointerEvent) => {
     const mouse = event.button === 0 && event.pointerType === "mouse";
     start = mouse && stage.contains(event.target as Node) ? event : undefined;
+    view = { scrollX: editor.scrollX, scrollY: editor.scrollY };
   };
   const move = (event: PointerEvent) => {
     if (!start || !editor.isDragging) return setOver(undefined);
@@ -68,7 +71,7 @@ export function followClipDrags(editor: TimelineEditor, stage: HTMLElement): () 
     const element = onStage || !editor.isMovingClips ? undefined : found;
     if (!element) return setOver(undefined);
     // They lie where they were: letting go here moves nothing.
-    if (!over) editor.drag(pointerOf(start));
+    if (!over) editor.dragBackTo(pointerOf(start), view);
     stage.style.cursor = "copy";
     setOver(element);
     event.stopImmediatePropagation();

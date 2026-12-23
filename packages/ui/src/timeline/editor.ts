@@ -5023,6 +5023,20 @@ export class TimelineEditor implements TouchTarget {
     if (had) this.#afterDrag();
   }
 
+  /**
+   * A drag that is about something off the timeline now: the view is where it was as the drag
+   * began, whatever it scrolled on the way out, and what it moves lies there too.
+   */
+  dragBackTo(pointer: Pointer, view: { readonly scrollX: number; readonly scrollY: number }): void {
+    if (!this.#gesture) return;
+    this.#dragScrolled = false;
+    this.#scrollX = view.scrollX;
+    this.#scrollY = view.scrollY;
+    this.#clampScroll();
+    this.#gesture.move(pointer);
+    this.#viewChanged();
+  }
+
   /** Keeps a drag going past the edge of the view. Only the view moves, not the playhead. */
   scrollDuringDrag(pointer: Pointer, dx: number, dy: number): void {
     if (!this.#gesture) return;
