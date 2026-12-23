@@ -403,12 +403,16 @@ async function openBar(page: Page, settings: object = {}) {
 
 const isPast = (page: Page, seconds: number) =>
   expect
-    .poll(async () => {
-      const [minutes = 0, rest = 0] = ((await time(page).textContent()) ?? "")
-        .split(":")
-        .map(Number);
-      return minutes * 60 + rest;
-    })
+    .poll(
+      async () => {
+        const [minutes = 0, rest = 0] = ((await time(page).textContent()) ?? "")
+          .split(":")
+          .map(Number);
+        return minutes * 60 + rest;
+      },
+      // It takes as long as that itself, and longer where the sound cannot keep up.
+      { timeout: seconds * 2000 + 5000 },
+    )
     .toBeGreaterThanOrEqual(seconds);
 
 /** Makes the timeline ten seconds long, whatever is on it: one with nothing on it has no length. */
@@ -905,7 +909,8 @@ test("the script goes by while people read it out, and starts over", async ({ pa
   await expect(bar(page).getByRole("button", { name: "开始录音" })).toBeVisible();
   await bar(page).getByRole("button", { name: "开始录音" }).click();
   const top = () => script.evaluate((element) => element.scrollTop);
-  await expect.poll(top).toBeGreaterThan(60);
+  // As slowly as people read.
+  await expect.poll(top, { timeout: 30_000 }).toBeGreaterThan(60);
   await page.keyboard.press("Control+z");
   await bar(page).getByRole("button", { name: "开始录音" }).click();
   await expect.poll(top).toBeLessThan(50);
