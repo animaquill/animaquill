@@ -18,28 +18,8 @@ const clips = (page: Page) =>
     .getByRole("option");
 const properties = (page: Page) => content(page, "properties");
 type List = "effects" | "transitions";
-/** Where people find them: a panel of their own, or what comes with the editor in the assets. */
-interface Place {
-  readonly panel: (page: Page, list: List) => Locator;
-  readonly show: (page: Page, list: List) => Promise<void>;
-}
-const ownPanel: Place = { panel: content, show: showTab };
-const inAssets: Place = {
-  panel: (page) => content(page, "assets"),
-  async show(page, list) {
-    await showTab(page, "assets");
-    const panel = content(page, "assets");
-    await panel.getByRole("tab", { name: "内置" }).click();
-    const kind = list === "effects" ? "效果" : "转场";
-    await panel.getByRole("radio", { name: kind, exact: true }).check();
-  },
-};
-const PLACES = [
-  ["in panels of their own", ownPanel],
-  ["in the assets", inAssets],
-] as const;
-const item = (page: Page, list: List, name: string, { panel } = ownPanel) =>
-  panel(page, list).getByRole("option", { name, exact: true }).first();
+const item = (page: Page, list: List, name: string) =>
+  content(page, list).getByRole("option", { name, exact: true }).first();
 
 async function compositorOf(page: Page) {
   const frame = await (
@@ -247,97 +227,89 @@ const three = [
   { id: "c", name: "蓝", start: "7", duration: "3", source: color("#0000ff") },
 ];
 
-for (const [where, place] of PLACES) {
-  test.describe(where, () => {
-    test("held over a clip or a cut, one shows in the preview before it goes on", async ({
-      page,
-    }) => {
-      await importClips(page, 10, three);
-      const corner = [0.003, 0.005] as const;
-      const red = [255, 0, 0, 255];
-      await expect.poll(() => colorsAt(page, [corner])).toEqual([red]);
+test("held over a clip or a cut, one shows in the preview before it goes on", async ({ page }) => {
+  await importClips(page, 10, three);
+  const corner = [0.003, 0.005] as const;
+  const red = [255, 0, 0, 255];
+  await expect.poll(() => colorsAt(page, [corner])).toEqual([red]);
 
-      await place.show(page, "effects");
-      const first = await boxOf(clips(page).first());
-      const onFirst = { x: first.x + first.width / 2, y: first.y + first.height / 2 + 6 };
-      const round = item(page, "effects", "圆角", place);
-      await hold(
-        page,
-        round,
-        onFirst,
-        async () => {
-          await expect.poll(() => colorsAt(page, [corner])).toEqual([[0, 0, 0, 255]]);
-          await content(page, "preview").screenshot(shot("held-effect.png"));
-          await expect(clips(page).first()).not.toHaveAttribute("data-effects");
-        },
-        false,
-      );
-      // Given up: nothing went on, and the picture is what it was.
-      await expect.poll(() => colorsAt(page, [corner])).toEqual([red]);
+  await showTab(page, "effects");
+  const first = await boxOf(clips(page).first());
+  const onFirst = { x: first.x + first.width / 2, y: first.y + first.height / 2 + 6 };
+  const round = item(page, "effects", "圆角");
+  await hold(
+    page,
+    round,
+    onFirst,
+    async () => {
+      await expect.poll(() => colorsAt(page, [corner])).toEqual([[0, 0, 0, 255]]);
+      await content(page, "preview").screenshot(shot("held-effect.png"));
       await expect(clips(page).first()).not.toHaveAttribute("data-effects");
-      await hold(page, round, onFirst, async () => {}, true);
-      await expect(clips(page).first()).toHaveAttribute("data-effects", "1");
-      await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
-      await page.keyboard.press("Control+z");
+    },
+    false,
+  );
+  // Given up: nothing went on, and the picture is what it was.
+  await expect.poll(() => colorsAt(page, [corner])).toEqual([red]);
+  await expect(clips(page).first()).not.toHaveAttribute("data-effects");
+  await hold(page, round, onFirst, async () => {}, true);
+  await expect(clips(page).first()).toHaveAttribute("data-effects", "1");
+  await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+  await page.keyboard.press("Control+z");
 
-      await place.show(page, "transitions");
-      const onCut = { x: first.x + first.width - 2, y: onFirst.y };
-      await hold(
-        page,
-        item(page, "transitions", "滑动叠入", place),
-        onCut,
-        async () => {
-          // Halfway through, green covers the right side of what the playhead shows as red.
-          await expect
-            .poll(async () => (await colorsAt(page, [[0.95, 0.5]]))[0]?.[1] ?? 0)
-            .toBeGreaterThan(150);
-          await page.screenshot(shot("held-transition.png"));
-        },
-        false,
-      );
-      await expect.poll(() => colorsAt(page, [[0.95, 0.5]])).toEqual([red]);
-    });
+  await showTab(page, "transitions");
+  const onCut = { x: first.x + first.width - 2, y: onFirst.y };
+  await hold(
+    page,
+    item(page, "transitions", "滑动叠入"),
+    onCut,
+    async () => {
+      // Halfway through, green covers the right side of what the playhead shows as red.
+      await expect
+        .poll(async () => (await colorsAt(page, [[0.95, 0.5]]))[0]?.[1] ?? 0)
+        .toBeGreaterThan(150);
+      await page.screenshot(shot("held-transition.png"));
+    },
+    false,
+  );
+  await expect.poll(() => colorsAt(page, [[0.95, 0.5]])).toEqual([red]);
+});
 
-    test("their tabs show the clip people are at, and what they marked first", async ({ page }) => {
-      await importClips(page, 10, three);
-      for (const tab of ["transitions", "effects"] as const) {
-        await place.show(page, tab);
-        const panel = place.panel(page, tab);
-        const name = tab === "effects" ? "暗角" : "叠化";
-        const middleOf = () =>
-          item(page, tab, name, place)
-            .locator("canvas")
-            .evaluate((element: HTMLCanvasElement) => {
-              const { width, height } = element;
-              const data = element.getContext("2d")?.getImageData(width / 2, height / 2, 1, 1).data;
-              return [...(data ?? [])].slice(0, 3);
-            });
-        // Red, or on its way from red to green: none of it is the blue of the samples.
-        await expect.poll(async () => (await middleOf())[2], { timeout: 20_000 }).toBeLessThan(12);
-        await choose(page, 2);
-        await expect
-          .poll(async () => (await middleOf())[2], { timeout: 20_000 })
-          .toBeGreaterThan(80);
-        await choose(page, 0);
-        await panel.screenshot(shot(`${tab}.png`));
+test("their tabs show the clip people are at, and what they marked first", async ({ page }) => {
+  await importClips(page, 10, three);
+  for (const tab of ["transitions", "effects"] as const) {
+    await showTab(page, tab);
+    const panel = content(page, tab);
+    const name = tab === "effects" ? "暗角" : "叠化";
+    const middleOf = () =>
+      item(page, tab, name)
+        .locator("canvas")
+        .evaluate((element: HTMLCanvasElement) => {
+          const { width, height } = element;
+          const data = element.getContext("2d")?.getImageData(width / 2, height / 2, 1, 1).data;
+          return [...(data ?? [])].slice(0, 3);
+        });
+    // Red, or on its way from red to green: none of it is the blue of the samples.
+    await expect.poll(async () => (await middleOf())[2], { timeout: 20_000 }).toBeLessThan(12);
+    await choose(page, 2);
+    await expect.poll(async () => (await middleOf())[2], { timeout: 20_000 }).toBeGreaterThan(80);
+    await choose(page, 0);
+    await panel.screenshot(shot(`${tab}.png`));
 
-        await item(page, tab, name, place).hover();
-        await item(page, tab, name, place).getByRole("button", { name: "收藏" }).click();
-        await expect(panel.getByRole("group").first()).toHaveAccessibleName("收藏");
-        // It did nothing else: a click on the mark is not one on the resource.
-        await expect(clips(page).first()).not.toHaveAttribute("data-effects");
-        await page.reload();
-        await place.show(page, tab);
-        await expect(panel.getByRole("group").first()).toHaveAccessibleName("收藏");
-        // The menu takes it away, which the keyboard gets to.
-        await item(page, tab, name, place).focus();
-        await page.keyboard.press("Shift+F10");
-        await page.getByRole("menuitem", { name: "取消收藏" }).click();
-        await expect(panel.getByRole("group").first()).not.toHaveAccessibleName("收藏");
-      }
-    });
-  });
-}
+    await item(page, tab, name).hover();
+    await item(page, tab, name).getByRole("button", { name: "收藏" }).click();
+    await expect(panel.getByRole("group").first()).toHaveAccessibleName("收藏");
+    // It did nothing else: a click on the mark is not one on the resource.
+    await expect(clips(page).first()).not.toHaveAttribute("data-effects");
+    await page.reload();
+    await showTab(page, tab);
+    await expect(panel.getByRole("group").first()).toHaveAccessibleName("收藏");
+    // The menu takes it away, which the keyboard gets to.
+    await item(page, tab, name).focus();
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "取消收藏" }).click();
+    await expect(panel.getByRole("group").first()).not.toHaveAccessibleName("收藏");
+  }
+});
 
 test("the color of a screen is picked from the picture", async ({ page }) => {
   await page.addInitScript(() => {

@@ -109,7 +109,7 @@ export function endTransitionDrag(timeline: TimelineEditor): void {
   timeline.showTransitionDrop(undefined);
 }
 
-/** What each of the two tabs is called and has, the transitions of pictures and of sound. */
+/** What each of the two lists is called and has, the transitions of pictures and of sound. */
 const TABS = {
   picture: { tab: "transitions", texts: "transitionPanel" },
   sound: { tab: "fades", texts: "fadePanel" },
@@ -119,15 +119,15 @@ const TABS = {
  * The transitions to find and use: dragged onto the timeline, or clicked with something selected
  * there. One that comes in goes at the start of each clip selected, one that goes out at its end,
  * and one that goes between two clips between each two selected that follow each other. Those of
- * pictures are in the transitions tab, and those of sound in the fades tab, which are the same
- * otherwise.
+ * pictures are one kind of what comes with the editor, and those of sound, which people know as
+ * fades, another, the same otherwise.
  */
 export function TransitionBrowser({
   media,
   chosen,
 }: {
   readonly media: TransitionMedia;
-  readonly chosen?: ChosenProps;
+  readonly chosen: ChosenProps;
 }) {
   const { timeline, resourceHabits: habits } = useWorkbench();
   const { t } = useTranslation();
@@ -214,14 +214,4 @@ export function TransitionBrowser({
       />
     </div>
   );
-}
-
-/** The transitions of pictures. */
-export function TransitionsPanel() {
-  return <TransitionBrowser media="picture" />;
-}
-
-/** The transitions of sound, which people know as fades: 淡入, 淡出 and 交叉淡化. */
-export function FadesPanel() {
-  return <TransitionBrowser media="sound" />;
 }

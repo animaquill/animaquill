@@ -5708,6 +5708,25 @@ export class Workbench {
       menu: { name: "view", group: "commands" },
       palette: false,
     });
+    /** What comes with the editor, of one kind, which is in the assets and no panel of its own. */
+    const openBuiltIn = (category: (typeof BUILT_IN_PLACES)[number]) => {
+      const title = (t: TFunction) => t(`panel.${category}.title`);
+      this.actions.register({
+        id: `view.open.${category}`,
+        title: (t) => t("action.openPanel", { panel: title(t) }),
+        run: () => {
+          this.library.show("built-in", category);
+          this.layout.openPanel("assets", { focus: true });
+        },
+        menu: { name: "view", group: "panels.left", title },
+        ticked: () => {
+          const { side, category: shown } = this.library.getSnapshot();
+          const { visible } = this.layout.getSnapshot();
+          return isOpen() && visible.has("assets") && side === "built-in" && shown === category;
+        },
+        enabled: isOpen,
+      });
+    };
     for (const panel of this.panels.list()) {
       this.actions.register({
         id: `view.open.${panel.type}`,
@@ -5719,9 +5738,14 @@ export class Workbench {
         ticked: () => isOpen() && this.layout.getSnapshot().open.has(panel.type),
         enabled: isOpen,
       });
+      // Right after the text, with what else there is to add.
+      if (panel.type === "text") for (const category of BUILT_IN_PLACES) openBuiltIn(category);
     }
   }
 }
+
+/** The kinds of what comes with the editor that the view menu leads to, in the order it has them. */
+const BUILT_IN_PLACES = ["transitions", "fades", "effects", "soundEffects"] as const;
 
 /** What the box of the chat does with the commands of the palette, see `Workbench.composeWith`. */
 export interface ComposeHandlers {

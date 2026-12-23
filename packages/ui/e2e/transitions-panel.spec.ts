@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { TONE, importClips } from "./project-files.ts";
-import { content, expect, findCompositor, tab, tabScrolls, test, showTab } from "./support.ts";
+import { content, expect, findCompositor, tabScrolls, test, showTab } from "./support.ts";
 
 /**
  * The transitions tab, and what it puts on the timeline: dragged onto a clip or a cut, or clicked
@@ -101,9 +101,8 @@ test("lists the transitions by where they go, finds them, and groups them other 
   await expect(groups).toHaveCount(3);
   await panel(page).screenshot(shot("transitions-panel.png"));
 
-  // The fades tab next to it lists those of sound, by what they do, and finds them the same way.
+  // The fades next to them are those of sound, by what they do, and finds them the same way.
   await showTab(page, "fades");
-  await expect(tab(page, "fades").locator('svg[data-icon="fade"]')).toBeVisible();
   const fadeGroups = fadesPanel(page).getByRole("group");
   await expect(fadeGroups).toHaveCount(3);
   await expect(fadeGroups.nth(0)).toHaveAccessibleName("淡入");
@@ -459,10 +458,7 @@ test("say what a click did, light it up, and shake with the reason when it did n
   await item(page, "推出").click();
   await expect(panel(page).locator("[data-notice]")).toHaveText("推出已加到 2 个片段的结尾");
 
-  // Effects say it the same way. Their tab has the sign of effects, fx, not a sparkle of AI.
-  await showTab(page, "effects");
-  await expect(tab(page, "effects").locator('svg[data-icon="fx"]')).toBeVisible();
-  await tab(page, "effects").screenshot(shot("effects-tab-icon.png"));
+  // Effects say it the same way.
   await showTab(page, "effects");
   const effects = content(page, "effects");
   const blur = effects.getByRole("option", { name: "模糊", exact: true }).first();

@@ -62,23 +62,23 @@ test("the view menu ticks the panels that are open, and says so", async ({ page 
   await expect(viewItem(page, "运行情况")).toHaveAccessibleDescription("已打开");
 });
 
-test("fades, the transitions of sound, open from the view menu and the palette next to transitions", async ({
+test("what comes with the editor is one place: the view menu and the palette lead to it in the assets", async ({
   page,
 }) => {
   await page.getByRole("button", { name: "视图", exact: true }).click();
-  // In the menu right after transitions, and in no layout before people open it.
   const names = await viewMenu(page).getByRole("menuitem").allTextContents();
   expect(names.indexOf("声音淡化")).toBe(names.indexOf("转场") + 1);
   await expect(viewItem(page, "声音淡化")).not.toHaveAccessibleDescription("已打开");
   await viewMenu(page).screenshot({ path: test.info().outputPath("view-menu.png") });
   await page.keyboard.press("Escape");
-  // It goes where transitions go, which are made for the same room.
-  await chooseFromView(page, "转场");
-  await chooseFromView(page, "声音淡化");
-  await expect(group(page, "transitions").locator('[data-tab="fades"]')).toHaveCount(1);
-  await expect(content(page, "fades")).toBeVisible();
+  const tabs = await page.locator("[data-tab]").count();
+  const kind = (name: string) => content(page, "assets").getByRole("radio", { name, exact: true });
+  for (const name of ["转场", "声音淡化", "效果", "声音效果"]) {
+    await chooseFromView(page, name);
+    await expect(kind(name)).toBeChecked();
+    await expect(content(page, "preview")).toBeVisible();
+  }
   // And from the palette.
-  await close(page, "fades");
   await page.locator("header").getByRole("button", { name: "命令面板" }).click();
   const input = page.getByRole("combobox", { name: "命令面板" });
   await input.fill("声音淡化");
@@ -86,8 +86,12 @@ test("fades, the transitions of sound, open from the view menu and the palette n
     page.getByRole("dialog", { name: "命令面板" }).getByRole("option").first(),
   ).toContainText("打开选项卡：声音淡化");
   await page.keyboard.press("Enter");
-  await expect(content(page, "fades")).toBeVisible();
-  await expect(group(page, "transitions").locator('[data-tab="fades"]')).toHaveCount(1);
+  await expect(kind("声音淡化")).toBeChecked();
+  // No tab of their own came of it.
+  await expect(page.locator("[data-tab]")).toHaveCount(tabs);
+  await page.getByRole("button", { name: "视图", exact: true }).click();
+  await expect(viewItem(page, "声音淡化")).toHaveAccessibleDescription("已打开");
+  await expect(viewItem(page, "转场")).not.toHaveAccessibleDescription("已打开");
 });
 
 test("the view menu ends with the settings and the keys", async ({ page }) => {
@@ -122,16 +126,12 @@ test("1: what people pick from opens with the assets, and the preview stays in s
   page,
 }) => {
   await tableLayout(page);
-  // Also what a layout has from the start, once it was closed.
-  await close(page, "text");
+  await close(page, "text", "files");
   // Used last or not.
   await showTab(page, "preview");
   for (const [name, type] of [
+    ["文件", "files"],
     ["文字", "text"],
-    ["转场", "transitions"],
-    ["声音淡化", "fades"],
-    ["效果", "effects"],
-    ["声音效果", "soundEffects"],
   ] as const) {
     await chooseFromView(page, name);
     await expect(group(page, "assets").locator(`[data-tab="${type}"]`)).toHaveCount(1);
@@ -146,10 +146,6 @@ test("1b: no panel of the view menu covers the preview, in any layout", async ({
     ["文件", "files"],
     ["素材", "assets"],
     ["文字", "text"],
-    ["转场", "transitions"],
-    ["声音淡化", "fades"],
-    ["效果", "effects"],
-    ["声音效果", "soundEffects"],
     ["代码", "code"],
     ["属性", "properties"],
     ["混音器", "mixer"],

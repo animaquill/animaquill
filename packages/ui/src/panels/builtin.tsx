@@ -1,6 +1,4 @@
 import {
-  AudioLines,
-  Blend,
   Captions,
   CodeXml,
   Diamond,
@@ -16,8 +14,6 @@ import {
   TriangleAlert,
   Type,
 } from "lucide-react";
-import { FadeIcon } from "./FadeIcon.tsx";
-import { FxIcon } from "./FxIcon.tsx";
 import { CaptionsPanel } from "../captions/CaptionsPanel.tsx";
 import { ChatPanel } from "../chat/ChatPanel.tsx";
 import { CodePanel } from "../code/CodePanel.tsx";
@@ -32,8 +28,6 @@ import { PropertiesPanel } from "../properties/PropertiesPanel.tsx";
 import { MixerPanel } from "../mixer/MixerPanel.tsx";
 import { AssetsPanel } from "./AssetsPanel.tsx";
 import { PreviewPanel } from "./PreviewPanel.tsx";
-import { EffectsPanel, SoundEffectsPanel } from "./EffectsPanel.tsx";
-import { FadesPanel, TransitionsPanel } from "./TransitionsPanel.tsx";
 import { TextPanel } from "../text/TextPanel.tsx";
 
 const LARGE: readonly PanelSize[] = ["large"];
@@ -41,7 +35,7 @@ const TALL: readonly PanelSize[] = ["tall"];
 const WIDE: readonly PanelSize[] = ["wide"];
 
 /** Lists to pick from, which belong together: none of them opens over the picture they are for. */
-const LISTS = ["assets", "text", "transitions", "fades", "effects", "soundEffects", "files"];
+const LISTS = ["assets", "text", "files"];
 
 export const builtinPanels: readonly PanelDefinition[] = [
   {
@@ -71,42 +65,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: ["tall", "large"],
     among: LISTS,
     component: TextPanel,
-  },
-  {
-    type: "transitions",
-    title: (t) => t("panel.transitions.title"),
-    icon: Blend,
-    area: "left",
-    sizes: ["tall", "large"],
-    among: LISTS,
-    component: TransitionsPanel,
-  },
-  {
-    type: "fades",
-    title: (t) => t("panel.fades.title"),
-    icon: FadeIcon,
-    area: "left",
-    sizes: ["tall", "large"],
-    among: LISTS,
-    component: FadesPanel,
-  },
-  {
-    type: "effects",
-    title: (t) => t("panel.effects.title"),
-    icon: FxIcon,
-    area: "left",
-    sizes: ["tall", "large"],
-    among: LISTS,
-    component: EffectsPanel,
-  },
-  {
-    type: "soundEffects",
-    title: (t) => t("panel.soundEffects.title"),
-    icon: AudioLines,
-    area: "left",
-    sizes: ["tall", "large"],
-    among: LISTS,
-    component: SoundEffectsPanel,
   },
   {
     type: "preview",

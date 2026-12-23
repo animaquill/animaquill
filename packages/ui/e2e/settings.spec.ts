@@ -341,6 +341,8 @@ test("a saved layout with the tabs of settings and keys opens without them, the 
     const retired: readonly (readonly [string, string])[] = [
       ["settings", "设置"],
       ["keybindings", "快捷键"],
+      ["transitions", "转场"],
+      ["soundEffects", "声音效果"],
     ];
     for (const [id, title] of retired) {
       dockview.panels[id] = {
@@ -353,13 +355,13 @@ test("a saved layout with the tabs of settings and keys opens without them, the 
     }
     leaf.activeView = "settings";
     localStorage.setItem(key, JSON.stringify(saved));
-    return Object.keys(dockview.panels).filter((id) => id !== "settings" && id !== "keybindings");
+    return Object.keys(dockview.panels).filter((id) => !retired.some(([gone]) => gone === id));
   }, LAYOUT_KEY);
   await page.reload();
   await expect(tab(page, "preview")).toBeVisible();
   for (const id of before) await expect(tab(page, id)).toBeAttached();
-  await expect(tab(page, "settings")).toHaveCount(0);
-  await expect(tab(page, "keybindings")).toHaveCount(0);
+  for (const id of ["settings", "keybindings", "transitions", "soundEffects"])
+    await expect(tab(page, id)).toHaveCount(0);
   await expect(page.getByText("不可用")).toHaveCount(0);
   await expect(page.getByText("上次的布局无法恢复")).toHaveCount(0);
   expect(problems).toEqual([]);

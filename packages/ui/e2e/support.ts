@@ -14,28 +14,28 @@ import {
 export { expect };
 
 export const tab = (page: Page, type: string) => page.locator(`[data-tab="${type}"]`);
-export const content = (page: Page, type: string) => page.locator(`[data-panel="${type}"]`);
-
-/** What the assets have of the editor's own, which also has panels of its own in the view menu. */
-const LISTS = {
+/** What the assets have of the editor's own, by what the view menu calls it. */
+const BUILT_IN = {
   transitions: "转场",
   fades: "声音淡化",
   effects: "效果",
   soundEffects: "声音效果",
 } as const;
 
-/** Opens them beside the assets, which is where they go. */
-export async function openLists(page: Page, ...types: (keyof typeof LISTS)[]): Promise<void> {
-  await showTab(page, "assets");
-  for (const type of types) {
-    await page.getByRole("button", { name: "视图", exact: true }).click();
-    await page
-      .getByRole("menu", { name: "视图" })
-      .getByRole("menuitem", { name: LISTS[type], exact: true })
-      .click();
-    await expect(group(page, "assets").locator(`[data-tab="${type}"]`)).toBeVisible();
-    await expect(content(page, type)).toBeVisible();
-  }
+/** The content of a panel; of a kind of what comes with the editor, the assets, which list it. */
+export const content = (page: Page, type: string) =>
+  page.locator(`[data-panel="${type in BUILT_IN ? "assets" : type}"]`);
+
+/** Shows one kind of what comes with the editor, as the view menu does. */
+export async function showBuiltIn(page: Page, kind: keyof typeof BUILT_IN): Promise<void> {
+  await page.getByRole("button", { name: "视图", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "视图" })
+    .getByRole("menuitem", { name: BUILT_IN[kind], exact: true })
+    .click();
+  const assets = page.locator('[data-panel="assets"]');
+  await expect(assets).toBeVisible();
+  await expect(assets.getByRole("radio", { name: BUILT_IN[kind], exact: true })).toBeChecked();
 }
 
 /**
@@ -44,10 +44,7 @@ export async function openLists(page: Page, ...types: (keyof typeof LISTS)[]): P
  * keyboard, as the click would give it.
  */
 export async function showTab(page: Page, type: string): Promise<void> {
-  if (type in LISTS && (await tab(page, type).count()) === 0) {
-    await openLists(page, type as keyof typeof LISTS);
-    return;
-  }
+  if (type in BUILT_IN) return showBuiltIn(page, type as keyof typeof BUILT_IN);
   // The files and the code are not in the layouts that come with the editor: people open them.
   const fromView = { files: "文件", code: "代码" }[type];
   if (fromView && (await tab(page, type).count()) === 0) {

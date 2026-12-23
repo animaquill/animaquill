@@ -365,7 +365,7 @@ test.describe("a scene from the start", () => {
       await openScene(page, SLIDE);
       await expect.poll(() => squareIsAt(page, 0)).toBe(true);
       await page.getByRole("button", { name: "视图" }).click();
-      await page.getByRole("menuitem", { name: "效果", exact: true }).click();
+      await page.getByRole("menuitem", { name: "文件", exact: true }).click();
       await goTo(page, "0:03/00");
       await page.waitForTimeout(1500);
       await expect(page.getByText("浏览器没有绘制这一帧")).toHaveCount(0);

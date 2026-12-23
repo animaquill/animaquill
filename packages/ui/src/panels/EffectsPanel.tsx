@@ -118,7 +118,7 @@ export function EffectsBrowser({
   chosen,
 }: {
   readonly media: EffectMedia;
-  readonly chosen?: ChosenProps;
+  readonly chosen: ChosenProps;
 }) {
   const { timeline, resourceHabits: habits } = useWorkbench();
   const { t } = useTranslation();
@@ -193,14 +193,4 @@ export function EffectsBrowser({
       />
     </div>
   );
-}
-
-/** The effects of pictures. */
-export function EffectsPanel() {
-  return <EffectsBrowser media="picture" />;
-}
-
-/** The effects of sound: equalizer, dynamics, space. */
-export function SoundEffectsPanel() {
-  return <EffectsBrowser media="sound" />;
 }

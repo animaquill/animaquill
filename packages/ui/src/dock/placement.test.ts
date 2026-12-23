@@ -44,25 +44,20 @@ const place = (type: string, layout: PlacementGroup[]) => placePanel(panel(type)
 
 describe("placing a panel", () => {
   it("1: what people pick from goes with the assets, whatever was used last", () => {
-    for (const type of ["text", "transitions", "fades", "effects", "soundEffects"]) {
-      expect(place(type, defaults({ G1: 30, G4: 20, G2: 10 })), type).toEqual({
-        kind: "into",
-        group: "G2",
-      });
-    }
     const layout = groups(["G2", ["assets"]], ["G1", ["preview"]], ["G4", ["properties"]]);
-    expect(place("files", layout)).toEqual({ kind: "into", group: "G2" });
+    for (const type of ["files", "text"])
+      expect(place(type, layout), type).toEqual({ kind: "into", group: "G2" });
   });
 
   it("1b: without the assets, it goes where another list is, and never over the preview", () => {
     const layout = groups(
       ["G1", ["preview"], { used: 30 }],
-      ["G2", ["effects"], { used: 10 }],
+      ["G2", ["text"], { used: 10 }],
       ["G4", ["properties"], { used: 20 }],
     );
-    expect(place("transitions", layout)).toEqual({ kind: "into", group: "G2" });
+    expect(place("files", layout)).toEqual({ kind: "into", group: "G2" });
     const without = groups(["G1", ["preview"]], ["G4", ["properties"]]);
-    expect(place("transitions", without)).toEqual({ kind: "new", area: "left" });
+    expect(place("files", without)).toEqual({ kind: "new", area: "left" });
   });
 
   it("2: the mixer goes to the tall group used last, the chat's", () => {
@@ -83,7 +78,7 @@ describe("placing a panel", () => {
     expect(place("performance", defaults())).toEqual({ kind: "into", group: "G3" });
   });
 
-  it("6: without a large group, transitions go to the tall group used last", () => {
+  it("6: without a large group, a tall panel goes to the tall group used last", () => {
     const layout = (left: number, right: number) =>
       groups(
         ["G2", ["files"], { used: left }],
@@ -92,25 +87,6 @@ describe("placing a panel", () => {
       );
     expect(place("mixer", layout(1, 2))).toEqual({ kind: "into", group: "G4" });
     expect(place("mixer", layout(2, 1))).toEqual({ kind: "into", group: "G2" });
-  });
-
-  it("6b: fades are made for the same room as transitions, and go next to them", () => {
-    expect(sizes("fades")).toEqual(sizes("transitions"));
-    const layout = groups(
-      ["G2", ["files", "transitions"], { used: 1 }],
-      ["G3", ["timeline"]],
-      ["G4", ["properties"], { used: 2 }],
-    );
-    expect(place("fades", layout)).toEqual({ kind: "into", group: "G2" });
-    // Without it, where transitions would go.
-    const without = (left: number, right: number) =>
-      groups(
-        ["G2", ["files"], { used: left }],
-        ["G3", ["timeline"]],
-        ["G4", ["properties"], { used: right }],
-      );
-    expect(place("fades", without(1, 2))).toEqual(place("transitions", without(1, 2)));
-    expect(place("fades", without(2, 1))).toEqual(place("transitions", without(2, 1)));
   });
 
   it("7: without a wide group, the timeline opens a new group below", () => {
@@ -168,7 +144,7 @@ describe("placing a panel", () => {
   });
 
   it("opens the middle again for the preview, and not among lists that can be large", () => {
-    const lists = ["assets", "transitions", "effects"];
+    const lists = ["assets", "text"];
     expect(place("preview", groups(["A", lists], ["B", ["chat"]]))).toEqual({
       kind: "new",
       area: "center",
@@ -196,9 +172,7 @@ describe("sizes of the panels", () => {
         "captions",
         "chat",
         "code",
-        "effects",
         "exports",
-        "fades",
         "files",
         "keyframes",
         "mixer",
@@ -206,10 +180,8 @@ describe("sizes of the panels", () => {
         "preview",
         "problems",
         "properties",
-        "soundEffects",
         "text",
         "timeline",
-        "transitions",
       ].toSorted(),
     );
   });

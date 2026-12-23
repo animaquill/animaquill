@@ -61,9 +61,16 @@ export interface PanelDefinition {
 /**
  * Panels there are no more, which saved layouts may still have: they are left out as a layout is
  * put back, and the rest of it stays as people arranged it. The settings and their keys became a
- * dialog.
+ * dialog, and what comes with the editor is in the assets.
  */
-export const RETIRED_PANELS: readonly string[] = ["settings", "keybindings"];
+export const RETIRED_PANELS: readonly string[] = [
+  "settings",
+  "keybindings",
+  "transitions",
+  "fades",
+  "effects",
+  "soundEffects",
+];
 
 export class PanelRegistry {
   readonly #panels = new Map<string, PanelDefinition>();
