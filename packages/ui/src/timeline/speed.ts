@@ -121,10 +121,17 @@ export function speedCalls(
   const ordered = clips.toSorted((a, b) => compare(clipStart(a), clipStart(b)));
   if ("reverse" in change) {
     const turning = ordered.filter((clip) => isReversed(clip) !== change.reverse);
-    // With the speed they have, so that only the way they go changes.
-    return grouped(turning, speedOf).map(([speed, ids]) =>
-      call(ids, { ...(speed !== undefined && { speed }), reverse: change.reverse }),
-    );
+    // With the speed they have, so that only the way they go changes. Where it changes on the way
+    // they have no one speed, and keep how long they are instead.
+    const steady = turning.filter((clip) => speedOf(clip) !== undefined);
+    const uneven = turning.filter((clip) => speedOf(clip) === undefined);
+    const { reverse } = change;
+    return [
+      ...grouped(steady, speedOf).map(([speed, ids]) => call(ids, { speed, reverse })),
+      ...grouped(uneven, ({ duration }) => duration).map(([duration, ids]) =>
+        call(ids, { duration, reverse }),
+      ),
+    ];
   }
   if ("duration" in change) {
     const wanted = parseTime(change.duration);

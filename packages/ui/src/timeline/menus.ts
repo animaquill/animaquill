@@ -7,6 +7,7 @@ import type { TimelineEditor } from "./editor.ts";
 import { frameAt } from "./frames.ts";
 import type { MarkerBox } from "./markers.ts";
 import type { ClipBox, Edge, JoinBox, Row } from "./model.ts";
+import { SPEEDS, formatSpeed } from "./speed.ts";
 
 /**
  * The menus of the right mouse button on the timeline, by what is under it: a clip, a transition,
@@ -48,7 +49,7 @@ function groupsOf(...groups: readonly (readonly Item[])[]): MenuGroups {
 
 /** An item that does what an action does, with its key. */
 function withKey(
-  { keyOf }: MenuSite,
+  { keyOf }: Pick<MenuSite, "keyOf">,
   action: TimelineAction,
   label: string,
   run: () => void,
@@ -63,6 +64,66 @@ const propertiesItem = ({ t, openProperties }: MenuSite): MenuItem => ({
   label: t("timeline.menu.properties"),
   run: openProperties,
 });
+
+/** How fast the selected clips go: the usual speeds, one of their own, and which way. */
+export function speedItems(site: Pick<MenuSite, "editor" | "t" | "keyOf">): MenuGroups {
+  const { editor, t } = site;
+  const { speed } = editor;
+  const { shared } = speed;
+  return groupsOf(
+    SPEEDS.map((value) => ({
+      id: `speed-${value}`,
+      label: formatSpeed(value),
+      selected: shared === value,
+      run: () => speed.apply({ speed: value }),
+    })),
+    [withKey(site, "changeSpeed", t("timeline.menu.customSpeed"), () => speed.ask())],
+    [
+      withKey(site, "reverse", t("timeline.menu.reverse"), () => speed.turnAround(), {
+        checked: speed.reversed,
+      }),
+      speed.changes({ reset: true }) &&
+        withKey(site, "resetSpeed", t("timeline.menu.resetSpeed"), () =>
+          speed.apply({ reset: true }),
+        ),
+    ],
+  );
+}
+
+/** Speed, standing still at the playhead or else where people pointed, and starting over. */
+function timeItems(site: MenuSite, frame: number): readonly Item[] {
+  const { speed } = site.editor;
+  const { t } = site;
+  const here = !speed.canFreezeAt() && speed.canFreezeAt(frame);
+  return [
+    speed.targets.length > 0 && {
+      id: "speed",
+      label: t("timeline.menu.speed"),
+      run: () => {},
+      items: speedItems(site),
+    },
+    ...(speed.canFreezeAt()
+      ? [
+          withKey(site, "freeze", t("timeline.menu.freeze"), () => speed.freeze("insert")),
+          withKey(site, "freezeRest", t("timeline.menu.freezeRest"), () => speed.freeze("rest")),
+        ]
+      : []),
+    here && {
+      id: "freezeHere",
+      label: t("timeline.menu.freezeHere"),
+      run: () => speed.freeze("insert", frame),
+    },
+    here && {
+      id: "freezeRestHere",
+      label: t("timeline.menu.freezeRestHere"),
+      run: () => speed.freeze("rest", frame),
+    },
+    speed.looping !== undefined &&
+      withKey(site, "toggleLoop", t("timeline.menu.loop"), () => speed.toggleLoop(), {
+        checked: speed.looping,
+      }),
+  ];
+}
 
 /**
  * The menu of a clip, which is about all the clips that are selected. `frame` is where people
@@ -140,6 +201,7 @@ export function clipMenu(site: MenuSite, box: ClipBox, row: Row, frame: number):
           },
       editor.canRippleTrim && trims,
     ],
+    timeItems(site, frame),
     [
       clipToRename !== undefined &&
         withKey(site, "renameClip", t("timeline.menu.rename"), () =>

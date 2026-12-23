@@ -105,6 +105,40 @@ const find = (groups: MenuGroups, id: string): MenuItem => {
 const choose = (groups: MenuGroups, id: string) => find(groups, id).run();
 
 describe("the menu of a clip", () => {
+  it("has speed, standing still and starting over for what goes along a time of its own", async () => {
+    const { add, menuOf, editor, main, audio, store } = await setup();
+    const film = { kind: "video", media: { asset: "v" } };
+    add("film", 0, 4, { source: film });
+    add("voice", 4, 4, { track: audio, source: { kind: "audio", media: { asset: "a" } } });
+    add("still", 8, 2);
+    // Where people pointed, as the playhead is not on it: nobody knows how long the file is.
+    editor.goTo(150);
+    const pointed = menuOf("film", 30);
+    expect(ids(pointed)).toContainEqual(["speed", "freezeHere", "freezeRestHere"]);
+    editor.goTo(60);
+    expect(ids(menuOf("film", 30))).toContainEqual(["speed", "freeze", "freezeRest"]);
+    editor.selectOnly("voice");
+    expect(ids(menuOf("voice", 150)).flat()).toContain("speed");
+    expect(ids(menuOf("voice", 150)).flat()).not.toContain("freezeHere");
+    editor.selectOnly("still");
+    expect(ids(menuOf("still", 270)).flat()).not.toContain("speed");
+
+    editor.selectOnly("voice");
+    const { items = [] } = find(menuOf("voice"), "speed");
+    expect(ids(items)).toEqual([
+      ["speed-0.5", "speed-0.75", "speed-1.25", "speed-1.5", "speed-2", "speed-4"],
+      ["changeSpeed"],
+      ["reverse"],
+    ]);
+    choose(menuOf("voice"), "speed-2");
+    expect(main().clips["voice"]).toMatchObject({ duration: "2", time: { speed: 2 } });
+    expect(find(menuOf("voice"), "speed-2").selected).toBe(true);
+    choose(menuOf("voice"), "resetSpeed");
+    expect(main().clips["voice"]?.time).toBeUndefined();
+    store.undo();
+    expect(main().clips["voice"]?.time).toMatchObject({ speed: 2 });
+  });
+
   it("has what can be done with it and nothing greyed out", async () => {
     const { add, menuOf, editor } = await setup();
     add("a", 0, 6);

@@ -1020,7 +1020,7 @@ test.describe("ripple edits", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to do", async ({
     page,
   }) => {
-    const menu = await openTimelineMenu(page, "修剪和插入");
+    const menu = await openTimelineMenu(page, "修剪、插入和变速");
     const all = page.getByRole("menu", { name: "时间轴", exact: true });
     await expect(all.getByRole("menuitem", { name: /^波纹删除/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^抬起/ })).toBeDisabled();
@@ -1205,7 +1205,7 @@ test.describe("ripple trims", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to do", async ({
     page,
   }) => {
-    const menu = await openTimelineMenu(page, "修剪和插入");
+    const menu = await openTimelineMenu(page, "修剪、插入和变速");
     const all = page.getByRole("menu", { name: "时间轴", exact: true });
     await expect(all.getByRole("menuitem", { name: /^插入粘贴/ })).toBeDisabled();
     await expect(all.getByRole("menuitem", { name: /^插入粘贴/ })).toContainText("V");

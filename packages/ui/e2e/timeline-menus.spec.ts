@@ -555,7 +555,7 @@ test("the menu bar has the timeline on one screen, with the rest in menus by wha
   await expect(inside).toHaveText([
     "添加",
     "移动和滑动",
-    "修剪和插入",
+    "修剪、插入和变速",
     "工具",
     "缩放和跟随",
     "播放",

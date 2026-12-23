@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import type { ComponentType, MouseEvent } from "react";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
@@ -19,12 +20,14 @@ interface ToolButtonProps {
   readonly unavailable?: boolean;
   /** What a click does while it is not available, such as saying why. Nothing without this. */
   readonly onUnavailable?: () => void;
+  /** It opens a menu, which is open or not. */
+  readonly menu?: boolean;
   readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
 export function ToolButton(props: ToolButtonProps) {
   const { name, usage, action, icon: Icon, text, pressed, isSwitch, unavailable, onClick } = props;
-  const { onUnavailable } = props;
+  const { onUnavailable, menu } = props;
   const { keybindings } = useWorkbench();
   const combo = action && keybindings.keysFor(`timeline.${action}`)[0];
   return (
@@ -41,6 +44,7 @@ export function ToolButton(props: ToolButtonProps) {
         // Not `disabled`: a disabled button gets no mouse events, and it still has to explain itself.
         {...(unavailable ? { "aria-disabled": true } : {})}
         {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
+        {...(menu === undefined ? {} : { "aria-haspopup": "menu", "aria-expanded": menu })}
         onClick={(event) => {
           if (!unavailable) onClick(event);
           else onUnavailable?.();
@@ -48,6 +52,7 @@ export function ToolButton(props: ToolButtonProps) {
       >
         <Icon size={15} />
         {text && <span className={styles.buttonLabel}>{text}</span>}
+        {menu !== undefined && <ChevronDown size={12} aria-hidden />}
       </button>
     </Tip>
   );

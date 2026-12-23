@@ -91,6 +91,8 @@ import { paintVoice } from "../voice/paint.ts";
 import { takeTime } from "../voice/time.ts";
 import { ReadinessBar } from "./ReadinessBar.tsx";
 import { stretchAt } from "./readiness-place.ts";
+import { SpeedTools } from "./SpeedTools.tsx";
+import { formatSpeed, isFrozen, isReversed, speedMark, speedOf } from "./speed.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -223,6 +225,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               onClick={() => editor.toggleLink()}
             />
           </div>
+          <SpeedTools editor={editor} />
         </div>
         <div className={styles.zoneEnd} role="group" aria-label={t("timeline.zone.zoom")}>
           <FollowControl timeline={editor} />
@@ -757,6 +760,12 @@ function saying(
   } as Record<string, unknown>;
 }
 
+/** How fast a clip goes, in words for those who do not see its name. */
+function speedText(clip: ClipBox["clip"]): readonly string[] {
+  const speed = speedOf(clip);
+  return speed === undefined || speed === 0 || speed === 1 ? [] : [formatSpeed(speed)];
+}
+
 function ClipList({ editor }: { editor: TimelineEditor }) {
   const { t } = useTranslation();
   /** What the band of a clip with effects says, as the canvas shows it. */
@@ -846,8 +855,12 @@ function ClipList({ editor }: { editor: TimelineEditor }) {
               start: timecode(box.start),
               end: timecode(box.end),
             }),
+            ...(isFrozen(box.clip) ? [t("timeline.speed.frozen")] : []),
+            ...(isReversed(box.clip) ? [t("timeline.speed.backwards")] : []),
+            ...speedText(box.clip),
             ...(box.clip.hidden === true ? [t("timeline.disabled")] : []),
           ].join("，")}
+          data-speed={speedMark(box.clip)}
           {...saying(effectsMark(box), syncMark(box), aiMark(box))}
           data-flash={editor.flashesOn(box.id) || undefined}
           data-blocked={editor.flashOf("blocked", box.id) > 0 || undefined}

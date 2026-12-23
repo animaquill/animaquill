@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { clips as clipsOn, row as rowOf } from "./property-helpers.ts";
 import { encodeIn, hashOf } from "./proxy-support.ts";
 import { canCapture, expect, goTo, test } from "./scene-support.ts";
-import { showTab } from "./support.ts";
+import { showTab, content } from "./support.ts";
 import {
   BARS,
   MOVING,
@@ -303,5 +303,135 @@ test.describe("clips that start over", () => {
       }
     }
     expect((middles[23]?.[0] ?? 0) - (middles[0]?.[0] ?? 0)).toBeGreaterThan(200);
+  });
+});
+
+test.describe("the speed in the properties", () => {
+  /** A voice with a caption and a picture on it, and another clip after it. */
+  async function talk(page: Page) {
+    const tone = clapAndTone();
+    const folder = folderOf({
+      clips: [
+        { id: "paper", start: "1", duration: "1", source: { kind: "color", color: "#446677" } },
+      ],
+      sound: [
+        {
+          id: "voice",
+          start: "0",
+          duration: "2",
+          source: { kind: "audio", media: { asset: "tone" } },
+        },
+        {
+          id: "next",
+          start: "2",
+          duration: "1",
+          source: { kind: "audio", media: { asset: "tone" } },
+        },
+      ],
+      assets: {
+        tone: {
+          name: "声音.wav",
+          kind: "audio",
+          path: "assets/tone.wav",
+          storage: "git",
+          hash: hashOf(tone),
+          info: { duration: "3" },
+        },
+      },
+      files: { "assets/tone.wav": tone },
+      speed: 1,
+    });
+    await open(page, folder);
+  }
+  const spans = (page: Page) =>
+    page.evaluate(() => {
+      const state = (window as unknown as { aqState: () => never }).aqState() as {
+        timelines: Record<string, { clips: Record<string, { start: string; duration: string }> }>;
+      };
+      const all = Object.values(state.timelines["main"]?.clips ?? {});
+      return Object.fromEntries(all.map(({ start, duration }, at) => [at, `${start}+${duration}`]));
+    });
+  const shown = (page: Page) =>
+    clipsOn(page).evaluateAll((all) =>
+      all.map((each) => {
+        const { left, width } = each.getBoundingClientRect();
+        return [Math.round(left), Math.round(width)];
+      }),
+    );
+  const choose = async (page: Page, name: string) => {
+    const named = page.getByRole("option", { name });
+    const box = await clipsOn(page).and(named).first().boundingBox();
+    if (!box) throw new Error("No clip");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
+  };
+
+  test("takes along what is on the clip while it is dragged, writes it once people let go", async ({
+    page,
+  }) => {
+    test.skip(!(await page.evaluate(() => "aqState" in window)), "only the development page");
+    await talk(page);
+    await choose(page, "声音.wav");
+    await showTab(page, "properties");
+    const before = [await spans(page), await shown(page)];
+    const speed = rowOf(page, "倍数");
+    const slider = await speed.getByRole("slider").boundingBox();
+    if (!slider) throw new Error("No slider");
+    const y = slider.y + slider.height / 2;
+    const xAt = (value: number) => slider.x + slider.width * (Math.log10(value * 10) / 2);
+    const drag = async () => {
+      await page.mouse.move(xAt(1), y);
+      await page.mouse.down();
+      await page.mouse.move(xAt(1.5), y, { steps: 5 });
+      // Near enough to twice as fast to stick to it.
+      await page.mouse.move(xAt(2) + 1, y, { steps: 5 });
+      await expect(speed.getByRole("spinbutton")).toHaveValue("2×");
+    };
+    await drag();
+    const during = await shown(page);
+    expect(during).not.toEqual(before[1]);
+    expect(await spans(page)).toEqual(before[0]);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => shown(page)).toEqual(before[1]);
+    await page.mouse.up();
+    expect(await spans(page)).toEqual(before[0]);
+
+    await drag();
+    await page.mouse.up();
+    const after = await spans(page);
+    expect(Object.values(after).toSorted()).toEqual(["0+1", "0.5+0.5", "1+1"]);
+    await expect.poll(() => shown(page)).toEqual(during);
+    await page.keyboard.press("Control+z");
+    expect(await spans(page)).toEqual(before[0]);
+    await expect.poll(() => shown(page)).toEqual(before[1]);
+  });
+
+  test("is one key away, for a speed that people type or a length", async ({ page }) => {
+    await talk(page);
+    await choose(page, "声音.wav");
+    await page.keyboard.press("Shift+R");
+    await page.keyboard.type("1.25");
+    await page.keyboard.press("Enter");
+    await expect(rowOf(page, "倍数").getByRole("spinbutton")).toHaveValue("1.25×");
+    const length = rowOf(page, "时长").getByRole("textbox");
+    await expect(length).toHaveValue("0:01/18");
+    await length.fill("0:01/00");
+    await length.press("Enter");
+    await expect(rowOf(page, "倍数").getByRole("spinbutton")).toHaveValue("2×");
+  });
+
+  test("shows only for clips that have one, in the toolbar as well", async ({ page }) => {
+    await talk(page);
+    const tools = content(page, "timeline").getByRole("toolbar").first();
+    const change = tools.getByRole("button", { name: "变速", exact: true });
+    await expect(change).toHaveCount(0);
+    await choose(page, "纯色");
+    await showTab(page, "properties");
+    await expect(rowOf(page, "倍数")).toHaveCount(0);
+    await expect(change).toHaveCount(0);
+    await choose(page, "声音.wav");
+    await expect(rowOf(page, "倍数")).toBeVisible();
+    await change.click();
+    await page.getByRole("menuitemradio", { name: "1.5×" }).click();
+    await expect(rowOf(page, "倍数").getByRole("spinbutton")).toHaveValue("1.5×");
   });
 });

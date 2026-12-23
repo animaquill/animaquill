@@ -354,6 +354,20 @@ describe("what the engine does with it", () => {
     ]);
   });
 
+  it("turns a clip around whose speed changes on the way, as long as it is", async () => {
+    const all = await setup();
+    const speed = [
+      { at: "0", speed: 1 },
+      { at: "4", speed: 3 },
+    ];
+    all.add("ramp", all.video, 0, 4, VIDEO, { time: { speed } });
+    all.editor.selectOnly("ramp");
+    expect(all.editor.speed.turnAround()).toBe(true);
+    expect(all.commandFailed).not.toHaveBeenCalled();
+    expect(all.span("ramp")).toEqual(["0", "4"]);
+    expect(all.clip("ramp").time?.reverse).toBe(true);
+  });
+
   it("freezes the selected picture at the playhead with its sound, and selects the still", async () => {
     const all = await setup();
     const { editor, add, video, audio } = all;

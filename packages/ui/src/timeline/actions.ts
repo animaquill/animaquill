@@ -28,6 +28,7 @@ type MenuGroup =
   | "add"
   | "tracks"
   | "trim"
+  | "speed"
   | "marked"
   | "chosen"
   | "nudge"
@@ -50,6 +51,7 @@ const SUBMENUS: Partial<
   add: ["add", "clips"],
   tracks: ["add", "tracks"],
   trim: ["trim", "trim"],
+  speed: ["trim", "speed"],
   marked: ["trim", "marked"],
   chosen: ["trim", "chosen"],
   nudge: ["move", "nudge"],
@@ -245,6 +247,37 @@ export function registerTimelineActions(
     keys: ["shift+e"],
     enabled: () => editor.enableAction !== undefined,
     group: "clip",
+  });
+  // How fast clips go. R alone is a tool of Premiere for that, so the one that types it has Shift.
+  const { speed } = editor;
+  const hasSpeeds = () => speed.targets.length > 0;
+  add("changeSpeed", () => speed.ask(), {
+    keys: ["shift+r"],
+    enabled: hasSpeeds,
+    group: "speed",
+  });
+  add("reverse", () => speed.turnAround(), {
+    enabled: hasSpeeds,
+    selected: () => speed.reversed,
+    group: "speed",
+  });
+  add("resetSpeed", () => speed.apply({ reset: true }), {
+    enabled: () => speed.changes({ reset: true }),
+    group: "speed",
+  });
+  add("freeze", () => speed.freeze("insert"), {
+    keys: ["shift+f"],
+    enabled: () => speed.canFreezeAt(),
+    group: "speed",
+  });
+  add("freezeRest", () => speed.freeze("rest"), {
+    enabled: () => speed.canFreezeAt(),
+    group: "speed",
+  });
+  add("toggleLoop", () => speed.toggleLoop(), {
+    enabled: () => speed.looping !== undefined,
+    selected: () => speed.looping === true,
+    group: "speed",
   });
   add(
     "delete",

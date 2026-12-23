@@ -714,6 +714,15 @@
   padding-right: 3px;
 }
 
+/* Where a menu of the toolbar hangs. */
+.menuTool {
+  display: inline-flex;
+}
+
+.menuTool .button {
+  gap: 4px;
+}
+
 /* A tool and a narrow arrow right beside it for the ones that share its place. */
 .split {
   display: inline-flex;
