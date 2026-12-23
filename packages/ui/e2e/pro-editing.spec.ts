@@ -216,8 +216,9 @@ test.describe("Alt+K", () => {
     await page.keyboard.press("Home");
     await stepRight(page, 30);
     await showTab(page, "properties");
-    const row = content(page, "properties").getByRole("group", { name: "位置 X", exact: true });
-    await row.getByRole("spinbutton").click();
+    // The two numbers of the place are one row, with one diamond for both.
+    const row = content(page, "properties").getByRole("group", { name: "位置", exact: true });
+    await row.getByRole("spinbutton", { name: "位置 X", exact: true }).click();
     await page.keyboard.press("Alt+KeyK");
     await expect(row.getByRole("button", { name: "删除关键帧" })).toHaveAttribute(
       "aria-pressed",

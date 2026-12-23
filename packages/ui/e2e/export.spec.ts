@@ -242,10 +242,7 @@ test.describe("a frame with pictures", () => {
     await fit.selectOption("拉伸铺满");
     await expect(fit).toHaveValue("stretch");
     await expect.poll(async () => close(await colorInPreview(page), green)).toBe(true);
-    const download = page.waitForEvent("download");
-    await chooseExport(page);
-    await dialog(page).getByRole("button", { name: "保存后导出" }).click();
-    const picture = await bytesOf(await download);
+    const picture = await exportFrame(page);
     expect(sizeOf(picture)).toEqual({ width: WIDTH, height: HEIGHT });
     for (const [x, y] of [
       [4, 4],

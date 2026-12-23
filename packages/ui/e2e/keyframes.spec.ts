@@ -295,29 +295,32 @@ test.describe("with changes written right away", () => {
     await animate(page);
     await open(page, "纯色");
     await panel(page).getByRole("button", { name: "展开 位置" }).click();
-    const buttons = row(page, "位置 X").getByRole("button", { name: /关键帧$/ });
+    const button = (name: string | RegExp) => row(page, "位置 X").getByRole("button", { name });
+    const diamond = button(/^(添加|删除)关键帧$/);
 
     await typeInto(value(page, "位置 X"), "10");
     await expect(row(page, "位置 X").getByRole("img")).toHaveAttribute("data-source", "value");
     await typeInto(value(page, "位置 X"), "0");
 
-    await buttons.nth(1).click();
+    // Without keys there is nothing to go to.
+    await expect(button(/关键帧$/)).toHaveCount(1);
+    await diamond.click();
     await expect(keys(page, "位置 X")).toHaveCount(1);
     await expect(row(page, "位置 X").getByRole("img")).toHaveAttribute("data-source", "keys");
-    await expect(buttons.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(diamond).toHaveAttribute("aria-pressed", "true");
 
     await goTo(page, "0:02/00");
-    await expect(buttons.nth(1)).toHaveAttribute("aria-pressed", "false");
+    await expect(diamond).toHaveAttribute("aria-pressed", "false");
     await typeInto(value(page, "位置 X"), "120");
     await expect(keys(page, "位置 X")).toHaveCount(2);
     expect(await timesOf(keys(page, "位置 X"))).toEqual(["0:01/00", "0:02/00"]);
 
-    await buttons.first().click();
+    await button("上一个关键帧").click();
     await expect(page.getByRole("contentinfo").getByRole("status", { name: "播放头" })).toHaveText(
       "0:01/00",
     );
     await expect(value(page, "位置 X")).toHaveValue("0");
-    await buttons.nth(2).click();
+    await button("下一个关键帧").click();
     await expect(value(page, "位置 X")).toHaveValue("120");
     await expect(field(page, "位置 X")).toHaveValue("120");
   });

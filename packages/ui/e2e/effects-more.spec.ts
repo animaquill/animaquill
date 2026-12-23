@@ -172,7 +172,10 @@ test("an exported frame is the preview, with a scene, mixed, cut and with many o
     await page.waitForTimeout(500);
     const download = page.waitForEvent("download");
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-    await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+      .click();
     const png = await bytesOf(await download);
     const apart = await frame.evaluate(async (base64) => {
       const canvas = document.querySelector("canvas") as HTMLCanvasElement;

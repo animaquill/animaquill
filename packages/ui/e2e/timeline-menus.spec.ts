@@ -96,7 +96,9 @@ test.beforeEach(async ({ page }) => {
   await showTab(page, "timeline");
   await newAsset(page, "纯色片段");
   await expect(clips(page)).toHaveCount(1);
-  await stage(page).focus();
+  // The playhead is at its start, and goes to its end.
+  await stage(page).press("ArrowDown");
+  await expect(timeButton(page)).toHaveText("0:05/00");
 });
 
 test.describe("the menu of a clip", () => {
@@ -106,9 +108,10 @@ test.describe("the menu of a clip", () => {
     await page.keyboard.press("Home");
     await rightClick(page, clips(page).first());
     expect(await labelsIn(page)).toEqual([
+      ["让 AI 改…", "加入聊天"],
       ["剪切", "复制", "删除", "波纹删除"],
       ["在这里切割"],
-      ["改名", "停用"],
+      ["改名", "颜色…", "停用"],
       ["展开关键帧", "属性"],
     ]);
     await expect(page.getByRole("menu").locator("button:disabled")).toHaveCount(0);
@@ -126,10 +129,11 @@ test.describe("the menu of a clip", () => {
     await expect(clips(page)).toHaveCount(2);
     expect((await spanOf(clips(page).nth(1)))[0]).toBe("0:05/00");
     await choose(page, clips(page).nth(1), "剪切");
+    // What is cut out stays until it goes somewhere, so the end is still that of it.
     await page.keyboard.press("End");
-    await expect(timeButton(page)).toHaveText("0:05/00");
+    await expect(timeButton(page)).toHaveText("0:10/00");
     await page.keyboard.press("Control+v");
-    await expect.poll(async () => (await spanOf(clips(page).nth(1)))[0]).toBe("0:05/00");
+    await expect.poll(async () => (await spanOf(clips(page).nth(1)))[0]).toBe("0:10/00");
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     await expect(clips(page)).toHaveCount(1);
@@ -157,6 +161,7 @@ test.describe("the menu of a clip", () => {
   test("closes the gap behind what it deletes", async ({ page }) => {
     await newAsset(page, "纯色片段");
     await expect(clips(page)).toHaveCount(2);
+    expect((await spanOf(clips(page).nth(1)))[0]).toBe("0:05/00");
     await choose(page, clips(page).first(), "波纹删除");
     await expect(clips(page)).toHaveCount(1);
     expect((await spanOf(clips(page).first()))[0]).toBe("0:00/00");
@@ -235,7 +240,12 @@ test.describe("the menu of a clip", () => {
     await rightClick(page, header(page, "视频 1"));
     await item(page, "锁定").click();
     await rightClick(page, clips(page).first());
-    expect(await labelsIn(page)).toEqual([["复制"], ["解锁轨道"], ["属性"]]);
+    expect(await labelsIn(page)).toEqual([
+      ["让 AI 改…", "加入聊天"],
+      ["复制"],
+      ["解锁轨道"],
+      ["属性"],
+    ]);
     await item(page, "解锁轨道").click();
     await rightClick(page, clips(page).first());
     await expect(item(page, "删除")).toBeVisible();
@@ -268,8 +278,8 @@ test.describe("the menu of a clip", () => {
       await expect(stage(page)).toBeFocused();
     }
     await page.keyboard.press("Shift+F10");
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
+    for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowDown");
+    await expect(item(page, "删除")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(clips(page)).toHaveCount(0);
   });
@@ -406,6 +416,10 @@ test.describe("the menu of the header of a track", () => {
     await panel(page).getByRole("button", { name: "锁定 视频 1" }).focus();
     await page.keyboard.press("Shift+F10");
     await expect(page.getByRole("menu", { name: "视频 1" })).toBeVisible();
+    // Past the two for AI.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(item(page, "重命名轨道")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(panel(page).getByRole("textbox", { name: "轨道名称" })).toBeFocused();
   });

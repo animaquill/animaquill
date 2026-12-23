@@ -145,7 +145,10 @@ const isColor = (color: readonly number[] | undefined, wanted: readonly number[]
 
 const chooseExport = async (page: Page) => {
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+    .click();
 };
 
 async function exportFrame(page: Page): Promise<string> {

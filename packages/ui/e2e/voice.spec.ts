@@ -847,10 +847,7 @@ test.describe("a project that is a folder", () => {
     await settle(page, {});
     await page.reload();
     await putPrivate(page, "选的", exampleProject());
-    await page
-      .getByRole("button", { name: /^从文件夹打开/ })
-      .first()
-      .click();
+    await page.getByRole("button", { name: /^打开文件夹/ }).click();
     await agreeToCode(page);
     await showTab(page, "timeline");
     await page.keyboard.press("r");

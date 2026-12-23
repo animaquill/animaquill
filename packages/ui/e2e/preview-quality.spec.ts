@@ -183,7 +183,10 @@ test("an export is the frame of the preview pixel by pixel, whatever quality cam
   const exportNow = async () => {
     const download = page.waitForEvent("download");
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-    await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+      .click();
     return bytesOf(await download);
   };
   const hashOf = (png: Buffer) =>

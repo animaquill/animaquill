@@ -104,10 +104,7 @@ test("run a scene that hangs once, however it is cut, and leave the rest to the 
   await expect.poll(() => colorAt(page, 10, 10), { timeout: 60_000 }).toEqual([0, 192, 0, 255]);
   const download = page.waitForEvent("download", { timeout: 90_000 });
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page
-    .getByRole("menu")
-    .getByRole("menuitem", { name: /导出当前帧/ })
-    .click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "导出当前画面（PNG）" }).click();
   await download;
   expect(said).toHaveLength(1);
   // What the page says of the scene that hangs is what this is about.

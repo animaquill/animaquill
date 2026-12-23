@@ -1419,9 +1419,7 @@ test.describe("the volume and the pan of a clip in the sound of a video", () => 
       const root = await navigator.storage.getDirectory();
       await root.removeEntry("chosen-video");
     });
-    // The pan is tried out first, which the export saves, as people choose there.
     await chooseFrom(page, "导出…");
-    await dialog(page).getByRole("button", { name: "保存后导出" }).click();
     await goExport(page);
     // The file is written again: it is the new one.
     await fileWritten(page);

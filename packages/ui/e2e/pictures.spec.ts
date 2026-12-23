@@ -117,7 +117,10 @@ const read = async (download: Download) => {
 async function exportFrame(page: Page): Promise<Buffer> {
   const download = page.waitForEvent("download");
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "导出当前帧", exact: true }).click();
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "导出当前画面（PNG）", exact: true })
+    .click();
   return read(await download);
 }
 
@@ -150,6 +153,7 @@ async function exportedColors(page: Page, folder: string): Promise<string> {
   await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
   await page.getByRole("menu").getByRole("menuitem", { name: "导出…", exact: true }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("存到").selectOption("ask");
   await dialog.getByRole("button", { name: "导出", exact: true }).click();
   const list = page.getByRole("list", { name: "导出列表" });
   await page
@@ -157,7 +161,7 @@ async function exportedColors(page: Page, folder: string): Promise<string> {
     .getByRole("button", { name: /正在导出|导出：/u })
     .first()
     .click();
-  await expect(list.getByRole("listitem").first()).toContainText("已完成", {
+  await expect(list.getByRole("listitem").first()).toHaveAttribute("data-status", "done", {
     timeout: 90_000,
   });
   const base64 = await page.evaluate(async () => {

@@ -22,12 +22,16 @@ const playhead = (page: Page) => panel(page).getByRole("slider", { name: "播放
 const stage = (page: Page) => panel(page).getByRole("group", { name: "时间轴" });
 const trackHeader = (page: Page, name: string) => panel(page).getByText(name, { exact: true });
 
+/** Adds them one after the other: a new one is at the playhead, which goes to its end for the next. */
 async function addColor(page: Page, count = 1) {
   const before = await clips(page).count();
-  for (let index = 0; index < count; index++) await newAsset(page, "纯色片段");
-  await expect(clips(page)).toHaveCount(before + count);
-  // The new menu is in the assets: the keys go to the timeline again, as with its old button.
-  await showTab(page, "timeline");
+  for (let index = 0; index < count; index++) {
+    await newAsset(page, "纯色片段");
+    await expect(clips(page)).toHaveCount(before + index + 1);
+    // The new menu is in the assets: the keys go to the timeline again, as with its old button.
+    await showTab(page, "timeline");
+    await stage(page).press("ArrowDown");
+  }
 }
 
 async function boxOf(locator: Locator) {
@@ -109,6 +113,24 @@ test.describe("adding clips", () => {
     await expect(clips(page)).toHaveCount(1);
     await page.keyboard.press("Control+Shift+z");
     await expect(clips(page)).toHaveCount(2);
+  });
+
+  test("puts one at the playhead, which stays at its start, and on a new track where one is", async ({
+    page,
+  }) => {
+    await newAsset(page, "纯色片段");
+    await expect(clips(page)).toHaveCount(1);
+    await expect(timecode(page)).toHaveText("0:00/00");
+    await newAsset(page, "纯色片段");
+    await expect(clips(page)).toHaveCount(2);
+    await expect(timecode(page)).toHaveText("0:00/00");
+    for (const track of ["视频 1", "视频 2"])
+      await expect(
+        panel(page).locator(`[aria-label="纯色，${track}，0:00/00 到 0:05/00"]`),
+      ).toHaveCount(1);
+    await stage(page).press("Control+z");
+    await expect(clips(page)).toHaveCount(1);
+    await expect(trackHeader(page, "视频 2")).toHaveCount(0);
   });
 
   test("can be done from the menu of a track", async ({ page }) => {
@@ -890,10 +912,9 @@ test.describe("menus", () => {
     await page.keyboard.press("Home");
     await settle(page);
     await page.mouse.click(...(await middleOf(clips(page).first())), { button: "right" });
-    // Down to it from the first: the menu ends with the properties, and no longer with this.
+    // Down to it from the first, past the two for AI, cutting out and copying.
     const remove = page.getByRole("menuitem", { name: "删除", exact: true });
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
+    for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowDown");
     await expect(remove).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(clips(page)).toHaveCount(0);
