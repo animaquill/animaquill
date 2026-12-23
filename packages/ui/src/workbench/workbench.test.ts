@@ -35,8 +35,7 @@ function setup(
   const library = new MemoryLibrary();
   const trials = new MemoryTrials();
   const drafts = new MemoryTrials();
-  // People heard once that projects stay in this browser, see `Workbench.newProject`.
-  const values = new Map<string, unknown>([["offline.browserProjects", 1]]);
+  const values = new Map<string, unknown>();
   const host: Host = {
     ...more,
     projects: library,
@@ -679,9 +678,19 @@ describe("changing project", () => {
     const { workbench, library } = setup();
     await create(workbench, "一");
     vi.spyOn(library, "create").mockRejectedValue(new Error("quota"));
-    await create(workbench, "二");
+    const creating = workbench.newProject();
+    const asked = await dialogOf(workbench);
+    if (asked?.kind !== "newProject") throw new Error("No dialog that makes a project");
+    asked.draft.setName("二");
+    expect(await asked.draft.submit()).toBe(false);
     expect(workbench.session.store).toBeUndefined();
     expect(notices(workbench)).toEqual(["notice.projectCreateFailed"]);
+    // What people filled in is still there, to try again or not.
+    expect(workbench.dialogs.getSnapshot()).toBe(asked);
+    expect(asked.draft.getSnapshot().name).toBe("二");
+    expect(asked.draft.canSubmit).toBe(true);
+    workbench.dialogs.answer(undefined);
+    await creating;
   });
 
   it("asks before leaving what could not be saved, and stays when told to", async () => {
@@ -1221,6 +1230,9 @@ describe("changes that do not go through", () => {
         type: "asset.add",
         params: { id: "a", asset: { kind: "image", path: "assets/a.png" } },
       });
+    /** Without the word on assets that are only in this browser, which adding one brings. */
+    const undoNotices = (workbench: Workbench) =>
+      notices(workbench).filter((message) => message !== "keep.remind.asset");
     const useAsset = (store: ProjectStore | undefined, options = {}) =>
       store?.execute(
         {
@@ -1243,7 +1255,7 @@ describe("changes that do not go through", () => {
       addAsset(store);
       useAsset(store, FOLDER);
       workbench.actions.get("edit.undo")?.run();
-      expect(notices(workbench)).toEqual(["notice.undoBlocked.inUse"]);
+      expect(undoNotices(workbench)).toEqual(["notice.undoBlocked.inUse"]);
     });
 
     it("says part of it is still in use, when that is why", async () => {
@@ -1259,7 +1271,7 @@ describe("changes that do not go through", () => {
       ]);
       useAsset(store, FOLDER);
       workbench.actions.get("edit.undo")?.run();
-      expect(notices(workbench)).toEqual(["notice.undoPartly.inUse"]);
+      expect(undoNotices(workbench)).toEqual(["notice.undoPartly.inUse"]);
     });
 
     it("says nothing when all of it went back", async () => {

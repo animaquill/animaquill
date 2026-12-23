@@ -12,6 +12,7 @@ import {
   browserOf,
   closeWindows,
   folderOf,
+  intoFolder,
   manifestOn,
   nameOf,
   notices,
@@ -68,9 +69,20 @@ describe("a new project", () => {
     browser.disk.chooseNext("文档/原子");
     const creating = workbench.newProject();
     await fillNew(workbench, "片子");
-    expect(await answer(workbench, true)).toMatchObject({
-      title: expect.stringContaining("folder.isProjectTitle"),
-    });
+    // The dialog stays until it is known whether the project can go there.
+    await vi.waitFor(() =>
+      expect(workbench.dialogs.getSnapshot()).toMatchObject({
+        title: expect.stringContaining("folder.isProjectTitle"),
+      }),
+    );
+    workbench.dialogs.answer(true);
+    // The dialog is back with what people filled in, for another place.
+    await vi.waitFor(() => expect(workbench.dialogs.getSnapshot()?.kind).toBe("newProject"));
+    const again = workbench.dialogs.getSnapshot();
+    if (again?.kind !== "newProject") throw new Error("No dialog that makes a project");
+    expect(again.draft.getSnapshot()).toMatchObject({ name: "片子", place: "folder" });
+    expect(again.draft.canSubmit).toBe(true);
+    workbench.dialogs.answer(undefined);
     await creating;
     expect(browser.disk.has("文档/原子/片子")).toBe(false);
     expect(await workbench.projectFolders?.lastPlace()).toBeUndefined();
@@ -285,6 +297,7 @@ async function answering(
   const asked: { kind?: string; title?: string; message?: string; danger?: boolean }[] = [];
   const state = { done: false };
   const pressed = new Set<number>();
+  let tried = false;
   void work.finally(() => {
     state.done = true;
   });
@@ -299,11 +312,16 @@ async function answering(
     if (shown?.kind === "newProject") {
       // The dialog that makes a project: the name is what a prompt said, and the press asks for the
       // folder. It goes by itself once the project is made.
-      if (!pressed.has(shown.id)) {
+      if (tried && !pressed.has(shown.id)) {
+        // It is back, as the project could not go there: people leave it at that.
+        workbench.dialogs.answer(undefined);
+      } else if (!pressed.has(shown.id)) {
         pressed.add(shown.id);
         asked.push({ kind: "newProject" });
         shown.draft.setName(String(answers({ kind: "prompt" })));
+        await intoFolder(workbench, shown.draft);
         void shown.draft.submit();
+        tried = true;
       }
     } else if (dialog && dialog.kind !== "progress") {
       asked.push(dialog);

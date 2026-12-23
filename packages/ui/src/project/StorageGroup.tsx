@@ -41,8 +41,8 @@ export function StorageGroup() {
           name={t("projectProps.storage.browser")}
           help={t("projectProps.storage.browserHelp")}
         >
-          <Small onClick={() => void workbench.exportProject()}>
-            {t("saveStatus.browserOnly.saveCopy")}
+          <Small onClick={() => void workbench.keepOpenProject()}>
+            {t(projectFolders ? "folder.move.action" : "keep.download")}
           </Small>
         </Row>
       ) : (

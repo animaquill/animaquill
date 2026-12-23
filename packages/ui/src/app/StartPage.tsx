@@ -61,7 +61,7 @@ import styles from "./StartPage.module.css";
 import { agoText, durationText } from "./start-view.ts";
 
 const noSubscription = () => () => {};
-const NO_FOLDERS: ProjectFoldersSnapshot = { open: undefined, waiting: undefined };
+const NO_FOLDERS: ProjectFoldersSnapshot = { open: undefined, waiting: undefined, moves: 0 };
 const noFolders = () => NO_FOLDERS;
 /** How often the times on the page move on. */
 const TICK_MS = 60_000;

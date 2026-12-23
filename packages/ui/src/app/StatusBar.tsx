@@ -292,7 +292,7 @@ function ProblemsStatus() {
 
 const noSubscription = () => () => {};
 const noProxies = () => NO_PROXIES;
-const NO_FOLDERS: ProjectFoldersSnapshot = { open: undefined, waiting: undefined };
+const NO_FOLDERS: ProjectFoldersSnapshot = { open: undefined, waiting: undefined, moves: 0 };
 const noFolders = () => NO_FOLDERS;
 const writtenWhen = new Intl.DateTimeFormat("zh-CN", { timeStyle: "medium" });
 
@@ -407,47 +407,6 @@ function FolderSaveStatus({ open }: { open: OpenFolder }) {
   );
 }
 
-/**
- * That a project is only in this browser, which can take it away at any time: it stands out, and
- * opens what that means with the way to keep a copy.
- */
-function BrowserOnlyStatus() {
-  const workbench = useWorkbench();
-  const { t } = useTranslation();
-  const [anchor, setAnchor] = useState<DOMRect>();
-  const close = () => setAnchor(undefined);
-  return (
-    <>
-      <Tip name={t("saveStatus.browserOnly.title")} usage={t("saveStatus.browserOnly.about")}>
-        <button
-          type="button"
-          className={`${styles.name} ${styles.failed}`}
-          aria-haspopup="dialog"
-          onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}
-        >
-          <PlaceIcon place="browser" size={13} />
-          {t("saveStatus.browserOnly.title")}
-        </button>
-      </Tip>
-      {anchor && (
-        <Bubble anchor={anchor} title={t("saveStatus.browserOnly.title")} onClose={close}>
-          <p className={styles.about}>{t("saveStatus.browserOnly.about")}</p>
-          <button
-            type="button"
-            className={styles.keepCopy}
-            onClick={() => {
-              close();
-              void workbench.exportProject();
-            }}
-          >
-            {t("saveStatus.browserOnly.saveCopy")}
-          </button>
-        </Bubble>
-      )}
-    </>
-  );
-}
-
 /** The size the project is made at, which is what an export gets. */
 function SizeStatus({ width, height }: { width: number; height: number }) {
   const { t } = useTranslation();
@@ -507,13 +466,11 @@ export function StatusBar() {
       {project && <FrameRateStatus />}
       {project && (
         <span className={styles.saves} data-save-status="">
-          {folder ? (
+          {folder && (
             <>
               <PlaceIcon place="folder" size={13} className={styles.placeIcon} />
               <FolderSaveStatus open={folder} />
             </>
-          ) : (
-            <BrowserOnlyStatus />
           )}
           {(!folder || save === "failed") && !(isOpening && save === "saving") && (
             <span className={save === "failed" ? styles.failed : undefined} role="status">

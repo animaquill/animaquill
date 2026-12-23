@@ -5,13 +5,7 @@
  * `FolderSession`. What is in a folder and what this browser keeps of it is `FolderProjects`; this
  * is the part that asks people and tells them.
  */
-import {
-  isNoneOfIt,
-  isProjectFile,
-  type ProjectStore,
-  type UndoResult,
-  type MergeConflict,
-} from "@animaquill/core";
+import { isNoneOfIt, isProjectFile, type ProjectStore, type UndoResult, type MergeConflict, INCOMPLETE_FILE } from "@animaquill/core";
 import {
   FolderError,
   type AccessAnswer,
@@ -30,7 +24,7 @@ import {
   type ProjectPresence,
 } from "@animaquill/host";
 import { looksLikeMedia } from "@animaquill/media";
-import type { Asset } from "@animaquill/schema";
+import type { Asset, Problem } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import type { FailedFile } from "../media/import-report.ts";
 import {
@@ -58,7 +52,7 @@ import type { Hasher } from "../media/hasher.ts";
 import type { ProblemList } from "../problems/list.ts";
 import type { ImportRefused, ImportReport } from "../transfer/import.ts";
 import { formatSize } from "../transfer/transfer.ts";
-import type { ConfirmOptions, Dialogs } from "./dialogs.ts";
+import type { ConfirmOptions, Dialogs, DialogDetail, ProgressDialog } from "./dialogs.ts";
 import { Emitter } from "./emitter.ts";
 import type { NewFormat } from "./new-project.ts";
 import type { Notifications } from "./notifications.ts";
@@ -66,6 +60,7 @@ import type { ProjectOpening } from "./opening.ts";
 import { projectKeyOf, type ProjectSession } from "./session.ts";
 import { failureMessage, translateWith } from "../i18n/failures.ts";
 import { describeBoth, isTakeable, takeSide } from "./both-changed.ts";
+import { FolderMove, type Mismatch, type MoveRefusal, type MoveResult, type MoveStep } from "../folder/move.ts";
 
 /** The project folder that is open in this window, and how it is. */
 export interface OpenFolder {
@@ -95,6 +90,8 @@ export interface PlacedFiles {
 export interface ProjectFoldersSnapshot {
   readonly open: OpenFolder | undefined;
   readonly waiting: WaitingFolder | undefined;
+  /** How many projects moved into folders in other windows: what lists them is out of date. */
+  readonly moves: number;
 }
 
 export interface ProjectFoldersOptions {
@@ -195,7 +192,41 @@ const MAX_KNOWN_BATCHES = 50;
 /** Names from a project are text, whatever they look like. */
 const AS_TEXT = { interpolation: { escapeValue: false } } as const;
 
-const NOTHING: ProjectFoldersSnapshot = { open: undefined, waiting: undefined };
+/** A dialog is no place for thousands of lines. */
+const MAX_IN_DIALOG = 100;
+/** Often enough to see a move go, and little enough for the files to be what takes the time. */
+const STEP_INTERVAL_MS = 100;
+/**
+ * What writing a file costs whatever its size, as bytes of a large one: about a tenth of a second
+ * on Windows, at about 100 MB a second.
+ */
+const FILE_COST_BYTES = 10_000_000;
+/** How fast a guess of how long it takes goes, before the time it took so far says better. */
+const GUESSED_BYTES_PER_S = 100_000_000;
+/** Until then the guess goes by the files and their size; from then on by how it went so far. */
+const MEASURE_AFTER_S = 2;
+
+const NOTHING: ProjectFoldersSnapshot = { open: undefined, waiting: undefined, moves: 0 };
+
+/** A list in a dialog, of what is not too long to read. */
+function listOf(t: TFunction, title: string, items: readonly string[]): DialogDetail {
+  const listed = items.slice(0, MAX_IN_DIALOG);
+  const more = items.length - listed.length;
+  return {
+    title: t("transfer.listTitle", { title, count: items.length }),
+    items: more > 0 ? [...listed, t("transfer.andMore", { count: more })] : listed,
+  };
+}
+
+/** What is wrong with a file, the way the import says it. */
+const problemText = (t: TFunction, { file, path, message }: Problem): string =>
+  t("transfer.problem", { place: path ? `${file} ${path}` : file, message });
+
+/** How much of a move is done, where every file costs about as much as `FILE_COST_BYTES`. */
+const doneOf = ({ files, totalFiles, bytes, totalBytes }: MoveStep): number => {
+  const total = totalBytes + totalFiles * FILE_COST_BYTES;
+  return total > 0 ? Math.min(1, (bytes + files * FILE_COST_BYTES) / total) : 1;
+};
 
 export class ProjectFolders {
   readonly projects: FolderProjects;
@@ -227,6 +258,12 @@ export class ProjectFolders {
   #progress: AssetProgress = NO_PROGRESS;
   /** The copies of the files of assets this browser keeps for folders, see `FolderCopies`. */
   readonly #copies: FolderCopies;
+  /** Moves projects of the browser into folders, see `moveToFolder`. */
+  readonly #mover: FolderMove;
+  /** One move at a time. */
+  #moving = false;
+  /** See `ProjectFoldersSnapshot.moves`. */
+  #moves = 0;
 
   constructor(options: ProjectFoldersOptions) {
     this.#options = options;
@@ -237,6 +274,12 @@ export class ProjectFolders {
       ...(options.startingFiles && { startingFiles: options.startingFiles }),
     });
     this.#copies = new FolderCopies(options.folders, options.projects);
+    this.#mover = new FolderMove({
+      folders: options.folders,
+      projects: options.projects,
+      t: options.t,
+      ...(options.hasher && { hasher: options.hasher }),
+    });
   }
 
   subscribe = this.#emitter.subscribe;
@@ -579,9 +622,9 @@ export class ProjectFolders {
    * Makes a new project of this name in a folder of its own, called after it, in the place people
    * chose for it: the one they chose in the dialog, or the last one, or one they choose now. Has to
    * be called right after people did something: the browser only asks for a folder, or to be let at
-   * one, then.
+   * one, then. Resolves to whether the project was made: what was asked for stays otherwise.
    */
-  async createNamed(name: string, format?: NewFormat): Promise<void> {
+  async createNamed(name: string, format?: NewFormat): Promise<boolean> {
     const last = this.#newPlace ?? (await this.lastPlace());
     let place = last;
     if (place) {
@@ -589,41 +632,52 @@ export class ProjectFolders {
       if (answer !== "granted") place = undefined;
     }
     place ??= await this.#choose({ purpose: "place", ...(last && { startIn: last }) });
-    if (!place) return;
+    if (!place) return false;
+    const inside = await this.#insideOf(place, name);
+    if (inside === undefined) {
+      this.#newPlace = undefined;
+      return false;
+    }
+    let record: FolderRecord;
+    try {
+      record = await this.projects.create(name, place, inside, format);
+    } catch (error) {
+      console.warn("A project could not be made in a folder", error);
+      this.#options.notifications.push(this.#options.t("folder.createFailed"));
+      return false;
+    }
+    this.#newPlace = undefined;
+    await this.#options.place?.put(place).catch(() => {});
+    await this.#options.changeProject(() => this.#open(record));
+    return true;
+  }
+
+  /**
+   * The folder a project of this name gets in a place people chose for it, or undefined where it
+   * cannot go there, which people hear why.
+   */
+  async #insideOf(place: LocalFolder, name: string): Promise<string | undefined> {
     const { t } = this.#options;
     let where: ProjectPlace;
     try {
       where = await this.projects.placeIn(place, name);
     } catch (error) {
       this.#failed(error);
-      return;
+      return undefined;
     }
-    if (where.kind !== "ok") {
-      // No place for a project, as one in a project would be taken for a part of it.
-      this.#newPlace = undefined;
-      const [title, message] =
-        where.kind === "inside"
-          ? [
-              t("folder.insideTitle", { folder: place.name }),
-              t("folder.insideMessage", { name: where.record.name }),
-            ]
-          : where.kind === "incomplete"
-            ? [t("folder.incompleteTitle"), t("folder.incompleteForNew")]
-            : [t("folder.isProjectTitle", { folder: place.name }), t("folder.placeIsProject")];
-      await this.#notice(title, message);
-      return;
-    }
-    let record: FolderRecord;
-    try {
-      record = await this.projects.create(name, place, where.inside, format);
-    } catch (error) {
-      console.warn("A project could not be made in a folder", error);
-      this.#options.notifications.push(t("folder.createFailed"));
-      return;
-    }
-    this.#newPlace = undefined;
-    await this.#options.place?.put(place).catch(() => {});
-    await this.#options.changeProject(() => this.#open(record));
+    if (where.kind === "ok") return where.inside;
+    // No place for a project, as one in a project would be taken for a part of it.
+    const [title, message] =
+      where.kind === "inside"
+        ? [
+            t("folder.insideTitle", { folder: place.name }),
+            t("folder.insideMessage", { name: where.record.name }),
+          ]
+        : where.kind === "incomplete"
+          ? [t("folder.incompleteTitle"), t("folder.incompleteForNew")]
+          : [t("folder.isProjectTitle", { folder: place.name }), t("folder.placeIsProject")];
+    await this.#notice(title, message);
+    return undefined;
   }
 
   /** Where people last put a new project, if they did, and it is still there. */
@@ -891,6 +945,145 @@ export class ProjectFolders {
     return key !== undefined && (this.#assets?.key === key || this.#current?.record.id === key);
   }
 
+  /**
+   * Moves a project of this browser into a folder on this computer: people choose where it goes, and
+   * it gets a folder of its own there, called after it, as a new project does. All of it is written
+   * there and compared with what the project has, and only then does this browser keep the project by
+   * its folder, see `FolderMove`. Whatever is not right stops it, and the project stays as it was.
+   * One that is open stays open: its log, what is being tried, the code that is not saved and what
+   * its exports did go on. This asks for a folder, so it has to run right after people did
+   * something. Resolves to whether it moved.
+   */
+  async moveToFolder(key: string): Promise<boolean> {
+    if (this.#moving) return false;
+    this.#moving = true;
+    try {
+      return await this.#moveToFolder(key);
+    } finally {
+      this.#moving = false;
+    }
+  }
+
+  async #moveToFolder(key: string): Promise<boolean> {
+    const { session, projects, presence, dialogs, notifications, t } = this.#options;
+    const open = session.key === key ? session.store : undefined;
+    // Other windows that have it open go on with the folder once it moved, see `followMove`.
+    const others = (await presence?.others(key).catch(() => 0)) ?? 0;
+    if (others > 0) {
+      const name = open?.getState().manifest.name ?? (await this.#nameOf(key));
+      const go = await dialogs.confirm({
+        title: t("folder.move.othersTitle", { name, count: others }),
+        message: t("folder.move.othersMessage", { count: others }),
+        confirm: t("folder.move.othersConfirm"),
+      });
+      if (!go) return false;
+    }
+    // The browser asks only right after people did something, so that comes next.
+    const last = await this.lastPlace();
+    const chosen = await this.#choose({ purpose: "place", ...(last && { startIn: last }) });
+    if (!chosen) return false;
+    let loaded: LoadedProject | undefined;
+    try {
+      if (!open) loaded = await loadProject(projects, key);
+      const store = open ?? loaded?.store;
+      if (!store) {
+        notifications.push(t("notice.projectNotFound"));
+        return false;
+      }
+      const saved = open ? () => session.trySave() : (loaded as LoadedProject).saved;
+      const { name } = store.getState().manifest;
+      // What the folder gets has to be in the log first, see `FolderMove.run`.
+      if (!(await saved())) {
+        await this.#notice(t("folder.move.refusedTitle", { name }), t("folder.move.unsaved"));
+        return false;
+      }
+      const media = projects.media(key);
+      const refusal = await this.#mover.check(key, store, media);
+      if (refusal) {
+        await this.#refusedMove(name, refusal);
+        return false;
+      }
+      const inside = await this.#insideOf(chosen, name);
+      if (inside === undefined) return false;
+      const progress = dialogs.progress({
+        title: t("folder.move.title", { name }),
+        cancel: t("dialog.cancel"),
+        stopping: t("transfer.stopping"),
+      });
+      let result: MoveResult;
+      try {
+        result = await this.#mover.run(
+          key,
+          store,
+          media,
+          { chosen, inside },
+          {
+            notice: t("folder.move.incompleteNotice"),
+            signal: progress.signal,
+            onStep: this.#followMove(progress),
+            saved,
+          },
+        );
+      } finally {
+        progress.close();
+      }
+      if (result.kind !== "moved") {
+        await this.#notMoved(name, result);
+        return false;
+      }
+      await this.#options.place?.put(chosen).catch(() => {});
+      // The project stays open, and from now on its folder is kept in step with it. The other
+      // windows that have it open do the same.
+      if (open && session.store === open) await this.#follow(result.record, open);
+      presence?.moved(key);
+      await this.#moved(name, result);
+      return true;
+    } catch (error) {
+      console.warn("A project could not be moved into a folder", error);
+      notifications.push(t("folder.move.failed"));
+      return false;
+    } finally {
+      loaded?.close();
+    }
+  }
+
+  /**
+   * Another window moved a project into a folder. Where it is open here as a project of the
+   * browser, it goes on as that folder, without opening again: what is being tried and typed here
+   * stays. Whatever lists projects is out of date in any case.
+   */
+  async followMove(key: string): Promise<void> {
+    this.#moves += 1;
+    this.#changed();
+    const { session, notifications, t } = this.#options;
+    const store = session.store;
+    if (!store || session.key !== key || this.holds(key)) return;
+    const record = await this.projects.records.get(key).catch(() => undefined);
+    if (!record || session.store !== store || this.holds(key)) return;
+    await this.#follow(record, store);
+    notifications.push(
+      t("folder.move.movedElsewhere", {
+        name: store.getState().manifest.name,
+        folder: record.folder.name,
+      }),
+    );
+  }
+
+  /** What a project of this browser is called, as its list has it. */
+  async #nameOf(key: string): Promise<string> {
+    const summaries = await this.#options.projects.list().catch(() => []);
+    return summaries.find(({ id }) => id === key)?.name ?? "";
+  }
+
+  /** Keeps the folder of an open project that just moved in step with it. */
+  async #follow(record: FolderRecord, store: ProjectStore): Promise<void> {
+    await this.#attach(record, store, this.#filesOf(record), false);
+    // What the page has of the files came from the browser: from now on it comes from the folder.
+    this.#options.assetFiles.filesChanged(
+      Object.values(store.getState().assets ?? {}).map(({ path }) => path),
+    );
+  }
+
   /** What the copies of the files of the assets of a project that moved take in the browser. */
   copiesOf(record: FolderRecord): Promise<number> {
     return this.#copies.copiesOf(record.id).catch(() => 0);
@@ -958,6 +1151,183 @@ export class ProjectFolders {
     } finally {
       loaded?.close();
       if (files !== current?.assets) files.stop();
+    }
+  }
+
+  /** Keeps the dialog of a move up with what is happening, and how long it may take. */
+  #followMove(progress: ProgressDialog): (step: MoveStep) => void {
+    const { t } = this.#options;
+    let last = Number.NEGATIVE_INFINITY;
+    let phase: MoveStep["phase"] | undefined;
+    let since = 0;
+    return (step) => {
+      const now = performance.now();
+      if (step.phase !== phase) {
+        phase = step.phase;
+        since = now;
+        last = Number.NEGATIVE_INFINITY;
+      }
+      if (now - last < STEP_INTERVAL_MS) return;
+      last = now;
+      const ratio = doneOf(step);
+      const elapsed = (now - since) / 1000;
+      // At first by what there is to do, then by how it went so far.
+      const seconds =
+        elapsed < MEASURE_AFTER_S || ratio <= 0
+          ? ((step.totalFiles - step.files) * FILE_COST_BYTES + step.totalBytes - step.bytes) /
+            GUESSED_BYTES_PER_S
+          : (elapsed * (1 - ratio)) / ratio;
+      const left = Math.ceil(seconds);
+      const counted = t(`folder.move.${step.phase}`, { done: step.files, total: step.totalFiles });
+      progress.update({
+        detail: step.file,
+        ratio,
+        amount: left > 1 ? `${counted}${t("folder.move.left", { seconds: left })}` : counted,
+      });
+    };
+  }
+
+  /** Says that the project is the folder now, and what the browser still keeps of its files. */
+  async #moved(
+    name: string,
+    { record, missing, damaged, renamed, copies }: Extract<MoveResult, { kind: "moved" }>,
+  ) {
+    const { notifications, t } = this.#options;
+    const message = t("folder.move.moved", { name, folder: record.folder.name });
+    const details = [
+      listOf(t, t("folder.move.missing"), missing),
+      listOf(t, t("folder.move.damaged"), damaged),
+      listOf(
+        t,
+        t("folder.move.renamed"),
+        renamed.map(({ from, to }) => t("folder.move.renamedItem", { from, to })),
+      ),
+    ].filter(({ items }) => items.length > 0);
+    if (details.length > 0) await this.#notice(t("folder.move.movedTitle"), message, details);
+    if (copies === 0) {
+      if (details.length === 0) notifications.push(message);
+      return;
+    }
+    // Nothing has to be answered: the copies stay until people let them go, also from the start page.
+    notifications.push(message, {
+      actions: [
+        {
+          label: t("folder.move.releaseCopies", { size: formatSize(copies) }),
+          run: () => void this.releaseCopies(record, { asked: true }),
+        },
+      ],
+    });
+  }
+
+  /** Says why a project did not move, and that it stays as it was in the browser. */
+  async #notMoved(name: string, result: Exclude<MoveResult, { kind: "moved" }>): Promise<void> {
+    const { dialogs, notifications, t } = this.#options;
+    const title = t("folder.move.failedTitle", {
+      name,
+    });
+    const left = (cleaned: boolean, folder: string) =>
+      cleaned
+        ? t("folder.move.nothingLeft")
+        : t("folder.move.leftBehind", { folder, file: INCOMPLETE_FILE });
+    switch (result.kind) {
+      case "refused":
+        await this.#refusedMove(name, result.refusal);
+        return;
+      case "stopped": {
+        const cancelled = t("folder.move.cancelled", {
+          name,
+        });
+        if (result.cancelled && result.cleaned) {
+          notifications.push(cancelled);
+          return;
+        }
+        const reason = result.cancelled
+          ? cancelled
+          : t("folder.move.writeFailed", {
+              file: result.file,
+              reason: this.#reasonOf(result.error),
+            });
+        await this.#notice(title, `${reason}${left(result.cleaned, result.folder)}`);
+        return;
+      }
+      case "unverified": {
+        // The folder stays for people to look at, unless they want what was written gone.
+        const discard = await dialogs.confirm({
+          title,
+          message: t("folder.move.unverified", {
+            folder: result.folder,
+            file: INCOMPLETE_FILE,
+          }),
+          confirm: t("folder.move.discard"),
+          cancel: t("folder.move.keepFolder"),
+          danger: true,
+          details: [
+            listOf(
+              t,
+              t("folder.move.mismatchList"),
+              result.mismatches.flatMap((mismatch) => this.#describe(mismatch)),
+            ),
+          ],
+        });
+        if (!discard) return;
+        const cleaned = await result.takeBack().catch(() => false);
+        notifications.push(
+          cleaned
+            ? t("folder.move.discarded", { folder: result.folder })
+            : t("folder.move.discardedPartly", { folder: result.folder, file: INCOMPLETE_FILE }),
+        );
+        return;
+      }
+      case "unswitched":
+        console.warn("A project in a folder could not be kept by it", result.error);
+        await this.#notice(
+          title,
+          `${t("folder.move.unswitched", { folder: result.folder })}${left(result.cleaned, result.folder)}`,
+        );
+        return;
+    }
+  }
+
+  /** Why a project cannot move: what people have to put right first, or why it does not matter. */
+  async #refusedMove(name: string, refusal: MoveRefusal): Promise<void> {
+    const { notifications, t } = this.#options;
+    if (refusal.kind === "already" || refusal.kind === "busy") {
+      notifications.push(t(`folder.move.${refusal.kind}`, { name }));
+      return;
+    }
+    const items =
+      refusal.kind === "invalid"
+        ? refusal.problems.map((problem) => problemText(t, problem))
+        : refusal.kind === "too-new"
+          ? []
+          : refusal.paths;
+    await this.#notice(
+      t("folder.move.refusedTitle", { name }),
+      t(`folder.move.refused.${refusal.kind}`),
+      items.length > 0 ? [listOf(t, t("folder.move.listTitle"), items)] : undefined,
+    );
+  }
+
+  /** What is not right with the folder, in a line or a few. */
+  #describe(mismatch: Mismatch): string[] {
+    const { t } = this.#options;
+    switch (mismatch.kind) {
+      case "unreadable":
+        return [
+          t("folder.move.mismatch.unreadable", { reason: mismatch.reason }),
+          ...mismatch.problems.map((problem) => problemText(t, problem)),
+        ];
+      case "lost":
+        return [
+          t("folder.move.mismatch.lost", {
+            file: mismatch.file,
+            message: mismatch.problems
+              .map(({ message }) => message)
+              .join(t("folder.listSeparator")),
+          }),
+        ];
+      default:
+        return [t(`folder.move.mismatch.${mismatch.kind}`, { file: mismatch.file })];
     }
   }
 
@@ -1629,6 +1999,7 @@ export class ProjectFolders {
     this.#snapshot = {
       open: current && snapshot ? { record: current.record, snapshot } : undefined,
       waiting: this.#waiting,
+      moves: this.#moves,
     };
     this.#emitter.emit();
   }

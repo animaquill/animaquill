@@ -146,6 +146,15 @@
   color: var(--aq-text);
 }
 
+/* In line with the name and the place above. */
+.format > label:first-child {
+  gap: 8px;
+}
+
+.format > label:first-child > span {
+  width: 72px;
+}
+
 .format select {
   margin: 0;
 }
@@ -175,7 +184,12 @@ p.formatProblem[class] {
   color: var(--aq-text);
 }
 
+.places {
+  justify-self: start;
+}
+
 .placeRow {
+  grid-column: 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -223,13 +237,4 @@ p.formatProblem[class] {
 .placeButton:disabled {
   cursor: default;
   opacity: 0.5;
-}
-
-.placePreview {
-  grid-column: 2;
-  overflow: hidden;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }

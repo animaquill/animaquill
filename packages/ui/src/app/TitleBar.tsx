@@ -9,6 +9,7 @@ import { TrialStatus } from "../properties/TrialStatus.tsx";
 import { formatCombo } from "../workbench/keys.ts";
 import { layouts as presets } from "../workbench/layouts.ts";
 import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
+import { KeepStatus } from "./KeepStatus.tsx";
 import styles from "./TitleBar.module.css";
 import type { MenuAction } from "../workbench/actions.ts";
 import { nestMenu } from "./nest-menu.ts";
@@ -180,6 +181,7 @@ export function TitleBar() {
         </div>
       )}
       <div className={styles.end}>
+        <KeepStatus />
         {store && <TrialStatus />}
         <IconButton
           label={t("palette.title")}

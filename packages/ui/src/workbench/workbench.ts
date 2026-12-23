@@ -129,6 +129,7 @@ import { parseProjectResourceId, projectResourceId } from "../resources/project-
 import { chooseCover, restoreAutoCover } from "../start/cover-choice.ts";
 import { StartCovers } from "../start/covers.ts";
 import { StartHabits } from "../start/habits.ts";
+import { KeepReminders } from "../start/keep-reminders.ts";
 import { StartOrganizer } from "../start/organize.ts";
 import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
 import { StartList } from "../start/start-list.ts";
@@ -195,8 +196,10 @@ const ADDRESS_WAIT = "address\n";
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "ai";
 const CREATE_OFFERED_KEY = "layout.createOffered";
-/** Where people noted that projects stay in this browser, see `#createHere`. */
-const BROWSER_PROJECTS_KEY = "offline.browserProjects";
+/** Files this large, together, are offered to go into a folder rather than into this browser. */
+const LARGE_IMPORT_BYTES = 200_000_000;
+/** How long "新建项目" waits to know where the last project went before it shows without it. */
+const LAST_PLACE_WAIT_MS = 300;
 
 export interface WorkbenchOptions {
   readonly host: Host;
@@ -327,6 +330,8 @@ export class Workbench {
   readonly organizer: StartOrganizer;
   /** How each view of the start page is sorted and shown, see `StartHabits`. */
   readonly startHabits: StartHabits;
+  /** When people hear that their project is only in this browser. */
+  readonly reminders: KeepReminders;
   /** The covers on the cards of the start page, see `StartCovers`. */
   readonly startCovers: StartCovers;
   /** Makes the cover of the open project while people leave it alone, see `CoverMaker`. */
@@ -616,6 +621,7 @@ export class Workbench {
       },
       compositorUrl,
       () => this.projectFolders?.assets(),
+      (files) => this.#mayImport(files),
     );
     const soundMaker = new SoundMaker({
       url: compositorUrl,
@@ -891,6 +897,7 @@ export class Workbench {
     });
     followSelection(this.timeline, this.layout);
     this.#keepStoredOnceSaved();
+    this.reminders = this.#keepReminders(host.settings);
     this.missingFiles = new MissingFileWatch(this.session, this.media, this.projectFolders);
     this.#keepPresence(host);
     this.organizer = new StartOrganizer({ organizer: host.organizer });
@@ -1915,6 +1922,7 @@ export class Workbench {
       this.resourceHabits.load(),
       this.propertySections.load(),
       this.startHabits.load(),
+      this.reminders.load(),
       this.timeline.load(),
       this.keyframes.load(),
       this.input.load(),
@@ -1957,6 +1965,66 @@ export class Workbench {
     });
   }
 
+  /**
+   * Before large files come into a project that is only in this browser, which has only so much room:
+   * people can put the project into a folder first, where the files go then. Resolves to whether
+   * they come in.
+   */
+  async #mayImport(files: readonly File[]): Promise<boolean> {
+    if (!this.projectFolders || !this.isOnlyHere) return true;
+    const bytes = files.reduce((sum, { size }) => sum + size, 0);
+    if (bytes <= LARGE_IMPORT_BYTES) return true;
+    const { t } = this;
+    for (;;) {
+      const answer = await this.dialogs.choose({
+        title: t("keep.large.title", { size: formatSize(bytes) }),
+        message: t("keep.large.message"),
+        choices: [
+          { id: "here", label: t("keep.large.here") },
+          { id: "folder", label: t("keep.large.folder"), kind: "primary" },
+        ],
+      });
+      // Where they chose no folder after all, they can still say what to do with the files.
+      if (answer !== "folder") return answer === "here";
+      if (await this.moveToFolder()) return true;
+    }
+  }
+
+  /** Whether there is anything in the video yet. */
+  #hasClips(): boolean {
+    const timelines = Object.values(this.session.store?.getState().timelines ?? {});
+    return timelines.some(({ clips }) => Object.keys(clips).length > 0);
+  }
+
+  /** Says when a project that is only in this browser is worth putting somewhere safer. */
+  #keepReminders(settings: SettingsStore): KeepReminders {
+    const { t, notifications, session } = this;
+    let shown: number | undefined;
+    const reminders = new KeepReminders({
+      settings,
+      session,
+      isOnlyHere: () => this.isOnlyHere,
+      isShowing: () => notifications.getSnapshot().some(({ id }) => id === shown),
+      remind: (moment) => {
+        const id = notifications.push(t(`keep.remind.${moment}`), {
+          stays: true,
+          actions: [
+            {
+              label: t(this.projectFolders ? "keep.toFolder" : "keep.download"),
+              run: () => void this.keepOpenProject(),
+            },
+          ],
+        });
+        shown = id;
+        return () => notifications.dismiss(id);
+      },
+    });
+    this.projectFolders?.subscribe(() => {
+      if (!this.isOnlyHere) reminders.settled();
+    });
+    return reminders;
+  }
+
   /** Whether this browser can write folders: projects are folders then, see `projectFolders`. */
   get canFolders(): boolean {
     return this.projectFolders !== undefined;
@@ -1971,50 +2039,74 @@ export class Workbench {
   }
 
   /**
-   * "新建项目": in a folder people choose, or where the browser cannot write folders, a project in
-   * this browser. The dialog closes as people go on: what is asked after, as for a folder that has
-   * something in it, is asked in its place.
+   * "新建项目": in this browser, or in a folder people choose, see `NewProjectDraft`. The dialog stays
+   * until the project is there: where people chose no folder after all, or it cannot go there, what
+   * they filled in is still in it.
    */
   async newProject(): Promise<void> {
+    const folders = this.projectFolders;
+    // Where the last one went, unless finding out takes long, as on a network.
+    const last = await Promise.race([
+      folders?.lastPlace(),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), LAST_PLACE_WAIT_MS)),
+    ]);
+    const isOpen = () => this.dialogs.getSnapshot()?.kind === "newProject";
     const draft = new NewProjectDraft({
       name: this.t("project.defaultName"),
-      make: (name, format) => {
-        this.dialogs.answer(undefined);
-        const folders = this.projectFolders;
-        return folders ? folders.createNamed(name, format) : this.#createHere(name, format);
+      ...(last && { folder: last }),
+      make: async (name, format, place) => {
+        const made =
+          place === "folder" && folders
+            ? await folders.createNamed(name, format)
+            : (await this.#createHere(name, format)) !== "failed";
+        if (made && isOpen()) this.dialogs.answer(undefined);
+        return made;
       },
     });
-    await this.dialogs.newProject({ draft });
-    await draft.made();
+    for (;;) {
+      await this.dialogs.newProject({ draft });
+      // Something else took its place, as a word on why it cannot go there: then it is asked again.
+      if ((await draft.made()) !== false) return;
+    }
   }
 
   /**
-   * A project in this browser, where it cannot write folders: people hear once that the browser
-   * can clear it, and the browser is asked to keep what it stores.
+   * A project in this browser. The browser is asked to keep what it stores: the title bar says for
+   * as long as it is so that the project is only here, see `KeepStatus`. "stayed" where people would
+   * rather not leave the project they have open.
    */
-  async #createHere(name: string, format?: NewFormat): Promise<void> {
-    const { t } = this;
-    const noted = await this.#settings.load(BROWSER_PROJECTS_KEY).catch(() => undefined);
-    if (noted === undefined) {
-      await this.dialogs.confirm({
-        title: t("newProject.browser.title"),
-        message: t("newProject.browser.message"),
-        confirm: t("newProject.browser.ok"),
-        noticeOnly: true,
-      });
-      await this.#settings.save(BROWSER_PROJECTS_KEY, Date.now()).catch(() => {});
-    }
+  async #createHere(name: string, format?: NewFormat): Promise<"made" | "stayed" | "failed"> {
     const { persistence } = this;
     if (persistence && !persistence.wasAsked())
       void persistence
         .persisted()
         .then((kept) => kept || persistence.persist())
-        .then((kept) => {
-          // The settings say so for as long as it is so ("存储和数据"): this is for the first time.
-          if (!kept) this.notifications.push(t("newProject.browser.notKept"));
-        })
         .catch(() => {});
-    await this.#changeProject(() => this.session.create(name, format));
+    let outcome: "made" | "stayed" | "failed" = "stayed";
+    await this.#changeProject(async () => {
+      outcome = (await this.session.create(name, format)) ? "made" : "failed";
+    });
+    return outcome;
+  }
+
+  /**
+   * Moves a project of this browser into a folder that people choose, the open one unless said,
+   * where the browser can write folders: see `ProjectFolders.moveToFolder`. Resolves to whether it
+   * moved.
+   */
+  async moveToFolder(id = this.session.key): Promise<boolean> {
+    if (id === undefined || !this.projectFolders) return false;
+    return this.projectFolders.moveToFolder(id);
+  }
+
+  /**
+   * Puts the open project, which is only in this browser, somewhere safer: into a folder people
+   * choose, or where the browser cannot write folders, as a file to download. Has to be called right
+   * after people did something: the browser asks for a folder only then.
+   */
+  async keepOpenProject(): Promise<void> {
+    if (this.projectFolders) await this.moveToFolder();
+    else await this.exportProject();
   }
 
   /**
@@ -2060,6 +2152,12 @@ export class Workbench {
     });
   }
 
+  /** Whether the open project is only in this browser, and in no folder. */
+  get isOnlyHere(): boolean {
+    const { key } = this.session;
+    return key !== undefined && this.projectFolders?.holds(key) !== true;
+  }
+
   /**
    * A project of this browser, or one that moved into a folder since the list that has it was made:
    * that one opens as its folder.
@@ -2086,6 +2184,7 @@ export class Workbench {
     };
     this.session.subscribe(follow);
     follow();
+    presence.onMoved((project) => void this.projectFolders?.followMove(project));
   }
 
   /** The cover of the open project, see `CoverMaker`: made while people leave it alone. */
@@ -3266,6 +3365,7 @@ export class Workbench {
           const now = conversation.getSnapshot().last;
           if (now === last) return;
           last = now;
+          if (now?.end === "done" && this.#hasClips()) this.reminders.note("ai");
           // People who stopped it know it is over.
           if (!now || now.end === "stopped" || document.visibilityState !== "hidden") return;
           const entries = conversation.getSnapshot().entries;
@@ -3670,6 +3770,17 @@ export class Workbench {
       enabled: isOpen,
       visible: isOpen,
     });
+    if (this.projectFolders) {
+      const isOnlyHere = () => this.isOnlyHere;
+      this.actions.register({
+        id: "project.moveToFolder",
+        title: (t) => t("folder.move.action"),
+        run: () => void this.moveToFolder(),
+        menu: { name: "file", group: "folder" },
+        enabled: isOnlyHere,
+        visible: isOnlyHere,
+      });
+    }
     // Where projects are folders, opening one takes the place of bringing one into the browser.
     if (!this.projectFolders) {
       this.actions.register({

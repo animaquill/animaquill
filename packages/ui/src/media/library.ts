@@ -37,6 +37,7 @@ import {
   type FileProblem,
   type ImportReport,
 } from "./import-report.ts";
+import { chooseFiles } from "./choose-files.ts";
 
 /**
  * Peaks are worked out from a file. A new way of doing that gets a new key, and old ones stay
@@ -194,6 +195,7 @@ export class MediaLibrary {
   readonly #batches = new Set<Batch>();
   #progress: ImportProgress | undefined;
   readonly #folder: () => FolderAssets | undefined;
+  readonly #mayImport: (files: readonly File[]) => Promise<boolean>;
   #copying: Copying | undefined;
   #restored = 0;
 
@@ -204,7 +206,13 @@ export class MediaLibrary {
     compositorUrl: string,
     /** The files of the open project where it is a folder: they go there, see `FolderAssets`. */
     folder: () => FolderAssets | undefined = () => undefined,
+    /**
+     * Asked before files come in, for a project that is only in this browser and files that are
+     * much for it: resolves to whether they come in, wherever the project is by then.
+     */
+    mayImport: (files: readonly File[]) => Promise<boolean> = () => Promise.resolve(true),
   ) {
+    this.#mayImport = mayImport;
     this.#stripMaker = new StripMaker(compositorUrl);
     this.#session = session;
     this.#projects = projects;
@@ -358,18 +366,8 @@ export class MediaLibrary {
   }
 
   /** Lets people choose files. Resolves to the assets they became. */
-  pickFiles(): Promise<readonly string[]> {
-    return new Promise((resolve) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.multiple = true;
-      input.accept = "video/*,audio/*,image/*,.cube";
-      input.addEventListener("change", () => {
-        void this.importFiles([...(input.files ?? [])]).then(resolve);
-      });
-      input.addEventListener("cancel", () => resolve([]));
-      input.click();
-    });
+  async pickFiles(): Promise<readonly string[]> {
+    return this.importFiles(await chooseFiles("video/*,audio/*,image/*,.cube", true));
   }
 
   /** Lets people choose a table of colors, see `lut`. Resolves to the asset it became. */
@@ -379,16 +377,10 @@ export class MediaLibrary {
   }
 
   /** Lets people choose one file, of a kind of media. Resolves to nothing when they do not. */
-  chooseFile(kind: Asset["kind"], accept = ""): Promise<File | undefined> {
-    return new Promise((resolve) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept =
-        kind === "video" || kind === "audio" || kind === "image" ? `${kind}/*` : accept;
-      input.addEventListener("change", () => resolve(input.files?.[0]));
-      input.addEventListener("cancel", () => resolve(undefined));
-      input.click();
-    });
+  async chooseFile(kind: Asset["kind"], accept = ""): Promise<File | undefined> {
+    const isMedia = kind === "video" || kind === "audio" || kind === "image";
+    const [file] = await chooseFiles(isMedia ? `${kind}/*` : accept);
+    return file;
   }
 
   /**
@@ -541,6 +533,7 @@ export class MediaLibrary {
   }: FilesToImport): Promise<readonly string[]> {
     const { store } = this.#session;
     if (!store) return [];
+    if (files.length > 0 && !(await this.#mayImport(files))) return [];
     const batch: Batch = {
       stopper: new AbortController(),
       found: emptyFindings(failed),

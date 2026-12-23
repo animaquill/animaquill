@@ -23,6 +23,7 @@ import {
   memoryAddress,
   memoryWindow,
 } from "./memory-library.ts";
+import type { NewProjectDraft } from "./new-project.ts";
 import { Workbench } from "./workbench.ts";
 import { layouts } from "./layouts.ts";
 
@@ -135,7 +136,15 @@ export async function fillNew(workbench: Workbench, name: string) {
   const shown = workbench.dialogs.getSnapshot();
   if (shown?.kind !== "newProject") throw new Error("No dialog that makes a project");
   shown.draft.setName(name);
+  await intoFolder(workbench, shown.draft);
   void shown.draft.submit();
+}
+
+/** Chooses the folder a new project goes into, as the dialog does, unless it knows one. */
+export async function intoFolder(workbench: Workbench, draft: NewProjectDraft) {
+  if (draft.getSnapshot().folder) return;
+  const folder = await workbench.projectFolders?.choosePlace();
+  if (folder) draft.setFolder(folder);
 }
 
 /** Opens a project folder that this browser does not know yet, which has code in it. */

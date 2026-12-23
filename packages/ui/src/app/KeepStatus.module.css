@@ -1,0 +1,51 @@
+/* Where a project is that is only in this browser, and one button for the way out. */
+.keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 8px;
+  color: var(--aq-text-muted);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+/* It stands out by its icon: something could be lost. */
+.keep svg {
+  color: var(--aq-warning);
+}
+
+.keep:hover {
+  background: var(--aq-bg-hover);
+}
+
+.keep:active {
+  background: var(--aq-bg-pressed);
+}
+
+.way {
+  color: var(--aq-text-strong);
+}
+
+.where::after {
+  margin-left: 6px;
+  content: "·";
+}
+
+/* The way out stays; where it is now is in the icon and the hint. */
+@media (max-width: 1240px) {
+  .where {
+    display: none;
+  }
+}
+
+@media (max-width: 940px) {
+  .way {
+    display: none;
+  }
+}

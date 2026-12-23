@@ -73,6 +73,7 @@ it("what people set is where it always was", async () => {
     "proxyOffer",
     "removeEmptyTracks",
     "resources",
+    "start.keepReminded",
     "startPage",
     "timeline",
     "trial",

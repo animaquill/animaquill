@@ -1,10 +1,11 @@
-import type { LocalFolder } from "@animaquill/host";
 import { NEW_FRAME_RATES } from "@animaquill/schema";
 import { FolderOpen } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { DialogRequest } from "../workbench/dialogs.ts";
+import type { NewProjectDraft } from "../workbench/new-project.ts";
 import type { ProjectFolders } from "../workbench/project-folders.ts";
+import { Segmented } from "../parts/Segmented.tsx";
 import { useWorkbench } from "./context.ts";
 import host from "./DialogHost.module.css";
 import styles from "./NewProjectDialog.module.css";
@@ -20,6 +21,7 @@ export function NewProjectDialog({ request }: { request: NewProjectRequest }) {
     draft.subscribe,
     draft.getSnapshot,
   );
+  const making = useSyncExternalStore(draft.subscribe, draft.isMaking);
   const dialog = useRef<HTMLDialogElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
 
@@ -31,7 +33,10 @@ export function NewProjectDialog({ request }: { request: NewProjectRequest }) {
     return () => element?.close();
   }, []);
 
-  const dismiss = () => dialogs.answer(undefined);
+  // Not while it is being made: it would come up after people thought better of it.
+  const dismiss = () => {
+    if (!making) dialogs.answer(undefined);
+  };
   const invalid = draft.format === undefined;
 
   return (
@@ -69,7 +74,7 @@ export function NewProjectDialog({ request }: { request: NewProjectRequest }) {
           />
         </label>
 
-        {projectFolders && <Place folders={projectFolders} name={name} />}
+        {projectFolders && <Place folders={projectFolders} draft={draft} />}
 
         <div className={styles.format}>
           <label>
@@ -143,27 +148,28 @@ export function NewProjectDialog({ request }: { request: NewProjectRequest }) {
 }
 
 /**
- * Where a new project goes: the place people put the last one, or chose now, and the folder of its
- * own it gets there, as it will be called. The browser only gives the name of a folder, not where
- * it is.
+ * Where a new project goes: into this browser, or into a folder of its own in the place people chose
+ * now or for the last one, as it will be called there. The browser only gives the name of a folder,
+ * not where it is.
  */
-function Place({ folders, name }: { readonly folders: ProjectFolders; readonly name: string }) {
+function Place({
+  folders,
+  draft,
+}: {
+  readonly folders: ProjectFolders;
+  readonly draft: NewProjectDraft;
+}) {
   const { t } = useTranslation();
-  const [place, setPlace] = useState<LocalFolder>();
+  const {
+    name,
+    place: chosen,
+    folder: place,
+  } = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
   // What the folder is called there, for the place and the name it was looked up for.
   const [found, setFound] = useState<{ readonly for: string; readonly folder?: string }>();
   const wanted = name.trim();
   const lookingFor = place ? `${place.name}\n${wanted}` : undefined;
   const folder = found && found.for === lookingFor ? found.folder : undefined;
-  useEffect(() => {
-    let isCurrent = true;
-    void folders.lastPlace().then((last) => {
-      if (isCurrent && last) setPlace((chosen) => chosen ?? last);
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, [folders]);
   // A moment after people stop typing the name.
   useEffect(() => {
     if (!place || wanted === "" || lookingFor === undefined) return;
@@ -179,31 +185,46 @@ function Place({ folders, name }: { readonly folders: ProjectFolders; readonly n
       clearTimeout(timer);
     };
   }, [folders, place, wanted, lookingFor]);
+  const choose = () =>
+    // Right in the click: the browser asks for a folder only then. Without one, nothing changes.
+    void folders.choosePlace().then((next) => {
+      if (next) draft.setFolder(next);
+    });
   return (
-    <div className={styles.place} role="group" aria-label={t("newProject.location")}>
+    <div className={styles.place}>
       <span>{t("newProject.location")}</span>
-      <div className={styles.placeRow}>
-        <span className={styles.placeName} data-none={place ? undefined : true} data-place="">
-          <FolderOpen size={14} aria-hidden />
-          {place ? place.name : t("newProject.noLocation")}
-        </span>
-        <button
-          type="button"
-          className={styles.placeButton}
-          onClick={() =>
-            // Right in the click: the browser asks for a folder only then.
-            void folders.choosePlace().then((chosen) => {
-              if (chosen) setPlace(chosen);
-            })
-          }
-        >
-          {t(place ? "newProject.changeLocation" : "newProject.chooseLocation")}
-        </button>
-      </div>
-      {place && folder && (
-        <span className={styles.placePreview} data-new-folder={folder}>
-          {`${place.name} › ${folder}`}
-        </span>
+      <Segmented
+        label={t("newProject.location")}
+        className={styles.places}
+        value={chosen}
+        options={[
+          { id: "browser", label: t("newProject.inBrowser") },
+          { id: "folder", label: t("newProject.inFolder") },
+        ]}
+        onChange={(next) => {
+          draft.setPlace(next);
+          if (next === "folder" && !place) choose();
+        }}
+      />
+      {chosen === "folder" && (
+        <div className={styles.placeRow}>
+          <span
+            className={styles.placeName}
+            data-none={place ? undefined : true}
+            data-place=""
+            data-new-folder={folder}
+          >
+            <FolderOpen size={14} aria-hidden />
+            {place
+              ? folder
+                ? `${place.name} › ${folder}`
+                : place.name
+              : t("newProject.noLocation")}
+          </span>
+          <button type="button" className={styles.placeButton} onClick={choose}>
+            {t(place ? "newProject.changeLocation" : "newProject.chooseLocation")}
+          </button>
+        </div>
       )}
     </div>
   );
