@@ -27,6 +27,7 @@ import {
   sourceText,
   transitionText,
 } from "../lines.ts";
+import { tailLines } from "../look-report.ts";
 import { offsetOf, paged } from "../page.ts";
 import { mostLike } from "../similar.ts";
 import { PARAM } from "../texts/index.ts";
@@ -257,6 +258,7 @@ export const timelineRead: ToolDefinition<z.output<typeof TimelineParams>> = {
     return paged(call, "aq_timeline_read", args, {
       head: [
         `timeline ${named(id, timeline.name)} 0..${formatTime(timelineLength(timeline))}`,
+        ...tailLines(state, id),
         sectionsLine(timeline),
         tracksLine(timeline),
       ],

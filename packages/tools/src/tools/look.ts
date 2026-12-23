@@ -5,10 +5,19 @@ import {
   type ProjectState,
   type Rect,
   type RenderPlan,
+  type ProjectProblem,
 } from "@animaquill/core";
 import { Time, compare, formatTime, parseTime, rational, toSeconds } from "@animaquill/schema";
 import { z } from "zod";
 import { answer, failed, named, quoted } from "../context.ts";
+import {
+  checkOf,
+  codeLines,
+  findingLines,
+  momentText,
+  motionLines,
+  pictureFindings,
+} from "../look-report.ts";
 import {
   SIDES,
   frameFacts,
@@ -27,6 +36,7 @@ import type {
   LookFailure,
   LookImageRole,
   LookMark,
+  LookRequest,
   LookShot,
   LookSize,
   LookedShot,
@@ -50,6 +60,16 @@ export const MOST_TIMES = 8;
 export const MOST_COMPARED = 4;
 export const MOST_CELLS = 24;
 export const DEFAULT_CELLS = 12;
+/** An overview has cells wide enough to tell what is on them, so few next to each other. */
+const CELL_WIDTH = 384;
+const CELL_COLUMNS = 3;
+const CELL_ROWS = 4;
+/** About what the bar with the time under a cell and the room between two take, in pixels. */
+const CELL_BAR = 26;
+/** Movement is looked at for this many seconds at most, on this many frames of one picture. */
+export const MOST_MOTION = 2;
+const MOTION_FRAMES = 12;
+const MOTION_COLUMNS = 4;
 const MOST_MARKS = 20;
 /** At most this many findings of one frame go to people with the result. */
 const MOST_FINDINGS = 6;
@@ -65,6 +85,7 @@ const LookParams = z.strictObject({
   times: z.array(Time).min(1).max(MOST_TIMES).optional().describe(PARAM),
   range: z.strictObject({ from: Time, to: Time }).optional().describe(PARAM),
   count: z.number().int().min(2).max(MOST_CELLS).optional().describe(PARAM),
+  motion: z.strictObject({ from: Time, to: Time }).optional().describe(PARAM),
   timeline: z.string().optional().describe(PARAM),
   version: z.string().optional().describe(PARAM),
   size: z.enum(["small", "medium", "large"]).optional().describe(PARAM),
@@ -74,12 +95,13 @@ const LookParams = z.strictObject({
     .optional()
     .describe(PARAM),
   compare: z.string().optional().describe(PARAM),
+  safe: z.enum(["title", "douyin", "none"]).optional().describe(PARAM),
 });
 
 type Params = z.output<typeof LookParams>;
 
 /** What kind of look a call is, for people. */
-export type LookKind = "frames" | "overview" | "zoom" | "compare";
+export type LookKind = "frames" | "overview" | "motion" | "zoom" | "compare";
 
 /** Something on a frame worth a line under its picture, for people: drawn from what AI read. */
 export type LookFinding =
@@ -128,6 +150,8 @@ export interface LookData {
   /** What it was compared with: the start of the task, or a revision. */
   readonly against?: string;
   readonly shots: readonly LookShotData[];
+  /** What the code of the scenes did wrong as they ran for this, and what is wrong with the picture. */
+  readonly found?: readonly LookProblem[];
   /** Where the frame could not be rendered. */
   readonly failure?: LookFailure & {
     readonly t: string;
@@ -157,8 +181,40 @@ const timelineOf = (state: ProjectState, id: string | undefined) => {
 function onFrame(time: string, fps: string): string {
   const t = parseTime(time);
   const rate = parseTime(fps);
-  const frame = (t.n * rate.n) / (t.d * rate.d);
+  // Results give moments with three places, which can be a little before the frame they are of.
+  const frame = (t.n * rate.n * 20n + t.d * rate.d) / (t.d * rate.d * 20n);
   return formatTime(rational(frame * rate.d, rate.n));
+}
+
+/** The moment of a frame as results and pictures say it. */
+const shortTime = (time: string): string => momentText(toSeconds(parseTime(time)));
+
+/** How an overview is laid out: wide cells, at most as many in a picture as it has room for. */
+function sheetOf(
+  size: LookSize | undefined,
+  stage: { readonly width: number; readonly height: number },
+  count: number,
+  motion: boolean,
+): NonNullable<LookRequest["sheet"]> {
+  const most = LOOK_SIDES.large;
+  const shape = stage.height / stage.width;
+  if (motion) {
+    // Movement has to be one picture, so the cells get as small as that takes.
+    const columns = Math.min(MOTION_COLUMNS, count);
+    const rows = Math.ceil(count / columns);
+    const wide = (most - 4 * (columns - 1)) / columns;
+    const high = (most / rows - CELL_BAR) / shape;
+    return { cell: Math.floor(Math.min(wide, high, CELL_WIDTH)), columns, perPicture: count };
+  }
+  const columns = Math.min(CELL_COLUMNS, count);
+  const fits = (cell: number) => Math.floor(most / (cell * shape + CELL_BAR));
+  const large = Math.floor((most - 4 * (columns - 1)) / columns);
+  const cell =
+    size === "large" && fits(large) >= Math.min(CELL_ROWS, Math.ceil(count / columns))
+      ? large
+      : CELL_WIDTH;
+  const rows = Math.max(1, Math.min(CELL_ROWS, fits(cell)));
+  return { cell, columns, perPicture: columns * rows };
 }
 
 /** A clip as results name it, with its name where it has one. */
@@ -360,6 +416,25 @@ function worldOfPixels(
   };
 }
 
+/** The parts of a problem that say it: whoever shows the result has words of its own for it. */
+export type LookProblem = Pick<
+  ProjectProblem,
+  "code" | "severity" | "params" | "file" | "line" | "detail"
+>;
+
+/** So many of them stay with a result. */
+const MOST_FOUND = 20;
+
+const foundOf = (problems: readonly ProjectProblem[]): readonly LookProblem[] =>
+  problems.slice(0, MOST_FOUND).map(({ code, severity, params, file, line, detail }) => ({
+    code,
+    severity,
+    params,
+    ...(file !== undefined && { file }),
+    ...(line !== undefined && { line }),
+    ...(detail !== undefined && { detail: detail.slice(0, 300) }),
+  }));
+
 const LOOK_TITLE = "Render frames";
 
 export const renderFrames: ToolDefinition<Params> = {
@@ -368,16 +443,26 @@ export const renderFrames: ToolDefinition<Params> = {
   params: LookParams,
   check: (args) => {
     const lines: string[] = [];
-    if ((args.times === undefined) === (args.range === undefined))
-      lines.push("give either times (moments) or range (an overview), one of them");
+    const { times, range, motion } = args;
+    if ([times, range, motion].filter((each) => each !== undefined).length !== 1)
+      lines.push("give one of times (moments), range (an overview) and motion (how things move)");
     if (args.count !== undefined && args.range === undefined)
       lines.push("count goes only with range");
-    if (args.range && (args.compare !== undefined || args.region !== undefined))
-      lines.push("an overview (range) takes neither compare nor region; give times for those");
+    if ((range ?? motion) && (args.compare !== undefined || args.region !== undefined))
+      lines.push("range and motion take neither compare nor region; give times for those");
     if (args.compare !== undefined && (args.times?.length ?? 0) > MOST_COMPARED)
       lines.push(`compare takes at most ${MOST_COMPARED} times, as each gives three pictures`);
-    if (args.range && compare(parseTime(args.range.from), parseTime(args.range.to)) >= 0)
-      lines.push("range.from has to be before range.to");
+    for (const [name, stretch] of [
+      ["range", range],
+      ["motion", motion],
+    ] as const) {
+      if (stretch && compare(parseTime(stretch.from), parseTime(stretch.to)) >= 0)
+        lines.push(`${name}.from has to be before ${name}.to`);
+    }
+    if (motion && toSeconds(parseTime(motion.to)) - toSeconds(parseTime(motion.from)) > MOST_MOTION)
+      lines.push(
+        `motion takes at most ${MOST_MOTION} seconds, so that the frames show how it goes`,
+      );
     return lines.length === 0
       ? undefined
       : failed(
@@ -422,10 +507,16 @@ export const renderFrames: ToolDefinition<Params> = {
     // The moments, each on the frame the export renders there.
     const asked = args.times ?? [];
     let times: string[];
-    if (args.range) {
-      const from = parseTime(args.range.from);
-      const to = parseTime(args.range.to);
-      const count = args.count ?? DEFAULT_CELLS;
+    const stretch = args.range ?? args.motion;
+    if (stretch) {
+      const from = parseTime(stretch.from);
+      const to = parseTime(stretch.to);
+      const frames = Math.round(
+        (toSeconds(to) - toSeconds(from)) * toSeconds(parseTime(format.fps)),
+      );
+      const count = args.motion
+        ? Math.min(MOTION_FRAMES, Math.max(2, frames))
+        : (args.count ?? DEFAULT_CELLS);
       const step = toSeconds(to) - toSeconds(from);
       times = Array.from({ length: count }, (_, index) =>
         onFrame(
@@ -435,7 +526,7 @@ export const renderFrames: ToolDefinition<Params> = {
       );
       if (compare(to, length) > 0)
         return failed(
-          `error out-of-range: range.to ${args.range.to} is past the end of timeline ${timeline}, which is ${end} long.`,
+          `error out-of-range: ${args.range ? "range" : "motion"}.to ${stretch.to} is past the end of timeline ${timeline}, which is ${end} long.`,
         );
     } else {
       const late = asked.filter((time) => compare(parseTime(time), length) >= 0);
@@ -475,12 +566,13 @@ export const renderFrames: ToolDefinition<Params> = {
         return failed(`error not-found: timeline ${timeline} did not exist then (${against}).`);
     }
 
-    const sheet = args.range !== undefined;
-    const columns = sheet ? Math.ceil(Math.sqrt(times.length * 1.5)) : undefined;
+    const sheet =
+      stretch && sheetOf(args.size, plan.stage, times.length, args.motion !== undefined);
+    const check = checkOf(format, plan.stage, args.safe);
     const planned = times.map((t) => frameFacts(state, timeline, plan, toSeconds(parseTime(t))));
     const shots: LookShot[] = times.map((t, index) => ({
       seconds: toSeconds(parseTime(t)),
-      label: t,
+      label: shortTime(t),
       marks: marksOf(planned[index] as FrameFacts, args.annotate),
     }));
     const looked: LookAnswer = await host.look({
@@ -490,13 +582,17 @@ export const renderFrames: ToolDefinition<Params> = {
       format: format.id,
       kind: sheet ? "sheet" : "frames",
       shots,
-      ...(columns !== undefined && { columns }),
+      ...(sheet && { sheet }),
       size: args.size,
       ...(args.region && { region: args.region }),
-      texts: !sheet,
+      texts: true,
+      check,
+      ...(args.motion && { motion: true as const }),
     });
     const kind: LookKind = sheet
-      ? "overview"
+      ? args.motion
+        ? "motion"
+        : "overview"
       : before
         ? "compare"
         : args.region
@@ -509,7 +605,7 @@ export const renderFrames: ToolDefinition<Params> = {
       stage: { width: plan.stage.width, height: plan.stage.height },
       unit,
       ...(args.region && { region: args.region }),
-      ...(args.range && { range: { from: args.range.from, to: args.range.to } }),
+      ...(stretch && { range: { from: stretch.from, to: stretch.to } }),
       annotated: shots.some(({ marks }) => marks.length > 0),
       ...(against !== undefined && { against }),
     };
@@ -534,9 +630,13 @@ export const renderFrames: ToolDefinition<Params> = {
         },
       };
       const when = looked.before ? ` as it was (${against})` : "";
+      const said = looked.problems ?? [];
       return failed(
-        `error render-failed: t=${t}${when} cannot be rendered: ${words.text}. A picture with something missing would not be what the export renders, so nothing was rendered.`,
-        { look: data },
+        [
+          `error render-failed: t=${shortTime(t)}${when} cannot be rendered: ${words.text}. A picture with something missing would not be what the export renders, so nothing was rendered.`,
+          ...(said.length > 0 ? codeLines(state, said, 1) : []),
+        ].join("\n"),
+        { look: { ...data, found: foundOf(said.map(({ problem }) => problem)) } },
       );
     }
 
@@ -549,9 +649,15 @@ export const renderFrames: ToolDefinition<Params> = {
             timeline,
             plan,
             toSeconds(parseTime(t)),
-            looked.shots[index]?.texts ?? [],
+            looked.moments[index]?.texts ?? [],
           ),
     );
+    const moments = times.map((t, index) => ({
+      seconds: toSeconds(parseTime(t)),
+      seen: looked.moments[index] ?? { texts: [] },
+    }));
+    const issues = args.region ? [] : pictureFindings(state, timeline, plan, moments, check);
+    host.found?.(issues);
     const shown: Rect = args.region ?? picture;
     const images: ToolImage[] = [];
     const lines: string[] = [];
@@ -572,19 +678,25 @@ export const renderFrames: ToolDefinition<Params> = {
     };
     const shotData: LookShotData[] = [];
     if (sheet) {
-      const one = looked.shots[0];
-      const label = add(
-        one?.picture,
-        "sheet",
-        0,
-        `overview of ${where}, ${times.length} frames from t=${times[0]} to t=${times.at(-1)}, left to right and top to bottom in ${columns} columns, each with its time, ${sizeText}`,
-      );
+      const { columns, perPicture } = sheet;
+      const what = args.motion ? "movement" : "overview";
+      const labels = looked.shots.flatMap((one, index) => {
+        const part = times.slice(index * perPicture, (index + 1) * perPicture).map(shortTime);
+        const label = add(
+          one.picture,
+          "sheet",
+          index,
+          `${what} of ${where}, ${part.length} frames from t=${part[0]} to t=${part.at(-1)}, left to right and top to bottom in ${columns} columns, each over its time, ${one.picture?.width ?? looked.width}×${one.picture?.height ?? looked.height}`,
+        );
+        return label ? [label] : [];
+      });
       lines.push(
-        `${label ? `${label}: ` : ""}overview of ${where}, ${times.length} frames, ${columns} columns, each printed with its time`,
+        `${labels.length > 0 ? `${labels.join(", ")}: ` : ""}${what} of ${where}, ${times.length} frames, ${columns} columns, each over its time`,
       );
+      if (args.motion) lines.push(...motionLines(plan, moments));
       for (const [index, t] of times.entries()) {
         const cell = measured[index] as FrameFacts;
-        lines.push(cellLine(t, cell));
+        if (!args.motion) lines.push(cellLine(shortTime(t), cell));
         shotData.push({ t, seconds: toSeconds(parseTime(t)), findings: findingsOf(cell, unit) });
       }
     } else {
@@ -593,7 +705,7 @@ export const renderFrames: ToolDefinition<Params> = {
       );
       for (const [index, t] of times.entries()) {
         const got = looked.shots[index] ?? {};
-        const at = `t=${t}`;
+        const at = `t=${shortTime(t)}`;
         const marks =
           (shots[index] as LookShot).marks.length > 0
             ? ", with boxes and ids of clips drawn on it"
@@ -672,8 +784,15 @@ export const renderFrames: ToolDefinition<Params> = {
       sees: looked.sees,
       tokens: looked.sees ? tokens : 0,
       shots: shotData,
+      found: foundOf([...looked.problems, ...issues].map(({ problem }) => problem)),
     };
-    const result: ToolResult = answer(call, [...head, ...lines], { look: data });
+    const code = codeLines(state, looked.problems, looked.ran);
+    // What the code did wrong comes first: the picture is not what it should be then.
+    const parts =
+      looked.problems.length > 0
+        ? [...code, ...findingLines(issues), ...head, ...lines]
+        : [...head, ...code, ...findingLines(issues), ...lines];
+    const result: ToolResult = answer(call, parts, { look: data });
     return looked.sees && images.length > 0 ? { ...result, images } : result;
   },
 };

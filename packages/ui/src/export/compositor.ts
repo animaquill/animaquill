@@ -10,8 +10,10 @@ import {
   type LookResult,
   type LookSpec,
   type SceneSetup,
+  type SceneStatus,
   type ToCompositor,
 } from "@animaquill/render";
+import type { SceneProblem } from "@animaquill/scene";
 import { sceneContent } from "../preview/content.ts";
 import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
@@ -39,6 +41,14 @@ export interface ExportCompositorOptions {
    * is for.
    */
   readonly unseen?: string;
+  /** What scenes in it say while they run, for who looks at what they show. */
+  readonly heard?: SceneEars;
+}
+
+/** What scenes in a compositor say: what their code did wrong, and how they are doing. */
+export interface SceneEars {
+  problem(layer: string, revision: string, problem: SceneProblem): void;
+  status(layer: string, status: SceneStatus): void;
 }
 
 interface Pending {
@@ -327,6 +337,9 @@ export class ExportCompositor {
     else if (data.type === "needs") void this.#sendFile(data.id);
     else if (data.type === "needs-scene") void this.#sendScene(data.scene, data.revision);
     else if (data.type === "origin-retired") this.#options.onRetired?.(data.origin);
+    else if (data.type === "scene-problem")
+      this.#options.heard?.problem(data.layer, data.revision, data.problem);
+    else if (data.type === "scene-status") this.#options.heard?.status(data.layer, data.status);
     else if (data.type === "still") this.#answer(data);
     else if (data.type === "look") this.#answerLook(data);
     else if (data.type === "encode-answer") this.#answerEncoding(data);
@@ -378,7 +391,7 @@ export class ExportCompositor {
       return;
     }
     const isBlob = (value: unknown): value is Blob => value instanceof Blob;
-    const { image, clean, lossless, diff, width, height, texts } = answer;
+    const { image, clean, lossless, diff, width, height, cells } = answer;
     if (!isBlob(image) || !Number.isInteger(width) || !Number.isInteger(height)) {
       pending.failed(new StillFailed({ reason: "failed", message: "Not a picture" }));
       return;
@@ -390,7 +403,7 @@ export class ExportCompositor {
       ...(isBlob(clean) && { clean }),
       ...(isBlob(lossless) && { lossless }),
       ...(diff && isBlob(diff.image) && Number.isFinite(diff.ratio) && { diff }),
-      texts: Array.isArray(texts) ? texts : [],
+      cells: Array.isArray(cells) ? cells : [],
     });
   }
 

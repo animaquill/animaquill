@@ -186,28 +186,112 @@ export function othersOfTurn(entries: readonly ChatEntry[]): OthersOfTurn {
   return { mine, elsewhere };
 }
 
+/**
+ * What is known of the project as a task left it: a check or a look says something only of what was
+ * there as it ran, so a change after it takes that away again.
+ */
+export type CheckOfTurn =
+  /** Nobody checked, and no code changed that could have anything wrong as it runs. */
+  | { readonly state: "none" }
+  /** Code changed and did not run since. */
+  | { readonly state: "not-run" }
+  /** Something else changed after the last check. */
+  | { readonly state: "changed-since" }
+  /** `aq_check_run` ran after the last change. */
+  | {
+      readonly state: "checked";
+      readonly problems: number;
+      /** How many scenes and sounds it was to run and did not, and how many others never ran here. */
+      readonly notRun: number;
+      readonly neverRan: number;
+    }
+  /** Only frames were looked at after the last change: the code ran for those. */
+  | { readonly state: "looked"; readonly problems: number };
+
 /** How the problems of the project changed with a task, and what its last check found. */
 export interface ProblemsOfTurn {
   readonly added: number;
   readonly resolved: number;
-  /** How many problems the last aq_check_run of the task listed, where it ran. */
-  readonly checked: number | undefined;
+  readonly check: CheckOfTurn;
 }
+
+const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
 export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
   let added = 0;
   let resolved = 0;
-  let checked: number | undefined;
+  let check: CheckOfTurn = { state: "none" };
   for (const entry of entries) {
-    if (entry.role !== "tool" || !entry.ok) continue;
-    const problems = entry.data?.problems;
-    if (entry.name === "aq_check_run" && Array.isArray(problems)) checked = problems.length;
-    else if (isRecord(problems)) {
-      added += Number(problems.added) || 0;
-      resolved += Number(problems.resolved) || 0;
+    if (entry.role !== "tool") continue;
+    const { data } = entry;
+    // A look that gave no picture still tells what the code did wrong.
+    const look = isRecord(data?.look) ? data.look : undefined;
+    if (look) {
+      const found = Array.isArray(look.found) ? look.found.length : undefined;
+      // A comparison with how it was, or a look at a part, says less than the check there may be.
+      if (found !== undefined && (found > 0 || (entry.ok && check.state !== "checked")))
+        check = { state: "looked", problems: found };
+      continue;
+    }
+    if (!entry.ok) continue;
+    const problems = data?.problems;
+    if (entry.name === "aq_check_run") {
+      if (!Array.isArray(problems)) continue;
+      const ran = isRecord(data?.ran);
+      // One that ran nothing, as those of earlier versions, does not know how changed code does.
+      if (!ran && check.state === "not-run" && problems.length === 0) continue;
+      check = {
+        state: "checked",
+        problems: problems.length,
+        notRun: count(data?.notRun),
+        neverRan: count(data?.neverRan),
+      };
+      continue;
+    }
+    if (isRecord(problems)) {
+      added += count(problems.added);
+      resolved += count(problems.resolved);
+    }
+    const changes = Array.isArray(data?.changes) && data.dryRun !== true ? data.changes : [];
+    if (changes.length === 0) continue;
+    if (changes.some((change) => isRecord(change) && change.kind === "file"))
+      check = { state: "not-run" };
+    else if (check.state === "checked" || check.state === "looked")
+      check = { state: "changed-since" };
+  }
+  return { added, resolved, check };
+}
+
+/** What a turn says of its check, as the key of the words and their numbers; none where there is nothing. */
+export function checkWords(check: CheckOfTurn):
+  | {
+      readonly key: string;
+      readonly values?: Readonly<Record<string, number>>;
+      /** Whether that is good news: only what ran and has nothing wrong. */
+      readonly good: boolean;
+    }
+  | undefined {
+  switch (check.state) {
+    case "none":
+      return undefined;
+    case "not-run":
+      return { key: "notRun", good: false };
+    case "changed-since":
+      return { key: "changedSince", good: false };
+    case "looked":
+      return check.problems > 0
+        ? { key: "lookedFound", values: { count: check.problems }, good: false }
+        : { key: "lookedNone", good: true };
+    case "checked": {
+      const { problems, notRun, neverRan } = check;
+      if (problems > 0 && notRun > 0)
+        return { key: "checkedPartly", values: { count: problems, notRun }, good: false };
+      if (problems > 0) return { key: "checked", values: { count: problems }, good: false };
+      if (notRun > 0) return { key: "checkedNotRun", values: { count: notRun }, good: false };
+      if (neverRan > 0) return { key: "checkedNeverRan", values: { count: neverRan }, good: true };
+      return { key: "checkedNone", good: true };
     }
   }
-  return { added, resolved, checked };
 }
 
 /**

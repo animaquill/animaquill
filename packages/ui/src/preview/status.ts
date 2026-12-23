@@ -1,6 +1,7 @@
 import type { ScenePhase, SceneProblem } from "@animaquill/scene";
 import { Strikes, WATCHDOG_RULES } from "@animaquill/scene";
 import type { SceneStatus } from "@animaquill/render";
+import { isOnlyNote } from "../problems/list.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { OpeningRecord } from "./opening-record.ts";
 
@@ -244,6 +245,7 @@ export class PreviewStatus {
   }
 
   noteProblem(clip: string, revision: string, problem: SceneProblem): void {
+    if (isOnlyNote(problem)) return;
     const first = this.#told.get(clip) !== revision;
     this.#told.set(clip, revision);
     this.#messages.problem(clip, revision, problem, first);

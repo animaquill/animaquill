@@ -1,6 +1,6 @@
 import type { ChatEntry } from "@animaquill/agent";
 import { describe, expect, it } from "vitest";
-import { clipsOf, othersOfTurn, problemsOfTurn, summaryOf } from "./summary.ts";
+import { checkWords, clipsOf, othersOfTurn, problemsOfTurn, summaryOf } from "./summary.ts";
 
 let calls = 0;
 const edit = (data: Record<string, unknown>, name = "aq_edit", ok = true): ChatEntry => ({
@@ -186,7 +186,51 @@ describe("the problems of a task", () => {
       edit({ changes: [], problems: { added: 0, resolved: 1 } }),
       edit({ problems: [{ id: "p1" }, { id: "p2" }] }, "aq_check_run"),
     ];
-    expect(problemsOfTurn(entries)).toEqual({ added: 1, resolved: 3, checked: 2 });
-    expect(problemsOfTurn([])).toEqual({ added: 0, resolved: 0, checked: undefined });
+    expect(problemsOfTurn(entries)).toEqual({
+      added: 1,
+      resolved: 3,
+      check: { state: "checked", problems: 2, notRun: 0, neverRan: 0 },
+    });
+    expect(problemsOfTurn([])).toEqual({ added: 0, resolved: 0, check: { state: "none" } });
+  });
+
+  const code = edit({ changes: [{ kind: "file", id: "scenes/a/index.html", change: "changed" }] });
+  const move = edit({ changes: [{ kind: "clip", id: "c", timeline: "main", change: "changed" }] });
+  const checked = (problems: number, notRun = 0, neverRan = 0) =>
+    edit(
+      {
+        problems: Array.from({ length: problems }, (_, index) => ({ id: `p${index}` })),
+        ran: { scenes: 1, sounds: 0, moments: 3 },
+        notRun,
+        neverRan,
+      },
+      "aq_check_run",
+    );
+  const looked = (found: number, ok = true) =>
+    edit({ look: { found: Array.from({ length: found }, () => ({})) } }, "aq_render_frames", ok);
+  const words = (...entries: ChatEntry[]) => checkWords(problemsOfTurn(entries).check);
+
+  it("says that all is well only of what ran after the last change", () => {
+    expect(words(code, checked(0))).toEqual({ key: "checkedNone", good: true });
+    expect(words(move)).toBeUndefined();
+    // Nobody ran it.
+    expect(words(code)).toEqual({ key: "notRun", good: false });
+    expect(words(checked(0), code)).toEqual({ key: "notRun", good: false });
+    expect(words(code, checked(0), code)).toEqual({ key: "notRun", good: false });
+    expect(words(code, checked(0), move)).toEqual({ key: "changedSince", good: false });
+    // A check from before checks ran code does not know.
+    expect(words(code, edit({ problems: [] }, "aq_check_run"))).toMatchObject({ key: "notRun" });
+    expect(words(code, checked(0, 2))).toMatchObject({ key: "checkedNotRun", good: false });
+    expect(words(code, checked(1, 2))).toMatchObject({ key: "checkedPartly", good: false });
+    expect(words(code, checked(0, 0, 3))).toMatchObject({ key: "checkedNeverRan", good: true });
+  });
+
+  it("takes what a look found over a check that did not", () => {
+    expect(words(code, looked(0))).toEqual({ key: "lookedNone", good: true });
+    expect(words(code, checked(0), looked(2))).toMatchObject({ key: "lookedFound", good: false });
+    expect(words(code, checked(0), looked(0))).toMatchObject({ key: "checkedNone" });
+    // No picture came of it, and still the code said why.
+    expect(words(code, looked(1, false))).toMatchObject({ key: "lookedFound", good: false });
+    expect(words(code, looked(0, false))).toMatchObject({ key: "notRun" });
   });
 });

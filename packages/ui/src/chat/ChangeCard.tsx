@@ -9,6 +9,7 @@ import {
 } from "@animaquill/core";
 import {
   Check,
+  CircleAlert,
   ChevronRight,
   ExternalLink,
   LocateFixed,
@@ -24,6 +25,7 @@ import styles from "./card.module.css";
 import {
   othersOfTurn,
   placesOf,
+  checkWords,
   problemsOfTurn,
   summaryOf,
   type OtherRow,
@@ -94,6 +96,8 @@ export function ChangeCard({
   const others = othersOfTurn(entries);
   const problems = problemsOfTurn(entries);
   const problemsChanged = problems.added > 0 || problems.resolved > 0;
+  const checked = checkWords(problems.check);
+  const good = problems.added === 0 && (checked?.good ?? true);
   const hasOthers = others.mine.length > 0 || others.elsewhere.length > 0;
   if (running || (count === 0 && !undo && !hasOthers && !problemsChanged)) return null;
   const shown = undo !== undefined || (whyNot !== undefined && count > 0);
@@ -169,15 +173,25 @@ export function ChangeCard({
       )}
       {others.mine.length > 0 && <OthersLine rows={others.mine} mine />}
       {others.elsewhere.length > 0 && <OthersLine rows={others.elsewhere} mine={false} />}
-      {(problemsChanged || problems.checked !== undefined) && (
-        <div className={styles.foot} data-testid="chat-card-problems">
-          <Check size={12} aria-hidden className={styles.ok} />
+      {(problemsChanged || checked) && (
+        <div className={styles.foot} data-testid="chat-card-problems" data-good={good || undefined}>
+          {good ? (
+            <Check size={12} aria-hidden className={styles.ok} />
+          ) : (
+            <CircleAlert size={12} aria-hidden className={styles.attention} />
+          )}
           <span className={styles.grow}>
-            {problemsChanged
-              ? t("chat.card.problems", { added: problems.added, resolved: problems.resolved })
-              : problems.checked === 0
-                ? t("chat.card.checkedNone")
-                : t("chat.card.checked", { count: problems.checked })}
+            {[
+              ...(problemsChanged
+                ? [
+                    t("chat.card.problems", {
+                      added: problems.added,
+                      resolved: problems.resolved,
+                    }),
+                  ]
+                : []),
+              ...(checked ? [t(`chat.card.${checked.key}` as never, checked.values as never)] : []),
+            ].join(" · ")}
           </span>
           <button
             type="button"

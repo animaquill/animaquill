@@ -139,6 +139,14 @@ describe("how scenes are doing", () => {
     expect(firsts(problem)).toEqual([true, false, false]);
   });
 
+  it("leaves out that a canvas lies over its page, which is no problem and not the first of any", () => {
+    const { status, problem } = setup();
+    status.noteProblem("a", "1", { kind: "api", code: "canvas-layer", frame: 0 });
+    expect(problem).not.toHaveBeenCalled();
+    status.noteProblem("a", "1", said);
+    expect(firsts(problem)).toEqual([true]);
+  });
+
   it("counts a new state of a scene as new, which no opening says", () => {
     const { status, problem } = setup();
     status.noteProblem("a", "1", said);

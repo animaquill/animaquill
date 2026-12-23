@@ -78,6 +78,7 @@ describe("the line of a call of a tool", () => {
     expect(line("aq_file_write", { path: "code/util.js" }, lines)).toBe("util.js +12 −3 行");
     expect(line("aq_check_run", {}, result({ problems: [{}, {}, {}] }))).toBe("3 个问题");
     expect(line("aq_check_run", {}, result({ problems: [] }))).toBe("通过");
+    expect(line("aq_check_run", {}, result({ problems: [], notRun: 2 }))).toBe("2 个没跑成");
     expect(line("aq_check_run", {})).toBe("");
     expect(line("aq_propose", { question: "标题用哪种颜色？冷一点还是暖一点？" })).toBe(
       "标题用哪种颜色？",

@@ -86,6 +86,21 @@ function wordsOf(
     }
     case "unsupported-override":
       return { version: versionName(t, state, problem) };
+    case "text-cut": {
+      const by = String(params["by"]);
+      return {
+        ...params,
+        by: by.startsWith("edge")
+          ? t(`problems.picture.${by}` as never, { defaultValue: by })
+          : t("problems.picture.box", { name: by, ...asText }),
+      };
+    }
+    case "text-edge":
+      return { ...params, side: t(`problems.picture.edge-${params["side"]}` as never) };
+    case "nothing-moves": {
+      const scene = String(params["scene"] ?? "");
+      return { scene: entryOf(state?.scenes, scene)?.name ?? scene };
+    }
     default:
       return params;
   }

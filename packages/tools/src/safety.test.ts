@@ -617,13 +617,12 @@ describe("checking code that changed", () => {
       edits: [{ old_text: '<h1 id="title"></h1>', new_text: '<h1 id="title">Hi</h1>' }],
     });
     expect(edit.text).toContain(
-      "once the editor has run it: a scene runs while one of its clips is in the preview",
+      "Errors it throws as it runs show in aq_render_frames, which shows its picture too, and in aq_check_run",
     );
     caller.beginAnswer();
     const before = await call("aq_check_run");
-    expect(before.text).toContain(
-      "not run since changed: scenes/title/index.html (scene title runs while one of its clips is in the preview)",
-    );
+    // Nothing here can run it, so nothing says that it is fine.
+    expect(before.text).toContain("never ran in this editor as they are: scene title");
     expect(before.text).toMatch(
       /E scene-error .*: the code threw an error \(from the code before its last change\) \| said:/,
     );
@@ -631,7 +630,7 @@ describe("checking code that changed", () => {
     run("title");
     caller.beginAnswer();
     const after = await call("aq_check_run");
-    expect(after.text).not.toContain("not run since changed");
+    expect(after.text).not.toMatch(/never ran[^\n]*scene title/);
     expect(after.text).not.toContain("from the code before");
   });
 
@@ -655,12 +654,11 @@ describe("checking code that changed", () => {
     });
     caller.beginAnswer();
     const check = await call("aq_check_run");
+    expect(check.text).toContain("never ran in this editor as they are: scene title");
     expect(check.text).toContain(
-      "not run since changed: scenes/title/index.html (scene title runs",
+      "not run: scene unused: it has no clips on a timeline, so there is nothing to run",
     );
-    expect(check.text).toContain(
-      "not run since changed: scenes/unused/index.html (scene unused has no clips, so it does not run)",
-    );
+    expect(check.text).toMatch(/^not all checked, 1 of 1 did not run/m);
   });
 
   it("says nothing of it where no code runs, as on a command line", async () => {
@@ -671,7 +669,8 @@ describe("checking code that changed", () => {
       edits: [{ old_text: "<body>", new_text: "<body><p>x</p>" }],
     });
     const check = await call("aq_check_run");
-    expect(check.text).not.toContain("not run since changed");
+    expect(check.text).not.toContain("never ran");
+    expect(check.text).toContain("code does not run here");
   });
 
   it("keeps what the conversation changed with the caller, over a reload", async () => {

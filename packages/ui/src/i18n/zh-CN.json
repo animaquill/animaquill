@@ -2096,6 +2096,7 @@
     "notInProject": "这个文件不在项目的代码里：{{file}}",
     "clearImport": "清除导入时的问题",
     "origin": {
+      "picture": "画面",
       "editor": "代码编辑器",
       "import": "导入",
       "folder": "外部文件"
@@ -2129,7 +2130,26 @@
       "audio-preservePitch": "变速时保持音高（audio.preservePitch）",
       "time-speed": "变速（time.speed）"
     },
+    "picture": {
+      "edge": "片段的边",
+      "edge-left": "画面左边",
+      "edge-right": "画面右边",
+      "edge-top": "画面上边",
+      "edge-bottom": "画面下边",
+      "box": "外面的框（{{name}}）"
+    },
     "codes": {
+      "text-overlap": "文字“{{text}}”和“{{other}}”叠在一起，看不清。把它们错开，或者让一个先出场",
+      "text-cut": "文字“{{text}}”被{{by}}挡掉了一截。换行、缩小字号，或者留出更大的地方",
+      "text-edge": "文字“{{text}}”离{{side}}太近，可能被挡住或裁掉。往里挪一点",
+      "text-small": "文字“{{text}}”太小，手机上看不清。字号至少放到 28",
+      "text-contrast": "文字“{{text}}”和后面的颜色太接近，看不清。换个颜色，或者在下面垫一层底",
+      "font-missing": "文字“{{text}}”用的字体 {{fonts}} 不在项目里，这台电脑上也没有，现在显示的是别的字体。把字体文件加进素材",
+      "picture-empty": "第一帧是空的，封面和预览图上什么都看不到。让内容从第 0 秒就在画面里",
+      "nothing-moves": "场景“{{scene}}”写了动画，但画面从头到尾没有变化。检查动画有没有真的跑起来",
+      "tail-empty": "内容到 {{end}} 秒就结束了，时间轴长 {{length}} 秒，后面 {{empty}} 秒是空的",
+      "gap-empty": "{{from}} 到 {{to}} 秒之间没有画面",
+      "sound-past-picture": "画面到 {{picture}} 秒就没有了，声音一直响到 {{sound}} 秒",
       "property-orphan": "{{path}} 没有对象认领，关键帧不起作用。可以在关键帧编辑器的“未连接”里连接到别的属性，或者删除",
       "property-orphan-element": "场景页面上现在没有 {{path}} 的元素，关键帧暂时不起作用。元素出现后会自己连上；元素的 id 改了的话，可以在关键帧编辑器的“未连接”里连接到新的属性",
       "property-renamed": "{{from}} 改名成了 {{to}}，关键帧还在旧路径上，照样生效",
@@ -2165,6 +2185,9 @@
       "manifest-over-limit": "项目清单里的 {{field}} 是 {{value}}，超过编辑器写的上限 {{limit}}。项目照常打开，改的时候要先减到上限以内"
     },
     "fix": {
+      "section": {
+        "update": "去掉空的结尾"
+      },
       "property": {
         "rename": "迁移"
       }
@@ -3613,6 +3636,7 @@
       "lines": "+{{added}} −{{removed}} 行",
       "problems": "{{count}} 个问题",
       "passed": "通过",
+      "notRun": "{{count}} 个没跑成",
       "selectionNow": "现在的",
       "selectionSentAs": "「{{message}}」发出时的",
       "selectionSentLatest": "最新一条消息发出时的",
@@ -3687,6 +3711,7 @@
         "changed": "改",
         "cleared": "去掉"
       },
+      "undoTitle": "只撤 AI 这一轮的改动，你自己的改动不动",
       "whyNot": {
         "changed": "这一轮改的地方后来都被改过了",
         "inUse": "这一轮改的地方还被别的内容用着",
@@ -3701,9 +3726,15 @@
       "problems": "问题 −{{resolved}} +{{added}}",
       "checked": "检查：{{count}} 个问题",
       "checkedNone": "检查：没有问题",
+      "checkedNeverRan": "检查：没有发现问题，另外 {{count}} 个场景或声音还没运行过",
+      "checkedNotRun": "检查：有 {{count}} 个场景或声音没跑成，结果不全",
+      "checkedPartly": "检查：{{count}} 个问题，还有 {{notRun}} 个场景或声音没跑成",
+      "lookedNone": "看过的画面没有发现问题",
+      "lookedFound": "看画面时发现 {{count}} 个问题",
+      "notRun": "改过的代码还没运行",
+      "changedSince": "检查以后又改过，还没再检查",
       "openProblems": "在问题选项卡里看",
-      "removedMark": "（已删除）",
-      "undoTitle": "只撤 AI 这一轮的改动，你自己的改动不动"
+      "removedMark": "（已删除）"
     },
     "failure": {
       "retry": "重试",
@@ -4112,7 +4143,8 @@
         "frames": "看了画面",
         "compare": "对比了改前和改后",
         "zoom": "放大看了",
-        "overview": "看了总览"
+        "overview": "看了总览",
+        "motion": "看了怎么动"
       },
       "count": "（{{count}} 张）",
       "tokens": "约 {{count}} token",

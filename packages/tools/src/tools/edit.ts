@@ -29,6 +29,8 @@ import {
 import { failureWords, operationFailureText } from "../failures-en.ts";
 import { pathsMeet } from "../hands.ts";
 import { issueLine } from "../issues.ts";
+import { missingLines } from "../loads.ts";
+import { tailLines } from "../look-report.ts";
 import { problemLines } from "../problems-en.ts";
 import { AI_OPERATIONS, MAX_OPERATIONS, operationsParameter, signatureOf } from "../schema.ts";
 import { didYouMean, mostLike } from "../similar.ts";
@@ -622,6 +624,16 @@ export const edit: ToolDefinition<EditArgs> = {
         ? `done: ${operationsWord(calls.length)}, which changed nothing`
         : `done: ${operationsWord(calls.length)} as one step`;
     const problems = problemsOf(call, before, result.state);
+    // Where the timelines it changed end in nothing, and files its code loads that are not there.
+    const { state: after } = result;
+    const finds = [
+      ...Object.keys(after.timelines)
+        .filter((id) => entryOf(before.timelines, id) !== entryOf(after.timelines, id))
+        .flatMap((id) => tailLines(after, id)),
+      ...changes.flatMap(({ kind, id }) =>
+        kind === "file" ? missingLines(after, id, entryOf(after.files, id) ?? "") : [],
+      ),
+    ];
     return answer(
       call,
       [
@@ -631,6 +643,7 @@ export const edit: ToolDefinition<EditArgs> = {
         ...(tidied.length > 0 ? [`removed empty tracks: ${tidied.join(", ")}`] : []),
         ...(shown.length > 0 ? ["changed:", ...shown, ...more] : []),
         ...problems.lines,
+        ...finds,
       ],
       {
         changes,

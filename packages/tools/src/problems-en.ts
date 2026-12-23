@@ -1,8 +1,10 @@
 import {
   CURVE_CODES,
+  PICTURE_CODES,
   PROPERTY_CODES,
   REFERENCE_CODES,
   MANIFEST_CODES,
+  STRETCH_CODES,
   TIMING_CODES,
   UNSUPPORTED_CODES,
   type ProjectProblem,
@@ -20,6 +22,14 @@ import { HAS_CHINESE } from "./issues.ts";
 type Params = Readonly<Record<string, string | number>>;
 
 const str = (value: unknown) => String(value ?? "");
+
+const quoted = (value: unknown) => JSON.stringify(str(value));
+
+/** What cuts a text off: an element by its name, or an edge. */
+function cutter(by: string): string {
+  if (by === "edge") return "the edge of its clip";
+  return by.startsWith("edge-") ? `the ${by.slice(5)} edge of the picture` : `${by}, its box`;
+}
 
 /** Where a version, not the master, uses something. */
 const inVersion = (p: Params) => (p.version === undefined ? "" : ` in version ${str(p.version)}`);
@@ -89,6 +99,27 @@ export const PROBLEM_TEXTS: Readonly<Record<string, (params: Params) => string>>
   "scene-api": (p) => `the scene used the runtime in a way it does not take (${str(p.code)})`,
   "scene-stopped": () => "the scene stopped for good and shows nothing",
   "handles-flood": () => "the scene draws too many handles; some are left out",
+  "text-overlap": (p) =>
+    `text ${quoted(p.text)} and ${quoted(p.other)} lie on each other (${str(p.share)}% of the smaller one): apart, or one after the other in time, both can be read`,
+  "text-cut": (p) =>
+    `text ${quoted(p.text)} is cut off by ${cutter(str(p.by))}, ${str(p.share)}% of it does not show: it fits with more room, a smaller size or another line`,
+  "text-edge": (p) =>
+    `text ${quoted(p.text)} ends ${str(p.left)} units from the ${str(p.side)} edge of the picture, inside the margin of ${str(p.safe)} that screens and apps may cover`,
+  "text-small": (p) =>
+    `text ${quoted(p.text)} is ${str(p.size)} units high${Number(p.more) > 0 ? `, ${str(p.more)} more like it` : ""}: hard to read below 28 when the picture is 1080 high`,
+  "text-contrast": (p) =>
+    `text ${quoted(p.text)} has contrast ${str(p.contrast)}:1 with what is behind it: from 3:1 on it can be seen, from 4.5:1 on it reads well`,
+  "font-missing": (p) =>
+    `text ${quoted(p.text)} asks for ${str(p.fonts)}, which is neither in the project nor on this computer, so another font shows: a font that is an asset shows everywhere`,
+  "picture-empty": () =>
+    "the first frame is one flat color or gradient, and it is what covers and previews show: something on it from 0 on changes that",
+  "nothing-moves": (p) =>
+    `scene ${str(p.scene)} has code that animates, and its first, middle and last frame are the same picture: its animation does not run, or not on what shows`,
+  "tail-empty": (p) =>
+    `content ends at ${str(p.end)} and the timeline is ${str(p.length)} long: ${str(p.empty)} s of background only at its end`,
+  "gap-empty": (p) => `nothing to see from ${str(p.from)} to ${str(p.to)}: background only`,
+  "sound-past-picture": (p) =>
+    `the last picture ends at ${str(p.picture)} and sound goes on to ${str(p.sound)}, over background only`,
   "editor-diagnostic": () => "the code editor reports this",
   "folder-file": () => "a file of the project folder could not come in",
   "import-note": () => "the import notes this",
@@ -103,6 +134,9 @@ export const STATIC_PROBLEM_CODES: readonly string[] = [
   ...PROPERTY_CODES,
   ...CURVE_CODES,
 ];
+
+/** The codes of what a look at the picture and at the length of a timeline finds, likewise. */
+export const PICTURE_PROBLEM_CODES: readonly string[] = [...PICTURE_CODES, ...STRETCH_CODES];
 
 const LETTERS = { error: "E", warning: "W", check: "C" } as const;
 
@@ -121,9 +155,9 @@ export function problemLines(
   const at = place !== undefined && !file ? ` at ${place}` : "";
   // What the code said is data: as it was, unless it is in a language the words here are not.
   const said = detail === undefined ? "" : ` | said: ${JSON.stringify(detail.slice(0, 300))}`;
-  const quoted = HAS_CHINESE.test(said) && problem.source !== "runtime" ? "" : said;
+  const saidWords = HAS_CHINESE.test(said) && problem.source !== "runtime" ? "" : said;
   const noted = note === undefined ? "" : ` (${note})`;
-  const lines = [`${LETTERS[severity]} ${code}${about}${where}${at}: ${words}${noted}${quoted}`];
+  const lines = [`${LETTERS[severity]} ${code}${about}${where}${at}: ${words}${noted}${saidWords}`];
   if (fix) lines.push(`  fix: ${JSON.stringify({ op: fix.type, ...(fix.params as object) })}`);
   return lines;
 }

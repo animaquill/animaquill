@@ -38,34 +38,7 @@ import {
   type StaticInputs,
   type UndoResult,
 } from "@animaquill/core";
-import {
-  Approvals,
-  CallerState,
-  DEFAULT_PACK,
-  REASONING,
-  TOOLSET_VERSION,
-  builtinPacks,
-  choosePack,
-  createToolset,
-  tellSince,
-  untoldOf,
-  usePack,
-  type ListenAnswer,
-  type ListenRequest,
-  type LookAnswer,
-  type LookRequest,
-  type ModelPack,
-  type PackUse,
-  type Approval,
-  type ApproveRequest,
-  type SelectionFacts,
-  type ToolHost,
-  type UntoldChange,
-  type UntoldSource,
-  type AgentCard,
-  type AgentDirectory,
-  type SendOutcome,
-} from "@animaquill/tools";
+import { Approvals, CallerState, DEFAULT_PACK, REASONING, TOOLSET_VERSION, builtinPacks, choosePack, createToolset, tellSince, untoldOf, usePack, type ListenAnswer, type ListenRequest, type LookAnswer, type LookRequest, type ModelPack, type PackUse, type Approval, type ApproveRequest, type SelectionFacts, type ToolHost, type UntoldChange, type UntoldSource, type AgentCard, type AgentDirectory, type SendOutcome, type RanObject, type RunRequest } from "@animaquill/tools";
 import {
   memoryChats,
   type AgentPost,
@@ -310,6 +283,8 @@ export interface ChatSessionOptions {
   readonly ranNow?: ToolHost["ranNow"];
   /** Which scenes the editor does not run, see `ToolHost`. */
   readonly scenesOff?: ToolHost["scenesOff"];
+  readonly checkedNow?: ToolHost["checkedNow"];
+  readonly found?: ToolHost["found"];
   /** What taking back or doing again came to, for people. */
   readonly undone: (result: UndoResult) => void;
   /**
@@ -365,6 +340,8 @@ export interface ChatSessionOptions {
    * sees the pictures, and what stops the task.
    */
   readonly look?: (request: LookRequest, sees: boolean, signal: AbortSignal) => Promise<LookAnswer>;
+  /** Runs scenes and sounds for a check, see `ToolHost.run`. */
+  readonly run?: (request: RunRequest, signal: AbortSignal) => Promise<readonly RanObject[]>;
   /** Mixes and measures the sound for AI, as `aq_audio_analyze` asks (see `SoundListens`). */
   readonly listen?: (request: ListenRequest, signal: AbortSignal) => Promise<ListenAnswer>;
   /** For tests: what a small request to a model answers, such as for a title. See `askModel`. */
@@ -1252,6 +1229,7 @@ export class ChatSession {
     const { conversation, caller } = run;
     const { selection, problems, describe, problemInputs, ranNow, look, listen } = this.#options;
     const { scenesOff } = this.#options;
+    const { checkedNow, found, run: runCode } = this.#options;
     // A task tried again goes on from where it was: it started where it started the first time.
     if (project && !this.#started.has(task)) {
       this.#started.set(task, project.store.getState());
@@ -1298,6 +1276,9 @@ export class ChatSession {
         ...(problemInputs && { problemInputs }),
         ...(ranNow && { ranNow }),
         ...(scenesOff && { scenesOff }),
+        ...(checkedNow && { checkedNow }),
+        ...(found && { found }),
+        ...(runCode && { run: (request: RunRequest) => runCode(request, signal) }),
         ...(look && {
           look: (request: LookRequest) => look(request, sees(), signal),
         }),

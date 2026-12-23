@@ -1,6 +1,7 @@
 import {
   MAX_PROBLEMS,
   ProblemSet,
+  pictureKey,
   withId,
   type ClipDescription,
   type ClipState,
@@ -11,6 +12,7 @@ import {
   type RegistrationProblem,
 } from "@animaquill/core";
 import type { SceneProblem } from "@animaquill/scene";
+import type { FoundProblem } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { Emitter } from "../workbench/emitter.ts";
 import { describeProjectProblem, originOf } from "./words.ts";
@@ -99,6 +101,13 @@ const SAID_CODES: Readonly<Record<"editor" | "folder" | "import", string>> = {
   import: "import-note",
 };
 
+/**
+ * Whether what a scene says is only how scenes work, as that its canvas lies over its HTML, which
+ * every scene with a canvas says: nothing is wrong with it, so it is on no list.
+ */
+export const isOnlyNote = ({ kind, code }: Pick<SceneProblem, "kind" | "code">): boolean =>
+  kind === "api" && code === "canvas-layer";
+
 /** A problem of the code of a scene that ran, as data. See `describeProjectProblem` for its words. */
 export function sceneProblem(
   problem: SceneProblem,
@@ -156,6 +165,8 @@ export class ProblemList {
   readonly #scenes = new Map<string, SceneEntry>();
   /** Scenes that do not run, by clip. */
   readonly #stopped = new Map<string, ProjectProblem>();
+  /** What was found by running code and looking at frames outside the preview, see `noteFound`. */
+  readonly #found = new Map<string, FoundProblem>();
   /** What hosts said in words, by the id of the problem. */
   readonly #said = new Map<string, Said>();
   #imported = false;
@@ -169,7 +180,7 @@ export class ProblemList {
     this.set = new ProblemSet({
       describe: (clip) => options.describe?.(clip),
       registered: (revision) => options.registered?.(revision) ?? [],
-      reports: ["runtime", "editor", "folder", "import"],
+      reports: ["runtime", "picture", "editor", "folder", "import"],
     });
     this.set.subscribe(() => this.#refresh());
   }
@@ -182,8 +193,48 @@ export class ProblemList {
    * may be called otherwise now. The host waits for a burst of changes.
    */
   update(): void {
+    this.dropFound();
     this.set.update(this.#options.state());
     this.#refresh();
+  }
+
+  #reportFound(): void {
+    const all = [...this.#found.values()].map(({ problem }) => problem);
+    for (const source of ["runtime", "picture"] as const) {
+      this.set.report(
+        source,
+        "found",
+        all.filter((problem) => problem.source === source),
+      );
+    }
+  }
+
+  /**
+   * What running code and looking at frames outside the preview found. It is on the list for as long
+   * as it holds: the code it came from is what it was, and so is what the frames show. The same
+   * thing wrong with the same text is one problem, however it was on another frame.
+   */
+  noteFound(found: readonly FoundProblem[]): void {
+    const state = this.#options.state();
+    for (const { problem, holds } of found) {
+      if (state && !holds(state)) continue;
+      const key = problem.source === "picture" ? pictureKey(problem) : problem.id;
+      if (!this.#found.has(key) && this.#found.size >= MAX_PROBLEMS) return;
+      this.#found.set(key, { problem, holds });
+    }
+    this.#reportFound();
+  }
+
+  /** What was found and is over by now, as the project is. */
+  dropFound(): void {
+    const state = this.#options.state();
+    let gone = false;
+    for (const [key, { holds }] of this.#found) {
+      if (state && holds(state)) continue;
+      this.#found.delete(key);
+      gone = true;
+    }
+    if (gone) this.#reportFound();
   }
 
   #listed(problem: ProjectProblem, state: ProjectState | undefined): ListedProblem {
@@ -354,6 +405,7 @@ export class ProblemList {
   clear(): void {
     this.#scenes.clear();
     this.#stopped.clear();
+    this.#found.clear();
     this.#said.clear();
     this.#imported = false;
     this.set.clear();

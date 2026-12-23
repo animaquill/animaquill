@@ -1,21 +1,10 @@
-import { buildRenderPlan, type ProjectState, type RenderPlan } from "@animaquill/core";
+import { buildRenderPlan, type ProjectState, type RenderPlan, onlyClip, type ProjectProblem, withId } from "@animaquill/core";
 import type { ChatImageStore } from "@animaquill/host";
-import {
-  StillFailed,
-  type FullPicture,
-  type LookResult,
-  type LookSpec,
-  type StillFailure,
-} from "@animaquill/render";
-import {
-  LOOK_SIDES,
-  type LookAnswer,
-  type LookFailure,
-  type LookRequest,
-  type LookSize,
-  type LookedShot,
-} from "@animaquill/tools";
+import { StillFailed, type FullPicture, type LookResult, type LookSpec, type StillFailure, type LookedCell, type SceneStatus } from "@animaquill/render";
+import { LOOK_SIDES, type LookAnswer, type LookFailure, type LookRequest, type LookSize, type LookedShot, type LookedMoment, type NotRun, type RanObject, type RanProblem, type RunRequest, type SceneToRun } from "@animaquill/tools";
 import { Emitter } from "../workbench/emitter.ts";
+import type { SceneEars } from "../export/compositor.ts";
+import { isOnlyNote, sceneProblem } from "../problems/list.ts";
 
 /**
  * The frames AI looks at in the browser: rendered as the export renders them, in compositors of
@@ -47,7 +36,22 @@ export interface FrameLooksOptions {
    * A compositor of its own, for the project as it is in `state`, drawing `plan`, which is a smaller
    * picture or a part of `full`.
    */
-  readonly compositor: (state: ProjectState, plan: RenderPlan, full: FullPicture) => LookCompositor;
+  readonly compositor: (
+    state: ProjectState,
+    plan: RenderPlan,
+    full: FullPicture,
+    heard?: SceneEars,
+  ) => LookCompositor;
+  /** The code of a scene ran here, at a revision, and what it did wrong. */
+  readonly heard?: (scene: string, revision: string, problem?: ProjectProblem) => void;
+  /** A scene ran by itself from its first frame to its last, see `run`. */
+  readonly checked?: (scene: string, revision: string) => void;
+  /** Makes a sound of the project, for `run`: resolves to why it could not be made. */
+  readonly makeSound?: (
+    state: ProjectState,
+    sound: string,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly images: ChatImageStore;
   /** What people do with the computer now, which AI gives way to. */
   readonly busy: () => "playing" | "exporting" | undefined;
@@ -72,7 +76,8 @@ export function lookPlan(
     readonly width: number;
     readonly height: number;
   },
-  cells?: { readonly count: number; readonly columns: number },
+  /** Of an overview: `side` is how wide each of its cells is. */
+  cell = false,
 ): RenderPlan {
   if (region) {
     const across = region.width >= region.height;
@@ -91,9 +96,7 @@ export function lookPlan(
       },
     };
   }
-  const columns = cells ? Math.max(1, Math.min(cells.columns, cells.count)) : 1;
-  const rows = cells ? Math.ceil(cells.count / columns) : 1;
-  const scale = side / Math.max(base.width * columns, base.height * rows);
+  const scale = side / (cell ? base.width : Math.max(base.width, base.height));
   return {
     ...base,
     width: Math.max(1, Math.round(base.width * scale)),
@@ -127,6 +130,90 @@ function failureOf(error: unknown): LookFailure {
       return failure;
   }
 }
+
+/** What the browser did not get done in time says nothing of the code, and next time it may. */
+const PASSING = new Set(["capture-timeout", "content-timeout", "slow-work"]);
+
+/** What the scenes of a compositor say while it works, each thing once. */
+class Heard implements SceneEars {
+  readonly #plan: RenderPlan;
+  readonly #timeline: string;
+  readonly #tell: FrameLooksOptions["heard"];
+  readonly #problems = new Map<string, RanProblem>();
+  readonly #ran = new Set<string>();
+
+  constructor(plan: RenderPlan, timeline: string, tell: FrameLooksOptions["heard"]) {
+    this.#plan = plan;
+    this.#timeline = timeline;
+    this.#tell = tell;
+  }
+
+  get problems(): readonly RanProblem[] {
+    return [...this.#problems.values()];
+  }
+
+  get ran(): number {
+    return this.#ran.size;
+  }
+
+  #sceneOf(id: string) {
+    const layer = this.#plan.layers.find((each) => each.id === id);
+    return layer?.source.kind === "scene" ? { layer, source: layer.source } : undefined;
+  }
+
+  #add(problem: ProjectProblem, seconds: number | undefined): void {
+    if (this.#problems.has(problem.id)) return;
+    this.#problems.set(problem.id, { problem, ...(seconds !== undefined && { seconds }) });
+  }
+
+  problem: SceneEars["problem"] = (id, revision, problem) => {
+    const shown = this.#sceneOf(id);
+    if (!shown || shown.source.revision !== revision || PASSING.has(problem.code ?? "")) return;
+    if (isOnlyNote(problem)) return;
+    const { layer, source } = shown;
+    const { num, den } = this.#plan.scenes.fps;
+    // On its first frame before anything was asked of it, it was only loading.
+    const at = layer.start - layer.offset + (problem.frame * den) / num;
+    const seconds =
+      problem.frame > 0 || at >= layer.start ? Math.round(at * 1000) / 1000 : undefined;
+    const said = sceneProblem(problem, { kind: "scene", id: source.scene });
+    this.#ran.add(source.scene);
+    this.#add(said, seconds);
+    this.#tell?.(source.scene, revision, said);
+  };
+
+  status: SceneEars["status"] = (id, status) => {
+    const shown = this.#sceneOf(id);
+    if (!shown || (status.state !== "ready" && status.state !== "stopped")) return;
+    const { source } = shown;
+    this.#ran.add(source.scene);
+    this.#tell?.(source.scene, source.revision);
+    if (status.state === "stopped") this.#add(this.#stopped(id, status), undefined);
+  };
+
+  /** It stopped for good: the preview says so itself where the clip shows there. */
+  #stopped(clip: string, { state, reason, message }: SceneStatus): ProjectProblem {
+    return withId({
+      source: "runtime",
+      severity: "error",
+      code: "scene-stopped",
+      params: { state, ...(reason !== undefined && { reason }) },
+      subject: { kind: "clip", id: clip, timeline: this.#timeline },
+      ...(message !== undefined && { detail: message }),
+    });
+  }
+}
+
+const momentOf = ({ texts, flat, changed }: LookedCell): LookedMoment => ({
+  texts,
+  ...(flat === true && { flat: true }),
+  ...(typeof changed === "number" && { changed }),
+});
+
+/** So many scenes run at a time, each in a compositor of its own. */
+const AT_ONCE = 3;
+/** How large the frames are that scenes run at, on their longer side: nobody looks at them. */
+const RUN_SIDE = 512;
 
 /** A moment before and after a change, for people to look at, see `FrameLooks.pictures`. */
 export interface PicturesRequest {
@@ -283,14 +370,23 @@ export class FrameLooks {
     if (!now || (request.before && !was)) {
       return { ok: false, shot: 0, failure: { reason: "failed", message: "No such timeline" } };
     }
-    const sheet = request.kind === "sheet";
-    const cells = sheet
-      ? { count: request.shots.length, columns: request.columns ?? 4 }
-      : undefined;
-    const plan = lookPlan(now, side, request.region, cells);
+    const sheet = request.kind === "sheet" ? request.sheet : undefined;
+    const plan = sheet
+      ? lookPlan(now, sheet.cell, undefined, true)
+      : lookPlan(now, side, request.region);
+    const heard = new Heard(plan, request.timeline, this.#options.heard);
     // The plan as it was, at the same size and from the same place, to compare pixel by pixel.
     const before = was && { ...was, width: plan.width, height: plan.height, camera: plan.camera };
-    const total = (sheet ? 1 : request.shots.length) * (before ? 2 : 1);
+    // One picture for each moment, or for as many as go on a sheet; how many come before each.
+    const per = sheet ? Math.max(1, sheet.perPicture) : 1;
+    const groups = Array.from({ length: Math.ceil(request.shots.length / per) }, (_, index) =>
+      request.shots.slice(index * per, (index + 1) * per).map(({ seconds, label, marks }) => ({
+        seconds,
+        marks,
+        ...(sheet && { label }),
+      })),
+    );
+    const total = groups.length * (before ? 2 : 1);
     let done = 0;
     let shot = 0;
     let isBefore = false;
@@ -299,7 +395,7 @@ export class FrameLooks {
     try {
       await this.#free(signal);
       this.#set({ kind: "rendering", done, total });
-      const after = this.#options.compositor(request.state, plan, fullOf(now));
+      const after = this.#options.compositor(request.state, plan, fullOf(now), heard);
       compositors.push(after);
       const earlier =
         before && request.before && this.#options.compositor(request.before, before, fullOf(was));
@@ -321,15 +417,7 @@ export class FrameLooks {
       const shots: LookedShot[] = [];
       let width = plan.width;
       let height = plan.height;
-      const groups = sheet
-        ? [
-            request.shots.map((each) => ({
-              seconds: each.seconds,
-              label: each.label,
-              marks: each.marks,
-            })),
-          ]
-        : request.shots.map((each) => [{ seconds: each.seconds, marks: each.marks }]);
+      const moments: LookedMoment[] = [];
       try {
         for (const [index, group] of groups.entries()) {
           shot = index;
@@ -350,8 +438,10 @@ export class FrameLooks {
           const result = await step(() =>
             after.look({
               cells: group,
-              columns: cells?.columns ?? 1,
+              columns: sheet?.columns ?? 1,
               texts: request.texts,
+              ...(request.check && { check: request.check }),
+              ...(request.motion && { motion: true }),
               ...(marked && { clean: true }),
               ...(base?.lossless && { base: base.lossless }),
             }),
@@ -372,30 +462,165 @@ export class FrameLooks {
                 ...(result.diff.box && { box: result.diff.box }),
               },
             }),
-            texts: result.texts.map(({ layer, texts, more }) => ({
-              layer,
-              texts,
-              ...(more && { more: true as const }),
-            })),
           });
+          moments.push(...group.map((_, at) => momentOf(result.cells[at] ?? { texts: [] })));
         }
       } finally {
         signal?.removeEventListener("abort", stop);
       }
-      return { ok: true, sees, width, height, shots };
+      return {
+        ok: true,
+        sees,
+        width,
+        height,
+        shots,
+        moments,
+        problems: heard.problems,
+        ran: heard.ran,
+      };
     } catch (error) {
       if (error instanceof Stopped || signal?.aborted)
         return { ok: false, shot, failure: { reason: "stopped" } };
       const cell = (error as { cell?: unknown }).cell;
       return {
         ok: false,
-        shot: sheet && typeof cell === "number" ? cell : shot,
+        shot: shot * per + (sheet && typeof cell === "number" ? cell : 0),
         ...(isBefore && { before: true as const }),
         failure: failureOf(error),
+        problems: heard.problems,
       };
     } finally {
       for (const compositor of compositors) compositor.dispose();
       this.#set({ kind: "idle" });
+    }
+  }
+
+  /**
+   * Runs scenes in the background for a check, each by itself in a compositor of its own, at its
+   * first frame, in the middle and at its last one, and has the sounds made. There is only so much
+   * time for it, waiting for people included: what did not run in it says so.
+   */
+  run(request: RunRequest, signal?: AbortSignal): Promise<readonly RanObject[]> {
+    const late = AbortSignal.timeout(request.within * 1000);
+    const over = signal ? AbortSignal.any([signal, late]) : late;
+    const scenes = this.#queue.then(() => this.#runScenes(request, over, signal));
+    this.#queue = scenes.catch(() => undefined);
+    const sounds = request.sounds.map((sound) => this.#runSound(request, sound, over, signal));
+    return Promise.all([scenes, ...sounds]).then(([ran, ...made]) => [...ran, ...made]);
+  }
+
+  /** What to say of something there was no time left for, or that the task stopped before. */
+  #notRun(signal: AbortSignal | undefined): NotRun {
+    if (signal?.aborted) return { reason: "stopped" };
+    const { kind } = this.#phase;
+    const busy = kind === "playing" || kind === "exporting" || kind === "hidden" ? kind : undefined;
+    return { reason: "time", ...(busy && { busy }) };
+  }
+
+  async #runSound(
+    { state }: RunRequest,
+    id: string,
+    over: AbortSignal,
+    signal: AbortSignal | undefined,
+  ): Promise<RanObject> {
+    const what = { kind: "sound" as const, id, problems: [] };
+    try {
+      const failed = await this.#options.makeSound?.(state, id, over);
+      return failed === undefined
+        ? { ...what, ran: true, moments: [] }
+        : { ...what, ran: false, why: { reason: "sound-failed", message: failed } };
+    } catch {
+      const why: NotRun = signal?.aborted ? { reason: "stopped" } : { reason: "time" };
+      return { ...what, ran: false, why };
+    }
+  }
+
+  async #runScenes(
+    request: RunRequest,
+    over: AbortSignal,
+    signal: AbortSignal | undefined,
+  ): Promise<readonly RanObject[]> {
+    const { scenes } = request;
+    const results = Array.from<RanObject | undefined>({ length: scenes.length });
+    let why: NotRun | undefined;
+    let next = 0;
+    let done = 0;
+    this.#notified = true;
+    const work = async () => {
+      while (next < scenes.length && !why) {
+        const index = next;
+        next += 1;
+        try {
+          await this.#free(over);
+        } catch {
+          why ??= this.#notRun(signal);
+          return;
+        }
+        this.#set({ kind: "rendering", done, total: scenes.length });
+        results[index] = await this.#runScene(request, scenes[index] as SceneToRun, over, signal);
+        done += 1;
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, scenes.length) }, work));
+      return scenes.map(
+        ({ scene }, index) =>
+          results[index] ?? {
+            kind: "scene",
+            id: scene,
+            problems: [],
+            ran: false,
+            why: why ?? this.#notRun(signal),
+          },
+      );
+    } finally {
+      this.#set({ kind: "idle" });
+    }
+  }
+
+  async #runScene(
+    { state, check }: RunRequest,
+    { scene, timeline, clip, moments }: SceneToRun,
+    over: AbortSignal,
+    signal: AbortSignal | undefined,
+  ): Promise<RanObject> {
+    const full = buildRenderPlan(state, timeline);
+    const plan = full && lookPlan(onlyClip(full, clip), RUN_SIDE);
+    const what = { kind: "scene" as const, id: scene };
+    const heard = plan && new Heard(plan, timeline, this.#options.heard);
+    const layer = plan?.layers[0];
+    if (!plan || !heard || layer?.source.kind !== "scene") {
+      const failure = { reason: "failed" as const, message: "No such clip" };
+      return { ...what, problems: [], ran: false, why: { reason: "failed", failure } };
+    }
+    const { revision } = layer.source;
+    const compositor = this.#options.compositor(state, plan, fullOf(full), heard);
+    const stop = () => compositor.dispose();
+    over.addEventListener("abort", stop, { once: true });
+    try {
+      const result = await compositor.look({
+        cells: moments.map((seconds) => ({ seconds, marks: [] })),
+        columns: moments.length,
+        texts: true,
+        check,
+      });
+      this.#options.checked?.(scene, revision);
+      return {
+        ...what,
+        problems: heard.problems,
+        ran: true,
+        moments: moments.map((_, at) => momentOf(result.cells[at] ?? { texts: [] })),
+      };
+    } catch (error) {
+      const why: NotRun = over.aborted
+        ? signal?.aborted
+          ? { reason: "stopped" }
+          : { reason: "time" }
+        : { reason: "failed", failure: failureOf(error) };
+      return { ...what, problems: heard.problems, ran: false, why };
+    } finally {
+      over.removeEventListener("abort", stop);
+      compositor.dispose();
     }
   }
 }

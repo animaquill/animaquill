@@ -1,7 +1,9 @@
 import {
+  PICTURE_CODES,
   PROPERTY_CODES,
   ProjectStore,
   REFERENCE_CODES,
+  STRETCH_CODES,
   UNSUPPORTED_CODES,
   withId,
   type ProjectProblem,
@@ -325,5 +327,45 @@ describe("the words of a problem", () => {
     expect(originOf(t, problem, stateWith([{ id: "v", kind: "video", clips: [] } as never]))).toBe(
       "视频 1",
     );
+  });
+});
+
+describe("what running code and looking at frames found", () => {
+  const seen = (share: number) =>
+    withId({
+      source: "picture",
+      severity: "warning",
+      code: "text-cut",
+      params: { text: "一行字", share, by: "edge-right" },
+      subject: { kind: "clip", id: "c", timeline: "main" },
+    });
+
+  it("is there once, whatever its numbers were, and goes once it does not hold", () => {
+    let state = draft();
+    const list = listOf(() => state);
+    const first = state;
+    const holds = (now: ProjectState) => now === first;
+    list.noteFound([{ problem: seen(20), holds }]);
+    list.noteFound([{ problem: seen(35), holds }]);
+    expect(texts(list)).toHaveLength(1);
+    expect(texts(list)[0]).toContain("画面右边");
+    // What was over before it came says nothing either.
+    list.noteFound([{ problem: seen(50), holds: () => false }]);
+    expect(texts(list)).toHaveLength(1);
+    state = draft("改了");
+    list.update();
+    expect(texts(list).filter((text) => text.includes("一行字"))).toEqual([]);
+  });
+
+  it("is one line with what the preview says of the same code", () => {
+    const list = listOf();
+    list.noteScene("c", "1", error("坏了", 3), "片段");
+    list.noteFound([{ problem: error("坏了", 3), holds: () => true }]);
+    expect(texts(list)).toHaveLength(1);
+  });
+
+  it("has words for every code", () => {
+    for (const code of [...PICTURE_CODES, ...STRETCH_CODES])
+      expect(t(`problems.codes.${code}` as never, { defaultValue: "" }), code).not.toBe("");
   });
 });

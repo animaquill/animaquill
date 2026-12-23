@@ -1,24 +1,7 @@
 import { framedMessage, type Mail } from "@animaquill/agent";
 import { cleanName } from "../../chat/relay.ts";
 import { aiTask, type Origin, type ProjectState, type ProjectStore } from "@animaquill/core";
-import {
-  CallerState,
-  WRITE_TOOLS,
-  createToolset,
-  type BridgeClient,
-  type BridgeResult,
-  type ListenAnswer,
-  type ListenRequest,
-  type LookAnswer,
-  type LookRequest,
-  type Tool,
-  type ToolHost,
-  type ToolResult,
-  type AgentCard,
-  type AgentDirectory,
-  type SendOutcome,
-  type AiName,
-} from "@animaquill/tools";
+import { CallerState, WRITE_TOOLS, createToolset, type BridgeClient, type BridgeResult, type ListenAnswer, type ListenRequest, type LookAnswer, type LookRequest, type Tool, type ToolHost, type ToolResult, type AgentCard, type AgentDirectory, type SendOutcome, type AiName, type RanObject, type RunRequest } from "@animaquill/tools";
 
 /**
  * Runs the calls of AI tools on this computer in the editor: the same tools as the assistant in the
@@ -50,10 +33,13 @@ export type EditorToolParts = Pick<
   | "problemInputs"
   | "ranNow"
   | "scenesOff"
+  | "checkedNow"
+  | "found"
   | "whoIs"
   | "held"
 > & {
   readonly look?: (request: LookRequest, signal: AbortSignal) => Promise<LookAnswer>;
+  readonly run?: (request: RunRequest, signal: AbortSignal) => Promise<readonly RanObject[]>;
   readonly listen?: (request: ListenRequest, signal: AbortSignal) => Promise<ListenAnswer>;
 };
 
@@ -269,6 +255,8 @@ export class BridgeExecutor {
       ...(parts.problemInputs && { problemInputs: parts.problemInputs }),
       ...(parts.ranNow && { ranNow: parts.ranNow }),
       ...(parts.scenesOff && { scenesOff: parts.scenesOff }),
+      ...(parts.checkedNow && { checkedNow: parts.checkedNow }),
+      ...(parts.found && { found: parts.found }),
       // Another AI tool, or a conversation of the chat, by its name.
       whoIs: (origin) => this.whoIs(origin) ?? parts.whoIs?.(origin),
       ...(parts.held && { held: parts.held }),
@@ -285,6 +273,12 @@ export class BridgeExecutor {
             request,
             state.signal ?? new AbortController().signal,
           ) as Promise<LookAnswer>,
+      }),
+      ...(parts.run && {
+        run: (request: RunRequest) =>
+          parts.run?.(request, state.signal ?? new AbortController().signal) as Promise<
+            readonly RanObject[]
+          >,
       }),
       ...(parts.listen && {
         listen: (request: ListenRequest) =>

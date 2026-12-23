@@ -1,24 +1,4 @@
-import {
-  clipOffset,
-  clipStart,
-  entryOf,
-  INSTRUCTIONS_FILE,
-  INSTRUCTIONS_START,
-  ProjectStore,
-  aiTask,
-  buildRenderPlan,
-  clipEnd,
-  sceneSourceOf,
-  startingFiles,
-  withId,
-  type ClipState,
-  type ObjectRef,
-  type OperationCall,
-  type Origin,
-  type ProjectState,
-  type UndoResult,
-  placeOfNote,
-} from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
   memoryChatImages,
@@ -237,6 +217,8 @@ export class Workbench {
   readonly sounds: MadeSounds;
   /** The revision of each scene whose code last ran in the preview, by scene. */
   readonly #ranScenes = new Map<string, string>();
+  /** The scenes a check ran from their first frame to their last, by scene and revision. */
+  readonly #checkedScenes = new Set<string>();
   readonly transfer: ProjectTransfer;
   readonly stills: StillExport;
   readonly videos: VideoExport;
@@ -487,6 +469,7 @@ export class Workbench {
       if (this.session.store !== open) {
         this.problems.clear();
         this.#ranScenes.clear();
+        this.#checkedScenes.clear();
       }
       open = this.session.store;
       this.registrations.open(open && projectKeyOf(open));
@@ -636,10 +619,12 @@ export class Workbench {
           ...(transition && { transition }),
         };
       },
-      problems: () => this.problems.set,
+      problems: () => this.#problemsNow(),
       describe: (clip) => this.keyframes.describe(clip),
       ranNow: (object, state) => this.#ranNow(object, state),
       scenesOff: (state) => this.#scenesOff(state),
+      checkedNow: (object, state) => this.#checkedNow(object, state),
+      found: (problems) => this.problems.noteFound(problems),
       problemInputs: () => ({
         describe: (clip) => this.keyframes.describe(clip),
         registered: (revision) => this.registrations.problemsOf(revision),
@@ -666,6 +651,7 @@ export class Workbench {
       shoot: (signal) => this.#shootFrame(signal),
       shotSize: () => this.ai.getSnapshot().shotSize ?? 1568,
       look: (request, sees, signal) => this.looks.look(request, sees, signal),
+      run: (request, signal) => this.looks.run(request, signal),
       listen: (request, signal) => this.listens.listen(request, signal),
     });
     this.opening = new ProjectOpening({
@@ -1416,6 +1402,48 @@ export class Workbench {
     });
   }
 
+  /** Whether a check ran it to its end as it is in `state`; a sound is made whole anyway. */
+  #checkedNow(
+    object: { readonly kind: "scene" | "sound"; readonly id: string },
+    state: ProjectState,
+  ): boolean {
+    if (object.kind === "sound") return this.#ranNow(object, state);
+    const revision = sceneSourceOf(state, object.id)?.revision;
+    return revision !== undefined && this.#checkedScenes.has(`${object.id}\n${revision}`);
+  }
+
+  /** The problems of the project as it is at this moment, for the tools of AI. */
+  #problemsNow(): ProblemSet {
+    this.problems.dropFound();
+    return this.problems.set;
+  }
+
+  /** What code of a scene did when it ran for AI goes where all problems of the project are. */
+  #heardScene(scene: string, revision: string, problem: ProjectProblem | undefined): void {
+    this.#ranScenes.set(scene, revision);
+    if (!problem) return;
+    this.problems.noteFound([
+      { problem, holds: (state) => sceneSourceOf(state, scene)?.revision === revision },
+    ]);
+  }
+
+  /** Makes a sound for a check: resolves to why it could not be made, or to nothing. */
+  async #makeSound(
+    state: ProjectState,
+    sound: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const project = this.session.getSnapshot().key ?? "";
+    const made = Object.keys(state.timelines)
+      .flatMap((timeline) => madeSoundsOf(state, timeline))
+      .filter((each) => each.sound === sound);
+    for (const each of made) {
+      const outcome = await this.sounds.whenMade(each, state, project, signal);
+      if (outcome.state === "failed") return outcome.reason;
+    }
+    return undefined;
+  }
+
   /** Which scenes the editor does not run, for AI, see `ToolHost.scenesOff`. */
   #scenesOff(state: ProjectState): ReturnType<NonNullable<ToolHost["scenesOff"]>> {
     const { runScenes, skip } = this.preview.getSnapshot();
@@ -1639,6 +1667,15 @@ export class Workbench {
 
   #noteSoundProblem(sound: string, problem: SceneProblem): void {
     this.#markCodeProblem("sound.problem", problem);
+    const state = this.session.store?.getState();
+    const codeOf = (now: ProjectState) => revisionOfFiles(now, soundFilesOf(now, sound)).join("\n");
+    const code = state && codeOf(state);
+    this.problems.noteFound([
+      {
+        problem: sceneProblem(problem, { kind: "sound", id: sound }),
+        holds: (now) => codeOf(now) === code,
+      },
+    ]);
     const words = { name: this.#soundName(sound), interpolation: { escapeValue: false } };
     const text = describeProblem(this.t, problem);
     this.notifications.push(this.t("scene.problem", { ...words, text }));
@@ -1877,10 +1914,12 @@ export class Workbench {
             ...(transition && { transition }),
           };
         },
-        problems: () => this.problems.set,
+        problems: () => this.#problemsNow(),
         describe: (clip) => this.keyframes.describe(clip),
         ranNow: (object, state) => this.#ranNow(object, state),
         scenesOff: (state) => this.#scenesOff(state),
+        checkedNow: (object, state) => this.#checkedNow(object, state),
+        found: (problems) => this.problems.noteFound(problems),
         problemInputs: () => ({
           describe: (clip) => this.keyframes.describe(clip),
           registered: (revision) => this.registrations.problemsOf(revision),
@@ -1889,6 +1928,7 @@ export class Workbench {
         whoIs: (origin) => this.#aiNamed(origin),
         held: () => this.hands.held(),
         look: (request, signal) => looks.look(request, true, signal),
+        run: (request, signal) => looks.run(request, signal),
         listen: (request, signal) => this.listens.listen(request, signal),
       },
       hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
@@ -2126,7 +2166,10 @@ export class Workbench {
   #frameLooks(images: ChatImageStore | undefined): FrameLooks {
     const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
     return new FrameLooks({
-      compositor: (state, plan, full) => {
+      heard: (scene, revision, problem) => this.#heardScene(scene, revision, problem),
+      checked: (scene, revision) => void this.#checkedScenes.add(`${scene}\n${revision}`),
+      makeSound: (state, sound, signal) => this.#makeSound(state, sound, signal),
+      compositor: (state, plan, full, heard) => {
         const key = this.session.getSnapshot().key ?? "";
         const projects: ProjectLibrary = {
           ...this.projects,
@@ -2145,6 +2188,7 @@ export class Workbench {
           ...exportCompositorOptions(site, state, key, plan),
           full,
           unseen: "look",
+          ...(heard && { heard }),
         });
       },
       images: images ?? memoryChatImages(),

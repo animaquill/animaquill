@@ -143,9 +143,17 @@ export function toolSummary(
       if (!result) return "";
       const problems = result.data?.problems;
       if (!result.ok || !Array.isArray(problems)) return "";
-      return problems.length === 0
-        ? say("chat.toolSummary.passed")
-        : say("chat.toolSummary.problems", { count: problems.length });
+      const notRun = result.data?.notRun;
+      const parts = [
+        ...(problems.length > 0
+          ? [say("chat.toolSummary.problems", { count: problems.length })]
+          : []),
+        ...(typeof notRun === "number" && notRun > 0
+          ? [say("chat.toolSummary.notRun", { count: notRun })]
+          : []),
+      ];
+      // Passed is what ran and has nothing wrong: not what could not run.
+      return parts.length === 0 ? say("chat.toolSummary.passed") : parts.join(" · ");
     }
     case "aq_propose": {
       const question = text(args.question);

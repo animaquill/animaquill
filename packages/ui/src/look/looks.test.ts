@@ -45,7 +45,7 @@ function setUp(extra: Partial<FrameLooksOptions> = {}) {
       height: 576,
       ...(spec.lossless && { lossless: new Blob(["png"], { type: "image/png" }) }),
       ...(spec.base && { diff: { image: new Blob(["d"], { type: "image/jpeg" }), ratio: 0.1 } }),
-      texts: [],
+      cells: spec.cells.map(() => ({ texts: [] })),
     };
   });
   const notify = vi.fn();
@@ -82,11 +82,10 @@ describe("frames for AI", () => {
       "camera.y": { kind: "still", value: 270 },
       "camera.zoom": { kind: "still", value: 2 },
     });
-    // An overview of 12 in 5 columns is 1024 wide in all.
-    expect(lookPlan(base, 1024, undefined, { count: 12, columns: 5 })).toMatchObject({
-      width: 205,
-      height: 115,
-    });
+    // A cell of an overview is as wide as asked for, also upright: the letters on it stay readable.
+    expect(lookPlan(base, 384, undefined, true)).toMatchObject({ width: 384, height: 216 });
+    const upright = { width: 1080, height: 1920, stage: { width: 1080, height: 1920 } } as never;
+    expect(lookPlan(upright, 384, undefined, true)).toMatchObject({ width: 384 });
   });
 
   it("wait while people play or export, and go on once they stop", async () => {
@@ -178,13 +177,25 @@ describe("frames for AI", () => {
     expect(drawn[0]?.camera).toHaveProperty("camera.zoom");
   });
 
+  it("share the moments of an overview out over pictures, and say which one failed", async () => {
+    const shots = [0, 1, 2, 3, 4].map((seconds) => ({ seconds, label: `${seconds}`, marks: [] }));
+    const sheet = { cell: 384, columns: 2, perPicture: 4 };
+    const { looks, asked } = setUp();
+    const answer = await looks.look(request(undefined, { kind: "sheet", shots, sheet }), true);
+    expect(asked.map(({ cells, columns }) => [cells.length, columns])).toEqual([
+      [4, 2],
+      [1, 2],
+    ]);
+    expect(answer.ok && [answer.shots.length, answer.moments.length]).toEqual([2, 5]);
+  });
+
   it("say which moment has no picture, and why", async () => {
     const { looks } = setUp({
       compositor: () => ({
         look: async (spec) => {
           if (spec.cells[0]?.seconds === 2)
             throw new StillFailed({ reason: "missing-file", layer: "clip_a", file: "f" });
-          return { image: new Blob(["x"]), width: 10, height: 10, texts: [] };
+          return { image: new Blob(["x"]), width: 10, height: 10, cells: [] };
         },
         dispose: () => {},
       }),
@@ -202,6 +213,7 @@ describe("frames for AI", () => {
       ok: false,
       shot: 1,
       failure: { reason: "missing-file", layer: "clip_a", file: "f" },
+      problems: [],
     });
   });
 });
@@ -238,7 +250,7 @@ describe("pictures before and after a change, for people", () => {
         look: async () => {
           calls += 1;
           if (calls === 1) throw new StillFailed({ reason: "missing-file", layer: "c", file: "h" });
-          return { image: new Blob(["jpeg"]), width: 320, height: 180, texts: [] };
+          return { image: new Blob(["jpeg"]), width: 320, height: 180, cells: [] };
         },
         dispose: () => {},
       }),
@@ -265,5 +277,108 @@ describe("pictures before and after a change, for people", () => {
         side: 320,
       }),
     ).toMatchObject({ before: { ok: false, failure: { reason: "failed" } } });
+  });
+});
+
+describe("running code for a check", () => {
+  /** A project with two clips that show scenes. */
+  function withScenes() {
+    const store = openStore();
+    const add = (id: string, start: string) => [
+      {
+        type: "scene.add",
+        params: {
+          id,
+          manifest: { name: id, entry: "index.html", runtime: 1 },
+          files: { "index.html": "<p>x</p>" },
+        },
+      },
+      {
+        type: "clip.add",
+        params: {
+          timeline: "main",
+          track: Object.keys(store.getState().timelines.main?.tracks ?? {})[0],
+          id: `clip_${id}`,
+          start,
+          duration: "1",
+          source: { kind: "scene", scene: id },
+        },
+      },
+    ];
+    const done = store.executeBatch([...add("a", "0"), ...add("b", "1")] as never);
+    if (!done.ok) throw new Error(JSON.stringify(done.error));
+    return store.getState();
+  }
+  const run = (id: string, start: number) => ({
+    scene: id,
+    timeline: "main",
+    clip: `clip_${id}`,
+    moments: [start, start + 0.5],
+  });
+
+  it("runs each scene by itself, and says which ran to the end", async () => {
+    const checked = vi.fn();
+    const { looks, asked, disposed } = setUp({ checked });
+    const state = withScenes();
+    const ran = await looks.run({
+      state,
+      scenes: [run("a", 0), run("b", 1)],
+      sounds: [],
+      within: 5,
+      check: {},
+    });
+    expect(ran.map(({ id, ran: did }) => [id, did])).toEqual([
+      ["a", true],
+      ["b", true],
+    ]);
+    expect(asked).toHaveLength(2);
+    expect(checked.mock.calls.map(([scene]) => scene).toSorted()).toEqual(["a", "b"]);
+    expect(disposed).toHaveBeenCalled();
+    expect(looks.getSnapshot()).toEqual({ kind: "idle" });
+  });
+
+  it("does not wait for people for longer than it has, and does not call that a pass", async () => {
+    const checked = vi.fn();
+    const { looks, look, change } = setUp({ checked });
+    change({ busy: "exporting" });
+    const ran = await looks.run({
+      state: withScenes(),
+      scenes: [run("a", 0)],
+      sounds: [],
+      within: 0.05,
+      check: {},
+    });
+    expect(ran).toEqual([
+      expect.objectContaining({ id: "a", ran: false, why: { reason: "time", busy: "exporting" } }),
+    ]);
+    expect(look).not.toHaveBeenCalled();
+    expect(checked).not.toHaveBeenCalled();
+  });
+
+  it("says why a scene did not run, and why a sound was not made", async () => {
+    const { looks } = setUp({
+      makeSound: async () => "time",
+      compositor: () => ({
+        look: async () => {
+          throw new StillFailed({
+            reason: "scene",
+            layer: "clip_a",
+            status: { state: "stopped" },
+          } as never);
+        },
+        dispose: () => {},
+      }),
+    });
+    const ran = await looks.run({
+      state: withScenes(),
+      scenes: [run("a", 0)],
+      sounds: ["ding"],
+      within: 5,
+      check: {},
+    });
+    expect(ran).toMatchObject([
+      { ran: false, why: { reason: "failed", failure: { reason: "scene", state: "stopped" } } },
+      { kind: "sound", ran: false, why: { reason: "sound-failed", message: "time" } },
+    ]);
   });
 });

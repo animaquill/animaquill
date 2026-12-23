@@ -1,4 +1,4 @@
-import { ProjectStore, aiTask, type RenderLayer } from "@animaquill/core";
+import { ProjectStore, aiTask, withId, type RenderLayer } from "@animaquill/core";
 import { createProject, writeProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { frameFacts, planOf } from "./look-facts.ts";
@@ -92,15 +92,32 @@ const picture = (name: string, width = 1024, height = 576) => ({
   bytes: 1000,
 });
 
+/** An answer to a request, with nothing wrong on its frames but what `with_` says. */
+const seen = (request: LookRequest, with_: Partial<Extract<LookAnswer, { ok: true }>> = {}) =>
+  ({
+    ok: true,
+    sees: true,
+    width: 1024,
+    height: 576,
+    shots: request.shots.map((_, index) => ({ picture: picture(String(index)) })),
+    moments: request.shots.map(() => ({ texts: [] })),
+    problems: [],
+    ran: 0,
+    ...with_,
+  }) satisfies LookAnswer;
+
 /** A renderer that keeps what it was asked and answers with pictures, or with what `answer` says. */
 function renderer(answer?: (request: LookRequest) => LookAnswer) {
   const asked: LookRequest[] = [];
   const look = async (request: LookRequest): Promise<LookAnswer> => {
     asked.push(request);
     if (answer) return answer(request);
+    const perPicture = request.sheet?.perPicture ?? 1;
     const shots: LookedShot[] =
       request.kind === "sheet"
-        ? [{ picture: picture("a") }]
+        ? Array.from({ length: Math.ceil(request.shots.length / perPicture) }, (_, index) => ({
+            picture: picture(`a${index}`),
+          }))
         : request.shots.map((shot, index) => ({
             picture: picture(String(index)),
             ...(shot.marks.length > 0 && { clean: picture(`c${index}`) }),
@@ -110,7 +127,7 @@ function renderer(answer?: (request: LookRequest) => LookAnswer) {
               changed: { ratio: 0.0625, box: { x: 0, y: 288, width: 512, height: 288 } },
             }),
           }));
-    return { ok: true, sees: true, width: 1024, height: 576, shots };
+    return seen(request, { shots });
   };
   return { asked, look };
 }
@@ -279,8 +296,8 @@ describe("aq_render_frames", () => {
     const result = await call("aq_render_frames", { range: { from: "0", to: "30" }, count: 6 });
     expect(asked[0]?.kind).toBe("sheet");
     expect(asked[0]?.shots.map(({ label }) => label)).toEqual(["0", "5", "10", "15", "20", "25"]);
-    expect(asked[0]?.columns).toBe(3);
-    expect(asked[0]?.texts).toBe(false);
+    expect(asked[0]?.sheet).toEqual({ cell: 384, columns: 3, perPicture: 12 });
+    expect(asked[0]?.texts).toBe(true);
     expect(result.images?.map(({ role }) => role)).toEqual(["sheet"]);
     expect(result.text).toContain(
       't=0: clip_bg "背景", clip_logo "Logo", clip_title "标题" (past right 140)',
@@ -369,13 +386,9 @@ describe("aq_render_frames", () => {
   });
 
   it("gives a model that cannot see pictures the list only, and says so", async () => {
-    const { call } = setUp((request) => ({
-      ok: true,
-      sees: false,
-      width: 1024,
-      height: 576,
-      shots: request.shots.map(() => ({})),
-    }));
+    const { call } = setUp((request) =>
+      seen(request, { sees: false, shots: request.shots.map(() => ({})) }),
+    );
     const result = await call("aq_render_frames", { times: ["2"] });
     expect(result.images).toBeUndefined();
     expect(result.text).toContain(
@@ -389,7 +402,7 @@ describe("aq_render_frames", () => {
     const { tools, call } = setUp();
     const tool = tools.get("aq_render_frames");
     expect(tool?.validate({})?.text).toContain(
-      "give either times (moments) or range (an overview)",
+      "give one of times (moments), range (an overview) and motion",
     );
     expect(tool?.validate({ times: ["1"], count: 3 })?.text).toContain(
       "count goes only with range",
@@ -397,7 +410,7 @@ describe("aq_render_frames", () => {
     expect(
       tool?.validate({ range: { from: "0", to: "5" }, region: { x: 0, y: 0, width: 1, height: 1 } })
         ?.text,
-    ).toContain("an overview (range) takes neither compare nor region");
+    ).toContain("range and motion take neither compare nor region");
     expect(
       tool?.validate({ times: ["1", "2", "3", "4", "5"], compare: "task_start" })?.text,
     ).toContain("compare takes at most 4 times");
@@ -411,6 +424,120 @@ describe("aq_render_frames", () => {
     expect((await without("aq_render_frames", { times: ["1"] })).text).toMatch(
       /^error not-available/,
     );
+  });
+
+  it("shares a long overview out over pictures wide enough to see, also upright", async () => {
+    const { call, asked } = setUp();
+    const result = await call("aq_render_frames", { range: { from: "0", to: "30" }, count: 24 });
+    expect(asked[0]?.sheet).toEqual({ cell: 384, columns: 3, perPicture: 12 });
+    expect(result.images?.map(({ role }) => role)).toEqual(["sheet", "sheet"]);
+    const upright = project();
+    const { asked: uprightAsked, look } = renderer();
+    const done = upright.execute({
+      type: "project.setFormats",
+      params: {
+        formats: [{ id: "landscape", name: "竖屏", width: 1080, height: 1920, fps: "30" }],
+      },
+    });
+    expect(done.ok).toBe(true);
+    const { call: callUpright } = toolsOn({ ...testHost(upright), look });
+    await callUpright("aq_render_frames", { range: { from: "0", to: "30" }, count: 12 });
+    const sheet = uprightAsked[0]?.sheet;
+    expect(sheet).toEqual({ cell: 384, columns: 3, perPicture: 6 });
+    // No picture is longer than a model takes without making it smaller.
+    expect(Math.ceil(6 / 3) * ((384 * 1920) / 1080 + 26)).toBeLessThan(1568);
+  });
+
+  it("gives every time with at most three places, and takes them back to the same frame", async () => {
+    const { call, asked } = setUp();
+    const overview = await call("aq_render_frames", { range: { from: "0", to: "1" }, count: 7 });
+    expect(overview.text).toContain("t=0.133: ");
+    expect(overview.text).not.toMatch(/t=\d+\/\d+/);
+    expect(overview.images?.[0]?.note).not.toMatch(/\d+\/\d+/);
+    // 0.133 is a little before the fourth frame, which starts at 2/15.
+    await call("aq_render_frames", { times: ["0.133", "0.1", "0.12"] });
+    expect(asked[1]?.shots.map(({ seconds }) => Math.round(seconds * 30))).toEqual([4, 3, 3]);
+  });
+
+  it("puts what the code did wrong first, and counts a picture as a picture all the same", async () => {
+    const problem = withId({
+      source: "runtime",
+      severity: "error",
+      code: "scene-error",
+      params: {},
+      subject: { kind: "clip", id: "clip_bg", timeline: "main" },
+      file: "scenes/scatter/index.html",
+      line: 19,
+      column: 3,
+      detail: "ReferenceError: drawEye is not defined",
+    });
+    const { call } = setUp((request) =>
+      seen(request, { ran: 1, problems: [{ problem, seconds: 8 }] }),
+    );
+    const result = await call("aq_render_frames", { times: ["8"] });
+    expect(result.isError).toBe(false);
+    expect(result.images).toHaveLength(1);
+    const lines = result.text.split("\n");
+    const at = lines.findIndex((line) => line.startsWith("code problems"));
+    expect(lines[at + 1]).toMatch(
+      /^E scene-error .*scenes\/scatter\/index\.html:19:3: .*\(at t=8\) \| said: "ReferenceError: drawEye is not defined"$/,
+    );
+    expect(at).toBeLessThan(lines.findIndex((line) => line.startsWith("clips,")));
+    expect(lookOf(result.data).found).toMatchObject([{ code: "scene-error", line: 19 }]);
+    // Without a picture, the code still says why.
+    const { call: failing } = setUp(() => ({
+      ok: false,
+      shot: 0,
+      failure: { reason: "scene", layer: "clip_bg", state: "stopped" },
+      problems: [{ problem }],
+    }));
+    const stopped = await failing("aq_render_frames", { times: ["8"] });
+    expect(stopped.isError).toBe(true);
+    expect(stopped.text).toContain("ReferenceError: drawEye is not defined");
+  });
+
+  it("says in one line each that nothing is wrong", async () => {
+    const { call } = setUp((request) => seen(request, { ran: 2 }));
+    const { text } = await call("aq_render_frames", { times: ["2"] });
+    expect(text).toContain("\ncode problems: none\n");
+    expect(text).toContain("\npicture issues: none\n");
+  });
+
+  it("says how things move, frame by frame, and when nothing does", async () => {
+    const { call, asked } = setUp((request) =>
+      seen(request, {
+        moments: request.shots.map((_, index) => ({ texts: [], changed: index * 0.01 })),
+      }),
+    );
+    const result = await call("aq_render_frames", { motion: { from: "2", to: "2.5" } });
+    // Half a second at 30 frames a second has more frames than one picture takes.
+    expect(asked[0]?.shots).toHaveLength(12);
+    expect(asked[0]).toMatchObject({ kind: "sheet", motion: true });
+    expect(asked[0]?.sheet?.perPicture).toBe(12);
+    expect(result.text).toContain("changed since the frame before, % of the picture: 1 2 3");
+    await call("aq_render_frames", { motion: { from: "2", to: "2.2" } });
+    expect(asked[1]?.shots.map(({ seconds }) => Math.round(seconds * 30))).toEqual([
+      60, 61, 62, 63, 64, 65,
+    ]);
+    const { call: still } = setUp();
+    expect((await still("aq_render_frames", { motion: { from: "2", to: "3" } })).text).toContain(
+      "nothing moves: every frame here is the same picture",
+    );
+    const { tools } = setUp();
+    expect(
+      tools.get("aq_render_frames")?.validate({ motion: { from: "0", to: "3" } })?.text,
+    ).toContain("motion takes at most 2 seconds");
+  });
+
+  it("measures against the margin a call asks for, else that of the project", async () => {
+    const { call, asked } = setUp();
+    await call("aq_render_frames", { times: ["2"] });
+    await call("aq_render_frames", { times: ["2"], safe: "title" });
+    await call("aq_render_frames", { times: ["2"], safe: "none" });
+    expect(asked[0]?.check?.strict).toBeUndefined();
+    expect(asked[0]?.check?.safe).toBeDefined();
+    expect(asked[1]?.check?.strict).toBe(true);
+    expect(asked[2]?.check).toEqual({});
   });
 });
 

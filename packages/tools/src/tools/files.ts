@@ -3,6 +3,7 @@ import { z } from "zod";
 import { describeChanges } from "../changes.ts";
 import { answer, failed, type Call } from "../context.ts";
 import { failureText } from "../failures-en.ts";
+import { missingLines } from "../loads.ts";
 import { mostLike } from "../similar.ts";
 import { fileConflict } from "../since.ts";
 import { syntaxOf } from "../syntax.ts";
@@ -17,7 +18,7 @@ const MAX_SHOWN = 30;
 const AROUND = 2;
 
 const RUNTIME =
-  "Runtime errors of this code show in aq_check_run once the editor has run it: a scene runs while one of its clips is in the preview.";
+  "Errors it throws as it runs show in aq_render_frames, which shows its picture too, and in aq_check_run: both run it.";
 
 const request = z.string().max(64).optional().describe(PARAM);
 
@@ -205,6 +206,7 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
         `edited ${args.path}: ${count} replacement${count === 1 ? "" : "s"}, now ${linesWord(text.split("\n").length)}`,
         ...changedLines(before, text),
         `syntax: ${await syntaxOf(args.path, text)}`,
+        ...missingLines(written.after, args.path, text),
         RUNTIME,
       ],
       { changes },
@@ -293,7 +295,12 @@ export const fileWrite: ToolDefinition<z.output<typeof FileWriteParams>> = {
     const changes = describeChanges(state, written.after, [["files", path]]);
     return answer(
       call,
-      [`wrote ${path} (${what})`, `syntax: ${await syntaxOf(path, text)}`, RUNTIME],
+      [
+        `wrote ${path} (${what})`,
+        `syntax: ${await syntaxOf(path, text)}`,
+        ...missingLines(written.after, path, text),
+        RUNTIME,
+      ],
       { changes },
     );
   },

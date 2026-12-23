@@ -4,6 +4,8 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, X } from "
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { describeProjectProblem } from "../problems/words.ts";
 import { useWorkbench } from "../app/context.ts";
 import { usePictureUrl } from "./AttachmentsView.tsx";
 import styles from "./ChatPanel.module.css";
@@ -111,6 +113,26 @@ export function findingsLine(say: Say, look: LookData): string {
   );
 }
 
+/** Whether its pictures are of several moments each: an overview, or how something moves. */
+const isSheet = (look: LookData | undefined) =>
+  look?.kind === "overview" || look?.kind === "motion";
+
+/** What the look found wrong with the code and the picture, in the words of the list of problems. */
+function foundLine(t: TFunction, look: LookData): string {
+  const { found = [] } = look;
+  const parts = found.slice(0, FINDINGS).map((problem) => {
+    const text = describeProjectProblem(
+      t,
+      { ...problem, id: "", source: "picture" },
+      undefined,
+      "",
+    );
+    return problem.line === undefined ? text : `${text}（${problem.file}:${problem.line}）`;
+  });
+  const more = found.length - FINDINGS;
+  return [...parts, ...(more > 0 ? [t("chat.look.moreFindings", { count: more })] : [])].join("；");
+}
+
 /** What a look did, in a few words after its name. */
 function lookSummary(say: Say, call: ToolCallEntry, look: LookData | undefined): string {
   const args = call.args;
@@ -131,6 +153,7 @@ function lookSummary(say: Say, call: ToolCallEntry, look: LookData | undefined):
   const cost = say("chat.look.tokens", { count: tokenText(look.tokens) });
   switch (look.kind) {
     case "overview":
+    case "motion":
       return `${say("chat.look.overview", {
         from: timeText(look.range?.from ?? times[0]),
         to: timeText(look.range?.to ?? times.at(-1)),
@@ -175,9 +198,10 @@ interface Shot {
 function shotsOf(say: Say, result: ToolEntry | undefined, look: LookData | undefined): Shot[] {
   const images = result?.images ?? [];
   const count = Math.max(0, ...images.map(({ shot }) => (shot ?? 0) + 1));
-  if (look?.kind === "overview") {
-    const sheet = images.find(({ role }) => role === "sheet");
-    return sheet ? [{ index: 0, data: undefined, pictures: [{ picture: sheet }] }] : [];
+  if (isSheet(look)) {
+    return images
+      .filter(({ role }) => role === "sheet")
+      .map((picture, index) => ({ index, data: undefined, pictures: [{ picture }] }));
   }
   return Array.from({ length: count }, (_, index) => {
     const of = images.filter(({ shot }) => (shot ?? 0) === index);
@@ -288,9 +312,11 @@ export function LookRow({
       ? "compare"
       : call.args.range
         ? "overview"
-        : call.args.region
-          ? "zoom"
-          : "frames");
+        : call.args.motion
+          ? "motion"
+          : call.args.region
+            ? "zoom"
+            : "frames");
   const name =
     result === undefined ? say("chat.tool.aq_render_frames") : say(`chat.look.name.${kind}`);
   const code = result && !result.ok && !look?.failure ? toolErrorCode(result) : undefined;
@@ -304,6 +330,7 @@ export function LookRow({
       : running !== undefined
         ? now - running
         : undefined;
+  const wrong = look ? foundLine(t, look) : "";
   const findings = look && !look.failure ? findingsLine(say, look) : "";
   // Each moment is a picture people can open, in order: what AI saw of it.
   const flat = shots.flatMap((shot) => shot.pictures.map((each) => ({ ...each, shot })));
@@ -345,6 +372,11 @@ export function LookRow({
             />
           ))}
         </div>
+      )}
+      {wrong && (
+        <p className={styles.lookFindings} data-testid="chat-look-found">
+          {wrong}
+        </p>
       )}
       {findings && (
         <p className={styles.lookFindings} data-testid="chat-look-findings">
@@ -433,7 +465,7 @@ function LookViewer({
   const time = shot.data?.t;
   const timeline = look.timelineName ?? look.timeline;
   const range =
-    look.kind === "overview" && look.shots.length > 0
+    isSheet(look) && look.shots.length > 0
       ? t("chat.look.viewerRange", {
           from: timeText(look.range?.from ?? look.shots[0]?.t),
           to: timeText(look.range?.to ?? look.shots.at(-1)?.t),

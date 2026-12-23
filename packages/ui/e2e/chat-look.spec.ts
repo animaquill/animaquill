@@ -348,7 +348,7 @@ test("a comparison shows before, after and what differs; an overview its one pic
   const overview = rows.nth(1);
   await expect(overview).toHaveAttribute("data-look", "overview");
   await expect(overview.getByTestId("chat-tool-summary")).toHaveText(
-    /^0:00–0:30（12 格） · 约 \d+ token$/,
+    /^0:00–0:30（12 格） · 约 [\d.]+k? token$/,
   );
   await expect(overview.getByTestId("chat-look-picture")).toHaveCount(1);
 

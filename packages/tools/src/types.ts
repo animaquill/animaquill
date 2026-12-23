@@ -2,11 +2,14 @@ import type { AgentDirectory } from "./agents.ts";
 import type {
   ProjectState,
   ClipDescription,
+  Insets,
+  PageText,
   Rect,
   ClipState,
   ObjectRef,
   Origin,
   ProblemSet,
+  ProjectProblem,
   ProjectStore,
   StaticInputs,
 } from "@animaquill/core";
@@ -106,6 +109,18 @@ export interface ToolHost {
    * gives a picture with something missing in it.
    */
   look?(request: LookRequest): Promise<LookAnswer>;
+  /**
+   * Runs scenes and sounds in the background, each by itself, and tells what their code said, what
+   * the frames showed, and which did not run and why. What the code said is in `problems` too.
+   */
+  run?(request: RunRequest): Promise<readonly RanObject[]>;
+  /** Whether a scene or a sound was run by `run` to its end, as it is in `state`. */
+  checkedNow?(
+    object: { readonly kind: "scene" | "sound"; readonly id: string },
+    state: ProjectState,
+  ): boolean;
+  /** Puts what a tool found by looking on the list of problems, see `FoundProblem`. */
+  found?(problems: readonly FoundProblem[]): void;
   /** The project as it was when the task started, to compare with. */
   taskStart?(): ProjectState | undefined;
   /**
@@ -199,7 +214,7 @@ export interface LookMark {
 export interface LookShot {
   /** On the timeline. */
   readonly seconds: number;
-  /** As an overview prints it in its cell, such as "0:12". */
+  /** As an overview prints it under its cell: the seconds, such as "8.733". */
   readonly label: string;
   readonly marks: readonly LookMark[];
 }
@@ -212,34 +227,60 @@ export interface LookRequest {
   readonly timeline: string;
   /** The picture format, by id; the first one without it. */
   readonly format: string | undefined;
-  /** "frames": a picture of each shot. "sheet": all of them in one picture, `columns` wide. */
+  /** "frames": a picture of each shot. "sheet": many in one picture, laid out as `sheet` says. */
   readonly kind: "frames" | "sheet";
   readonly shots: readonly LookShot[];
-  readonly columns?: number;
+  /** How wide a cell is in pixels, and how many go in a row and in one picture. */
+  readonly sheet?: { readonly cell: number; readonly columns: number; readonly perPicture: number };
   /** As the settings say where it is not given. */
   readonly size: LookSize | undefined;
   /** Only this part of the picture, in world units, rendered at the size asked for. */
   readonly region?: Rect;
   /** Whether to measure the text of scenes, see `LookTexts`. */
   readonly texts: boolean;
+  /**
+   * What to watch out for, see `pictureIssues` of the core: how far text stays from the edges, in
+   * world units, and whether that counts as it is or only what is almost at the edge.
+   */
+  readonly check?: { readonly safe?: Insets; readonly strict?: boolean };
+  /** How things move from shot to shot: where elements are, and how much of the picture differs. */
+  readonly motion?: true;
 }
 
-/** The text of a scene, as the page of the scene lays it out: in its CSS pixels, from its top left. */
-export interface LookText {
-  readonly text: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
+/** Where an element of the page of a scene is on a frame, in its CSS pixels. */
+export interface LookBox extends Rect {
+  readonly name: string;
+  readonly opacity: number;
+  /** Which of the boxes before it the element is in. */
+  readonly within?: number;
+  readonly empty?: boolean;
 }
 
-/** The text that the scene of a clip shows on a frame. */
+/** The text that the scene of a clip shows on a frame, as its page lays it out, see `PageText`. */
 export interface LookTexts {
   /** The clip, by id. */
   readonly layer: string;
-  readonly texts: readonly LookText[];
+  readonly texts: readonly PageText[];
   /** It had more than it gave. */
-  readonly more?: true;
+  readonly more?: boolean;
+  /** Where its elements are, see `LookRequest.motion`. */
+  readonly boxes?: readonly LookBox[];
+}
+
+/** What the host saw at one moment. */
+export interface LookedMoment {
+  readonly texts: readonly LookTexts[];
+  /** The picture is one color or a smooth gradient, with nothing on it. */
+  readonly flat?: boolean;
+  /** Of `motion`: the share of the pixels that differ from the shot before, 0 to 1. */
+  readonly changed?: number;
+}
+
+/** Something code of a scene said while it ran for this call, with the moment it was at. */
+export interface RanProblem {
+  readonly problem: ProjectProblem;
+  /** On the timeline; nothing where it was before the first of the moments, as while loading. */
+  readonly seconds?: number;
 }
 
 /** Why a frame could not be rendered: the picture never has something missing in it. */
@@ -286,8 +327,6 @@ export interface LookedShot {
       readonly height: number;
     };
   };
-  /** The text of the scenes on it, see `LookRequest.texts`. */
-  readonly texts?: readonly LookTexts[];
 }
 
 export type LookAnswer =
@@ -298,8 +337,14 @@ export type LookAnswer =
       /** Of each picture, in pixels. */
       readonly width: number;
       readonly height: number;
-      /** One for each shot, or one for a sheet. */
+      /** The pictures: one for each shot, or one for each sheet of them. */
       readonly shots: readonly LookedShot[];
+      /** What was seen at each shot. */
+      readonly moments: readonly LookedMoment[];
+      /** What the code of the scenes said while they ran for this. */
+      readonly problems: readonly RanProblem[];
+      /** How many scenes ran for it. */
+      readonly ran: number;
     }
   | {
       readonly ok: false;
@@ -307,7 +352,55 @@ export type LookAnswer =
       readonly shot: number;
       readonly before?: true;
       readonly failure: LookFailure;
+      readonly problems?: readonly RanProblem[];
     };
+
+/** A scene to run in the background, see `RunRequest`: by one of its clips, at a few moments. */
+export interface SceneToRun {
+  readonly scene: string;
+  readonly timeline: string;
+  readonly clip: string;
+  /** On the timeline, in order. */
+  readonly moments: readonly number[];
+}
+
+/** What `aq_check_run` asks the host to run, which only an editor can. */
+export interface RunRequest {
+  readonly state: ProjectState;
+  readonly scenes: readonly SceneToRun[];
+  /** Sounds made by code, by id: they run as the editor makes them for their clips. */
+  readonly sounds: readonly string[];
+  /** After this many seconds what did not run yet stays that way. */
+  readonly within: number;
+  readonly check: NonNullable<LookRequest["check"]>;
+}
+
+/** Why a scene or a sound was not run, or not to its end. */
+export type NotRun =
+  /** There was no time left, and what the editor was doing instead, where it was not running. */
+  | { readonly reason: "time"; readonly busy?: "playing" | "exporting" | "hidden" }
+  | { readonly reason: "stopped" }
+  | { readonly reason: "failed"; readonly failure: LookFailure }
+  | { readonly reason: "sound-failed"; readonly message?: string };
+
+/** What came of running one of them. */
+export type RanObject = {
+  readonly kind: "scene" | "sound";
+  readonly id: string;
+  readonly problems: readonly RanProblem[];
+} & (
+  | { readonly ran: true; readonly moments: readonly LookedMoment[] }
+  | { readonly ran: false; readonly why: NotRun }
+);
+
+/**
+ * A problem a tool found by looking, for the one list of problems of the host, for as long as it
+ * holds: nobody works it out again when the project changes.
+ */
+export interface FoundProblem {
+  readonly problem: ProjectProblem;
+  readonly holds: (state: ProjectState) => boolean;
+}
 
 /** One result of a tool, as text for the model and data for the host. */
 export interface ToolResult {

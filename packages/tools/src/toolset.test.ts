@@ -48,10 +48,11 @@ import type { Tool } from "./types.ts";
  * with it, and took 75 721 (2026-11-26); 2026.22 added aq_agents_list, aq_send and aq_agents_notify,
  * for the other conversations of the project, and took 77 297 (2026-11-28); 2026.23 left out what the
  * format has no more, such as libraries, buses and beats, and what it keeps and nothing follows
- * yet, such as versions of clips, added note.add and note.answer, and took 77 464 (2026-12-23). It is a
- * ceiling, so that the list does not grow unnoticed.
+ * yet, such as versions of clips, added note.add and note.answer, gave aq_render_frames motion and
+ * safe, which says what it finds wrong, and gave aq_check_run run, as it runs the code, and took
+ * 78 809 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 77_550;
+const MOST_CHARACTERS = 78_900;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

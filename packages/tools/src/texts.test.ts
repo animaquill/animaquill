@@ -124,7 +124,7 @@ describe("the system prompt", () => {
     expect(systemPromptOf({ entry: "browser", texts: DIRECTIVE_TEXTS })).toBe(BROWSER_PROMPT);
     const prompt = systemPromptOf({ entry: "browser" });
     expect(prompt).toContain(
-      "Errors that scene and sound code throw show only in aq_check_run, and only for code the editor has run since it changed; the task is done when the code you changed has run without them, or when the user knows it has not run yet.",
+      "Errors that scene and sound code throw show in aq_render_frames and aq_check_run, which run it; the task is done when the code you changed has run without them, or when the user knows it has not run yet.",
     );
     expect(prompt).not.toContain("run it after you change code");
     const parts = BROWSER_PROMPT.split("\n\n");

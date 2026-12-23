@@ -281,6 +281,11 @@
   color: var(--aq-success);
 }
 
+.attention {
+  flex: none;
+  color: var(--aq-warning);
+}
+
 .grow {
   flex: 1;
   min-width: 0;
