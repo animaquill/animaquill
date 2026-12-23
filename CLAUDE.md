@@ -12,6 +12,7 @@ AI 为主、人工为辅的视频编辑器。没有后端、没有账号：项�
 
 - `pnpm dev` 开发页，`pnpm start` 构建并启动本机版。
 - `pnpm check` 类型、lint、格式、单元测试；`pnpm e2e` 浏览器测试。
+- 全部单元测试（不只 `core` 的）都带着 `packages/core/src/declared.setup.ts`：核对每个命令只报声明过的错误代码、返回合乎 `result`。测试因此失败时，改命令的声明或命令本身。
 - `pnpm vitest run <文件>` 单个测试；`pnpm test:perf` 量时间的测试（`*.perf.test.ts`，`check` 不跑，CI 跑）。
 - 浏览器测试跑在开发页的构建上。已经开着 `pnpm dev` 时用它，改了代码不用重新构建。
 - 出现 `Yjs was already imported`：依赖重新链接后 Vitest 留着旧路径，删掉 `node_modules/.vitest-cache`。

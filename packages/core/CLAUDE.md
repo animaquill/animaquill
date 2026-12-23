@@ -1,6 +1,6 @@
 # 文档模型和命令（core）
 
-不碰 DOM。测试都带着 `src/declared.setup.ts`。
+不碰 DOM。
 
 ## 命令
 
