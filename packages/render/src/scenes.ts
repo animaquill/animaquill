@@ -26,7 +26,18 @@ import {
   type TimeBase,
 } from "@animaquill/scene";
 import { comesUpAfter, showsAt } from "./cursor.ts";
-import { SCENE_CORNER, sceneKey, type FromCompositor, type FullPicture, type PlayBase, type SceneSetup, type SceneStatus, type ToCompositor, hungKey, isHung } from "./index.ts";
+import {
+  SCENE_CORNER,
+  sceneKey,
+  type FromCompositor,
+  type FullPicture,
+  type PlayBase,
+  type SceneSetup,
+  type SceneStatus,
+  type ToCompositor,
+  hungKey,
+  isHung,
+} from "./index.ts";
 import { StillFailed } from "./still.ts";
 import type { SceneNow } from "./health.ts";
 import type { FrameBudget } from "./frame-budget.ts";

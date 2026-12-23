@@ -331,6 +331,17 @@ export class ChatAttachments {
     return all;
   }
 
+  /**
+   * Why a draft cannot go anywhere yet, if so: a picture is still on its way, or is marked as not
+   * here. The words would go without it, and the draft is empty after that.
+   */
+  holdsBack(project: string, chat: string): "working" | "failed" | undefined {
+    const list = this.list(project, chat);
+    return (["working", "failed"] as const).find((state) =>
+      list.some((item) => item.state === state),
+    );
+  }
+
   /** Whether a picture is still being made. */
   busy(project: string, chat: string): boolean {
     return this.list(project, chat).some((item) => item.state === "working");

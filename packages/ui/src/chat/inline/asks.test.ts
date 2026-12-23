@@ -39,6 +39,8 @@ function setup() {
   const timers: { run: () => void; ms: number; off: boolean }[] = [];
   const gone = new Set<string>();
   let settingUp = false;
+  let pictures: "working" | "failed" | undefined;
+  const cleared: string[] = [];
   let hold: ChatHold | undefined;
   let project: string | undefined = "p";
   let talk: ConversationSnapshot = { entries: [], running: undefined, last: undefined };
@@ -54,7 +56,12 @@ function setup() {
       return project;
     },
     drafts,
-    attachments: { ready: () => [], clear: () => {}, restore: () => {} },
+    attachments: {
+      holdsBack: () => pictures,
+      ready: () => [],
+      clear: (_, draft) => void cleared.push(draft),
+      restore: () => {},
+    },
     ask: (text, _images, where) => {
       const ticket = `t${sent.length + 1}`;
       sent.push({ text, chat: where.chat });
@@ -95,6 +102,8 @@ function setup() {
     opened,
     gone,
     timers,
+    cleared,
+    pictures: (state: typeof pictures) => (pictures = state),
     settingUp: (on: boolean) => (settingUp = on),
     tell,
     state: (ticket: string, state: AskState) => {
@@ -445,6 +454,24 @@ describe("asking AI beside an object", () => {
     expect(asks.getSnapshot().box).toBeUndefined();
     expect(asks.draft(target("a"))).toBe("");
   });
+
+  it.each(["working", "failed"] as const)(
+    "goes nowhere while a picture is %s, and keeps all it has",
+    async (state) => {
+      const { asks, cleared, pictures, sent } = setup();
+      asks.open(target("a"), anchor);
+      asks.write(target("a"), "照这张图");
+      pictures(state);
+      expect(asks.take()).toBeUndefined();
+      expect(asks.send()).toBe(false);
+      await settle();
+      expect(asks.getSnapshot().box).toBeDefined();
+      expect(asks.draft(target("a"))).toBe("照这张图");
+      expect([cleared, sent]).toEqual([[], []]);
+      pictures(undefined);
+      expect(asks.take()?.message).toContain("照这张图");
+    },
+  );
 
   it("starts over with another project", () => {
     const { asks, close } = setup();

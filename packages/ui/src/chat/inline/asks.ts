@@ -79,6 +79,7 @@ export interface AskChat {
   readonly projectKey: string | undefined;
   readonly drafts: Pick<Drafts, "read" | "write" | "restore">;
   readonly attachments: {
+    holdsBack(project: string, chat: string): "working" | "failed" | undefined;
     ready(project: string, chat: string): readonly AttachedImage[];
     clear(project: string, chat: string): void;
     restore(project: string, chat: string, images: readonly AttachedImage[]): void;
@@ -250,13 +251,15 @@ export class InlineAsks {
 
   /**
    * What the box has, taken out of it, to go on with it in the chat: the message as it would go,
-   * and its pictures. The box closes.
+   * and its pictures. The box closes. Nothing goes while one of the pictures is not ready, as with
+   * `send`: it would be gone without a word.
    */
   take(): { readonly message: string; readonly images: readonly AttachedImage[] } | undefined {
     const { box } = this.#snapshot;
     const { chat } = this.#options;
     const project = chat.projectKey;
     if (!box || project === undefined) return undefined;
+    if (chat.attachments.holdsBack(project, draftOf(box.target))) return undefined;
     const message = messageOf(box.about, this.draft(box.target));
     const images = chat.attachments.ready(project, draftOf(box.target));
     this.#clearDraft(box.target);
@@ -301,6 +304,7 @@ export class InlineAsks {
     const { chat } = this.#options;
     const project = chat.projectKey;
     if (!box || project === undefined) return false;
+    if (chat.attachments.holdsBack(project, draftOf(box.target))) return false;
     const text = this.draft(box.target);
     const images = chat.attachments.ready(project, draftOf(box.target));
     if ((text.trim() === "" && images.length === 0) || this.isStranded) return false;

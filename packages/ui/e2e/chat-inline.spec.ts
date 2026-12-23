@@ -391,6 +391,56 @@ test("Ctrl+Enter goes on in the chat with what is written, and 加入聊天 puts
   expect(sent).toHaveLength(0);
 });
 
+test("going on in the chat waits for the pictures like sending does: none of them is lost on the way", async ({
+  page,
+}) => {
+  await pretend(page);
+  await openAskProject(page);
+  // The second one is read when the test says so, as a large photo on a slow machine.
+  await page.evaluate(() => {
+    const read = window.createImageBitmap.bind(window);
+    const goOn = new Promise((resolve) => window.addEventListener("go-on", resolve));
+    window.createImageBitmap = (async (from: ImageBitmapSource) => {
+      if (from instanceof File && from.name === "二.png") await goOn;
+      return read(from);
+    }) as typeof window.createImageBitmap;
+  });
+  const at = await middleOf(page, "海边");
+  await page.mouse.click(at.x, at.y);
+  await page.keyboard.press("Control+i");
+  await expect(askInput(page)).toBeFocused();
+  await page.keyboard.type("照这两张");
+  await askInput(page).evaluate(async (element) => {
+    const canvas = new OffscreenCanvas(16, 16);
+    canvas.getContext("2d")?.fillRect(0, 0, 8, 8);
+    const picture = await canvas.convertToBlob();
+    const data = new DataTransfer();
+    for (const name of ["一.png", "二.png"])
+      data.items.add(new File([picture], name, { type: "image/png" }));
+    const event = { clipboardData: data, bubbles: true, cancelable: true };
+    element.dispatchEvent(new ClipboardEvent("paste", event));
+  });
+  const statesIn = (root: ReturnType<typeof askBox>) => () =>
+    root
+      .getByTestId("chat-picture")
+      .evaluateAll((all) => all.map((each) => each.getAttribute("data-state")));
+  await expect.poll(statesIn(askBox(page))).toEqual(["ready", "working"]);
+  const why = askBox(page).getByRole("alert");
+  await askBox(page).getByRole("button", { name: "到聊天栏里接着写" }).click();
+  await expect(why).toHaveText("等图片存好再发");
+  await page.keyboard.press("Control+Enter");
+  await expect(askInput(page)).toContainText("照这两张");
+  await expect.poll(statesIn(askBox(page))).toEqual(["ready", "working"]);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("go-on")));
+  await expect.poll(statesIn(askBox(page))).toEqual(["ready", "ready"]);
+  await expect(why).toBeHidden();
+  await askBox(page).getByRole("button", { name: "到聊天栏里接着写" }).click();
+  await expect(askBox(page)).toBeHidden();
+  await expect(chatInput(page)).toContainText("照这两张");
+  await expect.poll(statesIn(chat(page))).toEqual(["ready", "ready"]);
+});
+
 test("a clip, an asset and a file dragged into the box of the chat become blocks, and the clip stays where it was", async ({
   page,
 }) => {

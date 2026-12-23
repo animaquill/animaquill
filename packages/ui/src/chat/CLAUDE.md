@@ -43,7 +43,7 @@
 ## 图片附件（`attachments.ts`）
 
 - 跟草稿按对话存在窗口记忆里，只存引用。图片按 SHA-256 存在 `Host.chatImages`（浏览器里是单独的数据库 `animaquill-chat-images`），消息里存 `AttachedImage`（引用加给 AI 的那行说明）。
-- 刚加的图在存好之前是 `working`，不让发；窗口记忆里先记下它的名字，存好之前页面没了或浏览器存不下，就标红说没存上（`unsaved`），不能悄悄少一张。
+- 刚加的图在存好之前是 `working`，不让发；窗口记忆里先记下它的名字，存好之前页面没了或浏览器存不下，就标红说没存上（`unsaved`），不能悄悄少一张。发送和“到聊天栏里接着写”都先问 `holdsBack`。
 - 截图用导出的渲染器（`Workbench.#shootFrame`），尺寸和压缩在 `shots.ts`。
 - 模型参数里说看不了图（`image === false`）时发送前挡下（`noPictures`），没说时照发。
 - 发送前再读一次草稿里的图，读不到就标红拦下（`ChatAttachments.verify`）。

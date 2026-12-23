@@ -60,6 +60,8 @@ export function AskBox(props: {
   );
   const pictures = useSyncExternalStore(chat.attachments.subscribe, readPictures);
   const [why, setWhy] = useState<string>();
+  /** People wanted to go on though a picture was not ready: why not shows until all of them are. */
+  const [pressed, setPressed] = useState(false);
   // What it is about may go while it is open, by hand or by AI.
   useProject(useSession().store);
   const stranded = asks.isStranded;
@@ -107,7 +109,9 @@ export function AskBox(props: {
   };
 
   const ready = pictures.filter((item) => item.state === "ready");
-  const working = pictures.some((item) => item.state === "working");
+  const held =
+    pictures.length > 0 && project !== undefined && chat.attachments.holdsBack(project, draft);
+  if (pressed && !held) setPressed(false);
   const empty = text.trim() === "" && ready.length === 0;
 
   // A press elsewhere closes it while it has nothing; with Shift or Ctrl people select more for it.
@@ -146,11 +150,20 @@ export function AskBox(props: {
   });
   const menu = completion.view;
 
+  /** Whether all pictures can go along; without one of them, the words go nowhere. */
+  const hasPictures = async (): Promise<boolean> => {
+    if (held) {
+      setPressed(true);
+      return false;
+    }
+    if (project === undefined || ready.length === 0) return true;
+    if (await chat.attachments.verify(project, draft)) return true;
+    setWhy(t("chat.pictures.lost"));
+    return false;
+  };
   const send = async () => {
-    if (working) return;
-    // One marked red is not here: the words would go without it.
-    if (pictures.some((item) => item.state === "failed")) {
-      setWhy(t("chat.pictures.warnFailed"));
+    if (held) {
+      setPressed(true);
       return;
     }
     if (empty) return;
@@ -163,30 +176,28 @@ export function AskBox(props: {
       setTried(true);
       return;
     }
-    if (project !== undefined && ready.length > 0) {
-      if (!(await chat.attachments.verify(project, draft))) {
-        setWhy(t("chat.pictures.lost"));
-        return;
-      }
-    }
+    if (!(await hasPictures())) return;
     leave();
     asks.send();
   };
-  const toChat = () => workbench.askInChat();
+  const toChat = async () => {
+    if (await hasPictures()) workbench.askInChat();
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (completion.onKeyDown(event)) return;
     if (event.key !== "Enter" || event.shiftKey) return;
     const mod = keybindings.platform === "mac" ? event.metaKey : event.ctrlKey;
     event.preventDefault();
     if (mod === withMod) void send();
-    else if (mod) toChat();
+    else if (mod) void toChat();
     // Enter is a new line where Ctrl+Enter sends.
     else document.execCommand("insertLineBreak");
   };
   const takeIn = (refs: readonly ChatRef[]) => asks.add(refs.map((ref) => ({ ref })));
   const drop = useRefDrop(takeIn);
   const clipsOver = useClipDrop(card, takeIn);
-  const problem = stranded && tried ? t("chat.inline.gone") : why;
+  const waits = pressed && held ? t(`chat.pictures.${HELD[held]}`) : undefined;
+  const problem = stranded && tried ? t("chat.inline.gone") : (waits ?? why);
 
   const talk = box.chat === undefined ? undefined : chat.conversationOf(box.chat);
   const running = (talk ?? snapshot.conversation)?.running === true;
@@ -298,7 +309,7 @@ export function AskBox(props: {
             className={styles.quiet}
             aria-label={t("chat.inline.toChat")}
             onPointerDown={(event) => event.preventDefault()}
-            onClick={toChat}
+            onClick={() => void toChat()}
           >
             <MessageSquareShare size={13} aria-hidden />
           </button>
@@ -399,4 +410,5 @@ export function AskBox(props: {
   );
 }
 
+const HELD = { working: "warnWorking", failed: "warnFailed" } as const;
 const NONE: readonly never[] = [];
