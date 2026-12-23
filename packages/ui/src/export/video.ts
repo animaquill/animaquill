@@ -375,7 +375,7 @@ class WriteFailed extends Error {
 }
 
 interface Range {
-  readonly id: "all" | "selection";
+  readonly id: "all" | "marks" | "selection";
   readonly from: number;
   readonly to: number;
 }
@@ -2404,18 +2404,31 @@ export class VideoExport {
     return formatTimecode(frame, model.rate);
   }
 
+  /**
+   * What can be exported of the timeline, the one suggested first: in to out where people marked
+   * them, and otherwise all of it. The selected clips are only there to choose: whatever was added
+   * or clicked last is selected. Nothing for an empty timeline.
+   */
   #ranges(): readonly Range[] {
-    const { model, selection } = this.#options.timeline.getSnapshot();
-    if (!model) return [];
+    const { timeline } = this.#options;
+    const { model, selection } = timeline.getSnapshot();
+    if (!model || model.duration === 0) return [];
+    const marked = timeline.hasMarks ? timeline.markedRange : undefined;
+    const marks = marked && {
+      id: "marks" as const,
+      from: toSeconds(marked.from),
+      to: toSeconds(marked.to),
+    };
     const all: Range = { id: "all", from: 0, to: model.duration };
     const boxes = [...selection].flatMap((id) => {
       const box = model.boxes.get(id);
       return box ? [box] : [];
     });
-    if (boxes.length === 0) return [all];
+    const first = marks ? [marks, all] : [all];
     const from = Math.min(...boxes.map(({ start }) => start));
-    const to = Math.max(...boxes.map(({ end }) => end));
-    return [all, { id: "selection", from, to }];
+    // A timeline of a fixed length can end before its last clip does.
+    const to = Math.min(Math.max(...boxes.map(({ end }) => end)), model.duration);
+    return from < to ? [...first, { id: "selection", from, to }] : first;
   }
 
   #fields(
@@ -2442,10 +2455,14 @@ export class VideoExport {
       {
         id: "range",
         label: t("export.video.range"),
-        value: ranges.at(-1)?.id ?? "all",
+        value: ranges[0]?.id ?? "all",
         options: ranges.map(({ id, from, to }) => ({
           id,
-          label: t(`export.video.ranges.${id}`, { from: at(from), to: at(to) }),
+          label: t(`export.video.ranges.${id}`, {
+            from: at(from),
+            to: at(to),
+            length: at(to - from),
+          }),
         })),
       },
       {

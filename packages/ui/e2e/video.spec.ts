@@ -508,10 +508,46 @@ test.describe("a video", () => {
       projectFolder(4, [movingSquare(1, "first"), { ...movingSquare(1, "second"), start: "2" }]),
     );
     await clickClip(page, 1);
-    await startExport(page, { 范围: "选中的片段（0:02/00 到 0:03/00）" });
+    await startExport(page, { 范围: "选中的片段，0:02/00 到 0:03/00，长 0:01/00" });
     await exported(page);
     const facts = await factsOf((await savedFile(page)) as Buffer);
     expect(facts.frames).toBe(30);
+  });
+
+  test("is all of the timeline unless in and out are marked, whatever is selected", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      projectFolder(4, [movingSquare(1, "first"), { ...movingSquare(1, "second"), start: "2" }]),
+    );
+    await clickClip(page, 1);
+    const range = dialog(page).getByLabel("范围");
+    const chosen = () =>
+      range.evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.textContent);
+    await chooseFrom(page, "导出视频…");
+    await expect(range).toBeVisible();
+    expect(await chosen()).toBe("整条时间轴，0:00/00 到 0:04/00，长 0:04/00");
+    await expect(range.getByRole("option")).toHaveText([
+      "整条时间轴，0:00/00 到 0:04/00，长 0:04/00",
+      "选中的片段，0:02/00 到 0:03/00，长 0:01/00",
+    ]);
+    await page.keyboard.press("Escape");
+
+    await goTo(page, "0:01/00");
+    await showTab(page, "timeline");
+    await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+    await page.keyboard.press("KeyI");
+    await goTo(page, "0:02/14");
+    await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+    await page.keyboard.press("KeyO");
+    await chooseFrom(page, "导出视频…");
+    await expect(range).toBeVisible();
+    expect(await chosen()).toBe("入点到出点，0:01/00 到 0:02/15，长 0:01/15");
+    await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+    await exported(page);
+    const facts = await factsOf((await savedFile(page)) as Buffer);
+    expect(facts.frames).toBe(45);
   });
 
   test("has all the pixels of the format whatever the preview draws at", async ({ page }) => {
@@ -917,7 +953,7 @@ test.describe("a video with a scene", () => {
     await expect(tab(page, "preview")).toBeVisible();
     // The timeline is longer than the clip, which is all there is to see.
     await clickClip(page, 0);
-    await startExport(page, { 范围: "选中的片段（0:00/00 到 0:02/00）" });
+    await startExport(page, { 范围: "选中的片段，0:00/00 到 0:02/00，长 0:02/00" });
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const facts = await factsOf(file);
@@ -1969,7 +2005,7 @@ test.describe("a scene that keeps its own state, after a crash", () => {
     );
     await openAnyway(page);
     await clickClip(page, 0);
-    await startExport(page, { 范围: "选中的片段（0:00/00 到 0:20/00）" });
+    await startExport(page, { 范围: "选中的片段，0:00/00 到 0:20/00，长 0:20/00" });
     await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(60);
     const address = page.url();
     const again = await page.context().newPage();
@@ -2043,7 +2079,7 @@ test.describe("cuts and encoders", () => {
     await showTab(page, "timeline");
     await clickClip(page, 0);
     await page.keyboard.press("Control+a");
-    await startExport(page);
+    await startExport(page, { 范围: "选中的片段，0:00/01 到 0:01/00，长 0:00/29" });
     await exported(page);
     const file = (await savedFile(page)) as Buffer;
     const facts = await factsOf(file);

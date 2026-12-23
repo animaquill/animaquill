@@ -135,8 +135,9 @@
       "formatOption": "{{name}}（{{width}}×{{height}}，{{fps}} 帧）",
       "range": "范围",
       "ranges": {
-        "all": "整条时间轴（{{from}} 到 {{to}}）",
-        "selection": "选中的片段（{{from}} 到 {{to}}）"
+        "all": "整条时间轴，{{from}} 到 {{to}}，长 {{length}}",
+        "marks": "入点到出点，{{from}} 到 {{to}}，长 {{length}}",
+        "selection": "选中的片段，{{from}} 到 {{to}}，长 {{length}}"
       },
       "quality": "码率",
       "qualities": {

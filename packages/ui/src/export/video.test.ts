@@ -8,7 +8,7 @@ import {
   type StillFailure,
 } from "@animaquill/render";
 import { SoundFailed } from "@animaquill/audio";
-import { createProject } from "@animaquill/schema";
+import { createProject, parseTime, type Rational } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PreviewStatus } from "../preview/status.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
@@ -331,6 +331,8 @@ function setup(
     frame: 0,
     model,
     getSnapshot: () => ({ selection, model }),
+    hasMarks: false,
+    markedRange: undefined as { readonly from: Rational; readonly to: Rational } | undefined,
     goTo: vi.fn(),
     selectOnly: vi.fn(),
   };
@@ -548,11 +550,37 @@ describe("exporting a video", () => {
     const context = setup({}, 4);
     context.selection.add("c");
     const running = context.videos.start();
-    const form = await answer(context);
+    const form = await answer(context, { range: "selection" });
     await running;
     expect(form.fields[1]?.options.map(({ id }) => id)).toEqual(["all", "selection"]);
-    expect(form.fields[1]?.value).toBe("selection");
+    // What happens to be selected is never what is exported unasked.
+    expect(form.fields[1]?.value).toBe("all");
     expect(context.compositor.frames).toHaveLength(120);
+  });
+
+  it("suggests in to out where people marked them", async () => {
+    const context = setup({}, 4);
+    context.selection.add("c");
+    context.timeline.hasMarks = true;
+    context.timeline.markedRange = { from: parseTime("1"), to: parseTime("2.5") };
+    const running = context.videos.start();
+    const form = await answer(context);
+    await running;
+    expect(form.fields[1]?.options.map(({ id }) => id)).toEqual(["marks", "all", "selection"]);
+    expect(form.fields[1]?.value).toBe("marks");
+    expect(form.fields[1]?.options[0]?.label).toContain(
+      '"from":"0:01/00","to":"0:02/15","length":"0:01/15"',
+    );
+    expect(context.compositor.frames).toHaveLength(45);
+  });
+
+  it("says that an empty timeline is, and asks nothing", async () => {
+    const context = setup();
+    context.timeline.model.duration = 0;
+    const running = context.videos.start();
+    expect((await notice(context)).message).toBe("export.emptyTimeline");
+    await running;
+    expect(context.chooseFile).not.toHaveBeenCalled();
   });
 
   it("draws what is saved when it started, whatever happens to the project meanwhile", async () => {
