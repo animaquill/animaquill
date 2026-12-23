@@ -158,7 +158,7 @@ test("the other formats come in too, and a collection of fonts says what to do",
     .toEqual(["Noto Sans SC", "测试方块", "blocks"]);
   await openPicker(page);
   await bringIn(page, `${BLOCKS}.ttc`);
-  await expect(page.getByText("这是字体合集，请导入单个字体文件")).toBeVisible();
+  await expect(page.getByText("是字体合集，浏览器读不了")).toBeVisible();
   expect(await fonts(page)).toHaveLength(3);
 });
 
