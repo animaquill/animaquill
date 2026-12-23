@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import styles from "./input.module.css";
@@ -29,6 +30,21 @@ export function picturesWhy(states: {
 export const holdsBack = (why: PicturesWhy | undefined): boolean =>
   why === "blind" || why === "working" || why === "failed";
 
+/** The same in words. */
+export function picturesWhyText(t: TFunction, why: PicturesWhy, model: string): string {
+  const named = { model, interpolation: { escapeValue: false } };
+  switch (why) {
+    case "blind":
+      return t("chat.pictures.warnBlind", named);
+    case "unsure":
+      return t("chat.pictures.warnUnsure", named);
+    case "working":
+      return t("chat.pictures.warnWorking");
+    case "failed":
+      return t("chat.pictures.warnFailed");
+  }
+}
+
 /**
  * A small triangle at the end of the row of pictures, in place of lines of words over the box: it
  * says why on pointing at it, and opens to what can be done — another model that takes pictures, or
@@ -46,19 +62,9 @@ export function PicturesWarn(props: {
   const { wrapRef, buttonRef, ...menu } = useBoxMenu();
   const shaking = useNudged(props.nudge);
   const { why } = props;
-  const said =
-    why === "blind"
-      ? t("chat.pictures.warnBlind", { model: props.model, interpolation: { escapeValue: false } })
-      : why === "unsure"
-        ? t("chat.pictures.warnUnsure", {
-            model: props.model,
-            interpolation: { escapeValue: false },
-          })
-        : why === "working"
-          ? t("chat.pictures.warnWorking")
-          : t("chat.pictures.warnFailed");
+  const said = picturesWhyText(t, why, props.model);
   return (
-    <div className={styles.menuWrap} ref={wrapRef}>
+    <div className={styles.warnWrap} ref={wrapRef}>
       <button
         type="button"
         ref={buttonRef}

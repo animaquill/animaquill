@@ -866,6 +866,64 @@ test("pictures dropped anywhere on the chat; a lost one holds the message; forma
   expect(sent).toHaveLength(1);
 });
 
+test("pictures not kept yet when the page reloads say so, and nothing goes without them", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const sent = await pretend(page);
+  await setUp(page);
+  await showTab(page, "chat");
+  // The second one takes forever to read, as a large photo on a slow machine.
+  await page.evaluate(() => {
+    const read = window.createImageBitmap.bind(window);
+    window.createImageBitmap = ((from: ImageBitmapSource) =>
+      from instanceof File && from.name === "二.png"
+        ? new Promise<ImageBitmap>(() => {})
+        : read(from)) as typeof window.createImageBitmap;
+  });
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4z8BAEmIY1TCqYfhqAACQ+f8B8u7oVwAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const chooser = page.waitForEvent("filechooser");
+  await chat(page).getByTestId("chat-plus").click();
+  await chat(page).getByTestId("chat-plus-picture").click();
+  await (
+    await chooser
+  ).setFiles(
+    ["一.png", "二.png", "三.png"].map((name) => ({ name, mimeType: "image/png", buffer: png })),
+  );
+  const picture = chat(page).getByTestId("chat-picture");
+  const states = () =>
+    picture.evaluateAll((all) => all.map((each) => each.getAttribute("data-state")));
+  await expect.poll(states).toEqual(["ready", "working", "working"]);
+  const warn = chat(page).getByTestId("chat-pictures-warn");
+  await expect(warn).toHaveAttribute("data-why", "working");
+  await box(page).fill("看看这几张");
+  const button = chat(page).getByTestId("chat-send");
+  await expect(button).toHaveAccessibleName("发送：等图片存好再发");
+  await expect(button).toHaveAttribute("data-held", "");
+  await box(page).press("Enter");
+  expect(sent).toHaveLength(0);
+
+  await page.reload();
+  await showTab(page, "chat");
+  await expect.poll(states).toEqual(["ready", "failed", "failed"]);
+  await expect(chat(page).getByTestId("chat-picture-info").nth(1)).toHaveText(
+    "“二.png”没存上，去掉它重新加",
+  );
+  await expect(warn).toHaveAttribute("data-why", "failed");
+  await box(page).press("Enter");
+  expect(sent).toHaveLength(0);
+  await warn.click();
+  await chat(page).getByRole("menuitem", { name: "去掉标红的图片" }).click();
+  await expect.poll(states).toEqual(["ready"]);
+  await expect(button).not.toHaveAttribute("data-held");
+  await box(page).press("Enter");
+  await expect(chat(page).getByTestId("chat-answer")).toHaveText("好的。");
+  expect(sent).toHaveLength(1);
+});
+
 test('"+" is one menu at every width, from the mouse and from the keyboard', async ({ page }) => {
   test.setTimeout(60_000);
   await pretend(page);

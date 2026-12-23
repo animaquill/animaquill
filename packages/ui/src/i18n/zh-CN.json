@@ -4975,6 +4975,7 @@
     "pictures": {
       "frame": "画面",
       "working": "正在渲染…",
+      "saving": "正在存…",
       "cancel": "取消",
       "remove": "去掉",
       "failed": "没截到画面，再试一次，或者看看预览里有没有报错。",
@@ -4987,6 +4988,7 @@
       "view": "看大图",
       "close": "关闭",
       "missing": "图片不在这台设备上",
+      "unsaved": "“{{label}}”没存上，去掉它重新加",
       "count": "{{count}} 张图",
       "lost": "有图片不在这台设备上了（浏览器的存储可能被清理过），去掉标红的图片再发。",
       "unreadable": "这种图片格式读不了，可以先转成 PNG 或 JPEG。",
@@ -4995,7 +4997,7 @@
       "warn": "图片发不出去",
       "warnBlind": "{{model}} 看不了图",
       "warnUnsure": "不确定 {{model}} 能不能看图，发出去由服务决定",
-      "warnWorking": "等画面渲染完再发",
+      "warnWorking": "等图片存好再发",
       "warnFailed": "有图片没准备好，去掉标红的再发",
       "removeAll": "去掉图片",
       "removeFailedOnes": "去掉标红的图片"

@@ -26,6 +26,8 @@ export function SendButton(props: {
   readonly onSend: () => void;
   readonly onStop: () => void;
   readonly onEmpty: () => void;
+  /** Why nothing would go now, as while a picture is not kept yet: faint, and pressing it shows what. */
+  readonly held?: string | undefined;
   /** The keys that send, for its tip. */
   readonly keys: string;
 }) {
@@ -40,13 +42,15 @@ export function SendButton(props: {
           ? t("chat.compose.decline")
           : t("chat.send");
   // Nothing to send: still a button (it puts the caret in the box), and those who listen hear why.
-  const said = state === "empty" ? t("chat.compose.sendEmpty") : label;
+  const held = state === "ready" || state === "queue" ? props.held : undefined;
+  const said = state === "empty" ? t("chat.compose.sendEmpty") : held ? `${label}：${held}` : label;
   return (
     <Tip name={label} usage="" shortcut={state === "stop" ? "Esc" : props.keys}>
       <button
         type="button"
         className={styles.send}
         data-state={state}
+        data-held={held ? "" : undefined}
         data-testid="chat-send"
         aria-label={said}
         // The box keeps its caret and what is selected in it.

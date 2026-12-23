@@ -33,6 +33,8 @@ export type Attachment =
       readonly id: string;
       readonly state: "working";
       readonly label: string;
+      /** A file people added, that is not kept in this browser yet; else a frame being rendered. */
+      readonly saving?: true;
       readonly cancel: () => void;
     }
   | { readonly id: string; readonly state: "ready"; readonly picture: DraftPicture }
@@ -40,8 +42,11 @@ export type Attachment =
       readonly id: string;
       readonly state: "failed";
       readonly label: string;
-      /** The frame did not render, or the picture is not here any more. */
-      readonly why: "render" | "missing";
+      /**
+       * The frame did not render, the picture is not here any more, or it was never kept: the page
+       * went before that, or the browser had no room.
+       */
+      readonly why: "render" | "missing" | "unsaved";
     };
 
 /** A frame to make a picture of, as the editor renders it. */
@@ -72,25 +77,31 @@ const isFrame = (value: unknown): value is FrameOf => {
   );
 };
 
-function readKept(text: string | undefined): readonly DraftPicture[] {
+/** One that was on its way when the page went: only its name is there. */
+interface Unsaved {
+  readonly id: string;
+  readonly label: string;
+  readonly unsaved: true;
+}
+
+const readyOf = (picture: DraftPicture): Attachment => ({
+  id: picture.id,
+  state: "ready",
+  picture,
+});
+
+function readKept(text: string | undefined): readonly Attachment[] {
   if (!text) return [];
   try {
     const value = JSON.parse(text) as unknown;
     if (!Array.isArray(value)) return [];
-    return value.flatMap((item: Partial<DraftPicture>) =>
-      typeof item?.id === "string" &&
-      typeof item.label === "string" &&
-      typeof item.ref?.image === "string"
-        ? [
-            {
-              id: item.id,
-              ref: item.ref,
-              label: item.label,
-              ...(isFrame(item.frame) && { frame: item.frame }),
-            },
-          ]
-        : [],
-    );
+    return value.flatMap((item: Partial<DraftPicture & Unsaved> | null): Attachment[] => {
+      if (typeof item?.id !== "string" || typeof item.label !== "string") return [];
+      const { id, label, ref, frame } = item;
+      if (item.unsaved === true) return [{ id, state: "failed", label, why: "unsaved" }];
+      if (typeof ref?.image !== "string") return [];
+      return [readyOf({ id, ref, label, ...(isFrame(frame) && { frame }) })];
+    });
   } catch {
     return [];
   }
@@ -123,11 +134,7 @@ export class ChatAttachments {
     const key = keyOf(project, chat);
     const known = this.#lists.get(key);
     if (known) return known;
-    const kept = readKept(this.#options.memory?.read(key)).map((picture): Attachment => ({
-      id: picture.id,
-      state: "ready",
-      picture,
-    }));
+    const kept = readKept(this.#options.memory?.read(key));
     this.#lists.set(key, kept);
     return kept;
   }
@@ -149,8 +156,13 @@ export class ChatAttachments {
   #set(project: string, chat: string, list: readonly Attachment[]): void {
     const key = keyOf(project, chat);
     this.#lists.set(key, list);
-    const ready = list.flatMap((item) => (item.state === "ready" ? [item.picture] : []));
-    this.#options.memory?.write(key, ready.length > 0 ? JSON.stringify(ready) : "");
+    // One that is not kept yet is said to be there too: after a reload its place says it is gone.
+    const kept = list.flatMap((item): (DraftPicture | Unsaved)[] => {
+      if (item.state === "ready") return [item.picture];
+      const isUnsaved = item.state === "working" || item.why === "unsaved";
+      return isUnsaved ? [{ id: item.id, label: item.label, unsaved: true }] : [];
+    });
+    this.#options.memory?.write(key, kept.length > 0 ? JSON.stringify(kept) : "");
     this.#emitter.emit();
   }
 
@@ -217,26 +229,49 @@ export class ChatAttachments {
     }
   }
 
-  /** Adds pictures people pasted, dropped or chose: each made to fit what models take. */
+  /**
+   * Adds pictures people pasted, dropped or chose: each made to fit what models take. All of them
+   * show right away, as on their way, until this browser keeps them.
+   */
   async add(
     project: string,
     chat: string,
     files: readonly File[],
   ): Promise<AttachRefusal | undefined> {
-    let refused: AttachRefusal | undefined;
-    for (const file of files) {
-      if (!file.type.startsWith("image/")) {
-        refused = "notPicture";
+    const pictures = files.filter((file) => file.type.startsWith("image/"));
+    const list = this.list(project, chat);
+    const room = Math.max(MOST_PICTURES - list.length, 0);
+    let refused: AttachRefusal | undefined =
+      pictures.length > room ? "full" : pictures.length < files.length ? "notPicture" : undefined;
+    const added = pictures
+      .slice(0, room)
+      .map((file) => ({ id: newId(), file, label: file.name || "image" }));
+    if (added.length === 0) return refused;
+    this.#set(project, chat, [
+      ...list,
+      ...added.map(({ id, label }): Attachment => ({
+        id,
+        state: "working",
+        label,
+        saving: true,
+        cancel: () => {},
+      })),
+    ]);
+    // One at a time: a large photo takes a lot of memory while it is made smaller.
+    for (const { id, file, label } of added) {
+      // Taken out again before its turn came.
+      if (!this.list(project, chat).some((item) => item.id === id)) continue;
+      let image: ImageBitmap;
+      try {
+        image = await createImageBitmap(file);
+      } catch (error) {
+        console.warn("A picture could not be read", error);
+        this.#change(project, chat, id, undefined);
+        // An image the browser cannot read, such as HEIC.
+        refused = "unreadable";
         continue;
       }
-      if (this.#full(project, chat)) return "full";
-      const id = newId();
-      this.#set(project, chat, [
-        ...this.list(project, chat),
-        { id, state: "working", label: file.name, cancel: () => {} },
-      ]);
       try {
-        const image = await createImageBitmap(file);
         // A picture with transparency stays PNG where it fits, else goes on white.
         const made = await shotOf(
           image,
@@ -244,18 +279,13 @@ export class ChatAttachments {
           Math.min(this.#options.maxBytes(), ADDED_MOST_BYTES),
           true,
         );
-        image.close();
         const ref = await this.#images.save(made.blob, made);
-        this.#change(project, chat, id, {
-          id,
-          state: "ready",
-          picture: { id, ref, label: file.name || "image" },
-        });
+        this.#change(project, chat, id, readyOf({ id, ref, label }));
       } catch (error) {
-        console.warn("A picture could not be read", error);
-        this.#change(project, chat, id, undefined);
-        // An image the browser cannot read, such as HEIC.
-        refused = "unreadable";
+        console.warn("A picture could not be kept", error);
+        this.#change(project, chat, id, { id, state: "failed", label, why: "unsaved" });
+      } finally {
+        image.close();
       }
     }
     return refused;

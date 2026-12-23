@@ -572,6 +572,8 @@
 
 /* The pictures that go with the next message, at the top of the input box, 44 high. */
 .pictures {
+  /* Where the menu of the triangle at its end goes: the row wraps, so that can be anywhere. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -607,6 +609,7 @@
 }
 
 .picture[data-state="failed"] .pictureThumb {
+  color: var(--aq-on-picture);
   border: 2px solid var(--aq-danger);
 }
 

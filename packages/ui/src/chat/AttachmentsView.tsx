@@ -1,4 +1,4 @@
-import { Loader2, X } from "lucide-react";
+import { ImageOff, Loader2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -89,9 +89,9 @@ function Picture(props: {
         interpolation: { escapeValue: false },
       })
     : item.state === "working"
-      ? t("chat.pictures.working")
-      : item.state === "failed" && item.why === "missing"
-        ? t("chat.pictures.missing")
+      ? t(item.saving ? "chat.pictures.saving" : "chat.pictures.working")
+      : item.state === "failed" && item.why !== "render"
+        ? t(`chat.pictures.${item.why}`, { label, interpolation: { escapeValue: false } })
         : t("chat.pictures.failed");
   const said =
     props.blind !== undefined && item.state === "ready"
@@ -119,6 +119,8 @@ function Picture(props: {
           <img src={url} alt={label} />
         ) : item.state === "working" ? (
           <Loader2 size={16} className={styles.spin} aria-hidden />
+        ) : item.state === "failed" ? (
+          <ImageOff size={16} aria-hidden />
         ) : null}
         {item.state === "ready" && item.picture.frame && (
           <span className={styles.pictureTime}>{item.picture.frame.timecode}</span>

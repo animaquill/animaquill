@@ -147,7 +147,13 @@ export function AskBox(props: {
   const menu = completion.view;
 
   const send = async () => {
-    if (empty || working) return;
+    if (working) return;
+    // One marked red is not here: the words would go without it.
+    if (pictures.some((item) => item.state === "failed")) {
+      setWhy(t("chat.pictures.warnFailed"));
+      return;
+    }
+    if (empty) return;
     const typed = commandOf(text);
     if (typed && COMMANDS.includes(typed.command.id)) {
       run(typed.command.id, typed.rest);

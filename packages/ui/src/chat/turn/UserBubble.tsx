@@ -338,6 +338,11 @@ function UserEditor(props: {
   const blocked = empty || busy || working || checking;
   const send = async (undoFirst: boolean) => {
     if (blocked) return;
+    // One marked red is not here: the words would go without it.
+    if (pictures.some((item) => item.state === "failed")) {
+      setHeld(t("chat.pictures.warnFailed"));
+      return;
+    }
     setChecking(true);
     try {
       // A picture the browser lost since: it says so, and nothing goes.

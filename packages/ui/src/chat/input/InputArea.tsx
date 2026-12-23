@@ -28,7 +28,7 @@ import { SinceTag } from "./SinceTag.tsx";
 import { Completion } from "./Completion.tsx";
 import { HoldStrip } from "./HoldStrip.tsx";
 import styles from "./input.module.css";
-import { holdsBack, picturesWhy, PicturesWarn } from "./PicturesWarn.tsx";
+import { holdsBack, picturesWhy, PicturesWarn, picturesWhyText } from "./PicturesWarn.tsx";
 import { PlusMenu, type PlusItem, type PlusMenuHandle } from "./PlusMenu.tsx";
 import { QueueList } from "./QueueList.tsx";
 import { SendButton, sendStateOf } from "./SendButton.tsx";
@@ -227,7 +227,7 @@ export const InputArea = forwardRef<
     [openModels],
   );
 
-  const hasSomething = text.trim() !== "" || ready.length > 0;
+  const hasSomething = text.trim() !== "" || pictures.length > 0;
   // A change waits for people: what they write does not allow it and goes to AI with it. Only
   // words go; pictures stay in the card for later.
   const { approvals, saved } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
@@ -256,11 +256,12 @@ export const InputArea = forwardRef<
       return;
     }
     setKept(false);
-    if (project === undefined || id === undefined || !hasSomething) return;
+    if (project === undefined || id === undefined) return;
     if (holdsBack(why)) {
       setNudge((count) => count + 1);
       return;
     }
+    if (!hasSomething) return;
     if (shown.hold) setNudge((count) => count + 1);
     const images = chat.attachments.ready(project, id);
     // A picture the browser lost since it was added goes nowhere: it says so, and nothing goes.
@@ -576,6 +577,9 @@ export const InputArea = forwardRef<
           />
           <SendButton
             state={sendStateOf(running, declining ? text.trim() !== "" : hasSomething, declining)}
+            held={
+              why !== undefined && holdsBack(why) ? picturesWhyText(t, why, modelName) : undefined
+            }
             keys={sendKeys}
             onSend={() => void send()}
             onStop={() => chat.stop()}

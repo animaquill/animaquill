@@ -141,9 +141,11 @@
   background: var(--aq-ai-fill-hover);
 }
 
-/* Nothing to send: faint, and still a button: it puts the caret in the box. */
+/* Nothing to send, or nothing that can go yet: faint, and still a button: it puts the caret in the box. */
 .area .send[data-state="empty"],
-.area .send[data-state="empty"]:hover {
+.area .send[data-state="empty"]:hover,
+.area .send[data-held],
+.area .send[data-held]:hover {
   color: var(--aq-text-muted);
   background: var(--aq-bg-hover);
   box-shadow: none;
@@ -235,6 +237,11 @@
 /* The menus of the card's buttons: up from them. */
 .menuWrap {
   position: relative;
+  flex: none;
+}
+
+/* Its menu goes by the row of pictures, over it and to its right end. */
+.warnWrap {
   flex: none;
 }
 
