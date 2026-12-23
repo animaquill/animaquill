@@ -1,10 +1,11 @@
 import { ProjectStore, orderedTracks } from "@animaquill/core";
-import { createProject, type PropertySpec } from "@animaquill/schema";
+import { createProject, type PropertySpec, type PropertyValue } from "@animaquill/schema";
 import { describe, expect, it, vi } from "vitest";
 import { Emitter } from "../workbench/emitter.ts";
 import { buildModel, type TimelineModel } from "../timeline/model.ts";
 import { inspectSelection } from "./inspect.ts";
 import { PropertyRows } from "./rows.ts";
+import type { PreviewedValues } from "./trial.ts";
 
 function setup() {
   const format = { id: "f", name: "画幅", width: 1920, height: 1080, fps: "30" };
@@ -31,6 +32,8 @@ function setup() {
   const project = new Emitter();
   const tried = new Emitter();
   const trialSnapshot = { comparing: false };
+  const picture = new Emitter();
+  let onPicture: PreviewedValues = new Map();
   let frame = 0;
   let model: TimelineModel = buildModel("main", main(), "30");
   store.subscribe(() => {
@@ -54,6 +57,7 @@ function setup() {
       getSnapshot: () => trialSnapshot,
       subscribe: tried.subscribe,
     },
+    onPicture: { get: () => onPicture, subscribe: picture.subscribe },
     state: () => store.getState(),
   });
   const selected = inspectSelection(model, new Set(["c"]));
@@ -65,7 +69,13 @@ function setup() {
     frame = to;
     view.emit();
   };
-  return { store, rows, spec, go, view };
+  /** Moves something on the picture, or lets go of it with nothing. */
+  const move = (values: Record<string, PropertyValue>) => {
+    const held = Object.entries(values);
+    onPicture = new Map(held.length > 0 ? [["c", new Map(held)]] : []);
+    picture.emit();
+  };
+  return { store, rows, spec, go, view, move };
 }
 
 describe("rows of the properties tab", () => {
@@ -81,6 +91,58 @@ describe("rows of the properties tab", () => {
     expect(rows.signatureOf("c", x)).not.toBe(atX);
     expect(rows.signatureOf("c", y)).toBe(atY);
     expect(rows.inspect("c", x)?.row.value).toBe(10);
+  });
+
+  it("go along with what is moved on the picture, and look at nothing else again", () => {
+    const { rows, spec, go, move, store } = setup();
+    const [x, y] = [spec("transform.x"), spec("transform.y")] as [PropertySpec, PropertySpec];
+    const [width, height] = [spec("transform.width"), spec("transform.height")] as [
+      PropertySpec,
+      PropertySpec,
+    ];
+    go(45);
+    const [before, atY] = [rows.inspect("c", x), rows.signatureOf("c", y)];
+    let heard = 0;
+    const stop = rows.subscribe(() => (heard += 1));
+    const keys = [
+      { time: "0", value: 0 },
+      { time: "0.5", value: 90 },
+      { time: "1", value: 30 },
+    ];
+    move({ "transform.x": { keys } });
+    expect(heard).toBe(1);
+    expect(rows.inspect("c", x)?.row).toMatchObject({ value: 90, keyTime: "0.5", tried: false });
+    expect(rows.signatureOf("c", y)).toBe(atY);
+    // Somebody changes something else of the clip in the meantime.
+    const edit = { owner: { clip: "c" }, path: "transform.y", op: "set", value: 7 };
+    store.execute({ type: "property.edit", params: { timeline: "main", edits: [edit] } });
+    expect(rows.inspect("c", x)?.row.value).toBe(90);
+    expect(rows.inspect("c", y)?.row.value).toBe(7);
+    // What nothing of this changes stays looked up.
+    const [still, opacity] = [rows.inspect("c", y), spec("opacity") as PropertySpec];
+    const clear = rows.inspect("c", opacity);
+    move({ "transform.x": 5 });
+    expect(rows.inspect("c", x)?.row.value).toBe(5);
+    expect(rows.inspect("c", y)).toBe(still);
+    expect(rows.inspect("c", opacity)).toBe(clear);
+    // A side without a size goes by the other one.
+    const side = rows.inspect("c", height)?.row.value;
+    move({ "transform.width": 100 });
+    expect(rows.inspect("c", width)?.row.value).toBe(100);
+    expect(rows.inspect("c", height)?.row.value).not.toBe(side);
+    move({});
+    expect(rows.inspect("c", x)).toEqual(before);
+    stop();
+  });
+
+  it("say that a folded group has keys once a move on the picture gives it some", () => {
+    const { rows, spec, move } = setup();
+    const specs = [spec("transform.y") as PropertySpec];
+    expect(rows.keyed("c", specs)).toBe(false);
+    move({ "transform.y": { keys: [{ time: "0", value: 1 }] } });
+    expect(rows.keyed("c", specs)).toBe(true);
+    move({});
+    expect(rows.keyed("c", specs)).toBe(false);
   });
 
   it("hear of the playhead, the project and what is tried", () => {

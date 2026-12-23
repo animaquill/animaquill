@@ -75,6 +75,7 @@
 - 从界面加的效果带看得见的初值（`timeline/effect-place.ts` 的 `STARTING_VALUES`）。`effect.add` 不带值时仍是格式的默认、不改变画面，AI 用的是这个。
 - 抓画面中间拖是移动：锚点平时让开指针，按住 Alt 或键盘焦点在锚点那一行时才抓得到（`overlay/pick.ts` 的 `anchors`）。
 - 用键挪画面上的东西是 `overlay/nudge.ts` 的 `PositionNudge`：和拖动一样先只是预览，停一秒写成一步；别的按键、点击、离开项目和页面之前都先 `finish`，否则撤销会退错一步。
+- 在画面上拖和用键挪的时候，属性和关键帧里的数字跟着走：都读 `PropertyWriter.getOnPicture()`（就是预览用的那份，`preview(edits, "picture")` 放进去的），不另算。面板里的控件自己拖的不进这一份，它们从拖之前的值算起，读到自己的预览会越加越多。`PropertyRows` 只重看被拖的那几个和跟着它们变的，别的留着。
 - AI 改过的小点按行给（`app/AiDot.tsx` 的 `AiChangeDot` 收一行的 `cells`）：两个数一行时一个点，气泡里两个都写、一起撤。别给每个数各放一个，会叠在一起。
 
 ## 场景模板（`src/templates`）

@@ -111,9 +111,9 @@ test("dragging the picture moves its clip, as one step to undo", async ({ page }
   const anchor = await middleOf(handle(page, "锚点"));
   const from = { x: anchor.x + 60, y: anchor.y + 40 };
   await dragAlong(page, from, { x: from.x + 100, y: from.y + 50 });
-  // On the way the picture moves along, and nothing is written yet.
+  // On the way the picture moves along, and so do the numbers of it.
   await expectColor(page, 420 + 100 * per - 10, 540, BLACK, 4);
-  await expect(field(page, "位置 X")).toHaveValue("0");
+  await expectNear(page, "位置 X", 100 * per);
   await page.mouse.up();
   await expectNear(page, "位置 X", 100 * per);
   await expectNear(page, "位置 Y", 50 * per);
@@ -172,9 +172,9 @@ test("Shift keeps a move to one direction, and Escape takes a drag back", async 
   await expect.poll(() => valueOf(page, "位置 X")).toBeGreaterThan(100);
   await expect(field(page, "位置 Y")).toHaveValue("0");
 
-  // Only the picture follows a drag. The properties tab gets what is written in the end.
   await dragAlong(page, from, { x: from.x - 80, y: from.y - 200 });
   await expectColor(page, 1200, 900, BLACK, 4);
+  await expect.poll(() => valueOf(page, "位置 Y")).toBeLessThan(-100);
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expectColor(page, 1200, 900, [...RED], 4);

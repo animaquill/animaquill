@@ -50,7 +50,12 @@ import {
   type Value,
 } from "@animaquill/schema";
 import type { TFunction } from "i18next";
-import { inspectProperty, keyEdit, type InspectedProperty } from "../properties/inspect.ts";
+import {
+  inspectProperty,
+  keyEdit,
+  lookWith,
+  type InspectedProperty,
+} from "../properties/inspect.ts";
 import { clipName, groupOf, nameOf, optionNameOf, partNameOf } from "../properties/names.ts";
 import { effectName } from "../resources/effects.ts";
 import { ClipDescriptions, SceneRegistrations } from "../properties/registrations.ts";
@@ -203,7 +208,7 @@ interface Inspected {
   readonly state: ProjectState | undefined;
   readonly frame: number;
   readonly changes: unknown;
-  readonly rows: Map<string, { box: ClipBox; inspected: InspectedProperty }>;
+  readonly rows: Map<string, { box: ClipBox; held: unknown; inspected: InspectedProperty }>;
 }
 
 const RANGES: readonly ListRange[] = ["here", "all", "keyed"];
@@ -739,9 +744,13 @@ export class KeyframeEditor {
     const { rows } = this.#inspected;
     const id = `${box.id} ${spec.path}`;
     const known = rows.get(id);
-    if (known?.box === box) return known.inspected;
-    const inspected = inspectProperty(state, model, box, spec, frame, { look, comparing });
-    rows.set(id, { box, inspected });
+    // What people move on the picture reads as it is there, and only that is looked at again.
+    const onPicture = this.#writer.getOnPicture();
+    const held = onPicture.get(box.id)?.has(spec.path) ? onPicture : undefined;
+    if (known?.box === box && known.held === held) return known.inspected;
+    const view = { look: held ? lookWith(look, held) : look, comparing };
+    const inspected = inspectProperty(state, model, box, spec, frame, view);
+    rows.set(id, { box, held, inspected });
     return inspected;
   }
 

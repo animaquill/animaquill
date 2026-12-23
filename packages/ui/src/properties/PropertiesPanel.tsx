@@ -491,7 +491,7 @@ function Message({ text }: { text: string }) {
 }
 
 export function PropertiesPanel() {
-  const { timeline, trials, keyframes, registrations, library, textBoxes, nudge, properties } =
+  const { timeline, trials, keyframes, registrations, library, textBoxes, properties } =
     useWorkbench();
   const { t } = useTranslation();
   const { store } = useSession();
@@ -524,22 +524,12 @@ export function PropertiesPanel() {
     };
     return new PropertyRows({
       timeline: shown,
-      trials: {
-        get look() {
-          return nudge.lookOf(trials.look);
-        },
-        getSnapshot: trials.getSnapshot,
-        subscribe: (listener) => {
-          const stops = [trials.subscribe(listener), properties.subscribe(listener)];
-          return () => {
-            for (const stop of stops) stop();
-          };
-        },
-      },
+      trials,
+      onPicture: { get: properties.getOnPicture, subscribe: properties.subscribe },
       state: () => store?.getState(),
       textSizes: textBoxes,
     });
-  }, [timeline, trials, nudge, properties, store, textBoxes]);
+  }, [timeline, trials, properties, store, textBoxes]);
   const { describe } = keyframes;
   const view = { look: trials.look, comparing, describe };
   const selected: Selected = model ? inspectSelection(model, selection, view) : { kind: "nothing" };

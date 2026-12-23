@@ -105,7 +105,7 @@ afterEach(() => void vi.useRealTimers());
 
 describe("moving what is selected with keys", () => {
   it("shows every press at once, and writes them as one step once the keys rest", async () => {
-    const { store, timeline, nudge, add, set, clipOf, property, shown } = await setup();
+    const { store, timeline, nudge, add, set, property, properties, shown } = await setup();
     add("c");
     set("c", X, 100.5);
     timeline.selectOnly("c");
@@ -117,13 +117,13 @@ describe("moving what is selected with keys", () => {
     expect(shown("c", X)).toBe(102.5);
     expect(shown("c", Y)).toBe(-10);
     // The numbers in the properties go along.
-    expect(nudge.lookOf(undefined)?.apply(clipOf("c")).properties).toMatchObject({ [X]: 102.5 });
+    expect(properties.getOnPicture().get("c")?.get(X)).toBe(102.5);
     expect(store.revision).toBe(revision);
     vi.advanceTimersByTime(NUDGE_PAUSE);
     expect(property("c", X)).toBe(102.5);
     expect(property("c", Y)).toBe(-10);
     expect(shown("c", X)).toBeUndefined();
-    expect(nudge.lookOf(undefined)).toBeUndefined();
+    expect(properties.getOnPicture().size).toBe(0);
     // After a rest the next key is a step of its own.
     nudge.press(1, 0);
     nudge.finish();

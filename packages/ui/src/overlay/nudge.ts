@@ -1,13 +1,8 @@
 import type { ClipDescription, ClipPropertyEdit, ClipState, ProjectStore } from "@animaquill/core";
 import { BUILT_IN_PROPERTIES, type PropertySpec } from "@animaquill/schema";
 import { trackClipId, withTrackClips } from "../mixer/track-clip.ts";
-import {
-  inspectProperty,
-  writeEdit,
-  type InspectedProperty,
-  type TrialLook,
-} from "../properties/inspect.ts";
-import type { PreviewedValues, TrialSession } from "../properties/trial.ts";
+import { inspectProperty, writeEdit, type InspectedProperty } from "../properties/inspect.ts";
+import type { TrialSession } from "../properties/trial.ts";
 import type { PropertyWriter } from "../properties/writer.ts";
 import { textTarget } from "../text/actions.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
@@ -45,9 +40,6 @@ interface Pending {
 export class PositionNudge {
   readonly #sources: NudgeSources;
   #pending: Pending | undefined;
-  #look:
-    | { readonly tried: TrialLook | undefined; readonly shown: PreviewedValues; look: TrialLook }
-    | undefined;
 
   constructor(sources: NudgeSources) {
     this.#sources = sources;
@@ -75,7 +67,7 @@ export class PositionNudge {
     pending.by[1] += y;
     pending.timer = setTimeout(() => this.finish(), NUDGE_PAUSE);
     this.#pending = pending;
-    properties.preview(this.#edits(pending));
+    properties.preview(this.#edits(pending), "picture");
     // Values with keys take the playhead to their clip.
     pending.frame = timeline.shownFrame;
   }
@@ -89,33 +81,6 @@ export class PositionNudge {
     const edits = this.#edits(pending);
     if (edits.length > 0) this.#sources.properties.commit(edits);
     else this.#sources.properties.cancel();
-  }
-
-  /**
-   * What is being tried with what the keys came to so far, for the numbers of the properties to go
-   * along with the picture. The same one for as long as nothing changes.
-   */
-  lookOf(tried: TrialLook | undefined): TrialLook | undefined {
-    if (!this.#pending) return tried;
-    const shown = this.#sources.properties.getPreviewed();
-    const last = this.#look;
-    if (last && last.tried === tried && last.shown === shown) return last.look;
-    const look: TrialLook = {
-      apply: (clip) => {
-        const own = tried?.apply(clip) ?? clip;
-        const values = shown.get(clip.id);
-        const places = AXES.flatMap(({ path }) => {
-          const value = values?.get(path);
-          return value === undefined ? [] : [[path, value] as const];
-        });
-        if (places.length === 0) return own;
-        return { ...own, properties: { ...own.properties, ...Object.fromEntries(places) } };
-      },
-      holds: (clip, path) => tried?.holds(clip, path) === true,
-      changedElsewhere: (clip, path) => tried?.changedElsewhere(clip, path) === true,
-    };
-    this.#look = { tried, shown, look };
-    return look;
   }
 
   /** What is selected and has a place on the picture, but not on a locked track. */

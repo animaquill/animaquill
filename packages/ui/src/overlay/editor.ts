@@ -259,7 +259,7 @@ export class OverlayEditor {
       return;
     }
     drag.edits = edits;
-    this.#sources.properties.preview(edits);
+    this.#sources.properties.preview(edits, "picture");
   }
 
   /** What a drag changes went away: what it showed goes, and people hear why nothing happened. */

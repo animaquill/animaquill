@@ -154,6 +154,20 @@ describe("previewing", () => {
     expect(shown("transform.x")).toMatchObject({ keys: [{ time: "0" }, { time: "1" }] });
   });
 
+  it("says what is moved on the picture, and nothing of what a control shows", async () => {
+    const { writer } = await setup();
+    writer.preview([write(10)], "picture");
+    expect(writer.getOnPicture()).toBe(writer.getPreviewed());
+    expect(writer.getOnPicture().get("c")?.get("transform.x")).toBe(10);
+    writer.cancel();
+    expect(writer.getOnPicture().size).toBe(0);
+    writer.preview([write(20)]);
+    expect(writer.getOnPicture().size).toBe(0);
+    writer.preview([write(30)], "picture");
+    writer.commit([write(30)]);
+    expect(writer.getOnPicture().size).toBe(0);
+  });
+
   it("can show that a property goes away", async () => {
     const { writer } = await setup();
     writer.preview([{ owner, path: "opacity", op: "clear" }]);

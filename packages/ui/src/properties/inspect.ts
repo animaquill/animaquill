@@ -33,6 +33,7 @@ import {
 } from "@animaquill/schema";
 import { frameContaining, frameTime } from "../timeline/frames.ts";
 import type { ClipBox, TimelineModel } from "../timeline/model.ts";
+import type { PreviewedValues } from "./trial.ts";
 
 /** A property as a control shows it at the playhead. */
 export interface PropertyRow {
@@ -66,6 +67,30 @@ export interface TrialLook {
   holds(clip: string, path: string): boolean;
   changedElsewhere(clip: string, path: string): boolean;
 }
+
+/** What is being tried, with what else shows on top of the project: see `getOnPicture`. */
+export const lookWith = (tried: TrialLook | undefined, values: PreviewedValues): TrialLook => ({
+  apply: (clip) => {
+    const own = tried?.apply(clip) ?? clip;
+    const held = values.get(clip.id);
+    if (!held || held.size === 0) return own;
+    const properties = { ...effectiveProperties(own) };
+    for (const [path, value] of held) {
+      if (value === undefined) delete properties[path];
+      else properties[path] = value;
+    }
+    return { ...own, properties };
+  },
+  holds: (clip, path) => tried?.holds(clip, path) === true,
+  changedElsewhere: (clip, path) => tried?.changedElsewhere(clip, path) === true,
+});
+
+/**
+ * Whether what a property comes to can go by other properties of its clip, see `valueWithout`: the
+ * size of a box without one, and what a text says nothing about.
+ */
+export const goesByOthers = ({ source }: ClipState, { stored, spec }: PropertyRow): boolean =>
+  stored === undefined && (spec.default === undefined || source.kind === "text");
 
 export interface InspectedObject {
   readonly object: ObjectDescriptor;

@@ -137,6 +137,8 @@ export class PropertyWriter {
   #recording = false;
   #dragged = NOTHING;
   #previewed = NOTHING;
+  /** Whether what is dragged is dragged on the picture, see `getOnPicture`. */
+  #onPicture = false;
   #lastProperties: readonly PropertyOf[] = [];
   #entered: readonly PropertyOf[] = [];
 
@@ -200,6 +202,13 @@ export class PropertyWriter {
   }
 
   getPreviewed = (): PreviewedValues => this.#previewed;
+
+  /**
+   * The same, while people move something on the picture, for the numbers of it to go along: see
+   * `lookWith`. Nothing at other times: a control that is turned says itself how far it is, and goes
+   * from what was there before.
+   */
+  getOnPicture = (): PreviewedValues => (this.#onPicture ? this.#previewed : NOTHING);
 
   /** Takes note of the property people work with, in the properties or the keyframes. */
   noteProperty(clip: string, spec: PropertySpec): void {
@@ -301,8 +310,11 @@ export class PropertyWriter {
     if (nearest !== undefined) this.#timeline.seek(nearest);
   }
 
-  /** Shows what these edits would do, instead of what they showed so far. */
-  preview(asked: readonly ClipPropertyEdit[]): void {
+  /**
+   * Shows what these edits would do, instead of what they showed so far. What moves things on the
+   * picture itself says so, see `getOnPicture`.
+   */
+  preview(asked: readonly ClipPropertyEdit[], from: "control" | "picture" = "control"): void {
     this.#goToKeys(asked);
     const edits = this.recorded(asked);
     const previewed = new Map<string, Map<string, PropertyValue | undefined>>();
@@ -328,6 +340,7 @@ export class PropertyWriter {
       }
     }
     this.#dragged = previewed;
+    this.#onPicture = from === "picture";
     this.#refresh();
   }
 
@@ -444,6 +457,7 @@ export class PropertyWriter {
 
   /** Goes back to showing what was there before the drag. */
   cancel(): void {
+    this.#onPicture = false;
     if (this.#dragged.size === 0) return;
     this.#dragged = NOTHING;
     this.#refresh();

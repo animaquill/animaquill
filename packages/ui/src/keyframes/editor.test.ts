@@ -266,6 +266,22 @@ describe("with the playhead at the end of the timeline", () => {
     return context;
   };
 
+  it("reads what is moved on the picture as it is there, until it is let go of", async () => {
+    const { keyframes, writer, timeline, open, lane } = await atEnd();
+    open("a", "position");
+    const box = timeline.model?.boxes.get("a");
+    const { node } = lane(laneOf("a", X));
+    if (!box || node.kind !== "property") throw new Error("no property");
+    const read = () => keyframes.inspect(box, node.spec)?.row;
+    const before = read();
+    writer.preview([{ owner: { clip: "a" }, path: X, op: "set", value: 77 }]);
+    expect(read()).toBe(before);
+    writer.preview([{ owner: { clip: "a" }, path: X, op: "set", value: 77 }], "picture");
+    expect(read()).toMatchObject({ value: 77, animated: false });
+    writer.cancel();
+    expect(read()).toEqual(before);
+  });
+
   it("lists and reads the clip as its last frame shows it, and draws the playhead at the end", async () => {
     const { keyframes, panel, timeline, clipIds, open, lane } = await atEnd();
     expect(clipIds()).toEqual(["a"]);
