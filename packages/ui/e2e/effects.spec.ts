@@ -185,6 +185,17 @@ test("go on once more with each click, and say so where they went", async ({ pag
   await expect(effectsOn(page).nth(2)).not.toHaveAttribute("data-fresh");
 });
 
+test("from the keyboard, are on the clip in the properties right after Enter", async ({ page }) => {
+  await open(page);
+  await page.mouse.click(...xy(await onClip(page, 0)));
+  await panel(page).getByRole("searchbox", { name: "搜索效果" }).focus();
+  await page.keyboard.press("ArrowDown");
+  // What the arrows are on is what the properties are about, until it goes on a clip.
+  await expect(properties(page).getByRole("region", { name: "素材的详细信息" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(effectsOn(page)).toHaveCount(1);
+});
+
 /** The color of the timeline at a place on the page, as it is drawn. */
 async function timelineColor(page: Page, x: number, y: number): Promise<readonly number[]> {
   return page.evaluate(

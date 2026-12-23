@@ -120,7 +120,7 @@ export function EffectsBrowser({
   readonly media: EffectMedia;
   readonly chosen: ChosenProps;
 }) {
-  const { timeline, resourceHabits: habits } = useWorkbench();
+  const { timeline, resourceHabits: habits, library } = useWorkbench();
   const { t } = useTranslation();
   const trackName = useTrackName();
   // What is selected says what a click does.
@@ -176,6 +176,8 @@ export function EffectsBrowser({
             return;
           }
           habits.used(resource.id);
+          // What people set next is on the clip, not what this one is in general.
+          library.inspect(undefined);
           if (onTrack) {
             const added = t("effectPanel.addedTrack", { name: targetName() });
             say(resource.id, `${resource.name}${added}`);

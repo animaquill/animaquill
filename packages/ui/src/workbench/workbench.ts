@@ -1981,7 +1981,9 @@ export class Workbench {
         now.transition !== seen.transition ||
         now.track !== seen.track ||
         // Chosen once more, it is what people go back to from a resource.
-        now.selection.size > 0;
+        now.selection.size > 0 ||
+        now.transition !== undefined ||
+        now.track !== undefined;
       seen = now;
       if (chose) this.library.inspect(undefined);
     });

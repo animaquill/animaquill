@@ -1034,8 +1034,8 @@ export class TimelineEditor implements TouchTarget {
   /** Hears when clips go on the clipboard, which is when anything else that was there goes. */
   subscribeCopies = this.#copied.subscribe;
   /**
-   * Hears when people select clips, also the ones that were selected already: what they do next is
-   * about clips then. Keys selecting their clips is not that.
+   * Hears when people select clips or a transition, also what was selected already: what they do next
+   * is about that then. Keys selecting their clips is not that.
    */
   subscribeChoices = this.#chosen.subscribe;
 
@@ -1908,7 +1908,10 @@ export class TimelineEditor implements TouchTarget {
     if (this.model?.boxes.get(clip)?.clip[edge] === undefined) return;
     const { transition, selection } = this.#snapshot;
     const same = transition && !isJoinChoice(transition) && transition.clip === clip;
-    if (same && transition.edge === edge && selection.size === 0) return;
+    if (same && transition.edge === edge && selection.size === 0) {
+      this.#chosen.emit();
+      return;
+    }
     this.#snapshot = {
       ...this.#snapshot,
       selection: new Set(),
@@ -1917,6 +1920,7 @@ export class TimelineEditor implements TouchTarget {
       gap: undefined,
       track: undefined,
     };
+    this.#chosen.emit();
     this.#emitter.emit();
     this.#viewEmitter.emit();
   }
@@ -1925,7 +1929,10 @@ export class TimelineEditor implements TouchTarget {
   selectJoin(join: string): void {
     if (!this.model?.joins.has(join)) return;
     const { transition, selection } = this.#snapshot;
-    if (isJoinChoice(transition) && transition.join === join && selection.size === 0) return;
+    if (isJoinChoice(transition) && transition.join === join && selection.size === 0) {
+      this.#chosen.emit();
+      return;
+    }
     this.#snapshot = {
       ...this.#snapshot,
       selection: new Set(),
@@ -1934,6 +1941,7 @@ export class TimelineEditor implements TouchTarget {
       gap: undefined,
       track: undefined,
     };
+    this.#chosen.emit();
     this.#emitter.emit();
     this.#viewEmitter.emit();
   }
