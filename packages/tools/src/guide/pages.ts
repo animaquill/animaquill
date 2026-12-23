@@ -158,7 +158,7 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       '- "scene": scene, the id of a scene of the project.',
       '- "sound": sound, the id of a sound of the project; output, one of the outputs of the sound\'s manifest, for a program that makes several sounds.',
       '- "color": color, "#rrggbb" or "#rrggbbaa". It fills the clip box.',
-      '- "text": text, a string (a new line in it is a new line on the picture); second, the same in another language, below it; emphasis, the words to make stand out; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, to color each word as it is said. A title on a video track, a caption on a caption track. How it looks is properties: text.font, text.size, text.color, text.stroke.color, text.place and others, all in topic "types/TextProperties"; there is no transform.height, and transform.width is where lines break. This editor does not show texts in the preview yet.',
+      '- "text": text, a string (a new line in it is a new line on the picture); second, the same in another language, below it; emphasis, the words to make stand out; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, to color each word as it is said. A title on a video track, a caption on a caption track. How it looks is properties: text.font, text.size, text.color, text.stroke.color, text.place and others, all in topic "types/TextProperties"; there is no transform.height, and transform.width is where lines break.',
       '- "timeline": timeline, the id of another timeline of the project, nested in this one; this editor does not show it yet.',
       "",
       'MediaRef is a file: {"asset":"<asset id>"} for an asset of assets.json (aq_project_status lists them).',
