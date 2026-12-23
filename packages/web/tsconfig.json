@@ -6,5 +6,12 @@
     "types": ["vite/client"]
   },
   "include": ["src"],
-  "exclude": ["src/*.test.ts", "src/vite.ts", "src/licenses.ts", "src/serve.ts", "src/caddyfile.ts"]
+  "exclude": [
+    "src/*.test.ts",
+    "src/vite.ts",
+    "src/licenses.ts",
+    "src/examples.ts",
+    "src/serve.ts",
+    "src/caddyfile.ts"
+  ]
 }

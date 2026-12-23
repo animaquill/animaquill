@@ -1,0 +1,9 @@
+{
+  "kind": "template",
+  "name": "三十秒讲一件事",
+  "order": 1,
+  "seconds": 30,
+  "width": 1080,
+  "height": 1920,
+  "cover": "cover.webp"
+}

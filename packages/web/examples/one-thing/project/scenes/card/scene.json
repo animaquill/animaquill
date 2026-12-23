@@ -1,0 +1,13 @@
+{
+  "name": "一句话",
+  "description": "大字一行行进来，下面可以有一段小字。标题里换行就是分行",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "kicker", "name": "上面的小字", "type": "text", "default": "先说一句" },
+    { "id": "title", "name": "大字", "type": "text", "default": "写一句话" },
+    { "id": "note", "name": "说明", "type": "text", "default": "" },
+    { "id": "back", "name": "底色", "type": "color", "default": "#d9432c" },
+    { "id": "ink", "name": "字色", "type": "color", "default": "#fff6e8" }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "template-one-thing",
+  "name": "三十秒讲一件事",
+  "description": "竖屏模板：先抛问题，再给答案，最后留一句话。改三段的文字就能用。",
+  "languages": [{ "id": "zh-CN", "name": "中文" }],
+  "formats": [{ "id": "portrait", "name": "竖屏", "width": 1080, "height": 1920, "fps": "30" }],
+  "timelines": ["main"],
+  "cover": { "timeline": "main", "time": "4" }
+}

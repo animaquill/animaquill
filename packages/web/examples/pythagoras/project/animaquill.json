@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "example-pythagoras",
+  "name": "勾股定理的图形证明",
+  "description": "四个一样的直角三角形，挪一挪位置，空出来的地方先是一个大正方形，再是两个小的。",
+  "languages": [{ "id": "zh-CN", "name": "中文" }],
+  "formats": [{ "id": "landscape", "name": "横屏", "width": 1920, "height": 1080, "fps": "30" }],
+  "timelines": ["main"],
+  "cover": { "timeline": "main", "time": "8.5" }
+}

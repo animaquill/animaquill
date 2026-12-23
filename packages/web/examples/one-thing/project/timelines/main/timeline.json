@@ -1,0 +1,55 @@
+{
+  "name": "主线",
+  "sections": [
+    { "id": "section_ask", "name": "问题", "duration": "8" },
+    { "id": "section_tell", "name": "答案", "duration": "14" },
+    { "id": "section_keep", "name": "记住", "duration": "8" }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "clip_ask",
+          "name": "问题",
+          "start": "0",
+          "duration": "8",
+          "source": { "kind": "scene", "scene": "card" },
+          "properties": {
+            "param.back": "#d9432c",
+            "param.kicker": "你有没有想过",
+            "param.title": "冰为什么\n浮在水上"
+          }
+        },
+        {
+          "id": "clip_tell",
+          "name": "答案",
+          "start": "8",
+          "duration": "14",
+          "source": { "kind": "scene", "scene": "card" },
+          "properties": {
+            "param.back": "#14323f",
+            "param.kicker": "原因只有一个",
+            "param.note": "结冰的时候，水分子会撑开排成六边形，同样重的水变胖了，也就变轻了。",
+            "param.title": "水结冰\n会变胖"
+          }
+        },
+        {
+          "id": "clip_keep",
+          "name": "记住",
+          "start": "22",
+          "duration": "8",
+          "source": { "kind": "scene", "scene": "card" },
+          "properties": {
+            "param.back": "#efe3cb",
+            "param.ink": "#1d1a16",
+            "param.kicker": "记住这一句",
+            "param.title": "轻的\n在上面"
+          }
+        }
+      ]
+    }
+  ]
+}

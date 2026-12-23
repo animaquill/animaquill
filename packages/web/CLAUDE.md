@@ -9,3 +9,4 @@
 - 正在运行的这一版的源码地址由 `AQ_SOURCE_URL` 和版本号算出（`src/source.ts`），`startEditor` 传给界面：AGPL 要求改过的网站给用它的人提供自己的源码。
 - 编辑器的 CSP `img-src` 放行 `raw.githubusercontent.com`，是为了显示适配包 README 里的图片。
 - 源码映射放在 `dist/maps`，不进站点，代码里也不提它们；构建会核对。
+- 示例和模板是 `examples/` 里的项目文件夹，格式见那里的 README；`src/examples.ts` 在构建时核对它们，出 `/examples/index.json`。

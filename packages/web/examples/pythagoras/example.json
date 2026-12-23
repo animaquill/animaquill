@@ -1,0 +1,9 @@
+{
+  "kind": "example",
+  "name": "勾股定理的图形证明",
+  "order": 1,
+  "seconds": 10,
+  "width": 1920,
+  "height": 1080,
+  "cover": "cover.webp"
+}

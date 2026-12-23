@@ -10,6 +10,7 @@ import type { Plugin, PluginOption } from "vite";
 import { thirdPartyLicenses } from "./licenses.ts";
 import { sourceOf } from "./source.ts";
 import type { Sites } from "./sites.ts";
+import { examplesPlugin } from "./examples.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -116,5 +117,6 @@ export function webApp(options: WebAppOptions): PluginOption[] {
     sceneKit(),
     pages,
     licenses.main,
+    examplesPlugin(),
   ];
 }

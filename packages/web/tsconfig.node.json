@@ -10,6 +10,7 @@
     "src/vite.ts",
     "src/source.ts",
     "src/licenses.ts",
+    "src/examples.ts",
     "src/serve.ts",
     "src/caddyfile.ts",
     "src/*.test.ts"

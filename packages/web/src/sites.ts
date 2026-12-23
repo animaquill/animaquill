@@ -132,6 +132,8 @@ export const editorPolicy = (sites: Sites): string =>
     "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${PACK_PICTURES}`,
+    // The short videos of the examples; everything else that plays is in the compositor.
+    "media-src 'self'",
     "font-src 'self'",
     "connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
     "manifest-src 'self'",

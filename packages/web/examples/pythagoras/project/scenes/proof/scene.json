@@ -1,0 +1,6 @@
+{
+  "name": "勾股定理",
+  "description": "四个直角三角形从一种摆法挪到另一种，空出来的面积不变",
+  "entry": "index.html",
+  "runtime": 1
+}
