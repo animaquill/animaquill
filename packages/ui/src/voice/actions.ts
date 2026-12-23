@@ -46,7 +46,7 @@ export function registerVoiceActions(
   );
   add(
     "retakeVoice",
-    "shift+r",
+    "alt+r",
     () => {
       show();
       voice.retake();

@@ -2,7 +2,7 @@ import { builtinPanels } from "../panels/builtin.tsx";
 import type { PanelDefinition } from "./panels.ts";
 import { ProjectStore, aiTask, folderBatch, orderedTracks } from "@animaquill/core";
 import { memoryOrganizer } from "@animaquill/host";
-import type { FolderAccess, Host } from "@animaquill/host";
+import type { FolderAccess, Host, TakeStore } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryTarget, memorySource } from "../transfer/memory-folder.ts";
@@ -1770,7 +1770,17 @@ describe("the command palette", () => {
 
 describe("default keys of everything there is", () => {
   const keyed = () => {
-    const { workbench } = setup(noFolders, {}, { panels: builtinPanels });
+    // With all that a host can have: recording needs a place for what was said.
+    const takes: TakeStore = {
+      list: async () => [],
+      save: async () => {},
+      addPiece: async () => {},
+      pieces: async () => [],
+      remove: async () => {},
+      forget: async () => {},
+      claim: async () => undefined,
+    };
+    const { workbench } = setup(noFolders, { takes }, { panels: builtinPanels });
     return workbench.actions
       .list()
       .flatMap((action) => (action.keys ?? []).map((key) => ({ key, action })));
@@ -1786,6 +1796,7 @@ describe("default keys of everything there is", () => {
       seen.set(slot, action.id);
     }
     expect(twice).toEqual([]);
+    expect([...seen.values()]).toContain("timeline.retakeVoice");
   });
 
   // J, K and L, in and out, and the key for keyframes work everywhere, so no panel may have them.

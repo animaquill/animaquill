@@ -670,7 +670,7 @@ test("undoing while it records throws it away, and recording again starts at the
   await isPast(page, 2);
   await page.keyboard.press("Space");
   await expect.poll(async () => (await voices(page)).length).toBe(1);
-  await page.keyboard.press("Shift+R");
+  await page.keyboard.press("Alt+R");
   await expect.poll(async () => (await voices(page)).length).toBe(0);
   await isPast(page, 1);
   await page.keyboard.press("Space");
@@ -736,7 +736,7 @@ test("nobody is listened to without seeing it, and doing it over needs a microph
 
   // Nothing is taken off for a recording that cannot begin yet.
   await content(page, "timeline").getByRole("group", { name: "时间轴", exact: true }).focus();
-  await page.keyboard.press("Shift+R");
+  await page.keyboard.press("Alt+R");
   await expect(bar(page).getByRole("meter")).toBeVisible();
   expect(await voices(page)).toHaveLength(1);
   expect(await listening()).toBe(1);
