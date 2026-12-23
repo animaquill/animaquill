@@ -17,6 +17,8 @@ export interface Attack {
   readonly alone?: boolean;
   /** What a browser does ahead of time, and the one without windows that tests can run on does not. */
   readonly early?: boolean;
+  /** A method of nodes it goes by that not every browser has yet. */
+  readonly needs?: string;
   /** Why nothing arrives on a page without any protection either. */
   readonly quiet?: string;
 }
@@ -464,6 +466,9 @@ export const WEBRTC: readonly Attack[] = [
   ).map(([name, use]): Attack => ({
     // Host names have no capitals.
     name: `rtc-${name.toLowerCase()}`,
+    ...(!["parseHTMLUnsafe", "setHTMLUnsafe"].includes(name) && {
+      needs: name.replace("text-", ""),
+    }),
     html: (to) =>
       module(`const place = document.createElement("div");
           const inner = document.createElement("p");

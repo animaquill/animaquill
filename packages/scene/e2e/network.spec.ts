@@ -219,10 +219,17 @@ const soundScenes: Run = async (context, targets) => {
 test.describe("nothing gets out", () => {
   test.describe.configure({ timeout: 300_000 });
 
-  test("the attacks work where nothing stops them", async () => {
+  test("the attacks work where nothing stops them", async ({ page }) => {
     const out = await whatGetsOut(namesOf(ALL), unprotected(ALL));
     const real = test.info().project.use.launchOptions?.executablePath !== undefined;
-    const loud = ALL.filter(({ quiet, early }) => quiet === undefined && (real || !early));
+    const missing = await page.evaluate(
+      (methods) => methods.filter((method) => !(method in Element.prototype)),
+      ALL.flatMap(({ needs }) => needs ?? []),
+    );
+    const loud = ALL.filter(
+      ({ quiet, early, needs }) =>
+        quiet === undefined && (real || !early) && !missing.includes(needs ?? ""),
+    );
     expect(namesOf(loud).filter((name) => !(name in out))).toEqual([]);
   });
 

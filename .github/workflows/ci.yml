@@ -49,7 +49,9 @@ jobs:
           - "@animaquill/ui e2e --shard=12/14"
           - "@animaquill/ui e2e --shard=13/14"
           - "@animaquill/ui e2e --shard=14/14"
-          - "@animaquill/scene e2e"
+          - "@animaquill/scene e2e --shard=1/3"
+          - "@animaquill/scene e2e --shard=2/3"
+          - "@animaquill/scene e2e --shard=3/3"
           - "animaquill e2e"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
