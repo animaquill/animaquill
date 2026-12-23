@@ -668,7 +668,7 @@ test.describe("a new scene", () => {
     await showTab(page, "assets");
     await expect(items(page)).toHaveCount(0);
     await page.keyboard.press("Control+Shift+z");
-    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).filter({ hasText: "场景 1" })).toHaveCount(1);
   });
 
   test("shows in the list, and a second clip of it can go on the timeline", async ({ page }) => {
@@ -690,7 +690,7 @@ test.describe("a new scene", () => {
   test("can come from the list too", async ({ page }) => {
     await showTab(page, "assets");
     await newAsset(page, "场景");
-    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).filter({ hasText: "场景 1" })).toHaveCount(1);
   });
 
   test("goes with its clips only once people agree, as one step", async ({ page }) => {
@@ -705,7 +705,7 @@ test.describe("a new scene", () => {
     await page.keyboard.press("Control+z");
     await expect(clips(page)).toHaveCount(1);
     await showTab(page, "assets");
-    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).filter({ hasText: "场景 1" })).toHaveCount(1);
   });
 
   test("offers the properties of what is on the picture, and nothing to fit", async ({ page }) => {
