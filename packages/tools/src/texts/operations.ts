@@ -497,7 +497,7 @@ export const OPERATION_TEXTS = {
   "ops.track.update.fields.changes.role":
     'What the track is for, a label: "voice", "music" or "effects"; audio tracks.',
   "ops.track.update.fields.changes.enter":
-    'How each caption of the track comes in, a Transition such as {"type":"fade","duration":"0.2"}, unless the caption has its own; null for not at all.',
+    'How each caption of the track comes in, a Transition such as {"type":"text-fade","duration":"0.3"}, unless the caption has its own; null for not at all.',
   "ops.track.update.fields.changes.exit": "The same for how each caption goes out.",
   "ops.track.update.errors.not-found": "There is no timeline or track with this id.",
   "ops.track.update.errors.transition-missing": "There is no such transition.",
@@ -727,10 +727,10 @@ export const OPERATION_TEXTS = {
   "ops.clip.setTransition.summary":
     "puts a transition at the start (enter) or end (exit) of a clip, or takes it away with null",
   "ops.clip.setTransition.description":
-    'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, blur, slide, pop, push, wipe, shape, blinds, pixelate and glitch; for sound fade and fade-linear (topic "types/Transition"; which suits what: "howto/choose-transition"). Without curve a new one goes the way it does by itself (pop settles, slide slows down), and the same one keeps its curve; [0,0,1,1] is an even speed. enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
+    'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, blur, slide, pop, push, wipe, shape, blinds, pixelate and glitch; for sound fade and fade-linear; texts have more, such as typewriter and text-rise (topic "types/Transition"; which suits what: "howto/choose-transition"). Without curve a new one goes the way it does by itself (pop settles, slide slows down), and the same one keeps its curve; [0,0,1,1] is an even speed. enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
   "ops.clip.setTransition.errors.not-found": "There is no timeline or clip with this id.",
   "ops.clip.setTransition.errors.transition-missing":
-    "There is no such transition, or it does not work on this kind of clip (wipe on sound).",
+    "There is no such transition, or it does not work on this kind of clip (wipe on sound, typewriter on a video).",
   "ops.clip.setTransition.errors.transition-unsupported":
     "This editor cannot do this transition at this edge yet.",
   "ops.clip.setTransition.errors.invalid-value":

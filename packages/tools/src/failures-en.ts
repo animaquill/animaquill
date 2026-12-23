@@ -5,7 +5,12 @@ import type {
   InvalidValue,
   ParamIssue,
 } from "@animaquill/core";
-import { BUILT_IN_TRANSITIONS, EFFECT_TYPES, SUPPORTED_TRANSITIONS } from "@animaquill/schema";
+import {
+  BUILT_IN_TRANSITIONS,
+  EFFECT_TYPES,
+  SUPPORTED_TRANSITIONS,
+  isTextMotion,
+} from "@animaquill/schema";
 import { englishRule } from "./issues.ts";
 import { seconds, shownTimes } from "./times.ts";
 
@@ -159,12 +164,14 @@ function paramIssue({ path, issue, message, keys }: ParamIssue): string {
   return `${where}: ${englishRule(message)}`;
 }
 
-/** Those that people and AI can use: the ones for texts are not done here yet. */
-const PICTURE_TRANSITIONS = SUPPORTED_TRANSITIONS.picture.enter;
+const TEXT_MOTIONS = SUPPORTED_TRANSITIONS.picture.enter.filter(isTextMotion);
+const PICTURE_TRANSITIONS = SUPPORTED_TRANSITIONS.picture.enter.filter(
+  (type) => !isTextMotion(type),
+);
 
 const MISSING_TRANSITION: Readonly<Record<string, (why: Record<string, string>) => string>> = {
   unknown: ({ type }) =>
-    `There is no transition ${type}. Built-in transitions: ${PICTURE_TRANSITIONS.join(", ")} for pictures; ${Object.keys(BUILT_IN_TRANSITIONS.sound).join(", ") || "none"} for sound.`,
+    `There is no transition ${type}. Built-in transitions: ${PICTURE_TRANSITIONS.join(", ")} for pictures; ${TEXT_MOTIONS.join(", ")} for enter and exit of text clips; ${Object.keys(BUILT_IN_TRANSITIONS.sound).join(", ") || "none"} for sound.`,
   plugin: ({ type }) => `Transition ${type} comes from a plugin that is not installed.`,
   use: ({ type, use }) => `Transition ${type} cannot be used as ${use}.`,
   media: ({ type, media }) => `Transition ${type} does not work on ${media}.`,
