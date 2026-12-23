@@ -8,7 +8,16 @@ import {
   type SceneManifest,
 } from "@animaquill/schema";
 import type { Frame, Page } from "@playwright/test";
-import { compositor, content, devPageOnly, expect, findCompositor, tab, test } from "./support.ts";
+import {
+  compositor,
+  content,
+  devPageOnly,
+  expect,
+  findCompositor,
+  tab,
+  test,
+  waitSaved,
+} from "./support.ts";
 
 /** Whether the browser of this run can capture. The one that comes with Playwright cannot yet. */
 export const canCapture = Boolean(process.env["AQ_CHROME"]);
@@ -19,6 +28,13 @@ export const canCapture = Boolean(process.env["AQ_CHROME"]);
  * runs in a browser that can capture, which `needsPlainStage` says.
  */
 export const openForScenes = (page: Page) => page.goto(canCapture ? "/" : "/?sceneStage=plain");
+/** The same for the project that is open. */
+export async function reopenForScenes(page: Page): Promise<void> {
+  if (canCapture) return;
+  await waitSaved(page);
+  await page.goto(`${new URL(page.url()).pathname}?sceneStage=plain`);
+  await expect(tab(page, "preview")).toBeVisible();
+}
 export const needsPlainStage = () =>
   devPageOnly("?sceneStage=plain, for scenes in a browser that cannot capture", !canCapture);
 
@@ -30,8 +46,8 @@ export interface SceneClip {
   readonly duration?: string;
   readonly offset?: string;
   readonly properties?: Readonly<Record<string, unknown>>;
-  /** On a track of its own, above the first one. */
-  readonly above?: boolean;
+  /** On a track above the first one: the same for all that say so, or one for each number. */
+  readonly above?: boolean | number;
 }
 
 /** Writes a project with scenes to a folder, for what the interface has no way of making yet. */
@@ -63,11 +79,16 @@ export function projectFolder(
     ...(clip.offset && { offset: clip.offset }),
     ...(clip.properties && { properties: clip.properties }),
   }));
-  const isAbove = (index: number) => clips[index]?.above === true;
-  (timeline.tracks[0] as { clips: unknown[] }).clips = placed.filter((_, at) => !isAbove(at));
-  const upper = placed.filter((_, at) => isAbove(at));
-  if (upper.length > 0)
-    timeline.tracks.splice(1, 0, { id: "upper", kind: "video", clips: upper } as never);
+  const on = (above: boolean | number) =>
+    placed.filter((_, index) => (clips[index]?.above ?? false) === above);
+  (timeline.tracks[0] as { clips: unknown[] }).clips = on(false);
+  const others = new Set(clips.flatMap(({ above }) => (above ? [above] : [])));
+  const upper = [...others].map((above) => ({
+    id: above === true ? "upper" : `upper${above}`,
+    kind: "video",
+    clips: on(above),
+  }));
+  timeline.tracks.splice(1, 0, ...(upper as never[]));
   files.set(path, JSON.stringify(timeline));
   for (const [id, sceneFiles] of Object.entries(scenes)) {
     for (const [name, text] of Object.entries(sceneFiles)) files.set(`scenes/${id}/${name}`, text);

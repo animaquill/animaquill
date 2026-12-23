@@ -359,42 +359,64 @@ test.describe("a scene that hangs", () => {
       )
       .catch(() => false) ?? false;
 
-  test("gets started again, and says so while that goes on", async ({ page, problems }) => {
+  test("stops the first time, with a way to try again", async ({ page, problems }) => {
     const victim = await openNextToVictim(page, `<!doctype html><p>a</p>`);
     await expect.poll(() => sceneFrames(page).length).toBe(2);
     const bad = () => sceneFrames(page).find((frame) => frame !== victim);
     await expect.poll(() => running(bad())).toBe(true);
     await rememberNotices(page);
-    const hung = bad();
-    hang(hung);
+    hang(bad());
     await expectEditorWorks(page);
-    await expect.poll(() => bad() !== hung, { timeout: 15000 }).toBe(true);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 10000 }).toBe(2);
-    await expect(notice(page, "没有响应，正在重新打开")).toHaveCount(0, { timeout: 10000 });
-    expect((await noticesSeen(page)).join()).toContain("没有响应，正在重新打开");
-    await expectAlive(victim);
-    problems.splice(0);
-  });
-
-  test("three times in a row stop it, with a way to try again", async ({ page, problems }) => {
-    const victim = await openNextToVictim(page, `<!doctype html><p>a</p>`);
-    await expect.poll(() => sceneFrames(page).length).toBe(2);
-    const bad = () => sceneFrames(page).find((frame) => frame !== victim);
-    for (let round = 0; round < 3; round += 1) {
-      await expect.poll(() => running(bad()), { timeout: 15000 }).toBe(true);
-      const hung = bad();
-      hang(hung);
-      if (round < 2) await expect.poll(() => bad() !== hung, { timeout: 15000 }).toBe(true);
-    }
     await expect(notice(page, "卡死了")).toBeVisible({ timeout: 30000 });
     // The frame is gone before people hear of it, but its page hangs, and it takes a moment until
     // the browser says so.
     await expect.poll(() => sceneFrames(page)).toEqual([victim]);
+    // Its code would do the same again, so it is left alone until people ask.
+    await page.waitForTimeout(2000);
+    expect(sceneFrames(page)).toEqual([victim]);
+    expect((await noticesSeen(page)).join()).not.toContain("正在重新打开");
     await expectAlive(victim);
     await expectEditorWorks(page);
     await content(page, "preview").getByRole("button", { name: "重试" }).click();
     await expect(notice(page, "卡死了")).toHaveCount(0);
     await expect.poll(() => sceneFrames(page).length).toBe(2);
+    await expect.poll(() => running(bad())).toBe(true);
+    problems.splice(0);
+  });
+
+  test("takes one next to it along, and both start again, which it says", async ({
+    page,
+    problems,
+  }) => {
+    // One more than there are origins, so that two of them share one, and hang together. Which of
+    // the two it was nobody can tell.
+    const count = 9;
+    await start(page);
+    const clips = Array.from({ length: count }, (_, index) => ({ above: index || false }));
+    await importFolder(page, projectFolder({ a: { "index.html": FINE } }, clips));
+    const originOf = (frame: Frame) => new URL(frame.url()).origin;
+    const shared = () =>
+      sceneFrames(page).filter((frame, _, all) =>
+        all.some((other) => other !== frame && originOf(other) === originOf(frame)),
+      );
+    await expect.poll(() => sceneFrames(page).length, { timeout: 30000 }).toBe(count);
+    const allRun = async () =>
+      (await Promise.all(sceneFrames(page).map(running))).every((isRunning) => isRunning);
+    await expect.poll(allRun, { timeout: 30000 }).toBe(true);
+    const before = sceneFrames(page);
+    const together = shared();
+    expect(together).toHaveLength(2);
+    await rememberNotices(page);
+    hang(together[0]);
+    const theRest = before.filter((frame) => !together.includes(frame));
+    await expect
+      .poll(() => together.some((frame) => sceneFrames(page).includes(frame)), { timeout: 30000 })
+      .toBe(false);
+    await expect.poll(() => sceneFrames(page).length, { timeout: 30000 }).toBe(count);
+    await expect.poll(allRun, { timeout: 30000 }).toBe(true);
+    expect(sceneFrames(page)).toEqual(expect.arrayContaining(theRest));
+    await expect(notice(page, "正在重新打开")).toHaveCount(0, { timeout: 10000 });
+    expect((await noticesSeen(page)).join()).toContain("没有响应，正在重新打开");
     problems.splice(0);
   });
 
