@@ -107,7 +107,7 @@ async function startEditor(port: number, open: boolean): Promise<number> {
   if (old) {
     console.log(
       `这台电脑上还有 0.3 版存的项目（${old}），这一版不读它们。要拿出来：先停掉这个，运行 npx animaquill@0.3.161，` +
-        `打开项目，用“保存到文件夹…”存好，再用这一版打开那个文件夹。`,
+        `打开项目，用“保存到文件夹…”存好，再用这一版打开那个文件夹。都拿出来以后，删掉 ${old} 就不再提示。`,
     );
   }
   if (open) void openBrowser(address);
