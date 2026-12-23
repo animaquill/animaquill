@@ -46,12 +46,12 @@ describe("placing a panel (settings-and-properties 11.5)", () => {
     expect(place("effects", defaults())).toEqual({ kind: "into", group: "G1" });
   });
 
-  it("2: explorer goes to the tall group used last, the chat's", () => {
-    expect(place("explorer", defaults({ G4: 20, G2: 10 }))).toEqual({ kind: "into", group: "G4" });
+  it("2: the mixer goes to the tall group used last, the chat's", () => {
+    expect(place("mixer", defaults({ G4: 20, G2: 10 }))).toEqual({ kind: "into", group: "G4" });
   });
 
-  it("3: explorer goes to the tall group used last, the assets'", () => {
-    expect(place("explorer", defaults({ G2: 20, G4: 10 }))).toEqual({ kind: "into", group: "G2" });
+  it("3: the mixer goes to the tall group used last, the assets'", () => {
+    expect(place("mixer", defaults({ G2: 20, G4: 10 }))).toEqual({ kind: "into", group: "G2" });
   });
 
   it("4: problems, wide and tall, go to a tall group before a wide one", () => {
@@ -150,9 +150,21 @@ describe("placing a panel (settings-and-properties 11.5)", () => {
     expect(placePanel(placed, layout, sizes)).toEqual({ kind: "into", group: "G4" });
   });
 
+  it("opens the middle again for the preview, and not among lists that can be large", () => {
+    const lists = ["assets", "transitions", "effects"];
+    expect(place("preview", groups(["A", lists], ["B", ["chat"]]))).toEqual({
+      kind: "new",
+      area: "center",
+    });
+    expect(place("preview", groups(["A", lists], ["B", ["code"]]))).toEqual({
+      kind: "into",
+      group: "B",
+    });
+  });
+
   it("goes by shape only when nothing else decides, and by order after that", () => {
     const layout = groups(["A", ["files"], { height: 400 }], ["B", ["chat"], { height: 400 }]);
-    expect(place("explorer", layout)).toEqual({ kind: "into", group: "A" });
+    expect(place("mixer", layout)).toEqual({ kind: "into", group: "A" });
   });
 });
 
@@ -169,7 +181,6 @@ describe("sizes of the panels", () => {
         "code",
         "differences",
         "effects",
-        "explorer",
         "exports",
         "fades",
         "files",

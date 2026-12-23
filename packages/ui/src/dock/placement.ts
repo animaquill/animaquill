@@ -39,6 +39,9 @@ function shareOf(group: PlacementGroup, size: PanelSize, sizesOf: SizesOf): numb
   return made / group.panels.length;
 }
 
+const isOnlyLarge = (sizes: readonly PanelSize[]): boolean =>
+  sizes.length === 1 && sizes[0] === "large";
+
 const roomOf = (group: PlacementGroup, size: PanelSize): number =>
   size === "large" ? group.width * group.height : size === "tall" ? group.height : group.width;
 
@@ -49,7 +52,8 @@ export type SizesOf = (type: string) => readonly PanelSize[];
  * Where a panel opens. A group is of each kind its tabs are made for, whatever its shape: what
  * people put in it says best what they use it for. The kinds of the panel are tried large, tall,
  * wide; among the groups of a kind, the one with the larger share of it wins, then the one used
- * last, then the one with the more room of that kind, then the earlier one.
+ * last, then the one with the more room of that kind, then the earlier one. A panel made only for
+ * large room opens its own again where no other of that kind is left.
  */
 export function placePanel(
   panel: PlacedPanel,
@@ -62,11 +66,14 @@ export function placePanel(
     const partner = groups.find((group) => group.panels.includes(panel.beside ?? ""));
     if (partner) return { kind: "beside", group: partner.id };
   }
+  // What only large room does, as the preview, does not go in with lists that can be large too.
+  const onlyLarge = isOnlyLarge(panel.sizes);
+  const middle = (group: PlacementGroup) => group.panels.some((type) => isOnlyLarge(sizesOf(type)));
   for (const size of SIZE_ORDER) {
     if (!panel.sizes.includes(size)) continue;
     const scored = groups
       .map((group) => ({ group, share: shareOf(group, size, sizesOf) }))
-      .filter(({ share }) => share > 0);
+      .filter(({ group, share }) => share > 0 && (size !== "large" || !onlyLarge || middle(group)));
     const best = scored.reduce<(typeof scored)[number] | undefined>(
       (sofar, next) => (sofar && compare(sofar, next, size) <= 0 ? sofar : next),
       undefined,
