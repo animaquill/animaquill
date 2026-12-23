@@ -13,6 +13,14 @@ export {
   type HashOptions,
 } from "./hash.ts";
 export {
+  codecsIn,
+  looksLikeMedia,
+  undecodableIn,
+  whyUnreadable,
+  type Undecodable,
+  type Unreadable,
+} from "./unreadable.ts";
+export {
   containerOf,
   VideoFileWriter,
   type ByteSink,
