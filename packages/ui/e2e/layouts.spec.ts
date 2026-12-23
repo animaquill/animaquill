@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { chooseLayout, content, expect, group, layoutMenu, tab, test } from "./support.ts";
+import { chooseLayout, content, expect, group, layoutMenu, showTab, tab, test } from "./support.ts";
 
 const LAYOUT_KEY = "animaquill.layout";
 
@@ -36,8 +36,9 @@ test.describe("the layouts that come with the editor", () => {
   test("editing: names down the left and right, the preview in the middle", async ({ page }) => {
     await expect(page.locator(".dv-groupview")).toHaveCount(4);
     const assets = await box(content(page, "assets"));
-    expect((await box(tab(page, "files"))).x).toBeLessThan(assets.x);
-    await expect(group(page, "preview").locator('[data-tab="code"]')).toBeVisible();
+    expect((await box(tab(page, "assets"))).x).toBeLessThan(assets.x);
+    // Code opens with a scene, and the files from the view menu.
+    for (const type of ["code", "files"]) await expect(tab(page, type)).toHaveCount(0);
     const properties = await box(content(page, "properties"));
     expect((await box(tab(page, "properties"))).x).toBeGreaterThanOrEqual(
       properties.x + properties.width - 1,
@@ -171,14 +172,16 @@ test.describe("layouts of one's own", () => {
   });
 
   test("keep the preview and the code alive when switching", async ({ page }) => {
+    await showTab(page, "code");
+    await showTab(page, "preview");
     await saveAs(page, "剪辑", "我的");
     for (const type of ["preview", "code"]) {
       await content(page, type).evaluate((element: HTMLElement) => {
         element.dataset["marker"] = "kept";
       });
     }
-    // Audio has no code, so that one has to start again there.
-    for (const name of ["动画", "AI", "我的", "剪辑"]) await chooseLayout(page, name);
+    // Audio and AI have no code, so that one has to start again there.
+    for (const name of ["动画", "我的", "剪辑"]) await chooseLayout(page, name);
     await chooseLayout(page, "动画");
     for (const type of ["preview", "code"]) {
       await expect(content(page, type)).toHaveAttribute("data-marker", "kept");
@@ -209,7 +212,7 @@ test.describe("layouts of one's own", () => {
 
     // And does not bring it back with its next change.
     const before = await savedLayout(other);
-    await tab(other, "code").click({ button: "middle" });
+    await tab(other, "effects").click({ button: "middle" });
     await waitForSave(other, before);
     expect(await savedLayout(other)).not.toContain("改了名的");
   });

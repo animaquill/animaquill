@@ -87,7 +87,8 @@ test("opens with the editing layout", async ({ page }) => {
     await expect(tab(page, type)).toBeVisible();
     await expect(content(page, type)).toBeVisible();
   }
-  await expect(tab(page, "files")).toBeVisible();
+  // The files and the code are there for who opens them.
+  for (const type of ["files", "code"]) await expect(tab(page, type)).toHaveCount(0);
   await expect(layoutMenu(page, "剪辑")).toBeVisible();
   await expect(page.locator("footer").getByRole("button", { name: "测试项目" })).toBeVisible();
 });
@@ -226,8 +227,8 @@ test("a closed tab comes back from the view menu", async ({ page }) => {
 });
 
 test("a tab closes with the middle button", async ({ page }) => {
-  await tab(page, "code").click({ button: "middle" });
-  await expect(tab(page, "code")).toHaveCount(0);
+  await tab(page, "effects").click({ button: "middle" });
+  await expect(tab(page, "effects")).toHaveCount(0);
   await expect(tab(page, "preview")).toBeVisible();
 });
 
@@ -239,8 +240,18 @@ test("the tab menu closes other tabs", async ({ page }) => {
   await expect(tab(page, "timeline")).toBeVisible();
 });
 
+/**
+ * The files beside the lists on the left: only tall, so that the preview is more of a large group
+ * than theirs, and what is closed there opens in the middle.
+ */
+async function filesOnTheLeft(page: Page) {
+  await chooseFromView(page, "文件");
+  await expect(group(page, "assets").locator('[data-tab="files"]')).toBeVisible();
+}
+
 test("a panel opens in a group of the kind of room it is made for", async ({ page }) => {
   // Tall and large: large comes first, and the preview is the large group.
+  await filesOnTheLeft(page);
   await tab(page, "effects").click({ button: "middle" });
   await chooseFromView(page, "效果");
   await expect(group(page, "preview").locator('[data-tab="effects"]')).toBeVisible();
@@ -257,7 +268,7 @@ test("the layout survives a reload", async ({ page }) => {
 
 test("the layout fits a different window size", async ({ page }) => {
   const before = await savedLayout(page);
-  await tab(page, "code").click({ button: "middle" });
+  await tab(page, "effects").click({ button: "middle" });
   await waitForSave(page, before);
   await page.setViewportSize({ width: 1000, height: 640 });
   await page.reload();
@@ -271,13 +282,13 @@ test("the layout fits a different window size", async ({ page }) => {
 });
 
 test("every layout keeps its own arrangement", async ({ page }) => {
-  await tab(page, "files").click({ button: "middle" });
+  await tab(page, "transitions").click({ button: "middle" });
   await chooseLayout(page, "动画");
-  await expect(tab(page, "files")).toBeVisible();
+  await expect(tab(page, "transitions")).toBeVisible();
   await expect(group(page, "code").locator('[data-tab="preview"]')).toHaveCount(0);
   await chooseLayout(page, "剪辑");
   await expect(tab(page, "timeline")).toBeVisible();
-  await expect(tab(page, "files")).toHaveCount(0);
+  await expect(tab(page, "transitions")).toHaveCount(0);
 });
 
 test.describe("several windows", () => {
@@ -335,7 +346,7 @@ test.describe("several windows", () => {
     await waitForSave(other, before);
 
     before = await savedLayout(page);
-    await tab(page, "code").click({ button: "middle" });
+    await tab(page, "effects").click({ button: "middle" });
     await waitForSave(page, before);
 
     // Both ask for the other layout too: an arrangement that is gone looks the same as one that
@@ -351,7 +362,7 @@ test.describe("several windows", () => {
     await chooseLayout(page, "动画");
     await chooseLayout(page, "剪辑");
     await expect(tab(page, "preview")).toBeVisible();
-    await expect(tab(page, "code")).toHaveCount(0);
+    await expect(tab(page, "effects")).toHaveCount(0);
   });
 
   test("switching shows what another window arranged", async ({ page }) => {
@@ -369,7 +380,7 @@ test.describe("several windows", () => {
 });
 
 test("reset brings back the design of the current layout only", async ({ page }) => {
-  await tab(page, "code").click({ button: "middle" });
+  await tab(page, "effects").click({ button: "middle" });
   await chooseLayout(page, "动画");
   await tab(page, "keyframes").click({ button: "middle" });
   await layoutMenu(page, "动画").click();
@@ -377,19 +388,16 @@ test("reset brings back the design of the current layout only", async ({ page })
   await expect(tab(page, "keyframes")).toBeVisible();
   await chooseLayout(page, "剪辑");
   await expect(tab(page, "timeline")).toBeVisible();
-  await expect(tab(page, "code")).toHaveCount(0);
+  await expect(tab(page, "effects")).toHaveCount(0);
 });
 
 const EVERY_TAB = [
-  "files",
-  "explorer",
   "assets",
   "transitions",
   "fades",
   "soundEffects",
   "effects",
   "preview",
-  "code",
   "properties",
   "chat",
 ];
@@ -452,7 +460,7 @@ test("a saved layout that dockview refuses falls back and says so", async ({ pag
 
 test("a panel from another version shows a message instead of breaking", async ({ page }) => {
   const before = await savedLayout(page);
-  await tab(page, "code").click({ button: "middle" });
+  await tab(page, "effects").click({ button: "middle" });
   await waitForSave(page, before);
   await page.evaluate((key) => {
     const text = localStorage.getItem(key) ?? "";
@@ -574,9 +582,11 @@ const MORE_IN_THE_MIDDLE = [
 ] as const;
 
 async function fillTheMiddle(page: Page) {
+  await filesOnTheLeft(page);
   for (const [type] of MORE_IN_THE_MIDDLE) await tab(page, type).click({ button: "middle" });
   for (const [, name] of MORE_IN_THE_MIDDLE) await chooseFromView(page, name);
-  await expect(group(page, "preview").locator("[data-tab]")).toHaveCount(5);
+  await expect(group(page, "preview").locator("[data-tab]")).toHaveCount(4);
+  await tab(page, "files").click({ button: "middle" });
 }
 
 test("the active tab is not hidden in a narrow group", async ({ page }) => {
@@ -601,11 +611,10 @@ test("the active tab stays in view when the strip first runs out of room", async
  */
 const MORE_ON_THE_RIGHT = [
   ["files", "文件"],
-  ["explorer", "资源管理器"],
+  ["mixer", "混音器"],
 ] as const;
 
 async function fillTheRight(page: Page) {
-  for (const [type] of MORE_ON_THE_RIGHT) await tab(page, type).click({ button: "middle" });
   await tab(page, "properties").click();
   for (const [, name] of MORE_ON_THE_RIGHT) await chooseFromView(page, name);
   await chooseFromView(page, "导出");
@@ -711,19 +720,19 @@ test.describe("tabs down a side", () => {
     const left = await box(group(page, "assets"));
     const assets = await box(content(page, "assets"));
     await expect(groups(page)).toHaveCount(4);
-    await tab(page, "files").click();
-    await expect(content(page, "files")).toBeVisible();
+    await tab(page, "transitions").click();
+    await expect(content(page, "transitions")).toBeVisible();
     await expect(content(page, "assets")).toBeHidden();
-    expect(await box(group(page, "files"))).toEqual(left);
-    const files = await box(content(page, "files"));
-    expect(files).toEqual(assets);
+    expect(await box(group(page, "transitions"))).toEqual(left);
+    const next = await box(content(page, "transitions"));
+    expect(next).toEqual(assets);
     await expect(groups(page)).toHaveCount(4);
     // The tabs are one under the other, beside the content.
     await away(page);
-    const first = await settledBox(tab(page, "files"));
-    const second = await box(tab(page, "assets"));
+    const first = await settledBox(tab(page, "assets"));
+    const second = await box(tab(page, "transitions"));
     expect(second.y).toBeGreaterThanOrEqual(first.y + first.height - 1);
-    expect(first.x + first.width).toBeLessThanOrEqual(files.x + 1);
+    expect(first.x + first.width).toBeLessThanOrEqual(next.x + 1);
     await expect(page.getByRole("tab", { name: "素材", exact: true })).toBeVisible();
   });
 
@@ -836,15 +845,21 @@ test.describe("tabs down a side", () => {
   test("move to the top and back from the menu, and the preview is not rebuilt", async ({
     page,
   }) => {
+    // Another tab of its group.
+    await filesOnTheLeft(page);
+    await tab(page, "effects").click({ button: "middle" });
+    await chooseFromView(page, "效果");
+    await expect(group(page, "preview").locator('[data-tab="effects"]')).toBeVisible();
+    await tab(page, "preview").click();
     await content(page, "preview").evaluate((element: HTMLElement) => {
       element.dataset["marker"] = "kept";
     });
     await rightClickEmptyPart(page, "preview");
     await radio(page, "选项卡在左侧").click();
     const preview = await settledBox(content(page, "preview"));
-    const code = await box(tab(page, "code"));
-    expect(code.x + code.width).toBeLessThanOrEqual(preview.x + 1);
-    expect(code.y).toBeGreaterThan((await box(tab(page, "preview"))).y);
+    const other = await box(tab(page, "effects"));
+    expect(other.x + other.width).toBeLessThanOrEqual(preview.x + 1);
+    expect(other.y).toBeGreaterThan((await box(tab(page, "preview"))).y);
 
     await tab(page, "preview").click({ button: "right" });
     await radio(page, "选项卡在上方").click();
@@ -993,7 +1008,7 @@ test.describe("tabs down a side", () => {
     await radio(page, "选项卡在右侧").click();
     await waitForSave(page, before);
     before = await savedLayout(page);
-    await tab(page, "files").click({ button: "right" });
+    await tab(page, "transitions").click({ button: "right" });
     await check(page, "钉住选项卡").click();
     await waitForSave(page, before);
     before = await savedLayout(page);
@@ -1002,7 +1017,7 @@ test.describe("tabs down a side", () => {
     await waitForSave(page, before);
     await page.reload();
     await expect(tab(page, "preview")).toBeVisible();
-    await tab(page, "files").click({ button: "right" });
+    await tab(page, "transitions").click({ button: "right" });
     await expect(check(page, "钉住选项卡")).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
     await rightClickEmptyPart(page, "timeline");
@@ -1021,22 +1036,27 @@ test.describe("tabs down a side", () => {
   });
 
   test("take tabs from across the top, and give them back", async ({ page }) => {
-    const left = await box(group(page, "files").locator(".dv-tabs-container"));
-    await dragTab(page, "code", left.x + left.width / 2, left.y + left.height - 6);
-    await expect(group(page, "files").locator('[data-tab="code"]')).toBeVisible();
-    await expect(content(page, "code")).toBeVisible();
+    // Another tab of its group.
+    await filesOnTheLeft(page);
+    await tab(page, "effects").click({ button: "middle" });
+    await chooseFromView(page, "效果");
+    await expect(group(page, "preview").locator('[data-tab="effects"]')).toBeVisible();
+    const left = await box(group(page, "transitions").locator(".dv-tabs-container"));
+    await dragTab(page, "effects", left.x + left.width / 2, left.y + left.height - 6);
+    await expect(group(page, "transitions").locator('[data-tab="effects"]')).toBeVisible();
+    await expect(content(page, "effects")).toBeVisible();
 
     await dragTab(page, "assets", ...(await intoStrip(page, "preview")));
     await expect(group(page, "preview").locator('[data-tab="assets"]')).toBeVisible();
-    await expect(group(page, "files").locator('[data-tab="assets"]')).toHaveCount(0);
+    await expect(group(page, "transitions").locator('[data-tab="assets"]')).toHaveCount(0);
   });
 
   test("change order by dragging", async ({ page }) => {
-    const files = await box(tab(page, "files"));
-    await dragTab(page, "assets", files.x + files.width / 2, files.y + 4);
+    const first = await box(tab(page, "assets"));
+    await dragTab(page, "transitions", first.x + first.width / 2, first.y + 4);
     await expect
-      .poll(async () => (await box(tab(page, "assets"))).y)
-      .toBeLessThan((await box(tab(page, "files"))).y);
+      .poll(async () => (await box(tab(page, "transitions"))).y)
+      .toBeLessThan((await box(tab(page, "assets"))).y);
   });
 
   test("close from the menu, with the middle button and with their button", async ({ page }) => {
@@ -1045,9 +1065,9 @@ test.describe("tabs down a side", () => {
     await tab(page, "timeline").click({ button: "right" });
     await page.getByRole("menuitem", { name: "关闭下方" }).click();
     await expect(tab(page, "problems")).toHaveCount(0);
-    await tab(page, "files").hover();
-    await group(page, "files").getByRole("button", { name: "关闭 文件" }).click();
-    await expect(tab(page, "files")).toHaveCount(0);
+    await tab(page, "transitions").hover();
+    await group(page, "transitions").getByRole("button", { name: "关闭 转场" }).click();
+    await expect(tab(page, "transitions")).toHaveCount(0);
     await expect(content(page, "assets")).toBeVisible();
   });
 
@@ -1173,7 +1193,7 @@ test.describe("tabs down a side", () => {
     await page.keyboard.press("Escape");
     // A group that can has it in its menu too, for the keyboard, and the tab says how it is.
     await expect(tabButton(page, "assets")).toHaveAttribute("aria-expanded", "true");
-    await expect(tabButton(page, "files")).not.toHaveAttribute("aria-expanded");
+    await expect(tabButton(page, "transitions")).not.toHaveAttribute("aria-expanded");
     // The icon of what shows stands out in the group in use, and not once that is folded up.
     const NOTHING = "rgba(0, 0, 0, 0)";
     const lit = () =>
@@ -1222,12 +1242,12 @@ test.describe("tabs down a side", () => {
   });
 
   test("switch with the arrow keys while the tabs have the focus", async ({ page }) => {
-    await tabButton(page, "files").focus();
+    await tabButton(page, "assets").focus();
     await page.keyboard.press("ArrowDown");
-    await expect(content(page, "explorer")).toBeVisible();
-    await expect(tabButton(page, "explorer")).toBeFocused();
+    await expect(content(page, "transitions")).toBeVisible();
+    await expect(tabButton(page, "transitions")).toBeFocused();
     await page.keyboard.press("ArrowUp");
-    await expect(content(page, "files")).toBeVisible();
-    await expect(tabButton(page, "files")).toBeFocused();
+    await expect(content(page, "assets")).toBeVisible();
+    await expect(tabButton(page, "assets")).toBeFocused();
   });
 });

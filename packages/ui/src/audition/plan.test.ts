@@ -1,11 +1,11 @@
 import { ProjectStore, buildMixPlan, buildRenderPlan } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
-import { AUDITION_SECONDS, auditionPlan, auditionScale } from "./plan.ts";
+import { AUDITION_SECONDS, auditionPlan, auditionScale, auditionVersion } from "./plan.ts";
 
 const HASH = `sha256-${"0".repeat(64)}`;
 
-function project() {
+function projectStore() {
   const store = ProjectStore.create(createProject({ name: "试听" }));
   const run = (type: string, params: object) => {
     const result = store.execute({ type, params } as never);
@@ -33,8 +33,43 @@ function project() {
     },
     files: { "main.js": "aq.sound(() => new Float32Array(1))" },
   });
-  return store.getState();
+  return store;
 }
+
+const project = () => projectStore().getState();
+
+describe("what something plays as", () => {
+  const targets = [
+    { kind: "asset", id: "film" },
+    { kind: "scene", id: "title" },
+    { kind: "sound", id: "beep" },
+  ] as const;
+  const versions = (store: ProjectStore) =>
+    targets.map((target) => auditionVersion(store.getState(), target));
+  /** Which of the film, the scene and the sound are others after a change. */
+  const changedBy = (type: string, params: object) => {
+    const store = projectStore();
+    const before = versions(store);
+    expect(store.execute({ type, params } as never).ok).toBe(true);
+    const after = versions(store);
+    return targets.flatMap(({ id }, index) => (before[index] === after[index] ? [] : [id]));
+  };
+
+  it("is another with other code or another file, and only for what that is of", () => {
+    const text = "<h1>新的</h1>";
+    expect(changedBy("file.write", { path: "scenes/title/index.html", text })).toEqual(["title"]);
+    const code = "aq.sound(() => new Float32Array(2))";
+    expect(changedBy("file.write", { path: "sounds/beep/main.js", text: code })).toEqual(["beep"]);
+    const hash = `sha256-${"1".repeat(64)}`;
+    expect(changedBy("asset.update", { asset: "film", changes: { hash } })).toEqual(["film"]);
+    expect(changedBy("asset.update", { asset: "film", changes: { name: "片子" } })).toEqual([]);
+  });
+
+  it("is another with another start of a parameter", () => {
+    const params = [{ id: "duration", name: "时长", type: "number", default: 3 }];
+    expect(changedBy("sound.update", { sound: "beep", changes: { params } })).toEqual(["beep"]);
+  });
+});
 
 describe("something of the project on its own", () => {
   const state = project();

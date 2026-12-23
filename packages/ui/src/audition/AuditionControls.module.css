@@ -1,0 +1,148 @@
+.play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(22px * var(--aq-size-scale));
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0;
+  color: var(--aq-on-picture);
+  background: color-mix(in srgb, var(--aq-shade) 65%, transparent);
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.play:hover {
+  background: var(--aq-shade);
+}
+
+.play[data-waiting] svg {
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.play.inBar {
+  flex: none;
+  color: var(--aq-text);
+  background: none;
+}
+
+.play.inBar:hover {
+  background: var(--aq-bg-hover);
+}
+
+.bar {
+  --at: 0%;
+  position: relative;
+  flex: 1 1 100px;
+  min-width: 0;
+  height: calc(20px * var(--aq-size-scale));
+  border-radius: var(--aq-radius-control);
+  outline: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.bar:focus-visible {
+  box-shadow: 0 0 0 1px var(--aq-you);
+}
+
+.track,
+.marked {
+  position: absolute;
+  top: calc(50% - 2px);
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: var(--aq-scrollbar);
+  border-radius: var(--aq-radius-clip);
+}
+
+.marked {
+  right: auto;
+  background: var(--aq-text-muted);
+}
+
+.handle {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 6px;
+  margin-left: -3px;
+  background: var(--aq-text);
+  border-radius: var(--aq-radius-clip);
+  cursor: ew-resize;
+}
+
+.at {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--at);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--aq-now);
+  border-radius: var(--aq-radius-clip);
+  pointer-events: none;
+}
+
+.time {
+  flex: none;
+  font-size: var(--aq-font-11);
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.length {
+  color: var(--aq-text-muted);
+}
+
+.marks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.mark,
+.words {
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0 8px;
+  color: var(--aq-text-muted);
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.mark {
+  font-weight: 600;
+}
+
+.mark:hover,
+.words:hover {
+  color: var(--aq-text);
+  background: var(--aq-bg-hover);
+}
+
+.mark[aria-pressed="true"] {
+  color: var(--aq-text);
+}
+
+.failed {
+  flex-basis: 100%;
+  color: var(--aq-warning);
+}

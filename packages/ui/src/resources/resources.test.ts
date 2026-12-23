@@ -3,11 +3,11 @@ import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
 import zhCN from "../i18n/zh-CN.json";
 import { ResourceHabits } from "./habits.ts";
-import { browse, steadyRecent, usedNow, type Resource } from "./resources.ts";
+import { browse, steadyRecent, usedNow, type Resource, type Sorting } from "./resources.ts";
 import { loopShare } from "./transition-preview.ts";
 import { builtInTransitions, isBuiltInSoundId, isChosen } from "./transitions.ts";
 import type { AttachContext } from "../timeline/transition-place.ts";
-import { nodeOfResource } from "./explorer.ts";
+import { placeOfResource } from "./library-state.ts";
 
 const resource = (
   id: string,
@@ -62,12 +62,30 @@ describe("browsing resources", () => {
     expect(groups[0]?.id).toBe("type:transition.join");
   });
 
-  it("groups by where they are: built in, then the project", () => {
-    const groups = browse(list, { query: "", grouping: "source", recent: [], types });
+  it("puts all of them together when people want no groups", () => {
+    const groups = browse(list, { query: "", grouping: "none", recent: ["推入"], types });
     expect(shape(groups)).toEqual([
-      ["source:built-in", ["淡入", "叠化", "推入"]],
-      ["source:project", ["墨迹", "我的"]],
+      ["recent", ["推入"]],
+      ["all", ["淡入", "叠化", "推入", "墨迹", "我的"]],
     ]);
+  });
+
+  it("sorts each group as people chose, and by how well they fit while people search", () => {
+    const long = (name: string, length?: number) => ({
+      ...resource(name, "media.video"),
+      ...(length !== undefined && { length }),
+    });
+    const films = [long("乙", 3), long("甲", 9), long("丙"), long("丁", 5)];
+    const names = (sorting: Sorting, query = "", added: readonly string[] = []) =>
+      browse(films, { query, grouping: "none", recent: [], sorting, added }).flatMap(({ items }) =>
+        items.map(({ name }) => name),
+      );
+    expect(names("name")).toEqual(["丙", "丁", "甲", "乙"]);
+    // The longest first, and what has no length at the end.
+    expect(names("length")).toEqual(["甲", "丁", "乙", "丙"]);
+    // What came in last first; the rest, which came in elsewhere, by name.
+    expect(names("added", "", ["丁", "乙"])).toEqual(["丁", "乙", "丙", "甲"]);
+    expect(names("added", "甲", ["丁"])).toEqual(["甲"]);
   });
 
   it("groups by tag, one in each of its tags, and those without one last", () => {
@@ -277,7 +295,7 @@ describe("the transitions that come with the editor", () => {
     expect(fade?.data.media).toBe("sound");
     expect(fade?.id).toBe("transition:built-in:sound:fade:enter");
     expect(isBuiltInSoundId(fade?.id ?? "")).toBe(true);
-    expect(nodeOfResource(fade?.id ?? "")).toBe("built-in.fades");
+    expect(placeOfResource(fade?.id ?? "")).toEqual({ side: "built-in", category: "fades" });
     const linear = fades.find(({ name }) => name === "线性淡入");
     expect(linear?.data.pick.lengths).toEqual({ sound: "0.2" });
     expect(linear?.tags).toEqual(["线性", "等增益"]);

@@ -11,7 +11,11 @@ import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { cannotDrawTransition } from "../resources/graphics.ts";
 import { useNotice } from "../resources/notice.ts";
-import { ResourceBrowser, type ResourceIconProps } from "../resources/ResourceBrowser.tsx";
+import {
+  ResourceBrowser,
+  type ResourceIconProps,
+  type ChosenProps,
+} from "../resources/ResourceBrowser.tsx";
 import type { Resource } from "../resources/resources.ts";
 import { resourceTypeName } from "../resources/type-names.ts";
 import {
@@ -118,7 +122,13 @@ const TABS = {
  * pictures are in the transitions tab, and those of sound in the fades tab, which are the same
  * otherwise.
  */
-function TransitionBrowser({ media }: { media: TransitionMedia }) {
+export function TransitionBrowser({
+  media,
+  chosen,
+}: {
+  readonly media: TransitionMedia;
+  readonly chosen?: ChosenProps;
+}) {
   const { timeline, resourceHabits: habits } = useWorkbench();
   const { t } = useTranslation();
   useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
@@ -200,6 +210,7 @@ function TransitionBrowser({ media }: { media: TransitionMedia }) {
           if (dropped) habits.used(resource.id);
         }}
         notice={notice}
+        {...chosen}
       />
     </div>
   );

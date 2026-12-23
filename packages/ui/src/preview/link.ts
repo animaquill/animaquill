@@ -1,4 +1,17 @@
-import { buildRenderPlan, channelOf, layerSpecOf, fitOf, isSceneOwned, samePlan, type ProjectState, type ProjectStore, type RenderLayer, type RenderPlan, type Size, filesOfLayer } from "@animaquill/core";
+import {
+  buildRenderPlan,
+  channelOf,
+  layerSpecOf,
+  fitOf,
+  isSceneOwned,
+  samePlan,
+  type ProjectState,
+  type ProjectStore,
+  type RenderLayer,
+  type RenderPlan,
+  type Size,
+  filesOfLayer,
+} from "@animaquill/core";
 import type { ProjectLibrary } from "@animaquill/host";
 import {
   comesUpAfter,

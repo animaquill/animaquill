@@ -1,0 +1,193 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 16px;
+  font-size: var(--aq-font-12);
+}
+
+.gone {
+  margin: 0;
+  padding: 16px;
+  color: var(--aq-text-muted);
+}
+
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.picture {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--aq-text-muted);
+  background: var(--aq-bg-chrome);
+  border-radius: var(--aq-radius-control);
+  aspect-ratio: 16 / 9;
+}
+
+.shape {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  height: 100%;
+}
+
+.picture canvas,
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--aq-font-14);
+}
+
+.nameField {
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 2px 5px;
+  color: var(--aq-text);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--aq-font-14);
+  text-overflow: ellipsis;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-control);
+}
+
+.nameField:hover {
+  background: var(--aq-bg-hover);
+}
+
+.nameField:focus {
+  background: var(--aq-bg-input);
+  border-color: var(--aq-you);
+  outline: 0;
+}
+
+.problem {
+  margin: 0;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--aq-danger) 18%, transparent);
+  border-radius: var(--aq-radius-control);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fields {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.fields > div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.fields dt {
+  color: var(--aq-text-muted);
+}
+
+.fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tagField {
+  flex: 1 1 60px;
+  min-width: 60px;
+  padding: 0 4px;
+  color: var(--aq-text);
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-clip);
+  outline: 0;
+}
+
+.tagField:focus {
+  background: var(--aq-bg-input);
+}
+
+.heading {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: var(--aq-font-12);
+}
+
+.quiet {
+  color: var(--aq-text-muted);
+  font-weight: normal;
+}
+
+.uses {
+  display: grid;
+  gap: 1px;
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+}
+
+.uses li {
+  min-width: 0;
+}
+
+.uses li.quiet {
+  padding: 2px 6px;
+}
+
+.uses button {
+  width: 100%;
+  padding: 3px 6px;
+  overflow: hidden;
+  color: var(--aq-text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.uses button:hover:not(:disabled) {
+  background: var(--aq-bg-hover);
+}
+
+.uses button:disabled {
+  color: var(--aq-text-muted);
+  cursor: default;
+}
+
+.inspector button:focus-visible {
+  outline-offset: -2px;
+}

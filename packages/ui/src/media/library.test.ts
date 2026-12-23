@@ -1,10 +1,11 @@
-import { USER, type CommandFailure } from "@animaquill/core";
+import { USER } from "@animaquill/core";
 import { hashFile } from "@animaquill/media";
 import type { Asset } from "@animaquill/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
-import { MediaLibrary, type CopyFailure } from "./library.ts";
+import type { FailedFile, ImportReport } from "./import-report.ts";
+import { MediaLibrary } from "./library.ts";
 
 vi.mock("@animaquill/media", async (original) => ({
   ...(await original<typeof import("@animaquill/media")>()),
@@ -26,15 +27,10 @@ async function setup() {
     saveRecovered: silent,
   });
   const messages = {
-    unsupported: vi.fn<(name: string) => void>(),
-    tooLarge: vi.fn<(name: string) => void>(),
-    saveFailed: vi.fn<(name: string) => void>(),
-    commandFailed: vi.fn<(failure: CommandFailure) => void>(),
+    imported: vi.fn<(report: ImportReport) => void>(),
+    failed: vi.fn<(file: FailedFile) => void>(),
     confirmCopy: vi.fn<(name: string, bytes: number) => Promise<boolean>>(async () => true),
-    copyFailed: vi.fn<(name: string, reason: CopyFailure) => void>(),
-    readFailed: vi.fn<(name: string) => void>(),
     otherKind: vi.fn<(name: string) => void>(),
-    readOnly: vi.fn<() => void>(),
   };
   const library = new MediaLibrary(session, projects, messages, "");
   await session.create("我的项目");
@@ -56,6 +52,50 @@ async function setup() {
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+describe("files people bring in together", () => {
+  const picture = (name: string, text: string) => new File([text], name, { type: "image/png" });
+
+  it("are one report: what came in, what was there, and what did not come in", async () => {
+    const { library, messages } = await setup();
+    const [first] = await library.importFiles([CONTENT]);
+    messages.imported.mockClear();
+    const ids = await library.importBatch({
+      files: [picture("一.png", "一"), CONTENT, picture("二.png", "二")],
+      failed: [{ name: "空的", problem: { reason: "empty-folder" } }],
+    });
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(first);
+    expect(messages.imported).toHaveBeenCalledOnce();
+    const report = messages.imported.mock.calls[0]?.[0];
+    expect(report?.added.map(({ name }) => name)).toEqual(["一.png", "二.png"]);
+    expect(report?.known).toEqual([{ id: first, name: "封面.png", file: "封面.png" }]);
+    expect(report?.failed).toEqual([{ name: "空的", problem: { reason: "empty-folder" } }]);
+  });
+
+  it("get a number where another file has their name, and say which", async () => {
+    const { library, messages, store } = await setup();
+    const [first] = await library.importFiles([picture("片头.png", "旧的")]);
+    messages.imported.mockClear();
+    const [second] = await library.importFiles([picture("片头.png", "新的")]);
+    expect(store.getState().assets?.[second ?? ""]?.name).toBe("片头 (2).png");
+    expect(messages.imported.mock.calls[0]?.[0].sameName).toEqual([
+      { id: second, name: "片头 (2).png", other: first },
+    ]);
+  });
+
+  it("stop where people say so: what came in stays, and the rest does not", async () => {
+    const { library, assets } = await setup();
+    library.subscribe(() => {
+      const progress = library.getProgress();
+      if (progress?.name === "二.png") progress.stop();
+    });
+    const files = ["一", "二", "三"].map((name) => picture(`${name}.png`, name));
+    await library.importBatch({ files });
+    expect(assets().length).toBeLessThan(3);
+    expect(library.getProgress()).toBeUndefined();
+  });
 });
 
 describe("a file the project knows but this browser does not have", () => {
@@ -105,7 +145,9 @@ describe("a file the project knows but this browser does not have", () => {
     knowFile(await hashFile(CONTENT));
     projects.failing = true;
     expect(await library.importFiles([CONTENT])).toEqual([]);
-    expect(messages.saveFailed).toHaveBeenCalledWith("封面.png");
+    expect(messages.imported).toHaveBeenCalledWith(
+      expect.objectContaining({ failed: [{ name: "封面.png", problem: { reason: "not-kept" } }] }),
+    );
   });
 
   it("says why when the project does not take it", async () => {
@@ -113,7 +155,9 @@ describe("a file the project knows but this browser does not have", () => {
     const lock = { tags: [{ name: "定稿", locked: true }] };
     store.execute({ type: "project.setTags", params: lock });
     expect(await library.importFiles([CONTENT])).toEqual([]);
-    expect(messages.commandFailed).toHaveBeenCalledOnce();
+    expect(messages.imported.mock.calls[0]?.[0].failed).toMatchObject([
+      { name: "封面.png", problem: { reason: "refused" } },
+    ]);
   });
 
   it("is left alone when it is here, and nothing has to look again", async () => {

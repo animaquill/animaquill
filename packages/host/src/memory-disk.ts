@@ -999,7 +999,13 @@ export class MemoryDisk {
       return { kind: "file", getAsFileSystemHandle: async () => handle };
     });
     state.activation = true;
-    return { items } as unknown as DataTransfer;
+    return {
+      items,
+      // As files alone they say nothing of where they are: the tests read the handles.
+      files: [],
+      types: ["Files"],
+      getData: () => "",
+    } as unknown as DataTransfer;
   }
 
   /** Lets the editor at a folder, as people do when the browser asks them. */

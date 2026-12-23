@@ -536,7 +536,7 @@ test.describe("a project that travels", () => {
     await expect(report.getByRole("heading", { name: "项目已导入" })).toBeVisible();
     await expect(report.getByText("这些素材的文件不在文件夹里（1）")).toBeVisible();
     await expect(report.getByRole("listitem")).toHaveText(["红色.webm"]);
-    await expect(report.getByText(/缺失的资源.*导入同样的文件/)).toBeVisible();
+    await expect(report.getByText(/找不到文件.*导入同样的文件/)).toBeVisible();
     await closeDialog(page);
 
     await showTab(page, "timeline");

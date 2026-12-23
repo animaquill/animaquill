@@ -58,8 +58,14 @@ const shot = (name: string) => ({ path: test.info().outputPath(name) });
 
 async function importFiles(page: Page, ...list: (typeof files)[keyof typeof files][]) {
   const chooser = page.waitForEvent("filechooser");
-  await assets(page).getByRole("button", { name: "导入" }).click();
+  await assets(page).getByRole("button", { name: "导入", exact: true }).click();
   await (await chooser).setFiles(list);
+}
+
+/** One of the ways the list can be shown. */
+async function showAs(page: Page, way: string) {
+  await assets(page).getByRole("button", { name: "显示方式" }).click();
+  await page.getByRole("menuitemradio", { name: way }).click();
 }
 
 async function boxOf(locator: Locator) {
@@ -83,7 +89,7 @@ test("brings in files, and they survive a reload", async ({ page }) => {
   await expect(items(page).filter({ hasText: "封面.png" }).locator("img")).toBeVisible();
 });
 
-test("groups by type, finds by name, and plays under the pointer", async ({ page }) => {
+test("groups by type, finds by name, and shows the frame under the pointer", async ({ page }) => {
   await importFiles(page, files.image, files.loud, files.changing);
   await newAsset(page, "场景");
   await expect(items(page)).toHaveCount(4);
@@ -92,18 +98,27 @@ test("groups by type, finds by name, and plays under the pointer", async ({ page
   await expect(groups.nth(0)).toHaveAccessibleName("视频");
   await expect(groups.nth(1)).toHaveAccessibleName("图片");
   await expect(groups.nth(2)).toHaveAccessibleName("声音");
-  await expect(groups.nth(3)).toHaveAccessibleName("场景模板");
+  await expect(groups.nth(3)).toHaveAccessibleName("场景");
 
-  // A sound shows its waveform, and a video goes through its frames under the pointer.
+  // A sound shows its waveform, and a video the frame of where on it the pointer is: red in its
+  // first half, blue in its second.
   const sound = items(page).filter({ hasText: "响.wav" }).locator("canvas");
   await expect(sound).toBeVisible();
   const video = items(page).filter({ hasText: "红蓝.webm" });
   await expect(video.locator("canvas")).toBeVisible({ timeout: 30_000 });
-  const still = await video.locator("canvas").screenshot();
-  await video.hover();
-  await expect
-    .poll(async () => (await video.locator("canvas").screenshot()).equals(still))
-    .toBe(false);
+  const card = await boxOf(video.locator("canvas"));
+  const colour = () =>
+    video.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const [r = 0, , b = 0] =
+        canvas.getContext("2d")?.getImageData(canvas.width / 2, canvas.height / 3, 1, 1).data ?? [];
+      return r > b ? "red" : "blue";
+    });
+  await page.mouse.move(card.x + card.width * 0.1, card.y + card.height / 2);
+  await expect.poll(colour).toBe("red");
+  await page.mouse.move(card.x + card.width * 0.9, card.y + card.height / 2);
+  await expect.poll(colour).toBe("blue");
+  await page.mouse.move(card.x + card.width * 0.2, card.y + card.height / 2);
+  await expect.poll(colour).toBe("red");
   await assets(page).screenshot(shot("assets-panel.png"));
 
   const search = assets(page).getByRole("searchbox", { name: "搜索素材" });
@@ -112,14 +127,16 @@ test("groups by type, finds by name, and plays under the pointer", async ({ page
   await search.fill("没有这种");
   await expect(assets(page).getByText("没有找到“没有这种”")).toBeVisible();
   await search.press("Escape");
-  await assets(page).getByRole("radio", { name: "按来源" }).click();
+  await showAs(page, "不分组");
   await expect(groups).toHaveCount(1);
-  await expect(groups.first()).toHaveAccessibleName("本项目");
-  await assets(page).getByRole("radio", { name: "按类型" }).click();
+  await expect(groups.first()).toHaveAccessibleName("全部");
+  await showAs(page, "按类型分组");
+  await expect(groups).toHaveCount(4);
 
   // What was put on the timeline shows first next time.
   await items(page).filter({ hasText: "封面.png" }).dblclick();
   await expect(clips(page)).toHaveCount(2);
+  await page.reload();
   const recent = assets(page).getByRole("group", { name: "最近用过" });
   await expect(recent.getByRole("option")).toHaveText([/封面\.png/]);
   await expect(items(page)).toHaveCount(4);
@@ -129,13 +146,17 @@ test("does not keep the same file twice", async ({ page }) => {
   await importFiles(page, files.image);
   await expect(items(page)).toHaveCount(1);
   await importFiles(page, { ...files.image, name: "别的名字.png" });
-  await page.waitForTimeout(300);
+  await expect(
+    page.getByText("“别的名字.png”项目里已经有了，叫“封面.png”，没有再导入一份。"),
+  ).toBeVisible();
   await expect(items(page)).toHaveCount(1);
 });
 
 test("says so when it cannot read a file, and goes on with the others", async ({ page }) => {
   await importFiles(page, files.broken, files.image);
-  await expect(page.getByText("这个浏览器解不了“坏文件.mp4”")).toBeVisible();
+  await expect(
+    page.getByText("“坏文件.mp4”打不开，文件可能是坏的，或者没有下载完。"),
+  ).toBeVisible();
   await expect(items(page)).toHaveCount(1);
 });
 
@@ -302,25 +323,27 @@ test("a clip cannot grow past the end of its file", async ({ page }) => {
   await expect(clips(page).first()).toHaveAttribute("aria-label", /到 0:03\/00/);
 });
 
-test("is looked after in the explorer, which asks before a file in use goes", async ({ page }) => {
+test("asks before a file in use goes, and leaves everything where people say no", async ({
+  page,
+}) => {
   await importFiles(page, files.image);
   await items(page).first().dblclick();
   await expect(clips(page)).toHaveCount(1);
-  // Right there is only the way to the explorer: looking after files happens there.
+  // Looking after it is right there in its menu.
   await items(page).first().click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["在资源管理器里显示"]);
-  await page.getByRole("menuitem", { name: "在资源管理器里显示" }).click();
-  const explorer = content(page, "explorer");
-  await expect(explorer).toBeVisible();
-  await expect(explorer.getByRole("option", { name: "封面.png" }).first()).toBeFocused();
-  await explorer.getByRole("option", { name: "封面.png" }).first().click();
-  const details = content(page, "code").getByRole("region", { name: "详情" });
-  await expect(details.getByRole("heading", { name: "封面.png" })).toBeVisible();
-  await details.getByRole("button", { name: "删除…" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    /^放到播放头/,
+    "详细信息",
+    /^改名/,
+    "标签…",
+    /^用在哪/,
+    "替换文件…",
+    /^删除/,
+  ]);
+  await page.getByRole("menuitem", { name: /^删除/ }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("时间轴上有 1 处用到它");
+  await expect(dialog).toContainText("时间轴上有 1 处用到");
   await dialog.getByRole("button", { name: "取消" }).click();
-  await showTab(page, "assets");
   await expect(items(page)).toHaveCount(1);
   await expect(clips(page)).toHaveCount(1);
 });

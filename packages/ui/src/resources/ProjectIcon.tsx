@@ -1,4 +1,3 @@
-import { PEAKS_PER_SECOND } from "@animaquill/audio";
 import { parseTime, toSeconds, type Asset } from "@animaquill/schema";
 import {
   AudioWaveform,
@@ -9,7 +8,7 @@ import {
   Image as ImageIcon,
   Type,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import type { FilmStrip } from "../media/library.ts";
@@ -19,27 +18,61 @@ import type { ResourceIconProps } from "./ResourceBrowser.tsx";
 import type { ProjectItem } from "./project-resources.ts";
 import styles from "./ProjectIcon.module.css";
 
+/**
+ * Follows the pointer across what an element is in, the picture of a card, as a share of its width;
+ * undefined once it leaves.
+ */
+function followPointer(element: Element, follow: (share: number | undefined) => void): () => void {
+  const picture = element.parentElement;
+  if (!picture) return () => {};
+  const move = (event: PointerEvent) => {
+    if (event.pointerType === "touch") return;
+    const box = picture.getBoundingClientRect();
+    follow(Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1));
+  };
+  const leave = () => follow(undefined);
+  picture.addEventListener("pointermove", move);
+  picture.addEventListener("pointerleave", leave);
+  return () => {
+    picture.removeEventListener("pointermove", move);
+    picture.removeEventListener("pointerleave", leave);
+  };
+}
+
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** How long a picture of a strip shows while it plays: about as fast as the video goes. */
-const FRAME_MS = 250;
+/** Where something is as it plays, as a share of its length: what a card shows it by. */
+export interface Progress {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly share: () => number;
+}
 
 /** How long a file plays, as people read it. */
 export function lengthOf(asset: Asset): string | undefined {
   const duration = asset.info?.duration;
   if (duration === undefined) return undefined;
+  try {
+    return lengthText(toSeconds(parseTime(duration)));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Seconds as people read a length: 1:05. */
+export function lengthText(exact: number): string {
   // Never as if it took no time, as many a GIF nearly does.
-  const seconds = Math.max(Math.round(toSeconds(parseTime(duration))), 1);
+  const seconds = Math.max(Math.round(exact), 1);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /**
  * The frames of a video: the one from about a quarter in, which says more than a first frame that
- * is often black, and all of them one after the other under the pointer. They come from its strip,
- * so nothing gets decoded for this: video is only decoded in the sandbox of the compositor.
+ * is often black, and under the pointer the one from where that is, with a line that says so. They
+ * come from its strip, so nothing gets decoded for this: video is only decoded in the sandbox of
+ * the compositor.
  */
-function Frames({ strip, playing }: { strip: FilmStrip; playing: boolean }) {
+function Frames({ strip, follows = true }: { strip: FilmStrip; follows?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -61,30 +94,29 @@ function Frames({ strip, playing }: { strip: FilmStrip; playing: boolean }) {
       );
     const still = Math.floor(strip.count / 4);
     draw(still);
-    if (!playing || reducedMotion()) return;
-    const at = { slot: still };
-    const timer = setInterval(() => {
-      at.slot = (at.slot + 1) % strip.count;
-      draw(at.slot);
-    }, FRAME_MS);
-    return () => {
-      clearInterval(timer);
-      draw(still);
-    };
-  }, [strip, playing]);
+    if (!follows) return undefined;
+    const line = getComputedStyle(element).getPropertyValue("--line").trim();
+    return followPointer(element, (share) => {
+      if (share === undefined) {
+        draw(still);
+        return;
+      }
+      draw(Math.min(Math.floor(share * strip.count), strip.count - 1));
+      context.fillStyle = line;
+      context.fillRect(Math.round(share * (element.width - 2)), 0, 2, element.height);
+    });
+  }, [strip, follows]);
 
   return <canvas ref={canvas} className={styles.image} width={192} height={108} aria-hidden />;
 }
 
-/** The waveform of a sound, and where it would be under the pointer, going along as it plays. */
-function Waveform({
+/** The waveform of a sound, and where it is while it plays. */
+export function Waveform({
   peaks,
-  seconds,
-  playing,
+  progress,
 }: {
   peaks: Uint8Array;
-  seconds: number;
-  playing: boolean;
+  progress?: Progress | undefined;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -116,29 +148,22 @@ function Waveform({
       }
       if (at !== undefined) {
         context.fillStyle = look.line;
-        context.fillRect(Math.round(at * width), 0, 1, height);
+        context.fillRect(Math.round(at * (width - 2)), 0, 2, height);
       }
     };
-    draw(undefined);
+    const show = () => draw(progress?.share());
+    show();
     // In the colours of the other theme once it changes; while it plays, the next frame does it.
     const stopRestyle = onAppearanceChange(() => {
       Object.assign(look, colors());
-      draw(undefined);
+      show();
     });
-    if (!playing || reducedMotion() || seconds <= 0) return stopRestyle;
-    const began = performance.now();
-    const loop = { frame: 0 };
-    const step = (now: number) => {
-      draw((((now - began) / 1000) % seconds) / seconds);
-      loop.frame = requestAnimationFrame(step);
-    };
-    loop.frame = requestAnimationFrame(step);
+    const stopProgress = progress?.subscribe(show);
     return () => {
       stopRestyle();
-      cancelAnimationFrame(loop.frame);
-      draw(undefined);
+      stopProgress?.();
     };
-  }, [peaks, seconds, playing]);
+  }, [peaks, progress]);
 
   return <canvas ref={canvas} className={styles.wave} width={192} height={108} aria-hidden />;
 }
@@ -167,7 +192,18 @@ function ProxyBadge({ state, snapshot }: { state: ProxyState; snapshot: ProxySna
   );
 }
 
-function AssetPicture({ id, asset, playing }: { id: string; asset: Asset; playing: boolean }) {
+export function AssetPicture({
+  id,
+  asset,
+  playing = false,
+  progress,
+}: {
+  id: string;
+  asset: Asset;
+  /** An image that moves does so now. */
+  playing?: boolean;
+  progress?: Progress | undefined;
+}) {
   const { media } = useWorkbench();
   const [url, setUrl] = useState<string>();
   const strip = useSyncExternalStore(media.subscribe, () => media.stripOf(id));
@@ -185,25 +221,24 @@ function AssetPicture({ id, asset, playing }: { id: string; asset: Asset; playin
     return () => {
       current = false;
     };
-  }, [asset.kind, id, media]);
+    // Another file under the same id is another picture, also when undo brings back the old one.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- as `urlOf` goes by them
+  }, [asset.kind, asset.hash, asset.path, id, media]);
 
   if (strip) {
-    // An image that moves plays as it is, over its frame, and only under the pointer.
-    const plays = asset.kind === "image" && url && playing && !reducedMotion();
+    const isImage = asset.kind === "image";
+    // An image that moves plays as it is, over its frame.
     return (
       <>
-        <Frames strip={strip} playing={playing && asset.kind !== "image"} />
-        {plays && <img className={styles.over} src={url} alt="" draggable={false} />}
+        <Frames strip={strip} follows={!isImage} />
+        {isImage && url && playing && !reducedMotion() && (
+          <img className={styles.over} src={url} alt="" draggable={false} />
+        )}
       </>
     );
   }
   if (url) return <img className={styles.image} src={url} alt="" draggable={false} />;
-  if (peaks) {
-    const duration = asset.info?.duration;
-    const seconds =
-      duration === undefined ? peaks.length / PEAKS_PER_SECOND : toSeconds(parseTime(duration));
-    return <Waveform peaks={peaks} seconds={seconds} playing={playing} />;
-  }
+  if (peaks) return <Waveform peaks={peaks} progress={progress} />;
   const Icon =
     asset.kind === "video"
       ? FileVideo
@@ -219,10 +254,20 @@ function AssetPicture({ id, asset, playing }: { id: string; asset: Asset; playin
 
 /**
  * The picture of a resource of the project, with how long it plays, how its proxy is and whether
- * its file is missing. Under the pointer a video goes through its frames and a sound shows where it
- * would be.
+ * its file is missing. A video shows what is where the pointer is along it, and a sound where it is
+ * as it plays.
  */
-export function ProjectIcon({ resource, playing }: ResourceIconProps<ProjectItem>) {
+export function ProjectIcon({
+  resource,
+  playing = false,
+  progress,
+  children,
+}: Pick<ResourceIconProps<ProjectItem>, "resource"> & {
+  readonly playing?: boolean;
+  readonly progress?: Progress | undefined;
+  /** What plays over the picture. */
+  readonly children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const workbench = useWorkbench();
   const { media, proxies, missingFiles } = workbench;
@@ -234,19 +279,30 @@ export function ProjectIcon({ resource, playing }: ResourceIconProps<ProjectItem
     proxies?.subscribe ?? noSubscription,
     proxies?.getSnapshot ?? noProxies,
   );
-  if (item.kind === "scene") return <CodeXml size={28} aria-hidden />;
+  if (item.kind === "scene")
+    return (
+      <>
+        <CodeXml size={28} aria-hidden />
+        {children}
+      </>
+    );
   if (item.kind === "sound") return <AudioWaveform size={28} aria-hidden />;
   const { asset, id } = item;
   const proxy = asset.hash === undefined ? undefined : proxySnapshot.states.get(asset.hash);
   const length = lengthOf(asset);
   return (
     <>
-      <AssetPicture key={restored} id={id} asset={asset} playing={playing} />
+      <AssetPicture key={restored} id={id} asset={asset} playing={playing} progress={progress} />
+      {children}
       {proxy && proxy.kind !== "checking" && proxy.kind !== "none" && (
         <ProxyBadge state={proxy} snapshot={proxySnapshot} />
       )}
       {missing.has(id) && <span className={styles.missing}>{t("assetPanel.missing")}</span>}
-      {length && <span className={styles.length}>{length}</span>}
+      {length && (
+        <span className={styles.length} data-part="length">
+          {length}
+        </span>
+      )}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { formatAddress, parseAddress, type Address } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import type { CodeDocuments } from "../code/documents.ts";
 import type { KeyframeEditor } from "../keyframes/editor.ts";
-import type { ExplorerState } from "../resources/explorer.ts";
+import type { LibraryState } from "../resources/library-state.ts";
 import { textOf } from "../properties/names.ts";
 import { parseProjectResourceId } from "../resources/project-resources.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
@@ -16,7 +16,7 @@ import { shortName, type ChatRef } from "./refs.ts";
 
 /**
  * What the chat points at for people: the moment of the playhead, and what they selected last, on
- * the timeline (clips, captions), among the keys of the keyframes tab, in the explorer (an asset, a
+ * the timeline (clips, captions), among the keys of the keyframes tab, in the assets tab (an asset, a
  * scene, a sound) or in the code editor (lines). As blocks for their words to AI, see `refs.ts`, and
  * the other way round: where a block of a message or an answer points, to show and go to it.
  */
@@ -41,7 +41,7 @@ export interface ChatPointingOptions {
   readonly session: ProjectSession;
   readonly timeline: TimelineEditor;
   readonly keyframes: KeyframeEditor;
-  readonly explorer: ExplorerState;
+  readonly library: LibraryState;
   readonly code: CodeDocuments;
   readonly t: TFunction;
   /** Whether a conversation of the project is still there, for a block that points to one. */
@@ -64,16 +64,16 @@ export class ChatPointing {
 
   constructor(options: ChatPointingOptions) {
     this.#options = options;
-    const { timeline, keyframes, explorer, code } = options;
+    const { timeline, keyframes, library, code } = options;
     this.#seen = {
       clips: timeline.getSnapshot().selection,
       keys: keyframes.getSnapshot().selection,
-      resource: explorer.getSnapshot().selected,
+      resource: library.getSnapshot().selected,
       lines: code.selectedLines,
     };
     timeline.subscribe(() => this.#look());
     keyframes.subscribe(() => this.#look());
-    explorer.subscribe(() => this.#look());
+    library.subscribe(() => this.#look());
     code.subscribeLines(() => this.#look());
     this.#look();
   }
@@ -83,10 +83,10 @@ export class ChatPointing {
 
   /** Follows what changed last, and how many are selected there now. */
   #look(): void {
-    const { timeline, keyframes, explorer, code } = this.#options;
+    const { timeline, keyframes, library, code } = this.#options;
     const clips = timeline.getSnapshot().selection;
     const keys = keyframes.getSnapshot().selection;
-    const resource = explorer.getSnapshot().selected;
+    const resource = library.getSnapshot().selected;
     const lines = code.selectedLines;
     let from = this.#snapshot.from;
     // Taking something away from where people selected last leaves what is still selected there.
@@ -224,7 +224,7 @@ export class ChatPointing {
   }
 
   #resourceRef(): { readonly id: string; readonly ref: ChatRef } | undefined {
-    const selected = this.#options.explorer.getSnapshot().selected;
+    const selected = this.#options.library.getSnapshot().selected;
     const found = selected === undefined ? undefined : parseProjectResourceId(selected);
     const state = this.#state;
     if (!found || !state) return undefined;

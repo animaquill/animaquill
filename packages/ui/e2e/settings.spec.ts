@@ -256,7 +256,7 @@ test("each group has only what is a setting, and words only where they are neede
   );
   expect(await rows("预览和播放", "settings-playback")).toEqual(["playback.proxyOffer"]);
   await expect(settingsOf(page).getByTestId("settings-playback")).toContainText(
-    "资源管理器里右键视频照样能生成",
+    "素材里右键视频照样能生成",
   );
   expect(await rows("导出", "settings-export")).toEqual(["export.hardware"]);
   // How it stands, in one line; trying again only where it failed.

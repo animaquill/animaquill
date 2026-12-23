@@ -62,7 +62,7 @@ const usedTypes = new WeakMap<ProjectState, ReadonlySet<string>>();
 
 /**
  * The types of effects that the project uses anywhere: on clips, and on tracks and the
- * master, as the mixer has them. What "本项目" lists of effects, see the explorer. Once for each
+ * master, as the mixer has them. Once for each
  * state of the project.
  */
 export function effectTypesUsed(state: ProjectState): ReadonlySet<string> {

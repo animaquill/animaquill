@@ -238,7 +238,7 @@ describe("a file people bring into a project folder", () => {
     expect(ids).toEqual([]);
     expect(disk.has(`${ROOT}/assets/一.webm`)).toBe(false);
     expect(disk.has(`${ROOT}/assets/二.webm`)).toBe(false);
-    expect(workbench.media.getImporting()).toBe(0);
+    expect(workbench.media.getProgress()).toBeUndefined();
   });
 
   it("says why it did not get in", async () => {
@@ -246,7 +246,7 @@ describe("a file people bring into a project folder", () => {
     disk.failWrites(`${ROOT}/assets/红色.webm`, { name: "QuotaExceededError" });
     expect(await workbench.media.importFiles([new File(["红色的视频"], "红色.webm")])).toEqual([]);
     expect(workbench.notifications.getSnapshot().map(({ message }) => message)).toEqual([
-      expect.stringContaining("folder.copy.failed.full"),
+      expect.stringContaining("mediaImport.why.not-copied.full"),
     ]);
   });
 });

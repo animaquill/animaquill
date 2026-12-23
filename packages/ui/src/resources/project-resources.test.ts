@@ -1,9 +1,8 @@
 import { ProjectStore } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
-import { ExplorerState, nodeOfResource } from "./explorer.ts";
+import { placeOfResource } from "./library-state.ts";
 import {
-  ASSETS_TAB_TYPES,
   parseProjectResourceId,
   parseTags,
   projectResourceId,
@@ -56,10 +55,21 @@ describe("the resources of a project", () => {
     expect(byName["思源黑体"]?.type).toBe("font");
     expect(byName["模型"]?.type).toBe("file");
     expect(byName["标题"]).toMatchObject({ type: "scene", tags: ["片头", "文字"] });
-    // The assets tab lists what can be used from it; other files only show in the explorer.
-    expect(
-      resources.filter(({ type }) => ASSETS_TAB_TYPES.has(type)).map(({ name }) => name),
-    ).not.toContain("模型");
+  });
+
+  it("stay the same objects until they change themselves", () => {
+    const store = project();
+    const before = projectResources(store.getState(), "p1");
+    store.execute({ type: "asset.update", params: { asset: "logo", changes: { name: "标志" } } });
+    store.execute({
+      type: "asset.add",
+      params: { id: "new", asset: { kind: "image", path: "assets/new.png" } },
+    });
+    const after = projectResources(store.getState(), "p1");
+    const same = after.filter((each) => before.includes(each)).map(({ data }) => data.id);
+    expect(same.toSorted()).toEqual(["model", "sans", "title", "video", "voice"]);
+    // The same asset in a copy of the project is another resource.
+    expect(projectResources(store.getState(), "p2")[0]?.id).toBe("project:p2:asset:video");
   });
 
   it("are found by their tags, and group by them", () => {
@@ -72,18 +82,23 @@ describe("the resources of a project", () => {
     expect(found[0]?.items.map(({ name }) => name).toSorted()).toEqual(["标题", "采访.mp4"]);
   });
 
-  it("have ids that say which project they are of, and where the explorer lists them", () => {
+  it("have ids that say which project they are of, and where the assets tab lists them", () => {
     const id = projectResourceId("p1", "asset", "a:b");
     expect(parseProjectResourceId(id)).toEqual({ project: "p1", kind: "asset", id: "a:b" });
     expect(parseProjectResourceId("transition:built-in:fade:enter")).toBeUndefined();
-    expect(nodeOfResource(id)).toBe("project.media");
-    expect(nodeOfResource(projectResourceId("p1", "scene", "t"))).toBe("project.scenes");
-    expect(nodeOfResource(projectResourceId("p1", "sound", "s"))).toBe("project.sounds");
-    expect(nodeOfResource("transition:built-in:fade:enter")).toBe("built-in.transitions");
-    expect(nodeOfResource("effect:built-in:blur")).toBe("built-in.effects");
-    expect(nodeOfResource("effect:built-in:eq")).toBe("built-in.soundEffects");
-    expect(nodeOfResource("effect:built-in:limiter")).toBe("built-in.soundEffects");
-    expect(nodeOfResource("something else")).toBeUndefined();
+    const place = (kind: "asset" | "scene" | "sound") =>
+      placeOfResource(projectResourceId("p1", kind, "x"));
+    expect([place("asset"), place("scene"), place("sound")]).toEqual([
+      { side: "project" },
+      { side: "project" },
+      { side: "project" },
+    ]);
+    const builtIn = (each: string) => placeOfResource(each)?.category;
+    expect(builtIn("transition:built-in:fade:enter")).toBe("transitions");
+    expect(builtIn("effect:built-in:blur")).toBe("effects");
+    expect(builtIn("effect:built-in:eq")).toBe("soundEffects");
+    expect(builtIn("effect:built-in:limiter")).toBe("soundEffects");
+    expect(placeOfResource("something else")).toBeUndefined();
   });
 });
 
@@ -91,25 +106,5 @@ describe("tags as people type them", () => {
   it("are split by 、, commas and spaces, each once", () => {
     expect(parseTags("片头、 竖屏可用,科技风，片头  ")).toEqual(["片头", "竖屏可用", "科技风"]);
     expect(parseTags("  ")).toEqual([]);
-  });
-});
-
-describe("the place in the explorer", () => {
-  it("goes to a resource where it is listed, and says so each time", () => {
-    const explorer = new ExplorerState();
-    let heard = 0;
-    explorer.subscribe(() => (heard += 1));
-    expect(explorer.reveal("effect:built-in:blur")).toBe(true);
-    expect(explorer.getSnapshot()).toEqual({
-      node: "built-in.effects",
-      selected: "effect:built-in:blur",
-      revealed: 1,
-    });
-    explorer.reveal("effect:built-in:blur");
-    expect(explorer.getSnapshot().revealed).toBe(2);
-    expect(explorer.reveal("nowhere")).toBe(false);
-    explorer.choose("missing");
-    explorer.choose("missing");
-    expect(heard).toBe(3);
   });
 });

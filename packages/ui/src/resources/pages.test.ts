@@ -36,7 +36,7 @@ class FakeSession {
   }
 }
 
-describe("the tabs of the resources tab", () => {
+describe("the tabs of the code tab", () => {
   let store: ProjectStore;
   let session: FakeSession;
   let code: CodeDocuments;
@@ -63,15 +63,15 @@ describe("the tabs of the resources tab", () => {
     pages = new ResourcePages(session as unknown as ProjectSession, code);
   });
 
-  it("puts files and resources side by side, in the order they were opened", () => {
+  it("puts files and pages side by side, in the order they were opened", () => {
     code.open(MAIN);
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     code.open(OTHER);
     pages.showCode();
-    pages.open("fade", "淡入");
+    pages.compare("fade", MAIN, "", "");
     expect(tabs()).toEqual([`code:${MAIN}`, "page:image", `code:${OTHER}`, "page:fade"]);
     expect(shown()).toBe("page:fade");
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     expect(tabs()).toHaveLength(4);
     expect(shown()).toBe("page:image");
     pages.showCode(MAIN);
@@ -80,8 +80,8 @@ describe("the tabs of the resources tab", () => {
 
   it("shows the tab next to a page that closes, a file as well as another page", () => {
     code.open(MAIN);
-    pages.open("image", "封面");
-    pages.open("fade", "淡入");
+    pages.compare("image", MAIN, "", "");
+    pages.compare("fade", MAIN, "", "");
     pages.close("fade");
     expect(shown()).toBe("page:image");
     code.open(OTHER);
@@ -108,7 +108,7 @@ describe("the tabs of the resources tab", () => {
 
   it("closing a page that is not showing leaves what shows", () => {
     code.open(MAIN);
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     pages.showCode();
     pages.close("image");
     expect(shown()).toBe(`code:${MAIN}`);
@@ -116,7 +116,7 @@ describe("the tabs of the resources tab", () => {
 
   it("shows a page when the last file closes, and the editor when there is no page", async () => {
     code.open(MAIN);
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     pages.showCode();
     await code.close(MAIN);
     expect(tabs()).toEqual(["page:image"]);
@@ -130,7 +130,7 @@ describe("the tabs of the resources tab", () => {
 
   it("keeps the place of a file that moved", () => {
     code.open(MAIN);
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     code.open(OTHER);
     code.moving(new Map([[MAIN, "scenes/a/moved.js"]]), () => {
       const result = store.execute({
@@ -144,7 +144,7 @@ describe("the tabs of the resources tab", () => {
 
   it("follows files that go away in the project", () => {
     code.open(OTHER);
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     store.execute({ type: "file.remove", params: { path: OTHER } });
     expect(tabs()).toEqual(["page:image"]);
     expect(shown()).toBe("page:image");
@@ -152,7 +152,7 @@ describe("the tabs of the resources tab", () => {
 
   it("starts over with another project", () => {
     code.open(MAIN);
-    pages.open("image", "封面");
+    pages.compare("image", MAIN, "", "");
     session.change(storeWithScene());
     expect(pages.getSnapshot()).toEqual({ tabs: [], page: undefined });
   });

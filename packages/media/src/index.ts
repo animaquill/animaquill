@@ -94,49 +94,11 @@ async function probeContainer(file: Blob): Promise<MediaFacts | undefined> {
   }
 }
 
-/** Undefined when this browser cannot make sense of the file, see `unreadablePicture`. */
+/** Undefined when this browser cannot make sense of the file, see `whyUnreadable`. */
 export async function probeMedia(file: Blob): Promise<MediaFacts | undefined> {
   // What is in the file counts: a name or a type can say anything, and a disk may say no type.
   const format = await pictureFormatIn(file).catch(() => undefined);
   return format || file.type.startsWith("image/")
     ? probeImage(file, format)
     : ((await probeContainer(file)) ?? probeImage(file, format));
-}
-
-/** What people call the formats of pictures that browsers may not have. */
-const NAMES: Partial<Record<PictureFormat, string>> = {
-  avif: "AVIF",
-  heic: "HEIC",
-  jxl: "JPEG XL",
-  psd: "PSD",
-  tiff: "TIFF",
-  webp: "WebP",
-};
-
-/** Why this browser could not make sense of a file, as far as it is a picture that says so. */
-export type UnreadablePicture =
-  /** It is a whole picture of a format that this browser does not have, by its name. */
-  | { readonly reason: "format"; readonly format: string }
-  /** It moves, and this browser cannot take such pictures apart. */
-  | { readonly reason: "moving" }
-  /** A drawing that is broken. */
-  | { readonly reason: "svg" };
-
-/** Says more about a file that `probeMedia` found nothing in, where there is more to say. */
-export async function unreadablePicture(file: Blob): Promise<UnreadablePicture | undefined> {
-  const format = await pictureFormatIn(file).catch(() => undefined);
-  if (!format) return undefined;
-  if (format === "svg") return { reason: "svg" };
-  if (typeof ImageDecoder === "undefined") {
-    if (animationOf(new Uint8Array(await file.arrayBuffer()), format)) return { reason: "moving" };
-  }
-  const name = NAMES[format];
-  // These are in every browser that has them at all, so the file itself is broken.
-  if (name === undefined || (await decodes(format))) return undefined;
-  return { reason: "format", format: name };
-}
-
-async function decodes(format: PictureFormat): Promise<boolean> {
-  if (typeof ImageDecoder === "undefined") return false;
-  return ImageDecoder.isTypeSupported(`image/${format}`).catch(() => false);
 }

@@ -35,6 +35,7 @@ import { EffectsSection } from "./EffectsSection.tsx";
 import { SectionHeading, SectionsScope, useFolded } from "./SectionHeading.tsx";
 import { effectSectionId, isEffectObject, sectionsOf, type PropertySection } from "./sections.ts";
 import { TransitionProperties } from "./TransitionProperties.tsx";
+import { ResourceInspector } from "../resources/ResourceInspector.tsx";
 import { MASTER_CLIP, trackClipId, withTrackClip } from "../mixer/track-clip.ts";
 import { useTrackName } from "../mixer/names.ts";
 import { holdsProperties } from "../workbench/hands.ts";
@@ -602,9 +603,10 @@ function Message({ text }: { text: string }) {
 }
 
 export function PropertiesPanel() {
-  const { timeline, trials, keyframes, registrations } = useWorkbench();
+  const { timeline, trials, keyframes, registrations, library } = useWorkbench();
   const { t } = useTranslation();
   const { store } = useSession();
+  const { inspected } = useSyncExternalStore(library.subscribe, library.getSnapshot);
   // What changes which properties there are. Where the playhead is, rows look at for themselves.
   useProject(store);
   const { model, selection, transition, track } = useSyncExternalStore(
@@ -632,6 +634,14 @@ export function PropertiesPanel() {
   const selected: Selected = model
     ? inspectSelection(model, selection, { look: trials.look, comparing, describe })
     : { kind: "nothing" };
+  // What people chose last was something in the assets tab, to look at it.
+  if (inspected !== undefined && store) {
+    return (
+      <div className={styles.panel} tabIndex={-1} data-scroll>
+        <ResourceInspector key={inspected} id={inspected} />
+      </div>
+    );
+  }
   // A transition is what people look at instead of clips, and has nothing of theirs.
   if (transition) {
     return (

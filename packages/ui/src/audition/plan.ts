@@ -1,4 +1,11 @@
-import type { ClipState, ProjectState, TimelineState, TrackState } from "@animaquill/core";
+import {
+  madeSoundsOf,
+  sceneSourceOf,
+  type ClipState,
+  type ProjectState,
+  type TimelineState,
+  type TrackState,
+} from "@animaquill/core";
 import { formatTime, fromSeconds, parseTime, toSeconds } from "@animaquill/schema";
 
 /** Something of the project to look at or listen to on its own, off the timeline. */
@@ -104,6 +111,25 @@ export function auditionPlan(
     picture: hasPicture ? picture : undefined,
     hasSound: parts.some(({ track }) => track.kind === "audio"),
   };
+}
+
+/**
+ * What the plan of something comes to: another one once its file, its code or its parameters are
+ * others, and the same whatever else changes in the project.
+ */
+export function auditionVersion(project: ProjectState, target: AuditionTarget): string {
+  if (target.kind === "asset") {
+    const asset = project.assets?.[target.id];
+    return `${asset?.hash ?? ""}\n${asset?.path ?? ""}`;
+  }
+  if (target.kind === "scene") {
+    const [format] = project.manifest.formats;
+    const revision = sceneSourceOf(project, target.id)?.revision ?? "";
+    return `${revision} ${format?.width}x${format?.height}`;
+  }
+  const plan = auditionPlan(project, target);
+  const made = plan ? madeSoundsOf(plan.state, plan.timeline) : [];
+  return made.map(({ file }) => file).join(" ");
 }
 
 /** The most pixels a picture has across or down where it is only a small one on a panel. */

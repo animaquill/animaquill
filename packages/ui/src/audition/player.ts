@@ -31,7 +31,11 @@ export interface AuditionPlayer {
   readonly getSnapshot: () => PlayerSnapshot;
   readonly subscribeTime: (listener: () => void) => () => void;
   readonly seconds: number;
-  play(): void;
+  /**
+   * `aside` is for what moves by itself as the pointer passes, not because people play it: whatever
+   * else plays goes on. Only something without sound can.
+   */
+  play(aside?: boolean): void;
   pause(): void;
   toggle(): void;
   seek(seconds: number): void;
@@ -45,7 +49,7 @@ interface PlayerOptions {
   readonly plan: AuditionPlan;
   readonly sound: AuditionSound;
   readonly loop: boolean;
-  /** It is about to play: whatever else plays stops. */
+  /** It is about to play for people: whatever else plays stops. */
   readonly starting: (player: AuditionPlayer) => void;
   readonly stopped: (player: AuditionPlayer) => void;
   readonly frames?: Pick<typeof globalThis, "requestAnimationFrame" | "cancelAnimationFrame">;
@@ -95,9 +99,9 @@ class Player implements AuditionPlayer {
     return () => this.#links.delete(link);
   }
 
-  play(): void {
+  play(aside = false): void {
     if (this.#snapshot.playing || this.#starting) return;
-    this.#options.starting(this);
+    if (!aside || this.plan.hasSound) this.#options.starting(this);
     if (this.#seconds >= this.plan.seconds - AT_THE_END) this.#seconds = 0;
     const starting = new AbortController();
     this.#starting = starting;
@@ -159,7 +163,8 @@ class Player implements AuditionPlayer {
       (this.#options.frames ?? globalThis).cancelAnimationFrame(this.#frame);
     this.#frame = undefined;
     this.#since = undefined;
-    if (was.playing) this.#options.sound.stop();
+    // The sound is one for all players: without any of its own, it is that of another.
+    if (was.playing && this.plan.hasSound) this.#options.sound.stop();
     this.#set(STILL);
     this.#show(true);
     this.#options.stopped(this);
@@ -207,7 +212,8 @@ export interface AuditionOptions {
 
 /**
  * Playing things of the project on their own, in the assets tab and in their details, without the
- * timeline and its playhead hearing of it. Only one of all of them plays at any time.
+ * timeline and its playhead hearing of it. Only one of all of them plays at any time, apart from
+ * what moves aside, see `AuditionPlayer.play`.
  */
 export class Audition {
   readonly #options: AuditionOptions;

@@ -764,7 +764,7 @@ test.describe("only the picture or only the sound of a video", () => {
   }) => {
     await importVideo(page);
     // They show on the picture only while the pointer is on the card.
-    const handles = half(page, "video").locator("..");
+    const handles = half(page, "video").locator("../..");
     await expect(handles).toHaveCSS("opacity", "0");
     await cards(page).first().hover();
     await expect(handles).toHaveCSS("opacity", "1");
@@ -783,7 +783,7 @@ test.describe("only the picture or only the sound of a video", () => {
 
     // The menu of the card has the same, at the playhead.
     await cards(page).first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "放到播放头：只放声音" }).click();
+    await page.getByRole("menuitem", { name: "只放声音" }).click();
     await expect(clips(page)).toHaveCount(3);
     await expect(clips(page).and(page.locator("[data-linked]"))).toHaveCount(0);
     // A click on the card is all of it, linked, as before.
@@ -798,7 +798,7 @@ test.describe("only the picture or only the sound of a video", () => {
     test("look as they do in the dark", async ({ page }) => {
       await importVideo(page);
       await cards(page).first().hover();
-      await expect(half(page, "audio").locator("..")).toHaveCSS("opacity", "1");
+      await expect(half(page, "audio").locator("../..")).toHaveCSS("opacity", "1");
       await shootCard(page, "card-halves-light.png");
     });
   });

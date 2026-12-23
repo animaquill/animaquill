@@ -6,7 +6,7 @@ import { panelsOf, pruneLayout, type LayoutNode, type LayoutTabs } from "./layou
 import { layouts } from "./layouts.ts";
 
 /** Named in the layouts, with no panel yet. */
-const STILL_TO_COME = ["explorer", "effects"];
+const STILL_TO_COME = ["effects"];
 
 const ready = new Set(builtinPanels.filter((panel) => !panel.planned).map((panel) => panel.type));
 const facts = { title: (type: string) => type, keepAlive: () => false };
@@ -40,6 +40,13 @@ describe.each(layouts.map((layout) => [layout.id, layout] as const))("layout %s"
   it("can be built", () => {
     expect(() => shown && toDockviewState(shown, 1440, 843, facts)).not.toThrow();
   });
+});
+
+it("has the files only where people open them, and code only where it is about code", () => {
+  const having = (type: string) =>
+    layouts.filter(({ layout }) => panelsOf(layout).includes(type)).map(({ id }) => id);
+  expect(having("files")).toEqual([]);
+  expect(having("code")).toEqual(["animate"]);
 });
 
 it("keeps what has to do with AI on the right, all the way down, as icons", () => {

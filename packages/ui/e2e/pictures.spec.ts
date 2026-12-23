@@ -213,12 +213,14 @@ test.describe("bringing them in", () => {
       { name: "坏的.svg", mimeType: TYPES["svg"] as string, buffer: Buffer.from("<svg><g></svg>") },
       fixture("still.bmp"),
     ]);
-    await expect(
-      page.getByText("这个浏览器解不了 HEIC，请先把“照片.heic”转成 PNG 或 JPG。"),
-    ).toBeVisible();
-    await expect(page.getByText(/解不了 TIFF，请先把“still\.tiff”/)).toBeVisible();
-    await expect(page.getByText(/解不了 PSD，请先把“海报\.psd”/)).toBeVisible();
-    await expect(page.getByText("“坏的.svg”不是完整的 SVG")).toBeVisible();
+    await page.getByRole("button", { name: "看是哪些" }).click();
+    for (const why of [
+      "是 HEIC 格式，这个浏览器读不了。转成 JPG 或 PNG 再导入。",
+      "是 TIFF 格式，这个浏览器读不了。转成 JPG 或 PNG 再导入。",
+      "是 PSD 格式，这个浏览器读不了。转成 JPG 或 PNG 再导入。",
+      "不是完整的 SVG。重新导出一份再导入。",
+    ])
+      await expect(page.getByText(why)).toBeVisible();
     await expect(items(page)).toHaveCount(1);
   });
 });

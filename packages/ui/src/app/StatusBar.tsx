@@ -207,7 +207,7 @@ function ProxyStatus() {
         <button
           type="button"
           className={styles.exportText}
-          onClick={() => layout.openPanel("explorer")}
+          onClick={() => layout.openPanel("assets")}
         >
           {text}
         </button>

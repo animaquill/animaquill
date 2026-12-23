@@ -29,6 +29,9 @@ function project() {
     const asset = { kind: "audio", path: `assets/${id}.wav`, info: { duration } } as const;
     store.execute({ type: "asset.add", params: { id, asset } });
   }
+  const manifest = { name: "场景", entry: "index.html", runtime: 1 } as const;
+  const files = { "index.html": "<p>动</p>" };
+  store.execute({ type: "scene.add", params: { id: "scene", manifest, files } });
   return store.getState();
 }
 
@@ -103,6 +106,27 @@ describe("playing something on its own", () => {
     player.pause();
     player.seek(99);
     expect(player.seconds).toBe(2);
+  });
+
+  it("leaves the timeline and what sounds alone where a scene only moves aside", async () => {
+    const one = open("one");
+    one.play();
+    await ready();
+    quiet.mockClear();
+    const scene = audition.open({ kind: "scene", id: "scene" }, { loop: true });
+    scene?.play(true);
+    await ready();
+    expect(scene?.getSnapshot().playing).toBe(true);
+    expect(quiet).not.toHaveBeenCalled();
+    expect(one.getSnapshot().playing).toBe(true);
+    scene?.dispose();
+    // The sound is one for all of them: it goes on.
+    expect(stop).not.toHaveBeenCalled();
+    expect(audition.current).toBe(one);
+    // Played by people, it takes over as anything does.
+    scene?.play();
+    expect(quiet).toHaveBeenCalledOnce();
+    expect(one.getSnapshot().playing).toBe(false);
   });
 
   it("does not start any more once it is stopped while its sound is being made", async () => {

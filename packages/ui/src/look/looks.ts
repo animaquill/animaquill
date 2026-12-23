@@ -385,15 +385,17 @@ export class FrameLooks {
 
   /**
    * Pictures of some moments of a plan, for the small pictures of the interface: like `pictures`,
-   * nothing is kept and it is nobody's task. What cannot be drawn is left out.
+   * nothing is kept and it is nobody's task. What cannot be drawn is left out. Scenes are told of
+   * the full picture that the plan is a small one of.
    */
   views(
     state: ProjectState,
     plan: RenderPlan,
     seconds: readonly number[],
+    full: FullPicture,
   ): Promise<readonly (Blob | undefined)[]> {
     const run = this.#queue.then(async () => {
-      const compositor = this.#options.compositor(state, plan);
+      const compositor = this.#options.compositor(state, plan, full);
       const views: (Blob | undefined)[] = [];
       try {
         for (const at of seconds) {

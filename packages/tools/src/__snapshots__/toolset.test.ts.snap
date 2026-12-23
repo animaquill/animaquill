@@ -51,7 +51,9 @@ howto/batches — batches of aq_edit: ids of new objects, dry runs, what was rea
 howto/times — times and frames: how times are written, and which clock each time is on
 howto/keyframes — keyframes: which properties a clip has, and how property.edit sets values and keys
 howto/transitions — transitions: at the edges of a clip, and joins between two clips that touch
+howto/choose-transition — which transition when: hard cuts first, then dissolves, and the others only for a reason
 howto/effects — effects: the list of a clip, the built-in effects, and their parameters as properties
+howto/assets — assets: finding them, their names and tags, swapping one for another, taking them out
 howto/scene-code — scene and sound code: files and folders, what the code reaches, and how it meets the editor
 howto/frames — seeing the picture: aq_render_frames, what its list measures, regions and comparisons
 howto/notes — notes: what the user points at and asks for, answering one, and asking the user
@@ -169,7 +171,7 @@ editable=yes
 timelines (2): main "主线" 0..30.005 tracks=5 clips=11 | highlight "60 秒精华" 0..8 tracks=1 clips=1
 scenes (1): title "标题卡" entry=index.html
 sounds (1): impacts "打击音效" entry=main.js
-assets (7): font-sans font path="assets/fonts/sans.woff2" | interview "采访" video path="assets/interview.mp4" 12.5s 1920x1080 | logo image path="assets/logo.svg" | narration-en audio path="assets/voice/en.flac" 26s | narration-zh audio path="assets/voice/zh.flac" 20s | raw-footage video path="assets/raw.mov" | studio-loop audio path="assets/loop.wav"
+assets (7): font-sans font path="assets/fonts/sans.woff2" uses=0 | interview "采访" video path="assets/interview.mp4" 12.5s 1920x1080 uses=1 | logo image path="assets/logo.svg" uses=1 | narration-en audio path="assets/voice/en.flac" 26s uses=1 | narration-zh audio path="assets/voice/zh.flac" 20s uses=1 | raw-footage video path="assets/raw.mov" uses=0 | studio-loop audio path="assets/loop.wav" uses=2
 code files (1): code/animate.js
 problems: 0 errors, 12 warnings (aq_check_run lists them)"
 `;
@@ -179,7 +181,7 @@ exports[`results > of aq_search read as they did 1`] = `
 found 1-3 of 3:
 clip timeline=main clip_logo track=track_video 17.5..25 image asset=logo props=4
 join timeline=main join_2 clip_logo>clip_card wipe(0.8)
-asset logo image path="assets/logo.svg""
+asset logo image path="assets/logo.svg" uses=1"
 `;
 
 exports[`results > of aq_timeline_read read as they did 1`] = `

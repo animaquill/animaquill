@@ -2,6 +2,7 @@ import { USER } from "@animaquill/core";
 import { hashFile } from "@animaquill/media";
 import type { Asset } from "@animaquill/schema";
 import { describe, expect, it, vi } from "vitest";
+import type { ImportReport } from "../media/import-report.ts";
 import { MediaLibrary } from "../media/library.ts";
 import { MemoryLibrary, memoryAddress } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
@@ -30,14 +31,11 @@ async function setup() {
   const fail = () => {
     throw new Error("not expected");
   };
+  const reports: ImportReport[] = [];
   const messages = {
-    unsupported: fail,
-    tooLarge: fail,
-    saveFailed: fail,
-    commandFailed: fail,
+    imported: (report: ImportReport) => void reports.push(report),
+    failed: fail,
     confirmCopy: async () => true,
-    copyFailed: fail,
-    readFailed: fail,
     otherKind: fail,
   };
   const media = new MediaLibrary(session, projects, messages, "");
@@ -57,7 +55,8 @@ async function setup() {
   const watch = new MissingFileWatch(session, media, undefined);
   let snapshot: MissingFiles = new Map();
   watch.subscribe(() => (snapshot = watch.getSnapshot()));
-  return { media, know, files: () => snapshot };
+  const read = vi.spyOn(media, "hasFile");
+  return { media, know, reports, read, files: () => snapshot };
 }
 
 describe("the files of a project in this browser", () => {
@@ -71,11 +70,31 @@ describe("the files of a project in this browser", () => {
     expect(files().get("old")).toEqual({ asset: "old", path: "assets/old.png" });
   });
 
+  it("are read once each, however many come in after them", async () => {
+    const { media, know, files, read } = await setup();
+    const picture = (name: string) => new File([name], `${name}.png`, { type: "image/png" });
+    for (const name of ["一", "二", "三", "四", "五"]) {
+      await media.importFiles([picture(name)]);
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect(read).toHaveBeenCalledTimes(5);
+    expect(files().size).toBe(0);
+    // One that is not there does not make it look at the others again either.
+    know("a");
+    await vi.waitFor(() => expect(files().size).toBe(1));
+    expect(read).toHaveBeenCalledTimes(6);
+    await media.importFiles([CONTENT]);
+    await vi.waitFor(() => expect(files().size).toBe(0));
+    expect(read).toHaveBeenCalledTimes(7);
+  });
+
   it("are not any more once they are here", async () => {
-    const { media, know, files } = await setup();
+    const { media, know, files, reports } = await setup();
     know("a");
     await vi.waitFor(() => expect(files().size).toBe(1));
     await media.importFiles([CONTENT]);
+    // People are told that it is back, rather than that it came in.
+    expect(reports.map(({ restored }) => restored.length)).toEqual([1]);
     await vi.waitFor(() => expect(files().size).toBe(0));
   });
 });

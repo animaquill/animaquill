@@ -1,4 +1,6 @@
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
+import { animationOf } from "./animation.ts";
+import { pictureFormatIn, type PictureFormat } from "./picture-format.ts";
 
 /** Why a file cannot be used as a picture, a video or a sound here, as far as the file says. */
 export type Unreadable =
@@ -8,6 +10,10 @@ export type Unreadable =
   | { readonly reason: "format"; readonly format: string; readonly kind: MediaKind }
   /** The browser reads the file, but has no decoder for what is in it. */
   | { readonly reason: "codec"; readonly track: "video" | "audio"; readonly codec: string }
+  /** A picture that moves, which this browser cannot take apart. */
+  | { readonly reason: "moving" }
+  /** A drawing that is not whole. */
+  | { readonly reason: "svg" }
   /** It says it is media, and cannot be read: cut off, or not what its name says. */
   | { readonly reason: "broken" };
 
@@ -143,8 +149,39 @@ export function unreadableBy(head: Uint8Array, name: string, type: string): Unre
     : { reason: "type" };
 }
 
+/** What people call the formats of pictures that browsers may not have. */
+const NAMES: Partial<Record<PictureFormat, string>> = {
+  avif: "AVIF",
+  heic: "HEIC",
+  jxl: "JPEG XL",
+  psd: "PSD",
+  tiff: "TIFF",
+  webp: "WebP",
+};
+
+/** What a picture says about itself, by more of the file than how it begins. */
+async function unreadablePicture(file: Blob): Promise<Unreadable | undefined> {
+  const format = await pictureFormatIn(file).catch(() => undefined);
+  if (!format) return undefined;
+  if (format === "svg") return { reason: "svg" };
+  if (typeof ImageDecoder === "undefined") {
+    if (animationOf(new Uint8Array(await file.arrayBuffer()), format)) return { reason: "moving" };
+  }
+  const name = NAMES[format];
+  // These are in every browser that has them at all, so the file itself is broken.
+  if (name === undefined || (await decodesPicture(format))) return undefined;
+  return { reason: "format", format: name, kind: "image" };
+}
+
+async function decodesPicture(format: PictureFormat): Promise<boolean> {
+  if (typeof ImageDecoder === "undefined") return false;
+  return ImageDecoder.isTypeSupported(`image/${format}`).catch(() => false);
+}
+
 /** Says why `probeMedia` found nothing in a file. */
 export async function whyUnreadable(file: Blob, name: string): Promise<Unreadable> {
+  const picture = await unreadablePicture(file).catch(() => undefined);
+  if (picture) return picture;
   const head = await file
     .slice(0, 16)
     .arrayBuffer()

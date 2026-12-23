@@ -1,62 +1,111 @@
-.panel,
-.dropping {
-  container: assets / inline-size;
+.panel {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
 }
 
-.dropping {
+/* The two sides of the tab, and what brings files in. */
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 8px 0 0;
+}
+
+.top > :first-child {
+  flex: 1;
+}
+
+.view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel[data-dropping] {
   box-shadow: inset 0 0 0 2px var(--aq-you);
 }
 
-.toolbar {
+/* The kinds of what comes with the editor go on to a second line where the panel is narrow. */
+.categories {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 0;
-  color: var(--aq-text-muted);
-  font-size: var(--aq-font-12);
+  gap: 4px;
+  padding: 8px 8px 0;
 }
 
-.toolbar .tool {
-  display: inline-flex;
+.categories label {
+  position: relative;
+  cursor: pointer;
+}
+
+.categories input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.categories span {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0 8px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+  border-radius: var(--aq-radius-control);
+}
+
+.categories label:hover span {
   color: var(--aq-text);
-  background: var(--aq-bg-control);
-  box-shadow: var(--aq-control-edge);
-  border: 0;
+  background: var(--aq-bg-hover);
+}
+
+.categories input:checked + span {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
+}
+
+/* What has no file any more: one line, which leaves only those in the list. */
+.gone {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 8px 0;
+  padding: 4px 8px;
+  color: var(--aq-text);
+  font: inherit;
+  font-size: var(--aq-font-12);
+  text-align: left;
+  background: var(--aq-warning-soft);
+  border: 1px solid var(--aq-warning-line);
   border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
-.toolbar .tool:hover,
-.toolbar .tool[aria-expanded="true"] {
-  background: var(--aq-bg-control-hover);
+.gone svg {
+  flex: none;
+  color: var(--aq-warning-text);
 }
 
-/* Too narrow for the two buttons with their words, at the size of words people chose: icons. */
-@container assets (max-width: 246px) {
-  .toolbar .label {
-    display: none;
-  }
+.gone span {
+  min-width: 0;
 }
 
-@container assets (max-width: 260px) {
-  :root:not([data-font-size="small"]) .toolbar .label {
-    display: none;
-  }
+.gone .goneWord {
+  margin-left: auto;
+  flex: none;
+  color: var(--aq-text-muted);
 }
 
-@container assets (max-width: 280px) {
-  :root[data-font-size="large"] .toolbar .label {
-    display: none;
-  }
+.gone:hover .goneWord {
+  color: var(--aq-text);
 }
 
 .browser {
@@ -64,7 +113,22 @@
   min-height: 0;
 }
 
-/* The picture or the sound of a video on its own, on its card while the pointer is there. */
+/* On a card: playing it at the bottom left, the halves of a video at the top right. */
+.play {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  display: flex;
+}
+
+.halves {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  gap: 2px;
+}
+
 .half {
   display: inline-flex;
   align-items: center;
@@ -79,4 +143,29 @@
 
 .half:hover {
   background: var(--aq-shade);
+}
+
+/* Files on their way in: which one, with a line under it for how far that is. */
+.strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  flex: none;
+  gap: 2px 4px;
+  align-items: center;
+  min-height: calc(26px * var(--aq-size-scale));
+  padding: 4px 8px 6px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  border-top: 1px solid var(--aq-border);
+}
+
+.stripText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  grid-column: 1 / -1;
 }

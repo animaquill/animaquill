@@ -2,7 +2,11 @@ import type { EffectCategory, EffectMedia } from "@animaquill/schema";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
-import { ResourceBrowser, type ResourceIconProps } from "../resources/ResourceBrowser.tsx";
+import {
+  ResourceBrowser,
+  type ResourceIconProps,
+  type ChosenProps,
+} from "../resources/ResourceBrowser.tsx";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH } from "../resources/transition-preview.ts";
 import { drawSoon } from "../resources/draw-soon.ts";
 import { effectPreviews, stillSwing, swingAt } from "../resources/effect-preview.ts";
@@ -86,8 +90,8 @@ export function SoundEffectIcon({ resource }: ResourceIconProps<EffectItem>) {
   return (
     <svg
       viewBox="0 0 24 24"
-      width={PREVIEW_WIDTH}
-      height={PREVIEW_HEIGHT}
+      width="100%"
+      height="100%"
       fill="none"
       stroke="currentColor"
       strokeWidth={1}
@@ -109,7 +113,13 @@ export function SoundEffectIcon({ resource }: ResourceIconProps<EffectItem>) {
  * with the track (or the master) selected. A click says what it did: the clips light up, their list
  * of effects goes to the new one, and the effect here says on how many clips it went.
  */
-function EffectsBrowser({ media }: { readonly media: EffectMedia }) {
+export function EffectsBrowser({
+  media,
+  chosen,
+}: {
+  readonly media: EffectMedia;
+  readonly chosen?: ChosenProps;
+}) {
   const { timeline, resourceHabits: habits } = useWorkbench();
   const { t } = useTranslation();
   const trackName = useTrackName();
@@ -184,6 +194,7 @@ function EffectsBrowser({ media }: { readonly media: EffectMedia }) {
           endEffectDrag(timeline);
           if (dropped) habits.used(resource.id);
         }}
+        {...chosen}
       />
     </div>
   );

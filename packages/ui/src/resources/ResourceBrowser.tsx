@@ -1,10 +1,8 @@
-import { ChevronDown, ChevronRight, Search, Star } from "lucide-react";
+import { ChevronDown, ChevronRight, Search, Layers } from "lucide-react";
 import {
   Fragment,
-  memo,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +11,6 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
@@ -27,8 +24,14 @@ import {
   type GroupKey,
   type Grouping,
   type Resource,
+  type Sorting,
 } from "./resources.ts";
 import styles from "./ResourceBrowser.module.css";
+import { IconButton } from "../parts/Button.tsx";
+import type { ClipKind } from "../parts/Chip.tsx";
+import { TextField } from "../parts/TextField.tsx";
+import { ResourceCard, type CardHandlers } from "./ResourceCard.tsx";
+import { useStable } from "./stable.ts";
 
 /** Why a resource cannot be used where people are now. */
 export interface Unavailable {
@@ -38,10 +41,26 @@ export interface Unavailable {
   readonly draggable: boolean;
 }
 
+/** How people chose something: with the mouse on their way to doing more, or to look at it. */
+export type ChosenBy = "pointer" | "keys" | "click";
+
 export interface ResourceIconProps<T> {
   readonly resource: Resource<T>;
   /** Under the pointer or the keyboard: a moving preview plays. */
   readonly playing: boolean;
+  /** It is the one the keyboard is at. */
+  readonly focused?: boolean;
+}
+
+/** What is chosen in a list, where whoever shows the list keeps that itself. */
+export interface ChosenProps {
+  readonly selected?: string | undefined;
+  readonly revealed?: number;
+  readonly onPick?: (
+    ids: ReadonlySet<string>,
+    last: Pick<Resource<unknown>, "id">,
+    by: ChosenBy,
+  ) => void;
 }
 
 export interface ResourceBrowserProps<T> {
@@ -56,6 +75,8 @@ export interface ResourceBrowserProps<T> {
   /** A type that what is selected is about, which comes first. */
   readonly firstType?: string | undefined;
   readonly defaultGrouping: Grouping;
+  /** The orders people can choose, the first one at first. Without it, as they are given. */
+  readonly sortings?: readonly Sorting[];
   readonly typeName: (type: string) => string;
   /** What a section within a type is called, see `Resource.section`. Without it, there are none. */
   readonly sectionName?: (section: string) => string;
@@ -70,25 +91,48 @@ export interface ResourceBrowserProps<T> {
    * one click, and a click with Ctrl or ⌘ only chooses, as the arrow keys do.
    */
   readonly onActivate: (resource: Resource<T>, anchor: DOMRect) => void;
-  /** The resource chosen, by its id, where the tab keeps that itself, as the explorer does. */
+  /** The resource chosen last, by its id, where the tab keeps that itself. */
   readonly selected?: string | undefined;
-  readonly onSelect?: (resource: Resource<T>) => void;
+  /** All that are chosen, `selected` among them: with it, several can be. */
+  readonly picked?: ReadonlySet<string>;
+  readonly onPick?: (ids: ReadonlySet<string>, last: Resource<T>, by: ChosenBy) => void;
   /** Goes up when the chosen resource was shown from elsewhere: the list goes to it. */
   readonly revealed?: number;
   /** A resource something else points at now, such as a block of the chat: it lights up. */
   readonly pointed?: string | undefined;
-  /** What the menu of a resource has. Without it, the way to it in the explorer. */
-  readonly menu?: (resource: Resource<T>) => readonly (readonly MenuItem[])[];
+  /** The resource whose details show elsewhere, by its id. */
+  readonly inspected?: string | undefined;
+  /** What the menu of what is chosen has. Without it, the way to its details. */
+  readonly menu?: (resources: readonly Resource<T>[]) => readonly (readonly MenuItem[])[];
+  /** The space bar plays it, where a tab can do that. Without it, it does what Enter does. */
+  readonly onAudition?: (resource: Resource<T>) => void;
+  /** F2 on a resource, or `renaming` as its menu says, asks for its name right where it is. */
+  readonly onRename?: (resource: Resource<T>, name: string) => void;
+  readonly renaming?: string | undefined;
+  readonly onRenaming?: (id: string | undefined) => void;
+  /** Delete on what is chosen. */
+  readonly onRemove?: (resources: readonly Resource<T>[]) => void;
+  /** The resource under the pointer, or none any more. */
+  readonly onHover?: (resource: Resource<T> | undefined) => void;
+  /** Which kind of thing it is, for the bar in its colour beside the name. */
+  readonly kind?: (resource: Resource<T>) => ClipKind | undefined;
+  /** A few words on the right where the resources are in a list, such as how large a picture is. */
+  readonly about?: (resource: Resource<T>) => string | undefined;
   /**
    * What shows on its picture while the pointer is on the resource or it has the keyboard, such
    * as handles to drag a part of it from. Nothing there takes the keyboard: its menu has the same.
    */
-  readonly onPicture?: (resource: Resource<T>) => ReactNode;
+  readonly Tools?: ComponentType<{ readonly resource: Resource<T> }>;
   /** What it says when there is nothing at all. */
   readonly empty?: string;
   /** What can be dragged, of what can be used here. Nothing can without `onDragStart`. */
   readonly canDrag?: (resource: Resource<T>) => boolean;
-  readonly onDragStart?: (resource: Resource<T>, event: DragEvent<HTMLElement>) => void;
+  readonly onDragStart?: (
+    resource: Resource<T>,
+    event: DragEvent<HTMLElement>,
+    /** All that go along, in the order of the list, with `resource` among them. */
+    all: readonly Resource<T>[],
+  ) => void;
   /** Whether it was dropped somewhere that took it. */
   readonly onDragEnd?: (resource: Resource<T>, dropped: boolean) => void;
   /**
@@ -140,6 +184,11 @@ function verticalNeighbor(options: readonly HTMLElement[], from: number, down: b
   return best;
 }
 
+const NONE: readonly string[] = [];
+
+/** Where the keyboard stays although a resource is shown from elsewhere. */
+const BUSY = '[role="menu"], [role="dialog"], input, textarea, [contenteditable="true"]';
+
 const SHAKE: Keyframe[] = [
   { transform: "translateX(0)" },
   { transform: "translateX(-4px)" },
@@ -152,122 +201,6 @@ const SHAKE: Keyframe[] = [
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** What the options of a list do, always as the list is now. */
-interface OptionActions<T> {
-  readonly choose: (key: string, resource: Resource<T>) => void;
-  readonly activate: (resource: Resource<T>, element: HTMLElement) => void;
-  readonly onContextMenu: (event: MouseEvent<HTMLElement>, resource: Resource<T>) => void;
-  readonly onPointer: (key: string, over: boolean) => void;
-  readonly onDragStart: (resource: Resource<T>, event: DragEvent<HTMLElement>) => void;
-  readonly onDragEnd: (resource: Resource<T>, dropped: boolean) => void;
-  readonly setFavorite: (resource: Resource<T>, favorite: boolean) => void;
-}
-
-interface OptionProps<T> {
-  /** Its place in the list, see `Entry.key`. */
-  readonly id: string;
-  readonly resource: Resource<T>;
-  /** The keyboard is on it, or would go to it. */
-  readonly active: boolean;
-  readonly playing: boolean;
-  /** Why it cannot be used here, if it cannot. */
-  readonly reason: string | undefined;
-  readonly reasonId: string;
-  readonly current: boolean;
-  readonly pointed: boolean;
-  readonly shaking: boolean;
-  readonly badge: string | undefined;
-  readonly badgeAt: number | undefined;
-  readonly draggable: boolean;
-  /** Undefined where people cannot mark what they like. */
-  readonly favorite: boolean | undefined;
-  readonly Icon: ComponentType<ResourceIconProps<T>>;
-  readonly over: ReactNode;
-  readonly does: OptionActions<T>;
-}
-
-/**
- * One resource of a list. There are dozens, and the list changes with each click and each selection
- * on the timeline, so only those that change themselves render again.
- */
-function ResourceOption<T>(props: OptionProps<T>) {
-  const { id, resource, active, playing, reason, reasonId, favorite, badge, does, Icon } = props;
-  const { t } = useTranslation();
-  const mark = t(favorite ? "resources.unfavorite" : "resources.favorite");
-  return (
-    <div
-      role="option"
-      tabIndex={active ? 0 : -1}
-      aria-label={resource.name}
-      aria-selected={active}
-      aria-disabled={reason !== undefined || undefined}
-      aria-current={props.current || undefined}
-      aria-describedby={reason === undefined ? undefined : reasonId}
-      className={styles.item}
-      data-shake={props.shaking ? "" : undefined}
-      data-resource={resource.id}
-      data-pointed={props.pointed ? "" : undefined}
-      title={reason === undefined ? resource.name : `${resource.name}：${reason}`}
-      draggable={props.draggable}
-      onFocus={() => does.choose(id, resource)}
-      onPointerEnter={() => does.onPointer(id, true)}
-      onPointerLeave={() => does.onPointer(id, false)}
-      onClick={(event) => {
-        does.choose(id, resource);
-        // The second click of a double click, or one that only chooses.
-        if (event.detail > 1 || event.ctrlKey || event.metaKey) return;
-        does.activate(resource, event.currentTarget);
-      }}
-      // A right click focuses the option after the menu opened, which would close it again: the
-      // menu focuses the option itself first.
-      onMouseDown={(event) => {
-        if (event.button === 2) event.preventDefault();
-      }}
-      onContextMenu={(event) => {
-        does.choose(id, resource);
-        does.onContextMenu(event, resource);
-      }}
-      onDragStart={(event) => does.onDragStart(resource, event)}
-      onDragEnd={(event) => does.onDragEnd(resource, event.dataTransfer.dropEffect !== "none")}
-    >
-      <div className={styles.picture}>
-        <Icon resource={resource} playing={playing} />
-        {favorite !== undefined && (
-          // Its menu has the same for the keyboard.
-          <button
-            type="button"
-            tabIndex={-1}
-            className={styles.star}
-            aria-pressed={favorite}
-            aria-label={mark}
-            title={mark}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              does.setFavorite(resource, !favorite);
-            }}
-          >
-            <Star size={13} aria-hidden />
-          </button>
-        )}
-        {props.over && <div className={styles.over}>{props.over}</div>}
-      </div>
-      <span className={styles.name}>{resource.name}</span>
-      {badge !== undefined && (
-        <span key={props.badgeAt} className={styles.badge} aria-hidden>
-          {badge}
-        </span>
-      )}
-      {reason !== undefined && (
-        <span id={reasonId} className={styles.hidden}>
-          {reason}
-        </span>
-      )}
-    </div>
-  );
-}
-const Option = memo(ResourceOption) as typeof ResourceOption;
-
 /**
  * A list of resources to find and use, the same in every tab that has them: a search, a choice of
  * grouping, groups that close, what was used recently first, moving previews, and what cannot be
@@ -276,7 +209,8 @@ const Option = memo(ResourceOption) as typeof ResourceOption;
 export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
   const { tab, label, resources, types, firstType, defaultGrouping, typeName } = props;
   const { unavailable, isCurrent, Icon, onActivate, canDrag, onDragStart, onDragEnd } = props;
-  const { selected, onSelect, revealed, empty, sectionName, canFavorite = false } = props;
+  const { selected, picked, onPick, revealed, empty, sortings, renaming } = props;
+  const { sectionName, canFavorite = false } = props;
   // A click on what cannot be used here says why, as the tab says what its clicks did.
   const [refusal, refuse] = useNotice();
   const notice =
@@ -286,6 +220,8 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
   const { resourceHabits: habits } = workbench;
   const saved = useSyncExternalStore(habits.subscribe, habits.getSnapshot);
   const grouping = saved.grouping[tab] ?? defaultGrouping;
+  const sorting = sortings && (saved.sorting[tab] ?? sortings[0]);
+  const view = saved.view[tab] ?? "grid";
   const closedIds = saved.collapsed[tab];
   const collapsed = useMemo(() => new Set(closedIds), [closedIds]);
   const [query, setQuery] = useState("");
@@ -293,6 +229,10 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
   const [pointed, setPointed] = useState<string>();
   const [menu, setMenu] = useState<{ x: number; y: number; resource: Resource<T> }>();
   const list = useRef<HTMLElement>(null);
+  const viewButton = useRef<HTMLButtonElement>(null);
+  const [viewMenu, setViewMenu] = useState<{ readonly x: number; readonly y: number }>();
+  /** The mouse went down on a resource, which gets the keyboard: a click is what chooses it. */
+  const byPointer = useRef(false);
   const id = useId();
 
   // What was used goes first when the tab is opened again; until then a click on what shows as used
@@ -302,16 +242,25 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
     times: shownTimes,
     saved: saved.recent,
     order: saved.recent,
+    /** What was used by the time the tab opened, see `showsRecent`. */
+    first: saved.recent,
   });
   let recent = steady.order;
   if (steady.times !== shownTimes) {
     recent = saved.recent;
-    setSteady({ times: shownTimes, saved: saved.recent, order: recent });
+    setSteady({ times: shownTimes, saved: saved.recent, order: recent, first: recent });
   } else if (steady.saved !== saved.recent) {
     const showing = new Set(recentShown(resources, { query, recent: steady.order }));
     recent = steadyRecent(steady.order, steady.saved, saved.recent, showing);
-    setSteady({ times: shownTimes, saved: saved.recent, order: recent });
+    setSteady({ ...steady, saved: saved.recent, order: recent });
   }
+  // The row of what was used comes when the tab opens, never while people work in it: it would push
+  // everything under the pointer down.
+  const showsRecent = useMemo(
+    () => recentShown(resources, { query: "", recent: steady.first }).length > 0,
+    [resources, steady.first],
+  );
+  if (!showsRecent) recent = NONE;
 
   const favorites = canFavorite ? saved.favorites : undefined;
   const groups = useMemo(
@@ -322,9 +271,11 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
         recent,
         types,
         firstType,
+        sorting,
+        added: saved.added,
         ...(favorites && { favorites }),
       }),
-    [resources, query, grouping, recent, types, firstType, favorites],
+    [resources, query, grouping, recent, types, firstType, sorting, saved.added, favorites],
   );
   // What is in a closed group is not on the page, so the keys do not go there either.
   const entries: readonly Entry<T>[] = useMemo(
@@ -353,12 +304,12 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
         return t("resources.favorites");
       case "recent":
         return t("resources.recent");
-      case "source":
-        return t(`resources.sources.${key.source.kind}`);
       case "tag":
         return key.tag ?? t("resources.untagged");
       case "type":
         return typeName(key.type);
+      case "all":
+        return t("resources.all");
     }
   };
 
@@ -388,7 +339,7 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
       group.items.some((resource) => resource.id === selected);
     let all = groups;
     if (query !== "" && !groups.some(holds)) {
-      all = browse(resources, { query: "", grouping, recent, types, firstType });
+      all = browse(resources, { query: "", grouping, recent, types, firstType, sorting });
       if (all.some(holds)) setQuery("");
     }
     const closed = all.filter((group) => holds(group) && collapsed.has(group.id));
@@ -405,22 +356,74 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
     if (!option) return;
     revealing.current = false;
     option.scrollIntoView?.({ block: "nearest" });
-    option.focus({ preventScroll: true });
+    // Not away from a menu, a question or words on their way, which people are in meanwhile.
+    if (!document.activeElement?.closest(BUSY)) option.focus({ preventScroll: true });
   });
 
-  const choose = (key: string, resource: Resource<T>) => {
+  const isPicked = (resource: Resource<T>) => picked?.has(resource.id) === true;
+
+  /** What people chose here by looking after it, as with Ctrl, which more of that adds to. */
+  const looked = useRef<ReadonlySet<string>>(new Set());
+  const pick = (ids: ReadonlySet<string>, last: Resource<T>, by: ChosenBy) => {
+    looked.current = by === "pointer" ? new Set() : ids;
+    onPick?.(ids, last, by);
+  };
+
+  /** Only this one. */
+  const choose = (key: string, resource: Resource<T>, by: ChosenBy) => {
     setActive(key);
-    if (resource.id !== selected) onSelect?.(resource);
+    pick(new Set([resource.id]), resource, by);
+  };
+
+  /**
+   * This one too, or not any more where it was. What came to be chosen otherwise, as by coming in
+   * or by a click that put it on the timeline, does not count: this one is the first then. The only one
+   * comes on show again where something else took the place of its details.
+   */
+  const chooseToo = (key: string, resource: Resource<T>) => {
+    setActive(key);
+    const same = [...(picked ?? [])].every((each) => looked.current.has(each));
+    const next = new Set(same ? picked : []);
+    const again = next.size === 1 && props.inspected !== resource.id;
+    if (again || !next.delete(resource.id)) next.add(resource.id);
+    pick(next, resource, "click");
+  };
+
+  /** Everything from the one chosen last up to this one. */
+  const from = useRef<string>(undefined);
+  const chooseUpTo = (key: string, resource: Resource<T>) => {
+    const keys = entries.map((entry) => entry.key);
+    const start = keys.indexOf(from.current ?? activeKey ?? key);
+    const end = keys.indexOf(key);
+    from.current = keys[Math.max(start, 0)];
+    const [low, high] = [Math.min(Math.max(start, 0), end), Math.max(start, end)];
+    setActive(key);
+    const between = entries.slice(low, high + 1).map((entry) => entry.resource.id);
+    pick(new Set(between), resource, "click");
+  };
+
+  /** What something done with a resource is about: all that are chosen, or only that one. */
+  const along = (resource: Resource<T>): readonly Resource<T>[] => {
+    if (!isPicked(resource) || (picked?.size ?? 0) < 2) return [resource];
+    const seen = new Set<string>();
+    const listed = groups
+      .flatMap(({ items }) => items)
+      .filter((each) => isPicked(each) && !seen.has(each.id) && seen.add(each.id));
+    return listed.length > 0 ? listed : [resource];
   };
 
   const optionsOnPage = () => [
     ...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
   ];
 
-  const focusEntry = (index: number) => {
+  const focusEntry = (index: number, extend = false) => {
     const entry = entries[index];
     if (!entry) return;
-    choose(entry.key, entry.resource);
+    if (extend && picked) chooseUpTo(entry.key, entry.resource);
+    else {
+      from.current = undefined;
+      choose(entry.key, entry.resource, "keys");
+    }
     optionsOnPage()[index]?.focus();
     optionsOnPage()[index]?.scrollIntoView?.({ block: "nearest" });
   };
@@ -460,13 +463,28 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
     const move = moves[event.key];
     if (move) {
       event.preventDefault();
-      focusEntry(move());
+      focusEntry(move(), event.shiftKey);
       return;
     }
     const entry = entries[index];
-    if ((event.key === "Enter" || event.key === " ") && entry) {
+    if (entry && event.key === " " && props.onAudition) {
+      event.preventDefault();
+      if (!event.repeat) props.onAudition(entry.resource);
+    } else if ((event.key === "Enter" || event.key === " ") && entry) {
       event.preventDefault();
       activate(entry.resource, options[index] as HTMLElement);
+    } else if (entry && event.key === "F2" && props.onRename) {
+      event.preventDefault();
+      props.onRenaming?.(entry.resource.id);
+    } else if (entry && (event.key === "Delete" || event.key === "Backspace") && props.onRemove) {
+      event.preventDefault();
+      props.onRemove(along(entry.resource));
+    } else if (entry && event.key === "a" && (event.ctrlKey || event.metaKey) && picked && onPick) {
+      event.preventDefault();
+      pick(new Set(entries.map(({ resource }) => resource.id)), entry.resource, "click");
+    } else if (entry && event.key === "Escape" && (picked?.size ?? 0) > 1) {
+      event.preventDefault();
+      choose(entry.key, entry.resource, "keys");
     } else if (entry && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
       event.preventDefault();
       const box = (options[index] as HTMLElement).getBoundingClientRect();
@@ -480,35 +498,72 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
     setMenu({ x: event.clientX, y: event.clientY, resource });
   };
 
-  const now: OptionActions<T> = {
-    choose,
-    activate,
-    onContextMenu,
-    onPointer: (key, over) => setPointed((was) => (over ? key : was === key ? undefined : was)),
-    onDragStart: (resource, event) => {
-      setPointed(undefined);
-      onDragStart?.(resource, event);
+  const on = useStable<CardHandlers<T>>({
+    focus(key, resource) {
+      // With the mouse, the click says what is chosen, or a drag does.
+      if (byPointer.current || isPicked(resource)) setActive(key);
+      else choose(key, resource, "pointer");
+      byPointer.current = false;
     },
-    onDragEnd: (resource, dropped) => onDragEnd?.(resource, dropped),
-    setFavorite: (resource, favorite) => habits.setFavorite(resource.id, favorite),
-  };
-  const latest = useRef(now);
-  useLayoutEffect(() => {
-    latest.current = now;
+    enter(key, resource) {
+      setPointed(key);
+      props.onHover?.(resource);
+    },
+    leave(key) {
+      setPointed((was) => (was === key ? undefined : was));
+      props.onHover?.(undefined);
+    },
+    click(key, resource, event) {
+      if (picked && event.shiftKey) {
+        chooseUpTo(key, resource);
+        return;
+      }
+      from.current = undefined;
+      // One that only chooses.
+      if (event.ctrlKey || event.metaKey) {
+        if (event.detail > 1) return;
+        if (picked) chooseToo(key, resource);
+        else choose(key, resource, "click");
+        return;
+      }
+      choose(key, resource, "pointer");
+      // The second click of a double click.
+      if (event.detail > 1) return;
+      activate(resource, event.currentTarget);
+    },
+    // A right click focuses the option after the menu opened, which would close it again: the menu
+    // focuses the option itself first.
+    press(event) {
+      if (event.button === 2) event.preventDefault();
+      else byPointer.current = event.currentTarget !== document.activeElement;
+    },
+    contextMenu(key, resource, event) {
+      if (isPicked(resource)) setActive(key);
+      else choose(key, resource, "pointer");
+      onContextMenu(event, resource);
+    },
+    dragStart(key, resource, event) {
+      setPointed(undefined);
+      props.onHover?.(undefined);
+      if (!isPicked(resource)) choose(key, resource, "pointer");
+      onDragStart?.(resource, event, along(resource));
+    },
+    dragEnd(resource, event) {
+      onDragEnd?.(resource, event.dataTransfer.dropEffect !== "none");
+    },
+    favorite(resource, favorite) {
+      habits.setFavorite(resource.id, favorite);
+    },
+    renamed(resource, name) {
+      props.onRenaming?.(undefined);
+      if (name !== undefined) props.onRename?.(resource, name);
+      for (const option of optionsOnPage())
+        if (option.tabIndex === 0) option.focus({ preventScroll: true });
+    },
   });
-  // The same for as long as the list is there, so that an option only renders when it changes.
-  const [does] = useState((): OptionActions<T> => ({
-    choose: (...given) => latest.current.choose(...given),
-    activate: (...given) => latest.current.activate(...given),
-    onContextMenu: (...given) => latest.current.onContextMenu(...given),
-    onPointer: (...given) => latest.current.onPointer(...given),
-    onDragStart: (...given) => latest.current.onDragStart(...given),
-    onDragEnd: (...given) => latest.current.onDragEnd(...given),
-    setFavorite: (...given) => latest.current.setFavorite(...given),
-  }));
 
   const menuGroups = (resource: Resource<T>): readonly (readonly MenuItem[])[] =>
-    props.menu?.(resource) ?? [
+    props.menu?.(along(resource)) ?? [
       ...(favorites
         ? [
             [
@@ -524,55 +579,88 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
         : []),
       [
         {
-          id: "reveal",
-          label: t("resources.reveal"),
-          disabled: !workbench.canRevealResource(resource.id),
-          run: () => workbench.revealResource(resource.id),
+          id: "details",
+          label: t("resources.details"),
+          run: () => workbench.inspectResource(resource.id),
         },
       ],
     ];
 
+  const viewGroups = (): readonly (readonly MenuItem[])[] => [
+    GROUPINGS.map((by) => ({
+      id: `group-${by}`,
+      label: t(`resources.groupBy.${by}`),
+      selected: grouping === by,
+      run: () => habits.setGrouping(tab, by),
+    })),
+    ...(sortings
+      ? [
+          sortings.map((by) => ({
+            id: `sort-${by}`,
+            label: t(`resources.sortBy.${by}`),
+            selected: sorting === by,
+            run: () => habits.setSorting(tab, by),
+          })),
+        ]
+      : []),
+    (["grid", "list"] as const).map((each) => ({
+      id: `view-${each}`,
+      label: t(`resources.view.${each}`),
+      selected: view === each,
+      run: () => habits.setView(tab, each),
+    })),
+  ];
+
   return (
     <div className={styles.browser}>
       <div className={styles.toolbar}>
-        <label className={styles.search}>
-          <Search size={14} aria-hidden />
-          <input
-            type="search"
-            value={query}
-            placeholder={t("resources.search")}
-            aria-label={props.searchLabel}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && query) {
-                event.preventDefault();
-                setQuery("");
-              } else if (event.key === "ArrowDown") {
-                event.preventDefault();
-                focusEntry(
-                  Math.max(
-                    entries.findIndex(({ key }) => key === activeKey),
-                    0,
-                  ),
-                );
-              }
+        <TextField
+          type="search"
+          icon={<Search size={14} aria-hidden />}
+          clearable
+          value={query}
+          placeholder={t("resources.search")}
+          label={props.searchLabel}
+          onChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.preventDefault();
+              setQuery("");
+            } else if (event.key === "ArrowDown") {
+              event.preventDefault();
+              focusEntry(
+                Math.max(
+                  entries.findIndex(({ key }) => key === activeKey),
+                  0,
+                ),
+              );
+            }
+          }}
+        />
+        <IconButton
+          ref={viewButton}
+          label={t("resources.showAs")}
+          aria-haspopup="menu"
+          aria-expanded={viewMenu !== undefined}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            setViewMenu(viewMenu ? undefined : { x: box.left, y: box.bottom + 4 });
+          }}
+        >
+          <Layers size={16} aria-hidden />
+        </IconButton>
+        {viewMenu && (
+          <PopupMenu
+            label={t("resources.showAs")}
+            x={viewMenu.x}
+            y={viewMenu.y}
+            groups={viewGroups()}
+            onClose={() => {
+              setViewMenu(undefined);
+              viewButton.current?.focus({ preventScroll: true });
             }}
           />
-        </label>
-        <div className={styles.groupings} role="radiogroup" aria-label={t("resources.grouping")}>
-          {GROUPINGS.map((by) => (
-            <button
-              key={by}
-              type="button"
-              role="radio"
-              aria-checked={grouping === by}
-              className={styles.grouping}
-              onClick={() => habits.setGrouping(tab, by)}
-            >
-              {t(`resources.groupBy.${by}`)}
-            </button>
-          ))}
-        </div>
+        )}
       </div>
       {/* Each group is a list of its own under a heading that opens and closes it. The keys go
           through all of them as through one list. */}
@@ -609,13 +697,14 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
                 <div
                   id={`${headingId}-items`}
                   className={styles.grid}
+                  data-view={group.id === "recent" ? "row" : view}
                   role="listbox"
                   aria-labelledby={headingId}
+                  aria-multiselectable={picked ? true : undefined}
                 >
                   {group.items.map((resource, index) => {
                     const key = `${group.id}/${resource.id}`;
                     const off = unavailable(resource);
-                    const reasonId = `${id}-${key}-why`;
                     // Within a type, what is found is in the order of how well it fits.
                     const section =
                       sectionName && group.key.kind === "type" && !query.trim()
@@ -624,28 +713,34 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
                     const heading =
                       section !== undefined && section !== group.items[index - 1]?.section;
                     const item = (
-                      <Option
+                      <ResourceCard<T>
                         key={key}
-                        id={key}
+                        entry={key}
                         resource={resource}
                         active={key === activeKey}
-                        playing={key === pointed}
-                        reason={off?.reason}
-                        reasonId={reasonId}
-                        current={isCurrent?.(resource) ?? false}
+                        selected={picked ? isPicked(resource) : key === activeKey}
+                        current={isCurrent?.(resource) === true}
+                        under={key === pointed}
                         pointed={props.pointed === resource.id}
-                        shaking={notice?.failed === true && notice.resource === resource.id}
-                        badge={notice?.resource === resource.id ? notice.badge : undefined}
-                        badgeAt={notice?.resource === resource.id ? notice.at : undefined}
+                        why={off?.reason}
+                        whyId={`${id}-${key}-why`}
                         draggable={
                           onDragStart !== undefined &&
                           (canDrag?.(resource) ?? true) &&
                           (!off || off.draggable)
                         }
                         favorite={favorites?.includes(resource.id)}
+                        renaming={renaming === resource.id && key === activeKey}
+                        kind={props.kind?.(resource)}
+                        about={
+                          view === "list" && group.id !== "recent"
+                            ? props.about?.(resource)
+                            : undefined
+                        }
+                        notice={notice?.resource === resource.id ? notice : undefined}
                         Icon={Icon}
-                        over={props.onPicture?.(resource)}
-                        does={does}
+                        Tools={props.Tools}
+                        on={on}
                       />
                     );
                     return heading ? (

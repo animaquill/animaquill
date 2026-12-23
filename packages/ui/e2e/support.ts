@@ -22,6 +22,17 @@ export const content = (page: Page, type: string) => page.locator(`[data-panel="
  * keyboard, as the click would give it.
  */
 export async function showTab(page: Page, type: string): Promise<void> {
+  // The files and the code are not in the layouts that come with the editor: people open them.
+  const fromView = { files: "文件", code: "代码" }[type];
+  if (fromView && (await tab(page, type).count()) === 0) {
+    await page.getByRole("button", { name: "视图", exact: true }).click();
+    await page
+      .getByRole("menu", { name: "视图" })
+      .getByRole("menuitem", { name: fromView, exact: true })
+      .click();
+    await expect(content(page, type)).toBeVisible();
+    return;
+  }
   const shows = await tab(page, type).evaluate((element) => {
     const group = element.closest(".dv-groupview");
     return (

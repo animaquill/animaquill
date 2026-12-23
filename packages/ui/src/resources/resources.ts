@@ -3,7 +3,7 @@ import { fuzzyMatch } from "../workbench/fuzzy.ts";
 /**
  * Resources, as the tabs that find and use them show them: everything that can be used again. What
  * they are and where they come from is plain data here, so that the transitions tab, the effects
- * and assets tabs and the explorer list them the same way. Nothing here touches the DOM.
+ * and assets tabs list them the same way. Nothing here touches the DOM.
  */
 
 /** Where a resource is: with the editor, or in the project. */
@@ -27,23 +27,34 @@ export interface Resource<T = unknown> {
   readonly tags: readonly string[];
   /** Other words it is found by that people do not see, such as how the project writes it. */
   readonly keywords?: readonly string[];
+  /** How long it plays, in seconds, where it has a length. */
+  readonly length?: number;
   /** What the tab that shows it needs to use it. */
   readonly data: T;
 }
 
 /** How a list is grouped. What people marked and what they used recently always come first. */
-export type Grouping = "source" | "tag" | "type";
+export type Grouping = "tag" | "type" | "none";
 
-export const GROUPINGS: readonly Grouping[] = ["source", "tag", "type"];
+export const GROUPINGS: readonly Grouping[] = ["type", "tag", "none"];
+
+/** The order of the resources in each group: what came in last, or by name, length or type. */
+export type Sorting = "added" | "name" | "length" | "type";
+
+export const SORTINGS: readonly Sorting[] = ["added", "name", "length", "type"];
+
+/** As cards with a large picture, or one under the other with more words. */
+export type ListView = "grid" | "list";
 
 /** What a group of resources is, for its heading. */
 export type GroupKey =
   | { readonly kind: "favorites" }
   | { readonly kind: "recent" }
-  | { readonly kind: "source"; readonly source: ResourceSource }
   /** Without a tag for the resources that have none. */
   | { readonly kind: "tag"; readonly tag: string | undefined }
-  | { readonly kind: "type"; readonly type: string };
+  | { readonly kind: "type"; readonly type: string }
+  /** Everything together. */
+  | { readonly kind: "all" };
 
 export interface ResourceGroup<T> {
   /** Unique among the groups of a list. */
@@ -54,11 +65,6 @@ export interface ResourceGroup<T> {
 
 /** How many recently used resources show first. */
 export const RECENT_SHOWN = 6;
-
-const SOURCE_ORDER: Readonly<Record<ResourceSource["kind"], number>> = {
-  "built-in": 0,
-  project: 1,
-};
 
 /** How well a resource fits what people typed, or undefined when it does not. */
 function scoreOf(resource: Resource, query: string): number | undefined {
@@ -83,6 +89,34 @@ export interface BrowseOptions {
   readonly types?: readonly string[];
   /** A type that what is selected is about, which comes first after what was used recently. */
   readonly firstType?: string | undefined;
+  /** Without it they stay in the order they are given in. */
+  readonly sorting?: Sorting | undefined;
+  /** Ids of what came in, the last one first, for sorting by that. */
+  readonly added?: readonly string[];
+}
+
+const byName = (a: Resource, b: Resource) =>
+  a.name.localeCompare(b.name, "zh-CN", { numeric: true }) || (a.id < b.id ? -1 : 1);
+
+/** Resources in an order people chose. What an order says nothing about goes by name, at the end. */
+export function sorted<T>(
+  resources: readonly Resource<T>[],
+  sorting: Sorting,
+  { added = [], types = [] }: Pick<BrowseOptions, "added" | "types">,
+): readonly Resource<T>[] {
+  const place = (list: readonly string[]) => {
+    const places = new Map(list.map((key, index) => [key, index]));
+    return (key: string) => places.get(key) ?? list.length;
+  };
+  const addedAt = place(added);
+  const typeAt = place(types);
+  const order: Readonly<Record<Sorting, (a: Resource, b: Resource) => number>> = {
+    added: (a, b) => addedAt(a.id) - addedAt(b.id),
+    name: () => 0,
+    length: (a, b) => (b.length ?? -1) - (a.length ?? -1),
+    type: (a, b) => typeAt(a.type) - typeAt(b.type),
+  };
+  return resources.toSorted((a, b) => order[sorting](a, b) || byName(a, b));
 }
 
 /** What of some resources shows as used recently, the most recent first. */
@@ -115,16 +149,30 @@ function browseFound<T>(resources: readonly Resource<T>[], typed: string): reado
 }
 
 /**
- * The groups of resources that people see: what they marked, what was used recently, then by where they are, by
+ * The groups of resources that people see: what they marked, what was used recently, then by
  * their tags (one can be in several) or by their type. A query keeps those that fit, the best ones
  * first, in groups as they would be. Empty groups go.
  */
 export function browse<T>(
   resources: readonly Resource<T>[],
-  { query, grouping, recent, favorites = [], types = [], firstType }: BrowseOptions,
+  {
+    query,
+    grouping,
+    recent,
+    favorites = [],
+    types = [],
+    firstType,
+    sorting,
+    added = [],
+  }: BrowseOptions,
 ): readonly ResourceGroup<T>[] {
   const typed = query.trim();
-  const found = typed ? browseFound(resources, typed) : resources;
+  // What fits best comes first, whatever order people chose for the whole list.
+  const found = typed
+    ? browseFound(resources, typed)
+    : sorting
+      ? sorted(resources, sorting, { added, types })
+      : resources;
   const recentItems = recentOf(found, recent);
   const groups: ResourceGroup<T>[] = [];
   const marked = favorites.flatMap((id) => found.filter((resource) => resource.id === id));
@@ -141,8 +189,8 @@ export function browse<T>(
     group.items.push(resource);
   };
   for (const resource of found) {
-    if (grouping === "source") {
-      add(`source:${resource.source.kind}`, { kind: "source", source: resource.source }, resource);
+    if (grouping === "none") {
+      add("all", { kind: "all" }, resource);
     } else if (grouping === "type") {
       add(`type:${resource.type}`, { kind: "type", type: resource.type }, resource);
     } else if (resource.tags.length === 0) {
@@ -161,9 +209,6 @@ export function browse<T>(
     return [0, ""];
   };
   const rest = [...by.values()].toSorted((a, b) => {
-    if (a.key.kind === "source" && b.key.kind === "source") {
-      return SOURCE_ORDER[a.key.source.kind] - SOURCE_ORDER[b.key.source.kind];
-    }
     const [first, firstName] = order(a.key);
     const [second, secondName] = order(b.key);
     return first - second || firstName.localeCompare(secondName, "zh-CN");

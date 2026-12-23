@@ -252,7 +252,7 @@ test.describe("the assets of a project folder", () => {
     await expect(problems(page)).not.toContainText("footage/红色.webm");
   });
 
-  test("are missing in the explorer, which finds them where people moved them", async ({
+  test("show as missing in the assets tab, which finds them where people moved them", async ({
     page,
   }) => {
     const disk = await newProjectOnDisk(page);
@@ -265,19 +265,22 @@ test.describe("the assets of a project folder", () => {
     mkdirSync(join(disk, "footage"), { recursive: true });
     renameSync(join(disk, "assets/红色.webm"), join(disk, "footage/红色.webm"));
     await toTheFront(page);
-    await showTab(page, "explorer");
-    const explorer = content(page, "explorer");
-    const missing = explorer.locator('[data-node="missing"]');
-    await expect(missing).toHaveText("缺失的资源（1）", { timeout: 10_000 });
+    await showTab(page, "assets");
+    const missing = assets(page).getByRole("button", { name: /1 个找不到文件/ });
+    await expect(missing).toBeVisible({ timeout: 10_000 });
     await missing.click();
-    await explorer.getByRole("option", { name: "红色.webm" }).first().click();
-    const details = content(page, "code").getByRole("region", { name: "详情" });
+    await assets(page)
+      .getByRole("option", { name: "红色.webm" })
+      .first()
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "详细信息" }).click();
+    const details = content(page, "properties").getByRole("region", { name: "素材的详细信息" });
     await expect(details.getByRole("note").last()).toContainText("footage/红色.webm");
     await details.getByRole("button", { name: "改用 footage/红色.webm" }).click();
     await expect
       .poll(() => assetsIn(disk).map(({ path }) => path), { timeout: 10_000 })
       .toContain("footage/红色.webm");
-    await expect(missing).toHaveText("缺失的资源", { timeout: 10_000 });
+    await expect(missing).toHaveCount(0, { timeout: 10_000 });
   });
 });
 
@@ -326,7 +329,7 @@ test.describe("a project folder opened for the first time in a browser", () => {
     });
     await showTab(page, "assets");
     const reading = assets(page).getByRole("status").filter({ hasText: "正在核对" });
-    await expect(reading).toContainText("正在核对“assets/大.mp4”");
+    await expect(reading).toContainText("assets/大.mp4");
   });
 });
 

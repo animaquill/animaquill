@@ -20,7 +20,7 @@ export type MissingFiles = ReadonlyMap<string, MissingFile>;
 const NONE: MissingFiles = new Map();
 
 /**
- * Which assets of the open project have no file, for the explorer. A project folder compares its
+ * Which assets of the open project have no file, for the assets tab. A project folder compares its
  * files by itself, see `ProjectFolders.assetIssues`; a project in this browser can come in without
  * its files, which this looks for each time the assets change or a file comes back. Only while
  * somebody listens: nothing is read for nobody.
@@ -35,6 +35,12 @@ export class MissingFileWatch {
   #stop: (() => void) | undefined;
   /** What was looked at last, so that the same is not looked at again. */
   #looked: { store: ProjectStore | undefined; assets: unknown; restored: number } | undefined;
+  /**
+   * Whether files are there, by hash, of the project that was looked at last. One that is stays
+   * there, so it is read once, however many come in after it; the others are looked for again once
+   * any came back.
+   */
+  readonly #there = new Map<string, true | Promise<boolean>>();
   #round = 0;
 
   constructor(session: ProjectSession, media: MediaLibrary, folders: ProjectFolders | undefined) {
@@ -54,6 +60,7 @@ export class MissingFileWatch {
         this.#stop?.();
         this.#stop = undefined;
         this.#looked = undefined;
+        this.#there.clear();
       }
     };
   };
@@ -102,6 +109,10 @@ export class MissingFileWatch {
     ) {
       return;
     }
+    if (looked?.store !== store) this.#there.clear();
+    if (looked?.restored !== restored) {
+      for (const [hash, there] of this.#there) if (there !== true) this.#there.delete(hash);
+    }
     this.#looked = { store, assets, restored };
     this.#round += 1;
     const round = this.#round;
@@ -110,14 +121,25 @@ export class MissingFileWatch {
       return;
     }
     void Promise.all(
-      Object.entries(assets).map(async ([asset, { path }]): Promise<MissingFile[]> => {
-        const there = await this.#media.hasFile(asset).catch(() => true);
+      Object.entries(assets).map(async ([asset, { path, hash }]): Promise<MissingFile[]> => {
+        const there = hash !== undefined && (await this.#isThere(asset, hash));
         return there ? [] : [{ asset, path }];
       }),
     ).then((found) => {
       if (round !== this.#round) return;
       this.#set(new Map(found.flat().map((file) => [file.asset, file])));
     });
+  }
+
+  async #isThere(asset: string, hash: string): Promise<boolean> {
+    const known = this.#there.get(hash);
+    if (known !== undefined) return known;
+    const looking = this.#media.hasFile(asset).catch(() => true);
+    this.#there.set(hash, looking);
+    const there = await looking;
+    // Not where another look, or another project, took its place meanwhile.
+    if (there && this.#there.get(hash) === looking) this.#there.set(hash, true);
+    return there;
   }
 
   #set(next: MissingFiles): void {

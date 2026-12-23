@@ -29,8 +29,10 @@ import {
   type ProjectOrganizer,
   type ProjectPresence,
 } from "@animaquill/host";
+import { looksLikeMedia } from "@animaquill/media";
 import type { Asset } from "@animaquill/schema";
 import type { TFunction } from "i18next";
+import type { FailedFile } from "../media/import-report.ts";
 import {
   FolderAssets,
   NO_PROGRESS,
@@ -86,8 +88,8 @@ export interface PlacedFiles {
   readonly inside: readonly string[];
   /** From somewhere else, to copy in. */
   readonly files: readonly File[];
-  /** Names of what cannot come in: folders, and files that cannot be read. */
-  readonly unreadable: readonly string[];
+  /** What cannot come in: folders with nothing of use in them, and files that cannot be read. */
+  readonly failed: readonly FailedFile[];
 }
 
 export interface ProjectFoldersSnapshot {
@@ -214,7 +216,7 @@ export class ProjectFolders {
   readonly #batches = new Map<string, { store: ProjectStore; merge: FolderMerge }>();
   /** Files of assets that are not right, as problems. */
   #assetNotes: readonly Listed[] = [];
-  /** The same as they were found, for the explorer. */
+  /** The same as they were found, for the assets tab. */
   #assetIssues: readonly AssetIssue[] = [];
   /**
    * The files of the project folder that is open, or opening: from the moment its project opens,
@@ -300,26 +302,35 @@ export class ProjectFolders {
     const folder = this.#current?.session.folder;
     const inside: string[] = [];
     const files: File[] = [];
-    const folders: string[] = [];
+    const failed: FailedFile[] = [];
+    // A file of a scene, a sound or code belongs to that: an asset gets a copy of its own.
+    const staysThere = (path: string) => !isProjectFile(path) && !isNoneOfIt(path);
     for (const entry of entries) {
-      if (entry.kind === "folder") {
-        folders.push(entry.folder.name);
-        continue;
-      }
       const path = await folder?.pathOf(entry).catch(() => undefined);
-      // A file of a scene, a sound or code belongs to that: an asset gets a copy of its own.
-      if (path && !isProjectFile(path) && !isNoneOfIt(path)) {
-        inside.push(path);
-        continue;
-      }
+      const { name } = entry.kind === "folder" ? entry.folder : entry.file;
       try {
-        files.push(await entry.file.read());
+        if (entry.kind === "file") {
+          if (path && staysThere(path)) inside.push(path);
+          else files.push(await entry.file.read());
+          continue;
+        }
+        // All that a project can use of a folder, wherever in it that is.
+        let found = 0;
+        for await (const within of entry.folder.list()) {
+          if (!looksLikeMedia(within)) continue;
+          const own = path === undefined ? undefined : path === "" ? within : `${path}/${within}`;
+          if (own === undefined) files.push(await entry.folder.file(within));
+          else if (staysThere(own)) inside.push(own);
+          else continue;
+          found += 1;
+        }
+        if (found === 0) failed.push({ name, problem: { reason: "empty-folder" } });
       } catch (error) {
-        console.warn("A file that people brought in cannot be read", error);
-        folders.push(entry.file.name);
+        console.warn("What people brought in cannot be read", error);
+        failed.push({ name, problem: { reason: "not-read" } });
       }
     }
-    return { inside, files, unreadable: folders };
+    return { inside, files, failed };
   }
 
   /** The files of the assets may have changed, or what the project says about them. */

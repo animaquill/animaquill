@@ -4,6 +4,7 @@ import {
   type RenderLayer,
   type RenderPlan,
 } from "@animaquill/core";
+import type { FullPicture } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, type PreviewSides } from "./transition-preview.ts";
 
@@ -27,6 +28,7 @@ export interface CurrentPicturesOptions {
     state: ProjectState,
     plan: RenderPlan,
     seconds: readonly number[],
+    full: FullPicture,
   ) => Promise<readonly (Blob | undefined)[]>;
 }
 
@@ -48,6 +50,8 @@ export interface PicturesPlan {
   /** The same as long as the pictures would be. */
   readonly key: string;
   readonly plan: RenderPlan;
+  /** The picture of the project that the plan is a small one of. */
+  readonly full: FullPicture;
   /** The moment for each side, or nothing where there is no clip after the first. */
   readonly from: number;
   readonly to: number | undefined;
@@ -96,6 +100,7 @@ export function picturesPlan(where: WhereNow): PicturesPlan | undefined {
       layers.map(({ source, fit, offset, content }) => [source, fit, offset, content]),
     ]),
     plan: { ...base, width: PREVIEW_WIDTH, height: heightFor(base), layers, joins: [], camera: {} },
+    full: { width: base.width, height: base.height, camera: {} },
     from: momentOf(from),
     to: to && momentOf(to),
   };
@@ -194,7 +199,7 @@ export class CurrentPictures {
     try {
       const { from, to, clip } = wanted;
       const moments = to === undefined ? [from] : [from, to];
-      const views = await this.#options.views(where.state, wanted.plan, moments);
+      const views = await this.#options.views(where.state, wanted.plan, moments, wanted.full);
       const [first, second] = await Promise.all(views.map((view) => view && smallOf(view)));
       const main = clip === "from" ? first : second;
       this.#show({

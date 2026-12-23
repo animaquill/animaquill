@@ -97,7 +97,9 @@ export function assetLine(id: string, asset: Asset, uses = 0): string {
     ...(info?.width !== undefined && info.height !== undefined
       ? [`${info.width}x${info.height}`]
       : []),
-    ...(asset.tags && asset.tags.length > 0 ? [`tags=${asset.tags.map(quoted).join(",")}`] : []),
+    ...(asset.tags && asset.tags.length > 0
+      ? [`tags=${asset.tags.map((tag) => quoted(tag)).join(",")}`]
+      : []),
     `uses=${uses}`,
   ];
   return parts.join(" ");

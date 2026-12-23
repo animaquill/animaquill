@@ -2,9 +2,7 @@ import { CodeXml, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
-import { ResourcePage } from "../panels/ResourceDetails.tsx";
-import { useResourceCatalog } from "../resources/catalog.ts";
-import { isPage, type PageTab, type ResourceTab } from "../resources/pages.ts";
+import { isPage, type PageTab as PageTabItem, type ResourceTab } from "../resources/pages.ts";
 import { isDirty, type CodeDocument } from "./documents.ts";
 import { loadCodeEditor } from "./load.ts";
 import styles from "./CodePanel.module.css";
@@ -51,21 +49,14 @@ function DocumentTab({ document, active }: { document: CodeDocument; active: boo
   );
 }
 
-/** The tab of the details of a resource, named as the resource is now. */
-function PageTab({
-  id,
-  name,
-  active,
-  names,
-}: {
-  id: string;
-  name: string;
-  active: boolean;
-  names: ReadonlyMap<string, string>;
-}) {
+/** The tab of a page: two versions of a file side by side. */
+function PageTab({ tab, active }: { tab: PageTabItem; active: boolean }) {
   const { resourcePages } = useWorkbench();
   const { t } = useTranslation();
-  const shown = names.get(id) ?? name;
+  const shown = t("code.compareName", {
+    name: nameOf(tab.path),
+    interpolation: { escapeValue: false },
+  });
   return (
     <div
       className={styles.tab}
@@ -74,7 +65,7 @@ function PageTab({
       onAuxClick={(event) => {
         if (event.button !== 1) return;
         event.preventDefault();
-        resourcePages.close(id);
+        resourcePages.close(tab.id);
       }}
     >
       <button
@@ -82,15 +73,15 @@ function PageTab({
         role="tab"
         className={styles.name}
         aria-selected={active}
-        onClick={() => resourcePages.show(id)}
+        onClick={() => resourcePages.show(tab.id)}
       >
         {shown}
       </button>
       <button
         type="button"
         className={styles.close}
-        aria-label={t("resourcePage.close", { name: shown })}
-        onClick={() => resourcePages.close(id)}
+        aria-label={t("code.closeFile", { name: shown })}
+        onClick={() => resourcePages.close(tab.id)}
       >
         <X size={14} />
       </button>
@@ -98,11 +89,7 @@ function PageTab({
   );
 }
 
-/**
- * The tabs of what is open, in the order it was opened. Names come from what the project has now,
- * without looking for what is missing, which goes through every clip: a page of something missing
- * keeps the name it was opened with.
- */
+/** The tabs of what is open, in the order it was opened. */
 function Tabs({
   tabs,
   page,
@@ -115,78 +102,27 @@ function Tabs({
   active: string | undefined;
 }) {
   const { t } = useTranslation();
-  const hasPages = tabs.some(isPage);
   return (
     <div className={styles.tabs} role="tablist" aria-label={t("panel.code.title")}>
-      {hasPages ? (
-        <NamedTabs tabs={tabs} page={page} documents={documents} active={active} />
-      ) : (
-        documents.map((document) => (
+      {tabs.map((tab) => {
+        if (isPage(tab)) {
+          return <PageTab key={`page:${tab.id}`} tab={tab} active={tab.id === page} />;
+        }
+        const document = documents.find(({ path }) => path === tab.path);
+        return document ? (
           <DocumentTab
-            key={document.path}
+            key={`code:${tab.path}`}
             document={document}
-            active={page === undefined && document.path === active}
+            active={page === undefined && tab.path === active}
           />
-        ))
-      )}
+        ) : null;
+      })}
     </div>
   );
 }
 
-function NamedTabs({
-  tabs,
-  page,
-  documents,
-  active,
-}: {
-  tabs: readonly ResourceTab[];
-  page: string | undefined;
-  documents: readonly CodeDocument[];
-  active: string | undefined;
-}) {
-  const { byId } = useResourceCatalog({ missing: false });
-  const names = new Map([...byId].map(([id, resource]) => [id, resource.name]));
-  const { t } = useTranslation();
-  return tabs.map((tab) => {
-    if (tab.kind === "resource") {
-      return (
-        <PageTab
-          key={`page:${tab.id}`}
-          id={tab.id}
-          name={tab.name}
-          active={tab.id === page}
-          names={names}
-        />
-      );
-    }
-    if (tab.kind === "compare") {
-      const name = t("code.compareName", {
-        name: nameOf(tab.path),
-        interpolation: { escapeValue: false },
-      });
-      return (
-        <PageTab
-          key={`page:${tab.id}`}
-          id={tab.id}
-          name={name}
-          active={tab.id === page}
-          names={names}
-        />
-      );
-    }
-    const document = documents.find(({ path }) => path === tab.path);
-    return document ? (
-      <DocumentTab
-        key={`code:${tab.path}`}
-        document={document}
-        active={page === undefined && tab.path === active}
-      />
-    ) : null;
-  });
-}
-
 /** Two versions of a file side by side in the code editor, read only. */
-function CompareHost({ tab }: { tab: Extract<PageTab, { kind: "compare" }> }) {
+function CompareHost({ tab }: { tab: PageTabItem }) {
   const { t } = useTranslation();
   const place = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>("loading");
@@ -276,9 +212,8 @@ function EditorHost({ hidden, onStage }: EditorHostProps) {
 }
 
 /**
- * The resources tab: the code of scenes and sounds in the code editor, and the details of any other
- * resource, each in a tab of its own inside. Its type stays `code`, which is what layouts that
- * people saved call it.
+ * The code tab: the code of scenes and sounds in the code editor, and versions of it side by side,
+ * each in a tab of its own inside. It opens with the first scene people open.
  */
 export function CodePanel() {
   const { code, resourcePages } = useWorkbench();
@@ -300,12 +235,7 @@ export function CodePanel() {
       {current?.conflict && <ConflictBar document={current} />}
       <div className={styles.stage}>
         {wanted && <EditorHost key={attempt} hidden={!current} onStage={setStage} />}
-        {shownPage?.kind === "resource" && (
-          <div className={styles.page} role="tabpanel">
-            <ResourcePage key={shownPage.id} id={shownPage.id} name={shownPage.name} />
-          </div>
-        )}
-        {shownPage?.kind === "compare" && (
+        {shownPage && (
           <div className={styles.page} role="tabpanel">
             <CompareHost key={shownPage.id} tab={shownPage} />
           </div>

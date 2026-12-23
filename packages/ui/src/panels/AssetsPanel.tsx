@@ -1,25 +1,45 @@
-import { AudioWaveform, Film, Plus, Upload } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { AudioWaveform, Film, Plus, Upload, TriangleAlert, X } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+  createContext,
+  type ClipboardEvent,
+  useCallback,
+  useContext,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
-import { useProject, useSession, useWorkbench } from "../app/context.ts";
+import { useWorkbench } from "../app/context.ts";
 import { NO_PROGRESS } from "../folder/assets.ts";
-import { ProjectIcon } from "../resources/ProjectIcon.tsx";
-import { ResourceBrowser } from "../resources/ResourceBrowser.tsx";
-import {
-  ASSETS_TAB_TYPES,
-  PROJECT_TYPES,
-  projectResources,
-  type ProjectItem,
-} from "../resources/project-resources.ts";
+import { lengthText } from "../resources/ProjectIcon.tsx";
+import { ResourceBrowser, type ChosenBy } from "../resources/ResourceBrowser.tsx";
+import { PROJECT_TYPES, type ProjectItem } from "../resources/project-resources.ts";
 import { resourceTypeName } from "../resources/type-names.ts";
-import type { Resource } from "../resources/resources.ts";
+import { type Resource, SORTINGS } from "../resources/resources.ts";
 import { useNotice } from "../resources/notice.ts";
 import { formatTimecode, type FrameRate } from "../timeline/frames.ts";
 import { mediaDrag } from "../timeline/media-drag.ts";
 import styles from "./AssetsPanel.module.css";
+import { PlayButton } from "../audition/AuditionControls.tsx";
+import { IconButton } from "../parts/Button.tsx";
+import type { ClipKind } from "../parts/Chip.tsx";
+import { Progress } from "../parts/Progress.tsx";
+import { Tabs } from "../parts/Tabs.tsx";
+import { CardAudition, CardPicture } from "../resources/CardPicture.tsx";
+import { CardAuditions, plays } from "../resources/card-audition.ts";
+import { type ResourceItem, useResourceCatalog } from "../resources/catalog.ts";
+import type { LibrarySide } from "../resources/library-state.ts";
+import { placeable, usePlacing } from "../resources/placing.ts";
+import { useResourceActions } from "../resources/resource-actions.ts";
+import { useStable } from "../resources/stable.ts";
+import { FADE_TYPES, TRANSITION_TYPES } from "../resources/transitions.ts";
+import type { MediaPick } from "../timeline/editor.ts";
+import { BuiltInLibrary } from "./BuiltInLibrary.tsx";
 
-/** What a drag from this list carries. */
+/** What a drag from this list carries, for other windows: here the timeline asks `mediaDrag`. */
 export const ASSET_DRAG_TYPE = "application/x-animaquill-asset";
 export const SCENE_DRAG_TYPE = "application/x-animaquill-scene";
 export const SOUND_DRAG_TYPE = "application/x-animaquill-sound";
@@ -30,9 +50,23 @@ export const ASSET_PART_DRAG_TYPE = "application/x-animaquill-asset-part";
 const HALVES = ["video", "audio"] as const;
 type Half = (typeof HALVES)[number];
 
+const SIDES: readonly LibrarySide[] = ["project", "built-in"];
+
+/** The types this tab lists, what is missing among them, in the order they show. */
+const TYPES: readonly string[] = [
+  ...PROJECT_TYPES,
+  ...TRANSITION_TYPES,
+  ...FADE_TYPES,
+  "effect",
+  "library",
+];
+
 /** Whether a resource is a video with sound, whose picture and sound can go on their own. */
-const hasHalves = (item: ProjectItem): boolean =>
-  item.kind === "asset" && item.asset.kind === "video" && item.asset.info?.hasAudio === true;
+const hasHalves = ({ data }: Resource<ResourceItem>): boolean =>
+  data.kind === "project" &&
+  data.item.kind === "asset" &&
+  data.item.asset.kind === "video" &&
+  data.item.asset.info?.hasAudio === true;
 
 const DRAG_TYPES: Readonly<Record<ProjectItem["kind"], string>> = {
   asset: ASSET_DRAG_TYPE,
@@ -47,152 +81,32 @@ function shortTimecode(frame: number, rate: FrameRate | undefined): string {
   return frame % rate.nominal === 0 ? full.replace(/\/\d+$/, "") : full;
 }
 
-/** Whether a resource of the project can go onto the timeline: fonts are used by captions and scenes. */
-export const canDragProjectItem = (item: ProjectItem): boolean =>
-  !(item.kind === "asset" && item.asset.kind === "font");
-
-/** What a drag of a resource of the project carries, from any tab that lists them. */
-export function startProjectItemDrag(item: ProjectItem, event: DragEvent<HTMLElement>): void {
-  event.dataTransfer.setData(DRAG_TYPES[item.kind], item.id);
-  event.dataTransfer.effectAllowed = "copy";
-  mediaDrag.start({ kind: item.kind, id: item.id });
-}
-
-/** What a drag of only the picture or only the sound of a video carries. */
-function startHalfDrag(item: ProjectItem, half: Half, event: DragEvent<HTMLElement>): void {
-  // The card under it would carry all of it.
-  event.stopPropagation();
-  event.dataTransfer.setData(ASSET_DRAG_TYPE, item.id);
-  event.dataTransfer.setData(ASSET_PART_DRAG_TYPE, half);
-  event.dataTransfer.effectAllowed = "copy";
-  mediaDrag.start({ kind: "asset", id: item.id, only: half });
-}
-
 const noSubscription = () => () => {};
 const noProgress = () => NO_PROGRESS;
 
 /**
- * The assets of the project to find and use: videos, pictures, sounds, fonts, scenes and sounds
- * made by code, dragged onto the timeline or put there with a click, at the playhead, see
- * `TimelineEditor.addAsset`. Bringing files in happens here too; looking after them happens in the
- * explorer.
+ * The assets tab: what the project has, and what comes with the editor, in one place to find, look
+ * at, listen to and use. A click puts something on the timeline at the playhead; the keys, a click
+ * with Ctrl and the menu choose it to look after it, with its details in the properties. Bringing
+ * files in happens here too: they are dropped, pasted or chosen.
  */
 export function AssetsPanel() {
   const workbench = useWorkbench();
-  const { media, timeline, resourceHabits: habits, assetsTab } = workbench;
+  const { library } = workbench;
   const { t } = useTranslation();
-  const { store } = useSession();
-  const project = useProject(store);
-  const { selected, revealed } = useSyncExternalStore(assetsTab.subscribe, assetsTab.getSnapshot);
-  const importing = useSyncExternalStore(media.subscribe, media.getImporting);
-  const copying = useSyncExternalStore(media.subscribe, media.getCopying);
-  const folders = workbench.projectFolders;
-  const inFolder = useSyncExternalStore(
-    folders?.subscribe ?? noSubscription,
-    () => folders?.getSnapshot().open !== undefined,
-  );
-  const progress = useSyncExternalStore(
-    folders?.subscribeProgress ?? noSubscription,
-    folders?.getProgress ?? noProgress,
-  );
-  const [reading] = progress.reading;
+  const { side } = useSyncExternalStore(library.subscribe, library.getSnapshot);
   const [over, setOver] = useState(false);
-  const [newMenu, setNewMenu] = useState<{ readonly x: number; readonly y: number }>();
-  const newButton = useRef<HTMLButtonElement>(null);
-  const [notice, say] = useNotice();
-  const resources = useMemo(
-    () =>
-      project
-        ? projectResources(project, project.manifest.id).filter(({ type }) =>
-            ASSETS_TAB_TYPES.has(type),
-          )
-        : [],
-    [project],
-  );
 
-  // What `,` and `.` put on the timeline, as Premiere's source does: what is chosen here, also from
-  // elsewhere. It goes with the tab: closed, nothing is.
-  const chosen = resources.find(({ id }) => id === selected)?.data;
-  const chosenKind = chosen && canDragProjectItem(chosen) ? chosen.kind : undefined;
-  const chosenId = chosen?.id;
-  useEffect(() => {
-    if (chosenKind === undefined || chosenId === undefined) return;
-    timeline.chooseMedia({ kind: chosenKind, id: chosenId });
-    return () => timeline.chooseMedia(undefined);
-  }, [timeline, chosenKind, chosenId]);
+  /** What came in is chosen, so that people see which it is. */
+  const bringIn = (files: Promise<readonly string[]>) =>
+    void files.then((ids) => workbench.chooseAssets(ids));
 
-  const unavailable = ({ data }: Resource<ProjectItem>) =>
-    canDragProjectItem(data) ? undefined : { reason: t("assetPanel.why.font"), draggable: false };
-
-  /** A click puts it at the playhead, and says where it went, or why it did not. */
-  const addToTimeline = (resource: Resource<ProjectItem>, only?: Half) => {
-    const { data } = resource;
-    const added = timeline.addMedia({ kind: data.kind, id: data.id, ...(only && { only }) });
-    if (!added) {
-      say(resource.id, t("assetPanel.failed"), undefined, true);
-      return;
-    }
-    habits.used(resource.id);
-    const where = t("assetPanel.added", {
-      tracks: added.tracks
-        .map(({ kind, number, name }) => name ?? t(`timeline.track.${kind}`, { number }))
-        .join("、"),
-      start: shortTimecode(added.frame, timeline.model?.rate),
-    });
-    say(resource.id, `${resource.name}${where}`, `✓ ${where}`);
-  };
-
-  /**
-   * The picture and the sound of a video on their own, as Premiere has them under its source
-   * monitor: dragged from there, or a click puts one at the playhead. The menu has the same.
-   */
-  const halvesOf = (resource: Resource<ProjectItem>) =>
-    hasHalves(resource.data) && (
-      <>
-        {HALVES.map((half) => {
-          const Icon = half === "video" ? Film : AudioWaveform;
-          return (
-            <span
-              key={half}
-              className={styles.half}
-              data-only={half}
-              title={t(`assetPanel.only.${half}`)}
-              aria-hidden
-              draggable
-              onDragStart={(event) => startHalfDrag(resource.data, half, event)}
-              onClick={(event) => {
-                event.stopPropagation();
-                addToTimeline(resource, half);
-              }}
-            >
-              <Icon size={14} />
-            </span>
-          );
-        })}
-      </>
+  const hasFiles = (event: DragEvent) => {
+    const { types } = event.dataTransfer;
+    return (
+      types.includes("Files") || (types.includes("text/uri-list") && types.includes("text/html"))
     );
-
-  const menuOf = (resource: Resource<ProjectItem>): readonly (readonly MenuItem[])[] => [
-    ...(hasHalves(resource.data)
-      ? [
-          HALVES.map((half) => ({
-            id: `only-${half}`,
-            label: t(`assetPanel.placeOnly.${half}`),
-            run: () => addToTimeline(resource, half),
-          })),
-        ]
-      : []),
-    [
-      {
-        id: "reveal",
-        label: t("resources.reveal"),
-        disabled: !workbench.canRevealResource(resource.id),
-        run: () => workbench.revealResource(resource.id),
-      },
-    ],
-  ];
-
-  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+  };
   // On entering too: the browser goes by the last of the two, and the element under the pointer
   // changes as the panel shows that it takes them.
   const takeFiles = (event: DragEvent) => {
@@ -203,7 +117,8 @@ export function AssetsPanel() {
 
   return (
     <div
-      className={over ? styles.dropping : styles.panel}
+      className={styles.panel}
+      data-dropping={over ? "" : undefined}
       onDragEnter={takeFiles}
       onDragOver={takeFiles}
       onDragLeave={() => setOver(false)}
@@ -211,119 +126,438 @@ export function AssetsPanel() {
         if (!hasFiles(event)) return;
         event.preventDefault();
         setOver(false);
-        void workbench.importDropped(event.dataTransfer);
+        bringIn(workbench.importDropped(event.dataTransfer));
+      }}
+      onPaste={(event: ClipboardEvent<HTMLDivElement>) => {
+        if (event.clipboardData.files.length === 0) return;
+        event.preventDefault();
+        bringIn(workbench.importPasted(event.clipboardData));
       }}
     >
-      <div className={styles.toolbar}>
-        <button
-          type="button"
-          className={styles.tool}
-          onClick={() => void workbench.pickFiles()}
-          aria-label={t("assets.import")}
-          title={t("assets.import")}
-        >
-          <Upload size={14} />
-          <span className={styles.label}>{t("assets.import")}</span>
-        </button>
-        <button
-          ref={newButton}
-          type="button"
-          className={styles.tool}
-          aria-label={t("assets.new")}
-          title={t("assets.new")}
-          aria-haspopup="menu"
-          aria-expanded={newMenu !== undefined}
-          onClick={(event) => {
-            // Under the button, on a layer of its own: the tab is narrow and cuts off what is in it.
-            const box = event.currentTarget.getBoundingClientRect();
-            setNewMenu(newMenu ? undefined : { x: box.left, y: box.bottom + 4 });
-          }}
-        >
-          <Plus size={14} aria-hidden />
-          <span className={styles.label}>{t("assets.new")}</span>
-        </button>
-        {newMenu && (
-          <PopupMenu
-            label={t("assets.new")}
-            x={newMenu.x}
-            y={newMenu.y}
-            groups={[
-              [
-                {
-                  id: "scene",
-                  label: t("assets.newItem.scene"),
-                  run: () => timeline.createScene(),
-                },
-                {
-                  id: "color",
-                  label: t("assets.newItem.color"),
-                  run: () => timeline.addColorClip(),
-                  // A colour is a clip, not a resource: it needs a timeline to go on.
-                  disabled: timeline.model === undefined,
-                },
-                {
-                  id: "sound",
-                  label: t("assets.newItem.sound"),
-                  run: () => timeline.createSound(),
-                },
-              ],
-            ]}
-            onClose={() => {
-              setNewMenu(undefined);
-              newButton.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
-        {importing > 0 && !copying && (
-          <span role="status">{t("assets.importing", { count: importing })}</span>
-        )}
-        {reading && (
-          <span
-            role="status"
-            title={progress.reading.map(({ path, percent }) => `${path} ${percent}%`).join("\n")}
-          >
-            {progress.checked && t("folder.checking.progress", progress.checked)}{" "}
-            {t("folder.checking.reading", {
-              path: reading.path,
-              percent: reading.percent,
-              interpolation: { escapeValue: false },
-            })}
-          </span>
-        )}
-        {copying && (
-          <span role="status">
-            {t(`folder.copy.${copying.stage}`, { name: copying.name, percent: copying.percent })}
-            <button type="button" className={styles.tool} onClick={copying.stop}>
-              {t("folder.copy.stop")}
-            </button>
-          </span>
-        )}
-      </div>
-      <div className={styles.browser}>
-        <ResourceBrowser<ProjectItem>
-          tab="assets"
-          label={t("panel.assets.title")}
-          searchLabel={t("assetPanel.search")}
-          resources={resources}
-          types={PROJECT_TYPES}
-          defaultGrouping="type"
-          typeName={(type) => resourceTypeName(t, type)}
-          empty={t(inFolder ? "assets.emptyFolder" : "assets.empty")}
-          unavailable={unavailable}
-          Icon={ProjectIcon}
-          onActivate={(resource) => addToTimeline(resource)}
-          onSelect={({ id }) => assetsTab.select(id)}
-          selected={selected}
-          revealed={revealed}
-          onPicture={halvesOf}
-          menu={menuOf}
-          notice={notice}
-          onDragStart={(resource, event) => startProjectItemDrag(resource.data, event)}
-          onDragEnd={(resource, dropped) => {
-            if (dropped) habits.used(resource.id);
-          }}
+      <div className={styles.top}>
+        <Tabs
+          label={t("assetPanel.sides.label")}
+          value={side}
+          tabs={SIDES.map((id) => ({ id, label: t(`assetPanel.sides.${id}`) }))}
+          onChange={(id) => library.show(id)}
         />
+        {side === "project" && <ImportTools onImport={() => bringIn(workbench.pickFiles())} />}
       </div>
+      {side === "project" ? <ProjectLibraryView /> : <BuiltInLibrary />}
+    </div>
+  );
+}
+
+function ProjectLibraryView() {
+  const workbench = useWorkbench();
+  const { timeline, library, projectFolders: folders } = workbench;
+  const { t } = useTranslation();
+  const { own, gone } = useResourceCatalog();
+  const snapshot = useSyncExternalStore(library.subscribe, library.getSnapshot);
+  const inFolder = useSyncExternalStore(
+    folders?.subscribe ?? noSubscription,
+    () => folders?.getSnapshot().open !== undefined,
+  );
+  /** Only what is missing, since so many things were shown from elsewhere: another ends that. */
+  const [goneSince, setGoneSince] = useState<number>();
+  const [renaming, setRenaming] = useState<string>();
+  const [notice, say] = useNotice();
+  const actions = useResourceActions();
+  const { picks, place } = usePlacing();
+  const [card] = useState(() => new CardAuditions(workbench.audition));
+  useEffect(() => () => card.stop(), [card]);
+  // What `,` and `.` put on the timeline goes with the tab: closed, it is no longer chosen, unless
+  // its details still show in the properties.
+  useEffect(
+    () => () => {
+      if (library.getSnapshot().inspected === undefined) library.select(undefined);
+    },
+    [library],
+  );
+  // The last missing one is back: all of them again.
+  const { revealed, selected } = snapshot;
+  const showsGone = goneSince === revealed && gone.length > 0;
+  if (goneSince !== undefined && !showsGone) setGoneSince(undefined);
+
+  const unavailable = (resource: Resource<ResourceItem>) => {
+    if (placeable([resource]).length > 0) return undefined;
+    const { data } = resource;
+    const font = data.kind === "project" && data.item.kind === "asset" && data.item.asset.kind;
+    return {
+      reason: t(
+        data.kind === "missing"
+          ? "assetPanel.why.missing"
+          : font === "font"
+            ? "assetPanel.why.font"
+            : "assetPanel.why.file",
+      ),
+      draggable: false,
+    };
+  };
+
+  /** A click puts it at the playhead, and says where it went, or why it did not. */
+  const addToTimeline = (resources: readonly Resource<ResourceItem>[], only?: Half) => {
+    const [first, more] = resources;
+    if (!first) return;
+    card.stop();
+    const added = place(resources, only);
+    if (!added) {
+      say(first.id, t("assetPanel.failed"), undefined, true);
+      return;
+    }
+    const where = t("assetPanel.added", {
+      tracks: added.tracks
+        .map(({ kind, number, name }) => name ?? t(`timeline.track.${kind}`, { number }))
+        .join("、"),
+      start: shortTimecode(added.frame, timeline.model?.rate),
+    });
+    const what = more ? t("assetPanel.several", { count: resources.length }) : first.name;
+    say(first.id, `${what}${where}`, `✓ ${where}`);
+  };
+
+  const startDrag = (
+    resource: Resource<ResourceItem>,
+    event: DragEvent<HTMLElement>,
+    all: readonly Resource<ResourceItem>[],
+    only?: Half,
+  ) => {
+    const { data } = resource;
+    if (data.kind !== "project") return;
+    card.stop();
+    event.dataTransfer.setData(DRAG_TYPES[data.item.kind], data.item.id);
+    if (only) event.dataTransfer.setData(ASSET_PART_DRAG_TYPE, only);
+    event.dataTransfer.effectAllowed = "copy";
+    const dragged: readonly MediaPick[] = picks(all, only);
+    mediaDrag.start(...dragged);
+  };
+
+  const halves = useStable<HalvesOfVideos>({
+    place: (resource, half) => addToTimeline([resource], half),
+    drag: (resource, event, half) => startDrag(resource, event, [resource], half),
+  });
+
+  const menuOf = (
+    resources: readonly Resource<ResourceItem>[],
+  ): readonly (readonly MenuItem[])[] => {
+    const [resource, more] = resources;
+    if (!resource) return [];
+    const { data } = resource;
+    const going = placeable(resources).length;
+    const groups: (readonly MenuItem[])[] = [
+      going === 0
+        ? []
+        : [
+            {
+              id: "place",
+              label: more ? t("assetPanel.placeSeveral", { count: going }) : t("assetPanel.place"),
+              ...(!more && { shortcut: "Enter" }),
+              run: () => addToTimeline(resources),
+            },
+            ...(!more && hasHalves(resource)
+              ? HALVES.map((half) => ({
+                  id: `only-${half}`,
+                  label: t(`assetPanel.only.${half}`),
+                  run: () => addToTimeline([resource], half),
+                }))
+              : []),
+          ],
+      more
+        ? []
+        : [
+            ...(plays(resource)
+              ? [
+                  {
+                    id: "play",
+                    label: t("audition.play"),
+                    shortcut: "Space",
+                    run: () => card.toggle(resource, "keys"),
+                  },
+                ]
+              : []),
+            {
+              id: "details",
+              label: t("resources.details"),
+              run: () => workbench.inspectResource(resource.id),
+            },
+            ...(data.kind === "project" && data.item.kind !== "asset"
+              ? [
+                  {
+                    id: "code",
+                    label: t("library.actions.code"),
+                    run: () => workbench.openResource(resource.id),
+                  },
+                ]
+              : []),
+          ],
+      ...actions.menu(resources, ({ id }) => setRenaming(id)),
+    ];
+    return groups.filter((group) => group.length > 0);
+  };
+
+  const onPick = (ids: ReadonlySet<string>, last: Resource<ResourceItem>, by: ChosenBy) => {
+    const chosen = ids.has(last.id) ? last.id : [...ids].at(-1);
+    library.pick(ids, chosen);
+    // On its way to the timeline its details would only flash up; looking at it, they show.
+    if (by !== "pointer") library.inspect(ids.size === 1 ? chosen : undefined);
+  };
+
+  return (
+    <CardAudition.Provider value={card}>
+      <Halves.Provider value={halves}>
+        <div
+          className={styles.view}
+          onBlur={(event) => {
+            // To another card, that one's picture sees to it; anywhere else, it is over.
+            const to = event.relatedTarget?.closest("[data-resource]");
+            if (!to || !event.currentTarget.contains(to)) card.stop("keys");
+          }}
+        >
+          {gone.length > 0 && (
+            <button
+              type="button"
+              className={styles.gone}
+              aria-pressed={showsGone}
+              onClick={() => setGoneSince(showsGone ? undefined : revealed)}
+            >
+              <TriangleAlert size={14} aria-hidden />
+              <span>{t("assetPanel.gone", { count: gone.length })}</span>
+              <span className={styles.goneWord}>
+                {t(showsGone ? "assetPanel.showAll" : "assetPanel.showGone")}
+              </span>
+            </button>
+          )}
+          <div className={styles.browser}>
+            <ResourceBrowser<ResourceItem>
+              tab="assets"
+              label={t("panel.assets.title")}
+              searchLabel={t("assetPanel.search")}
+              resources={showsGone ? gone : own}
+              types={TYPES}
+              defaultGrouping="type"
+              sortings={SORTINGS}
+              typeName={(type) => resourceTypeName(t, type)}
+              empty={t(inFolder ? "assets.emptyFolder" : "assets.empty")}
+              unavailable={unavailable}
+              Icon={CardPicture}
+              onActivate={(resource) => addToTimeline([resource])}
+              selected={selected}
+              picked={snapshot.picked}
+              revealed={revealed}
+              pointed={snapshot.pointed}
+              inspected={snapshot.inspected}
+              onPick={onPick}
+              onHover={(resource) => card.hover(resource)}
+              onAudition={(resource) => card.toggle(resource, "keys")}
+              onRename={actions.rename}
+              renaming={renaming}
+              onRenaming={setRenaming}
+              onRemove={(resources) => void actions.remove(resources)}
+              about={aboutOf}
+              kind={kindOf}
+              Tools={CardTools}
+              menu={menuOf}
+              notice={notice}
+              canDrag={(resource) => placeable([resource]).length > 0}
+              onDragStart={startDrag}
+              onDragEnd={(resource, dropped) => {
+                if (dropped) workbench.resourceHabits.used(resource.id);
+              }}
+            />
+          </div>
+          <ImportStrip />
+        </div>
+      </Halves.Provider>
+    </CardAudition.Provider>
+  );
+}
+
+/** Putting only the picture or only the sound of a video on the timeline, from its card. */
+interface HalvesOfVideos {
+  place(resource: Resource<ResourceItem>, half: Half): void;
+  drag(resource: Resource<ResourceItem>, event: DragEvent<HTMLElement>, half: Half): void;
+}
+
+const Halves = createContext<HalvesOfVideos | undefined>(undefined);
+
+/**
+ * On a card while the pointer is there: playing it, and the picture and the sound of a video on
+ * their own, as Premiere has them under its source monitor: dragged from there, or a click puts one
+ * at the playhead. The menu and the keys have the same.
+ */
+function CardTools({ resource }: { readonly resource: Resource<ResourceItem> }) {
+  const card = useContext(CardAudition);
+  const halves = useContext(Halves);
+  const { t } = useTranslation();
+  const player = useSyncExternalStore(card?.subscribe ?? noSubscription, () =>
+    card?.playerOf(resource.id),
+  );
+  return (
+    <>
+      {plays(resource) && (
+        <span className={styles.play}>
+          <PlayButton player={player} onToggle={() => card?.toggle(resource, "pointer")} />
+        </span>
+      )}
+      {hasHalves(resource) && (
+        <span className={styles.halves}>
+          {HALVES.map((half) => {
+            const Icon = half === "video" ? Film : AudioWaveform;
+            return (
+              <span
+                key={half}
+                className={styles.half}
+                data-only={half}
+                title={t(`assetPanel.only.${half}`)}
+                aria-hidden
+                draggable
+                onDragStart={(event) => {
+                  // The card under it would carry all of it.
+                  event.stopPropagation();
+                  halves?.drag(resource, event, half);
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  halves?.place(resource, half);
+                }}
+              >
+                <Icon size={13} />
+              </span>
+            );
+          })}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** The colour a thing has on the timeline too, for the bar beside its name. */
+const kindOf = ({ data }: Resource<ResourceItem>): ClipKind | undefined => {
+  if (data.kind !== "project") return undefined;
+  const { item } = data;
+  if (item.kind !== "asset") return item.kind === "scene" ? "scene" : "voice";
+  switch (item.asset.kind) {
+    case "video":
+    case "image":
+      return item.asset.kind;
+    case "audio":
+      return "voice";
+    case "font":
+      return "text";
+    default:
+      return undefined;
+  }
+};
+
+/** What a list says beside a name: how long it plays, and how large its picture is. */
+function aboutOf({ data, length }: Resource<ResourceItem>): string | undefined {
+  const info =
+    data.kind === "project" && data.item.kind === "asset" ? data.item.asset.info : undefined;
+  const parts = [
+    ...(info?.width && info.height ? [`${info.width}×${info.height}`] : []),
+    ...(length === undefined ? [] : [lengthText(length)]),
+  ];
+  return parts.length > 0 ? parts.join("  ") : undefined;
+}
+
+/** Bringing files in, and what can be made here from nothing. */
+function ImportTools({ onImport }: { readonly onImport: () => void }) {
+  const { timeline } = useWorkbench();
+  const { t } = useTranslation();
+  const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>();
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setMenu(undefined);
+    button.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <>
+      <IconButton
+        ref={button}
+        label={t("assets.new")}
+        aria-haspopup="menu"
+        aria-expanded={menu !== undefined}
+        onClick={(event) => {
+          // Under the button, on a layer of its own: the tab is narrow and cuts off what is in it.
+          const box = event.currentTarget.getBoundingClientRect();
+          setMenu(menu ? undefined : { x: box.left, y: box.bottom + 4 });
+        }}
+      >
+        <Plus size={16} aria-hidden />
+      </IconButton>
+      <IconButton label={t("assets.import")} onClick={onImport}>
+        <Upload size={16} aria-hidden />
+      </IconButton>
+      {menu && (
+        <PopupMenu
+          label={t("assets.new")}
+          x={menu.x}
+          y={menu.y}
+          groups={[
+            [
+              {
+                id: "scene",
+                label: t("assets.newItem.scene"),
+                run: () => timeline.createScene(),
+              },
+              {
+                id: "color",
+                label: t("assets.newItem.color"),
+                run: () => timeline.addColorClip(),
+                // A colour is a clip, not a resource: it needs a timeline to go on.
+                disabled: timeline.model === undefined,
+              },
+              {
+                id: "sound",
+                label: t("assets.newItem.sound"),
+                run: () => timeline.createSound(),
+              },
+            ],
+          ]}
+          onClose={close}
+        />
+      )}
+    </>
+  );
+}
+
+/** Files on their way in, or read again: how far that is, and a way to stop it. */
+function ImportStrip() {
+  const { media, projectFolders: folders } = useWorkbench();
+  const { t } = useTranslation();
+  const importing = useSyncExternalStore(media.subscribe, media.getProgress);
+  const copying = useSyncExternalStore(media.subscribe, media.getCopying);
+  const progress = useSyncExternalStore(
+    folders?.subscribeProgress ?? noSubscription,
+    folders?.getProgress ?? noProgress,
+  );
+  const [reading] = progress.reading;
+  const stop = importing?.stop ?? copying?.stop;
+  const name = copying?.name ?? importing?.name ?? reading?.path;
+  if (name === undefined) return null;
+  const percent = copying?.percent ?? (importing ? undefined : reading?.percent);
+  const { done = 0, total = 1 } = importing ?? {};
+  const share = importing ? (done + (percent ?? 0) / 100) / total : (percent ?? 0) / 100;
+  const says =
+    importing || copying
+      ? t(copying?.stage === "checking" ? "assetPanel.checking" : "assetPanel.importing")
+      : t("assetPanel.reading");
+  return (
+    <div className={styles.strip} role="status">
+      <span className={styles.stripText} title={name}>
+        {says}
+        {total > 1 && ` ${done + 1}/${total}`} · {name}
+      </span>
+      {stop && (
+        <IconButton size="small" label={t("folder.copy.stop")} onClick={stop}>
+          <X size={12} aria-hidden />
+        </IconButton>
+      )}
+      <Progress
+        className={styles.bar}
+        label={says}
+        value={share}
+        {...(percent !== undefined && { amount: `${percent}%` })}
+      />
     </div>
   );
 }

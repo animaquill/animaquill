@@ -97,7 +97,7 @@
    "type": "object",
    "properties": {
     "query": {
-     "description": "Text to find, any case, in ids, names, paths, sources, or the text of code files (kind text).",
+     "description": "Text to find, any case, in ids, names, paths, tags, sources, or the text of code files (kind text).",
      "type": "string"
     },
     "kinds": {

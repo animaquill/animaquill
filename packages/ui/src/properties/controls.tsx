@@ -1,4 +1,10 @@
-import { componentSpecOf, componentsOf, nameKeyOf, withComponent, isCubeName } from "@animaquill/core";
+import {
+  componentSpecOf,
+  componentsOf,
+  nameKeyOf,
+  withComponent,
+  isCubeName,
+} from "@animaquill/core";
 import type { Value, ValueType } from "@animaquill/schema";
 import {
   useEffect,
@@ -178,22 +184,22 @@ function ColorControl({
           aria-label={`${label} ${t("property.pickColor")}`}
           pressed={dropping}
           disabled={readOnly || dropping}
-            onClick={() => {
-              const done = onPick?.();
-              setDropping(true);
-              // Escape ends it without a color, which is no failure.
-              new EyeDropper()
-                .open()
-                .then(({ sRGBHex }) => sRGBHex.slice(0, 7).toLowerCase())
-                .catch(() => undefined)
-                .then((picked) => {
-                  done?.();
-                  setDropping(false);
-                  if (picked) commit.current(withAlphaOf(picked, alpha));
-                });
-            }}
-          >
-            <Pipette size={12} />
+          onClick={() => {
+            const done = onPick?.();
+            setDropping(true);
+            // Escape ends it without a color, which is no failure.
+            new EyeDropper()
+              .open()
+              .then(({ sRGBHex }) => sRGBHex.slice(0, 7).toLowerCase())
+              .catch(() => undefined)
+              .then((picked) => {
+                done?.();
+                setDropping(false);
+                if (picked) commit.current(withAlphaOf(picked, alpha));
+              });
+          }}
+        >
+          <Pipette size={12} />
         </IconButton>
       )}
       <span className={styles.colorText}>{value ?? t("property.automatic")}</span>

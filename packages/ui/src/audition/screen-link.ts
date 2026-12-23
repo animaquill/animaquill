@@ -1,7 +1,7 @@
 import { buildRenderPlan, type RenderPlan } from "@animaquill/core";
 import type { FromCompositor, SceneSetup, ToCompositor } from "@animaquill/render";
 import { sceneContent } from "../preview/content.ts";
-import { scaledSize } from "../preview/quality.ts";
+import { scaledSize } from "../preview/draw-size.ts";
 import type { StandIn } from "../proxy/proxies.ts";
 import { auditionScale, type AuditionPlan } from "./plan.ts";
 

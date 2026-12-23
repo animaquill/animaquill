@@ -32,19 +32,11 @@ export const layouts: readonly LayoutPreset[] = [
           [
             22,
             {
-              ...left(
-                "files",
-                "explorer",
-                "assets",
-                "transitions",
-                "fades",
-                "effects",
-                "soundEffects",
-              ),
+              ...left("assets", "transitions", "fades", "effects", "soundEffects"),
               active: "assets",
             },
           ],
-          [52, top("preview", "code", "music", "recording", "versions")],
+          [52, top("preview", "music", "recording", "versions")],
           [26, right("properties", "chat", "history", "notes")],
         ),
       ],
@@ -59,7 +51,7 @@ export const layouts: readonly LayoutPreset[] = [
       [
         50,
         row(
-          [21, left("explorer", "assets", "transitions", "fades", "effects", "files")],
+          [21, left("assets", "transitions", "fades", "effects")],
           [28, top("preview")],
           [28, top("code")],
           [23, right("properties", "chat", "history")],
@@ -75,7 +67,7 @@ export const layouts: readonly LayoutPreset[] = [
       [
         55,
         row(
-          [18, left("assets", "explorer", "fades", "soundEffects", "effects")],
+          [18, left("assets", "fades", "soundEffects", "effects")],
           [36, top("music", "recording", "preview")],
           // The faders and meters stay in sight beside what a selected track shows.
           [26, right("mixer")],
@@ -93,13 +85,7 @@ export const layouts: readonly LayoutPreset[] = [
       [
         76,
         column(
-          [
-            60,
-            row(
-              [28, left("explorer", "assets", "transitions", "fades", "effects", "files")],
-              [72, top("preview", "code")],
-            ),
-          ],
+          [60, row([28, left("assets", "transitions", "fades", "effects")], [72, top("preview")])],
           [40, left("timeline", "keyframes", "problems")],
         ),
       ],

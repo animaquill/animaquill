@@ -1,4 +1,17 @@
-import { clipEnd, clipFileOf, clipOffset, clipStart, longestJoin, takenAt, timelineLength, type ClipState, type CommandCall, type HeldClip, type WholeJoin, type ProjectState } from "@animaquill/core";
+import {
+  clipEnd,
+  clipFileOf,
+  clipOffset,
+  clipStart,
+  longestJoin,
+  takenAt,
+  timelineLength,
+  type ClipState,
+  type CommandCall,
+  type HeldClip,
+  type WholeJoin,
+  type ProjectState,
+} from "@animaquill/core";
 import {
   EVEN_SPEED,
   ZERO,

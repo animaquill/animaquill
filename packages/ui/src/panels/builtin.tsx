@@ -7,7 +7,6 @@ import {
   Diff,
   Download,
   Files,
-  FolderTree,
   Gauge,
   Grid3x3,
   HardDrive,
@@ -41,7 +40,6 @@ import { MixerPanel } from "../mixer/MixerPanel.tsx";
 import { AssetsPanel } from "./AssetsPanel.tsx";
 import { PreviewPanel } from "./PreviewPanel.tsx";
 import { EffectsPanel, SoundEffectsPanel } from "./EffectsPanel.tsx";
-import { ExplorerPanel } from "./ExplorerPanel.tsx";
 import { FadesPanel, TransitionsPanel } from "./TransitionsPanel.tsx";
 import styles from "./Placeholder.module.css";
 
@@ -74,7 +72,6 @@ function planned(
     | "fades"
     | "effects"
     | "soundEffects"
-    | "explorer"
     | "chat"
     | "mixer"
   >,
@@ -115,14 +112,6 @@ export const builtinPanels: readonly PanelDefinition[] = [
     sizes: TALL,
     component: FilesPanel,
     keys: ["mod+shift+e"],
-  },
-  {
-    type: "explorer",
-    title: (t) => t("panel.explorer.title"),
-    icon: FolderTree,
-    area: "left",
-    sizes: TALL,
-    component: ExplorerPanel,
   },
   {
     type: "assets",

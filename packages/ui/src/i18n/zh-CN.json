@@ -212,7 +212,7 @@
       "sceneFrame": "“{{name}}”没有给出第 {{wanted}} 帧的画面。",
       "transition": "“{{name}}”的转场这一版的编辑器还不能显示，预览里看到的淡入淡出不是它。要导出，先在时间轴上选中它，右键更换成编辑器自带的转场，或者按 Delete 删掉。",
       "join": "“{{name}}”和后一个片段之间的衔接转场这一版的编辑器还不能显示，预览里看到的叠化不是它。要导出，先在时间轴上选中它，右键更换成编辑器自带的衔接转场，或者按 Delete 删掉。",
-      "soundTransition": "“{{name}}”的声音转场这一版的编辑器还不能播放，预览里听到的淡入淡出不是它。要导出，先在时间轴上选中它，从过渡选项卡更换成编辑器自带的声音转场，或者按 Delete 删掉。",
+      "soundTransition": "“{{name}}”的声音转场这一版的编辑器还不能播放，预览里听到的淡入淡出不是它。要导出，先在时间轴上选中它，从“声音淡化”选项卡换成编辑器自带的声音转场，或者按 Delete 删掉。",
       "effect": "“{{name}}”有这一版的编辑器不认识的效果，预览里跳过了它。要导出，先在属性选项卡的“效果”里关掉或删掉它。",
       "sceneClosed": "“{{name}}”没有运行起来。",
       "sceneOff": "场景没有运行。先在预览里重新运行场景，再导出。",
@@ -337,7 +337,7 @@
     "codeWarning": "“{{name}}”里有场景或声音的代码，打开项目后就会运行。代码跑在沙箱里，碰不到你的 API key 和别的项目，但能把这个项目里给它的内容发到网上。不是自己做的项目，先确认来源可信。",
     "codeConfirm": "知道了，打开项目",
     "importedCopy": "这个浏览器里已经有这个项目，它没有改动，这次导入成了副本。",
-    "importHint": "用到这些素材的片段暂时没有画面或声音。在资源管理器的“缺失的资源”里重新找到文件，或者在素材面板里导入同样的文件，就能补上。",
+    "importHint": "用到这些素材的片段暂时没有画面或声音。在素材面板里点“找不到文件”重新找到它们，或者再导入同样的文件，就能补上。",
     "copyName": "{{name}}（副本）",
     "importMissing": "这些素材的文件不在文件夹里",
     "importDamaged": "这些素材的文件和项目记录的内容不一样，可能损坏了，没有导入",
@@ -442,14 +442,6 @@
     "projectSaveFailed": "改动无法保存到这个浏览器，可能是空间不足。先不要关闭页面，恢复后会自动保存。",
     "projectSaveRecovered": "改动已经保存好了。",
     "frameRateInvalid": "帧率要写成大于 0 的数字，比如 30 或 30000/1001。",
-    "mediaUnsupported": "这个浏览器解不了“{{name}}”，没有导入。",
-    "pictureUnsupported": {
-      "format": "这个浏览器解不了 {{format}}，请先把“{{name}}”转成 PNG 或 JPG。",
-      "moving": "这个浏览器放不了动图“{{name}}”，请用新版的 Chrome 或 Edge 打开。",
-      "svg": "“{{name}}”不是完整的 SVG，没有导入。请重新导出一份。"
-    },
-    "mediaTooLarge": "“{{name}}”超过 2 GB，现在还导入不了。",
-    "mediaSaveFailed": "“{{name}}”保存失败，可能是浏览器的存储空间不够。",
     "previewCannotDecode": "有素材在这个浏览器里解不了或者找不到，预览里显示不出来。",
     "previewNoSound": "这个浏览器放不出预览的声音，导出不受影响。",
     "previewSoundStopped": "预览的声音出错停了，重新播放就会恢复。",
@@ -680,10 +672,6 @@
       "title": "文件",
       "hint": "项目里的场景和共用代码。"
     },
-    "explorer": {
-      "title": "资源管理器",
-      "hint": "看全部资源和它们的来源，整理本项目的资源。"
-    },
     "assets": {
       "title": "素材"
     },
@@ -691,7 +679,7 @@
       "title": "转场"
     },
     "fades": {
-      "title": "过渡"
+      "title": "声音淡化"
     },
     "effects": {
       "title": "效果"
@@ -711,8 +699,8 @@
       "title": "预览"
     },
     "code": {
-      "title": "资源",
-      "hint": "场景的 HTML、CSS 和 JavaScript，和其他资源的详细信息。"
+      "title": "代码",
+      "hint": "场景和声音的 HTML、CSS 和 JavaScript。"
     },
     "versions": {
       "title": "版本矩阵",
@@ -825,7 +813,7 @@
       "playback": {
         "proxyOffer": {
           "name": "卡顿时提示生成代理文件",
-          "help": "播放时某个视频解码跟不上，提示你为它生成一份小一些的预览版。关掉后不再提示，资源管理器里右键视频照样能生成。",
+          "help": "播放时某个视频解码跟不上，提示你为它生成一份小一些的预览版。关掉后不再提示，素材里右键视频照样能生成。",
           "keywords": "proxy 代理 卡顿 解码 慢 提示 4K"
         }
       },
@@ -1753,15 +1741,14 @@
   "assets": {
     "import": "导入",
     "importAction": "导入素材",
-    "importing": "正在导入 {{count}} 个文件",
-    "empty": "把视频、音频或图片拖到这里，或者点导入。素材保存在这个浏览器里。",
+    "empty": "把视频、声音、图片或整个文件夹拖到这里，或者粘贴、点导入。",
     "new": "新建",
     "newItem": {
       "scene": "场景",
       "color": "纯色片段",
       "sound": "代码生成的声音"
     },
-    "emptyFolder": "把视频、音频或图片拖到这里，或者点导入。它们会复制进项目文件夹的 assets 文件夹；已经在项目文件夹里的文件直接用，不复制。"
+    "emptyFolder": "把视频、声音、图片或整个文件夹拖到这里，或者粘贴、点导入。文件会复制进项目文件夹的 assets。"
   },
   "sound": {
     "newName": "声音 {{number}}",
@@ -1873,7 +1860,7 @@
         "quarter": "像素是全分辨率的 1/16，画得最快，画面明显模糊。"
       },
       "decodeNote": "视频解码的还是原片，4K 视频解码跟不上时，降低画质帮不上忙。把项目放在电脑上的文件夹里（Chrome 和 Edge 可以），可以为大视频生成代理文件，播放更流畅。",
-      "proxyNote": "除了“全分辨率”，有代理文件的视频用代理文件解码：小一些的预览版，存在项目文件夹的 .animaquill/proxies 里，不进 Git。播放时某个视频解码跟不上会提示生成，也可以在资源管理器里右键视频生成。导出始终用原片。"
+      "proxyNote": "除了“全分辨率”，有代理文件的视频用代理文件解码：小一些的预览版，存在项目文件夹的 .animaquill/proxies 里，不进 Git。播放时某个视频解码跟不上会提示生成，也可以在素材里右键视频生成。导出始终用原片。"
     },
     "status": {
       "name": "预览",
@@ -1936,7 +1923,7 @@
   "proxy": {
     "state": {
       "checking": "正在找代理文件",
-      "none": "没有代理文件。播放卡顿时可以在资源管理器里右键视频生成",
+      "none": "没有代理文件。播放卡顿时可以在素材里右键视频生成",
       "waiting": "等着生成代理文件",
       "elsewhere": "另一个窗口在生成代理文件",
       "making": "正在生成代理文件 {{percent}}%",
@@ -1974,8 +1961,8 @@
       "more": "还有 {{count}} 个",
       "elsewhere": "另一个窗口在生成代理文件",
       "about": "正在为“{{name}}”生成代理文件",
-      "usage": "比项目大或帧率高的视频，可以生成一份小一些的预览版（代理文件），存在项目文件夹的 .animaquill/proxies 里，不进 Git。播放时解码跟不上会提示生成，也可以在资源管理器里右键视频生成；生成完之前预览用原片。画质不是“全分辨率”时用代理文件，导出始终用原片。播放时暂停生成。点击打开资源管理器。",
-      "stopAll": "停止生成代理文件，预览用原片。可以在资源管理器里右键视频重新生成。"
+      "usage": "比项目大或帧率高的视频，可以生成一份小一些的预览版（代理文件），存在项目文件夹的 .animaquill/proxies 里，不进 Git。播放时解码跟不上会提示生成，也可以在素材里右键视频生成；生成完之前预览用原片。画质不是“全分辨率”时用代理文件，导出始终用原片。播放时暂停生成。点击打开素材。",
+      "stopAll": "停止生成代理文件，预览用原片。可以在素材里右键视频重新生成。"
     }
   },
   "overlay": {
@@ -2110,7 +2097,7 @@
     "entryUsage": "场景从这个文件开始运行"
   },
   "code": {
-    "empty": "在文件选项卡里选一个文件，或者在资源管理器里点一个资源，它就在这里打开。",
+    "empty": "在素材里右键一个场景，点“打开代码”，它就在这里打开。",
     "loading": "正在加载代码编辑器",
     "loadFailed": "代码编辑器没有加载出来。改过的内容还在，检查网络后重试。",
     "unsavedName": "● {{name}}",
@@ -2456,7 +2443,7 @@
     },
     "delete": "删除转场",
     "replaceHint": "要换成别的转场，从转场选项卡把它拖到这个转场上，或者选中这个转场时点另一个。时长不变，属性换成新转场的默认值。",
-    "replaceHintSound": "要换成别的过渡，从过渡选项卡把它拖到这个过渡上，或者选中这个过渡时点另一个。时长不变，属性换成新过渡的默认值。",
+    "replaceHintSound": "要换成别的淡化，从“声音淡化”选项卡把它拖到这一个上，或者选中这一个时点另一个。时长不变，属性换成新的默认值。",
     "between": "{{from}} → {{to}}",
     "position": "位置",
     "align": {
@@ -2811,13 +2798,6 @@
       "title": "把“{{name}}”复制进项目文件夹？",
       "message": "这个文件有 {{size}}，复制进项目文件夹会再占 {{size}} 的空间。先把它放进项目文件夹（比如里面的 assets 文件夹），再拖进来，就不用复制。",
       "confirm": "复制",
-      "failed": {
-        "too-long": "“{{name}}”没能复制进项目文件夹：路径可能太长，把项目放到浅一点的文件夹里再试。",
-        "full": "“{{name}}”没能复制进项目文件夹：磁盘满了。",
-        "folder": "“{{name}}”没能复制进项目文件夹：现在写不了项目文件夹，看下面的状态栏。",
-        "other": "“{{name}}”没能复制进项目文件夹。"
-      },
-      "readFailed": "读不了“{{name}}”，没有加进项目。",
       "checking": "正在核对“{{name}}” {{percent}}%",
       "copying": "正在把“{{name}}”复制进项目文件夹 {{percent}}%",
       "stop": "停止"
@@ -2865,31 +2845,39 @@
   },
   "resources": {
     "search": "搜索",
-    "grouping": "分组方式",
+    "all": "全部",
+    "showAs": "显示方式",
+    "details": "详细信息",
+    "rename": "给“{{name}}”改名",
     "groupBy": {
-      "source": "按来源",
-      "tag": "按标签",
+      "type": "按类型分组",
+      "tag": "按标签分组",
+      "none": "不分组"
+    },
+    "sortBy": {
+      "added": "最近导入的在前",
+      "name": "按名字",
+      "length": "长的在前",
       "type": "按类型"
+    },
+    "view": {
+      "grid": "大图",
+      "list": "列表"
     },
     "recent": "最近用过",
     "favorites": "收藏",
     "favorite": "收藏",
     "unfavorite": "取消收藏",
     "noGraphics": "这个浏览器没有打开图形加速，用不了",
-    "sources": {
-      "built-in": "内置",
-      "project": "本项目"
-    },
     "untagged": "没有标签",
     "notFound": "没有找到“{{query}}”",
     "none": "这里还没有东西",
-    "reveal": "在资源管理器里显示",
     "types": {
       "media_video": "视频",
       "media_image": "图片",
       "media_audio": "声音",
       "font": "字体",
-      "scene": "场景模板",
+      "scene": "场景",
       "sound": "代码生成的声音",
       "file": "其他文件",
       "transition": "转场",
@@ -2930,7 +2918,7 @@
     "why": {
       "locked": "选中的东西在锁定的轨道上，不能改",
       "caption": "字幕片段这一版还不能加转场",
-      "pictureOnly": "转场只能用在画面上，声音的淡入淡出在过渡选项卡里",
+      "pictureOnly": "转场只能用在画面上，声音的淡入淡出在“声音淡化”里",
       "soundOnly": "这个转场只能用在声音上",
       "chosenEnter": "选中的是入转场，只能换成入转场",
       "chosenExit": "选中的是出转场，只能换成出转场",
@@ -2948,7 +2936,7 @@
     "failed": "没能加上，时间轴上的东西可能刚变了，再试一次"
   },
   "fadePanel": {
-    "search": "搜索过渡",
+    "search": "搜索声音淡化",
     "types": {
       "enter": "淡入",
       "join": "交叉淡化",
@@ -2959,11 +2947,11 @@
       "fade-linear": "线性、等增益"
     },
     "why": {
-      "soundOnly": "过渡只能用在声音上，画面的转场在转场选项卡里",
+      "soundOnly": "声音淡化只能用在声音上，画面的转场在“转场”里",
       "joinHow": "交叉淡化要拖到两段声音之间，或者先选中相邻的两段",
-      "nothing": "先在时间轴上选中声音片段，或者把过渡拖到声音片段上"
+      "nothing": "先在时间轴上选中声音片段，或者把它拖到声音片段上"
     },
-    "already": "选中的就是这个过渡"
+    "already": "选中的就是这个"
   },
   "effectPanel": {
     "search": "搜索效果",
@@ -3090,10 +3078,29 @@
     "reductionText": "增益衰减 {{value}} dB"
   },
   "assetPanel": {
+    "sides": {
+      "label": "看哪里的",
+      "project": "本项目",
+      "built-in": "内置"
+    },
+    "categories": "内置的种类",
+    "category": {
+      "transitions": "转场",
+      "effects": "效果",
+      "soundEffects": "声音效果",
+      "fades": "声音淡化",
+      "templates": "场景和模板",
+      "textStyles": "文字样式"
+    },
     "search": "搜索素材",
     "why": {
-      "font": "字体在字幕和场景里用，不能放到时间轴上"
+      "font": "字体在字幕和场景里用，不能放到时间轴上",
+      "file": "这种文件给场景的代码用，不能放到时间轴上",
+      "missing": "它不在项目里了，只剩用到它的片段"
     },
+    "place": "放到播放头",
+    "placeSeveral": "把 {{count}} 个依次放到播放头",
+    "several": "{{count}} 个素材",
     "added": "已加到 {{tracks}}，{{start}}",
     "failed": "没能加到时间轴上，再试一次",
     "missing": "文件找不到",
@@ -3101,64 +3108,31 @@
       "video": "只放画面",
       "audio": "只放声音"
     },
-    "placeOnly": {
-      "video": "放到播放头：只放画面",
-      "audio": "放到播放头：只放声音"
-    }
+    "gone": "{{count}} 个找不到文件",
+    "showGone": "只看它们",
+    "showAll": "看全部",
+    "importing": "正在导入",
+    "checking": "正在核对",
+    "reading": "正在核对"
   },
-  "resourcePage": {
-    "gone": "“{{name}}”已经不在项目里了。撤销删除后会回到这里。",
-    "close": "关闭 {{name}}"
-  },
-  "explorer": {
-    "tree": "来源",
-    "nodes": {
-      "built-in": "内置",
-      "built-in_transitions": "转场",
-      "built-in_fades": "过渡",
-      "built-in_effects": "效果",
-      "built-in_soundEffects": "声音效果",
-      "project": "本项目",
-      "project_media": "素材",
-      "project_scenes": "场景",
-      "project_sounds": "声音",
-      "project_effects": "效果",
-      "project_soundEffects": "声音效果",
-      "missing": "缺失的资源"
-    },
-    "missingCount": "缺失的资源（{{count}}）",
-    "search": "搜索资源",
-    "list": "{{node}}的资源",
-    "notes": {
-      "built-in": "编辑器自带的转场、过渡和效果，只读。",
-      "missing": "文件找不到，或者这一版的编辑器不认识的资源。片段还留着，找回来就能用。"
-    },
-    "noMissing": "没有缺失的资源。",
-    "emptyUsed": {
-      "effects": "这个项目还没用效果。",
-      "soundEffects": "这个项目还没用声音效果。"
-    },
-    "details": "详情",
+  "library": {
+    "details": "素材的详细信息",
+    "name": "名字",
+    "gone": "它已经不在项目里了。",
     "fields": {
       "type": "类型",
-      "tags": "标签",
+      "length": "时长",
+      "picture": "尺寸",
+      "fps": "帧率",
+      "codec": "编码",
+      "size": "大小",
       "license": "许可",
       "credit": "署名",
-      "size": "大小",
-      "from": "来自哪里",
-      "length": "时长",
-      "picture": "画面"
+      "path": "位置",
+      "tags": "标签"
     },
-    "from": {
-      "built-in": "编辑器自带",
-      "asset": "项目文件夹里的 {{path}}",
-      "scene": "项目文件夹里的 scenes/{{id}}/",
-      "sound": "项目文件夹里的 sounds/{{id}}/",
-      "missing": "项目里写着用它，但找不到"
-    },
-    "noTags": "没有标签",
     "uses": {
-      "title": "在哪里用到",
+      "title": "用在哪",
       "none": "还没有用到",
       "count": "{{count}} 处",
       "clip": "{{name}}，{{time}}",
@@ -3173,43 +3147,46 @@
       "gone": "这个片段已经不在了",
       "more": "还有 {{count}} 处没列出来"
     },
+    "place": {
+      "here": "放到播放头",
+      "marked": "放到播放头。标了入点和出点时只放这一段"
+    },
     "actions": {
-      "label": "资源的操作",
-      "details": "详细信息",
+      "uses": "用在哪",
       "code": "打开代码",
-      "rename": "改名…",
+      "rename": "改名",
       "tags": "标签…",
-      "remove": "删除…",
+      "addTags": "加标签…",
       "replace": "替换文件…",
-      "copy": "复制到本项目",
-      "copyLater": "项目里还不能放自己的转场和效果，以后再做",
+      "remove": "删除",
+      "removeSeveral": "删除 {{count}} 个",
       "refind": "重新找到文件…",
       "usePlace": "改用 {{path}}",
-      "swap": "换成别的资源…"
-    },
-    "rename": {
-      "title": "给“{{name}}”改名",
-      "confirm": "改名"
+      "swap": "换成别的素材…"
     },
     "tags": {
       "title": "“{{name}}”的标签",
+      "several": "给 {{count}} 个素材加标签",
       "hint": "用顿号或逗号隔开，比如：片头、竖屏可用。清空就是没有标签。",
-      "confirm": "保存"
+      "addHint": "用顿号或逗号隔开，比如：片头、竖屏可用。原来的标签都留着。",
+      "confirm": "保存",
+      "add": "加标签"
     },
     "remove": {
       "title": "删除“{{name}}”？",
-      "message": "删除后项目里就没有它了。可以撤销。",
-      "inUseTitle": "删除“{{name}}”和用到它的 {{count}} 处？",
-      "inUse": "时间轴上有 {{count}} 处用到它，删除会把这些片段一起删掉。可以撤销。",
-      "uses": "用到它的地方（点一下在时间轴上看）",
-      "confirm": "删除",
-      "confirmWithUses": "一起删除"
+      "severalTitle": "删除这 {{count}} 个？",
+      "inUse": "时间轴上有 {{count}} 处用到，删除会把这些片段一起删掉。可以撤销。",
+      "uses": "用到的地方（点一下在时间轴上看）",
+      "confirm": "一起删除",
+      "done": "删除了“{{name}}”。",
+      "severalDone": "删除了 {{count}} 个素材。",
+      "undo": "撤销"
     },
     "swap": {
-      "title": "把“{{name}}”换成别的资源",
+      "title": "把“{{name}}”换成别的素材",
       "field": "换成",
-      "note": "用到它的 {{count}} 处都会换成选的资源，片段的位置、时长和属性不变。可以撤销。",
-      "none": "项目里没有同一种的资源可以换成。先导入一个，再来换。",
+      "note": "用到它的 {{count}} 处都会换成选的这一个，片段的位置、时长和属性不变。可以撤销。",
+      "none": "项目里没有同一种的素材可以换成。先导入一个，再来换。",
       "confirm": "换"
     },
     "missing": {
@@ -3218,12 +3195,76 @@
       "moved": "在 {{found}} 找到了一模一样的文件。",
       "asset": "项目里没有这个素材了（{{id}}），但还有片段在用。",
       "scene": "项目里没有这个场景了（{{id}}），但还有片段在用。",
-      "sound": "项目里没有这个声音了（{{id}}），但还有片段在用。"
+      "sound": "项目里没有这个声音了（{{id}}），但还有片段在用。",
+      "kept": "这个浏览器里找不到它的文件了。重新导入同一个文件就能恢复。"
     },
     "missingName": {
       "asset": "不在了的素材 {{id}}",
       "scene": "不在了的场景 {{id}}",
       "sound": "不在了的声音 {{id}}"
+    }
+  },
+  "audition": {
+    "play": "播放",
+    "pause": "暂停",
+    "position": "播放位置",
+    "failed": "这个声音没能算出来。",
+    "set": {
+      "in": "从这里开始用（I）",
+      "out": "用到这里为止（O）"
+    },
+    "mark": {
+      "in": "入点",
+      "out": "出点"
+    },
+    "clearMarks": "用整段"
+  },
+  "mediaImport": {
+    "one": "“{{name}}”{{text}}",
+    "some": "导入了 {{count}} 个文件，{{rest}}。",
+    "silent": "的声音是 {{codec}} 编码，这个浏览器解不了，放出来只有画面。把声音转成 AAC 再导入就有声音。",
+    "sameName": "和项目里另一个文件同名，内容不一样，名字后面加了编号。",
+    "restored": "找回来了，用到它的地方都恢复了。",
+    "known": "项目里已经有了，没有再导入一份。",
+    "knownAs": "项目里已经有了，叫“{{name}}”，没有再导入一份。",
+    "count": {
+      "failed": "{{count}} 个没导入",
+      "silent": "{{count}} 个没有声音",
+      "sameName": "{{count}} 个同名的加了编号",
+      "restored": "{{count}} 个找回来了",
+      "known": "{{count}} 个本来就有"
+    },
+    "picture": "网页图片",
+    "pasted": "粘贴的图片",
+    "replaceOther": "换掉原来的",
+    "show": "看看",
+    "details": "看是哪些",
+    "lessDetails": "收起",
+    "why": {
+      "type": "不是视频、图片、声音或字体，项目里用不了。",
+      "broken": "打不开，文件可能是坏的，或者没有下载完。",
+      "format": {
+        "video": "是 {{format}} 格式，这个浏览器读不了。转成 MP4（H.264）再导入。",
+        "audio": "是 {{format}} 格式，这个浏览器读不了。转成 MP3 或 WAV 再导入。",
+        "image": "是 {{format}} 格式，这个浏览器读不了。转成 JPG 或 PNG 再导入。"
+      },
+      "codec": {
+        "video": "的画面是 {{codec}} 编码，这个浏览器解不了。转成 H.264 的 MP4 再导入。",
+        "audio": "是 {{codec}} 编码，这个浏览器解不了。转成 MP3 或 AAC 再导入。"
+      },
+      "too-large": "超过 2 GB，存在浏览器里的项目放不下。换成电脑上的文件夹项目就可以。",
+      "not-kept": "没能存下来，可能是浏览器的存储空间不够。",
+      "not-read": "读不了，可能被挪走了，或者没有权限。",
+      "not-copied": {
+        "too-long": "没能复制进项目文件夹：路径太长。把项目放到浅一点的文件夹里再试。",
+        "full": "没能复制进项目文件夹：磁盘满了。",
+        "folder": "没能复制进项目文件夹：现在写不了项目文件夹，看下面的状态栏。",
+        "other": "没能复制进项目文件夹。"
+      },
+      "empty-folder": "里面没有视频、图片或声音。",
+      "not-fetched": "所在的网页不让别处取用。在图片上点右键存到电脑上，再拖进来。",
+      "moving": "是动图，这个浏览器放不了。用新版的 Chrome 或 Edge 打开再导入。",
+      "svg": "不是完整的 SVG。重新导出一份再导入。"
     }
   },
   "ai": {

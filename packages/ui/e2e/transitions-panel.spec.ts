@@ -102,8 +102,8 @@ test("lists the transitions by where they go, finds them, and groups them other 
   await panel(page).screenshot(shot("transitions-panel.png"));
 
   // The fades tab next to it lists those of sound, by what they do, and finds them the same way.
-  await expect(tab(page, "fades").locator('svg[data-icon="fade"]')).toBeVisible();
   await showTab(page, "fades");
+  await expect(tab(page, "fades").locator('svg[data-icon="fade"]')).toBeVisible();
   const fadeGroups = fadesPanel(page).getByRole("group");
   await expect(fadeGroups).toHaveCount(3);
   await expect(fadeGroups.nth(0)).toHaveAccessibleName("淡入");
@@ -115,7 +115,7 @@ test("lists the transitions by where they go, finds them, and groups them other 
   // Each with a picture of how loud each side goes.
   await expect(fade(page, "交叉淡化").locator("canvas")).toBeVisible();
   await fadesPanel(page).screenshot(shot("fades-panel.png"));
-  const fadeSearch = fadesPanel(page).getByRole("searchbox", { name: "搜索过渡" });
+  const fadeSearch = fadesPanel(page).getByRole("searchbox", { name: "搜索声音淡化" });
   await fadeSearch.fill("交叉淡化");
   await expect(fadesPanel(page).getByRole("option")).toHaveCount(2);
   await fadeSearch.fill("推入");
@@ -132,21 +132,26 @@ test("lists the transitions by where they go, finds them, and groups them other 
   await search.press("Escape");
   await expect(search).toHaveValue("");
 
-  await panel(page).getByRole("radio", { name: "按来源" }).click();
+  // How it shows is one menu, the same in every list of resources.
+  const showAs = async (way: string) => {
+    await panel(page).getByRole("button", { name: "显示方式" }).click();
+    await page.getByRole("menuitemradio", { name: way }).click();
+  };
+  await showAs("不分组");
   await expect(groups).toHaveCount(1);
-  await expect(groups.first()).toHaveAccessibleName("内置");
-  await panel(page).getByRole("radio", { name: "按标签" }).click();
+  await expect(groups.first()).toHaveAccessibleName("全部");
+  await showAs("按标签分组");
   await expect(panel(page).getByRole("group", { name: "运动" })).toBeVisible();
   await expect(panel(page).getByRole("group", { name: "运动" }).getByRole("option")).toHaveCount(7);
   // The way it groups stays after a reload.
   await page.reload();
   await showTab(page, "transitions");
-  await expect(panel(page).getByRole("radio", { name: "按标签" })).toBeChecked();
-  await panel(page).getByRole("radio", { name: "按类型" }).click();
+  await expect(panel(page).getByRole("group", { name: "运动" })).toBeVisible();
+  await showAs("按类型分组");
 
-  // Right there is only the way to the explorer.
+  // Its menu has the way to its details, in the properties.
   await item(page, "淡入").click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["收藏", "在资源管理器里显示"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["收藏", "详细信息"]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
@@ -320,7 +325,7 @@ test.describe("on sound", () => {
     await fade(page, "淡入").click();
     await expect(fade(page, "淡入")).toHaveAttribute("data-shake", "");
     await expect(fadesPanel(page).locator("[data-notice]")).toHaveText(
-      "过渡只能用在声音上，画面的转场在转场选项卡里",
+      "声音淡化只能用在声音上，画面的转场在“转场”里",
     );
     // And one of pictures, clicked with sound selected, the same the other way round.
     await page.mouse.click(...xy(await on(page, "音乐", 0.5)));
@@ -328,7 +333,7 @@ test.describe("on sound", () => {
     await expect(item(page, "擦入")).not.toHaveAttribute("aria-disabled");
     await item(page, "擦入").click();
     await expect(panel(page).locator("[data-notice]")).toHaveText(
-      "转场只能用在画面上，声音的淡入淡出在过渡选项卡里",
+      "转场只能用在画面上，声音的淡入淡出在“声音淡化”里",
     );
     await showTab(page, "fades");
     // A cross-fade between the two sounds, and a longer one typed in.
@@ -381,24 +386,30 @@ test("keep what was used recently where it is until the tab is opened again", as
   await open(page);
   const recent = panel(page).getByRole("group", { name: "最近用过" });
   await page.mouse.click(...xy(await onClip(page, 2, 0.5)));
-  // What was not there comes in at the front.
+  // Nothing moves under the mouse while people use them: what they used shows the next time.
   await item(page, "擦入").click();
+  await page.waitForTimeout(300);
+  await expect(recent).toHaveCount(0);
+  const again = async () => {
+    await showTab(page, "effects");
+    await expect(content(page, "effects")).toBeVisible();
+    await showTab(page, "transitions");
+  };
+  await again();
   await expect(recent.getByRole("option")).toHaveText(["擦入"]);
   await panel(page)
     .getByRole("group", { name: "出转场" })
     .getByRole("option", { name: "推出" })
     .click();
+  // In a row that is there already, what was not in it comes in at the front.
   await expect(recent.getByRole("option")).toHaveText(["推出", "擦入"]);
   // What is there stays where it is, under the mouse.
   await recent.getByRole("option", { name: "擦入" }).click();
-  await expect(recent.getByRole("option")).toHaveText(["推出", "擦入"]);
   await page.waitForTimeout(300);
   await expect(recent.getByRole("option")).toHaveText(["推出", "擦入"]);
 
   // Opened again, it goes by what was used last.
-  await showTab(page, "effects");
-  await expect(content(page, "effects")).toBeVisible();
-  await showTab(page, "transitions");
+  await again();
   await expect(recent.getByRole("option")).toHaveText(["擦入", "推出"]);
   // And after a reload as well.
   await recent.getByRole("option", { name: "推出" }).click();
@@ -437,6 +448,7 @@ test("say what a click did, light it up, and shake with the reason when it did n
   await expect(item(page, "推出")).toContainText("✓ 已加到 2 个片段的结尾");
 
   // Effects say it the same way. Their tab has the sign of effects, fx, not a sparkle of AI.
+  await showTab(page, "effects");
   await expect(tab(page, "effects").locator('svg[data-icon="fx"]')).toBeVisible();
   await tab(page, "effects").screenshot(shot("effects-tab-icon.png"));
   await showTab(page, "effects");

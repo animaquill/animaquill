@@ -32,16 +32,10 @@ async function box(locator: Locator) {
  * properties, chat.
  */
 async function tableLayout(page: Page) {
-  await close(
-    page,
-    "code",
-    "explorer",
-    "transitions",
-    "fades",
-    "effects",
-    "soundEffects",
-    "problems",
-  );
+  await close(page, "transitions", "fades", "effects", "soundEffects", "problems");
+  // The files come from the view menu, into the tall group used last.
+  await showTab(page, "assets");
+  await chooseFromView(page, "文件");
   await expect(group(page, "files").locator("[data-tab]")).toHaveCount(2);
   await expect(group(page, "timeline").locator("[data-tab]")).toHaveCount(2);
   await expect(group(page, "properties").locator("[data-tab]")).toHaveCount(2);
@@ -50,7 +44,7 @@ async function tableLayout(page: Page) {
 test("the view menu ticks the panels that are open, and says so", async ({ page }) => {
   await page.getByRole("button", { name: "视图", exact: true }).click();
   // Behind another tab is open too.
-  for (const name of ["预览", "资源", "聊天"]) {
+  for (const name of ["预览", "转场", "聊天"]) {
     await expect(viewItem(page, name)).toHaveAccessibleDescription("已打开");
     await expect(viewItem(page, name).locator("svg")).toHaveCount(1);
   }
@@ -87,24 +81,24 @@ test("fades, the transitions of sound, open from the view menu and the palette n
   await page.getByRole("button", { name: "视图", exact: true }).click();
   // In the menu right after transitions, open.
   const names = await viewMenu(page).getByRole("menuitem").allTextContents();
-  expect(names.indexOf("过渡")).toBe(names.indexOf("转场") + 1);
-  await expect(viewItem(page, "过渡")).toHaveAccessibleDescription("已打开");
+  expect(names.indexOf("声音淡化")).toBe(names.indexOf("转场") + 1);
+  await expect(viewItem(page, "声音淡化")).toHaveAccessibleDescription("已打开");
   await viewMenu(page).screenshot({ path: test.info().outputPath("view-menu.png") });
   await page.keyboard.press("Escape");
   // Closed, it comes back where transitions go, which are made for the same room.
   await close(page, "fades", "transitions");
   await chooseFromView(page, "转场");
-  await chooseFromView(page, "过渡");
+  await chooseFromView(page, "声音淡化");
   await expect(group(page, "transitions").locator('[data-tab="fades"]')).toHaveCount(1);
   await expect(content(page, "fades")).toBeVisible();
   // And from the palette.
   await close(page, "fades");
   await page.locator("header").getByRole("button", { name: "命令面板" }).click();
   const input = page.getByRole("combobox", { name: "命令面板" });
-  await input.fill("过渡");
+  await input.fill("声音淡化");
   await expect(
     page.getByRole("dialog", { name: "命令面板" }).getByRole("option").first(),
-  ).toContainText("打开选项卡：过渡");
+  ).toContainText("打开选项卡：声音淡化");
   await page.keyboard.press("Enter");
   await expect(content(page, "fades")).toBeVisible();
   await expect(group(page, "transitions").locator('[data-tab="fades"]')).toHaveCount(1);
@@ -145,18 +139,18 @@ test("1: effects go into the group of the preview, the only large one", async ({
   await expect(content(page, "effects")).toBeVisible();
 });
 
-test("2: explorer goes into the tall group used last", async ({ page }) => {
+test("2: the mixer goes into the tall group used last", async ({ page }) => {
   await tableLayout(page);
   await showTab(page, "files");
   await showTab(page, "chat");
-  await chooseFromView(page, "资源管理器");
-  await expect(group(page, "chat").locator('[data-tab="explorer"]')).toHaveCount(1);
-  await expect(content(page, "explorer")).toBeVisible();
+  await chooseFromView(page, "混音器");
+  await expect(group(page, "chat").locator('[data-tab="mixer"]')).toHaveCount(1);
+  await expect(content(page, "mixer")).toBeVisible();
   // And the other way round, which is row 3.
-  await close(page, "explorer");
+  await close(page, "mixer");
   await showTab(page, "files");
-  await chooseFromView(page, "资源管理器");
-  await expect(group(page, "files").locator('[data-tab="explorer"]')).toHaveCount(1);
+  await chooseFromView(page, "混音器");
+  await expect(group(page, "files").locator('[data-tab="mixer"]')).toHaveCount(1);
 });
 
 test("7: without a group below, the timeline opens a new one there", async ({ page }) => {
@@ -164,14 +158,15 @@ test("7: without a group below, the timeline opens a new one there", async ({ pa
   await chooseFromView(page, "时间轴");
   const timeline = await box(group(page, "timeline"));
   const preview = await box(group(page, "preview"));
-  const files = await box(group(page, "files"));
+  const left = await box(group(page, "assets"));
   expect(timeline.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1);
-  expect(timeline.y).toBeGreaterThanOrEqual(files.y + files.height - 1);
+  expect(timeline.y).toBeGreaterThanOrEqual(left.y + left.height - 1);
   await expect(group(page, "timeline").locator("[data-tab]")).toHaveCount(1);
 });
 
 test("8: assets go to the preview, also when the chat shares its group", async ({ page }) => {
-  await close(page, "code", "assets", "transitions", "effects");
+  // All the lists: any of them left would have more of a group for them than the chat's.
+  await close(page, "assets", "transitions", "fades", "effects", "soundEffects");
   // The chat into the group of the preview.
   const strip = await box(group(page, "preview").locator(".dv-tabs-container"));
   const from = await box(tab(page, "chat"));
@@ -190,8 +185,7 @@ test("8: assets go to the preview, also when the chat shares its group", async (
 });
 
 test("12: code opens in a column of its own to the right of the preview", async ({ page }) => {
-  await close(page, "code");
-  await chooseFromView(page, "资源");
+  await chooseFromView(page, "代码");
   await expect(group(page, "preview").locator('[data-tab="code"]')).toHaveCount(0);
   const preview = await box(group(page, "preview"));
   const code = await box(group(page, "code"));

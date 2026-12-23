@@ -23,6 +23,7 @@ import {
   soundFilesOf,
   type ProblemSet,
   type ProjectProblem,
+  usesOf,
 } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
@@ -37,7 +38,7 @@ import {
   type StoragePersistence,
 } from "@animaquill/host";
 import { isSameHash } from "@animaquill/media";
-import type { SceneStatus } from "@animaquill/render";
+import type { SceneStatus, SceneSetup } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
 import {
@@ -93,7 +94,7 @@ import { BridgeExecutor } from "../local-ai/bridge/executor.ts";
 import { SoundListens } from "../look/listens.ts";
 import { FrameLooks } from "../look/looks.ts";
 import type { Hasher } from "../media/hasher.ts";
-import { MediaLibrary } from "../media/library.ts";
+import { MediaLibrary, type FilesToImport } from "../media/library.ts";
 import { MadeSounds, SoundMaker } from "../media/sounds.ts";
 import { MixLevels } from "../mixer/levels.ts";
 import { MASTER_CLIP } from "../mixer/track-clip.ts";
@@ -112,7 +113,6 @@ import { TrialSession } from "../properties/trial.ts";
 import { PropertyWriter } from "../properties/writer.ts";
 import type { ProxyMaker } from "../proxy/maker.ts";
 import { ProxyFiles, type ProxyProject } from "../proxy/proxies.ts";
-import { ExplorerState, nodeOfResource } from "../resources/explorer.ts";
 import { ResourceHabits } from "../resources/habits.ts";
 import { MissingFileWatch } from "../resources/missing-files.ts";
 import { ResourcePages } from "../resources/pages.ts";
@@ -142,7 +142,7 @@ import { ProjectOpening } from "./opening.ts";
 import { OperationLog, type Operation } from "./operations.ts";
 import { CommandPalette } from "./palette.ts";
 import { PanelRegistry, type PanelDefinition } from "./panels.ts";
-import { ProjectFolders, type PlacedFiles } from "./project-folders.ts";
+import { ProjectFolders } from "./project-folders.ts";
 import { PROJECT_GROUPS, ProjectNav, type ProjectPlace } from "./project-nav.ts";
 import { ProjectSession, projectKeyOf } from "./session.ts";
 import { SETTINGS_GROUPS, SettingsNav, type SettingsPlace } from "./settings-nav.ts";
@@ -155,8 +155,19 @@ import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-
 import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 import { Hands } from "./hands.ts";
 import { ClipPictures, pictureOrigin } from "../media/clip-pictures.ts";
-import { Chosen } from "../resources/chosen.ts";
 import { CurrentPictures } from "../resources/current-pictures.ts";
+import { Audition } from "../audition/player.ts";
+import { AuditionAudio } from "../audition/sound.ts";
+import { SourceMarksState } from "../audition/source-marks.ts";
+import { droppedFiles, pictureFrom, pictureOnPage } from "../media/dropped.ts";
+import {
+  canTakeFileOf,
+  fileProblemText,
+  importNews,
+  type FailedFile,
+  type ImportReport as MediaReport,
+} from "../media/import-report.ts";
+import { LibraryState, placeOfResource } from "../resources/library-state.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -216,9 +227,13 @@ export class Workbench {
   readonly currentPictures: CurrentPictures;
   /** Which groups of the properties tab people folded up, by the kind of clip. */
   readonly propertySections: PropertySections;
-  /** Where people are in the explorer, which every tab of resources can show something in. */
-  readonly explorer = new ExplorerState();
-  /** Which assets of the open project have no file, for the explorer and the assets tab. */
+  /** Where people are in the assets tab, and whose details show in the properties. */
+  readonly library = new LibraryState();
+  /** What people marked of the files of the project to use, see `SourceMarksState`. */
+  readonly sourceMarks = new SourceMarksState();
+  /** Playing something of the project on its own, off the timeline. */
+  readonly audition: Audition;
+  /** Which assets of the open project have no file, for the assets tab. */
   readonly missingFiles: MissingFileWatch;
   readonly dialogs = new Dialogs();
   readonly session: ProjectSession;
@@ -238,8 +253,6 @@ export class Workbench {
   readonly hands: Hands;
   readonly input: InputMode;
   readonly media: MediaLibrary;
-  /** What is chosen in the assets tab, and showing something there from elsewhere. */
-  readonly assetsTab = new Chosen();
   /** What scenes and images show on the timeline, see `ClipPictures`. */
   readonly clipPictures: ClipPictures;
   readonly sounds: MadeSounds;
@@ -296,7 +309,7 @@ export class Workbench {
   /** What the code of scenes registered when it ran, which is not in the project. */
   readonly registrations: SceneRegistrations;
   readonly code: CodeDocuments;
-  /** What is open in the resources tab: files of code, and the details of other resources. */
+  /** What is open in the code tab: files, and two versions of one side by side. */
   readonly resourcePages: ResourcePages;
   readonly files: FileActions;
   readonly drafts: CodeDrafts;
@@ -498,6 +511,8 @@ export class Workbench {
         this.problems.clear();
         this.#ranScenes.clear();
         this.#checkedScenes.clear();
+        this.library.forget();
+        this.sourceMarks.forget();
       }
       open = this.session.store;
       this.registrations.open(open && projectKeyOf(open));
@@ -534,27 +549,14 @@ export class Workbench {
       this.session,
       this.projects,
       {
-        unsupported: (name, why) =>
-          this.notifications.push(
-            why
-              ? t(`notice.pictureUnsupported.${why.reason}`, {
-                  name,
-                  format: why.reason === "format" ? why.format : "",
-                })
-              : t("notice.mediaUnsupported", { name }),
-          ),
-        tooLarge: (name) => this.notifications.push(t("notice.mediaTooLarge", { name })),
-        saveFailed: (name) => this.notifications.push(t("notice.mediaSaveFailed", { name })),
-        commandFailed: (failure) => this.notifications.push(commandFailedText(t, failure)),
+        imported: (report) => this.#tellImport(report),
+        failed: (file) => this.#tellFailedFile(file),
         confirmCopy: (name, bytes) =>
           this.dialogs.confirm({
             title: t("folder.copy.title", { name }),
             message: t("folder.copy.message", { size: formatSize(bytes) }),
             confirm: t("folder.copy.confirm"),
           }),
-        copyFailed: (name, reason) =>
-          this.notifications.push(t(`folder.copy.failed.${reason}`, { name })),
-        readFailed: (name) => this.notifications.push(t("folder.copy.readFailed", { name })),
         otherKind: (name) => this.notifications.push(t("folder.asset.otherKind", { name })),
       },
       compositorUrl,
@@ -588,6 +590,22 @@ export class Workbench {
       },
       arrived: (file) => this.media.soundArrived(file),
       ...(options.soundLimitMs !== undefined && { limitMs: options.soundLimitMs }),
+    });
+    this.audition = new Audition({
+      state: () => this.session.store?.getState(),
+      sound: new AuditionAudio({
+        project: () => {
+          const { store } = this.session;
+          return store && projectKeyOf(store);
+        },
+        media: async (hash) => {
+          const { store } = this.session;
+          return store && this.projects.media(projectKeyOf(store)).get(hash);
+        },
+        sounds: this.sounds,
+        onProblem: () => this.diagnostics.mark("audition.sound"),
+      }),
+      quiet: () => this.timeline.pause(),
     });
     this.transfer = new ProjectTransfer({
       folders: host.folders,
@@ -938,7 +956,7 @@ export class Workbench {
       session: this.session,
       timeline: this.timeline,
       keyframes: this.keyframes,
-      explorer: this.explorer,
+      library: this.library,
       code: this.code,
       t,
       agentHere: (id) =>
@@ -946,6 +964,7 @@ export class Workbench {
         this.chat.getSnapshot().saved.some((each) => each.id === id) ||
         this.chat.conversationOf(id) !== undefined,
     });
+    this.#followLibrary();
     this.#keepTrail();
     this.#keepPropertyProblems();
     this.#followChatForNotices();
@@ -1222,9 +1241,7 @@ export class Workbench {
     let source: { readonly file: File } | { readonly path: string } | undefined;
     const placed = folders?.assets() ? await folders.pickFiles() : undefined;
     if (placed) {
-      for (const name of placed.unreadable) {
-        this.notifications.push(this.t("notice.mediaUnsupported", { name }));
-      }
+      for (const file of placed.failed) this.#tellFailedFile(file);
       const [path] = placed.inside;
       const [file] = placed.files;
       source = path !== undefined ? { path } : file && { file };
@@ -1245,9 +1262,20 @@ export class Workbench {
     return done;
   }
 
-  /** Whether the explorer lists a resource, which is where `revealResource` goes. */
+  /** Whether the assets tab lists a resource, which is where `revealResource` goes. */
   canRevealResource(id: string): boolean {
-    return nodeOfResource(id) !== undefined && this.panels.get("explorer") !== undefined;
+    return placeOfResource(id) !== undefined && this.panels.get("assets") !== undefined;
+  }
+
+  /** What a compositor has to know first, wherever the picture is that it draws. */
+  sceneSetup(): SceneSetup {
+    return {
+      origins: this.sceneOrigins,
+      retired: this.preview.retiredOrigins,
+      compositor: new URL(this.compositorUrl, location.href).origin,
+      run: this.preview.getSnapshot().runScenes,
+      ...(this.sceneStage && { stage: this.sceneStage }),
+    };
   }
 
   /**
@@ -1294,10 +1322,98 @@ export class Workbench {
     return this.agentsFile.getSnapshot() ? startingFiles() : {};
   }
 
-  /** Shows a resource in the explorer, from a tab that finds and uses resources. */
+  /** Shows a resource in the assets tab, wherever in it that is. */
   revealResource(id: string): void {
-    if (!this.explorer.reveal(id)) return;
-    this.layout.openPanel("explorer");
+    if (!this.library.reveal(id)) return;
+    this.layout.openPanel("assets");
+  }
+
+  /** The same for an asset of the open project. */
+  revealAsset(asset: string): void {
+    const { key } = this.session.getSnapshot();
+    if (key !== undefined) this.revealResource(projectResourceId(key, "asset", asset));
+  }
+
+  /** The first of the assets that just came in is the one that is chosen, and on show. */
+  chooseAssets([first]: readonly string[]): void {
+    const { key } = this.session.getSnapshot();
+    if (first !== undefined) this.library.reveal(projectResourceId(key ?? "", "asset", first));
+  }
+
+  /** Shows the details of a resource in the properties. */
+  inspectResource(id: string): void {
+    this.library.select(id);
+    this.library.inspect(id);
+    this.layout.openPanel("properties");
+  }
+
+  /**
+   * What people chose last is what the properties are about: something on the timeline takes the
+   * place of a resource. And what just came into the project is at the top of the newest ones.
+   */
+  #followLibrary(): void {
+    let seen = this.timeline.getSnapshot();
+    this.timeline.subscribeChoices(() => {
+      const now = this.timeline.getSnapshot();
+      const chose =
+        now.selection !== seen.selection ||
+        now.transition !== seen.transition ||
+        now.track !== seen.track;
+      seen = now;
+      if (chose) this.library.inspect(undefined);
+    });
+    // What `,` and `.` put on the timeline is what is chosen, as far as it is marked.
+    const offer = () => {
+      const { selected } = this.library.getSnapshot();
+      const item = selected === undefined ? undefined : parseProjectResourceId(selected);
+      const info =
+        item?.kind === "asset" ? this.session.store?.getState().assets?.[item.id]?.info : undefined;
+      const length = info?.duration === undefined ? undefined : toSeconds(parseTime(info.duration));
+      this.timeline.chooseMedia(
+        item && this.sourceMarks.pickOf({ kind: item.kind, id: item.id }, length),
+      );
+    };
+    this.library.subscribe(offer);
+    this.sourceMarks.subscribe(offer);
+    let playing = false;
+    this.timeline.subscribe(() => {
+      const now = this.timeline.getSnapshot().playing;
+      if (now && !playing) this.audition.stop();
+      playing = now;
+    });
+    let store: ProjectStore | undefined;
+    let known: ProjectState | undefined;
+    let stop: (() => void) | undefined;
+    const look = () => {
+      const state = store?.getState();
+      const key = this.session.getSnapshot().key;
+      if (!state || state === known) return;
+      const before = known;
+      known = state;
+      if (!before || key === undefined) return;
+      const fresh = [
+        ["asset", state.assets, before.assets] as const,
+        ["scene", state.scenes, before.scenes] as const,
+        ["sound", state.sounds, before.sounds] as const,
+      ].flatMap(([kind, now, was]) =>
+        now === was
+          ? []
+          : Object.keys(now ?? {})
+              .filter((id) => !was || !Object.hasOwn(was, id))
+              .map((id) => projectResourceId(key, kind, id)),
+      );
+      if (fresh.length > 0) this.resourceHabits.noteAdded(fresh);
+    };
+    const follow = () => {
+      if (this.session.store === store) return;
+      this.audition.stop();
+      stop?.();
+      store = this.session.store;
+      known = store?.getState();
+      stop = store?.subscribe(look);
+    };
+    follow();
+    this.session.subscribe(follow);
   }
 
   /**
@@ -1564,9 +1680,7 @@ export class Workbench {
   /** Shows what a clip is of in the assets tab, chosen, where people use it again or replace it. */
   showClipInAssets(clip: ClipState): void {
     const id = this.resourceOfClip(clip);
-    if (id === undefined) return;
-    this.layout.openPanel("assets");
-    this.assetsTab.reveal(id);
+    if (id !== undefined) this.revealResource(id);
   }
 
   /** Resolves to whether the project has that file. */
@@ -1580,10 +1694,10 @@ export class Workbench {
   }
 
   /**
-   * Opens a resource in the resources tab: the code of a scene or a sound, the details of anything
-   * else, also of a scene whose code is not there.
+   * Opens a resource: the code of a scene or a sound in the code tab, the details of anything else,
+   * also of a scene whose code is not there.
    */
-  openResource(id: string, name: string): void {
+  openResource(id: string): void {
     const project = parseProjectResourceId(id);
     const state = this.session.store?.getState();
     if (project && project.kind !== "asset" && state) {
@@ -1592,17 +1706,11 @@ export class Workbench {
       const folder = project.kind === "scene" ? "scenes" : "sounds";
       if (manifest && this.showCode(`${folder}/${project.id}/${manifest.entry}`)) return;
     }
-    this.openResourcePage(id, name);
-  }
-
-  /** Opens the details of a resource in the resources tab, whatever it is. */
-  openResourcePage(id: string, name: string): void {
-    this.resourcePages.open(id, name);
-    this.layout.openPanel("code");
+    this.inspectResource(id);
   }
 
   /**
-   * Two versions of a file side by side in the resources tab, read only, such as before and after
+   * Two versions of a file side by side in the code tab, read only, such as before and after
    * AI changed it. The same `id` opens the same tab again, with what it is given now.
    */
   compareCode(id: string, path: string, before: string, after: string): void {
@@ -2155,7 +2263,7 @@ export class Workbench {
         const seconds = timeline.frame / model.rate.fps;
         return { state, timeline: model.id, selection, seconds };
       },
-      views: (state, plan, seconds) => this.looks.views(state, plan, seconds),
+      views: (...given) => this.looks.views(...given),
     });
   }
 
@@ -2382,9 +2490,37 @@ export class Workbench {
    * it already where they are, see `ProjectFolders.droppedFiles`. Has to run in the `drop` event.
    */
   async importDropped(transfer: DataTransfer): Promise<readonly string[]> {
-    const folders = this.projectFolders;
-    if (!folders?.assets()) return this.media.importFiles([...transfer.files]);
-    return this.#importPlaced(await folders.droppedFiles(transfer));
+    // The browser lets go of what was dropped once the event is over: all of it is read right now.
+    const folders = this.projectFolders?.assets() ? this.projectFolders : undefined;
+    const placing = folders ? folders.droppedFiles(transfer) : droppedFiles(transfer);
+    const loose = [...transfer.files];
+    const address = pictureOnPage(transfer);
+    const found: FilesToImport = await placing;
+    const { inside = [], files = [], failed = [] } = found;
+    // A picture dragged from a page can come as a file that is nowhere on the disk.
+    if (inside.length + files.length + failed.length === 0) {
+      return this.media.importBatch(
+        loose.length === 0 && address !== undefined
+          ? await pictureFrom(address, this.t("mediaImport.picture"))
+          : { files: loose },
+      );
+    }
+    return this.media.importBatch(found);
+  }
+
+  /**
+   * Files people pasted, such as a screenshot or what they copied in the file manager. Every
+   * screenshot is called the same by the browser, so it gets a name that says what it is.
+   */
+  importPasted(transfer: DataTransfer): Promise<readonly string[]> {
+    const files = [...transfer.files].map((file) =>
+      /^image\.\w+$/.test(file.name)
+        ? new File([file], file.name.replace("image", this.t("mediaImport.pasted")), {
+            type: file.type,
+          })
+        : file,
+    );
+    return this.media.importBatch({ files });
   }
 
   /**
@@ -2394,14 +2530,73 @@ export class Workbench {
   async pickFiles(): Promise<readonly string[]> {
     const folders = this.projectFolders;
     const placed = folders?.assets() ? await folders.pickFiles() : undefined;
-    return placed ? this.#importPlaced(placed) : this.media.pickFiles();
+    return placed ? this.media.importBatch(placed) : this.media.pickFiles();
   }
 
-  async #importPlaced({ inside, files, unreadable }: PlacedFiles): Promise<readonly string[]> {
-    for (const name of unreadable) {
-      this.notifications.push(this.t("notice.mediaUnsupported", { name }));
-    }
-    return [...(await this.media.importPaths(inside)), ...(await this.media.importFiles(files))];
+  /** Says once what people should know about the files they brought in, by file if they look. */
+  #tellImport(report: MediaReport): void {
+    const news = importNews(this.t, report);
+    if (!news) return;
+    const { known, restored, sameName } = report;
+    const [twin] = sameName;
+    const [here] = [...known, ...restored];
+    const only = news.details.length === 0;
+    const state = this.session.store?.getState();
+    this.notifications.push(news.message, {
+      details: news.details,
+      // What did not come in is nowhere else: people read it for as long as they need.
+      stays: report.failed.length > 0,
+      ...(only &&
+        twin &&
+        state &&
+        canTakeFileOf(state, twin.other, twin.id) && {
+          actions: [
+            {
+              label: this.t("mediaImport.replaceOther"),
+              run: () => this.#replaceWith(twin.other, twin.id),
+            },
+          ],
+        }),
+      ...(only &&
+        here && {
+          actions: [{ label: this.t("mediaImport.show"), run: () => this.revealAsset(here.id) }],
+        }),
+    });
+  }
+
+  #tellFailedFile({ name, problem }: FailedFile): void {
+    this.notifications.push(
+      this.t("mediaImport.one", {
+        name,
+        text: fileProblemText(this.t, problem),
+        interpolation: { escapeValue: false },
+      }),
+    );
+  }
+
+  /**
+   * An asset takes the file of another that came in after it, which goes: what uses it stays as it
+   * is, and it keeps its name and tags. One step.
+   */
+  #replaceWith(asset: string, by: string): void {
+    const { store } = this.session;
+    const assets = store?.getState().assets;
+    const next = assets?.[by];
+    if (!store || !next || !canTakeFileOf(store.getState(), asset, by)) return;
+    const { path, hash, size, info } = next;
+    const used = usesOf(store.getState(), { kind: "asset", id: by }).length > 0;
+    const changes = { path, hash, size, info };
+    const known = Object.entries(changes).filter(([, value]) => value !== undefined);
+    const result = store.executeBatch([
+      // What was made with the new one meanwhile goes on with the old one.
+      ...(used
+        ? [{ type: "source.replace", params: { kind: "asset", from: by, to: asset } } as const]
+        : []),
+      { type: "asset.remove", params: { asset: by } },
+      { type: "asset.update", params: { asset, changes: Object.fromEntries(known) } },
+    ]);
+    if (!result.ok) this.notifications.push(commandFailedText(this.t, result.error));
+    else this.media.filesChanged([path]);
   }
 
   /** Asks for a project folder, and opens it: see `ProjectFolders.open`. */
@@ -2472,7 +2667,7 @@ export class Workbench {
   #hashing(): boolean {
     const progress = this.projectFolders?.getProgress();
     return (
-      this.media.getImporting() > 0 ||
+      this.media.getProgress() !== undefined ||
       this.media.getCopying() !== undefined ||
       (progress !== undefined && (progress.reading.length > 0 || progress.checked !== undefined))
     );
@@ -2767,7 +2962,7 @@ export class Workbench {
 
   /**
    * Something in the chat points at what a block points to: clips light up on the timeline and in
-   * the preview, a moment gets a line on the timeline, a resource lights up in the explorer, lines
+   * the preview, a moment gets a line on the timeline, a resource lights up in the assets tab, lines
    * of code in the code editor. Nothing stops all of it.
    */
   pointAt(href: string | undefined): void {
@@ -2793,7 +2988,7 @@ export class Workbench {
                 : entryOf(state.sounds, address.id),
           )
         : undefined;
-    this.explorer.point(
+    this.library.point(
       resource && address?.kind === "object" && key !== undefined
         ? projectResourceId(key, resource, address.id)
         : undefined,

@@ -3,16 +3,13 @@ import { Emitter } from "../workbench/emitter.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 
 /**
- * The tabs inside the resources tab: files of code, which the code editor shows, and the details of
- * other resources, side by side in the order they were opened. What is in the files is up to
- * `CodeDocuments`, this only follows which of them are open. Like the explorer, this is the state
- * of the window, not of the project.
+ * The tabs inside the code tab: files, which the code editor shows, and pages of their own beside
+ * them, in the order they were opened. What is in the files is up to `CodeDocuments`, this only
+ * follows which of them are open. This is the state of the window, not of the project.
  */
 
 export type ResourceTab =
   | { readonly kind: "code"; readonly path: string }
-  /** `name` is what it was called when it was opened, for when it is not there any more. */
-  | { readonly kind: "resource"; readonly id: string; readonly name: string }
   /** Two versions of a file side by side, such as before and after AI changed it. Read only. */
   | {
       readonly kind: "compare";
@@ -29,7 +26,7 @@ export const isPage = (tab: ResourceTab): tab is PageTab => tab.kind !== "code";
 
 export interface PagesSnapshot {
   readonly tabs: readonly ResourceTab[];
-  /** The resource whose details show, or undefined when the code editor does. */
+  /** The page that shows, or undefined when the code editor does. */
   readonly page: string | undefined;
 }
 
@@ -59,7 +56,7 @@ export class ResourcePages {
   subscribe = this.#emitter.subscribe;
   getSnapshot = (): PagesSnapshot => this.#snapshot;
 
-  /** Whether the code editor is what shows, rather than the details of a resource. */
+  /** Whether the code editor is what shows, rather than a page. */
   get showsCode(): boolean {
     return this.#snapshot.page === undefined;
   }
@@ -116,15 +113,6 @@ export class ResourcePages {
     return tabs.findLast(isPage)?.id;
   }
 
-  /** Opens the details of a resource, or goes to them when they are open already. */
-  open(id: string, name: string): void {
-    const known = this.#snapshot.tabs.some((tab) => tab.kind === "resource" && tab.id === id);
-    const tabs = known
-      ? this.#snapshot.tabs
-      : [...this.#snapshot.tabs, { kind: "resource" as const, id, name }];
-    this.#set({ tabs, page: id });
-  }
-
   /**
    * Opens two versions of a file side by side, or shows them again with what they are now where a
    * tab with this id is open already.
@@ -150,7 +138,7 @@ export class ResourcePages {
     if (this.#paths.length > 0) this.#set({ ...this.#snapshot, page: undefined });
   }
 
-  /** Closes the details of a resource. When they were showing, the tab next to them shows. */
+  /** Closes a page. When it was showing, the tab next to it shows. */
   close(id: string): void {
     const { tabs, page } = this.#snapshot;
     const index = tabs.findIndex((tab) => isPage(tab) && tab.id === id);

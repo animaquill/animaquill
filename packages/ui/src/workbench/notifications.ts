@@ -13,13 +13,23 @@ export interface Notification {
   readonly actions?: readonly NotificationAction[];
   /** A line under it that needs looking at, such as what of people's own changes stayed. */
   readonly warning?: { readonly text: string; readonly action?: NotificationAction };
+  /** What it is about, one by one, for people who open it, such as why each file did not come in. */
+  readonly details?: readonly { readonly name: string; readonly text: string }[];
 }
 
 export interface NotificationOptions {
   readonly stays?: boolean;
   readonly actions?: readonly NotificationAction[];
   readonly warning?: Notification["warning"];
+  readonly details?: Notification["details"];
 }
+
+/** What of the options shows, without what is not there. */
+const shownOf = ({ actions, warning, details }: NotificationOptions) => ({
+  ...(actions && { actions }),
+  ...(warning && { warning }),
+  ...(details && details.length > 0 && { details }),
+});
 
 const LIFETIME_MS = 10_000;
 /** What is left to read once the pointer leaves one it was resting on. */
@@ -36,14 +46,11 @@ export class Notifications {
   getSnapshot = (): readonly Notification[] => this.#items;
 
   /** Goes away by itself, unless it has to stay until whoever asked for it dismisses it. */
-  push(message: string, { stays = false, actions, warning }: NotificationOptions = {}): number {
+  push(message: string, options: NotificationOptions = {}): number {
     const id = this.#nextId++;
-    this.#items = [
-      ...this.#items,
-      { id, message, ...(actions && { actions }), ...(warning && { warning }) },
-    ];
+    this.#items = [...this.#items, { id, message, ...shownOf(options) }];
     this.#emitter.emit();
-    if (!stays)
+    if (!options.stays)
       this.#timers.set(
         id,
         setTimeout(() => this.dismiss(id), LIFETIME_MS),
@@ -59,9 +66,8 @@ export class Notifications {
   update(id: number | undefined, message: string, options: NotificationOptions = {}): number {
     const at = this.#items.findIndex((item) => item.id === id);
     if (id === undefined || at < 0) return this.push(message, options);
-    const { actions, warning } = options;
     const items = [...this.#items];
-    items[at] = { id, message, ...(actions && { actions }), ...(warning && { warning }) };
+    items[at] = { id, message, ...shownOf(options) };
     this.#items = items;
     this.#emitter.emit();
     if (this.#timers.get(id) !== undefined) {
