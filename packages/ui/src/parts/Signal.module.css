@@ -1,0 +1,101 @@
+.signal {
+  --tone: var(--aq-ai);
+
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 24px;
+  height: 16px;
+  /* The wave starts before the line does while there is little of it. */
+  clip-path: inset(-2px 0);
+}
+
+.signal[data-tone="plain"] {
+  --tone: var(--aq-on);
+}
+
+/* It is people's turn: the line is theirs, up to where they come in. */
+.signal[data-state="waiting"] {
+  --tone: var(--aq-you);
+}
+
+.signal[data-state="failed"] {
+  --tone: var(--aq-danger-text);
+}
+
+.rest,
+.done {
+  position: absolute;
+  top: calc(50% - 0.5px);
+  height: 1px;
+}
+
+/* What is still to come. */
+.rest {
+  right: 0;
+  left: var(--at);
+  background: var(--aq-scale);
+}
+
+.signal[data-state="idle"] .rest,
+.signal[data-wanders] .rest {
+  left: 0;
+}
+
+.signal[data-state="failed"] .rest {
+  left: calc(var(--at) + 8px);
+}
+
+.done {
+  top: calc(50% - 0.75px);
+  left: 0;
+  width: var(--at);
+  height: 1.5px;
+  background: var(--tone);
+}
+
+.signal[data-state="working"] .done {
+  width: max(0px, calc(var(--at) - var(--burst) + 1px));
+}
+
+.signal[data-wanders] .done {
+  display: none;
+}
+
+.signal[data-state="failed"] .done {
+  width: max(0px, calc(var(--at) - 22px));
+}
+
+.burst,
+.break {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: calc(var(--at) - var(--burst));
+  overflow: visible;
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.break {
+  left: calc(var(--at) - 22px);
+}
+
+.head {
+  position: absolute;
+  top: calc(50% - 2.5px);
+  left: clamp(0px, calc(var(--at) - 2.5px), calc(100% - 5px));
+  width: 5px;
+  height: 5px;
+  background: var(--tone);
+  border-radius: var(--aq-radius-round);
+}
+
+.signal[data-state="waiting"] .head {
+  top: calc(50% - 3.5px);
+  left: clamp(0px, calc(var(--at) - 3.5px), calc(100% - 7px));
+  width: 7px;
+  height: 7px;
+}

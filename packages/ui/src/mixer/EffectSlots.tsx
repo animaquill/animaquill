@@ -3,7 +3,7 @@ import { BUILT_IN_SOUND_EFFECTS } from "@animaquill/schema";
 import { Plus } from "lucide-react";
 import { useState, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu } from "../app/Menu.tsx";
+import { PopupMenu } from "../parts/Menu.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { effectName } from "../resources/effects.ts";
 import { EFFECT_DRAG_TYPE, effectDrag } from "../timeline/effect-drag.ts";

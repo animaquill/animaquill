@@ -1,0 +1,96 @@
+.root {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Sunk into the panel, while buttons stand out of it. */
+.well {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 8px;
+  color: var(--aq-text-muted);
+  background: var(--aq-bg-input);
+  border-radius: var(--aq-radius-control);
+  cursor: text;
+}
+
+.well[data-size="small"] {
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0 6px;
+  font-size: var(--aq-font-12);
+}
+
+.well[data-size="large"] {
+  height: calc(32px * var(--aq-size-scale));
+  padding: 0 10px;
+}
+
+.well:hover {
+  box-shadow: inset 0 0 0 1px var(--aq-border-strong);
+}
+
+.well:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--aq-you);
+}
+
+.well[data-bad] {
+  box-shadow: inset 0 0 0 1.5px var(--aq-danger-text);
+}
+
+.well svg {
+  flex: none;
+}
+
+.well input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: var(--aq-text-strong);
+  font: inherit;
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.well input::placeholder {
+  color: var(--aq-text-muted);
+  opacity: 1;
+}
+
+.well[data-off] {
+  box-shadow: none;
+  cursor: default;
+  opacity: 0.4;
+}
+
+.clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--aq-text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-clip);
+  cursor: pointer;
+}
+
+.clear:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.problem {
+  color: var(--aq-danger-text);
+  font-size: var(--aq-font-12);
+}

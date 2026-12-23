@@ -18,7 +18,7 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu } from "../app/Menu.tsx";
+import { PopupMenu } from "../parts/Menu.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import type { ClipBox } from "../timeline/model.ts";
 import { CONTROLS, PlainValue, RowButton } from "./controls.tsx";

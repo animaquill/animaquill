@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight, FilePlus, FileCode, Folder, Plus, Star } fro
 import { useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
-import { PopupMenu, type MenuItem } from "../app/Menu.tsx";
+import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { formatCombo } from "../workbench/keys.ts";
 import { canChange, takesFiles, visibleRows, type TreeNode } from "./tree.ts";

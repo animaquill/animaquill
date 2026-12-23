@@ -1,0 +1,20 @@
+.root {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.amount {
+  flex: none;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+}

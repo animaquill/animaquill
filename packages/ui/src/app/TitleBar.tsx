@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { TrialStatus } from "../properties/TrialStatus.tsx";
 import { formatCombo } from "../workbench/keys.ts";
 import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
-import { Menu, PopupMenu } from "./Menu.tsx";
+import { Menu, PopupMenu } from "../parts/Menu.tsx";
 import styles from "./TitleBar.module.css";
 
 const MENUS = ["file", "edit", "view", "timeline", "help"] as const;

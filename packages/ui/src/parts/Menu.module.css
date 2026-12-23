@@ -3,11 +3,12 @@
 }
 
 .trigger {
-  padding: 2px 8px;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 8px;
   color: var(--aq-text);
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -20,14 +21,15 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
+  /* Over what is turned or lifted beside the button it opens from. */
+  z-index: 1002;
   width: max-content;
   min-width: 220px;
   max-height: calc(100vh - 80px);
   padding: 4px;
   overflow-y: auto;
   background: var(--aq-bg-menu);
-  border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   box-shadow: var(--aq-shadow);
 }
 
@@ -59,12 +61,13 @@
   align-items: center;
   gap: 4px;
   width: 100%;
-  padding: 3px 12px 3px 4px;
+  min-height: calc(26px * var(--aq-size-scale));
+  padding: 0 10px 0 4px;
   color: var(--aq-text);
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -80,14 +83,14 @@
   background: var(--aq-bg-hover);
 }
 
-.danger {
+.danger:not(:hover, :focus) {
   color: var(--aq-danger-text);
 }
 
 .item:disabled {
   color: var(--aq-text-muted);
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.45;
 }
 
 .mark {
@@ -103,7 +106,8 @@
 .shortcut {
   margin-left: 24px;
   color: var(--aq-text-muted);
-  font: inherit;
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-11);
 }
 
 .item:hover .shortcut,
@@ -113,7 +117,7 @@
 
 .separator {
   height: 1px;
-  margin: 4px 0;
+  margin: 4px 8px;
   background: var(--aq-border);
 }
 

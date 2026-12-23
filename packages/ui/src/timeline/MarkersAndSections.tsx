@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Bubble } from "../app/Bubble.tsx";
-import type { MenuItem } from "../app/Menu.tsx";
+import type { MenuItem } from "../parts/Menu.tsx";
 import { MARKER_HALF, MARKER_TOP, RULER_HEIGHT, type TimelineEditor } from "./editor.ts";
 import { formatTimecode, frameAt, frameTime, parseTimecode } from "./frames.ts";
 import { MARKER_COLORS, markerColorOf, showsSections, type MarkerBox } from "./markers.ts";

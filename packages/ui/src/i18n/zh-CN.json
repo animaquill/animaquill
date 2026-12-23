@@ -17,6 +17,10 @@
     "opened": "已打开",
     "back": "返回上一级"
   },
+  "parts": {
+    "clear": "清空",
+    "remove": "拿掉{{name}}"
+  },
   "edit": {
     "undo": "撤销",
     "redo": "重做"

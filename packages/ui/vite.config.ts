@@ -74,7 +74,7 @@ export default defineConfig({
     // Next to the page and not in it: `dev/` is source.
     outDir: "../dist",
     emptyOutDir: true,
-    rolldownOptions: { input: ["index.html", "compositor.html"].map(page) },
+    rolldownOptions: { input: ["index.html", "parts.html", "compositor.html"].map(page) },
     // Only for tests: errors are easier to read, and it builds faster.
     minify: false,
     chunkSizeWarningLimit: 10_000,

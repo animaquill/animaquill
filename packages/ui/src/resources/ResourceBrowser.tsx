@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu, type MenuItem } from "../app/Menu.tsx";
+import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { usePanelShown, useWorkbench } from "../app/context.ts";
 import { useNotice } from "./notice.ts";
 import {

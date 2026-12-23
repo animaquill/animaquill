@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu } from "../app/Menu.tsx";
+import { PopupMenu } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
 import type { TimelineEditor } from "./editor.ts";
 import type { FollowMode } from "./follow.ts";

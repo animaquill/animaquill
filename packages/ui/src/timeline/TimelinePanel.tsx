@@ -34,7 +34,7 @@ import {
 import { effectsOf } from "@animaquill/core";
 import { JOIN_ALIGNS, mediaOfTrack } from "@animaquill/schema";
 import { useTranslation } from "react-i18next";
-import { PopupMenu, type MenuItem } from "../app/Menu.tsx";
+import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { KeyList } from "../keyframes/KeyList.tsx";

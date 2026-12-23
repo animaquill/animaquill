@@ -4,7 +4,7 @@ import { Dice5 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Bubble } from "../app/Bubble.tsx";
-import { PopupMenu, type MenuItem } from "../app/Menu.tsx";
+import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { NumberField } from "../properties/NumberField.tsx";
 import type { Pointer } from "../timeline/gestures.ts";

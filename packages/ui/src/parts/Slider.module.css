@@ -1,0 +1,112 @@
+.root {
+  /* Half the width of what takes the pointer, which is wider than the needle. */
+  --half: 5px;
+
+  position: relative;
+  flex: 2 1 60px;
+  min-width: 40px;
+  height: calc(22px * var(--aq-size-scale));
+  container-type: inline-size;
+}
+
+.root input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  border-radius: var(--aq-radius-clip);
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+/* The line, and what is filled of it, both in the box of the slider. */
+.root::before,
+.root::after {
+  position: absolute;
+  top: calc(50% - 1px);
+  height: 2px;
+  content: "";
+  pointer-events: none;
+}
+
+.root::before {
+  right: var(--half);
+  left: var(--half);
+  background: var(--aq-bg-input);
+  box-shadow: 0 0 0 0.5px var(--aq-scale);
+}
+
+.root::after {
+  left: calc(var(--half) + (100% - 2 * var(--half)) * var(--low));
+  width: calc((100% - 2 * var(--half)) * (var(--high) - var(--low)));
+  background: var(--aq-you);
+}
+
+/* Eleven ticks from end to end, where there is room to tell them apart. */
+.ticks {
+  position: absolute;
+  top: calc(50% + 3px);
+  right: var(--half);
+  left: var(--half);
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--aq-scale) 0 1px,
+    transparent 1px calc((100% - 1px) / 10)
+  );
+}
+
+.home {
+  position: absolute;
+  top: calc(50% - 7px);
+  left: calc(var(--half) + (100% - 2 * var(--half)) * var(--home));
+  width: 1px;
+  height: 4px;
+  background: var(--aq-text-muted);
+}
+
+@container (max-width: 90px) {
+  .ticks {
+    display: none;
+  }
+}
+
+.root input::-webkit-slider-thumb {
+  width: calc(2 * var(--half));
+  height: 16px;
+  appearance: none;
+  background: linear-gradient(var(--aq-you) 0 0) center / 3px 100% no-repeat;
+}
+
+.root input::-moz-range-thumb {
+  width: calc(2 * var(--half));
+  height: 16px;
+  background: linear-gradient(var(--aq-you) 0 0) center / 3px 100% no-repeat;
+  border: 0;
+  border-radius: 0;
+}
+
+.root input:hover::-webkit-slider-thumb,
+.root input:active::-webkit-slider-thumb {
+  background-size: 5px 100%;
+}
+
+.root input:hover::-moz-range-thumb,
+.root input:active::-moz-range-thumb {
+  background-size: 5px 100%;
+}
+
+.root[data-off] {
+  opacity: 0.4;
+}
+
+.root[data-off] input {
+  cursor: default;
+}
+
+.root[data-off] input::-webkit-slider-thumb {
+  background-size: 3px 100%;
+}

@@ -1,0 +1,96 @@
+/* On a picture as well as on a panel, so the lines have a dark edge of their own. */
+.mark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.corners i {
+  --edge: 2px solid var(--aq-overlay-ai);
+
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  filter: drop-shadow(0 0 1px var(--aq-shade));
+}
+
+.corners i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-top: var(--edge);
+  border-left: var(--edge);
+}
+
+.corners i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-top: var(--edge);
+  border-right: var(--edge);
+}
+
+.corners i:nth-child(3) {
+  right: 0;
+  bottom: 0;
+  border-right: var(--edge);
+  border-bottom: var(--edge);
+}
+
+.corners i:nth-child(4) {
+  bottom: 0;
+  left: 0;
+  border-bottom: var(--edge);
+  border-left: var(--edge);
+}
+
+.plate {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: calc(20px * var(--aq-size-scale));
+  max-width: max(100%, 200px);
+  padding: 0 7px;
+  overflow: hidden;
+  color: var(--aq-on-ai);
+  font-size: var(--aq-font-11);
+  white-space: nowrap;
+  background: var(--aq-ai-fill);
+  border-radius: var(--aq-radius-clip);
+  box-shadow: 0 0 0 1px var(--aq-picture-badge);
+}
+
+.plate[data-at="inside"] {
+  top: 6px;
+  bottom: auto;
+  left: 6px;
+  max-width: calc(100% - 12px);
+}
+
+.words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.number {
+  font-family: var(--aq-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.plate .signal {
+  /* On the fill the line is dark. */
+  --tone: var(--aq-on-ai);
+
+  flex: 0 0 26px;
+}
+
+.new {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--aq-ai-fill);
+  border-radius: var(--aq-radius-round);
+  box-shadow: 0 0 0 1px var(--aq-ai-edge);
+}

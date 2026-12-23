@@ -1,0 +1,159 @@
+.button {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0 12px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  white-space: nowrap;
+  background: var(--aq-bg-control);
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  box-shadow: var(--aq-control-edge);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--aq-bg-control-hover);
+}
+
+.button:active,
+.button[aria-pressed="true"] {
+  background: var(--aq-bg-control-active);
+}
+
+.button svg {
+  flex: none;
+}
+
+.button[data-size="small"] {
+  height: calc(22px * var(--aq-size-scale));
+  padding: 0 8px;
+  font-size: var(--aq-font-12);
+}
+
+.button[data-size="large"] {
+  height: calc(32px * var(--aq-size-scale));
+  padding: 0 20px;
+  font-size: var(--aq-font-14);
+}
+
+.button[data-kind="primary"] {
+  color: var(--aq-on-accent);
+  background: var(--aq-accent);
+  box-shadow: none;
+}
+
+.button[data-kind="primary"]:hover {
+  background: var(--aq-accent-hover);
+}
+
+.button[data-kind="primary"]:active {
+  background: var(--aq-accent-active);
+}
+
+/* The one colour of the editor, only on what sets AI to work. */
+.button[data-kind="ai"] {
+  color: var(--aq-on-ai);
+  background: var(--aq-ai-fill);
+  box-shadow: inset 0 0 0 1px var(--aq-ai-edge);
+}
+
+.button[data-kind="ai"]:hover {
+  background: var(--aq-ai-fill-hover);
+}
+
+.button[data-kind="ai"]:active {
+  background: var(--aq-ai-fill-active);
+}
+
+.button[data-kind="bare"] {
+  padding: 0 8px;
+  color: var(--aq-text);
+  background: none;
+  box-shadow: none;
+}
+
+.button[data-kind="bare"]:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.button[data-kind="bare"]:active,
+.button[data-kind="bare"][aria-pressed="true"] {
+  background: var(--aq-bg-pressed);
+}
+
+/* What takes something away is a line until the pointer is on it. */
+.button[data-kind="danger"] {
+  color: var(--aq-danger-text);
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.button[data-kind="danger"]:hover {
+  color: var(--aq-on-danger);
+  background: var(--aq-danger);
+  box-shadow: none;
+}
+
+.button[data-kind="danger"]:active {
+  background: var(--aq-danger-active);
+}
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(26px * var(--aq-size-scale));
+  height: calc(26px * var(--aq-size-scale));
+  padding: 0;
+  color: var(--aq-text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-control);
+  cursor: pointer;
+}
+
+.icon:hover {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-hover);
+}
+
+.icon:active {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-pressed);
+}
+
+.icon[aria-pressed="true"],
+.icon[aria-expanded="true"] {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
+}
+
+.icon[data-size="small"] {
+  width: calc(20px * var(--aq-size-scale));
+  height: calc(20px * var(--aq-size-scale));
+}
+
+.icon[data-size="large"] {
+  width: calc(32px * var(--aq-size-scale));
+  height: calc(32px * var(--aq-size-scale));
+}
+
+/* Greyed out: one that says why in its bubble is `aria-disabled`, and still takes the pointer. */
+.button:disabled,
+.button[aria-disabled="true"],
+.icon:disabled,
+.icon[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.button:disabled,
+.icon:disabled {
+  pointer-events: none;
+}

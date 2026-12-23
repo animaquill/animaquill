@@ -13,8 +13,7 @@
   color: var(--aq-text);
   font-size: var(--aq-font-12);
   background: var(--aq-bg-menu);
-  border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   box-shadow: var(--aq-shadow);
 }
 
@@ -31,8 +30,6 @@
   height: 8px;
   margin-left: -4px;
   background: var(--aq-bg-menu);
-  border-right: 1px solid var(--aq-border);
-  border-bottom: 1px solid var(--aq-border);
   transform: rotate(45deg);
   content: "";
 }
@@ -40,10 +37,6 @@
 .bubble[data-side="below"]::after {
   top: -5px;
   bottom: auto;
-  border-top: 1px solid var(--aq-border);
-  border-right: 0;
-  border-bottom: 0;
-  border-left: 1px solid var(--aq-border);
 }
 
 .title {

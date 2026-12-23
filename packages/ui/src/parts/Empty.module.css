@@ -1,0 +1,42 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 20px;
+  color: var(--aq-text-muted);
+  text-align: center;
+}
+
+.empty p {
+  max-width: 28em;
+  margin: 0;
+}
+
+.frames {
+  display: flex;
+  gap: 5px;
+}
+
+.frames i {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 28px;
+  border: 1px solid var(--aq-border-strong);
+  border-radius: var(--aq-radius-clip);
+}
+
+.frames i:first-child,
+.frames i:last-child {
+  opacity: 0.55;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}

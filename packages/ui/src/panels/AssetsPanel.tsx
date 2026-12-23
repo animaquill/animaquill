@@ -1,7 +1,7 @@
 import { AudioWaveform, Film, Plus, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu, type MenuItem } from "../app/Menu.tsx";
+import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { NO_PROGRESS } from "../folder/assets.ts";
 import { ProjectIcon } from "../resources/ProjectIcon.tsx";

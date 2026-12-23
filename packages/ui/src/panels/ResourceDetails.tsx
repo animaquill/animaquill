@@ -11,7 +11,7 @@ import { FileQuestion } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type { MenuItem } from "../app/Menu.tsx";
+import type { MenuItem } from "../parts/Menu.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { as, usedOf, useResourceCatalog, type ExplorerItem } from "../resources/catalog.ts";
 import { ProjectIcon, lengthOf } from "../resources/ProjectIcon.tsx";

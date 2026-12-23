@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { memo, useCallback, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu } from "../app/Menu.tsx";
+import { PopupMenu } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { CONTROLS, PlainValue, RowButton } from "../properties/controls.tsx";

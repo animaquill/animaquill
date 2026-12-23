@@ -55,7 +55,7 @@ import type { RenameOutcome } from "../start/rename.ts";
 import type { ProjectFoldersSnapshot, WaitingFolder } from "../workbench/project-folders.ts";
 import type { Workbench } from "../workbench/workbench.ts";
 import { useWorkbench } from "./context.ts";
-import { Menu, PopupMenu, type MenuItem } from "./Menu.tsx";
+import { Menu, PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { PlaceIcon } from "./PlaceIcon.tsx";
 import styles from "./StartPage.module.css";
 import { agoText, durationText } from "./start-view.ts";

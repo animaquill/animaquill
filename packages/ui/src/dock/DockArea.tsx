@@ -19,7 +19,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
-import { PopupMenu, type MenuItem } from "../app/Menu.tsx";
+import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import type { TabStrip } from "../workbench/layout.ts";
 import { createDock } from "./dock.ts";
 import { EmptyDock } from "./EmptyDock.tsx";

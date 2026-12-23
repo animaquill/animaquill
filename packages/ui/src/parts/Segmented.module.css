@@ -1,0 +1,57 @@
+/* A sunk row, and the one that is chosen stands up from it. */
+.row {
+  display: inline-flex;
+  flex: none;
+  height: calc(26px * var(--aq-size-scale));
+  padding: 2px;
+  background: var(--aq-bg-input);
+  border-radius: var(--aq-radius-control);
+}
+
+.option {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  color: var(--aq-text-muted);
+  font: inherit;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--aq-radius-clip);
+  cursor: pointer;
+}
+
+.option:has(> svg:only-child) {
+  padding: 0 7px;
+}
+
+.option:hover {
+  color: var(--aq-text-strong);
+}
+
+.option:active {
+  background: var(--aq-bg-pressed);
+}
+
+.option[aria-checked="true"] {
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-segment);
+  box-shadow: var(--aq-control-edge);
+}
+
+.option:disabled {
+  color: var(--aq-text-muted);
+  cursor: default;
+  opacity: 0.4;
+}
+
+.row[data-bare] {
+  background: none;
+}
+
+.row[data-bare] .option:hover:not([aria-checked="true"]) {
+  background: var(--aq-bg-hover);
+}

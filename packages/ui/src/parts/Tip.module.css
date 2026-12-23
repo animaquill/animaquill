@@ -1,0 +1,42 @@
+.host {
+  display: contents;
+}
+
+/* The other way round from what it lies on, so that it is never taken for a part of the panel. */
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  /* Over whatever it is about, also in a bubble or the settings: it never takes the pointer. */
+  z-index: 2100;
+  max-width: 280px;
+  padding: 5px 9px;
+  color: var(--aq-tip-text);
+  font-size: var(--aq-font-12);
+  line-height: 1.45;
+  background: var(--aq-tip);
+  border-radius: var(--aq-radius-control);
+  box-shadow: var(--aq-shadow);
+  pointer-events: none;
+}
+
+.head {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.head strong {
+  font-weight: inherit;
+}
+
+.head kbd {
+  color: var(--aq-tip-muted);
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-11);
+}
+
+.usage {
+  color: var(--aq-tip-muted);
+  white-space: pre-line;
+}

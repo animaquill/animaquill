@@ -1,7 +1,7 @@
 import { canShake, isNumeric } from "@animaquill/core";
 import type { Animation, PropertySpec, ValueType } from "@animaquill/schema";
 import type { TFunction } from "i18next";
-import type { MenuItem } from "../app/Menu.tsx";
+import type { MenuItem } from "../parts/Menu.tsx";
 
 /**
  * What a property does before its first key and after its last, and how it shakes, as the menu of
