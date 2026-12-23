@@ -9,7 +9,7 @@ import {
   type CommandFailure,
   objectKey,
 } from "@animaquill/core";
-import type { Animation } from "@animaquill/schema";
+import { BUILT_IN_PROPERTIES, type Animation, type PropertySpec } from "@animaquill/schema";
 import { describe, expect, it, vi } from "vitest";
 import { TrialSession } from "../properties/trial.ts";
 import { PropertyWriter } from "../properties/writer.ts";
@@ -197,6 +197,15 @@ async function setup({
     for (const place of to) overlay.drag(place);
     overlay.release(to.at(-1) ?? from);
   };
+  /** People are in the row of the anchor, so that the pointer can take it, until they leave. */
+  const inAnchorRow = () => {
+    const [clip] = timeline.getSnapshot().selection;
+    if (clip === undefined) throw new Error("nothing selected");
+    const spec = BUILT_IN_PROPERTIES["transform.anchorX"] as PropertySpec;
+    const row = [{ clip, spec }];
+    writer.enter(row);
+    return () => writer.leave(row);
+  };
   const setRegistration = (next: Registration | undefined) => {
     registration = next;
   };
@@ -220,6 +229,7 @@ async function setup({
     grip,
     pointer,
     drag,
+    inAnchorRow,
     setShown,
     setRegistration,
     setAi,
@@ -626,8 +636,9 @@ describe("a picture that stretches", () => {
 
 describe("the anchor", () => {
   it("moves without moving the picture: the position goes along", async () => {
-    const { addClip, set, drag, pointer, property, grip } = await setup();
+    const { addClip, inAnchorRow, set, drag, pointer, property, grip } = await setup();
     addClip("c");
+    inAnchorRow();
     set("c", { "transform.scale": 0.5, "transform.rotation": 30 });
     const corners = ["nw", "ne", "se", "sw"].map((side) => grip(`c scale ${side}`).at);
     drag(pointer(480, 270), pointer(530, 250, { alt: true }));
@@ -644,9 +655,32 @@ describe("the anchor", () => {
     expect(property("c", "transform.y")).toBeCloseTo(-40, 6);
   });
 
-  it("stops at corners, middles of sides and the middle, unless Alt says not to", async () => {
-    const { addClip, set, drag, pointer, property } = await setup();
+  it("lets go of the pointer again once people leave its row", async () => {
+    const { addClip, inAnchorRow, drag, pointer, property, overlay, writer } = await setup();
     addClip("c");
+    const leave = inAnchorRow();
+    overlay.hover(pointer(480, 270));
+    expect(overlay.getSnapshot().hovered).toBe("c anchor");
+    leave();
+    // Still the one that a key for keyframes is about.
+    expect(writer.lastProperty?.spec.path).toBe("transform.anchorX");
+    overlay.hover(pointer(480, 270));
+    expect(overlay.getSnapshot().hovered).toBe("body c");
+    drag(pointer(480, 270), pointer(530, 250));
+    expect(property("c", "transform.x")).toBeCloseTo(100, 6);
+    expect(property("c", "transform.anchorX")).toBeUndefined();
+    // Pressing on the picture is what takes the keyboard out of the row.
+    overlay.press(pointer(530, 250), true);
+    overlay.drag(pointer(560, 250));
+    overlay.release(pointer(560, 250));
+    expect(property("c", "transform.anchorX")).not.toBe(0.5);
+    expect(property("c", "transform.anchorX")).toBeDefined();
+  });
+
+  it("stops at corners, middles of sides and the middle, unless Alt says not to", async () => {
+    const { addClip, inAnchorRow, set, drag, pointer, property } = await setup();
+    addClip("c");
+    inAnchorRow();
     set("c", { "transform.scale": 0.5 });
     drag(pointer(480, 270), pointer(243, 138));
     expect(property("c", "transform.anchorX")).toBe(0);
@@ -658,8 +692,9 @@ describe("the anchor", () => {
   });
 
   it("moves every key of a position without keys on the anchor, so the path goes along", async () => {
-    const { addClip, edit, drag, pointer, property } = await setup();
+    const { addClip, inAnchorRow, edit, drag, pointer, property } = await setup();
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "0", value: 0 },
       { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "2", value: 100 },
@@ -674,8 +709,9 @@ describe("the anchor", () => {
   });
 
   it("writes the anchor at the playhead where it has keys, and the position on every frame", async () => {
-    const { addClip, edit, drag, pointer, property, timeline } = await setup();
+    const { addClip, inAnchorRow, edit, drag, pointer, property, timeline } = await setup();
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.anchorX", op: "setKey", time: "0", value: 0.5 },
       { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "0", value: 0 },
@@ -694,6 +730,20 @@ describe("the anchor", () => {
       ["2", -100],
     ]);
   });
+
+  it("lets the pointer through to the picture, except with Alt", async () => {
+    const { addClip, drag, overlay, pointer, property } = await setup();
+    addClip("c");
+    expect(overlay.hover(pointer(480, 270))).toBe("move");
+    drag(pointer(480, 270), pointer(530, 250));
+    expect(property("c", "transform.x")).toBe(100);
+    expect(property("c", "transform.anchorX")).toBeUndefined();
+    // Held to take the anchor, Alt does not keep it from stopping at a corner as well.
+    expect(overlay.hover(pointer(530, 250, { alt: true }))).toBe("crosshair");
+    drag(pointer(530, 250, { alt: true }), pointer(53, -17, { alt: true }));
+    expect(property("c", "transform.anchorX")).toBe(0);
+    expect(property("c", "transform.anchorY")).toBe(0);
+  });
 });
 
 describe("the path of the position", () => {
@@ -710,10 +760,29 @@ describe("the path of the position", () => {
     expect(grips().filter(({ role }) => role === "key")).toHaveLength(2);
     const last = grip("c key 2").at;
     expectAt(last, 680, 270);
-    // Y has no keys, and writing it would move all of the path.
+    // Y has no keys. It gets them along the path, so that only this end of it moves.
     drag(pointer(last.x, last.y), pointer(last.x - 50, last.y + 30));
-    const keys = (property("c", "transform.x") as Animation).keys;
-    expect(keys.map(({ value }) => value)).toEqual([-400, 300]);
+    const keysOf = (path: string) =>
+      (property("c", path) as Animation).keys.map(({ time, value }) => [time, value]);
+    expect(keysOf("transform.x")).toEqual([
+      ["0", -400],
+      ["2", 300],
+    ]);
+    expect(keysOf("transform.y")).toEqual([
+      ["0", 0],
+      ["2", 60],
+    ]);
+  });
+
+  it("gets no keys in a direction that a drag does not go in", async () => {
+    const { addClip, edit, drag, pointer, property, grip } = await setup();
+    addClip("c");
+    edit(
+      { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "0", value: -400 },
+      { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "2", value: 400 },
+    );
+    const last = grip("c key 2").at;
+    drag(pointer(last.x, last.y), pointer(last.x - 50, last.y + 10, { shift: true }));
     expect(property("c", "transform.y")).toBeUndefined();
   });
 
@@ -972,8 +1041,9 @@ describe("where AI is", () => {
 
 describe("the anchor, as it is when it moves", () => {
   it("is worked out from the keys as they are now, and keeps what others did to them", async () => {
-    const { addClip, edit, overlay, pointer, property } = await setup();
+    const { addClip, inAnchorRow, edit, overlay, pointer, property } = await setup();
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "0", value: 0 },
       { owner: { clip: "c" }, path: "transform.x", op: "setKey", time: "2", value: 100 },
@@ -1003,8 +1073,9 @@ describe("the anchor, as it is when it moves", () => {
   });
 
   it("stops and says so when what it moves went away on the way", async () => {
-    const { addClip, overlay, pointer, property, run, gone, writer } = await setup();
+    const { addClip, inAnchorRow, overlay, pointer, property, run, gone, writer } = await setup();
     addClip("c");
+    inAnchorRow();
     overlay.press(pointer(480, 270));
     overlay.drag(pointer(430, 270, { alt: true }));
     run("clip.remove", { timeline: "main", clips: ["c"] });
@@ -1016,8 +1087,9 @@ describe("the anchor, as it is when it moves", () => {
   });
 
   it("goes as far as the pointer went, wherever it was grabbed", async () => {
-    const { addClip, set, drag, pointer, grip } = await setup();
+    const { addClip, inAnchorRow, set, drag, pointer, grip } = await setup();
     addClip("c");
+    inAnchorRow();
     set("c", { "transform.scale": 0.5 });
     drag(pointer(486, 270), pointer(481, 270, { alt: true }), pointer(476, 270, { alt: true }));
     expectAt(grip("c anchor").at, 470, 270);
@@ -1025,8 +1097,9 @@ describe("the anchor, as it is when it moves", () => {
 
   it("keeps the picture where it is on every frame, with keys on the anchor and none on the position", async () => {
     const context = await setup();
-    const { addClip, edit, drag, pointer, property } = context;
+    const { addClip, inAnchorRow, edit, drag, pointer, property } = context;
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.scale", op: "set", value: 0.5 },
       { owner: { clip: "c" }, path: "transform.anchorX", op: "setKey", time: "0", value: 0.3 },
@@ -1052,8 +1125,9 @@ describe("the anchor, as it is when it moves", () => {
 
   it("keeps it on every frame of a turned clip with keys on both sides of the anchor", async () => {
     const context = await setup();
-    const { addClip, edit, drag, pointer } = context;
+    const { addClip, inAnchorRow, edit, drag, pointer } = context;
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.scale", op: "set", value: 0.5 },
       { owner: { clip: "c" }, path: "transform.rotation", op: "set", value: 30 },
@@ -1071,8 +1145,9 @@ describe("the anchor, as it is when it moves", () => {
 
   it("keeps it on every frame with keys on the anchor and on the position, all of them straight", async () => {
     const context = await setup();
-    const { addClip, edit, drag, pointer } = context;
+    const { addClip, inAnchorRow, edit, drag, pointer } = context;
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.scale", op: "set", value: 0.5 },
       { owner: { clip: "c" }, path: "transform.anchorX", op: "setKey", time: "0", value: 0.3 },
@@ -1091,8 +1166,9 @@ describe("the anchor, as it is when it moves", () => {
 describe("the anchor, where only a key on every frame keeps the picture still", () => {
   it("writes those, and only where the anchor changed", async () => {
     const context = await setup();
-    const { addClip, edit, drag, pointer, property } = context;
+    const { addClip, inAnchorRow, edit, drag, pointer, property } = context;
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.scale", op: "set", value: 0.5 },
       { owner: { clip: "c" }, path: "transform.anchorX", op: "setKey", time: "0", value: 0.3 },
@@ -1215,16 +1291,17 @@ describe("with automatic keys on", () => {
       ["0", 0],
       ["1", 200],
     ]);
-    // Only what the drag changed.
-    expect(property("c", "transform.y")).toBeUndefined();
+    // Keys only for what the drag changed.
+    expect(property("c", "transform.y")).toBe(0);
     store.undo();
     expect(property("c", "transform.x")).toBeUndefined();
   });
 
   it("the anchor keeps the picture where it is on every frame, without keys anywhere", async () => {
     const context = await setup();
-    const { addClip, set, drag, pointer, property, writer, timeline } = context;
+    const { addClip, inAnchorRow, set, drag, pointer, property, writer, timeline } = context;
     addClip("c");
+    inAnchorRow();
     set("c", { "transform.scale": 0.5, "transform.rotation": 30 });
     writer.setRecording(true);
     timeline.seek(30);
@@ -1240,8 +1317,9 @@ describe("with automatic keys on", () => {
 
   it("the anchor keeps it there too with keys on one side of it only, turned", async () => {
     const context = await setup();
-    const { addClip, edit, drag, pointer, writer, timeline } = context;
+    const { addClip, inAnchorRow, edit, drag, pointer, writer, timeline } = context;
     addClip("c");
+    inAnchorRow();
     edit(
       { owner: { clip: "c" }, path: "transform.scale", op: "set", value: 0.5 },
       { owner: { clip: "c" }, path: "transform.rotation", op: "set", value: 30 },
@@ -1257,8 +1335,10 @@ describe("with automatic keys on", () => {
   });
 
   it("the anchor moved sideways leaves what did not move alone", async () => {
-    const { addClip, set, drag, pointer, property, writer, timeline, grip } = await setup();
+    const { addClip, inAnchorRow, set, drag, pointer, property, writer, timeline, grip } =
+      await setup();
     addClip("c");
+    inAnchorRow();
     set("c", { "transform.scale": 0.37, "transform.rotation": 90 });
     writer.setRecording(true);
     timeline.seek(30);

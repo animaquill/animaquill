@@ -156,8 +156,8 @@ function written(stored: PropertyValue | undefined, edits: readonly ClipProperty
 /**
  * Moves the anchor and keeps the picture where it is, on every frame: the position goes along, see
  * `compensation`. The anchor goes as far as the pointer went, wherever it was grabbed, and stops at
- * corners and middles on the way, which Alt leaves out. It gets written like any other value, on the
- * key of this frame where it has keys.
+ * corners and middles on the way, which Alt leaves out, unless Alt was what it was grabbed with. It
+ * gets written like any other value, on the key of this frame where it has keys.
  */
 export function anchorGesture(
   place: AnchorPlace,
@@ -173,7 +173,7 @@ export function anchorGesture(
   return {
     edits(pointer) {
       let aim = { x: grabbed.x + pointer.x - pressed.x, y: grabbed.y + pointer.y - pressed.y };
-      if (!pointer.alt) {
+      if (!pointer.alt || pressed.alt) {
         const near = stops.find(({ x, y }) => Math.hypot(x - aim.x, y - aim.y) <= ANCHOR_SNAP);
         if (near) aim = near;
       }
@@ -259,8 +259,8 @@ export interface PathKeyAt {
 
 /**
  * Drags a key on the path of a clip: the position at that moment goes as far as the pointer went.
- * Only a direction that has keys changes, because writing one that has none would move all of the
- * path. One without a key at that moment gets one. Shift keeps to the direction it went further in.
+ * One without a key at that moment gets one. A direction without any keys gets one at every moment of
+ * the path, so that only this place of it moves, once the pointer goes that way. Shift keeps to the direction it went further in.
  * It goes from the keys as they are at every step, and stops when a key it moves went away.
  */
 export function pathKeyGesture(
@@ -277,20 +277,26 @@ export function pathKeyGesture(
       const to = transformPoint(toWorld, pointer);
       const [dx, dy] = straightened(to.x - from.x, to.y - from.y, pointer.shift);
       const edits: ClipPropertyEdit[] = [];
-      for (const [bound, by, had, start] of [
-        [binds.x, dx, key.hasX, key.x],
-        [binds.y, dy, key.hasY, key.y],
+      const [x, y] = [binds.x.now(), binds.y.now()];
+      if (!x || !y) return undefined;
+      for (const [bound, live, by, had, start, across] of [
+        [binds.x, x, dx, key.hasX, key.x, y],
+        [binds.y, y, dy, key.hasY, key.y, x],
       ] as const) {
-        const live = bound.now();
-        if (!live) return undefined;
         const keys = keysOf(live.stored);
         const there = keys.find(({ time }) => compare(parseTime(time), moment) === 0);
         // A key that this moves is not there any more.
         if (had && (!there || typeof there.value !== "number")) return undefined;
-        if (keys.length === 0) continue;
         const now = numberAt(live.stored, bound.spec, secondsOf(key.time)) ?? start;
         const value = there ? (there.value as number) : now;
         const target = { owner: { clip }, path: bound.path };
+        if (keys.length === 0) {
+          if (tidy(by, bound.spec) === 0) continue;
+          for (const { time } of keysOf(across.stored)) {
+            if (compare(parseTime(time), moment) === 0) continue;
+            edits.push({ ...target, op: "setKey", time, value: now });
+          }
+        }
         edits.push({
           ...target,
           op: "setKey",

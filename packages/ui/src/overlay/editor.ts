@@ -166,7 +166,7 @@ export class OverlayEditor {
 
   /** The cursor for a place, and what it is over. */
   hover(pointer: OverlayPointer): string {
-    const hit = this.#hit(pointer);
+    const hit = this.#hit(pointer, this.inAnchorRow);
     this.#set({ hovered: hit?.what });
     return hit?.cursor ?? "default";
   }
@@ -175,10 +175,14 @@ export class OverlayEditor {
     this.#set({ hovered: undefined });
   }
 
-  press(pointer: OverlayPointer): void {
+  press(
+    pointer: OverlayPointer,
+    /** Whether people were in the row of the anchor until this press, which takes them out of it. */
+    anchors = this.inAnchorRow,
+  ): void {
     this.cancel();
     const { timeline } = this.#sources;
-    const hit = this.#hit(pointer);
+    const hit = this.#hit(pointer, anchors);
     const frame = timeline.shownFrame;
     if (!hit) {
       this.#drag = this.#newDrag(pointer, frame, undefined, undefined, () =>
@@ -273,9 +277,19 @@ export class OverlayEditor {
     this.#set({ dragging: undefined });
   }
 
+  /** Whether people are in the row of the anchor right now, in the properties or the keyframes. */
+  get inAnchorRow(): boolean {
+    return this.#sources.properties.enteredProperties.some(({ spec }) =>
+      /^transform\.anchor[XY]$/.test(spec.path),
+    );
+  }
+
   /** What is under the pointer, see `pickAt`. */
-  #hit(pointer: OverlayPointer): Hit | undefined {
-    return pickAt(this.getSnapshot().scene, pointer, { touch: this.#touch });
+  #hit(pointer: OverlayPointer, anchors: boolean): Hit | undefined {
+    return pickAt(this.getSnapshot().scene, pointer, {
+      touch: this.#touch,
+      anchors: anchors || pointer.alt,
+    });
   }
 
   /** What dragging it from there does, if anything. */
