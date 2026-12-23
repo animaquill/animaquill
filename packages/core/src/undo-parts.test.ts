@@ -467,6 +467,84 @@ describe("a timeline that got longer", () => {
     expect([main(store).clips["x"]?.start, length(store)]).toEqual(["100", 200]);
   });
 
+  /** One that ends with its last clip, as a new one does. */
+  function openFollowing(): ProjectStore {
+    const store = open();
+    const [section = ""] = Object.keys(main(store).sections);
+    const params = { timeline: "main", section, clear: ["duration"] };
+    run(store, USER, { type: "section.update", params });
+    return store;
+  }
+
+  it.each([
+    ["still has room for the others", "31"],
+    ["is shorter than what is on it", "15"],
+  ])("does nothing again past the end of one that people gave a length and %s", (_, duration) => {
+    for (const again of [(store: ProjectStore) => store, reopened]) {
+      let store = openFollowing();
+      run(store, AI, add("x", "100", "10"), edit(["x", "opacity", 0.5], ["c", "opacity", 0.5]));
+      expect(store.undoOrigin(AI)).toMatchObject({ ok: true, kept: [] });
+      shorten(store, duration);
+      store = again(store);
+      expect(lines(store.partsOf(AI))).toEqual([
+        "clip c: undone",
+        "clip x: inUse",
+        "clip x: inUse",
+      ]);
+      expect(store.redoOriginPart(AI, clip("x"))).toMatchObject({
+        ok: false,
+        error: { code: "undo-blocked", obstacle: "inUse" },
+      });
+      // The whole comes again without it, and says so.
+      const result = store.redoOrigin(AI);
+      expect(result).toMatchObject({ ok: true, obstacle: "inUse" });
+      expect(result.ok && result.kept).toContainEqual(at("clips", "x"));
+      expect(Object.keys(main(store).clips).toSorted()).toEqual(["c", "d", "e"]);
+      expect([value(store, "c", "opacity"), length(store)]).toEqual([0.5, Number(duration)]);
+      // It can still come once there is room.
+      shorten(store, "200");
+      went(store.redoOriginPart(AI, at("clips", "x")));
+      expect([main(store).clips["x"]?.start, length(store)]).toEqual(["100", 200]);
+    }
+  });
+
+  it("does not make way again for a clip that has no room", () => {
+    const store = openFollowing();
+    const clips = [{ clip: "c", start: "26" }];
+    run(store, AI, {
+      type: "clip.move",
+      params: { timeline: "main", clips, overlap: "overwrite" },
+    });
+    expect(main(store).clips["e"]?.duration).toBe("6");
+    went(store.undoOriginPart(AI, clip("c")));
+    const before = main(store).clips;
+    shorten(store, "31");
+    expect(store.redoOrigin(AI)).toMatchObject({ ok: false, error: { obstacle: "inUse" } });
+    expect(main(store).clips).toEqual(before);
+  });
+
+  it("brings the length along that the task gave the timeline for a clip", () => {
+    const store = open();
+    const [section = ""] = Object.keys(main(store).sections);
+    const update = { timeline: "main", section, duration: "200" };
+    run(store, AI, { type: "section.update", params: update }, add("x", "100", "10"));
+    expect(store.undoOrigin(AI)).toMatchObject({ ok: true, kept: [] });
+    expect(length(store)).toBe(28);
+    went(store.redoOriginPart(AI, clip("x")));
+    expect([main(store).clips["x"]?.start, length(store)]).toEqual(["100", 200]);
+  });
+
+  it("does a clip again where it was past the end already when it was taken back", () => {
+    const store = openFollowing();
+    run(store, AI, add("x", "100", "10"));
+    shorten(store, "31");
+    went(store.undoOriginPart(AI, clip("x")));
+    went(store.redoOriginPart(AI, clip("x")));
+    expect(store.undoOrigin(AI)).toMatchObject({ ok: true });
+    expect(store.redoOrigin(AI)).toMatchObject({ ok: true, kept: [] });
+    expect([main(store).clips["x"]?.start, length(store)]).toEqual(["100", 31]);
+  });
+
   it("gives back any clip where the timeline ends with its last one", () => {
     const store = open();
     const [section = ""] = Object.keys(main(store).sections);

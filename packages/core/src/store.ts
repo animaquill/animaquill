@@ -74,6 +74,8 @@ import {
   untouchedBy,
   type PartSelection,
   type UndoPart,
+  outsideNow,
+  stepsPastEnd,
 } from "./undo-parts.ts";
 import { FOLLOWS, unitsOf, type RanCommand } from "./undo-units.ts";
 import { followNotes, followShown } from "./note-edits.ts";
@@ -406,6 +408,12 @@ interface UndoEntry {
    */
   readonly danglingBefore: readonly string[];
   readonly danglingAfter: readonly string[];
+  /**
+   * For what was taken back: the clips it is about that were past the end of their timeline then, by
+   * the keys of their paths. Those can come back to there, the others only where there is room.
+   * Undefined for anything else, and where it was saved before anybody kept this.
+   */
+  readonly outside?: readonly string[] | undefined;
   /**
    * For each step a number, the same for those that only go back together when a part of the change
    * does, see `unitsOf`. Undefined where all of it is one, as for a batch of files, or where it was
@@ -1583,7 +1591,8 @@ export class ProjectStore {
       const steps = new Set([...going].flatMap((part) => parts.stepsOf(part)));
       const wanted = new Set([...steps].map((index) => parts.steps[index] as Step));
       const entries = sliceAll(parts.entries, (step) => wanted.has(step));
-      const plan = this.#planBack(entries, origin);
+      // Room for the clips comes along later, and settle() looks at that.
+      const plan = this.#planBack(entries, origin, this.#state, this.#written, false, true);
       const stuck = new Set<number>();
       for (const index of steps) {
         if (!plan.back.has(parts.steps[index] as Step)) stuck.add(parts.partOf[index] as number);
@@ -1778,6 +1787,7 @@ export class ProjectStore {
       made: entry.made,
       danglingBefore: entry.danglingBefore,
       danglingAfter: entry.danglingAfter,
+      ...(entry.outside && { outside: entry.outside }),
       ...(entry.parts && { parts: entry.parts }),
       ...(entry.moves.length > 0 && {
         moves: entry.moves.map((move) => {
@@ -1895,6 +1905,7 @@ export class ProjectStore {
           facts: saved.facts ?? undefined,
           danglingBefore: saved.danglingBefore,
           danglingAfter: saved.danglingAfter,
+          ...(saved.outside && { outside: saved.outside }),
           ...(saved.parts && { parts: saved.parts }),
           moves: (saved.moves ?? []).map(({ now: _now, ...move }) => ({
             ...move,
@@ -2245,6 +2256,7 @@ export class ProjectStore {
         facts: takesBack.facts,
         danglingBefore: takesBack.entries.flatMap((entry) => entry.danglingAfter),
         danglingAfter: takesBack.entries.flatMap((entry) => entry.danglingBefore),
+        outside: takesBack.direction === "undo" ? outsideNow(this.#state, steps) : undefined,
         parts: takesBack.parts,
         moves,
       };
@@ -2299,6 +2311,7 @@ export class ProjectStore {
     state: ProjectState = this.#state,
     written: Written = this.#written,
     byKey = false,
+    isPart = false,
   ) {
     const steps = entries.toReversed().flatMap((entry) => entry.steps.toReversed());
     const known = new Set(entries.flatMap((entry) => entry.danglingBefore));
@@ -2354,7 +2367,11 @@ export class ProjectStore {
           (link) => !known.has(link) && !already.includes(link),
         );
       });
-      if (dangling.length === 0) {
+      const without =
+        dangling.length > 0 || isPart || origin === USER
+          ? dangling
+          : stepsPastEnd(entries, new Set(back), draft.state);
+      if (without.length === 0) {
         // What stays can be what the rest needs to be a valid document: then nothing goes back.
         const isPartly = back.length < steps.length;
         if (isPartly && breaksDocuments(state, draft.state)) {
@@ -2364,7 +2381,7 @@ export class ProjectStore {
         const all = new Set(back);
         return { back: all, obstacle, kept: keptOf(all), state: draft.state };
       }
-      for (const step of dangling) keep(stuck, step);
+      for (const step of without) keep(stuck, step);
     }
   }
 

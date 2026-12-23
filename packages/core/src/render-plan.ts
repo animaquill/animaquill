@@ -754,7 +754,11 @@ export interface HeldClip {
 }
 
 /** A timeline with some of its clips where a drag holds them, see `HeldClip`. */
-function withHeld(state: ProjectState, timeline: TimelineState, held: ReadonlyMap<string, HeldClip>): TimelineState {
+function withHeld(
+  state: ProjectState,
+  timeline: TimelineState,
+  held: ReadonlyMap<string, HeldClip>,
+): TimelineState {
   const clips = { ...timeline.clips };
   for (const [id, { start, duration, offset, time }] of held) {
     const clip = entryOf(timeline.clips, id);

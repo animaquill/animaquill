@@ -55,6 +55,7 @@ export interface PartsEntry {
   readonly steps: readonly Step[];
   readonly parts?: readonly number[] | undefined;
   readonly danglingBefore: readonly string[];
+  readonly outside?: readonly string[] | undefined;
 }
 
 /** Where a clip is. */
@@ -241,6 +242,69 @@ const lengthOf = (timeline: TimelineState): Rational | undefined => {
   }
 };
 
+/** Whether a clip is past the end of a timeline that has a length of its own. */
+function isPastEnd(timeline: TimelineState | undefined, id: string): boolean {
+  const place = placeOfClip(timeline && entryOf(timeline.clips, id));
+  if (!timeline || !place || followsContent(timeline)) return false;
+  const length = lengthOf(timeline);
+  return length !== undefined && compare(place.to, length) > 0;
+}
+
+/** The clips that these steps say the place of and that are past the end now, by their keys. */
+export function outsideNow(state: ProjectState, steps: readonly Step[]): readonly string[] {
+  const outside = new Set<string>();
+  for (const { patch } of steps) {
+    const { clip } = factsOfPath(patch.path);
+    const [, timeline = "", , id = ""] = patch.path;
+    if (clip === undefined || outside.has(clip)) continue;
+    if (isPastEnd(entryOf(state.timelines, timeline), id)) outside.add(clip);
+  }
+  return [...outside];
+}
+
+/**
+ * The clips that had room when these changes were taken back, by their keys. One that was past the
+ * end then can come back to there.
+ */
+function fittedBefore(entries: readonly PartsEntry[]): ReadonlySet<string> {
+  const fitted = new Set<string>();
+  const others = new Set<string>();
+  for (const { steps, outside } of entries) {
+    for (const key of outside ?? []) others.add(key);
+    for (const { patch } of steps) {
+      const { clip } = factsOfPath(patch.path);
+      if (clip !== undefined) (outside ? fitted : others).add(clip);
+    }
+  }
+  for (const key of others) fitted.delete(key);
+  return fitted;
+}
+
+/**
+ * Which of these steps would put clips past the end that people gave the timeline since, where they
+ * had room when they were taken back. What one command did stays together, so the clips that would
+ * have made way for one that stays do not move either.
+ */
+export function stepsPastEnd(
+  entries: readonly PartsEntry[],
+  back: ReadonlySet<Step>,
+  after: ProjectState,
+): readonly Step[] {
+  const past = new Set<string>();
+  for (const key of fittedBefore(entries)) {
+    const [, timeline = "", , id = ""] = key.split("\n");
+    if (isPastEnd(entryOf(after.timelines, timeline), id)) past.add(key);
+  }
+  if (past.size === 0) return [];
+  return entries.flatMap(({ steps, parts }) => {
+    const isOn = (step: Step) => past.has(factsOfPath(step.patch.path).clip ?? "");
+    const units = new Set(parts?.filter((_, index) => isOn(steps[index] as Step)));
+    return steps.filter(
+      (step, index) => back.has(step) && (parts ? units.has(parts[index] as number) : isOn(step)),
+    );
+  });
+}
+
 /** Whether the transitions at both ends of a clip take more than there is of it. */
 function isOverfull({ enter, exit, duration }: ClipState): boolean {
   if (!enter && !exit) return false;
@@ -319,6 +383,7 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
   /** The steps at each path, in the order they were written. */
   readonly #at = new Map<string, number[]>();
   readonly #places = new Map<number, ReadonlyMap<string, BackPlace>>();
+  readonly #fitted: ReadonlySet<string>;
 
   constructor(entries: readonly T[], state: ProjectState, written: Written) {
     this.#state = state;
@@ -339,6 +404,7 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
     });
     this.steps = steps;
     this.#follows = follows;
+    this.#fitted = fittedBefore(this.entries);
 
     const facts = steps.map(({ patch }) => factsOfPath(patch.path));
     this.#facts = facts;
@@ -382,6 +448,7 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
     this.#parts.forEach((_, part) => this.#findEdges(part));
     this.#spreadBlocked();
     this.#findPastEnd();
+    this.#findNoRoom();
     this.#findShort();
   }
 
@@ -520,6 +587,12 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
       const end = contentEnd(now);
       const room = this.#roomFor(timeline, length, end, new Set([...taken, ...more]), cannot);
       for (const part of room.parts) more.add(part);
+      if (isDone && !followsContent(now)) {
+        for (const [key, { timeline: on, clip, part }] of clips) {
+          const place = on === timeline ? placeOfClip(entryOf(now.clips, clip)) : undefined;
+          if (place && this.#fitted.has(key) && compare(place.to, room.length) > 0) stuck.add(part);
+        }
+      }
       const was = before && lengthOf(before);
       const wasShort = !before || !was || compare(contentEnd(before), was) > 0;
       if (wasShort || compare(room.length, end) >= 0) continue;
@@ -1065,6 +1138,77 @@ export class UndoParts<T extends PartsEntry = PartsEntry> {
       if (!group.blocked && this.#isPastEnd(this.closure(part), roomOf, cannot))
         group.blocked = "inUse";
     }
+  }
+
+  /**
+   * The same for clips that had room when they were taken back, where nothing had to be made for
+   * them: the timeline ended with its last clip, and people gave it a length since. Where this origin
+   * made it longer on purpose, that comes along.
+   */
+  #findNoRoom(): void {
+    if (this.#fitted.size === 0) return;
+    const cannot = new Set(this.#parts.flatMap(({ blocked }, part) => (blocked ? [part] : [])));
+    const isOut = (part: number) =>
+      [...this.#backPlaces(part)].some(([key, { timeline, place }]) => {
+        const now = place && this.#fitted.has(key) && entryOf(this.#state.timelines, timeline);
+        const length = now && !followsContent(now) ? lengthOf(now) : undefined;
+        return place && length && compare(place.to, length) > 0;
+      });
+    const past = this.#parts.flatMap((_, part) => (isOut(part) ? [part] : []));
+    for (const part of past) {
+      const group = this.#parts[part] as Group;
+      if (group.blocked) continue;
+      const along = this.#roomAlong(part, cannot);
+      if (along) for (const each of along) group.needs.add(each);
+      else group.blocked = "inUse";
+    }
+    if (past.length > 0) this.#spreadBlocked();
+  }
+
+  /** What else has to go for the clips of a part to have room, undefined where nothing makes it. */
+  #roomAlong(part: number, cannot: ReadonlySet<number>): readonly number[] | undefined {
+    const gone = new Set(this.closure(part));
+    const more: number[] = [];
+    const ends = new Map<string, Rational>();
+    for (const each of [...gone].toSorted((a, b) => b - a)) {
+      for (const [key, { timeline, place }] of this.#backPlaces(each)) {
+        if (!place || !this.#fitted.has(key)) continue;
+        ends.set(timeline, later(ends.get(timeline) ?? ZERO, place.to));
+      }
+    }
+    for (const [timeline, end] of ends) {
+      const now = entryOf(this.#state.timelines, timeline);
+      if (!now) continue;
+      const length = () => {
+        const steps = [...gone].flatMap((each) => this.stepsOf(each)).toSorted((a, b) => a - b);
+        return this.#lengthAfter(now, timeline, steps);
+      };
+      const reached = length();
+      if (!reached || compare(reached, end) >= 0) continue;
+      // Room that was only made for clips comes by itself, see settle().
+      const room = this.#roomFor(timeline, reached, end, gone, cannot);
+      if (compare(room.length, end) >= 0) continue;
+      let fits = false;
+      for (const index of this.#sectionSteps(timeline).toReversed()) {
+        const each = this.partOf[index] as number;
+        if (gone.has(each)) continue;
+        const closure = this.closure(each);
+        if ([...closure].some((one) => cannot.has(one))) continue;
+        for (const one of closure) gone.add(one);
+        more.push(each);
+        const next = length();
+        fits = !next || compare(next, end) >= 0;
+        if (fits) break;
+      }
+      if (!fits) return undefined;
+    }
+    return more;
+  }
+
+  #sectionSteps(timeline: string): readonly number[] {
+    return this.steps.flatMap(({ patch: { path } }, index) =>
+      path[1] === timeline && isSection(path) ? [index] : [],
+    );
   }
 
   #isPastEnd(

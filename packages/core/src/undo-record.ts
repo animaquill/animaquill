@@ -36,6 +36,8 @@ export interface SavedEntry {
   readonly made?: number;
   readonly danglingBefore: readonly string[];
   readonly danglingAfter: readonly string[];
+  /** The clips that were past the end when this was taken back, see `UndoEntry.outside`. */
+  readonly outside?: readonly string[];
   /** For each step which others it goes back with, see `UndoEntry.parts`. Not there: with all. */
   readonly parts?: readonly number[];
   /** Which notes went along, see `NoteMove`. Records saved before 2026-12-23 do not say. */
@@ -160,6 +162,7 @@ const isEntry = (value: unknown): value is SavedEntry =>
   (value.made === undefined || Number.isFinite(value.made)) &&
   isStrings(value.danglingBefore) &&
   isStrings(value.danglingAfter) &&
+  (value.outside === undefined || isStrings(value.outside)) &&
   (value.moves === undefined || (Array.isArray(value.moves) && value.moves.every(isMove))) &&
   (value.parts === undefined ||
     (Array.isArray(value.parts) &&
