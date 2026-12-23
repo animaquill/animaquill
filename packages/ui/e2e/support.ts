@@ -113,7 +113,9 @@ export async function animateBesideTimeline(page: Page) {
   await page.mouse.up();
   await expect(content(page, "keyframes")).toBeVisible();
   // The timeline alone in its group, so that closing it gives the keyframes all the room.
-  await tab(page, "problems").click({ button: "middle" });
+  // The list of captions is there too, where the project has any.
+  for (const other of ["problems", "captions"])
+    if ((await tab(page, other).count()) > 0) await tab(page, other).click({ button: "middle" });
   await expect(content(page, "timeline")).toBeVisible();
   const timeline = await group(page, "timeline").boundingBox();
   const keyframes = await group(page, "keyframes").boundingBox();
