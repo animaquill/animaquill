@@ -53,7 +53,10 @@ export {
   AI_RELAY_META,
   aiRelayOf,
   relayAddressOf,
+  relayFetch,
+  relayRefusalBody,
   relayRefusalIn,
+  RELAY_REFUSED_STATUS,
   type AiRelay,
   type RelayRefusal,
 } from "./ai-relay.ts";

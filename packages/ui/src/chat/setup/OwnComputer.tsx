@@ -1,5 +1,4 @@
 import { Trans, useTranslation } from "react-i18next";
-import { useWorkbench } from "../../app/context.ts";
 import { Copyable } from "../../local-ai/Copyable.tsx";
 import { systemHere } from "../../local-ai/guide.ts";
 import type { FailureReason } from "../failure.ts";
@@ -34,14 +33,12 @@ export function RunHere() {
  * Nothing for any other failure.
  */
 export function CommandFor(props: { readonly reason: FailureReason; readonly kind: string }) {
-  const { ai } = useWorkbench();
   const { t } = useTranslation();
   const { reason, kind } = props;
   if (reason === "blocked") return <RunHere />;
   // It ran before: people know how.
   if (reason === "stopped") return <Copyable text={RUN_HERE} />;
-  // From this computer's own editor every program on it can be reached, as long as it runs.
-  if (reason !== "local" || ai.reaches) return null;
+  if (reason !== "local") return null;
   const system = systemHere();
   const command = allowCommand(kind, system, location.origin);
   if (command === undefined) return null;

@@ -5,9 +5,8 @@ import {
   type ServiceConfig,
   type ServiceFailure,
 } from "@animaquill/agent";
-import { reachWhy } from "@animaquill/host";
 import type { TFunction } from "i18next";
-import { blocksBrowsers } from "./reach.ts";
+import { blocksBrowsers, relayTroubleIn } from "./reach.ts";
 import { isThisComputer } from "./setup/own-computer.ts";
 
 /** Where a sentence names the service it could not talk to, and the service has no name known. */
@@ -18,9 +17,11 @@ const NO_NAME = "\uE000";
  * what a page that could not read an answer may have run into, each with a way out of its own:
  * this computer is offline; the service answers no page at all ("blocked"), or not when it refuses
  * a key ("unseen"); a program on this computer does not let the page in or is not there ("local");
- * the `npx animaquill` that this page is from is gone ("stopped").
+ * the `npx animaquill` that this page is from is gone ("stopped"), or does not go through the proxy
+ * program these people are online with ("proxy").
  */
-export type FailureReason = FailureKind | "offline" | "blocked" | "unseen" | "local" | "stopped";
+export type FailureReason =
+  FailureKind | "offline" | "blocked" | "unseen" | "local" | "stopped" | "proxy";
 
 /** What people read about a failure: one sentence of what went wrong, and what was said. */
 export interface FailureText {
@@ -80,8 +81,8 @@ function unreadOf(
   failure: ServiceFailure,
   service: Pick<ServiceConfig, "kind" | "baseUrl"> | undefined,
 ): FailureReason {
-  const why = reachWhy(failure.message);
-  if (why === "stopped") return "stopped";
+  const why = relayTroubleIn(failure.message);
+  if (why === "stopped" || why === "proxy") return why;
   if (service && isHere(service.baseUrl)) return "local";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
   if (!service || why !== undefined) return "network";
@@ -98,7 +99,7 @@ export function reasonOf(
   service?: Pick<ServiceConfig, "kind" | "baseUrl">,
 ): FailureReason {
   if (!failure) return "other";
-  const why = reachWhy(failure.message);
+  const why = relayTroubleIn(failure.message);
   if (why !== undefined) return unreadOf(failure, service);
   return failure.kind === "network" ? unreadOf(failure, service) : failure.kind;
 }
@@ -144,7 +145,7 @@ export function failureText(
     detail:
       message === undefined
         ? undefined
-        : t("chat.detail", { message: message.replace(/aq-reach:[a-z]+ ?/u, "") }),
+        : t("chat.detail", { message: message.replace(/aq-relay:[a-z]+ ?/iu, "") }),
     reason,
   };
 }

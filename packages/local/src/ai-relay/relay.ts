@@ -31,7 +31,7 @@ import { targetOf, type Target } from "./target.ts";
  *   header another site would have to ask about first, which is never answered.
  * - Only https, only port 443, only a name, and only to addresses on the internet, looked up once
  *   and connected to as found (network.ts). By itself only to the services the editor knows; to
- *   another one only where the page says that people chose the relay for it. Redirects are not
+ *   another one only where the page says that people gave its address. Redirects are not
  *   followed.
  * - Nothing of this site goes on, and what comes back is something for the page to read, never a
  *   page of this site (headers.ts).
@@ -340,7 +340,7 @@ export function createAiRelay({
           response,
           403,
           "notChosen",
-          `${target.hostname} is no service the editor knows, and the relay was not chosen for it`,
+          `${target.hostname} is no service the editor knows, and nothing says that people gave the address`,
         );
         return;
       }

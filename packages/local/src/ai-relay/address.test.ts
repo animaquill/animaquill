@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { reachOf, routeOf, testModel } from "@animaquill/agent";
+import { testModel, withoutChatter } from "@animaquill/agent";
 import { BUILT_IN_HOSTS, SERVICE_KINDS } from "@animaquill/agent/services";
-import { AI_RELAY_META, aiRelayOf, relayAddressOf } from "@animaquill/host/ai-relay";
+import { AI_RELAY_META, aiRelayOf, relayAddressOf, relayFetch } from "@animaquill/host/ai-relay";
 import { requestHeadersFor } from "./headers.ts";
 import { checkHostname, targetOf } from "./target.ts";
 
@@ -14,7 +14,9 @@ const ORIGIN = "http://animaquill.localhost:7651";
 
 describe("the editor and the relay", () => {
   test("agree on where each service is", () => {
-    const known = SERVICE_KINDS.flatMap(({ baseUrl }) => (baseUrl === "" ? [] : [baseUrl]));
+    const known = SERVICE_KINDS.flatMap(({ baseUrl, local }) =>
+      baseUrl === "" || local ? [] : [baseUrl],
+    );
     for (const baseUrl of [...known, "https://API.Example.com/v1/"]) {
       const relayed = relayAddressOf(baseUrl, ORIGIN);
       expect(relayed, baseUrl).toBeDefined();
@@ -34,6 +36,7 @@ describe("the editor and the relay", () => {
   test("agree on what the relay does not take", () => {
     for (const baseUrl of [
       "http://api.example.com/v1",
+      "http://localhost:11434/v1",
       "https://api.example.com:8443/v1",
       "https://user:password@api.example.com/v1",
       "https://127.0.0.1/v1",
@@ -50,51 +53,14 @@ describe("the editor and the relay", () => {
   });
 });
 
-describe("how a page reaches a service", () => {
-  const withMeta = {
-    querySelector: (selector: string) =>
-      selector === `meta[name="${AI_RELAY_META}"]` ? ({} as Element) : null,
-  } as Pick<Document, "querySelector">;
-  const relay = aiRelayOf(withMeta, ORIGIN);
-  const without = aiRelayOf({ querySelector: () => null } as never, ORIGIN);
-  const moonshot = { kind: "moonshot", baseUrl: "https://api.moonshot.cn/v1" };
+const relay = aiRelayOf(
+  { querySelector: (what: string) => (what.includes(AI_RELAY_META) ? {} : null) } as never,
+  ORIGIN,
+);
 
-  test("straight where the service lets pages in, with a relay or without", () => {
-    const service = { kind: "anthropic", baseUrl: "https://api.anthropic.com" };
-    expect(reachOf(service, relay)).toEqual({ via: "direct" });
-    expect(reachOf(service, without)).toEqual({ via: "direct" });
-  });
-
-  test("through the relay where it does not, and only with `npx animaquill`", () => {
-    expect(without).toBeUndefined();
-    expect(reachOf(moonshot, without)).toEqual({ via: "none", why: "needs-local" });
-    expect(reachOf(moonshot, relay)).toEqual({
-      via: "relay",
-      relay: {
-        baseUrl: `${ORIGIN}/ai-relay/https/api.moonshot.cn/v1`,
-        headers: { "x-animaquill-relay": "1" },
-        passPrefix: "aq-pass-",
-      },
-    });
-  });
-
-  test("an address people gave goes straight unless they chose the relay, which hears so", () => {
-    const own = { kind: "openai-compatible", baseUrl: "https://gw.example.com/v1" };
-    expect(routeOf(own)).toBe("direct");
-    // A gateway of their own in place of the service.
-    expect(routeOf({ ...moonshot, baseUrl: own.baseUrl })).toBe("direct");
-    expect(reachOf({ ...own, route: "relay" }, relay)).toMatchObject({
-      via: "relay",
-      relay: { headers: { "x-animaquill-relay": "1", "x-animaquill-relay-own": "1" } },
-    });
-    expect(reachOf({ ...own, route: "relay" }, without)).toEqual({
-      via: "none",
-      why: "needs-local",
-    });
-    expect(
-      reachOf({ ...own, baseUrl: "http://192.168.1.2:11434/v1", route: "relay" }, relay),
-    ).toEqual({ via: "none", why: "address" });
-  });
+test("a page has a relay only where the server it came from says so", () => {
+  expect(relay).toBeDefined();
+  expect(aiRelayOf({ querySelector: () => null }, ORIGIN)).toBeUndefined();
 });
 
 describe("the headers a service gets", () => {
@@ -122,13 +88,7 @@ describe("the headers a service gets", () => {
         baseUrl,
         model: "model-x",
         settings: { headers },
-        ...(relayed && {
-          relay: {
-            baseUrl: relayAddressOf(baseUrl, ORIGIN) ?? "",
-            headers: { "x-animaquill-relay": "1" },
-            passPrefix: "aq-pass-",
-          },
-        }),
+        ...(relayed && relay && { fetch: withoutChatter(relayFetch(relay, true)) }),
       },
       key,
     );

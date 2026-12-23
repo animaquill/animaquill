@@ -42,6 +42,13 @@
 - 失败的任务可以 `retry()`：同一个任务、从停下的地方接着（`runTask` 不带 `prompt` 时走 pi 的 `continue`，所以 `messagesOf` 不发失败和停下的空回答）。
 - 正在写的字和思考在 `Conversation.live`（`live.ts`，React 外的小仓库）。对话的快照只在回答或工具开始、结束、等重试时变，否则每个字都重画整个聊天栏。
 
+## AI 服务的目录（`services.ts`、`requests.ts`）
+
+- 推荐型号的第一个是默认，能看图的放第一。注释里写核对日期，升级 pi 时照新目录重核。
+- `blocksBrowsers` 只标预检就不过的；`hidesRefusal` 是拒绝 key 的回答不带跨域头的，这时页面只看到网络错误。
+- 库自己加的请求头在 `withoutChatter` 里去掉：有几家只因为它们过不了预检。
+- 列模型和聊天都用同一个 `fetch`（`Endpoint.fetch`）。请求走哪条路由界面定，见 `packages/ui/src/chat/CLAUDE.md`。
+
 ## 图片
 
 - 图片在发送时才读成 base64。没带上图片字节的（看不了图、图不在这台设备上、比最近 `MOST_PICTURES_SENT` 张更早）只发说明行，并在行末写 `not attached: <原因>`（`NOT_ATTACHED`）。

@@ -154,11 +154,6 @@ export interface ServiceConfig {
   /** What people call it, such as "公司的 DeepSeek". */
   readonly name: string;
   readonly baseUrl: string;
-  /**
-   * People chose that it goes through the relay of `npx animaquill`. Without it, as its kind does,
-   * see `routeOf`: straight, but for the services that let no web page read their answers.
-   */
-  readonly route?: "relay";
   /** How a server of one's own is talked to, where people chose; else as its kind is. */
   readonly api?: ModelApi;
   /**
@@ -365,6 +360,7 @@ const SERVICE_FIELDS = new Set([
   "kind",
   "name",
   "baseUrl",
+  // How the service was reached, which editors before 1.0 let people choose: read, and not kept.
   "route",
   "api",
   "headers",
@@ -667,8 +663,6 @@ function readService(
       kind,
       name,
       baseUrl,
-      // "direct" says nothing: earlier editors wrote it for every service.
-      ...(value.route === "relay" && { route: "relay" as const }),
       ...(version >= 3 && custom && isApi(value.api) && { api: value.api }),
       ...(headers && { headers }),
       ...(version === 4 &&
@@ -978,7 +972,6 @@ export function writeAiSettings(settings: AiSettings): Record<string, unknown> {
     id: service.id,
     kind: service.kind,
     name: service.name,
-    ...(service.route && { route: service.route }),
     ...(service.api && { api: service.api }),
     ...(service.secretAt !== undefined && { secretAt: service.secretAt }),
     enabled: service.enabled,

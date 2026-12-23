@@ -97,6 +97,7 @@ export function FailureCard({
       case "offline":
         return [retryButton(true)];
       case "stopped":
+      case "proxy":
         return [againButton()];
       case "local":
         return [againButton(), otherModel(false)];
@@ -107,7 +108,7 @@ export function FailureCard({
         ];
       case "notApi":
         return [
-          button("chat-failure-address", t("chat.failure.checkAddress"), settings, true),
+          button("chat-failure-address", t("chat.failure.checkAddress"), settings, "primary"),
           retryButton(false),
         ];
       case "notFound":

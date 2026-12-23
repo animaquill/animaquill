@@ -72,7 +72,6 @@ export type {
   ModelTest,
   FakeEndpoint,
   Pictures,
-  Relayed,
   SmallAsk,
   ToolOutput,
   ToolSpec,
@@ -160,7 +159,6 @@ export {
   type CatalogValues,
   type FieldMark,
 } from "./model-config.ts";
-export { reachOf, routeOf, type Reach, type ServiceRelay } from "./reach.ts";
 export {
   BUILT_IN_HOSTS,
   PROTOCOLS,
@@ -177,7 +175,6 @@ export {
   type FailureKind,
   type ModelList,
   type Protocol,
-  type Route,
   type ServiceFailure,
   type ServiceGroup,
   type ServiceKind,

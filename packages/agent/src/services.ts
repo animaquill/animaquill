@@ -23,12 +23,6 @@ export const PROTOCOLS: readonly Protocol[] = [
   "mistral-conversations",
 ];
 
-/**
- * How the browser reaches a service: straight, or through the relay of `npx animaquill`, which is for
- * services whose answers the browser may not read (no CORS), see `reachOf`.
- */
-export type Route = "direct" | "relay";
-
 export interface ServiceKind {
   readonly id: string;
   /** What the service calls itself. Names of products are not translated. */
@@ -353,10 +347,12 @@ export const SERVICE_KINDS: readonly ServiceKind[] = [
 
 /**
  * The names of the services above, which the relay of `npx animaquill` goes to by itself. To any
- * other it goes only where people chose so for the service (`ServiceConfig.route`).
+ * other it goes only where the page says that people gave that address (`relayFetch` of the host).
  */
 export const BUILT_IN_HOSTS: ReadonlySet<string> = new Set(
-  SERVICE_KINDS.flatMap(({ baseUrl }) => (baseUrl === "" ? [] : [new URL(baseUrl).hostname])),
+  SERVICE_KINDS.flatMap(({ baseUrl, local }) =>
+    baseUrl === "" || local ? [] : [new URL(baseUrl).hostname],
+  ),
 );
 
 export const kindOf = (id: string): ServiceKind | undefined =>

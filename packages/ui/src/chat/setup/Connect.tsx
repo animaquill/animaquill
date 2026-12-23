@@ -118,13 +118,13 @@ export function Connect(props: {
   useEffect(() => {
     if (!kind.local) return;
     const gone = new AbortController();
-    void (ai.reaches ? Promise.resolve(false) : asksForThisComputer()).then((asking) => {
+    void asksForThisComputer().then((asking) => {
       if (gone.signal.aborted) return;
       setAsks(asking);
       if (!asking) start();
     });
     return () => gone.abort();
-  }, [ai, kind.local]);
+  }, [kind.local]);
   // What is wrong with a key is put right in it; what to do about it shows whole.
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {

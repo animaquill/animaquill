@@ -3397,6 +3397,7 @@
       "notApi": "地址不对",
       "local": "连不上",
       "stopped": "连不上",
+      "proxy": "连不上",
       "rate": "请求太多",
       "notFound": "找不到",
       "server": "服务出错",
@@ -4183,7 +4184,8 @@
       "notApi": "这个地址不像 AI 接口，检查一下地址。",
       "notApiV1": "这个地址不像 AI 接口，检查一下地址，一般以 /v1 结尾。",
       "local": "连不上电脑上的 {{service}}，可能没打开，也可能没放行这个网页。",
-      "stopped": "电脑上的 AnimaQuill 停了，重新运行它再试。"
+      "stopped": "电脑上的 AnimaQuill 停了，重新运行它再试。",
+      "proxy": "连不上 {{service}}。开着代理软件的话，设好 HTTPS_PROXY 再启动电脑上的 AnimaQuill。"
     },
     "detail": "服务的原话：{{message}}",
     "hold": {

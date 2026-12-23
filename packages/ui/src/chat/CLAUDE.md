@@ -41,6 +41,12 @@
 
 设置页是 `AiModelsPage.tsx`（服务列表、`ServiceDetail.tsx`、`AddService.tsx`）。测试连接（`testModel`）走和聊天一样的路，只发“只回 OK”。
 
+- 第一次配置在聊天栏里做完（`setup/`），不开设置。`AiSettingsStore.connect` 一次做完拉列表、开推荐型号、存 key；没通就什么都不存，填过的留在框里。
+- 自建服务的地址由 `completeBaseUrl` 补全协议头，多了少了 `/v1` 自己试。
+- 设置里加了没动过的服务离开就删（`dropUntouched`）：留着的话，聊天栏只会说它缺 key。缺不缺 key 只用 `lacksKey` 判断。
+- 请求走哪条路只在 `reach.ts` 的 `fetchOf` 里定：先从页面直接连（跟着用户的网络设置走），读不到才经 `npx animaquill` 的转发；预检就不过的那几家直接转发。转发只连 https 的公网域名，电脑上的 Ollama 这类只能直接连。
+- 出错的原因由 `failure.ts` 的 `reasonOf` 定，每种一句话加一个出路。要访问国外的几家先说访问国外，再说 key。加新的种类时 `chat.failed.*`、`ai.testFailed.*` 和 `FailureCard` 的按钮一起加。
+
 ## 选适配包
 
 - 逻辑在 `ChatSession.packOptions`（某个模型可选的包、推荐的、现在用的、是不是用户选的）和 `ChatSession.choosePack`（选一个，或清掉回到推荐的）。选择按模型名记在 `AiSettings.packFor`，到处是同一个。
@@ -62,7 +68,7 @@
 
 ## 适配包的界面
 
-- `ModelPacksSettings.tsx`：设置页，左边是包，右边是选中的包或安装的入口（GitHub 地址、本机文件夹、pack.json）。
+- `ModelPacksSettings.tsx`：设置页，从“AI 模型”最下面的“高级”进，左边是包，右边是选中的包或安装的入口（GitHub 地址、本机文件夹、pack.json）。
 - `model/ConversationInfo.tsx`：聊天里看和换这个对话的适配包，选项由 `model/packChoices.ts` 出。
 - `PackInstall.tsx`：`usePackInstall`，读、查、安装对话框、卸载，设置页和包的页面共用。
 - `PackDialog.tsx`：安装和更新，风险说明和守则提示在上，下面“改了什么”“介绍”两个页签。

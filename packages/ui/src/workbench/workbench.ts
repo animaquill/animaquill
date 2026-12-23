@@ -33,6 +33,7 @@ import {
 } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
+  aiRelayOf,
   memoryChatImages,
   memoryKeys,
   type ChatImageStore,
@@ -431,7 +432,10 @@ export class Workbench {
         keyFailed: () => this.notifications.push(t("ai.keyFailed")),
         headersLeftOut: () => this.notifications.push(t("ai.headersLeftOut")),
       },
-      { cache: host.caches, reach: host.reach },
+      {
+        cache: host.caches,
+        relay: typeof document === "undefined" ? undefined : aiRelayOf(document, location.origin),
+      },
     );
     this.packs = new ModelPacks(
       host.settings,

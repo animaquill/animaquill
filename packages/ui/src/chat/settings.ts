@@ -60,7 +60,7 @@ import {
   type CatalogEntry,
   type KeyStore,
   type ModelCatalog,
-  type ServiceReach,
+  type AiRelay,
   type SettingsStore,
   type WorkCache,
 } from "@animaquill/host";
@@ -194,8 +194,8 @@ export interface CatalogOptions {
   /** This device's copy of the open catalog of models. */
   readonly cache?: WorkCache | undefined;
   readonly fetch?: typeof fetch | undefined;
-  /** Another way to services than from the page, see `ServiceReach`. */
-  readonly reach?: ServiceReach | undefined;
+  /** Another way to services than from the page, where this computer has one. */
+  readonly relay?: AiRelay | undefined;
 }
 
 /** Where this device keeps its copy of the open catalog of models, see `WorkCache`. */
@@ -551,7 +551,7 @@ export class AiSettingsStore {
       id: model,
     };
     const settings: ModelValues = { ...values, ...(headers && { headers }) };
-    const send = fetchOf(this.#reach, { kind: service.kind, baseUrl });
+    const send = fetchOf(this.#relay, { kind: service.kind, baseUrl });
     return {
       service: service.kind,
       protocol: config?.api ?? protocolOf(service) ?? kind.protocol,
@@ -565,16 +565,16 @@ export class AiSettingsStore {
 
   /** Whether the editor has another way to services than from the page: it runs on this computer. */
   get reaches(): boolean {
-    return this.#reach !== undefined;
+    return this.#relay !== undefined;
   }
 
   /** Whether nothing of a service can be had here: it answers no page, and there is no other way. */
   isBlocked(service: Pick<ServiceConfig, "kind" | "baseUrl">): boolean {
-    return this.#reach === undefined && blocksBrowsers(service);
+    return this.#relay === undefined && blocksBrowsers(service);
   }
 
-  get #reach(): ServiceReach | undefined {
-    return this.#catalogOptions?.reach;
+  get #relay(): AiRelay | undefined {
+    return this.#catalogOptions?.relay;
   }
 
   serviceOf(id: string | undefined): ServiceConfig | undefined {
@@ -1591,7 +1591,7 @@ export class AiSettingsStore {
     key: string,
     signal?: AbortSignal,
   ): Promise<ModelList> {
-    const send = fetchOf(this.#reach, service);
+    const send = fetchOf(this.#relay, service);
     return listModels(service.api ?? kind.protocol, service.baseUrl, key, {
       headers: { ...service.headers },
       ...(signal && { signal }),

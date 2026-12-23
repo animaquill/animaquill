@@ -343,7 +343,6 @@ test.describe("the editor on this computer", () => {
         "导出",
         "快捷键",
         "AI 模型",
-        "模型适配包",
         "AI 聊天",
         "电脑上的 AI 工具",
         "存储和数据",
@@ -362,7 +361,7 @@ test.describe("the editor on this computer", () => {
       await service.getByTestId("ai-key").fill("sk-ant-test-local");
       await service.getByTestId("ai-key").press("Enter");
       await expect(service.getByTestId("ai-key")).toHaveValue(/ocal$/);
-      await service.getByRole("button", { name: "测试", exact: true }).click();
+      // Tested by itself, as soon as the key is there.
       await expect(service.getByTestId("ai-test")).toHaveAttribute("data-state", "ok");
       // The browser reaches it by itself: there is no other way to choose.
       await expect(service.getByRole("button", { name: /转发/ })).toHaveCount(0);

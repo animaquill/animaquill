@@ -1,5 +1,5 @@
 import { failureOf, kindOf } from "@animaquill/agent";
-import { reachBody } from "@animaquill/host";
+import { relayRefusalBody, type RelayRefusal } from "@animaquill/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
 import { failureText, firstSaid } from "./failure.ts";
@@ -73,11 +73,14 @@ describe("what people read when a service cannot be talked to", () => {
   it("tells the server on this computer being gone from the service being out of reach", async () => {
     const { t } = await createI18n();
     const minimax = { kind: "minimax", name: "MiniMax", baseUrl: kindOf("minimax")?.baseUrl ?? "" };
-    const said = (why: "stopped" | "failed") =>
-      failureText(t, failureOf(`421 ${reachBody(why)}`), minimax);
+    const said = (why: RelayRefusal) =>
+      failureText(t, failureOf(`421 ${JSON.stringify(relayRefusalBody(why, "x"))}`), minimax);
     expect(said("stopped").reason).toBe("stopped");
-    expect(said("failed").reason).toBe("network");
-    expect(said("failed").detail).not.toContain("aq-reach");
+    expect(said("unreachable").reason).toBe("network");
+    expect(said("private").advice).toBe(
+      "连不上 MiniMax。开着代理软件的话，设好 HTTPS_PROXY 再启动电脑上的 AnimaQuill。",
+    );
+    expect(said("unreachable").detail).not.toContain("aq-relay");
   });
 
   it("says each kind of failure in one sentence of its own, the service by its name", async () => {
