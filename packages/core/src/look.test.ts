@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   anyInk,
   contrastOf,
+  forgiveDim,
   isFlat,
   markMoving,
   measuredContrast,
@@ -108,6 +109,40 @@ describe("what is wrong with the text of a picture", () => {
     expect(kinds([placed("浅灰", { said: { contrast: 2.6 } })])).toEqual([]);
     expect(kinds([placed("字体", { said: { fonts: ["My Brand Sans"] } })])).toEqual(["font"]);
     expect(kinds([placed("字体", { said: { fonts: ["PingFang SC"] } })])).toEqual([]);
+  });
+});
+
+describe("text that is hard to see until its turn comes", () => {
+  const box = { x: 0, y: 0, width: 80, height: 100 };
+  const pale = [160, 199, 183, 1] as const;
+  const number = (more: Partial<PageText> = {}): PageText => ({
+    ...box,
+    text: "2",
+    name: ".number",
+    color: pale,
+    contrast: 1.3,
+    ...more,
+  });
+  const says = (now: PageText, ...others: readonly PageText[][]) =>
+    forgiveDim([now], others)[0]?.contrast;
+
+  it("is let be, whether it gets another color or comes out of the haze", () => {
+    expect(says(number(), [number({ color: [0, 128, 90, 1] })])).toBeUndefined();
+    expect(says(number({ opacity: 0.25 }), [], [number({ opacity: 1 })])).toBeUndefined();
+    const hazy = number({ color: [0, 128, 90, 0.2] });
+    expect(says(hazy, [number({ color: [0, 128, 90, 1] })])).toBeUndefined();
+  });
+
+  it("is told where it stays that way, or something else gets the color", () => {
+    expect(says(number())).toBe(1.3);
+    expect(says(number(), [number()], [number({ color: [150, 190, 175, 1] })])).toBe(1.3);
+    expect(says(number(), [number({ text: "3", color: [0, 128, 90, 1] })])).toBe(1.3);
+    // Another color that only shows on its way out.
+    expect(says(number(), [number({ color: [0, 128, 90, 1], opacity: 0.1 })])).toBe(1.3);
+  });
+
+  it("keeps what is said of a text that can be seen", () => {
+    expect(says(number({ contrast: 4 }), [number({ color: [0, 128, 90, 1] })])).toBe(4);
   });
 });
 

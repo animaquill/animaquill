@@ -421,6 +421,42 @@ export function markMoving(
   });
 }
 
+/** So much more a text stands out, in its color or how opaque it is, once its turn has come. */
+const LIT = 2;
+
+/** Whether a text is too much like what is behind it to be seen, as its picture has it. */
+const isDim = ({ contrast }: PageText): boolean => contrast !== undefined && contrast < CONTRAST;
+
+/** Whether any of the texts of a scene is hard to see, so that `forgiveDim` has something to do. */
+export const hasDim = (texts: readonly PageText[]): boolean => texts.some(isDim);
+
+/**
+ * The texts of a scene without the contrast of those that only wait for their turn, as the number
+ * of a step does, or a word that is yet to be said: at another moment they are in a color that
+ * stands out from the one they have now, or far more opaque. `others` are those other moments.
+ */
+export function forgiveDim(
+  texts: readonly PageText[],
+  others: readonly (readonly PageText[])[],
+): PageText[] {
+  const strength = (text: PageText) => (text.color?.[3] ?? 1) * (text.opacity ?? 1);
+  const isLit = (now: PageText, then: PageText) => {
+    if (!now.color || !then.color || then.name !== now.name || then.text !== now.text) return false;
+    if (strength(then) < strength(now) * 0.9) return false;
+    const [r, g, b] = now.color;
+    const [red, green, blue] = then.color;
+    return (
+      strength(then) >= strength(now) * LIT || contrastOf([r, g, b], [red, green, blue]) >= LIT
+    );
+  };
+  return texts.map((text) => {
+    if (!isDim(text) || !others.some((there) => there.some((then) => isLit(text, then))))
+      return text;
+    const { contrast: _contrast, ...rest } = text;
+    return rest;
+  });
+}
+
 /**
  * A plan with nothing but one clip, as its content is by itself: without what is before and behind
  * it, its transitions and effects, and how opaque it is, for looking at what the content does.

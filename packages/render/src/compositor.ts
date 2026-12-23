@@ -69,6 +69,8 @@ import {
   isFlat,
   layersOfIssues,
   markMoving,
+  forgiveDim,
+  hasDim,
   measuredContrast,
   pictureIssues,
   placeTexts,
@@ -1246,7 +1248,7 @@ async function textsAt(
   return found;
 }
 
-/** Of so many clips a look finds out whether text that is outside of them ever comes in. */
+/** Of so many clips a look finds out whether text outside of them, or hard to see, ever shows. */
 const MOST_OUTSIDE = 2;
 
 /**
@@ -1297,6 +1299,40 @@ async function settleOutside(
             : each,
         ),
       };
+    }
+  }
+}
+
+/** Where in a clip a look finds out whether text that is hard to see gets its turn, as shares. */
+const TURNS = [0.5, 0.75, 1] as const;
+
+/** Text that is dim only until its turn comes, as a step not taken yet, is that on purpose. */
+async function settleDim(
+  shown: RenderPlan,
+  moments: readonly { readonly seconds: number }[],
+  cells: LookedCell[],
+): Promise<void> {
+  const textsIn = (cell: LookedCell, id: string) =>
+    cell.texts.find(({ layer }) => layer === id)?.texts ?? [];
+  let settled = 0;
+  for (const { id, start, end } of shown.layers) {
+    const forgive = (others: readonly (readonly PageText[])[]) => {
+      for (const [index, cell] of cells.entries()) {
+        const texts = cell.texts.map((each) =>
+          each.layer === id ? { ...each, texts: forgiveDim(each.texts, others) } : each,
+        );
+        cells[index] = { ...cell, texts };
+      }
+      return cells.some((cell) => hasDim(textsIn(cell, id)));
+    };
+    if (!cells.some((cell) => hasDim(textsIn(cell, id)))) continue;
+    if (!forgive(cells.map((cell) => textsIn(cell, id))) || settled >= MOST_OUTSIDE) continue;
+    settled += 1;
+    for (const share of TURNS) {
+      const at = Math.min(start + (end - start) * share, end - TIME_TOLERANCE * 2);
+      if (moments.some(({ seconds }) => Math.abs(seconds - at) <= LATER / 2)) continue;
+      const there = (await textsAt(shown, at, [id])).get(id);
+      if (there && !forgive([there])) break;
     }
   }
 }
@@ -1396,6 +1432,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
     }
     if (check) {
       await settleOutside(shown, data.cells, cells);
+      await settleDim(shown, data.cells, cells);
       await lookAgain(shown, data.cells, cells, check);
     }
     cell = 0;
