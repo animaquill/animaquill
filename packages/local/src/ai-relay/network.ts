@@ -86,7 +86,12 @@ export function interfaceNetworks(): Networks {
   return networks;
 }
 
-/** Where proxy programs that take over the network make up an address for every name (fake-ip). */
+/**
+ * Where proxy programs that take over the network make up an address for every name (fake-ip). A
+ * service the editor knows is reached there: its name is one of a fixed list, TLS checks its
+ * certificate, and the proxy program takes the connection to where the name really is. An address
+ * people gave is not, as nothing says what is behind it.
+ */
 const MADE_UP = new Networks(["198.18.0.0/15"]);
 
 /** The addresses a name has, as they may be connected to, IPv4 first; refused where one may not. */
@@ -96,7 +101,10 @@ export async function checkedAddresses(
   own: () => Networks,
 ): Promise<readonly PublicAddress[]> {
   const inside = own();
-  const checked = (await network.resolve(hostname)).map((text) => {
+  const known = BUILT_IN_HOSTS.has(hostname);
+  const checked = (await network.resolve(hostname)).map((text): PublicAddress => {
+    // Also where the proxy program made a network of its own there, which this computer is on.
+    if (known && MADE_UP.has(text)) return { address: text, family: 4 };
     const address = publicAddress(text, inside);
     if (!address)
       throw new RelayRefused(

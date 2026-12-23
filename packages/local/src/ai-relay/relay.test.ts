@@ -33,6 +33,8 @@ const PORT = 7651;
 const SITES = localSites(PORT);
 const SERVICE_ADDRESS = "93.184.215.14";
 const SILENT_ADDRESS = "93.184.215.15";
+/** What a proxy program on this computer makes up for the service, and takes there. */
+const MADE_UP_ADDRESS = "198.18.0.7";
 const KEY = "sk-test-0123456789abcdefTHEKEY";
 const MOONSHOT = "/ai-relay/https/api.moonshot.cn/v1/chat/completions";
 const at = (name: string) => `/ai-relay/https/${name}/v1/chat/completions`;
@@ -56,7 +58,11 @@ const network = (): RelayNetwork => ({
   },
   port: provider.port,
   reroute: (address) =>
-    address === SERVICE_ADDRESS ? "127.0.0.2" : address === SILENT_ADDRESS ? "127.0.0.4" : address,
+    address === SERVICE_ADDRESS || address === MADE_UP_ADDRESS
+      ? "127.0.0.2"
+      : address === SILENT_ADDRESS
+        ? "127.0.0.4"
+        : address,
   ca: certificates.ca,
 });
 
@@ -334,6 +340,19 @@ describe("the relay of `npx animaquill`", () => {
     expect(provider.seen).toHaveLength(1);
   });
 
+  test("goes to a service the editor knows where a proxy program made up its address", async () => {
+    // The program has a network of its own there, which this computer is on.
+    const own = () => new Networks(["198.18.0.0/16"]);
+    const port = await relay({ own });
+    names.set("api.moonshot.cn", [MADE_UP_ADDRESS]);
+    expect((await send(port).done).status).toBe(200);
+    expect(provider.seen).toHaveLength(1);
+    // Only there: nowhere else inside, also next to such an address.
+    const other = await relay({ own });
+    names.set("api.moonshot.cn", [MADE_UP_ADDRESS, "192.168.1.1"]);
+    expect(whyOf(await send(other).done)).toBe("private");
+  });
+
   test("goes to no name that points at this computer or its network", async () => {
     const port = await relay({ own: () => new Networks(["100.200.0.0/16"]) });
     const answers: Record<string, string[]> = {
@@ -342,7 +361,7 @@ describe("the relay of `npx animaquill`", () => {
       router: ["192.168.1.1"],
       metadata: ["169.254.169.254"],
       zero: ["0.0.0.0"],
-      proxy: ["198.18.0.7"],
+      proxy: [MADE_UP_ADDRESS],
       v6: ["::1"],
       mapped: ["::ffff:127.0.0.3"],
       nat64: ["64:ff9b::7f00:3"],
@@ -358,7 +377,7 @@ describe("the relay of `npx animaquill`", () => {
       // What a proxy program made up says what to do about it; nothing else does.
       expect(got.body.includes("HTTPS_PROXY"), name).toBe(name === "proxy");
     }
-    // A service the editor knows neither, wherever its name was made to point.
+    // A service the editor knows neither, wherever else its name was made to point.
     names.set("api.moonshot.cn", ["127.0.0.3"]);
     expect(whyOf(await send(port).done)).toBe("private");
     expect(whyOf(await send(port, { path: at("nowhere.llm.test"), headers: OWN }).done)).toBe(
