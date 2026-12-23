@@ -20,8 +20,8 @@ export type Sample = Omit<TextAddParams, "timeline" | "start" | "id" | "track">;
 
 interface Tools {
   readonly painter: import("@animaquill/render/text-painter").TextPainter;
-  /** Which fonts are there: the layout asks for them by layer. */
-  readonly load: (fonts: readonly PlannedFont[]) => void;
+  /** Gets fonts, and says whether they are there: without one, the words show in another. */
+  readonly load: (fonts: readonly PlannedFont[]) => boolean;
 }
 
 interface Made {
@@ -110,13 +110,18 @@ export class TextSamples {
         const bytes = Uint8Array.from(atob(packed), (char) => char.charCodeAt(0));
         return new Blob([bytes]);
       };
-      const asked = new Set<string>();
+      /** By family: whether it is over with, also where it did not work. */
+      const asked = new Map<string, boolean>();
       const load = (all: readonly PlannedFont[]) => {
         for (const font of all) {
           if (fonts.isReady(font) || asked.has(font.family)) continue;
-          asked.add(font.family);
-          void fonts.load(font, fileOf).then(() => this.#changed());
+          asked.set(font.family, false);
+          void fonts.load(font, fileOf).finally(() => {
+            asked.set(font.family, true);
+            this.#changed();
+          });
         }
+        return all.every((font) => fonts.isReady(font) || asked.get(font.family) === true);
       };
       this.#tools = { painter: new TextPainter(fonts), load };
       this.#changed();
@@ -179,7 +184,7 @@ export class TextSamples {
     const { layer, enter, exit } = made;
     const { painter, load } = this.#tools;
     if (layer.source.kind !== "text") return false;
-    load(layer.source.fonts);
+    if (!load(layer.source.fonts)) return "later";
     const laid = painter.layoutOf(layer);
     if (!laid) return "later";
 

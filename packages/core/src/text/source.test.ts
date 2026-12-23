@@ -180,10 +180,11 @@ describe("the fonts of a text", () => {
   it("come from the project first, and a font that comes later makes a new layer", () => {
     const { run, add, layer, source, style } = setup();
     add("one", "0");
-    style(byTrack, "text.font", "我的字体");
-    expect(files(source("one"))[0]).toEqual(["我的字体", []]);
+    style(byTrack, "text.font", "得意黑");
+    const smiley = builtInFont("得意黑") as CatalogFont;
+    expect(files(source("one"))[0]).toEqual(["得意黑", [smiley.hash]]);
     const before = layer("one");
-    const font = { family: "我的字体", weight: [400, 700], style: "normal" };
+    const font = { family: "得意黑", weight: [400, 700], style: "normal" };
     const asset = { ...fontAsset(DEFAULT_FONT), path: "assets/mine.ttf", hash: "sha256-m", font };
     run("asset.add", { id: "mine", asset });
     expect(layer("one")).not.toBe(before);
