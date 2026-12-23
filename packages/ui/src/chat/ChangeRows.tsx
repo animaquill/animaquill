@@ -8,7 +8,7 @@ import {
   type ProjectState,
 } from "@animaquill/core";
 import { ChevronRight, ExternalLink, LocateFixed, Redo2, Undo2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
@@ -16,7 +16,7 @@ import { IconButton } from "../parts/Button.tsx";
 import { Tip } from "../parts/Tip.tsx";
 import type { Workbench } from "../workbench/workbench.ts";
 import { changeLine, fieldWords, rowWords, type FieldWords, type RowWords } from "./change-line.ts";
-import { refOf, type ChangeRow, type FieldRow, type Place } from "./change-rows.ts";
+import { isBehind, refOf, type ChangeRow, type FieldRow, type Place } from "./change-rows.ts";
 import type { ValueWords } from "./change-value.ts";
 import { ChangeDetailView, KeysChart, useDetails, type Detail } from "./ChangeDetailView.tsx";
 import { changeName } from "./objectName.ts";
@@ -157,7 +157,8 @@ function Row({
     (place?.state === "partly" && goesOut > 0 && words.fields.length === 0
       ? t("chat.card.partly", { count: goesOut })
       : undefined);
-  const name = [out ? t("chat.card.out", { line: sentence, ...asText }) : sentence, note]
+  const behind = row.fields.some(isBehind) ? t("chat.card.stepBack") : undefined;
+  const name = [out ? t("chat.card.out", { line: sentence, ...asText }) : sentence, note ?? behind]
     .filter(Boolean)
     .join("，");
   const at = pathOfObject(refOf(change));
@@ -217,11 +218,11 @@ function Row({
             {head}
           </span>
         )}
-        <span className={styles.acts}>
+        <span className={styles.acts} data-pending={pending || undefined}>
           {change.change !== "removed" && change.kind !== "project" && (
             <IconButton
               size="small"
-              className={styles.act}
+              className={`${styles.act} ${styles.go}`}
               label={there ? goName : t("chat.summary.gone")}
               aria-label={`${goName}：${words.object}`}
               aria-disabled={!there || undefined}
@@ -237,7 +238,15 @@ function Row({
               )}
             </IconButton>
           )}
-          {!pending && <TakeBack origin={origin} place={place} line={sentence} usage={usage} />}
+          {!pending && (
+            <TakeBack
+              origin={origin}
+              place={place}
+              line={sentence}
+              usage={usage}
+              last={row.fields.length === 1 ? lastOf(t, row, row.fields[0], state) : undefined}
+            />
+          )}
         </span>
       </div>
       {listed.length > 0 && (
@@ -288,6 +297,29 @@ const fieldNameOf = (
   state: ProjectState | undefined,
 ) => fieldWords(t, field, { change, state }).name;
 
+/** What the write of a field that went made of it, where an earlier one of the task is there. */
+interface Last {
+  /** In a few words: "改成 -200". */
+  readonly value: string;
+  /** The row as a sentence, once that comes again. */
+  readonly line: string;
+}
+
+function lastOf(
+  t: TFunction,
+  { change }: ChangeRow,
+  field: FieldRow | undefined,
+  state: ProjectState | undefined,
+): Last | undefined {
+  if (field?.last === undefined) return undefined;
+  const again = { ...field, after: field.last };
+  const { after } = fieldWords(t, again, { change, state });
+  return {
+    value: after ? t("chat.card.stepAgain", { value: after.text, ...asText }) : "",
+    line: changeLine(t, { ...change, fields: [again] }, state),
+  };
+}
+
 /** One field of a row, with its own way back: the rest of what AI did to the object stays. */
 function Field({
   origin,
@@ -313,7 +345,8 @@ function Field({
   const line = changeLine(t, { ...row.change, fields: [field] }, state, pending);
   const out = field.place?.state === "out";
   const stuck = stuckText(t, workbench, origin, field.place);
-  const said = [out ? t("chat.card.out", { line, ...asText }) : line, stuck]
+  const behind = isBehind(field) ? t("chat.card.stepBack") : undefined;
+  const said = [out ? t("chat.card.out", { line, ...asText }) : line, stuck ?? behind]
     .filter(Boolean)
     .join("，");
   return (
@@ -333,8 +366,15 @@ function Field({
             <Note text={stuck} stuck={field.place?.stuck} />
           )}
         </span>
-        <span className={styles.acts}>
-          {!pending && !isOnly && <TakeBack origin={origin} place={field.place} line={line} />}
+        <span className={styles.acts} data-pending={pending || undefined}>
+          {!pending && !isOnly && (
+            <TakeBack
+              origin={origin}
+              place={field.place}
+              line={line}
+              last={lastOf(t, row, field, state)}
+            />
+          )}
         </span>
       </div>
       {children}
@@ -411,39 +451,65 @@ function stuckText(
     : t("chat.card.stuck.chat", { title: by.title, ...asText });
 }
 
-/** Takes back a row or a field of it, or does it again: the same button, which keeps the focus. */
+/**
+ * Takes back a row or a field of it, or does it again: the same button, which keeps the focus. Where
+ * some of it went and some did not, there is a second one, always in sight, that brings that again.
+ */
 function TakeBack({
   origin,
   place,
   line,
   usage = "",
+  last,
 }: {
   readonly origin: Origin;
   readonly place: Place | undefined;
   readonly line: string;
   readonly usage?: string;
+  /** What bringing again what went comes to. */
+  readonly last?: Last | undefined;
 }) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
-  const direction = place?.can;
-  if (!place || !direction) return null;
-  const isRedo = direction === "redo";
+  const main = useRef<HTMLButtonElement>(null);
+  const can = place?.can;
+  if (!place || !can) return null;
+  const go = (direction: "undo" | "redo") =>
+    void workbench.takeBackPart(origin, place.paths, direction);
+  const nameOf = (direction: "undo" | "redo", said: string, more: string) => ({
+    label: t(direction === "redo" ? "chat.card.redoRow" : "chat.card.undoRow"),
+    usage: more,
+    "aria-label": t(direction === "redo" ? "chat.card.redoRowOf" : "chat.card.undoRowOf", {
+      line: said,
+      ...asText,
+    }),
+    "data-testid": direction === "redo" ? "chat-change-redo" : "chat-change-undo",
+  });
   return (
-    <IconButton
-      size="small"
-      className={styles.act}
-      label={t(isRedo ? "chat.card.redoRow" : "chat.card.undoRow")}
-      usage={usage}
-      aria-label={[
-        t(isRedo ? "chat.card.redoRowOf" : "chat.card.undoRowOf", { line, ...asText }),
-        usage,
-      ]
-        .filter(Boolean)
-        .join("，")}
-      data-testid={isRedo ? "chat-change-redo" : "chat-change-undo"}
-      onClick={() => void workbench.takeBackPart(origin, place.paths, direction)}
-    >
-      {isRedo ? <Redo2 size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />}
-    </IconButton>
+    <>
+      {place.again && (
+        <IconButton
+          {...nameOf("redo", last?.line ?? line, last?.value ?? "")}
+          size="small"
+          className={`${styles.act} ${styles.again}`}
+          onClick={() => {
+            // This one goes with what it does.
+            main.current?.focus({ preventScroll: true });
+            go("redo");
+          }}
+        >
+          <Redo2 size={13} aria-hidden />
+        </IconButton>
+      )}
+      <IconButton
+        {...nameOf(can, usage === "" ? line : `${line}，${usage}`, usage)}
+        ref={main}
+        size="small"
+        className={`${styles.act} ${styles.back}`}
+        onClick={() => go(can)}
+      >
+        {can === "redo" ? <Redo2 size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />}
+      </IconButton>
+    </>
   );
 }

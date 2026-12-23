@@ -10,7 +10,7 @@ import { describeChanges } from "@animaquill/tools";
 import type { ChatEntry } from "@animaquill/agent";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "../../../schema/scripts/fixture.ts";
-import { directionOf, rowsOf, tallyOf, type ChangeRow } from "./change-rows.ts";
+import { directionOf, rowsOf, tallyOf, withNow, type ChangeRow } from "./change-rows.ts";
 import { placesOf, summaryOf } from "./summary.ts";
 
 /** The rows of the card of a task: one for each thing, where it is now, and one way to count them. */
@@ -53,7 +53,7 @@ const setProperty = (clip: string, path: string, value: unknown): CommandCall =>
 });
 
 const rows = (store: ProjectStore, entries: ChatEntry[]) =>
-  rowsOf(summaryOf(entries).changes, store.partsOf(AI));
+  rowsOf(summaryOf(entries).changes, store.partsOf(AI), store.getState());
 
 const statesOf = (list: readonly ChangeRow[]) =>
   Object.fromEntries(
@@ -128,6 +128,64 @@ describe("what a task changed, as rows", () => {
     expect(tallyOf(all)).toEqual({ count: 2, undone: false });
   });
 
+  it("says that only the later of two writes of a place went, with what is there now", () => {
+    const store = open();
+    const entries = [-100, -200].flatMap((y) =>
+      run(store, [setProperty("clip_title", "transform.y", y)]),
+    );
+    expect(store.undoLatest([AI]).ok).toBe(true);
+    const [row] = rows(store, entries);
+    expect(row?.place).toMatchObject({ state: "partly", can: "undo", again: true });
+    expect(row?.fields[0]?.place).toMatchObject({ state: "partly", can: "undo", again: true });
+    const [now] = withNow(row ? [row] : [], () => "-100");
+    expect(now?.fields[0]).toMatchObject({ after: "-100", last: "-200" });
+    expect(now?.change.fields[0]).toEqual({ ...row?.change.fields[0], after: "-100" });
+    expect(tallyOf(now ? [now] : [])).toEqual({ count: 1, undone: false });
+
+    // Each of the ways leads to one end of it.
+    const paths = row?.place?.paths ?? [];
+    expect(store.redoOriginPart(AI, paths).ok).toBe(true);
+    expect(statesOf(rows(store, entries))).toEqual({ clip_title: ["in", "undo"] });
+    expect(store.undoLatest([AI]).ok).toBe(true);
+    expect(store.undoOriginPart(AI, paths).ok).toBe(true);
+    expect(statesOf(rows(store, entries))).toEqual({ clip_title: ["out", "redo"] });
+  });
+
+  it("lets a track go with the clips AI put on it, and not with one of people", () => {
+    const store = open();
+    const clip = (id: string, start: string): CommandCall => ({
+      type: "clip.add",
+      params: {
+        timeline: "main",
+        track: "new",
+        id,
+        start,
+        duration: "1",
+        source: { kind: "color", color: "#ff0000" },
+      },
+    });
+    const before = store.getState().timelines["main"];
+    const entries = run(store, [
+      { type: "track.add", params: { timeline: "main", id: "new", kind: "video" } },
+      clip("one", "0"),
+      clip("two", "1"),
+    ]);
+    const all = rows(store, entries);
+    const track = all.find(({ change }) => change.id === "new");
+    expect(track?.place).toMatchObject({ state: "in", can: "undo" });
+    const named = all.filter(({ key }) => track?.along.includes(key));
+    expect(named.map(({ change }) => change.id).toSorted()).toEqual(["one", "two"]);
+
+    run(store, [clip("mine", "3")], USER);
+    expect(statesOf(rows(store, entries))["new"]).toEqual(["in", "inUse"]);
+    store.undo();
+    const again = rows(store, entries).find(({ change }) => change.id === "new");
+    expect(store.undoOriginPart(AI, again?.place?.paths ?? []).ok).toBe(true);
+    expect(store.getState().timelines["main"]?.tracks).toEqual(before?.tracks);
+    expect(store.getState().timelines["main"]?.clips).toEqual(before?.clips);
+    expect(directionOf(rows(store, entries))).toBe("redo");
+  });
+
   it("takes a cut as one, whatever it is cut into, and leaves out the fields a cut changes", () => {
     const store = open();
     const { start, duration } = store.getState().timelines["main"]!.clips["clip_title"]!;
@@ -150,6 +208,29 @@ describe("what a task changed, as rows", () => {
       undefined,
       duration,
     ]);
+  });
+
+  it("does not count a note that only went along with its clip, which goes back with the cut", () => {
+    const store = open();
+    const { start, duration } = store.getState().timelines["main"]!.clips["clip_title"]!;
+    const at = String(Number(start) + Number(duration) * 0.1);
+    const note = store.getState().notes?.["note_3"];
+    const cut = { timeline: "main", clip: "clip_title", at, piece: "b" };
+    const entries = run(store, [{ type: "clip.split", params: cut }]);
+    // The note is on the piece now, and the tools say so to AI.
+    expect(store.getState().notes?.["note_3"]).not.toEqual(note);
+    expect(summaryOf(entries).changes.map(({ id }) => id)).toContain("note_3");
+    const all = rows(store, entries);
+    expect(all.map(({ change }) => change.id)).toEqual(["clip_title"]);
+    expect(store.undoOriginPart(AI, all[0]?.place?.paths ?? []).ok).toBe(true);
+    expect(store.getState().notes?.["note_3"]).toEqual(note);
+  });
+
+  it("counts a note that AI answered, without which task that was", () => {
+    const store = open();
+    const params = { note: "note_3", reply: "好了" };
+    const [row] = rows(store, run(store, [{ type: "note.answer", params }]));
+    expect(row?.fields.map(({ path }) => path).toSorted()).toEqual(["reply", "status"]);
   });
 
   it("does not count a section that only got longer for a clip", () => {

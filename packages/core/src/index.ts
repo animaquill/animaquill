@@ -464,6 +464,7 @@ export {
 } from "./store.ts";
 export { emptiedTracks, keepsEmptyTrack, type Tidying, type TrackOf } from "./tidy-tracks.ts";
 export type { PartSelection, UndoPart } from "./undo-parts.ts";
+export { pointingAt, type PointingAt } from "./references.ts";
 export type { Separable } from "./undo-units.ts";
 export { UNDO_FORMAT, isUndoRecord, type UndoRecord } from "./undo-record.ts";
 export type { Path } from "./structure.ts";

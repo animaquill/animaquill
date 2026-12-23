@@ -30,7 +30,9 @@
     "ai": "AI",
     "aiSteps": "{{who}} 的「{{what}}」等 {{count}} 步",
     "aiPlaces": "{{who}} 的「{{what}}」等 {{count}} 处",
-    "aiSome": "{{who}} 的改动"
+    "aiSome": "{{who}} 的改动",
+    "backOne": "撤掉 {{who}} 改的「{{what}}」",
+    "backSome": "撤掉 {{who}} 改的 {{count}} 处"
   },
   "project": {
     "new": "新建项目",
@@ -4006,6 +4008,8 @@
       "along": "连同{{list}}一起",
       "out": "已撤销：{{line}}",
       "partly": "撤了 {{count}} 处",
+      "stepBack": "后一步撤掉了",
+      "stepAgain": "改成 {{value}}",
       "whyNot": {
         "changed": "这一轮改的地方后来都被改过了",
         "inUse": "这一轮改的地方还被别的内容用着",
@@ -4197,7 +4201,17 @@
       "to": "后一段",
       "path": "文件",
       "info": "素材信息",
+      "text": "文字",
+      "status": "状态",
+      "reply": "回复",
+      "targets": "指着的片段",
+      "marks": "圈出的地方",
       "other": "别的设置"
+    },
+    "noteStatus": {
+      "pending": "待处理",
+      "review": "等你看",
+      "done": "完成"
     },
     "question": {
       "title": "AI 想问你"
@@ -4647,6 +4661,8 @@
       "order": "先后",
       "keys": "关键帧",
       "between": "其间{{who}}也改过",
+      "added": "新加了",
+      "removed": "删了",
       "undo": "撤销了自己的",
       "redo": "恢复了自己的",
       "undoAi": "撤销了 AI 改的",

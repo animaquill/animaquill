@@ -1,6 +1,14 @@
 import type { ChatEntry } from "@animaquill/agent";
 import { describe, expect, it } from "vitest";
-import { checkWords, clipsOf, othersOfTurn, problemsOfTurn, summaryOf, placesOf, saidOf } from "./summary.ts";
+import {
+  checkWords,
+  clipsOf,
+  othersOfTurn,
+  problemsOfTurn,
+  summaryOf,
+  placesOf,
+  saidOf,
+} from "./summary.ts";
 
 let calls = 0;
 const edit = (data: Record<string, unknown>, name = "aq_edit", ok = true): ChatEntry => ({

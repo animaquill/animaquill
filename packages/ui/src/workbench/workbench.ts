@@ -1,4 +1,35 @@
-import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path } from "@animaquill/core";
+import {
+  clipOffset,
+  clipStart,
+  entryOf,
+  INSTRUCTIONS_FILE,
+  INSTRUCTIONS_START,
+  ProjectStore,
+  aiTask,
+  buildRenderPlan,
+  clipEnd,
+  sceneSourceOf,
+  startingFiles,
+  withId,
+  type ClipState,
+  type ObjectRef,
+  type OperationCall,
+  type Origin,
+  type ProjectState,
+  type UndoResult,
+  placeOfNote,
+  madeSoundsOf,
+  revisionOfFiles,
+  soundFilesOf,
+  type ProblemSet,
+  type ProjectProblem,
+  usesOf,
+  objectKey,
+  objectOfPath,
+  type LatestChange,
+  type Path,
+  isFileBatch,
+} from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
   memoryChatImages,
@@ -122,7 +153,7 @@ import { ProjectSession, projectKeyOf } from "./session.ts";
 import { SETTINGS_GROUPS, SettingsNav, type SettingsPlace } from "./settings-nav.ts";
 import { SwitchSetting } from "./switch-setting.ts";
 import { ToolActivity, toolName } from "./tool-activity.ts";
-import { UndoKeeper, type UndoAbout } from "./undo-keeper.ts";
+import { UndoKeeper, type UndoAbout, type UndoState } from "./undo-keeper.ts";
 import { keptByOf, tellTakenBack, type KeptBy } from "./undo-text.ts";
 import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
@@ -145,7 +176,9 @@ import { LibraryState, placeOfResource } from "../resources/library-state.ts";
 import { operationText } from "../app/operation-text.ts";
 import { changeLine } from "../chat/change-line.ts";
 import { AiChanges } from "./ai-changes.ts";
-import { LatestSteps, type AiStep } from "./latest.ts";
+import { LatestSteps, type AiStep, type BackChange } from "./latest.ts";
+import { directionOf, type ChangeRow } from "../chat/change-rows.ts";
+import { changeName } from "../chat/objectName.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -904,6 +937,13 @@ export class Workbench {
       session: this.session,
       trials: this.trials,
       takeBack: (origins, direction) => this.undo.takeBackLatest(origins, direction),
+      again: (origin) => this.undo.takeBack(origin, "redo"),
+      followed: (origin) => {
+        this.#followUndo(origin);
+        // What it said was taken back is not so any more, or not by what it would do again.
+        const notice = this.#undoNotices.get(origin);
+        if (notice !== undefined) this.notifications.dismiss(notice);
+      },
       toldOwn: (result) => this.tellUndo(result),
       toldAi: (step) => this.#tellAiStep(step),
     });
@@ -3656,7 +3696,9 @@ export class Workbench {
         await this.latest.go("undo");
         const after = this.latest.next("undo");
         const isStuck =
-          before.kind === "ai" && after?.kind === "ai" && after.change.step === before.change.step;
+          before.kind !== "trial" &&
+          after?.kind === before.kind &&
+          after.change.step === before.change.step;
         if (this.session.store !== store || isStuck) break;
         continue;
       }
@@ -3702,7 +3744,9 @@ export class Workbench {
       if (folder) return folder;
     }
     const isRest = this.changes.rowsOf(origin).some(({ place }) => place && place.state !== "in");
-    const result = await this.undo.takeBack(origin, direction);
+    const result = isFileBatch(origin)
+      ? await this.undo.takeBack(origin, direction)
+      : await this.latest.acting(origin, direction, () => this.undo.takeBackAll(origin, direction));
     if (!result) return undefined;
     this.#followUndo(origin);
     if (!result.ok) {
@@ -3726,10 +3770,23 @@ export class Workbench {
     which: readonly Path[],
     direction: "undo" | "redo",
   ): Promise<void> {
-    const result = await this.undo.takeBackPart(origin, which, direction);
+    const result = await this.latest.acting(origin, direction, () =>
+      this.undo.takeBackPart(origin, which, direction),
+    );
     if (!result) return;
     this.#followUndo(origin);
     if (!result.ok) this.tellUndo(result);
+  }
+
+  /**
+   * What the button for all of an AI task or a batch does now, on its card and in the list of what
+   * happened: it takes back as long as any of its places can go, which its rows know best.
+   */
+  undoStateOf(origin: Origin, rows?: readonly ChangeRow[]): UndoState {
+    const state = this.undo.stateOf(origin);
+    if (isFileBatch(origin) || (state.direction === "undo" && !state.whyNot)) return state;
+    const direction = directionOf(rows ?? this.changes.rowsOf(origin));
+    return direction ? { direction } : state;
   }
 
   /** The marks, notices and numbers of a task follow what was taken back of it, or came again. */
@@ -3774,12 +3831,27 @@ export class Workbench {
     });
   }
 
+  /** What people took back of AI's work is called: "撤掉 AI 改的「Logo」". */
+  #backStepText({ origin, paths }: BackChange): string {
+    const { t } = this;
+    const [first, ...others] = this.changes.rowsAt(origin, paths);
+    const row = this.changes.rowsOf(origin).find(({ key }) => key === first);
+    const batch = this.tools.batchOf(origin);
+    const who = batch ? toolName(t, batch.client) : t("edit.ai");
+    const what = row && changeName(t, row.change, this.session.store?.getState());
+    if (what === undefined || others.length > 0) {
+      return t("edit.backSome", { who, count: Math.max(others.length + 1, 1) });
+    }
+    return t("edit.backOne", { who, what, interpolation: { escapeValue: false } });
+  }
+
   /** What undo or redo is about now, for the menu, the buttons and the command palette. */
   #nextStepText(direction: "undo" | "redo"): string | undefined {
     const next = this.latest.next(direction);
     if (!next) return undefined;
     if (next.kind === "trial") return this.t("edit.trial");
     if (next.kind === "ai") return this.#aiStepText(next.change, direction);
+    if (next.kind === "back") return this.#backStepText(next.change);
     const operation = this.operations.ofStep(next.change.step);
     return operation && operationText(this.t, operation);
   }
@@ -3900,7 +3972,7 @@ export class Workbench {
       run: () => void this.latest.go("undo"),
       keys: ["mod+z"],
       menu: { name: "edit", group: "history" },
-      enabled: () => this.latest.next("undo") !== undefined,
+      enabled: () => this.latest.can("undo"),
     });
     this.actions.register({
       id: "edit.redo",
@@ -3909,7 +3981,7 @@ export class Workbench {
       run: () => void this.latest.go("redo"),
       keys: ["mod+shift+z", "mod+y"],
       menu: { name: "edit", group: "history" },
-      enabled: () => this.latest.next("redo") !== undefined,
+      enabled: () => this.latest.can("redo"),
     });
     this.actions.register({
       id: "trial.compare",

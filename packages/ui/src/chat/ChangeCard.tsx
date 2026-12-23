@@ -60,7 +60,7 @@ export function ChangeCard({
     : results.filter(
         (result) => result.ok && !result.name.startsWith("aq_") && !OLD_READ_TOOLS.has(result.name),
       ).length;
-  const state = running ? undefined : workbench.undo.stateOf(aiTask(task));
+  const state = running ? undefined : workbench.undoStateOf(origin, rows);
   const undo = state?.direction;
   const whyNot = state?.whyNot;
   const others = othersOfTurn(entries);

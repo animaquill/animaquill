@@ -6,8 +6,10 @@ import {
   type Origin,
   type PartSelection,
   type PartUndoResult,
+  type Path,
   type ProjectStore,
   type UndoObstacle,
+  type UndoPart,
   type UndoResult,
 } from "@animaquill/core";
 import type { UndoGone, UndoStore, UndoToSave, UndoUsage } from "@animaquill/host";
@@ -96,6 +98,43 @@ export function planKey(plan: ManyUndoResult): string {
         : [origin, result.error.code, result.error.conflicts ?? [], result.error.obstacle ?? null],
     ),
   );
+}
+
+/** The places of what an origin did that is in the project, and could go; or that went. */
+const pathsOf = (store: ProjectStore, origin: Origin, state: UndoPart["state"]): readonly Path[] =>
+  store
+    .partsOf(origin)
+    .filter(
+      (part) => part.state === state && !part.follows && (state === "undone" || !part.blocked),
+    )
+    .flatMap(({ paths }) => paths);
+
+function undoAll(store: ProjectStore, origin: Origin): UndoResult {
+  const isRest = !store.canUndoOrigin(origin);
+  const first = isRest ? undefined : store.undoOrigin(origin);
+  if (first?.ok === false && !first.error.obstacle) return first;
+  // What stayed when the rest went is out of reach of that, and may be free by now.
+  const paths = pathsOf(store, origin, "done");
+  const rest = paths.length > 0 ? store.undoOriginPart(origin, paths) : undefined;
+  if (!rest?.ok) return first ?? rest ?? store.undoOrigin(origin);
+  if (!first?.ok) return rest;
+  const went = new Set(rest.patches.map(({ path }) => path.join("\n")));
+  const kept = first.kept.filter((path) => !went.has(path.join("\n")));
+  const { obstacle, ...whole } = first;
+  return {
+    ...whole,
+    revision: rest.revision,
+    patches: [...first.patches, ...rest.patches],
+    kept,
+    ...(kept.length > 0 && obstacle && { obstacle }),
+  };
+}
+
+function redoAll(store: ProjectStore, origin: Origin): UndoResult {
+  const paths = pathsOf(store, origin, "undone");
+  const result = paths.length > 0 ? store.redoOriginPart(origin, paths) : undefined;
+  // Bit by bit where nothing can come as a whole thing.
+  return result?.ok || (result && !store.canRedoOrigin(origin)) ? result : store.redoOrigin(origin);
 }
 
 const kindOf = (origin: Origin): UndoAbout["kind"] => (isFileBatch(origin) ? "folder" : "ai");
@@ -419,6 +458,17 @@ export class UndoKeeper {
     return this.#inTurn(
       () => origin,
       (store) => (direction === "undo" ? store.undoOrigin(origin) : store.redoOrigin(origin)),
+    );
+  }
+
+  /**
+   * The same for all that can go of an AI task by now, or come again: also what stayed at first
+   * because it had been changed since, and what went bit by bit.
+   */
+  takeBackAll(origin: Origin, direction: "undo" | "redo"): Promise<UndoResult | undefined> {
+    return this.#inTurn(
+      () => origin,
+      (store) => (direction === "undo" ? undoAll(store, origin) : redoAll(store, origin)),
     );
   }
 

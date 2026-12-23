@@ -79,14 +79,13 @@ const set = (clip: string, path: string, value: unknown) => ({
   edits: [{ owner: { clip }, path, op: "set", value }],
 });
 
-/** AI answers each message with one batch of these, after it read the clips. */
-async function aiEdits(
-  page: Page,
-  tasks: readonly { readonly summary: string; readonly operations: readonly object[] }[],
-) {
-  const answers = tasks.flatMap(({ summary, operations }) => [
+type Batch = { readonly summary: string; readonly operations: readonly object[] };
+
+/** AI answers each message with one batch of these, or several, after it read the clips. */
+async function aiEdits(page: Page, tasks: readonly (Batch | readonly Batch[])[]) {
+  const answers = tasks.flatMap((task) => [
     anthropicCalls([{ name: "aq_object_read", input: { ids: ["title", "logo", "photo"] } }]),
-    anthropicCalls([{ name: "aq_edit", input: { summary, operations } }]),
+    ...[task].flat().map((input) => anthropicCalls([{ name: "aq_edit", input }])),
     anthropicSays("改好了。"),
   ]);
   let round = 0;
@@ -319,4 +318,213 @@ test("the list of what happened opens a task to its places, which go back there 
   await expect.poll(() => clips(page)).toEqual({ ...BEFORE, title: [-200, 600] });
   await expect(list.getByRole("listitem").first()).toContainText("改了 1 处");
   await expect(card(page)).toContainText("改了 1 处");
+});
+
+const HEAD = { undo: "撤销这一轮", redo: "重做这一轮" };
+const undoButton = (page: Page) => page.getByRole("button", { name: "撤销", exact: true });
+
+test("two batches at one place: the card says what is there after each step, and does all again", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await addClips(page);
+  await aiEdits(page, [
+    [
+      { summary: "标题上移", operations: [set("title", "transform.y", -100)] },
+      {
+        summary: "再高一点，Logo 变宽",
+        operations: [set("title", "transform.y", -200), set("logo", "transform.width", 900)],
+      },
+    ],
+  ]);
+  await send(page, "标题高一点");
+  const value = row(page, "标题").getByTestId("chat-change-value");
+  await expect(value).toHaveText("0-200");
+
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual({ ...BEFORE, title: [-100, 600] });
+  await expect(value).toHaveText("0-100");
+  await expect(row(page, "标题")).toHaveAttribute("data-state", "partly");
+  await expect(card(page)).toContainText("改了 1 处");
+  await expect(act(row(page, "标题"), /^撤销这一处：.*从 0 改成 -100$/)).toHaveCount(1);
+  const again = act(row(page, "标题"), "做回来：把片段「标题」的位置 Y 从 0 改成 -200");
+  // It is in sight without the pointer, and leaves the focus in the row.
+  await page.mouse.move(0, 0);
+  await expect(again).toHaveCSS("opacity", "1");
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(value).toHaveText("0-200");
+  await expect(act(row(page, "标题"), /^撤销这一处/)).toBeFocused();
+  await expect(again).toHaveCount(0);
+  expect(await clips(page)).toEqual({ ...BEFORE, title: [-200, 600] });
+
+  // All of it by its bits, and all of it again at once.
+  await act(card(page), HEAD.undo).click();
+  await expect.poll(() => clips(page)).toEqual(BEFORE);
+  await act(card(page), HEAD.redo).click();
+  const after = { ...BEFORE, title: [-200, 600], logo: [0, 900] };
+  await expect.poll(() => clips(page)).toEqual(after);
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual(BEFORE);
+});
+
+test("all places taken back one by one come again together, from the card and from the list", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await addClips(page);
+  await aiEdits(page, [
+    {
+      summary: "三处都改",
+      operations: [
+        set("title", "transform.y", -200),
+        set("logo", "transform.width", 900),
+        set("photo", "transform.y", 120),
+      ],
+    },
+  ]);
+  await send(page, "都调一下");
+  const after = { title: [-200, 600], logo: [0, 900], photo: [120, 600] };
+  const takeAll = async () => {
+    for (const name of ["标题", "Logo", "照片"]) {
+      await act(row(page, name), /^撤销这一处/).press("Enter");
+      await expect(row(page, name)).toHaveAttribute("data-state", "out");
+    }
+    expect(await clips(page)).toEqual(BEFORE);
+  };
+  await takeAll();
+  await expect(card(page)).toContainText("撤销了 3 处");
+  await act(card(page), HEAD.redo).click();
+  await expect.poll(() => clips(page)).toEqual(after);
+  await expect(card(page)).toContainText("改了 3 处");
+
+  await takeAll();
+  await status(page).click();
+  const list = page.getByRole("dialog", { name: "最近的操作" });
+  await act(list, "重做这次").click();
+  await expect.poll(() => clips(page)).toEqual(after);
+  await expect(act(list, "撤销这次")).toBeVisible();
+});
+
+test("Ctrl+Z after a reload takes the round that just came again, and not people's step before", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await addClips(page);
+  await aiEdits(page, [
+    { summary: "Logo 变宽", operations: [set("logo", "transform.width", 900)] },
+  ]);
+  await send(page, "Logo 宽一点");
+  await expect(card(page)).toContainText("改了 1 处");
+  await reload(page);
+  await act(card(page), HEAD.undo).click();
+  await expect.poll(() => clips(page)).toEqual(BEFORE);
+  const mine = { timeline: "main", clip: "photo", path: "transform.y", value: 66 };
+  expect(await execute(page, { type: "clip.setProperty", params: mine })).toBe(true);
+  await act(card(page), HEAD.redo).click();
+  const moved = { ...BEFORE, photo: [66, 600] };
+  await expect.poll(() => clips(page)).toEqual({ ...moved, logo: [0, 900] });
+  await undoButton(page).hover();
+  await expect(page.getByRole("tooltip")).toContainText("AI 的「Logo 变宽」");
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual(moved);
+});
+
+test("a place taken back from the card is a step of its own for Ctrl+Z", async ({ page }) => {
+  test.setTimeout(120_000);
+  await addClips(page);
+  await aiEdits(page, [
+    {
+      summary: "三处都改",
+      operations: [
+        set("title", "transform.y", -200),
+        set("logo", "transform.width", 900),
+        set("photo", "transform.y", 120),
+      ],
+    },
+  ]);
+  await send(page, "都调一下");
+  const after = { title: [-200, 600], logo: [0, 900], photo: [120, 600] };
+  const without = { ...after, logo: [0, 600] };
+  await act(row(page, "Logo"), /^撤销这一处/).press("Enter");
+  await expect.poll(() => clips(page)).toEqual(without);
+  await undoButton(page).hover();
+  await expect(page.getByRole("tooltip")).toContainText("撤掉 AI 改的「Logo」");
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual(after);
+  await expect(row(page, "Logo")).toHaveAttribute("data-state", "in");
+  // Then the round as a whole, as it was made.
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual(BEFORE);
+  await press(page, "ControlOrMeta+Shift+z");
+  await expect.poll(() => clips(page)).toEqual(after);
+  await press(page, "ControlOrMeta+Shift+z");
+  await expect.poll(() => clips(page)).toEqual(without);
+});
+
+test("what stayed because people had changed it can go with the button of the card later", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await addClips(page);
+  await aiEdits(page, [
+    {
+      summary: "两处",
+      operations: [set("title", "transform.y", -200), set("logo", "transform.width", 900)],
+    },
+  ]);
+  await send(page, "调一下");
+  const mine = { timeline: "main", clip: "logo", path: "transform.width", value: 700 };
+  expect(await execute(page, { type: "clip.setProperty", params: mine })).toBe(true);
+  await act(card(page), HEAD.undo).click();
+  await expect.poll(() => clips(page)).toEqual({ ...BEFORE, logo: [0, 700] });
+  await expect(act(card(page), HEAD.redo)).toBeVisible();
+
+  // What they pressed comes again, then their own goes: AI's width is there once more.
+  const after = { ...BEFORE, title: [-200, 600], logo: [0, 900] };
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual({ ...after, logo: [0, 700] });
+  await press(page, "ControlOrMeta+z");
+  await expect.poll(() => clips(page)).toEqual(after);
+
+  // Only that is left: the button takes it.
+  await act(row(page, "标题"), /^撤销这一处/).press("Enter");
+  await expect.poll(() => clips(page)).toEqual({ ...after, title: [0, 600] });
+  await expect(card(page)).toContainText("改了 1 处");
+  await act(card(page), HEAD.undo).click();
+  await expect.poll(() => clips(page)).toEqual(BEFORE);
+  await expect(card(page)).toContainText("撤销了 2 处");
+  await act(card(page), HEAD.redo).click();
+  await expect.poll(() => clips(page)).toEqual(after);
+});
+
+test("a track that AI made goes with the clips that AI put on it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await addClips(page);
+  const add = (id: string, start: string) => ({
+    op: "clip.add",
+    timeline: "main",
+    track: "over",
+    id,
+    name: id === "one" ? "新一" : "新二",
+    start,
+    duration: "2",
+    source: { kind: "color", color: "#ffb224" },
+  });
+  await aiEdits(page, [
+    {
+      summary: "加一条轨道和两个片段",
+      operations: [
+        { op: "track.add", timeline: "main", id: "over", kind: "video", name: "上层" },
+        add("one", "0"),
+        add("two", "2"),
+      ],
+    },
+  ]);
+  await send(page, "加两个片段");
+  await expect(card(page)).toContainText("改了 3 处");
+  await expect(row(page, "上层")).not.toContainText("还在用");
+  await act(row(page, "上层"), /^撤销这一处：.*连同「新一」「新二」一起$/).press("Enter");
+  await expect.poll(() => clips(page)).toEqual(BEFORE);
+  await expect(card(page)).toContainText("撤销了 3 处");
 });

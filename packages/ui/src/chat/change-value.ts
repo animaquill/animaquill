@@ -247,6 +247,9 @@ export function valueWords(
     if (property !== undefined && spec?.type === "choice") {
       return { text: textOf(t, `property.choice.${nameKeyOf(property)}.${given}`, given) };
     }
+    if (path === "status" && about.change.kind === "note") {
+      return { text: t(`chat.noteStatus.${given}`, { defaultValue: given }) };
+    }
     if (path === "track") {
       const { timeline } = about.change;
       const track = { kind: "track", id: given, ...(timeline !== undefined && { timeline }) };

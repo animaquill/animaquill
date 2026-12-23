@@ -3372,11 +3372,10 @@ export class ChatSession {
     const store = this.#project?.store;
     if (!store) return;
     const { takeBack, undone } = this.#options;
+    const origin = aiTask(task);
     if (takeBack) await takeBack(task, direction);
-    else
-      undone(
-        direction === "undo" ? store.undoOrigin(aiTask(task)) : store.redoOrigin(aiTask(task)),
-      );
+    else if (direction === "undo") undone(store.undoOrigin(origin));
+    else while (store.canRedoOrigin(origin)) undone(store.redoOrigin(origin));
     this.followUndo(task);
   }
 }

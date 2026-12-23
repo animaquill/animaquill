@@ -24,12 +24,13 @@ const withDetail = (t: TFunction, title: string, detail: string | undefined) =>
 
 /** Undo and redo, which say what they are for and go grey when there is nothing to take back. */
 function History({ shortcutOf }: { readonly shortcutOf: (id: string) => string | undefined }) {
-  const { actions, trials, operations, undo } = useWorkbench();
+  const { actions, trials, operations, undo, latest } = useWorkbench();
   const { t } = useTranslation();
   useSyncExternalStore(trials.subscribe, trials.getSnapshot);
   // What comes next is named after the list of what happened, which is a moment behind the project.
   useSyncExternalStore(operations.subscribe, operations.getSnapshot);
   useSyncExternalStore(undo.subscribe, undo.getSnapshot);
+  useSyncExternalStore(latest.subscribe, latest.getSnapshot);
   return [
     { id: "edit.undo", Icon: Undo2 },
     { id: "edit.redo", Icon: Redo2 },

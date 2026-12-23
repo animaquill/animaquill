@@ -13,6 +13,7 @@ import {
   memoryAddress,
   memoryWindow,
 } from "./memory-library.ts";
+import { LatestSteps } from "./latest.ts";
 import { Workbench } from "./workbench.ts";
 import { layouts } from "./layouts.ts";
 
@@ -901,6 +902,176 @@ describe("undo, when AI changed the project too", () => {
     expect(changes.tallyOf(TASK)).toEqual({ count: 2, undone: false });
   });
 
+  /** Two rounds of a text, as AI does it in two batches; and rows by the name of their marker. */
+  const changeMark = (store: ProjectStore, id: string, name: string) =>
+    expect(
+      store.execute(
+        { type: "marker.update", params: { timeline: "main", marker: id, changes: { name } } },
+        { origin: TASK },
+      ).ok,
+    ).toBe(true);
+  const nameOfMark = (store: ProjectStore, id: string) =>
+    store.getState().timelines["main"]?.markers?.[id]?.name;
+  const pathsOf = (workbench: Workbench, id: string) =>
+    workbench.changes.rowsOf(TASK).find(({ change }) => change.id === id)?.place?.paths ?? [];
+  const batch = (store: ProjectStore, ids: readonly string[]) => {
+    const calls = ids.map((id) => ({
+      type: "marker.add",
+      params: { timeline: "main", id, time: "1", name: id },
+    }));
+    expect(store.executeBatch(calls, { origin: TASK }).ok).toBe(true);
+  };
+
+  it("says what is in the project where only the later of two writes went", async () => {
+    const { workbench, store } = await opened();
+    mark(store, "m");
+    changeMark(store, "m", "先");
+    changeMark(store, "m", "后");
+    await press(workbench, "edit.undo");
+    const [row] = workbench.changes.rowsOf(TASK);
+    expect(row?.place).toMatchObject({ state: "partly", can: "undo", again: true });
+    expect(row?.fields[0]).toMatchObject({ before: "m", after: "先", last: "后" });
+    await workbench.takeBackPart(TASK, row?.place?.paths ?? [], "redo");
+    expect(nameOfMark(store, "m")).toBe("后");
+    expect(workbench.changes.rowsOf(TASK)[0]?.place).toMatchObject({ state: "in" });
+  });
+
+  it("does all of a round again, however it went", async () => {
+    const { workbench, store, markers } = await opened();
+    batch(store, ["a", "b", "c"]);
+    for (const id of ["a", "c", "b"]) {
+      await workbench.takeBackPart(TASK, pathsOf(workbench, id), "undo");
+    }
+    expect(markers()).toEqual([]);
+    expect(workbench.undoStateOf(TASK)).toEqual({ direction: "redo" });
+    await workbench.takeBackOrigin(TASK, "redo");
+    expect(markers().toSorted()).toEqual(["a", "b", "c"]);
+
+    // And in two batches of the same place, taken back with the keys.
+    changeMark(store, "a", "先");
+    changeMark(store, "a", "后");
+    for (let time = 0; time < 3; time++) await press(workbench, "edit.undo");
+    expect(markers()).toEqual([]);
+    await workbench.takeBackOrigin(TASK, "redo");
+    expect(nameOfMark(store, "a")).toBe("后");
+    expect(markers().toSorted()).toEqual(["a", "b", "c"]);
+  });
+
+  it("takes the rest of a round that stayed because people had changed it, once that is over", async () => {
+    const { workbench, store, markers } = await opened();
+    mark(store, "m");
+    batch(store, ["a"]);
+    changeMark(store, "m", "它的");
+    const params = { timeline: "main", marker: "m", changes: { name: "我的" } };
+    store.execute({ type: "marker.update", params });
+    await workbench.takeBackOrigin(TASK, "undo");
+    expect(markers()).toEqual(["m"]);
+    expect(nameOfMark(store, "m")).toBe("我的");
+    expect(workbench.undoStateOf(TASK).direction).toBe("redo");
+    store.undo();
+    expect(workbench.undoStateOf(TASK)).toEqual({ direction: "undo" });
+    await workbench.takeBackOrigin(TASK, "undo");
+    expect(nameOfMark(store, "m")).toBe("m");
+    expect(workbench.undoStateOf(TASK)).toEqual({ direction: "redo" });
+  });
+
+  it("has what was taken back from a card as a step, which goes both ways in its place", async () => {
+    const { workbench, store, markers } = await opened();
+    batch(store, ["a", "b", "c"]);
+    mark(store, "mine");
+    await workbench.takeBackPart(TASK, pathsOf(workbench, "b"), "undo");
+    expect(markers()).toEqual(["a", "c", "mine"]);
+    expect(workbench.latest.next("undo")).toMatchObject({ kind: "back" });
+    // It is not ahead: people just did it.
+    expect(workbench.latest.next("redo")).toBeUndefined();
+    const steps = [["a", "b", "c", "mine"], ["a", "b", "c"], []];
+    for (const step of steps) {
+      await press(workbench, "edit.undo");
+      expect(markers().toSorted()).toEqual(step);
+    }
+    expect(workbench.latest.next("undo")).toBeUndefined();
+    for (const step of [...steps.toReversed().slice(1), ["a", "c", "mine"]]) {
+      await press(workbench, "edit.redo");
+      expect(markers().toSorted()).toEqual(step);
+    }
+    expect(workbench.latest.next("redo")).toBeUndefined();
+    // Once more from there.
+    await press(workbench, "edit.undo");
+    expect(markers().toSorted()).toEqual(steps[0]);
+  });
+
+  it("brings several of those again one by one, and all of a round at once", async () => {
+    const { workbench, store, markers } = await opened();
+    batch(store, ["a", "b", "c"]);
+    await workbench.takeBackPart(TASK, pathsOf(workbench, "a"), "undo");
+    await workbench.takeBackPart(TASK, pathsOf(workbench, "b"), "undo");
+    await workbench.takeBackOrigin(TASK, "undo");
+    expect(markers()).toEqual([]);
+    for (const step of [["c"], ["b", "c"], ["a", "b", "c"], []]) {
+      await press(workbench, "edit.undo");
+      expect(markers().toSorted()).toEqual(step);
+    }
+  });
+
+  it("does not wait for a press of undo to be over before it knows of one on a card", async () => {
+    const { workbench, store, markers } = await opened();
+    batch(store, ["a", "b"]);
+    const gone = workbench.takeBackPart(TASK, pathsOf(workbench, "a"), "undo");
+    run(workbench, "edit.undo");
+    await gone;
+    await workbench.latest.settled();
+    expect(markers().toSorted()).toEqual(["a", "b"]);
+    // Forward again, at once: nothing to do yet when it is pressed, and there is once it is its turn.
+    run(workbench, "edit.undo");
+    run(workbench, "edit.redo");
+    const redo = workbench.actions.get("edit.redo");
+    expect(redo?.enabled?.()).toBe(true);
+    redo?.run();
+    await workbench.latest.settled();
+    expect(markers()).toEqual(["b"]);
+    expect(redo?.enabled?.()).toBe(false);
+  });
+
+  it("takes a round that came again from its card first, also one from before a reload", async () => {
+    const { workbench, store, markers } = await opened();
+    batch(store, ["a", "b"]);
+    await workbench.undo.flush();
+    const { store: reloaded } = ProjectStore.fromUpdates([store.encodeState()]);
+    // As after a reload: the logs are there, and this window did nothing of it yet.
+    const steps = new LatestSteps({
+      session: {
+        subscribe: () => () => {},
+        getSnapshot: () => ({ store: reloaded }),
+      },
+      trials: {
+        undoesFirst: false,
+        redoesFirst: false,
+        canUndo: false,
+        canRedo: false,
+        undo: () => {},
+        redo: () => {},
+      },
+      takeBack: (origins, direction) =>
+        Promise.resolve(
+          direction === "undo" ? reloaded?.undoLatest(origins) : reloaded?.redoLatest(origins),
+        ),
+      again: (origin) => Promise.resolve(reloaded?.redoOrigin(origin)),
+      followed: () => {},
+      toldOwn: () => {},
+      toldAi: () => {},
+    });
+    const left = () => Object.keys(reloaded?.getState().timelines["main"]?.markers ?? {});
+    reloaded?.restoreUndo([store.saveUndo(TASK)]);
+    expect(steps.next("undo")).toBeUndefined();
+    await steps.acting(TASK, "undo", () => Promise.resolve(reloaded?.undoOrigin(TASK)));
+    mark(reloaded as ProjectStore, "mine");
+    await steps.acting(TASK, "redo", () => Promise.resolve(reloaded?.redoOrigin(TASK)));
+    expect(steps.next("undo")).toMatchObject({ kind: "ai", change: { origin: TASK } });
+    await steps.go("undo");
+    expect(left()).toEqual(["mine"]);
+    expect(markers()).toEqual(["a", "b"]);
+  });
+
   it("does the same with what an AI tool on this computer did", async () => {
     const { workbench, store, markers } = await opened();
     const BATCH = aiTask("tool");
@@ -927,6 +1098,9 @@ describe("undo, when AI changed the project too", () => {
     await workbench.takeBackPart(BATCH, first?.place?.paths ?? [], "undo");
     expect(markers()).toEqual(["mine", "b"]);
     expect(changes.tallyOf(BATCH)).toEqual({ count: 1, undone: false });
+    // What people just took back comes again first, and then all of it goes.
+    await press(workbench, "edit.undo");
+    expect(changes.tallyOf(BATCH)).toEqual({ count: 2, undone: false });
     await press(workbench, "edit.undo");
     expect(markers()).toEqual(["mine"]);
     expect(changes.tallyOf(BATCH)).toMatchObject({ undone: true });

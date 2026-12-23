@@ -96,9 +96,9 @@ export function yoursRow(
   state: ProjectState | undefined,
 ): YoursRow {
   const did = change.removed
-    ? t("chat.card.row.removed")
+    ? t("chat.yours.removed")
     : change.added
-      ? t("chat.card.row.added")
+      ? t("chat.yours.added")
       : change.who === "undo" || change.who === "redo"
         ? t(`chat.yours.${change.who}${change.of ? "Ai" : ""}`)
         : undefined;

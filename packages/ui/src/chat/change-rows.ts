@@ -2,8 +2,10 @@ import {
   objectKey,
   objectOfPath,
   pathOfObject,
+  pointingAt,
   type ObjectRef,
   type Path,
+  type ProjectState,
   type UndoPart,
 } from "@animaquill/core";
 import type { TurnChange } from "./summary.ts";
@@ -21,6 +23,8 @@ export interface Place {
   readonly state: "in" | "out" | "partly";
   /** What a press can do with it. */
   readonly can?: "undo" | "redo";
+  /** Some of it went and can come again, next to what can still go (`can` is `undo` then). */
+  readonly again?: true;
   /** Why a press can do nothing with it: somebody changed it since, or something else needs it. */
   readonly stuck?: "changed" | "inUse";
   /** What to take back or do again, see `ProjectStore.undoOriginPart`. */
@@ -33,6 +37,8 @@ export interface FieldRow {
   /** The values as the tools said them, in short. */
   readonly before?: string;
   readonly after?: string;
+  /** What the task made of it last, where that went and `after` is what it had made before. */
+  readonly last?: string;
   /** Nothing where nobody knows: no undo log here, or one that has nothing of this field. */
   readonly place?: Place;
 }
@@ -91,6 +97,19 @@ const isAtCut = (change: TurnChange, changes: readonly TurnChange[]): boolean =>
       ),
   );
 
+/** Where a note is: only people move one by itself, and edits of clips take it along. */
+const NOTE_PLACE: ReadonlySet<string> = new Set(["time", "end", "targets"]);
+
+/** Whether a note only stayed with its clip, which goes back with that: nobody asked for it. */
+const isCarried = ({ kind, change, fields }: TurnChange): boolean =>
+  kind === "note" &&
+  change === "changed" &&
+  fields.length > 0 &&
+  fields.every(({ path }) => NOTE_PLACE.has(path));
+
+/** Which task answered a note is nothing to tell people: this one did. */
+const isInner = (change: TurnChange, path: string) => change.kind === "note" && path === "task";
+
 /**
  * Whether a change only made room for others, as a section that got longer for a clip: nobody asked
  * for it, and it goes back by itself (`UndoPart.follows`). Without an undo log to say so, a section
@@ -115,19 +134,19 @@ function isRoom(
 /** Where what these parts wrote is now. `within` leaves out what they wrote elsewhere. */
 function placeOf(parts: readonly UndoPart[], within: (path: Path) => boolean): Place | undefined {
   if (parts.length === 0) return undefined;
-  // What was taken back and then written once more is in the project.
-  const isIn = new Map<string, boolean>();
+  const done = new Set<string>();
+  const undone = new Set<string>();
   const paths = new Map<string, Path>();
   for (const part of parts) {
     for (const path of part.paths) {
       if (!within(path)) continue;
       const key = keyOf(path);
       paths.set(key, path);
-      isIn.set(key, part.state === "done" || isIn.get(key) === true);
+      (part.state === "done" ? done : undone).add(key);
     }
   }
-  const all = [...isIn.values()];
-  const state = all.every(Boolean) ? "in" : all.some(Boolean) ? "partly" : "out";
+  // A place that the task wrote twice, of which only the later write went, is in both.
+  const state = undone.size === 0 ? "in" : done.size === 0 ? "out" : "partly";
   const free = (wanted: UndoPart["state"]) =>
     parts.some((part) => part.state === wanted && part.blocked === undefined);
   const can = free("done") ? "undo" : free("undone") ? "redo" : undefined;
@@ -141,18 +160,106 @@ function placeOf(parts: readonly UndoPart[], within: (path: Path) => boolean): P
   return {
     state,
     ...(can ? { can } : stuck && { stuck }),
+    ...(can === "undo" && free("undone") && { again: true }),
     paths: [...paths.values()],
   };
 }
 
+/** The fields that say what an object points at. */
+const POINTS = /^(track|source|from|to)(\.|$)/;
+
+/**
+ * What goes along when this row goes although something still uses it, where all of that is of the
+ * same task and can go: the clips that AI put on the track it made. Undefined where anything else
+ * uses it, which would be left with nothing to point at.
+ */
+function usersAmong(
+  row: ChangeRow,
+  rows: readonly ChangeRow[],
+  state: ProjectState,
+): readonly ChangeRow[] | undefined {
+  const rowAt = new Map<string, ChangeRow>();
+  for (const each of rows) {
+    for (const change of [each.change, ...each.pieces]) rowAt.set(objectKey(change), each);
+  }
+  const objectsOf = ({ change, pieces }: ChangeRow) =>
+    [change, ...pieces].map((each) => pathOfObject(refOf(each)));
+  const found = new Set([row]);
+  for (const each of found) {
+    for (const object of objectsOf(each)) {
+      for (const { owner } of pointingAt(state, object)) {
+        const user = rowAt.get(objectKey(objectOfPath(owner)));
+        const { change, place } = user ?? {};
+        const isLetGo =
+          change?.change === "added" || change?.fields.some(({ path }) => POINTS.test(path));
+        const isFree = place?.can === "undo" || place?.stuck === "inUse";
+        if (!user || !isLetGo || !isFree) return undefined;
+        found.add(user);
+      }
+    }
+  }
+  found.delete(row);
+  return found.size > 0 ? rows.filter((each) => found.has(each)) : undefined;
+}
+
+/** The same rows, where what is only in use by other rows can go together with those. */
+function withUsers(rows: readonly ChangeRow[], state: ProjectState): readonly ChangeRow[] {
+  return rows.map((row) => {
+    if (row.change.change !== "added" || row.place?.stuck !== "inUse") return row;
+    const users = usersAmong(row, rows, state);
+    if (!users) return row;
+    const { state: now, paths } = row.place;
+    const along = new Set(users.flatMap(({ key, along: next }) => [key, ...next]));
+    along.delete(row.key);
+    return {
+      ...row,
+      place: {
+        state: now,
+        can: "undo",
+        paths: [...paths, ...users.flatMap(({ place }) => place?.paths ?? [])],
+      },
+      along: rows.flatMap(({ key }) => (along.has(key) ? [key] : [])),
+    };
+  });
+}
+
+/**
+ * The same rows with what the project has now, for fields of which only the last write of the task
+ * went: `nowOf` says it as the tools do.
+ */
+export function withNow(
+  rows: readonly ChangeRow[],
+  nowOf: (row: ChangeRow, field: FieldRow) => string | undefined,
+): readonly ChangeRow[] {
+  return rows.map((row) => {
+    if (!row.fields.some(isBehind)) return row;
+    const fields = row.fields.map((field): FieldRow => {
+      const now = isBehind(field) ? nowOf(row, field) : undefined;
+      if (now === undefined || field.after === undefined || now === field.after) return field;
+      return { ...field, after: now, last: field.after };
+    });
+    const told = row.change.fields.map((field) => {
+      const after = fields.find(({ path }) => path === field.path)?.after;
+      return after === undefined ? field : { ...field, after };
+    });
+    const change = { ...row.change, fields: told };
+    return { ...row, change, fields };
+  });
+}
+
+/** Whether some of what a task wrote at a field went, and some of it did not. */
+export const isBehind = ({ place }: FieldRow): boolean => place?.state === "partly";
+
 /**
  * The rows of what a task changed, in the order it changed them, with where each is now as far as
  * the parts of its undo log say (`ProjectStore.partsOf`). Without them, as for a change that is not
- * made yet or one whose log is gone, the same rows without that.
+ * made yet or one whose log is gone, the same rows without that. With the project as it is, what
+ * only other rows use can go together with those.
  */
 export function rowsOf(
   changes: readonly TurnChange[],
   parts: readonly UndoPart[] = [],
+  state?: ProjectState,
 ): readonly ChangeRow[] {
   const partsAt = new Map<string, number[]>();
   parts.forEach((part, index) => {
@@ -180,7 +287,8 @@ export function rowsOf(
   const own = changes.filter((change) => {
     const at = partsAt.get(objectKey(change)) ?? [];
     const about = at.map((index) => parts[index] as UndoPart);
-    if (isRoom(change, changes, about) || isAtCut(change, changes)) return false;
+    if (isCarried(change) || isRoom(change, changes, about) || isAtCut(change, changes))
+      return false;
     const whole = change.change === "added" ? wholeOf(change) : undefined;
     if (!whole) return true;
     pieces.set(whole, [...(pieces.get(whole) ?? []), change]);
@@ -199,7 +307,7 @@ export function rowsOf(
     const place = placeOf(about, (path) => keys.has(objectKey(objectOfPath(path))));
     const object = pathOfObject(refOf(change));
     const fields = change.fields
-      .filter(({ path }) => cut.length === 0 || !isOfCut(path))
+      .filter(({ path }) => (cut.length === 0 || !isOfCut(path)) && !isInner(change, path))
       .map((field): FieldRow => {
         const where = pathOfField(object, field.path);
         const touching = about.filter(({ paths }) => paths.some((path) => meets(path, where)));
@@ -209,7 +317,7 @@ export function rowsOf(
     return { change, cut, at, place, fields };
   });
 
-  return found.map(({ change, cut, at, place, fields }) => {
+  const rows = found.map(({ change, cut, at, place, fields }): ChangeRow => {
     const going = new Set(
       at.filter((index) => {
         const part = parts[index] as UndoPart;
@@ -232,6 +340,7 @@ export function rowsOf(
       along: [...along],
     };
   });
+  return state ? withUsers(rows, state) : rows;
 }
 
 /** How many places a task changed, as every list says it, and what the number is of. */

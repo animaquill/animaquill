@@ -89,7 +89,7 @@ export function OperationStatus() {
       case "ai":
       case "folder": {
         if (operation.origin === undefined) return { why: t("operations.why.originGone") };
-        const { direction, whyNot } = workbench.undo.stateOf(operation.origin);
+        const { direction, whyNot } = workbench.undoStateOf(operation.origin);
         const label = direction === "redo" ? t("operations.redoThis") : t("operations.undoThis");
         if (whyNot) return { label, off: true, why: t(`operations.why.${whyNot}`) };
         if (direction) {

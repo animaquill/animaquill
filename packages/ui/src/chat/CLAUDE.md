@@ -18,6 +18,9 @@
 - “改了 N 处”只有这一种数法（`tallyOf`，要改的数用 `placesOf`）：改动卡、状态栏、操作历史、提示、工作过程、回到这一轮都从 `Workbench.changes`（`AiChanges`）取，别另外数。
 - 字段名和值的说法在 `change-value.ts`，一行的字和读屏的一句话在 `change-line.ts`，界面是 `ChangeRows.tsx`（改动卡、要你允许的卡、操作历史共用）。
 - Ctrl+Z 走 `workbench/latest.ts`（`LatestSteps`）：自己的和这个窗口里 AI 的按先后一起退，文件夹来的和别的窗口的不算。退的是 AI 才提示。
+- 从卡上和操作历史撤 AI 的（`Workbench.takeBackPart`、`takeBackOrigin`）都经 `LatestSteps.acting`：那是人自己做的一步，下一次 Ctrl+Z 先把它做回来，做回来的排回原来的位置。新的撤销入口也要走这里，不直接调 `UndoKeeper`。
+- 整轮的按钮撤还是重做看 `Workbench.undoStateOf`（有一处能撤就是撤），做的时候用 `UndoKeeper.takeBackAll`：重做把撤掉的全部做回来，不只最后一步。
+- 同一处 AI 写过两次、只退了后一次时，这一行是 `partly`：显示项目里现在的值（`withNow`），两个按钮都给。
 
 ## 输入框（`ChatInput.tsx`）
 

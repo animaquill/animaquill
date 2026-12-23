@@ -1,7 +1,24 @@
 import type { ChatEntry } from "@animaquill/agent";
-import type { Origin, Patch, Path, ProjectStore, UndoPart } from "@animaquill/core";
+import {
+  objectKey,
+  pathOfObject,
+  type Origin,
+  type Patch,
+  type Path,
+  type ProjectStore,
+  type UndoPart,
+} from "@animaquill/core";
 import { describeChanges } from "@animaquill/tools";
-import { rowsOf, tallyOf, type ChangeRow, type Tally } from "../chat/change-rows.ts";
+import {
+  isBehind,
+  pathOfField,
+  refOf,
+  rowsOf,
+  tallyOf,
+  withNow,
+  type ChangeRow,
+  type Tally,
+} from "../chat/change-rows.ts";
 import { rowsAt, saidOf, summaryOf, type TurnChange } from "../chat/summary.ts";
 
 export interface AiChangesOptions {
@@ -79,7 +96,7 @@ export class AiChanges {
     const parts = this.#options.store()?.partsOf(origin) ?? NO_PARTS;
     const known = this.#known.get(origin);
     if (known?.parts === parts && known.changes === changes) return known.rows;
-    const rows = rowsOf(changes, parts);
+    const rows = this.#asNow(origin, rowsOf(changes, parts, this.#options.store()?.getState()));
     this.#known.delete(origin);
     this.#known.set(origin, { changes, parts, rows });
     if (this.#known.size > MOST_KNOWN) {
@@ -87,6 +104,24 @@ export class AiChanges {
       if (oldest !== undefined) this.#known.delete(oldest);
     }
     return rows;
+  }
+
+  /** What is in the project where only the last of several writes of a task went, see `withNow`. */
+  #asNow(origin: Origin, rows: readonly ChangeRow[]): readonly ChangeRow[] {
+    const paths = rows.flatMap(({ change, fields }) => {
+      const at = pathOfObject(refOf(change));
+      return fields.filter(isBehind).map(({ path }) => pathOfField(at, path));
+    });
+    const store = this.#options.store();
+    const before = paths.length > 0 ? store?.beforeAfterOf(origin)?.before : undefined;
+    if (!store || !before) return rows;
+    const told = new Map(
+      describeChanges(before, store.getState(), paths).map((change) => [objectKey(change), change]),
+    );
+    return withNow(rows, ({ change }, { path, before: was }) => {
+      const now = told.get(objectKey(change))?.fields?.find((field) => field.path === path);
+      return now?.after ?? was;
+    });
   }
 
   /** How many places an origin changed that are in the project now. Undefined where nobody knows. */
