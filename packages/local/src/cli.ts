@@ -8,6 +8,7 @@ import { PortInUse, startLocalServer } from "./server.ts";
 import { misused } from "./arguments.ts";
 import { OFFICIAL_EDITOR } from "./mcp/origins.ts";
 import { fontsFolder } from "./fonts-folder.ts";
+import { oldProjects } from "./old-projects.ts";
 
 /**
  * `npx animaquill`: the editor on this computer, in Chrome or Edge: project folders, editing,
@@ -100,6 +101,13 @@ async function startEditor(port: number, open: boolean): Promise<number> {
   if (port !== LOCAL_PORT) {
     console.log(
       `这次用的是端口 ${port}：在平时的端口 ${LOCAL_PORT} 下存在浏览器里的项目和设置，这里看不到；存在文件夹里的项目照常打开。`,
+    );
+  }
+  const old = oldProjects();
+  if (old) {
+    console.log(
+      `这台电脑上还有 0.3 版存的项目（${old}），这一版不读它们。要拿出来：先停掉这个，运行 npx animaquill@0.3.161，` +
+        `打开项目，用“保存到文件夹…”存好，再用这一版打开那个文件夹。`,
     );
   }
   if (open) void openBrowser(address);

@@ -34,7 +34,7 @@ npx animaquill
 - **Scenes are real web pages.** HTML, CSS, SVG and JavaScript, which AI models already write well. Text and shapes stay sharp at any resolution.
 - **Manual editing is complete.** Multiple tracks, ripple, roll and slip trimming, speed and reverse, keyframe curves and springs, transitions and effects, titles and captions, voice recording and an audio mixer.
 - **Bring your own AI.** Use the built-in assistant with your own API key from OpenAI, Anthropic, Google, DeepSeek or some twenty others, or let Claude Code or Codex on your computer edit the open project with the subscription you have.
-- **You own everything.** A project is a folder on your computer: plain text plus media, fine in Git, in a [documented format](docs/project-format.md). There is no account and no backend, and your media is not uploaded. Only when you use AI do the conversation and what it needs to see go to the AI provider you chose.
+- **You own everything.** A project can be a folder on your computer: plain text plus media, fine in Git, in a [documented format](docs/project-format.md). There is no account and no backend, and your media is not uploaded. Only when you use AI do the conversation and what it needs to see go to the AI provider you chose.
 
 <table>
   <tr>
