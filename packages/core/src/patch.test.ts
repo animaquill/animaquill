@@ -286,6 +286,21 @@ describe("deepEqual with names every object has", () => {
 });
 
 describe("Mutator", () => {
+  it("keeps two places apart that got the same value, as both halves of a cut do", () => {
+    const mutator = new Mutator<Record<string, { effects: { blur: { start: string } } }>>({
+      a: { effects: { blur: { start: "0" } } },
+    });
+    // Written to already, so the mutator may change it in place.
+    mutator.set(["a", "effects", "blur", "start"], "1");
+    mutator.set(["b"], { ...mutator.root["a"] });
+    mutator.set(["b", "effects", "blur", "start"], "2");
+    mutator.set(["a", "effects", "blur", "start"], "3");
+    expect(mutator.root).toEqual({
+      a: { effects: { blur: { start: "3" } } },
+      b: { effects: { blur: { start: "2" } } },
+    });
+  });
+
   it("leaves the original alone", () => {
     const root = { a: { b: 1 } };
     const mutator = new Mutator(root);
